@@ -1,0 +1,13 @@
+{
+  "name": "pop-ui",
+  "private": true,
+  "version": "0.0.0",
+  "description": "POP UI: an open design system for building motion and design editors on the web. This root holds the site served at ui.poppp.design; the package itself is not published yet.",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node site/serve.mjs"
+  }
+}
