@@ -147,6 +147,30 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: 'two chosen, ⇧ ↓ held then Esc',
+    selected: ['a', 'b'],
+    cancel: true,
+    run: async (p, l) => {
+      await held(p, l.body('a'), 'ArrowDown', 2, { shiftKey: true }, false);
+      await act(async () => key(l.body('a'), 'keydown', 'Escape', { shiftKey: true }));
+      await act(async () => key(l.body('a'), 'keyup', 'ArrowDown', { shiftKey: true }));
+    },
+  },
+  {
+    gesture: 'an end’s → held then Esc (its length by the keys)',
+    selected: ['a'],
+    cancel: true,
+    run: async (p, l) => {
+      await held(p, l.handle('Length')!, 'ArrowRight', 2, {}, false);
+      await act(async () => key(l.handle('Length')!, 'keydown', 'Escape'));
+      await act(async () => key(l.handle('Length')!, 'keyup', 'ArrowRight'));
+    },
+  },
+  {
+    gesture: 'the knob’s ⇧ → held (turn by the keys)',
+    run: async (p, l) => held(p, l.handle('Turn')!, 'ArrowRight', 2, { shiftKey: true }),
+  },
+  {
     gesture: '⌘ wheel (pinch on a trackpad)',
     run: async (p, l) => {
       const picture = l.t.q('.pu-frame__picture');
