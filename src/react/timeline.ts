@@ -175,6 +175,8 @@ const LOUPE_BESIDE = 56;
 const NAMES = 200;
 const NAMES_LEAST = 160;
 const NAMES_MOST = 360;
+/** How long after a scroll's last event the rows count as still again. */
+const SCROLL_REST = 120;
 
 type Moving = { row: string; id: string; t0: number; el: HTMLElement | null };
 /** A zoom's anchor: a moment and the place in the scroller it stays at. */
@@ -728,6 +730,33 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     sc.addEventListener('scroll', updateRange, { passive: true });
     return () => sc.removeEventListener('scroll', updateRange);
   }, [updateRange, shown.length, folded]);
+
+  // A pointer resting over the rows while they scroll under it starts a hover's fade on every row that passes: work for
+  // the main thread on each frame that cost a fast scroll about a fifth of its frames. For the frames a scroll runs,
+  // and SCROLL_REST after its last, the rows are marked (data-scrolling) and nothing in them fades; they still take
+  // the pointer, so a press during a scroll's run-out lands where it is aimed.
+  useEffect(() => {
+    const sc = scroller.current;
+    const rows = sc?.querySelector<HTMLElement>('.pu-timeline__rows');
+    const view = sc?.ownerDocument.defaultView;
+    if (!sc || !rows || !view) return;
+    let rest: number | undefined;
+    const still = (): void => {
+      rest = undefined;
+      rows.removeAttribute('data-scrolling');
+    };
+    const scrolled = (): void => {
+      if (rest === undefined) rows.setAttribute('data-scrolling', '');
+      else view.clearTimeout(rest);
+      rest = view.setTimeout(still, SCROLL_REST);
+    };
+    sc.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      sc.removeEventListener('scroll', scrolled);
+      if (rest !== undefined) view.clearTimeout(rest);
+      still();
+    };
+  }, [folded]);
 
   // ---------------------------------------------------------------------------------------------- zoom, live
   const commitZoom = (z: number): void => {

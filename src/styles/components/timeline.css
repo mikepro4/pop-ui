@@ -512,6 +512,13 @@
     background: color-mix(in srgb, var(--pu-ink-1) 4%, var(--pu-ground-panel));
   }
 
+  /* While the rows scroll (data-scrolling: the scroll's frames and 120 ms after), nothing in them fades: a pointer
+     resting over the rows would start a hover's transition on each row passing under it, main-thread work on every
+     frame of the scroll. */
+  .pu-timeline__rows[data-scrolling] * {
+    transition: none;
+  }
+
   .pu-timeline__twist {
     display: grid;
     flex: none;

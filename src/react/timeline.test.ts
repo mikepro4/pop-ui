@@ -5,6 +5,7 @@
 import { dom, frame, implicitCapture, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount, watchListeners } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState, type ReactNode } from 'react';
 import { applyMoves } from '../time/moves.ts';
@@ -1312,4 +1313,27 @@ test('focus moved from key to key, then that key going with a blur of its own in
   });
   await tick();
   assert.equal(focusNow(), 'b', 'on from where c stood: the key before it');
+});
+
+test('while the rows scroll nothing in them fades (a pointer resting over them would start a hover’s fade on each row passing); still again once the scroll rests', async () => {
+  const rows: TimelineRow[] = Array.from({ length: 133 }, (_, i) => ({ kind: 'track' as const, id: `r${i}`, name: `Row ${i}`, keys: [{ id: `k${i}`, t: (i % 30) / 10, v: i, ease: 'linear' }] }));
+  const { m } = harness({}, undefined, rows);
+  const body = m.find<HTMLElement>('.pu-timeline__body')!;
+  const grid = m.find<HTMLElement>('[role="treegrid"]')!;
+  assert.equal(grid.hasAttribute('data-scrolling'), false, 'still at rest');
+  for (const top of [200, 400]) {
+    await act(async () => {
+      body.scrollTop = top;
+      body.dispatchEvent(new dom.Event('scroll'));
+    });
+    assert.equal(m.find<HTMLElement>('[role="treegrid"]')!.hasAttribute('data-scrolling'), true, `scrolling at ${top}`);
+  }
+  // Well past the rest the rows count as still (a timer of 120 ms set by the last scroll has run by then).
+  await act(async () => new Promise((done) => setTimeout(done, 300)));
+  assert.equal(m.find<HTMLElement>('[role="treegrid"]')!.hasAttribute('data-scrolling'), false, 'still again');
+  const sheet = readFileSync(new URL('../styles/components/timeline.css', import.meta.url), 'utf8');
+  const rule = /\.pu-timeline__rows\[data-scrolling\] \* \{([^}]*)\}/.exec(sheet);
+  assert.ok(rule && /transition:\s*none/.test(rule[1]!), 'the stylesheet takes every fade away from the rows while they scroll');
+  m.unmount();
+  assert.equal(grid.hasAttribute('data-scrolling'), false);
 });
