@@ -1665,3 +1665,89 @@ test('after Esc cancels a held arrow on a body, the next arrow is a gesture of i
   assert.equal(t.log.commits.length, 1);
   assert.notEqual(t.log.commits[0]!.gesture, cancelled[0], 'not the cancelled run’s gesture taken up again');
 });
+
+// ------------------------------------------------------------------------------- a pinch, limited from its start
+
+/** Lights under a page that applies inputs, with a setter from outside (an undo, another person). */
+function echoed(start: LightsValue) {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  let outside: ((v: LightsValue) => void) | null = null;
+  let current = start;
+  const commits: Commit<LightsValue>[] = [];
+  function Page() {
+    const [value, setValue] = useState(start);
+    outside = setValue;
+    current = value;
+    return h(Lights, { value, onInput: (v: LightsValue) => setValue(v), onCommit: (c: Commit<LightsValue>) => (commits.push(c), setValue(c.value)), onCancel: (v: LightsValue) => setValue(v) });
+  }
+  const t = mountTree(h(Page));
+  return { t, commits, value: () => current, outside: (v: LightsValue) => outside!(v), picture: t.q('.pu-frame__picture') };
+}
+
+test('a pinch’s zoom undone from outside in the middle of it: it goes on from the zoom given, not from what it asked before', async () => {
+  const e = echoed(START);
+  for (let i = 0; i < 2; i += 1)
+    await act(async () => {
+      wheel(e.picture, { ctrlKey: true, deltaY: -40, x: 100, y: 80 });
+      await frame();
+    });
+  const asked = e.value().zoom;
+  assert.ok(asked > 1);
+  await act(async () => e.outside({ ...e.value(), zoom: 1 }));
+  await act(async () => {
+    wheel(e.picture, { ctrlKey: true, deltaY: -40, x: 100, y: 80 });
+    await frame();
+  });
+  assert.ok(e.value().zoom < asked, `${e.value().zoom}: one step in from 1, not from ${asked}`);
+  await wait(260);
+});
+
+test('a pinch is limited from where it began, also between events of one frame: a stored shift zoomed in and back is kept', async () => {
+  const e = echoed({ ...START, zoom: 1, x: 1.5 });
+  // In and back out within one frame: the zoom ends where it began, and so does the shift kept past its limit.
+  await act(async () => {
+    wheel(e.picture, { ctrlKey: true, deltaY: -40, x: 100, y: 80 });
+    wheel(e.picture, { ctrlKey: true, deltaY: 40, x: 100, y: 80 });
+    await frame();
+  });
+  assert.equal(e.value().x, 1.5);
+  await wait(260);
+  assert.equal(e.value().x, 1.5);
+});
+
+test('two fingers: out, a pan, and back in to the zoom they began at: the shift the zoom pulled in comes back, with the pan', async () => {
+  const e = echoed({ ...START, zoom: 3, x: 1.5 });
+  const area = e.t.q('.pu-lights__frame-area');
+  const finger = (id: number) => ({ y: 100, pointerType: 'touch', pointerId: id });
+  let a = 150;
+  let b = 250;
+  await act(async () => {
+    pointer(area, 'pointerdown', a, finger(1));
+    pointer(area, 'pointerdown', b, finger(2));
+  });
+  const to = async (na: number, nb: number) => {
+    // A few pixels at a time, a finger after the other, as a hand's two fingers are read.
+    while (a !== na || b !== nb) {
+      a += Math.sign(na - a) * Math.min(4, Math.abs(na - a));
+      b += Math.sign(nb - b) * Math.min(4, Math.abs(nb - b));
+      await act(async () => {
+        pointer(area, 'pointermove', a, finger(1));
+        pointer(area, 'pointermove', b, finger(2));
+        await frame();
+      });
+    }
+  };
+  await to(176, 224); // together: out
+  const pulled = e.value().x;
+  assert.ok(pulled < 1.5, `${pulled}: the limit pulled the shift in`);
+  await to(160, 208); // both 16 px to the left: a pan
+  await to(134, 234); // apart again to 100 px: back in
+  await act(async () => {
+    pointer(area, 'pointerup', a, finger(1));
+    pointer(area, 'pointerup', b, finger(2));
+  });
+  await wait(260);
+  const c = e.commits.at(-1)!;
+  assert.ok(Math.abs(c.value.zoom - 3) < 0.05, `${c.value.zoom}`);
+  assert.ok(c.value.x > 1.2, `${c.value.x}: the shift owed by the zoom is given back (less the pan), not left at ${pulled}`);
+});
