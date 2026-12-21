@@ -4,7 +4,7 @@
 
 import { createElement, type ReactElement } from 'react';
 import { svgAttributes, type IconSize } from './icon.ts';
-import { SHAPE_GLYPHS, type ShapeGlyphId } from './shapes.ts';
+import { SHAPE_GLYPHS, shapePath, type ShapeGlyphId } from './shapes.ts';
 
 export type ShapeGlyphProps = {
   id: ShapeGlyphId;
@@ -18,5 +18,5 @@ export function ShapeGlyph({ id, size, label, className }: ShapeGlyphProps): Rea
   const glyph = SHAPE_GLYPHS.find((g) => g.id === id);
   if (!glyph) throw new Error(`ShapeGlyph: no shape "${String(id)}"`);
   const attrs = svgAttributes(`shape-${id}`, { ...(size ? { size } : {}), ...(label ? { label } : {}), className: className ? `pu-shape ${className}` : 'pu-shape' }, '0 0 24 24');
-  return createElement('svg', attrs, createElement('path', { d: glyph.d, vectorEffect: 'non-scaling-stroke' }));
+  return createElement('svg', attrs, createElement('path', { d: shapePath(glyph.shape), vectorEffect: 'non-scaling-stroke' }));
 }

@@ -9,4 +9,4 @@ export { createIcon, type IconComponent, type IconProps, type IconSize } from '.
 export { ICON_NAMES, ICON_PATHS, type IconName, type IconPaths } from './paths.ts';
 export { iconMarkup, type IconMarkupOptions } from './markup.ts';
 export { ShapeGlyph, type ShapeGlyphProps } from './shape-glyph.ts';
-export { SHAPE_GLYPHS, SHAPE_GROUPS, type ShapeGlyphId, type ShapeGlyphInfo, type ShapeGroup } from './shapes.ts';
+export { SHAPE_GLYPHS, SHAPE_GROUPS, shapePath, type ShapeForm, type ShapeGlyphId, type ShapeGlyphInfo, type ShapeGroup } from './shapes.ts';
