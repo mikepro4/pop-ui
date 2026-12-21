@@ -146,6 +146,12 @@
     text-align: start;
   }
 
+  /* Under a finger each number is a readout of a finger's size: two a row. */
+  .pu-bezierpad__numbers:has(.pu-dialfield__readout) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: calc(var(--pu-value-height) * 2 + 6px);
+  }
+
   @container (max-width: 299px) {
     .pu-bezierpad__numbers {
       grid-template-columns: repeat(2, minmax(0, 1fr));

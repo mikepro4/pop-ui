@@ -518,7 +518,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       ? h(
           'div',
           { className: 'pu-easelibrary__head' },
-          findField,
+          // The groups first: a sheet puts focus on its first control, and a find field there would raise a phone's
+          // keyboard over the tiles.
           h(
             'div',
             { className: 'pu-easelibrary__chips', role: 'group', 'aria-label': words.shelves.all },
@@ -539,6 +540,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
               ),
             ),
           ),
+          findField,
           h(
             'button',
             {

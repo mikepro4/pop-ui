@@ -664,6 +664,17 @@
     font: var(--pu-weight-body) var(--pu-type-field) / 1 var(--pu-font-sans);
   }
 
+  /* Under a finger the numbers are readouts of a finger's size: two a row. */
+  .pu-curves__numbers:has(.pu-dialfield__readout) {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pu-curves__speeds:has(.pu-dialfield__readout) {
+    flex: 1 1 100%;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+
   /* Narrow: the foot's numbers two a row, and the speeds one end a row (after the foot's own rules, so they win). */
   @container (max-width: 639px) {
     .pu-curves__numbers {

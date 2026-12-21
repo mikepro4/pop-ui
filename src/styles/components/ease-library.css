@@ -134,8 +134,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "find keep"
-      "chips chips";
+      "chips chips"
+      "find keep";
     gap: 8px;
   }
 
