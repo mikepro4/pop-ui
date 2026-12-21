@@ -1,6 +1,8 @@
 // For the hooks' tests only, named *.test-helper.ts so a published build leaves it out with the tests: a small DOM
 // (happy-dom) put on the global object before React DOM is loaded, and helpers that send real pointer and key
 // events. Import it first in a test file.
+// A failed assert.equal on a DOM node, an event or a React element says one short line instead of printing them.
+import './safe-assert.test-helper.ts';
 import { Window as HappyWindow } from 'happy-dom';
 
 const view = new HappyWindow({ url: 'http://localhost/', width: 1024, height: 768 });
