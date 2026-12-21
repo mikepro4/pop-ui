@@ -1195,6 +1195,56 @@ test('a part’s preview and its commit: under one gesture one commit and no can
   assert.notEqual(log.commits[1]!.gesture, 'scrub:9003');
 });
 
+test('a held arrow whose key is taken away before its release commits the keys that are left, and never brings the gone one back', async () => {
+  const { m, out } = withHistory();
+  await click(keyEl(m, 'b'), xAt(1));
+  await click(keyEl(m, 'd'), xAt(1.5), { shiftKey: true });
+  await act(async () => key(keyEl(m, 'd'), 'keydown', 'ArrowRight'));
+  await act(async () => out.setRows(withB(out.rows, null)));
+  await act(async () => key(keyEl(m, 'd'), 'keyup', 'ArrowRight'));
+  assert.equal(out.commits, 1);
+  const opacity = out.rows.find((r) => r.id === 'opacity') as TrackRow;
+  assert.ok(!opacity.keys.some((k) => k.id === 'b'), 'b stays gone');
+  const size = out.rows.find((r) => r.id === 'size') as TrackRow;
+  assert.equal(size.keys.find((k) => k.id === 'd')?.t, Math.round((1.5 + 1 / FPS) * 1e6) / 1e6);
+});
+
+test('H while an arrow is held: the nudge is committed first and the easing is given where the key now stands', async () => {
+  const { m, out } = withHistory();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight'));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'h'));
+  const b = (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys.find((k) => k.id === 'b')!;
+  assert.equal(b.ease, 'hold');
+  assert.equal(b.t, Math.round((1 + 2 / FPS) * 1e6) / 1e6, 'not taken back to where it was');
+  assert.equal(out.steps, 2);
+});
+
+test('a run keeps the key of it that has the keyboard: a zoom that joins it and parts it again leaves focus on that key', async () => {
+  const rows = ROWS.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'b' ? { ...k, t: 0.5 + 1 / FPS } : k)) } : r));
+  const { m } = withHistory({ defaultZoom: 1.5 }, rows);
+  assert.ok(!keyEl(m, 'b').hasAttribute('data-pu-run'), 'apart at 1.5');
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => key(keyEl(m, 'b'), 'keydown', '-'));
+  assert.equal(focusNow(), 'run:a b', 'the run they joined');
+  await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', '+'));
+  assert.equal(focusNow(), 'b', 'parted: back on b, not on the run’s first');
+});
+
+test('a held arrow on keys, then on a bar: the keys’ nudge is committed before the bar’s begins, each its own gesture', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight'));
+  const bar = m.find<HTMLElement>('[data-pu-bar="title"]')!;
+  await act(async () => key(bar, 'keydown', 'ArrowRight'));
+  assert.equal(log.commits.length, 1, 'the keys committed when the bar’s nudge began');
+  await act(async () => key(m.find<HTMLElement>('[data-pu-bar="title"]')!, 'keyup', 'ArrowRight'));
+  assert.equal(log.bars.length, 1);
+  assert.equal(log.bars[0]!.value.from, Math.round((0.5 + 1 / FPS) * FPS) / FPS, 'the bar one frame on, not two');
+  assert.notEqual(log.bars[0]!.gesture, log.commits[0]!.gesture);
+});
+
 test('a popover’s time committed and applied a frame later: the key stays drawn where it went until then; never applied, it goes back two frames on', async () => {
   for (const applies of [true, false]) {
     const commits: Commit<readonly KeyMove[]>[] = [];
