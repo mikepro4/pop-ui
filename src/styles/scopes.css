@@ -290,6 +290,17 @@
     --pu-radius-2xl: calc((var(--pu-scope-radius-2xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
     --pu-radius-3xl: calc((var(--pu-scope-radius-3xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1.2 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
 
+    /* The type roles, one font each, made where the scope's sizes are set: a component of yours reads
+       font: var(--pu-font-caption), and base.css's .pu-type-* classes read the same. Tabular figures and tracking
+       are not part of a font; the classes add them (number, field, big). */
+    --pu-font-label: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    --pu-font-number: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    --pu-font-caption: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    --pu-font-title: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    --pu-font-field: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+    --pu-font-big: var(--pu-weight-title) var(--pu-type-big) / 1 var(--pu-font-sans);
+    --pu-font-code: var(--pu-weight-body) var(--pu-type) / 1.6 var(--pu-font-mono);
+
     /* What is made from the theming roles, so that setting --pu-accent or --pu-key-mark on any element with
        data-theme or data-density redoes it there. */
     --pu-accent-soft: color-mix(in srgb, var(--pu-accent) var(--pu-accent-soft-share), transparent);

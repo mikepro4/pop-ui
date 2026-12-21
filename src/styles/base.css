@@ -1,8 +1,8 @@
 /*
  * The base: the few rules every part of POP UI shares. They touch POP UI's own elements only (everything whose
- * class starts with pu-) and the attributes POP UI defines (data-pu-kind-hue, data-pu-cursor, data-pu-gesture), never the
- * rest of your page. Every selector of a part is wrapped in :where(), so it weighs nothing and a component's own
- * rule, or yours, always wins.
+ * class starts with pu-) and the attributes POP UI defines (data-pu-kind-hue, data-pu-size, data-pu-cursor,
+ * data-pu-gesture), never the rest of your page. Every selector of a part is wrapped in :where(), so it weighs nothing
+ * and a component's own rule, or yours, always wins.
  */
 
 @layer pop-ui.reset {
@@ -79,42 +79,43 @@
 
   /* ---------------------------------------------------------------------------------------------- type roles */
 
-  /* One class per job of type. Sizes come from the scope; every number that changes in place is tabular. */
+  /* One class per job of type, each reading its font token (scopes.css), so the sizes come from the scope. Every
+     number that changes in place is tabular. */
   .pu-type-label {
-    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font: var(--pu-font-label);
     font-stretch: var(--pu-width-text);
   }
 
   .pu-type-number {
-    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font: var(--pu-font-number);
     font-stretch: var(--pu-width-text);
     font-variant-numeric: tabular-nums;
   }
 
   .pu-type-caption {
-    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    font: var(--pu-font-caption);
     font-stretch: var(--pu-width-text);
   }
 
   .pu-type-title {
-    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    font: var(--pu-font-title);
     font-stretch: var(--pu-width-text);
   }
 
   .pu-type-field {
-    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+    font: var(--pu-font-field);
     font-stretch: var(--pu-width-text);
     font-variant-numeric: tabular-nums;
   }
 
   .pu-type-big {
-    font: var(--pu-weight-title) var(--pu-type-big) / 1 var(--pu-font-sans);
+    font: var(--pu-font-big);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
 
   .pu-type-code {
-    font: var(--pu-weight-body) var(--pu-type) / 1.6 var(--pu-font-mono);
+    font: var(--pu-font-code);
   }
 
   .pu-type-wraps {
@@ -169,6 +170,35 @@
 
   .pu-kind-tint {
     background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-kind-tint), transparent);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- icons */
+
+  /* An icon is shown at the 16 px it is drawn at; data-pu-size asks for the scope's small, middle or large size. Its
+     line is --pu-icon-stroke in the colour of the words round it. A shape glyph keeps its line at that width on
+     screen at any size (its path is non-scaling). An icon is never squeezed: both sides take the same size. */
+  .pu-icon {
+    display: inline-block;
+    flex: none;
+    width: var(--pu-icon-grid);
+    height: var(--pu-icon-grid);
+    vertical-align: middle;
+    stroke-width: var(--pu-icon-stroke);
+  }
+
+  .pu-icon[data-pu-size="sm"] {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-icon[data-pu-size="md"] {
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
+  }
+
+  .pu-icon[data-pu-size="lg"] {
+    width: var(--pu-icon-lg);
+    height: var(--pu-icon-lg);
   }
 
   /* ------------------------------------------------------------------------------------------------ cursors */

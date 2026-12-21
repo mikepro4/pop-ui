@@ -105,6 +105,35 @@ test('the packed tarball holds dist/ and the package’s own papers only', () =>
   for (const f of files) assert.ok(f.startsWith('dist/') || /^(package\.json|README\.md|LICENSE|CHANGELOG\.md)$/.test(f), f);
   assert.ok(files.includes('dist/react/value.js'));
   assert.ok(files.includes('dist/styles/index.css'));
+  assert.ok(files.includes('dist/icons/index.js') && files.includes('dist/icons/paths.js'));
+});
+
+test('from dist, the icons render on a server, and their data and markup import no React', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const icons = await import(pathToFileURL(path.join(dist, 'icons/index.js')).href);
+  assert.equal(icons.ICON_NAMES.length, 154);
+  const html = renderToString(h('div', null, h(icons.MarkerIcon, { label: 'Marker' }), h(icons.ShapeGlyph, { id: 'star' })));
+  assert.match(html, /<svg class="pu-icon" viewBox="0 0 16 16"[^>]*data-pu-icon="marker" role="img" aria-label="Marker">/);
+  assert.match(html, /<svg class="pu-icon pu-shape" viewBox="0 0 24 24"/);
+  for (const f of ['icons/paths.js', 'icons/markup.js', 'icons/shapes.js']) assert.ok(!/from\s*['"]react/.test(read(f)), `dist/${f} imports React`);
+  const { iconMarkup } = await import(pathToFileURL(path.join(dist, 'icons/markup.js')).href);
+  const { ICON_PATHS } = await import(pathToFileURL(path.join(dist, 'icons/paths.js')).href);
+  assert.ok(iconMarkup(ICON_PATHS.plus).startsWith('<svg class="pu-icon"'));
+});
+
+test('one icon from the built package, bundled and minified, is under 480 bytes gzip (the aim is 400)', async () => {
+  // React is the app's own, so it stays out of the count. Measured when written: 456 bytes (esbuild 0.28.2). What one icon carries is
+  // the svg's fixed attributes (the 16 grid, the line, its caps and joins), the size and label handling, and its path.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const entry = `import { PlusIcon } from ${JSON.stringify(path.join(dist, 'icons/index.js'))}; export default PlusIcon;`;
+  const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+  const code = out.outputFiles[0]?.contents ?? new Uint8Array();
+  const bytes = gzipSync(code, { level: 9 }).length;
+  assert.ok(bytes < 480, `${bytes} bytes gzip`);
+  const text = new TextDecoder().decode(code);
+  assert.ok(text.includes('M7.75 3.25V12.25M3.25 7.75H12.25') && !text.includes('M4.75 2.75H10.75V8.75'), 'the one icon, and no other');
 });
 
 test('from dist, the time model runs with no React, and the parts render on a server', async () => {
