@@ -1,6 +1,7 @@
 // The long press, driven by real pointer, context menu and click events in React 19 over a small DOM, with the
 // clock mocked so 449 ms and 450 ms can be told apart.
 import { contextMenu, dom, drawAt, frame, pointer, watchWindowListeners } from './dom.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement } from 'react';
@@ -59,7 +60,7 @@ test('a touch held 450 ms calls onLong once with the press’s place; at 449 ms 
     mock.timers.tick(1);
     assert.equal(t.heard.long.length, 1);
     assert.deepEqual([t.heard.long[0]!.x, t.heard.long[0]!.y, t.heard.long[0]!.pointerType], [100, 40, 'touch']);
-    assert.equal(t.heard.long[0]!.target, t.row);
+    same(t.heard.long[0]!.target, t.row);
     assert.equal(t.fired(), true);
     mock.timers.tick(2000);
     assert.equal(t.heard.long.length, 1, 'once');

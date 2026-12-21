@@ -1,6 +1,7 @@
 // The value contract, driven by real pointer and key events in React 19 over a small DOM: one gesture is many
 // inputs and exactly one commit, and Esc commits nothing.
 import { dom, drawAt, frame, hearEsc, key, pointer, watchWindowListeners } from './dom.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { Window as HappyWindow } from 'happy-dom';
 import { announce } from './announce.ts';
 import { test } from 'node:test';
@@ -219,7 +220,7 @@ test('a press that does not travel focuses the field and commits nothing; a scru
   await scrub(t.name, 100, [101]);
   assert.equal(t.log.commits.length, 0);
   assert.equal(t.log.inputs.length, 0);
-  assert.equal(dom.document.activeElement, t.input);
+  same(dom.document.activeElement, t.input);
   t.unmount();
 
   const back = mount(7);
@@ -326,7 +327,7 @@ test('typed sums: one commit when kept; text that is not a number commits nothin
   assert.equal(t.log.commits.length, 1);
   assert.deepEqual([t.log.commits[0]!.from, t.log.commits[0]!.value], [40, 80]);
   assert.match(t.log.commits[0]!.gesture, /^type:/);
-  assert.equal(dom.document.activeElement, t.input, '↵ keeps the focus in the field');
+  same(dom.document.activeElement, t.input, '↵ keeps the focus in the field');
 
   for (const [text, want] of [['+10', 90], ['50%', 45], ['--5', 40], ['(1080-96)/2', 492]] as const) {
     await act(async () => type(t.input, text));
@@ -386,14 +387,14 @@ test('in a focused field, ↑ and ↓ are input of the typing gesture; leaving c
   assert.equal(t.log.cancels.length, 1);
   assert.equal(t.log.cancels[0]![0], 14);
   assert.equal(t.value(), 14);
-  assert.notEqual(dom.document.activeElement, t.input, 'Esc leaves the field');
+  assert.ok(dom.document.activeElement !== t.input, 'Esc leaves the field');
   assert.equal(heard, 0, 'the Esc that put the value back does nothing else');
 
   await act(async () => t.input.focus());
   await act(async () => type(t.input, '99'));
   await act(async () => key(t.input, 'keydown', 'z', { metaKey: true }));
   assert.equal(t.input.value, '14', '⌘ Z drops what was typed');
-  assert.equal(dom.document.activeElement, t.input, 'and stays in the field');
+  same(dom.document.activeElement, t.input, 'and stays in the field');
   await act(async () => t.input.blur());
   assert.equal(t.log.commits.length, 1);
   t.unmount();
