@@ -4,7 +4,7 @@
 // follows belongs to a drag (usePointerDrag with afterHold), and a still release opens the menu.
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { forgetLift, holdAt, isDragging, markLifted, swallowNextClick } from './hold.ts';
-import { useLatest } from './parts.ts';
+import { useLatest } from './use-pointer-drag.ts';
 
 type Kind = 'mouse' | 'pen' | 'touch';
 

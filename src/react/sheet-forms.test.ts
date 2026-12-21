@@ -7,20 +7,16 @@
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount, press, typeKey, wait, watchListeners } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, before, test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { layersOpen } from './layers.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { Popover } from './popover.ts';
 import { CLOSE_MS } from './sheet.ts';
-import { loadTouchForms } from './touch-forms-load.ts';
 import type { Commit } from './types.ts';
 import { ValueRow } from './value-row.ts';
 
-before(async () => {
-  await loadTouchForms();
-});
 afterEach(cleanup);
 
 const touch = (...children: ReactNode[]) => h('div', { 'data-density': 'touch', id: 'page' }, ...children);

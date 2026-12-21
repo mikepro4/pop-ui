@@ -6,7 +6,7 @@
 // placed beside its anchor with no arrow, and kept beside it, once a frame, while the page scrolls.
 //
 // Under the touch scope it is a sheet fitted to its content, its title in the sheet's head, modal or not as asked
-// (touch-forms.ts, fetched on first use: a desk never loads it); `sheet={false}` keeps it a popover.
+// (PopoverSheet, at the end of this file); `sheet={false}` keeps it a popover.
 import {
   cloneElement,
   createElement,
@@ -33,10 +33,9 @@ import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
 import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
-import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
+import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
-import type { SheetProps } from './sheet.ts';
-import { useTouchForms } from './touch-forms-load.ts';
+import { Sheet, SheetSteerContext, type Detent, type SheetProps, type SheetSteer } from './sheet.ts';
 
 export type PopoverProps = {
   /** Its accessible name (and the sheet's title on a phone). */
@@ -81,17 +80,7 @@ export function Popover(props: PopoverProps): JSX.Element {
   told.current = props.onOpenChange;
   // Under the touch scope, read where it was opened from (a point names its element).
   const touch = useTouchScope(() => triggerEl.current ?? anchorElement(anchor) ?? (anchor && !('current' in anchor) ? (anchor.from ?? null) : null));
-  const wantSheet = touch && props.sheet !== false;
-  // Each opening asks for the phone form again should the last asking have failed, and is drawn as at a desk only
-  // for a failure that came after it began; until the form has come, nothing is drawn.
-  const openings = useRef({ count: 0, open: false, failures: 0 });
-  const forms = useTouchForms(wantSheet, openings.current.count + (open && !openings.current.open ? 1 : 0));
-  if (open && !openings.current.open) openings.current = { count: openings.current.count + 1, open: true, failures: forms.failures };
-  if (!open) openings.current.open = false;
-  const fallback = wantSheet && open && forms.status === 'failed' && forms.failures > openings.current.failures;
-  const sheetForms = wantSheet && forms.status === 'ready' ? forms.forms : null;
-  const asSheet = wantSheet && !fallback;
-  const drawn = open && (!wantSheet || sheetForms !== null || fallback);
+  const asSheet = touch && props.sheet !== false;
   // As a sheet opens (before it moves focus in): what had focus, to give it back.
   const wasOpen = useRef(false);
   if (asSheet && open && !wasOpen.current && typeof document !== 'undefined') {
@@ -116,13 +105,6 @@ export function Popover(props: PopoverProps): JSX.Element {
     } else if (how === 'outside') closing.current = 'outside';
     setOpen(false);
   };
-
-  // Waiting for the phone form: Esc (or a second press of the trigger) gives up this opening.
-  useLayer(open && wantSheet && !drawn, {
-    holds: (node) => Boolean(triggerEl.current?.contains(node)),
-    surface: () => null,
-    escape: () => close('keys'),
-  });
 
   // On the layer stack while open; declared before the focus below, so a modal one leaves the stack (the page is live
   // again) before focus goes back.
@@ -284,22 +266,20 @@ export function Popover(props: PopoverProps): JSX.Element {
     : null;
   const host = typeof document === 'undefined' ? null : document.body;
   const portal = asSheet
-    ? sheetForms
-      ? createElement(sheetForms.PopoverSheet, {
-          id,
-          open,
-          label,
-          title,
-          modal,
-          initialFocus,
-          sheet: props.sheet || undefined,
-          opener: () => opener.current,
-          holds: (node: Node) => Boolean(triggerEl.current?.contains(node)),
-          close,
-          children,
-          ref: props.ref,
-        })
-      : null
+    ? createElement(PopoverSheet, {
+        id,
+        open,
+        label,
+        title,
+        modal,
+        initialFocus,
+        sheet: props.sheet || undefined,
+        opener: () => opener.current,
+        holds: (node: Node) => Boolean(triggerEl.current?.contains(node)),
+        close,
+        children,
+        ref: props.ref,
+      })
     : surface$ && host
       ? createPortal(surface$, host)
       : null;
@@ -309,9 +289,9 @@ export function Popover(props: PopoverProps): JSX.Element {
   const trigger$ = cloneElement(trigger, {
     ref: triggerRef,
     'aria-haspopup': 'dialog',
-    'aria-expanded': drawn,
-    'aria-controls': drawn ? id : undefined,
-    'data-state': drawn ? 'open' : 'closed',
+    'aria-expanded': open,
+    'aria-controls': open ? id : undefined,
+    'data-state': open ? 'open' : 'closed',
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
       const fn = theirs.onClick;
       if (typeof fn === 'function') (fn as (e: unknown) => void)(event);
@@ -320,4 +300,114 @@ export function Popover(props: PopoverProps): JSX.Element {
     },
   } as Record<string, unknown>);
   return createElement(Fragment, null, trigger$, portal);
+}
+
+// ------------------------------------------------------------------------------------------------ the popover's sheet
+// The popover's form under the touch scope: a sheet fitted to its content, its title in the sheet's head, modal or not
+// as the popover is; focus lands as the popover's rules say, but opening never raises the phone's keyboard by itself.
+
+type PopoverSheetProps = {
+  /** The id the trigger's aria-controls names: given to the sheet. */
+  id: string;
+  open: boolean;
+  label: string;
+  title?: ReactNode;
+  modal: boolean;
+  initialFocus: RefObject<HTMLElement | null> | 'first' | 'none';
+  sheet: Omit<SheetProps, 'children'> | undefined;
+  /** What focus goes back to. */
+  opener(): Opener;
+  /** Besides the sheet, what a press may land on without closing it (the trigger). */
+  holds(node: Node): boolean;
+  /** Closed by the sheet's ways ('keys'), by a press outside a sheet that is not modal, or by ⇥ past its last control. */
+  close(how: 'keys' | 'outside' | 'tab'): void;
+  children: ReactNode;
+  ref?: Ref<HTMLDivElement> | undefined;
+};
+
+/** Fields that raise a phone's keyboard when they take focus. */
+const TYPED = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
+function raisesKeyboard(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  if (view && el instanceof view.HTMLTextAreaElement) return !el.readOnly;
+  if (view && el instanceof view.HTMLInputElement) return TYPED.has(el.type) && !el.readOnly;
+  return (el as HTMLElement).isContentEditable === true;
+}
+
+/** The popover's phone form: a sheet fitted to its content, modal or not as the popover is. */
+function PopoverSheet(props: PopoverSheetProps): JSX.Element {
+  const { open, label, title, modal, sheet = {} } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  const allowed = sheet.detents ?? ['fit'];
+  const first: Detent = sheet.defaultDetent && sheet.defaultDetent !== 'closed' ? sheet.defaultDetent : allowed.includes('fit') ? 'fit' : (allowed[0] ?? 'fit');
+  const [at, setAt] = useState<Detent>(first);
+  // A press outside put focus where it landed: closing gives nothing back. Forgotten when it opens again.
+  const pressedOutside = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (open) pressedOutside.current = false;
+  }, [open]);
+
+  const steer = useMemo<SheetSteer>(
+    () => ({
+      land: (el) => {
+        const p = latest.current;
+        const head = el.querySelector<HTMLElement>('.pu-sheet__title');
+        if (p.initialFocus === 'none') return p.modal ? head : null;
+        // Given by the consumer: taken as it is, a field too.
+        if (p.initialFocus !== 'first') return p.initialFocus.current ?? head ?? el;
+        // Its first control, unless that would raise the keyboard: then the title, and the field is one ⇥ away.
+        const control = focusables(el.querySelector('.pu-sheet__body') ?? el)[0];
+        if (control && !raisesKeyboard(control)) return control;
+        return head ?? el;
+      },
+      giveBack: () => (pressedOutside.current ? null : latest.current.opener()),
+      holds: (node) => latest.current.holds(node),
+      outside: () => {
+        pressedOutside.current = true;
+        latest.current.close('outside');
+      },
+    }),
+    [],
+  );
+
+  const theirRef = props.ref;
+  const named = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (el && el.id !== props.id) el.id = props.id;
+      setRefs(el, theirRef);
+    },
+    [props.id, theirRef],
+  );
+
+  // Not modal, ⇥ past its last control closes it and focus goes on from what opened it, as the popover's does.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (modal || event.key !== 'Tab' || event.shiftKey) return;
+    const surface = event.currentTarget.closest('.pu-sheet');
+    const list = surface ? focusables(surface) : [];
+    if (list[list.length - 1] === event.currentTarget.ownerDocument.activeElement) latest.current.close('tab');
+  };
+
+  const { detent: _detent, defaultDetent: _default, onDetent, ...rest } = sheet;
+  return createElement(
+    SheetSteerContext.Provider,
+    { value: steer },
+    createElement(Sheet, {
+      closable: true,
+      side: 'auto',
+      detents: allowed,
+      title: title ?? label,
+      label,
+      ...rest,
+      modal,
+      ref: named,
+      detent: open ? at : 'closed',
+      onDetent: (d) => {
+        onDetent?.(d);
+        if (d === 'closed') latest.current.close('keys');
+        else setAt(d);
+      },
+      children: createElement('div', { className: 'pu-popover-sheet', 'data-pu-popover': '', onKeyDown }, props.children),
+    }),
+  );
 }

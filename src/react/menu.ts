@@ -9,13 +9,15 @@
 // line in hand has the focus), letters jump to a line, and choosing a line closes the menu, gives focus back, then
 // runs the line. A scroll outside the menu, a change of the window's size or the window losing focus closes it.
 //
-// Under the touch scope the same menu is a sheet of lines, its submenus pages of the sheet (touch-forms.ts, fetched
-// on first use): the props are the same, and a desk never loads it.
+// Under the touch scope the same menu is a sheet of lines (MenuSheet, at the end of this file): a modal sheet fitted
+// to its lines, each a finger's height, its submenus pages of the sheet. The props are the same.
 import {
   cloneElement,
+  createContext,
   createElement,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -28,7 +30,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
 import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
@@ -37,8 +39,8 @@ import { useTouchScope } from './density.ts';
 import { useLayer } from './layers.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
+import { CLOSE_MS, Sheet, SheetSteerContext, useSheetStack, type SheetSteer } from './sheet.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
-import { useTouchForms } from './touch-forms-load.ts';
 
 export type MenuItem = {
   id: string;
@@ -94,8 +96,8 @@ const SUBMENU_REST_MS = 100;
 /** The menu's inset: a submenu's first line stands level with the line that opened it. */
 const INSET = 4;
 
-export const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry);
-export const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
+const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry);
+const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
 
 let menus = 0;
 
@@ -115,7 +117,7 @@ function keyboardHasFocus(): boolean {
  * word is looked for from the line in hand; one letter, or the same letter typed again and again, from the line after
  * it, so pressing it again walks through the lines it starts.
  */
-export function useTypeahead(): (letter: string, labels: readonly (string | null)[], from: number) => number {
+function useTypeahead(): (letter: string, labels: readonly (string | null)[], from: number) => number {
   const buffer = useRef({ letters: '', clear: undefined as ReturnType<typeof setTimeout> | undefined });
   useEffect(() => () => clearTimeout(buffer.current.clear), []);
   return useCallback((letter, labels, from) => {
@@ -491,16 +493,8 @@ export function Menu(props: MenuProps): JSX.Element {
   const [leaving, setLeaving] = useState(false);
   const [round, setRound] = useState(0);
   if (!open && leaving) setLeaving(false);
-  // Each opening asks for the phone form again should the last asking have failed, and falls back to the desk form
-  // only for a failure that came after it began.
-  const openings = useRef({ count: 0, open: false, failures: 0 });
-  const forms = useTouchForms(touch, openings.current.count + (open && !openings.current.open ? 1 : 0));
-  if (open && !openings.current.open) openings.current = { count: openings.current.count + 1, open: true, failures: forms.failures };
-  if (!open) openings.current.open = false;
-  const fallback = touch && open && forms.status === 'failed' && forms.failures > openings.current.failures;
-  const sheetForms = touch && forms.status === 'ready' ? forms.forms : null;
-  // Under the touch scope, nothing is drawn until the form has come: the trigger says expanded only once something is.
-  const drawn = open && !leaving && (!touch || sheetForms !== null || fallback);
+  // What the trigger says: open while a form of the menu is drawn, and no longer once its sheet is going down.
+  const drawn = open && !leaving;
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -558,13 +552,6 @@ export function Menu(props: MenuProps): JSX.Element {
     // close and giveBack read refs only.
   }, [open, menuId, touch]);
 
-  // Waiting for the phone form: Esc (or a second press of the trigger) gives up this opening.
-  useLayer(open && touch && !drawn && !leaving, {
-    holds: (node) => Boolean(triggerEl.current?.contains(node)),
-    surface: () => null,
-    escape: () => close('back'),
-  });
-
   // Opened by a hold, the finger is still down. Its lift would end in the mouse events made for pages that know no
   // touch: a mousedown on whatever is under the finger, which takes focus from the menu (then Esc reaches nothing),
   // and a click. So the lift's touchend is cancelled, which stops them. Where the browser does not let it be
@@ -599,7 +586,6 @@ export function Menu(props: MenuProps): JSX.Element {
       view.removeEventListener('click', regain, true);
     };
   }, [open]);
-
   const scopeFrom = (): Element | null => {
     if (triggerEl.current) return triggerEl.current;
     if (anchor && 'current' in anchor) return anchor.current;
@@ -612,7 +598,7 @@ export function Menu(props: MenuProps): JSX.Element {
     return el ? edgesOf(el) : null;
   };
 
-  const list = open && (!touch || fallback)
+  const list = open && !touch
     ? createElement(MenuList, {
         menuId,
         entries: items,
@@ -639,10 +625,10 @@ export function Menu(props: MenuProps): JSX.Element {
       })
     : null;
 
-  // The phone's form: nothing until it has come (never the desk's form first), then the sheet of lines.
+  // The phone's form: the sheet of lines.
   const asSheet =
-    open && sheetForms
-      ? createElement(sheetForms.MenuSheet, {
+    open && touch
+      ? createElement(MenuSheet, {
           key: round,
           items,
           title: label ?? triggerEl.current?.getAttribute('aria-label') ?? triggerEl.current?.textContent?.trim() ?? '',
@@ -702,4 +688,332 @@ export function Menu(props: MenuProps): JSX.Element {
     },
   } as Record<string, unknown>);
   return createElement(Fragment, null, trigger$, list, asSheet);
+}
+
+// ------------------------------------------------------------------------------------------------ the sheet of lines
+// The menu's form under the touch scope. A modal sheet fitted to its lines and titled by the menu's name, each line a
+// finger's height, its keys left out (they are a keyboard's), a line that cannot act saying why at its end. A
+// submenu is a page that slides in, titled by its line, with Back in the head's first place. A tap runs a line once
+// and closes the sheet; a tick line flips and stays. Esc and the system's Back go back a page, and close from the
+// first; the scrim, a pull down and Done close it. Focus moves into the lines and goes back to what opened the
+// menu.
+type MenuSheetProps = {
+  items: readonly MenuEntry[];
+  /** The first page's title: the menu's name. */
+  title: string;
+  menuId: string;
+  /** Where focus lands as it opens: the first line (opened from the keyboard), the last (↑), or the lines (a press). */
+  landing: 'first' | 'last' | 'menu';
+  /** Lines still coming, drawn as that many quiet lines. */
+  loading?: number | undefined;
+  /** What focus goes back to. */
+  opener(): Opener;
+  /** A line chosen: called once the sheet has closed and given focus back. */
+  run(item: MenuItem): void;
+  /** The sheet starts going down: the menu reads as closed from now (a press on its trigger opens it afresh). */
+  going(): void;
+  /** The sheet has gone down (a line ran, or one of the sheet's ways closed it: the scrim, a pull down, Done, Esc or
+   *  Back on the first page): the menu is closed. */
+  gone(): void;
+};
+
+type StackNow = ReturnType<typeof useSheetStack>;
+
+/** What the pages of one sheet of lines share. */
+type Pages = {
+  items: readonly MenuEntry[];
+  menuId: string;
+  loading: number;
+  run(item: MenuItem): void;
+  /** The stack of pages, as the page on top last saw it. */
+  stack: { current: StackNow | null };
+  /** A page coming back into view gives focus to the line that opened the page above it: by the page's path. Kept
+   *  until that page is pushed afresh. */
+  cameFrom: Map<string, number>;
+  /** Whether the page last pushed was opened from the keyboard: it lands on its first line, else on its lines. */
+  byKeys: { current: boolean };
+};
+const PagesContext = createContext<Pages | null>(null);
+
+/** The lines at a path of submenus. */
+function entriesAt(items: readonly MenuEntry[], path: readonly number[]): readonly MenuEntry[] {
+  let entries = items;
+  for (const index of path) {
+    const entry = entries[index];
+    entries = entry && isItem(entry) && entry.items ? entry.items : [];
+  }
+  return entries;
+}
+
+const LINE = '[role="menuitem"], [role="menuitemcheckbox"]';
+const usableLines = (list: Element): HTMLElement[] => Array.from(list.querySelectorAll<HTMLElement>(LINE)).filter((el) => !el.hasAttribute('aria-disabled'));
+
+/** One page of the sheet: the lines of one level. */
+function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
+  const { path, title } = props;
+  const pages = useContext(PagesContext) as Pages;
+  const stack = useSheetStack();
+  const platform = useKeyPlatform();
+  const baseId = useId();
+  const list = useRef<HTMLDivElement | null>(null);
+  const [active, setActive] = useState(-1);
+  const seek = useTypeahead();
+  const entries = entriesAt(pages.items, path);
+  const key = path.join('/');
+  const usable = entries.map((entry, index) => (isItem(entry) && !isOff(entry) ? index : -1)).filter((i) => i >= 0);
+
+  const focusLine = useCallback((index: number) => {
+    setActive(index);
+    const el = list.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'nearest' });
+  }, []);
+
+  // The page on top tells the sheet how to go back. A page that comes back into view gives focus to the line that
+  // opened the page above it; a page pushed, to its first line. The first page's focus is the sheet's landing.
+  useBrowserLayoutEffect(() => {
+    pages.stack.current = stack;
+  });
+  // Read, not taken: React's strict mode runs this twice as the page comes back, and both runs land on the same line.
+  useBrowserLayoutEffect(() => {
+    const from = pages.cameFrom.get(key);
+    if (from !== undefined) focusLine(from);
+    else if (path.length > 0) {
+      // From the keyboard, its first line in hand; by a finger, the lines themselves, none of them filled.
+      const first = usable[0];
+      if (pages.byKeys.current && first !== undefined) focusLine(first);
+      else list.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const choose = (index: number, byKeys = false): void => {
+    const entry = entries[index];
+    if (!entry || !isItem(entry)) return;
+    if (isOff(entry)) {
+      // A line that cannot act takes focus, so its reason (its description) is heard; it runs nothing.
+      focusLine(index);
+      return;
+    }
+    if (entry.items) {
+      pages.cameFrom.set(key, index);
+      const next = [...path, index];
+      // A page pushed afresh starts at its first line, whatever was done in it the last time it showed.
+      pages.cameFrom.delete(next.join('/'));
+      pages.byKeys.current = byKeys;
+      stack.push({ id: next.join('/'), title: entry.label, body: createElement(Lines, { path: next, title: entry.label }) });
+      return;
+    }
+    if (entry.checked !== undefined) {
+      // A tick line flips and the sheet stays.
+      setActive(index);
+      entry.onSelect?.();
+      return;
+    }
+    pages.run(entry);
+  };
+
+  const move = (by: 1 | -1): void => {
+    if (!usable.length) return;
+    const at = usable.indexOf(active);
+    const next = at < 0 ? (by === 1 ? usable[0] : usable[usable.length - 1]) : usable[(at + by + usable.length) % usable.length];
+    if (next !== undefined) focusLine(next);
+  };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const rtl = isRtl(list.current);
+    const take = (): void => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      take();
+      move(event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Home' || event.key === 'End') {
+      take();
+      const to = usable[event.key === 'Home' ? 0 : usable.length - 1];
+      if (to !== undefined) focusLine(to);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      take();
+      if (active >= 0) choose(active, true);
+    } else if (event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
+      take();
+      const entry = entries[active];
+      if (entry && isItem(entry) && entry.items && !isOff(entry)) choose(active, true);
+    } else if (event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
+      take();
+      if (stack.depth > 1) stack.pop();
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+      take();
+      const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);
+      if (found >= 0) focusLine(found);
+    }
+  };
+
+  const icons = entries.some((e) => isItem(e) && e.icon !== undefined);
+  const marks = entries.some((e) => isItem(e) && (e.items || e.checked !== undefined));
+
+  const drawLine = (entry: MenuEntry, index: number): ReactNode => {
+    if (!isItem(entry)) {
+      if (entry.type === 'separator') return createElement('div', { key: index, role: 'separator', className: 'pu-sheetmenu__separator' });
+      return createElement('div', { key: index, role: 'presentation', className: 'pu-sheetmenu__group' }, entry.label);
+    }
+    const off = isOff(entry);
+    const reason = typeof entry.disabled === 'string' ? entry.disabled : undefined;
+    const reasonId = reason ? `${baseId}-${index}-why` : undefined;
+    return createElement(
+      'div',
+      {
+        key: index,
+        'data-index': index,
+        role: entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem',
+        tabIndex: -1,
+        className: 'pu-sheetmenu__line',
+        'aria-checked': entry.checked === undefined ? undefined : entry.checked,
+        'aria-haspopup': entry.items ? 'menu' : undefined,
+        'aria-disabled': off || undefined,
+        'aria-describedby': reasonId,
+        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform) : undefined,
+        'data-danger': entry.danger || undefined,
+        'data-active': active === index || undefined,
+        'data-pu-line': entry.id,
+        onClick: () => choose(index),
+        // Focus put on a line from outside (the sheet's landing) puts it in hand too.
+        onFocus: () => setActive(index),
+        onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
+        onPointerEnter: (event: { pointerType: string }) => {
+          if (event.pointerType === 'mouse' && !off) focusLine(index);
+        },
+      },
+      icons ? createElement('span', { className: 'pu-sheetmenu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,
+      createElement('span', { className: 'pu-sheetmenu__word' }, entry.label),
+      // Keys are a keyboard's: none on a phone. A reason stands where a value would, and is the line's description.
+      reason !== undefined
+        ? createElement('span', { id: reasonId, className: 'pu-sheetmenu__why' }, reason)
+        : entry.hint !== undefined
+          ? createElement('span', { className: 'pu-sheetmenu__hint' }, entry.hint)
+          : null,
+      marks
+        ? createElement(
+            'span',
+            { className: entry.items ? 'pu-sheetmenu__mark pu-sheetmenu__mark--sub' : 'pu-sheetmenu__mark', 'aria-hidden': true },
+            entry.items ? createElement(Glyph, { name: 'chevron-right' }) : entry.checked ? createElement(Glyph, { name: 'check' }) : null,
+          )
+        : null,
+    );
+  };
+
+  const coming = path.length === 0 ? pages.loading : 0;
+  return createElement(
+    'div',
+    {
+      ref: list,
+      role: 'menu',
+      tabIndex: -1,
+      className: 'pu-sheetmenu',
+      'aria-label': title,
+      'aria-orientation': 'vertical',
+      'data-pu-menu': pages.menuId,
+      'data-pu-menu-level': path.length,
+      'data-icons': icons || undefined,
+      'data-marks': marks || undefined,
+      onKeyDown,
+    },
+    entries.map(drawLine),
+    Array.from({ length: Math.max(0, coming) }, (_, i) =>
+      createElement('div', { key: `s${i}`, className: 'pu-sheetmenu__line pu-sheetmenu__line--coming', 'aria-hidden': true }, createElement('span', { className: 'pu-skeleton' })),
+    ),
+  );
+}
+
+/** The menu's phone form: a modal sheet of lines, fitted to them, with its submenus as pages. */
+function MenuSheet(props: MenuSheetProps): JSX.Element {
+  const { items, title, menuId, landing, loading } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  // Going down: the sheet closes at once (its layer gone, focus given back) and is drawn through its close; the menu
+  // is told closed after it, so the sheet slides away even when its owner stops drawing the menu as it hears it.
+  const [going, setGoing] = useState(false);
+  const home = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!going) return;
+    const view = home.current?.ownerDocument.defaultView;
+    const timer = setTimeout(() => latest.current.gone(), view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [going]);
+  const goDown = (): void => {
+    // Drawn closed now, so focus is back where it belongs before anything runs.
+    flushSync(() => {
+      setGoing(true);
+      latest.current.going();
+    });
+  };
+  const stack = useRef<StackNow | null>(null);
+  const [cameFrom] = useState(() => new Map<string, number>());
+  const byKeys = useRef(false);
+  const pages = useMemo<Pages>(
+    () => ({
+      items,
+      menuId,
+      loading: loading ?? 0,
+      run: (item) => {
+        goDown();
+        latest.current.run(item);
+      },
+      stack,
+      cameFrom,
+      byKeys,
+    }),
+    [items, menuId, loading, cameFrom],
+  );
+  const steer = useMemo<SheetSteer>(
+    () => ({
+      land: (sheet) => {
+        const list = sheet.querySelector<HTMLElement>('[role="menu"]');
+        if (!list) return null;
+        const lines = usableLines(list);
+        if (landing === 'first' && lines.length) return lines[0] ?? list;
+        if (landing === 'last' && lines.length) return lines[lines.length - 1] ?? list;
+        return list;
+      },
+      giveBack: () => latest.current.opener(),
+      // Esc and the system's Back go back a page; on the first, they close.
+      back: () => {
+        const s = stack.current;
+        if (!s || s.depth <= 1) return false;
+        s.pop();
+        return true;
+      },
+    }),
+    [landing],
+  );
+  const root = useMemo(() => ({ id: 'menu', title, body: createElement(Lines, { path: [], title }) }), [title]);
+  // The trigger's aria-controls names the sheet, whichever page it shows.
+  const named = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (el && el.id !== menuId) el.id = menuId;
+    },
+    [menuId],
+  );
+  return createElement(
+    SheetSteerContext.Provider,
+    { value: steer },
+    createElement('span', { ref: home, hidden: true }),
+    createElement(Sheet, {
+      modal: true,
+      closable: true,
+      detents: ['fit'],
+      detent: going ? 'closed' : 'fit',
+      onDetent: (d) => {
+        if (d === 'closed') {
+          setGoing(true);
+          latest.current.going();
+        }
+      },
+      side: 'auto',
+      className: 'pu-sheetmenu-sheet',
+      ref: named,
+      children: createElement(PagesContext.Provider, { value: pages }, createElement(Sheet.Stack, { root })),
+    }),
+  );
 }

@@ -176,6 +176,18 @@ test('from dist, the time model runs with no React, and the parts render on a se
   assert.match(shell, /class="pu-safe-area" data-pu-safe="bottom"/);
   assert.match(shell, /<span hidden="" data-pu-sheet-home=""><\/span>/);
   assert.match(shell, /class="pu-dial__ruler" role="slider"[^>]*aria-valuetext="0.64 seconds"/);
+  // A menu and a popover under a touch scope set on a wrapper render on a server as they do anywhere (their triggers,
+  // closed): the browser's first render, which reads no scope either, hydrates the same markup.
+  const opening = (/** @type {string} */ density) =>
+    renderToString(
+      h('div', { 'data-density': density },
+        h(react.Menu, { label: 'Glow', items: [{ id: 'reset', label: 'Reset' }], trigger: h('button', { type: 'button' }, 'More') }),
+        h(react.Popover, { label: 'Key', trigger: h('button', { type: 'button' }, 'Key') }, h('button', { type: 'button' }, 'OK')),
+      ),
+    );
+  const underTouch = opening('touch');
+  assert.match(underTouch, /aria-haspopup="menu" aria-expanded="false"/);
+  assert.equal(underTouch.replace('data-density="touch"', 'data-density="compact"'), opening('compact'));
 });
 
 test('from dist, the easing parts render on a server: a glyph, a row, the library, the pad and the curve editor', async () => {
@@ -286,12 +298,20 @@ test('the picture’s parts from the built package, bundled and minified (React 
   // 148 colour names as a table of numbers and the readers of the colour forms, about 2.6 kB), Frame 14725, Handle
   // 14838, Lights 58665 (with the rows it is built of, which bring the Dial and the Sheet under a finger, the menu, the
   // tooltip and the drag), a bare Button 5780 (it carries none of the picture's words). The budgets leave about a
-  // tenth of room. Frame and Handle open a menu of their own: bundled as one file (no splitting) they carry the phone
-  // forms of Menu and Popover inlined, which a bundler that splits fetches only under a finger: 25648 and 24236 when
-  // that came (from 14778 and 14838).
+  // tenth of room.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const budgets = { PlainLights: 8100, drawLights: 6000, Frame: 28200, Handle: 26700, Lights: 64500, Button: 6400 };
+  const budgets = {
+    PlainLights: 8100,
+    drawLights: 6000,
+    // Opens a menu, so it carries the sheet forms of Menu and Popover: 24144 measured with them (14778 before).
+    Frame: 26600,
+    // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before).
+    Handle: 25000,
+    // Its rows already brought the Sheet and the menu; the sheet forms added to them: 61584 measured (59473 before).
+    Lights: 64500,
+    Button: 6400,
+  };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -300,29 +320,28 @@ test('the picture’s parts from the built package, bundled and minified (React 
   }
 });
 
-test('the parts that open a menu or a popover: bundled as one file they carry the phone forms inlined; split, the forms are a chunk of their own', async () => {
-  // Measured (esbuild 0.28.2, bytes gzip, through the react entry). As one file, the phone forms inlined: Menu 20110
-  // (8499 without them), Popover 23559 (12500), IconButton 22370 (10822), Section 22644 (11782), Panel 22557 (19076).
-  // Split, the forms (touch-forms) are fetched only when wanted: they never stand in the first load's files.
+test('the parts that open a menu or a popover, bundled and minified (React outside): within their ceilings', async () => {
+  // Under the touch scope a menu is a sheet of lines and a popover a sheet. Those forms are imported with Menu and
+  // Popover, never fetched later: a menu opens at once and always, with no wait on the network. Measured (esbuild
+  // 0.28.2, bytes gzip, through the React entry as one file); the ceilings leave about a tenth of room.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Menu: 22100, Popover: 25900, IconButton: 24600, Section: 24900, Panel: 24800 };
+  const ceilings = {
+    // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before).
+    Menu: 20600,
+    // Carries the sheet forms and the Sheet: 22492 measured (12500 before).
+    Popover: 24800,
+    // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before).
+    IconButton: 22900,
+    // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before).
+    Section: 23300,
+    // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before).
+    Panel: 23100,
+  };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
-    const one = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
-    const bytes = gzipSync(one.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
-    assert.ok(bytes < ceiling, `${name} as one file: ${bytes} bytes gzip`);
-    const split = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', splitting: true, outdir: path.join(root, '.split-check'), write: false, metafile: true, external: ['react', 'react-dom'], logLevel: 'silent' });
-    const outputs = split.metafile.outputs;
-    const first = new Set();
-    const walk = (/** @type {string} */ k) => {
-      if (first.has(k)) return;
-      first.add(k);
-      for (const i of outputs[k]?.imports ?? []) if (i.kind === 'import-statement' && outputs[i.path]) walk(i.path);
-    };
-    walk(Object.keys(outputs).find((k) => outputs[k]?.entryPoint && !k.includes('touch-forms')) ?? '');
-    const formsIn = (/** @type {string} */ k) => Object.keys(outputs[k]?.inputs ?? {}).some((i) => i.endsWith('react/touch-forms.js'));
-    assert.ok(![...first].some(formsIn), `${name}: the phone forms are not in the first load`);
-    assert.ok(Object.keys(outputs).some((k) => !first.has(k) && formsIn(k)), `${name}: the phone forms are a chunk fetched later`);
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });

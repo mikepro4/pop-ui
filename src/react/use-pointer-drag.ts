@@ -3,10 +3,9 @@
 // pointer captured once it has, ⇧ ⌥ ⌃ ⌘ read on every move, Esc and a lost pointer as a cancel, and the moves handed
 // over at most once a frame, outside React. useValue's scrub and track run on it; under touch, `afterHold` makes it
 // wait for a long press (useLongPress with onLift) to lift the thing first.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { nextGesture } from './gesture.ts';
 import { holdAt, markDragging } from './hold.ts';
-import { useLatest } from './parts.ts';
 import type { GestureKind } from './types.ts';
 
 /** A point of a drag, in the element's own CSS pixels (units 'px') or in shares of it (units 'share'). */
@@ -394,8 +393,14 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
   };
 }
 
-// useLatest lives with the parts' shared helpers (a hook that needs nothing of the drag need not load it); kept here too.
-export { useLatest };
+/** Keeps the latest value in a ref, written after each render, for handlers that outlive it. */
+export function useLatest<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
 
 /**
  * A drag on an element of your own. Put `ref` on the element; the hook listens to it natively, so React does not
