@@ -7,7 +7,7 @@ import { cleanup, fire, mount, rightClick, typeKey, wait } from './render.test-h
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, type MouseEvent as ReactMouseEvent } from 'react';
+import { act, createElement as h, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Panel, onGround } from './panel.ts';
 import { Section, STORE_PREFIX } from './section.ts';
 
@@ -139,6 +139,60 @@ test('Panel: dock outside a panel group warns once while developing and changes 
   console.warn = before;
   assert.equal(warned.length, 1);
   assert.match(warned[0] ?? '', /PanelGroup/);
+});
+
+test('Panel: under the touch scope its head (tabs) is the sheet’s first line, before its actions, reached by a finger and by keys; at a desk and with no head, as before', async () => {
+  const { Tabs } = await import('./tabs.ts');
+  const chosen: string[] = [];
+  function Viewed(props: { wrap?: Record<string, string> }) {
+    const [view, setView] = useState('design');
+    const tree = h(Panel, {
+      id: 'inspector',
+      label: 'Inspector',
+      actions: h('button', { type: 'button', id: 'reset', 'aria-label': 'Reset all' }),
+      head: h(Tabs, {
+        id: 'views',
+        label: 'Views',
+        value: view,
+        onChange: (id: string) => {
+          chosen.push(id);
+          setView(id);
+        },
+        tabs: [
+          { id: 'design', label: 'Design' },
+          { id: 'motion', label: 'Motion' },
+          { id: 'effects', label: 'Effects' },
+        ],
+      }),
+      children: h('p', { id: 'view' }, view),
+    });
+    return props.wrap ? h('div', props.wrap, tree) : tree;
+  }
+  const m = mount(h(Viewed, { wrap: { 'data-density': 'touch' } }));
+  const sheet = dom.document.querySelector<HTMLElement>('.pu-sheet')!;
+  const ground = sheet.querySelector('.pu-panel__sheet')!;
+  const first = ground.firstElementChild!;
+  assert.ok(first.matches('.pu-panel__head[data-in-sheet]'), 'the head is the sheet’s first line');
+  assert.ok(first.querySelector('[role="tablist"][aria-label="Views"]'), 'with its tabs');
+  assert.ok(first.nextElementSibling?.matches('.pu-panel__actions[data-in-sheet]'), 'then its actions');
+  const tabs = Array.from(first.querySelectorAll<HTMLElement>('[role="tab"]'));
+  assert.deepEqual(tabs.map((t) => t.textContent), ['Design', 'Motion', 'Effects']);
+  act(() => tabs[2]!.click());
+  assert.equal(dom.document.getElementById('view')?.textContent, 'effects', 'a tap shows another view');
+  const now = () => Array.from(first.querySelectorAll<HTMLElement>('[role="tab"]'));
+  act(() => now()[2]!.focus());
+  typeKey(now()[2]!, 'ArrowLeft');
+  assert.equal(dom.document.getElementById('view')?.textContent, 'motion', 'the arrows too');
+  assert.equal(dom.document.activeElement?.textContent, 'Motion');
+  assert.deepEqual(chosen, ['effects', 'motion']);
+  m.unmount();
+
+  const desk = mount(h(Viewed, {}));
+  assert.ok(desk.find('section.pu-panel > .pu-panel__head > [role="tablist"]'), 'at a desk, in the panel’s own head');
+  assert.ok(desk.find('[data-in-sheet]') === null);
+  desk.unmount();
+  panel({}, { 'data-density': 'touch' });
+  assert.ok(dom.document.querySelector('.pu-panel__head[data-in-sheet]') === null, 'no head, no line for it');
 });
 
 // ----------------------------------------------------------------------------------------------------- Section

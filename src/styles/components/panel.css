@@ -2,8 +2,8 @@
  * Panel and Section. A panel: the panel ground, its corners the asset radius, the floating shadow; a head of 36 px
  * (12 px in at the start, 6 at the end) parted from the body by a straight hairline across its inner width; the
  * body its one scroller (POP UI's bar on Windows and Linux, the system's on a Mac); a foot under a hairline. It draws
- * no ring of its own: the control inside does. Under a finger its children stand in a sheet, its actions on the
- * first line, 44 px and 8 apart.
+ * no ring of its own: the control inside does. Under a finger its children stand in a sheet, its head (tabs) on the
+ * first line filling the sheet's width, its actions on the next, 44 px and 8 apart.
  *
  * A section: a head of 28 px (the scope's target when larger, 44 under a finger) whose chevron stands before the
  * title, always shown, turned a quarter when open; a straight hairline between two sections; folded, its hint at the
@@ -116,6 +116,19 @@
   .pu-panel__sheet {
     display: flex;
     flex-direction: column;
+  }
+
+  /* Its head in the sheet: the first line, the tabs filling its width (each tab an equal share), over a hairline. */
+  .pu-panel__head[data-in-sheet] {
+    height: auto;
+    min-height: var(--pu-target);
+    margin: 0 0 8px;
+    padding: 0 0 4px;
+  }
+
+  .pu-panel__sheet > .pu-panel__head[data-in-sheet] > .pu-tabs {
+    flex: 1 1 auto;
+    margin-inline-start: 0;
   }
 
   .pu-skeleton-rows {

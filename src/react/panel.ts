@@ -2,7 +2,8 @@
 // A surface that holds one part of an editor: a 36 px head with its title (or tabs) and its actions, a body that is
 // its one scroller, an optional foot. A region landmark named by its title. A right click on its ground (where nothing
 // more particular answers), ⇧ F10 on the panel itself, or a finger held still on its ground opens its menu. Under the
-// touch scope the same children are drawn in a Sheet with its title, its actions in the sheet's first row. Docked in a
+// touch scope the same children are drawn in a Sheet with its title, its head (tabs) filling the sheet's first row and
+// its actions in the row after. Docked in a
 // PanelGroup (`dock`), it resizes by its edge and folds to a rail: the group tells it its side and its fold, and gives
 // it the fold button its head shows at its outer edge; docked, it stays a panel under touch (the group is a desk's).
 import { createElement, Fragment, useContext, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
@@ -165,6 +166,9 @@ export function Panel(props: PanelProps): JSX.Element {
         children: createElement(
           'div',
           { ref: ground, id, className: 'pu-panel__sheet', 'data-pu-panel': '', 'aria-busy': loading || undefined, ...owned.attributes, ...pressHandlers },
+          // Its head (tabs) as the sheet's first line, filling its width: the sheet's own head is a heading and the handle
+          // that pulls it, and is hidden at peek; the views stay in reach at every detent.
+          head ? createElement('div', { className: 'pu-panel__head', 'data-in-sheet': '' }, head) : null,
           actions ? createElement('div', { className: 'pu-panel__actions', 'data-in-sheet': '' }, actions) : null,
           content,
         ),
