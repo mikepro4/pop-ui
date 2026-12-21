@@ -203,8 +203,6 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   const regions = items.flatMap((item) => (item.kind === 'region' ? [{ key: item.key, info: item.hint ?? registered[item.key] ?? null }] : []));
   const docks = regions.flatMap((r) => (r.info ? [r.info] : []));
   const docksKey = docks.map((d) => `${d.id}:${d.title}:${d.dock.side}:${d.dock.min}:${d.dock.rest}:${d.dock.max}`).join(' ');
-  const looseRef = useRef(regions);
-  looseRef.current = regions;
   const docksKeyRef = useRef(docksKey);
   docksKeyRef.current = docksKey;
   const measuredFor = useRef<string | null>(null);
@@ -259,7 +257,8 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
 
   /** A person's change of one panel: drawn, told once, kept. */
   const apply = useCallback((id: string, patch: Partial<DockShape>, say = false) => {
-    const now = shapeRef.current;
+    // A panel that joined while an edge was held (the measure waits for the release) takes its kept shape first.
+    const now = { ...shapeRef.current, ...restore.current() };
     const was = now[id];
     const docked = latest.current.docks.find((d) => d.id === id);
     if (!was || !docked) return;
@@ -279,8 +278,11 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       // What is kept for a panel not in the group now (one still to come, one gone with the shell's bar form) stays,
       // when it was kept on this step.
       const step = tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current;
+      // and a panel whose kept shape has not been applied yet writes nothing over it.
       const kept = readStore(key);
-      writeStore(key, step, kept && kept.step === step ? { ...kept.layout, ...layout } : layout);
+      const base: PanelLayout = kept && kept.step === step ? kept.layout : {};
+      const ours = Object.fromEntries(Object.entries(layout).filter(([one]) => joined.current.has(one) || !(one in base)));
+      writeStore(key, step, { ...base, ...ours });
     }
   }, [words]);
 
@@ -348,21 +350,22 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   // for a panel that never comes: no timer, nothing kept but the ids that have joined.
   const painted = useRef(false);
   const joined = useRef(new Set<string>());
-  const restore = useRef(() => {});
+  const restore = useRef((): PanelLayout => ({}));
   restore.current = () => {
-    if (!painted.current || (auto && !measured.current)) return;
+    if (!painted.current || (auto && !measured.current)) return {};
     const ids = latest.current.docks.map((d) => d.id);
     const fresh = ids.filter((id) => !joined.current.has(id));
     joined.current = new Set(ids);
     const key = latest.current.storageKey;
-    if (!fresh.length || !key) return;
+    if (!fresh.length || !key) return {};
     const kept = readStore(key);
     const now = tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current;
-    if (!kept || kept.step !== now) return;
+    if (!kept || kept.step !== now) return {};
     const layout = Object.fromEntries(Object.entries(kept.layout).filter(([id]) => fresh.includes(id)));
-    if (!Object.keys(layout).length) return;
+    if (!Object.keys(layout).length) return {};
     if (!latest.current.given) setOwn((o) => ({ ...o, ...layout }));
     latest.current.onLayout?.({ ...shapeRef.current, ...layout }, 'restore');
+    return layout;
   };
   useEffect(() => {
     // A new name: every panel's kept choice is read from it.
@@ -380,10 +383,12 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     link?.report(direction, latest.current.docks);
   }, [link, direction, docksKey]);
 
-  // A region that is neither a docked panel nor a PanelGroup.Dock is drawn as it is, its own size: said in development.
+  // A region that is neither a docked panel nor a PanelGroup.Dock is drawn as it is, its own size: said in development,
+  // for a region that has drawn something that is not a panel (one still empty may yet draw its panel, late).
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (looseRef.current.some((r) => !r.info))
+      const loose = root.current?.querySelectorAll(':scope > .pu-dock[data-loose] > .pu-dock__body') ?? [];
+      if (Array.from(loose).some((body) => body.childNodes.length > 0))
         warnOnce('a PanelGroup holds a child that is neither a Panel with a dock (registered, at any depth), a PanelGroup.Dock, nor the PanelGroup.Fill: it is drawn as it is.');
     }, 0);
     return () => clearTimeout(timer);
@@ -655,22 +660,29 @@ function Edge(props: EdgeProps): JSX.Element {
       // The tag stands at the pointer, along the edge.
       if (tag.current) tag.current.style.setProperty(row ? 'top' : 'left', `${Math.round(row ? at.y : at.x)}px`);
     },
+    // However it ends, the group hears it (a patch of nothing changes nothing), so a panel that joined while the edge
+    // was held takes its kept shape then.
     onEnd: (_at, moved) => {
       const s = drag.current;
       if (!s || !moved) {
         unmark();
+        apply(id, {});
         return;
       }
       const folding = s.now < 0;
       const changed = folding ? !shape.folded : shape.folded || s.now !== shape.size;
       if (!changed) {
         putBack();
+        apply(id, {});
         return;
       }
       unmark();
       apply(id, folding ? { folded: true } : { size: s.now, folded: false });
     },
-    onCancel: () => putBack(),
+    onCancel: () => {
+      putBack();
+      apply(id, {});
+    },
   });
 
   // Unmounted in the middle of a drag: the marks it left on the page go with it.

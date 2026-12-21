@@ -757,3 +757,31 @@ test('in development, a panel known only once it registers says to wrap it in Pa
     console.warn = warn;
   }
 });
+
+test('a panel that arrives while an edge is held takes its kept shape at the release, and the release writes nothing over it', async () => {
+  undo.push(measure('pu-dock__edge', 6, 500));
+  keep('held', 0, { layers: { size: 240, folded: false }, notes: { size: 300, folded: false } });
+  lateGroup('held', [h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'x' }), h(Late, { key: 'b', id: 'notes', side: 'end' })]);
+  await wait(5);
+  await drag(edgeOf('layers'), 3, 10, false);
+  land('notes');
+  assert.equal(sizeOf('notes'), '264px', 'while the edge is held, nothing but the drag');
+  act(() => pointer(edgeOf('layers'), 'pointerup', 130));
+  assert.equal(sizeOf('notes'), '300px', 'its kept width at the release');
+  assert.equal(sizeOf('layers'), '270px');
+  assert.match(dom.localStorage.getItem(`${STORE_PREFIX}held`) ?? '', /"notes":\{"size":300/);
+  // An Esc instead of a release: the same.
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  undo.push(measure('pu-dock__edge', 6, 500));
+  keep('esc', 0, { notes: { size: 300, folded: false } });
+  lateGroup('esc', [h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'x' }), h(Late, { key: 'b', id: 'notes', side: 'end' })]);
+  await wait(5);
+  await drag(edgeOf('layers'), 3, 10, false);
+  land('notes');
+  act(() => {
+    dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  assert.equal(sizeOf('notes'), '300px');
+});
