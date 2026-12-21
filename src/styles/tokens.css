@@ -80,7 +80,8 @@
     --pu-raw-blue: #6ea8ff;
     --pu-raw-blue-deep: #3e74d6;
 
-    /* Seven hues for kinds of things, bright and deep. */
+    /* Seven hues for kinds of things, bright and deep: 1 blue, 2 violet, 3 pink, 4 green, 5 teal, 6 white (in light a
+       neutral grey), 7 orange. */
     --pu-raw-hue-1: #6ea8ff;
     --pu-raw-hue-2: #a78bfa;
     --pu-raw-hue-3: #f47ac0;
@@ -125,7 +126,9 @@
     --pu-weight-title: 600;
     --pu-width-text: 100%;
 
-    /* Icons are drawn on a 16 px grid with a 1.5 px line, shown at the scope's sizes (scopes.css). */
+    /* Icons are drawn on a 16 px grid with a 1.5 px line, and shown at that size unless the scope's small, middle or
+       large size is asked for (scopes.css). */
+    --pu-icon-grid: 16px;
     --pu-icon-stroke: 1.5px;
 
     /* Corners: a superellipse where the browser draws one, a circular corner at 0.8 of the radius where it does
@@ -136,7 +139,9 @@
     --pu-radius-round: 50%;
 
     /* Motion. Movement on one strong out curve, colour on plain ease; nothing in the chrome overshoots, and
-       nothing lasts longer than 400 ms. --pu-motion is 1, or 0 when less motion is asked for. */
+       nothing but the two loops (pulse, spin) lasts longer than 400 ms; closing takes half as long as opening.
+       --pu-motion is 1, or 0 when less motion is asked for. Both curves are written as the time model stores a
+       curve (four numbers, ", " between), so a key can take one as it is: --pu-ease-colour is CSS's own ease. */
     --pu-duration-press: 90ms;
     --pu-duration-fast: 140ms;
     --pu-duration-open: 200ms;
@@ -147,7 +152,7 @@
     --pu-duration-pulse: 1600ms;
     --pu-duration-spin: 700ms;
     --pu-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --pu-ease-colour: ease;
+    --pu-ease-colour: cubic-bezier(0.25, 0.1, 0.25, 1);
     --pu-open-scale: 0.97;
     --pu-close-scale: 0.99;
     --pu-motion: 1;
@@ -317,7 +322,10 @@
     --pu-info-soft: color-mix(in srgb, var(--pu-info) 14%, transparent);
 
     /* Seven numbered hues for the kinds of things in a list of layers and on a timeline, and one for a group.
-       You map your kinds to the numbers once. */
+       You map your kinds to the numbers once and use the same number in every view. A hue is shown as a small round
+       dot before the word or as a tint of the whole fill (--pu-kind-tint, 10 to 30%), always beside the kind's icon
+       or name; never as a line along one edge, and never for a state (chosen, keyed, an error). Words on a tint take
+       ink 1 or ink 2 up to 20%; above that, ink 1 (ink 2 on 30% of hue 6 falls to 4.00 : 1 in dark). */
     --pu-kind-1: var(--pu-raw-hue-1);
     --pu-kind-2: var(--pu-raw-hue-2);
     --pu-kind-3: var(--pu-raw-hue-3);
