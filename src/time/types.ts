@@ -12,7 +12,8 @@ export type EaseWord = 'linear' | 'hold' | 'in' | 'out' | 'in-out' | 'smooth';
  *   steps(n)                            n from 1 to 60: a jump at the end of each of n equal steps
  *   curve(x1, y1, x2, y2, x, y, ...)    cubic stretches through points of its own, six numbers a stretch
  *
- * Any other text cannot be followed: it is read as a straight line and `parseEase` returns null.
+ * Any other text cannot be followed: it is read as a straight line. `parseEase` also reads looser forms (spacing,
+ * `.5`, CSS's `ease-in` or `steps(4, end)`) and returns them in the one spelling above, or null.
  */
 export type Ease = EaseWord | (string & {});
 

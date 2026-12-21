@@ -63,9 +63,35 @@ export function kindOf(ease: Ease): EaseKind {
   return 'linear';
 }
 
-/** The easing in its one stored spelling, or null when it cannot be followed. */
+/** CSS's names for curves and steps, as the model spells them. */
+const CSS_NAMES: Readonly<Record<string, string>> = {
+  ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
+  'ease-in': 'in',
+  'ease-out': 'out',
+  'ease-in-out': 'in-out',
+  'step-end': 'hold',
+};
+
+/** Text as a person or a stylesheet writes it, brought to the shape the stored spellings are read in. */
+function tidy(text: string): string {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s*([(),])\s*/g, '$1')
+    .replace(/(^|[(,])(-?)\.(?=\d)/g, (_, before: string, sign: string) => `${before}${sign}0.`)
+    .replace(/,/g, ', ');
+  const steps = /^steps\((\d+), (?:end|jump-end)\)$/.exec(t);
+  return CSS_NAMES[t] ?? (steps ? `steps(${steps[1]})` : t);
+}
+
+/**
+ * The easing in its one stored spelling, or null when it cannot be followed. It reads what people and stylesheets
+ * write as well: any case and spacing, numbers like `.5`, CSS's `ease`, `ease-in`, `ease-out`, `ease-in-out` and
+ * `step-end`, and `steps(n, end)`. A key should store what this returns: easeAt reads the stored spelling only.
+ */
 export function parseEase(text: string): Ease | null {
   if (typeof text !== 'string') return null;
+  text = tidy(text);
   if (text === 'linear' || text === 'hold' || text === 'in' || text === 'out' || text === 'in-out' || text === 'smooth') return text;
   const b = bezierText(text);
   if (b) return spell(b);
@@ -81,7 +107,8 @@ export function parseEase(text: string): Ease | null {
 const straight: Curve = (p) => (!(p > 0) ? 0 : p >= 1 ? 1 : p);
 const held: Curve = (p) => (p >= 1 ? 1 : 0);
 const compiled = new Map<string, Curve>();
-const KEEP = 256;
+// A document may hold a few thousand spellings; compiled curves are small, so a few thousand are kept.
+const KEEP = 4096;
 
 function compile(ease: string): Curve {
   const spring = springOf(ease);
@@ -102,7 +129,7 @@ function compile(ease: string): Curve {
 }
 
 /**
- * The curve an easing names, compiled once per spelling and kept in a map of at most 256 spellings. Every curve gives
+ * The curve an easing names, compiled once per spelling and kept in a map of at most 4,096 spellings (the oldest leaves first). Every curve gives
  * exactly 0 at p ≤ 0 and exactly 1 at p ≥ 1. `smooth` read alone, and anything that cannot be followed, is the
  * straight line.
  */

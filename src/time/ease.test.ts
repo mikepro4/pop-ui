@@ -102,7 +102,9 @@ test('cubic-bezier: limits and the one stored spelling', () => {
   assert.equal(parseEase('cubic-bezier(0.123456, -0.00001, 1, 4)'), 'cubic-bezier(0.1235, 0, 1, 4)');
   assert.equal(parseEase('cubic-bezier(1.1, 0, 0.5, 1)'), null);
   assert.equal(parseEase('cubic-bezier(0.5, 4.1, 0.5, 1)'), null);
-  assert.equal(parseEase('cubic-bezier(.5, 0, .5, 1)'), null);
+  // easeAt reads the stored spelling only; parseEase tidies a looser one into it.
+  assert.equal(easeAt('cubic-bezier(.45, 0.05, .55, 0.95)', 0.3), 0.3);
+  assert.equal(parseEase('cubic-bezier(.45, 0.05, .55, 0.95)'), 'cubic-bezier(0.45, 0.05, 0.55, 0.95)');
   assert.equal(easeAt('cubic-bezier(1.1, 0, 0.5, 1)', 0.4), 0.4);
   assert.equal(spell([0.123456, 1.5, 2, -9]), 'cubic-bezier(0.1235, 1.5, 1, -4)');
   assert.equal(kindOf('cubic-bezier(0.3, 0.1, 0.25, 1)'), 'curve');
@@ -156,7 +158,7 @@ test('steps(4) at 0.24, 0.25, 0.99 and 1 gives 0, 0.25, 0.75 and 1; steps(0) and
   assert.equal(easeAt('steps(4)', 0.99), 0.75);
   assert.equal(easeAt('steps(4)', 1), 1);
   assert.equal(kindOf('steps(4)'), 'steps');
-  for (const bad of ['steps(0)', 'steps(61)', 'steps(-1)', 'steps(2.5)', 'steps(4, end)']) {
+  for (const bad of ['steps(0)', 'steps(61)', 'steps(-1)', 'steps(2.5)', 'steps(4, start)']) {
     assert.equal(parseEase(bad), null, bad);
     assert.equal(easeAt(bad, 0.6), 0.6, bad);
   }
@@ -212,4 +214,34 @@ test('stronger: the next preset of its group, its ends held; a curve of its own 
   const up = feelOf(bezierOf(stronger(own, 1))!);
   assert.ok(Math.abs(up.strength - 0.5) < 0.01 && Math.abs(up.balance - 0.7) < 0.01, JSON.stringify(up));
   assert.equal(stronger('spring(0.45, 0.33)', 1), 'spring(0.45, 0.33)');
+});
+
+test('the compiled map stays bounded: past 4,096 spellings the oldest is compiled anew', () => {
+  const first = curveFor('cubic-bezier(0.31, 0.07, 0.29, 1)');
+  const recent: ReturnType<typeof curveFor>[] = [];
+  for (let i = 0; i < 5000; i++) recent.push(curveFor(`cubic-bezier(0.4, ${(i / 10000).toFixed(4)}, 0.6, 1)`));
+  // The first has left the map: asked again, it is a new function that reads the same.
+  const again = curveFor('cubic-bezier(0.31, 0.07, 0.29, 1)');
+  assert.notEqual(again, first);
+  assert.equal(again(0.4), first(0.4));
+  // One of the last thousand is still held.
+  assert.equal(curveFor(`cubic-bezier(0.4, ${(4990 / 10000).toFixed(4)}, 0.6, 1)`), recent[4990]);
+});
+
+test('parseEase reads what people and stylesheets write, and returns the one stored spelling', () => {
+  assert.equal(parseEase(' cubic-bezier( .4 , 0 , .2 , 1 ) '), 'cubic-bezier(0.4, 0, 0.2, 1)');
+  assert.equal(parseEase('Cubic-Bezier(0.3,-.5,0.7,1.5)'), 'cubic-bezier(0.3, -0.5, 0.7, 1.5)');
+  assert.equal(parseEase('ease'), 'cubic-bezier(0.25, 0.1, 0.25, 1)');
+  assert.equal(parseEase('ease-in'), 'in');
+  assert.equal(parseEase('ease-out'), 'out');
+  assert.equal(parseEase('ease-in-out'), 'in-out');
+  assert.equal(parseEase('step-end'), 'hold');
+  assert.equal(parseEase('steps(4, end)'), 'steps(4)');
+  assert.equal(parseEase('steps(4,jump-end)'), 'steps(4)');
+  assert.equal(parseEase('spring( .65 , 0.1 )'), 'spring(0.65, 0.1)');
+  // What CSS writes that the model has no curve for stays unfollowable.
+  for (const bad of ['steps(4, start)', 'step-start', 'ease-out-back', 'cubic-bezier(.4, 0, .2)']) assert.equal(parseEase(bad), null, bad);
+  // easeAt reads the stored spelling only.
+  assert.equal(easeAt('ease-in', 0.35), 0.35);
+  assert.notEqual(easeAt(parseEase('ease-in')!, 0.35), 0.35);
 });
