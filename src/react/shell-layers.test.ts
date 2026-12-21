@@ -2,9 +2,11 @@
 // not heard by the part that holds it in the tree; the modal sheets' one step of history; the scope a sheet's children
 // read from their first render; every layer above the ones opened before it; a turned phone; a sheet's height when
 // focus moves in; a dial with no value; minus and plus onto the step's grid.
-import { dom, frame, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, rightClick, typeKey, wait, watchListeners } from './render.test-helper.ts';
+import { dom, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
 import { listeningForBack } from './back-step.ts';
@@ -17,6 +19,8 @@ import { Section } from './section.ts';
 import { Sheet, type Detent } from './sheet.ts';
 import type { Commit } from './types.ts';
 import { ValueRow } from './value-row.ts';
+
+useTestClock();
 
 afterEach(() => {
   cleanup();

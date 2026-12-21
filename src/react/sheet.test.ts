@@ -2,15 +2,19 @@
 // (slop, ends, closing, a tap on the grabber, drive without a render), the grabber's keys, Esc, modal focus and
 // inertness, the scrim, the system's Back, the head and the stack, the scope it is opened in, the visual viewport and
 // the insets, a server's markup, and nothing left behind: no listener at rest, nothing in the body after it closes.
-import { dom, frame, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, sizeAll, typeKey, wait, watchListeners } from './render.test-helper.ts';
+import { dom, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, sizeAll, typeKey, watchListeners } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { detentHeights, landing, MODAL_GAP, PEEK, Sheet, useSheetStack, type Detent } from './sheet.ts';
 import { SafeArea, useSafeArea, type Insets } from './safe-area.ts';
 import { layersOpen } from './layers.ts';
+
+useTestClock();
 
 afterEach(cleanup);
 

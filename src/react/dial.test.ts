@@ -2,14 +2,18 @@
 // stops the run, a second finger ten times finer); Esc and a lost pointer cancel; minus and plus as one commit a run;
 // Reset and a double press; typing in place and on the pad; its keys through useValue; what it says; every state; its
 // menu; no render per move and nothing left after it is gone. And the row that opens it under a finger.
-import { dom, frame, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, placeAt, rightClick, typeKey, wait, watchListeners } from './render.test-helper.ts';
+import { dom, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, placeAt, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState } from 'react';
 import { buttonStep, Dial, dialSpan, fineFor, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
 import type { Commit } from './types.ts';
 import { ValueRow } from './value-row.ts';
+
+useTestClock();
 
 afterEach(cleanup);
 
@@ -122,8 +126,9 @@ test('a flick stops at the range’s end', async () => {
   dial(log);
   const t = { pointerType: 'touch', pointerId: 2 };
   await act(async () => pointer(ruler(), 'pointerdown', 600, t));
-  await move(ruler(), [590, 540, 480, 420], t);
-  await act(async () => pointer(ruler(), 'pointerup', 420, { ...t, buttons: 0 }));
+  // 100 px a frame: 6 px a ms, enough to carry it past the end.
+  await move(ruler(), [560, 460, 360, 260], t);
+  await act(async () => pointer(ruler(), 'pointerup', 260, { ...t, buttons: 0 }));
   for (let i = 0; i < 40 && root().hasAttribute('data-running'); i += 1) await wait(100);
   assert.equal(log.commits.length, 1);
   assert.equal(log.commits[0]?.value, 2);
@@ -166,8 +171,10 @@ test('a second finger held on the Dial makes the next moves ten times finer, and
   assert.ok(before > 0, 'it moved before');
   assert.ok(Math.abs((log.inputs.at(-1) ?? 0) - (0.64 - (20 + 80 * 0.1) / 800)) < 1e-9, '80 px moved the scale 8 px');
   await act(async () => pointer(dom.document.body, 'pointerup', 700, { pointerType: 'touch', pointerId: 9, buttons: 0 }));
+  // The finger rests before it lifts (more than the 100 ms a release's speed is read over), so the lift is never a
+  // flick, however slowly a busy machine runs the moves above.
+  await wait(150);
   await act(async () => pointer(ruler(), 'pointerup', 500, { ...t, buttons: 0 }));
-  await wait(20);
   assert.equal(log.commits.length, 1, 'still one gesture, one commit');
 });
 
