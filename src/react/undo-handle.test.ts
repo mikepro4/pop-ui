@@ -2,6 +2,7 @@
 // the same as under a consumer of commits only, undo back exactly to where it began; Esc cancels, the held arrow too.
 import { dom, frame, key, pointer } from './dom.test-helper.ts';
 import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { CONSUMERS, holds, judge, judgeTwo, newProbe, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Frame } from './frame.ts';
@@ -98,12 +99,10 @@ for (const c of CASES) {
     });
 }
 
-/** A known gap, kept here so it is seen and turns green when mended: a part that draws the value it is given begins a
- *  second gesture from that value, so before a late consumer has applied the first gesture's commit the second takes a
- *  stale start (and Lights, seeing the commit land under it, cancels it). */
-const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+// Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
+// handle holds its commit until it is applied: commit-hold.ts), not from the place still given, a stale one.
 
-test('Handle: a drag, then at once a held arrow, the drag’s commit not yet come back (L): two steps, each its own', { todo: STALE }, async () => {
+test('Handle: a drag, then at once a held arrow, the drag’s commit not yet come back (L): two steps, each its own', async () => {
   const s = setup('L');
   await drag(s.probe, s.button, { x: 10, y: 10 }, [{ x: 30, y: 10 }, { x: 50, y: 10 }]);
   await held(s.probe, s.button, 'ArrowDown', 1);
@@ -111,3 +110,46 @@ test('Handle: a drag, then at once a held arrow, the drag’s commit not yet com
 });
 
 void dom;
+
+test('Handle: two drags, the first one’s commit not yet come back (L): the second begins where the first ended', async () => {
+  const s = setup('L');
+  for (const [a, z] of [[10, 50], [50, 90]] as const) {
+    await act(async () => pointer(s.button, 'pointerdown', a, { y: 10 }));
+    for (const x of [a + 10, z])
+      await act(async () => {
+        pointer(s.button, 'pointermove', x, { y: 10 });
+        await frame();
+      });
+    await act(async () => pointer(s.button, 'pointerup', z, { y: 10 }));
+  }
+  holds(await judgeTwo(s.probe), 'Handle, two drags, L');
+});
+
+test('Handle: a held arrow released, then at once a drag, the keys’ commit not yet come back (L): two steps', async () => {
+  const s = setup('L');
+  await held(s.probe, s.button, 'ArrowRight', 2);
+  await drag(s.probe, s.button, { x: 10, y: 10 }, [{ x: 30, y: 10 }, { x: 50, y: 20 }]);
+  holds(await judgeTwo(s.probe), 'Handle, keys then drag, L');
+});
+
+test('Handle under L: from the drag’s commit until the consumer applies it, it is drawn where the drag put it', async () => {
+  const s = setup('L');
+  await act(async () => pointer(s.button, 'pointerdown', 10, { y: 10 }));
+  for (const [i, x] of [30, 70].entries()) {
+    await act(async () => {
+      pointer(s.button, 'pointermove', x, { y: 10 });
+      await frame();
+    });
+    // One tick after the first move only: that input lands after the commit is sent, before the commit does.
+    if (i === 0) await act(async () => s.probe.tick());
+  }
+  await act(async () => pointer(s.button, 'pointerup', 70, { y: 10 }));
+  const drawn = () => [s.button.style.left, s.button.style.top, s.button.getAttribute('aria-valuenow')].join(' ');
+  const atEnd = drawn();
+  assert.equal(atEnd, '65% 50% 0.65');
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => s.probe.tick());
+    assert.equal(drawn(), atEnd, `tick ${i + 1}`);
+  }
+  assert.equal(s.probe.value().x, 0.65);
+});

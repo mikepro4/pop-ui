@@ -9,6 +9,7 @@
 // The drag is measured through the scale the frame is drawn at (a zoomed page, a scaled panel, a transformed figure),
 // not through a rotation: a handle inside a turned ancestor is not supported, and drifts by the turn.
 import { createElement as h, Fragment, useContext, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
+import { useCommitHold } from './commit-hold.ts';
 import { FrameContext, geometryOf, FIT, type FrameGeometry, type Mods } from './frame-view.ts';
 import { nextGesture } from './gesture.ts';
 import type { MenuEntry } from './menu.ts';
@@ -121,6 +122,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const geometry = useContext(FrameContext) ?? geometryOf(FIT, 0, 0);
   const latest = useLatest({ props, geometry });
   const button = useRef<HTMLButtonElement | null>(null);
+  // Drawn, and begun from: the place given, or a commit of the handle's the application has not applied yet.
+  const kept = useCommitHold<Place>(() => button.current?.ownerDocument.defaultView);
+  const place = kept.read({ x: props.x, y: props.y });
+  const placeNow = (): Place => kept.read({ x: latest.current.props.x, y: latest.current.props.y });
   const stalkEl = useRef<HTMLSpanElement | null>(null);
   const off = disabled !== false;
   const reason = typeof disabled === 'string' ? disabled : undefined;
@@ -151,7 +156,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       // (the place given may not show that commit yet).
       const k = keyed.current;
       endKeys();
-      const from = k ? k.at : { x: p.x, y: p.y };
+      const from = k ? k.at : placeNow();
       // Whether it was chosen before this press: a press chooses it, but under a finger only a tap before moves it.
       grip.current = { from, at: from, chosen: p.selected };
       p.onPress?.(modsOf(at));
@@ -173,6 +178,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const dx = ax === 'y' || geo.width <= 0 ? 0 : at.dx / (geo.width * zoom);
       const dy = ax === 'x' || geo.height <= 0 ? 0 : at.dy / (geo.height * zoom);
       g.at = { x: round6(g.from.x + dx), y: round6(g.from.y + dy) };
+      kept.input(g.at);
       p.onInput(g.at, modsOf(at), at.gesture);
     },
     onEnd: (at, moved) => {
@@ -181,13 +187,18 @@ export function Handle(props: HandleProps): JSX.Element | null {
       if (!moved || !g) return;
       setBusy(false);
       const p = latest.current.props;
-      if (g.at.x === g.from.x && g.at.y === g.from.y) return;
+      if (g.at.x === g.from.x && g.at.y === g.from.y) {
+        kept.forget();
+        return;
+      }
+      kept.keep({ value: g.at, from: g.from });
       p.onCommit({ value: g.at, from: g.from, gesture: at.gesture, label: p.action ?? p.label });
     },
     onCancel: (gesture) => {
       const g = grip.current;
       grip.current = null;
       setBusy(false);
+      kept.forget();
       if (g) latest.current.props.onCancel?.(g.from, gesture);
     },
   });
@@ -209,14 +220,18 @@ export function Handle(props: HandleProps): JSX.Element | null {
 
   // Placed after every render, by the same function a control calls while it moves the handle itself.
   useBrowserLayoutEffect(() => {
-    if (button.current) placeHandle(button.current, { x: props.x, y: props.y }, geometry, props.stalk ? { element: stalkEl.current, from: props.stalk } : null);
+    if (button.current) placeHandle(button.current, place, geometry, props.stalk ? { element: stalkEl.current, from: props.stalk } : null);
   });
 
   const endKeys = (): void => {
     const k = keyed.current;
     keyed.current = null;
-    if (!k || (k.at.x === k.from.x && k.at.y === k.from.y)) return;
+    if (!k || (k.at.x === k.from.x && k.at.y === k.from.y)) {
+      kept.forget();
+      return;
+    }
     const p = latest.current.props;
+    kept.keep({ value: k.at, from: k.from });
     p.onCommit({ value: k.at, from: k.from, gesture: k.gesture, label: p.action ?? p.label });
   };
 
@@ -234,6 +249,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       event.stopPropagation();
       const k = keyed.current;
       keyed.current = null;
+      kept.forget();
       props.onCancel?.(k.from, k.gesture);
       return;
     }
@@ -248,10 +264,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
     if ((axis === 'x' && dir[0] === 0) || (axis === 'y' && dir[1] === 0)) return;
     event.preventDefault();
     const step = (props.step ?? 0.01) * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
-    const start = { x: props.x, y: props.y };
-    const k = (keyed.current ??= { from: start, at: start, gesture: nextGesture('key'), mods: modsOf(event) });
+    const k = (keyed.current ??= { from: place, at: place, gesture: nextGesture('key'), mods: modsOf(event) });
     k.at = { x: round6(k.at.x + dir[0] * step), y: round6(k.at.y + dir[1] * step) };
     k.mods = modsOf(event);
+    kept.input(k.at);
     props.onInput(k.at, k.mods, k.gesture);
   };
 
@@ -273,10 +289,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
       role: 'slider',
       'aria-roledescription': words.handle,
       'aria-label': said,
-      'aria-valuenow': round6(props.range?.now ?? (axis === 'y' ? props.y : props.x)),
-      'aria-valuemin': round6(props.range?.min ?? Math.min(0, axis === 'y' ? props.y : props.x)),
-      'aria-valuemax': round6(props.range?.max ?? Math.max(1, axis === 'y' ? props.y : props.x)),
-      'aria-valuetext': value ?? words.place(props.x, props.y),
+      'aria-valuenow': round6(props.range?.now ?? (axis === 'y' ? place.y : place.x)),
+      'aria-valuemin': round6(props.range?.min ?? Math.min(0, axis === 'y' ? place.y : place.x)),
+      'aria-valuemax': round6(props.range?.max ?? Math.max(1, axis === 'y' ? place.y : place.x)),
+      'aria-valuetext': value ?? words.place(place.x, place.y),
       'aria-orientation': axis === 'y' ? 'vertical' : 'horizontal',
       'aria-disabled': off || undefined,
       'aria-description': selected ? words.chosen : undefined,
