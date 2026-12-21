@@ -47,6 +47,18 @@ test('a menu line is one line, and the menu is as wide as its longest line, up t
   assert.equal(decl('.pu-menu__group', 'white-space'), 'nowrap');
 });
 
+test('the sheet of lines: lines a finger’s height, one line each, no ring round its list or a line in hand', () => {
+  assert.equal(decl('.pu-sheetmenu__line', 'min-height'), '48px');
+  assert.equal(decl('.pu-sheetmenu__line', 'white-space'), 'nowrap');
+  assert.equal(decl('.pu-sheetmenu__word', 'text-overflow'), 'ellipsis', 'cut, never wrapped, at a phone’s width');
+  assert.equal(decl('.pu-sheetmenu__icon', 'width'), '20px');
+  // The list takes focus when opened by a press, and the line in hand shows by its fill: the base ring stays off both.
+  const noRing = (part: string) =>
+    blocks.some((b) => b.path.includes(part) && b.path.some((p) => p.includes(':focus-visible')) && b.decls.some((d) => d.prop === 'box-shadow' && d.value === 'none'));
+  assert.ok(noRing('.pu-sheetmenu'), 'no ring round the list');
+  assert.ok(noRing('.pu-sheetmenu__line'), 'no ring on a line in hand');
+});
+
 test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200), its corner 6 px as the spec says', () => {
   assert.equal(decl('.pu-tooltip', 'max-width'), 'min(240px, calc(100vw - 16px))');
   assert.equal(decl('.pu-tooltip__line', 'white-space'), undefined, 'no line held on one line');
