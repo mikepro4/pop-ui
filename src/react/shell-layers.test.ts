@@ -176,6 +176,13 @@ function fakeHistory() {
       return entries.length;
     },
     pressBack: () => act(() => backOne()),
+    /** A jump of more than one entry (history.go(-n)): one popstate, where it lands. */
+    go: (by: number) =>
+      act(() => {
+        at = Math.max(0, Math.min(entries.length - 1, at + by));
+        go(entries[at]!.url);
+        dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: entries[at]!.state as object | null }));
+      }),
     /** A link to a #part of the page: a new entry, and a popstate, as a browser does. */
     hash: (part: string) =>
       act(() => {
@@ -632,4 +639,71 @@ test('the pad’s sign key turns the sign each time it is pressed', () => {
   assert.deepEqual(f, { negative: true, digits: '12' });
   f = typedOn(f, 'sign');
   assert.deepEqual(f, { negative: false, digits: '12' });
+});
+
+test('history: the app replaces the state at the same address, keeping our mark: nothing is taken back, its state stays', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  dom.history.replaceState({ ...(dom.history.state as object), app: 'x' }, '', dom.location.href);
+  m.render(h(One, { open: false }));
+  await settled();
+  assert.equal(hist.backs, 0);
+  assert.deepEqual(hist.state, { page: 1, app: 'x' }, 'the app’s state, without our mark');
+  m.unmount();
+  hist.restore();
+});
+
+test('history: our own step back leaves the page’s scroll handling as it was', async () => {
+  await settled();
+  const hist = fakeHistory();
+  dom.history.scrollRestoration = 'auto';
+  const m = mount(h(One, { open: true }));
+  m.render(h(One, { open: false }));
+  await wait(5);
+  assert.equal(dom.history.scrollRestoration, 'manual', 'held while our step back is on its way');
+  await settled();
+  assert.equal(hist.backs, 1);
+  assert.equal(dom.history.scrollRestoration, 'auto', 'and put back');
+  m.unmount();
+  hist.restore();
+});
+
+test('history: a step of ours left behind by a #part link never stands for a later sheet’s step', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  hist.hash('x');
+  m.render(h(One, { open: false }));
+  await settled();
+  hist.pressBack(); // back to the step left behind, at the page's own address
+  await settled();
+  let closed = 0;
+  const n = mount(h(Sheet, { modal: true, closable: true, title: 'Two', defaultDetent: 'half', onDetent: (d: Detent | 'closed') => (closed += d === 'closed' ? 1 : 0), children: 'two' }));
+  hist.pressBack();
+  await settled();
+  assert.equal(closed, 1, 'Back closed the new sheet');
+  n.unmount();
+  m.unmount();
+  hist.restore();
+});
+
+test('a sheet open from its first render inside a touch region, with nothing else on the page reading scopes: its row is in its touch form', async () => {
+  mount(h('div', { 'data-density': 'touch' }, h(Sheet, { defaultDetent: 'half', title: 'Glow', children: h(ValueRow, { label: 'Glow', defaultValue: 1, step: 1, resetValue: 0, onCommit() {} }) })));
+  await wait(20);
+  assert.ok(dom.document.querySelector('.pu-sheet .pu-value-row[data-dial]'));
+});
+
+test('history: a jump back onto an entry marked by an earlier load closes the sheet, and the old mark is cleaned off', async () => {
+  await settled();
+  const hist = fakeHistory();
+  dom.history.replaceState({ page: 1, puSheetStep: 'an-earlier-load:1' }, '', '/page');
+  dom.history.pushState({ page: 2 }, '', '/page');
+  let closed = 0;
+  mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', onDetent: (d: Detent | 'closed') => (closed += d === 'closed' ? 1 : 0), children: 'one' }));
+  hist.go(-2);
+  await settled();
+  assert.equal(closed, 1, 'not taken for our step');
+  assert.deepEqual(hist.state, { page: 1 }, 'cleaned');
+  hist.restore();
 });

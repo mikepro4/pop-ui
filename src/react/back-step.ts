@@ -9,15 +9,23 @@
 // (pushed, replaced, followed a link to a #part of the page) nothing is taken back: our token is taken off the entry
 // we stand on, if it is there, and the entry is left as the app made it. Only one step back of ours runs at a time.
 const MARK = 'puSheetStep';
-/** This page load's token: a step marked by an earlier load (the page was reloaded with a sheet open) is not ours. */
+/** This page load's token. Each step adds a count to it: a step of an earlier load (the page was reloaded with a sheet
+ *  open), or an earlier step of ours left behind (the app moved to a #part of the page while it was open), is not the
+ *  step we stand on now, and is cleaned off when met. */
 const LOAD = Math.random().toString(36).slice(2);
+let steps = 0;
 
 type Steps = {
   open: { close(): void }[];
   /** The address our step was added at (the same as the entry under it), while it is in the history. */
   at: string | null;
+  /** Our step's own token, and the app's state on the entry as we marked it (to see whether the app has changed it). */
+  token: string;
+  app: string;
   /** A step back of ours is on its way: its popstate is ours, and no other is started. */
   backing: boolean;
+  /** Puts the page's scroll handling back as it was, once our step back has landed. */
+  restore: (() => void) | null;
   pending: ReturnType<typeof setTimeout> | null;
   stop: (() => void) | null;
 };
@@ -27,7 +35,7 @@ const windows = new WeakMap<Window, Steps>();
 function stepsOf(w: Window): Steps {
   let s = windows.get(w);
   if (!s) {
-    s = { open: [], at: null, backing: false, pending: null, stop: null };
+    s = { open: [], at: null, token: '', app: '', backing: false, restore: null, pending: null, stop: null };
     windows.set(w, s);
   }
   return s;
@@ -35,7 +43,12 @@ function stepsOf(w: Window): Steps {
 
 const stateOf = (w: Window): Record<string, unknown> | null => (w.history.state ?? null) as Record<string, unknown> | null;
 const marked = (state: Record<string, unknown> | null): boolean => Boolean(state && MARK in state);
-const ours = (state: Record<string, unknown> | null): boolean => state?.[MARK] === LOAD;
+/** The app's part of a state: everything but our mark. */
+function appPart(state: Record<string, unknown> | null): string {
+  if (!state) return 'null';
+  const { [MARK]: _ours, ...rest } = state;
+  return JSON.stringify(rest);
+}
 
 /** Takes a mark (ours, or an earlier load's) off the entry we stand on, keeping the app's state and address. */
 function unmark(w: Window): void {
@@ -47,8 +60,12 @@ function unmark(w: Window): void {
 
 function add(w: Window, s: Steps): void {
   unmark(w);
-  w.history.pushState({ ...(stateOf(w) ?? {}), [MARK]: LOAD }, '', w.location.href);
+  steps += 1;
+  s.token = `${LOAD}:${steps}`;
+  const state = { ...(stateOf(w) ?? {}), [MARK]: s.token };
+  w.history.pushState(state, '', w.location.href);
   s.at = w.location.href;
+  s.app = appPart(state);
 }
 
 function idle(s: Steps): void {
@@ -64,11 +81,12 @@ function listen(w: Window, s: Steps): void {
     if (s.backing) {
       // Our own step back has landed; a sheet opened meanwhile takes its step now.
       s.backing = false;
+      s.restore?.();
       if (s.open.length && s.at === null) add(w, s);
       idle(s);
       return;
     }
-    if (ours(state)) return;
+    if (state?.[MARK] === s.token) return;
     // An earlier load's mark met on the way is cleaned off; it never stands for a sheet of this load.
     if (marked(state)) unmark(w);
     // Back from our step lands on the entry under it: the same address, without our token. Anything else (a #part of
@@ -86,18 +104,31 @@ function listen(w: Window, s: Steps): void {
 /** The last sheet has closed another way: take our step back if it is still the entry we stand on, untouched. */
 function release(w: Window, s: Steps): void {
   if (s.open.length || s.at === null) return;
-  const untouched = ours(stateOf(w)) && w.location.href === s.at;
+  // Untouched: still our step, at the address we left it, with the app's state as it was when we marked it.
+  const state = stateOf(w);
+  const untouched = state?.[MARK] === s.token && w.location.href === s.at && appPart(state) === s.app;
   s.at = null;
-  if (!untouched || s.backing) {
+  if (!untouched) {
     unmark(w);
     idle(s);
     return;
   }
   s.backing = true;
   listen(w, s);
+  // Going back to the entry under our step must not move the page: it stays where the app left it.
+  const kept = w.history.scrollRestoration;
+  const x = w.scrollX;
+  const y = w.scrollY;
+  w.history.scrollRestoration = 'manual';
+  s.restore = () => {
+    s.restore = null;
+    w.history.scrollRestoration = kept;
+    if (w.scrollX !== x || w.scrollY !== y) w.scrollTo(x, y);
+  };
   w.history.back();
   // A browser that never answers with a popstate does not keep us waiting.
   setTimeout(() => {
+    s.restore?.();
     if (!s.backing) return;
     s.backing = false;
     idle(s);
