@@ -132,6 +132,19 @@
     cursor: default;
   }
 
+  /* A number and its unit read left to right in any page: in a right-to-left one, −0.30 keeps its sign before it. The
+     field still stands at the start of its well there. */
+  .pu-value__input,
+  .pu-value__number,
+  .pu-value__unit {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .pu-value__input:dir(rtl) {
+    text-align: right;
+  }
+
   .pu-value__unit {
     flex: none;
     padding-right: var(--pu-value-pad);

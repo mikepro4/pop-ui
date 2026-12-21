@@ -285,6 +285,36 @@
     --pu-transport-clock: 104px;
     --pu-transport-now: 15px;
     --pu-keypopover-width: 248px;
+    /* A frame on a picture: its well's corner, the room between its head, picture and foot, its head's least height. */
+    --pu-frame-radius: 8px;
+    --pu-frame-gap: 6px;
+    --pu-frame-head: 28px;
+    /* A handle on a picture stands on the work, so it is the same in both themes: a dark ring and a shadow under the
+       mark, which is light (3 : 1 or more on white, on black and anything between), how far the accent ring of a chosen
+       handle reaches, and the halo a finger sees round it. How far a knob stands past what it turns and how near a
+       handle may come to a body are the scope's (scopes.css). */
+    --pu-handle-dark: rgb(0 0 0 / 0.55);
+    --pu-handle-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+    --pu-handle-chosen: 3.5px;
+    --pu-handle-halo: rgb(255 255 255 / 0.24);
+    /* Lights, on the picture: a light's outline, a light switched off or locked, the frame's own line, the whole
+       arrangement's outline, and the dark line under each so it reads on a bright picture; beside it, the most height
+       of the list before it scrolls, a name's least width, an amount's widths, the sequence's bar and its ticks; and
+       the most a picture may take of the window's height, so it is seen whole with the tools above it. */
+    --pu-lights-outline: rgb(255 255 255 / 0.55);
+    --pu-lights-off: rgb(255 255 255 / 0.22);
+    --pu-lights-frame-line: rgb(255 255 255 / 0.35);
+    --pu-lights-whole: rgb(255 255 255 / 0.5);
+    --pu-lights-under: rgb(0 0 0 / 0.5);
+    /* The picture's stage round the frame: the work's own dark, in both themes, so its white lines read there too. */
+    --pu-lights-stage: var(--pu-raw-night-sunken);
+    --pu-lights-list: 226px;
+    --pu-lights-name: 64px;
+    --pu-lights-amount: 88px;
+    --pu-lights-amount-least: 48px;
+    --pu-lights-bar: 8px;
+    --pu-lights-tick: 6px;
+    --pu-lights-picture-most: calc(var(--pu-viewport-h) * 0.6);
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

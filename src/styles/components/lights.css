@@ -1,0 +1,466 @@
+/*
+ * Lights and PlainLights. The control is laid out by its own width (it is its own container, with no padding): one
+ * column under 560 px, picture first, then the sequence, the list and the numbers; from 560 px the picture beside the
+ * list and the numbers, 1.45 parts to 1; at 260 px and under the list drops its amounts. Under a finger the list is a
+ * strip of chips (--pu-lights-strip).
+ *
+ * The picture keeps the frame's ratio and never takes more than --pu-lights-picture-most of the window's height (it
+ * narrows instead), so it is seen whole with the tools above it, upright or turned. Round the frame lies the stage,
+ * where a finger scrolls the page on; on the frame's own area fingers are the picture's.
+ *
+ * On the picture, every line stands on the work, so it is the same in both themes, and has a dark line under it so it
+ * reads on a bright picture as the handles' dark ring does:
+ *   a light       its outline at one radius, 1 px of white at 55%; a shadow dashed; off or locked at 22%;
+ *                 the chosen in the accent at 1.5 px, and its outline at two radii dashed in the accent at 45%
+ *   the frame     its own line, 1 px of white at 35%
+ *   the whole     with nothing chosen, its outline dashed, 1 px of white at 50%
+ */
+
+@layer pop-ui.components {
+  .pu-lights {
+    /* The frame's ratio, written by the control: the picture narrows by it to keep within its height. */
+    --pu-lights-ratio: 1.7778;
+
+    container-type: inline-size;
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-lights__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--pu-space-3);
+    align-items: start;
+  }
+
+  @container (min-width: 560px) {
+    .pu-lights__layout {
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    }
+  }
+
+  .pu-lights__stage,
+  .pu-lights__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-frame-gap);
+    min-width: 0;
+  }
+
+  .pu-lights__side {
+    gap: var(--pu-space-3);
+  }
+
+  .pu-lights__head {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    min-height: var(--pu-panel-head);
+  }
+
+  .pu-lights__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--pu-font-title);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The reading: two equal halves. */
+  .pu-lights__reading {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    width: var(--pu-lights-reading);
+    height: var(--pu-control-sm);
+    padding: var(--pu-space-0-5);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+  }
+
+  .pu-lights__segment {
+    min-width: 0;
+    padding: 0 var(--pu-space-1-5);
+    border: 0;
+    border-radius: calc(var(--pu-radius-control) - var(--pu-space-0-5));
+    background: none;
+    font: var(--pu-font-label);
+    color: var(--pu-ink-2);
+    text-align: center;
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-lights__segment:hover {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-lights__segment[aria-checked="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-lights__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--pu-tool-gap);
+  }
+
+  /* Under a finger the groups stand apart by the targets' own gap: no divider, so six tools fit 304 px. */
+  .pu-lights__divider {
+    display: var(--pu-desk-only);
+    flex: none;
+    align-self: stretch;
+    width: 1px;
+    margin: var(--pu-space-1) var(--pu-space-0-5);
+    background: var(--pu-line);
+  }
+
+  /* -------------------------------------------------------------------------------------------- on the picture */
+
+  .pu-lights .pu-frame__picture {
+    max-width: calc(var(--pu-lights-picture-most) * var(--pu-lights-ratio));
+    margin-inline: auto;
+    background: var(--pu-lights-stage);
+    touch-action: pan-y;
+  }
+
+  .pu-lights__picture {
+    position: absolute;
+  }
+
+  .pu-lights__over {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .pu-lights__over .pu-handle,
+  .pu-lights__ground,
+  .pu-lights__frame-area {
+    pointer-events: auto;
+  }
+
+  /* The stage round the frame: a finger there scrolls the page on. */
+  .pu-lights__ground {
+    position: absolute;
+    inset: 0;
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+  }
+
+  /* The frame's own area: one finger chooses, two are the arrangement's. */
+  .pu-lights__frame-area {
+    position: absolute;
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* The lines stay inside the well (the handles do not: one at the edge is whole). */
+  .pu-lights__lines {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--pu-frame-radius);
+    clip-path: inset(0 round var(--pu-frame-radius));
+    pointer-events: none;
+  }
+
+  .pu-lights__frame-line,
+  .pu-lights__whole,
+  .pu-lights__outline,
+  .pu-lights__feather,
+  .pu-lights__under {
+    fill: none;
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-lights__under {
+    stroke: var(--pu-lights-under);
+    stroke-width: 3px;
+  }
+
+  .pu-lights__under[data-off] {
+    stroke-opacity: 0.5;
+  }
+
+  .pu-lights__frame-line {
+    stroke: var(--pu-lights-frame-line);
+  }
+
+  .pu-lights__whole {
+    stroke: var(--pu-lights-whole);
+    stroke-dasharray: 4 4;
+  }
+
+  .pu-lights__outline {
+    stroke: var(--pu-lights-outline);
+  }
+
+  .pu-lights__outline[data-shadow] {
+    stroke-dasharray: 3 3;
+  }
+
+  .pu-lights__outline[data-off] {
+    stroke: var(--pu-lights-off);
+  }
+
+  .pu-lights__outline[data-chosen] {
+    stroke: var(--pu-accent);
+    stroke-width: 1.5px;
+  }
+
+  .pu-lights__feather {
+    stroke: var(--pu-accent);
+    stroke-dasharray: 3 3;
+    stroke-opacity: 0.45;
+  }
+
+  .pu-plain-lights {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--pu-ground-sunken);
+    pointer-events: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------- the sequence */
+
+  .pu-lights__sequence {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-frame-gap);
+  }
+
+  /* A row of colours from the first to the last: it reads left to right in every direction. */
+  .pu-lights__bar {
+    position: relative;
+    height: var(--pu-lights-bar);
+    margin-inline: calc(var(--pu-lights-tick) / 2);
+    border-radius: var(--pu-radius-xs);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    direction: ltr;
+  }
+
+  .pu-lights__tick {
+    position: absolute;
+    top: 50%;
+    width: var(--pu-lights-tick);
+    height: var(--pu-lights-tick);
+    margin: calc(var(--pu-lights-tick) / -2) 0 0 calc(var(--pu-lights-tick) / -2);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-canvas-handle);
+    box-shadow: 0 0 0 1px var(--pu-handle-dark);
+  }
+
+  .pu-lights__tick[data-chosen] {
+    box-shadow:
+      0 0 0 1px var(--pu-handle-dark),
+      0 0 0 2.5px var(--pu-accent);
+  }
+
+  .pu-lights__tick[data-off] {
+    opacity: 0.4;
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the list */
+
+  .pu-lights__list {
+    display: flex;
+    flex-direction: var(--pu-lights-list-flow);
+    gap: calc(var(--pu-tool-gap) * var(--pu-lights-strip));
+    max-height: var(--pu-lights-list);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* A row: straight, a hairline between every two at a desk; under a finger a chip of 44 px with a fill of its own. */
+  .pu-lights__row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1);
+    min-height: var(--pu-lights-row);
+    padding-inline: calc(var(--pu-space-1) + var(--pu-space-2) * var(--pu-lights-strip));
+    border-radius: calc(var(--pu-radius-control) * var(--pu-lights-strip));
+    background-color: color-mix(in srgb, var(--pu-fill-2) calc(var(--pu-lights-strip) * 100%), transparent);
+  }
+
+  .pu-lights__row + .pu-lights__row {
+    background-image: linear-gradient(var(--pu-line), var(--pu-line));
+    background-repeat: no-repeat;
+    background-position: top;
+    background-size: 100% calc(var(--pu-hairline) * (1 - var(--pu-lights-strip)));
+  }
+
+  .pu-lights__row:hover {
+    background-color: var(--pu-fill-1);
+  }
+
+  .pu-lights__row[data-chosen] {
+    background-color: var(--pu-fill-chosen);
+  }
+
+  .pu-lights__name {
+    display: flex;
+    flex: 1 1 var(--pu-lights-name);
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    min-width: var(--pu-lights-name);
+    min-height: var(--pu-lights-row);
+    font: var(--pu-font-label);
+    color: var(--pu-ink-2);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-lights__row[data-chosen] .pu-lights__name {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-lights__row[data-off] .pu-lights__word {
+    color: var(--pu-ink-off);
+  }
+
+  .pu-lights__word {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-lights__swatch {
+    flex: none;
+    width: var(--pu-lights-swatch);
+    height: var(--pu-lights-swatch);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    box-shadow: inset 0 0 0 1px var(--pu-line-strong);
+  }
+
+  .pu-lights__amount {
+    display: var(--pu-desk-only);
+    flex: 0 1 var(--pu-lights-amount);
+    min-width: var(--pu-lights-amount-least);
+  }
+
+  .pu-lights__toggle {
+    --pu-iconbutton: var(--pu-lights-toggle);
+
+    display: var(--pu-desk-only);
+    flex: none;
+  }
+
+  @container (max-width: 260px) {
+    .pu-lights__amount {
+      display: none;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------------- the numbers */
+
+  .pu-lights__numbers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-space-1);
+    min-width: 0;
+  }
+
+  .pu-lights__numbers-head {
+    display: flex;
+    align-items: center;
+    min-height: var(--pu-section-head);
+    padding-inline: var(--pu-row-inset);
+    font: var(--pu-font-title);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-lights__fold {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    min-height: var(--pu-row);
+    padding: 0 var(--pu-row-inset);
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: none;
+    font: var(--pu-font-label);
+    color: var(--pu-ink-2);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-lights__fold:hover {
+    color: var(--pu-ink-1);
+  }
+
+  /* A small triangle, pointing to the end, turned down when open. */
+  .pu-lights__fold-mark {
+    flex: none;
+    width: var(--pu-space-1-5);
+    height: var(--pu-space-2);
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+    transition: rotate var(--pu-duration-fast) var(--pu-ease-out);
+  }
+
+  .pu-lights__fold[aria-expanded="true"] .pu-lights__fold-mark {
+    rotate: 90deg;
+  }
+
+  .pu-lights__colour {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    min-width: 0;
+    font: var(--pu-font-number);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-lights__hex {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (forced-colors: active) {
+    .pu-lights__outline,
+    .pu-lights__frame-line,
+    .pu-lights__whole {
+      stroke: CanvasText;
+    }
+
+    .pu-lights__outline[data-chosen],
+    .pu-lights__feather {
+      stroke: Highlight;
+    }
+
+    .pu-lights__under {
+      stroke: Canvas;
+    }
+
+    .pu-lights__row[data-chosen] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-lights__segment[aria-checked="true"] {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-lights__tick[data-chosen] {
+      outline: 2px solid Highlight;
+    }
+
+    /* The sequence is the author's colours, as the picture is: kept, with an edge. */
+    .pu-lights__bar {
+      forced-color-adjust: none;
+      outline: 1px solid CanvasText;
+    }
+  }
+}

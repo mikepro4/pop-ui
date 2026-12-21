@@ -6,10 +6,14 @@ const COLOUR = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/;
 
 type Lab = [number, number, number];
 
+/** A colour in OKLab: lightness, then the two opposing axes (green to red, blue to yellow). */
+export type Oklab = Lab;
+
 const linearOf = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const gammaOf = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055);
 
-function toLab(r8: number, g8: number, b8: number): Lab {
+/** 8-bit sRGB channels to OKLab. */
+export function toLab(r8: number, g8: number, b8: number): Lab {
   const r = linearOf(r8 / 255);
   const g = linearOf(g8 / 255);
   const b = linearOf(b8 / 255);
@@ -23,17 +27,27 @@ function toLab(r8: number, g8: number, b8: number): Lab {
   ];
 }
 
-/** OKLab back to 8-bit sRGB channels, each brought within what a screen shows. */
-function fromLab([L, A, B]: Lab): [number, number, number] {
+/**
+ * OKLab to linear sRGB (not yet brought within what a screen shows), written into `out` from `at`: for a renderer that
+ * turns many colours at once and does the gamma its own faster way.
+ */
+export function linearOfLab(L: number, A: number, B: number, out: { [i: number]: number }, at = 0): void {
   const l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
   const m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
   const s = Math.pow(L - 0.0894841775 * A - 1.291485548 * B, 3);
-  const rgb = [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
-  return rgb.map((c) => Math.round(gammaOf(Math.min(1, Math.max(0, c))) * 255)) as [number, number, number];
+  out[at] = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  out[at + 1] = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  out[at + 2] = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+}
+
+/** A linear sRGB channel to its 8-bit value, brought within what a screen shows. */
+export const byteOfLinear = (c: number): number => Math.round(gammaOf(Math.min(1, Math.max(0, c))) * 255);
+
+/** OKLab back to 8-bit sRGB channels, each brought within what a screen shows. */
+function fromLab([L, A, B]: Lab): [number, number, number] {
+  const rgb: number[] = [0, 0, 0];
+  linearOfLab(L, A, B, rgb);
+  return rgb.map(byteOfLinear) as [number, number, number];
 }
 
 const hex2 = (n: number): string => n.toString(16).padStart(2, '0');

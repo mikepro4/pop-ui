@@ -10,6 +10,13 @@
  * for editors first; a site sets comfortable on its root). A width never chooses density, and a component never
  * takes a size prop: it reads these tokens, and the place it sits in sets them.
  *
+ * The picture's measures change with it too: a handle's dot (10 px, 12, and 20 under a finger, where the mark is
+ * doubled) and the halo a finger sees round it, how far a knob stands past what it turns and how near a handle may
+ * come to a light's body (a target and a gap: 30 and 24 px, 40 and 36, 52 and 52), the reading's two halves, a
+ * swatch and a row's toggles, the room between a control's tool buttons, a row of the lights' list
+ * (26 px, 32, 44), and the form of that list (a column of rows at a desk, a strip of chips under a finger, which
+ * --pu-lights-strip turns on as 1).
+ *
  * A scope sets sizes and strengths only (how strong a well, ink 3 and the pressed fill are, as --pu-scope-*); their
  * colour comes from the theme. The parts' own measures that change with density (a value's height, prefix and padding;
  * a row's key slot, gap, inset and name weight) are set here too, and so are two switches of display, --pu-touch-only
@@ -33,6 +40,17 @@
     --pu-gap: 8px;
     --pu-edge: 8px;
     --pu-handle-hit: 20px;
+    --pu-handle-dot: 10px;
+    --pu-handle-knob-away: 30px;
+    --pu-handle-near: 24px;
+    --pu-lights-reading: 148px;
+    --pu-lights-swatch: 14px;
+    --pu-lights-toggle: 20px;
+    --pu-handle-halo-width: 0px;
+    --pu-tool-gap: 2px;
+    --pu-lights-row: 26px;
+    --pu-lights-list-flow: column;
+    --pu-lights-strip: 0;
     /* A button's height and padding, and an icon button's side: a place may set its own (a bar: 28 px). */
     --pu-button-h: 24px;
     --pu-button-pad: 10px;
@@ -113,6 +131,17 @@
     --pu-gap: 8px;
     --pu-edge: 12px;
     --pu-handle-hit: 32px;
+    --pu-handle-dot: 12px;
+    --pu-handle-knob-away: 40px;
+    --pu-handle-near: 36px;
+    --pu-lights-reading: 168px;
+    --pu-lights-swatch: 16px;
+    --pu-lights-toggle: 24px;
+    --pu-handle-halo-width: 0px;
+    --pu-tool-gap: 4px;
+    --pu-lights-row: 32px;
+    --pu-lights-list-flow: column;
+    --pu-lights-strip: 0;
     --pu-button-h: 32px;
     --pu-button-pad: 16px;
     --pu-iconbutton: 32px;
@@ -197,6 +226,17 @@
     --pu-gap: 8px;
     --pu-edge: 16px;
     --pu-handle-hit: 44px;
+    --pu-handle-dot: 20px;
+    --pu-handle-knob-away: 52px;
+    --pu-handle-near: 52px;
+    --pu-lights-reading: 196px;
+    --pu-lights-swatch: 20px;
+    --pu-lights-toggle: 44px;
+    --pu-handle-halo-width: 4px;
+    --pu-tool-gap: 8px;
+    --pu-lights-row: 44px;
+    --pu-lights-list-flow: row;
+    --pu-lights-strip: 1;
     --pu-button-h: 44px;
     --pu-button-pad: 16px;
     --pu-iconbutton: 44px;
@@ -277,6 +317,17 @@
       --pu-gap: 8px;
       --pu-edge: 16px;
       --pu-handle-hit: 44px;
+      --pu-handle-dot: 20px;
+      --pu-handle-knob-away: 52px;
+      --pu-handle-near: 52px;
+      --pu-lights-reading: 196px;
+      --pu-lights-swatch: 20px;
+      --pu-lights-toggle: 44px;
+      --pu-handle-halo-width: 4px;
+      --pu-tool-gap: 8px;
+      --pu-lights-row: 44px;
+      --pu-lights-list-flow: row;
+      --pu-lights-strip: 1;
       --pu-button-h: 44px;
       --pu-button-pad: 16px;
       --pu-iconbutton: 44px;

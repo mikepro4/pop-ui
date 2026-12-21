@@ -1,0 +1,237 @@
+/*
+ * Handle: one pattern, six looks. A round target of --pu-handle-hit (20 px at a desk, 44 under a finger) centred on its
+ * place, and the mark inside it, which takes no press. Every mark has a dark ring of 1.5 px and a soft shadow, so its
+ * light face reads on white, on black and on anything between; under a finger it is doubled (the scope's
+ * --pu-handle-dot) and a light halo shows where the target ends.
+ *
+ *   point     a dot of 10 px in white or its colour (12 when it is a thing's body: data-body)
+ *   shape     a square of 8 px, radius 2, white: an end, a side or a corner
+ *   ring      a hollow ring of 12 px, 2 px of white: a radius; also any handle at the picture's edge (data-edge)
+ *   knob      a dot of 8 px in the accent on a 1.5 px stalk of the accent from what it turns
+ *   bar       a pill of 6 × 32 px in the accent, along its axis; its target 20 × 44
+ *   path      a dot of 8 px in white
+ *
+ *   hover     the mark × 1.2 in 140 ms (not with less motion)
+ *   chosen    data-chosen: an accent ring under the dark one, reaching 3.5 px
+ *   focus     from the keyboard: an even 1.5 px accent ring round the mark, apart from it
+ *   dragging  data-dragging: it follows the pointer exactly, no easing
+ *   disabled  at 40%, its reason in its tooltip
+ */
+
+@layer pop-ui.components {
+  .pu-handle {
+    --pu-handle-grow: 1;
+    --pu-handle-colour: var(--pu-canvas-handle);
+    --pu-handle-size: var(--pu-handle-dot);
+
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    display: grid;
+    place-items: center;
+    width: var(--pu-handle-hit);
+    height: var(--pu-handle-hit);
+    margin: calc(var(--pu-handle-hit) / -2) 0 0 calc(var(--pu-handle-hit) / -2);
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: none;
+    color: inherit;
+    cursor: var(--pu-cursor-arrow);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-handle:not([data-placed]) {
+    visibility: hidden;
+  }
+
+  .pu-handle:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-handle__mark {
+    position: relative;
+    width: calc(var(--pu-handle-size) * var(--pu-handle-grow));
+    height: calc(var(--pu-handle-size) * var(--pu-handle-grow));
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-handle-colour);
+    box-shadow:
+      0 0 0 1.5px var(--pu-handle-dark),
+      0 0 0 calc(1.5px + var(--pu-handle-halo-width)) var(--pu-handle-halo),
+      var(--pu-handle-shadow);
+    pointer-events: none;
+    transition:
+      width var(--pu-duration-fast) var(--pu-ease-out),
+      height var(--pu-duration-fast) var(--pu-ease-out);
+  }
+
+  .pu-handle[data-kind="point"][data-body] {
+    --pu-handle-size: calc(var(--pu-handle-dot) * 1.2);
+  }
+
+  .pu-handle[data-kind="shape"] .pu-handle__mark {
+    --pu-handle-size: calc(var(--pu-handle-dot) * 0.8);
+
+    border-radius: calc(var(--pu-handle-dot) * 0.2);
+    corner-shape: var(--pu-corner-shape);
+  }
+
+  .pu-handle[data-kind="knob"],
+  .pu-handle[data-kind="path"] {
+    --pu-handle-size: calc(var(--pu-handle-dot) * 0.8);
+  }
+
+  .pu-handle[data-kind="knob"],
+  .pu-handle[data-kind="bar"] {
+    --pu-handle-colour: var(--pu-accent);
+  }
+
+  .pu-handle[data-kind="ring"] .pu-handle__mark,
+  .pu-handle[data-edge] .pu-handle__mark {
+    --pu-handle-size: calc(var(--pu-handle-dot) * 1.2);
+
+    border: 2px solid var(--pu-canvas-handle);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: none;
+    box-shadow:
+      0 0 0 1.5px var(--pu-handle-dark),
+      inset 0 0 0 1.5px var(--pu-handle-dark),
+      0 0 0 calc(1.5px + var(--pu-handle-halo-width)) var(--pu-handle-halo);
+  }
+
+  /* A bar is a pill along its axis, its target 20 by 44: across x it stands upright, across y it lies flat. */
+  .pu-handle[data-kind="bar"] {
+    width: var(--pu-handle-hit);
+    height: calc(var(--pu-handle-hit) * 2.2);
+    margin: calc(var(--pu-handle-hit) * -1.1) 0 0 calc(var(--pu-handle-hit) / -2);
+    border-radius: var(--pu-radius-sm);
+  }
+
+  .pu-handle[data-kind="bar"] .pu-handle__mark {
+    width: calc(var(--pu-handle-dot) * 0.6);
+    height: calc(var(--pu-handle-dot) * 3.2);
+    border-radius: calc(var(--pu-handle-dot) * 0.3);
+    corner-shape: round;
+  }
+
+  .pu-handle[data-kind="bar"][data-axis="y"] {
+    width: calc(var(--pu-handle-hit) * 2.2);
+    height: var(--pu-handle-hit);
+    margin: calc(var(--pu-handle-hit) / -2) 0 0 calc(var(--pu-handle-hit) * -1.1);
+  }
+
+  .pu-handle[data-kind="bar"][data-axis="y"] .pu-handle__mark {
+    width: calc(var(--pu-handle-dot) * 3.2);
+    height: calc(var(--pu-handle-dot) * 0.6);
+  }
+
+  /* At the picture's edge every look is the ring, a bar's too. */
+  .pu-handle[data-kind="bar"][data-edge] .pu-handle__mark {
+    width: calc(var(--pu-handle-dot) * 1.2);
+    height: calc(var(--pu-handle-dot) * 1.2);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+  }
+
+  .pu-handle[data-chosen] .pu-handle__mark {
+    box-shadow:
+      0 0 0 1.5px var(--pu-handle-dark),
+      0 0 0 var(--pu-handle-chosen) var(--pu-accent),
+      0 0 0 calc(var(--pu-handle-chosen) + var(--pu-handle-halo-width)) var(--pu-handle-halo),
+      var(--pu-handle-shadow);
+  }
+
+  /* A body in its own colour, which may be as dark as the picture under it: a light rim inside the dark ring. */
+  .pu-handle[data-body] .pu-handle__mark {
+    box-shadow:
+      inset 0 0 0 1.5px var(--pu-canvas-handle),
+      0 0 0 1.5px var(--pu-handle-dark),
+      0 0 0 calc(1.5px + var(--pu-handle-halo-width)) var(--pu-handle-halo),
+      var(--pu-handle-shadow);
+  }
+
+  .pu-handle[data-body][data-chosen] .pu-handle__mark {
+    box-shadow:
+      inset 0 0 0 1.5px var(--pu-canvas-handle),
+      0 0 0 1.5px var(--pu-handle-dark),
+      0 0 0 var(--pu-handle-chosen) var(--pu-accent),
+      0 0 0 calc(var(--pu-handle-chosen) + var(--pu-handle-halo-width)) var(--pu-handle-halo),
+      var(--pu-handle-shadow);
+  }
+
+  .pu-handle:focus-visible .pu-handle__mark {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: calc(var(--pu-handle-chosen) + var(--pu-focus-gap));
+  }
+
+  @media (hover: hover) {
+    .pu-handle:not([data-disabled]):hover {
+      --pu-handle-grow: 1.2;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-handle:not([data-disabled]):hover {
+      --pu-handle-grow: 1;
+    }
+  }
+
+  .pu-handle[data-dragging] .pu-handle__mark {
+    transition: none;
+  }
+
+  .pu-handle[data-disabled] {
+    opacity: 0.4;
+  }
+
+  .pu-handle[data-kind="bar"]:not([data-axis="y"]) {
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-handle[data-kind="bar"][data-axis="y"] {
+    cursor: var(--pu-cursor-resize-ns);
+  }
+
+  /* A knob's stalk, from the knob back to what it turns; drawn by the part's length and turn, under the mark. */
+  .pu-handle__stalk {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 1.5px;
+    margin-top: -0.75px;
+    background-color: var(--pu-accent);
+    box-shadow: 0 0 0 0.5px var(--pu-handle-dark);
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+
+  @media (forced-colors: active) {
+    .pu-handle__mark {
+      forced-color-adjust: none;
+      border: 2px solid CanvasText;
+      background: Canvas;
+      box-shadow: none;
+    }
+
+    .pu-handle[data-chosen] .pu-handle__mark {
+      box-shadow: none;
+      outline: 3px solid Highlight;
+      outline-offset: 1px;
+    }
+
+    .pu-handle:focus-visible .pu-handle__mark {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-handle__stalk {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}

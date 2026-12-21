@@ -141,6 +141,14 @@ test('Value: a look for each of its states', () => {
   assert.ok(!allSelectors.some((s) => /\.pu-value\[data-state="keyed"\]/.test(s)), 'keyed is drawn as at rest');
 });
 
+test('Value: a number, a typed number and its unit read left to right in any page (a minus stays before the number)', () => {
+  for (const part of ['.pu-value__input', '.pu-value__number', '.pu-value__unit']) {
+    assert.equal(decl(part, 'direction'), 'ltr', part);
+    assert.equal(decl(part, 'unicode-bidi'), 'isolate', part);
+  }
+  assert.equal(decl('.pu-value__input:dir(rtl)', 'text-align'), 'right', 'a field in a right-to-left page stands at its start');
+});
+
 test('ValueRow: the name’s ink for each state, and the empty diamond shown on hover and focus', () => {
   for (const mark of ['data-changed', 'data-keyed', 'data-state="scrubbing"', 'data-disabled']) has(new RegExp(`\\.pu-value-row\\[${mark.replace(/[[\]"]/g, '\\$&')}\\] \\.pu-value-row__name`), mark);
   has(/\.pu-value-row\[data-stacked\]/, 'stacked');

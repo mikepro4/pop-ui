@@ -26,6 +26,10 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./lights": {
+      "types": "./dist/lights/index.d.ts",
+      "default": "./dist/lights/index.js"
+    },
     "./draft": {
       "types": "./dist/draft/index.d.ts",
       "default": "./dist/draft/index.js"
