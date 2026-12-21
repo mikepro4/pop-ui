@@ -12,6 +12,8 @@ import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { Keyframe } from './keyframe.ts';
 import { IconButton } from './icon-button.ts';
 import { Section } from './section.ts';
+import { Panel } from './panel.ts';
+import { Dial } from './dial.ts';
 
 afterEach(() => cleanup());
 
@@ -313,4 +315,82 @@ test('Section inside a provider: its lines and the registry’s from its head; m
   await hold(toggle(), 48);
   assert.equal(menus(), 1, 'a hold on a head with no menu is answered by what is round it, as its right click is');
   assert.deepEqual(words(), ['Paste here']);
+});
+
+const panel = (more: Record<string, unknown> = {}, ...children: ReactNode[]) =>
+  h(Panel, {
+    id: 'inspector',
+    title: 'Light',
+    menu: [{ id: 'collapse', label: 'Collapse all' }],
+    ...more,
+    children: h('div', null, h('p', { id: 'ground' }, 'ground'), h('button', { type: 'button', id: 'plain' }, 'plain'), ...children),
+  });
+
+test('Panel inside a provider: its lines and the registry’s; a hold is its own only on its ground, a control inside gets what the registry says of it', async () => {
+  inProvider(panel(), { rules: [{ match: '#plain', menu: 'button', name: '' }] });
+  assert.ok(rightClick(dom.document.getElementById('ground')!).defaultPrevented);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Collapse all', 'Dock the panel']);
+  assert.equal(menu()?.getAttribute('aria-label'), 'Light menu');
+  escape();
+  const region = dom.document.getElementById('inspector')!;
+  act(() => region.focus());
+  act(() => key(region, 'keydown', 'F10', { shiftKey: true }));
+  assert.deepEqual(words(), ['Collapse all', 'Dock the panel']);
+  escape();
+  await hold(dom.document.getElementById('ground')!, 49);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Collapse all', 'Dock the panel']);
+  escape();
+  await act(async () => wait(100));
+  rightClick(dom.document.getElementById('plain')!);
+  assert.deepEqual(words(), ['plain', 'Button from the registry'], 'a thing inside the panel is deeper');
+  escape();
+  await act(async () => wait(100));
+  await hold(dom.document.getElementById('plain')!, 50);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['plain', 'Button from the registry'], 'a hold on a control: the registry’s rule for it, not the panel’s');
+  escape();
+  cleanup();
+
+  inProvider(panel());
+  await hold(dom.document.getElementById('plain')!, 51);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Paste here'], 'no rule for it: what is round the panel, never the panel’s on a control');
+  escape();
+  cleanup();
+
+  inProvider(panel({ menu: false }));
+  assert.equal(dom.document.getElementById('inspector')!.getAttribute('data-menu'), 'panel');
+  rightClick(dom.document.getElementById('ground')!);
+  assert.deepEqual(words(), ['Light', 'Panel from the registry']);
+  escape();
+  await act(async () => wait(100));
+  await hold(dom.document.getElementById('ground')!, 52);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Light', 'Panel from the registry']);
+});
+
+test('under a finger, a Panel’s sheet joins too: its ground carries its lines, and with menu={false} its data-menu', async () => {
+  inProvider(h('div', { 'data-density': 'touch' }, panel()));
+  await hold(dom.document.getElementById('ground')!, 53);
+  const sheetLines = () => Array.from(dom.document.querySelectorAll('[role="menuitem"]')).map((l) => l.textContent?.trim());
+  assert.deepEqual(sheetLines(), ['Collapse all', 'Dock the panel']);
+  cleanup();
+  inProvider(h('div', { 'data-density': 'touch' }, panel({ menu: false })));
+  assert.equal(dom.document.querySelector('.pu-panel__sheet')!.getAttribute('data-menu'), 'panel');
+});
+
+test('a hold on a Dial inside a Panel under a finger answers once, the Dial’s, inside a provider and outside one', async () => {
+  for (const provided of [false, true]) {
+    let dialMenus = 0;
+    const dial = h(Dial, { label: 'Glow', value: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit() {}, onMenu: () => void (dialMenus += 1) });
+    const page = h('div', { 'data-density': 'touch' }, panel({}, dial));
+    if (provided) inProvider(page);
+    else mount(page);
+    await hold(dom.document.querySelector('.pu-panel__sheet .pu-dial__name')!, 54);
+    assert.equal(dialMenus, 1, `the dial’s menu (${provided ? 'inside' : 'outside'} a provider)`);
+    assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0, 'and not the panel’s');
+    cleanup();
+  }
 });

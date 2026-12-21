@@ -5,16 +5,15 @@
 // touch scope the same children are drawn in a Sheet with its title, its actions in the sheet's first row. Docked in a
 // PanelGroup (`dock`), it resizes by its edge and folds to a rail: the group tells it its side and its fold, and gives
 // it the fold button its head shows at its outer edge; docked, it stays a panel under touch (the group is a desk's).
-import { createElement, Fragment, useContext, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement, Fragment, useContext, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { useTouchScope } from './density.ts';
 import { DockRegisterContext, DockSlotContext } from './dock-slot.ts';
 import type { MenuEntry } from './menu.ts';
-import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
 import { Sheet, type SheetProps } from './sheet.ts';
 import { SkeletonRows } from './skeleton.ts';
-import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+import { useLongPress, type LongPressAt } from './use-long-press.ts';
+import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
 
 /** Docked to a side of a panel group: resized by its edge, folded to a rail. */
 export type PanelDock = {
@@ -69,14 +68,12 @@ export function onGround(target: Element | null, surface: Element | null): boole
 
 export function Panel(props: PanelProps): JSX.Element {
   const { id, title, head, actions, foot, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, children, render } = props;
-  const messages = useMessages();
   const titleId = useId();
   const root = useRef<HTMLElement | null>(null);
   const ground = useRef<HTMLDivElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const marker = useRef<HTMLSpanElement | null>(null);
   const [scrolls, setScrolls] = useState(false);
-  const [place, setPlace] = useState<MenuPlace | null>(null);
   // Docked: the region it stands in says so, for the panel of its id (another Panel inside the docked one is not).
   const region = useContext(DockSlotContext);
   const slot = region && region.id === id ? region : null;
@@ -106,23 +103,44 @@ export function Panel(props: PanelProps): JSX.Element {
 
   const lines = Array.isArray(menu) ? menu : null;
   const surface = (): HTMLElement | null => root.current ?? ground.current;
-  // A finger or a pen held still on the ground, or a right click where no control answered first: its menu.
-  const { handlers: hold } = useLongPress((at) => {
-    if (!lines) return;
-    if (at.pointerType !== 'mouse' && !onGround(at.target, surface())) return;
-    setPlace(placeOf(at));
+  const surfaceRef = useMemo(
+    () => ({
+      get current() {
+        return root.current ?? ground.current;
+      },
+    }),
+    [],
+  );
+  const name = label ?? (typeof title === 'string' ? title : undefined);
+  // Its menu, given to a context-menu provider when there is one: its lines, then the registry's for a panel; with
+  // menu={false}, the registry's panel menu (it writes data-menu="panel"). A finger's hold is its own only on its
+  // ground: on a control inside it, what the registry says of the control answers.
+  const owned = useOwnMenu(surfaceRef, menu === false ? false : (lines ?? []), 'panel', {
+    name: name ?? id,
+    accepts: (target, how) => how !== 'touch' || onGround(target, surface()),
+    from: surface,
   });
+  const hasMenu = lines !== null || (owned.joined && menu === false);
+  // A finger or a pen held still on the ground, or a right click where no control answered first: its menu. A hold
+  // that a part inside already answered (a dial's own menu) is that part's alone.
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      if (!hasMenu) return;
+      if (at.pointerType !== 'mouse' && !onGround(at.target, surface())) return;
+      owned.show(placeOf(at), at.target);
+    },
+    { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && onGround(at.target, surface()) } : {}) },
+  );
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || !lines) return;
+    if (event.defaultPrevented || !hasMenu) return;
     hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (!lines || event.target !== event.currentTarget || !isMenuKey(event)) return;
+    if (!hasMenu || event.target !== event.currentTarget || !isMenuKey(event)) return;
     event.preventDefault();
-    setPlace(placeAt(event.currentTarget));
+    owned.show(placeAt(event.currentTarget), event.currentTarget);
   };
-  const name = label ?? (typeof title === 'string' ? title : undefined);
-  const menu$ = lines && place ? partMenu(lines, place, name ? messages.menuOf(name) : messages.menuOf(id), surface(), () => setPlace(null)) : null;
+  const menu$ = owned.menu;
   const content = loading ? createElement(SkeletonRows) : children;
   const pressHandlers = ownEvents({
     onPointerDown: hold.onPointerDown,
@@ -146,7 +164,7 @@ export function Panel(props: PanelProps): JSX.Element {
         ...sheetProps,
         children: createElement(
           'div',
-          { ref: ground, id, className: 'pu-panel__sheet', 'data-pu-panel': '', 'aria-busy': loading || undefined, ...pressHandlers },
+          { ref: ground, id, className: 'pu-panel__sheet', 'data-pu-panel': '', 'aria-busy': loading || undefined, ...owned.attributes, ...pressHandlers },
           actions ? createElement('div', { className: 'pu-panel__actions', 'data-in-sheet': '' }, actions) : null,
           content,
         ),
@@ -171,7 +189,8 @@ export function Panel(props: PanelProps): JSX.Element {
       'data-pu-panel': '',
       'data-side': slot?.side,
       'data-folded': slot ? String(slot.folded) : undefined,
-      tabIndex: lines ? -1 : undefined,
+      tabIndex: hasMenu ? -1 : undefined,
+      ...owned.attributes,
       ...ownEvents({ onKeyDown }),
       ...pressHandlers,
       children: [
