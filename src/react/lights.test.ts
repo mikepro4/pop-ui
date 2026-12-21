@@ -14,6 +14,7 @@ import { PlainLights } from './plain-lights.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import type { Commit } from './types.ts';
+import { useHistory, type History } from './use-history.ts';
 
 type Log = { inputs: LightsValue[]; commits: Commit<LightsValue>[]; cancels: LightsValue[]; renders: number; draws: number; chosen: string[][]; locks: [string, boolean][] };
 
@@ -1191,4 +1192,166 @@ test('the reading chosen during a drag: the drag commits first, and the reading 
   assert.equal(byId(t.log.commits[1]!.value, 'a').x, byId(t.log.commits[0]!.value, 'a').x, 'the light where the drag left it');
   assert.ok(byId(t.log.commits[1]!.value, 'a').x > START.lights[0]!.x);
   await act(async () => pointer(handle, 'pointerup', 140, { y: 50 }));
+});
+
+// ------------------------------------------------------------- the consumer's history through a gesture
+
+test('an undo of the light in hand during a drag: the drag goes on from it, and its commit follows the page’s history', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  let history: History | null = null;
+  let current = START;
+  function Probe() {
+    const [value, setValue] = useState(START);
+    const steps = useHistory();
+    history = steps;
+    current = value;
+    return h(Lights, {
+      value,
+      onInput: (v: LightsValue) => setValue(v),
+      onCommit: (c: Commit<LightsValue>) => {
+        setValue(c.value);
+        steps.record(c, setValue);
+      },
+      onCancel: (from: LightsValue) => setValue(from),
+    });
+  }
+  const t = mountTree(h(Probe));
+  const body = () => t.q<HTMLButtonElement>('.pu-handle[data-light="a"]');
+  // A first step of history: Light 1 moved by the keys.
+  await act(async () => {
+    key(body(), 'keydown', 'ArrowRight', { shiftKey: true });
+    key(body(), 'keyup', 'ArrowRight', { shiftKey: true });
+  });
+  assert.equal(byId(current, 'a').x, 0.7);
+  // A drag of it, and in the middle of it that step undone: the page holds the value before it.
+  await drag(body(), { x: 100, y: 50 }, [{ x: 110, y: 50 }, { x: 120, y: 50 }], { release: false });
+  await act(async () => void history!.undo());
+  assert.equal(byId(current, 'a').x, 0.6);
+  await act(async () => {
+    pointer(body(), 'pointermove', 140, { y: 50 });
+    await frame();
+  });
+  await act(async () => pointer(body(), 'pointerup', 140, { y: 50 }));
+  assert.equal(history!.steps.length, 1, 'the drag is one step; the undone one is gone, as any new step drops it');
+  assert.ok(byId(current, 'a').x > 0.7, 'the hand holding the light won');
+  // Undone, the page holds what it held when the drag was committed over it: the value the undo gave.
+  await act(async () => void history!.undo());
+  assert.equal(byId(current, 'a').x, 0.6);
+  assert.equal(history!.canUndo, false);
+  await act(async () => void history!.redo());
+  assert.ok(byId(current, 'a').x > 0.7);
+});
+
+test('an answer that lands late is still an answer: two copies in a row never move the gesture’s from', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const sent: LightsValue[] = [];
+  const commits: Commit<LightsValue>[] = [];
+  let answer: ((v: LightsValue) => void) | null = null;
+  function Probe() {
+    const [value, setValue] = useState(START);
+    answer = setValue;
+    return h(Lights, { value, onInput: (v: LightsValue) => void sent.push(v), onCommit: (c: Commit<LightsValue>) => (commits.push(c), setValue(c.value)) });
+  }
+  const t = mountTree(h(Probe));
+  const body = t.q<HTMLButtonElement>('.pu-handle[data-light="a"]');
+  await drag(body, { x: 100, y: 50 }, [{ x: 110, y: 50 }, { x: 120, y: 50 }, { x: 130, y: 50 }], { release: false });
+  assert.ok(sent.length >= 3);
+  // The answers come only now, one after another: the second comes with no input waiting for it.
+  for (const v of sent.slice(0, 3)) await act(async () => answer!({ ...v, lights: v.lights.map((l) => ({ ...l })) }));
+  await act(async () => pointer(body, 'pointerup', 130, { y: 50 }));
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0]!.from, START, 'from is the value before the drag');
+});
+
+test('a consumer that reorders the lights: a pinch is cancelled whole, nothing of it applied, and no step begins after', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const log = { inputs: 0, cancels: 0, commits: [] as Commit<LightsValue>[] };
+  let current = START;
+  // It turns the list over every time it is sent one, so its answer always changes the order.
+  const sorted = (v: LightsValue): LightsValue => ({ ...v, lights: [...v.lights].reverse() });
+  const warn = console.warn;
+  console.warn = () => {};
+  undo.push(() => void (console.warn = warn));
+  function Probe() {
+    const [value, setValue] = useState(START);
+    current = value;
+    return h(Lights, {
+      value,
+      onInput: (v: LightsValue) => {
+        log.inputs += 1;
+        setValue(sorted(v));
+      },
+      onCommit: (c: Commit<LightsValue>) => (log.commits.push(c), setValue(c.value)),
+      onCancel: (from: LightsValue) => ((log.cancels += 1), setValue(from)),
+    });
+  }
+  const t = mountTree(h(Probe));
+  const picture = t.q('.pu-frame__picture');
+  for (let i = 0; i < 5; i += 1) {
+    await act(async () => void wheel(picture, { ctrlKey: true, deltaY: -10, x: 100, y: 80 }));
+    await act(async () => frame());
+  }
+  await wait(260);
+  assert.deepEqual([log.inputs, log.cancels, log.commits.length], [1, 1, 0], 'one input, its answer cancels it, and the rest of the pinch is not heard');
+  assert.equal(current.zoom, START.zoom, 'nothing of the pinch stays without a step of history');
+  assert.deepEqual(current.lights.map((l) => l.id), ['c', 'b', 'a'], 'the order is the consumer’s own');
+  // A drag the same: cancelled at its first answer, and its first move is not kept.
+  await drag(t.q('.pu-handle[data-light="a"]'), { x: 100, y: 50 }, [{ x: 120, y: 50 }, { x: 140, y: 50 }]);
+  assert.deepEqual([log.cancels, log.commits.length], [2, 0]);
+  assert.equal(byId(current, 'a').x, 0.6);
+  assert.deepEqual(current.lights.map((l) => l.id), ['a', 'b', 'c']);
+});
+
+test('a line or a switch naming the state a light is already in commits nothing, and a gesture going on goes on', async () => {
+  const t = setup();
+  const eye = (name: string) => t.row(name).closest('[role="row"]')!.querySelector<HTMLElement>('[data-cell="eye"] button')!;
+  // The eye pressed again before its row is drawn anew, while an arrow held on Light 1 is moving it.
+  await act(async () => {
+    eye('Light 2').click();
+    key(t.body('a'), 'keydown', 'ArrowRight');
+    eye('Light 2').click();
+    key(t.body('a'), 'keydown', 'ArrowRight');
+    key(t.body('a'), 'keyup', 'ArrowRight');
+  });
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Switch off', 'Move']);
+  assert.equal(byId(t.log.commits[1]!.value, 'a').x, 0.62, 'the held arrow is one gesture, two steps long');
+  assert.equal(byId(t.value(), 'b').on, false);
+  // The menu's line the same: chosen for a light already so, nothing; chosen for one that is not, it sets that state.
+  const lines = async (id: string) => {
+    await act(async () => void t.body(id).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 50, clientY: 50 })));
+    return [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+  };
+  const off = (await lines('b'))[2]!;
+  assert.equal(off.querySelector('.pu-menu__word')!.textContent, 'Switch on');
+  await act(async () => off.click());
+  assert.equal(byId(t.value(), 'b').on, true);
+  assert.equal(t.log.commits.at(-1)!.label, 'Switch on');
+});
+
+// --------------------------------------------------------------------------------------- the picture's height
+
+test('the picture is held to the window’s height under a finger only: at a desk it takes its column’s whole width', () => {
+  const css = readFileSync(new URL('../styles/components/lights.css', import.meta.url), 'utf8');
+  const rule = /\.pu-lights \.pu-frame__picture \{([^}]*)\}/.exec(css)![1]!;
+  assert.match(rule, /max-width: max\(calc\(var\(--pu-lights-picture-most\) \* var\(--pu-lights-ratio\)\), calc\(100% \* \(1 - var\(--pu-lights-strip\)\)\)\);/);
+  // The switch it reads is the scope's: 0 at a desk, 1 under a finger.
+  const scopes = readFileSync(new URL('../styles/scopes.css', import.meta.url), 'utf8');
+  const of = (selector: string) => new RegExp(`${selector} \\{[^}]*--pu-lights-strip: (\\d);`).exec(scopes)?.[1];
+  assert.deepEqual([of('\\[data-density="compact"\\]'), of('\\[data-density="comfortable"\\]'), of('\\[data-density="touch"\\]')], ['0', '0', '1']);
+});
+
+// ------------------------------------------------------------------------------------------- a body's number
+
+test('each body carries its light’s number, as the list names it: lights of one colour are told apart, and say nothing more', async () => {
+  const same = { ...START, lights: START.lights.map((l) => ({ ...l, strength: 0.7 })) };
+  const t = setup({ start: same });
+  const tags = () => ['a', 'b', 'c'].map((id) => t.body(id).querySelector('.pu-handle__tag')?.textContent);
+  assert.deepEqual(tags(), ['1', '2', '3']);
+  const colours = ['a', 'b', 'c'].map((id) => t.body(id).querySelector<HTMLElement>('.pu-handle__mark')!.style.getPropertyValue('--pu-handle-colour'));
+  assert.equal(new Set(colours).size, 1, 'one colour: the number is what tells them apart');
+  assert.equal(t.body('a').querySelector('.pu-handle__tag')!.getAttribute('aria-hidden'), 'true');
+  assert.equal(t.body('a').getAttribute('aria-label'), 'Light 1, across 0.6, down 0.33', 'its name already says it');
+  // Moved down the list, it takes its new number, and so does the light it passed.
+  await act(async () => key(t.row('Light 1'), 'keydown', 'ArrowDown', { altKey: true }));
+  assert.deepEqual(tags(), ['2', '1', '3']);
 });

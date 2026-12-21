@@ -49,8 +49,12 @@ import {
   sameValue,
   spreadLights,
   stageOf,
+  switchLight,
   toStage,
   wholeInLimits,
+  putBack,
+  shiftSpan,
+  valueAt,
   type Stage,
 } from './lights-edit.ts';
 import { createLive, LiveLightsContext, type LiveStore } from './lights-live.ts';
@@ -82,14 +86,22 @@ export type LightsProps = {
   /**
    * A gesture ended with no commit (Esc, a lost pointer, a second finger, an unmount): put back `from`, the value
    * before it. When the value you give changes from outside during a gesture (an undo, a key at the playhead, another
-   * person), the gesture is cancelled too, and then `from` is the value you now give, not the one before: do not
-   * restore an earlier snapshot of your own over it. A value is read by its content: a copy of what the control sent,
-   * one that writes in a field's default (`on: true`, `bend: 0`), or one that changes only what the gesture changes
-   * (rounded, clamped), is your answer and goes on; one that changes anything else is a change from outside, and in
-   * development a value like that given right after an input is said once, by its paths. A consumer that rounds must
-   * round its commits as it rounds its inputs. A change from outside to the very numbers the gesture is changing (an
-   * undo of the light in hand) is not told apart from an answer: the hand holding the light wins, and the next move
-   * writes over it.
+   * person), the gesture is cancelled too, and then `from` is the value you now give with what the gesture itself
+   * changed put back as it was before it, so nothing of a cancelled gesture stays without a commit: do not restore an
+   * earlier snapshot of your own over it. A cancelled pinch stays so until its fingers lift or its wheel rests.
+   *
+   * A value is read by its content: a copy of what the control sent, one that writes in a field's default (`on: true`,
+   * `bend: 0`), or one that changes only what the gesture changes (rounded, clamped), is your answer and goes on; one
+   * that changes anything else (the order of the lights too) is a change from outside, and in development a value like
+   * that given right after an input is said once, by its paths. A consumer that rounds must round its commits as it
+   * rounds its inputs.
+   *
+   * A change of yours to the very numbers the gesture is changing (an undo of the light in hand) is told from an
+   * answer when it is no copy of anything the control sent and comes when no input waits for its answer (you have
+   * answered the last one): the gesture goes on from your value, and its commit's `from` is that value, so with your
+   * history it undoes to what you held, and the steps before it stay in reach. A consumer that never answers inputs
+   * (it waits for the commit) always has an input waiting: such a change is taken for an answer, the hand holding the
+   * light wins, and the commit's `from` is the value before the gesture.
    */
   onCancel?(from: LightsValue, gesture: string): void;
   /** Your renderer; default PlainLights. */
@@ -159,6 +171,9 @@ type Session = {
   moving: Set<string>;
   /** An input has been sent and no value given since: the next one given is most likely the consumer's answer. */
   answering: boolean;
+  /** Every number its inputs have sent, by path: a value given whose changes are all among them is an answer (a
+   *  copy, however late it comes), never a change of the consumer's own. */
+  sentAt: Map<string, Set<unknown>>;
 };
 
 /** Says once a control, in development, that a value given right after an input changed what the gesture does not
@@ -189,6 +204,8 @@ type Spot = {
   light?: string;
   side?: 1 | -1;
   colour?: string;
+  /** A body's number, its place in the list: drawn small beside it, so lights of the same colour are told apart. */
+  tag?: string;
   selected?: boolean;
   range?: { now: number; min: number; max: number };
 };
@@ -242,7 +259,7 @@ function drawingOf(s: Scene): Drawing {
     shadow: l.strength < 0,
   }));
 
-  value.lights.forEach((l) => {
+  value.lights.forEach((l, index) => {
     if (locked.has(l.id)) return;
     spots.push({
       key: `move:${l.id}`,
@@ -253,6 +270,7 @@ function drawingOf(s: Scene): Drawing {
       text: words.place(l.x, l.y),
       light: l.id,
       colour: colourOfLight(value, l),
+      tag: String(index + 1),
       selected: chosen.has(l.id),
       range: { now: l.x, min: -LIMITS.place, max: value.aspect + LIMITS.place },
     });
@@ -361,10 +379,10 @@ function gripValue(spot: Spot, s: Session, at: Place, mods: Mods, ratio: number,
       const q = onFrame(spot.grip === 'zoom' ? toStage(from, ratio, s.stage, { x: from.aspect, y: 1 }) : spot.at);
       if (spot.grip === 'zoom') {
         const d0 = Math.hypot(q.x - m.x, q.y - m.y) || 1;
-        return wholeInLimits({ ...from, zoom: from.zoom * (Math.hypot(p.x - m.x, p.y - m.y) / d0) });
+        return wholeInLimits({ ...from, zoom: from.zoom * (Math.hypot(p.x - m.x, p.y - m.y) / d0) }, ratio, from);
       }
       const turned = from.turn + ((Math.atan2(p.y - m.y, p.x - m.x) - Math.atan2(q.y - m.y, q.x - m.x)) * 180) / Math.PI;
-      return wholeInLimits({ ...from, turn: mods.shift ? Math.round(turned / 15) * 15 : Math.round(turned * 10) / 10 });
+      return wholeInLimits({ ...from, turn: mods.shift ? Math.round(turned / 15) * 15 : Math.round(turned * 10) / 10 }, ratio, from);
     }
   }
 }
@@ -449,6 +467,7 @@ const SpotHandle = memo(
       value: spot.text,
       ...(spot.stalk ? { stalk: spot.stalk } : {}),
       ...(spot.colour ? { colour: spot.colour } : {}),
+      ...(spot.tag ? { tag: spot.tag } : {}),
       ...(spot.range ? { range: spot.range } : {}),
       ...(spot.grip === 'move' ? { selected: Boolean(spot.selected), menu: () => acts.menu(spot.light!) } : {}),
       onPress: (mods) => acts.press(spot, mods),
@@ -471,6 +490,7 @@ const SpotHandle = memo(
       x.label === y.label &&
       x.text === y.text &&
       x.colour === y.colour &&
+      x.tag === y.tag &&
       x.selected === y.selected &&
       x.range?.now === y.range?.now &&
       x.range?.max === y.range?.max
@@ -556,7 +576,7 @@ function Overlay(props: OverlayProps): JSX.Element {
       const stage = s?.stage ?? sc.stage;
       const dx = ((at.dx / sc.geometry.width) * (stage.right - stage.left)) / sc.ratio;
       const dy = (at.dy / sc.geometry.height) * (stage.bottom - stage.top);
-      control.input(wholeInLimits({ ...from, x: from.x + dx, y: from.y + dy }), at.gesture, sc.words.shift, '');
+      control.input(wholeInLimits({ ...from, x: from.x + dx, y: from.y + dy }, sc.ratio, from), at.gesture, sc.words.shift, '');
     },
     onEnd: (at, moved) => {
       if (moved) control.commit(at.gesture);
@@ -619,7 +639,7 @@ function Overlay(props: OverlayProps): JSX.Element {
       input: (spot, at, mods, gesture) => {
         const s = control.session();
         const sc = latest.current.scene;
-        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false };
+        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false, sentAt: new Map() };
         const chosen = control.chosen();
         const moving = spot.light && chosen.includes(spot.light) ? control.free(chosen) : spot.light ? [spot.light] : [];
         const next = gripValue(spot, base, at, mods, sc.ratio, moving);
@@ -881,13 +901,12 @@ function List(props: ListProps): JSX.Element {
       cancel(gesture: string): void {
         control.cancel(gesture);
       },
-      // A button does what its label says: "Switch off" switches the light off, and does nothing if it is off already.
+      // A button does what its label says: "Switch off" switches the light off, and does nothing if it is off already
+      // (its row drawn before the light was switched: apply commits nothing that changes nothing).
       on(id: string, on: boolean): void {
         const v = control.now();
         const w = latest.current.words;
-        const light = lightOf(v, id);
-        if (!light || (light.on !== false) === on) return;
-        control.apply(changeLights(v, [id], (x) => ({ ...x, on })), on ? w.switchOn : w.switchOff, nameOf(v, id, w), 'set');
+        control.apply(switchLight(v, id, on), on ? w.switchOn : w.switchOff, nameOf(v, id, w), 'set');
       },
       lock(id: string, locked: boolean): void {
         if (latest.current.locked.includes(id) === locked) return;
@@ -1096,7 +1115,7 @@ function Numbers(props: NumbersProps): JSX.Element {
   const chosen = props.chosen.map((id) => lightOf(value, id)).filter((l): l is Light => Boolean(l));
   const ids = chosen.map((l) => l.id);
   const what = chosen.length === 1 ? nameOf(value, chosen[0]!.id, words) : chosen.length > 1 ? words.lightsCount(chosen.length) : words.arrangement;
-  const latest = useLatest({ ids, what, value });
+  const latest = useLatest({ ids, what, value, ratio: props.ratio });
 
   const lightSpecs = useMemo<NumberSpec[]>(
     () => [
@@ -1111,15 +1130,18 @@ function Numbers(props: NumbersProps): JSX.Element {
     ],
     [words, value.aspect],
   );
+  // The shift's rows move within what its limit allows now, by the zoom, the turn, the aspect and the other side.
+  const [acrossLeast, acrossMost] = shiftSpan(value, props.ratio, 'x');
+  const [downLeast, downMost] = shiftSpan(value, props.ratio, 'y');
   const wholeSpecs = useMemo<NumberSpec[]>(
     () => [
       { field: 'zoom', label: words.zoom, step: 0.01, min: LIMITS.zoom[0], max: LIMITS.zoom[1], look: 'track', resetValue: 1 },
-      { field: 'x', label: words.shiftAcross, step: 0.01, min: LIMITS.shift[0], max: LIMITS.shift[1], resetValue: 0 },
-      { field: 'y', label: words.shiftDown, step: 0.01, min: LIMITS.shift[0], max: LIMITS.shift[1], resetValue: 0 },
+      { field: 'x', label: words.shiftAcross, step: 0.01, min: acrossLeast, max: acrossMost, resetValue: 0 },
+      { field: 'y', label: words.shiftDown, step: 0.01, min: downLeast, max: downMost, resetValue: 0 },
       { field: 'turn', label: words.turn, step: 1, min: -180, max: 180, unit: '°', resetValue: 0 },
       { field: 'edge', label: words.edge, step: 0.1, min: LIMITS.edge[0], max: LIMITS.edge[1], look: 'track', resetValue: 2 },
     ],
-    [words],
+    [words, acrossLeast, acrossMost, downLeast, downMost],
   );
   const aspectSpec = useMemo<NumberSpec>(() => ({ field: 'aspect', label: words.shape, step: 0.01, min: LIMITS.aspect[0], max: LIMITS.aspect[1], resetValue: props.ratio }), [words, props.ratio]);
   const onLight = chosen.length > 0;
@@ -1155,7 +1177,10 @@ function Numbers(props: NumbersProps): JSX.Element {
       set(spec: NumberSpec, n: number, gesture: string, done: boolean): void {
         const { ids: list, what: w } = latest.current;
         const inLight = latestSpecs.current.onLight;
-        const next = inLight ? changeLights(control.now(), list, (l) => ({ ...l, [spec.field]: n })) : wholeInLimits({ ...control.now(), [spec.field]: n });
+        const s = control.session();
+        const now = control.now();
+        // The whole's limits read from where the gesture began, so a shift past its limit there may be brought back.
+        const next = inLight ? changeLights(now, list, (l) => ({ ...l, [spec.field]: n })) : wholeInLimits({ ...now, [spec.field]: n }, latest.current.ratio, s && s.gesture === gesture ? s.from : now);
         if (!done) control.input(next, gesture, spec.label, w);
         else if (control.session()?.gesture === gesture) {
           control.input(next, gesture, spec.label, w);
@@ -1346,9 +1371,14 @@ export function Lights(props: LightsProps): JSX.Element {
         }
         if (!s) {
           const from = store.read().value;
-          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen: latest.current.props.value, moving: new Set(), answering: false };
+          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen: latest.current.props.value, moving: new Set(), answering: false, sentAt: new Map() };
         }
-        for (const path of changedPaths(s.from, next)) s.moving.add(path);
+        for (const path of changedPaths(s.from, next)) {
+          s.moving.add(path);
+          const sent = s.sentAt.get(path) ?? new Set<unknown>();
+          sent.add(valueAt(next, path));
+          s.sentAt.set(path, sent);
+        }
         s.answering = true;
         s.value = next;
         s.label = label;
@@ -1375,9 +1405,11 @@ export function Lights(props: LightsProps): JSX.Element {
         latest.current.props.onCancel?.(back, gesture);
       },
       apply(next, label, what, kind = 'set') {
+        // Nothing to change (a line or a switch naming the state it is already in, a tool with nothing to do): nothing
+        // is committed, and a gesture going on goes on.
+        if (!next || sameValue(next, now())) return;
         if (session.current) c.commit(session.current.gesture);
         const from = now();
-        if (!next || sameValue(next, from)) return;
         const gesture = nextGesture(kind);
         store.write(next, false);
         latest.current.props.onCommit({ value: next, from, gesture, label });
@@ -1408,22 +1440,44 @@ export function Lights(props: LightsProps): JSX.Element {
     }
     if (given === s.seen) return;
     const changed = changedPaths(s.seen, given);
+    const p = pinch.current;
     if (changed.every((path) => s.moving.has(path))) {
+      // An answer: anything given while an input waits for one, or a copy of what was sent, however late it comes.
+      const answer = s.answering || changed.every((path) => s.sentAt.get(path)?.has(valueAt(given, path)));
       s.seen = given;
       s.answering = false;
+      if (!answer) {
+        // The consumer's own change to what is in hand (an undo of the light being dragged): the gesture goes on from
+        // it, and it is the commit's from, so the commit follows the history that made it.
+        s.from = given;
+        s.value = given;
+        if (p) {
+          p.next = null;
+          p.base = given;
+        }
+        store.write(given, true);
+      }
       return;
     }
     if (s.answering) tellAnswer(toldAnswer, given, changed.filter((path) => !s.moving.has(path)));
     dead.current.add(s.gesture);
-    const p = pinch.current;
+    // A pinch stays cancelled until it ends (its fingers lift, or its wheel rests): none of it is applied after.
     if (p?.frame) root.current?.ownerDocument.defaultView?.cancelAnimationFrame(p.frame);
-    pinch.current = null;
-    control.cancel(s.gesture, given);
+    if (p) {
+      p.frame = 0;
+      p.next = null;
+    }
+    // What the gesture itself changed is put back as it was before it: only the change from outside stays.
+    const ours = [...s.moving].filter((path) => {
+      const now = valueAt(given, path);
+      return now !== valueAt(s.from, path) && (s.sentAt.get(path)?.has(now) || now === valueAt(s.seen, path));
+    });
+    control.cancel(s.gesture, putBack(given, s.from, ours));
   });
 
   // The pinch, ⌘ with the wheel and two fingers act on the whole, gathered into one input a frame; one commit when
   // they end (180 ms after a wheel's last event, or as the fingers lift).
-  const pinch = useRef<{ gesture: string; zoomed: boolean; next: LightsValue | null; frame: number } | null>(null);
+  const pinch = useRef<{ gesture: string; zoomed: boolean; next: LightsValue | null; frame: number; base: LightsValue | null } | null>(null);
   const flush = (): void => {
     const p = pinch.current;
     if (!p) return;
@@ -1433,19 +1487,21 @@ export function Lights(props: LightsProps): JSX.Element {
     p.next = null;
   };
   const gather = (change: (now: LightsValue) => LightsValue, zoomed: boolean): void => {
-    const p = (pinch.current ??= { gesture: nextGesture('pad'), zoomed: false, next: null, frame: 0 });
+    const p = (pinch.current ??= { gesture: nextGesture('pad'), zoomed: false, next: null, frame: 0, base: null });
     if (dead.current.has(p.gesture)) return;
     p.zoomed ||= zoomed;
-    p.next = change(p.next ?? control.now());
+    const now = control.now();
+    p.base ??= now;
+    p.next = wholeInLimits(change(p.next ?? now), ratio, p.base);
     const win = root.current?.ownerDocument.defaultView;
     if (!p.frame && win) p.frame = win.requestAnimationFrame(flush);
   };
   const takeView = {
-    zoom: (factor: number) => gather((now) => wholeInLimits({ ...now, zoom: now.zoom * factor }), true),
+    zoom: (factor: number) => gather((now) => ({ ...now, zoom: now.zoom * factor }), true),
     pan: (dx: number, dy: number) =>
       gather((now) => {
         const st = control.stage();
-        return wholeInLimits({ ...now, x: now.x + (dx * (st.right - st.left)) / ratio, y: now.y + dy * (st.bottom - st.top) });
+        return { ...now, x: now.x + (dx * (st.right - st.left)) / ratio, y: now.y + dy * (st.bottom - st.top) };
       }, false),
     end: () => {
       flush();
@@ -1520,12 +1576,10 @@ export function Lights(props: LightsProps): JSX.Element {
     const v = control.now();
     control.apply(spreadLights(v, control.free(list.length ? list : idsNow())), words.spread, list.length ? whatOf(v, list) : '', 'set');
   };
-  /** A light switched on or off, as a line says: already so, nothing is committed. */
+  /** A light switched on or off, as a line says: already so, nothing is committed (apply commits no change). */
   const setOn = (id: string, on: boolean): void => {
     const v = control.now();
-    const light = lightOf(v, id);
-    if (!light || (light.on !== false) === on) return;
-    control.apply(changeLights(v, [id], (l) => ({ ...l, on })), on ? words.switchOn : words.switchOff, nameOf(v, id, words), 'menu');
+    control.apply(switchLight(v, id, on), on ? words.switchOn : words.switchOff, nameOf(v, id, words), 'menu');
   };
   /** A light locked or unlocked, as a line says: already so, the consumer is not told. */
   const setLock = (id: string, locked: boolean): void => {

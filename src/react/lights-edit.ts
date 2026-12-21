@@ -3,19 +3,8 @@
 // tool or a grip (only by its own numbers, which the person types or drags on purpose).
 import { frameToLights, lightsToFrame, type Light, type LightsValue, type Place } from '../lights/field.ts';
 
-/** The most the whole may be zoomed: three times the size that covers the frame. */
-const ZOOM_MOST = 3;
-/**
- * How far the whole may be shifted, in shares of the frame. An arrangement that covers the frame reaches half the
- * frame past its middle along the side it covers it by (the side where it is exactly as long as the frame); zoomed to
- * the most, ZOOM_MOST × ½. Shifted by that much along that side, that edge of the arrangement stands in the frame's
- * middle: along that side every part of it can be brought to the middle of the frame, and no further, whatever its
- * aspect and the frame's. Along the other side the arrangement is longer than the frame, so this limit reaches less
- * of it there.
- */
-const SHIFT_MOST = ZOOM_MOST / 2;
-
-/** How far each number may go: wide enough to place a light well outside the frame, never so far it is lost. */
+/** How far each number may go: wide enough to place a light well outside the frame, never so far it is lost. The
+ *  whole's shift has no fixed limit: it follows the zoom, the turn and the aspect (`shiftInLimits`). */
 export const LIMITS = {
   /** A light's middle, in the arrangement's units past its edges. */
   place: 4,
@@ -23,8 +12,8 @@ export const LIMITS = {
   strength: [-1, 2],
   bend: [-10, 10],
   sBend: [-30, 30],
-  zoom: [0.3, ZOOM_MOST],
-  shift: [-SHIFT_MOST, SHIFT_MOST],
+  /** Three times the size that covers the frame, down to under a third of it. */
+  zoom: [0.3, 3],
   edge: [2, 8],
   aspect: [0.25, 4],
 } as const;
@@ -65,17 +54,122 @@ export function lightInLimits(light: Light, aspect: number): Light {
   return out;
 }
 
-/** The whole's numbers held inside their limits. */
-export function wholeInLimits(value: LightsValue): LightsValue {
-  return {
+/**
+ * The whole's numbers held inside their limits, the shift by the rule of `shiftInLimits`; `from` is the value the
+ * change began from (a gesture's start), so a shift already past its limit there is kept and may be brought back.
+ */
+export function wholeInLimits(value: LightsValue, ratio: number, from?: LightsValue): LightsValue {
+  const held: LightsValue = {
     ...value,
     zoom: fourPlaces(within(value.zoom, LIMITS.zoom)),
-    x: fourPlaces(within(value.x, LIMITS.shift)),
-    y: fourPlaces(within(value.y, LIMITS.shift)),
+    x: Number.isFinite(value.x) ? value.x : 0,
+    y: Number.isFinite(value.y) ? value.y : 0,
     turn: wrapDegrees(value.turn),
     edge: fourPlaces(within(value.edge, LIMITS.edge)),
     aspect: fourPlaces(within(value.aspect, LIMITS.aspect)),
   };
+  const shift = shiftInLimits(held, ratio, from);
+  return { ...held, x: fourPlaces(shift.x), y: fourPlaces(shift.y) };
+}
+
+// ------------------------------------------------------------------------------------------ the shift's limit
+
+/**
+ * The shift's rule, at every zoom, turn and aspect of the arrangement and of the frame: the shift stops where the
+ * frame's middle would leave the arrangement, or where the arrangement's middle would leave the frame, whichever lets
+ * it go further. Either way part of the arrangement stays in the frame: a large arrangement can bring any part of
+ * itself to the frame's middle, a small one can be put anywhere in the frame with its middle still inside.
+ *
+ * Both are boxes: the first in the arrangement's own units (0 to aspect across, 0 to 1 down, where the frame's middle
+ * falls), the second in shares of the frame (−½ to ½ each way, where the shift itself is). A value that began past
+ * them (a stored document, or a zoom out since) widens each box to take in where it began, so it is drawn as it is,
+ * never pulled in by a change of something else, and can be brought back; it only never goes further out.
+ */
+type Boxes = { inside: { x0: number; x1: number; y0: number; y1: number }; middle: { x0: number; x1: number; y0: number; y1: number } };
+
+/** Where the frame's middle falls in the arrangement's units. */
+const middleOfFrame = (value: LightsValue, ratio: number): Place => frameToLights(value, ratio, { x: 0.5, y: 0.5 });
+
+function boxesOf(value: LightsValue, ratio: number, from: LightsValue | undefined): Boxes {
+  const aspect = value.aspect > 0 && Number.isFinite(value.aspect) ? value.aspect : ratio;
+  const boxes: Boxes = { inside: { x0: 0, x1: aspect, y0: 0, y1: 1 }, middle: { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 } };
+  if (!from) return boxes;
+  const take = (box: Boxes['inside'], x: number, y: number): void => {
+    if (Number.isFinite(x)) [box.x0, box.x1] = [Math.min(box.x0, x), Math.max(box.x1, x)];
+    if (Number.isFinite(y)) [box.y0, box.y1] = [Math.min(box.y0, y), Math.max(box.y1, y)];
+  };
+  const m = middleOfFrame(from, ratio);
+  take(boxes.inside, m.x, m.y);
+  take(boxes.middle, from.x, from.y);
+  return boxes;
+}
+
+/** A small slack, so a shift written back to four decimals is still read as inside. */
+const SLACK = 1e-3;
+const clampTo = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
+
+/** The shift of `value` held by the rule above (see Boxes), the nearest allowed to the one asked for. */
+export function shiftInLimits(value: LightsValue, ratio: number, from?: LightsValue): Place {
+  const x = Number.isFinite(value.x) ? value.x : 0;
+  const y = Number.isFinite(value.y) ? value.y : 0;
+  const { inside, middle } = boxesOf(value, ratio, from);
+  const m = middleOfFrame(value, ratio);
+  const inInside = m.x >= inside.x0 - SLACK && m.x <= inside.x1 + SLACK && m.y >= inside.y0 - SLACK && m.y <= inside.y1 + SLACK;
+  const inMiddle = x >= middle.x0 - SLACK && x <= middle.x1 + SLACK && y >= middle.y0 - SLACK && y <= middle.y1 + SLACK;
+  if (inInside || inMiddle) return { x, y };
+  // Held to the first box: the frame's middle brought to the nearest place of the arrangement allowed, and the shift
+  // that puts it there (a place's share on the frame moves one for one with the shift).
+  const kept = { x: clampTo(m.x, inside.x0, inside.x1), y: clampTo(m.y, inside.y0, inside.y1) };
+  const at = lightsToFrame(value, ratio, kept);
+  const a = { x: x + (0.5 - at.x), y: y + (0.5 - at.y) };
+  // Held to the second: the arrangement's middle kept in the frame.
+  const b = { x: clampTo(x, middle.x0, middle.x1), y: clampTo(y, middle.y0, middle.y1) };
+  // The nearer of the two, measured on the frame (a share across is ratio heights).
+  const far = (p: Place): number => Math.hypot((p.x - x) * ratio, p.y - y);
+  return far(a) <= far(b) ? a : b;
+}
+
+/**
+ * How far the shift may go along one side (x across, y down) with the other held where it is, by the same rule: what
+ * a number row of the shift moves within. It always takes in the value's own shift.
+ */
+export function shiftSpan(value: LightsValue, ratio: number, side: 'x' | 'y'): [number, number] {
+  const now = Number.isFinite(value[side]) ? value[side] : 0;
+  const { inside, middle } = boxesOf(value, ratio, value);
+  let lo = now;
+  let hi = now;
+  const take = (a: number, b: number): void => {
+    if (!(a <= b)) return;
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, b);
+  };
+  // The second box: the side's own range, if the other side is inside it.
+  const other = side === 'x' ? 'y' : 'x';
+  const o = Number.isFinite(value[other]) ? value[other] : 0;
+  if (o >= middle[`${other}0`] - SLACK && o <= middle[`${other}1`] + SLACK) take(middle[`${side}0`], middle[`${side}1`]);
+  // The first: where the frame's middle falls moves in a straight line as the shift does along this side; the shifts
+  // that keep it inside the box are where both of its numbers are.
+  const at = (s: number): Place => middleOfFrame({ ...value, [side]: s }, ratio);
+  const p0 = at(0);
+  const p1 = at(1);
+  let a = -Infinity;
+  let b = Infinity;
+  for (const [n0, n1, lo1, hi1] of [
+    [p0.x, p1.x, inside.x0, inside.x1],
+    [p0.y, p1.y, inside.y0, inside.y1],
+  ] as const) {
+    const slope = n1 - n0;
+    if (Math.abs(slope) < 1e-12) {
+      if (n0 < lo1 - SLACK || n0 > hi1 + SLACK) return [lo, hi];
+      continue;
+    }
+    const s0 = (lo1 - n0) / slope;
+    const s1 = (hi1 - n0) / slope;
+    a = Math.max(a, Math.min(s0, s1));
+    b = Math.min(b, Math.max(s0, s1));
+  }
+  take(a, b);
+  return [lo, hi];
 }
 
 /** Every light whose id is in `ids` changed by `change`, the rest as they were. */
@@ -126,6 +220,45 @@ export function changedPaths(a: LightsValue, b: LightsValue): string[] {
     const m = theirs.get(l.id);
     if (!m || m === l) continue;
     for (const k of EACH) if (fieldOf(l, k) !== fieldOf(m, k)) out.push(`lights:${l.id}:${k}`);
+  }
+  return out;
+}
+
+/** What a value holds at one of changedPaths' paths of a number ("zoom", "lights:l7:x"); a light's field left out is
+ *  its default. Undefined for a light that is not there, and for the paths of the list and the sequence. */
+export function valueAt(value: LightsValue, path: string): unknown {
+  const [head, id, field] = path.split(':');
+  if (head !== 'lights') return (WHOLE as readonly string[]).includes(path) ? value[path as (typeof WHOLE)[number]] : undefined;
+  const light = id === undefined ? undefined : value.lights.find((l) => l.id === id);
+  return light && (EACH as readonly string[]).includes(field ?? '') ? fieldOf(light, field as (typeof EACH)[number]) : undefined;
+}
+
+/**
+ * `value` with the numbers at `paths` put back as `from` has them (a light's by its id; a light missing from either
+ * is left as it is). The same value when nothing changes.
+ */
+export function putBack(value: LightsValue, from: LightsValue, paths: Iterable<string>): LightsValue {
+  let out = value;
+  for (const path of paths) {
+    const [head, id, field] = path.split(':');
+    if (head !== 'lights') {
+      if (!(WHOLE as readonly string[]).includes(path)) continue;
+      const key = path as (typeof WHOLE)[number];
+      if (out[key] !== from[key]) out = { ...out, [key]: from[key] };
+      continue;
+    }
+    const was = id === undefined ? undefined : from.lights.find((l) => l.id === id);
+    const key = field as (typeof EACH)[number];
+    if (!was || !(EACH as readonly string[]).includes(key)) continue;
+    const at = out.lights.findIndex((l) => l.id === id);
+    const light = out.lights[at];
+    if (!light || fieldOf(light, key) === fieldOf(was, key)) continue;
+    const back: Light = { ...light };
+    if (was[key] === undefined) delete back[key];
+    else (back as Record<string, unknown>)[key] = was[key];
+    const lights = out.lights.slice();
+    lights[at] = back;
+    out = { ...out, lights };
   }
   return out;
 }
@@ -183,6 +316,13 @@ export function spreadLights(value: LightsValue, ids: readonly string[]): Lights
     const t = share.get(l.id) ?? 0;
     return { ...l, x: first.x + (last.x - first.x) * t, y: first.y + (last.y - first.y) * t };
   });
+}
+
+/** A light switched on or off, its other numbers as they are (null when there is no such light). Already so, it is
+ *  the same value as before, which a commit leaves out. */
+export function switchLight(value: LightsValue, id: string, on: boolean): LightsValue | null {
+  if (!value.lights.some((l) => l.id === id)) return null;
+  return { ...value, lights: value.lights.map((l) => (l.id === id ? { ...l, on } : l)) };
 }
 
 /** A light moved up (−1) or down (1) the list; null at an end. */
