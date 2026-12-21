@@ -72,6 +72,8 @@ test('under the touch scope a menu is a modal sheet of lines titled by its label
   assert.equal(line('reset')!.getAttribute('aria-keyshortcuts'), 'Control+R', 'still said');
   assert.equal(line('delete')!.getAttribute('data-danger'), 'true');
   assert.equal(line('snap')!.getAttribute('aria-checked'), 'true');
+  assert.equal(line('snap')!.getAttribute('role'), 'menuitemcheckbox', 'a tick line is a checkbox line, as at a desk');
+  assert.equal(line('reset')!.getAttribute('role'), 'menuitem');
   assert.ok(line('snap')!.querySelector('.pu-sheetmenu__mark .pu-glyph'), 'its tick');
   assert.ok(line('more')!.querySelector('.pu-sheetmenu__mark--sub'), 'a chevron');
   // A tap is a press: focus on the lines (the menu itself), as at a desk.
@@ -112,6 +114,11 @@ test('a tap on a line closes the sheet, gives focus back to the trigger, then ru
   assert.equal(layersOpen(dom.document), 0, 'off the stack at once');
   assert.ok(sheet() === null, 'going down');
   assert.deepEqual(told, [true]);
+  // While it slides away the trigger says closed already, and names nothing.
+  const trigger = m.find('#trigger')!;
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false', 'not expanded during the slide');
+  assert.equal(trigger.getAttribute('data-state'), 'closed');
+  assert.equal(trigger.getAttribute('aria-controls'), null);
   await wait(CLOSE_MS + 40);
   assert.deepEqual(told, [true, false]);
   assert.ok(dom.document.querySelector('.pu-sheet') === null, 'gone after its slide');
@@ -254,6 +261,36 @@ test('⇥ in a menu opened over a sheet that holds focus goes round inside that 
   const first = Array.from(outer.querySelectorAll<HTMLElement>('button, [tabindex="0"]')).find((el) => !el.closest('[inert]'))!;
   same(active(), first, 'round to the outer sheet’s first control');
   assert.ok(outer.contains(active()));
+});
+
+test('right to left, the arrows mirror: ← opens a line’s page and → comes back', () => {
+  const log: string[] = [];
+  const m = mount(h('div', { dir: 'rtl' }, touch(h(Menu, { label: 'Glow', items: Lines({ log }), trigger: h('button', { type: 'button', id: 'trigger' }, 'More') }))));
+  const trigger = m.find<HTMLButtonElement>('#trigger')!;
+  act(() => trigger.focus());
+  act(() => void trigger.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })));
+  typeKey(active()!, 'ArrowDown');
+  same(active(), line('more'));
+  typeKey(active()!, 'ArrowRight');
+  assert.equal(title(), 'Glow', '→ is backward here: no page opens');
+  typeKey(active()!, 'ArrowLeft');
+  assert.equal(title(), 'Align', '← opens the page');
+  typeKey(active()!, 'ArrowLeft');
+  assert.equal(title(), 'Align', '← does not go back');
+  typeKey(active()!, 'ArrowRight');
+  assert.equal(title(), 'Glow', '→ comes back');
+  same(active(), line('more'));
+});
+
+test('a scroll behind the sheet of lines or a change of the window’s size leaves it open', () => {
+  const log: string[] = [];
+  const m = withTrigger(log);
+  tap(m.find('#trigger')!);
+  act(() => void dom.document.dispatchEvent(new dom.Event('scroll', { bubbles: true })));
+  act(() => void m.find('#page')!.dispatchEvent(new dom.Event('scroll', { bubbles: false })));
+  act(() => void dom.dispatchEvent(new dom.Event('resize')));
+  assert.ok(sheet(), 'still open');
+  assert.equal(m.find('#trigger')!.getAttribute('aria-expanded'), 'true');
 });
 
 // ----------------------------------------------------------------------------------------- the system's Back
@@ -407,6 +444,21 @@ test('where the lift cannot be cancelled, its click on the scrim is stopped: the
   assert.ok(sheet() === null);
 });
 
+test('a lift that is cancelled arms nothing: the next click is the person’s own', async () => {
+  const m = mount(touch(glow()));
+  const name = m.find('.pu-value-row__name')!;
+  await holdOn(name, 37);
+  await act(async () => pointer(name, 'pointerup', 20, { pointerType: 'touch', pointerId: 37 }));
+  const lift = new dom.Event('touchend', { bubbles: true, cancelable: true });
+  await act(async () => void name.dispatchEvent(lift));
+  assert.equal(lift.defaultPrevented, true, 'cancelled: no click will follow');
+  await wait(100); // past the long press's own swallow of the next click
+  const click = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+  await act(async () => void dom.document.querySelector('.pu-sheet__scrim')!.dispatchEvent(click));
+  assert.equal(click.defaultPrevented, false, 'not stopped');
+  assert.ok(sheet() === null, 'a tap on the scrim closes it');
+});
+
 test('where the lift cannot be cancelled, a new press takes the guard off: its click is the person’s own', async () => {
   const m = mount(touch(glow()));
   const name = m.find('.pu-value-row__name')!;
@@ -539,6 +591,21 @@ test('a sheet opened inside a popover’s sheet keeps its own rules: the dial gi
   same(active(), readout, 'focus back on the row’s readout, inside the popover’s sheet');
 });
 
+test('not modal: ⇥ past its last control closes the popover’s sheet and focus goes on from the trigger', () => {
+  const told: boolean[] = [];
+  const m = popover({ onOpenChange: (o: boolean) => told.push(o) }, [h('button', { key: 'a', id: 'a', type: 'button' }, 'A'), h('button', { key: 'b', id: 'b', type: 'button' }, 'B')]);
+  tap(m.find('#trigger')!);
+  same(active(), m.find('#a'));
+  // ⇥ before the last moves on inside it.
+  assert.equal(tab(m.find('#a')!), false);
+  assert.ok(sheet(), 'still open');
+  act(() => m.find<HTMLElement>('#b')!.focus());
+  const prevented = tab(m.find('#b')!);
+  assert.deepEqual(told, [true, false], 'closed');
+  same(active(), m.find('#trigger'), 'focus back on the trigger, and the browser’s ⇥ goes on from it');
+  assert.equal(prevented, false);
+});
+
 test('modal: a sheet with a scrim that holds focus; sheet={false} keeps it a popover', () => {
   const m = popover({ modal: true }, h('button', { id: 'ok', type: 'button' }, 'OK'));
   tap(m.find('#trigger')!);
@@ -588,10 +655,11 @@ test('200 opens and closes leave nothing in the body and no listener', async () 
     typeKey(active()!, 'Escape');
   }
   await wait(CLOSE_MS + 40);
+  // A line run, and the next opening made while the sheet slides away (a fresh sheet), or after it has gone.
   for (let i = 0; i < 100; i += 1) {
     tap(m.find('#trigger')!);
     tap(line('reset')!);
-    await wait(CLOSE_MS + 5);
+    if (i % 10 === 9) await wait(CLOSE_MS + 5);
   }
   assert.equal(log.length, 100);
   m.unmount();
@@ -610,7 +678,7 @@ test('a tap, a hold and keys in a row’s sheet reach nothing of the row: no dia
   await act(async () => pointer(name, 'pointerup', 20, { pointerType: 'touch', pointerId: 34 }));
   await wait(100);
   const first = lines()[0]!;
-  key(first, 'keydown', 'ArrowDown');
+  act(() => key(first, 'keydown', 'ArrowDown'));
   await holdOn(first, 35);
   await act(async () => pointer(first, 'pointerup', 20, { pointerType: 'touch', pointerId: 35 }));
   await wait(100);
