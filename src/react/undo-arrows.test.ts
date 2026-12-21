@@ -318,18 +318,16 @@ for (const part of [VALUE, DIAL] as Part<number>[])
   }
 
 // A run of arrows whose keyup may be lost (a Mac sends none for a key released while ⌘ is down) cannot wait for its
-// last release: ⌘ or ⌃ (pressed or released, or a key pressed with them), focus leaving the element, or any other key
-// pressed ends it, with one commit of all it did; the keys still down then start nothing until freshly pressed. Here
+// last release: ⌘ (pressed or released, or a key pressed with it) or focus leaving the element ends it, with one commit
+// of all it did; the keys still down then start nothing until freshly pressed. Here
 // → and ↑ are held, the run is ended, →'s keyup never comes, a repeat of → is ignored, and a fresh ↓ is a gesture of its
 // own: two commits, the end the same as → ↑ ↓ pressed one after another.
 const ENDINGS: readonly [string, Press[]][] = [
   ['⌘ pressed', [{ down: 'Meta', metaKey: true }, { down: 'ArrowRight', repeat: true, metaKey: true }, { up: 'Meta' }]],
-  ['⌃ pressed', [{ down: 'Control', ctrlKey: true }, { up: 'Control' }]],
   ['⌘ released (pressed before the run)', [{ up: 'Meta' }]],
   ['a key pressed with ⌘ (⌘C)', [{ down: 'c', metaKey: true }, { up: 'c', metaKey: true }]],
   ['an arrow pressed with ⌘ (⌘←)', [{ down: 'ArrowLeft', metaKey: true }, { up: 'ArrowLeft', metaKey: true }]],
   ['focus leaving the element', [{ blur: true }]],
-  ['another key (a letter)', [{ down: 'x' }, { up: 'x' }]],
 ];
 const THREE: Script = { name: '→ ↑ ↓', presses: [{ down: 'ArrowRight' }, { down: 'ArrowUp' }, { down: 'ArrowDown' }] };
 for (const part of PARTS)
@@ -441,3 +439,48 @@ for (const part of [VALUE, DIAL] as Part<number>[])
     if (!equalData(commits, [[0.64, 0]])) faults.push(`commits ${show(commits)}`);
     holds(faults, `${part.name}, Home held`);
   });
+
+// What ends nothing, as on main: ⌃ pressed and released, a letter, a dead key. A single arrow held through them goes on
+// and commits once, at its release, with the whole hold's value; arrows held together likewise, at the last release.
+const BYSTANDERS: readonly [string, Press[]][] = [
+  ['⌃ pressed and released', [{ down: 'Control', ctrlKey: true }, { up: 'Control' }]],
+  ['a letter', [{ down: 'x' }, { up: 'x' }]],
+  ['a dead key', [{ down: 'Dead' }, { up: 'Dead' }]],
+];
+for (const part of PARTS)
+  for (const [what, presses] of BYSTANDERS) {
+    test(`${part.name}, as on main: → held, ${what} during the hold, → repeating on: one commit at its release, with the whole hold`, async () => {
+      const ref = part.mount('C');
+      await play(ref, oneByOne({ name: '', presses: [{ down: 'ArrowRight' }, { down: 'ArrowRight' }, { down: 'ArrowRight' }, { down: 'ArrowRight' }] }));
+      await settle(ref.probe);
+      const end = ref.probe.value();
+      cleanup();
+      const run = part.mount('C');
+      const faults = await play(run, [
+        { down: 'ArrowRight' },
+        { down: 'ArrowRight', repeat: true },
+        ...presses,
+        { down: 'ArrowRight', repeat: true },
+        { down: 'ArrowRight', repeat: true },
+        { check: 'nothing committed yet' },
+        { up: 'ArrowRight' },
+      ]);
+      await settle(run.probe);
+      if (run.probe.commits.length !== 1) faults.push(`${run.probe.commits.length} commits`);
+      if (!equalData(run.probe.value(), end)) faults.push(`the value is ${show(run.probe.value())}, the whole hold gives ${show(end)}`);
+      holds(faults, `${part.name}, → held through ${what}`);
+    });
+    test(`${part.name}: → and ↑ held together, ${what} during them: the run goes on, one commit at the last release`, async () => {
+      const ref = part.mount('C');
+      await play(ref, oneByOne({ name: '', presses: [{ down: 'ArrowRight' }, { down: 'ArrowUp' }] }));
+      await settle(ref.probe);
+      const end = ref.probe.value();
+      cleanup();
+      const run = part.mount('C');
+      const faults = await play(run, [{ down: 'ArrowRight' }, { down: 'ArrowUp' }, ...presses, { up: 'ArrowUp' }, { check: 'nothing committed yet' }, { up: 'ArrowRight' }]);
+      await settle(run.probe);
+      if (run.probe.commits.length !== 1) faults.push(`${run.probe.commits.length} commits`);
+      if (!equalData(run.probe.value(), end)) faults.push(`the value is ${show(run.probe.value())}, expected ${show(end)}`);
+      holds(faults, `${part.name}, → ↑ held through ${what}`);
+    });
+  }

@@ -354,24 +354,20 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!run) {
         const view = event.currentTarget.ownerDocument.defaultView ?? window;
         const element = event.currentTarget;
-        // A key the run cannot go on after (endsRun: ⌘ or ⌃, or a key not its own) commits it, and the keys still down
-        // then start nothing until freshly pressed; so does focus leaving the element or the window.
-        const own = (key: string): boolean => {
-          const r = keyRun.current;
-          return !!r && (r.joins ? JOINED_KEYS.has(key) : r.down.has(key));
-        };
+        // ⌘, after which the run cannot trust its keys down (endsRun), commits it, and the keys still down then start
+        // nothing until freshly pressed; so does focus leaving the element or the window.
         const stop = (): void => {
           endKey();
           escaped.escaped();
         };
         const up = (e: KeyboardEvent) => {
-          if (keyRun.current && endsRun('keyup', e, own)) stop();
+          if (keyRun.current && endsRun('keyup', e)) stop();
           else release(e.key);
         };
         const esc = (e: KeyboardEvent) => {
           if (!keyRun.current) return;
           if (e.key !== 'Escape') {
-            if (endsRun('keydown', e, own)) stop();
+            if (endsRun('keydown', e)) stop();
             return;
           }
           e.preventDefault();

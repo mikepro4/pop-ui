@@ -55,7 +55,7 @@ import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
-import { ARROW_KEYS, endsRun, escapedKey } from './key-steps.ts';
+import { endsRun, escapedKey } from './key-steps.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
@@ -689,8 +689,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
 
   /** A key the arrows' run cannot go on after (key-steps.ts, endsRun): it commits, and the keys still down then start
    *  nothing until freshly pressed. */
-  const heedKeys = (type: 'keydown' | 'keyup', event: { key: string; metaKey: boolean; ctrlKey: boolean }): void => {
-    if (!keyRun.current || !endsRun(type, event, (key) => ARROW_KEYS.has(key))) return;
+  const heedKeys = (type: 'keydown' | 'keyup', event: { key: string; metaKey: boolean }): void => {
+    if (!keyRun.current || !endsRun(type, event)) return;
     settleKeys();
     escaped.escaped();
   };
