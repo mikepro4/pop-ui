@@ -7,6 +7,7 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, before, after, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Dial, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
@@ -108,8 +109,12 @@ const CASES: Case[] = [
     run: async (p) => {
       await act(async () => pointer(ruler(), 'pointerdown', 600, TOUCH));
       await moves(p, ruler(), [590, 570, 550, 530], TOUCH);
+      const lifted = p.inputs.at(-1);
       await act(async () => pointer(ruler(), 'pointerup', 530, { ...TOUCH, buttons: 0 }));
+      // It runs on past the lift, and what it commits is where it came to rest, not where the finger left it.
+      assert.ok(root().hasAttribute('data-running'), 'running after the lift');
       await runOut(p);
+      assert.ok(p.commits.length === 1 && p.commits[0]!.value !== lifted, `it came to rest at ${p.commits[0]?.value}, the finger left it at ${lifted}`);
     },
   },
   {

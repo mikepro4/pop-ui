@@ -176,7 +176,7 @@ type Session = {
   sentAt: Map<string, Set<unknown>>;
   /** The gesture this one ended by beginning (it was committed first), as it ended: a value given that is that
    *  commit, applied by the consumer only now, is not a change from outside. */
-  ended?: LightsValue;
+  ended?: LightsValue | undefined;
 };
 
 /** Says once a control, in development, that a value given right after an input changed what the gesture does not

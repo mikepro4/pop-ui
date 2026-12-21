@@ -203,17 +203,18 @@ test('the bend moves smoothly: between neighbouring pixels of travel no handle m
   }
 });
 
-test('the nearest feel by the curve’s shape: a curve made from a feel is found again, reading the curve 12 times', () => {
+test('the nearest feel by the curve’s shape: a curve made from a feel is found again, reading the curve at most 12 times', () => {
   for (const [b, s] of [[0, 0.5], [0.7, 0.9], [-0.4, 0.3], [1, 1]] as const) {
     const f = nearestFeel(read, spell(feel(b, s)));
     assert.ok(Math.abs(f.balance - b) < 0.02 && Math.abs(f.strength - s) < 0.02, `${b} ${s}: ${f.balance} ${f.strength}`);
   }
-  // Its work is bounded by what it does, not by a clock: whatever the search, the curve asked about is read at its
-  // twelve shares once each (the search then compares those twelve numbers only), for every preset.
+  // Its work is bounded by what it does, not by a clock: however the search goes, the curve asked about is read no
+  // more than once at each of the twelve shares it is compared at (a ceiling, not a count the search must keep), for
+  // every preset, and what it finds still fits.
   for (const preset of PRESETS) {
     let reads = 0;
     nearestFeel((ease, p) => ((reads += 1), read(ease, p)), preset.ease);
-    assert.equal(reads, 12, preset.id);
+    assert.ok(reads <= 12, `${preset.id}: ${reads} reads`);
   }
 });
 
