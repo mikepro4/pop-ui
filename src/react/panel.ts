@@ -15,7 +15,7 @@ import { Sheet, type SheetProps } from './sheet.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
-import { typedFieldAt } from './menu-host.ts';
+import { onWords, typedFieldAt } from './menu-host.ts';
 
 /** Docked to a side of a panel group: resized by its edge, folded to a rail. */
 export type PanelDock = {
@@ -70,12 +70,14 @@ export function onGround(target: Element | null, surface: Element | null): boole
 
 /**
  * Whether a finger's hold on `target` is on the ground of `surface`: its ground, and not on words (words are text a
- * finger selects: its hold is the system's there).
+ * finger selects: its hold is the system's there). Its head, title and all, is its own, as a section's head is the
+ * section's: only a control in it is not.
  */
 function heldOnGround(target: Element, surface: Element | null): boolean {
   if (!onGround(target, surface)) return false;
-  for (const node of Array.from(target.childNodes)) if (node.nodeType === 3 && (node.textContent ?? '').trim()) return false;
-  return true;
+  const head = target.closest('.pu-panel__head');
+  if (head && head.closest('[data-pu-panel]') === surface) return true;
+  return !onWords(target);
 }
 
 export function Panel(props: PanelProps): JSX.Element {
@@ -134,14 +136,15 @@ export function Panel(props: PanelProps): JSX.Element {
   });
   const hasMenu = lines !== null || (owned.joined && menu === false);
   // A finger or a pen held still on the ground, or a right click where no control answered first: its menu. A hold
-  // that a part inside already answered (a dial's own menu) is that part's alone.
+  // that a part inside already answered (a dial's own menu) is that part's alone. A hold off its ground is not its
+  // own, inside a provider or not: no tick, no swallowed click (the control's press runs), and a provider may answer.
   const { handlers: hold } = useLongPress(
     (at) => {
       if (!hasMenu) return;
       if (at.pointerType !== 'mouse' && !heldOnGround(at.target, surface())) return;
       owned.show(placeOf(at), at.target);
     },
-    { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && heldOnGround(at.target, surface()) } : {}) },
+    { yieldInside: true, accept: (at: LongPressAt) => hasMenu && heldOnGround(at.target, surface()) },
   );
   // Text being typed inside it is a field's, never the panel's (the browser's own menu, or the provider's field menu).
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {

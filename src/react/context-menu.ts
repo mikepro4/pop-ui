@@ -28,7 +28,7 @@ import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { MenuHostContext, typedFieldAt, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
+import { controlAt, MenuHostContext, onWords, typedFieldAt, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
 import { isRtl } from './float.ts';
 import { drawIcon, type IconLike } from './parts.ts';
 import { isMenuKey, nameOf } from './part-menu.ts';
@@ -414,6 +414,8 @@ const ProviderContext = createContext<Provider | null>(null);
 const SWALLOW_MS = 400;
 const HOLD_MS = 450;
 const HOLD_SLOP = 8;
+/** The scrim of an open sheet (a sheet of lines, a modal sheet). */
+const SCRIM = '.pu-sheet__scrim';
 
 export type ContextMenuProviderProps = {
   registry: MenuRegistry;
@@ -456,14 +458,17 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // has lines of its own or names its kind (data-menu): one rule either way.
       // A finger's hold that the part does not take (on a control inside a panel, off its ground) opens nothing: a hold
       // belongs to the control or to the ground it stands on, never to what is round them.
-      for (let named = own.get(found.element); found.tier === 'thing' && named?.named && named.accepts && !named.accepts(element, how); named = own.get(found.element)) {
-        if (how === 'touch') return null;
-        const above = found.element.parentElement;
-        if (!above) break;
-        found = registry.resolve(above);
-      }
+      // Walked from the pressed element out, so that a part inside it (a value in a panel that names its kind) is met
+      // before what is round it.
       for (let at: Element | null = element; at; at = at.parentElement) {
         const entry = own.get(at);
+        if (at === found.element && found.tier === 'thing' && entry?.named && entry.accepts && !entry.accepts(element, how)) {
+          if (how === 'touch') return null;
+          const above = at.parentElement;
+          if (!above) break;
+          found = registry.resolve(above);
+          continue;
+        }
         if (!entry || entry.named) continue;
         const inside = found.tier === 'thing' && found.element !== at && at.contains(found.element);
         if (entry.accepts && !entry.accepts(element, how)) {
@@ -474,6 +479,10 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         if (inside) return found;
         return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
       }
+      // A finger's hold on a control, or on words, that nothing of its own answers (no part's lines, no rule, no
+      // data-menu) opens nothing, whatever surface or window stands round it: a control is pressed, words are the
+      // system's to select. Only bare ground is held for the menu of where it stands. A right click is not this rule's.
+      if (how === 'touch' && (found.tier === 'surface' || found.tier === 'window') && (controlAt(element) || onWords(element))) return null;
       return found;
     },
     [registry, own],
@@ -554,13 +563,21 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       if (!target || typeof target.closest !== 'function') return;
       // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar).
       const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
-      if ((kind === 'touch' || kind === 'pen') && typedFieldAt(target)) return;
+      const how = kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer';
+      if (how === 'touch' && typedFieldAt(target)) return;
+      // An open sheet's scrim stands for nothing: a press there closes the sheet, and opens no menu of what is under it.
+      if (target.closest(SCRIM)) {
+        event.preventDefault();
+        return;
+      }
       // A right click stopped at once (stopImmediatePropagation) before ours on its element is not heard: the browser's
       // own menu has opened by then and nothing can prevent it, so it is left to the browser (two menus would show).
       afterWalk(event, walks, false, () => {
         if (mouse.defaultPrevented) return;
+        // A finger's that nothing answers (on a control, on words) is the system's: not prevented.
+        if (how === 'touch' && !resolve(target, 'touch')) return;
         event.preventDefault();
-        open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
+        open(target, { x: mouse.clientX, y: mouse.clientY }, how);
       });
     };
     const onKeyDown = (event: Event): void => {
@@ -598,7 +615,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       }
       if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0) return;
       const target = down.target as Element | null;
-      if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]')) return;
+      if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]') || target.closest(SCRIM)) return;
       // Timed from the end of the press's walk, after any part's own long press (which, answering first, is left
       // alone), even when a part stopped the press on its way out.
       afterWalk(event, walks, true, () => hold(down, target));

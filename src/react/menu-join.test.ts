@@ -317,8 +317,7 @@ test('Section inside a provider: its lines and the registry’s from its head; m
   escape();
   await act(async () => wait(100));
   await hold(toggle(), 48);
-  assert.equal(menus(), 1, 'a hold on a head with no menu is answered by what is round it, as its right click is');
-  assert.deepEqual(words(), ['Paste here']);
+  assert.equal(menus(), 0, 'a hold on a head with no menu is a hold on a control: nothing (its right click is what is round it)');
 });
 
 const panel = (more: Record<string, unknown> = {}, ...children: ReactNode[]) =>
@@ -584,7 +583,8 @@ test('one rule for a panel and a section, with lines of their own or menu={false
         ['panel words', () => panel(mode === 'named' ? { menu: false } : {}), '#words', route === 'hold' ? [] : PANEL[mode]],
         ['section head', () => section(mode), '.pu-section__toggle', SECTION[mode]],
         ['section action', () => section(mode), '#act', route === 'hold' ? [] : SECTION[mode]],
-        ['section body', () => section(mode), '#row', ROUND],
+        // Its rows here are words: a hold there is the system's; a right click, what is round the section.
+        ['section body', () => section(mode), '#row', route === 'hold' ? [] : ROUND],
       ];
       for (const [name, tree, sel, want] of cases) {
         inProvider(tree());
@@ -607,6 +607,159 @@ function section(mode: 'own' | 'named'): ReactNode {
     children: h('p', { id: 'row' }, 'rows'),
   });
 }
+
+// ------------------------------------------------- a hold belongs to the control or to the ground it stands on
+
+/** The registry, with a menu for a thing named by data-menu and one for a surface. */
+const withSurface = (): Partial<MenuDefinition> => {
+  const base = definition();
+  return {
+    commands: { ...base.commands, customThing: cmd('Custom from the registry'), surfaceThing: cmd('Surface from the registry') },
+    menus: { ...base.menus, custom: ['customThing'], surface: ['surfaceThing'] },
+    surfaces: [{ match: '[data-surface]', menu: 'surface' }],
+  };
+};
+
+/** Words, a plain control, a thing named by data-menu and a joined part (a Value), loose. */
+const loose = (): ReactNode[] => [
+  h('div', { id: 'ground', key: 'g' }),
+  h('p', { id: 'words', key: 'w' }, 'Some words'),
+  h('button', { type: 'button', id: 'plain', key: 'p' }, 'plain'),
+  h('span', { id: 'tagged', 'data-menu': 'custom', key: 't' }, 'Tagged'),
+  h('div', { id: 'joined', key: 'j' }, value({ prefix: 'S' })),
+];
+
+/** Counts the phone's tick, and tells whether the click a browser makes up after a finger lifts runs. */
+function buzzes(): { count(): number; clickRuns(element: Element, pointerId: number): boolean } {
+  let n = 0;
+  Object.defineProperty(dom.navigator, 'vibrate', { configurable: true, value: () => ((n += 1), true) });
+  return {
+    count: () => n,
+    clickRuns: (element, pointerId) => {
+      const click = new dom.PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, pointerType: 'touch', pointerId });
+      act(() => void element.dispatchEvent(click));
+      return !click.defaultPrevented;
+    },
+  };
+}
+
+test('inside a provider a hold on a plain control or on words opens nothing, in a panel with lines, with menu={false} or with no menu, in a surface and in the page; a right click is unchanged', async () => {
+  const VALUE = ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value'];
+  const CUSTOM = ['Custom from the registry'];
+  const ROUND = ['Paste here'];
+  const SURFACE = ['Surface from the registry'];
+  const PANEL = { own: ['Collapse all', 'Dock the panel'], named: ['Light', 'Panel from the registry'], none: ROUND };
+  const SECTION = { own: ['Fold all', 'Fold the others'], named: ['Colour', 'Section from the registry'], none: ROUND };
+  const results: string[] = [];
+  let buzzed = 0;
+  for (const where of ['own', 'named', 'none', 'surface', 'page'] as const)
+    for (const route of ['hold', 'right click'] as const) {
+      const inPanel = where === 'own' || where === 'named' || where === 'none';
+      const round = inPanel ? PANEL[where] : where === 'surface' ? SURFACE : ROUND;
+      const held = route === 'hold';
+      const cases: [string, string, string[]][] = [
+        ['ground', '#ground', round],
+        ['plain control', '#plain', held ? [] : round],
+        ['words', '#words', held ? [] : round],
+        ['data-menu', '#tagged', CUSTOM],
+        ['joined part', '.pu-value__prefix', VALUE],
+      ];
+      if (inPanel) {
+        const mode = where;
+        cases.push(
+          ['panel title', '.pu-panel__title', held && mode === 'none' ? [] : PANEL[mode]],
+          ['panel head', '.pu-panel__head', PANEL[mode]],
+          ['section head', '.pu-section__toggle', held && mode === 'none' ? [] : SECTION[mode]],
+          ['section action', '#act', held ? [] : SECTION[mode]],
+        );
+      }
+      for (const [name, sel, want] of cases) {
+        const tree = inPanel
+          ? h(Panel, {
+              id: 'inspector',
+              title: 'Light',
+              ...(where === 'own' ? { menu: [{ id: 'collapse', label: 'Collapse all' }] } : where === 'named' ? { menu: false } : {}),
+              children: h(
+                'div',
+                null,
+                ...loose(),
+                h(Section, { key: 's', title: 'Colour', ...(where === 'own' ? { menu: [{ id: 'own', label: 'Fold all' }] } : where === 'named' ? { menu: false } : {}), actions: h('button', { type: 'button', id: 'act' }, 'act'), children: h('p', null, 'rows') }),
+              ),
+            })
+          : where === 'surface'
+            ? h('div', { 'data-surface': '' }, ...loose())
+            : h('div', null, ...loose());
+        inProvider(tree, withSurface());
+        const el = dom.document.querySelector(sel)!;
+        const tick = buzzes();
+        const id = (pointerIds += 1);
+        if (held) await hold(el, id);
+        else rightClick(el);
+        const got = menus() > 1 ? ['(two menus)'] : words();
+        if (JSON.stringify(got) !== JSON.stringify(want)) results.push(`${where} ${route} ${name}: ${JSON.stringify(got)} wanted ${JSON.stringify(want)}`);
+        // Nothing answered a hold: no tick, and the click after the lift is the control's own press.
+        if (held && want.length === 0 && (tick.count() !== 0 || !tick.clickRuns(el, id))) results.push(`${where} hold ${name}: a tick or a swallowed click for nothing`);
+        if (held && want.length) buzzed += tick.count();
+        cleanup();
+      }
+    }
+  assert.deepEqual(results, [], 'every cell as the rule says');
+  assert.ok(buzzed > 0, 'a hold that opens a menu still ticks');
+});
+
+test('a panel’s head is its own under a finger, as a section’s head is the section’s: its title and its bare head, not a control in it', async () => {
+  for (const menu of [[{ id: 'collapse', label: 'Collapse all' }], false] as const) {
+    inProvider(panel({ menu, actions: h('button', { type: 'button', id: 'head-act' }, 'act') }));
+    await hold(dom.document.querySelector('.pu-panel__title')!, (pointerIds += 1));
+    assert.equal(menus(), 1, `the title (${menu === false ? 'menu={false}' : 'lines'})`);
+    escape();
+    await act(async () => wait(100));
+    await hold(dom.document.getElementById('head-act')!, (pointerIds += 1));
+    assert.equal(menus(), 0, 'an action in its head is a control');
+    cleanup();
+  }
+  // Outside a provider too.
+  mount(panel());
+  await hold(dom.document.querySelector('.pu-panel__title')!, (pointerIds += 1));
+  assert.deepEqual(words(), ['Collapse all']);
+});
+
+test('outside a provider a hold on a control in a panel or a section’s head that has lines neither ticks nor swallows the click', async () => {
+  mount(panel({}, h(Section, { key: 's', title: 'Colour', menu: [{ id: 'own', label: 'Fold all' }], actions: h('button', { type: 'button', id: 'act' }, 'act'), children: 'rows' })));
+  for (const sel of ['#plain', '#act']) {
+    const tick = buzzes();
+    const el = dom.document.querySelector(sel)!;
+    const id = (pointerIds += 1);
+    await hold(el, id);
+    assert.equal(menus(), 0, `${sel}: no menu`);
+    assert.equal(tick.count(), 0, `${sel}: no tick`);
+    assert.ok(tick.clickRuns(el, id), `${sel}: its click runs`);
+  }
+  const tick = buzzes();
+  await hold(dom.document.getElementById('ground')!, (pointerIds += 1));
+  assert.deepEqual(words(), ['Collapse all'], 'its ground is its own');
+  assert.equal(tick.count(), 1, 'with its tick');
+});
+
+test('inside a provider a hold or a contextmenu on an open sheet’s scrim opens nothing of what is under it', async () => {
+  inProvider(h('div', { 'data-density': 'touch' }, value({ prefix: 'S' })));
+  await hold(dom.document.querySelector('.pu-value__prefix')!, (pointerIds += 1));
+  const scrim = dom.document.querySelector('.pu-sheet__scrim');
+  assert.ok(scrim !== null, 'a sheet of lines with its scrim');
+  const lines = () => Array.from(dom.document.querySelectorAll('[role="menuitem"]')).map((l) => l.textContent?.trim()).join('|');
+  const before = lines();
+  assert.ok(before.includes('Reset to default'), 'the value’s lines');
+  await act(async () => wait(900));
+  const id = (pointerIds += 1);
+  await act(async () => pointer(scrim!, 'pointerdown', 5, { pointerType: 'touch', pointerId: id }));
+  await act(async () => wait(520));
+  assert.equal(lines(), before, 'no other menu from a hold on the scrim');
+  const asked = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: -1, pointerType: 'touch', pointerId: id, clientX: 5, clientY: 5 });
+  act(() => void scrim!.dispatchEvent(asked));
+  await act(async () => wait(20));
+  assert.equal(lines(), before, 'nor from its contextmenu');
+  await act(async () => pointer(scrim!, 'pointerup', 5, { pointerType: 'touch', pointerId: id }));
+});
 
 test('outside a provider too, a hold on a control among a section’s actions is not the section’s; on its head it is', async () => {
   mount(section('own'));

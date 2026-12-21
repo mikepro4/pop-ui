@@ -85,6 +85,29 @@ export function useHostedMenu(
   return host;
 }
 
+/** What a finger presses rather than holds for a menu: a control, by its element or its role. */
+const CONTROLS = [
+  'button',
+  'a[href]',
+  'input',
+  'select',
+  'textarea',
+  'summary',
+  '[contenteditable]:not([contenteditable="false"])',
+  ...['button', 'link', 'tab', 'slider', 'spinbutton', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'switch', 'checkbox', 'radio', 'option', 'combobox', 'textbox', 'searchbox', 'treeitem'].map((role) => `[role="${role}"]`),
+].join(', ');
+
+/** The control a press on `target` lands in, if any. */
+export function controlAt(target: Element): Element | null {
+  return target.closest(CONTROLS);
+}
+
+/** Whether a press lands on words: the element under the finger holds text of its own (a finger's hold selects it). */
+export function onWords(target: Element): boolean {
+  for (const node of Array.from(target.childNodes)) if (node.nodeType === 3 && (node.textContent ?? '').trim()) return true;
+  return false;
+}
+
 /** The text field an element is in: an input of text, a textarea or a contenteditable. */
 export function typedFieldAt(element: Element | null): HTMLElement | null {
   const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;

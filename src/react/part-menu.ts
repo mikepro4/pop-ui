@@ -149,8 +149,8 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     },
     {
       disabled: !!options.disabled,
-      // Inside a provider a hold that is not the part's is left unanswered, so the provider answers it.
-      ...(joined && options.accepts ? { accept: (at: LongPressAt) => latest.current.options.accepts?.(at.target, 'touch') ?? true } : {}),
+      // A hold that is not the part's is left unanswered (no tick, no swallowed click), so a provider may answer it.
+      ...(options.accepts ? { accept: (at: LongPressAt) => latest.current.options.accepts?.(at.target, 'touch') ?? true } : {}),
     },
   );
   const handlers = useMemo<OwnMenu['handlers']>(
