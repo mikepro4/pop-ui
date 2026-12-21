@@ -642,6 +642,16 @@ test('a panel that joins later brings back its own kept shape only: a person’s
   assert.equal(sizeOf('layers'), '360px', 'the person’s width stands');
 });
 
+test('a change on one step does not carry what was kept on another to a panel that joins later', async () => {
+  keep('steps', 2, { notes: { size: 280, folded: false } });
+  lateGroup('steps', [h(Late, { key: 'a', id: 'layers' }), h(Late, { key: 'b', id: 'notes', side: 'end' })]);
+  await wait(5);
+  land('layers');
+  typeKey(edgeOf('layers'), 'End');
+  land('notes');
+  assert.equal(sizeOf('notes'), '264px', 'its rest: what was kept for it was kept on another step');
+});
+
 test('another storage name: the kept choices under it are read', async () => {
   keep('first', 0, { layers: { size: 300, folded: false } });
   keep('second', 0, { layers: { size: 340, folded: false } });
