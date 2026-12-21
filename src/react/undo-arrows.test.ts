@@ -431,3 +431,13 @@ for (const part of PARTS)
     if (!equalData(run.probe.value(), end)) faults.push(`the value is ${show(run.probe.value())}, expected ${show(end)}`);
     holds(faults, `${part.name}, ⇧ ⌥ and an earlier key`);
   });
+
+// Home held is a gesture of its own: its repeats are its own keys, and it commits at its release.
+for (const part of [VALUE, DIAL] as Part<number>[])
+  test(`${part.name}: Home held (repeating) commits once, at its release`, async () => {
+    const run = part.mount('C');
+    const faults = await play(run, [{ down: 'Home' }, { down: 'Home', repeat: true }, { down: 'Home', repeat: true }, { check: 'nothing committed yet' }, { up: 'Home' }]);
+    const commits = run.probe.commits.map((c) => [c.from, c.value]);
+    if (!equalData(commits, [[0.64, 0]])) faults.push(`commits ${show(commits)}`);
+    holds(faults, `${part.name}, Home held`);
+  });
