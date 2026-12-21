@@ -317,3 +317,44 @@ test('a second finger that cancelled a drag is forgotten when it lifts, even awa
   assert.equal(t.heard.end.length, 1, 'the same finger can start a drag of its own later');
   t.unmount();
 });
+
+test('afterHold: under touch nothing starts without a lift, and travel hands the gesture back; a mouse drags as usual', async () => {
+  const t = mount({ afterHold: true });
+  let captured = false;
+  t.box.setPointerCapture = () => void (captured = true);
+  await act(async () => pointer(t.box, 'pointerdown', 100, { pointerType: 'touch' }));
+  await moveTo(t.box, 104, { pointerType: 'touch' });
+  await moveTo(t.box, 140, { pointerType: 'touch' });
+  await moveTo(t.box, 180, { pointerType: 'touch' });
+  await act(async () => pointer(t.box, 'pointerup', 180, { pointerType: 'touch' }));
+  assert.deepEqual([t.heard.start.length, t.heard.move.length, t.heard.end.length, captured], [0, 0, 0, false], 'a swipe before any hold is the browser’s');
+  assert.equal(t.heard.press.length, 1);
+
+  await act(async () => pointer(t.box, 'pointerdown', 100));
+  await moveTo(t.box, 120);
+  await act(async () => pointer(t.box, 'pointerup', 120));
+  assert.equal(t.heard.start.length, 1);
+  assert.deepEqual(t.heard.end.map(([, moved]) => moved), [true]);
+  t.unmount();
+});
+
+test('the drag renders nothing while it moves', async () => {
+  let renders = 0;
+  function Counted() {
+    renders += 1;
+    const drag = usePointerDrag<HTMLDivElement>({ onMove: () => {} });
+    return createElement('div', { ref: drag.ref, 'data-part': 'counted', style: { touchAction: 'none' } });
+  }
+  const host = dom.document.createElement('div');
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(createElement(Counted)));
+  const box = host.querySelector('[data-part="counted"]') as HTMLElement;
+  const before = renders;
+  await act(async () => pointer(box, 'pointerdown', 0));
+  for (let x = 5; x <= 100; x += 5) await moveTo(box, x);
+  await act(async () => pointer(box, 'pointerup', 100));
+  assert.equal(renders, before);
+  act(() => root.unmount());
+  host.remove();
+});
