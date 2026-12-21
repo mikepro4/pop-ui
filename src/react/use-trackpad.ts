@@ -14,7 +14,7 @@ export type TrackpadOptions = {
   onEnd?(): void;
   /** Default 180. */
   endAfter?: number;
-  /** Swallow a sideways swipe that has nowhere to go. Default true. */
+  /** Swallow a sideways swipe that has nowhere to go, and set overscroll-behavior-x: none on the area and the scroller. Default true. Read when the hook mounts its elements. */
   swallowBack?: boolean;
 };
 
@@ -42,6 +42,13 @@ export function useTrackpad(
     const element = area.current;
     const view = element?.ownerDocument.defaultView;
     if (!element || !view) return;
+
+    // Chrome lets only the first wheel event of a swipe be cancelled, so preventing the swipe that has nowhere to go
+    // cannot alone keep it from being Back: the area and the scroller also stop the overscroll from reaching the page.
+    // Their own inline values are put back when the hook lets go.
+    const held = [element, scroller.current].filter((el, i, all): el is HTMLElement => el !== null && all.indexOf(el) === i);
+    const before = held.map((el) => [el.style.getPropertyValue('overscroll-behavior-x'), el.style.getPropertyPriority('overscroll-behavior-x')] as const);
+    if (latest.current.swallowBack !== false) for (const el of held) el.style.setProperty('overscroll-behavior-x', 'none');
 
     let endTimer: ReturnType<typeof setTimeout> | undefined;
     const zoomed = (factor: number, at: TrackpadPoint): void => {
@@ -129,6 +136,11 @@ export function useTrackpad(
     element.addEventListener('gesturechange', gestureChange);
     element.addEventListener('gestureend', gestureStart);
     return () => {
+      held.forEach((el, i) => {
+        const [value, priority] = before[i]!;
+        if (value) el.style.setProperty('overscroll-behavior-x', value, priority);
+        else el.style.removeProperty('overscroll-behavior-x');
+      });
       clearTimeout(endTimer);
       element.removeEventListener('wheel', wheel);
       element.removeEventListener('pointerdown', down, true);

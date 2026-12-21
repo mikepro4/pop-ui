@@ -184,3 +184,35 @@ test('no render per event, no window listener at rest, none left after unmount',
     watch.stop();
   }
 });
+
+test('two fingers down add the window’s lift listeners once', () => {
+  const watch = watchWindowListeners();
+  try {
+    const t = mount();
+    pointer(t.area, 'pointerdown', 100, { pointerType: 'touch', pointerId: 1 });
+    const one = watch.live();
+    pointer(t.area, 'pointerdown', 200, { pointerType: 'touch', pointerId: 2 });
+    assert.equal(watch.live(), one, 'the second finger adds nothing');
+    pointer(dom.document.body, 'pointerup', 100, { pointerType: 'touch', pointerId: 1 });
+    assert.equal(watch.live(), one, 'still a finger down');
+    pointer(dom.document.body, 'pointerup', 200, { pointerType: 'touch', pointerId: 2 });
+    assert.equal(watch.live(), 0);
+    t.unmount();
+  } finally {
+    watch.stop();
+  }
+});
+
+test('the area and the scroller stop overscroll from reaching the page, and get their own values back', () => {
+  const t = mount();
+  assert.equal(t.area.style.getPropertyValue('overscroll-behavior-x'), 'none');
+  assert.equal(t.lanes.style.getPropertyValue('overscroll-behavior-x'), 'none');
+  const { lanes, area } = t;
+  t.unmount();
+  assert.equal(area.style.getPropertyValue('overscroll-behavior-x'), '');
+  assert.equal(lanes.style.getPropertyValue('overscroll-behavior-x'), '');
+
+  const left = mount({ swallowBack: false });
+  assert.equal(left.area.style.getPropertyValue('overscroll-behavior-x'), '');
+  left.unmount();
+});
