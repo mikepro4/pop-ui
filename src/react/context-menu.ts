@@ -19,22 +19,19 @@ import {
   useRef,
   useState,
   type JSX,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { announce } from './announce.ts';
-import { isRtl } from './float.ts';
 import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
 import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { MenuHostContext, useHostedMenu, type HostEntry, type MenuHost } from './menu-host.ts';
+import { keyboardPoint, MenuHostContext, typedFieldAt, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
 import { drawIcon, type IconLike } from './parts.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
-import { useLongPress, type LongPressHandlers } from './use-long-press.ts';
+import { isMenuKey, nameOf } from './part-menu.ts';
+export { useOwnMenu, type OwnMenu, type OwnMenuOptions } from './part-menu.ts';
 
 /** What a right click, ⇧ F10 or a long press landed on, as the registry read it. */
 export type MenuTarget = {
@@ -116,16 +113,7 @@ const FIELD_ID = 'pu-field';
 
 // ------------------------------------------------------------------------------------------------- the field
 
-/** The text field an element is in: an input of text, a textarea or a contenteditable. */
-export function typedFieldAt(element: Element | null): HTMLElement | null {
-  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
-  if (!field) return null;
-  if (field.localName === 'input') {
-    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
-  }
-  if (field.localName === 'textarea') return field;
-  return field.isContentEditable ? field : null;
-}
+export { typedFieldAt };
 
 type Typed = HTMLInputElement | HTMLTextAreaElement;
 const isTyped = (el: Element): el is Typed => el.localName === 'input' || el.localName === 'textarea';
@@ -405,7 +393,7 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
 
 // ---------------------------------------------------------------------------------------------- the provider
 
-type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string };
+type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string; from: Element };
 
 type Provider = MenuHost & {
   registry: MenuRegistry;
@@ -452,19 +440,17 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   }, [scope, platform]);
 
   const resolve = useCallback(
-    (element: Element): Omit<MenuTarget, 'at' | 'how'> | null => {
+    (element: Element, how: MenuHow): Omit<MenuTarget, 'at' | 'how'> | null => {
       const field = typedFieldAt(element);
       const found = registry.resolve(element);
       if (field) return found;
-      // A part's own lines win over a thing at its depth or above it; a thing inside the part wins.
-      let at: Element | null = element;
-      while (at && !own.has(at)) at = at.parentElement;
-      if (at) {
-        const thingInside = found.tier === 'thing' && found.element !== at && at.contains(found.element);
-        if (!thingInside) {
-          const entry = own.get(at)!;
-          return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
-        }
+      // A part's own lines win over a thing at its depth or above it; a thing inside the part wins. A part that does
+      // not take this press (a panel off its ground under a finger) is passed over for what is round it.
+      for (let at: Element | null = element; at; at = at.parentElement) {
+        const entry = own.get(at);
+        if (!entry || (entry.accepts && !entry.accepts(element, how))) continue;
+        if (found.tier === 'thing' && found.element !== at && at.contains(found.element)) return found;
+        return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
       }
       return found;
     },
@@ -473,23 +459,27 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
 
   const open = useCallback(
     (element: Element, at?: { x: number; y: number }, how: MenuTarget['how'] = at ? 'pointer' : 'keyboard') => {
-      const found = resolve(element);
+      const found = resolve(element, how);
       if (!found) return;
-      const place = at ?? keyboardPlace(element);
+      const place = at ?? keyboardPoint(element);
       let target: MenuTarget = { ...found, at: place, how };
       const { props: now, words: w, menuWords: mw } = latest.current;
+      // The part first (a hold ends the scrub under it), then the consumer (the thing becomes the selection).
+      if (target.tier === 'own') own.get(target.element)?.before?.(how);
       if (now.beforeOpen) {
         now.beforeOpen(target);
         // What it chose (the thing made the selection) is read again: its name and how many it stands for now.
-        const again = resolve(element);
+        const again = resolve(element, how);
         if (again) target = { ...again, at: place, how };
       }
       let lines: readonly MenuEntry[];
+      let from: Element = target.element;
       if (target.tier === 'own') {
         const entry = own.get(target.element);
         const mine = entry ? entry.lines() : [];
         const more = entry?.kind ? registry.extended(entry.kind, target) : [];
         lines = more.length ? [...mine, { type: 'separator' }, ...more] : mine;
+        from = entry?.from?.() ?? target.element;
       } else lines = relabel(registry.lines(target), fieldWords(w));
       const noun = registry.noun(target.menu);
       const caption = target.name ? (noun ? w.caption(noun, target.name) : target.name) : '';
@@ -501,7 +491,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         (target.tier === 'field' ? w.text : target.tier === 'window' ? (now.label ?? w.editor) : target.name || nameOf(target.element) || now.label || w.editor);
       const label = [mw.menuOf(word), noun && target.name ? target.name : ''].filter(Boolean).join(', ');
       count.current += 1;
-      setOpened({ key: count.current, target, lines, label });
+      setOpened({ key: count.current, target, lines, label, from });
     },
     [resolve, registry, own],
   );
@@ -625,7 +615,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         items: opened.lines,
         label: opened.label,
         open: true,
-        anchor: { x: opened.target.at.x, y: opened.target.at.y, from: opened.target.element },
+        anchor: { x: opened.target.at.x, y: opened.target.at.y, from: opened.from },
         openedBy: opened.target.how === 'touch' ? 'hold' : opened.target.how,
         onOpenChange: (next: boolean) => {
           if (!next) setOpened((now) => (now?.key === opened.key ? null : now));
@@ -633,13 +623,6 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       })
     : null;
   return createElement(MenuHostContext.Provider, { value }, createElement(ProviderContext.Provider, { value }, children, menu));
-}
-
-/** ⇧ F10 or the Menu key: the menu at the element, 16 px in from its start and 4 px above its foot. */
-function keyboardPlace(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  const x = isRtl(element) ? box.right - 16 : box.left + 16;
-  return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
 }
 
 /** Opens and closes the provider's menu from code; `registry` is null outside a provider. */
@@ -658,70 +641,6 @@ export function useContextMenu(): { open(element: Element, at?: { x: number; y: 
 /** Whether a provider is above: a part that would answer a press itself defers to it. */
 export function useMenuProvider(): boolean {
   return useContext(ProviderContext) !== null;
-}
-
-const NO_HANDLERS: LongPressHandlers & { onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void } = {
-  onPointerDown() {},
-  onPointerMove() {},
-  onPointerUp() {},
-  onPointerCancel() {},
-  onPointerLeave() {},
-  onContextMenu() {},
-  onKeyDown() {},
-};
-
-export type OwnMenu = {
-  /** Put these on the part's element. Inside a provider they do nothing: the provider hears the page. */
-  handlers: LongPressHandlers & { onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void };
-  /** Whether the part's menu is open now. */
-  open: boolean;
-  /** The part's own Menu, drawn outside a provider; null inside one (the provider draws it). */
-  menu: ReactElement | null;
-};
-
-/**
- * How a part with lines of its own joins. Inside a provider its lines are the own tier (and the registry's `extend`
- * lines for its kind follow them after a separator); outside one, the part opens its own Menu by a right click, a
- * finger or a pen held still, ⇧ F10 or the Menu key. With `false` it has no lines: outside a provider a right click
- * on it still opens nothing of the browser's.
- */
-export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readonly MenuEntry[] | false, kind?: string, options: { name?: string } = {}): OwnMenu {
-  // Inside a provider: joined while it has lines, by its element.
-  const provider = useHostedMenu(element, lines, kind, options.name ?? '');
-  const messages = useMessages();
-  const latest = useRef({ lines });
-  latest.current = { lines };
-  const [place, setPlace] = useState<MenuPlace | null>(null);
-  const has = lines !== false && lines.length > 0;
-
-  const { handlers } = useLongPress((at) => {
-    if (provider) return;
-    if (latest.current.lines === false || latest.current.lines.length === 0) return;
-    setPlace(placeOf(at));
-  });
-  const outside = useMemo(
-    () => ({
-      ...handlers,
-      onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-        if (event.target !== event.currentTarget || !isMenuKey(event) || latest.current.lines === false || latest.current.lines.length === 0) return;
-        event.preventDefault();
-        setPlace(placeAt(event.currentTarget));
-      },
-    }),
-    [handlers],
-  );
-
-  if (provider) return { handlers: NO_HANDLERS, open: has && provider.showing !== null && provider.showing === element.current, menu: null };
-  const menu =
-    place && lines !== false && lines.length
-      ? partMenu(lines, place, messages.menuOf(options.name || nameOf(element.current) || ''), element.current, () => setPlace(null))
-      : null;
-  return { handlers: outside, open: menu !== null, menu };
-}
-
-/** The name of an element in words, as a reader would say where it stands: its own aria-label, or its landmark's. */
-function nameOf(element: Element | null): string {
-  return element?.closest('[aria-label]')?.getAttribute('aria-label') ?? '';
 }
 
 /** The field's four lines in the words in force. */

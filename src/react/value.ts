@@ -24,8 +24,8 @@ import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
 import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+import { joinRefs } from './parts.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
 export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValue } from './use-value.ts';
 
@@ -404,36 +404,33 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
 export function Value(props: ValueProps): JSX.Element {
   const control = useValueControl(props);
   const reason = useId();
-  const menu = useMenuPlace();
-  const from = useRef<HTMLElement | null>(null);
+  const rootEl = useRef<HTMLDivElement | null>(null);
   const home = () => control.well.current?.ownerDocument;
   const focusable = () => control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current;
-  const open = (element: HTMLElement | null, at: MenuPlace) => {
-    if (props.loading) return;
-    from.current = element;
-    menu.open(at);
-  };
-  // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
-  const { handlers: press } = useLongPress((at) => {
-    if (at.pointerType !== 'mouse') control.v.cancel();
-    open(focusable(), placeOf(at));
-  });
   const lines = valueLines(props, control, home);
   const items: MenuEntry[] = [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
+  // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
+  // Inside a context-menu provider, the value's menu and the registry's lines for a value after it.
+  const own = useOwnMenu(rootEl, items, 'value', {
+    name: props.label,
+    ownFields: true,
+    accepts: () => !props.loading,
+    before: (how) => {
+      if (how === 'touch') control.v.cancel();
+    },
+    from: focusable,
+  });
   const drawn = drawValue(
     props,
     control,
     {
-      onMenuKey: (element) => open(element, placeAt(element)),
-      root: { ...press },
+      onMenuKey: (element) => {
+        if (!props.loading) own.show(placeAt(element), element);
+      },
+      root: { ...own.handlers, onKeyDown: undefined, ...own.attributes, ref: joinRefs<HTMLDivElement | null>(rootEl, props.ref) },
     },
     { reason },
   );
-  if (!menu.place) return drawn;
-  return h(
-    Fragment,
-    null,
-    drawn,
-    partMenu(items, menu.place, control.messages.menuOf(props.label), from.current, menu.close),
-  );
+  if (!own.menu) return drawn;
+  return h(Fragment, null, drawn, own.menu);
 }

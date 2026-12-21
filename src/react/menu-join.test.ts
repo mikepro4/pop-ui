@@ -1,0 +1,180 @@
+// The parts of 0.1 inside a context-menu provider: each opens one menu, the provider's, made of its own lines and the
+// registry's `extend` lines for its kind; with menu={false} it names its kind (data-menu) and the registry's menu of
+// that name answers. Outside a provider each part keeps its own menu (its own tests say how).
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { cleanup, mount, press, rightClick, wait } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, type ReactNode } from 'react';
+import { ContextMenuProvider, defineMenus, type MenuDefinition, type MenuTarget } from './context-menu.ts';
+import { Value, type ValueProps } from './value.ts';
+import { ValueRow, type ValueRowProps } from './value-row.ts';
+
+afterEach(() => cleanup());
+
+const ran: string[] = [];
+const cmd = (label: string) => ({ label, run: (t: MenuTarget) => void ran.push(`${label}:${t.tier}:${t.name}`) });
+
+/** A registry with lines for every kind a part names, a menu for each, and the window's. */
+const definition = (): MenuDefinition => ({
+  commands: {
+    lockValue: cmd('Lock the value'),
+    valueThing: cmd('Value from the registry'),
+    keyThing: cmd('Keyframe from the registry'),
+    buttonThing: cmd('Button from the registry'),
+    sectionThing: cmd('Section from the registry'),
+    panelThing: cmd('Panel from the registry'),
+    pasteHere: cmd('Paste here'),
+    lockKey: cmd('Lock the keyframe'),
+    pinButton: cmd('Pin the button'),
+    foldOthers: cmd('Fold the others'),
+    dockPanel: cmd('Dock the panel'),
+  },
+  menus: {
+    value: ['valueThing'],
+    keyframe: ['keyThing'],
+    button: ['buttonThing'],
+    section: ['sectionThing'],
+    panel: ['panelThing'],
+    window: ['pasteHere'],
+  },
+  window: 'window',
+  extend: { value: ['lockValue'], keyframe: ['lockKey'], button: ['pinButton'], section: ['foldOthers'], panel: ['dockPanel'] },
+});
+
+function inProvider(children: ReactNode, more: Partial<MenuDefinition> = {}) {
+  const registry = defineMenus({ ...definition(), ...more });
+  return mount(h(ContextMenuProvider, { registry, children: h('div', { id: 'page' }, children) }));
+}
+
+const menus = () => dom.document.querySelectorAll('[data-pu-menu-level="0"]').length;
+const menu = () => dom.document.querySelector<HTMLElement>('[data-pu-menu-level="0"]');
+const words = () => Array.from(menu()?.children ?? []).map((c) => (c.querySelector('.pu-menu__word') ?? c).textContent?.trim()).filter(Boolean);
+const escape = () => act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+const hold = async (element: Element, pointerId: number, x = 20) => {
+  await act(async () => pointer(element, 'pointerdown', x, { pointerType: 'touch', pointerId }));
+  await act(async () => wait(520));
+  await act(async () => pointer(element, 'pointerup', x, { pointerType: 'touch', pointerId }));
+};
+
+const row = (more: Partial<ValueRowProps> = {}) =>
+  h(ValueRow, { label: 'Glow', look: 'field', min: 0, max: 2, step: 0.01, resetValue: 0, value: 0.64, onCommit() {}, onKey() {}, ...more } as ValueRowProps);
+
+const ROW_LINES = ['Reset to default', 'Add a keyframe', 'Copy the value', 'Paste the value'];
+
+test('ValueRow inside a provider: one menu, its own lines and then the registry’s for a value, by a right click, ⇧ F10 and a hold', async () => {
+  inProvider(row());
+  const name = dom.document.querySelector('.pu-value-row__name')!;
+  const event = rightClick(name, 30, 40);
+  assert.ok(event.defaultPrevented, 'never the browser’s');
+  assert.equal(menus(), 1, 'one menu');
+  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value']);
+  assert.equal(menu()?.getAttribute('aria-label'), 'Glow menu');
+  escape();
+
+  // On its own number field: the value's menu, not the field's Cut, Copy and Paste.
+  const input = dom.document.querySelector<HTMLInputElement>('.pu-value-row input')!;
+  rightClick(input);
+  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value'], 'the field of a value is the value');
+  escape();
+
+  act(() => input.focus());
+  act(() => key(input, 'keydown', 'F10', { shiftKey: true }));
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value']);
+  assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), 'reset', 'from the keyboard, the first line in hand');
+  escape();
+  assert.ok(dom.document.activeElement === input, 'focus back on the field');
+
+  await hold(name, 31);
+  assert.equal(menus(), 1, 'one menu after a hold');
+  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value']);
+  escape();
+  const lock = () => dom.document.querySelector<HTMLElement>('[data-pu-line="lockValue"]');
+  // (A right click this soon after a finger's hold would be taken for the phone's own contextmenu after it.)
+  await act(async () => wait(100));
+  rightClick(name);
+  act(() => lock()!.click());
+  assert.equal(ran.at(-1), 'Lock the value:own:Glow', 'the registry’s line runs with the row as its target');
+});
+
+test('ValueRow with menu={false} inside a provider names its kind, and the registry’s value menu answers', async () => {
+  inProvider(row({ menu: false }));
+  const root = dom.document.querySelector('.pu-value-row')!;
+  assert.equal(root.getAttribute('data-menu'), 'value');
+  assert.equal(root.getAttribute('data-menu-name'), 'Glow');
+  const event = rightClick(dom.document.querySelector('.pu-value-row__name')!);
+  assert.ok(event.defaultPrevented);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Glow', 'Value from the registry'], 'the registry’s menu, its caption the row’s name');
+  escape();
+  rightClick(dom.document.querySelector('.pu-value-row input')!);
+  assert.deepEqual(words(), ['Glow', 'Value from the registry'], 'its field too');
+  escape();
+  await hold(dom.document.querySelector('.pu-value-row__name')!, 32);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Glow', 'Value from the registry']);
+  escape();
+  // A registry with no menu of that name: what is round it answers (the window's), never nothing.
+  cleanup();
+  const { value: _value, ...menusWithout } = definition().menus;
+  inProvider(row({ menu: false }), { menus: menusWithout });
+  rightClick(dom.document.querySelector('.pu-value-row__name')!);
+  assert.deepEqual(words(), ['Paste here']);
+});
+
+test('ValueRow with lines of its own inside a provider: those lines, then the registry’s; outside, no data-menu', () => {
+  inProvider(row({ menu: [{ id: 'unlink', label: 'Unlink' }] }));
+  rightClick(dom.document.querySelector('.pu-value-row__name')!);
+  assert.deepEqual(words(), ['Unlink', 'Lock the value']);
+  assert.ok(!dom.document.querySelector('.pu-value-row')!.hasAttribute('data-menu'), 'a row with lines names no menu');
+  escape();
+  cleanup();
+  mount(row({ menu: false }));
+  assert.ok(!dom.document.querySelector('.pu-value-row')!.hasAttribute('data-menu'), 'outside a provider it names none');
+});
+
+test('ValueRow.Custom inside a provider: its lines and the registry’s', () => {
+  inProvider(h(ValueRow.Custom, { label: 'Blend', onReset() {}, children: h('select', { id: 'blend' }, h('option', null, 'Normal')) }));
+  rightClick(dom.document.querySelector('.pu-value-row__name')!);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Reset to default', 'Lock the value']);
+});
+
+const value = (more: Partial<ValueProps> = {}) =>
+  h(Value, { label: 'Size', min: 0, max: 100, step: 1, resetValue: 0, value: 12, onCommit() {}, ...more } as ValueProps);
+
+test('Value inside a provider: its lines and the registry’s, by a right click on its field, ⇧ F10 and a hold', async () => {
+  inProvider(value({ prefix: 'S' }));
+  const input = dom.document.querySelector<HTMLInputElement>('.pu-value input')!;
+  rightClick(input);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value']);
+  escape();
+  act(() => input.focus());
+  act(() => key(input, 'keydown', 'ContextMenu'));
+  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value']);
+  escape();
+  await hold(dom.document.querySelector('.pu-value__prefix')!, 33);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value']);
+  escape();
+  cleanup();
+  inProvider(value({ look: 'track' }));
+  rightClick(dom.document.querySelector('.pu-value__well')!);
+  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value'], 'a track too');
+});
+
+test('under a finger, a hold in the Dial a row opened gives the row’s menu through the provider, with menu={false} too', async () => {
+  for (const menuProp of [undefined, false] as const) {
+    inProvider(h('div', { 'data-density': 'touch' }, row(menuProp === false ? { menu: false } : {})));
+    act(() => press(dom.document.querySelector('.pu-value-row__name')!, { pointerType: 'touch' }));
+    const dial = dom.document.querySelector('.pu-sheet .pu-dial')!;
+    assert.ok(dial, 'the dial’s sheet');
+    await hold(dial.querySelector('.pu-dial__figure')!, 40);
+    const sheetLines = Array.from(dom.document.querySelectorAll('[role="menuitem"]')).map((l) => l.textContent?.trim());
+    assert.deepEqual(sheetLines, menuProp === false ? ['Value from the registry'] : [...ROW_LINES, 'Lock the value'], String(menuProp));
+    assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1, 'one menu');
+    cleanup();
+  }
+});

@@ -1,9 +1,24 @@
 'use client';
 // Where a part's own menu opens (a right click, a finger or a pen held still, ⇧ F10 or the Menu key) and the Menu it
 // opens there: shared by the values, the diamond, Panel and Section, so a part that has a menu need not take in more.
-import { createElement as h, type ReactElement } from 'react';
+//
+// A part joins a context-menu provider through useOwnMenu: inside one, its lines are the own tier of the provider's
+// menu (the registry's `extend` lines for its kind follow them), and a part with no lines names its kind so that the
+// registry's menu answers; outside one, the part draws its own Menu, as it always has.
+import {
+  createElement as h,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type RefObject,
+} from 'react';
 import { Menu, type MenuEntry } from './menu.ts';
-import type { LongPressAt } from './use-long-press.ts';
+import { keyboardPoint, typedFieldAt, useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
+import { useMessages } from './messages-provider.ts';
+import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 
 /** Where a part's own menu opens, and how: a right click (pointer), a finger or a pen held still (hold), ⇧ F10 or the
  *  Menu key (keyboard). */
@@ -40,4 +55,131 @@ export function isMenuKey(event: { key: string; shiftKey: boolean }): boolean {
 export function placeAt(element: Element): MenuPlace {
   const box = element.getBoundingClientRect();
   return { x: box.left, y: box.bottom + 4, how: 'keyboard' };
+}
+
+/** How a menu place was asked for, in the provider's words. */
+export const howOf = (place: MenuPlace): MenuHow => (place.how === 'hold' ? 'touch' : place.how);
+
+/** The name of an element in words, as a reader would say where it stands: its own aria-label, or its landmark's. */
+export function nameOf(element: Element | null): string {
+  return element?.closest('[aria-label]')?.getAttribute('aria-label') ?? '';
+}
+
+export type OwnMenuOptions = HostWays & {
+  /** The thing's name: the caption of the provider's menu, and the menu's name ("Glow menu"). */
+  name?: string;
+  /** The own Menu's accessible name outside a provider. Default: messages.menuOf(name). */
+  label?: string;
+  /** Its own text fields open its menu, not the field's (a value's number, whose menu copies and pastes it). */
+  ownFields?: boolean;
+  /** No long press of its own (while it loads). */
+  disabled?: boolean;
+};
+
+export type OwnMenu = {
+  /** Put these on the part's element: a right click, a finger or a pen held still, ⇧ F10 or the Menu key on it. */
+  handlers: LongPressHandlers & { onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void };
+  /** Whether the part's menu is open now. */
+  open: boolean;
+  /** The part's own Menu, drawn outside a provider; null inside one (the provider draws it). */
+  menu: ReactElement | null;
+  /** Inside a provider: the part's menu is the provider's. */
+  joined: boolean;
+  /**
+   * Opens the part's menu at a place: outside a provider its own Menu; inside one, the provider's menu of `target`
+   * (default the part's element), which is the part's own lines and the registry's for its kind, unless something
+   * inside the part that the registry names is deeper.
+   */
+  show(place: MenuPlace, target?: Element | null): void;
+  /** For the part's element: inside a provider, with no lines, its kind as data-menu and its name as data-menu-name. */
+  attributes: { 'data-menu'?: string; 'data-menu-name'?: string };
+};
+
+/**
+ * How a part with lines of its own joins. Inside a provider its lines are the own tier (and the registry's `extend`
+ * lines for its kind follow them after a separator); with none (`false`) it writes its kind as data-menu, so the
+ * registry's menu of that name answers. Outside one, the part opens its own Menu by a right click, a finger or a pen
+ * held still, ⇧ F10 or the Menu key; with `false` a right click on it still opens nothing of the browser's.
+ */
+export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readonly MenuEntry[] | false, kind?: string, options: OwnMenuOptions = {}): OwnMenu {
+  const has = lines !== false && lines.length > 0;
+  const latest = useRef<{ has: boolean; host: MenuHost | null; options: OwnMenuOptions }>({ has, host: null, options });
+  const host = useHostedMenu(element, lines, kind, options.name ?? '', {
+    accepts: (target, how) => latest.current.options.accepts?.(target, how) ?? true,
+    before: (how) => latest.current.options.before?.(how),
+    from: () => latest.current.options.from?.() ?? null,
+  });
+  const joined = host !== null;
+  const messages = useMessages();
+  latest.current = { has, host, options };
+  const [shown, setShown] = useState<{ place: MenuPlace; from: HTMLElement | null } | null>(null);
+
+  const show = useCallback(
+    (place: MenuPlace, target?: Element | null) => {
+      const { has: now, host: provider, options: o } = latest.current;
+      const el = element.current;
+      if (provider) {
+        // Inside a provider every press of the part is the provider's: with lines, the part's own tier; with none,
+        // the registry's menu its data-menu names, else what is round it. A value's own number field is the value.
+        const asked = target ?? el;
+        let at = asked;
+        if (o.ownFields && at && el && el.contains(at) && typedFieldAt(at)) at = el;
+        if (!at || !asked) return;
+        provider.open(at, place.how === 'keyboard' ? keyboardPoint(asked) : { x: place.x, y: place.y }, howOf(place));
+        return;
+      }
+      if (!now) return;
+      o.before?.(howOf(place));
+      setShown({ place, from: o.from?.() ?? el });
+    },
+    [element],
+  );
+
+  const { handlers: press } = useLongPress(
+    (at) => {
+      const { has: now, host: provider, options: o } = latest.current;
+      if (!now && !provider) return;
+      if (o.accepts && !o.accepts(at.target, at.pointerType === 'mouse' ? 'pointer' : 'touch')) return;
+      show(placeOf(at), at.target);
+    },
+    {
+      disabled: !!options.disabled,
+      // Inside a provider a hold that is not the part's is left unanswered, so the provider answers it.
+      ...(joined && options.accepts ? { accept: (at: LongPressAt) => latest.current.options.accepts?.(at.target, 'touch') ?? true } : {}),
+    },
+  );
+  const handlers = useMemo<OwnMenu['handlers']>(
+    () => ({
+      ...press,
+      onContextMenu: (event) => {
+        const { host: provider, options: o } = latest.current;
+        // A part inside that answered is left alone; inside a provider text being typed is left to the provider (the
+        // field's menu comes first).
+        if (event.defaultPrevented) return;
+        if (provider && !o.ownFields && typedFieldAt(event.target as Element)) return;
+        press.onContextMenu(event);
+      },
+      onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
+        const { has: now, host: provider } = latest.current;
+        if (event.target !== event.currentTarget || event.defaultPrevented || !isMenuKey(event) || (!now && !provider)) return;
+        event.preventDefault();
+        show(placeAt(event.currentTarget), event.currentTarget);
+      },
+    }),
+    [press, show],
+  );
+
+  const el = element.current;
+  const menu =
+    !joined && shown && has
+      ? partMenu(lines, shown.place, options.label ?? messages.menuOf(options.name || nameOf(el) || ''), shown.from, () => setShown(null))
+      : null;
+  return {
+    handlers,
+    open: joined ? host.showing !== null && host.showing === el : menu !== null,
+    menu,
+    joined,
+    show,
+    attributes: joined && !has && kind ? { 'data-menu': kind, ...(options.name ? { 'data-menu-name': options.name } : {}) } : {},
+  };
 }

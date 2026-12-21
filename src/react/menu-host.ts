@@ -3,34 +3,87 @@
 // has a menu only when a provider is there (an edge, a rail) joins through this alone. The provider (context-menu.ts)
 // gives the host.
 import { createContext, useContext, useRef, type RefObject } from 'react';
+import { isRtl } from './float.ts';
 import type { MenuEntry } from './menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
-export type HostEntry = { lines: () => readonly MenuEntry[]; kind: string | undefined; name: () => string };
+/** How a menu was asked for: a right click (pointer), ⇧ F10 or the Menu key (keyboard), a finger or a pen held still (touch). */
+export type MenuHow = 'pointer' | 'keyboard' | 'touch';
+
+/** What a part that joined tells the provider, beyond its lines. */
+export type HostWays = {
+  /** Whether a press on `target` is the part's (a panel takes a finger's hold only on its ground). Default: always. */
+  accepts?: (target: Element, how: MenuHow) => boolean;
+  /** As its menu opens, before the lines are worked out: a hold ends what the press under it began (a scrub). */
+  before?: (how: MenuHow) => void;
+  /** Where focus goes back when the menu closes, and whose theme, density and direction it takes. Default: the part. */
+  from?: () => HTMLElement | null;
+};
+
+export type HostEntry = HostWays & { lines: () => readonly MenuEntry[]; kind: string | undefined; name: () => string };
 
 export type MenuHost = {
   /** The parts that joined with lines of their own, by their element. */
   own: Map<Element, HostEntry>;
   /** The element whose menu is open now, if any. */
   showing: Element | null;
+  /** Opens the menu of what `element` is: at a point, or at the element as from the keyboard when none is given. */
+  open(element: Element, at?: { x: number; y: number }, how?: MenuHow): void;
 };
 
 export const MenuHostContext = createContext<MenuHost | null>(null);
 
 /** Joins the provider above with these lines, while there is one and they are not empty. Returns the host, or null. */
-export function useHostedMenu(element: RefObject<HTMLElement | null>, lines: readonly MenuEntry[] | false, kind?: string, name = ''): MenuHost | null {
+export function useHostedMenu(
+  element: RefObject<HTMLElement | null>,
+  lines: readonly MenuEntry[] | false,
+  kind?: string,
+  name = '',
+  ways: HostWays = {},
+): MenuHost | null {
   const host = useContext(MenuHostContext);
-  const latest = useRef({ lines, name });
-  latest.current = { lines, name };
+  const latest = useRef({ lines, name, ways, kind });
+  latest.current = { lines, name, ways, kind };
   const has = lines !== false && lines.length > 0;
+  const entry = useRef<HostEntry | null>(null);
+  entry.current ??= {
+    lines: () => (latest.current.lines === false ? [] : latest.current.lines),
+    get kind() {
+      return latest.current.kind;
+    },
+    name: () => latest.current.name,
+    accepts: (target, how) => latest.current.ways.accepts?.(target, how) ?? true,
+    before: (how) => latest.current.ways.before?.(how),
+    from: () => latest.current.ways.from?.() ?? null,
+  };
+  // After every commit, on the element drawn now: a part that draws another element (a panel that became a sheet)
+  // is found by the new one.
   useBrowserLayoutEffect(() => {
     const el = element.current;
+    const mine = entry.current!;
     if (!host || !el || !has) return;
-    const entry: HostEntry = { lines: () => (latest.current.lines === false ? [] : latest.current.lines), kind, name: () => latest.current.name };
-    host.own.set(el, entry);
+    host.own.set(el, mine);
     return () => {
-      if (host.own.get(el) === entry) host.own.delete(el);
+      if (host.own.get(el) === mine) host.own.delete(el);
     };
-  }, [host, has, kind]);
+  });
   return host;
+}
+
+/** The text field an element is in: an input of text, a textarea or a contenteditable. */
+export function typedFieldAt(element: Element | null): HTMLElement | null {
+  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
+  if (!field) return null;
+  if (field.localName === 'input') {
+    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
+  }
+  if (field.localName === 'textarea') return field;
+  return field.isContentEditable ? field : null;
+}
+
+/** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
+export function keyboardPoint(element: Element): { x: number; y: number } {
+  const box = element.getBoundingClientRect();
+  const x = isRtl(element) ? box.right - 16 : box.left + 16;
+  return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
 }
