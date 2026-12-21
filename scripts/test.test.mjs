@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'no
 import { tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_FILES, PRELOAD, SENTINEL, fileOf, nodeArgs, parsePs, totalFrom } from './test.mjs';
+import { DEFAULT_FILES, PRELOAD, SENTINEL, capFrom, fileOf, nodeArgs, parsePs, totalFrom } from './test.mjs';
 
 const RUNNER = fileURLToPath(new URL('./test.mjs', import.meta.url));
 const watched = process.platform !== 'win32' && spawnSync('ps', ['-o', 'pid=', '-p', String(process.pid)]).status === 0;
@@ -232,27 +232,35 @@ test('a cap that is not a whole number of megabytes, at least 16, in digits, is 
     assert.throws(() => totalFrom({ POP_UI_TEST_MEMORY_MB: raw }), /POP_UI_TEST_MEMORY_MB must be/);
   }
   assert.equal(totalFrom({ POP_UI_TEST_TOTAL_MB: '16' }), 16);
-  // A cap above all the memory there is would never stop anything: refused, for both variables.
+  // A cap that could never be reached would turn it off without a word. One process cannot hold all the memory there
+  // is: its cap must be below it. A total given must not be above it.
   const memory = Math.floor(totalmem() / (1024 * 1024));
+  assert.equal(capFrom({ POP_UI_TEST_MEMORY_MB: String(memory - 1) }), memory - 1);
+  for (const raw of [String(memory), String(memory + 1), '99999999999']) {
+    assert.throws(() => capFrom({ POP_UI_TEST_MEMORY_MB: raw }), /^Error: POP_UI_TEST_MEMORY_MB is [\d,]+ MB, not below the [\d,]+ MB of memory here, so it would never stop anything$/);
+    assert.throws(() => totalFrom({ POP_UI_TEST_MEMORY_MB: raw }), /POP_UI_TEST_MEMORY_MB is [\d,]+ MB, not below/);
+  }
   assert.equal(totalFrom({ POP_UI_TEST_TOTAL_MB: String(memory) }), memory);
-  for (const variable of ['POP_UI_TEST_MEMORY_MB', 'POP_UI_TEST_TOTAL_MB']) {
-    for (const raw of [String(memory + 1), '99999999999']) {
-      assert.throws(() => totalFrom({ [variable]: raw }), new RegExp(`^Error: ${variable} is [\\d,]+ MB, more than the [\\d,]+ MB of memory here, so it would never stop anything$`));
-    }
+  for (const raw of [String(memory + 1), '99999999999']) {
+    assert.throws(() => totalFrom({ POP_UI_TEST_TOTAL_MB: raw }), /^Error: POP_UI_TEST_TOTAL_MB is [\d,]+ MB, more than the [\d,]+ MB of memory here, so it would never stop anything$/);
   }
   const huge = runFixture(PASSES, { POP_UI_TEST_MEMORY_MB: '99999999999' });
   assert.equal(huge.code, 1);
-  assert.match(huge.stderr, /POP_UI_TEST_MEMORY_MB is 99,999,999,999 MB, more than the [\d,]+ MB of memory here, so it would never stop anything/);
+  assert.match(huge.stderr, /POP_UI_TEST_MEMORY_MB is 99,999,999,999 MB, not below the [\d,]+ MB of memory here, so it would never stop anything/);
   assert.doesNotMatch(huge.stdout, /one and one/);
   const total = runFixture(PASSES, { POP_UI_TEST_TOTAL_MB: '0x10' });
   assert.equal(total.code, 1);
   assert.match(total.stderr, /POP_UI_TEST_TOTAL_MB must be a whole number of megabytes/);
 });
 
-test('the total cap is three times the cap of one process unless it is set', () => {
-  assert.equal(totalFrom({}), 6144);
-  assert.equal(totalFrom({ POP_UI_TEST_MEMORY_MB: '1000' }), 3000);
+test('the total cap is three times the cap of one process unless it is set, and never above the memory there is', () => {
+  const memory = Math.floor(totalmem() / (1024 * 1024));
+  assert.equal(totalFrom({}), Math.min(6144, memory));
+  assert.equal(totalFrom({ POP_UI_TEST_MEMORY_MB: '1000' }), Math.min(3000, memory));
   assert.equal(totalFrom({ POP_UI_TEST_MEMORY_MB: '1000', POP_UI_TEST_TOTAL_MB: '2500' }), 2500);
+  // A cap of one process just under the memory would make three times it far above: the total is then the memory.
+  assert.equal(totalFrom({ POP_UI_TEST_MEMORY_MB: String(memory - 1) }), memory);
+  assert.equal(totalFrom({ POP_UI_TEST_MEMORY_MB: String(Math.floor(memory / 2)) }), memory);
 });
 
 test('the preload comes first, then the options, then the files given or the default files', () => {
