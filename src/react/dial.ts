@@ -9,6 +9,7 @@
 // are written to the elements by ref: React draws at a gesture's start and end, never per move.
 import { createElement, Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { announce } from './announce.ts';
+import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
 import { MinusIcon, PlusIcon } from '../icons/icons.ts';
@@ -145,7 +146,10 @@ function DialBase(props: DialProps): JSX.Element {
   const reasonId = useId();
   const aboutId = useId();
   const [own, setOwn] = useState<number>(props.value ?? props.defaultValue ?? resetValue);
-  const value = props.value ?? own;
+  // Drawn, and begun from: the value given, or a commit of the Dial's the application has not applied yet.
+  const kept = useCommitHold<number>(() => root.current?.ownerDocument.defaultView);
+  const given = props.value ?? own;
+  const value = kept.read(given);
   const [typingNow, setTypingNow] = useState<'pad' | 'keyboard' | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const ruler = useRef<HTMLDivElement | null>(null);
@@ -174,8 +178,11 @@ function DialBase(props: DialProps): JSX.Element {
 
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
+    kept.keep(c);
     latest.current.props.onCommit(c);
   };
+  /** Where a gesture begins: read when it begins, through the hold. */
+  const startValue = (): number => kept.read(latest.current.given);
 
   const v = useValue({
     label,
@@ -190,13 +197,19 @@ function DialBase(props: DialProps): JSX.Element {
     ...(format !== undefined ? { format } : {}),
     disabled: off,
     mixed,
-    ...(props.onInput ? { onInput: props.onInput } : {}),
+    onInput: (at, gesture) => {
+      kept.input(at);
+      latest.current.props.onInput?.(at, gesture);
+    },
     onCommit: commitOut,
-    ...(props.onCancel ? { onCancel: props.onCancel } : {}),
+    onCancel: (from, gesture) => {
+      kept.forget();
+      latest.current.props.onCancel?.(from, gesture);
+    },
     draw: (at) => draw(at),
   });
 
-  const latest = useLatest({ props, value, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed });
+  const latest = useLatest({ props, value, given, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed });
 
   const write = (at: number): string => {
     const l = latest.current;
@@ -238,6 +251,7 @@ function DialBase(props: DialProps): JSX.Element {
 
   const input = (at: number, gesture: string, x?: number): void => {
     draw(at, x);
+    kept.input(at);
     latest.current.props.onInput?.(at, gesture);
   };
   const finish = (at: number, from: number, gesture: string): void => {
@@ -247,6 +261,7 @@ function DialBase(props: DialProps): JSX.Element {
   const cancel = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
     draw(from);
+    kept.forget();
     latest.current.props.onCancel?.(from, gesture);
   };
   /** The tick: when a change crosses the reset value or reaches an end. */
@@ -348,7 +363,8 @@ function DialBase(props: DialProps): JSX.Element {
     if (run.current) stopRun('commit');
     let r = stepRun.current;
     if (!r) {
-      r = { gesture: nextGesture('step'), from: l.value, current: Number.isFinite(l.value) ? l.value : l.resetValue, timer: setTimeout(() => {}, 0) };
+      const at = startValue();
+      r = { gesture: nextGesture('step'), from: at, current: Number.isFinite(at) ? at : l.resetValue, timer: setTimeout(() => {}, 0) };
       stepRun.current = r;
     }
     clearTimeout(r.timer);
@@ -373,8 +389,9 @@ function DialBase(props: DialProps): JSX.Element {
     // The slop's travel counts: the scale follows the finger from where it pressed.
     onStart: () => {
       const l = latest.current;
-      const from = Number.isFinite(l.value) ? l.value : l.resetValue;
-      live.current = { gesture: nextGesture('dial'), from: l.value, current: from, x: l.xOf(from), lastDx: 0, samples: [{ x: 0, t: clock() }], speed: 0, second: false, fine: 1 };
+      const at = startValue();
+      const from = Number.isFinite(at) ? at : l.resetValue;
+      live.current = { gesture: nextGesture('dial'), from: at, current: from, x: l.xOf(from), lastDx: 0, samples: [{ x: 0, t: clock() }], speed: 0, second: false, fine: 1 };
     },
     onMove: (at: DragAt) => {
       const s = live.current;

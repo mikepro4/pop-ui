@@ -280,11 +280,9 @@ test('Dial: ↑ held on the ruler, then at once ↓ pressed, the first one’s c
   holds(await judgeTwo(probe), 'Dial, keys then keys, L');
 });
 
-/** A known gap, kept here so it is seen and turns green when mended: before a late consumer has applied the first
- *  gesture's commit, a second gesture begins from the value still given, a stale one. */
-const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
-
-test('Dial: two mouse drags, the first one’s commit not yet come back (L): the second begins where the first ended', { todo: STALE }, async () => {
+// Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
+// Dial holds its commit until it is applied: commit-hold.ts), not from the value still given, a stale one.
+test('Dial: two mouse drags, the first one’s commit not yet come back (L): the second begins where the first ended', async () => {
   const { probe } = mountDial('L', 0.64, 'dial');
   // No tick between the first release and the second press: the first commit has not been applied yet.
   for (let g = 0; g < 2; g += 1) {
@@ -296,4 +294,58 @@ test('Dial: two mouse drags, the first one’s commit not yet come back (L): the
     await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
   }
   holds(await judgeTwo(probe), 'Dial, two mouse drags, L');
+});
+
+test('Dial: a drag, then at once plus pressed, the drag’s commit not yet come back (L): two steps', async () => {
+  const { probe } = mountDial('L', 0.64, 'dial');
+  await act(async () => pointer(ruler(), 'pointerdown', 400));
+  for (const x of [410, 440, 460]) {
+    await act(async () => pointer(ruler(), 'pointermove', x));
+    await frame();
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
+  const plus = dom.document.querySelectorAll<HTMLElement>('.pu-dial__step')[1]!;
+  await act(async () => plus.click());
+  await wait(STEP_RUN_MS + 40);
+  holds(await judgeTwo(probe), 'Dial, drag then plus, L');
+});
+
+test('ValueRow under touch: two drags of the Dial in its sheet, the first one’s commit not yet come back (L)', async () => {
+  const { probe } = mountDial('L', 0.64, 'row');
+  await open('row');
+  for (let g = 0; g < 2; g += 1) {
+    const T = { pointerType: 'touch', pointerId: 2 + g };
+    await act(async () => pointer(ruler(), 'pointerdown', 400, T));
+    for (const x of [404, 420, 440]) {
+      await act(async () => pointer(ruler(), 'pointermove', x, T));
+      await frame();
+    }
+    // Held still before the lift: no flick.
+    await wait(150);
+    await act(async () => pointer(ruler(), 'pointerup', 440, { ...T, buttons: 0 }));
+  }
+  holds(await judgeTwo(probe), 'ValueRow under touch, two Dial drags, L');
+});
+
+test('Dial under L: from the commit until the consumer applies it, the number and the scale drawn are the commit’s', async () => {
+  const { probe } = mountDial('L', 0.64, 'dial');
+  await act(async () => pointer(ruler(), 'pointerdown', 400));
+  for (const [i, x] of [410, 460].entries()) {
+    await act(async () => pointer(ruler(), 'pointermove', x));
+    await frame();
+    // One tick after the first move only: that input lands after the commit is sent, before the commit does.
+    if (i === 0) await act(async () => probe.tick());
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
+  const end = probe.commits[0]!.value;
+  const drawn = () => [figure().textContent, root().style.getPropertyValue('--pu-dial-x'), ruler().getAttribute('aria-valuenow')].join(' ');
+  await frame();
+  const atEnd = drawn();
+  assert.ok(atEnd.includes(String(end)), `${atEnd} (the commit is ${end})`);
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => probe.tick());
+    await frame();
+    assert.equal(drawn(), atEnd, `tick ${i + 1}: given ${probe.value()}`);
+  }
+  assert.equal(probe.value(), end);
 });
