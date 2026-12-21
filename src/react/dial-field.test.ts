@@ -21,17 +21,17 @@ type Log = { commits: Commit<number>[]; cancels: number[] };
 
 function touchField(more: Partial<ValueProps> = {}) {
   const log: Log = { commits: [], cancels: [] };
-  const props: ValueProps = {
+  const props = {
     label: 'Curve x1',
     value: 0.25,
     min: 0,
     max: 1,
     step: 0.01,
     resetValue: 0,
-    onCommit: (c) => log.commits.push(c),
-    onCancel: (from) => log.cancels.push(from),
+    onCommit: (c: Commit<number>) => log.commits.push(c),
+    onCancel: (from: number) => log.cancels.push(from),
     ...more,
-  };
+  } as ValueProps;
   const t = mountTree(h('div', { 'data-density': 'touch' }, h('button', { type: 'button', className: 'before' }, 'Before'), h(DialField, props)));
   return { log, ...t, readout: () => t.q('.pu-dialfield__readout') };
 }
@@ -92,7 +92,7 @@ test('a number worked out with float noise is heard without it: the field, the r
   const field = desk.q('input');
   assert.equal(field.getAttribute('aria-valuenow'), '80');
   desk.unmount();
-  const t = touchField({ label: 'Out speed', value: 0.1 + 0.2, min: undefined, max: undefined, precision: 4 });
+  const t = touchField({ label: 'Out speed', value: 0.1 + 0.2, precision: 4 });
   await act(async () => {});
   assert.equal(t.readout().getAttribute('aria-label'), 'Out speed: 0.3');
   await act(async () => t.readout().click());
