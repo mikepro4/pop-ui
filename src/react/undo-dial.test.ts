@@ -1,0 +1,265 @@
+// The Dial's gestures under every kind of consumer (consumers.test-helper.ts): the Dial alone, a ValueRow under touch
+// (the Dial in its sheet) and a DialField (its read-out opens the Dial). One commit, one step of history, the end the
+// same as under a consumer of commits only, undo back exactly to where it began; Esc cancels, a flick that runs on too.
+// Time is the file's own: its frames are the test clock's, and its timers are mocked and moved on with them, so a run of
+// steps that commits 500 ms after the last costs no real time.
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount } from './render.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { afterEach, before, after, mock, test } from 'node:test';
+import { act, createElement as h } from 'react';
+import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { Dial, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
+import { ValueRow, type ValueRowProps } from './value-row.ts';
+import { DialField } from './dial-field.ts';
+
+useTestClock();
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
+afterEach(cleanup);
+
+/** Time passing on the file's clock: a frame every 16 ms, and the timers due in that time. */
+async function wait(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 16) {
+    await frame();
+    await act(async () => mock.timers.tick(Math.min(16, left)));
+  }
+}
+
+const SPEC = { label: 'Glow', unit: 's', min: 0, max: 2, step: 0.01, resetValue: 0 } as const;
+type Where = 'dial' | 'row' | 'field';
+
+function mountDial(consumer: Consumer, start: number, where: Where, more: Partial<DialProps> = {}) {
+  const probe = newProbe<number>(consumer, start);
+  function Page() {
+    const c = useConsumer(probe);
+    const props = { ...SPEC, ...more, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel };
+    if (where === 'dial') return h(Dial, props as DialProps);
+    if (where === 'row') return h('div', { 'data-density': 'touch' }, h(ValueRow, props as unknown as ValueRowProps));
+    return h('div', { 'data-density': 'touch' }, h(DialField, props as never));
+  }
+  const m = mount(h(Page));
+  return { probe, m };
+}
+
+const ruler = () => dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+const root = () => dom.document.querySelector<HTMLElement>('.pu-dial')!;
+const figure = () => dom.document.querySelector<HTMLElement>('.pu-dial__figure')!;
+const click = (el: Element, detail = 1) => fire(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+
+async function open(where: Where): Promise<void> {
+  if (where === 'row') click(dom.document.querySelector('.pu-value-row__name')!);
+  if (where === 'field') click(dom.document.querySelector('.pu-dialfield__readout')!);
+  await frame();
+}
+
+async function moves(probe: Probe<number>, on: Element, xs: number[], more: Record<string, unknown> = {}) {
+  for (const x of xs) {
+    await act(async () => pointer(on, 'pointermove', x, more));
+    await frame();
+    await act(async () => probe.tick());
+  }
+}
+
+async function runOut(probe: Probe<number>) {
+  for (let i = 0; i < 400 && root()?.hasAttribute('data-running'); i += 1) {
+    await frame();
+    await act(async () => probe.tick());
+  }
+  await wait(20);
+}
+
+type Case = { gesture: string; start?: number; more?: Partial<DialProps>; cancel?: boolean; reference?: number; two?: boolean; run(p: Probe<number>): Promise<void> };
+const TOUCH = { pointerType: 'touch', pointerId: 2 };
+
+const CASES: Case[] = [
+  {
+    gesture: 'ruler drag (mouse)',
+    reference: 0.54,
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 400));
+      await moves(p, ruler(), [410, 440, 480]);
+      await act(async () => pointer(ruler(), 'pointerup', 480, { buttons: 0 }));
+    },
+  },
+  {
+    gesture: 'ruler drag (mouse) ⇧ mid-drag',
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 400));
+      await moves(p, ruler(), [410, 420]);
+      await moves(p, ruler(), [430, 440], { shiftKey: true });
+      await act(async () => pointer(ruler(), 'pointerup', 440, { buttons: 0, shiftKey: true }));
+    },
+  },
+  {
+    gesture: 'ruler drag (finger, slow lift)',
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 400, TOUCH));
+      await moves(p, ruler(), [404, 408, 412, 416], TOUCH);
+      await wait(150);
+      await act(async () => pointer(ruler(), 'pointerup', 416, { ...TOUCH, buttons: 0 }));
+      await wait(20);
+    },
+  },
+  {
+    gesture: 'flick (runs on, commits at rest)',
+    more: { max: 100 },
+    start: 50,
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 600, TOUCH));
+      await moves(p, ruler(), [590, 570, 550, 530], TOUCH);
+      await act(async () => pointer(ruler(), 'pointerup', 530, { ...TOUCH, buttons: 0 }));
+      await runOut(p);
+    },
+  },
+  {
+    gesture: 'flick then Esc while it runs',
+    more: { max: 100 },
+    start: 50,
+    cancel: true,
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 600, TOUCH));
+      await moves(p, ruler(), [590, 570, 550, 530], TOUCH);
+      await act(async () => pointer(ruler(), 'pointerup', 530, { ...TOUCH, buttons: 0 }));
+      await frame();
+      await act(async () => p.tick());
+      await frame();
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      await wait(50);
+    },
+  },
+  {
+    gesture: 'drag then Esc',
+    cancel: true,
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 400));
+      await moves(p, ruler(), [420, 460]);
+      await act(async () => key(ruler(), 'keydown', 'Escape'));
+      await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
+    },
+  },
+  {
+    gesture: 'minus ×3 within the run (one gesture)',
+    reference: 0.61,
+    run: async (p) => {
+      const minus = dom.document.querySelectorAll<HTMLElement>('.pu-dial__step')[0]!;
+      for (let i = 0; i < 3; i += 1) {
+        click(minus);
+        await frame();
+        await act(async () => p.tick());
+      }
+      await wait(STEP_RUN_MS + 40);
+    },
+  },
+  {
+    gesture: 'plus ×3 100 ms apart (one gesture)',
+    reference: 0.67,
+    run: async (p) => {
+      const plus = dom.document.querySelectorAll<HTMLElement>('.pu-dial__step')[1]!;
+      for (let i = 0; i < 3; i += 1) {
+        click(plus);
+        await act(async () => p.tick());
+        await wait(100);
+        await act(async () => p.tick());
+      }
+      await wait(STEP_RUN_MS + 40);
+    },
+  },
+  {
+    gesture: 'ruler ↑ held (3 repeats)',
+    reference: 0.68,
+    run: async (p) => {
+      await act(async () => key(ruler(), 'keydown', 'ArrowUp'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => p.tick());
+        await act(async () => key(ruler(), 'keydown', 'ArrowUp', { repeat: true }));
+      }
+      await act(async () => p.tick());
+      await act(async () => key(ruler(), 'keyup', 'ArrowUp'));
+    },
+  },
+  {
+    gesture: 'Reset button',
+    reference: 0,
+    run: async () => {
+      click(dom.document.querySelector('.pu-dial__reset')!);
+      await frame();
+    },
+  },
+  {
+    gesture: 'double press on the figure (reset)',
+    reference: 0,
+    run: async () => {
+      click(figure(), 1);
+      click(figure(), 2);
+      await wait(TYPE_WAIT_MS + 40);
+    },
+  },
+  {
+    gesture: 'typed in place "*2" ↵',
+    more: { typing: 'keyboard' },
+    reference: 1.28,
+    run: async () => {
+      click(figure());
+      await wait(TYPE_WAIT_MS + 40);
+      const input = dom.document.querySelector<HTMLInputElement>('.pu-dial__input')!;
+      await typeInto(input, '*2');
+      await act(async () => key(input, 'keydown', 'Enter'));
+      await frame();
+    },
+  },
+  {
+    gesture: 'typed on the pad "1" "." "5" Done',
+    more: { typing: 'pad' },
+    reference: 1.5,
+    run: async () => {
+      click(figure());
+      await wait(TYPE_WAIT_MS + 40);
+      for (const k of ['1', 'point', '5', 'done']) click(dom.document.querySelector<HTMLElement>(`.pu-pad__key[data-key="${k}"]`)!);
+      await wait(50);
+    },
+  },
+  {
+    gesture: 'flick, then a finger stops it and drags on (two gestures)',
+    more: { max: 100 },
+    start: 50,
+    two: true,
+    run: async (p) => {
+      await act(async () => pointer(ruler(), 'pointerdown', 600, TOUCH));
+      await moves(p, ruler(), [590, 570, 550], TOUCH);
+      await act(async () => pointer(ruler(), 'pointerup', 550, { ...TOUCH, buttons: 0 }));
+      for (let i = 0; i < 3; i += 1) {
+        await frame();
+        await act(async () => p.tick());
+      }
+      const T3 = { pointerType: 'touch', pointerId: 3 };
+      await act(async () => pointer(ruler(), 'pointerdown', 500, T3));
+      await moves(p, ruler(), [504, 508, 512], T3);
+      await wait(150);
+      await act(async () => pointer(ruler(), 'pointerup', 512, { ...T3, buttons: 0 }));
+      await wait(20);
+    },
+  },
+];
+
+const PART: Record<Where, string> = { dial: 'Dial', row: 'ValueRow under touch (the Dial in its sheet)', field: 'DialField' };
+
+for (const where of ['dial', 'row', 'field'] as Where[])
+  for (const c of CASES) {
+    // Under a row's or a field's sheet the Dial is under a finger: it types on its pad only.
+    if (where !== 'dial' && c.more?.typing === 'keyboard') continue;
+    const reference: { end?: number | undefined } = { end: c.reference };
+    for (const consumer of c.two ? (['C', 'E', 'E″', 'L'] as const) : PLAIN_CONSUMERS)
+      test(`${PART[where]}, ${c.gesture}, under ${consumer}`, async () => {
+        const start = c.start ?? 0.64;
+        const { probe } = mountDial(consumer, start, where, c.more ?? {});
+        await open(where);
+        await c.run(probe);
+        if (c.two) {
+          holds(await judgeTwo(probe), `${PART[where]}, ${c.gesture}, ${consumer}`);
+          return;
+        }
+        if (consumer === 'C' && reference.end === undefined) reference.end = probe.commits.at(-1)?.value;
+        holds(await judge(probe, { reference: reference.end, cancelled: Boolean(c.cancel) }), `${PART[where]}, ${c.gesture}, ${consumer}`);
+      });
+  }

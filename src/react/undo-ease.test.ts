@@ -1,0 +1,403 @@
+// The easing parts' gestures under every kind of consumer (consumers.test-helper.ts): EaseRow (a bend, the keys, its
+// library by hover, keys and a pick, its menu, its popover's pad, its sheet) and BezierPad (the handles, the keys, the
+// four numbers typed, stepped, scrubbed and dialled). One commit, one step of history, the end the same as under a
+// consumer of commits only, undo back exactly to where it began; Esc and a hover that leaves cancel.
+import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { cleanup, hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import { act, createElement as h } from 'react';
+import { feel } from '../time/feel.ts';
+import { spell } from '../time/ease.ts';
+import type { Ease } from '../time/types.ts';
+import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { EaseRow } from './ease-row.ts';
+import { BezierPad } from './bezier-pad.ts';
+
+afterEach(cleanup);
+
+const moveOver = (el: Element) => act(() => void el.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 })));
+const half = spell(feel(0, 0.5));
+const BEZ = 'cubic-bezier(0.25, 0.1, 0.25, 1)';
+
+function mountPart(consumer: Consumer, start: Ease, which: 'row' | 'pad', touch = false) {
+  const probe = newProbe<Ease>(consumer, start);
+  function Page() {
+    const c = useConsumer(probe);
+    const part =
+      which === 'row'
+        ? h(EaseRow, { label: 'Arrives', ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel })
+        : h(BezierPad, { ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
+    return touch ? h('div', { 'data-density': 'touch' }, part) : part;
+  }
+  const t = mountTree(h(Page));
+  if (which === 'row') drawAt(t.q('.pu-easerow__glyph'), 1, 48, 28);
+  else drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 132);
+  return { probe, t };
+}
+
+async function drag(probe: Probe<Ease>, el: Element, from: [number, number], moves: readonly [number, number][], more: { pointerType?: string; release?: boolean } = {}) {
+  const pointerType = more.pointerType ?? 'mouse';
+  await act(async () => pointer(el, 'pointerdown', from[0], { y: from[1], pointerType }));
+  for (const [x, y] of moves) {
+    await act(async () => {
+      pointer(el, 'pointermove', x, { y, pointerType });
+      await frame();
+    });
+    await act(async () => probe.tick());
+  }
+  if (more.release !== false) await act(async () => pointer(el, 'pointerup', moves.at(-1)![0], { y: moves.at(-1)![1], pointerType }));
+}
+
+async function held(probe: Probe<Ease>, el: Element, name: string, repeats: number, more: { shiftKey?: boolean; altKey?: boolean } = {}, release = true) {
+  await act(async () => key(el, 'keydown', name, more));
+  await act(async () => probe.tick());
+  for (let i = 0; i < repeats; i += 1) {
+    await act(async () => key(el, 'keydown', name, { ...more, repeat: true }));
+    await act(async () => probe.tick());
+  }
+  if (release) await act(async () => key(el, 'keyup', name, more));
+}
+
+const handles = () => [...dom.document.querySelectorAll<HTMLElement>('.pu-bezierpad__handle')];
+const where = (g: Element): [number, number] => {
+  const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform') ?? '')!;
+  return [Number(m[1]), Number(m[2])];
+};
+const option = (id: string) => dom.document.querySelector<HTMLElement>(`.pu-easelibrary__option[data-pu-item="${id}"]`)!;
+
+type T = ReturnType<typeof mountTree>;
+type Case = { part: 'row' | 'pad'; gesture: string; start: Ease; touch?: boolean; cancel?: boolean; reference?: Ease; run(p: Probe<Ease>, t: T): Promise<void> };
+
+const CASES: Case[] = [
+  // ---- EaseRow
+  { part: 'row', gesture: 'bend by drag', start: half, run: (p, t) => drag(p, t.q('.pu-easerow__glyph'), [10, 10], [[20, 10], [40, 4], [70, 0]]) },
+  {
+    part: 'row',
+    gesture: 'bend then Esc',
+    start: half,
+    cancel: true,
+    run: async (p, t) => {
+      await drag(p, t.q('.pu-easerow__glyph'), [10, 10], [[20, 10], [40, 4]], { release: false });
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      await act(async () => pointer(t.q('.pu-easerow__glyph'), 'pointerup', 40, { y: 4 }));
+    },
+  },
+  { part: 'row', gesture: '→ one press', start: half, run: (p, t) => held(p, t.q('.pu-easerow__glyph'), 'ArrowRight', 0) },
+  { part: 'row', gesture: '↑ held (4 repeats)', start: half, run: (p, t) => held(p, t.q('.pu-easerow__glyph'), 'ArrowUp', 4) },
+  { part: 'row', gesture: '← held (3 repeats)', start: half, run: (p, t) => held(p, t.q('.pu-easerow__glyph'), 'ArrowLeft', 3) },
+  {
+    part: 'row',
+    gesture: '↑ held then Esc',
+    start: half,
+    cancel: true,
+    run: async (p, t) => {
+      await held(p, t.q('.pu-easerow__glyph'), 'ArrowUp', 3, {}, false);
+      await act(async () => key(t.q('.pu-easerow__glyph'), 'keydown', 'Escape'));
+      await act(async () => key(t.q('.pu-easerow__glyph'), 'keyup', 'ArrowUp'));
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library: hover one, click it',
+    start: 'out',
+    reference: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const o = option('p-out-expo');
+      moveOver(o);
+      hover(o);
+      await act(async () => p.tick());
+      await act(async () => p.tick());
+      await act(async () => o.click());
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library: hover three, click the third',
+    start: 'out',
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const all = [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')].slice(3, 6);
+      for (const o of all) {
+        moveOver(o);
+        hover(o);
+        await act(async () => p.tick());
+        leave(o);
+      }
+      const last = all.at(-1)!;
+      moveOver(last);
+      hover(last);
+      await act(async () => p.tick());
+      await act(async () => p.tick());
+      await act(async () => last.click());
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library: hover, leave without picking',
+    start: 'out',
+    cancel: true,
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const o = option('p-out-expo');
+      moveOver(o);
+      hover(o);
+      await act(async () => p.tick());
+      await act(async () => p.tick());
+      leave(o);
+      await act(async () => p.tick());
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library: keys ↓ ↓ ↓ then ↵',
+    start: 'out',
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const find = dom.document.querySelector<HTMLElement>('.pu-easelibrary__find')!;
+      await act(async () => find.focus());
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(find, 'keydown', 'ArrowDown'));
+        await act(async () => p.tick());
+      }
+      await act(async () => p.tick());
+      await act(async () => key(find, 'keydown', 'Enter'));
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library: keys ↓ ↓ then Esc',
+    start: 'out',
+    cancel: true,
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const find = dom.document.querySelector<HTMLElement>('.pu-easelibrary__find')!;
+      await act(async () => find.focus());
+      for (let i = 0; i < 2; i += 1) {
+        await act(async () => key(find, 'keydown', 'ArrowDown'));
+        await act(async () => p.tick());
+      }
+      await act(async () => p.tick());
+      await act(async () => key(find, 'keydown', 'Escape'));
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library popover: the pad’s handle dragged',
+    start: BEZ,
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const pad = dom.document.querySelector<HTMLElement>('.pu-popover .pu-bezierpad__pad')!;
+      drawAt(pad, 1, 200, 132);
+      await act(async () => {});
+      const [hx, hy] = where(handles()[0]!);
+      await drag(p, pad, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10], [hx + 30, hy - 20]]);
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'library popover: hover a preset, then the pad’s handle dragged',
+    start: BEZ,
+    run: async (p, t) => {
+      await act(async () => press(t.q('.pu-easerow__glyph')));
+      const o = option('p-out-expo');
+      moveOver(o);
+      hover(o);
+      await act(async () => p.tick());
+      await act(async () => p.tick());
+      leave(o);
+      await act(async () => p.tick());
+      const pad = dom.document.querySelector<HTMLElement>('.pu-popover .pu-bezierpad__pad')!;
+      drawAt(pad, 1, 200, 132);
+      await act(async () => {});
+      const [hx, hy] = where(handles()[0]!);
+      await drag(p, pad, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'menu: Hold',
+    start: half,
+    reference: 'hold',
+    run: async (_p, t) => {
+      rightClick(t.q('.pu-easerow__glyph'));
+      const line = [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((l) => l.textContent?.includes('Hold'))!;
+      await act(async () => line.click());
+    },
+  },
+  {
+    part: 'row',
+    gesture: 'sheet (touch): tap a tile',
+    start: 'out',
+    touch: true,
+    reference: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    run: async (_p, t) => {
+      const g = t.q('.pu-easerow__glyph');
+      await act(async () => pointer(g, 'pointerdown', 40, { y: 10, pointerType: 'touch' }));
+      await act(async () => pointer(g, 'pointerup', 40, { y: 10, pointerType: 'touch' }));
+      const o = dom.document.querySelector<HTMLElement>('.pu-sheet-layer:not([data-closing]) .pu-easelibrary__tile[data-pu-item="p-out-expo"]')!;
+      await act(async () => o.click());
+      await act(async () => o.click());
+    },
+  },
+  // ---- BezierPad
+  {
+    part: 'pad',
+    gesture: 'handle 1 dragged',
+    start: BEZ,
+    run: async (p) => {
+      const [hx, hy] = where(handles()[0]!);
+      await drag(p, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10], [hx + 40, hy - 20]]);
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'handle 2 dragged then Esc',
+    start: BEZ,
+    cancel: true,
+    run: async (p) => {
+      const [hx, hy] = where(handles()[1]!);
+      const box = dom.document.querySelector('.pu-bezierpad__pad')!;
+      await drag(p, box, [hx, hy], [[hx - 5, hy], [hx - 20, hy + 10]], { release: false });
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      await act(async () => pointer(box, 'pointerup', hx - 20, { y: hy + 10 }));
+    },
+  },
+  { part: 'pad', gesture: 'handle → held (4 repeats)', start: BEZ, reference: 'cubic-bezier(0.3, 0.1, 0.25, 1)', run: (p) => held(p, handles()[0]!, 'ArrowRight', 4) },
+  { part: 'pad', gesture: 'handle ⇧↑ held (2 repeats)', start: BEZ, reference: 'cubic-bezier(0.25, 0.1, 0.25, 1.3)', run: (p) => held(p, handles()[1]!, 'ArrowUp', 2, { shiftKey: true }) },
+  {
+    part: 'pad',
+    gesture: 'handle ↑ held then Esc',
+    start: BEZ,
+    cancel: true,
+    run: async (p) => {
+      await held(p, handles()[0]!, 'ArrowUp', 3, {}, false);
+      await act(async () => key(handles()[0]!, 'keydown', 'Escape'));
+      await act(async () => key(handles()[0]!, 'keyup', 'ArrowUp'));
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'number x1 typed 0.5 ↵',
+    start: BEZ,
+    reference: 'cubic-bezier(0.5, 0.1, 0.25, 1)',
+    run: async (_p, t) => {
+      const input = t.q<HTMLInputElement>('.pu-bezierpad__numbers input');
+      await act(async () => input.focus());
+      await typeInto(input, '0.5');
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'number x1 ↑ held (3 repeats) in the field, then ↵',
+    start: BEZ,
+    reference: 'cubic-bezier(0.29, 0.1, 0.25, 1)',
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('.pu-bezierpad__numbers input');
+      await act(async () => input.focus());
+      await held(p, input, 'ArrowUp', 3);
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'number y2 ↑ ↑ then Esc',
+    start: BEZ,
+    cancel: true,
+    run: async (p, t) => {
+      const input = t.host.querySelectorAll<HTMLInputElement>('.pu-bezierpad__numbers input')[3]!;
+      await act(async () => input.focus());
+      for (let i = 0; i < 2; i += 1) {
+        await act(async () => key(input, 'keydown', 'ArrowUp'));
+        await act(async () => p.tick());
+        await act(async () => key(input, 'keyup', 'ArrowUp'));
+      }
+      await act(async () => key(input, 'keydown', 'Escape'));
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'number x1 scrubbed by its letter',
+    start: BEZ,
+    run: async (p, t) => {
+      const prefix = t.q('.pu-bezierpad__numbers .pu-value__prefix');
+      await drag(p, prefix, [100, 10], [[104, 10], [120, 10], [140, 10]]);
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'number x1 dialled (touch): ruler drag',
+    start: BEZ,
+    touch: true,
+    run: async (p, t) => {
+      await act(async () => {});
+      const readout = t.host.querySelectorAll<HTMLElement>('.pu-dialfield__readout')[0]!;
+      await act(async () => readout.click());
+      const ruler = dom.document.querySelector<HTMLElement>('.pu-sheet-layer:not([data-closing]) .pu-dial__ruler')!;
+      await act(async () => pointer(ruler, 'pointerdown', 400));
+      for (const x of [390, 370, 350]) {
+        await act(async () => {
+          pointer(ruler, 'pointermove', x);
+          await frame();
+        });
+        await act(async () => p.tick());
+      }
+      await act(async () => pointer(ruler, 'pointerup', 350, { buttons: 0 }));
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'number x1 dialled (touch): ruler → held (3 repeats)',
+    start: BEZ,
+    touch: true,
+    reference: 'cubic-bezier(0.29, 0.1, 0.25, 1)',
+    run: async (p, t) => {
+      await act(async () => {});
+      const readout = t.host.querySelectorAll<HTMLElement>('.pu-dialfield__readout')[0]!;
+      await act(async () => readout.click());
+      const ruler = dom.document.querySelector<HTMLElement>('.pu-sheet-layer:not([data-closing]) .pu-dial__ruler')!;
+      await held(p, ruler, 'ArrowRight', 3);
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'double click handle 1 (to its corner)',
+    start: BEZ,
+    reference: 'cubic-bezier(0, 0, 0.25, 1)',
+    run: async () => void (await act(async () => void handles()[0]!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })))),
+  },
+];
+
+for (const c of CASES) {
+  const reference: { end?: Ease | undefined } = { end: c.reference };
+  const part = c.part === 'row' ? 'EaseRow' : 'BezierPad';
+  for (const consumer of PLAIN_CONSUMERS)
+    test(`${part}, ${c.gesture}, under ${consumer}`, async () => {
+      const { probe, t } = mountPart(consumer, c.start, c.part, c.touch);
+      await c.run(probe, t);
+      if (consumer === 'C' && reference.end === undefined) reference.end = probe.commits.at(-1)?.value;
+      holds(await judge(probe, { reference: reference.end, cancelled: Boolean(c.cancel) }), `${part}, ${c.gesture}, ${consumer}`);
+    });
+}
+
+/** A known gap, kept here so it is seen and turns green when mended: a part that draws the value it is given begins a
+ *  second gesture from that value, so before a late consumer has applied the first gesture's commit the second takes a
+ *  stale start (and Lights, seeing the commit land under it, cancels it). */
+const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+
+test('EaseRow: a bend, then at once a held arrow, the bend’s commit not yet come back (L): two steps, each its own', { todo: STALE }, async () => {
+  const { probe, t } = mountPart('L', half, 'row');
+  const glyph = t.q('.pu-easerow__glyph');
+  await drag(probe, glyph, [10, 10], [[20, 10], [40, 4], [70, 0]]);
+  await held(probe, glyph, 'ArrowUp', 1);
+  holds(await judgeTwo(probe), 'EaseRow, bend then keys, L');
+});
+
+test('BezierPad: a handle dragged, then at once a held arrow on it, the drag’s commit not yet come back (L)', { todo: STALE }, async () => {
+  const { probe } = mountPart('L', BEZ, 'pad');
+  const [hx, hy] = where(handles()[0]!);
+  await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+  await held(probe, handles()[0]!, 'ArrowRight', 1);
+  holds(await judgeTwo(probe), 'BezierPad, drag then keys, L');
+});
