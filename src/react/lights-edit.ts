@@ -218,7 +218,8 @@ const EACH = ['x', 'y', 'rx', 'ry', 'angle', 'strength', 'bend', 'sBend', 'colou
 /** What a light's optional fields are when it leaves them out, as the picture draws it: no bend, no S-bend, on. A
  *  value that writes them so is the same value as one that leaves them out. */
 export const LIGHT_DEFAULTS = { bend: 0, sBend: 0, on: true } as const;
-const fieldOf = (light: Light, key: (typeof EACH)[number]): unknown => light[key] ?? (LIGHT_DEFAULTS as Partial<Record<string, unknown>>)[key];
+/** One of a light's numbers (or its colour, or whether it is on) as the picture draws it: its default when left out. */
+const asDrawn = (light: Light, key: (typeof EACH)[number]): unknown => light[key] ?? (LIGHT_DEFAULTS as Partial<Record<string, unknown>>)[key];
 
 /** Whether two sequences hold the same stops, by their numbers and colours (a copy is the same sequence). */
 function sameSequence(a: LightsValue['sequence'], b: LightsValue['sequence']): boolean {
@@ -243,7 +244,7 @@ export function changedPaths(a: LightsValue, b: LightsValue): string[] {
   for (const l of a.lights) {
     const m = theirs.get(l.id);
     if (!m || m === l) continue;
-    for (const k of EACH) if (fieldOf(l, k) !== fieldOf(m, k)) out.push(`lights:${l.id}:${k}`);
+    for (const k of EACH) if (asDrawn(l, k) !== asDrawn(m, k)) out.push(`lights:${l.id}:${k}`);
   }
   return out;
 }
@@ -254,7 +255,7 @@ export function valueAt(value: LightsValue, path: string): unknown {
   const [head, id, field] = path.split(':');
   if (head !== 'lights') return (WHOLE as readonly string[]).includes(path) ? value[path as (typeof WHOLE)[number]] : undefined;
   const light = id === undefined ? undefined : value.lights.find((l) => l.id === id);
-  return light && (EACH as readonly string[]).includes(field ?? '') ? fieldOf(light, field as (typeof EACH)[number]) : undefined;
+  return light && (EACH as readonly string[]).includes(field ?? '') ? asDrawn(light, field as (typeof EACH)[number]) : undefined;
 }
 
 /**
@@ -276,7 +277,7 @@ export function putBack(value: LightsValue, from: LightsValue, paths: Iterable<s
     if (!was || !(EACH as readonly string[]).includes(key)) continue;
     const at = out.lights.findIndex((l) => l.id === id);
     const light = out.lights[at];
-    if (!light || fieldOf(light, key) === fieldOf(was, key)) continue;
+    if (!light || asDrawn(light, key) === asDrawn(was, key)) continue;
     const back: Light = { ...light };
     if (was[key] === undefined) delete back[key];
     else (back as Record<string, unknown>)[key] = was[key];
