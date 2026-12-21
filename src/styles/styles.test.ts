@@ -1,0 +1,283 @@
+// The styles, read as text and checked: the layers, the three tiers, the scopes and themes each complete, every
+// var() set somewhere, every ink's contrast in both themes and all three scopes, the scrollbar rules' traps, and
+// tokens.ts in step with the stylesheets. No browser: the CSS is read by scripts/styles/css.ts and its colours
+// worked out by scripts/styles/colour.ts.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  SHEETS,
+  STYLES_DIR,
+  declared,
+  loadIndex,
+  loadSheets,
+  props,
+  readRanges,
+  readThroughVar,
+  selectors,
+  type Block,
+} from '../../scripts/styles/css.ts';
+import { PRELUDE, SCOPES, THEMES, blockOf, colourOf, context, fills, measure, resolve } from '../../scripts/styles/contrast.ts';
+import { contrast, parseColour } from '../../scripts/styles/colour.ts';
+import { TOKENS_FILE, tokensSource } from '../../scripts/styles/tokens.ts';
+import { RANGES, TOKENS } from './tokens.ts';
+
+const sheets = loadSheets();
+const all = sheets.flatMap((s) => s.blocks);
+const sheet = (name: string) => {
+  const s = sheets.find((x) => x.file === name);
+  if (!s) throw new Error(name);
+  return s;
+};
+const under = (b: Block, prelude: string) => b.path.slice(0, -1).includes(prelude);
+
+/** Custom properties a component sets for its own context and that are only ever read with a fallback. */
+const CONTEXTUAL = new Set(['--pu-kind', '--pu-cursor-now']);
+
+/** Tokens deliberately left for components to declare (none yet: each part adds its own tier-3 values). */
+const LEFT_TO_COMPONENTS = new Set<string>();
+
+test('index.css orders the four layers inside pop-ui and imports every sheet in that order', () => {
+  const index = loadIndex();
+  const layerStatements = index.statements.filter((s) => s.text.startsWith('@layer'));
+  assert.deepEqual(
+    layerStatements.map((s) => s.text),
+    ['@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components'],
+  );
+  const imports = index.statements.filter((s) => s.text.startsWith('@import')).map((s) => s.text);
+  assert.deepEqual(imports, SHEETS.map((f) => `@import "./${f}"`));
+  const text = readFileSync(STYLES_DIR + 'index.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(text.indexOf('@layer') < text.indexOf('@import'), 'the layer order stands before the imports');
+});
+
+test('everything sits in one of pop-ui’s four layers', () => {
+  const layers = new Set(['@layer pop-ui.reset', '@layer pop-ui.tokens', '@layer pop-ui.base', '@layer pop-ui.components']);
+  for (const b of all) assert.ok(layers.has(b.path[0] ?? ''), `${b.file}: ${b.path.join(' > ')} is outside the layers`);
+  for (const b of [...sheet('tokens.css').blocks, ...sheet('scopes.css').blocks]) assert.equal(b.path[0], '@layer pop-ui.tokens');
+  for (const b of sheet('scrollbars.css').blocks) assert.equal(b.path[0], '@layer pop-ui.base');
+});
+
+test('every custom property is prefixed --pu-', () => {
+  for (const name of declared(sheets)) assert.match(name, /^--pu-[a-z0-9-]+$/, name);
+  for (const name of readThroughVar(sheets).keys()) assert.match(name, /^--pu-/, name);
+});
+
+test('every token read through var() is set somewhere', () => {
+  const set = declared(sheets);
+  const missing = [...readThroughVar(sheets).keys()].filter((n) => !set.has(n) && !LEFT_TO_COMPONENTS.has(n));
+  assert.deepEqual(missing, []);
+});
+
+test('the tokens live in tokens.css and scopes.css; what base.css sets is contextual and read with a fallback', () => {
+  const inTokens = declared([sheet('tokens.css'), sheet('scopes.css')]);
+  const elsewhere = [...declared([sheet('base.css'), sheet('scrollbars.css')])].filter((n) => !inTokens.has(n));
+  assert.deepEqual(elsewhere.sort(), [...CONTEXTUAL].sort());
+  for (const s of sheets)
+    for (const b of s.blocks)
+      for (const d of b.decls)
+        for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g))
+          if (CONTEXTUAL.has(m[1] ?? '')) assert.equal(m[2], ',', `${s.file}: ${m[1]} is read without a fallback in ${b.prelude}`);
+});
+
+test('raw values are read only by the roles in tokens.css, never by a scope or the base', () => {
+  for (const s of sheets)
+    for (const b of s.blocks)
+      for (const d of b.decls)
+        if (/var\(\s*--pu-raw-/.test(d.value)) {
+          assert.equal(s.file, 'tokens.css', `${s.file} reads ${d.value}`);
+          assert.ok(d.prop.startsWith('--pu-'), `${d.prop} reads a raw value directly`);
+        }
+});
+
+test('every density scope sets the same tokens, and the coarse pointer’s block is the touch block exactly', () => {
+  const scope = (p: string, under: string[] = []) => props(blockOf(sheets, p, under));
+  const compact = scope(PRELUDE.compact);
+  const comfortable = scope(PRELUDE.comfortable);
+  const touch = scope(PRELUDE.touch);
+  const coarse = scope(PRELUDE.coarse, ['@media (pointer: coarse)']);
+  const names = (m: Map<string, string>) => [...m.keys()].sort();
+  assert.deepEqual(names(comfortable), names(compact));
+  assert.deepEqual(names(touch), names(compact));
+  assert.deepEqual([...coarse.entries()], [...touch.entries()]);
+  // The sizes chapter 41 names, in every scope.
+  for (const n of [
+    '--pu-control-sm', '--pu-control-md', '--pu-control-lg', '--pu-target', '--pu-row', '--pu-gap', '--pu-edge',
+    '--pu-type', '--pu-type-sm', '--pu-type-title', '--pu-type-field', '--pu-type-big',
+    '--pu-icon-sm', '--pu-icon-md', '--pu-icon-lg', '--pu-handle-hit', '--pu-scrollbar',
+  ])
+    assert.ok(compact.has(n), `${n} is not set by the scopes`);
+  // The measured compact language: 24 px controls, 12 px type, 7 px corners; 44 px targets under a finger.
+  assert.equal(compact.get('--pu-control-sm'), '24px');
+  assert.equal(compact.get('--pu-type'), '12px');
+  assert.equal(compact.get('--pu-scope-radius-control'), '7px');
+  assert.equal(touch.get('--pu-target'), '44px');
+  assert.equal(touch.get('--pu-type-field'), '16px');
+});
+
+test('the roles a scope and a theme make together are worked out wherever either is declared', () => {
+  const derived = blockOf(sheets, PRELUDE.derived);
+  assert.deepEqual(selectors(derived.prelude), [':root', '[data-theme]', '[data-density]']);
+  // Nothing a scope or a theme sets directly is also set here, so neither can shadow the other.
+  const own = new Set(props(derived).keys());
+  for (const p of [PRELUDE.dark, PRELUDE.light, PRELUDE.compact, PRELUDE.comfortable, PRELUDE.touch])
+    for (const n of props(blockOf(sheets, p)).keys()) assert.ok(!own.has(n), `${n} is set both by ${p} and by the derived rule`);
+});
+
+test('the dark and light themes set the same roles, and color-scheme follows each', () => {
+  const dark = blockOf(sheets, PRELUDE.dark);
+  const light = blockOf(sheets, PRELUDE.light);
+  assert.deepEqual([...props(light).keys()].sort(), [...props(dark).keys()].sort());
+  assert.ok(dark.decls.some((d) => d.prop === 'color-scheme' && d.value === 'dark'));
+  assert.ok(light.decls.some((d) => d.prop === 'color-scheme' && d.value === 'light'));
+  // The light theme's settled values (chapter 46): the surround light grey, panels a hair under white, white on top.
+  const l = context(sheets, 'light', 'compact');
+  const hex = (n: string) => resolve(l, l.get(n) ?? '');
+  assert.equal(hex('--pu-ground'), '#f0f0f2');
+  assert.equal(hex('--pu-ground-panel'), '#fbfbfc');
+  assert.equal(hex('--pu-ground-raised'), '#ffffff');
+  assert.equal(hex('--pu-ink-1'), '#0e0f11');
+  assert.equal(hex('--pu-accent'), '#5b45e0');
+});
+
+test('every ink holds its contrast on every ground and fill, in both themes and all three scopes', () => {
+  const checks = measure(sheets);
+  assert.equal(new Set(checks.map((c) => `${c.theme}/${c.scope}`)).size, THEMES.length * SCOPES.length);
+  const failing = checks
+    .filter((c) => c.need > 0 && c.ratio < c.need)
+    .map((c) => `${c.theme} ${c.scope}: ${c.ink} on ${c.on} is ${c.ratio.toFixed(2)}, needs ${c.need}`);
+  assert.deepEqual(failing, []);
+  // The pairs excused from 4.5 are exactly the ones named in tokens.css: ink 3 on three fills of what floats.
+  const excused = checks.filter((c) => c.need === 0 && c.what.startsWith('ink 3 not used'));
+  assert.deepEqual(
+    [...new Set(excused.map((c) => c.on))].sort(),
+    ['--pu-fill-chosen over --pu-ground-raised', '--pu-key-soft over --pu-ground-raised', '--pu-press over --pu-ground-raised'],
+  );
+});
+
+test('a filled, chosen control: the accent mixed 76% with black in OKLab, white words on it', () => {
+  const f = fills(sheets);
+  assert.equal(f.dark.fill, '#6155b1');
+  assert.equal(f.dark.hover, '#7465d1');
+  const white = parseColour('#ffffff');
+  const dark = context(sheets, 'dark', 'compact');
+  assert.equal(contrast(white, colourOf(dark, '--pu-accent-fill')).toFixed(2), '6.11');
+  assert.equal(contrast(white, colourOf(dark, '--pu-accent-fill-hover')).toFixed(2), '4.64');
+  // Words never stand on the plain dark accent: white on it is under 4.5.
+  assert.ok(contrast(white, parseColour('#8f7dff')) < 4.5);
+  // Light: the deep accent carries white words itself.
+  assert.equal(f.light.fill, '#5b45e0');
+  assert.ok(contrast(white, parseColour(f.light.fill)) >= 4.5);
+});
+
+test('failures are danger, never the warning colour', () => {
+  for (const t of THEMES) {
+    const m = context(sheets, t, 'compact');
+    assert.notEqual(resolve(m, m.get('--pu-danger') ?? ''), resolve(m, m.get('--pu-warning') ?? ''));
+  }
+});
+
+test('seven numbered kind hues, a group, and nothing named after a kind', () => {
+  const dark = props(blockOf(sheets, PRELUDE.dark));
+  const kinds = [...dark.keys()].filter((n) => n.startsWith('--pu-kind-'));
+  assert.deepEqual(kinds, ['--pu-kind-1', '--pu-kind-2', '--pu-kind-3', '--pu-kind-4', '--pu-kind-5', '--pu-kind-6', '--pu-kind-7', '--pu-kind-group', '--pu-kind-tint']);
+});
+
+test('round things are true circles: a 50% radius always comes with corner-shape: round', () => {
+  for (const b of all) {
+    const radius = b.decls.find((d) => d.prop === 'border-radius');
+    if (radius && /50%|--pu-radius-round/.test(radius.value))
+      assert.ok(b.decls.some((d) => d.prop === 'corner-shape' && d.value === 'round'), `${b.file}: ${b.prelude}`);
+  }
+});
+
+test('corners: a superellipse, and every radius at 0.8 where corner-shape is not drawn', () => {
+  const raw = props(blockOf(sheets, PRELUDE.raw));
+  assert.equal(raw.get('--pu-corner-shape'), 'superellipse(1.6)');
+  const fallback = blockOf(sheets, ':root', ['@supports not (corner-shape: superellipse(2))']);
+  assert.equal(props(fallback).get('--pu-radius-scale'), '0.8');
+  const derived = props(blockOf(sheets, PRELUDE.derived));
+  for (const [n, v] of derived) if (n.startsWith('--pu-radius-')) assert.match(v, /\* var\(--pu-radius-scale\)\)$/, n);
+});
+
+test('less motion: every duration of the chrome is 0 but the spinner’s, and a press does not give', () => {
+  const reduced = props(blockOf(sheets, ':root', ['@media (prefers-reduced-motion: reduce)']));
+  const raw = props(blockOf(sheets, PRELUDE.raw));
+  for (const n of raw.keys())
+    if (n.startsWith('--pu-duration-')) assert.equal(reduced.get(n), n === '--pu-duration-spin' ? '1600ms' : '0ms', n);
+  assert.equal(reduced.get('--pu-motion'), '0');
+  const derived = props(blockOf(sheets, PRELUDE.derived));
+  assert.match(derived.get('--pu-press-scale') ?? '', /var\(--pu-motion\)/);
+});
+
+test('focus: the ring on :focus-visible and in a field being typed in, a real outline in a contrast theme', () => {
+  const base = sheet('base.css').blocks;
+  const ring = base.filter((b) => b.decls.some((d) => d.prop === 'box-shadow' && d.value === 'var(--pu-focus-ring)'));
+  assert.equal(ring.length, 1);
+  const sel = selectors(ring[0]?.prelude ?? '');
+  assert.ok(sel.some((s) => s.endsWith(':focus-visible')));
+  assert.ok(sel.some((s) => /input|textarea/.test(s) && s.endsWith(':focus')));
+  const forced = base.filter((b) => under(b, '@media (forced-colors: active)'));
+  assert.ok(forced.length > 0 && forced.every((b) => b.decls.some((d) => d.prop === 'outline' && /Highlight/.test(d.value))));
+  // The ring never shows after a press of the pointer on a button: the plain :focus rule takes the outline away.
+  assert.ok(base.some((b) => b.prelude.endsWith(':focus') && b.decls.some((d) => d.prop === 'outline' && d.value === 'none')));
+});
+
+test('moving a thing keeps the arrow', () => {
+  const carry = sheet('base.css').blocks.filter((b) => b.prelude === ':root[data-gesture="carry"]');
+  assert.equal(carry.length, 1);
+  assert.equal(props(carry[0] as Block).get('--pu-cursor-now'), 'var(--pu-cursor-arrow)');
+});
+
+test('scrollbars: only under data-os windows or linux, outside contrast themes, with every trap answered', () => {
+  const blocks = sheet('scrollbars.css').blocks;
+  const chromium = '@supports selector(::-webkit-scrollbar) and (not (-moz-appearance: none))';
+  const firefox = '@supports (-moz-appearance: none)';
+  const notForced = '@media not (forced-colors: active)';
+  assert.ok(blocks.length > 0);
+  for (const b of blocks) {
+    assert.ok(under(b, notForced), `${b.prelude} applies in a contrast theme`);
+    const sel = selectors(b.prelude);
+    for (const s of sel) {
+      assert.match(s, /^\[data-os="(windows|linux)"\]/, `${s} does not hang from the mark`);
+      assert.ok(!/:is\(|:where\(/.test(s), `${s}: no :is() or :where() before a scrollbar part`);
+      const twin = s.includes('"windows"') ? s.replace('"windows"', '"linux"') : s.replace('"linux"', '"windows"');
+      assert.ok(sel.includes(twin), `${s} has no twin for the other system`);
+    }
+    if (b.prelude.includes('::-webkit-scrollbar')) {
+      assert.ok(under(b, chromium), `${b.prelude} is not inside Chromium's block`);
+      // Trap 1: Chromium's block never sets the standard pair, which would switch these parts off.
+      assert.ok(!b.decls.some((d) => d.prop === 'scrollbar-width' || d.prop === 'scrollbar-color'));
+    } else assert.ok(under(b, firefox), `${b.prelude} is neither Chromium's nor Firefox's`);
+  }
+  // 12 px on a page, 10 in a panel, 8 in the compact scope; no arrows.
+  const raw = props(blockOf(sheets, PRELUDE.raw));
+  assert.deepEqual(
+    [raw.get('--pu-scrollbar-page'), raw.get('--pu-scrollbar-panel'), raw.get('--pu-scrollbar-compact')],
+    ['12px', '10px', '8px'],
+  );
+  assert.ok(blocks.some((b) => b.prelude.includes('::-webkit-scrollbar-button') && b.decls.some((d) => d.prop === 'display' && d.value === 'none')));
+  // The traps are written into the CSS's own comments.
+  const text = readFileSync(STYLES_DIR + 'scrollbars.css', 'utf8');
+  for (const words of ['switches these parts off', ':is() before a scrollbar part', 'Firefox says yes and draws nothing', 'forced-colors: active'])
+    assert.ok(text.includes(words), `the comment on "${words}" is missing`);
+});
+
+test('the six ranges: one table, contiguous, and every width in a query is one of its bounds', () => {
+  const ranges = readRanges(readFileSync(STYLES_DIR + 'tokens.css', 'utf8'));
+  assert.deepEqual(ranges, RANGES.map((r) => ({ ...r })));
+  assert.equal(ranges.length, 6);
+  assert.equal(ranges[0]?.from, 0);
+  assert.equal(ranges.at(-1)?.below, null);
+  for (let i = 1; i < ranges.length; i++) assert.equal(ranges[i]?.from, ranges[i - 1]?.below);
+  const bounds = new Set<number>(ranges.flatMap((r) => [r.from, r.below]).filter((x) => x !== null));
+  for (const b of all)
+    for (const p of b.path)
+      if (/^@(media|container)/.test(p))
+        for (const m of p.matchAll(/(\d+(?:\.\d+)?)px/g)) assert.ok(bounds.has(Number(m[1])), `${b.file}: ${p} uses ${m[1]}px, not a range's bound`);
+});
+
+test('tokens.ts lists exactly what the stylesheets declare (npm run tokens writes it)', () => {
+  assert.equal(readFileSync(TOKENS_FILE, 'utf8'), tokensSource(), 'tokens.ts is out of date: run npm run tokens');
+  assert.deepEqual([...TOKENS], [...declared(sheets)]);
+});
