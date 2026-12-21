@@ -29,6 +29,8 @@ The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TR
    npm run check    # the guard over every file, the type check, the tests
    ```
 
+   Run the tests alone with `npm test`, or one file with `npm test -- <file>`; never with a bare `node --test`. When an assertion on a value too large to print fails (a DOM element, an event, a React element, a large object or string), Node prints both values in full and compares the printouts, with memory beyond its heap limit, gigabytes a second. `npm test` runs [scripts/test.mjs](scripts/test.mjs), which loads [scripts/bounded-assert.mjs](scripts/bounded-assert.mjs) into every test process so such a failure says one short line, and stops a test process that holds over 2,048 MB, or all of them together over three times that (`POP_UI_TEST_MEMORY_MB` and `POP_UI_TEST_TOTAL_MB` change the caps). Compare elements with `same()` from `src/react/safe-assert.test-helper.ts`, or assert on one of their properties; once `dom.test-helper.ts` is imported, any `assert` equality on them is bounded too.
+
 3. **A pull request** that fills in the template: what changed and why, the definition of done below as boxes, and what the guard printed.
 4. **CI green.** Two jobs must pass. `check` runs the guard over the whole tree and over the files the pull request changes, checks every commit's sign-off, type-checks and runs the tests. `guard (base)` runs the guard and the sign-off check again, from the base branch's copy (see below).
 5. **An independent reading.** Someone who did not write the change reads it before it is merged: a person, or a separate reviewing session that was not part of writing it. When the guard flagged anything along the way, the owner reads it too.

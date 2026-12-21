@@ -45,6 +45,9 @@ npm ci            # install
 npm run hooks     # once per checkout: the guard reads each commit you make
 npm run check     # the guard over every file, the type check, the tests
 npm run guard     # the guard over the staged files only
+npm test          # the tests alone; npm test -- <file> for one file
 ```
+
+Run tests with `npm test` or `npm test -- <file>`, never a bare `node --test`. A failed assertion on a value too large to print (a DOM element, an event, a React element, a large object or string) makes Node print both values in full and compare the printouts, with memory beyond its heap limit: gigabytes a second. The runner, `scripts/test.mjs`, loads `scripts/bounded-assert.mjs` into every test process, so such a failure says one short line, and it stops any test process over 2,048 MB, or all of them together over three times that (`POP_UI_TEST_MEMORY_MB` and `POP_UI_TEST_TOTAL_MB` change the caps). Compare elements with `same()` from `src/react/safe-assert.test-helper.ts`, or assert on a property (an id, a tag name); any `assert` equality is bounded too.
 
 A change goes in by a branch and a pull request, never a push to `main`; every commit signed off with `git commit -s`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the definition of done.
