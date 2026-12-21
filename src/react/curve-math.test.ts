@@ -157,6 +157,32 @@ test('a joined keyframe never changes the kind of its neighbour: a spring, steps
   }
 });
 
+test('a straight neighbour carries a joined keyframe’s speed: it becomes the curve that meets it, and the keyframe stays joined', () => {
+  const t = track([
+    { id: 'a', t: 0, v: 0, ease: 'linear' },
+    { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.3, 0.2, 0.6, 0.9)', tie: true },
+    { id: 'c', t: 2, v: 160, ease: 'linear' },
+  ]);
+  // A drag of the segment into b: the straight segment after it takes the speed.
+  const unjoined: string[] = [];
+  const k = ordered(apply(t, setSegment('opacity', ordered(t), 1, [0.3, 0.2, 0.5, 0.7], 'in', false, unjoined)));
+  assert.deepEqual(unjoined, []);
+  assert.equal(k[1]!.tie, true);
+  assert.match(k[2]!.ease, /^cubic-bezier\(/);
+  const into = speedsOf(segmentInto(k, 1)!, handlesOf(k[1]!.ease)).inSpeed;
+  const out = speedsOf(segmentInto(k, 2)!, handlesOf(k[2]!.ease)).outSpeed;
+  assert.ok(Math.abs(into - out) <= (5e-5 * 60) / handlesOf(k[2]!.ease)[0] + 1e-9, `${into} vs ${out}`);
+  // Joining a keyframe between a curve and a straight line: both sides take the mean speed.
+  const loose = { ...t, keys: t.keys.map((key) => ({ ...key, tie: false })) };
+  const cannot: string[] = [];
+  const joined = ordered(apply(loose, joinKey('opacity', ordered(loose), 'b', true, cannot)));
+  assert.deepEqual(cannot, []);
+  assert.equal(joined[1]!.tie, true);
+  const a = speedsOf(segmentInto(joined, 1)!, handlesOf(joined[1]!.ease)).inSpeed;
+  const b = speedsOf(segmentInto(joined, 2)!, handlesOf(joined[2]!.ease)).outSpeed;
+  assert.ok(Math.abs(a - b) < 0.05, `${a} ${b}`);
+});
+
 test('across a joined keyframe the speeds meet within what four decimals allow (5e-5 × |rate| ÷ influence), over a grid of drags', () => {
   let cases = 0;
   let unjoinedCases = 0;

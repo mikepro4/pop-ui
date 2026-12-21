@@ -424,6 +424,19 @@ test('where the lift cannot be cancelled, the mousedown that follows takes focus
   t.unmount();
 });
 
+test('a row that goes while a tap’s lift is still awaited takes the lift’s guard off with it', async () => {
+  const t = row(half);
+  const watch = attachedListeners();
+  await tapByFinger(t.glyph);
+  assert.ok(openSheet(), 'the sheet is open, the guard armed');
+  assert.equal(watch.byType()['window touchend'], 1, 'waiting for the lift');
+  t.unmount();
+  const left = watch.byType();
+  watch.stop();
+  assert.equal(left['window touchend'], undefined, 'nothing waits for a lift');
+  assert.equal(left['window click'], undefined, 'nothing waits for a click');
+});
+
 test('a key, a press, a right click and a hold inside the row’s menu or its sheet do nothing to the row', async () => {
   const t = row(half);
   rightClick(t.glyph);
