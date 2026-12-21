@@ -173,13 +173,14 @@ export function useValueControl(props: ValueProps): ValueControl {
   for (const key of SPEC_KEYS) if (props[key] !== undefined) (options as Record<string, unknown>)[key] = props[key];
   const v = useValue(options);
 
-  // After every render, what a gesture wrote by ref is drawn again from the props (not during a drag).
+  // After every render, what a gesture wrote by ref is drawn again from the props (not during a drag), or from a
+  // commit the application has not applied yet (v.value).
   useLayoutEffect(() => {
     if (well.current?.hasAttribute('data-dragging')) return;
-    draw(value, v.shown, !!props.mixed);
+    draw(v.value, v.shown, !!props.mixed);
   });
 
-  return { v, value, commit: commitOwn, cancel: cancelOwn, messages, well, fill, number };
+  return { v, value: v.value, commit: commitOwn, cancel: cancelOwn, messages, well, fill, number };
 }
 
 // ------------------------------------------------------------------------------------------ the value's own menu

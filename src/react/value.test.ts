@@ -11,6 +11,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import type { Commit } from './types.ts';
 import { Value, fillOf, type ValueProps } from './value.ts';
+import { HOLD_MOST } from './commit-hold.ts';
 
 type Log = { inputs: number[]; commits: Commit<number>[]; cancels: number[] };
 
@@ -229,15 +230,27 @@ test('Esc in the middle of a track drag: onCancel, no commit, the number and fil
   t.unmount();
 });
 
-test('controlled: a value that is not updated after a commit snaps the shown number back', async () => {
+test('controlled: a value that is not updated after a commit snaps the shown number back once the commit is no longer held', async () => {
   const t = controlled(0.5, {}, false);
   const well = t.q('.pu-value__well');
   drawAt(well, 1, 200, 24);
-  await drag(well, 10, [30, 60]);
-  assert.equal(t.log.commits.length, 1);
-  assert.equal(t.q('.pu-value__number').textContent, '0.50');
-  assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, '25%');
-  assert.equal(well.getAttribute('aria-valuenow'), '0.5');
+  // The commit is held (drawn) for at most HOLD_MOST, in case the application applies it late: the time is the test's.
+  const realNow = performance.now;
+  let at = 0;
+  performance.now = () => at;
+  try {
+    await drag(well, 10, [30, 60]);
+    assert.equal(t.log.commits.length, 1);
+    assert.equal(t.q('.pu-value__number').textContent, '1.00', 'held: the commit, not yet applied');
+    assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, '50%', 'the fill too');
+    at = HOLD_MOST;
+    await act(async () => frame());
+    assert.equal(t.q('.pu-value__number').textContent, '0.50');
+    assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, '25%');
+    assert.equal(well.getAttribute('aria-valuenow'), '0.5');
+  } finally {
+    performance.now = realNow;
+  }
   t.unmount();
 });
 

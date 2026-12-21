@@ -4,6 +4,7 @@
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mountTree } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
@@ -271,11 +272,9 @@ for (const consumer of ['C', 'E', 'E″', 'L'] as const)
     holds(await judgeTwo(probe), `Value, two gestures, ${consumer}`);
   });
 
-/** A known gap, kept here so it is seen and turns green when mended: before a late consumer has applied the first
- *  gesture's commit, a second gesture begins from the value still given, a stale one. */
-const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
-
-test('Value: two track drags, the first one’s commit not yet come back (L): the second begins where the first ended', { todo: STALE }, async () => {
+// Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
+// part holds its commit until it is applied: commit-hold.ts), not from the value still given, a stale one.
+test('Value: two track drags, the first one’s commit not yet come back (L): the second begins where the first ended', async () => {
   const { probe, t } = mountValue('L', 0.64, TRACK);
   const w = well(t);
   // No tick between the first release and the second press: the first commit has not been applied yet.
@@ -289,4 +288,89 @@ test('Value: two track drags, the first one’s commit not yet come back (L): th
     await act(async () => pointer(w, 'pointerup', z));
   }
   holds(await judgeTwo(probe), 'Value, two track drags, L');
+});
+
+// The same under L for each way a second gesture begins: a key, a reset, typing, and a scrub after typing.
+for (const [what, second, field] of [
+  ['a held arrow', async (p: Probe<number>, t: ReturnType<typeof mountTree>) => heldKey(p, well(t), 'ArrowUp', 1), false],
+  ['a double click (reset)', async (_p: Probe<number>, t: ReturnType<typeof mountTree>) => void (await act(async () => void well(t).dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })))), false],
+  [
+    'menu Paste "+0.5"',
+    async (_p: Probe<number>, t: ReturnType<typeof mountTree>) => {
+      Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => Promise.resolve('+0.5'), writeText: () => Promise.resolve() } });
+      await act(async () => void well(t).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 })));
+      await act(async () => (dom.document.querySelector('[data-pu-line="paste"]') as HTMLElement).click());
+      await act(async () => new Promise((r) => setTimeout(r, 5)));
+    },
+    false,
+  ],
+  [
+    'typed "+1" ↵',
+    async (_p: Probe<number>, t: ReturnType<typeof mountTree>) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await typeInto(input, '+1');
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+    true,
+  ],
+] as const)
+  test(`Value: a drag, then at once ${what}, the drag’s commit not yet come back (L): two steps, each its own`, async () => {
+    const { probe, t } = mountValue('L', field ? 10 : 0.64, field ? FIELD : TRACK);
+    const on = field ? t.q('.pu-value__prefix') : well(t);
+    await act(async () => pointer(on, 'pointerdown', 10));
+    for (const x of [20, 40, 60])
+      await act(async () => {
+        pointer(on, 'pointermove', x);
+        await frame();
+      });
+    await act(async () => pointer(on, 'pointerup', 60));
+    await second(probe, t);
+    holds(await judgeTwo(probe), `Value, a drag then ${what}, L`);
+  });
+
+test('Value under L: from the commit until the consumer applies it, the number and the fill drawn are the commit’s, never an older one', async () => {
+  const { probe, t } = mountValue('L', 0.64, TRACK);
+  const w = well(t);
+  await act(async () => pointer(w, 'pointerdown', 10));
+  // One tick after the first move only: that input lands after the commit is sent, before the commit does.
+  for (const [i, x] of [20, 60].entries()) {
+    await act(async () => {
+      pointer(w, 'pointermove', x);
+      await frame();
+    });
+    if (i === 0) await act(async () => probe.tick());
+  }
+  await act(async () => pointer(w, 'pointerup', 60));
+  const end = probe.commits[0]!.value;
+  const drawn = () => [t.q('.pu-value__number').textContent, t.q<HTMLElement>('.pu-value__fill').style.width, w.getAttribute('aria-valuenow')].join(' ');
+  const atEnd = drawn();
+  assert.ok(atEnd.startsWith(String(end.toFixed(2))), atEnd);
+  // Its inputs, then its commit, land one tick at a time.
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => probe.tick());
+    assert.equal(drawn(), atEnd, `tick ${i + 1}: given ${probe.value()}`);
+  }
+  assert.equal(probe.value(), end);
+});
+
+test('ValueRow: its name scrubbed, then at once its track dragged, the scrub’s commit not yet come back (L): two steps', async () => {
+  const { probe, t } = mountValue('L', 0.64, TRACK, true);
+  const name = t.q('.pu-value-row__name');
+  await act(async () => pointer(name, 'pointerdown', 100));
+  for (const x of [104, 120, 140])
+    await act(async () => {
+      pointer(name, 'pointermove', x);
+      await frame();
+    });
+  await act(async () => pointer(name, 'pointerup', 140));
+  const w = well(t);
+  await act(async () => pointer(w, 'pointerdown', 10));
+  for (const x of [20, 40])
+    await act(async () => {
+      pointer(w, 'pointermove', x);
+      await frame();
+    });
+  await act(async () => pointer(w, 'pointerup', 40));
+  holds(await judgeTwo(probe), 'ValueRow, scrub then track, L');
 });

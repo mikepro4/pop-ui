@@ -269,6 +269,17 @@ for (const where of ['dial', 'row', 'field'] as Where[])
       });
   }
 
+test('Dial: ↑ held on the ruler, then at once ↓ pressed, the first one’s commit not yet come back (L): two steps', async () => {
+  const { probe } = mountDial('L', 0.64, 'dial');
+  const r = ruler();
+  await act(async () => key(r, 'keydown', 'ArrowUp'));
+  await act(async () => key(r, 'keydown', 'ArrowUp', { repeat: true }));
+  await act(async () => key(r, 'keyup', 'ArrowUp'));
+  await act(async () => key(r, 'keydown', 'ArrowDown', { shiftKey: true }));
+  await act(async () => key(r, 'keyup', 'ArrowDown', { shiftKey: true }));
+  holds(await judgeTwo(probe), 'Dial, keys then keys, L');
+});
+
 /** A known gap, kept here so it is seen and turns green when mended: before a late consumer has applied the first
  *  gesture's commit, a second gesture begins from the value still given, a stale one. */
 const STALE = 'a second gesture begun before the first commit is applied takes a stale start';

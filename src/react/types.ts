@@ -19,7 +19,15 @@ export type GestureKind = 'scrub' | 'drag' | 'key' | 'type' | 'reset' | 'step' |
 export type ValueEvents<T> = {
   /** Every move of a gesture: draw it, show others a ghost, store nothing. */
   onInput?: (value: T, gesture: string) => void;
-  /** Once, when the gesture ends: one undo step, one command. */
+  /**
+   * Once, when the gesture ends: one undo step, one command. Apply it when you can: at once, or late (a store that
+   * answers after a tick, a frame, a round trip). Until the value you give is the commit's, while it is still the
+   * commit's `from` or one of the gesture's inputs on its way back, the part draws the commit and begins its next
+   * gesture from it, so that gesture's commit has the first one's end as its `from`. Anything else you give in that
+   * time is a change of yours and wins. If you never apply a commit (you refuse it), the part shows it for at most
+   * 400 ms after it was sent, then goes back to the value you give; a gesture begun before then begins from the
+   * refused value, and its commit's `from` says so.
+   */
   onCommit: (commit: Commit<T>) => void;
   /** Esc or a lost pointer in the middle of a gesture: back to `from`; nothing was committed. */
   onCancel?: (from: T, gesture: string) => void;
@@ -64,6 +72,12 @@ export type UseValueOptions = ValueSpec &
   };
 
 export type UseValue = {
+  /**
+   * The value to draw: the one given, or for a moment the hook's own commit while the application has not applied it
+   * yet (a store that answers late). A gesture begins from it, so a second gesture begun in that moment begins where
+   * the first ended. See `onCommit`.
+   */
+  value: number;
   /** True from the moment a scrub passes its slop to its end; set at those two moments only. */
   scrubbing: boolean;
   /** True from the moment a track drag passes its slop to its end; set at those two moments only. */

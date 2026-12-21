@@ -21,6 +21,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { announce } from './announce.ts';
+import { useCommitHold } from './commit-hold.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { useMessages } from './messages-provider.ts';
@@ -80,10 +81,15 @@ export function useValue(options: UseValueOptions): UseValue {
   // Ends a held key or a typing session that has sent input, as its own commit, before a drag starts; returns the
   // value it left, or undefined when none was live. Written further down, read by the drags.
   const settleOthers = useRef<() => number | undefined>(() => undefined);
+  // A commit sent and not yet applied by the application: drawn, and the next gesture begins from it (commit-hold.ts).
+  const hold = useCommitHold<number>(() => input.current?.ownerDocument.defaultView);
+  const value = hold.read(options.value);
 
   // Helpers that read the latest options, so the handlers can stay the same between renders.
   const tools = useMemo(() => {
     const now = () => latest.current.options;
+    /** The value a gesture begins from: the one given, or a commit of ours the application has not applied yet. */
+    const held = () => hold.read(now().value);
     const precision = () => now().precision ?? precisionOf(now().step);
     const settle = (value: number) => settleValue(value, { min: now().min, max: now().max, precision: precision() });
     const write = (value: number) => {
@@ -104,22 +110,25 @@ export function useValue(options: UseValueOptions): UseValue {
       const changed = value !== run.current;
       run.current = value;
       run.sent = true;
-      if (first || changed) now().onInput?.(value, run.gesture);
+      if (!first && !changed) return;
+      hold.input(value);
+      now().onInput?.(value, run.gesture);
     };
     const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
       if (!Number.isFinite(value) || value === from) return false;
+      hold.keep({ value, from });
       now().onCommit({ value, from, gesture, label: label ?? now().label });
       return true;
     };
-    return { now, precision, settle, write, show, sendInput, commit };
-  }, [latest]);
+    return { now, held, precision, settle, write, show, sendInput, commit };
+  }, [latest, hold]);
 
   // ------------------------------------------------------------------ pointer gestures: the scrub and the track
 
   const drags = useMemo(() => {
-    const { now, settle, show, sendInput, commit } = tools;
+    const { now, held, settle, show, sendInput, commit } = tools;
     const begin = (at: DragAt): Running => {
-      const from = settleOthers.current() ?? now().value;
+      const from = settleOthers.current() ?? held();
       return { gesture: at.gesture, from, current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
     };
     const rebase = (run: Running, at: DragAt, travel: number) => {
@@ -140,6 +149,7 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!run || run.gesture !== gesture) return;
       pointer.current = null;
       show(run.from);
+      hold.forget();
       now().onCancel?.(run.from, gesture);
     };
 
@@ -243,11 +253,11 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const resetIn = useCallback(
     (where?: Document) => {
-      const { now, settle, commit } = tools;
+      const { now, held, settle, commit } = tools;
       const o = now();
       if (o.disabled) return;
       const words = latest.current.messages.reset(o.label);
-      if (commit(settle(o.resetValue), o.value, nextGesture('reset'), words)) announce(words, where ?? home());
+      if (commit(settle(o.resetValue), held(), nextGesture('reset'), words)) announce(words, where ?? home());
     },
     [tools, latest, home],
   );
@@ -256,8 +266,8 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const set = useCallback(
     (value: number, label?: string, kind: GestureKind = 'set') => {
-      const { now, settle, commit } = tools;
-      commit(settle(value), now().value, nextGesture(kind), label);
+      const { held, settle, commit } = tools;
+      commit(settle(value), held(), nextGesture(kind), label);
     },
     [tools],
   );
@@ -301,6 +311,7 @@ export function useValue(options: UseValueOptions): UseValue {
       run.detach();
       if (cancelled) {
         tools.show(run.from);
+        hold.forget();
         tools.now().onCancel?.(run.from, run.gesture);
       } else tools.commit(run.current, run.from, run.gesture);
     },
@@ -333,7 +344,7 @@ export function useValue(options: UseValueOptions): UseValue {
         view.addEventListener('keyup', up, true);
         view.addEventListener('keydown', esc, true);
         view.addEventListener('blur', away);
-        const from = o.value;
+        const from = tools.held();
         run = {
           key: event.key,
           gesture: nextGesture('key'),
@@ -416,7 +427,10 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!session) return;
       setDraftText(null);
       setTyped(null);
-      if (session.sent) tools.now().onCancel?.(session.entry, session.gesture);
+      if (session.sent) {
+        hold.forget();
+        tools.now().onCancel?.(session.entry, session.gesture);
+      }
       typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, current: session.entry, sent: false } : null;
     },
     [tools, setDraftText],
@@ -430,7 +444,7 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const onFocus = useCallback(
     (event: FocusEvent<HTMLInputElement>) => {
-      const value = tools.now().value;
+      const value = tools.held();
       typing.current = { gesture: nextGesture('type'), entry: value, current: value, sent: false };
       event.currentTarget.select();
     },
@@ -444,10 +458,9 @@ export function useValue(options: UseValueOptions): UseValue {
   // next ↑ steps from the value shown, not from the one the field held when it was focused.
   useEffect(() => {
     const session = typing.current;
-    const value = options.value;
     if (!session || session.sent || draftRef.current !== null || pointer.current || keyRun.current) return;
     if (session.entry !== value) typing.current = { ...session, entry: value, current: value };
-  }, [options.value]);
+  }, [value]);
 
   // Read by a drag at its start (above): a held key ends as its own commit, and so does a typing session that has
   // sent input; the drag starts from the value either left.
@@ -520,7 +533,7 @@ export function useValue(options: UseValueOptions): UseValue {
   // Written from this render's options: the handlers' `latest` is only brought up to date after the render.
   const o = options;
   const precision = o.precision ?? precisionOf(o.step);
-  const shownValue = typed ?? o.value;
+  const shownValue = typed ?? value;
   const written = o.format ? o.format(shownValue) : writeValue(shownValue, { locale, decimals: decimalsOf(o.step), precision });
   // A value that is not a finite number is missing: nothing is written (never "NaN"), the field shows a dash, and it is
   // said as messages.noValue.
@@ -548,6 +561,7 @@ export function useValue(options: UseValueOptions): UseValue {
   );
 
   return {
+    value,
     scrubbing,
     dragging,
     shown,
