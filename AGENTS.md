@@ -20,7 +20,7 @@ This repository is public, and its history cannot be taken back.
 - **A gesture is many inputs and exactly one commit.** While a value is dragged, typed or scrubbed, each change is an input: draw it, nothing more. When the gesture ends, it commits once: that is what is stored, undone as one step and sent. Esc cancels: it commits nothing and puts the value back where it was.
 - **Density is an attribute.** `data-density="compact | comfortable | touch"` on any element sets the sizes of everything inside it. With none set, the default follows the pointer (coarse means touch).
 - **No size props.** A component never takes a `size` or density prop. Its measures come from the density scope it sits in, and every part has a measure in all three.
-- **Themes are an attribute too.** `data-theme` on any element; dark first, light given.
+- **Themes are an attribute too.** `data-theme` on any element; dark is the default, and a light theme comes with it.
 - **Plain CSS in `@layer pop-ui`.** Native nesting and custom properties, in the layers `reset`, `tokens`, `base` and `components` inside `pop-ui`. Tokens are prefixed `--pu-`: raw values, then roles, then a component's own. No Sass, no CSS-in-JS, nothing to configure to get the look.
 - **Zero runtime dependencies.** React 19 or later is an optional peer: the time model (keys and easing) works without React, in Node and in a page.
 - **Every interactive component is a client component** and starts with `"use client"`. Tokens, icons and the time model work on the server. A part renders on the server to the same markup as its first render in the browser.

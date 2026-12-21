@@ -42,7 +42,7 @@ const SHADER = new Set(['glsl', 'vert', 'frag', 'wgsl']);
 const CONTENT_RULES = [
   {
     rule: 'private package',
-    message: 'names a package of POP\'s private repository (@poppp/...). POP UI depends on nothing of POP\'s',
+    message: 'names a package of POP\'s private repository; POP UI depends on nothing of POP\'s',
     pattern: /(?<![\w-])@poppp\//,
   },
   { rule: 'shader', message: 'holds shader source (gl_FragColor)', pattern: /\bgl_FragColor\b/ },
