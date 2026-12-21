@@ -318,6 +318,29 @@ test('the picture’s parts from the built package, bundled and minified (React 
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
     assert.ok(bytes < budget, `${name}: ${bytes} bytes gzip`);
   }
+test('from dist, the editor’s frame renders on a server: the shell with its group, edges and rails, tabs, the bar, a menu provider', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const react = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  for (const name of ['EditorShell', 'PanelGroup', 'Tabs', 'TopBar', 'ContextMenuProvider', 'defineMenus', 'useOwnMenu', 'useContextMenu', 'useEditorShell']) assert.equal(typeof draft[name], 'function', name);
+  const registry = draft.defineMenus({ commands: { keys: { label: 'Keys', run() {} } }, menus: { window: ['keys'] }, window: 'window' });
+  const html = renderToString(
+    h(draft.ContextMenuProvider, { registry },
+      h(draft.EditorShell, {
+        bar: h(draft.TopBar, { title: 'Spring launch', place: 'Studio', menu: [{ id: 'all', label: 'All projects' }], add: { onAdd() {} } }),
+        start: h(react.Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 } }, 'rows'),
+        end: h(react.Panel, { id: 'inspector', label: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264 },
+          head: h(draft.Tabs, { id: 'views', label: 'Views', value: 'a', onChange() {}, tabs: [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion', count: 2 }] }) }, 'values'),
+      }, h('div', null, 'picture')),
+    ),
+  );
+  assert.match(html, /class="pu-shell" role="region" aria-label="Editor" data-form="desk"/);
+  assert.match(html, /role="separator"[^>]*aria-label="Width of the layers"[^>]*aria-controls="layers"[^>]*aria-valuenow="240"/);
+  assert.match(html, /role="tablist" aria-label="Views"/);
+  assert.match(html, /role="tab"[^>]*aria-selected="true"/);
+  assert.match(html, /class="pu-topbar" role="region" aria-label="Bar" data-shed="0"/);
+  assert.match(html, /aria-label="Picture"/);
 });
 
 test('the parts that open a menu or a popover, bundled and minified (React outside): within their ceilings', async () => {

@@ -195,12 +195,9 @@ test('a right click on a line of the open menu runs it, after focus has gone bac
   act(() => title.focus());
   rightClick(title, 40, 60);
   const line = dom.document.querySelector('[data-pu-line="duplicate"]')!;
-  let focusAtRun: Element | null = null;
   const before = ran.length;
-  const run = definition().commands.duplicate!.run;
-  void run;
   rightClick(line);
-  focusAtRun = dom.document.activeElement;
+  const focusAtRun = dom.document.activeElement;
   assert.equal(ran.length, before + 1);
   assert.equal(ran.at(-1), 'Duplicate:Title:1');
   assert.ok(menu() === null);

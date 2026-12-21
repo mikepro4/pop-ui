@@ -129,6 +129,13 @@ test('a person’s fold holds while the room stays on its step; when it crosses,
   assert.equal(calls.layouts.at(-1)?.why, 'room');
 });
 
+test('the first measure only finds where the group stands: a default layout holds, and nothing is told', () => {
+  const { calls } = group(1050, { defaultLayout: { layers: { size: 300, folded: false } } });
+  assert.equal(sizeOf('layers'), '300px');
+  assert.equal(sizeOf('inspector'), '240px', 'the room’s step for the rest');
+  assert.equal(calls.layouts.length, 0);
+});
+
 test('a resize inside a step renders nothing', () => {
   const resize = fakeResize();
   undo.push(resize.undo);
@@ -307,16 +314,22 @@ test('the fold button folds to a rail whose first button opens it again, focus g
   assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, 'Layers open');
 });
 
-test('a fold by room moves no focus that was not inside the panel', () => {
+test('a fold by room moves no focus that was not inside the panel: none from the page’s body, none from elsewhere', () => {
   const resize = fakeResize();
   undo.push(resize.undo);
   group(1440);
+  act(() => (dom.document.activeElement as HTMLElement | null)?.blur?.());
+  same(dom.document.activeElement, dom.document.body);
+  undo.push(measure('pu-group', 1000, 800));
+  resize.fire();
+  assert.ok(folded('layers'));
+  same(dom.document.activeElement, dom.document.body, 'a page just laid out keeps its focus where it was');
   const outside = dom.document.createElement('button');
   dom.document.body.append(outside);
   act(() => outside.focus());
   undo.push(measure('pu-group', 870, 800));
   resize.fire();
-  assert.ok(folded('layers') && folded('inspector'));
+  assert.ok(folded('inspector'));
   same(dom.document.activeElement, outside);
   outside.remove();
 });

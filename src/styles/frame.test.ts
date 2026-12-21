@@ -1,0 +1,48 @@
+// The editor frame's CSS, read as text: what the browser checks found and what the craft rules ask of the edges, the
+// rails, the fold button, the tabs and the bar.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadSheets, selectors, type Block } from '../../scripts/styles/css.ts';
+
+const blocks = loadSheets().filter((s) => /components\/(shell|tabs|top-bar)\.css$/.test(s.file)).flatMap((s) => s.blocks);
+const decl = (selector: string, prop: string, under?: RegExp): string | undefined => {
+  for (const b of blocks)
+    if (selectors(b.prelude).includes(selector) && (!under || b.path.some((p) => under.test(p)))) {
+      const v = b.decls.find((d) => d.prop === prop)?.value;
+      if (v !== undefined) return v;
+    }
+  return undefined;
+};
+const where = (prop: string, value: RegExp): Block[] => blocks.filter((b) => b.decls.some((d) => d.prop === prop && value.test(d.value)));
+
+test('a fold moves only once the group has settled and never while an edge is held: the transition lives under data-moving alone', () => {
+  const moving = where('transition', /inline-size/);
+  assert.ok(moving.length > 0);
+  for (const b of moving) assert.ok(b.path.some((p) => p.includes('[data-moving]:not([data-dragging])')), b.path.join(' > '));
+});
+
+test('the fold button keeps its size at the head’s start: a rule as heavy as the head’s first child’s, and later', () => {
+  assert.equal(decl('&:first-child:not(.pu-panel__actions)', 'flex'), 'none');
+});
+
+test('the edge: a target in the gap, 12 px short of each end, 6 px (24 under touch), that the browser never scrolls with', () => {
+  assert.equal(decl('.pu-dock__edge', 'touch-action'), 'none');
+  assert.equal(decl('.pu-dock__edge', 'inset-block'), '12px');
+  assert.equal(decl('.pu-dock__edge', 'inset-inline-end'), 'calc(-0.5 * (var(--pu-gap) + var(--pu-edge-hit)))');
+  assert.equal(decl('.pu-group', '--pu-edge-hit'), '6px');
+  assert.equal(decl('[data-density="touch"] .pu-group', '--pu-edge-hit'), '24px');
+  assert.equal(decl(':root:not([data-density]) .pu-group', '--pu-rail', /pointer: coarse/), '52px');
+  assert.equal(decl('.pu-dock__tag', 'background'), 'var(--pu-accent-fill)');
+});
+
+test('the phone bar’s title and its state are one 44 px target', () => {
+  assert.equal(decl('& > .pu-topbar__title', 'min-block-size'), 'var(--pu-target)');
+});
+
+test('a contrast theme: the edge in hand, the chosen tab and the rails keep the system’s colours', () => {
+  const forced = blocks.filter((b) => b.path.some((p) => p.includes('forced-colors')));
+  const has = (sel: string, prop: string, value: RegExp) => forced.some((b) => selectors(b.prelude).includes(sel) && b.decls.some((d) => d.prop === prop && value.test(d.value)));
+  assert.ok(has('.pu-dock__edge:focus-visible', 'outline', /Highlight/));
+  assert.ok(has('.pu-tabs__tab[data-chosen]', 'background', /Highlight/));
+  assert.ok(has('.pu-dock__rail', 'border', /CanvasText/));
+});
