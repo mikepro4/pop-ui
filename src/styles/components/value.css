@@ -28,6 +28,27 @@
     font-family: var(--pu-font-sans);
   }
 
+  /* Under a finger a value holds the long press that opens its menu: it selects no text and shows no callout. */
+  [data-density="touch"] .pu-value {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-value {
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+
+  /* Its number still selects and types. */
+  .pu-value .pu-value__input {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   .pu-value__well {
     position: relative;
     display: flex;

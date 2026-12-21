@@ -320,6 +320,11 @@ test('the grounds that hold a long press select no text and show no callout unde
   assert.match(rule(panelCss, ':root:not([data-density]) .pu-panel'), holds);
   assert.match(rule(rowCss, '[data-density="touch"] .pu-value-row'), holds);
   assert.match(rule(rowCss, ':root:not([data-density]) .pu-value-row'), holds);
+  // A value alone too (its root holds the long press), its number still text.
+  const valueCss = readFileSync(new URL('../styles/components/value.css', import.meta.url), 'utf8');
+  assert.match(rule(valueCss, '[data-density="touch"] .pu-value'), holds);
+  assert.match(rule(valueCss, ':root:not([data-density]) .pu-value'), holds);
+  assert.match(rule(valueCss, '.pu-value .pu-value__input'), /user-select: text;\s*-webkit-user-select: text;/);
   // What they hold stays text: a panel's body's words and every field.
   const text = /user-select: text;\s*-webkit-user-select: text;/;
   assert.match(panelCss, new RegExp(String.raw`\.pu-panel__sheet > :not\(\.pu-panel__head, \.pu-panel__actions\),\s*\[data-density="touch"\] \.pu-panel__body,\s*:is\(\.pu-panel, \.pu-panel__sheet\) :is\(input, textarea, \[contenteditable\]\) \{\s*user-select: text;\s*-webkit-user-select: text;`));
