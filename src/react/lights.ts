@@ -30,7 +30,7 @@ import { isRtl } from './float.ts';
 import { FrameBase } from './frame.ts';
 import { FrameContext, type FrameGeometry, type Mods } from './frame-view.ts';
 import { nextGesture } from './gesture.ts';
-import { Handle, placeHandle, type HandleKind } from './handle.ts';
+import { Handle, placeHandle, type HandleKind, type TagCorner } from './handle.ts';
 import { IconButton } from './icon-button.ts';
 import {
   addLight,
@@ -206,6 +206,7 @@ type Spot = {
   colour?: string;
   /** A body's number, its place in the list: drawn small beside it, so lights of the same colour are told apart. */
   tag?: string;
+  tagAt?: TagCorner;
   selected?: boolean;
   range?: { now: number; min: number; max: number };
 };
@@ -308,6 +309,14 @@ function drawingOf(s: Scene): Drawing {
     const dl = Math.hypot(beyond.x - end.x, beyond.y - end.y) || 1;
     const knob = { x: end.x + ((beyond.x - end.x) / dl) * s.away, y: end.y + ((beyond.y - end.y) / dl) * s.away };
     spots.push({ key: 'angle', grip: 'angle', kind: 'knob', at: share(knob), stalk: share(end), label: words.angle, text: `${n2(one.angle)}°`, light: one.id });
+    // Its number stands at the corner of its body facing most away from the knob and its stalk (the first of these,
+    // the upper right, when two face as far).
+    const towards = { x: (beyond.x - end.x) / dl, y: (beyond.y - end.y) / dl };
+    const corners: [TagCorner, number, number][] = [['top-right', 1, -1], ['top-left', -1, -1], ['bottom-right', 1, 1], ['bottom-left', -1, 1]];
+    let best = corners[0]!;
+    for (const c of corners) if (c[1] * towards.x + c[2] * towards.y < best[1] * towards.x + best[2] * towards.y - 1e-6) best = c;
+    const mine = spots.find((spot) => spot.key === `move:${one.id}`);
+    if (mine) mine.tagAt = best[0];
   }
 
   let whole: string | null = null;
@@ -468,6 +477,7 @@ const SpotHandle = memo(
       ...(spot.stalk ? { stalk: spot.stalk } : {}),
       ...(spot.colour ? { colour: spot.colour } : {}),
       ...(spot.tag ? { tag: spot.tag } : {}),
+      ...(spot.tagAt ? { tagAt: spot.tagAt } : {}),
       ...(spot.range ? { range: spot.range } : {}),
       ...(spot.grip === 'move' ? { selected: Boolean(spot.selected), menu: () => acts.menu(spot.light!) } : {}),
       onPress: (mods) => acts.press(spot, mods),
@@ -491,6 +501,7 @@ const SpotHandle = memo(
       x.text === y.text &&
       x.colour === y.colour &&
       x.tag === y.tag &&
+      x.tagAt === y.tagAt &&
       x.selected === y.selected &&
       x.range?.now === y.range?.now &&
       x.range?.max === y.range?.max
@@ -551,6 +562,7 @@ function Overlay(props: OverlayProps): JSX.Element {
           el.setAttribute('aria-label', `${spot.label}, ${spot.text}`);
           if (spot.range) el.setAttribute('aria-valuenow', String(spot.range.now));
           if (spot.colour) el.querySelector<HTMLElement>('.pu-handle__mark')?.style.setProperty('--pu-handle-colour', spot.colour);
+          if (spot.tag) el.querySelector<HTMLElement>('.pu-handle__tag')?.setAttribute('data-at', spot.tagAt ?? 'top-right');
         }
         for (const o of next.outlines) {
           lines.current.get(`o:${o.id}`)?.setAttribute('d', o.d);
@@ -1063,6 +1075,23 @@ const ListRow = memo(function ListRow(props: RowProps): JSX.Element {
 
 // --------------------------------------------------------------------------------------------------- the numbers
 
+/** The step of the shift's rows. */
+const SHIFT_STEP = 0.01;
+
+/**
+ * A span's ends on whole steps, inward (the least up, the most down), as the row writes its figures; a value of its
+ * own outside them (a stored shift between steps) still stands at an end, as it is.
+ */
+function onSteps([least, most]: readonly [number, number], now: number, step: number): [number, number] {
+  const places = decimalsOf(step);
+  const at = (n: number): number => Number(n.toFixed(places));
+  let lo = at(Math.ceil(least / step - 1e-9) * step);
+  let hi = at(Math.floor(most / step + 1e-9) * step);
+  if (lo > hi) [lo, hi] = [least, most];
+  const own = Number.isFinite(now) ? now : 0;
+  return [Math.min(lo, own), Math.max(hi, own)];
+}
+
 type NumberSpec = { field: string; label: string; step: number; min?: number; max?: number; unit?: string; look?: 'track' | 'field'; resetValue: number };
 
 type NumbersProps = {
@@ -1130,14 +1159,15 @@ function Numbers(props: NumbersProps): JSX.Element {
     ],
     [words, value.aspect],
   );
-  // The shift's rows move within what its limit allows now, by the zoom, the turn, the aspect and the other side.
-  const [acrossLeast, acrossMost] = shiftSpan(value, props.ratio, 'x');
-  const [downLeast, downMost] = shiftSpan(value, props.ratio, 'y');
+  // The shift's rows move within what its limit allows now, by the zoom, the turn, the aspect and the other side,
+  // its ends written as the rows' figures are (to their step, inward, so a row never offers what the limit refuses).
+  const [acrossLeast, acrossMost] = onSteps(shiftSpan(value, props.ratio, 'x'), value.x, SHIFT_STEP);
+  const [downLeast, downMost] = onSteps(shiftSpan(value, props.ratio, 'y'), value.y, SHIFT_STEP);
   const wholeSpecs = useMemo<NumberSpec[]>(
     () => [
       { field: 'zoom', label: words.zoom, step: 0.01, min: LIMITS.zoom[0], max: LIMITS.zoom[1], look: 'track', resetValue: 1 },
-      { field: 'x', label: words.shiftAcross, step: 0.01, min: acrossLeast, max: acrossMost, resetValue: 0 },
-      { field: 'y', label: words.shiftDown, step: 0.01, min: downLeast, max: downMost, resetValue: 0 },
+      { field: 'x', label: words.shiftAcross, step: SHIFT_STEP, min: acrossLeast, max: acrossMost, resetValue: 0 },
+      { field: 'y', label: words.shiftDown, step: SHIFT_STEP, min: downLeast, max: downMost, resetValue: 0 },
       { field: 'turn', label: words.turn, step: 1, min: -180, max: 180, unit: '°', resetValue: 0 },
       { field: 'edge', label: words.edge, step: 0.1, min: LIMITS.edge[0], max: LIMITS.edge[1], look: 'track', resetValue: 2 },
     ],
@@ -1476,20 +1506,24 @@ export function Lights(props: LightsProps): JSX.Element {
   });
 
   // The pinch, ⌘ with the wheel and two fingers act on the whole, gathered into one input a frame; one commit when
-  // they end (180 ms after a wheel's last event, or as the fingers lift).
-  const pinch = useRef<{ gesture: string; zoomed: boolean; next: LightsValue | null; frame: number; base: LightsValue | null } | null>(null);
+  // they end (180 ms after a wheel's last event, or as the fingers lift). It is named by what it changed from where it
+  // began: Zoom if the zoom moved (a pinch that also travels is still a zoom: the size of everything changed, and the
+  // corner names a change of size the same way), else Shift (two fingers moved together, or a zoom that came back
+  // where it began and left only the shift its limit pulled).
+  const pinch = useRef<{ gesture: string; next: LightsValue | null; frame: number; base: LightsValue | null } | null>(null);
   const flush = (): void => {
     const p = pinch.current;
     if (!p) return;
     if (p.frame) root.current?.ownerDocument.defaultView?.cancelAnimationFrame(p.frame);
     p.frame = 0;
-    if (p.next) control.input(p.next, p.gesture, p.zoomed ? words.zoom : words.shift, '');
+    const s = control.session();
+    const from = s && s.gesture === p.gesture ? s.from : p.base;
+    if (p.next) control.input(p.next, p.gesture, from && p.next.zoom !== from.zoom ? words.zoom : words.shift, '');
     p.next = null;
   };
-  const gather = (change: (now: LightsValue) => LightsValue, zoomed: boolean): void => {
-    const p = (pinch.current ??= { gesture: nextGesture('pad'), zoomed: false, next: null, frame: 0, base: null });
+  const gather = (change: (now: LightsValue) => LightsValue): void => {
+    const p = (pinch.current ??= { gesture: nextGesture('pad'), next: null, frame: 0, base: null });
     if (dead.current.has(p.gesture)) return;
-    p.zoomed ||= zoomed;
     const now = control.now();
     p.base ??= now;
     p.next = wholeInLimits(change(p.next ?? now), ratio, p.base);
@@ -1497,12 +1531,12 @@ export function Lights(props: LightsProps): JSX.Element {
     if (!p.frame && win) p.frame = win.requestAnimationFrame(flush);
   };
   const takeView = {
-    zoom: (factor: number) => gather((now) => ({ ...now, zoom: now.zoom * factor }), true),
+    zoom: (factor: number) => gather((now) => ({ ...now, zoom: now.zoom * factor })),
     pan: (dx: number, dy: number) =>
       gather((now) => {
         const st = control.stage();
         return { ...now, x: now.x + (dx * (st.right - st.left)) / ratio, y: now.y + dy * (st.bottom - st.top) };
-      }, false),
+      }),
     end: () => {
       flush();
       const p = pinch.current;

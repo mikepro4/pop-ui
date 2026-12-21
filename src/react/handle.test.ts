@@ -4,6 +4,7 @@
 import { dom, drawAt, frame, implicitCapture, key, pointer, wheel } from './dom.test-helper.ts';
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import { contrast, over, parseColour } from '../../scripts/styles/colour.ts';
 import { Frame, type FrameProps } from './frame.ts';
@@ -411,4 +412,34 @@ test('a zoomed view pans by the wheel until its edge; there the wheel is the pag
   assert.equal(views.length, 1);
   assert.ok(views[0]!.y < 5 / 6);
   // (Sideways at an edge the trackpad still keeps the swipe, so it is never the browser's Back.)
+});
+
+test('a tag: drawn beside the mark at the corner asked (the upper right by default), seen only, taking no press', () => {
+  const t = setup({ tag: '7' });
+  const tag = t.q('.pu-handle .pu-handle__tag');
+  assert.equal(tag.textContent, '7');
+  assert.equal(tag.getAttribute('data-at'), 'top-right');
+  assert.equal(tag.getAttribute('aria-hidden'), 'true');
+  assert.equal(t.q('.pu-handle').getAttribute('aria-label')?.includes('7'), false, 'its name is the handle’s own');
+  t.unmount();
+  unsize?.();
+  const u = setup({ tag: '2', tagAt: 'bottom-left' });
+  assert.equal(u.q('.pu-handle__tag').getAttribute('data-at'), 'bottom-left');
+  u.unmount();
+  unsize?.();
+  const none = setup();
+  assert.ok(none.host.querySelector('.pu-handle__tag') === null, 'no tag, nothing drawn');
+});
+
+test('a tag’s look: a plate of the rings’ dark laid twice, clear of the chosen ring and the halo, in forced colours as it was', () => {
+  const css = readFileSync(new URL('../styles/components/handle.css', import.meta.url), 'utf8');
+  const rule = /\.pu-handle__tag \{([^}]*)\}/.exec(css)![1]!;
+  // Its near corner: three quarters of the chosen ring's reach (the mark's radius, the ring and the halo) each way.
+  const reach = '50% \\+ \\(var\\(--pu-handle-size\\) \\* var\\(--pu-handle-grow\\) \\/ 2 \\+ var\\(--pu-handle-chosen\\) \\+ var\\(--pu-handle-halo-width\\)\\) \\* 0\\.75 \\+ 1px';
+  assert.match(rule, new RegExp(`bottom: calc\\(${reach}\\);\\s*left: calc\\(${reach}\\);`));
+  assert.match(rule, /background: linear-gradient\(var\(--pu-handle-dark\) 0 0\), var\(--pu-handle-dark\);/);
+  assert.match(rule, /pointer-events: none;/);
+  assert.match(css, new RegExp(`\\.pu-handle__tag\\[data-at="top-left"\\],\\s*\\.pu-handle__tag\\[data-at="bottom-left"\\] \\{\\s*right: calc\\(${reach}\\);\\s*left: auto;`));
+  assert.match(css, new RegExp(`\\.pu-handle__tag\\[data-at="bottom-right"\\],\\s*\\.pu-handle__tag\\[data-at="bottom-left"\\] \\{\\s*top: calc\\(${reach}\\);\\s*bottom: auto;`));
+  assert.match(css, /@media \(forced-colors: active\) \{[\s\S]*\.pu-handle__tag \{\s*forced-color-adjust: none;[^}]*background: Canvas;\s*color: CanvasText;/);
 });

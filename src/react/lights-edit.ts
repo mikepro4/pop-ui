@@ -38,38 +38,49 @@ export function wrapDegrees(degrees: number): number {
   return back <= -180 ? 180 : back;
 }
 
-/** A light held inside its limits, its numbers kept to four decimals. */
-export function lightInLimits(light: Light, aspect: number): Light {
+/**
+ * A light held inside its limits, its numbers kept to four decimals. Given the light it was (`was`), a number the
+ * change did not touch is kept exactly as it was: a change holds and rounds only its own numbers, never another's.
+ */
+export function lightInLimits(light: Light, aspect: number, was?: Light): Light {
+  const own = (key: 'x' | 'y' | 'rx' | 'ry' | 'angle' | 'strength' | 'bend' | 'sBend'): boolean => !was || light[key] !== was[key];
+  const held = (key: 'x' | 'y' | 'rx' | 'ry' | 'strength' | 'bend' | 'sBend', range: readonly [number, number]): number =>
+    own(key) ? fourPlaces(within(light[key] as number, range)) : (light[key] as number);
   const out: Light = {
     ...light,
-    x: fourPlaces(within(light.x, [-LIMITS.place, aspect + LIMITS.place])),
-    y: fourPlaces(within(light.y, [-LIMITS.place, 1 + LIMITS.place])),
-    rx: fourPlaces(within(light.rx, LIMITS.radius)),
-    ry: fourPlaces(within(light.ry, LIMITS.radius)),
-    angle: wrapDegrees(light.angle),
-    strength: fourPlaces(within(light.strength, LIMITS.strength)),
+    x: held('x', [-LIMITS.place, aspect + LIMITS.place]),
+    y: held('y', [-LIMITS.place, 1 + LIMITS.place]),
+    rx: held('rx', LIMITS.radius),
+    ry: held('ry', LIMITS.radius),
+    angle: own('angle') ? wrapDegrees(light.angle) : light.angle,
+    strength: held('strength', LIMITS.strength),
   };
-  if (light.bend !== undefined) out.bend = fourPlaces(within(light.bend, LIMITS.bend));
-  if (light.sBend !== undefined) out.sBend = fourPlaces(within(light.sBend, LIMITS.sBend));
+  if (light.bend !== undefined) out.bend = held('bend', LIMITS.bend);
+  if (light.sBend !== undefined) out.sBend = held('sBend', LIMITS.sBend);
   return out;
 }
 
 /**
  * The whole's numbers held inside their limits, the shift by the rule of `shiftInLimits`; `from` is the value the
  * change began from (a gesture's start), so a shift already past its limit there is kept and may be brought back.
+ * Given `from`, a number the change did not touch is kept exactly as it was (a stored aspect of 16 / 9 is not
+ * rounded by a shift), and a shift the limit returns to where it began is that very number: a gesture that ends where it
+ * began, to the eye, is the same value, and commits nothing.
  */
 export function wholeInLimits(value: LightsValue, ratio: number, from?: LightsValue): LightsValue {
+  const own = (key: 'zoom' | 'turn' | 'edge' | 'aspect'): boolean => !from || value[key] !== from[key];
   const held: LightsValue = {
     ...value,
-    zoom: fourPlaces(within(value.zoom, LIMITS.zoom)),
+    zoom: own('zoom') ? fourPlaces(within(value.zoom, LIMITS.zoom)) : value.zoom,
     x: Number.isFinite(value.x) ? value.x : 0,
     y: Number.isFinite(value.y) ? value.y : 0,
-    turn: wrapDegrees(value.turn),
-    edge: fourPlaces(within(value.edge, LIMITS.edge)),
-    aspect: fourPlaces(within(value.aspect, LIMITS.aspect)),
+    turn: own('turn') ? wrapDegrees(value.turn) : value.turn,
+    edge: own('edge') ? fourPlaces(within(value.edge, LIMITS.edge)) : value.edge,
+    aspect: own('aspect') ? fourPlaces(within(value.aspect, LIMITS.aspect)) : value.aspect,
   };
   const shift = shiftInLimits(held, ratio, from);
-  return { ...held, x: fourPlaces(shift.x), y: fourPlaces(shift.y) };
+  const kept = (key: 'x' | 'y', n: number): number => (from && Math.abs(n - from[key]) < 1e-9 ? from[key] : fourPlaces(n));
+  return { ...held, x: kept('x', shift.x), y: kept('y', shift.y) };
 }
 
 // ------------------------------------------------------------------------------------------ the shift's limit
@@ -82,8 +93,9 @@ export function wholeInLimits(value: LightsValue, ratio: number, from?: LightsVa
  *
  * Both are boxes: the first in the arrangement's own units (0 to aspect across, 0 to 1 down, where the frame's middle
  * falls), the second in shares of the frame (−½ to ½ each way, where the shift itself is). A value that began past
- * them (a stored document, or a zoom out since) widens each box to take in where it began, so it is drawn as it is,
- * never pulled in by a change of something else, and can be brought back; it only never goes further out.
+ * them both (a stored document) widens each box to take in where it began, so it is drawn as it is, never pulled in
+ * by a change of something else, and can be brought back; it only never goes further out. One that began inside is
+ * held by the boxes as they are: a zoom out from the limit pulls the shift in with it.
  */
 type Boxes = { inside: { x0: number; x1: number; y0: number; y1: number }; middle: { x0: number; x1: number; y0: number; y1: number } };
 
@@ -93,7 +105,9 @@ const middleOfFrame = (value: LightsValue, ratio: number): Place => frameToLight
 function boxesOf(value: LightsValue, ratio: number, from: LightsValue | undefined): Boxes {
   const aspect = value.aspect > 0 && Number.isFinite(value.aspect) ? value.aspect : ratio;
   const boxes: Boxes = { inside: { x0: 0, x1: aspect, y0: 0, y1: 1 }, middle: { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 } };
-  if (!from) return boxes;
+  // Widened only for a value that began outside them both: one that began inside is held by them as they are (a
+  // zoom out from the limit pulls the shift in with it).
+  if (!from || withinLimit(from, ratio)) return boxes;
   const take = (box: Boxes['inside'], x: number, y: number): void => {
     if (Number.isFinite(x)) [box.x0, box.x1] = [Math.min(box.x0, x), Math.max(box.x1, x)];
     if (Number.isFinite(y)) [box.y0, box.y1] = [Math.min(box.y0, y), Math.max(box.y1, y)];
@@ -102,6 +116,16 @@ function boxesOf(value: LightsValue, ratio: number, from: LightsValue | undefine
   take(boxes.inside, m.x, m.y);
   take(boxes.middle, from.x, from.y);
   return boxes;
+}
+
+/** Whether a value's shift is within the rule as it stands, by its own zoom, turn and aspect. */
+function withinLimit(value: LightsValue, ratio: number): boolean {
+  const x = Number.isFinite(value.x) ? value.x : 0;
+  const y = Number.isFinite(value.y) ? value.y : 0;
+  const m = middleOfFrame(value, ratio);
+  const aspect = value.aspect > 0 && Number.isFinite(value.aspect) ? value.aspect : ratio;
+  const inside = m.x >= -SLACK && m.x <= aspect + SLACK && m.y >= -SLACK && m.y <= 1 + SLACK;
+  return inside || (Math.abs(x) <= 0.5 + SLACK && Math.abs(y) <= 0.5 + SLACK);
 }
 
 /** A small slack, so a shift written back to four decimals is still read as inside. */
@@ -175,7 +199,7 @@ export function shiftSpan(value: LightsValue, ratio: number, side: 'x' | 'y'): [
 /** Every light whose id is in `ids` changed by `change`, the rest as they were. */
 export function changeLights(value: LightsValue, ids: readonly string[], change: (light: Light) => Light): LightsValue {
   const named = new Set(ids);
-  return { ...value, lights: value.lights.map((l) => (named.has(l.id) ? lightInLimits(change(l), value.aspect) : l)) };
+  return { ...value, lights: value.lights.map((l) => (named.has(l.id) ? lightInLimits(change(l), value.aspect, l) : l)) };
 }
 
 export const lightOf = (value: LightsValue, id: string): Light | undefined => value.lights.find((l) => l.id === id);
@@ -194,7 +218,8 @@ const EACH = ['x', 'y', 'rx', 'ry', 'angle', 'strength', 'bend', 'sBend', 'colou
 /** What a light's optional fields are when it leaves them out, as the picture draws it: no bend, no S-bend, on. A
  *  value that writes them so is the same value as one that leaves them out. */
 export const LIGHT_DEFAULTS = { bend: 0, sBend: 0, on: true } as const;
-const fieldOf = (light: Light, key: (typeof EACH)[number]): unknown => light[key] ?? (LIGHT_DEFAULTS as Partial<Record<string, unknown>>)[key];
+/** One of a light's numbers (or its colour, or whether it is on) as the picture draws it: its default when left out. */
+const asDrawn = (light: Light, key: (typeof EACH)[number]): unknown => light[key] ?? (LIGHT_DEFAULTS as Partial<Record<string, unknown>>)[key];
 
 /** Whether two sequences hold the same stops, by their numbers and colours (a copy is the same sequence). */
 function sameSequence(a: LightsValue['sequence'], b: LightsValue['sequence']): boolean {
@@ -219,7 +244,7 @@ export function changedPaths(a: LightsValue, b: LightsValue): string[] {
   for (const l of a.lights) {
     const m = theirs.get(l.id);
     if (!m || m === l) continue;
-    for (const k of EACH) if (fieldOf(l, k) !== fieldOf(m, k)) out.push(`lights:${l.id}:${k}`);
+    for (const k of EACH) if (asDrawn(l, k) !== asDrawn(m, k)) out.push(`lights:${l.id}:${k}`);
   }
   return out;
 }
@@ -230,7 +255,7 @@ export function valueAt(value: LightsValue, path: string): unknown {
   const [head, id, field] = path.split(':');
   if (head !== 'lights') return (WHOLE as readonly string[]).includes(path) ? value[path as (typeof WHOLE)[number]] : undefined;
   const light = id === undefined ? undefined : value.lights.find((l) => l.id === id);
-  return light && (EACH as readonly string[]).includes(field ?? '') ? fieldOf(light, field as (typeof EACH)[number]) : undefined;
+  return light && (EACH as readonly string[]).includes(field ?? '') ? asDrawn(light, field as (typeof EACH)[number]) : undefined;
 }
 
 /**
@@ -252,7 +277,7 @@ export function putBack(value: LightsValue, from: LightsValue, paths: Iterable<s
     if (!was || !(EACH as readonly string[]).includes(key)) continue;
     const at = out.lights.findIndex((l) => l.id === id);
     const light = out.lights[at];
-    if (!light || fieldOf(light, key) === fieldOf(was, key)) continue;
+    if (!light || asDrawn(light, key) === asDrawn(was, key)) continue;
     const back: Light = { ...light };
     if (was[key] === undefined) delete back[key];
     else (back as Record<string, unknown>)[key] = was[key];
@@ -279,7 +304,7 @@ export function addLight(value: LightsValue, at: Place, id: string): LightsValue
 /** Copies of the lights named, COPY_STEP down and across, added at the end of the list in the order they had. */
 export function duplicateLights(value: LightsValue, ids: readonly string[], newId: () => string): { value: LightsValue; ids: string[] } {
   const named = new Set(ids);
-  const copies = value.lights.filter((l) => named.has(l.id)).map((l) => lightInLimits({ ...l, id: newId(), x: l.x + COPY_STEP, y: l.y + COPY_STEP }, value.aspect));
+  const copies = value.lights.filter((l) => named.has(l.id)).map((l) => lightInLimits({ ...l, id: newId(), x: l.x + COPY_STEP, y: l.y + COPY_STEP }, value.aspect, l));
   return { value: { ...value, lights: [...value.lights, ...copies] }, ids: copies.map((l) => l.id) };
 }
 
