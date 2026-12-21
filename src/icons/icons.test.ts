@@ -8,8 +8,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as entry from './index.ts';
-import { ICON_NAMES, ICON_PATHS, SHAPE_GLYPHS, SHAPE_GROUPS, ShapeGlyph, createIcon, iconMarkup, type IconComponent, type IconName } from './index.ts';
-import { axisPieces, parsePath, polylines } from '../../scripts/icons/path.ts';
+import { ICON_NAMES, ICON_PATHS, SHAPE_GLYPHS, SHAPE_GROUPS, ShapeGlyph, shapePath, createIcon, iconMarkup, type IconComponent, type IconName } from './index.ts';
+import { axisPieces, bounds, parsePath, polylines } from '../../scripts/icons/path.ts';
 import { directed, distanceField, rasterize, shapesOfIcon } from '../../scripts/icons/raster.ts';
 
 const pascal = (n: string) => n.replace(/(^|-)([a-z0-9])/g, (_, __: string, c: string) => c.toUpperCase());
@@ -141,14 +141,14 @@ test('thirty shape glyphs in five groups, each with a plain name, a unique id an
     assert.ok(order.indexOf(SHAPE_GLYPHS[i]!.group) >= order.indexOf(SHAPE_GLYPHS[i - 1]!.group));
   for (const g of SHAPE_GLYPHS) {
     assert.match(g.name, /^[A-Z][a-z]+( [a-z]+)*$/, g.id);
-    assert.ok(parsePath(g.d).length > 0, g.id);
+    assert.ok(parsePath(shapePath(g.shape)).length > 0, g.id);
   }
 });
 
 test('a glyph’s straight sides fall so the edges of its 1.5 px line land on half pixels at 16 px', () => {
   const off: string[] = [];
   for (const g of SHAPE_GLYPHS)
-    for (const a of axisPieces(parsePath(g.d))) {
+    for (const a of axisPieces(parsePath(shapePath(g.shape)))) {
       const at = (a.at * 16) / 24;
       if (!onHalf(at - 0.75)) off.push(`${g.id}: ${a.axis === 'x' ? 'x' : 'y'} = ${a.at}`);
     }
@@ -159,9 +159,64 @@ test('ShapeGlyph draws each glyph on its 24 box with a line that does not scale,
   for (const g of SHAPE_GLYPHS) {
     const out = renderToStaticMarkup(createElement(ShapeGlyph, { id: g.id }));
     assert.ok(out.startsWith('<svg class="pu-icon pu-shape" viewBox="0 0 24 24" width="16" height="16"'), g.id);
-    assert.ok(out.includes(`<path d="${g.d}" vector-effect="non-scaling-stroke">`), g.id);
+    assert.ok(out.includes(`<path d="${shapePath(g.shape)}" vector-effect="non-scaling-stroke">`), g.id);
     assert.ok(out.includes('aria-hidden="true"'), g.id);
   }
   const named = renderToStaticMarkup(createElement(ShapeGlyph, { id: 'star6', label: 'Six points', size: 'sm' }));
   assert.ok(named.includes('role="img"') && named.includes('aria-label="Six points"') && named.includes('data-pu-size="sm"'));
+});
+
+/* ---------------------------------------------------------------------------------------------- the drawings */
+
+test('the 154 marks the set names, the timeline marker among them', () => {
+  assert.equal(ICON_NAMES.length, 154);
+  assert.ok(ICON_NAMES.includes('marker'));
+});
+
+test('every fill with no line sits on whole pixels, crisp at 1x and 2x', () => {
+  const off: string[] = [];
+  for (const name of ICON_NAMES) {
+    const d = ICON_PATHS[name].fill;
+    if (d) for (const a of axisPieces(parsePath(d))) if (!Number.isInteger(a.at)) off.push(`${name}: ${a.axis} = ${a.at}`);
+  }
+  assert.deepEqual(off, []);
+});
+
+test('the status marks and the transport marks share one centre each', () => {
+  const centre = (name: IconName) => {
+    const b = bounds(parsePath(Object.values(ICON_PATHS[name]).join('')));
+    return [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
+  };
+  for (const name of ['danger', 'info', 'success', 'warning'] as const) assert.equal(centre(name)[0], 7.75, name);
+  for (const name of ['play', 'pause', 'stop', 'rec'] as const) assert.equal(centre(name)[1], 8, name);
+});
+
+test('every drawing as it was signed off: a path changed by accident fails here (the snapshot is updated by hand)', () => {
+  const snapshot = JSON.parse(readFileSync(new URL('./drawings.snapshot.json', import.meta.url), 'utf8')) as {
+    icons: Record<string, Record<string, string>>;
+    glyphs: Record<string, string>;
+  };
+  const changed = [
+    ...ICON_NAMES.filter((n) => JSON.stringify(ICON_PATHS[n]) !== JSON.stringify(snapshot.icons[n])),
+    ...Object.keys(snapshot.icons).filter((n) => !(n in ICON_PATHS)),
+    ...SHAPE_GLYPHS.filter((g) => shapePath(g.shape) !== snapshot.glyphs[g.id]).map((g) => `shape:${g.id}`),
+  ];
+  assert.deepEqual(changed, []);
+});
+
+test('shapePath: the glyphs are their formulas; a star 5 at 0.4 has ten points at the right radii; any box', () => {
+  const star = SHAPE_GLYPHS.find((g) => g.id === 'star')!;
+  const run = polylines(parsePath(shapePath(star.shape)))[0]!.points;
+  // The run ends where it began (its closing side): the ten points are the others.
+  assert.ok(run.length === 11 && run[10]!.x === run[0]!.x && run[10]!.y === run[0]!.y);
+  const points = run.slice(0, 10);
+  const top = points[0]!;
+  const centre = { x: top.x, y: top.y + 9.5 };
+  points.forEach((p, i) => assert.ok(Math.abs(Math.hypot(p.x - centre.x, p.y - centre.y) - (i % 2 ? 3.8 : 9.5)) < 0.01, `point ${i}`));
+  assert.equal(shapePath(star.shape, { x: 0, y: 0, w: 24, h: 24 }), shapePath(star.shape));
+  // In another box the outline is the formula's, scaled: every number of the star in a 240 box is ten times its own.
+  const big = polylines(parsePath(shapePath(star.shape, { x: 0, y: 0, w: 240, h: 240 })))[0]!.points.slice(0, 10);
+  big.forEach((p, i) => assert.ok(Math.abs(p.x - points[i]!.x * 10) < 0.02 && Math.abs(p.y - points[i]!.y * 10) < 0.02, `point ${i}`));
+  const moved = polylines(parsePath(shapePath({ form: 'polygon', sides: 4 }, { x: 100, y: 50, w: 48, h: 24 })))[0]!.points.slice(0, 4);
+  assert.deepEqual(moved.map((p) => [p.x, p.y]), [[124, 52.5], [143, 62], [124, 71.5], [105, 62]]);
 });

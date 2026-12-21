@@ -87,6 +87,7 @@ export const LockIcon: IconComponent = /* @__PURE__ */ drawn('lock', 'LockIcon',
 export const LoopIcon: IconComponent = /* @__PURE__ */ drawn('loop', 'LoopIcon', P.loopPaths);
 export const LoopSpanIcon: IconComponent = /* @__PURE__ */ drawn('loop-span', 'LoopSpanIcon', P.loopSpanPaths);
 export const MagnetIcon: IconComponent = /* @__PURE__ */ drawn('magnet', 'MagnetIcon', P.magnetPaths);
+export const MarkerIcon: IconComponent = /* @__PURE__ */ drawn('marker', 'MarkerIcon', P.markerPaths);
 export const MaskIcon: IconComponent = /* @__PURE__ */ drawn('mask', 'MaskIcon', P.maskPaths);
 export const MasonryIcon: IconComponent = /* @__PURE__ */ drawn('masonry', 'MasonryIcon', P.masonryPaths);
 export const MenuIcon: IconComponent = /* @__PURE__ */ drawn('menu', 'MenuIcon', P.menuPaths);
