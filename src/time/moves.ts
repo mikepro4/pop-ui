@@ -81,7 +81,9 @@ function whole(row: string, k: Key): KeyMove {
  *          of their old moments, restated so that putting the keys back does not take its place.
  *
  * So applyMoves(tracks, value) and then applyMoves(that, from) gives back tracks deep-equal to the start, keys sorted;
- * and value applied again redoes the change.
+ * and value applied again redoes the change. Deep-equal holds for keys stored the way applyMoves stores them: times to
+ * a millionth, and `tie` present only when true (a key holding `tie: false`, or a time with more digits, comes back in
+ * that stored form).
  */
 export function commitMoves<T extends Row>(tracks: readonly T[], moves: readonly KeyMove[], model?: Reader): { value: KeyMove[]; from: KeyMove[] } {
   const after = applyMoves(tracks, moves, model);

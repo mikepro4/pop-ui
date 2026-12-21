@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PRESETS, easeAt, kindOf, springOf, toCSS } from './index.ts';
+import { PRESETS, easeAt, kindOf, parseEase, springOf, toCSS } from './index.ts';
 
 /** linear(…) read as CSS reads it: points with places (filled in evenly where missing), straight between them. */
 function readLinear(css: string): { points: { v: number; at: number }[]; at: (p: number) => number } {
@@ -101,4 +101,12 @@ test('at most 64 points even for wild curves; past 0.002 only where 64 cannot fo
   let worst = 0;
   for (let i = 0; i <= 1000; i++) worst = Math.max(worst, Math.abs(at(i / 1000) - easeAt('spring(1, 0.9)', i / 1000)));
   assert.ok(worst <= 0.008, String(worst));
+});
+
+test('what toCSS writes for a word, a cubic-bezier or steps reads back through parseEase as the same easing', () => {
+  for (const ease of ['linear', 'hold', 'in', 'out', 'in-out', 'steps(1)', 'steps(4)', 'cubic-bezier(0.3, 0.1, 0.25, 1)']) {
+    const back = parseEase(toCSS(ease));
+    // steps(1) and hold are one curve; toCSS writes both as steps(1, end), read back as hold.
+    assert.equal(back, ease === 'steps(1)' ? 'hold' : ease, ease);
+  }
 });

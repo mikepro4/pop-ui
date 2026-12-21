@@ -3,12 +3,13 @@
 // the two handles of the stretch after it. The last stretch ends at (1, 1).
 //
 // Time runs forwards: every point and every handle stands within its own stretch's start and end in x. Two points at
-// one x are a cut: the value is at the first until then and at the second from then on, drawn upright.
+// one x are a cut: the curve jumps straight up (or down) from the earlier point's height to the later one's, and any
+// time at or past that x reads the later height.
 
 import { newtonThenHalving } from './bezier.ts';
 import { four } from './spring.ts';
 
-/** One stretch: its two handles and its end, in shares of the whole time and the whole way. */
+/** One stretch: two control handles and an end point, every coordinate a fraction (0 to 1 for time) of the full easing. */
 export type Stretch = { x1: number; y1: number; x2: number; y2: number; x: number; y: number };
 
 const LIST = /^curve\(([^()]*)\)$/;

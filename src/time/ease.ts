@@ -70,6 +70,9 @@ const CSS_NAMES: Readonly<Record<string, string>> = {
   'ease-out': 'out',
   'ease-in-out': 'in-out',
   'step-end': 'hold',
+  // What toCSS writes for hold, read back as hold.
+  'steps(1, end)': 'hold',
+  'steps(1, jump-end)': 'hold',
 };
 
 /** Text as a person or a stylesheet writes it, brought to the shape the stored spellings are read in. */

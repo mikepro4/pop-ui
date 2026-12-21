@@ -1,4 +1,5 @@
-// Two colours mixed in OKLab, the space in which equal steps of colour look equal: no grey or muddy middle.
+// Two colours mixed in OKLab, a perceptual space where a straight path between colours also looks even to the eye,
+// so a blend of two vivid colours stays vivid through the middle instead of dipping to grey.
 // The matrices are Björn Ottosson's (2020), from linear sRGB.
 
 const COLOUR = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/;
