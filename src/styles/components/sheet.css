@@ -1,11 +1,26 @@
 /*
  * The sheet: from the foot of the screen, above the keyboard when it is up, full width with its top corners round;
  * its height written on it as --pu-sheet-h by the sheet itself on every move (no transition while a finger holds
- * it). A grabber, a 44 px head (hidden at peek), a body that scrolls only at full or fit. Turned, a panel at the end
- * side. The safe area's padding box sits here too.
+ * it). A grabber, a 44 px head (hidden at peek), a body that scrolls only at full or fit, its foot clear of the home
+ * strip. Turned, a panel at the end side. Modal, a scrim behind it. The safe area's padding box sits here too.
+ *
+ *   rest       at its detent
+ *   dragging   follows the finger exactly: no transition
+ *   closing    down to nothing in the close's time, then gone
+ *   pressed    Done and Back take the pressed fill at once
+ *
+ * The page under a sheet never scrolls with it (overscroll contained). Below full the whole sheet is the finger's
+ * (touch-action: none); at full or fit its body scrolls, and from the top of its list a pull down is the sheet's
+ * (pan-down is left to the browser only when the list is not at its top: see the sheet's touch handling).
  */
 
 @layer pop-ui.components {
+  /* What the sheet is drawn in at the end of the body: it carries the scope of where the sheet stands, and holds the
+     scrim and the sheet together on the layer stack. */
+  .pu-sheet-layer {
+    display: contents;
+  }
+
   .pu-sheet {
     /* Written by the sheet: its height now, and how far above the screen's foot it stands. */
     --pu-sheet-h: 0px;
@@ -20,12 +35,17 @@
     flex-direction: column;
     box-sizing: border-box;
     height: var(--pu-sheet-h);
+    max-height: calc(var(--pu-viewport-h) - var(--pu-sheet-bottom));
     overflow: hidden;
     border-radius: var(--pu-radius-3xl) var(--pu-radius-3xl) 0 0;
     background: var(--pu-ground-sheet);
-    box-shadow: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
+    box-shadow:
+      0 0 0 1px var(--pu-line),
+      0 -16px 40px rgb(0 0 0 / 0.45);
     color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
     overscroll-behavior: contain;
+    touch-action: none;
     transition: height var(--pu-duration-sheet) var(--pu-ease-out);
 
     &[data-dragging] {
@@ -34,10 +54,18 @@
 
     &[data-closing] {
       transition-duration: var(--pu-duration-sheet-close);
+      pointer-events: none;
     }
 
     &[data-modal] {
       z-index: var(--pu-z-modal);
+    }
+
+    /* The sheet takes focus only to hold it: it draws no ring of its own. */
+    &:focus-visible {
+      box-shadow:
+        0 0 0 1px var(--pu-line),
+        0 -16px 40px rgb(0 0 0 / 0.45);
     }
 
     /* Turned: a panel of 340 px at the end side, below the bar, 8 px from the foot. */
@@ -49,11 +77,21 @@
       width: min(340px, calc(100vw - 16px));
       height: auto;
       border-radius: var(--pu-radius-3xl);
+      touch-action: auto;
     }
 
-    &:focus-visible {
-      box-shadow: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
-    }
+  }
+
+  .pu-sheet-layer[dir="rtl"] > .pu-sheet[data-side] {
+    right: auto;
+    left: calc(var(--pu-safe-left) + 8px);
+  }
+
+  /* In the light theme only what floats has a shadow, and a soft one. */
+  .pu-sheet-layer[data-theme="light"] > .pu-sheet {
+    box-shadow:
+      0 0 0 1px var(--pu-line-strong),
+      0 -12px 32px rgb(0 0 0 / 0.12);
   }
 
   .pu-sheet__scrim {
@@ -61,16 +99,23 @@
     inset: 0;
     z-index: var(--pu-z-scrim);
     background: var(--pu-scrim);
-    animation: pu-fade var(--pu-duration-sheet) var(--pu-ease-colour);
+    touch-action: none;
+    animation: pu-sheet-fade var(--pu-duration-sheet) var(--pu-ease-colour);
+    transition: opacity var(--pu-duration-sheet-close) var(--pu-ease-colour);
   }
 
-  @keyframes pu-fade {
+  .pu-sheet-layer[data-closing] > .pu-sheet__scrim {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @keyframes pu-sheet-fade {
     from {
       opacity: 0;
     }
   }
 
-  /* The grabber: a 16 px strip a finger drags, its bar a true pill of 36 × 5, white at 28%. */
+  /* The grabber: a 16 px strip a finger drags, its bar a true pill of 36 × 5, at 28% of the ink. */
   .pu-sheet__grab {
     display: grid;
     flex: none;
@@ -85,7 +130,7 @@
       display: block;
       width: 36px;
       height: 5px;
-      border-radius: 2.5px;
+      border-radius: var(--pu-radius-round);
       corner-shape: round;
       background: rgb(var(--pu-ink-rgb) / 0.28);
     }
@@ -94,11 +139,11 @@
   .pu-sheet__head {
     display: grid;
     flex: none;
-    grid-template-columns: minmax(44px, auto) 1fr minmax(44px, auto);
+    grid-template-columns: minmax(44px, auto) minmax(0, 1fr) minmax(44px, auto);
     align-items: center;
     gap: var(--pu-gap);
     min-height: 44px;
-    padding: 0 var(--pu-gap);
+    padding: 0 8px;
     touch-action: none;
   }
 
@@ -106,8 +151,40 @@
     display: none;
   }
 
+  .pu-sheet__back,
+  .pu-sheet__done {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) 15px / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+
+    &:active {
+      background: var(--pu-press);
+    }
+  }
+
   .pu-sheet__back {
-    --pu-iconbutton: 44px;
+    width: 44px;
+    padding: 12px;
+  }
+
+  .pu-sheet__done {
+    justify-self: end;
+  }
+
+  .pu-sheet-layer[dir="rtl"] .pu-sheet__back > .pu-glyph {
+    rotate: 0.5turn;
   }
 
   .pu-sheet__title {
@@ -120,66 +197,96 @@
     white-space: nowrap;
   }
 
-  .pu-sheet__done {
-    min-width: 44px;
-    height: 44px;
-    margin: 0;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--pu-radius-control);
-    background: transparent;
-    color: var(--pu-ink-1);
-    font: var(--pu-weight-title) 15px / 1 var(--pu-font-sans);
-    white-space: nowrap;
-    cursor: var(--pu-cursor-arrow);
-
-    &:active {
-      background: var(--pu-press);
-    }
-  }
-
   .pu-sheet__spacer {
     display: block;
     width: 44px;
   }
 
+  /* The body: 8 px under the head; its foot above the home strip by the safe inset and 8 px. */
   .pu-sheet__body {
     flex: 1 1 auto;
     min-height: 0;
     padding: 8px var(--pu-edge) calc(var(--pu-safe-bottom) + 8px);
     overflow: hidden;
     overscroll-behavior: contain;
+    touch-action: none;
+  }
+
+  /* What the sheet measures for its fit: its content's own height, margins included. */
+  .pu-sheet__inner {
+    display: flow-root;
   }
 
   .pu-sheet[data-detent="full"] .pu-sheet__body,
-  .pu-sheet[data-detent="fit"] .pu-sheet__body {
+  .pu-sheet[data-detent="fit"] .pu-sheet__body,
+  .pu-sheet[data-side] .pu-sheet__body {
     overflow-y: auto;
-    touch-action: pan-y;
+    touch-action: pan-x pan-y;
   }
 
   /* A page of the stack slides in from the end side, and back. */
   .pu-sheet__page[data-moving="in"] {
-    animation: pu-page-in var(--pu-duration-page) var(--pu-ease-out);
+    animation: pu-sheet-page-in var(--pu-duration-page) var(--pu-ease-out);
   }
 
   .pu-sheet__page[data-moving="out"] {
-    animation: pu-page-back var(--pu-duration-page) var(--pu-ease-out);
+    animation: pu-sheet-page-back var(--pu-duration-page) var(--pu-ease-out);
   }
 
-  @keyframes pu-page-in {
+  .pu-sheet-layer[dir="rtl"] .pu-sheet__page[data-moving="in"] {
+    animation-name: pu-sheet-page-in-rtl;
+  }
+
+  .pu-sheet-layer[dir="rtl"] .pu-sheet__page[data-moving="out"] {
+    animation-name: pu-sheet-page-back-rtl;
+  }
+
+  @keyframes pu-sheet-page-in {
     from {
       translate: calc(100% * var(--pu-motion)) 0;
     }
   }
 
-  @keyframes pu-page-back {
+  @keyframes pu-sheet-page-back {
     from {
       translate: calc(-30% * var(--pu-motion)) 0;
       opacity: 0;
     }
   }
 
-  /* The safe area: padded by the insets of the edges asked for, and by the keyboard at its foot when asked. */
+  @keyframes pu-sheet-page-in-rtl {
+    from {
+      translate: calc(-100% * var(--pu-motion)) 0;
+    }
+  }
+
+  @keyframes pu-sheet-page-back-rtl {
+    from {
+      translate: calc(30% * var(--pu-motion)) 0;
+      opacity: 0;
+    }
+  }
+
+  /* A contrast theme: the sheet keeps an edge, the grabber its bar, the buttons their system colours. */
+  @media (forced-colors: active) {
+    .pu-sheet {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-sheet__grab::before {
+      background: CanvasText;
+    }
+
+    .pu-sheet__back,
+    .pu-sheet__done {
+      border: 1px solid ButtonText;
+      color: ButtonText;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------- the safe area */
+
+  /* Padded by the insets of the edges asked for, and by the keyboard at its foot when asked. */
   .pu-safe-area[data-pu-safe~="top"] {
     padding-top: var(--pu-safe-top);
   }

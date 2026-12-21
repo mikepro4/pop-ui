@@ -4,8 +4,10 @@
 // menu and a popover become under the touch scope.
 //
 // The detent is its state, closed included. The sheet moves by a CSS variable written on each move, outside React;
-// a release goes to the detent nearest to where the sheet would be 160 ms later at the release's speed. Modal, it is
-// a dialog that holds focus over an inert page, closed by Esc, the scrim, or the system's Back.
+// a release goes to the detent nearest to where the sheet would be 160 ms later at the release's speed. It is drawn
+// at the end of the body with the theme, density, direction and language of the place it stands in the tree. Modal,
+// it is a dialog on the layer stack: focus moves in and is held, the page under it is inert, Esc, the scrim and the
+// system's Back close it, and focus goes back to what opened it. Closed, it listens to nothing.
 import {
   createContext,
   createElement,
@@ -17,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -24,13 +27,14 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { followScope, watchSize } from './float.ts';
+import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
-import { openLayer } from './layers.ts';
+import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
-import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
-import { focusables } from './popover.ts';
-import { useSafeArea } from './safe-area.ts';
-import { createPointerDrag, useLatest } from './use-pointer-drag.ts';
+import { cx, setRefs, useBrowserLayoutEffect } from './parts.ts';
+import { useInsets } from './safe-area.ts';
+import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
 export type Detent = 'peek' | 'half' | 'full' | 'fit';
 
@@ -66,17 +70,26 @@ export type SheetProps = {
 
 export type SheetPage = { id: string; title: ReactNode; body: ReactNode };
 
-/** The bar a consumer's top bar takes, under which half and full are counted (44 px). */
-const TOP_BAR = 44;
-/** What a full sheet leaves of the picture above it. */
-const PICTURE_STRIP = 120;
+/** The top bar a page keeps over a sheet, under which half and full are counted. */
+export const TOP_BAR = 44;
+/** What a full sheet that is not modal leaves of the picture above it. */
+export const PICTURE_STRIP = 120;
+/** What a full modal sheet leaves above it. */
+export const MODAL_GAP = 12;
+/** The peek's height above the home strip. */
+export const PEEK = 120;
 /** How far ahead a release looks at its speed, in ms. */
-const LOOK_AHEAD = 160;
-const ORDER: readonly Detent[] = ['peek', 'half', 'fit', 'full'];
+export const LOOK_AHEAD = 160;
+/** How long a closing sheet stays drawn (its close), in ms. */
+export const CLOSE_MS = 160;
+/** The grabber's strip, the head, and the body's padding above and below its content. */
+const GRAB = 16;
+const HEAD = 44;
+const PAD = 8;
 
 /** The head a Sheet.Stack gives its sheet: the top page's title and Back. */
-type Head = { title: ReactNode; onBack?: (() => void) | undefined; done?: string | false | undefined; onDone?: (() => void) | undefined } | null;
-const HeadContext = createContext<((head: Head) => void) | null>(null);
+type Head = { title: ReactNode; onBack?: (() => void) | undefined; done?: string | false | undefined; onDone?: (() => void) | undefined };
+const HeadContext = createContext<((head: Head | null) => void) | null>(null);
 
 type StackApi = { push(page: SheetPage): void; pop(): void; depth: number };
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -86,22 +99,32 @@ export function useSheetStack(): StackApi {
   return useContext(StackContext);
 }
 
-/** The heights of the detents, in CSS pixels, from the visual viewport and the safe insets. */
-export function detentHeights(o: { viewport: number; safeTop: number; bottom: number; modal: boolean; given?: SheetProps['heights'] | undefined; fit: number }): Record<Detent, number> {
+/** The heights of the detents, in CSS pixels: from the visual viewport, the safe insets and the sheet's own foot. */
+export function detentHeights(o: {
+  viewport: number;
+  safeTop: number;
+  safeBottom: number;
+  bottom: number;
+  modal: boolean;
+  given?: SheetProps['heights'] | undefined;
+  fit: number;
+}): Record<Detent, number> {
   const room = Math.max(0, o.viewport - o.bottom);
-  const full = o.given?.full ?? Math.max(0, Math.round(o.modal ? room - o.safeTop - 12 : room - o.safeTop - TOP_BAR - PICTURE_STRIP));
+  const under = room - o.safeTop - TOP_BAR;
+  const full = Math.max(0, Math.round(o.given?.full ?? (o.modal ? room - o.safeTop - MODAL_GAP : under - PICTURE_STRIP)));
+  const cap = (px: number): number => Math.max(0, Math.min(Math.round(px), full));
   return {
-    peek: o.given?.peek ?? 120,
-    half: o.given?.half ?? Math.max(0, Math.round((room - o.safeTop - TOP_BAR) / 2)),
+    peek: cap(o.given?.peek ?? PEEK + o.safeBottom),
+    half: cap(o.given?.half ?? under / 2),
     full,
-    fit: Math.min(o.fit, full),
+    fit: cap(o.fit),
   };
 }
 
-/** Where a release lands: the detent nearest to the height reached `LOOK_AHEAD` ms later at its speed (px per ms, up positive). */
-export function settle(o: { height: number; speed: number; places: readonly (Detent | 'closed')[]; heightOf(d: Detent | 'closed'): number }): Detent | 'closed' {
+/** Where a release lands: the place nearest to the height reached LOOK_AHEAD ms later at its speed (px per ms, up positive). */
+export function landing(o: { height: number; speed: number; places: readonly (Detent | 'closed')[]; heightOf(d: Detent | 'closed'): number }): Detent | 'closed' {
   const aim = o.height + o.speed * LOOK_AHEAD;
-  let best = o.places[0] ?? 'closed';
+  let best: Detent | 'closed' = o.places[0] ?? 'closed';
   let gap = Infinity;
   for (const place of o.places) {
     const g = Math.abs(o.heightOf(place) - aim);
@@ -113,11 +136,22 @@ export function settle(o: { height: number; speed: number; places: readonly (Det
   return best;
 }
 
+const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
+const lessMotion = (view: Window | null | undefined): boolean => Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const isField = (el: Element | null): boolean => Boolean(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el as HTMLElement).isContentEditable));
+
+// Whether this render is on the client after hydration: a sheet is drawn at the end of the body only then, so a server
+// and the first render in the browser draw the same markup.
+const noSubscribe = (): (() => void) => () => {};
+const onClient = (): boolean => true;
+const onServer = (): boolean => false;
+
+type Press = { from: number; fromBody: boolean; grab: boolean; samples: { y: number; t: number }[]; startY: number };
+
 function SheetBase(props: SheetProps): JSX.Element | null {
   const {
     detent: given,
     defaultDetent = 'half',
-    onDetent,
     detents = ['peek', 'half', 'full'],
     closable = false,
     heights: givenHeights,
@@ -134,146 +168,119 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     children,
   } = props;
   const messages = useMessages();
-  const insets = useSafeArea();
   const titleId = useId();
+  const client = useSyncExternalStore(noSubscribe, onClient, onServer);
   const [own, setOwn] = useState<Detent | 'closed'>(defaultDetent);
   const detent = given ?? own;
-  const root = useRef<HTMLDivElement | null>(null);
+  const open = detent !== 'closed';
+  // Drawn while open, and through its close.
+  const [present, setPresent] = useState(open);
+  if (open && !present) setPresent(true);
+  const insets = useInsets(present);
+
+  const home = useRef<HTMLSpanElement | null>(null);
+  const layer = useRef<HTMLDivElement | null>(null);
+  const sheet = useRef<HTMLDivElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const inner = useRef<HTMLDivElement | null>(null);
+  const opener = useRef<Opener>({ element: null, around: [] });
   const [fit, setFit] = useState(0);
-  const [stackHead, setStackHead] = useState<Head>(null);
-  const [turned, setTurned] = useState(false);
-  const returnTo = useRef<HTMLElement | null>(null);
+  const [stackHead, setStackHead] = useState<Head | null>(null);
+  const told = useLatest(props.onDetent);
 
-  // Turned (side 'auto'): a panel at the side when the screen is wider than tall.
-  useEffect(() => {
-    if (side !== 'auto' || typeof window === 'undefined') return;
-    const check = (): void => setTurned(window.innerWidth > window.innerHeight);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, [side]);
-  const aside = side === true || (side === 'auto' && turned);
-
-  const viewport = insets.height || (typeof window === 'undefined' ? 0 : window.innerHeight);
-  const h = detentHeights({ viewport, safeTop: insets.top, bottom, modal, given: givenHeights, fit: fit || viewport });
-  const heightOf = useCallback((d: Detent | 'closed'): number => (d === 'closed' ? 0 : h[d]), [h.peek, h.half, h.full, h.fit]);
-  const places = useMemo(() => ORDER.filter((d) => detents.includes(d)), [detents.join(' ')]);
-  const lowest = places[0] ?? 'peek';
+  const view = client ? (home.current?.ownerDocument.defaultView ?? window) : null;
+  const aside = side === true || (side === 'auto' && view !== null && view.innerWidth > view.innerHeight);
+  const viewport = insets.height || view?.innerHeight || 0;
+  const h = detentHeights({ viewport, safeTop: insets.top, safeBottom: insets.bottom, bottom, modal, given: givenHeights, fit: fit || viewport });
+  const heightOf = (d: Detent | 'closed'): number => (d === 'closed' ? 0 : h[d]);
+  // The detents allowed, lowest first by their heights now.
+  const places = useMemo(() => detents.slice().sort((a, b) => h[a] - h[b]), [detents.join(' '), h.peek, h.half, h.full, h.fit]);
+  const lowest = places[0] ?? 'half';
 
   const go = useCallback(
     (next: Detent | 'closed') => {
       if (given === undefined) setOwn(next);
-      onDetent?.(next);
+      told.current?.(next);
     },
-    [given, onDetent],
+    [given, told],
   );
+  const close = useCallback(() => go('closed'), [go]);
 
   // The one write per move: the sheet's height on itself, and on the element it drives.
   const write = useCallback(
     (px: number, dragging: boolean) => {
-      const el = root.current;
+      const el = sheet.current;
       if (!el) return;
-      el.style.setProperty('--pu-sheet-h', `${Math.max(0, Math.round(px))}px`);
+      const at = Math.max(0, Math.round(px));
+      el.style.setProperty('--pu-sheet-h', `${at}px`);
       if (dragging) el.setAttribute('data-dragging', '');
       else el.removeAttribute('data-dragging');
       const driven = drive?.current;
       if (driven) {
-        if (px <= 0) driven.style.removeProperty('--pu-sheet-under');
-        else driven.style.setProperty('--pu-sheet-under', `${Math.round(px)}px`);
+        if (at <= 0) driven.style.removeProperty('--pu-sheet-under');
+        else driven.style.setProperty('--pu-sheet-under', `${at}px`);
       }
     },
     [drive],
   );
-  useBrowserLayoutEffect(() => {
-    if (!aside) write(heightOf(detent), false);
-  });
-  useEffect(
-    () => () => {
-      drive?.current?.style.removeProperty('--pu-sheet-under');
-    },
-    [drive],
-  );
 
-  // Fit: the content's own height, with its head and grabber.
-  useBrowserLayoutEffect(() => {
-    const el = inner.current;
-    if (!detents.includes('fit') || !el) return;
-    const measureFit = (): void => {
-      const headRoom = title !== undefined || stackHead ? 44 : 0;
-      setFit(Math.ceil(el.scrollHeight + 16 + headRoom + 8 + insets.bottom + 8));
-    };
-    measureFit();
-    const Observer = el.ownerDocument.defaultView?.ResizeObserver;
-    if (!Observer) return;
-    const watch = new Observer(measureFit);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [detents.join(' '), title, stackHead === null, insets.bottom]);
-
-  // The drag: by the grabber and the head always; by the body only below full, or at full when it is not scrolled.
-  const drag = useRef<{ from: number; fromBody: boolean; grab: boolean; last: { y: number; t: number }[] } | null>(null);
-  const latest = useLatest({ detent, heightOf, places, closable, lowest, go, write });
+  // ------------------------------------------------------------------------------------- the drag
+  const press = useRef<Press | null>(null);
+  const latest = useLatest({ detent, heightOf, places, closable, lowest, go, write, open, aside });
   const [engine] = useState(() =>
     createPointerDrag(
       () => ({
         axis: 'y',
         slop: 8,
-        onPress: (at) => {
-          const s = drag.current;
-          if (s) s.last = [{ y: at.y, t: now() }];
-        },
-        onStart: (at) => {
-          const s = drag.current;
+        onStart: (at: DragAt) => {
+          const p = press.current;
           const l = latest.current;
-          // Scrolling the body up at full is the browser's.
-          if (s?.fromBody && (l.detent === 'full' || l.detent === 'fit') && at.dy < 0) return false;
+          if (!p) return false;
+          // At full or fit the body scrolls: a drag there moves the sheet only down, and only from the top of the list.
+          if (p.fromBody && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || (body.current?.scrollTop ?? 0) > 0)) return false;
           return true;
         },
-        onMove: (at) => {
-          const s = drag.current;
+        onMove: (at: DragAt) => {
+          const p = press.current;
           const l = latest.current;
-          if (!s) return;
-          const top = Math.max(...l.places.map(l.heightOf));
+          if (!p) return;
+          const top = l.heightOf(l.places[l.places.length - 1] ?? 'full');
           const least = l.closable ? 0 : l.heightOf(l.lowest);
-          let next = s.from - at.dy;
+          let next = p.from - at.dy;
           // Past the ends it gives at a quarter of the travel.
           if (next > top) next = top + (next - top) * 0.25;
           if (next < least) next = least - (least - next) * 0.25;
           l.write(next, true);
-          s.last.push({ y: at.y, t: now() });
-          if (s.last.length > 12) s.last.shift();
+          p.samples.push({ y: at.y, t: clock() });
+          if (p.samples.length > 16) p.samples.shift();
         },
-        onEnd: (at, moved) => {
-          const s = drag.current;
+        onEnd: (at: DragAt, moved: boolean) => {
+          const p = press.current;
           const l = latest.current;
-          drag.current = null;
-          if (!s) return;
+          press.current = null;
+          if (!p || !l.open) return;
           if (!moved) {
             // A tap on the grabber goes up one detent, and from the top back to half.
-            if (s.grab && l.detent !== 'closed') {
-              const at$ = l.places.indexOf(l.detent);
-              const up = l.places[at$ + 1] ?? (l.places.includes('half') ? 'half' : l.places[0]);
-              if (up) l.go(up);
-            }
+            if (!p.grab) return;
+            const i = l.places.indexOf(l.detent as Detent);
+            const up = l.places[i + 1] ?? (l.places.includes('half') ? 'half' : l.places[0]);
+            if (up) l.go(up);
             return;
           }
           // The speed over the last 100 ms, the release included: a finger that rested before lifting has none.
-          const end = { y: at.y, t: now() };
-          const recent = [...s.last, end].filter((p) => p.t >= end.t - 100);
+          const end = { y: at.y, t: clock() };
+          const recent = [...p.samples, end].filter((s) => s.t >= end.t - 100);
           const first = recent[0];
           const speed = first && end.t > first.t ? (first.y - end.y) / (end.t - first.t) : 0;
-          const height = s.from - at.dy;
           const choices: (Detent | 'closed')[] = [...l.places, ...(l.closable ? (['closed'] as const) : [])];
-          const landed = settle({ height, speed, places: choices, heightOf: l.heightOf });
-          if (landed === 'closed') root.current?.setAttribute('data-closing', '');
+          const landed = landing({ height: p.from - at.dy, speed, places: choices, heightOf: l.heightOf });
           l.write(l.heightOf(landed), false);
           l.go(landed);
         },
         onCancel: () => {
-          drag.current = null;
-          latest.current.write(latest.current.heightOf(latest.current.detent), false);
+          press.current = null;
+          const l = latest.current;
+          l.write(l.heightOf(l.detent), false);
         },
       }),
       'drag',
@@ -281,112 +288,226 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   );
   useEffect(() => () => engine.dispose(), [engine]);
 
-  const onPointerDown = (event: PointerEvent): void => {
-    const el = root.current;
+  const onDown = (event: PointerEvent): void => {
+    const el = sheet.current;
     const target = event.target as Element | null;
-    if (!el || aside || !target?.closest) return;
-    if (target.closest('button, input, textarea, select, [contenteditable], [data-pu-no-drag]') && !target.closest('[data-pu-grab]')) return;
-    const handle = Boolean(target.closest('[data-pu-grab], .pu-sheet__head'));
+    const l = latest.current;
+    if (!el || l.aside || !l.open || !target?.closest) return;
+    if (target.closest('input, textarea, select, [contenteditable], [data-pu-no-drag]')) return;
+    const grab = Boolean(target.closest('.pu-sheet__grab'));
+    const handle = grab || Boolean(target.closest('.pu-sheet__head'));
     const inBody = Boolean(target.closest('.pu-sheet__body'));
     if (!handle && !inBody) return;
-    if (!handle && (detent === 'full' || detent === 'fit') && (body.current?.scrollTop ?? 0) > 0) return;
-    drag.current = { from: heightOf(detent), fromBody: !handle, grab: Boolean(target.closest('[data-pu-grab]')), last: [] };
+    press.current = { from: l.heightOf(l.detent), fromBody: !handle, grab, samples: [], startY: event.clientY };
     engine.press(event, el);
   };
-  const detach = useRef<(() => void) | null>(null);
-  const rootRef = useCallback(
+  // Safari scrolls (and cancels the pointer) on a pull down at the top of a list that scrolls: while the sheet is
+  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's.
+  const onTouchMove = (event: TouchEvent): void => {
+    const p = press.current;
+    const el = sheet.current;
+    if (!p || !el || !event.cancelable) return;
+    const y = event.touches[0]?.clientY ?? p.startY;
+    if (el.hasAttribute('data-dragging') || (p.fromBody && (body.current?.scrollTop ?? 0) <= 0 && y > p.startY)) event.preventDefault();
+  };
+  const handlers = useLatest({ onDown, onTouchMove });
+  const sheetRef = useCallback(
     (el: HTMLDivElement | null) => {
-      detach.current?.();
-      detach.current = null;
-      root.current = el;
+      sheet.current = el;
       if (!el) return;
-      const down = (e: PointerEvent): void => onPointerDownRef.current(e);
+      const down = (e: PointerEvent): void => handlers.current.onDown(e);
       const move = (e: PointerEvent): void => engine.move(e);
       const up = (e: PointerEvent): void => engine.release(e);
       const abort = (e: PointerEvent): void => engine.abort(e);
       const lost = (e: PointerEvent): void => engine.lost(e);
+      const touch = (e: TouchEvent): void => handlers.current.onTouchMove(e);
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointermove', move);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', abort);
       el.addEventListener('lostpointercapture', lost);
-      detach.current = () => {
+      el.addEventListener('touchmove', touch, { passive: false });
+      return () => {
         el.removeEventListener('pointerdown', down);
         el.removeEventListener('pointermove', move);
         el.removeEventListener('pointerup', up);
         el.removeEventListener('pointercancel', abort);
         el.removeEventListener('lostpointercapture', lost);
+        el.removeEventListener('touchmove', touch);
+        engine.dispose();
       };
     },
-    [engine],
+    [engine, handlers],
   );
-  const onPointerDownRef = useLatest(onPointerDown);
+  // One ref for the sheet's life, joined with the consumer's, that keeps the listeners' cleanup.
+  const theirRef = props.ref;
+  const rootRef = useMemo(
+    () =>
+      (el: HTMLDivElement | null): (() => void) => {
+        const undo = sheetRef(el);
+        setRefs(el, theirRef);
+        return () => {
+          undo?.();
+          setRefs(null, theirRef);
+        };
+      },
+    [sheetRef, theirRef],
+  );
 
-  const open = detent !== 'closed';
-  const close = useCallback(() => go('closed'), [go]);
-
-  const esc = modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
-  // The layer first, so that closing takes the page's inertness away before focus goes back to it.
-  useBrowserLayoutEffect(() => {
-    if (!open || (!modal && !esc)) return;
-    const doc = root.current?.ownerDocument ?? document;
-    return openLayer(doc, {
+  // ------------------------------------------------------------------------------- the layer stack
+  const doc = (): Document | undefined => home.current?.ownerDocument ?? layer.current?.ownerDocument;
+  // Esc: a modal or closable sheet closes; another goes down to its lowest detent, and from there leaves Esc to the
+  // layers below and the page.
+  const escape = modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
+  useLayer(
+    open && present && client,
+    {
       modal,
-      contains: (node) => Boolean(root.current?.contains(node)),
-      root: () => root.current,
-      ...(esc ? { onEscape: () => esc() } : {}),
-    });
-  }, [open, modal, esc]);
+      holds: (node) => Boolean(layer.current?.contains(node)),
+      surface: () => (modal ? layer.current : sheet.current),
+      ...(escape ? { escape: () => escape() } : {}),
+    },
+    doc,
+  );
 
-  // Modal: focus in as it opens and back as it closes.
+  // As it opens: remember what had focus; take the scope of the place it stands in (and keep it while drawn); grow from
+  // nothing to its detent; then, modal, move focus in. Declared after the layer, so a closing modal sheet has given the
+  // page back before focus returns to it.
   useBrowserLayoutEffect(() => {
-    if (!modal || !open) return;
-    const el = root.current;
+    if (!present || !client) return;
+    const el = sheet.current;
+    const wrap = layer.current;
+    if (!el || !wrap) return;
+    return followScope(() => home.current, wrap);
+  }, [present, client]);
+  useBrowserLayoutEffect(() => {
+    if (!open || !client) return;
+    const el = sheet.current;
     if (!el) return;
-    const doc = el.ownerDocument;
-    const had = doc.activeElement;
-    returnTo.current = had instanceof HTMLElement && had !== doc.body ? had : null;
-    const first = focusables(el.querySelector('.pu-sheet__body') ?? el)[0] ?? el.querySelector<HTMLElement>('.pu-sheet__title') ?? el;
-    first.focus({ preventScroll: true });
+    const d = el.ownerDocument;
+    const had = d.activeElement;
+    opener.current = rememberOpener(had instanceof HTMLElement && had !== d.body ? had : null);
+    if (!latest.current.aside) {
+      // From nothing, so its height moves to the detent (no movement under less motion: the duration is 0).
+      write(0, false);
+      void el.offsetHeight;
+      write(latest.current.heightOf(latest.current.detent), false);
+    }
+    if (modal) {
+      const first = focusables(el.querySelector('.pu-sheet__body') ?? el)[0] ?? el.querySelector<HTMLElement>('.pu-sheet__title') ?? el;
+      first.focus({ preventScroll: true });
+    }
     return () => {
-      const to = returnTo.current;
-      if (to && to.isConnected) to.focus({ preventScroll: true });
+      // Closing: focus that was in it, or lost with it, goes back to what opened it.
+      if (focusIsIn(d, el)) returnFocus(d, opener.current);
     };
-  }, [modal, open]);
+  }, [open, client]);
 
-  // The system's Back closes the top modal sheet.
+  // Its height follows the detent and the measures, outside a drag.
+  useBrowserLayoutEffect(() => {
+    const el = sheet.current;
+    if (!el || el.hasAttribute('data-dragging')) return;
+    if (open) {
+      el.removeAttribute('data-closing');
+      if (!aside) write(heightOf(detent), false);
+    } else if (present) {
+      el.setAttribute('data-closing', '');
+      write(0, false);
+    }
+  });
+  // Closed, it stays drawn through its close, then leaves the page.
   useEffect(() => {
-    if (!modal || !open || typeof window === 'undefined') return;
-    const Watcher = (window as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
+    if (open || !present) return;
+    const wait = lessMotion(doc()?.defaultView) ? 0 : CLOSE_MS;
+    const timer = setTimeout(() => setPresent(false), wait);
+    return () => clearTimeout(timer);
+  }, [open, present]);
+  useEffect(
+    () => () => {
+      drive?.current?.style.removeProperty('--pu-sheet-under');
+    },
+    [drive],
+  );
+
+  // Fit: the content's own height, with the grabber, the head and the body's padding over the home strip.
+  const hasHead = (stackHead ? stackHead.title : title) !== undefined || Boolean(stackHead?.onBack ?? onBack);
+  useBrowserLayoutEffect(() => {
+    const el = inner.current;
+    if (!present || !detents.includes('fit') || !el) return;
+    const measure = (): void => setFit(Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom));
+    measure();
+    return watchSize([el], measure);
+  }, [present, detents.join(' '), hasHead, insets.bottom]);
+
+  // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view.
+  useEffect(() => {
+    const el = body.current;
+    const at = el?.ownerDocument.activeElement ?? null;
+    if (!open || !el || !at || !el.contains(at) || !isField(at)) return;
+    (at as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+  }, [insets.keyboard, insets.height]);
+
+  // The system's Back closes the top modal sheet: a close watcher where there is one, else a step of history that the
+  // sheet takes back itself when it closes another way.
+  useEffect(() => {
+    if (!modal || !open || !client) return;
+    const w = doc()?.defaultView;
+    if (!w) return;
+    const Watcher = (w as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
     if (Watcher) {
       const watcher = new Watcher();
-      watcher.onclose = () => close();
+      watcher.onclose = () => latest.current.go('closed');
       return () => watcher.destroy();
     }
-    // A history step the system's Back takes away; taken back by the sheet itself when it closes another way.
-    const mark = { puSheet: titleId };
-    window.history.pushState({ ...(window.history.state ?? {}), ...mark }, '');
+    const history = w.history;
+    if (!history?.pushState) return;
+    const state = (history.state ?? {}) as { puSheets?: string[] };
+    const mine = [...(state.puSheets ?? []), titleId];
+    history.pushState({ ...state, puSheets: mine }, '');
     let gone = false;
-    const onPop = (): void => {
+    const onPop = (event: PopStateEvent): void => {
+      const now = (event.state as { puSheets?: string[] } | null)?.puSheets ?? [];
+      if (now.includes(titleId)) return;
       gone = true;
-      close();
+      latest.current.go('closed');
     };
-    window.addEventListener('popstate', onPop);
+    w.addEventListener('popstate', onPop);
     return () => {
-      window.removeEventListener('popstate', onPop);
-      if (!gone && (window.history.state as { puSheet?: string } | null)?.puSheet === titleId) window.history.back();
+      w.removeEventListener('popstate', onPop);
+      if (!gone && ((history.state as { puSheets?: string[] } | null)?.puSheets ?? []).includes(titleId)) history.back();
     };
-  }, [modal, open, close, titleId]);
+  }, [modal, open, client]);
+
+  // ⇥ is held inside a modal sheet.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const el = sheet.current;
+    if (!modal || event.key !== 'Tab' || !el) return;
+    const list = focusables(el);
+    const first = list[0];
+    const last = list[list.length - 1];
+    const at = el.ownerDocument.activeElement;
+    if (!first || !last) {
+      event.preventDefault();
+      return;
+    }
+    if (!event.shiftKey && (at === last || at === el)) {
+      event.preventDefault();
+      first.focus();
+    } else if (event.shiftKey && (at === first || at === el)) {
+      event.preventDefault();
+      last.focus();
+    }
+  };
 
   const onGrabKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const at = places.indexOf(detent as Detent);
-    if (event.key === 'ArrowUp') {
+    const i = places.indexOf(detent as Detent);
+    if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
       event.preventDefault();
-      const up = places[at + 1];
+      const up = places[i + 1];
       if (up) go(up);
-    } else if (event.key === 'ArrowDown') {
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      const down = at > 0 ? places[at - 1] : closable ? 'closed' : undefined;
+      const down = i > 0 ? places[i - 1] : closable ? 'closed' : undefined;
       if (down) go(down);
     }
   };
@@ -396,29 +517,48 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const doneGiven = stackHead?.done !== undefined ? stackHead.done : done;
   const doneWord = doneGiven === undefined ? messages.done : doneGiven;
   const whenDone = stackHead?.onDone ?? onDone;
-  const showHead = headTitle !== undefined || back !== undefined;
   const name = label ?? (typeof headTitle === 'string' ? headTitle : undefined);
 
-  const sheet = createElement(
+  const head = hasHead
+    ? createElement(
+        'div',
+        { className: 'pu-sheet__head' },
+        back
+          ? createElement('button', { type: 'button', className: 'pu-sheet__back', 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
+          : createElement('span', { className: 'pu-sheet__spacer' }),
+        createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1 }, headTitle),
+        doneWord === false
+          ? createElement('span', { className: 'pu-sheet__spacer' })
+          : createElement(
+              'button',
+              { type: 'button', className: 'pu-sheet__done', onClick: () => (whenDone ? whenDone() : go(closable || modal ? 'closed' : lowest)) },
+              doneWord,
+            ),
+      )
+    : null;
+
+  const surface = createElement(
     'div',
     {
-      ref: joinRefs<HTMLDivElement | null>(rootRef, props.ref),
-      className: className ? `pu-sheet ${className}` : 'pu-sheet',
+      ref: rootRef,
+      className: cx('pu-sheet', className),
       role: modal ? 'dialog' : 'region',
       'aria-modal': modal || undefined,
       'aria-label': name,
-      'aria-labelledby': name ? undefined : showHead ? titleId : undefined,
-      tabIndex: modal ? -1 : undefined,
-      'data-detent': aside ? 'full' : detent,
+      'aria-labelledby': name ? undefined : hasHead ? titleId : undefined,
+      tabIndex: -1,
+      inert: !open || undefined,
+      'data-detent': aside ? 'full' : detent === 'closed' ? undefined : detent,
       'data-modal': modal || undefined,
       'data-side': aside ? 'end' : undefined,
-      style: { '--pu-sheet-bottom': `${bottom}px`, '--pu-sheet-full': `${h.full}px` } as Record<string, string>,
+      'data-pu-sheet': '',
+      style: { '--pu-sheet-bottom': `${bottom}px` } as Record<string, string>,
+      onKeyDown,
     },
     aside
       ? null
       : createElement('div', {
           className: 'pu-sheet__grab',
-          'data-pu-grab': '',
           role: 'slider',
           tabIndex: 0,
           'aria-label': messages.resizeSheet,
@@ -429,23 +569,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           'aria-valuetext': messages.detents[detent],
           onKeyDown: onGrabKey,
         }),
-    showHead
-      ? createElement(
-          'div',
-          { className: 'pu-sheet__head' },
-          back
-            ? createElement('button', { type: 'button', className: 'pu-iconbutton pu-sheet__back', 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
-            : createElement('span', { className: 'pu-sheet__spacer' }),
-          createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1 }, headTitle),
-          doneWord === false
-            ? createElement('span', { className: 'pu-sheet__spacer' })
-            : createElement(
-                'button',
-                { type: 'button', className: 'pu-sheet__done', onClick: () => (whenDone ? whenDone() : go(closable || modal ? 'closed' : lowest)) },
-                doneWord,
-              ),
-        )
-      : null,
+    head,
     createElement(
       'div',
       { ref: body, className: 'pu-sheet__body' },
@@ -453,20 +577,31 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     ),
   );
 
-  if (!modal) return open || aside ? sheet : null;
-  if (!open || typeof document === 'undefined') return null;
-  return createPortal(
-    createElement(
-      Fragment,
-      null,
-      createElement('div', { className: 'pu-sheet__scrim', 'aria-hidden': true, onClick: close }),
-      sheet,
-    ),
-    document.body,
-  );
+  const drawn =
+    present && client
+      ? createPortal(
+          createElement(
+            'div',
+            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '' },
+            modal
+              ? createElement('div', {
+                  className: 'pu-sheet__scrim',
+                  'aria-hidden': true,
+                  // A press on the scrim keeps focus where it is; its click (after the finger lifts) closes.
+                  onMouseDown: (event: { preventDefault(): void }) => event.preventDefault(),
+                  onClick: () => {
+                    if (latest.current.open) close();
+                  },
+                })
+              : null,
+            surface,
+          ),
+          home.current?.ownerDocument.body ?? document.body,
+        )
+      : null;
+  // Where it stands in the tree: the place whose scope it takes.
+  return createElement(Fragment, null, createElement('span', { ref: home, hidden: true, 'data-pu-sheet-home': '' }), drawn);
 }
-
-const now = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
 type StackProps = { root: SheetPage; done?: string | false; onDone?(): void };
 
@@ -493,7 +628,7 @@ function SheetStack(props: StackProps): JSX.Element {
   );
   // The root page follows the consumer's.
   useEffect(() => {
-    setPages((all) => [root, ...all.slice(1)]);
+    setPages((all) => (all[0] === root ? all : [root, ...all.slice(1)]));
   }, [root]);
   useBrowserLayoutEffect(() => {
     setHead?.({ title: top.title, onBack: pages.length > 1 ? api.pop : undefined, done: props.done, onDone: props.onDone });

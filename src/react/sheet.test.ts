@@ -1,37 +1,35 @@
-// The sheet and the safe areas: detents controlled and not, the drag (slop, speed, ends, closing, a tap on the
-// grabber), the grabber's keys, modal focus and inertness, Esc, the scrim, drive, the stack, the visual viewport.
-import { dom, frame, pointer, watchWindowListeners } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press, same, typeKey, wait } from './render.test-helper.ts';
+// The sheet and the safe areas: the detents' heights and a release's landing, controlled and uncontrolled, the drag
+// (slop, ends, closing, a tap on the grabber, drive without a render), the grabber's keys, Esc, modal focus and
+// inertness, the scrim, the system's Back, the head and the stack, the scope it is opened in, the visual viewport and
+// the insets, a server's markup, and nothing left behind: no listener at rest, nothing in the body after it closes.
+import { dom, frame, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, sizeAll, typeKey, wait, watchListeners } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
-import { detentHeights, settle, Sheet, useSheetStack, type Detent } from './sheet.ts';
+import { detentHeights, landing, MODAL_GAP, PEEK, Sheet, useSheetStack, type Detent } from './sheet.ts';
 import { SafeArea, useSafeArea, type Insets } from './safe-area.ts';
 import { layersOpen } from './layers.ts';
 
 afterEach(cleanup);
 
 const sheet = () => dom.document.querySelector<HTMLElement>('.pu-sheet');
-const grab = () => dom.document.querySelector<HTMLElement>('[data-pu-grab]');
-const height = () => sheet()!.style.getPropertyValue('--pu-sheet-h');
-const H = detentHeights({ viewport: dom.innerHeight, safeTop: 0, bottom: 0, modal: false, fit: dom.innerHeight });
+const grab = () => dom.document.querySelector<HTMLElement>('.pu-sheet__grab');
+const head = () => dom.document.querySelector<HTMLElement>('.pu-sheet__head');
+const height = () => sheet()?.style.getPropertyValue('--pu-sheet-h') ?? '';
+const said = (log: string[]) => log.filter((x) => x !== 'render');
+const H = detentHeights({ viewport: dom.innerHeight, safeTop: 0, safeBottom: 0, bottom: 0, modal: false, fit: dom.innerHeight });
 
-test('the detents’ heights: from the visual viewport, under the safe top and a top bar, the picture keeping a strip', () => {
-  assert.deepEqual(detentHeights({ viewport: 844, safeTop: 47, bottom: 0, modal: false, fit: 300 }), { peek: 120, half: 377, full: 633, fit: 300 });
-  assert.equal(detentHeights({ viewport: 844, safeTop: 47, bottom: 0, modal: true, fit: 900 }).full, 785);
-  assert.equal(detentHeights({ viewport: 844, safeTop: 47, bottom: 0, modal: true, fit: 900 }).fit, 785, 'fit is at most full');
-  assert.equal(detentHeights({ viewport: 844, safeTop: 47, bottom: 83, modal: false, fit: 0 }).half, 335);
-  assert.equal(detentHeights({ viewport: 844, safeTop: 0, bottom: 0, modal: false, given: { peek: 90 }, fit: 0 }).peek, 90);
-});
-
-test('a release lands on the detent nearest to where it would be 160 ms later', () => {
-  const heightOf = (d: Detent | 'closed') => ({ closed: 0, peek: 120, half: 400, full: 700, fit: 300 })[d];
-  const places = ['peek', 'half', 'full'] as const;
-  assert.equal(settle({ height: 380, speed: 0, places, heightOf }), 'half');
-  assert.equal(settle({ height: 380, speed: 2, places, heightOf }), 'full', 'a flick up goes on');
-  assert.equal(settle({ height: 380, speed: -1.6, places, heightOf }), 'peek');
-  assert.equal(settle({ height: 100, speed: -1, places: [...places, 'closed'], heightOf }), 'closed');
-});
+/** Less motion asked for: a closing sheet leaves at once (the tests need not wait out its close). */
+function stillMotion(): () => void {
+  const before = dom.matchMedia;
+  (dom as unknown as { matchMedia: unknown }).matchMedia = (query: string) =>
+    ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+  return () => {
+    (dom as unknown as { matchMedia: unknown }).matchMedia = before;
+  };
+}
 
 function Controlled(props: { start?: Detent | 'closed'; log: string[]; closable?: boolean; drive?: boolean }) {
   const [detent, setDetent] = useState<Detent | 'closed'>(props.start ?? 'half');
@@ -55,179 +53,361 @@ function Controlled(props: { start?: Detent | 'closed'; log: string[]; closable?
   );
 }
 
-async function dragGrab(from: number, moves: number[], gap = 0) {
-  const g = grab()!;
-  await act(async () => pointer(g, 'pointerdown', 200, { y: from, pointerType: 'touch', pointerId: 7 }));
+/** A finger on `on` at y = from, moved through `moves`, one frame each, and lifted. */
+async function drag(on: Element, from: number, moves: number[], lift = true) {
+  await act(async () => pointer(on, 'pointerdown', 200, { y: from, pointerType: 'touch', pointerId: 7 }));
   for (const y of moves) {
     await act(async () => {
-      pointer(g, 'pointermove', 200, { y, pointerType: 'touch', pointerId: 7 });
+      pointer(on, 'pointermove', 200, { y, pointerType: 'touch', pointerId: 7 });
       await frame();
     });
-    if (gap) await wait(gap);
   }
-  await act(async () => pointer(g, 'pointerup', 200, { y: moves[moves.length - 1] ?? from, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+  if (lift) await act(async () => pointer(on, 'pointerup', 200, { y: moves[moves.length - 1] ?? from, pointerType: 'touch', pointerId: 7, buttons: 0 }));
 }
+
+test('the detents’ heights: from the visual viewport, under the safe top and a top bar, the peek over the home strip', () => {
+  assert.deepEqual(detentHeights({ viewport: 844, safeTop: 47, safeBottom: 34, bottom: 0, modal: false, fit: 300 }), { peek: PEEK + 34, half: 377, full: 633, fit: 300 });
+  const modal = detentHeights({ viewport: 844, safeTop: 47, safeBottom: 34, bottom: 0, modal: true, fit: 900 });
+  assert.equal(modal.full, 844 - 47 - MODAL_GAP, 'modal: all but 12 px');
+  assert.equal(modal.fit, modal.full, 'fit is at most full');
+  assert.equal(detentHeights({ viewport: 844, safeTop: 47, safeBottom: 0, bottom: 83, modal: false, fit: 0 }).half, 335, 'above a tab bar');
+  assert.equal(detentHeights({ viewport: 844, safeTop: 0, safeBottom: 0, bottom: 0, modal: false, given: { peek: 90 }, fit: 0 }).peek, 90);
+});
+
+test('a release lands on the place nearest to where it would be 160 ms later; closed is a place only when closable', () => {
+  const heights: Record<string, number> = { closed: 0, peek: 154, half: 377, full: 633 };
+  const heightOf = (d: string) => heights[d] ?? 0;
+  const places = ['peek', 'half', 'full'] as const;
+  assert.equal(landing({ height: 380, speed: 0, places, heightOf }), 'half');
+  assert.equal(landing({ height: 380, speed: 2, places, heightOf }), 'full', 'a flick up goes on');
+  assert.equal(landing({ height: 380, speed: -1.6, places, heightOf }), 'peek');
+  assert.equal(landing({ height: 100, speed: -1, places, heightOf }), 'peek', 'not closable: the lowest holds');
+  assert.equal(landing({ height: 100, speed: -1, places: [...places, 'closed'], heightOf }), 'closed');
+});
 
 test('controlled and uncontrolled; its height written on it; onDetent on every change', () => {
   const log: string[] = [];
-  const m = mount(h(Controlled, { log }));
-  assert.equal(sheet()!.getAttribute('data-detent'), 'half');
+  mount(h(Controlled, { log }));
   assert.equal(height(), `${H.half}px`);
-  assert.equal(sheet()!.getAttribute('role'), 'region');
-  assert.equal(sheet()!.getAttribute('aria-label'), 'Glow');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'half');
   typeKey(grab()!, 'ArrowUp');
-  assert.equal(sheet()!.getAttribute('data-detent'), 'full');
-  assert.equal(height(), `${H.full}px`);
   assert.deepEqual(log.filter((x) => x !== 'render'), ['full']);
-  m.unmount();
-  mount(h(Sheet, { defaultDetent: 'peek', title: 'Size', children: h('p', null, 'x') }));
-  assert.equal(sheet()!.getAttribute('data-detent'), 'peek');
+  assert.equal(height(), `${H.full}px`);
+  cleanup();
+  mount(h(Sheet, { defaultDetent: 'peek', children: 'x' }));
+  assert.equal(sheet()?.getAttribute('data-detent'), 'peek');
   typeKey(grab()!, 'ArrowUp');
-  assert.equal(sheet()!.getAttribute('data-detent'), 'half');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'half', 'uncontrolled: it keeps its own');
 });
 
-test('the drag: under 8 px nothing; a slow drag lands nearest; a flick goes on; a tap on the grabber goes up one', async () => {
+test('the drag: under 8 px nothing; a slow drag lands nearest; a tap on the grabber goes up one, and from the top to half', async () => {
   const log: string[] = [];
   mount(h(Controlled, { log }));
-  await dragGrab(500, [503, 505]);
-  assert.equal(sheet()!.getAttribute('data-detent'), 'full', 'under the slop it was a tap: up one');
-  await dragGrab(200, [300, 400, 500], 150);
-  assert.equal(sheet()!.getAttribute('data-detent'), 'half', 'a slow drag of 300 px from full lands on half');
-  await dragGrab(500, [480, 420, 300]);
-  assert.equal(sheet()!.getAttribute('data-detent'), 'full', 'a quick flick up goes on to full');
-  assert.deepEqual(log.filter((x) => x !== 'render'), ['full', 'half', 'full']);
+  await drag(head()!, 400, [404, 405]);
+  assert.deepEqual(log.filter((x) => x !== 'render'), [], 'under the slop: nothing');
+  await drag(grab()!, 400, [380, 300, 160]);
+  await wait(120);
+  await act(async () => pointer(grab()!, 'pointerup', 200, { y: 160, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+  assert.equal(said(log).at(-1), 'full', 'dragged up and rested: the nearest');
+  log.length = 0;
+  await act(async () => {
+    pointer(grab()!, 'pointerdown', 200, { y: 300, pointerType: 'touch', pointerId: 7 });
+    pointer(grab()!, 'pointerup', 200, { y: 300, pointerType: 'touch', pointerId: 7, buttons: 0 });
+  });
+  assert.deepEqual(log.filter((x) => x !== 'render'), ['half'], 'a tap at the top goes back to half');
 });
 
-test('while dragged it follows exactly, gives at a quarter past the ends, and drives the picture without a render', async () => {
+test('dragged, it follows exactly, gives at a quarter past the top, and drives the picture without a render', async () => {
   const log: string[] = [];
   mount(h(Controlled, { log, drive: true }));
   const picture = dom.document.getElementById('picture')!;
   assert.equal(picture.style.getPropertyValue('--pu-sheet-under'), `${H.half}px`);
-  const g = grab()!;
-  await act(async () => pointer(g, 'pointerdown', 200, { y: 400, pointerType: 'touch', pointerId: 7 }));
-  const before = log.length;
-  for (const y of [380, 350, 300]) {
-    await act(async () => {
-      pointer(g, 'pointermove', 200, { y, pointerType: 'touch', pointerId: 7 });
-      await frame();
-    });
-  }
-  assert.equal(log.length, before, 'no render while it moves');
-  assert.ok(sheet()!.hasAttribute('data-dragging'));
+  const renders = log.length;
+  await drag(grab()!, 500, [480, 400], false);
   assert.equal(height(), `${H.half + 100}px`);
+  assert.ok(sheet()?.hasAttribute('data-dragging'));
   assert.equal(picture.style.getPropertyValue('--pu-sheet-under'), `${H.half + 100}px`);
+  assert.equal(log.length, renders, 'no render while it moves');
   await act(async () => {
-    pointer(g, 'pointermove', 200, { y: 400 - (H.full - H.half) - 100, pointerType: 'touch', pointerId: 7 });
+    pointer(grab()!, 'pointermove', 200, { y: 500 - (H.full - H.half) - 100, pointerType: 'touch', pointerId: 7 });
     await frame();
   });
-  assert.equal(height(), `${H.full + 25}px`, 'a quarter past the top');
-  await act(async () => pointer(g, 'pointercancel', 200, { y: 0, pointerType: 'touch', pointerId: 7 }));
+  assert.equal(height(), `${H.full + 25}px`, 'a quarter of the travel past the top');
+  await act(async () => pointer(grab()!, 'pointercancel', 200, { pointerType: 'touch', pointerId: 7 }));
   assert.equal(height(), `${H.half}px`, 'a cancel puts it back');
-  assert.ok(!sheet()!.hasAttribute('data-dragging'));
+  assert.ok(!sheet()?.hasAttribute('data-dragging'));
 });
 
-test('below its lowest detent it closes only when closable', async () => {
+test('pulled below its lowest detent it closes only when closable; a drag back to where it was still says so', async () => {
   const log: string[] = [];
-  const m = mount(h(Controlled, { log, start: 'peek' }));
-  await dragGrab(600, [650, 700, 760], 150);
-  assert.equal(sheet()!.getAttribute('data-detent'), 'peek');
-  m.unmount();
-  mount(h(Controlled, { log, start: 'peek', closable: true }));
-  await dragGrab(600, [650, 700, 760], 150);
-  same(sheet(), null, 'closed');
+  mount(h(Controlled, { log, start: 'peek' }));
+  await drag(grab()!, 600, [620, 700, 760]);
+  assert.equal(said(log).at(-1), 'peek', 'not closable: back to the lowest, and onDetent hears it');
+  cleanup();
+  const log2: string[] = [];
+  mount(h(Controlled, { log: log2, start: 'peek', closable: true }));
+  await drag(grab()!, 600, [620, 700, 760]);
+  assert.equal(said(log2).at(-1), 'closed');
 });
 
-test('the grabber is a slider through the detents, said by name', () => {
-  mount(h(Controlled, { log: [] }));
+test('a drag in the body: below full it moves the sheet; at full a scrolled list, or a push up, is the browser’s', async () => {
+  const log: string[] = [];
+  mount(h(Controlled, { log }));
+  const body = () => dom.document.querySelector<HTMLElement>('.pu-sheet__body')!;
+  await drag(body(), 500, [480, 300]);
+  assert.equal(said(log).at(-1), 'full');
+  log.length = 0;
+  body().scrollTop = 40;
+  await drag(body(), 300, [320, 400]);
+  assert.deepEqual(log.filter((x) => x !== 'render'), [], 'a scrolled list keeps the drag');
+  body().scrollTop = 0;
+  await drag(body(), 400, [380, 300]);
+  assert.deepEqual(log.filter((x) => x !== 'render'), [], 'up at full scrolls the list');
+  await drag(body(), 300, [320, 450], false);
+  await wait(120);
+  await act(async () => pointer(body(), 'pointerup', 200, { y: 450, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+  assert.equal(said(log).at(-1), 'half', 'at the top of the list a pull down moves the sheet');
+});
+
+test('the grabber is a slider through the detents, said by name, stepped by ↑ and ↓', () => {
+  mount(h(Sheet, { defaultDetent: 'half', closable: true, children: 'x' }));
   const g = grab()!;
   assert.equal(g.getAttribute('role'), 'slider');
   assert.equal(g.getAttribute('aria-label'), 'Resize the sheet');
   assert.equal(g.getAttribute('aria-valuetext'), 'half');
+  assert.equal(g.getAttribute('aria-orientation'), 'vertical');
   typeKey(g, 'ArrowDown');
-  assert.equal(g.getAttribute('aria-valuetext'), 'peek');
-  typeKey(g, 'ArrowDown');
-  assert.equal(g.getAttribute('aria-valuetext'), 'peek', 'not closable: it stays');
+  assert.equal(grab()?.getAttribute('aria-valuetext'), 'peek');
+  typeKey(grab()!, 'ArrowDown');
+  assert.equal(sheet()?.getAttribute('data-detent'), null, 'from the lowest, closable: closed');
 });
 
-test('Esc lowers a sheet that is not modal to its lowest detent', () => {
-  mount(h(Controlled, { log: [], start: 'full' }));
-  typeKey(dom.document.getElementById('field')!, 'Escape');
-  assert.equal(sheet()!.getAttribute('data-detent'), 'peek');
+test('Esc lowers a sheet that is not modal to its lowest detent, and from there is left to the page', () => {
+  let heard = 0;
+  const listen = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) heard += 1;
+  };
+  dom.addEventListener('keydown', listen);
+  mount(h(Sheet, { defaultDetent: 'full', children: h('button', { id: 'b' }, 'b') }));
+  typeKey(dom.document.body, 'Escape');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'peek');
+  assert.equal(heard, 0);
+  typeKey(dom.document.body, 'Escape');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'peek');
+  assert.equal(heard, 1, 'at its lowest it does not keep Esc');
+  dom.removeEventListener('keydown', listen);
 });
 
-test('modal: a dialog, focus moved in and held over an inert page; Esc closes and gives focus back; the scrim closes', () => {
-  function Opened() {
-    const [d, setD] = useState<Detent | 'closed'>('closed');
+test('modal: a dialog; focus moves in and is held over an inert page; Esc closes and gives focus back; so does the scrim', async () => {
+  const restore = stillMotion();
+  function Page() {
+    const [open, setOpen] = useState(false);
+    return h(
+      'div',
+      { id: 'page' },
+      h('button', { id: 'opener', onClick: () => setOpen(true) }, 'Open'),
+      h(Sheet, {
+        modal: true,
+        closable: true,
+        title: 'Glow',
+        detent: open ? 'half' : 'closed',
+        onDetent: (d: Detent | 'closed') => setOpen(d !== 'closed'),
+        children: [h('input', { key: 'a', id: 'first' }), h('button', { key: 'b', id: 'last' }, 'Last')],
+      }),
+    );
+  }
+  mount(h(Page));
+  const opener = dom.document.getElementById('opener')!;
+  act(() => opener.focus());
+  fire(opener, new dom.MouseEvent('click', { bubbles: true }));
+  const s = sheet()!;
+  assert.equal(s.getAttribute('role'), 'dialog');
+  assert.equal(s.getAttribute('aria-modal'), 'true');
+  assert.equal(s.getAttribute('aria-labelledby') === null ? s.getAttribute('aria-label') : null, 'Glow', 'named by its title');
+  assert.equal(dom.document.activeElement?.id, 'first', 'its first control');
+  assert.ok(dom.document.getElementById('page')?.closest('[inert]'), 'the page is inert');
+  assert.equal(layersOpen(dom.document), 1);
+  // ⇥ from the last control comes round to the first one (the grabber, then the head's Done, then the body's).
+  const done = dom.document.querySelector<HTMLElement>('.pu-sheet__done')!;
+  act(() => dom.document.getElementById('last')!.focus());
+  typeKey(dom.document.getElementById('last')!, 'Tab');
+  assert.equal(dom.document.activeElement?.className, 'pu-sheet__grab', 'held inside');
+  same(done.closest('.pu-sheet'), s);
+  typeKey(dom.document.activeElement!, 'Escape');
+  await wait(5);
+  assert.equal(layersOpen(dom.document), 0);
+  assert.equal(dom.document.querySelectorAll('[inert]').length, 0, 'the page is given back');
+  assert.equal(dom.document.activeElement?.id, 'opener', 'focus back to what opened it');
+  assert.ok(sheet() === null, 'gone once closed');
+  fire(opener, new dom.MouseEvent('click', { bubbles: true }));
+  const scrim = dom.document.querySelector<HTMLElement>('.pu-sheet__scrim')!;
+  const down = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  fire(scrim, down);
+  assert.ok(down.defaultPrevented, 'a press on the scrim moves no focus');
+  fire(scrim, new dom.MouseEvent('click', { bubbles: true }));
+  await wait(5);
+  assert.ok(sheet() === null, 'the scrim closes it');
+  assert.equal(dom.document.activeElement?.id, 'opener');
+  restore();
+});
+
+test('two modal sheets: Esc closes the top one only, even after the lower one renders with new callbacks', async () => {
+  const restore = stillMotion();
+  const closed: string[] = [];
+  function Two(props: { n: number }) {
     return h(
       'div',
       null,
-      h('button', { type: 'button', id: 'opener', onClick: () => setD('fit') }, 'open'),
-      h(Sheet, { modal: true, closable: true, detents: ['fit'], title: 'Size', detent: d, onDetent: setD, children: h('input', { id: 'field' }) }),
+      h(Sheet, { modal: true, closable: true, title: 'Lower', defaultDetent: 'half', onDetent: (d: string) => closed.push(`lower ${d} ${props.n}`), children: h('input') }),
+      h(Sheet, { modal: true, closable: true, title: 'Upper', defaultDetent: 'fit', detents: ['fit'], onDetent: (d: string) => closed.push(`upper ${d}`), children: h('input') }),
     );
   }
-  const n = mount(h(Opened));
-  const o = dom.document.getElementById('opener')!;
-  same(sheet(), null);
-  act(() => o.focus());
-  press(o);
-  assert.equal(sheet()!.getAttribute('role'), 'dialog');
-  assert.equal(sheet()!.getAttribute('aria-modal'), 'true');
-  same(dom.document.activeElement, dom.document.getElementById('field'));
-  assert.ok(n.host.hasAttribute('inert'));
-  typeKey(dom.document.getElementById('field')!, 'Escape');
-  same(sheet(), null);
-  same(dom.document.activeElement, o);
-  assert.ok(!n.host.hasAttribute('inert'));
-  press(o);
-  fire(dom.document.querySelector('.pu-sheet__scrim')!, new dom.MouseEvent('click', { bubbles: true }));
-  same(sheet(), null);
+  const m = mount(h(Two, { n: 1 }));
+  m.render(h(Two, { n: 2 }));
+  typeKey(dom.document.activeElement ?? dom.document.body, 'Escape');
+  assert.deepEqual(closed, ['upper closed']);
+  restore();
 });
 
-test('the head: Done lowers it, Back calls back, both named', () => {
+test('the system’s Back: a close watcher where there is one; else a step of history, taken back when it closes', async () => {
+  const restore = stillMotion();
+  const made: { onclose: (() => void) | null; destroyed: boolean }[] = [];
+  class Watcher {
+    onclose: (() => void) | null = null;
+    destroyed = false;
+    constructor() {
+      made.push(this);
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  }
+  (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher = Watcher;
+  const m = mount(h(Sheet, { modal: true, closable: true, defaultDetent: 'half', title: 'Glow', children: h('input') }));
+  assert.equal(made.length, 1);
+  act(() => made[0]?.onclose?.());
+  await wait(5);
+  assert.ok(sheet() === null, 'Back closed it');
+  assert.equal(made[0]?.destroyed, true);
+  m.unmount();
+  delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
+  const history = dom.history;
+  const push = history.pushState;
+  const back = history.back;
+  let pushed = 0;
   let backs = 0;
-  mount(h(Sheet, { defaultDetent: 'half', title: 'Glow', onBack: () => (backs += 1), children: h('p') }));
-  press(dom.document.querySelector('.pu-sheet__back')!);
+  history.pushState = function (this: History, ...args: Parameters<History['pushState']>) {
+    pushed += 1;
+    return push.apply(this, args);
+  };
+  history.back = () => {
+    backs += 1;
+  };
+  const one = mount(h(Sheet, { modal: true, closable: true, defaultDetent: 'half', title: 'Glow', children: h('input') }));
+  assert.equal(pushed, 1, 'a step of its own');
+  assert.equal((history.state as { puSheets?: string[] } | null)?.puSheets?.length, 1);
+  fire(dom as unknown as Window, new dom.PopStateEvent('popstate', { state: null }));
+  await wait(5);
+  assert.ok(sheet() === null, 'Back took its step: closed');
+  assert.equal(backs, 0, 'the step is gone already');
+  one.unmount();
+  mount(h(Sheet, { modal: true, closable: true, defaultDetent: 'half', title: 'Glow', children: h('input') }));
+  typeKey(dom.document.activeElement ?? dom.document.body, 'Escape');
+  await wait(5);
+  assert.equal(backs, 1, 'closed by Esc, it takes its own step back');
+  history.pushState = push;
+  history.back = back;
+  restore();
+});
+
+test('the head: Done lowers it, Back calls back, both named; peek keeps the grabber', () => {
+  let backs = 0;
+  mount(h(Sheet, { defaultDetent: 'full', title: 'Glow', onBack: () => (backs += 1), children: 'x' }));
+  const back = dom.document.querySelector<HTMLElement>('.pu-sheet__back')!;
+  assert.equal(back.getAttribute('aria-label'), 'Back');
+  fire(back, new dom.MouseEvent('click', { bubbles: true }));
   assert.equal(backs, 1);
-  assert.equal(dom.document.querySelector('.pu-sheet__back')!.getAttribute('aria-label'), 'Back');
-  assert.equal(dom.document.querySelector('.pu-sheet__done')!.textContent, 'Done');
-  press(dom.document.querySelector('.pu-sheet__done')!);
-  assert.equal(sheet()!.getAttribute('data-detent'), 'peek');
+  const done = dom.document.querySelector<HTMLElement>('.pu-sheet__done')!;
+  assert.equal(done.textContent, 'Done');
+  fire(done, new dom.MouseEvent('click', { bubbles: true }));
+  assert.equal(sheet()?.getAttribute('data-detent'), 'peek', 'not closable: Done lowers it');
+  assert.ok(grab(), 'the grabber at peek');
 });
 
 test('the stack: push drills in with Back in the head, pop comes back', () => {
   function Rows() {
     const stack = useSheetStack();
-    return h('button', { type: 'button', id: 'drill', onClick: () => stack.push({ id: 'colour', title: 'Colour', body: h('p', { id: 'inside' }, 'hue') }) }, 'Colour');
+    return h('button', { id: 'more', onClick: () => stack.push({ id: 'deep', title: 'Spread', body: h('p', { id: 'deep-body' }, 'deep') }) }, `depth ${stack.depth}`);
   }
-  const root = { id: 'values', title: 'Glow', body: h(Rows) };
-  mount(h(Sheet, { defaultDetent: 'full', children: h(Sheet.Stack, { root }) }));
-  assert.equal(dom.document.querySelector('.pu-sheet__title')!.textContent, 'Glow');
-  same(dom.document.querySelector('.pu-sheet__back'), null);
-  press(dom.document.getElementById('drill')!);
-  assert.equal(dom.document.querySelector('.pu-sheet__title')!.textContent, 'Colour');
-  assert.ok(dom.document.getElementById('inside'));
-  assert.equal(dom.document.querySelector('.pu-sheet__page')!.getAttribute('data-moving'), 'in');
-  press(dom.document.querySelector('.pu-sheet__back')!);
-  assert.equal(dom.document.querySelector('.pu-sheet__title')!.textContent, 'Glow');
-  assert.ok(dom.document.getElementById('drill'));
+  mount(h(Sheet, { defaultDetent: 'full', children: h(Sheet.Stack, { root: { id: 'root', title: 'Glow', body: h(Rows) } }) }));
+  assert.equal(dom.document.querySelector('.pu-sheet__title')?.textContent, 'Glow');
+  assert.ok(dom.document.querySelector('.pu-sheet__back') === null, 'no Back at the root');
+  fire(dom.document.getElementById('more')!, new dom.MouseEvent('click', { bubbles: true }));
+  assert.equal(dom.document.querySelector('.pu-sheet__title')?.textContent, 'Spread');
+  assert.equal(dom.document.querySelector('.pu-sheet__page')?.getAttribute('data-moving'), 'in');
+  fire(dom.document.querySelector('.pu-sheet__back')!, new dom.MouseEvent('click', { bubbles: true }));
+  assert.equal(dom.document.querySelector('.pu-sheet__title')?.textContent, 'Glow');
+  assert.equal(dom.document.querySelector('.pu-sheet__page')?.getAttribute('data-moving'), 'out');
 });
 
-test('render: peek, half, full and fit, modal and not, turned', () => {
-  for (const detent of ['peek', 'half', 'full', 'fit'] as const)
-    for (const modal of [false, true]) {
-      const m = mount(h(Sheet, { detent, detents: ['peek', 'half', 'full', 'fit'], modal, title: 'Glow', children: h('p', null, 'rows') }));
-      assert.equal(sheet()!.getAttribute('data-detent'), detent);
-      assert.equal(sheet()!.getAttribute('role'), modal ? 'dialog' : 'region');
-      m.unmount();
-    }
+test('render: peek, half, full and fit (its content measured), modal and not, turned', () => {
+  for (const d of ['peek', 'half', 'full'] as const) {
+    mount(h(Sheet, { defaultDetent: d, title: 'Glow', children: 'x' }));
+    assert.equal(sheet()?.getAttribute('data-detent'), d);
+    assert.equal(height(), `${H[d]}px`, d);
+    assert.equal(sheet()?.getAttribute('role'), 'region');
+    cleanup();
+  }
+  const undo = sizeAll('pu-sheet__inner', 300, 200);
+  mount(h(Sheet, { modal: true, detents: ['fit'], defaultDetent: 'fit', title: 'Glow', children: 'x' }));
+  assert.equal(height(), `${200 + 16 + 44 + 8 + 8}px`, 'fit: its content, the grabber, the head and the padding');
+  assert.ok(sheet()?.hasAttribute('data-modal'));
+  assert.ok(dom.document.querySelector('.pu-sheet__scrim'));
+  cleanup();
+  undo();
   mount(h(Sheet, { side: true, title: 'Glow', children: h('p') }));
-  assert.equal(sheet()!.getAttribute('data-side'), 'end');
-  same(grab(), null, 'no grabber at the side');
+  assert.equal(sheet()?.getAttribute('data-side'), 'end');
+  same(grab(), null, 'turned: no grabber');
 });
 
-function fakeViewport(height: number, offsetTop = 0) {
+test('drawn at the end of the body with the theme, density, direction and language of where it stands, and kept', () => {
+  const m = mount(h('div', { id: 'region', 'data-theme': 'light', 'data-density': 'touch', dir: 'rtl', lang: 'he' }, h(Sheet, { defaultDetent: 'half', children: 'x' })));
+  const layer = dom.document.querySelector<HTMLElement>('.pu-sheet-layer')!;
+  assert.ok(!m.host.contains(layer), 'outside the region');
+  assert.equal(layer.getAttribute('data-theme'), 'light');
+  assert.equal(layer.getAttribute('data-density'), 'touch');
+  assert.equal(layer.getAttribute('dir'), 'rtl');
+  assert.equal(layer.getAttribute('lang'), 'he');
+});
+
+test('closed, it listens to nothing; 200 opens and closes leave nothing in the body', async () => {
+  const restore = stillMotion();
+  const watch = watchListeners();
+  const kids = dom.document.body.children.length;
+  function Toggle(props: { open: boolean }) {
+    return h(Sheet, { modal: true, closable: true, title: 'Glow', detent: props.open ? 'half' : 'closed', children: h('input') });
+  }
+  const m = mount(h(Toggle, { open: false }));
+  const atRest = watch.live();
+  assert.equal(atRest, 0, 'no listener while closed');
+  for (let i = 0; i < 200; i += 1) {
+    m.render(h(Toggle, { open: true }));
+    m.render(h(Toggle, { open: false }));
+  }
+  await wait(10);
+  assert.equal(watch.live(), 0, 'every listener taken away');
+  assert.equal(dom.document.body.children.length, kids + 1, 'only the mounted host is left');
+  assert.equal(dom.document.querySelectorAll('.pu-sheet, .pu-sheet-layer, [data-pu-safe-probe]').length, 0);
+  assert.equal(dom.document.querySelectorAll('[inert]').length, 0);
+  assert.equal(layersOpen(dom.document), 0);
+  m.unmount();
+  watch.stop();
+  restore();
+});
+
+function fakeViewport(heightPx: number, offsetTop = 0) {
   const target = new dom.EventTarget() as EventTarget & { height: number; offsetTop: number; width: number };
-  target.height = height;
+  target.height = heightPx;
   target.offsetTop = offsetTop;
   target.width = dom.innerWidth;
   Object.defineProperty(dom, 'visualViewport', { configurable: true, value: target });
@@ -256,7 +436,7 @@ function fakeInsets(top: number, bottom: number): () => void {
   };
 }
 
-test('safe areas: the device’s insets measured; the keyboard and the visual viewport written on <html>', () => {
+test('safe areas: insets of 47 and 34 measured; a visual viewport of 400 over 844 is a keyboard of 444, written on <html>', () => {
   const vv = fakeViewport(dom.innerHeight);
   const restore = fakeInsets(47, 34);
   let seen: Insets | null = null;
@@ -269,6 +449,8 @@ test('safe areas: the device’s insets measured; the keyboard and the visual vi
   const box = m.host.querySelector('.pu-safe-area')!;
   assert.equal(box.getAttribute('data-pu-safe'), 'top bottom');
   assert.equal(box.getAttribute('data-keyboard'), 'true');
+  const probe = dom.document.querySelector<HTMLElement>('[data-pu-safe-probe]')!;
+  assert.match(probe.style.cssText, /var\(--pu-safe-top/, 'the probe measures the token a page may set');
   vv.set(dom.innerHeight - 444);
   assert.equal(dom.document.documentElement.style.getPropertyValue('--pu-keyboard'), '444px');
   assert.equal(dom.document.documentElement.style.getPropertyValue('--pu-viewport-h'), `${dom.innerHeight - 444}px`);
@@ -280,36 +462,41 @@ test('safe areas: the device’s insets measured; the keyboard and the visual vi
   vv.stop();
 });
 
-test('with the keyboard up the detents are counted from the visual viewport, so they hold above it', () => {
+test('with the keyboard up the detents are counted from the visual viewport, and a focused field is kept in view', () => {
   const vv = fakeViewport(844);
-  mount(h(Sheet, { defaultDetent: 'half', children: h('input') }));
-  assert.equal(height(), `${detentHeights({ viewport: 844, safeTop: 0, bottom: 0, modal: false, fit: 844 }).half}px`);
+  let scrolled = 0;
+  const before = dom.HTMLElement.prototype.scrollIntoView;
+  dom.HTMLElement.prototype.scrollIntoView = function () {
+    scrolled += 1;
+  };
+  mount(h(Sheet, { defaultDetent: 'half', children: h('input', { id: 'field' }) }));
+  assert.equal(height(), `${detentHeights({ viewport: 844, safeTop: 0, safeBottom: 0, bottom: 0, modal: false, fit: 844 }).half}px`);
+  act(() => dom.document.getElementById('field')!.focus());
   vv.set(400);
-  assert.equal(height(), `${detentHeights({ viewport: 400, safeTop: 0, bottom: 0, modal: false, fit: 400 }).half}px`);
+  assert.equal(height(), `${detentHeights({ viewport: 400, safeTop: 0, safeBottom: 0, bottom: 0, modal: false, fit: 400 }).half}px`, 'the detent holds');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'half');
+  assert.ok(scrolled > 0, 'the field is brought into view');
+  dom.HTMLElement.prototype.scrollIntoView = before;
   cleanup();
   vv.stop();
 });
 
-test('a server and the first render agree: zeros, no measured values', async () => {
+test('a server and the first render agree: zeros, nothing measured, a sheet draws only its place', async () => {
   const { renderToString } = await import('react-dom/server');
   let seen: Insets | null = null;
   function Probe() {
     seen = useSafeArea();
     return h(SafeArea, { edges: ['bottom'], children: 'x' });
   }
-  const html = renderToString(h(Probe));
-  assert.equal(html, '<div class="pu-safe-area" data-pu-safe="bottom">x</div>');
+  assert.equal(renderToString(h(Probe)), '<div class="pu-safe-area" data-pu-safe="bottom">x</div>');
   assert.deepEqual(seen, { top: 0, right: 0, bottom: 0, left: 0, keyboard: 0, height: 0 });
+  assert.equal(renderToString(h(Sheet, { defaultDetent: 'half', title: 'Glow', children: 'x' })), '<span hidden="" data-pu-sheet-home=""></span>');
 });
 
 test('unmounted mid-drag, modal and open: no listener, no layer, no inert left', async () => {
-  const watch = watchWindowListeners();
+  const watch = watchListeners();
   const m = mount(h(Sheet, { modal: true, closable: true, defaultDetent: 'half', title: 'Glow', children: h('input') }));
-  await act(async () => pointer(grab()!, 'pointerdown', 200, { y: 400, pointerType: 'touch', pointerId: 9 }));
-  await act(async () => {
-    pointer(grab()!, 'pointermove', 200, { y: 300, pointerType: 'touch', pointerId: 9 });
-    await frame();
-  });
+  await drag(grab()!, 400, [300], false);
   assert.equal(layersOpen(dom.document), 1);
   m.unmount();
   assert.equal(layersOpen(dom.document), 0);

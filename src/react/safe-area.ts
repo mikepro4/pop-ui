@@ -4,6 +4,9 @@
 // as --pu-keyboard and --pu-viewport-h, one write per visualViewport event, outside React, while any part listens.
 // A part's state changes only when a value changes by a whole pixel. A server and the first render use zeros.
 //
+// The probe is padded by the --pu-safe-* tokens, which are env() unless a page sets them (a frame drawing a phone):
+// what the hook measures and what the stylesheets pad by are then always the same.
+//
 // Needs <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">.
 import { useSyncExternalStore, type JSX, type ReactNode, type Ref } from 'react';
 import { cx, renderPart, type RenderProp } from './parts.ts';
@@ -38,7 +41,8 @@ function start(doc: Document): () => void {
   probe.setAttribute('data-pu-safe-probe', '');
   probe.style.cssText =
     'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-    'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    'padding:var(--pu-safe-top,env(safe-area-inset-top,0px)) var(--pu-safe-right,env(safe-area-inset-right,0px)) ' +
+    'var(--pu-safe-bottom,env(safe-area-inset-bottom,0px)) var(--pu-safe-left,env(safe-area-inset-left,0px))';
   doc.body.append(probe);
   const root = doc.documentElement;
   const update = (): void => {
@@ -80,9 +84,22 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+const idle = (): (() => void) => () => {};
+const now = (): Insets => store.now;
+const none = (): Insets => ZERO;
+
+/**
+ * The measures while `active` (a closed sheet listens to nothing): zeros otherwise, on a server and in the first
+ * render.
+ */
+export function useInsets(active: boolean): Insets {
+  const insets = useSyncExternalStore(active ? subscribe : idle, active ? now : none, none);
+  return active ? insets : ZERO;
+}
+
 /** The screen's insets, the keyboard and the visual viewport's height; zeros on a server and in the first render. */
 export function useSafeArea(): Insets {
-  return useSyncExternalStore(subscribe, () => store.now, () => ZERO);
+  return useInsets(true);
 }
 
 export type SafeAreaProps = {

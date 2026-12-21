@@ -31,6 +31,23 @@ export type Messages = {
   resetWord: string;
   /** A close button's name (a popover's head). */
   close: string;
+  /** The name of a sheet's grabber, a slider through its resting heights. */
+  resizeSheet: string;
+  /** A sheet's resting heights, as the grabber says them. */
+  detents: Readonly<Record<'peek' | 'half' | 'full' | 'fit' | 'closed', string>>;
+  /** A dial's step buttons: "Less glow by 0.01", "More glow by 0.01". */
+  less: (label: string, by: string) => string;
+  more: (label: string, by: string) => string;
+  /** A dial's figure: what it is and what a press does. */
+  dialFigure: (label: string, said: string) => string;
+  /** The chip shown while a dial moves finely: "Fine × 0.1". */
+  fineChip: (factor: number) => string;
+  /** The number pad's line under its figure: the range and what the value was. */
+  padRange: (min: string, max: string, was: string) => string;
+  /** The number pad's keys that are not figures. */
+  padDelete: string;
+  padMinus: string;
+  padPoint: string;
   /** Units' spoken names, for what a screen reader says: { s: 'seconds', px: 'pixels' }. */
   units: Readonly<Record<string, string>>;
 };
@@ -59,6 +76,16 @@ export const MESSAGES: Messages = {
   redo: (label) => `Redo ${label}`,
   resetWord: 'Reset',
   close: 'Close',
+  resizeSheet: 'Resize the sheet',
+  detents: { peek: 'peek', half: 'half', full: 'full', fit: 'fitted', closed: 'closed' },
+  less: (label, by) => `Less ${label.toLowerCase()} by ${by}`,
+  more: (label, by) => `More ${label.toLowerCase()} by ${by}`,
+  dialFigure: (label, said) => `${label}: ${said}. Press to type, press twice to reset.`,
+  fineChip: (factor) => `Fine × ${factor}`,
+  padRange: (min, max, was) => `${min} to ${max}, was ${was}`,
+  padDelete: 'Delete a figure',
+  padMinus: 'Minus',
+  padPoint: 'Point',
   units: {
     px: 'pixels',
     s: 'seconds',
