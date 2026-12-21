@@ -633,8 +633,8 @@ function Overlay(props: OverlayProps): JSX.Element {
 
   // The keys on a light's body: the arrows move every chosen light that is free by the arrangement's units (one
   // commit a press); Space and ↵ choose it (⇧ adds).
-  const keys = useRef<{ gesture: string; key: string } | null>(null);
-  // An arrow still down when Esc took its move back: its repeats start nothing until it is released or pressed again.
+  const keys = useRef<{ gesture: string } | null>(null);
+  // Arrows still down when Esc took their move back: their repeats start nothing until a key is freshly pressed.
   const [escaped] = useState(escapedKey);
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const id = (event.target as Element).getAttribute?.('data-light');
@@ -642,7 +642,7 @@ function Overlay(props: OverlayProps): JSX.Element {
     if (event.key === 'Escape' && keys.current) {
       const k = keys.current;
       keys.current = null;
-      escaped.escaped(k.key);
+      escaped.escaped();
       // Esc while an arrow is held: the move is taken back and nothing is committed; the choice stays (a second Esc
       // chooses none, as ever). A run already ended by another gesture (a drag that began while the key was down,
       // and committed it first) is only forgotten: Esc does what it does at rest.
@@ -670,8 +670,7 @@ function Overlay(props: OverlayProps): JSX.Element {
     const step = event.shiftKey ? 0.1 : event.altKey ? 0.001 : 0.01;
     const chosen = control.chosen();
     const ids = chosen.includes(id) ? control.free(chosen) : [id];
-    const k = (keys.current ??= { gesture: nextGesture('key'), key: event.key });
-    k.key = event.key;
+    const k = (keys.current ??= { gesture: nextGesture('key') });
     const now = control.now();
     control.input(moveLights(now, ids, dir[0]! * step, dir[1]! * step), k.gesture, words.move, ids.length === 1 ? nameOf(now, ids[0]!, words) : words.lightsCount(ids.length));
   };
@@ -736,7 +735,6 @@ function Overlay(props: OverlayProps): JSX.Element {
       ...ownEvents({
         onKeyDownCapture,
         onKeyUpCapture: (event: ReactKeyboardEvent<HTMLDivElement>) => {
-          escaped.released(event.key);
           if (event.key.startsWith('Arrow')) endKeys();
         },
         onBlurCapture: endKeys,

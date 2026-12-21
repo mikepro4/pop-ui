@@ -199,6 +199,21 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: 'ruler ↑ held, → held too, Esc, then both repeat: only ↑ commits',
+    reference: 0.66,
+    run: async () => {
+      const el = ruler();
+      await act(async () => key(el, 'keydown', 'ArrowUp'));
+      await act(async () => key(el, 'keydown', 'ArrowUp', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      for (const k of ['ArrowRight', 'ArrowRight', 'ArrowUp']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
+      await act(async () => key(el, 'keyup', 'ArrowUp'));
+    },
+  },
+  {
     gesture: 'Reset button',
     reference: 0,
     run: async () => {

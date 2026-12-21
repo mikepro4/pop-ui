@@ -104,6 +104,23 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: 'track ↑ held, → held too, Esc, then both repeat: only ↑ (ended as → began) commits',
+    start: 0.64,
+    spec: TRACK,
+    reference: 0.66,
+    run: async (_p, t) => {
+      const el = well(t);
+      await act(async () => key(el, 'keydown', 'ArrowUp'));
+      await act(async () => key(el, 'keydown', 'ArrowUp', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      for (const k of ['ArrowRight', 'ArrowRight', 'ArrowUp']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
+      await act(async () => key(el, 'keyup', 'ArrowUp'));
+    },
+  },
+  {
     gesture: 'track drag then Esc',
     start: 0.64,
     spec: TRACK,

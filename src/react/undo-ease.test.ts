@@ -115,6 +115,38 @@ const CASES: Case[] = [
   },
   {
     part: 'row',
+    gesture: '↑ held, → held too, Esc, then both repeat: only ↑ commits',
+    start: half,
+    run: async (_p, t) => {
+      const el = t.q('.pu-easerow__glyph');
+      await act(async () => key(el, 'keydown', 'ArrowUp'));
+      await act(async () => key(el, 'keydown', 'ArrowUp', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'Escape'));
+      for (const k of ['ArrowRight', 'ArrowRight', 'ArrowUp']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
+      await act(async () => key(el, 'keyup', 'ArrowUp'));
+    },
+  },
+  {
+    part: 'pad',
+    gesture: 'handle → held, ↑ held too, Esc, then both repeat: only → commits',
+    start: BEZ,
+    run: async () => {
+      const el = handles()[0]!;
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowUp'));
+      await act(async () => key(el, 'keydown', 'ArrowUp', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'Escape'));
+      for (const k of ['ArrowUp', 'ArrowUp', 'ArrowRight']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowUp'));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
+    },
+  },
+  {
+    part: 'row',
     gesture: 'library: hover one, click it',
     start: 'out',
     reference: 'cubic-bezier(0.16, 1, 0.3, 1)',

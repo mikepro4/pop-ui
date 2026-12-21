@@ -642,7 +642,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (live.current || keyRun.current) return;
     paint({ hit: { what: 'graph' }, gesture: '', base: tracks, moves: [], frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 }, false);
   });
-  // An arrow still down when Esc took its run back: its repeats start nothing until it is released or pressed again.
+  // Arrows still down when Esc took their run back: their repeats start nothing until a key is freshly pressed.
   const [escaped] = useState(escapedKey);
   const settleKeys = (): void => {
     const r = keyRun.current;
@@ -669,7 +669,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const r = keyRun.current;
     keyRun.current = null;
     if (!r) return false;
-    escaped.escaped(r.key);
+    escaped.escaped();
     paint({ hit: { what: 'graph' }, gesture: r.gesture, base: r.base, moves: [], frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 });
     setSettled((n) => n + 1);
     if (r.moves.length) latest.current.onCancel?.(commitMoves(r.base, r.moves).from, r.gesture);
@@ -778,7 +778,6 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   const keyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    escaped.released(event.key);
     if (keyRun.current?.key === event.key) settleKeys();
   };
   const blur = (event: { relatedTarget: EventTarget | null }): void => {

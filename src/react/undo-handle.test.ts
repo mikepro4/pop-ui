@@ -101,6 +101,21 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: '→ held, ↓ held too (one gesture), Esc, then both repeat: nothing committed',
+    cancelled: true,
+    run: async (_p, b) => {
+      const el = b;
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowDown'));
+      await act(async () => key(el, 'keydown', 'ArrowDown', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'Escape'));
+      for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowDown'));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
+    },
+  },
+  {
     gesture: 'a bar’s ⇧ → held, then Esc',
     more: { kind: 'bar' },
     cancelled: true,

@@ -146,8 +146,8 @@ export function Handle(props: HandleProps): JSX.Element | null {
 
   // Where the drag began (its true place) and the place it has reached.
   const grip = useRef<{ from: Place; at: Place; chosen: boolean | undefined } | null>(null);
-  const keyed = useRef<{ from: Place; at: Place; gesture: string; mods: Mods; key: string } | null>(null);
-  // An arrow still down when Esc took its move back: its repeats start nothing until it is released or pressed again.
+  const keyed = useRef<{ from: Place; at: Place; gesture: string; mods: Mods } | null>(null);
+  // Arrows still down when Esc took their move back: their repeats start nothing until a key is freshly pressed.
   const [escaped] = useState(escapedKey);
 
   const axis = props.axis ?? (kind === 'bar' ? 'x' : 'both');
@@ -253,7 +253,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       event.stopPropagation();
       const k = keyed.current;
       keyed.current = null;
-      escaped.escaped(k.key);
+      escaped.escaped();
       props.onCancel?.(k.from, k.gesture);
       return;
     }
@@ -269,10 +269,9 @@ export function Handle(props: HandleProps): JSX.Element | null {
     event.preventDefault();
     if (escaped.ignores(event)) return;
     const step = (props.step ?? 0.01) * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
-    const k = (keyed.current ??= { from: place, at: place, gesture: nextGesture('key'), mods: modsOf(event), key: event.key });
+    const k = (keyed.current ??= { from: place, at: place, gesture: nextGesture('key'), mods: modsOf(event) });
     k.at = { x: round6(k.at.x + dir[0] * step), y: round6(k.at.y + dir[1] * step) };
     k.mods = modsOf(event);
-    k.key = event.key;
     props.onInput(k.at, k.mods, k.gesture);
   };
 
@@ -309,7 +308,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
       'data-pu-cursor': kind === 'bar' ? (axis === 'y' ? 'resize-ns' : 'resize-ew') : undefined,
       onKeyDown,
       onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-        escaped.released(event.key);
         if (ARROWS[event.key]) endKeys();
       },
       onBlur: endKeys,

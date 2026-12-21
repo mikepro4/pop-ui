@@ -177,6 +177,21 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: 'body → held, ↓ held too (one gesture), Esc, then both repeat: nothing committed',
+    cancel: true,
+    run: async (_p, l) => {
+      const el = l.body('a');
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowDown'));
+      await act(async () => key(el, 'keydown', 'ArrowDown', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'Escape'));
+      for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowDown'));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
+    },
+  },
+  {
     gesture: 'two chosen, ⇧ ↓ held then Esc',
     selected: ['a', 'b'],
     cancel: true,

@@ -6,22 +6,14 @@ import { commitHold } from './commit-hold.ts';
 import { escapedKey, keySteps } from './key-steps.ts';
 import type { Commit } from './types.ts';
 
-test('escapedKey: after Esc, repeats of that key are left alone until it is released, or pressed again', () => {
+test('escapedKey: after Esc, every repeat is left alone (one arrow held, or two) until a key is freshly pressed', () => {
   const e = escapedKey();
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), false, 'nothing escaped yet');
-  e.escaped('ArrowUp');
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), true);
-  assert.equal(e.ignores({ key: 'ArrowDown', repeat: true }), false, 'another key is its own');
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), true, 'still down');
-  e.released('ArrowDown');
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), true, 'another key’s release changes nothing');
-  e.released('ArrowUp');
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), false, 'released: its next keydown is its own again');
-  e.escaped('ArrowUp');
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: false }), false, 'a fresh press (its keyup was missed) is a press');
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), false, 'and its repeats are its own');
-  e.escaped(null);
-  assert.equal(e.ignores({ key: 'ArrowUp', repeat: true }), false);
+  assert.equal(e.ignores({ repeat: true }), false, 'nothing escaped yet');
+  e.escaped();
+  assert.equal(e.ignores({ repeat: true }), true);
+  assert.equal(e.ignores({ repeat: true }), true, 'another arrow still held, repeating');
+  assert.equal(e.ignores({ repeat: false }), false, 'a fresh press is a press');
+  assert.equal(e.ignores({ repeat: true }), false, 'and its repeats are its own');
 });
 
 function steps() {

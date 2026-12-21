@@ -77,7 +77,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const input = useRef<HTMLInputElement | null>(null);
   const pointer = useRef<Running | null>(null);
   const keyRun = useRef<KeyRun | null>(null);
-  // A held key Esc took back: its repeats start nothing until it is released or pressed again.
+  // Keys still down when Esc took their gesture back: their repeats start nothing until a key is freshly pressed.
   const [escaped] = useState(escapedKey);
   const typing = useRef<Typing | null>(null);
   const draftRef = useRef<string | null>(null);
@@ -311,7 +311,7 @@ export function useValue(options: UseValueOptions): UseValue {
       keyRun.current = null;
       run.detach();
       if (cancelled) {
-        escaped.escaped(run.key);
+        escaped.escaped();
         tools.show(run.from);
         tools.now().onCancel?.(run.from, run.gesture);
       } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(run.from, run.gesture);
@@ -334,7 +334,6 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!run) {
         const view = event.currentTarget.ownerDocument.defaultView ?? window;
         const up = (e: KeyboardEvent) => {
-          escaped.released(e.key);
           if (e.key === keyRun.current?.key) endKey();
         };
         const esc = (e: KeyboardEvent) => {
@@ -544,10 +543,9 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const onKeyUp = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
-      escaped.released(event.key);
       if (event.key === keyRun.current?.key) endKey();
     },
-    [endKey, escaped],
+    [endKey],
   );
 
   const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick }), [handlersFor, drags, onDoubleClick]);
