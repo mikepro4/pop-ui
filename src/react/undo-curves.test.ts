@@ -84,6 +84,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       },
       onCommit: (c: Commit<readonly KeyMove[]>) => {
         probe.commits.push(c);
+        if (consumer === 'R=') return;
         if (consumer === 'R0') return false;
         if (consumer === 'N') {
           history.record(c, () => {});
@@ -103,7 +104,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       onCancel: (from: readonly KeyMove[]) => {
         probe.cancels.push(from);
         late.current = { ready: [], fresh: [] };
-        if (consumer !== 'N' && consumer !== 'R0') apply(from);
+        if (consumer !== 'N' && consumer !== 'R=' && consumer !== 'R0') apply(from);
       },
       ...more,
     });
@@ -457,3 +458,34 @@ test('CurveEditor: a drag answered false (not applied) is drawn back at once; a 
   const last = c.probe.commits.at(-1)!;
   assert.ok(last.from.some((m) => m.key === 'b' && m.ease === 'cubic-bezier(0.1, 0.2, 0.3, 0.4)'), JSON.stringify(last.from));
 });
+
+test('CurveEditor, outside <HoldCommits> (the default): arrows held together that came back where they began (in time, in value, on a handle) are one cancel, putting back the start, no commit', async () => {
+  for (const [a, b, on] of [['ArrowRight', 'ArrowLeft', 'key'], ['ArrowUp', 'ArrowDown', 'key'], ['ArrowUp', 'ArrowDown', 'handle']] as const) {
+    const { probe } = mountCurves('C', START);
+    const el = () => (on === 'key' ? keyEl('b') : handleEl(0));
+    await act(async () => key(el(), 'keydown', a));
+    await act(async () => key(el(), 'keydown', b));
+    await act(async () => key(el(), 'keyup', a));
+    await act(async () => key(el(), 'keyup', b));
+    assert.equal(probe.commits.length, 0, `${a} ${b} on a ${on}: ${JSON.stringify(probe.commits)}`);
+    assert.equal(probe.cancels.length, 1, `${a} ${b} on a ${on}`);
+    assert.ok(equalData(applyMoves(START, probe.cancels[0]!), START), JSON.stringify(probe.cancels[0]));
+    cleanup();
+  }
+});
+
+// Outside <HoldCommits> the editor is not painted again after a gesture: React redraws a key only when the tracks given
+// change, so under a store that refuses by staying (R=) or applies nothing (N) a key moved by the keys stays where they
+// left it, as on main. Inside, it is painted again from the tracks drawn after every render with no gesture going on.
+// Pinned, so that a change of it outside is deliberate.
+for (const consumer of ['R=', 'N'] as const)
+  test(`As on main, outside <HoldCommits>, CurveEditor under ${consumer}: after its keys a key stays drawn where they left it`, async () => {
+    const { probe } = mountCurves(consumer, START);
+    const was = keyEl('b').getAttribute('transform');
+    await act(async () => key(keyEl('b'), 'keydown', 'ArrowUp'));
+    await act(async () => key(keyEl('b'), 'keyup', 'ArrowUp'));
+    await act(async () => frame());
+    assert.equal(probe.commits.length, 1);
+    assert.ok(keyEl('b').getAttribute('transform') !== was, `drawn where the keys left it: ${keyEl('b').getAttribute('transform')}`);
+    assert.ok(equalData(probe.tracks(), START), 'the tracks given never changed');
+  });

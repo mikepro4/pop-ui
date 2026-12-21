@@ -603,3 +603,42 @@ test('EaseRow: its popover pad’s drag is the row’s commit: held for a silent
     cleanup();
   }
 });
+
+test('EaseRow and BezierPad, outside <HoldCommits> (the default): a drag, or the pad’s arrows held together, that came back where they began are one cancel each, to the start, no commit', async () => {
+  const g = mountPart('C', half, 'row');
+  const glyph = g.t.q('.pu-easerow__glyph');
+  await drag(g.probe, glyph, [10, 10], [[30, 10], [10, 10]]);
+  assert.equal(g.probe.commits.length, 0, 'the row');
+  assert.deepEqual(g.probe.cancels, [half], 'the row: the bend back (its arrows bend by its feel, and do not come back exactly)');
+  cleanup();
+  const q = mountPart('C', BEZ, 'pad');
+  const [x0, y0] = where(handles()[0]!);
+  await drag(q.probe, dom.document.querySelector('.pu-bezierpad__pad')!, [x0, y0], [[x0 + 20, y0], [x0, y0]]);
+  await act(async () => key(handles()[0]!, 'keydown', 'ArrowUp'));
+  await act(async () => key(handles()[0]!, 'keydown', 'ArrowDown'));
+  await act(async () => key(handles()[0]!, 'keyup', 'ArrowDown'));
+  await act(async () => key(handles()[0]!, 'keyup', 'ArrowUp'));
+  assert.equal(q.probe.commits.length, 0, 'the pad');
+  assert.deepEqual(q.probe.cancels, [BEZ, BEZ], 'the pad: the drag back, the arrows back');
+});
+
+// Outside <HoldCommits> the pad is not painted again after a gesture: React redraws it only when the easing given
+// changes, so under a store that refuses by staying (R=) or applies nothing (N) its handle, arm and curve stay where
+// the gesture left them, as on main (its four numbers, being Values, go back). Inside, it is painted again from the
+// easing drawn after every render with no gesture going on. Pinned, so that a change of it outside is deliberate.
+for (const consumer of ['R=', 'N'] as const)
+  test(`As on main, outside <HoldCommits>, BezierPad under ${consumer}: after a drag and after its keys the handle stays drawn where the gesture left it`, async () => {
+    const { probe } = mountPart(consumer, BEZ, 'pad');
+    const was = handles()[0]!.getAttribute('transform');
+    const [hx, hy] = where(handles()[0]!);
+    await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+    await act(async () => frame());
+    const dragged = handles()[0]!.getAttribute('transform');
+    assert.ok(dragged !== was, `drawn where the drag left it: ${dragged}`);
+    assert.equal(dom.document.querySelector('.pu-bezierpad__arm')!.getAttribute('x2'), String(where(handles()[0]!)[0]));
+    await act(async () => key(handles()[0]!, 'keydown', 'ArrowDown'));
+    await act(async () => key(handles()[0]!, 'keyup', 'ArrowDown'));
+    await act(async () => frame());
+    assert.ok(handles()[0]!.getAttribute('transform') !== was, 'and where the keys left it');
+    assert.equal(probe.value(), BEZ, 'the value given never changed');
+  });

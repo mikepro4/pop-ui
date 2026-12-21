@@ -24,7 +24,7 @@ import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
 import type { Bezier, Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
-import { useCommitHold } from './commit-hold.ts';
+import { sameData, useCommitHold } from './commit-hold.ts';
 import { ICONS } from './curve-icons.ts';
 import { PAD_X, placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range } from './curve-layout.ts';
 import {
@@ -655,7 +655,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (!r) return;
     setSettled((n) => n + 1);
     const c = commitMoves(r.base, r.moves);
-    if (c.value.length) {
+    // Arrows that came back where they began (→ then ←) leave every key as it was: a cancel, not a commit.
+    if (c.value.length && !sameData(c.value, c.from)) {
       sendCommit(r.base, { value: c.value, from: c.from, gesture: r.gesture, label: r.what });
       say(r.what);
     } else latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);

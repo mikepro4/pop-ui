@@ -10,7 +10,7 @@ import type { LightsValue } from '../lights/field.ts';
 import { sameValue } from './lights-edit.ts';
 import type { Commit } from './types.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
-import { within, inHold, CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, CONSUMERS, equalData, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 
 // The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
 // every other test is outside it, as an application is by default.
@@ -513,4 +513,13 @@ test('Lights under CL: a copy of the old value given again during the next gestu
   await act(async () => key(l.body('a'), 'keyup', 'ArrowDown'));
   assert.equal(l.probe.cancels.length, 0, 'no cancel');
   holds(await judgeTwo(l.probe), 'Lights, a copy given again, CL');
+});
+
+test('Lights, outside <HoldCommits> (the default): a drag that came back where it began is one cancel, to the start, no commit', async () => {
+  const l = mountLights('C');
+  const start = l.probe.start;
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, [{ x: 130, y: 50 }, { x: 100, y: 50 }]);
+  assert.equal(l.probe.commits.length, 0);
+  assert.equal(l.probe.cancels.length, 1);
+  assert.ok(equalData(l.probe.cancels[0], start), JSON.stringify(l.probe.cancels[0]));
 });

@@ -441,3 +441,19 @@ test('Dial: a drag answered false is drawn back at once; a drag that came back w
   assert.equal(c.probe.commits.length, 0);
   assert.equal(c.probe.cancels.length, 1);
 });
+
+test('Dial, outside <HoldCommits> (the default): a drag, or arrows held together, that came back where they began are one cancel each, to the start, no commit', async () => {
+  const { probe } = mountDial('C', 0.64, 'dial');
+  await act(async () => pointer(ruler(), 'pointerdown', 400));
+  for (const x of [440, 400]) {
+    await act(async () => pointer(ruler(), 'pointermove', x));
+    await frame();
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 400, { buttons: 0 }));
+  await act(async () => key(ruler(), 'keydown', 'ArrowUp'));
+  await act(async () => key(ruler(), 'keydown', 'ArrowDown'));
+  await act(async () => key(ruler(), 'keyup', 'ArrowUp'));
+  await act(async () => key(ruler(), 'keyup', 'ArrowDown'));
+  assert.equal(probe.commits.length, 0);
+  assert.deepEqual(probe.cancels, [0.64, 0.64]);
+});

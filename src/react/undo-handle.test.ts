@@ -245,3 +245,14 @@ test('Handle: a drag answered false is drawn back at once; a drag or keys that c
   assert.equal(s.probe.commits.length, 0);
   assert.equal(s.probe.cancels.length, 2);
 });
+
+test('Handle, outside <HoldCommits> (the default): a drag, or arrows held together, that came back where they began are one cancel each, to the start, no commit', async () => {
+  const s = setup('C');
+  await drag(s.probe, s.button, { x: 10, y: 10 }, [{ x: 30, y: 10 }, { x: 10, y: 10 }]);
+  await act(async () => key(s.button, 'keydown', 'ArrowRight'));
+  await act(async () => key(s.button, 'keydown', 'ArrowLeft'));
+  await act(async () => key(s.button, 'keyup', 'ArrowLeft'));
+  await act(async () => key(s.button, 'keyup', 'ArrowRight'));
+  assert.equal(s.probe.commits.length, 0);
+  assert.deepEqual(s.probe.cancels, [{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }]);
+});
