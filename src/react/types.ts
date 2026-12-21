@@ -35,7 +35,7 @@ export type ValueEvents<T> = {
   /**
    * Esc, a lost pointer, or a gesture that came back where it began: put back `from`; nothing was committed. Inside
    * `<HoldCommits>`, a gesture begun from a commit you have not taken yet hands back what you gave as it began (or that
-   * commit, once it has landed, or your own answer to it): never a value you have not accepted, however late the cancel.
+   * commit, once it has landed): never a value you have not accepted, however late the cancel.
    */
   onCancel?: (from: T, gesture: string) => void;
 };

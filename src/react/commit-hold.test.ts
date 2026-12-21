@@ -301,14 +301,14 @@ test('start: begun from a held commit, then that commit lands while it goes on: 
   assert.equal(back(), 0.94);
 });
 
-test('start: begun from a held commit, then the application answers with a value of its own: it is cancelled back to that', () => {
+test('start: begun from a held commit, then the application gives a value of its own while it goes on: still what it gave as it began (that value may answer the gesture’s own inputs)', () => {
   const { hold } = held<number>();
   hold.read(0.64);
   hold.keep({ value: 0.94, from: 0.64 });
   const back = hold.start(hold.read(0.64));
   hold.read(0.9);
   hold.read(0.5);
-  assert.equal(back(), 0.9, 'the answer that ended the hold, not what came after it');
+  assert.equal(back(), 0.64);
 });
 
 test('start: begun from a held commit, then onCommit answered false: cancelled back to what the application gave', () => {

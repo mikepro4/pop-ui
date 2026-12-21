@@ -16,9 +16,10 @@
 //
 // A gesture begun from a held commit is cancelled back to what the application holds, never to the held value it has
 // not accepted. That is decided as the gesture begins (`start`): the value the application gives at that moment; if
-// the held commit then lands (even past the bound), or the application answers it with a value of its own, while the
-// gesture goes on, that value. The bound or a `false` answer changes nothing else of it: the application still holds
-// what it gave.
+// the held commit then lands while the gesture goes on (even past the bound), that commit. Nothing else the
+// application gives meanwhile changes it: once a gesture runs, a value given may answer its own inputs (an echo, a
+// clamp of them), and the hold cannot tell that from an answer to the earlier commit. The bound or a `false` answer
+// changes nothing of it either: the application still holds what it gave.
 import { createContext, createElement, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 
 /** The longest a commit is held while the application stays silent (ms), counted from the first unanswered commit. */
@@ -61,9 +62,9 @@ export type CommitHold<T> = {
   answer(result: unknown): void;
   /**
    * A gesture begins from `from` (what `read` gave): the value its cancel will hand back, as a function to call when
-   * it is cancelled. `from` itself when no commit is held. While one is held, what the application gives now, until
-   * that commit lands or is answered with another value (then that value): never the held value, which the application
-   * has not accepted, however late the cancel comes.
+   * it is cancelled. `from` itself when no commit is held. While one is held, what the application gives now, or that
+   * commit once it lands: never the held value before the application has taken it, and never a value the application
+   * gave while the gesture ran (an answer to its own inputs, as likely as to the commit), however late the cancel.
    */
   start(from: T): () => T;
   /** Ends the hold now. */
@@ -78,8 +79,8 @@ export type CommitHold<T> = {
 /** A held chain: what was given as it began, the values of its commits in order (the last is drawn), its first time,
  *  and what the gestures begun from it will hand back if cancelled. */
 type Kept<T> = { quiet: T; values: T[]; since: number; begun: Begun<T>[] };
-/** A gesture begun from a held commit: what its cancel hands back, and whether the application has answered since. */
-type Begun<T> = { back: T; answered: boolean };
+/** A gesture begun from a held commit: what its cancel hands back, and whether that commit has landed since. */
+type Begun<T> = { back: T; landed: boolean };
 
 const performanceNow = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
@@ -94,10 +95,10 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
   /** Silent: what is given is what was given as the chain began, or an earlier commit of it landing. */
   const silent = (k: Kept<T>, given: T): boolean => same(given, k.quiet) || k.values.slice(0, -1).some((v) => same(given, v));
   const on = (): Kept<T> | null => (kept && clock() < kept.since + most ? kept : null);
-  /** The chain is over. With `answer` (the commit landed, or another value was given) the gestures begun from it
-   *  hand that back; without (the bound, a `false`), what was given as each began. */
-  const end = (answer?: { value: T }): void => {
-    if (kept && answer) for (const b of kept.begun) Object.assign(b, { back: answer.value, answered: true });
+  /** The chain is over. With `landed` (its latest commit given) the gestures begun from it hand that back; without
+   *  (another value, the bound, a `false`), what was given as each began. */
+  const end = (landed?: { value: T }): void => {
+    if (kept && landed) for (const b of kept.begun) Object.assign(b, { back: landed.value, landed: true });
     kept = null;
   };
   return {
@@ -105,7 +106,8 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
     read(given) {
       const k = on();
       if (!k) end();
-      else if (same(given, latest(k)) || !silent(k, given)) end({ value: given });
+      else if (same(given, latest(k))) end({ value: given });
+      else if (!silent(k, given)) end();
       seen = { value: given };
       return kept ? latest(kept) : given;
     },
@@ -114,7 +116,7 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
       // Silent through the gesture: what is given now is what was given as it began (its `from`, or, with a chain
       // held, what the chain began with or an earlier commit of it). Anything else is the application's answer.
       if (!seen || !(k ? silent(k, seen.value) : same(seen.value, commit.from))) {
-        end(k && seen ? seen : undefined);
+        end();
         return;
       }
       kept = k ? { ...k, values: [...k.values, commit.value] } : { quiet: seen.value, values: [commit.value], since: clock(), begun: [] };
@@ -125,11 +127,11 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
     start(from) {
       const k = on();
       if (!k || !seen) return () => from;
-      const begun: Begun<T> = { back: seen.value, answered: false };
+      const begun: Begun<T> = { back: seen.value, landed: false };
       k.begun.push(begun);
       // Unanswered when the hold ended (the bound): the commit it began from may still land later, and then it is
       // the application's value.
-      return () => (!begun.answered && seen && same(seen.value, from) ? from : begun.back);
+      return () => (!begun.landed && seen && same(seen.value, from) ? from : begun.back);
     },
     clear() {
       end();

@@ -315,3 +315,128 @@ test('inside <HoldCommits>, Value: a store that applies a commit 100 ms late; a 
   assert.deepEqual(out.cancels, [0.94]);
   assert.equal(out.now, 0.94);
 });
+
+// A page that echoes inputs: clamped at its limit (so the first gesture's commit, clamped to what the page had, is
+// held), or a frame late with no clamp. A second gesture begun at once from the held commit, then Esc: its cancel never
+// hands back what the page gave in answer to that gesture's own inputs. Clamped: back to the limit; late: back to the
+// first commit, which the page took.
+type Echo = 'clamp' | 'late';
+function useEchoing<T>(start: T, clamp: (v: T) => T, echo: Echo, out: { now: T; cancels: T[]; commits: Commit<T>[] }) {
+  const [value, setValue] = useState<T>(start);
+  out.now = value;
+  return {
+    value,
+    onInput: (v: T) => (echo === 'clamp' ? setValue(clamp(v)) : void requestAnimationFrame(() => setValue(v))),
+    onCommit: (c: Commit<T>) => {
+      out.commits.push(c);
+      setValue(echo === 'clamp' ? clamp(c.value) : c.value);
+    },
+    onCancel: (from: T) => {
+      out.cancels.push(from);
+      setValue(from);
+    },
+  };
+}
+type EchoCase<T> = { start: Record<Echo, T>; clamp: (v: T) => T; draw(c: ReturnType<typeof useEchoing<T>>): ReactNode; first: Record<Echo, () => Promise<void>>; second(): Promise<void> };
+const knob = () => dom.document.querySelector<HTMLElement>('.pu-handle')!;
+const track = () => {
+  const el = dom.document.querySelector<HTMLElement>('.pu-value__well')!;
+  drawAt(el, 1, 200, 24);
+  return el;
+};
+const dialRuler = () => dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+const ECHOES: [string, EchoCase<unknown>][] = [
+  [
+    'a Handle (its limit x 0.6)',
+    {
+      start: { clamp: { x: 0.6, y: 0.5 }, late: { x: 0.6, y: 0.5 } },
+      clamp: (v) => ({ x: Math.min((v as Place).x, 0.6), y: (v as Place).y }),
+      draw: (c) => h(Frame, { title: 'Glow' }, h(Handle, { kind: 'point', label: 'Glow', x: (c.value as Place).x, y: (c.value as Place).y, onInput: (p: Place) => c.onInput(p), onCommit: c.onCommit, onCancel: c.onCancel })),
+      first: {
+        clamp: async () => {
+          await act(async () => key(knob(), 'keydown', 'ArrowRight'));
+          await act(async () => key(knob(), 'keyup', 'ArrowRight'));
+        },
+        late: async () => {
+          await act(async () => pointer(knob(), 'pointerdown', 10, { y: 10 }));
+          await moved(knob(), [[30, 10], [50, 10]]);
+          await act(async () => pointer(knob(), 'pointerup', 50, { y: 10 }));
+        },
+      },
+      second: async () => {
+        await act(async () => pointer(knob(), 'pointerdown', 10, { y: 10 }));
+        await moved(knob(), [[10, 30], [10, 50], [10, 70]]);
+        await act(async () => key(knob(), 'keydown', 'Escape'));
+        await act(async () => pointer(knob(), 'pointerup', 10, { y: 70 }));
+      },
+    } as EchoCase<unknown>,
+  ],
+  [
+    'Value (its limit 1)',
+    {
+      start: { clamp: 1, late: 0.64 },
+      clamp: (v) => Math.min(v as number, 1),
+      draw: (c) => h(Value, { label: 'Glow', look: 'track', min: 0, max: 2, step: 0.01, resetValue: 0, value: c.value as number, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel } as ValueProps),
+      first: {
+        clamp: async () => {
+          await act(async () => key(track(), 'keydown', 'ArrowUp'));
+          await act(async () => key(track(), 'keyup', 'ArrowUp'));
+        },
+        late: async () => {
+          await act(async () => pointer(track(), 'pointerdown', 10));
+          await moved(track(), [30, 40]);
+          await act(async () => pointer(track(), 'pointerup', 40));
+        },
+      },
+      second: async () => {
+        await act(async () => pointer(track(), 'pointerdown', 40));
+        await moved(track(), [30, 20]);
+        await escape();
+        await act(async () => pointer(track(), 'pointerup', 20));
+      },
+    } as EchoCase<unknown>,
+  ],
+  [
+    'the Dial (its limit 1)',
+    {
+      start: { clamp: 1, late: 0.64 },
+      clamp: (v) => Math.min(v as number, 1),
+      draw: (c) => h(Dial, { label: 'Glow', unit: 's', min: 0, max: 2, step: 0.01, resetValue: 0, value: c.value as number, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel } as DialProps),
+      first: {
+        clamp: async () => {
+          await act(async () => key(dialRuler(), 'keydown', 'ArrowUp'));
+          await act(async () => key(dialRuler(), 'keyup', 'ArrowUp'));
+        },
+        late: async () => {
+          await act(async () => pointer(dialRuler(), 'pointerdown', 400));
+          await moved(dialRuler(), [390, 360, 340]);
+          await act(async () => pointer(dialRuler(), 'pointerup', 340, { buttons: 0 }));
+        },
+      },
+      second: async () => {
+        await act(async () => pointer(dialRuler(), 'pointerdown', 400));
+        await moved(dialRuler(), [410, 430]);
+        await escape();
+        await act(async () => pointer(dialRuler(), 'pointerup', 430, { buttons: 0 }));
+      },
+    } as EchoCase<unknown>,
+  ],
+];
+for (const [name, c] of ECHOES)
+  for (const echo of ['clamp', 'late'] as const)
+    test(`inside <HoldCommits>, ${name}, a page that echoes inputs ${echo === 'clamp' ? 'clamped at its limit' : 'a frame late'}: a second gesture begun at once, then Esc: its cancel never hands back the page’s answer to that gesture’s own inputs`, async () => {
+      if (name.startsWith('a Handle')) unsize = sizeAll('pu-frame__picture', 400, 200);
+      const out = { now: c.start[echo], cancels: [] as unknown[], commits: [] as Commit<unknown>[] };
+      function Page(): ReactNode {
+        return c.draw(useEchoing(c.start[echo], c.clamp, echo, out));
+      }
+      mountTree(h(HoldCommits, null, h(Page)));
+      await c.first[echo]();
+      await wait(30);
+      assert.equal(out.commits.length, 1, 'the first gesture committed');
+      await c.second();
+      await wait(450);
+      const expected = echo === 'clamp' ? c.start.clamp : out.commits[0]!.value;
+      assert.equal(JSON.stringify(out.cancels), JSON.stringify([expected]), 'one cancel');
+      assert.equal(JSON.stringify(out.now), JSON.stringify(expected), 'the page ends there');
+    });
