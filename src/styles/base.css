@@ -1,0 +1,278 @@
+/*
+ * The base: the few rules every part of POP UI shares. They touch POP UI's own elements only (everything whose
+ * class starts with pu-) and the attributes POP UI defines (data-kind-hue, data-cursor, data-gesture), never the
+ * rest of your page. Every selector of a part is wrapped in :where(), so it weighs nothing and a component's own
+ * rule, or yours, always wins.
+ */
+
+@layer pop-ui.reset {
+  :where([class^="pu-"], [class*=" pu-"]),
+  :where([class^="pu-"], [class*=" pu-"])::before,
+  :where([class^="pu-"], [class*=" pu-"])::after {
+    box-sizing: border-box;
+  }
+}
+
+@layer pop-ui.base {
+  /* ------------------------------------------------------------------------------------------------ corners */
+
+  /* Every rounded part is a superellipse where the browser draws one (the radius tokens are already 0.8 where it
+     does not: tokens.css). A part with no radius is not changed by it. */
+  :where([class^="pu-"], [class*=" pu-"]) {
+    corner-shape: var(--pu-corner-shape);
+  }
+
+  /* Round things are true circles: a 50% radius alone would be drawn as a squircle under a superellipse. */
+  :where(.pu-round, [data-round]) {
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- focus */
+
+  /*
+   * One focus rule for every part. The ring shows when focus came from the keyboard (:focus-visible), and in a field
+   * being typed in however it was reached; never after a press of the pointer on a button, a row or a tile.
+   *
+   *   default                 1.5 px of the full accent inside the edge (--pu-focus-ring)
+   *   data-focus="on-accent"  white instead, on a control filled with the accent (--pu-focus-ring-on-accent)
+   *   data-focus="outside"    on a colour or a picture: 2 px outside it, still inside the part's own box
+   *
+   * The ring is drawn as a shadow inside the edge so that it never meets a neighbour; the accent line at 62% is
+   * too faint for a focus indicator (under 3 : 1), so the ring is always the full accent.
+   */
+  :where([class^="pu-"], [class*=" pu-"]):focus {
+    outline: none;
+  }
+
+  :where([class^="pu-"], [class*=" pu-"]):focus-visible,
+  :where(input.pu-field, textarea.pu-field, [contenteditable="true"].pu-field, [contenteditable=""].pu-field):focus,
+  :where([class^="pu-"], [class*=" pu-"]) :where(input, textarea, [contenteditable="true"], [contenteditable=""]):focus {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  :where([class^="pu-"], [class*=" pu-"])[data-focus="on-accent"]:focus-visible {
+    box-shadow: var(--pu-focus-ring-on-accent);
+  }
+
+  :where([class^="pu-"], [class*=" pu-"])[data-focus="outside"]:focus-visible {
+    box-shadow: none;
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: var(--pu-focus-gap);
+  }
+
+  /* In a contrast theme shadows are taken away: the ring becomes a real outline in the system's colour. */
+  @media (forced-colors: active) {
+    :where([class^="pu-"], [class*=" pu-"]):focus-visible,
+    :where([class^="pu-"], [class*=" pu-"]) :where(input, textarea, [contenteditable="true"], [contenteditable=""]):focus {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    :where([class^="pu-"], [class*=" pu-"])[data-focus="outside"]:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: var(--pu-focus-gap);
+    }
+  }
+
+  /* ---------------------------------------------------------------------------------------------- type roles */
+
+  /* One class per job of type. Sizes come from the scope; every number that changes in place is tabular. */
+  .pu-type-label {
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+  }
+
+  .pu-type-number {
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-type-caption {
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+  }
+
+  .pu-type-title {
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+  }
+
+  .pu-type-field {
+    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-type-big {
+    font: var(--pu-weight-title) var(--pu-type-big) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .pu-type-code {
+    font: var(--pu-weight-body) var(--pu-type) / 1.6 var(--pu-font-mono);
+  }
+
+  .pu-type-wraps {
+    line-height: 1.3;
+  }
+
+  /* --------------------------------------------------------------------------------------------- kind hues */
+
+  /* A thing of a kind carries data-kind-hue="1" to "7" (or "group"); inside it, --pu-kind is its hue. It is shown
+     as a small round dot before the word or as a tint of the whole fill, never as a line along one edge. */
+  [data-kind-hue="1"] {
+    --pu-kind: var(--pu-kind-1);
+  }
+
+  [data-kind-hue="2"] {
+    --pu-kind: var(--pu-kind-2);
+  }
+
+  [data-kind-hue="3"] {
+    --pu-kind: var(--pu-kind-3);
+  }
+
+  [data-kind-hue="4"] {
+    --pu-kind: var(--pu-kind-4);
+  }
+
+  [data-kind-hue="5"] {
+    --pu-kind: var(--pu-kind-5);
+  }
+
+  [data-kind-hue="6"] {
+    --pu-kind: var(--pu-kind-6);
+  }
+
+  [data-kind-hue="7"] {
+    --pu-kind: var(--pu-kind-7);
+  }
+
+  [data-kind-hue="group"] {
+    --pu-kind: var(--pu-kind-group);
+  }
+
+  .pu-kind-dot {
+    display: inline-block;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-kind, var(--pu-kind-group));
+  }
+
+  .pu-kind-tint {
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-kind-tint), transparent);
+  }
+
+  /* ------------------------------------------------------------------------------------------------ cursors */
+
+  /* At rest a part marks what a press there would do. */
+  [data-cursor="arrow"] {
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  [data-cursor="resize-ew"] {
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  [data-cursor="resize-ns"] {
+    cursor: var(--pu-cursor-resize-ns);
+  }
+
+  [data-cursor="resize-nwse"] {
+    cursor: var(--pu-cursor-resize-nwse);
+  }
+
+  [data-cursor="resize-nesw"] {
+    cursor: var(--pu-cursor-resize-nesw);
+  }
+
+  [data-cursor="edge-col"] {
+    cursor: var(--pu-cursor-edge-col);
+  }
+
+  [data-cursor="edge-row"] {
+    cursor: var(--pu-cursor-edge-row);
+  }
+
+  [data-cursor="grab"] {
+    cursor: var(--pu-cursor-grab);
+  }
+
+  [data-cursor="text"] {
+    cursor: var(--pu-cursor-text);
+  }
+
+  [data-cursor="aim"] {
+    cursor: var(--pu-cursor-aim);
+  }
+
+  [data-cursor="wait"] {
+    cursor: var(--pu-cursor-wait);
+  }
+
+  /*
+   * During a gesture the part that runs it writes data-gesture on <html>, from the moment the drag starts until it
+   * ends or is cancelled, so the cursor holds wherever the pointer goes, off the handle and over any panel. Moving
+   * a thing (carry) keeps the arrow; only panning the view takes the closed hand. The !important lives inside
+   * @layer pop-ui and lasts only as long as the gesture.
+   */
+  :root[data-gesture="carry"] {
+    --pu-cursor-now: var(--pu-cursor-arrow);
+  }
+
+  :root[data-gesture="copy"] {
+    --pu-cursor-now: var(--pu-cursor-copy);
+  }
+
+  :root[data-gesture="refused"] {
+    --pu-cursor-now: var(--pu-cursor-refused);
+  }
+
+  :root[data-gesture="pan"] {
+    --pu-cursor-now: var(--pu-cursor-grabbing);
+  }
+
+  :root[data-gesture="resize-ew"] {
+    --pu-cursor-now: var(--pu-cursor-resize-ew);
+  }
+
+  :root[data-gesture="resize-ns"] {
+    --pu-cursor-now: var(--pu-cursor-resize-ns);
+  }
+
+  :root[data-gesture="resize-nwse"] {
+    --pu-cursor-now: var(--pu-cursor-resize-nwse);
+  }
+
+  :root[data-gesture="resize-nesw"] {
+    --pu-cursor-now: var(--pu-cursor-resize-nesw);
+  }
+
+  :root[data-gesture="edge-col"] {
+    --pu-cursor-now: var(--pu-cursor-edge-col);
+  }
+
+  :root[data-gesture="edge-row"] {
+    --pu-cursor-now: var(--pu-cursor-edge-row);
+  }
+
+  :root[data-gesture],
+  :root[data-gesture] * {
+    cursor: var(--pu-cursor-now, var(--pu-cursor-arrow)) !important;
+  }
+
+  /* --------------------------------------------------------------------------------------------- less motion */
+
+  /* The durations are already 0 (tokens.css). What is left: no smooth scrolling inside POP UI's parts. */
+  @media (prefers-reduced-motion: reduce) {
+    :where([class^="pu-"], [class*=" pu-"]) {
+      scroll-behavior: auto;
+    }
+  }
+}
