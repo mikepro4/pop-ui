@@ -513,3 +513,35 @@ test('the walk’s listeners are taken off: 200 right clicks, keys and holds lea
     proto.removeEventListener = remove;
   }
 });
+
+test('a right click or ⇧ F10 stopped at once on its element (stopImmediatePropagation) still opens the registry’s menu, a task later', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  const stop = (e: Event) => e.stopImmediatePropagation();
+  title.addEventListener('contextmenu', stop);
+  title.addEventListener('keydown', stop);
+  try {
+    rightClick(title);
+    await wait(10);
+    assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
+    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await wait(450);
+    act(() => title.focus());
+    act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+    await wait(10);
+    assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
+    // One that also prevented it answered it: left alone.
+    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    title.removeEventListener('contextmenu', stop);
+    const answers = (e: Event) => (e.stopImmediatePropagation(), e.preventDefault());
+    title.addEventListener('contextmenu', answers);
+    await wait(450);
+    rightClick(title);
+    await wait(10);
+    assert.ok(menu() === null);
+    title.removeEventListener('contextmenu', answers);
+  } finally {
+    title.removeEventListener('contextmenu', stop);
+    title.removeEventListener('keydown', stop);
+  }
+});

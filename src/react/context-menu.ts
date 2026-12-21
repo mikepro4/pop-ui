@@ -536,7 +536,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar).
       const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
       if ((kind === 'touch' || kind === 'pen') && typedFieldAt(target)) return;
-      afterWalk(event, walks, false, () => {
+      afterWalk(event, walks, true, () => {
         if (mouse.defaultPrevented) return;
         event.preventDefault();
         open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
@@ -547,7 +547,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       if (!isMenuKey(key)) return;
       const at = (key.target as Element | null) ?? view.document.activeElement;
       if (!at || typeof at.closest !== 'function' || at.closest('[data-pu-menu]')) return;
-      afterWalk(event, walks, false, () => {
+      afterWalk(event, walks, true, () => {
         if (key.defaultPrevented) return;
         event.preventDefault();
         keyedAt = now();
@@ -678,7 +678,9 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
  * Calls `then` once the event has finished its walk through the page: at the element where a listener stopped it
  * (after that listener: a stop does not silence the other listeners of the same element), or as it leaves the window.
  * Heard by a listener for each phase on every element of its path, all taken off as soon as it is heard. An event
- * stopped before ours on its element (stopImmediatePropagation) is not heard: `late` then calls `then` a task later.
+ * stopped before ours on its element (stopImmediatePropagation) is not heard: `late` then calls `then` a task later,
+ * when it can no longer be prevented (a listener that stops a right click so may leave the browser's menu to show
+ * beside ours: only that listener can prevent it).
  */
 function afterWalk(event: Event, walks: Set<() => void>, late: boolean, then: () => void): void {
   const path = event.composedPath();
