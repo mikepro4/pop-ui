@@ -8,6 +8,7 @@ import {
   isValidElement,
   useEffect,
   useLayoutEffect,
+  useRef,
   type ComponentType,
   type HTMLAttributes,
   type ReactElement,
@@ -79,6 +80,15 @@ export function ownEvents<H extends Record<string, ((event: never) => void) | un
       : fn;
   }
   return out as H;
+}
+
+/** Keeps the latest value in a ref, written after each render, for handlers that outlive it. */
+export function useLatest<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
 }
 
 /** The layout effect in a browser and nothing on a server (where it would warn). */

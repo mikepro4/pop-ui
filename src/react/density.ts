@@ -6,8 +6,9 @@
 // Whether the pointer is coarse, and every change of a data-density anywhere in the page (a scope set on a region
 // later, or carried onto a sheet), are watched once for the whole page while any part asks, never by each part: a
 // panel of a hundred rows adds no listener of its own.
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useBrowserLayoutEffect } from './parts.ts';
+import { loadTouchForms } from './touch-forms-load.ts';
 
 export type Density = 'compact' | 'comfortable' | 'touch';
 
@@ -63,5 +64,9 @@ export function useTouchScope(find: () => Element | null): boolean {
   useBrowserLayoutEffect(() => {
     if (find() !== null && (densityAt(find()) === 'touch') !== touch) setDrawn((n) => n + 1);
   }, []);
+  // A part under the touch scope: the menus and popovers here will be sheets, whose form is fetched now.
+  useEffect(() => {
+    if (touch) void loadTouchForms();
+  }, [touch]);
   return touch;
 }

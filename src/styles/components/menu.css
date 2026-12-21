@@ -181,6 +181,151 @@
     white-space: nowrap;
   }
 
+  /* ------------------------------------------------------------------------------------ the sheet of lines */
+
+  /*
+   * Under a finger the menu is a sheet of lines: a modal sheet fitted to them, titled by the menu's name, a submenu a
+   * page with Back. Lines are a finger's height (48 px) with 15 px words and 20 px icons, still one line each: at a
+   * phone's width a long word or reason is cut with an ellipsis, never wrapped. No keys (they are a keyboard's); a
+   * line that cannot act says why at its end, in the quiet ink. The line in hand has the well's hover fill, the line
+   * under a finger the pressed fill.
+   */
+  .pu-sheetmenu {
+    display: flex;
+    flex-direction: column;
+    outline: none;
+  }
+
+  /* Its lines stand closer to the sheet's sides than a sheet's content: a line's own padding is the edge. */
+  .pu-sheetmenu-sheet .pu-sheet__body {
+    padding-inline: 8px;
+  }
+
+  .pu-sheetmenu__line {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 12px;
+    border-radius: var(--pu-radius-control);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) 15px / 1.2 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+
+    &[data-active],
+    &:focus-visible {
+      background: var(--pu-well-hover);
+    }
+
+    &:active:not([aria-disabled]) {
+      background: var(--pu-press);
+    }
+
+    &[aria-disabled] {
+      color: var(--pu-ink-off);
+
+      & .pu-sheetmenu__icon {
+        color: var(--pu-ink-off);
+      }
+    }
+
+    &[data-danger] {
+      color: var(--pu-danger);
+
+      & .pu-sheetmenu__icon {
+        color: var(--pu-danger);
+      }
+    }
+  }
+
+  .pu-sheetmenu__line--coming {
+    pointer-events: none;
+  }
+
+  .pu-sheetmenu__icon {
+    display: block;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--pu-ink-2);
+
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  .pu-sheetmenu__word {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-sheetmenu__hint,
+  .pu-sheetmenu__why {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 55%;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) 13px / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+  }
+
+  .pu-sheetmenu__hint {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-sheetmenu__mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    color: var(--pu-accent);
+  }
+
+  .pu-sheetmenu__mark--sub {
+    color: var(--pu-ink-3);
+  }
+
+  /* A page comes in from the end side: in a right-to-left sheet its chevron points left. */
+  .pu-sheet-layer[dir="rtl"] .pu-sheetmenu__mark--sub > .pu-glyph {
+    rotate: 0.5turn;
+  }
+
+  .pu-sheetmenu__separator {
+    flex: none;
+    height: 1px;
+    margin: 4px 12px;
+    background: var(--pu-line);
+  }
+
+  .pu-sheetmenu__group {
+    padding: 12px 12px 6px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) 13px / 1.2 var(--pu-font-sans);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A popover's controls in its sheet: as they stand, at the scope's sizes. */
+  .pu-popover-sheet {
+    display: flow-root;
+  }
+
   /* A contrast theme takes fills and shadows away: the menu keeps an edge, and the line in hand an outline in the
      system's colour. */
   @media (forced-colors: active) {
@@ -189,9 +334,15 @@
     }
 
     .pu-menu__line[data-active],
-    .pu-menu__line:focus-visible {
+    .pu-menu__line:focus-visible,
+    .pu-sheetmenu__line[data-active],
+    .pu-sheetmenu__line:focus-visible {
       outline: 2px solid Highlight;
       outline-offset: -2px;
+    }
+
+    .pu-sheetmenu__line[aria-disabled] {
+      color: GrayText;
     }
   }
 }

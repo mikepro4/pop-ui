@@ -4,6 +4,9 @@
 // ⇥ past its last control closes it and focus goes on from the trigger. Non-modal by default; modal, it holds focus
 // and makes the rest of the page inert. Drawn at the end of the body with the scope of the place it was opened from,
 // placed beside its anchor with no arrow, and kept beside it, once a frame, while the page scrolls.
+//
+// Under the touch scope it is a sheet fitted to its content, its title in the sheet's head, modal or not as asked
+// (touch-forms.ts, fetched on first use: a desk never loads it); `sheet={false}` keeps it a popover.
 import {
   cloneElement,
   createElement,
@@ -23,6 +26,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useTouchScope } from './density.ts';
 import { edgesOf, followScope, keepScroll, standBeside, watchSize, watchViewport } from './float.ts';
 import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
@@ -31,6 +35,8 @@ import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
+import type { SheetProps } from './sheet.ts';
+import { useTouchForms } from './touch-forms-load.ts';
 
 export type PopoverProps = {
   /** Its accessible name (and the sheet's title on a phone). */
@@ -51,6 +57,8 @@ export type PopoverProps = {
   modal?: boolean;
   /** Where focus goes on opening. Default 'first' (its first control). */
   initialFocus?: RefObject<HTMLElement | null> | 'first' | 'none';
+  /** Its form under the touch scope; false keeps it a popover. Default: a sheet fitted to its content (detent fit). */
+  sheet?: Omit<SheetProps, 'children'> | false;
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
@@ -64,11 +72,25 @@ export function Popover(props: PopoverProps): JSX.Element {
   const triggerEl = useRef<HTMLElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
   const opener = useRef<Opener>({ element: null, around: [] });
+  // How it is closing: a press outside leaves focus where the press put it; ⇥ has already given it back.
+  const closing = useRef<'outside' | 'returned' | null>(null);
   // One ref callback for the trigger's life, so React does not let go of the element as the popover closes.
   const theirRef = (trigger?.props as { ref?: Ref<HTMLElement> } | undefined)?.ref;
   const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
   const told = useRef(props.onOpenChange);
   told.current = props.onOpenChange;
+  // Under the touch scope, read where it was opened from (a point names its element).
+  const touch = useTouchScope(() => triggerEl.current ?? anchorElement(anchor) ?? (anchor && !('current' in anchor) ? (anchor.from ?? null) : null));
+  const asSheet = touch && props.sheet !== false;
+  const forms = useTouchForms(asSheet);
+  // As a sheet opens (before it moves focus in): what had focus, to give it back.
+  const wasOpen = useRef(false);
+  if (asSheet && open && !wasOpen.current && typeof document !== 'undefined') {
+    const had = triggerEl.current?.ownerDocument.activeElement ?? document.activeElement;
+    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null));
+    closing.current = null;
+  }
+  wasOpen.current = open && asSheet;
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -78,8 +100,6 @@ export function Popover(props: PopoverProps): JSX.Element {
     [given],
   );
   const doc = (): Document => surface.current?.ownerDocument ?? triggerEl.current?.ownerDocument ?? document;
-  // How it is closing: a press outside leaves focus where the press put it; ⇥ has already given it back.
-  const closing = useRef<'outside' | 'returned' | null>(null);
   const close = (how: 'keys' | 'outside' | 'tab'): void => {
     if (how === 'tab') {
       closing.current = 'returned';
@@ -91,7 +111,7 @@ export function Popover(props: PopoverProps): JSX.Element {
   // On the layer stack while open; declared before the focus below, so a modal one leaves the stack (the page is live
   // again) before focus goes back.
   useLayer(
-    open,
+    open && !asSheet,
     {
       modal,
       holds: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
@@ -226,7 +246,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       )
     : null;
 
-  const surface$ = open
+  const surface$ = open && !asSheet
     ? createElement(
         'div',
         {
@@ -247,7 +267,25 @@ export function Popover(props: PopoverProps): JSX.Element {
       )
     : null;
   const host = typeof document === 'undefined' ? null : document.body;
-  const portal = surface$ && host ? createPortal(surface$, host) : null;
+  const portal = asSheet
+    ? forms
+      ? createElement(forms.PopoverSheet, {
+          open,
+          label,
+          title,
+          modal,
+          initialFocus,
+          sheet: props.sheet || undefined,
+          opener: () => opener.current,
+          holds: (node: Node) => Boolean(triggerEl.current?.contains(node)),
+          close,
+          children,
+          ref: props.ref,
+        })
+      : null
+    : surface$ && host
+      ? createPortal(surface$, host)
+      : null;
 
   if (!trigger) return createElement(Fragment, null, portal);
   const theirs = (trigger.props ?? {}) as Record<string, unknown> & { ref?: Ref<HTMLElement> };

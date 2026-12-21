@@ -300,7 +300,7 @@ test('a non-modal layer under a modal one: a press outside both closes neither',
 
 test('while open it stays beside its anchor as the page scrolls, at most once a frame; it takes the anchor’s scope', async () => {
   const restore = sizeAll('pu-popover', 200, 100);
-  const m = mount(h('div', { 'data-theme': 'light', 'data-density': 'touch' }, h(Popover, { label: 'Key', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input') })));
+  const m = mount(h('div', { 'data-theme': 'light', 'data-density': 'touch' }, h(Popover, { label: 'Key', sheet: false, trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input') })));
   const trigger = m.find('#trigger')!;
   placeAt(trigger, { left: 100, top: 100, width: 40, height: 24 });
   press(trigger);

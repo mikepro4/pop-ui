@@ -8,6 +8,9 @@
 // its own: Esc closes the top one, a press outside closes the levels it misses. Focus moves through the lines (the
 // line in hand has the focus), letters jump to a line, and choosing a line closes the menu, gives focus back, then
 // runs the line. A scroll outside the menu, a change of the window's size or the window losing focus closes it.
+//
+// Under the touch scope the same menu is a sheet of lines, its submenus pages of the sheet (touch-forms.ts, fetched
+// on first use): the props are the same, and a desk never loads it.
 import {
   cloneElement,
   createElement,
@@ -30,10 +33,12 @@ import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } f
 import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
+import { useTouchScope } from './density.ts';
 import { useLayer } from './layers.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
+import { useTouchForms } from './touch-forms-load.ts';
 
 export type MenuItem = {
   id: string;
@@ -89,8 +94,8 @@ const SUBMENU_REST_MS = 100;
 /** The menu's inset: a submenu's first line stands level with the line that opened it. */
 const INSET = 4;
 
-const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry);
-const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
+export const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry);
+export const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
 
 let menus = 0;
 
@@ -110,7 +115,7 @@ function keyboardHasFocus(): boolean {
  * word is looked for from the line in hand; one letter, or the same letter typed again and again, from the line after
  * it, so pressing it again walks through the lines it starts.
  */
-function useTypeahead(): (letter: string, labels: readonly (string | null)[], from: number) => number {
+export function useTypeahead(): (letter: string, labels: readonly (string | null)[], from: number) => number {
   const buffer = useRef({ letters: '', clear: undefined as ReturnType<typeof setTimeout> | undefined });
   useEffect(() => () => clearTimeout(buffer.current.clear), []);
   return useCallback((letter, labels, from) => {
@@ -460,7 +465,9 @@ export function Menu(props: MenuProps): JSX.Element {
     const focused = had instanceof HTMLElement && had !== document.body ? had : null;
     // Focus goes back to what had it. At a point taken on an element that can take focus (a row's field, a button),
     // to that element, unless what had focus was inside it.
-    const from = anchor && !('current' in anchor) && isFocusable(anchor.from) ? anchor.from : null;
+    // Not an element the page has made inert (a row under the modal sheet its dial's menu was opened from): then what
+    // had focus, inside that sheet.
+    const from = anchor && !('current' in anchor) && isFocusable(anchor.from) && !anchor.from.closest('[inert]') ? anchor.from : null;
     opener.current = rememberOpener(triggerEl.current ?? (from ? (focused && from.contains(focused) ? focused : from) : focused));
   }
   wasOpen.current = open;
@@ -472,6 +479,19 @@ export function Menu(props: MenuProps): JSX.Element {
   const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
   const told = useRef(onOpenChange);
   told.current = onOpenChange;
+  // Under the touch scope: where the menu was opened from, read as it renders (a point names its element).
+  const touch = useTouchScope(() => {
+    if (triggerEl.current) return triggerEl.current;
+    if (anchor && 'current' in anchor) return anchor.current;
+    if (anchor) return anchor.from ?? (typeof document === 'undefined' ? null : document.elementFromPoint?.(anchor.x, anchor.y)) ?? null;
+    return null;
+  });
+  const forms = useTouchForms(touch);
+  // The sheet going down after a line ran or one of its ways closed it: the menu reads as closed, and a press on its
+  // trigger opens a fresh sheet (`round`) rather than toggling the one going away.
+  const [leaving, setLeaving] = useState(false);
+  const [round, setRound] = useState(0);
+  if (!open && leaving) setLeaving(false);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -501,7 +521,8 @@ export function Menu(props: MenuProps): JSX.Element {
     closing.current = null;
     const home = doc();
     const view = home?.defaultView;
-    const stop = watchViewport(view, (event) => {
+    // A sheet is not a thing placed beside its anchor: a scroll behind it or a turn of the phone leaves it open.
+    const stop = touch ? () => {} : watchViewport(view, (event) => {
       const target = event.target as Element | null;
       if (event.type === 'scroll' && typeof target?.closest === 'function' && target.closest(`[data-pu-menu="${menuId}"]`)) return;
       const inside = home ? home.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`) : null;
@@ -526,24 +547,32 @@ export function Menu(props: MenuProps): JSX.Element {
       if (home && closing.current === null && focusIsIn(home, null)) returnFocus(home, opener.current);
     };
     // close and giveBack read refs only.
-  }, [open, menuId]);
+  }, [open, menuId, touch]);
 
   // Opened by a hold, the finger is still down. Its lift would end in the mouse events made for pages that know no
   // touch: a mousedown on whatever is under the finger, which takes focus from the menu (then Esc reaches nothing),
-  // and a click. So the lift's touchend is cancelled, which stops them; where the browser does not let it be
-  // cancelled, focus is put back on the menu at the click that follows.
+  // and a click. So the lift's touchend is cancelled, which stops them. Where the browser does not let it be
+  // cancelled, the click that follows is stopped wherever it lands (on a sheet's scrim it would close the menu, on a
+  // line run it: the lift after a hold chooses nothing), and focus is put back in the menu.
   useBrowserLayoutEffect(() => {
     if (!open || openedBy !== 'hold') return;
     const view = doc()?.defaultView;
     if (!view) return;
     const inMenu = (): boolean => Boolean(view.document.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`));
-    const regain = (): void => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const regain = (event: MouseEvent): void => {
+      event.stopPropagation();
+      event.preventDefault();
+      view.removeEventListener('click', regain, true);
+      clearTimeout(timer);
       if (!inMenu()) view.document.querySelector<HTMLElement>(`[data-pu-menu="${menuId}"][data-pu-menu-level="0"]`)?.focus({ preventScroll: true });
     };
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const lifted = (event: TouchEvent): void => {
       view.removeEventListener('touchend', lifted, true);
-      if (event.cancelable) event.preventDefault();
+      if (event.cancelable) {
+        event.preventDefault();
+        return;
+      }
       view.addEventListener('click', regain, true);
       timer = setTimeout(() => view.removeEventListener('click', regain, true), 1000);
     };
@@ -567,7 +596,7 @@ export function Menu(props: MenuProps): JSX.Element {
     return el ? edgesOf(el) : null;
   };
 
-  const list = open
+  const list = open && !touch
     ? createElement(MenuList, {
         menuId,
         entries: items,
@@ -594,7 +623,28 @@ export function Menu(props: MenuProps): JSX.Element {
       })
     : null;
 
-  if (!trigger) return createElement(Fragment, null, list);
+  // The phone's form: nothing until it has come (never the desk's form first), then the sheet of lines.
+  const asSheet =
+    open && touch && forms
+      ? createElement(forms.MenuSheet, {
+          key: round,
+          items,
+          title: label ?? triggerEl.current?.getAttribute('aria-label') ?? triggerEl.current?.textContent?.trim() ?? '',
+          menuId,
+          landing: trigger ? (landing === 'none' ? 'menu' : landing) : atAnchorLanding.current === 'none' ? 'menu' : atAnchorLanding.current,
+          loading,
+          opener: () => opener.current,
+          // The sheet has closed and given focus back: the line runs.
+          run: (item: MenuItem) => item.onSelect?.(),
+          going: () => setLeaving(true),
+          gone: () => {
+            closing.current = 'returned';
+            setOpen(false);
+          },
+        })
+      : null;
+
+  if (!trigger) return createElement(Fragment, null, list, asSheet);
 
   const theirs = (trigger.props ?? {}) as Record<string, unknown> & { ref?: Ref<HTMLElement> };
   const call = (name: string, event: unknown): boolean => {
@@ -605,13 +655,19 @@ export function Menu(props: MenuProps): JSX.Element {
   const trigger$ = cloneElement(trigger, {
     ref: triggerRef,
     'aria-haspopup': 'menu',
-    'aria-expanded': open,
-    'aria-controls': open ? menuId : undefined,
-    'data-state': open ? 'open' : 'closed',
+    'aria-expanded': open && !leaving,
+    'aria-controls': open && !leaving ? menuId : undefined,
+    'data-state': open && !leaving ? 'open' : 'closed',
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
       if (call('onClick', event)) return;
       // A click from the keyboard (↵ or Space on a button) has no detail: focus goes to the first line.
       setLanding(event.detail === 0 ? 'first' : 'menu');
+      if (leaving) {
+        setLeaving(false);
+        setRound((n) => n + 1);
+        wasOpen.current = false;
+        return;
+      }
       setOpen(!open);
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -619,9 +675,15 @@ export function Menu(props: MenuProps): JSX.Element {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         setLanding(event.key === 'ArrowDown' ? 'first' : 'last');
+        if (leaving) {
+          setLeaving(false);
+          setRound((n) => n + 1);
+          wasOpen.current = false;
+          return;
+        }
         setOpen(true);
       }
     },
   } as Record<string, unknown>);
-  return createElement(Fragment, null, trigger$, list);
+  return createElement(Fragment, null, trigger$, list, asSheet);
 }
