@@ -90,7 +90,7 @@ test('every state a value draws has its one mark on the root, in both looks', ()
   const cases: [Partial<ValueProps>, string][] = [
     [{}, 'rest'],
     [{ disabled: true }, 'disabled'],
-    [{ disabled: 'Follows the brand' }, 'disabled'],
+    [{ disabled: 'Set by a variable' }, 'disabled'],
     [{ mixed: true }, 'mixed'],
     [{ keyed: 'here' }, 'keyed'],
     [{ keyed: 'some' }, 'between'],
@@ -145,19 +145,19 @@ test('disabled: natively off; with a reason, still focusable, aria-disabled, des
   assert.equal(offTrack.q('.pu-value__well').tabIndex, -1);
   offTrack.unmount();
 
-  const t = controlled(0.64, { look: 'field', disabled: 'Follows the brand' });
+  const t = controlled(0.64, { look: 'field', disabled: 'Set by a variable' });
   const input = t.q<HTMLInputElement>('input');
   assert.equal(input.disabled, false);
   assert.equal(input.readOnly, true);
   assert.equal(input.getAttribute('aria-disabled'), 'true');
-  assert.equal(dom.document.getElementById(input.getAttribute('aria-describedby')!)?.textContent, 'Follows the brand');
+  assert.equal(dom.document.getElementById(input.getAttribute('aria-describedby')!)?.textContent, 'Set by a variable');
   await act(async () => input.focus());
   await act(async () => key(input, 'keydown', 'ArrowUp'));
   await act(async () => input.blur());
   assert.deepEqual([t.log.inputs, t.log.commits], [[], []]);
   t.unmount();
 
-  const track = controlled(0.64, { disabled: 'Follows the brand' });
+  const track = controlled(0.64, { disabled: 'Set by a variable' });
   const well = track.q('.pu-value__well');
   assert.equal(well.tabIndex, 0);
   drawAt(well, 1, 200, 24);

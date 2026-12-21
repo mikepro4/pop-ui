@@ -55,7 +55,7 @@ const menu = () => dom.document.querySelector('[role="menu"]') as HTMLElement | 
 const lines = () => [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((l) => (l.querySelector('.pu-menu__word')?.textContent ?? '') + (l.querySelector('.pu-menu__keys') ? ` ${l.querySelector('.pu-menu__keys')!.textContent}` : ''));
 
 test('a group named by the visible name; the control labelled by it and described by the row’s states, in order', () => {
-  const t = row(0.64, { about: 'How much light spills round the forms.', keyed: 'here', linked: 'Mint' });
+  const t = row(0.64, { about: 'How far the light reaches.', keyed: 'here', linked: 'Primary' });
   assert.equal(t.root.getAttribute('role'), 'group');
   const nameId = t.root.getAttribute('aria-labelledby')!;
   assert.equal(t.name.id, nameId);
@@ -65,7 +65,7 @@ test('a group named by the visible name; the control labelled by it and describe
   assert.equal(slider.getAttribute('aria-label'), null);
   assert.equal(slider.getAttribute('aria-valuetext'), '0.64 seconds');
   const said = dom.document.getElementById(slider.getAttribute('aria-describedby')!)!.textContent;
-  assert.equal(said, 'How much light spills round the forms. A keyframe here. Follows Mint. Changed.');
+  assert.equal(said, 'How far the light reaches. A keyframe here. Follows Primary. Changed.');
   assert.equal(t.q('.pu-keyframe').getAttribute('aria-label'), 'Delete the keyframe: Glow');
   t.unmount();
 });
@@ -74,12 +74,12 @@ test('every state the row marks: one data-state, with keyed, linked and changed 
   const cases: [Partial<ValueRowProps>, string][] = [
     [{ value: 0 }, 'rest'],
     [{ value: 0.64 }, 'overridden'],
-    [{ value: 0, linked: 'Mint' }, 'linked'],
+    [{ value: 0, linked: 'Primary' }, 'linked'],
     [{ keyed: 'here' }, 'keyed'],
     [{ keyed: 'some' }, 'between'],
     [{ mixed: true }, 'mixed'],
     [{ error: 'Too much' }, 'error'],
-    [{ disabled: 'Follows the brand' }, 'disabled'],
+    [{ disabled: 'Set by a variable' }, 'disabled'],
     [{ loading: true }, 'loading'],
   ];
   for (const [more, state] of cases) {
@@ -87,7 +87,7 @@ test('every state the row marks: one data-state, with keyed, linked and changed 
     assert.equal(t.q('.pu-value-row').getAttribute('data-state'), state, JSON.stringify(more));
     t.unmount();
   }
-  const marks = mountTree(h(ValueRow, base({ keyed: 'some', linked: 'Mint', stacked: true })));
+  const marks = mountTree(h(ValueRow, base({ keyed: 'some', linked: 'Primary', stacked: true })));
   const root = marks.q('.pu-value-row');
   assert.equal(root.getAttribute('data-keyed'), 'some');
   assert.equal(root.getAttribute('data-linked'), '');
