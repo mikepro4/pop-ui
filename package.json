@@ -1,13 +1,32 @@
 {
-  "name": "pop-ui",
+  "name": "@mikepro4/pop-ui",
   "private": true,
   "version": "0.0.0",
   "description": "POP UI: an open design system for building motion and design editors on the web. This root holds the site served at ui.poppp.design; the package itself is not published yet.",
+  "license": "MIT",
+  "homepage": "https://ui.poppp.design",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mikepro4/pop-ui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mikepro4/pop-ui/issues"
+  },
   "type": "module",
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "start": "node site/serve.mjs"
+    "start": "node site/serve.mjs",
+    "heroku-postbuild": "echo no build yet",
+    "check": "npm run guard -- --all && npm run typecheck && npm test",
+    "guard": "node scripts/guard.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "hooks": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2"
   }
 }
