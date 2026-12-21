@@ -219,3 +219,10 @@ test('the ring shows the share loaded as its dash offset', () => {
   assert.equal(share.getAttribute('stroke-dashoffset'), '0.7');
   assert.equal(share.getAttribute('pathLength') ?? share.getAttribute('pathlength'), '1');
 });
+
+test('settled after its first layout: one form drawn, the desk at a desk', () => {
+  const { t } = transport();
+  assert.equal(t.q('[data-pu-transport]').getAttribute('data-form'), 'desk');
+  assert.ok(t.q('.pu-transport__desk') !== null, 'the desk');
+  assert.ok(t.q('.pu-transport__strip') === null, 'and not the strip');
+});

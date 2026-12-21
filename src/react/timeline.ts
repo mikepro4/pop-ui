@@ -175,6 +175,8 @@ const LOUPE_BESIDE = 56;
 const NAMES = 200;
 const NAMES_LEAST = 160;
 const NAMES_MOST = 360;
+/** How long after a scroll's last event the rows count as still again. */
+const SCROLL_REST = 120;
 
 type Moving = { row: string; id: string; t0: number; el: HTMLElement | null };
 /** A zoom's anchor: a moment and the place in the scroller it stays at. */
@@ -426,12 +428,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const keyNow = (id: string): { row: TrackRow; key: Key } | undefined => (ahead.current ? ahead.current.index.get(id) : keyIndex.get(id));
   const chosenKeys = (): { row: TrackRow; key: Key }[] => chosenList.map(keyNow).filter((x): x is { row: TrackRow; key: Key } => x !== undefined);
 
-  const commitKeys = (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string): void => {
+  /** One commit of key moves, true when it was sent (moves that change nothing send none). */
+  const commitKeys = (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string): boolean => {
     const send = to ?? latest.current.onKeysCommit;
-    if (!send || !moves.length) return;
+    if (!send || !moves.length) return false;
     const before = tracksNow();
     const { value, from } = commitMoves(before, moves, model);
-    if (!value.length) return;
+    if (!value.length) return false;
     const after = applyMoves(before, value, model);
     const index = new Map<string, { row: TrackRow; key: Key }>();
     for (const r of after) for (const k of r.keys) index.set(k.id, { row: r, key: k });
@@ -441,19 +444,114 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     });
     send({ value, from, gesture: gesture ?? nextGesture(kind), label: label$ });
     announce(label$, root.current?.ownerDocument);
+    return true;
   };
+  // Keys drawn where a gesture's inputs put them, outside React: a held arrow, and a time typed, scrubbed or dialled in
+  // the key's popover or sheet. Each element is moved by a translate from where the rows place it, worked out from the
+  // rows as they are now, so a consumer that applies inputs as well as one that applies commits only sees each key
+  // once, where it is going. A run whose keys all go the same way moves whole; a run of which some keys go and others
+  // stay is drawn as its keys (`apart`) until the gesture ends. Runs are made from the rows at rest: a key passing a
+  // neighbour, or coming within a run's reach of it, is drawn over it as itself, and joins it, or takes its place when
+  // it lands on its moment, only when the commit is applied, as a drag's landing does.
+  const [apart, setApart] = useState<ReadonlySet<string>>(() => new Set());
+  const drawnKeys = useRef<{ moves: readonly KeyMove[] | null; els: Set<HTMLElement>; settling: boolean }>({ moves: null, els: new Set(), settling: false });
+  const settles = useRef(0);
+  const drawKeys = (moves: readonly KeyMove[] | null): void => {
+    const els = new Set<HTMLElement>();
+    const split: string[] = [];
+    const moving = new Set<string>();
+    if (moves?.length) {
+      const to = new Map(moves.filter((m) => !m.deleted).map((m) => [m.key, m.t]));
+      const p = live.current.pps;
+      for (const el of sheet.current?.querySelectorAll<HTMLElement>('[data-pu-key]') ?? []) {
+        const ids = el.getAttribute('data-pu-run')?.split(' ') ?? [el.getAttribute('data-pu-key')!];
+        const by = ids.map((id) => {
+          const t = to.get(id);
+          const now = keyNow(id)?.key.t;
+          return t === undefined || now === undefined ? null : t - now;
+        });
+        ids.forEach((id, i) => {
+          if (by[i] !== null && Math.abs(by[i]!) >= 1e-9) moving.add(id);
+        });
+        if (by.every((d) => d === null || Math.abs(d) < 1e-9)) continue;
+        if (by.some((d) => d === null || Math.abs(d - by[0]!) > 1e-9)) {
+          split.push(...ids.filter((id) => to.has(id)));
+          continue;
+        }
+        el.style.setProperty('translate', `${by[0]! * p}px 0`);
+        els.add(el);
+      }
+    }
+    for (const el of drawnKeys.current.els) if (!els.has(el)) el.style.removeProperty('translate');
+    drawnKeys.current = { moves: moves?.length ? moves : null, els, settling: false };
+    // Apart: the keys of a run that part of it leaves, and those already apart that are still away from their place.
+    const next = new Set([...split, ...[...apart].filter((id) => moving.has(id))]);
+    if (next.size !== apart.size || [...next].some((id) => !apart.has(id))) setApart(next);
+  };
+  /**
+   * A drawn gesture committed: its keys stay drawn where they went until the rows that hold the commit are drawn (so
+   * nothing is seen going back for a frame when the commit is applied a frame later), or two frames on when the
+   * consumer did not apply it.
+   */
+  const settleKeys = (moves: readonly KeyMove[]): void => {
+    drawKeys(moves);
+    drawnKeys.current.settling = true;
+    const view = root.current?.ownerDocument.defaultView;
+    const token = (settles.current += 1);
+    view?.requestAnimationFrame(() => view.requestAnimationFrame(() => {
+      if (settles.current === token && drawnKeys.current.settling) drawKeys(null);
+    }));
+  };
+  // After every render (the rows applied, a run parted or kept apart, a zoom): drawn again from the rows as they are.
+  // A settling drawing whose keys all stand where they were drawn is over.
+  useBrowserLayoutEffect(() => {
+    const d = drawnKeys.current;
+    if (!d.moves) return;
+    const settling = d.settling;
+    drawKeys(d.moves);
+    if (settling) {
+      if (drawnKeys.current.els.size) drawnKeys.current.settling = true;
+      else drawKeys(null);
+    }
+  });
   const preview = useRef<{ moves: KeyMove[]; gesture: string } | null>(null);
-  const previewKeys = (moves: readonly KeyMove[] | null): void => {
+  const previewKeys = (moves: readonly KeyMove[] | null, gesture?: string): void => {
     const p = latest.current;
-    if (moves === null) {
-      const was = preview.current;
+    const was = preview.current;
+    // Another gesture's preview, or a cancel: what was previewed is put back, and told.
+    if (was && (moves === null || (gesture !== undefined && gesture !== was.gesture))) {
       preview.current = null;
-      if (was) p.onKeysCancel?.(commitMoves(tracks, was.moves, model).from, was.gesture);
+      drawKeys(null);
+      p.onKeysCancel?.(commitMoves(tracks, was.moves, model).from, was.gesture);
+    }
+    if (moves === null) return;
+    const id = preview.current?.gesture ?? gesture ?? nextGesture('rest');
+    preview.current = { moves: [...moves], gesture: id };
+    drawKeys(moves);
+    p.onKeysInput?.(moves, id);
+  };
+  /** A part's commit: the one commit of the preview it ends (by its gesture), else after that preview's cancel. */
+  const commitPart = (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string): void => {
+    const was = preview.current;
+    if (!was || gesture === undefined || was.gesture !== gesture) {
+      previewKeys(null);
+      commitKeys(moves, label$, kind, to, gesture);
       return;
     }
-    const gesture = preview.current?.gesture ?? nextGesture('rest');
-    preview.current = { moves: [...moves], gesture };
-    p.onKeysInput?.(moves, gesture);
+    // Drawn where the commit puts them before it is sent (the rows then read as committed), and kept so until the
+    // rows that hold it are drawn. A commit that changes nothing (a time dialled back to where it was) is the
+    // gesture's cancel.
+    preview.current = null;
+    const changes = moves.some((m) => {
+      const k = keyNow(m.key)?.key;
+      return !k || m.deleted || Math.abs(k.t - m.t) > 1e-9 || (m.v !== undefined && m.v !== k.v) || (m.ease !== undefined && m.ease !== k.ease);
+    });
+    if (changes) {
+      settleKeys(moves);
+      if (commitKeys(moves, label$, kind, to, gesture)) return;
+    }
+    drawKeys(null);
+    latest.current.onKeysCancel?.(commitMoves(tracks, was.moves, model).from, was.gesture);
   };
 
   const goTo = useCallback(
@@ -571,16 +669,24 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // not leaving. The element going (deleted, joined into a run, its layer closed), told by its being no longer in the
   // page, since whether a browser tells of a removal at all differs. And focus put down inside a layer of its own that
   // is still open (a field's Esc in its popover): that layer's closing decides, as focus is then on the body.
+  // Until that task is over the loss is undecided, and nothing takes focus back meanwhile: a rows change landing in
+  // those milliseconds (from anything but the user's input) would otherwise pull focus back from the page. When the
+  // decision is that the element went, focus is taken back then.
+  const undecided = useRef(0);
   const noteBlur = (event: { target: EventTarget | null; relatedTarget: EventTarget | null }): void => {
     holding.current = false;
     const lost = event.target instanceof Node ? event.target : null;
     const toSomething = event.relatedTarget !== null;
     const view = root.current?.ownerDocument.defaultView;
-    if (!view) return;
+    // Focus going on to another element of the timeline is no loss: its focus event follows at once.
+    if (!view || (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget))) return;
+    undecided.current += 1;
     view.setTimeout(() => {
+      undecided.current -= 1;
       if (holding.current) return;
       const inOwnLayer = lost !== null && lost.isConnected && !root.current?.contains(lost);
       if (toSomething || (lost?.isConnected && !inOwnLayer)) lastFocus.current = null;
+      else if (!lost?.isConnected) regainRef.current();
     }, 0);
   };
   /**
@@ -590,7 +696,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const regainFocus = (): void => {
     const was = lastFocus.current;
     const doc = root.current?.ownerDocument;
-    if (!was || !doc) return;
+    if (!was || !doc || (undecided.current > 0 && !holding.current)) return;
     // Never from anything alive on the page: only from the body, where an element that went leaves it.
     const active = doc.activeElement;
     if (active && active !== doc.body && active.isConnected) return;
@@ -628,6 +734,33 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     sc.addEventListener('scroll', updateRange, { passive: true });
     return () => sc.removeEventListener('scroll', updateRange);
   }, [updateRange, shown.length, folded]);
+
+  // A pointer resting over the rows while they scroll under it starts a hover's fade on every row that passes: work for
+  // the main thread on each frame that cost a fast scroll about a fifth of its frames. For the frames a scroll runs,
+  // and SCROLL_REST after its last, the rows are marked (data-scrolling) and nothing in them fades; they still take
+  // the pointer, so a press during a scroll's run-out lands where it is aimed.
+  useEffect(() => {
+    const sc = scroller.current;
+    const rows = sc?.querySelector<HTMLElement>('.pu-timeline__rows');
+    const view = sc?.ownerDocument.defaultView;
+    if (!sc || !rows || !view) return;
+    let rest: number | undefined;
+    const still = (): void => {
+      rest = undefined;
+      rows.removeAttribute('data-scrolling');
+    };
+    const scrolled = (): void => {
+      if (rest === undefined) rows.setAttribute('data-scrolling', '');
+      else view.clearTimeout(rest);
+      rest = view.setTimeout(still, SCROLL_REST);
+    };
+    sc.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      sc.removeEventListener('scroll', scrolled);
+      if (rest !== undefined) view.clearTimeout(rest);
+      still();
+    };
+  }, [folded]);
 
   // ---------------------------------------------------------------------------------------------- zoom, live
   const commitZoom = (z: number): void => {
@@ -1602,7 +1735,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (nudging.current && nudging.current.what !== what) endNudge();
     const n = nudging.current ?? (nudging.current = { gesture: nextGesture('key'), what, by: 0, keys: [], bar: null, drawn: [] });
     n.by += by;
-    const pps$ = live.current.pps;
     if (movable) {
       const dt = clamp(n.by, -movable.from, length - movable.to);
       const value: BarSpan = { row: movable.id, from: onFrame(movable.from + dt, fps), to: onFrame(movable.to + dt, fps), edge: 'move' };
@@ -1619,13 +1751,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const dt = clamp(n.by, -lo, length - hi);
     n.keys = keys.map(({ row, key }) => ({ row: row.id, key: key.id, t: onFrame(key.t + dt, fps) }));
     // Drawn where they will land, as a drag draws them.
-    for (const el of sheet.current?.querySelectorAll<HTMLElement>('[data-pu-key]') ?? []) {
-      const ids = el.getAttribute('data-pu-run')?.split(' ') ?? [el.getAttribute('data-pu-key')!];
-      const move = n.keys.find((m) => m.key === ids[0]);
-      if (!move) continue;
-      if (!n.drawn.some((d) => d.el === el)) n.drawn.push({ el, style: el.getAttribute('style') ?? '' });
-      el.style.setProperty('translate', `${(move.t - keyNow(move.key)!.key.t) * pps$}px 0`);
-    }
+    drawKeys(n.keys);
     p.onKeysInput?.(n.keys, n.gesture);
     return true;
   };
@@ -1635,6 +1761,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     nudging.current = null;
     if (!n) return;
     for (const d of n.drawn) d.el.setAttribute('style', d.style);
+    if (n.keys.length) drawKeys(null);
     const p = latest.current;
     const keys = n.keys.filter((m) => keyNow(m.key) !== undefined);
     if (keys.length) commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture);
@@ -1842,8 +1969,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
-  const calls = useRef({ rowIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitKeys, previewKeys });
-  calls.current = { rowIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitKeys, previewKeys };
+  const calls = useRef({ rowIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys });
+  calls.current = { rowIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys };
   const stable = useMemo(
     () => ({
       rowOf: (id: string) => calls.current.rowIndex.get(id),
@@ -1858,8 +1985,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       keyAfter: (row?: string) => calls.current.keyAfter(row),
       openPopover: (row: string, keys: readonly string[]) => calls.current.openPopover(row, keys),
       setRulerFormat: (format$: 'seconds' | 'timecode') => calls.current.setFormat(format$),
-      commitKeys: (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void) => calls.current.commitKeys(moves, label$, kind, to),
-      previewKeys: (moves: readonly KeyMove[] | null) => calls.current.previewKeys(moves),
+      commitKeys: (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string) => calls.current.commitPart(moves, label$, kind, to, gesture),
+      previewKeys: (moves: readonly KeyMove[] | null, gesture?: string) => calls.current.previewKeys(moves, gesture),
       transport,
       root: () => root.current,
     }),
@@ -1881,6 +2008,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       editable,
       barsEditable,
       held,
+      apart,
       focusId: stop,
       bus,
       clock: props.clock,
@@ -1889,7 +2017,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       newKeyEase,
       rows: props.rows,
     }),
-    [stable, messages, words, props.time, length, fps, props.tempo, model, pps, look, chosen, editable, barsEditable, held, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows],
+    [stable, messages, words, props.time, length, fps, props.tempo, model, pps, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows],
   );
 
   // The rows drawn: all up to 40, else those in view and six either side, and the focused row wherever it is.

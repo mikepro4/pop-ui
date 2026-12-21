@@ -122,7 +122,7 @@ export function TrackPart(props: TrackProps): JSX.Element {
     : null;
   const marks = tl
     ? runs.map((run) =>
-        run.length === 1 || run.some((k) => tl.held === k.id)
+        run.length === 1 || run.some((k) => tl.held === k.id || tl.apart.has(k.id))
           ? run.map((k) => h(KeyPart, { key: k.id, row: row.id, k }))
           : h(RunPart, { key: `run:${run[0]!.id}`, row, keys: run, tl }),
       )
