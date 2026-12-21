@@ -7,11 +7,12 @@ import { same } from './safe-assert.test-helper.ts';
 import { fakeResize, measure } from './frame.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Profiler, type ReactNode } from 'react';
+import { act, createElement as h, Profiler, useEffect, useState, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { EditorShell, useEditorShell, type EditorShellProps } from './editor-shell.ts';
 import { Panel } from './panel.ts';
+import { STORE_PREFIX } from './panel-group.ts';
 
 let undo: (() => void)[] = [];
 afterEach(() => {
@@ -364,5 +365,45 @@ test('a padding of 0 is 0: the shell counts its room so', () => {
     assert.equal(root().dataset.form, 'desk');
   } finally {
     Object.defineProperty(dom, 'getComputedStyle', { configurable: true, value: style });
+  }
+});
+
+// ------------------------------------------------------------------------------------------- a start panel that comes late
+
+/** The consumer's start panel, drawn once its data has come (`land()`); mounted anew, it waits again. */
+let landing: (() => void) | null = null;
+function LateLayers(): ReactNode {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    landing = () => setReady(true);
+    return () => void (landing = null);
+  }, []);
+  return ready ? h(Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h('button', { type: 'button', id: 'layer-row' }, 'Title') }) : null;
+}
+const land = (): void => act(() => landing?.());
+
+test('a late start panel keeps its kept width and fold across the bar form and back, waiting again for its data each time', async () => {
+  for (const kept of [{ size: 300, folded: false }, { size: 300, folded: true }]) {
+    dom.localStorage.setItem(`${STORE_PREFIX}cross:middle`, JSON.stringify({ step: 0, layout: { layers: kept } }));
+    const resize = fakeResize();
+    undo.push(resize.undo);
+    shell(1440, 900, { start: h(LateLayers), storageKey: 'cross' });
+    await wait(20);
+    land();
+    const was = kept.folded ? 'rail' : '300px';
+    assert.equal(state('layers'), was, 'late, and kept');
+    boxAt(660);
+    resize.fire();
+    assert.equal(root().dataset.form, 'bar');
+    boxAt(1440);
+    resize.fire();
+    assert.equal(root().dataset.form, 'desk');
+    await wait(20);
+    land();
+    assert.equal(state('layers'), was, 'back from the bar form, late again, and kept');
+    cleanup();
+    for (const fn of undo.reverse()) fn();
+    undo = [];
+    dom.localStorage.clear();
   }
 });

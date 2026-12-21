@@ -7,7 +7,7 @@ import { same } from './safe-assert.test-helper.ts';
 import { fakeResize, measure } from './frame.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Profiler, type ReactNode } from 'react';
+import { act, createElement as h, Profiler, useEffect, useState, type ReactNode } from 'react';
 import { PanelGroup, STORE_PREFIX, type PanelLayout } from './panel-group.ts';
 import { Panel } from './panel.ts';
 
@@ -549,5 +549,139 @@ test('a wrapped panel’s kept size comes back after a reload: the restore waits
   dom.localStorage.setItem(`${STORE_PREFIX}wrapped`, JSON.stringify({ step: 0, layout: { layers: { size: 320, folded: false } } }));
   mount(h(PanelGroup, { storageKey: 'wrapped', children: [h(Wrapped, { key: 'w', id: 'layers' }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
   await wait(10);
+  assert.equal(sizeOf('layers'), '320px');
+});
+
+// ------------------------------------------------------------------------------------------- panels that join late
+
+/** A consumer's component that draws its Panel only once its data has come: `land(id)` brings it, however late. */
+const arrivals = new Map<string, () => void>();
+function land(id: string): void {
+  act(() => arrivals.get(id)?.());
+}
+function Late(props: { id: string; side?: 'start' | 'end' }): ReactNode {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    arrivals.set(props.id, () => setReady(true));
+    return () => void arrivals.delete(props.id);
+  }, [props.id]);
+  if (!ready) return null;
+  const dock = props.side === 'end' ? { side: 'end' as const, min: 240, max: 400, rest: 264 } : { side: 'start' as const, min: 200, max: 360, rest: 240 };
+  return h(Panel, { id: props.id, title: props.id, dock, children: h('p', null, 'rows') });
+}
+/** One that comes a task after it mounts (its data in a resolved promise, a timer of 0). */
+function AfterATask(props: { id: string }): ReactNode {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  return ready ? h(Panel, { id: props.id, title: props.id, dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'rows' }) : null;
+}
+
+function keep(key: string, step: number, layout: PanelLayout): void {
+  dom.localStorage.setItem(`${STORE_PREFIX}${key}`, JSON.stringify({ step, layout }));
+}
+
+function lateGroup(key: string, regions: ReactNode[], width = 1440) {
+  undo.push(measure('pu-group', width, 800));
+  const whys: string[] = [];
+  const m = mount(h(PanelGroup, { storageKey: key, onLayout: (_l: PanelLayout, why: string) => whys.push(why), children: [...regions, h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+  return { m, whys };
+}
+
+test('a wrapped panel a task late: its kept width comes back as it registers', async () => {
+  keep('task', 0, { layers: { size: 300, folded: false } });
+  lateGroup('task', [h(AfterATask, { key: 'w', id: 'layers' })]);
+  await wait(10);
+  assert.equal(sizeOf('layers'), '300px');
+});
+
+test('wrapped panels that come long after the group (their data loaded): each one’s kept width and fold are applied as it registers', async () => {
+  keep('long', 0, { layers: { size: 300, folded: false }, notes: { size: 280, folded: true } });
+  const { whys } = lateGroup('long', [h(Late, { key: 'a', id: 'layers' }), h(Late, { key: 'b', id: 'notes', side: 'end' })]);
+  await wait(40);
+  assert.ok(dom.document.getElementById('layers') === null, 'not yet');
+  assert.deepEqual(whys, [], 'nothing restored for panels not there');
+  land('layers');
+  assert.equal(sizeOf('layers'), '300px');
+  assert.deepEqual(whys, ['restore']);
+  await wait(40);
+  land('notes');
+  assert.ok(folded('notes'), 'its kept fold');
+  assert.equal(sizeOf('layers'), '300px', 'the first keeps its own');
+  assert.deepEqual(whys, ['restore', 'restore']);
+});
+
+test('two wrapped panels registering in either order each get their own kept shape', async () => {
+  for (const order of [['layers', 'notes'], ['notes', 'layers']]) {
+    keep('two', 0, { layers: { size: 320, folded: false }, notes: { size: 300, folded: false } });
+    lateGroup('two', [h(Late, { key: 'a', id: 'layers' }), h(Late, { key: 'b', id: 'notes', side: 'end' })]);
+    for (const id of order) {
+      await wait(5);
+      land(id);
+    }
+    assert.equal(sizeOf('layers'), '320px', order.join(' then '));
+    assert.equal(sizeOf('notes'), '300px', order.join(' then '));
+    cleanup();
+    for (const fn of undo.reverse()) fn();
+    undo = [];
+  }
+});
+
+test('a kept choice made on another step is not applied to a panel that registers late', async () => {
+  keep('other', 2, { layers: { size: 300, folded: false } });
+  const { whys } = lateGroup('other', [h(Late, { key: 'a', id: 'layers' })]);
+  await wait(10);
+  land('layers');
+  assert.equal(sizeOf('layers'), '240px');
+  assert.deepEqual(whys, []);
+});
+
+test('a panel that never registers costs nothing: the others come back at once, and the group leaves no timer behind', async () => {
+  const live = new Set<unknown>();
+  const set = dom.setTimeout;
+  const clear = dom.clearTimeout;
+  Object.assign(dom, {
+    setTimeout: (fn: () => void, ms?: number) => {
+      const id: unknown = set(() => {
+        live.delete(id);
+        fn();
+      }, ms);
+      live.add(id);
+      return id;
+    },
+    clearTimeout: (id: unknown) => {
+      live.delete(id);
+      clear(id as number);
+    },
+  });
+  try {
+    keep('never', 0, { layers: { size: 300, folded: false }, inspector: { size: 300, folded: false } });
+    const { m, whys } = lateGroup('never', [h(Late, { key: 'a', id: 'layers' }), h(Panel, { key: 'i', id: 'inspector', title: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264 }, children: 'x' })]);
+    await wait(20);
+    assert.equal(sizeOf('inspector'), '300px', 'restored at once, without the one still to come');
+    assert.deepEqual(whys, ['restore']);
+    assert.equal(live.size, 0, 'no timer waiting');
+    m.unmount();
+    await wait(20);
+    assert.equal(live.size, 0);
+    assert.deepEqual(whys, ['restore'], 'nothing after');
+  } finally {
+    Object.assign(dom, { setTimeout: set, clearTimeout: clear });
+  }
+});
+
+test('unmounted and mounted again with another kept width: the late panel takes the new one', async () => {
+  keep('again', 0, { layers: { size: 300, folded: false } });
+  const { m } = lateGroup('again', [h(Late, { key: 'a', id: 'layers' })]);
+  await wait(5);
+  land('layers');
+  assert.equal(sizeOf('layers'), '300px');
+  m.unmount();
+  keep('again', 0, { layers: { size: 320, folded: false } });
+  lateGroup('again', [h(Late, { key: 'a', id: 'layers' })]);
+  await wait(5);
+  land('layers');
   assert.equal(sizeOf('layers'), '320px');
 });

@@ -178,7 +178,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   const registerFor = (key: string): ((info: DockInfo | null) => void) => {
     let fn = registers.get(key);
     if (!fn) {
-      fn = (info) =>
+      fn = (info) => {
         setRegistered((now) => {
           const was = now[key];
           if (info === null) {
@@ -189,6 +189,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
           if (was && was.id === info.id && was.title === info.title && was.menu === info.menu && sameDock(was.dock, info.dock)) return now;
           return { ...now, [key]: info };
         });
+      };
       registers.set(key, fn);
     }
     return fn;
@@ -312,7 +313,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
         stepRef.current = next;
         setStep(next);
       }
-      if (pendingRestore.current && settledRegions()) restore.current();
+      restore.current();
     };
     measure();
     return watchSize([el], measure);
@@ -329,27 +330,37 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
 
   // Kept choices come back after the first paint, so the server's markup and the first render agree; only once the
   // group has measured where it stands (a box not laid out yet says nothing), and only on the step they were made on.
-  const pendingRestore = useRef(false);
+  // Each panel's comes back when it joins the group, however late (a wrapped one registering once its data has
+  // loaded), and again each time it joins anew (a start panel back in the row from the shell's bar form). Nothing waits
+  // for a panel that never comes: no timer, nothing kept but the ids that have joined.
+  const painted = useRef(false);
+  const joined = useRef(new Set<string>());
   const restore = useRef(() => {});
   restore.current = () => {
-    pendingRestore.current = false;
+    if (!painted.current || (auto && !measured.current)) return;
+    const ids = latest.current.docks.map((d) => d.id);
+    const fresh = ids.filter((id) => !joined.current.has(id));
+    joined.current = new Set(ids);
     const key = latest.current.storageKey;
-    const kept = key ? readStore(key) : null;
+    if (!fresh.length || !key) return;
+    const kept = readStore(key);
     const now = tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current;
     if (!kept || kept.step !== now) return;
-    const ids = new Set(latest.current.docks.map((d) => d.id));
-    const layout = Object.fromEntries(Object.entries(kept.layout).filter(([id]) => ids.has(id)));
+    const layout = Object.fromEntries(Object.entries(kept.layout).filter(([id]) => fresh.includes(id)));
     if (!Object.keys(layout).length) return;
     if (!latest.current.given) setOwn((o) => ({ ...o, ...layout }));
     latest.current.onLayout?.({ ...shapeRef.current, ...layout }, 'restore');
   };
-  // A region whose Panel has not registered yet (a wrapped one) is waited for too, so its kept size is not dropped.
-  const settledRegions = (): boolean => looseRef.current.every((r) => r.info);
   useEffect(() => {
-    if (!storageKey) return;
-    if ((measured.current || !auto) && settledRegions()) restore.current();
-    else pendingRestore.current = true;
+    // A new name: every panel's kept choice is read from it.
+    painted.current = true;
+    joined.current = new Set();
+    restore.current();
   }, [storageKey]);
+  // A panel that joins without a measure (a group that does not fold by room) is heard here.
+  useBrowserLayoutEffect(() => {
+    if (!auto) restore.current();
+  }, [auto, docksKey]);
 
   // The shell hears which panels the group holds (a wrapped one once it has registered).
   useBrowserLayoutEffect(() => {
@@ -359,8 +370,6 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   // A region that is neither a docked panel nor a PanelGroup.Dock is drawn as it is, its own size: said in development.
   useEffect(() => {
     const timer = setTimeout(() => {
-      // Whatever has not registered by now will not: kept choices wait no longer (for a measured step).
-      if (pendingRestore.current && measured.current) restore.current();
       if (looseRef.current.some((r) => !r.info))
         warnOnce('a PanelGroup holds a child that is neither a Panel with a dock (registered, at any depth), a PanelGroup.Dock, nor the PanelGroup.Fill: it is drawn as it is.');
     }, 0);
