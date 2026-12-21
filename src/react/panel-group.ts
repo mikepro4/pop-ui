@@ -271,6 +271,15 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     return watchSize([el], measure);
   }, [auto, row]);
 
+  // Folds move only once the group has been drawn where its room put it: never while the page first lays it out.
+  useEffect(() => {
+    const el = root.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return;
+    const frame = view.requestAnimationFrame(() => el.setAttribute('data-moving', ''));
+    return () => view.cancelAnimationFrame(frame);
+  }, []);
+
   // Kept choices come back after the first paint, so the server's markup and the first render agree; only when the
   // group stands on the step they were made on.
   useEffect(() => {
@@ -357,9 +366,10 @@ function Dock(props: DockProps): JSX.Element {
     if (was.current === shape.folded) return;
     was.current = shape.folded;
     const el = slot.current;
-    const doc = el?.ownerDocument;
-    const at = doc?.activeElement;
-    if (!el || !doc || (at && at !== doc.body && !el.contains(at))) return;
+    const at = el?.ownerDocument.activeElement;
+    // Only focus that was inside the panel or its rail: a fold by room with focus elsewhere (or nowhere) moves
+    // nothing, and the edge keeps the keyboard that folded the panel from it (the separator pattern).
+    if (!el || !at || !el.contains(at) || at.closest('.pu-dock__edge')) return;
     const next = el.querySelector<HTMLElement>(shape.folded ? '.pu-dock__rail .pu-dock__toggle' : '.pu-panel__fold .pu-dock__toggle');
     next?.focus({ preventScroll: true });
   }, [shape.folded]);
@@ -493,7 +503,8 @@ function Edge(props: EdgeProps): JSX.Element {
       }
       drag.current = {
         size: el.style.getPropertyValue('--pu-dock-size'),
-        from: shape.folded ? FOLDING_SIZE - 1 : shape.size,
+        // A folded panel's edge starts from the rail it stands at, so the panel follows the pointer out of it.
+        from: shape.folded ? (row ? el.offsetWidth : el.offsetHeight) : shape.size,
         sign,
         now: shape.folded ? -1 : shape.size,
         folding: false,

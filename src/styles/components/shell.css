@@ -241,18 +241,21 @@
     min-inline-size: 0;
     min-block-size: 0;
     inline-size: var(--pu-dock-size);
-    transition: inline-size var(--pu-duration-open) var(--pu-ease-out);
 
     &[data-direction="column"] {
       inline-size: auto;
       block-size: var(--pu-dock-size);
-      transition-property: block-size;
     }
   }
 
-  /* Nothing animates while an edge is held: the panel and the picture follow the pointer exactly. */
-  .pu-group[data-dragging] > .pu-dock {
-    transition: none;
+  /* A fold moves in 200 ms once the group stands where its room first put it (never as the page first lays it out),
+     and nothing animates while an edge is held: the panel and the picture follow the pointer exactly. */
+  .pu-group[data-moving]:not([data-dragging]) > .pu-dock {
+    transition: inline-size var(--pu-duration-open) var(--pu-ease-out);
+
+    &[data-direction="column"] {
+      transition-property: block-size;
+    }
   }
 
   .pu-dock__body {
@@ -276,15 +279,17 @@
   /* The fold button at the head's outer edge, centred where the rail's first button will stand. */
   .pu-panel__head > .pu-panel__fold {
     display: flex;
-    flex: none;
-    min-inline-size: auto;
-    overflow: visible;
 
-    &:first-child {
+    /* As heavy as the head's rule for its first child, and later: the button keeps its own size. */
+    &:first-child:not(.pu-panel__actions) {
+      flex: none;
+      min-inline-size: auto;
+      overflow: visible;
       margin-inline-start: calc(var(--pu-rail) / 2 - var(--pu-iconbutton) / 2 - 12px);
     }
 
     &:last-child {
+      flex: none;
       margin-inline-end: calc(var(--pu-rail) / 2 - var(--pu-iconbutton) / 2 - 6px);
     }
 

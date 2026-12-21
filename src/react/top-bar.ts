@@ -17,8 +17,8 @@ import {
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactElement,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { useMenuProvider } from './context-menu.ts';
 import { useTouchScope } from './density.ts';
@@ -123,6 +123,24 @@ function onClusterKeys(event: ReactKeyboardEvent<HTMLElement>): void {
   if (!next) return;
   event.preventDefault();
   next.focus({ preventScroll: true });
+}
+
+/** The main menu's button: the consumer's mark and a chevron, with its tooltip. It passes on what Menu gives a trigger
+ *  (its handlers, its aria and its ref) to the button itself. */
+function MainMenuButton(props: { logo: ReactNode; label: string; more: string | undefined; ref?: Ref<HTMLButtonElement> } & Record<string, unknown>): JSX.Element {
+  const { logo, label, more, ref, ...given } = props;
+  return h(Tooltip, {
+    label,
+    ...(more ? { more } : {}),
+    side: 'bottom',
+    kind: 'label',
+    children: h(
+      'button',
+      { ...given, ref, type: 'button', className: 'pu-topbar__menu', 'aria-label': label },
+      logo !== undefined ? h('span', { className: 'pu-topbar__logo' }, logo) : null,
+      h('span', { className: 'pu-topbar__chevron', 'aria-hidden': true }, h(ChevronDownIcon, {})),
+    ),
+  });
 }
 
 export function TopBar(props: TopBarProps): JSX.Element {
@@ -248,21 +266,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const mainMenu = h(Menu, {
     label: words.mainMenu,
     items: mainLines,
-    trigger: h(
-      Tooltip as (p: { label: string; more?: string; side: 'bottom'; kind: 'label'; children: ReactElement }) => JSX.Element,
-      {
-        label: words.mainMenu,
-        ...(shedNames.length ? { more: words.holds(shedNames.join(', ')) } : {}),
-        side: 'bottom',
-        kind: 'label',
-        children: h(
-          'button',
-          { type: 'button', className: 'pu-topbar__menu', 'aria-label': words.mainMenu },
-          logo !== undefined ? h('span', { className: 'pu-topbar__logo' }, logo) : null,
-          h('span', { className: 'pu-topbar__chevron', 'aria-hidden': true }, h(ChevronDownIcon, {})),
-        ),
-      },
-    ),
+    trigger: h(MainMenuButton, { logo, label: words.mainMenu, more: shedNames.length ? words.holds(shedNames.join(', ')) : undefined }),
   });
 
   if (touch) {
@@ -273,11 +277,19 @@ export function TopBar(props: TopBarProps): JSX.Element {
       items: mainLines,
       trigger: h(IconButton, { icon: MoreIcon, label: words.more, side: 'bottom' }),
     });
+    // The title and its state under it are one target (a press renames), 44 px tall.
+    const under = visiting ? words.notSaved : status;
+    const underNode = under !== undefined && under !== null ? h('span', { className: 'pu-topbar__under' }, under) : null;
+    const name =
+      titleField ??
+      (onRename
+        ? h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, onClick: () => setRenaming(true) }, h('span', { className: 'pu-topbar__line' }, title), underNode)
+        : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, h('span', { className: 'pu-topbar__line' }, title), underNode));
     return h(
       'div',
       { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, 'data-menu': 'bar', 'data-menu-name': barLabel },
       onBack ? h(IconButton, { icon: ArrowLeftIcon, label: words.back, side: 'bottom', onClick: onBack }) : null,
-      h('div', { className: 'pu-topbar__name' }, titleNode, visiting ? h('span', { className: 'pu-topbar__under' }, words.notSaved) : status !== undefined ? h('span', { className: 'pu-topbar__under' }, status) : null),
+      name,
       more,
       saveNode ?? (kept[0] ? h('div', { className: 'pu-topbar__kept' }, kept[0].node) : null),
     );

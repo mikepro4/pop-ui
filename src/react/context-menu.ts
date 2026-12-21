@@ -549,6 +549,11 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     const onPointerDown = (event: Event): void => {
       const down = event as PointerEvent;
       release();
+      // A press is a new request: a right click that follows it is the pointer's, not the keyboard's or the hold's.
+      if (down.pointerType === 'mouse') {
+        keyedAt = Number.NEGATIVE_INFINITY;
+        heldAt = Number.NEGATIVE_INFINITY;
+      }
       if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0) return;
       const target = down.target as Element | null;
       if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]')) return;

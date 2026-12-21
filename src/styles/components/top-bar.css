@@ -257,29 +257,40 @@
   /* ------------------------------------------------------------------------------------------- the phone */
 
   .pu-topbar[data-phone] {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    column-gap: 8px;
+    display: flex;
+    gap: 8px;
     min-block-size: var(--pu-topbar-phone);
     border-radius: 0;
     box-shadow: none;
-  }
-
-  .pu-topbar__name {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-inline-size: 0;
 
     & > .pu-topbar__title {
-      margin: 0;
-      padding: 0;
-      font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
-      line-height: 1.2;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
       block-size: auto;
+      min-block-size: var(--pu-target);
+      margin: 0;
+      padding-inline: 4px;
+      font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    }
+
+    & > .pu-topbar__field {
+      flex: 1 1 auto;
+      block-size: var(--pu-target);
     }
   }
 
+  .pu-topbar__line {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .pu-topbar__under {
+    max-inline-size: 100%;
     overflow: hidden;
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
