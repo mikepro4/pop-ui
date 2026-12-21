@@ -9,23 +9,30 @@
 //              added, moved or taken away (a dot, a tick) inside the drawing's box, which the farthest ink alone
 //              does not see.
 //
-// The rules, on the 16 grid:
-//   - a mark within 0.25 px of any one drawing (0.25 included), or with nine tenths of its outline on one's (ink under 0.1 px), fails,
-//     whatever else matches;
-//   - a mark with a near twin between 0.25 and 0.5 px passes only as a convention: near twins in sets of at least
-//     three different makers (a maker's several sets count once: MAKERS below). Every mark passed so is listed with
-//     its nearest drawing, so a person can read the list;
-//   - the simple marks (SIMPLE below: a plus, a chevron, a check, a square, the geometric shape glyphs) are listed
-//     apart and do not fail: there is one way to draw them.
-// A mark that fails is drawn again.
+// The rules, on the 16 grid, by the distance to a mark's nearest drawing in any set (BANDS below):
+//
+//   band         distance to the nearest drawing      passes when
+//   copy         0.1 px or less, or the outline       never: an actual copy fails, whatever else matches
+//                measure under 0.1 px
+//   universal    over 0.1 and up to 0.25 px           near twins (under 0.5 px) come from six makers or more: a
+//                                                     form every set draws alike (a magnifier, a globe, a heart)
+//   convention   over 0.25 and under 0.5 px           near twins come from three makers or more
+//   own          0.5 px or more                       always
+//
+// A maker's several sets count once: each set's maker is the author its info.json names, joined by FAMILIES below
+// where that author does not show a family. Every mark passed as universal or as a convention is listed with its
+// nearest drawing, the distance and the makers, so a person can read the lists. The simple marks (SIMPLE below: a
+// plus, a chevron, a check, a square, the geometric shape glyphs) are listed apart and do not fail: there is one
+// way to draw them. A mark that fails is drawn again.
 //
 // Known limits: both measures compare the drawings after each is fitted to one box, so they do not see a copy that
-// is turned by a few degrees, squashed, or given a part outside its box (the fit moves everything), and a line
-// thickened or thinned shifts every edge. The check is one net; a person looking at the marks beside the sets'
-// nearest drawings is the other.
+// is turned by a few degrees, squashed, given a part outside its box, or with a part taken away that sets its box
+// (the fit moves everything), and a line thickened or thinned shifts every edge. The check is one net; a person
+// looking at the marks beside the sets' nearest drawings is the other.
 //
 //   node scripts/icons/check.mjs [--modules <node_modules>]... [--svg <folder>]... [--module <file.js>]...
-//                                [--under 0.5] [--hard 0.25] [--ink 0.1] [--near 1] [--makers 3] [--only <name,name>]
+//                                [--copy 0.1] [--universal 0.25] [--under 0.5] [--ink 0.1] [--universal-makers 6]
+//                                [--makers 3] [--near 1] [--only <name,name>]
 //                                [--json <report.json>]
 //
 //   --modules  a node_modules folder: every Iconify set in it (@iconify-json/*, @iconify/json) is read
@@ -46,65 +53,50 @@ import { readSvg } from './svg.ts';
 
 /**
  * Marks too plain to be anybody's drawing: a plus, a minus, a chevron, a check, a cross, straight arrows, dots, a
- * circle, a square, a diamond, the play, pause and stop of a transport, and the regular polygons and the
- * five-pointed star (as the shape glyphs of the same forms: every proportion of a five-pointed star tried sat within
- * half a pixel of some set's). Every icon set draws them the same way because there is one way to draw them. So are
- * the shape glyphs (shape:<id>), which are geometric forms drawn by formula: polygons, stars, petals, a box, an oval.
- * A near match for one of these is listed apart and does not fail the check.
+ * circle, a square, a diamond, the play, pause and stop of a transport. Every icon set draws them the same way
+ * because there is one way to draw them. So are the shape glyphs (shape:<id>), which are geometric forms drawn by
+ * formula: polygons, stars, petals, a box, an oval. A near match for one of these is listed apart and does not fail
+ * the check. A test holds this list as it is, so a name added shows in review.
  */
 export const SIMPLE = new Set([
   'plus', 'minus', 'close', 'check', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right',
   'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up-right', 'more', 'grip', 'menu',
   'diamond', 'diamond-filled', 'rec', 'rec-ring', 'stop', 'shape', 'play', 'pause',
-  'hexagon', 'star', 'star-filled',
 ]);
 const simpleMark = (/** @type {string} */ name) => SIMPLE.has(name) || name.startsWith('shape:');
 
 /**
- * Who made each set, so that one maker's several sets count once towards a convention. A prefix ending in * stands
- * for every set whose prefix begins so. A set not listed is its own maker.
- * @type {readonly (readonly [string, readonly string[]])[]}
+ * The bands, nearest first: the farthest distance (px on the 16 grid) each takes, and how many makers a mark in it
+ * needs near twins from to pass (Infinity: it never passes).
  */
-export const MAKERS = [
-  ['Google (Material)', ['material-symbols*', 'material-icon-theme', 'ic']],
-  ['Microsoft (Fluent)', ['fluent*']],
-  ['Lucide and Feather', ['lucide*', 'feather', 'fe']],
-  ['Tabler', ['tabler']],
-  ['Phosphor', ['ph']],
-  ['Heroicons', ['heroicons*']],
-  ['Remix', ['ri']],
-  ['Bootstrap', ['bi']],
-  ['IBM (Carbon)', ['carbon']],
-  ['ByteDance (IconPark)', ['icon-park*']],
-  ['Streamline', ['streamline*']],
-  ['Token', ['token*']],
-  ['Cryptocurrency icons', ['cryptocurrency*']],
-  ['Iconoir', ['iconoir']],
-  ['Radix', ['radix-icons']],
-  ['GitHub (Octicons)', ['octicon']],
-  ['Solar', ['solar']],
-  ['Hugeicons', ['hugeicons']],
-  ['MingCute', ['mingcute']],
-  ['Akar', ['akar-icons']],
-  ['Gravity UI', ['gravity-ui']],
-  ['Humbleicons', ['humbleicons']],
-  ['Mage', ['mage']],
-  ['Majesticons', ['majesticons']],
-  ['Myna UI', ['mynaui']],
-  ['Pixelarticons', ['pixelarticons']],
+export const BANDS = [
+  { band: 'copy', upTo: 0.1, makers: Infinity },
+  { band: 'universal', upTo: 0.25, makers: 6 },
+  { band: 'convention', upTo: 0.5, makers: 3 },
 ];
 
-/** The maker of a set, by its prefix. @param {string} set */
-export function makerOf(set) {
-  for (const [maker, prefixes] of MAKERS)
+/**
+ * Families an author's name does not show: one maker's sets under several names. A prefix ending in * stands for
+ * every set whose prefix begins so. Every other set's maker is the author its info.json names (or, with none named,
+ * the set itself).
+ * @type {readonly (readonly [string, readonly string[]])[]}
+ */
+export const FAMILIES = [
+  ['Google', ['material-symbols*', 'material-icon-theme', 'ic']],
+  ['Lucide and Feather', ['lucide*', 'feather', 'fe']],
+];
+
+/** The maker of a set, by its family or else by its author. @param {string} set @param {string} [author] */
+export function makerOf(set, author) {
+  for (const [maker, prefixes] of FAMILIES)
     for (const p of prefixes) if (p.endsWith('*') ? set.startsWith(p.slice(0, -1)) : set === p) return maker;
-  return set;
+  return author?.trim() || set;
 }
 
 /** @param {string[]} argv */
 function readArgs(argv) {
-  /** @type {{ modules: string[], svg: string[], module: string[], under: number, hard: number, near: number, makers: number, ink: number, json: string | null, only: string[] }} */
-  const out = { modules: [], svg: [], module: [], under: 0.5, hard: 0.25, ink: 0.1, near: 1, makers: 3, json: null, only: [] };
+  /** @type {{ modules: string[], svg: string[], module: string[], copy: number, universal: number, under: number, ink: number, near: number, universalMakers: number, makers: number, json: string | null, only: string[] }} */
+  const out = { modules: [], svg: [], module: [], copy: BANDS[0]?.upTo ?? 0.1, universal: BANDS[1]?.upTo ?? 0.25, under: BANDS[2]?.upTo ?? 0.5, ink: 0.1, near: 1, universalMakers: BANDS[1]?.makers ?? 6, makers: BANDS[2]?.makers ?? 3, json: null, only: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1] ?? '';
@@ -112,7 +104,9 @@ function readArgs(argv) {
     else if (k === '--svg') out.svg.push(resolve(v));
     else if (k === '--module') out.module.push(resolve(v));
     else if (k === '--under') out.under = Number(v);
-    else if (k === '--hard') out.hard = Number(v);
+    else if (k === '--copy') out.copy = Number(v);
+    else if (k === '--universal') out.universal = Number(v);
+    else if (k === '--universal-makers') out.universalMakers = Number(v);
     else if (k === '--ink') out.ink = Number(v);
     else if (k === '--near') out.near = Number(v);
     else if (k === '--makers') out.makers = Number(v);
@@ -128,7 +122,7 @@ function readArgs(argv) {
 
 /**
  * A set of drawings to compare with.
- * @typedef {{ set: string, version: string, licence: string, drawings: { name: string, markup: string }[] }} Source
+ * @typedef {{ set: string, author?: string, version: string, licence: string, drawings: { name: string, markup: string }[] }} Source
  */
 
 /** @param {string} dir @returns {Source[]} */
@@ -153,7 +147,9 @@ function iconifySets(dir) {
     // Aliases are left out: they turn or mirror an icon of the set, and every comparison already tries all eight ways.
     for (const [name, icon] of Object.entries(json.icons ?? {}))
       drawings.push({ name, markup: `<svg viewBox="${icon.left ?? 0} ${icon.top ?? 0} ${icon.width ?? width} ${icon.height ?? height}">${icon.body}</svg>` });
-    out.push({ set: json.prefix ?? basename(file, '.json'), version: pkg.version ?? '', licence: json.info?.license?.title ?? pkg.license ?? '', drawings });
+    const infoFile = join(file, '..', 'info.json');
+    const info = json.info ?? (existsSync(infoFile) ? JSON.parse(readFileSync(infoFile, 'utf8')) : {});
+    out.push({ set: json.prefix ?? basename(file, '.json'), author: info.author?.name, version: pkg.version ?? '', licence: info.license?.title ?? pkg.license ?? '', drawings });
   }
   return out;
 }
@@ -278,7 +274,7 @@ export async function run(argv, say = console.log, drawings = ourDrawings()) {
   const slack = (2 * args.near + 0.5) / 12;
   for (const source of sources) {
     let read = 0;
-    const maker = makerOf(source.set);
+    const maker = makerOf(source.set, source.author);
     for (const d of source.drawings) {
       let raster;
       /** @type {import('./raster.ts').Shape[]} */
@@ -341,25 +337,29 @@ export async function run(argv, say = console.log, drawings = ourDrawings()) {
     }
   }
   const pairs = [...best.values()].sort((a, b) => a.distance - b.distance);
-  /** @type {{ name: string, verdict: 'fails' | 'convention' | 'simple', why: string, nearest: (typeof pairs)[number], makers: string[], twins: number }[]} */
+  /** @type {{ name: string, verdict: 'fails' | 'universal' | 'convention' | 'simple', band: string, why: string, nearest: (typeof pairs)[number], makers: string[], twins: number }[]} */
   const verdicts = [];
   for (const name of names) {
     const own = pairs.filter((p) => p.ours === name);
-    const hard = own.filter((p) => p.distance <= args.hard || p.ink < args.ink);
+    const copies = own.filter((p) => p.distance <= args.copy || p.ink < args.ink);
     const under = own.filter((p) => p.distance < args.under);
-    if (!hard.length && !under.length) continue;
+    if (!copies.length && !under.length) continue;
     const makers = [...new Set(under.map((p) => p.maker))].sort();
-    const byDistance = [...hard, ...under].sort((a, b) => a.distance - b.distance)[0];
-    const byInk = hard.filter((p) => p.ink < args.ink).sort((a, b) => a.ink - b.ink)[0];
-    const close = hard.some((p) => p.distance <= args.hard);
-    const nearest = !close && byInk ? byInk : byDistance;
+    const byDistance = [...copies, ...under].sort((a, b) => a.distance - b.distance)[0];
+    const byInk = copies.filter((p) => p.distance > args.copy).sort((a, b) => a.ink - b.ink)[0];
+    const close = copies.some((p) => p.distance <= args.copy);
+    const nearest = copies.length && !close && byInk ? byInk : byDistance;
     if (!nearest) continue;
-    const twins = new Set([...hard, ...under].map((p) => `${p.set}:${p.name}`)).size;
-    if (simpleMark(name)) verdicts.push({ name, verdict: 'simple', why: '', nearest, makers, twins });
-    else if (hard.length)
-      verdicts.push({ name, verdict: 'fails', why: close ? `within ${args.hard} px of one drawing` : `nine tenths of its outline on one drawing's (ink under ${args.ink} px)`, nearest, makers, twins });
-    else if (makers.length >= args.makers) verdicts.push({ name, verdict: 'convention', why: '', nearest, makers, twins });
-    else verdicts.push({ name, verdict: 'fails', why: `near twins from ${makers.length} ${makers.length === 1 ? 'maker' : 'makers'}, fewer than ${args.makers}`, nearest, makers, twins });
+    const twins = new Set([...copies, ...under].map((p) => `${p.set}:${p.name}`)).size;
+    const d = byDistance?.distance ?? Infinity;
+    const band = copies.length ? 'copy' : d <= args.universal ? 'universal' : 'convention';
+    const need = band === 'universal' ? args.universalMakers : args.makers;
+    const some = (/** @type {number} */ n) => `${n} ${n === 1 ? 'maker' : 'makers'}`;
+    if (simpleMark(name)) verdicts.push({ name, verdict: 'simple', band, why: '', nearest, makers, twins });
+    else if (band === 'copy')
+      verdicts.push({ name, verdict: 'fails', band, why: close ? `a copy: within ${args.copy} px of one drawing` : `a copy: nine tenths of its outline on one drawing's (ink under ${args.ink} px)`, nearest, makers, twins });
+    else if (makers.length >= need) verdicts.push({ name, verdict: band === 'universal' ? 'universal' : 'convention', band, why: '', nearest, makers, twins });
+    else verdicts.push({ name, verdict: 'fails', band, why: `${band}: near twins from ${some(makers.length)}, fewer than ${need}`, nearest, makers, twins });
   }
   const fmt = (/** @type {number} */ n) => n.toLocaleString('en');
   const px = (/** @type {number} */ n) => (Number.isFinite(n) ? `${n.toFixed(2)} px` : '-');
@@ -367,17 +367,20 @@ export async function run(argv, say = console.log, drawings = ourDrawings()) {
   const of = (/** @type {string} */ v) => verdicts.filter((x) => x.verdict === v);
 
   say(`Drawings compared: ${fmt(names.length)} of ${fmt(all.size)}, each tried in 8 orientations.`);
-  say(`Compared with ${table.length} sets from ${new Set(table.map((t) => t.maker)).size} makers, ${fmt(readAll)} drawings read (${fmt(table.reduce((a, t) => a + t.drawings, 0))} listed), in ${Math.round((Date.now() - started) / 1000)} s:`);
+  say(`Compared with ${table.length} sets from ${new Set(table.map((t) => t.maker)).size} makers (each set's author, families joined), ${fmt(readAll)} drawings read (${fmt(table.reduce((a, t) => a + t.drawings, 0))} listed), in ${Math.round((Date.now() - started) / 1000)} s:`);
   for (const t of table) say(`  ${t.set.padEnd(24)} ${t.maker.padEnd(24)} ${t.version.padEnd(9)} ${fmt(t.read).padStart(7)}${t.read < t.drawings ? ` of ${fmt(t.drawings)}` : ''}${t.licence ? `  (${t.licence})` : ''}`);
   say('');
   say(`Fail (drawn again): ${of('fails').length ? '' : 'none'}`);
   for (const v of of('fails')) say(`  ${v.name.padEnd(20)} ${v.why}; nearest ${near(v.nearest)}`);
   say('');
-  say(`Passed as conventions (near twins over ${args.hard} and under ${args.under} px from ${args.makers} or more makers): ${of('convention').length ? '' : 'none'}`);
+  say(`Passed as universal forms (nearest over ${args.copy} and up to ${args.universal} px, near twins from ${args.universalMakers} or more makers): ${of('universal').length ? '' : 'none'}`);
+  for (const v of of('universal')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers (${v.makers.join(', ')})`);
+  say('');
+  say(`Passed as conventions (nearest over ${args.universal} and under ${args.under} px, near twins from ${args.makers} or more makers): ${of('convention').length ? '' : 'none'}`);
   for (const v of of('convention')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers (${v.makers.join(', ')})`);
   say('');
   say(`Simple marks with near twins, listed apart: ${of('simple').length ? '' : 'none'}`);
-  for (const v of of('simple')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins`);
+  for (const v of of('simple')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers`);
   say('');
   const record = new Set(pairs.filter((p) => p.distance >= args.under).map((p) => p.ours));
   say(`Between ${args.under} and ${args.near} px (not near matches, for the record): ${record.size} of the drawings compared have one or more.`);

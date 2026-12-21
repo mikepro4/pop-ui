@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { run, makerOf } from './icons/check.mjs';
+import { run, makerOf, SIMPLE } from './icons/check.mjs';
 import { shapesOfIcon } from './icons/raster.ts';
 
 /** The test's own mark: a corner with a ring above it, unlike itself turned or mirrored. */
@@ -18,20 +18,22 @@ const ours = () => new Map([['corner-ring', shapesOfIcon({ line: MARK })]]);
 const stroke = (d, width = 1.5, extra = '', transform = '') =>
   `<g${transform ? ` transform="${transform}"` : ''}><path d="${d}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>${extra}</g>`;
 
-/** Writes sets ({ prefix: { name: body } }) as installed Iconify sets; returns the folder. */
-function sets(/** @type {Record<string, Record<string, string>>} */ bySet) {
+/** Writes sets ({ prefix: { name: body } }) as installed Iconify sets, each with the author `authors` gives it in its
+ *  info.json (none when left out); returns the folder. */
+function sets(/** @type {Record<string, Record<string, string>>} */ bySet, /** @type {Record<string, string>} */ authors = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pu-icon-check-'));
   for (const [prefix, icons] of Object.entries(bySet)) {
     mkdirSync(join(dir, '@iconify-json', prefix), { recursive: true });
     const json = { prefix, width: 16, height: 16, icons: Object.fromEntries(Object.entries(icons).map(([n, body]) => [n, { body }])) };
     writeFileSync(join(dir, '@iconify-json', prefix, 'icons.json'), JSON.stringify(json));
+    if (authors[prefix]) writeFileSync(join(dir, '@iconify-json', prefix, 'info.json'), JSON.stringify({ prefix, author: { name: authors[prefix] } }));
   }
   return dir;
 }
 
 /** Runs the check on the test's mark against the sets; the exit code, the lines said and the report. */
-async function check(/** @type {Record<string, Record<string, string>>} */ bySet, /** @type {string[]} */ more = []) {
-  const dir = sets(bySet);
+async function check(/** @type {Record<string, Record<string, string>>} */ bySet, /** @type {string[]} */ more = [], /** @type {Record<string, string>} */ authors = {}) {
+  const dir = sets(bySet, authors);
   try {
     const lines = /** @type {string[]} */ ([]);
     const json = join(dir, 'report.json');
@@ -48,12 +50,36 @@ async function check(/** @type {Record<string, Record<string, string>>} */ bySet
   }
 }
 
-const failing = (/** @type {string} */ text) => text.split('Passed as conventions')[0] ?? '';
+const failing = (/** @type {string} */ text) => text.split('Passed as universal forms')[0] ?? '';
+/** The same drawing in sets of `n` different makers (named a1 … an, no author: each set its own maker). */
+const fromMakers = (/** @type {number} */ n, /** @type {string} */ body) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`m${i + 1}`, { d: body }]));
+/** The distance the check measures between the test's mark and one drawing. */
+async function distanceTo(/** @type {string} */ body) {
+  const r = await check({ aa: { d: body } });
+  return /** @type {number} */ (r.report?.pairs?.[0]?.distance ?? Infinity);
+}
 
-test('an exact copy fails', async () => {
-  const r = await check({ aa: { copy: stroke(MARK) } });
-  assert.equal(r.code, 1);
-  assert.match(failing(r.text), /corner-ring\s+within 0\.25 px of one drawing; nearest aa:copy at 0\.00 px/);
+// Three drawings of the test's mark at known distances: a copy, a close twin (the universal band) and a near twin
+// (the convention band); each is measured first, so the bands' edges below are tested where they are.
+const COPY = stroke(MARK);
+const CLOSE = stroke(MARK, 1.75);
+const NEAR = stroke(MARK, 2);
+
+test('the fixtures lie in their bands: a copy at 0, a close twin over 0.1 and up to 0.25, a near twin over 0.25 and under 0.5', async () => {
+  assert.equal(await distanceTo(COPY), 0);
+  const close = await distanceTo(CLOSE);
+  assert.ok(close > 0.1 && close <= 0.25, `close twin at ${close}`);
+  const near = await distanceTo(NEAR);
+  assert.ok(near > 0.25 && near < 0.5, `near twin at ${near}`);
+});
+
+test('an exact copy fails, even with twins from six makers', async () => {
+  const alone = await check({ aa: { copy: COPY } });
+  assert.equal(alone.code, 1);
+  assert.match(failing(alone.text), /corner-ring\s+a copy: within 0\.1 px of one drawing; nearest aa:copy at 0\.00 px/);
+  const many = await check({ ...fromMakers(5, CLOSE), m6: { d: COPY } });
+  assert.equal(many.code, 1);
+  assert.match(failing(many.text), /corner-ring\s+a copy/);
 });
 
 test('a copy mirrored, or turned by a quarter, fails', async () => {
@@ -65,10 +91,17 @@ test('a copy mirrored, or turned by a quarter, fails', async () => {
   assert.match(turned.text, /nearest aa:t at 0\.00 px \(ink 0\.00 px, turned (90|270)°\)/);
 });
 
-test('a copy with a part added inside its box fails by the second measure', async () => {
+test('a copy with a small part added inside its box fails by the second measure', async () => {
   const r = await check({ aa: { dotted: stroke(MARK, 1.5, '<circle cx="5.75" cy="10.5" r="0.75"/>') } });
   assert.equal(r.code, 1);
-  assert.match(failing(r.text), /corner-ring\s+nine tenths of its outline on one drawing's/);
+  assert.match(failing(r.text), /corner-ring\s+a copy: nine tenths of its outline on one drawing's/);
+});
+
+test('the second measure reads nine tenths: a drawing that shares less of its outline is not taken for a copy', async () => {
+  // The mark with a bar added that is about a seventh of its outline: more than a tenth, so it is no copy.
+  const r = await check({ aa: { barred: stroke(MARK, 1.5, '<path d="M6 10.5H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>') } });
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /Fail \(drawn again\): none/);
 });
 
 test('a clearly different drawing passes', async () => {
@@ -77,34 +110,36 @@ test('a clearly different drawing passes', async () => {
   assert.match(r.text, /Fail \(drawn again\): none/);
 });
 
-// A near twin: the mark drawn with a heavier line, between 0.25 and 0.5 px away (measured, so the band is known).
-const TWIN = stroke(MARK, 2);
-test('the near twin used below lies between 0.25 and 0.5 px, and alone it fails', async () => {
-  const r = await check({ aa: { twin: TWIN } });
-  const pair = r.report?.pairs?.[0];
-  assert.ok(pair && pair.distance > 0.25 && pair.distance < 0.5, `distance ${pair?.distance}`);
-  assert.equal(r.code, 1);
-  assert.match(failing(r.text), /near twins from 1 maker, fewer than 3/);
+test('the universal band: a close twin passes with near twins from six makers, and fails with five', async () => {
+  const six = await check(fromMakers(6, CLOSE));
+  assert.equal(six.code, 0, six.text);
+  assert.match(six.text, /Passed as universal forms[^\n]*\n\s+corner-ring\s+nearest \S+ at 0\.\d\d px .*from 6 makers/);
+  const five = await check(fromMakers(5, CLOSE));
+  assert.equal(five.code, 1);
+  assert.match(failing(five.text), /corner-ring\s+universal: near twins from 5 makers, fewer than 6/);
 });
 
-test('near twins in three sets of one maker are not a convention', async () => {
-  assert.equal(makerOf('token'), makerOf('token-branded'));
-  assert.equal(makerOf('material-symbols'), makerOf('material-symbols-light'));
-  const r = await check({ 'material-symbols': { a: TWIN }, 'material-symbols-light': { b: TWIN }, ic: { c: TWIN } });
-  assert.equal(r.code, 1);
-  assert.match(failing(r.text), /near twins from 1 maker, fewer than 3/);
+test('the convention band: a near twin passes with near twins from three makers, and fails with two', async () => {
+  const three = await check(fromMakers(3, NEAR));
+  assert.equal(three.code, 0, three.text);
+  assert.match(three.text, /Passed as conventions[^\n]*\n\s+corner-ring\s+nearest \S+ at 0\.\d\d px .*from 3 makers/);
+  const two = await check(fromMakers(2, NEAR));
+  assert.equal(two.code, 1);
+  assert.match(failing(two.text), /corner-ring\s+convention: near twins from 2 makers, fewer than 3/);
 });
 
-test('near twins from three makers are a convention, listed with the nearest drawing', async () => {
-  const r = await check({ lucide: { a: TWIN }, tabler: { b: TWIN }, ph: { c: TWIN } });
-  assert.equal(r.code, 0);
-  assert.match(r.text, /Passed as conventions[^\n]*\n\s+corner-ring\s+nearest \S+ at 0\.\d\d px .*3 near twins from 3 makers/);
-});
-
-test('an exact copy fails even with near twins from three makers', async () => {
-  const r = await check({ lucide: { a: TWIN }, tabler: { b: TWIN }, ph: { c: stroke(MARK) } });
-  assert.equal(r.code, 1);
-  assert.match(failing(r.text), /corner-ring\s+within 0\.25 px of one drawing; nearest ph:c at 0\.00 px/);
+test('a maker counts once: by the author each set names, and by the families the author does not show', async () => {
+  assert.equal(makerOf('material-symbols', 'Google'), makerOf('ic'));
+  assert.equal(makerOf('lucide', 'Lucide Contributors'), makerOf('feather', 'Cole Bemis'));
+  assert.equal(makerOf('anything', 'Someone'), 'Someone');
+  assert.equal(makerOf('anything'), 'anything');
+  // Three sets, one author: one maker, so no convention.
+  const one = await check(fromMakers(3, NEAR), [], { m1: 'One Author', m2: 'One Author', m3: 'One Author' });
+  assert.equal(one.code, 1);
+  assert.match(failing(one.text), /near twins from 1 maker, fewer than 3/);
+  const family = await check({ 'material-symbols': { a: NEAR }, 'material-symbols-light': { b: NEAR }, ic: { c: NEAR } });
+  assert.equal(family.code, 1);
+  assert.match(failing(family.text), /near twins from 1 maker, fewer than 3/);
 });
 
 test('no set read, or a name that is not one of the drawings: exit 2, nothing passed', async () => {
@@ -126,12 +161,10 @@ test('no set read, or a name that is not one of the drawings: exit 2, nothing pa
   }
 });
 
-test('a close twin (within 0.25 px, not a copy) fails even from three makers', async () => {
-  const close = stroke(MARK, 1.75);
-  const alone = await check({ aa: { close } });
-  const pair = alone.report?.pairs?.[0];
-  assert.ok(pair && pair.distance > 0 && pair.distance <= 0.25, `distance ${pair?.distance}`);
-  const r = await check({ lucide: { a: close }, tabler: { b: close }, ph: { c: close } });
-  assert.equal(r.code, 1);
-  assert.match(failing(r.text), /corner-ring\s+within 0\.25 px of one drawing/);
+test('SIMPLE holds exactly these marks: adding one shows here, with its reason beside it in the script', () => {
+  assert.deepEqual([...SIMPLE].sort(), [
+    'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right', 'check', 'chevron-down', 'chevron-left',
+    'chevron-right', 'chevron-up', 'close', 'diamond', 'diamond-filled', 'grip', 'menu', 'minus', 'more', 'pause',
+    'play', 'plus', 'rec', 'rec-ring', 'shape', 'stop',
+  ]);
 });
