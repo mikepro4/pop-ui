@@ -26,7 +26,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, isRtl, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
 import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
@@ -210,6 +210,9 @@ function MenuList(props: ListProps): JSX.Element {
     escape: () => back(),
     outside: () => dismiss(),
   });
+
+  // What a person scrolls in the list is kept across a placement.
+  useBrowserLayoutEffect(() => (panel.current ? keepScroll(panel.current) : undefined), []);
 
   // Placed once drawn, in the scope of where it was opened, and again only when its lines or its anchor change.
   const shape = entries.map((e) => (isItem(e) ? `${e.label}\t${e.keys ?? ''}\t${e.items ? '>' : ''}` : e.type)).join('\n') + `\n${loading ?? 0}`;

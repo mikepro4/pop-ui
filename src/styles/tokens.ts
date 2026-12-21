@@ -150,6 +150,7 @@ export const TOKENS = [
   '--pu-line-strong',
   '--pu-scrim',
   '--pu-shadow-float',
+  '--pu-shadow-sheet',
   '--pu-ink-1',
   '--pu-ink-2',
   '--pu-ink-off',

@@ -32,7 +32,8 @@ import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from 
 import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, setRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, ownEvents, setRefs, useBrowserLayoutEffect } from './parts.ts';
+import { holdBackStep } from './back-step.ts';
 import { useInsets } from './safe-area.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
@@ -78,6 +79,8 @@ export const PICTURE_STRIP = 120;
 export const MODAL_GAP = 12;
 /** The peek's height above the home strip. */
 export const PEEK = 120;
+/** A window wider than tall and less tall than this is a phone turned on its side. */
+export const TURNED_BELOW = 640;
 /** How far ahead a release looks at its speed, in ms. */
 export const LOOK_AHEAD = 160;
 /** How long a closing sheet stays drawn (its close), in ms. */
@@ -121,19 +124,26 @@ export function detentHeights(o: {
   };
 }
 
-/** Where a release lands: the place nearest to the height reached LOOK_AHEAD ms later at its speed (px per ms, up positive). */
+/**
+ * Where a release lands. The places are stops along the sheet's height; the release is carried on at its speed (px per
+ * ms, up positive) for LOOK_AHEAD ms, and it lands on the stop whose share of the height holds that point: the stops'
+ * midpoints divide the height between them.
+ */
 export function landing(o: { height: number; speed: number; places: readonly (Detent | 'closed')[]; heightOf(d: Detent | 'closed'): number }): Detent | 'closed' {
-  const aim = o.height + o.speed * LOOK_AHEAD;
-  let best: Detent | 'closed' = o.places[0] ?? 'closed';
-  let gap = Infinity;
-  for (const place of o.places) {
-    const g = Math.abs(o.heightOf(place) - aim);
-    if (g < gap) {
-      gap = g;
-      best = place;
-    }
-  }
-  return best;
+  const stops = o.places.map((place) => ({ place, at: o.heightOf(place) })).sort((a, b) => a.at - b.at);
+  const projected = o.height + o.speed * LOOK_AHEAD;
+  const above = stops.filter((stop, k) => k > 0 && projected > (stops[k - 1]!.at + stop.at) / 2).length;
+  return stops[above]?.place ?? 'closed';
+}
+
+/** How much of a pull past an end the sheet shows: a quarter, so it gives but never follows the finger away. */
+export const PAST_END = 0.25;
+
+/** The height a pull reaches, held to [low, high] with a quarter of what goes past either end. */
+export function resisted(height: number, low: number, high: number): number {
+  if (height > high) return high + (height - high) * PAST_END;
+  if (height < low) return low - (low - height) * PAST_END;
+  return height;
 }
 
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
@@ -146,7 +156,11 @@ const noSubscribe = (): (() => void) => () => {};
 const onClient = (): boolean => true;
 const onServer = (): boolean => false;
 
-type Press = { from: number; fromBody: boolean; grab: boolean; samples: { y: number; t: number }[]; startY: number };
+/** A press that may become the sheet's drag: where it began, whether on its list (which scrolls) or on its bar. */
+type Press = { from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startY: number };
+
+/** What opened each open sheet, by its element: where focus goes when a sheet opened from it outlives it. */
+const openers = new WeakMap<Element, Opener>();
 
 function SheetBase(props: SheetProps): JSX.Element | null {
   const {
@@ -186,10 +200,12 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const opener = useRef<Opener>({ element: null, around: [] });
   const [fit, setFit] = useState(0);
   const [stackHead, setStackHead] = useState<Head | null>(null);
+  const [scoped, setScoped] = useState(false);
   const told = useLatest(props.onDetent);
 
   const view = client ? (home.current?.ownerDocument.defaultView ?? window) : null;
-  const aside = side === true || (side === 'auto' && view !== null && view.innerWidth > view.innerHeight);
+  // 'auto': turned, a phone on its side (wider than tall, and less tall than a phone is wide at most).
+  const aside = side === true || (side === 'auto' && view !== null && view.innerWidth > view.innerHeight && view.innerHeight < TURNED_BELOW);
   const viewport = insets.height || view?.innerHeight || 0;
   const h = detentHeights({ viewport, safeTop: insets.top, safeBottom: insets.bottom, bottom, modal, given: givenHeights, fit: fit || viewport });
   const heightOf = (d: Detent | 'closed'): number => (d === 'closed' ? 0 : h[d]);
@@ -237,7 +253,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           const l = latest.current;
           if (!p) return false;
           // At full or fit the body scrolls: a drag there moves the sheet only down, and only from the top of the list.
-          if (p.fromBody && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || (body.current?.scrollTop ?? 0) > 0)) return false;
+          if (p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || (body.current?.scrollTop ?? 0) > 0)) return false;
           return true;
         },
         onMove: (at: DragAt) => {
@@ -246,11 +262,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           if (!p) return;
           const top = l.heightOf(l.places[l.places.length - 1] ?? 'full');
           const least = l.closable ? 0 : l.heightOf(l.lowest);
-          let next = p.from - at.dy;
-          // Past the ends it gives at a quarter of the travel.
-          if (next > top) next = top + (next - top) * 0.25;
-          if (next < least) next = least - (least - next) * 0.25;
-          l.write(next, true);
+          l.write(resisted(p.from - at.dy, least, top), true);
           p.samples.push({ y: at.y, t: clock() });
           if (p.samples.length > 16) p.samples.shift();
         },
@@ -261,7 +273,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           if (!p || !l.open) return;
           if (!moved) {
             // A tap on the grabber goes up one detent, and from the top back to half.
-            if (!p.grab) return;
+            if (!p.onBar) return;
             const i = l.places.indexOf(l.detent as Detent);
             const up = l.places[i + 1] ?? (l.places.includes('half') ? 'half' : l.places[0]);
             if (up) l.go(up);
@@ -294,11 +306,11 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const l = latest.current;
     if (!el || l.aside || !l.open || !target?.closest) return;
     if (target.closest('input, textarea, select, [contenteditable], [data-pu-no-drag]')) return;
-    const grab = Boolean(target.closest('.pu-sheet__grab'));
-    const handle = grab || Boolean(target.closest('.pu-sheet__head'));
-    const inBody = Boolean(target.closest('.pu-sheet__body'));
-    if (!handle && !inBody) return;
-    press.current = { from: l.heightOf(l.detent), fromBody: !handle, grab, samples: [], startY: event.clientY };
+    const onBar = Boolean(target.closest('.pu-sheet__grab'));
+    const byTop = onBar || Boolean(target.closest('.pu-sheet__head'));
+    const onList = !byTop && Boolean(target.closest('.pu-sheet__body'));
+    if (!byTop && !onList) return;
+    press.current = { from: l.heightOf(l.detent), onList, onBar, samples: [], startY: event.clientY };
     engine.press(event, el);
   };
   // Safari scrolls (and cancels the pointer) on a pull down at the top of a list that scrolls: while the sheet is
@@ -308,7 +320,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const el = sheet.current;
     if (!p || !el || !event.cancelable) return;
     const y = event.touches[0]?.clientY ?? p.startY;
-    if (el.hasAttribute('data-dragging') || (p.fromBody && (body.current?.scrollTop ?? 0) <= 0 && y > p.startY)) event.preventDefault();
+    if (el.hasAttribute('data-dragging') || (p.onList && (body.current?.scrollTop ?? 0) <= 0 && y > p.startY)) event.preventDefault();
   };
   const handlers = useLatest({ onDown, onTouchMove });
   const sheetRef = useCallback(
@@ -365,6 +377,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       modal,
       holds: (node) => Boolean(layer.current?.contains(node)),
       surface: () => (modal ? layer.current : sheet.current),
+      stack: () => layer.current,
       ...(escape ? { escape: () => escape() } : {}),
     },
     doc,
@@ -378,30 +391,39 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const el = sheet.current;
     const wrap = layer.current;
     if (!el || !wrap) return;
-    return followScope(() => home.current, wrap);
+    const stop = followScope(() => home.current, wrap);
+    // Its children are drawn only now, in the scope of where it stands, so the first thing they read is right.
+    setScoped(true);
+    return () => {
+      stop();
+      setScoped(false);
+    };
   }, [present, client]);
   useBrowserLayoutEffect(() => {
-    if (!open || !client) return;
+    if (!open || !client || !scoped) return;
     const el = sheet.current;
     if (!el) return;
     const d = el.ownerDocument;
     const had = d.activeElement;
     opener.current = rememberOpener(had instanceof HTMLElement && had !== d.body ? had : null);
-    if (!latest.current.aside) {
-      // From nothing, so its height moves to the detent (no movement under less motion: the duration is 0).
-      write(0, false);
-      void el.offsetHeight;
-      write(latest.current.heightOf(latest.current.detent), false);
-    }
+    // Opened from inside another sheet: should that sheet be gone when this one closes, focus goes where it would have.
+    const from = had instanceof HTMLElement ? had.closest('.pu-sheet') : null;
+    const further = from ? openers.get(from) : undefined;
+    openers.set(el, opener.current);
+    // At its height at once (it rises into view by translate, in its stylesheet), so the control that takes focus
+    // below is laid out where it will stand.
+    if (!latest.current.aside) write(latest.current.heightOf(latest.current.detent), false);
     if (modal) {
       const first = focusables(el.querySelector('.pu-sheet__body') ?? el)[0] ?? el.querySelector<HTMLElement>('.pu-sheet__title') ?? el;
       first.focus({ preventScroll: true });
     }
     return () => {
       // Closing: focus that was in it, or lost with it, goes back to what opened it.
-      if (focusIsIn(d, el)) returnFocus(d, opener.current);
+      if (!focusIsIn(d, el)) return;
+      returnFocus(d, opener.current);
+      if (further && (focusIsIn(d, null) || el.contains(d.activeElement))) returnFocus(d, further);
     };
-  }, [open, client]);
+  }, [open, client, scoped]);
 
   // Its height follows the detent and the measures, outside a drag.
   useBrowserLayoutEffect(() => {
@@ -412,7 +434,6 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       if (!aside) write(heightOf(detent), false);
     } else if (present) {
       el.setAttribute('data-closing', '');
-      write(0, false);
     }
   });
   // Closed, it stays drawn through its close, then leaves the page.
@@ -437,7 +458,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const measure = (): void => setFit(Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom));
     measure();
     return watchSize([el], measure);
-  }, [present, detents.join(' '), hasHead, insets.bottom]);
+  }, [present, scoped, detents.join(' '), hasHead, insets.bottom]);
 
   // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view.
   useEffect(() => {
@@ -447,8 +468,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     (at as HTMLElement).scrollIntoView?.({ block: 'nearest' });
   }, [insets.keyboard, insets.height]);
 
-  // The system's Back closes the top modal sheet: a close watcher where there is one, else a step of history that the
-  // sheet takes back itself when it closes another way.
+  // The system's Back closes the top modal sheet: a close watcher where there is one, else the one step of history the
+  // modal sheets of the window share (back-step.ts).
   useEffect(() => {
     if (!modal || !open || !client) return;
     const w = doc()?.defaultView;
@@ -459,23 +480,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       watcher.onclose = () => latest.current.go('closed');
       return () => watcher.destroy();
     }
-    const history = w.history;
-    if (!history?.pushState) return;
-    const state = (history.state ?? {}) as { puSheets?: string[] };
-    const mine = [...(state.puSheets ?? []), titleId];
-    history.pushState({ ...state, puSheets: mine }, '');
-    let gone = false;
-    const onPop = (event: PopStateEvent): void => {
-      const now = (event.state as { puSheets?: string[] } | null)?.puSheets ?? [];
-      if (now.includes(titleId)) return;
-      gone = true;
-      latest.current.go('closed');
-    };
-    w.addEventListener('popstate', onPop);
-    return () => {
-      w.removeEventListener('popstate', onPop);
-      if (!gone && ((history.state as { puSheets?: string[] } | null)?.puSheets ?? []).includes(titleId)) history.back();
-    };
+    return holdBackStep(w, () => latest.current.go('closed'));
   }, [modal, open, client]);
 
   // ⇥ is held inside a modal sheet.
@@ -526,7 +531,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
         back
           ? createElement('button', { type: 'button', className: 'pu-sheet__back', 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
           : createElement('span', { className: 'pu-sheet__spacer' }),
-        createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1 }, headTitle),
+        createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, headTitle),
         doneWord === false
           ? createElement('span', { className: 'pu-sheet__spacer' })
           : createElement(
@@ -553,7 +558,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       'data-side': aside ? 'end' : undefined,
       'data-pu-sheet': '',
       style: { '--pu-sheet-bottom': `${bottom}px` } as Record<string, string>,
-      onKeyDown,
+      ...ownEvents({ onKeyDown }),
     },
     aside
       ? null
@@ -573,7 +578,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     createElement(
       'div',
       { ref: body, className: 'pu-sheet__body' },
-      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(HeadContext.Provider, { value: setStackHead }, children)),
+      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(HeadContext.Provider, { value: setStackHead }, scoped ? children : null)),
     ),
   );
 

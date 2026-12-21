@@ -202,6 +202,7 @@
     "--pu-scrollbar-thumb-hover",
     "--pu-section-head",
     "--pu-shadow-float",
+    "--pu-shadow-sheet",
     "--pu-sheet-bottom",
     "--pu-sheet-grab",
     "--pu-sheet-h",

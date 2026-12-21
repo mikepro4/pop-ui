@@ -30,7 +30,8 @@
     right: 0;
     bottom: calc(var(--pu-sheet-bottom) + var(--pu-keyboard));
     left: 0;
-    z-index: var(--pu-z-sheet);
+    /* Above every layer opened before it (its place on the layer stack), its scrim one step under it. */
+    z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2 + 1);
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -39,33 +40,30 @@
     overflow: hidden;
     border-radius: var(--pu-radius-3xl) var(--pu-radius-3xl) 0 0;
     background: var(--pu-ground-sheet);
-    box-shadow:
-      0 0 0 1px var(--pu-line),
-      0 -16px 40px rgb(0 0 0 / 0.45);
+    box-shadow: var(--pu-shadow-sheet);
     color: var(--pu-ink-1);
     font-family: var(--pu-font-sans);
     overscroll-behavior: contain;
     touch-action: none;
-    transition: height var(--pu-duration-sheet) var(--pu-ease-out);
+    /* It rises into view at its height (so what takes focus is laid out where it stands) and goes down out of it;
+       between detents its height moves. */
+    animation: pu-sheet-rise var(--pu-duration-sheet) var(--pu-ease-out);
+    transition:
+      height var(--pu-duration-sheet) var(--pu-ease-out),
+      translate var(--pu-duration-sheet-close) var(--pu-ease-out);
 
     &[data-dragging] {
       transition: none;
     }
 
     &[data-closing] {
-      transition-duration: var(--pu-duration-sheet-close);
+      translate: 0 calc(100% + 48px);
       pointer-events: none;
-    }
-
-    &[data-modal] {
-      z-index: var(--pu-z-modal);
     }
 
     /* The sheet takes focus only to hold it: it draws no ring of its own. */
     &:focus-visible {
-      box-shadow:
-        0 0 0 1px var(--pu-line),
-        0 -16px 40px rgb(0 0 0 / 0.45);
+      box-shadow: var(--pu-shadow-sheet);
     }
 
     /* Turned: a panel of 340 px at the end side, below the bar, 8 px from the foot. */
@@ -96,17 +94,16 @@
     }
   }
 
-  /* In the light theme only what floats has a shadow, and a soft one. */
-  .pu-sheet-layer[data-theme="light"] > .pu-sheet {
-    box-shadow:
-      0 0 0 1px var(--pu-line-strong),
-      0 -12px 32px rgb(0 0 0 / 0.12);
+  @keyframes pu-sheet-rise {
+    from {
+      translate: 0 calc(100% + 48px);
+    }
   }
 
   .pu-sheet__scrim {
     position: fixed;
     inset: 0;
-    z-index: var(--pu-z-scrim);
+    z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2);
     background: var(--pu-scrim);
     touch-action: none;
     animation: pu-sheet-fade var(--pu-duration-sheet) var(--pu-ease-colour);

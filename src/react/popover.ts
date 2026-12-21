@@ -23,7 +23,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, standBeside, watchSize, watchViewport } from './float.ts';
+import { edgesOf, followScope, keepScroll, standBeside, watchSize, watchViewport } from './float.ts';
 import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
@@ -177,9 +177,11 @@ export function Popover(props: PopoverProps): JSX.Element {
       again();
     });
     const stopSize = watchSize([el, anchorElement(anchor) ?? triggerEl.current], again);
+    const stopKeep = keepScroll(el);
     return () => {
       stopView();
       stopSize();
+      stopKeep();
       if (frame) view?.cancelAnimationFrame(frame);
     };
   }, [open]);
