@@ -23,7 +23,10 @@
 //
 // Known gaps, which the runner's memory caps catch: an AssertionError that a test builds itself with large `actual`
 // and `expected` and a strict operator still prints both (the class is not replaced: others compare it by identity);
-// and a value Node prints larger than the walk sees.
+// and what Node prints that the walk does not count. The walk counts every string and symbol description it meets,
+// keys (symbols included), an error's message and stack, a function's name and the class it extends, and the name of
+// an object's constructor. It does not count a `Symbol.toStringTag` (`Object [tag]`), a boxed string's text, the
+// source of a RegExp, or the text Node writes around each value: the bounds on values, depth and items limit those.
 //
 // It is a preload: scripts/test.mjs passes `--import` with this file to every test process, so every test file is
 // covered, whatever it imports. src/react/safe-assert.test-helper.ts imports it too, so a DOM test run by hand is
@@ -70,6 +73,35 @@ function spend(/** @type {Budget} */ budget, /** @type {string} */ text) {
   return budget.lines > LIMITS.lines;
 }
 
+/** Counts a symbol's description, which a printout shows as `Symbol(description)`, as a value or as a key. */
+const spendSymbol = (/** @type {Budget} */ budget, /** @type {symbol} */ symbol) => spend(budget, symbol.description ?? '');
+
+/**
+ * Counts a function's own name, read through its descriptor, as a printout shows it (`[Function: name]`,
+ * `[class name]`); a name given by a getter is too large to know without running it.
+ */
+function spendName(/** @type {Budget} */ budget, /** @type {object} */ fn) {
+  const described = Reflect.getOwnPropertyDescriptor(fn, 'name');
+  if (!described) return false;
+  if (described.get) return true;
+  return typeof described.value === 'string' && spend(budget, described.value);
+}
+
+/**
+ * Counts the name of an object's constructor, which a printout shows before it (`Thing {`): the first `constructor`
+ * along its prototypes, as Node finds it, read through descriptors. A proxy among them is not read.
+ */
+function spendConstructor(/** @type {Budget} */ budget, /** @type {object} */ object) {
+  let proto = Object.getPrototypeOf(object);
+  for (let step = 0; proto !== null && step < 32; step += 1) {
+    if (types.isProxy(proto)) return true;
+    const maker = Reflect.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+    if (typeof maker === 'function') return spendName(budget, maker);
+    proto = Object.getPrototypeOf(proto);
+  }
+  return false;
+}
+
 /** Counts a buffer's bytes, which a printout shows as three characters each, or says it is too large. */
 function spendBuffer(/** @type {Budget} */ budget, /** @type {unknown} */ buffer) {
   if (!types.isArrayBuffer(buffer)) return true;
@@ -100,10 +132,17 @@ function kindOf(/** @type {unknown} */ value) {
 /**
  * The values a printout of `object` would show one level down (own enumerable properties, the entries of a Map or a
  * Set, an error's cause and its errors), read through descriptors so no getter runs; or LARGE when the object is
- * large by itself. The strings it shows (keys, an error's message and stack) are counted against the budget.
+ * large by itself. The strings it shows (keys, symbol keys' descriptions, an error's message and stack, a function's
+ * name and the name of the class it extends, an object's constructor's name) are counted against the budget.
  */
 function childrenOf(/** @type {object} */ object, /** @type {Budget} */ budget) {
   if (kindOf(object) !== undefined) return LARGE;
+  if (typeof object === 'function') {
+    if (spendName(budget, object)) return LARGE;
+    // A class prints the class it extends: `[class Two extends One]`.
+    const parent = Object.getPrototypeOf(object);
+    if (typeof parent === 'function' && (types.isProxy(parent) || spendName(budget, parent))) return LARGE;
+  } else if (spendConstructor(budget, object)) return LARGE;
   // A settled promise prints its value, which cannot be read here.
   if (types.isPromise(object)) return LARGE;
   if (Array.isArray(object) && object.length > LIMITS.items) return LARGE;
@@ -139,7 +178,7 @@ function childrenOf(/** @type {object} */ object, /** @type {Budget} */ budget) 
   for (const key of Reflect.ownKeys(object)) {
     const described = Reflect.getOwnPropertyDescriptor(object, key);
     if (!described?.enumerable) continue;
-    if (typeof key === 'string' && spend(budget, key)) return LARGE;
+    if (typeof key === 'string' ? spend(budget, key) : spendSymbol(budget, key)) return LARGE;
     // Node prints an own getter's result, which cannot be known without running it.
     if (described.get) return LARGE;
     if ('value' in described) values.push(described.value);
@@ -159,6 +198,7 @@ export function tooLarge(/** @type {unknown} */ value) {
   /** @type {Budget} */
   const budget = { characters: 0, lines: 0 };
   if (typeof value === 'string') return spend(budget, value);
+  if (typeof value === 'symbol') return spendSymbol(budget, value);
   if (!isObject(value)) return false;
   try {
     const start = /** @type {object} */ (value);
@@ -173,8 +213,8 @@ export function tooLarge(/** @type {unknown} */ value) {
       for (const child of children) {
         count += 1;
         if (count > LIMITS.values) return true;
-        if (typeof child === 'string') {
-          if (spend(budget, child)) return true;
+        if (typeof child === 'string' || typeof child === 'symbol') {
+          if (typeof child === 'string' ? spend(budget, child) : spendSymbol(budget, child)) return true;
           continue;
         }
         if (!isObject(child) || seen.has(/** @type {object} */ (child))) continue;

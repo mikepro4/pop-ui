@@ -289,6 +289,55 @@ test('too large: an error by its message, stack, cause and errors; a buffer and 
   assert.equal(tooLarge(new DataView(new ArrayBuffer(16))), false);
 });
 
+test('too large: symbol descriptions, function names and constructor names count against 20,000 characters and 1,000 lines', () => {
+  const lines = (/** @type {number} */ count) => 'a\n'.repeat(count);
+  /** A class whose own name is `name`, as a printout shows it. */
+  const named = (/** @type {string} */ name) => Object.defineProperty(class {}, 'name', { value: name });
+  // A symbol: alone, as a value, and as a key (printed `[Symbol(description)]`).
+  assert.equal(tooLarge(Symbol(lines(1_000))), false);
+  assert.equal(tooLarge(Symbol(lines(1_001))), true);
+  assert.equal(tooLarge(Symbol('x'.repeat(20_000))), false);
+  assert.equal(tooLarge(Symbol('x'.repeat(20_001))), true);
+  assert.equal(tooLarge({ s: Symbol(lines(1_001)) }), true);
+  assert.equal(tooLarge([Symbol(lines(600)), Symbol(lines(600))]), true, 'counted together');
+  assert.equal(tooLarge({ [Symbol(lines(1_001))]: 1 }), true);
+  assert.equal(tooLarge(Object.defineProperty({}, Symbol(lines(1_001)), { value: 1, enumerable: false })), false, 'a key that is not printed');
+  // A function's own name.
+  assert.equal(tooLarge(Object.defineProperty(function () {}, 'name', { value: lines(1_000) })), false);
+  assert.equal(tooLarge(Object.defineProperty(function () {}, 'name', { value: lines(1_001) })), true);
+  assert.equal(tooLarge({ run: Object.defineProperty(() => {}, 'name', { value: 'x'.repeat(20_001) }) }), true);
+  // A class, the class it extends, and an instance, printed under its constructor's name.
+  const Long = named(lines(1_001));
+  assert.equal(tooLarge(Long), true);
+  assert.equal(tooLarge(class extends Long {}), true, '[class (anonymous) extends …]');
+  assert.equal(tooLarge(new Long()), true);
+  assert.equal(tooLarge({ inner: new Long() }), true);
+  assert.equal(tooLarge(Object.create(Object.create(Long.prototype))), true, 'the constructor found along the prototypes');
+  assert.equal(tooLarge(new (named(lines(1_000)))()), false);
+  let reads = 0;
+  const Got = class {
+    static get name() {
+      reads += 1;
+      return 'Got';
+    }
+  };
+  assert.equal(tooLarge(new Got()), true, 'a name from a getter cannot be known without running it');
+  assert.equal(reads, 0, 'the walk ran no getter');
+});
+
+test('symbols, functions and classes with long names fail in one short line', () => {
+  const lines = (/** @type {string} */ letter) => `${letter}\n`.repeat(15_000);
+  const name = (/** @type {Function} */ fn, /** @type {string} */ text) => Object.defineProperty(fn, 'name', { value: text });
+  assert.match(failure(() => assert.strictEqual(Symbol(lines('a')), Symbol(lines('a')))).message, /^expected Symbol\(a\na\n/);
+  assert.match(failure(() => assert.deepStrictEqual({ s: Symbol(lines('a')) }, { s: Symbol(lines('a')) })).message, /^expected Object\{1 key\}, got Object\{1 key\}/);
+  assert.match(failure(() => assert.strictEqual(name(function () {}, lines('a')), name(function () {}, lines('b')))).message, /^expected \[Function: b\nb\n/);
+  const One = /** @type {new () => object} */ (name(class {}, lines('a')));
+  const Two = /** @type {new () => object} */ (name(class {}, lines('b')));
+  assert.match(failure(() => assert.strictEqual(One, Two)).message, /^expected \[Function: b\nb\n/);
+  assert.match(failure(() => assert.deepStrictEqual(new One(), new Two())).message, /^expected b\nb\n.*\{0 keys\}, got a\na\n/s);
+  for (const message of [failure(() => assert.deepStrictEqual(new One(), new Two())).message]) assert.ok(message.length < 400);
+});
+
 test('too large: a proxy by its shape, and what cannot be read by the walk’s catch', async () => {
   assert.equal(tooLarge(new Proxy({}, {})), true);
   const { proxy, revoke } = Proxy.revocable({}, {});
