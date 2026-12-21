@@ -663,16 +663,24 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // not leaving. The element going (deleted, joined into a run, its layer closed), told by its being no longer in the
   // page, since whether a browser tells of a removal at all differs. And focus put down inside a layer of its own that
   // is still open (a field's Esc in its popover): that layer's closing decides, as focus is then on the body.
+  // Until that task is over the loss is undecided, and nothing takes focus back meanwhile: a rows change landing in
+  // those milliseconds (from anything but the user's input) would otherwise pull focus back from the page. When the
+  // decision is that the element went, focus is taken back then.
+  const undecided = useRef(0);
   const noteBlur = (event: { target: EventTarget | null; relatedTarget: EventTarget | null }): void => {
     holding.current = false;
     const lost = event.target instanceof Node ? event.target : null;
     const toSomething = event.relatedTarget !== null;
     const view = root.current?.ownerDocument.defaultView;
-    if (!view) return;
+    // Focus going on to another element of the timeline is no loss: its focus event follows at once.
+    if (!view || (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget))) return;
+    undecided.current += 1;
     view.setTimeout(() => {
+      undecided.current -= 1;
       if (holding.current) return;
       const inOwnLayer = lost !== null && lost.isConnected && !root.current?.contains(lost);
       if (toSomething || (lost?.isConnected && !inOwnLayer)) lastFocus.current = null;
+      else if (!lost?.isConnected) regainRef.current();
     }, 0);
   };
   /**
@@ -682,7 +690,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const regainFocus = (): void => {
     const was = lastFocus.current;
     const doc = root.current?.ownerDocument;
-    if (!was || !doc) return;
+    if (!was || !doc || (undecided.current > 0 && !holding.current)) return;
     // Never from anything alive on the page: only from the body, where an element that went leaves it.
     const active = doc.activeElement;
     if (active && active !== doc.body && active.isConnected) return;

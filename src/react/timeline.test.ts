@@ -1245,6 +1245,31 @@ test('a held arrow on keys, then on a bar: the keys’ nudge is committed before
   assert.notEqual(log.bars[0]!.gesture, log.commits[0]!.gesture);
 });
 
+test('focus put down on the page while the rows change in that very task is not taken back', async () => {
+  const { m, out } = withHistory();
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => {
+    (dom.document.activeElement as HTMLElement).blur();
+    out.setRows(withB(out.rows, 1.5));
+  });
+  assert.equal(focusNow(), 'body', 'in the task');
+  await tick();
+  await act(async () => out.setRows(withB(out.rows, 1.25)));
+  assert.equal(focusNow(), 'body', 'after it');
+});
+
+test('a focused key that goes with a blur of its own (as a browser may tell its removal): focus goes on to the next key once the task is over', async () => {
+  const { m, out } = withHistory();
+  const b = keyEl(m, 'b');
+  await act(async () => b.focus());
+  await act(async () => {
+    b.dispatchEvent(new dom.FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    out.setRows(withB(out.rows, null));
+  });
+  await tick();
+  assert.equal(focusNow(), 'c');
+});
+
 test('a popover’s time committed and applied a frame later: the key stays drawn where it went until then; never applied, it goes back two frames on', async () => {
   for (const applies of [true, false]) {
     const commits: Commit<readonly KeyMove[]>[] = [];
@@ -1274,4 +1299,17 @@ test('a popover’s time committed and applied a frame later: the key stays draw
     assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '', applies ? 'drawn by the rows alone' : 'back where the rows put it');
     m.unmount();
   }
+});
+
+test('focus moved from key to key, then that key going with a blur of its own in the same task (a menu’s line given back, then run): the move is no loss', async () => {
+  const { m, out } = withHistory();
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => {
+    const c = keyEl(m, 'c');
+    c.focus();
+    c.dispatchEvent(new dom.FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    out.setRows(out.rows.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.filter((k) => k.id !== 'c') } : r)));
+  });
+  await tick();
+  assert.equal(focusNow(), 'b', 'on from where c stood: the key before it');
 });
