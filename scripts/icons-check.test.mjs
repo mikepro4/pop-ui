@@ -64,6 +64,8 @@ async function distanceTo(/** @type {string} */ body) {
 const COPY = stroke(MARK);
 const CLOSE = stroke(MARK, 1.75);
 const NEAR = stroke(MARK, 2);
+/** Just past the universal band's upper edge: the ring a quarter pixel larger about the same centre. */
+const EDGE = stroke('M3.75 2.75V13.25H12.25M7 5.25A2.25 2.25 0 1 0 11.5 5.25A2.25 2.25 0 1 0 7 5.25Z');
 
 test('the fixtures lie in their bands: a copy at 0, a close twin over 0.1 and up to 0.25, a near twin over 0.25 and under 0.5', async () => {
   assert.equal(await distanceTo(COPY), 0);
@@ -71,6 +73,8 @@ test('the fixtures lie in their bands: a copy at 0, a close twin over 0.1 and up
   assert.ok(close > 0.1 && close <= 0.25, `close twin at ${close}`);
   const near = await distanceTo(NEAR);
   assert.ok(near > 0.25 && near < 0.5, `near twin at ${near}`);
+  const edge = await distanceTo(EDGE);
+  assert.ok(edge > 0.25 && edge <= 0.3, `the twin past the universal band's edge at ${edge}`);
 });
 
 test('an exact copy fails, even with twins from six makers', async () => {
@@ -117,6 +121,13 @@ test('the universal band: a close twin passes with near twins from six makers, a
   const five = await check(fromMakers(5, CLOSE));
   assert.equal(five.code, 1);
   assert.match(failing(five.text), /corner-ring\s+universal: near twins from 5 makers, fewer than 6/);
+});
+
+test('the universal band ends at 0.25 px: a twin just past it is a convention, passed with three makers where six would be asked', async () => {
+  const three = await check(fromMakers(3, EDGE));
+  assert.equal(three.code, 0, three.text);
+  assert.match(three.text, /Passed as universal forms[^\n]*: none/);
+  assert.match(three.text, /Passed as conventions[^\n]*\n\s+corner-ring\s+nearest \S+ at 0\.2\d px .*from 3 makers/);
 });
 
 test('the convention band: a near twin passes with near twins from three makers, and fails with two', async () => {

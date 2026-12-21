@@ -44,14 +44,29 @@ function acrossOf(event: WheelEvent, unit: number): number | null {
 }
 
 /**
- * How far the scroller can still go to that side, in pixels, read from its scrollLeft as it stands. Nothing when its
- * content fits; on the right a pixel short, so a position a fraction under the end is at the end.
+ * Whether a scroller's sideways scroll starts at its right, so that scrollLeft runs from 0 down to minus the room: in
+ * a vertical writing mode whose lines follow each other leftward, whatever the direction; in a horizontal one, when
+ * it reads right to left.
  */
-function roomAhead(scroller: HTMLElement, side: 'left' | 'right'): number {
+function startsRight(style: CSSStyleDeclaration): boolean {
+  const mode = style.writingMode;
+  if (mode === 'vertical-rl' || mode === 'sideways-rl') return true;
+  if (mode === 'vertical-lr' || mode === 'sideways-lr') return false;
+  return style.direction === 'rtl';
+}
+
+/**
+ * How far the scroller can still go to that side, in pixels, read from its scrollLeft as it stands. Nothing when its
+ * content fits. Started at the left, scrollLeft runs from 0 up to the room; started at the right (startsRight), from 0
+ * down to minus the room. The start is exactly 0 either way; the end is counted a pixel short, so a position a
+ * fraction before it is at the end.
+ */
+function roomAhead(scroller: HTMLElement, side: 'left' | 'right', fromRight: boolean): number {
   const range = scroller.scrollWidth - scroller.clientWidth;
   if (range <= 0) return 0;
-  if (side === 'left') return scroller.scrollLeft;
-  return range - 1 - scroller.scrollLeft;
+  const at = scroller.scrollLeft;
+  if (fromRight) return side === 'left' ? range - 1 + at : -at;
+  return side === 'left' ? at : range - 1 - at;
 }
 
 /**
@@ -111,7 +126,7 @@ export function useTrackpad(
     const pan = (event: WheelEvent, sc: HTMLElement, unit: number): void => {
       const across = acrossOf(event, unit);
       if (across === null) return;
-      if (roomAhead(sc, across < 0 ? 'left' : 'right') <= 0) {
+      if (roomAhead(sc, across < 0 ? 'left' : 'right', startsRight(view.getComputedStyle(sc))) <= 0) {
         if (latest.current.swallowBack !== false) event.preventDefault();
         return;
       }

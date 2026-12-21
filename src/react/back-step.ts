@@ -164,9 +164,9 @@ function keepScroll(w: Window, s: Steps, x: number, y: number): void {
  *  body's), the browser's put-back glides to the old place over many frames and nothing put back in between holds. It
  *  reads the behavior when it starts, after the popstate: so for the two frames that follow, the root's inline
  *  scroll-behavior is 'auto' (important), and the put-back is a jump that keepScroll undoes before it is painted.
- *  Then the inline value is put back exactly as it was (most often none: the smoothness is the stylesheet's). An app
- *  that reads html's computed scroll-behavior in those two frames finds 'auto', and a smooth scroll it starts then is
- *  a jump. */
+ *  Then the inline value is put back exactly as it was (most often none: the smoothness is the stylesheet's), unless
+ *  the application wrote one of its own meanwhile, which is left as it wrote it. An app that reads html's computed
+ *  scroll-behavior in those two frames finds 'auto', and a smooth scroll it starts then is a jump. */
 function instant(w: Window, s: Steps): void {
   const root = w.document.documentElement;
   if (!s.style) {
@@ -176,11 +176,15 @@ function instant(w: Window, s: Steps): void {
   }
   // A second step back within the two frames keeps ours a little longer; only the last put-back restores.
   const turn = (s.turn += 1);
+  // Only while the inline value is still ours: one the application wrote in those frames is its own, and stays.
   const restore = (): void => {
     if (s.turn !== turn || !s.style) return;
-    if (s.style.value) root.style.setProperty('scroll-behavior', s.style.value, s.style.priority);
-    else root.style.removeProperty('scroll-behavior');
-    if (!s.style.attribute && !root.style.length) root.removeAttribute('style');
+    const ours = root.style.getPropertyValue('scroll-behavior') === 'auto' && root.style.getPropertyPriority('scroll-behavior') === 'important';
+    if (ours) {
+      if (s.style.value) root.style.setProperty('scroll-behavior', s.style.value, s.style.priority);
+      else root.style.removeProperty('scroll-behavior');
+      if (!s.style.attribute && !root.style.length) root.removeAttribute('style');
+    }
     s.style = null;
   };
   w.requestAnimationFrame?.(() => w.requestAnimationFrame?.(restore));
