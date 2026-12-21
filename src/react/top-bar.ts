@@ -22,6 +22,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useMenuProvider } from './context-menu.ts';
 import { densityAt } from './density.ts';
 import { PHONE_UNDER } from './dock-room.ts';
@@ -279,7 +280,8 @@ export function TopBar(props: TopBarProps): JSX.Element {
   useBrowserLayoutEffect(() => {
     const Observer = root.current?.ownerDocument.defaultView?.ResizeObserver;
     if (!Observer) return;
-    const observer = new Observer(() => settle.current());
+    // Settled before the frame is painted: a jump of the box (1440 to 700 in one step) never shows parts on parts.
+    const observer = new Observer(() => flushSync(() => settle.current()));
     watching.current = { observer, watched: new Set() };
     return () => {
       observer.disconnect();
