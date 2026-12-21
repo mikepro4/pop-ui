@@ -327,3 +327,152 @@ test('a key in a drag is drawn once where it goes: by a translate for a consumer
     m.unmount();
   }
 });
+
+// ------------------------------------------------------------------- a key taken away from outside during a gesture
+
+const gone = (out: Out, id: string) => out.setRows(applyMoves(out.rows, [{ row: id === 'd' || id === 'e' ? 'size' : 'opacity', key: id, t: 0, deleted: true }]));
+const has = (out: Out, id: string): boolean => out.rows.some((r) => r.kind === 'track' && r.keys.some((k) => k.id === id));
+const tOf = (out: Out, id: string): number | undefined => {
+  for (const r of out.rows) if (r.kind === 'track') for (const k of r.keys) if (k.id === id) return k.t;
+  return undefined;
+};
+
+/** A drag of `id` from `from`, with `between` done after its second move, and two moves more. */
+async function dragWith(m: M, id: string, from: number, between: () => void, mods: { altKey?: boolean } = {}): Promise<void> {
+  await act(async () => pointer(keyEl(m, id), 'pointerdown', xAt(from), mods));
+  for (let i = 1; i <= 4; i += 1) {
+    await act(async () => {
+      pointer(dom, 'pointermove', xAt(from) + i * 15, mods);
+      await frame();
+    });
+    if (i === 2) await act(async () => between());
+  }
+  await act(async () => pointer(dom, 'pointerup', xAt(from) + 60, mods));
+}
+
+test('a key taken away from outside while it is dragged stays gone for a consumer that applies inputs: no more inputs for it, no commit', async () => {
+  const { m, out } = page('echo');
+  await dragWith(m, 'b', 1, () => gone(out, 'b'));
+  assert.equal(has(out, 'b'), false, 'b stays gone');
+  assert.equal(out.commits.length, 0, 'nothing committed');
+  assert.equal(out.steps, 0);
+});
+
+test('with others in hand (a marquee’s keys, a stretch): the gone key stays gone, the others are committed, and undo brings back only them', async () => {
+  for (const how of ['marquee', 'stretch'] as const) {
+    const { m, out } = page('echo');
+    if (how === 'marquee') await drag(m.find('[data-pu-lane="opacity"]')!, xAt(0.3), xAt(1.2), { y: 30, y1: 38 }, 2);
+    else {
+      await click(keyEl(m, 'a'), xAt(0.5));
+      await click(keyEl(m, 'b'), xAt(1), { shiftKey: true });
+      await click(keyEl(m, 'c'), xAt(2), { shiftKey: true });
+    }
+    await dragWith(m, how === 'marquee' ? 'a' : 'c', how === 'marquee' ? 0.5 : 2, () => gone(out, 'b'), how === 'stretch' ? { altKey: true } : {});
+    assert.equal(has(out, 'b'), false, `${how}: b stays gone`);
+    assert.equal(out.commits.length, 1, `${how}: one commit`);
+    assert.ok(!out.commits[0]!.value.some((mv) => mv.key === 'b'), `${how}: the commit does not name b`);
+    const moved = how === 'marquee' ? 'a' : 'c';
+    const was = how === 'marquee' ? 0.5 : 2;
+    assert.notEqual(tOf(out, moved), was);
+    await act(async () => void out.history!.undo());
+    assert.equal(tOf(out, moved), was, `${how}: undone`);
+    assert.equal(has(out, 'b'), false, `${how}: b still gone after the undo`);
+    m.unmount();
+  }
+});
+
+test('a held arrow whose key is taken away from outside: no more inputs for it; alone, nothing is committed and the playhead does not step', async () => {
+  const { m, out } = page('echo');
+  // b chosen, the keyboard on c: → moves what is chosen.
+  await click(keyEl(m, 'b'), xAt(1));
+  const c = keyEl(m, 'c');
+  await act(async () => c.focus());
+  const holder = m.find<HTMLElement>('.pu-timeline')!;
+  const at = () => holder.style.getPropertyValue('--pu-timeline-at');
+  await act(async () => key(c, 'keydown', 'ArrowRight'));
+  assert.notEqual(tOf(out, 'b'), 1, 'b moving');
+  await act(async () => gone(out, 'b'));
+  const playhead = at();
+  for (let i = 0; i < 2; i += 1) await act(async () => key(keyEl(m, 'c'), 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(keyEl(m, 'c'), 'keyup', 'ArrowRight'));
+  assert.equal(has(out, 'b'), false, 'b stays gone');
+  assert.equal(out.commits.length, 0);
+  assert.equal(at(), playhead, 'the playhead did not step for the held arrow');
+});
+
+test('a key taken away from outside while its popover steps its time or its value: the popover closes, nothing is committed, the key stays gone', async () => {
+  for (const field of [1, 0]) {
+    const { m, out } = page('echo');
+    await click(keyEl(m, 'b'), xAt(1));
+    await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+    const input = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[field]!;
+    await act(async () => input.focus());
+    await act(async () => key(input, 'keydown', 'ArrowUp'));
+    assert.equal(has(out, 'b'), true);
+    await act(async () => gone(out, 'b'));
+    await act(async () => key(input, 'keydown', 'ArrowUp', { repeat: true }));
+    await act(async () => key(input, 'keydown', 'Enter'));
+    assert.ok(dom.document.querySelector('[role="dialog"]') === null, 'closed');
+    assert.equal(has(out, 'b'), false, `${field ? 'time' : 'value'}: b stays gone`);
+    assert.equal(out.commits.length, 0);
+    // Brought back from outside (another person's undo): the popover stays closed, and nothing is drawn moved.
+    await act(async () => out.setRows(ROWS));
+    assert.ok(dom.document.querySelector('[role="dialog"]') === null, 'still closed');
+    assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '', 'drawn where the rows put it');
+    m.unmount();
+  }
+});
+
+// ------------------------------------------------------------- the hand wins on what the gesture changes, no more
+
+test('a drag owns the key’s time only: a value given from outside during it survives the drag, its undo and its redo', async () => {
+  for (const kind of ['echo', 'commits'] as const) {
+    const { m, out } = page(kind);
+    const vOf = () => (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys.find((k) => k.id === 'b')!.v;
+    await dragWith(m, 'b', 1, () => out.setRows(applyMoves(out.rows, [{ row: 'opacity', key: 'b', t: tOf(out, 'b')!, v: 77 }])));
+    assert.equal(vOf(), 77, `${kind}: the outside value after the drag`);
+    const moved = tOf(out, 'b');
+    assert.notEqual(moved, 1);
+    await act(async () => void out.history!.undo());
+    assert.deepEqual([tOf(out, 'b'), vOf()], [1, 77], `${kind}: undo takes the time back, not the value`);
+    await act(async () => void out.history!.redo());
+    assert.deepEqual([tOf(out, 'b'), vOf()], [moved, 77], `${kind}: redo`);
+    m.unmount();
+  }
+});
+
+test('a value typed owns the key’s value only: its time moved from outside meanwhile stands through the commit, its undo and its redo', async () => {
+  const { m, out } = page('echo');
+  const vOf = () => (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys.find((k) => k.id === 'b')!.v;
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const value = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[0]!;
+  await act(async () => value.focus());
+  await act(async () => key(value, 'keydown', 'ArrowUp'));
+  await act(async () => out.setRows(applyMoves(out.rows, [{ row: 'opacity', key: 'b', t: 1.25 }])));
+  await act(async () => key(value, 'keydown', 'ArrowUp', { repeat: true }));
+  await act(async () => key(value, 'keydown', 'Enter'));
+  assert.deepEqual([tOf(out, 'b'), vOf()], [1.25, 102]);
+  await act(async () => void out.history!.undo());
+  assert.deepEqual([tOf(out, 'b'), vOf()], [1.25, 100], 'undo takes the value back, not the time');
+  await act(async () => void out.history!.redo());
+  assert.deepEqual([tOf(out, 'b'), vOf()], [1.25, 102]);
+});
+
+test('a tied key dragged keeps its tie through the drag, its undo and its redo, and an outside untie meanwhile stands', async () => {
+  const tied = ROWS.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'b' ? { ...k, tie: true } : k)) } : r));
+  for (const untie of [false, true]) {
+    const { m, out } = page('echo');
+    await act(async () => out.setRows(tied));
+    const tieOf = () => (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys.find((k) => k.id === 'b')!.tie === true;
+    await dragWith(m, 'b', 1, () => untie && out.setRows(applyMoves(out.rows, [{ row: 'opacity', key: 'b', t: tOf(out, 'b')!, tie: false }])));
+    assert.equal(out.steps, 1);
+    const moved = tOf(out, 'b');
+    assert.equal(tieOf(), !untie, `untie ${untie}: after the drag`);
+    await act(async () => void out.history!.undo());
+    assert.deepEqual([tOf(out, 'b'), tieOf()], [1, !untie], `untie ${untie}: undone`);
+    await act(async () => void out.history!.redo());
+    assert.deepEqual([tOf(out, 'b'), tieOf()], [moved, !untie], `untie ${untie}: redone`);
+    m.unmount();
+  }
+});

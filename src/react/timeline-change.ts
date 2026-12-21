@@ -6,31 +6,74 @@
 //
 // A change from outside during a gesture (the rows changed in a way that is not one of its inputs coming back: an
 // undo, another person, a key added at the playhead) is read as the controls on the picture read one: by what it
-// touches. To keys the gesture does not reach it stands, and the commit neither undoes nor redoes it. To keys the
-// gesture holds, the hand wins: their start stays the one before the first input, and they go where the gesture puts
-// them. One exception, as before: a key the gesture moves that was taken away from outside stays gone.
+// touches. To keys the gesture does not reach it stands, and the commit neither undoes nor redoes it. On a key the
+// gesture holds, the hand wins on what the gesture changes and on nothing else: a drag owns the key's time, a value
+// typed its value, an easing picked its easing. Those fields start where they stood before the first input and end
+// where the gesture puts them; every other field of the key is carried from the rows as they stand, so an outside
+// change to it survives the gesture, its undo and its redo. A key the gesture moves that is taken away from outside
+// stays gone: the gesture sends nothing more for it (`stillHeld`), and commits nothing for it.
 import { applyMoves } from '../time/moves.ts';
 import type { Key, KeyMove, TimeModel } from '../time/types.ts';
 
 type Row = { id: string; keys?: readonly Key[] };
 type Reader = Pick<TimeModel, 'valueAt'>;
 
-/** Where a gesture began: the rows before its first input, and the keys its inputs reach ("row/key"). */
+type Field = 't' | 'v' | 'ease' | 'tie';
+const FIELDS: readonly Field[] = ['t', 'v', 'ease', 'tie'];
+
+/** Where a gesture began: the rows before its first input, the keys its inputs reach ("row/key") and what it changes of each. */
 export type GestureStart = {
   rows: readonly Row[];
   /** Named by an input, or taken away by an input's landing. */
   reached: Map<string, 'moved' | 'taken'>;
+  /** The fields of a named key that some input changed (gave another value than the rows held as it was sent): what the gesture owns. */
+  owned: Map<string, Set<Field>>;
 };
 
 const idOf = (row: string, key: string): string => `${row}/${key}`;
 
 export function gestureStart(rows: readonly Row[]): GestureStart {
-  return { rows, reached: new Map() };
+  return { rows, reached: new Map(), owned: new Map() };
 }
 
-/** An input sent: its keys, and those its landing would take away from the start, are the gesture's. */
-export function noteInput(start: GestureStart, moves: readonly KeyMove[], model?: Reader): void {
+const keyAt = (rows: readonly Row[], row: string, key: string): Key | undefined => rows.find((r) => r.id === row)?.keys?.find((k) => k.id === key);
+
+const differsAt = (m: KeyMove, k0: Key | undefined, f: Field): boolean => {
+  if (m[f] === undefined) return false;
+  if (!k0) return true;
+  if (f === 't') return Math.abs(Math.round(m.t * 1e6) - Math.round(k0.t * 1e6)) > 0;
+  if (f === 'tie') return (m.tie === true) !== (k0.tie === true);
+  return m[f] !== k0[f];
+};
+
+/**
+ * The fields each named key's moves change from the rows they are sent over: those the gesture owns. A field a move
+ * only restates as the rows hold it (a value typed restates the key's time) is not the gesture's.
+ */
+function own(rows: readonly Row[], moves: readonly KeyMove[], into: Map<string, Set<Field>>): void {
+  for (const m of moves) {
+    if (m.deleted) continue;
+    const id = idOf(m.row, m.key);
+    const k0 = keyAt(rows, m.row, m.key);
+    const set = into.get(id) ?? new Set<Field>();
+    for (const f of FIELDS) if (differsAt(m, k0, f)) set.add(f);
+    into.set(id, set);
+  }
+}
+
+/**
+ * The moves of an input that may still be sent: those of keys the rows still hold. A key the gesture began with
+ * that the rows no longer hold was taken away from outside, and nothing more is sent for it (a consumer that applies
+ * inputs would make it again).
+ */
+export function stillHeld(start: GestureStart, now: readonly Row[], moves: readonly KeyMove[]): KeyMove[] {
+  return moves.filter((m) => !keyAt(start.rows, m.row, m.key) || keyAt(now, m.row, m.key) !== undefined);
+}
+
+/** An input about to be sent over the rows `now`: its keys, those its landing would take away from the start, and what it changes of them, are the gesture's. */
+export function noteInput(start: GestureStart, moves: readonly KeyMove[], model?: Reader, now: readonly Row[] = start.rows): void {
   for (const m of moves) start.reached.set(idOf(m.row, m.key), 'moved');
+  own(now, moves, start.owned);
   const rows = new Set(moves.map((m) => m.row));
   const after = applyMoves(start.rows, moves, model);
   start.rows.forEach((row, i) => {
@@ -50,8 +93,11 @@ const whole = (row: string, k: Key): KeyMove => ({ row, key: k.id, t: k.t, v: k.
 
 const keysOf = (row: Row | undefined): Map<string, Key> => new Map((row?.keys ?? []).map((k) => [k.id, k]));
 
-/** The rows the gesture is read against: the rows now, with what it reaches as it stood at its start. */
-function startNow(start: GestureStart | null, now: readonly Row[]): { rows: Row[]; gone: Set<string> } {
+/**
+ * The rows the gesture is read against: the rows now, with what it reaches as it stood at its start: a key it took
+ * away on the way whole, a key it moves in the fields it owns (the others as they stand now).
+ */
+function startNow(start: GestureStart | null, now: readonly Row[], owned: Map<string, Set<Field>> = start?.owned ?? new Map()): { rows: Row[]; gone: Set<string> } {
   const gone = new Set<string>();
   if (!start || !start.reached.size) return { rows: [...now], gone };
   const was = new Map(start.rows.map((r) => [r.id, r]));
@@ -71,9 +117,20 @@ function startNow(start: GestureStart | null, now: readonly Row[]): { rows: Row[
         gone.add(id);
         continue;
       }
-      if (same(keys.get(key), k0)) continue;
+      const k = keys.get(key);
+      let back: Key | undefined = k0;
+      if (how === 'moved' && k0 && k) {
+        back = { ...k };
+        for (const f of owned.get(id) ?? []) {
+          if (f === 'tie') {
+            if (k0.tie) back.tie = true;
+            else delete back.tie;
+          } else (back as Record<Field, unknown>)[f] = k0[f];
+        }
+      }
+      if (same(k, back)) continue;
       changed = true;
-      if (k0) keys.set(key, k0);
+      if (back) keys.set(key, back);
       else keys.delete(key);
     }
     return changed ? { ...row, keys: [...keys.values()].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) } : row;
@@ -87,7 +144,12 @@ function startNow(start: GestureStart | null, now: readonly Row[]): { rows: Row[
  * or between the rows now and the end; `changed` is whether the end differs from the start at all (a gesture brought back to where it began has not).
  */
 export function changeOf(start: GestureStart | null, now: readonly Row[], moves: readonly KeyMove[], model?: Reader): { value: KeyMove[]; from: KeyMove[]; changed: boolean } {
-  const { rows: begin, gone } = startNow(start, now);
+  const owned = new Map<string, Set<Field>>();
+  if (start) {
+    for (const [id, set] of start.owned) owned.set(id, new Set(set));
+    own(now, moves, owned);
+  }
+  const { rows: begin, gone } = startNow(start, now, owned);
   const kept = gone.size ? moves.filter((m) => !gone.has(idOf(m.row, m.key))) : moves;
   const end = applyMoves(begin, kept, model);
   const named = new Set(kept.map((m) => idOf(m.row, m.key)));
