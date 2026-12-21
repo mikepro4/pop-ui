@@ -61,6 +61,22 @@ export function key(target: Element, type: 'keydown' | 'keyup', name: string, mo
   target.dispatchEvent(event);
 }
 
+/**
+ * Models a finger's implicit capture, which this DOM does not: a touch pointer is first held by the child it landed on,
+ * so when `element` captures it, `child` loses it, and the child's lostpointercapture bubbles up with the same pointer
+ * just after (a browser fires it with the next pointer event, never inside setPointerCapture). The element's capture
+ * is kept as a set of pointer ids, so hasPointerCapture and releasePointerCapture answer for it.
+ */
+export function implicitCapture(element: HTMLElement, child: Element): void {
+  const held = new Set<number>();
+  element.setPointerCapture = (pointerId: number) => {
+    held.add(pointerId);
+    queueMicrotask(() => child.dispatchEvent(new dom.PointerEvent('lostpointercapture', { bubbles: true, pointerId, pointerType: 'touch' })));
+  };
+  element.hasPointerCapture = (pointerId: number) => held.has(pointerId);
+  element.releasePointerCapture = (pointerId: number) => void held.delete(pointerId);
+}
+
 /** Makes an element report that it is drawn at `scale` of its own size (a panel zoomed out, a docs page's figure). */
 export function drawAt(element: HTMLElement, scale: number, width = 200, height = 24): void {
   Object.defineProperty(element, 'offsetWidth', { configurable: true, value: width });

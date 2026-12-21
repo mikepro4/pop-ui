@@ -289,8 +289,11 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     if (live && event.pointerId === live.pointerId) sendCancel(live);
   };
 
+  // Only the element's own loss of the capture ends the drag. Under a finger the browser first captures the pointer
+  // to the child it landed on (the name's word, a track's number); when the drag captures it to the element, that
+  // child loses it, and its lostpointercapture bubbles here with the same pointer: that is the hand-over, not a loss.
   const lost = (event: PointerEvent): void => {
-    if (live && live.captured && event.pointerId === live.pointerId) sendCancel(live);
+    if (live && live.captured && event.pointerId === live.pointerId && event.target === live.element) sendCancel(live);
   };
 
   const press = (event: PointerEvent, element: HTMLElement): void => {
@@ -328,7 +331,9 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     const onUp = (e: PointerEvent): void => release(e);
     const onAbort = (e: PointerEvent): void => abort(e);
     // The window lost focus (another app, a system dialog): the release may never come, so the drag is given up.
-    const onBlur = (): void => {
+    // Only the window's own blur: a field inside it losing focus is not the window's.
+    const onBlur = (event: Event): void => {
+      if (event.target !== view && event.target !== view.document) return;
       if (live) sendCancel(live);
     };
     view.addEventListener('blur', onBlur);
