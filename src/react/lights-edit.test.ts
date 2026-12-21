@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lightAt, lightsToFrame, type Light, type LightsValue } from '../lights/field.ts';
-import { addLight, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, spreadLights, stageOf, toStage, wrapDegrees } from './lights-edit.ts';
+import { LIMITS, addLight, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, spreadLights, stageOf, toStage, wrapDegrees } from './lights-edit.ts';
 
 const value = (more: Partial<LightsValue> = {}): LightsValue => ({
   zoom: 1,
@@ -92,4 +92,16 @@ test('the stage reaches at most half a frame past each edge: a light further out
   const stage = stageOf(far, 16 / 9, 16 / 9);
   assert.ok(stage.right <= (16 / 9) * 1.5 + 0.1 + 1e-9, `right ${stage.right}`);
   assert.ok(toStage(far, 16 / 9, stage, far.lights[0]!).x > 1, 'drawn at the edge as a ring');
+});
+
+test('the shift’s limit: at the most zoom it brings the arrangement’s edge, on the side it covers the frame by, to the frame’s middle, at any aspect', () => {
+  assert.equal(LIMITS.shift[1], LIMITS.zoom[1] / 2);
+  for (const [aspect, ratio] of [[16 / 9, 16 / 9], [1, 16 / 9], [3, 16 / 9], [9 / 16, 1], [2, 0.5]] as const) {
+    const most = LIMITS.zoom[1];
+    const acrossCovers = ratio / aspect >= 1;
+    const v = value({ aspect, zoom: most, x: acrossCovers ? -LIMITS.shift[1] : 0, y: acrossCovers ? 0 : -LIMITS.shift[1] });
+    const edge = lightsToFrame(v, ratio, acrossCovers ? { x: aspect, y: 0.5 } : { x: aspect / 2, y: 1 });
+    const along = acrossCovers ? edge.x : edge.y;
+    assert.ok(Math.abs(along - 0.5) < 1e-9, `${aspect} on ${ratio}: ${along}`);
+  }
 });

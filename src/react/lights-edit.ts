@@ -3,12 +3,15 @@
 // tool or a grip (only by its own numbers, which the person types or drags on purpose).
 import { frameToLights, lightsToFrame, type Light, type LightsValue, type Place } from '../lights/field.ts';
 
+/** The most the whole may be zoomed: three times the size that covers the frame. */
+const ZOOM_MOST = 3;
 /**
- * How far the whole may be shifted, in shares of the frame: an arrangement that covers the frame (zoom 1) and is
- * shifted by a whole frame's width or height stops overlapping it, so past ±1 the frame would show none of the
- * arrangement at any zoom up to 1. The limit is that edge.
+ * How far the whole may be shifted, in shares of the frame. An arrangement that covers the frame reaches at least
+ * half the frame past its middle along the side it covers it by; zoomed to the most, ZOOM_MOST × ½. Shifted by that
+ * much, that edge of the arrangement stands in the frame's middle: every part of it can be brought to the middle of
+ * the frame, and no further, whatever its aspect and the frame's.
  */
-const SHIFT_MOST = 1;
+const SHIFT_MOST = ZOOM_MOST / 2;
 
 /** How far each number may go: wide enough to place a light well outside the frame, never so far it is lost. */
 export const LIMITS = {
@@ -18,7 +21,7 @@ export const LIMITS = {
   strength: [-1, 2],
   bend: [-10, 10],
   sBend: [-30, 30],
-  zoom: [0.3, 3],
+  zoom: [0.3, ZOOM_MOST],
   shift: [-SHIFT_MOST, SHIFT_MOST],
   edge: [2, 8],
   aspect: [0.25, 4],
@@ -89,16 +92,39 @@ export function nameOf(value: LightsValue, id: string, words: { light(n: number)
   return light.strength < 0 ? words.shadow(at + 1) : words.light(at + 1);
 }
 
-/** Whether two values draw the same: the same numbers everywhere (a gesture that came back where it began). */
-export function sameValue(a: LightsValue, b: LightsValue): boolean {
+const WHOLE = ['zoom', 'x', 'y', 'turn', 'edge', 'aspect', 'reading', 'ground'] as const;
+const EACH = ['x', 'y', 'rx', 'ry', 'angle', 'strength', 'bend', 'sBend', 'colour', 'on'] as const;
+
+/** Whether two sequences hold the same stops, by their numbers and colours (a copy is the same sequence). */
+function sameSequence(a: LightsValue['sequence'], b: LightsValue['sequence']): boolean {
   if (a === b) return true;
-  const whole = ['zoom', 'x', 'y', 'turn', 'edge', 'aspect', 'reading', 'sequence', 'ground'] as const;
-  if (whole.some((k) => a[k] !== b[k]) || a.lights.length !== b.lights.length) return false;
-  const each = ['id', 'x', 'y', 'rx', 'ry', 'angle', 'strength', 'bend', 'sBend', 'colour', 'on'] as const;
-  return a.lights.every((l, i) => {
-    const m = b.lights[i]!;
-    return l === m || each.every((k) => l[k] === m[k]);
-  });
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((stop, i) => stop === b[i] || (stop[0] === b[i]![0] && stop[1] === b[i]![1]));
+}
+
+/**
+ * Where two values differ, by path: a number of the whole ("zoom"), the sequence, the lights' list itself ("lights":
+ * a light added, removed or moved in the order) and a number of a light by its id ("lights:l7:x"). Read by content:
+ * a copy of a value differs from it nowhere.
+ */
+export function changedPaths(a: LightsValue, b: LightsValue): string[] {
+  if (a === b) return [];
+  const out: string[] = WHOLE.filter((k) => a[k] !== b[k]);
+  if (!sameSequence(a.sequence, b.sequence)) out.push('sequence');
+  const ids = (v: LightsValue) => v.lights.map((l) => l.id).join('\n');
+  if (ids(a) !== ids(b)) out.push('lights');
+  const theirs = new Map(b.lights.map((l) => [l.id, l]));
+  for (const l of a.lights) {
+    const m = theirs.get(l.id);
+    if (!m || m === l) continue;
+    for (const k of EACH) if (l[k] !== m[k]) out.push(`lights:${l.id}:${k}`);
+  }
+  return out;
+}
+
+/** Whether two values draw the same: the same numbers everywhere (a copy, or a gesture that came back where it began). */
+export function sameValue(a: LightsValue, b: LightsValue): boolean {
+  return changedPaths(a, b).length === 0;
 }
 
 // ------------------------------------------------------------------------------------------------ the tools
