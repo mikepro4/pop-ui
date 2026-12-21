@@ -109,26 +109,38 @@ export function useLongPress(
         return;
       }
       markLifted(p.pointerId, p.last.x, p.last.y, (o.slop ?? 8) * p.scale);
-      // The carry or the release may happen anywhere, and a drag may capture the pointer: heard on the window.
+      // The carry or the release may happen anywhere, and a drag may capture the pointer: heard on the window. A
+      // drag that has started, by the hold's carry or by a pen's own slop, makes the hold a carry: no menu after it.
+      let dragged = false;
       const move = (event: globalThis.PointerEvent): void => {
-        if (event.pointerId === p.pointerId) holdAt(p.pointerId, event.clientX, event.clientY);
+        if (event.pointerId !== p.pointerId) return;
+        holdAt(p.pointerId, event.clientX, event.clientY);
+        if (isDragging(p.pointerId)) dragged = true;
       };
       const up = (event: globalThis.PointerEvent): void => {
         if (event.pointerId !== p.pointerId) return;
-        const carried = holdAt(p.pointerId, event.clientX, event.clientY) === 'carried';
+        const carried = holdAt(p.pointerId, event.clientX, event.clientY) === 'carried' || dragged || isDragging(p.pointerId);
         end();
         if (!carried) latest.current.onLong(p.at);
       };
       const cancel = (event: globalThis.PointerEvent): void => {
         if (event.pointerId === p.pointerId) end();
       };
+      // The lifted thing is carried, not scrolled: a list whose rows keep touch-action: pan-y (so a swipe before a
+      // hold still scrolls it) would otherwise take the carry as a scroll and cancel the pointer. Only from the lift
+      // to the release.
+      const still = (event: TouchEvent): void => {
+        if (event.cancelable) event.preventDefault();
+      };
       p.view.addEventListener('pointermove', move, true);
       p.view.addEventListener('pointerup', up, true);
       p.view.addEventListener('pointercancel', cancel, true);
+      p.view.addEventListener('touchmove', still, { capture: true, passive: false });
       p.detach = () => {
         p.view.removeEventListener('pointermove', move, true);
         p.view.removeEventListener('pointerup', up, true);
         p.view.removeEventListener('pointercancel', cancel, true);
+        p.view.removeEventListener('touchmove', still, { capture: true });
       };
       o.onLift(p.at);
     };

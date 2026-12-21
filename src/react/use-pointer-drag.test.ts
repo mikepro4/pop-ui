@@ -320,6 +320,7 @@ test('a second finger that cancelled a drag is forgotten when it lifts, even awa
 
 test('afterHold: under touch nothing starts without a lift, and travel hands the gesture back; a mouse drags as usual', async () => {
   const t = mount({ afterHold: true });
+  t.box.style.touchAction = 'pan-y';
   let captured = false;
   t.box.setPointerCapture = () => void (captured = true);
   await act(async () => pointer(t.box, 'pointerdown', 100, { pointerType: 'touch' }));
@@ -357,4 +358,25 @@ test('the drag renders nothing while it moves', async () => {
   assert.equal(renders, before);
   act(() => root.unmount());
   host.remove();
+});
+
+test('afterHold recommends touch-action pan-y: none is warned of under touch, pan-y is not', async () => {
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (message: string) => void warnings.push(message);
+  try {
+    const t = mount({ afterHold: true });
+    t.box.style.touchAction = 'pan-y';
+    await act(async () => pointer(t.box, 'pointerdown', 100, { pointerType: 'touch' }));
+    await act(async () => pointer(t.box, 'pointerup', 100, { pointerType: 'touch' }));
+    assert.deepEqual(warnings, []);
+    t.box.style.touchAction = 'none';
+    await act(async () => pointer(t.box, 'pointerdown', 100, { pointerType: 'touch' }));
+    await act(async () => pointer(t.box, 'pointerup', 100, { pointerType: 'touch' }));
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /pan-y/);
+    t.unmount();
+  } finally {
+    console.warn = warn;
+  }
 });

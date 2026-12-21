@@ -247,7 +247,7 @@ test('a long press and a drag of the same element: a hold carried by usePointerD
         onMove: (at) => void heard.move.push(at),
         onEnd: (_, moved) => void heard.end.push(moved),
       });
-      return createElement('div', { ref: drag.ref, 'data-part': 'row', style: { touchAction: 'none', userSelect: 'none' }, ...press.handlers });
+      return createElement('div', { ref: drag.ref, 'data-part': 'row', style: { touchAction: 'pan-y', userSelect: 'none' }, ...press.handlers });
     }
     const host = dom.document.createElement('div');
     dom.document.body.append(host);
@@ -398,6 +398,71 @@ test('a second finger gives up a hold still being timed and starts none of its o
     assert.equal(t.heard.long.length, 1, 'the next press is timed again');
     act(() => pointer(t.row, 'pointerup', 100, touch));
     t.unmount();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('with onLift, the carry is not a scroll: a non-passive touchmove listener prevents the move only from the lift to the release', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const added: AddEventListenerOptions[] = [];
+  const add = dom.addEventListener;
+  dom.addEventListener = function (this: Window, ...args: Parameters<Window['addEventListener']>) {
+    if (args[0] === 'touchmove') added.push(args[2] as AddEventListenerOptions);
+    return add.apply(this, args);
+  } as Window['addEventListener'];
+  const watch = watchWindowListeners();
+  try {
+    const t = mount({ onLift: () => {} });
+    const touchmove = () => {
+      const event = new dom.Event('touchmove', { bubbles: true, cancelable: true });
+      t.row.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    act(() => pointer(t.row, 'pointerdown', 100, touch));
+    assert.equal(touchmove(), false, 'before the lift a swipe is the list’s scroll');
+    assert.equal(added.length, 0);
+    mock.timers.tick(450);
+    assert.equal(added.length, 1);
+    assert.equal(added[0]!.passive, false);
+    assert.equal(touchmove(), true, 'lifted: the carry does not scroll');
+    act(() => pointer(t.row, 'pointermove', 130, touch));
+    act(() => pointer(t.row, 'pointerup', 130, touch));
+    assert.equal(touchmove(), false, 'released: the next swipe scrolls');
+    mock.timers.tick(100);
+    assert.equal(watch.live(), 0, 'nothing left on the window');
+    t.unmount();
+  } finally {
+    watch.stop();
+    dom.addEventListener = add;
+    mock.timers.reset();
+  }
+});
+
+test('with onLift, a pen that drags a few pixels after the lift is a carry: the drag ends moved and no menu opens', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const heard = { long: 0, lift: 0, end: [] as boolean[] };
+    function Row() {
+      const press = useLongPress(() => void (heard.long += 1), { onLift: () => void (heard.lift += 1) });
+      const drag = usePointerDrag<HTMLDivElement>({ afterHold: true, onMove: () => {}, onEnd: (_, moved) => void heard.end.push(moved) });
+      return createElement('div', { ref: drag.ref, 'data-part': 'row', style: { touchAction: 'pan-y', userSelect: 'none' }, ...press.handlers });
+    }
+    const host = dom.document.createElement('div');
+    dom.document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(Row)));
+    const row = host.querySelector('[data-part="row"]') as HTMLElement;
+    const pen = { pointerType: 'pen' } as const;
+    act(() => pointer(row, 'pointerdown', 100, pen));
+    mock.timers.tick(450);
+    assert.equal(heard.lift, 1);
+    act(() => pointer(row, 'pointermove', 105, pen));
+    act(() => pointer(row, 'pointerup', 105, pen));
+    assert.deepEqual(heard.end, [true]);
+    assert.equal(heard.long, 0, 'a drag started: no menu');
+    act(() => root.unmount());
+    host.remove();
   } finally {
     mock.timers.reset();
   }

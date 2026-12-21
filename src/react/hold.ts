@@ -53,18 +53,24 @@ export function swallowNextClick(view: Window, pointerId: number): { off(): void
     event.preventDefault();
     off();
   };
-  const released = (event: PointerEvent): void => {
-    if (event.pointerId !== pointerId) return;
+  let waiting = true;
+  const stopWaiting = (): void => {
+    if (!waiting) return;
+    waiting = false;
     view.removeEventListener('pointerup', released, true);
     view.removeEventListener('pointercancel', released, true);
+  };
+  const released = (event: PointerEvent): void => {
+    if (event.pointerId !== pointerId) return;
+    stopWaiting();
     timer = setTimeout(off, 80);
   };
   const off = (): void => {
+    if (!on) return;
     on = false;
     clearTimeout(timer);
     view.removeEventListener('click', swallow, true);
-    view.removeEventListener('pointerup', released, true);
-    view.removeEventListener('pointercancel', released, true);
+    stopWaiting();
   };
   view.addEventListener('click', swallow, true);
   view.addEventListener('pointerup', released, true);

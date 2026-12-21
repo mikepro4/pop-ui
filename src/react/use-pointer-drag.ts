@@ -48,7 +48,8 @@ export type PointerDragOptions = {
   /**
    * Under touch, start only after a long press has lifted the thing (useLongPress with onLift), and then with no
    * slop of its own: the drag starts the moment the hold's travel makes it a carry. Travel before the lift hands the
-   * gesture back to the browser (a scroll). A mouse or a pen drags as usual. Default false.
+   * gesture back to the browser (a scroll). A mouse or a pen drags as usual. Give the element touch-action: pan-y
+   * (pan-x in a sideways list), so that a swipe before the hold scrolls the list. Default false.
    */
   afterHold?: boolean;
 };
@@ -96,11 +97,21 @@ const typeOf = (event: PointerEvent): DragAt['pointerType'] =>
   event.pointerType === 'touch' || event.pointerType === 'pen' ? event.pointerType : 'mouse';
 
 let warned = false;
-function warnTouchAction(element: HTMLElement, view: Window, axis: PointerDragOptions['axis']): void {
+function warnTouchAction(element: HTMLElement, view: Window, options: PointerDragOptions): void {
   if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
   const action = view.getComputedStyle?.(element).touchAction ?? '';
+  if (action === '') return;
+  const axis = options.axis;
+  if (options.afterHold) {
+    // A thing carried by a hold sits in a list that scrolls: the swipe before the hold is the list's, and the long
+    // press keeps the carry from scrolling once the thing is lifted.
+    if (action.includes('pan-y') || action.includes('pan-x')) return;
+    warned = true;
+    console.warn(`POP UI: a drag with afterHold has touch-action "${action}". Give it touch-action: pan-y (pan-x in a sideways list): a swipe before the hold then scrolls the list, and the carry after it does not.`);
+    return;
+  }
   const fine = action === 'none' || (axis === 'x' && action.includes('pan-y')) || (axis === 'y' && action.includes('pan-x'));
-  if (fine || action === '') return;
+  if (fine) return;
   warned = true;
   console.warn(`POP UI: a drag's element has touch-action "${action}", so a browser on a touch screen may take the drag. Give it touch-action: none, or pan-y for a sideways drag.`);
 }
@@ -352,7 +363,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       },
     };
     live = s;
-    warnTouchAction(element, view, options.axis);
+    warnTouchAction(element, view, options);
     options.onPress?.(pointOf(s, event));
   };
 
