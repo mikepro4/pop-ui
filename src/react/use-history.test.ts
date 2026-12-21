@@ -331,3 +331,96 @@ test('with no data-os the platform is read from the browser, as the head script 
     else delete nav.platform;
   }
 });
+
+test('⌘ Y does not redo on a Mac; Android and ChromeOS take Ctrl as Windows does', () => {
+  try {
+    os('mac');
+    const t = mount({ keys: true });
+    const log: string[] = [];
+    act(() => t.history.push(stepOf(log, 'A')));
+    act(() => void t.history.undo());
+    act(() => key(t.part('button'), 'keydown', 'y', { metaKey: true }));
+    act(() => key(t.part('button'), 'keydown', 'y', { ctrlKey: true }));
+    assert.deepEqual(log, ['undo A']);
+    t.unmount();
+
+    for (const name of ['android', 'chromeos']) {
+      os(name);
+      const u = mount({ keys: true });
+      const steps: string[] = [];
+      act(() => u.history.push(stepOf(steps, 'B')));
+      act(() => key(u.part('button'), 'keydown', 'z', { metaKey: true }));
+      assert.deepEqual(steps, [], `${name}: the system key is not ⌘`);
+      act(() => key(u.part('button'), 'keydown', 'z', { ctrlKey: true }));
+      assert.deepEqual(steps, ['undo B'], `${name}: Ctrl Z`);
+      u.unmount();
+    }
+  } finally {
+    os(null);
+  }
+});
+
+test('contenteditable text keeps its own undo keys', () => {
+  os('mac');
+  try {
+    const t = mount({ keys: true });
+    const log: string[] = [];
+    act(() => t.history.push(stepOf(log, 'A')));
+    const editable = dom.document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    t.part('panel').append(editable);
+    act(() => key(editable, 'keydown', 'z', { metaKey: true }));
+    assert.deepEqual(log, []);
+    t.unmount();
+  } finally {
+    os(null);
+  }
+});
+
+// A focused field whose value the history changed starts its typing again from that value. useValue learns this in
+// its next change; until then this test waits for it.
+test('a focused clean field after an undo by key steps from the undone value, and its blur commits nothing more', { todo: 'needs day 5' }, () => {
+  os('mac');
+  try {
+    const commits: Commit<number>[] = [];
+    let history: History | null = null;
+    let setOutside: (value: number) => void = () => {};
+    function Field() {
+      const [size, setSize] = useState(5);
+      setOutside = setSize;
+      history = useHistory({ keys: true });
+      const v = useValue({
+        label: 'Size',
+        value: size,
+        step: 1,
+        resetValue: 0,
+        onInput: setSize,
+        onCancel: setSize,
+        onCommit: (c) => {
+          commits.push(c);
+          setSize(c.value);
+          history!.record(c, setSize);
+        },
+      });
+      return createElement('input', { ...v.inputProps, 'data-part': 'size' });
+    }
+    const host = dom.document.createElement('div');
+    dom.document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(Field)));
+    const field = host.querySelector('[data-part="size"]') as HTMLInputElement;
+    // A drag elsewhere took Size from 3 to 5.
+    act(() => history!.record(commit(5, 3, 'drag:70', 'Size'), (v) => setOutside(v)));
+    act(() => field.focus());
+    act(() => key(field, 'keydown', 'z', { metaKey: true }));
+    assert.equal(field.value, '3');
+    act(() => key(field, 'keydown', 'ArrowUp'));
+    assert.equal(field.value, '4');
+    act(() => field.blur());
+    assert.deepEqual(commits.map((c) => [c.from, c.value]), [[3, 4]]);
+    act(() => root.unmount());
+    host.remove();
+  } finally {
+    os(null);
+  }
+});
