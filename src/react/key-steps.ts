@@ -1,7 +1,9 @@
-// Steps by the keys as one gesture each: the key's press is an input, and its release the commit, so a press is one
-// commit and a key held down (repeating) is still one commit, on key up. Another key, a lost focus or the part's end
-// commits the step in hand first; Esc takes it back with nothing committed. With a part's hold (commit-hold.ts), each
-// input and commit is kept there, so the part's next gesture begins where the step ended, however late it is applied.
+// Steps by the keys as one gesture: a press is an input, and the release the commit, so a press is one commit and a
+// key held down (repeating) is still one commit, on key up. Arrows held together are one gesture too: from the first
+// press, every arrow's steps (its repeats, ⇧ or ⌥ steps) move one running value, and the gesture commits once, when
+// the last arrow still down is released, from where the first press began. A lost focus or the part's end commits it
+// first; Esc takes all of it back with nothing committed. With a part's hold (commit-hold.ts), its commit is kept
+// there, so the part's next gesture begins where this one ended, however late it is applied.
 import type { CommitHold } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
 import type { Commit } from './types.ts';
@@ -32,10 +34,10 @@ export function escapedKey(): EscapedKey {
 }
 
 export type KeySteps<T> = {
-  /** A press (or a repeat, `repeat`) of `key`: the next value from the one in hand. After Esc, repeats do nothing
-   *  until a key is freshly pressed. */
+  /** A press (or a repeat, `repeat`) of `key`: the next value from the one in hand, begun at `current` if no key is
+   *  down yet. After Esc, repeats do nothing until a key is freshly pressed. */
   step(key: string, current: T, next: (now: T) => T, repeat?: boolean): void;
-  /** The release of `key`: its commit, when it changed something. */
+  /** The release of `key`: when it was the last one down, the gesture's commit (if it changed something). */
   release(key: string): void;
   /** Commits whatever step is in hand (focus left, another gesture began). */
   settle(): void;
@@ -56,7 +58,8 @@ export type KeyStepEvents<T> = {
 };
 
 export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
-  let run: { key: string; from: T; now: T; gesture: string; back: () => T } | null = null;
+  /** The gesture in hand: the keys down in it, where it began, the value it has reached. */
+  let run: { down: Set<string>; from: T; now: T; gesture: string; back: () => T } | null = null;
   const esc = escapedKey();
   const settle = (): void => {
     const r = run;
@@ -75,17 +78,14 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
   return {
     step(key, current, next, repeat = false) {
       if (esc.ignores({ repeat })) return;
-      // Another key ends the step in hand as its own commit. Inside <HoldCommits> the next begins where that one left
-      // the value (the value given does not show that commit yet); outside, from the value given, as ever.
-      const left = run && run.key !== key && read().hold?.inside ? { value: run.now } : null;
-      if (run && run.key !== key) settle();
-      const at = left ? left.value : current;
-      if (!run) run = { key, from: at, now: at, gesture: nextGesture('key'), back: read().hold?.start(at) ?? (() => at) };
+      // Another arrow while one is down joins the gesture in hand: it moves on from the value that one reached.
+      if (!run) run = { down: new Set(), from: current, now: current, gesture: nextGesture('key'), back: read().hold?.start(current) ?? (() => current) };
+      run.down.add(key);
       run.now = next(run.now);
       read().input(run.now, run.gesture);
     },
     release(key) {
-      if (run?.key === key) settle();
+      if (run?.down.delete(key) && run.down.size === 0) settle();
     },
     settle,
     cancel() {

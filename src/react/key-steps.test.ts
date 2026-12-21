@@ -60,3 +60,34 @@ test('keySteps with a hold: its commit is kept there; a step that came back wher
   assert.deepEqual(log.cancels, [2], 'up and back down: one cancel');
   assert.equal(log.commits.length, 1);
 });
+
+test('keySteps: arrows held together are one gesture: one running value, one commit at the last release, from the first press', () => {
+  const { s, log } = steps();
+  const by = (d: number) => (n: number) => n + d;
+  s.step('ArrowRight', 0, by(1));
+  s.step('ArrowRight', 0, by(1), true);
+  s.step('ArrowUp', 0, by(10));
+  s.step('ArrowUp', 0, by(10), true);
+  assert.deepEqual(log.inputs, [1, 2, 12, 22], 'the second arrow steps on from where the first left the value');
+  s.release('ArrowUp');
+  assert.equal(log.commits.length, 0, '→ is still down');
+  s.step('ArrowLeft', 0, by(-1));
+  s.release('ArrowLeft');
+  s.release('ArrowRight');
+  assert.deepEqual(log.commits.map((c) => [c.from, c.value]), [[0, 21]]);
+  assert.equal(new Set(log.inputs.map(() => log.commits[0]!.gesture)).size, 1);
+});
+
+test('keySteps: Esc takes back arrows held together, all of it, and their repeats start nothing', () => {
+  const { s, log } = steps();
+  s.step('ArrowRight', 5, (n) => n + 1);
+  s.step('ArrowUp', 5, (n) => n + 10);
+  assert.equal(s.cancel(), true);
+  assert.deepEqual(log.cancels, [5]);
+  s.step('ArrowUp', 5, (n) => n + 10, true);
+  s.step('ArrowRight', 5, (n) => n + 1, true);
+  s.release('ArrowUp');
+  s.release('ArrowRight');
+  assert.equal(log.commits.length, 0);
+  assert.equal(s.live(), false);
+});

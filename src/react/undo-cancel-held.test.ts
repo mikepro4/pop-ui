@@ -208,7 +208,8 @@ const padPart = (): Part<Ease> => {
   };
 };
 
-// The same pad, its second gesture by the keys: ↑ held, then Esc.
+// The same pad, its second gesture by the keys: ↑ held; then ↓ pressed too (back where it began) and both released, or
+// Esc.
 const padKeysPart = (): Part<Ease> => {
   const p = padPart();
   const knob = () => dom.document.querySelectorAll<HTMLElement>('.pu-bezierpad__handle')[0]!;
@@ -216,10 +217,11 @@ const padKeysPart = (): Part<Ease> => {
     ...p,
     async begin() {
       await act(async () => key(knob(), 'keydown', 'ArrowUp'));
-      await act(async () => key(knob(), 'keydown', 'ArrowUp', { repeat: true }));
     },
     async back() {
-      throw new Error('by the keys, see the pad’s arrows held together');
+      await act(async () => key(knob(), 'keydown', 'ArrowDown'));
+      await act(async () => key(knob(), 'keyup', 'ArrowUp'));
+      await act(async () => key(knob(), 'keyup', 'ArrowDown'));
     },
     async esc() {
       await act(async () => key(knob(), 'keydown', 'Escape'));
@@ -228,7 +230,8 @@ const padKeysPart = (): Part<Ease> => {
   };
 };
 
-// The Dial, its second gesture by its keys (useValue's, under the Dial's hold): ↑ held on the ruler, then Esc.
+// The Dial, its second gesture by its keys (useValue's, under the Dial's hold): ↑ held on the ruler; then ↓ pressed too
+// and both released, or Esc.
 const dialKeysPart = (): Part<number> => {
   const p = dialPart();
   const ruler = () => dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
@@ -236,10 +239,11 @@ const dialKeysPart = (): Part<number> => {
     ...p,
     async begin() {
       await act(async () => key(ruler(), 'keydown', 'ArrowUp'));
-      await act(async () => key(ruler(), 'keydown', 'ArrowUp', { repeat: true }));
     },
     async back() {
-      throw new Error('by the keys, see the Dial’s arrows held together');
+      await act(async () => key(ruler(), 'keydown', 'ArrowDown'));
+      await act(async () => key(ruler(), 'keyup', 'ArrowUp'));
+      await act(async () => key(ruler(), 'keyup', 'ArrowDown'));
     },
     async esc() {
       await escape();
@@ -260,7 +264,6 @@ const PARTS: [string, () => Part<unknown>][] = [
 for (const [name, make] of PARTS)
   for (const ends of ['back', 'esc'] as const)
     for (const late of [100, 450]) {
-      if (ends === 'back' && name.endsWith('(its keys)')) continue;
       test(`inside <HoldCommits>, ${name}: a store at its limit, a second gesture begun from the held commit and ended ${late} ms later by ${ends === 'back' ? 'coming back where it began' : 'Esc'}: its cancel hands back the limit`, async () => {
         const part = make();
         const out = { now: part.start, cancels: [] as unknown[] };

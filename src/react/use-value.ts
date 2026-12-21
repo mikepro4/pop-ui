@@ -49,7 +49,9 @@ type Running = {
   sent: boolean;
 };
 
-type KeyRun = Running & { key: string; detach: () => void };
+/** A key gesture: the keys down in it. Arrows (and Page Up, Page Down) held together are one gesture (`joins`);
+ *  Home and End are each a gesture of their own. */
+type KeyRun = Running & { down: Set<string>; joins: boolean; detach: () => void };
 
 // A typing session runs from focus to ↵, ⇥, leaving the field, or Esc.
 type Typing = { gesture: string; entry: number; back: () => number; current: number; sent: boolean };
@@ -65,6 +67,8 @@ const languageNow = (): string => document.documentElement.lang || 'en';
 const languageOnServer = (): string => 'en';
 
 const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
+/** The keys that step from where the value is: held together, they are one gesture. */
+const JOINED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
 export function useValue(options: UseValueOptions): UseValue {
   const messages = useMessages();
@@ -275,7 +279,7 @@ export function useValue(options: UseValueOptions): UseValue {
     [tools],
   );
 
-  // ------------------------------------------------------------------ keys: one press, or a held key's repeats, is one gesture
+  // ------------------------------------------------------------------ keys: a press, a held key's repeats, or arrows held together, is one gesture
 
   // Where a key moves the value from `at`, or undefined when the key is not one of the value's.
   const keyTarget = useCallback(
@@ -320,6 +324,14 @@ export function useValue(options: UseValueOptions): UseValue {
     },
     [tools, escaped],
   );
+  // A key let go: the gesture ends when it was the last key down in it.
+  const release = useCallback(
+    (key: string) => {
+      const run = keyRun.current;
+      if (run?.down.delete(key) && run.down.size === 0) endKey();
+    },
+    [endKey],
+  );
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>, across = false) => {
@@ -329,15 +341,19 @@ export function useValue(options: UseValueOptions): UseValue {
       event.preventDefault();
       if (escaped.ignores(event)) return;
       let run = keyRun.current;
-      if (run && (!event.repeat || run.key !== event.key)) {
+      // An arrow while arrows are down joins their gesture: it steps on from the value they reached, and the gesture
+      // commits once, at the last release. Home or End, or a key after them, ends the gesture in hand as its own
+      // commit and begins another, as does a fresh press of a key already down in it (its release was never heard).
+      const joins = JOINED_KEYS.has(event.key);
+      const again = !event.repeat && !!run?.down.has(event.key);
+      const other = !(joins && run?.joins) && !(event.repeat && run?.down.has(event.key));
+      if (run && (again || other)) {
         endKey();
         run = null;
       }
       if (!run) {
         const view = event.currentTarget.ownerDocument.defaultView ?? window;
-        const up = (e: KeyboardEvent) => {
-          if (e.key === keyRun.current?.key) endKey();
-        };
+        const up = (e: KeyboardEvent) => release(e.key);
         const esc = (e: KeyboardEvent) => {
           if (e.key !== 'Escape' || !keyRun.current) return;
           e.preventDefault();
@@ -350,7 +366,8 @@ export function useValue(options: UseValueOptions): UseValue {
         view.addEventListener('blur', away);
         const from = tools.held();
         run = {
-          key: event.key,
+          down: new Set(),
+          joins,
           gesture: nextGesture('key'),
           from,
           back: hold.start(from),
@@ -368,13 +385,14 @@ export function useValue(options: UseValueOptions): UseValue {
         };
         keyRun.current = run;
       }
+      run.down.add(event.key);
       const target = keyTarget(event, run.current, across);
       if (target === undefined) return;
       const value = tools.settle(target);
       tools.show(value);
       tools.sendInput(run, value);
     },
-    [tools, keyTarget, endKey, escaped],
+    [tools, keyTarget, endKey, escaped, release],
   );
 
   const cancel = useCallback(() => {
@@ -544,12 +562,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const unitName = o.unit ? (messages.units[o.unit] ?? o.unit) : '';
   const said = o.mixed && typed === null ? messages.mixed : missing ? messages.noValue : unitName ? `${written} ${unitName}` : written;
 
-  const onKeyUp = useCallback(
-    (event: ReactKeyboardEvent<HTMLElement>) => {
-      if (event.key === keyRun.current?.key) endKey();
-    },
-    [endKey],
-  );
+  const onKeyUp = useCallback((event: ReactKeyboardEvent<HTMLElement>) => release(event.key), [release]);
 
   const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick }), [handlersFor, drags, onDoubleClick]);
   const trackProps = useMemo(

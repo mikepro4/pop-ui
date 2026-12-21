@@ -189,20 +189,6 @@ const CASES: Case[] = [
       await act(async () => key(keyEl('b'), 'keyup', 'ArrowRight'));
     },
   },
-  {
-    gesture: 'key → held, ↑ held too, Esc, then both repeat: only → commits, inside <HoldCommits> (outside it the second arrow begins from the value before the first one’s commit, as on main)',
-    run: async () => {
-      const el = keyEl('b');
-      await act(async () => key(el, 'keydown', 'ArrowRight'));
-      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
-      await act(async () => key(el, 'keydown', 'ArrowUp'));
-      await act(async () => key(el, 'keydown', 'ArrowUp', { repeat: true }));
-      await act(async () => key(el, 'keydown', 'Escape'));
-      for (const k of ['ArrowUp', 'ArrowUp', 'ArrowRight']) await act(async () => key(el, 'keydown', k, { repeat: true }));
-      await act(async () => key(el, 'keyup', 'ArrowUp'));
-      await act(async () => key(el, 'keyup', 'ArrowRight'));
-    },
-  },
   { gesture: 'handle ↑ held (3 repeats)', run: (p) => held(p, handleEl(0), 'ArrowUp', 3) },
   { gesture: 'F9 (easy ease)', run: async () => void (await act(async () => key(keyEl('b'), 'keydown', 'F9'))) },
   { gesture: 'H (hold)', run: async () => void (await act(async () => key(keyEl('b'), 'keydown', 'h'))) },

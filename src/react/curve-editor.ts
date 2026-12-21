@@ -637,8 +637,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     findAfterOpen.current = false;
   }, [libOpen]);
 
-  /** The keys as one gesture: a press an input, its release the commit; moves of the chosen keys or a handle. */
-  const keyRun = useRef<{ key: string; base: readonly CurveTrack[]; back: () => readonly CurveTrack[]; moves: KeyMove[]; gesture: string; what: string } | null>(null);
+  /** The keys as one gesture: a press an input, the release the commit; moves of the chosen keys or a handle. Arrows
+   *  held together are one gesture: each moves on from where the others left the keys, and it commits once, at the last
+   *  release. */
+  const keyRun = useRef<{ down: Set<string>; base: readonly CurveTrack[]; back: () => readonly CurveTrack[]; moves: KeyMove[]; gesture: string; what: string } | null>(null);
   // Inside <HoldCommits>, after every render with no gesture going on, what a gesture painted by ref is painted again
   // from the tracks drawn: a commit answered false leaves no key where a drag left it.
   useBrowserLayoutEffect(() => {
@@ -659,12 +661,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     } else latest.current.onCancel?.(commitMoves(r.back(), r.moves).from, r.gesture);
   };
   const keyStep = (key: string, what: string, make: (now: readonly Key[]) => KeyMove[]): void => {
-    if (keyRun.current && keyRun.current.key !== key) settleKeys();
     if (!keyRun.current) {
       const base = baseNow();
-      keyRun.current = { key, base, back: kept.start(base), moves: [], gesture: nextGesture('key'), what };
+      keyRun.current = { down: new Set(), base, back: kept.start(base), moves: [], gesture: nextGesture('key'), what };
     }
     const r = keyRun.current;
+    r.down.add(key);
+    // Keys moved in time and in value by arrows held together are keys moved, as a drag says it.
+    if (r.what !== what) r.what = words.moveKeys;
     const now = applyMoves(r.base, r.moves).find((t) => t.id === row);
     if (!now) return;
     r.moves = joinMoves(r.moves, make(ordered(now)));
@@ -784,7 +788,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   const keyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (keyRun.current?.key === event.key) settleKeys();
+    const r = keyRun.current;
+    if (r?.down.delete(event.key) && r.down.size === 0) settleKeys();
   };
   const blur = (event: { relatedTarget: EventTarget | null }): void => {
     if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) settleKeys();
