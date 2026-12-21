@@ -68,6 +68,14 @@ function motionOf(bounce: number): Motion {
   return motion;
 }
 
+/**
+ * The decay rate per duration of a spring of this bounce: how fast it settles, the u of the bound above. A bounce is
+ * read within 0 and 0.9 as a spelling's is; one that is not a finite number is read as 0.
+ */
+export function decayOf(bounce: number): number {
+  return motionOf(Number.isFinite(bounce) ? Math.min(SPRING_BOUNCE[1], Math.max(SPRING_BOUNCE[0], bounce)) : 0).decay;
+}
+
 /** Progress of a spring with this bounce at q durations; pinned to exactly 0 for q ≤ 0 and exactly 1 for q ≥ 1. */
 export function springShape(bounce: number, q: number): number {
   if (!(q > 0)) return 0;

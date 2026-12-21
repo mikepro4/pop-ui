@@ -1,0 +1,68 @@
+/*
+ * EaseGlyph: the picture of an easing. Its box comes from its place (--pu-easeglyph-w and -h: 36 by 22, 40 by 22 in a
+ * row's well, 34 by 20 in the library's rows, 128 by 56 in a tile); the path is laid out in the box's own pixels, so
+ * the stroke stays 1.5 px at any size. The curve is in the ink of what holds it (currentColor); the two ends at 0
+ * and 1 are dashed lines of the faint ink; the dot runs in the key colour, moved by the Web Animations API.
+ *
+ *   rest       the curve in the ink of what holds it
+ *   hover      with run: the dot runs (what holds it sets ink 1)
+ *   disabled   drawn at 40% by what holds it; the dot never runs
+ */
+
+@layer pop-ui.components {
+  .pu-easeglyph {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: var(--pu-easeglyph-w);
+    height: var(--pu-easeglyph-h);
+    vertical-align: middle;
+    pointer-events: none;
+  }
+
+  .pu-easeglyph__svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .pu-easeglyph__end {
+    stroke: var(--pu-easeglyph-ends);
+    stroke-width: 1px;
+    stroke-dasharray: 2 2;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-easeglyph__curve {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-easeglyph__dot {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 5px;
+    height: 5px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-key-mark);
+  }
+
+  @media (forced-colors: active) {
+    .pu-easeglyph__end {
+      stroke: GrayText;
+    }
+
+    .pu-easeglyph__dot {
+      background: Highlight;
+    }
+  }
+}

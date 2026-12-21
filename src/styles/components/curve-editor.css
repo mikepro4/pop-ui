@@ -1,0 +1,732 @@
+/*
+ * CurveEditor: a head of 36 px, the body (the library docked at the start when open, the list of values, the graph),
+ * and a foot of at least 34 px, on the panel's ground with a corner of 12. The editor is its own container: the list
+ * is 196 px, 144 beside the docked library under 1,300 px, and folds into a select under 640 px and under a finger.
+ *
+ * The graph: lanes 16 px in at both ends, 18 px of room above and below; a line every tenth of a second (1 px, 4%),
+ * whole and half seconds stronger (8%), a line a frame once a frame is over 8 px. The value in hand 1.75 px in its
+ * tint, the others 1.25 px at 45%, the curve before a preview 1 px dashed at 35%. Keys of 9 px on targets of the
+ * handle hit (diamond, circle, square, as the timeline's), a joined key with a bar through it. The segment in hand is
+ * banded, its handles (10 px, 16 under a finger) and arms in the key colour. Where a value cannot go, hatched.
+ *
+ *   rest       the value in hand with its keys; the others faint; the segment in hand banded with its handles
+ *   hover      a key larger; a handle 12 px; a list row one step of fill
+ *   pressed    a key pressed is chosen at once (its accent ring); a handle fills ink 1
+ *   focus      the focused key or handle: an even 1.5 px accent ring
+ *   dragging   the snap line in the accent while it holds
+ *   keyed      the chosen keys in the key colour with their accent rings
+ *   disabled   a value without keys: its row in ink 3 and a line in the graph
+ *   loading    the graph's lines and a still curve
+ */
+
+@layer pop-ui.components {
+  .pu-curves {
+    container-type: inline-size;
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+    -webkit-touch-callout: none;
+  }
+
+  .pu-curves__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: max(36px, var(--pu-target));
+    padding: 0 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pu-curves__title {
+    flex: none;
+    max-width: 160px;
+    overflow: hidden;
+    font-weight: var(--pu-weight-title);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-curves__modes {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+  }
+
+  .pu-curves__mode {
+    min-width: max(52px, var(--pu-target));
+    height: max(20px, calc(var(--pu-control-sm) - 4px), var(--pu-target));
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-md);
+    corner-shape: superellipse(2);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: default;
+  }
+
+  .pu-curves__mode[aria-pressed="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-curves__divider {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--pu-line);
+  }
+
+  .pu-curves__tools,
+  .pu-curves__view {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .pu-curves__note {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-curves__zoom {
+    direction: ltr;
+    unicode-bidi: isolate;
+    flex: none;
+    width: 38px;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .pu-curves__main {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 240px;
+  }
+
+  .pu-curves__library {
+    position: relative;
+    display: flex;
+    flex: none;
+    width: var(--pu-easelibrary-dock);
+    min-height: 0;
+  }
+
+  .pu-curves__library::after,
+  .pu-curves__values::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--pu-hairline);
+    background: var(--pu-line);
+  }
+
+  .pu-curves__library .pu-easelibrary {
+    position: absolute;
+    inset: 0;
+    width: auto;
+  }
+
+  .pu-curves__values {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: var(--pu-curves-list);
+    overflow-y: auto;
+  }
+
+  @container (max-width: 1299px) {
+    .pu-curves[data-library] .pu-curves__values {
+      width: 144px;
+    }
+  }
+
+  .pu-curves__list {
+    display: var(--pu-desk-only);
+  }
+
+  .pu-curves__value {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: max(28px, var(--pu-target));
+    padding: 0 8px 0 4px;
+    color: var(--pu-ink-2);
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-curves__value + .pu-curves__value::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--pu-hairline);
+    background: var(--pu-line);
+  }
+
+  .pu-curves__value:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-curves__value[aria-selected="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-curves__value[data-empty] {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-curves__eye {
+    flex: none;
+    --pu-iconbutton: max(24px, var(--pu-target));
+  }
+
+  .pu-curves__mark-tint {
+    flex: none;
+    width: 10px;
+    height: 2px;
+    background: var(--pu-ink-1);
+  }
+
+  .pu-curves__value[data-tint="1"] .pu-curves__mark-tint {
+    background: var(--pu-kind-1);
+  }
+
+  .pu-curves__value[data-tint="2"] .pu-curves__mark-tint {
+    background: var(--pu-kind-2);
+  }
+
+  .pu-curves__value[data-tint="3"] .pu-curves__mark-tint {
+    background: var(--pu-kind-3);
+  }
+
+  .pu-curves__value[data-tint="4"] .pu-curves__mark-tint {
+    background: var(--pu-kind-4);
+  }
+
+  .pu-curves__value[data-tint="5"] .pu-curves__mark-tint {
+    background: var(--pu-kind-5);
+  }
+
+  .pu-curves__value[data-tint="6"] .pu-curves__mark-tint {
+    background: var(--pu-kind-6);
+  }
+
+  .pu-curves__value[data-tint="7"] .pu-curves__mark-tint {
+    background: var(--pu-kind-7);
+  }
+
+  .pu-curves__value[data-tint="group"] .pu-curves__mark-tint {
+    background: var(--pu-kind-group);
+  }
+
+  .pu-curves__value-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-curves__value-unit {
+    flex: none;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-curves__select {
+    display: var(--pu-touch-only);
+    box-sizing: border-box;
+    width: calc(100% - 16px);
+    height: max(var(--pu-control-sm), var(--pu-target));
+    margin: 8px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+  }
+
+  .pu-curves__graph {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    touch-action: none;
+  }
+
+  .pu-curves__scroller {
+    position: absolute;
+    inset: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: none;
+  }
+
+  .pu-curves__svg {
+    display: block;
+    max-width: none;
+    overflow: visible;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Narrow, or under a finger: the list folds into a select over the graph's corner, and the docked library goes
+     (a finger opens it as a sheet). */
+  @container (max-width: 639px) {
+    .pu-curves__main {
+      flex-direction: column;
+    }
+
+    .pu-curves__values {
+      width: auto;
+      overflow: visible;
+    }
+
+    .pu-curves[data-library] .pu-curves__values {
+      width: auto;
+    }
+
+    .pu-curves__values::after,
+    .pu-curves__list,
+    .pu-curves__library {
+      display: none;
+    }
+
+    .pu-curves__select {
+      display: block;
+      width: auto;
+      max-width: 240px;
+      margin: 4px 8px;
+    }
+  }
+
+  .pu-curves__lines,
+  .pu-curves__clip {
+    pointer-events: none;
+  }
+
+  .pu-curves__line {
+    stroke: var(--pu-curves-grid);
+    stroke-width: 1px;
+  }
+
+  .pu-curves__line--strong {
+    stroke: var(--pu-curves-grid-strong);
+  }
+
+  .pu-curves__zero {
+    stroke: var(--pu-easeglyph-ends);
+    stroke-width: 1px;
+  }
+
+  .pu-curves__hatch {
+    stroke: var(--pu-curves-clip);
+    stroke-width: 2px;
+  }
+
+  .pu-curves__band {
+    fill: var(--pu-curves-band);
+  }
+
+  .pu-curves__squeezed {
+    fill: var(--pu-ink-2);
+    font-size: 10px;
+  }
+
+  .pu-curves__curve,
+  .pu-curves__other,
+  .pu-curves__before,
+  .pu-curves__waiting {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .pu-curves__curve {
+    stroke: var(--pu-ink-1);
+    stroke-width: 1.75px;
+  }
+
+  .pu-curves__svg[data-tint="1"] .pu-curves__curve,
+  .pu-curves__other[data-tint="1"] {
+    stroke: var(--pu-kind-1);
+  }
+
+  .pu-curves__svg[data-tint="2"] .pu-curves__curve,
+  .pu-curves__other[data-tint="2"] {
+    stroke: var(--pu-kind-2);
+  }
+
+  .pu-curves__svg[data-tint="3"] .pu-curves__curve,
+  .pu-curves__other[data-tint="3"] {
+    stroke: var(--pu-kind-3);
+  }
+
+  .pu-curves__svg[data-tint="4"] .pu-curves__curve,
+  .pu-curves__other[data-tint="4"] {
+    stroke: var(--pu-kind-4);
+  }
+
+  .pu-curves__svg[data-tint="5"] .pu-curves__curve,
+  .pu-curves__other[data-tint="5"] {
+    stroke: var(--pu-kind-5);
+  }
+
+  .pu-curves__svg[data-tint="6"] .pu-curves__curve,
+  .pu-curves__other[data-tint="6"] {
+    stroke: var(--pu-kind-6);
+  }
+
+  .pu-curves__svg[data-tint="7"] .pu-curves__curve,
+  .pu-curves__other[data-tint="7"] {
+    stroke: var(--pu-kind-7);
+  }
+
+  .pu-curves__svg[data-tint="group"] .pu-curves__curve,
+  .pu-curves__other[data-tint="group"] {
+    stroke: var(--pu-kind-group);
+  }
+
+  .pu-curves__other {
+    stroke-width: 1.25px;
+    opacity: 0.45;
+  }
+
+  .pu-curves__other[data-tint="ink"] {
+    stroke: var(--pu-ink-1);
+  }
+
+  .pu-curves__before {
+    stroke: var(--pu-ink-1);
+    stroke-width: 1px;
+    stroke-dasharray: 3 3;
+    opacity: 0.35;
+  }
+
+  .pu-curves__waiting {
+    stroke: var(--pu-fill-3);
+    stroke-width: 1.75px;
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+  }
+
+  .pu-curves__snap,
+  .pu-curves__playhead {
+    stroke: var(--pu-accent);
+    stroke-width: 1px;
+    pointer-events: none;
+  }
+
+  .pu-curves__snap[data-off],
+  .pu-curves__playhead[data-off] {
+    visibility: hidden;
+  }
+
+  .pu-curves__arm {
+    stroke: color-mix(in srgb, var(--pu-key-mark) 60%, transparent);
+    stroke-width: 1px;
+  }
+
+  .pu-curves__key,
+  .pu-curves__handle {
+    outline: none;
+  }
+
+  .pu-curves__hit {
+    r: max(10px, calc(var(--pu-handle-hit) / 2));
+    fill: transparent;
+  }
+
+  .pu-curves__handle .pu-curves__hit {
+    r: max(11px, calc(var(--pu-handle-hit) / 2));
+  }
+
+  .pu-curves__mark {
+    fill: var(--pu-ink-1);
+    stroke: var(--pu-ground-panel);
+    stroke-width: 1.5px;
+    transform-box: fill-box;
+    transform-origin: center;
+    paint-order: stroke;
+  }
+
+  .pu-curves__key[data-shape="circle"] .pu-curves__mark {
+    x: -4.5px;
+    y: -4.5px;
+    width: 9px;
+    height: 9px;
+    rx: 4.5px;
+  }
+
+  .pu-curves__key[data-shape="square"] .pu-curves__mark {
+    x: -4px;
+    y: -4px;
+    width: 8px;
+    height: 8px;
+    rx: 1.5px;
+  }
+
+  .pu-curves__key[data-shape="diamond"] .pu-curves__mark {
+    x: -3.25px;
+    y: -3.25px;
+    width: 6.5px;
+    height: 6.5px;
+    rx: 0.75px;
+    rotate: 45deg;
+  }
+
+  .pu-curves__key[data-shape="circle"]:hover .pu-curves__mark {
+    x: -5.4px;
+    y: -5.4px;
+    width: 10.8px;
+    height: 10.8px;
+    rx: 5.4px;
+  }
+
+  .pu-curves__key[data-shape="square"]:hover .pu-curves__mark {
+    x: -4.8px;
+    y: -4.8px;
+    width: 9.6px;
+    height: 9.6px;
+  }
+
+  .pu-curves__key[data-shape="diamond"]:hover .pu-curves__mark {
+    x: -3.9px;
+    y: -3.9px;
+    width: 7.8px;
+    height: 7.8px;
+  }
+
+  .pu-curves__key[data-chosen] .pu-curves__mark {
+    fill: var(--pu-key-mark);
+    stroke: var(--pu-accent);
+  }
+
+  .pu-curves__key:focus-visible .pu-curves__mark {
+    stroke: var(--pu-accent);
+    stroke-width: 3px;
+  }
+
+  .pu-curves__tie {
+    stroke: var(--pu-ink-1);
+    stroke-width: 1.5px;
+    stroke-linecap: round;
+  }
+
+  .pu-curves__knob {
+    r: calc(var(--pu-bezierpad-handle) / 2);
+    fill: var(--pu-key-mark);
+    stroke: rgb(0 0 0 / 0.55);
+    stroke-width: 1.5px;
+  }
+
+  .pu-curves__ring {
+    r: calc(var(--pu-bezierpad-handle) / 2 + 3.5px);
+    fill: none;
+    stroke: transparent;
+    stroke-width: 1.5px;
+  }
+
+  .pu-curves__handle:hover .pu-curves__knob,
+  .pu-curves__handle[data-held] .pu-curves__knob {
+    r: calc(var(--pu-bezierpad-handle) / 2 + 1px);
+  }
+
+  .pu-curves__handle[data-held] .pu-curves__knob {
+    fill: var(--pu-ink-1);
+  }
+
+  .pu-curves__handle:focus-visible .pu-curves__ring {
+    stroke: var(--pu-accent);
+  }
+
+  .pu-curves__empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 16px;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .pu-curves__touch-tools {
+    display: var(--pu-touch-only);
+    flex: none;
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+
+  .pu-curves__touch-tools > * {
+    margin-right: 8px;
+  }
+
+  .pu-curves__foot {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 34px;
+    padding: 4px 8px;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-curves__segment {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-curves__ease {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--pu-ink-1);
+    white-space: nowrap;
+  }
+
+  .pu-curves__ease-name {
+    font-size: var(--pu-type);
+  }
+
+  /* The numbers and the speeds read left to right in every direction, each with its unit after it. */
+  .pu-curves__numbers {
+    direction: ltr;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 72px));
+    gap: 6px;
+  }
+
+  .pu-curves__speeds {
+    direction: ltr;
+    display: grid;
+    grid-template-columns: auto minmax(0, 64px) minmax(0, 88px) auto minmax(0, 64px) minmax(0, 88px);
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pu-curves__speeds-word {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-curves__naming {
+    box-sizing: border-box;
+    width: 160px;
+    height: var(--pu-control-sm);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type-field) / 1 var(--pu-font-sans);
+  }
+
+  /* Under a finger the numbers are readouts of a finger's size: two a row. */
+  .pu-curves__numbers:has(.pu-dialfield__readout) {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pu-curves__speeds:has(.pu-dialfield__readout) {
+    flex: 1 1 100%;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* Narrow: the foot's numbers two a row, and the speeds one end a row (after the foot's own rules, so they win). */
+  @container (max-width: 639px) {
+    .pu-curves__numbers {
+      flex: 1 1 100%;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pu-curves__speeds {
+      flex: 1 1 100%;
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-curves {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-curves__curve {
+      stroke: CanvasText;
+    }
+
+    .pu-curves__mark {
+      fill: CanvasText;
+      stroke: Canvas;
+    }
+
+    .pu-curves__key[data-chosen] .pu-curves__mark,
+    .pu-curves__key:focus-visible .pu-curves__mark {
+      fill: Highlight;
+      stroke: CanvasText;
+    }
+
+    .pu-curves__knob {
+      fill: ButtonText;
+      stroke: Canvas;
+    }
+
+    .pu-curves__handle:focus-visible .pu-curves__ring,
+    .pu-curves__handle[data-held] .pu-curves__ring {
+      stroke: Highlight;
+    }
+
+    .pu-curves__value[aria-selected="true"],
+    .pu-curves__mode[aria-pressed="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-curves__snap,
+    .pu-curves__playhead {
+      stroke: Highlight;
+    }
+  }
+}

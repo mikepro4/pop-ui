@@ -174,3 +174,26 @@ test('from dist, the time model runs with no React, and the parts render on a se
   assert.match(shell, /<span hidden="" data-pu-sheet-home=""><\/span>/);
   assert.match(shell, /class="pu-dial__ruler" role="slider"[^>]*aria-valuetext="0.64 seconds"/);
 });
+
+test('from dist, the easing parts render on a server: a glyph, a row, the library, the pad and the curve editor', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const react = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  for (const name of ['EaseGlyph', 'EaseRow', 'EaseLibrary', 'BezierPad', 'CurveEditor']) assert.equal(typeof react[name], 'function', name);
+  const tracks = [{ id: 'o', name: 'Opacity', unit: '%', keys: [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'out' }] }];
+  const html = renderToString(
+    h('div', null,
+      h(react.EaseGlyph, { ease: 'spring(0.6, 0.3)', label: 'Spring' }),
+      h(react.EaseRow, { ease: 'cubic-bezier(0.16, 1, 0.3, 1)', onCommit() {} }),
+      h(react.EaseLibrary, { onPick() {} }),
+      h(react.BezierPad, { ease: 'in-out', onCommit() {} }),
+      h(react.CurveEditor, { tracks, length: 2, fps: 24, onCommit() {} }),
+    ),
+  );
+  assert.match(html, /class="pu-easeglyph" data-kind="spring"[^>]*role="img" aria-label="Spring"/);
+  assert.match(html, /aria-label="Easing: Out, expo"/);
+  // The library's 58 options, the editor's docked library's 58, and the editor's one value.
+  assert.equal((html.match(/role="option"/g) ?? []).length, 58 + 58 + 1);
+  assert.match(html, /role="slider"[^>]*aria-label="Handle leaving the keyframe before"/);
+  assert.match(html, /class="pu-curves" role="group" aria-label="Curves"/);
+});
