@@ -707,6 +707,22 @@ test('inside a provider a hold on a plain control or on words opens nothing, in 
   assert.ok(buzzed > 0, 'a hold that opens a menu still ticks');
 });
 
+test('inside a provider a part with lines of its own in a panel that names its kind (menu={false}) answers a hold on it, before the panel refuses it', async () => {
+  inProvider(
+    panel(
+      { menu: false },
+      h(Section, { key: 's', title: 'Colour', menu: [{ id: 'own', label: 'Fold all' }], children: 'rows' }),
+      h(IconButton, { key: 'b', id: 'more', icon: Icon, label: 'More', menu: [{ id: 'mine', label: 'Its own' }] }),
+    ),
+  );
+  await hold(dom.document.querySelector('.pu-section__toggle')!, (pointerIds += 1));
+  assert.deepEqual(words(), ['Fold all', 'Fold the others'], 'the section’s head');
+  escape();
+  await act(async () => wait(100));
+  await hold(dom.document.getElementById('more')!, (pointerIds += 1));
+  assert.deepEqual(words(), ['Its own', 'Pin the button'], 'the button’s');
+});
+
 test('a phone’s own contextmenu during a hold on words or a control that nothing takes is left to the system, in a panel with lines or none, inside a provider and outside', async () => {
   const results: string[] = [];
   for (const provided of [true, false])
