@@ -158,11 +158,15 @@ test('trail: the commit’s value first, then all it waits for; nothing when not
   assert.deepEqual(hold.trail(), []);
 });
 
-test('clear ends it at once, with the inputs in hand', () => {
+test('clear ends the hold at once; a gesture in hand goes on', () => {
   const { hold } = held<number>();
   hold.input(0.7);
   hold.keep({ value: 0.73, from: 0.64 });
+  hold.input(0.8);
   hold.clear();
+  assert.equal(hold.until(), null);
+  assert.equal(hold.read(0.64), 0.8, 'the gesture in hand');
+  hold.forget();
   assert.equal(hold.read(0.64), 0.64);
 });
 

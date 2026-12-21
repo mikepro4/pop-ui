@@ -50,7 +50,7 @@ export type CommitHold<T> = {
   /** The gesture in hand ended with no commit (a cancel, or it came back where it began): its inputs are no longer
    *  drawn or waited for. A hold already on stays. Every gesture that sent an input ends in `keep` or here. */
   forget(): void;
-  /** Ends the hold now. */
+  /** Ends the hold now (at its bound); a gesture in hand goes on. */
   clear(): void;
   /** A commit is held: the time it is held until, else null. */
   until(): number | null;
@@ -102,7 +102,6 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
     },
     clear() {
       kept = null;
-      live = [];
     },
     until: () => kept?.until ?? null,
     trail: () => (kept ? [kept.value, ...kept.waiting] : []),
