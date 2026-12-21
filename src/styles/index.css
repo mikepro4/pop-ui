@@ -1,0 +1,19 @@
+/*
+ * POP UI's styles: every family's CSS in one file.
+ *
+ * Everything is in one layer, pop-ui, with four layers inside it: reset, tokens, base, components. Order it once
+ * among your own layers, before them, so that any rule of yours wins without !important:
+ *
+ *   @layer reset, pop-ui, base, components, utilities;
+ *
+ * Tailwind's layers go after pop-ui, so a utility class wins too.
+ */
+
+/* The same order as @layer pop-ui { @layer reset, tokens, base, components; }, written as one statement because
+   only a statement may stand before an @import. */
+@layer pop-ui.reset, pop-ui.tokens, pop-ui.base, pop-ui.components;
+
+@import "./tokens.css";
+@import "./scopes.css";
+@import "./base.css";
+@import "./scrollbars.css";

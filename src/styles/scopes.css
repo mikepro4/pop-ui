@@ -1,0 +1,238 @@
+/*
+ * Density scopes: three sets of sizes for the same components.
+ *
+ *   compact       24 px controls and 12 px type, for an editor at a desk
+ *   comfortable   32 to 40 px controls, for a site or a form
+ *   touch         44 px targets 8 px apart, for a finger
+ *
+ * Chosen by data-density="compact | comfortable | touch" on any element; the nearest one wins for everything
+ * inside it. With none set, the pointer decides: a coarse pointer gives touch, a fine one compact (POP UI is a kit
+ * for editors first; a site sets comfortable on its root). A width never chooses density, and a component never
+ * takes a size prop: it reads these tokens, and the place it sits in sets them.
+ *
+ * A scope sets sizes and strengths only (how strong a well, ink 3 and the pressed fill are, as --pu-scope-*); their
+ * colour comes from the theme. The last rule of this file works the roles out of both wherever a theme or a scope
+ * is declared, so a compact region inside a light page stays light, and a light card inside a touch page keeps
+ * touch's sizes. Every scope sets every one of these tokens, so a scope inside another never keeps a value of the
+ * outer one by mistake.
+ */
+
+@layer pop-ui.tokens {
+  :root,
+  [data-density="compact"] {
+    --pu-control-sm: 24px;
+    --pu-control-md: 28px;
+    --pu-control-lg: 32px;
+    --pu-target: 20px;
+    --pu-row: 24px;
+    --pu-gap: 8px;
+    --pu-edge: 8px;
+    --pu-handle-hit: 20px;
+
+    --pu-type: 12px;
+    --pu-type-sm: 11px;
+    --pu-type-title: 12px;
+    --pu-type-field: 12px;
+    --pu-type-big: 20px;
+
+    --pu-icon-sm: 12px;
+    --pu-icon-md: 14px;
+    --pu-icon-lg: 16px;
+
+    --pu-scope-radius-from-base: 0;
+    --pu-scope-radius-control: 7px;
+    --pu-scope-radius-asset: 12px;
+    --pu-scope-radius-xs: 3px;
+    --pu-scope-radius-sm: 4px;
+    --pu-scope-radius-md: 5px;
+    --pu-scope-radius-lg: 7px;
+    --pu-scope-radius-xl: 10px;
+    --pu-scope-radius-2xl: 12px;
+    --pu-scope-radius-3xl: 14px;
+
+    --pu-scope-ink-3: 0.52;
+    --pu-scope-well: 0.045;
+    --pu-scope-well-hover: 0.075;
+    --pu-scope-press: 0.12;
+    --pu-scope-press-give: 0.03;
+
+    --pu-scrollbar: var(--pu-scrollbar-compact);
+    --pu-scrollbar-inset: 2px;
+    --pu-scrollbar-least: 24px;
+  }
+
+  [data-density="comfortable"] {
+    --pu-control-sm: 32px;
+    --pu-control-md: 36px;
+    --pu-control-lg: 40px;
+    --pu-target: 32px;
+    --pu-row: 40px;
+    --pu-gap: 8px;
+    --pu-edge: 12px;
+    --pu-handle-hit: 32px;
+
+    --pu-type: 13px;
+    --pu-type-sm: 11px;
+    --pu-type-title: 15px;
+    --pu-type-field: 15px;
+    --pu-type-big: 28px;
+
+    --pu-icon-sm: 14px;
+    --pu-icon-md: 16px;
+    --pu-icon-lg: 20px;
+
+    /* Every radius is drawn from the base radius (the last rule): a control of 40 px or less is a full pill at the
+       base of 20, and the rest are its parts (0.2, 0.3, 0.4, 0.6, 0.8, 1 and 1.2 of it). */
+    --pu-scope-radius-from-base: 1;
+    --pu-scope-radius-control: 0px;
+    --pu-scope-radius-asset: 0px;
+    --pu-scope-radius-xs: 0px;
+    --pu-scope-radius-sm: 0px;
+    --pu-scope-radius-md: 0px;
+    --pu-scope-radius-lg: 0px;
+    --pu-scope-radius-xl: 0px;
+    --pu-scope-radius-2xl: 0px;
+    --pu-scope-radius-3xl: 0px;
+
+    --pu-scope-ink-3: 0.52;
+    --pu-scope-well: 0.04;
+    --pu-scope-well-hover: 0.09;
+    --pu-scope-press: 0.12;
+    --pu-scope-press-give: 0.03;
+
+    --pu-scrollbar: var(--pu-scrollbar-panel);
+    --pu-scrollbar-inset: 2px;
+    --pu-scrollbar-least: 32px;
+  }
+
+  /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
+     nobody chose. The tests hold the two blocks equal. Under touch POP UI draws no scrollbar of its own (its bar is
+     0 px wide even where the system is marked windows or linux): a finger scrolls by dragging the content. */
+  [data-density="touch"] {
+    --pu-control-sm: 36px;
+    --pu-control-md: 44px;
+    --pu-control-lg: 52px;
+    --pu-target: 44px;
+    --pu-row: 52px;
+    --pu-gap: 8px;
+    --pu-edge: 16px;
+    --pu-handle-hit: 44px;
+
+    --pu-type: 15px;
+    --pu-type-sm: 13px;
+    --pu-type-title: 17px;
+    --pu-type-field: 16px;
+    --pu-type-big: 28px;
+
+    --pu-icon-sm: 16px;
+    --pu-icon-md: 20px;
+    --pu-icon-lg: 24px;
+
+    --pu-scope-radius-from-base: 0;
+    --pu-scope-radius-control: 12px;
+    --pu-scope-radius-asset: 16px;
+    --pu-scope-radius-xs: 4px;
+    --pu-scope-radius-sm: 6px;
+    --pu-scope-radius-md: 8px;
+    --pu-scope-radius-lg: 12px;
+    --pu-scope-radius-xl: 14px;
+    --pu-scope-radius-2xl: 16px;
+    --pu-scope-radius-3xl: 20px;
+
+    --pu-scope-ink-3: 0.55;
+    --pu-scope-well: 0.06;
+    --pu-scope-well-hover: 0.09;
+    --pu-scope-press: 0.12;
+    --pu-scope-press-give: 0;
+
+    --pu-scrollbar: 0px;
+    --pu-scrollbar-inset: 2px;
+    --pu-scrollbar-least: 32px;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) {
+      --pu-control-sm: 36px;
+      --pu-control-md: 44px;
+      --pu-control-lg: 52px;
+      --pu-target: 44px;
+      --pu-row: 52px;
+      --pu-gap: 8px;
+      --pu-edge: 16px;
+      --pu-handle-hit: 44px;
+
+      --pu-type: 15px;
+      --pu-type-sm: 13px;
+      --pu-type-title: 17px;
+      --pu-type-field: 16px;
+      --pu-type-big: 28px;
+
+      --pu-icon-sm: 16px;
+      --pu-icon-md: 20px;
+      --pu-icon-lg: 24px;
+
+      --pu-scope-radius-from-base: 0;
+      --pu-scope-radius-control: 12px;
+      --pu-scope-radius-asset: 16px;
+      --pu-scope-radius-xs: 4px;
+      --pu-scope-radius-sm: 6px;
+      --pu-scope-radius-md: 8px;
+      --pu-scope-radius-lg: 12px;
+      --pu-scope-radius-xl: 14px;
+      --pu-scope-radius-2xl: 16px;
+      --pu-scope-radius-3xl: 20px;
+
+      --pu-scope-ink-3: 0.55;
+      --pu-scope-well: 0.06;
+      --pu-scope-well-hover: 0.09;
+      --pu-scope-press: 0.12;
+      --pu-scope-press-give: 0;
+
+      --pu-scrollbar: 0px;
+      --pu-scrollbar-inset: 2px;
+      --pu-scrollbar-least: 32px;
+    }
+  }
+
+  /* A touch screen beside a trackpad (a fine first pointer, a coarse one also present): compact stays, and the
+     handles a finger reaches for grow to a finger's size. */
+  @media (pointer: fine) and (any-pointer: coarse) {
+    :root:not([data-density]) {
+      --pu-handle-hit: 44px;
+    }
+  }
+
+  /* The roles a scope and a theme make together, and those made from the theming roles, worked out again wherever
+     a theme or a scope is declared. */
+  :root,
+  [data-theme],
+  [data-density] {
+    --pu-ink-3: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift)));
+    --pu-well: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-well) + var(--pu-well-lift)));
+    --pu-well-hover: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-well-hover) + var(--pu-well-lift)));
+    --pu-press: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-press) + var(--pu-press-lift)));
+    --pu-press-scale: calc(1 - var(--pu-scope-press-give) * var(--pu-motion));
+
+    /* Radii: the scope's own (compact, touch) or parts of the base radius (comfortable), at 0.8 without corner-shape. */
+    --pu-radius-control: calc((var(--pu-scope-radius-control) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-asset: calc((var(--pu-scope-radius-asset) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-xs: calc((var(--pu-scope-radius-xs) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.2 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-sm: calc((var(--pu-scope-radius-sm) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.3 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-md: calc((var(--pu-scope-radius-md) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.4 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-lg: calc((var(--pu-scope-radius-lg) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.6 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-xl: calc((var(--pu-scope-radius-xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.8 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-2xl: calc((var(--pu-scope-radius-2xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-3xl: calc((var(--pu-scope-radius-3xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1.2 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+
+    /* What is made from the theming roles, so that setting --pu-accent or --pu-key-mark on any element with
+       data-theme or data-density redoes it there. */
+    --pu-accent-soft: color-mix(in srgb, var(--pu-accent) var(--pu-accent-soft-share), transparent);
+    --pu-accent-line: color-mix(in srgb, var(--pu-accent) 62%, transparent);
+    --pu-accent-fill: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-share), #000);
+    --pu-accent-fill-hover: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-hover-share), #000);
+    --pu-key-soft: color-mix(in srgb, var(--pu-key-mark) 16%, transparent);
+    /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
+    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
+    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
+  }
+}

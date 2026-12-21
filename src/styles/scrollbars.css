@@ -1,0 +1,218 @@
+/*
+ * Scrollbars, on Windows and Linux only.
+ *
+ * On a Mac, an iPad, a phone or ChromeOS the system's bars are overlays that show only while scrolling, and POP UI
+ * draws nothing of its own there: no bar, no room kept for one. Where the system's bars are classic (Windows, and
+ * Linux, whose Chromium draws the same bars), POP UI draws one quiet bar in its own language: a fill and nothing
+ * else, round at both ends, no arrows, a lane only under the pointer.
+ *
+ * Every rule hangs from data-os="windows" or "linux" on <html>, set before the first paint by the script in os.ts.
+ * Without that mark nothing here applies. A box may carry the mark itself to show the Windows look anywhere.
+ *
+ *                      bar     thumb at rest   under the pointer   held     least thumb
+ *   a page             12 px   6 px            8 px                8 px     the scope's
+ *   a panel            10 px   6 px            8 px                8 px     32 px
+ *   the compact scope   8 px   4 px            6 px                6 px     24 px
+ *   the touch scope     none of ours (0 px in Chromium, the system's own in Firefox): a finger drags the content
+ *
+ * The thumb is the ink at 30% at rest (findable, never louder than the work), under the pointer 44% in dark and 46%
+ * in light (3 : 1 on every ground, as a control must be), and 56% while held. The lane shows at 4% under the pointer and stops 4 px short of
+ * each end, so a round thumb never runs into a panel's rounded corner. The bar is caught across its whole width:
+ * the clear border round the thumb is part of it. A scroller's bar size comes from its density scope
+ * (--pu-scrollbar); mark a scroller that is a whole page with data-pu-scroll="page".
+ *
+ * Four traps, each answered below:
+ *
+ *   1. The standard pair switches these parts off. Chrome 121 and later ignore every ::-webkit-scrollbar rule on
+ *      an element whose scrollbar-color is not auto, and scrollbar-width: thin alone does the same; scrollbar-color
+ *      is inherited. So nothing here sets either in Chromium's block. A scroller of yours that sets one (to thin a
+ *      bar on a Mac, say) must hand both back to auto under the mark:
+ *        [data-os="windows"] .my-list, [data-os="linux"] .my-list { scrollbar-width: auto; scrollbar-color: auto; }
+ *      scrollbar-width: none is not a trap: a bar hidden on purpose stays hidden.
+ *   2. :is() before a scrollbar part loses its hover. A rule like ":is([data-os=windows]) ::-webkit-scrollbar-thumb
+ *      :hover" draws the thumb at rest and never its hover or press, in Chrome. So the two marks are always written
+ *      out as two selectors, never joined by :is() or :where().
+ *   3. Firefox says yes and draws nothing. Some Firefox versions answer @supports selector(::-webkit-scrollbar) with
+ *      true while drawing none of those parts. So Chromium's block also asks (not (-moz-appearance: none)), and
+ *      Firefox gets the standard pair in a block of its own that asks (-moz-appearance: none).
+ *   4. Contrast themes. Windows' high contrast sets forced-colors: active; a bar of ours would hide the system's
+ *      colours. So every rule sits inside @media not (forced-colors: active), and there the system draws its own.
+ */
+
+@layer pop-ui.base {
+  /* Chromium: Chrome, Edge and Opera on Windows and Linux. */
+  @supports selector(::-webkit-scrollbar) and (not (-moz-appearance: none)) {
+    @media not (forced-colors: active) {
+      [data-os="windows"] ::-webkit-scrollbar,
+      [data-os="linux"] ::-webkit-scrollbar,
+      [data-os="windows"]::-webkit-scrollbar,
+      [data-os="linux"]::-webkit-scrollbar {
+        width: var(--pu-scrollbar);
+        height: var(--pu-scrollbar);
+        background: transparent;
+      }
+
+      /* No arrows. */
+      [data-os="windows"] ::-webkit-scrollbar-button,
+      [data-os="linux"] ::-webkit-scrollbar-button,
+      [data-os="windows"]::-webkit-scrollbar-button,
+      [data-os="linux"]::-webkit-scrollbar-button {
+        display: none;
+      }
+
+      [data-os="windows"] ::-webkit-scrollbar-track,
+      [data-os="linux"] ::-webkit-scrollbar-track,
+      [data-os="windows"]::-webkit-scrollbar-track,
+      [data-os="linux"]::-webkit-scrollbar-track {
+        border-radius: 999px;
+        background: transparent;
+        transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+      }
+
+      [data-os="windows"] ::-webkit-scrollbar-track:hover,
+      [data-os="linux"] ::-webkit-scrollbar-track:hover,
+      [data-os="windows"]::-webkit-scrollbar-track:hover,
+      [data-os="linux"]::-webkit-scrollbar-track:hover {
+        background: var(--pu-scrollbar-lane-hover);
+      }
+
+      [data-os="windows"] ::-webkit-scrollbar-track:vertical,
+      [data-os="linux"] ::-webkit-scrollbar-track:vertical,
+      [data-os="windows"]::-webkit-scrollbar-track:vertical,
+      [data-os="linux"]::-webkit-scrollbar-track:vertical {
+        margin: var(--pu-scrollbar-lane-gap) 0;
+      }
+
+      [data-os="windows"] ::-webkit-scrollbar-track:horizontal,
+      [data-os="linux"] ::-webkit-scrollbar-track:horizontal,
+      [data-os="windows"]::-webkit-scrollbar-track:horizontal,
+      [data-os="linux"]::-webkit-scrollbar-track:horizontal {
+        margin: 0 var(--pu-scrollbar-lane-gap);
+      }
+
+      /* The thumb: a fill inset by a clear border, half the bar at rest. */
+      [data-os="windows"] ::-webkit-scrollbar-thumb,
+      [data-os="linux"] ::-webkit-scrollbar-thumb,
+      [data-os="windows"]::-webkit-scrollbar-thumb,
+      [data-os="linux"]::-webkit-scrollbar-thumb {
+        min-height: var(--pu-scrollbar-least);
+        border: var(--pu-scrollbar-inset) solid transparent;
+        border-radius: 999px;
+        background: var(--pu-scrollbar-thumb) padding-box;
+      }
+
+      [data-os="windows"] ::-webkit-scrollbar-thumb:horizontal,
+      [data-os="linux"] ::-webkit-scrollbar-thumb:horizontal,
+      [data-os="windows"]::-webkit-scrollbar-thumb:horizontal,
+      [data-os="linux"]::-webkit-scrollbar-thumb:horizontal {
+        min-width: var(--pu-scrollbar-least);
+        min-height: 0;
+      }
+
+      /* Under the pointer and held: 2 px wider and stronger. */
+      [data-os="windows"] ::-webkit-scrollbar-thumb:hover,
+      [data-os="linux"] ::-webkit-scrollbar-thumb:hover,
+      [data-os="windows"]::-webkit-scrollbar-thumb:hover,
+      [data-os="linux"]::-webkit-scrollbar-thumb:hover {
+        border-width: calc(var(--pu-scrollbar-inset) - 1px);
+        background-color: var(--pu-scrollbar-thumb-hover);
+      }
+
+      [data-os="windows"] ::-webkit-scrollbar-thumb:active,
+      [data-os="linux"] ::-webkit-scrollbar-thumb:active,
+      [data-os="windows"]::-webkit-scrollbar-thumb:active,
+      [data-os="linux"]::-webkit-scrollbar-thumb:active {
+        border-width: calc(var(--pu-scrollbar-inset) - 1px);
+        background-color: var(--pu-scrollbar-thumb-held);
+      }
+
+      /* Where two bars meet: clear. */
+      [data-os="windows"] ::-webkit-scrollbar-corner,
+      [data-os="linux"] ::-webkit-scrollbar-corner,
+      [data-os="windows"]::-webkit-scrollbar-corner,
+      [data-os="linux"]::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+
+      /* A page: the window (Chrome takes the window's bar from <body> as well as from <html>, so both are named)
+         and any scroller marked data-pu-scroll="page". 12 px, the thumb inset by 3. */
+      [data-os="windows"]::-webkit-scrollbar,
+      [data-os="linux"]::-webkit-scrollbar,
+      [data-os="windows"] > body::-webkit-scrollbar,
+      [data-os="linux"] > body::-webkit-scrollbar,
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar {
+        width: var(--pu-scrollbar-page);
+        height: var(--pu-scrollbar-page);
+      }
+
+      [data-os="windows"]::-webkit-scrollbar-thumb,
+      [data-os="linux"]::-webkit-scrollbar-thumb,
+      [data-os="windows"] > body::-webkit-scrollbar-thumb,
+      [data-os="linux"] > body::-webkit-scrollbar-thumb,
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb {
+        border-width: var(--pu-scrollbar-page-inset);
+      }
+
+      [data-os="windows"]::-webkit-scrollbar-thumb:hover,
+      [data-os="linux"]::-webkit-scrollbar-thumb:hover,
+      [data-os="windows"] > body::-webkit-scrollbar-thumb:hover,
+      [data-os="linux"] > body::-webkit-scrollbar-thumb:hover,
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:hover,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:hover,
+      [data-os="windows"]::-webkit-scrollbar-thumb:active,
+      [data-os="linux"]::-webkit-scrollbar-thumb:active,
+      [data-os="windows"] > body::-webkit-scrollbar-thumb:active,
+      [data-os="linux"] > body::-webkit-scrollbar-thumb:active,
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:active,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:active {
+        border-width: calc(var(--pu-scrollbar-page-inset) - 1px);
+      }
+    }
+  }
+
+  /* Firefox on Windows and Linux: only the standard pair is drawn, so a thin bar in the thumb's colour on a clear
+     lane. scrollbar-color is inherited as a colour, so it is set again wherever a theme changes. */
+  @supports (-moz-appearance: none) {
+    @media not (forced-colors: active) {
+      [data-os="windows"],
+      [data-os="linux"],
+      [data-os="windows"] [data-theme],
+      [data-os="linux"] [data-theme] {
+        scrollbar-color: var(--pu-scrollbar-thumb) transparent;
+      }
+
+      [data-os="windows"],
+      [data-os="linux"],
+      [data-os="windows"] *,
+      [data-os="linux"] * {
+        scrollbar-width: thin;
+      }
+
+      /* Under touch, chosen or by a coarse pointer, Firefox too is left with the system's own bar. These two
+         properties do not follow the nearest scope, so a desk scope inside a touch region keeps the system's bar. */
+      [data-os="windows"][data-density="touch"],
+      [data-os="linux"][data-density="touch"],
+      [data-os="windows"] [data-density="touch"],
+      [data-os="linux"] [data-density="touch"],
+      [data-os="windows"][data-density="touch"] *,
+      [data-os="linux"][data-density="touch"] *,
+      [data-os="windows"] [data-density="touch"] *,
+      [data-os="linux"] [data-density="touch"] * {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+
+      @media (pointer: coarse) {
+        [data-os="windows"]:not([data-density]),
+        [data-os="linux"]:not([data-density]),
+        [data-os="windows"]:not([data-density]) *,
+        [data-os="linux"]:not([data-density]) * {
+          scrollbar-width: auto;
+          scrollbar-color: auto;
+        }
+      }
+    }
+  }
+}

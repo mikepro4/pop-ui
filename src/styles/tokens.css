@@ -1,0 +1,428 @@
+/*
+ * POP UI's tokens: every value of the look as a custom property, in three tiers.
+ *
+ *   1. Raw values (--pu-raw-*): the palette. Only this file reads them; no component ever does.
+ *   2. Roles: what a value is for (a ground, an ink, the accent, the key colour, a kind, a status), and the sizes
+ *      and strengths a density scope sets (scopes.css). Components read roles.
+ *   3. A component's own values (--pu-<part>-<what>), set from roles; a consumer may set one for one part.
+ *
+ * Themes are an attribute: dark is the default (on :root and under data-theme="dark"); light is given under
+ * data-theme="light". Either may be set on any element. color-scheme follows the theme, so form controls and the
+ * system's own scrollbars match it. Note that importing these styles therefore sets color-scheme: dark on :root,
+ * for the whole page, until you set data-theme="light" (or your own color-scheme outside the layer).
+ *
+ * To theme, set roles in your own CSS: --pu-accent, --pu-on-accent, --pu-key, --pu-key-mark, --pu-kind-1 to 7,
+ * --pu-radius-base, --pu-corner-shape, --pu-font-sans, --pu-font-mono. Set them on :root, or on any element that
+ * carries data-theme or data-density: the roles made from them (the accent's tint, fills and focus ring, the key's
+ * tint, every radius) are worked out again by one rule on exactly those elements (the last rule of scopes.css).
+ * On an element with neither attribute, a role you set is used as it is, but what is made from it is not redone.
+ *
+ * Internal inputs. A few properties exist only to feed that rule and are not for you to read or set: the scope's
+ * sizes and strengths before the theme and the fallback act on them (--pu-scope-*), how much a theme lifts a
+ * strength (--pu-*-lift), how much of the accent a fill takes (--pu-*-share), and the cursor of the gesture under
+ * way (--pu-cursor-now). tokens.ts lists them apart, as INTERNAL; they may change in any release.
+ *
+ * Everything sits in @layer pop-ui.tokens, so any rule of yours outside a layer wins without !important.
+ */
+
+/*
+ * RANGES: the six ranges of window width. They are never tokens (no browser ships @custom-media, and a custom
+ * property cannot stand in a media query): wherever one is needed it is written as a literal query, and this table
+ * is the one place its numbers are kept. The tests compare every width in a @media or @container of these files,
+ * and the list in tokens.ts, with it.
+ *
+ *   range          from    below   query
+ *   phone             0      640   (width < 640px)
+ *   tablet          640     1220   (640px <= width < 1220px)
+ *   small laptop   1220     1400   (1220px <= width < 1400px)
+ *   laptop         1400     1920   (1400px <= width < 1920px)
+ *   desk           1920     2400   (1920px <= width < 2400px)
+ *   large          2400        —   (width >= 2400px)
+ *
+ * A range chooses the layout of a whole application. It never chooses density (the pointer does: scopes.css), and
+ * a component never reads it: a component answers to its own container.
+ */
+
+@layer pop-ui.tokens {
+  :root {
+    /* ------------------------------------------------------------------------------------------ tier 1: raw */
+
+    --pu-raw-black: #000000;
+    --pu-raw-white: #ffffff;
+    --pu-raw-ink: #0e0f11;
+
+    /* Grounds of the dark theme, deepest first. */
+    --pu-raw-night-window: #050506;
+    --pu-raw-night-sunken: #070809;
+    --pu-raw-night-panel: #111113;
+    --pu-raw-night-sheet: #141416;
+    --pu-raw-night-raised: #1a1a1d;
+
+    /* Grounds of the light theme, deepest first: the surround is a light grey, never white. */
+    --pu-raw-day-window: #f0f0f2;
+    --pu-raw-day-sunken: #f5f5f7;
+    --pu-raw-day-panel: #fbfbfc;
+
+    /* The accent and the key colour, each in a bright form for dark grounds and a deep one for light. */
+    --pu-raw-iris: #8f7dff;
+    --pu-raw-iris-deep: #5b45e0;
+    --pu-raw-yellow: #ffd24a;
+    --pu-raw-yellow-deep: #e0a400;
+    --pu-raw-ochre: #865700;
+
+    /* Status. */
+    --pu-raw-red: #ff6f61;
+    --pu-raw-red-deep: #b42d24;
+    --pu-raw-amber: #ffb938;
+    --pu-raw-amber-deep: #9a6400;
+    --pu-raw-green: #4fcf85;
+    --pu-raw-green-deep: #1d7f45;
+    --pu-raw-blue: #6ea8ff;
+    --pu-raw-blue-deep: #3e74d6;
+
+    /* Seven hues for kinds of things, bright and deep. */
+    --pu-raw-hue-1: #6ea8ff;
+    --pu-raw-hue-2: #a78bfa;
+    --pu-raw-hue-3: #f47ac0;
+    --pu-raw-hue-4: #62d58a;
+    --pu-raw-hue-5: #4fd1c5;
+    --pu-raw-hue-6: #f5f5f7;
+    --pu-raw-hue-7: #fb923c;
+    --pu-raw-hue-1-deep: #3e74d6;
+    --pu-raw-hue-2-deep: #7357e8;
+    --pu-raw-hue-3-deep: #cf3f8c;
+    --pu-raw-hue-4-deep: #1f8f55;
+    --pu-raw-hue-5-deep: #0f8a80;
+    --pu-raw-hue-6-deep: #6a6c73;
+    --pu-raw-hue-7-deep: #c95f12;
+
+    /* The selection on a canvas: it stands on the work, so it is one colour in both themes. */
+    --pu-raw-select: #6e5cff;
+
+    /* ------------------------------------------------------------------- tier 2: roles that do not change */
+
+    /* Space. */
+    --pu-space-0-5: 2px;
+    --pu-space-1: 4px;
+    --pu-space-1-5: 6px;
+    --pu-space-2: 8px;
+    --pu-space-3: 12px;
+    --pu-space-4: 16px;
+    --pu-space-5: 20px;
+    --pu-space-6: 24px;
+    --pu-space-8: 32px;
+    --pu-space-10: 40px;
+    --pu-space-12: 48px;
+    --pu-space-16: 64px;
+    --pu-space-24: 96px;
+    --pu-hairline: 0.5px;
+
+    /* Type: POP UI ships no font. The system's families until you set your own. */
+    --pu-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --pu-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --pu-weight-body: 400;
+    --pu-weight-label: 500;
+    --pu-weight-title: 600;
+    --pu-width-text: 100%;
+
+    /* Icons are drawn on a 16 px grid with a 1.5 px line, shown at the scope's sizes (scopes.css). */
+    --pu-icon-stroke: 1.5px;
+
+    /* Corners: a superellipse where the browser draws one, a circular corner at 0.8 of the radius where it does
+       not (below). One base radius moves every corner of the comfortable scope. */
+    --pu-corner-shape: superellipse(1.6);
+    --pu-radius-base: 20px;
+    --pu-radius-scale: 1;
+    --pu-radius-round: 50%;
+
+    /* Motion. Movement on one strong out curve, colour on plain ease; nothing in the chrome overshoots, and
+       nothing lasts longer than 400 ms. --pu-motion is 1, or 0 when less motion is asked for. */
+    --pu-duration-press: 90ms;
+    --pu-duration-fast: 140ms;
+    --pu-duration-open: 200ms;
+    --pu-duration-close: 100ms;
+    --pu-duration-sheet: 240ms;
+    --pu-duration-sheet-close: 160ms;
+    --pu-duration-page: 220ms;
+    --pu-duration-pulse: 1600ms;
+    --pu-duration-spin: 700ms;
+    --pu-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --pu-ease-colour: ease;
+    --pu-open-scale: 0.97;
+    --pu-close-scale: 0.99;
+    --pu-motion: 1;
+
+    /* Stacking. */
+    --pu-z-raised: 1;
+    --pu-z-sticky: 100;
+    --pu-z-sheet: 300;
+    --pu-z-scrim: 400;
+    --pu-z-modal: 500;
+    --pu-z-popover: 600;
+    --pu-z-toast: 700;
+    --pu-z-tooltip: 800;
+
+    /* The screen's safe edges, and the visual viewport (written by a script while a phone's keyboard is up). */
+    --pu-safe-top: env(safe-area-inset-top, 0px);
+    --pu-safe-right: env(safe-area-inset-right, 0px);
+    --pu-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --pu-safe-left: env(safe-area-inset-left, 0px);
+    --pu-keyboard: 0px;
+    --pu-viewport-h: 100dvh;
+
+    /* The focus ring's measures (its colour is the theme's). */
+    --pu-focus-width: 1.5px;
+    --pu-focus-gap: 2px;
+
+    /* Scrollbars, drawn only on Windows and Linux (scrollbars.css). */
+    --pu-scrollbar-page: 12px;
+    --pu-scrollbar-panel: 10px;
+    --pu-scrollbar-compact: 8px;
+    --pu-scrollbar-page-inset: 3px;
+    --pu-scrollbar-lane-gap: 4px;
+
+    /* Cursors: the system's own wherever it has the right one. Everything pressed, and a thing being moved,
+       keeps the arrow; the hand is for links in running text only. */
+    --pu-cursor-arrow: default;
+    --pu-cursor-resize-ew: ew-resize;
+    --pu-cursor-resize-ns: ns-resize;
+    --pu-cursor-resize-nwse: nwse-resize;
+    --pu-cursor-resize-nesw: nesw-resize;
+    --pu-cursor-edge-col: col-resize;
+    --pu-cursor-edge-row: row-resize;
+    --pu-cursor-grab: grab;
+    --pu-cursor-grabbing: grabbing;
+    --pu-cursor-text: text;
+    --pu-cursor-copy: copy;
+    --pu-cursor-refused: not-allowed;
+    --pu-cursor-aim: crosshair;
+    --pu-cursor-wait: progress;
+    --pu-cursor-zoom-in: zoom-in;
+    --pu-cursor-zoom-out: zoom-out;
+
+    /* ---------------------------------------------------------------------------- tier 3: components */
+
+    /* A row of values: its name, the gap, the key slot, the inset. */
+    --pu-row-name: 76px;
+    --pu-row-name-wide: 96px;
+    --pu-row-gap: var(--pu-space-1);
+    --pu-row-key: 20px;
+    --pu-row-inset: var(--pu-space-1);
+    /* A value: the room of its letter or icon, and its padding. */
+    --pu-value-prefix: 22px;
+    --pu-value-pad: 7px;
+    /* A panel, a section, a menu, a tooltip, a sheet, the dial. */
+    --pu-panel-head: 36px;
+    --pu-panel-pad: var(--pu-space-2);
+    --pu-section-head: 28px;
+    --pu-menu-row: 26px;
+    --pu-menu-min: 212px;
+    --pu-tooltip-delay: 350ms;
+    --pu-sheet-peek: 120px;
+    --pu-sheet-grab: 16px;
+    --pu-dial-step: 8px;
+    --pu-dial-ruler: 52px;
+  }
+
+  /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
+     corner that looks closest to the superellipse. It is a look of its own, not a mistake to hide. */
+  @supports not (corner-shape: superellipse(2)) {
+    :root {
+      --pu-radius-scale: 0.8;
+    }
+  }
+
+  /* Less motion asked for: every duration of the chrome is 0, a press does not give, and the spinner alone keeps
+     turning, slower, as the one sign that work goes on. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --pu-motion: 0;
+      --pu-duration-press: 0ms;
+      --pu-duration-fast: 0ms;
+      --pu-duration-open: 0ms;
+      --pu-duration-close: 0ms;
+      --pu-duration-sheet: 0ms;
+      --pu-duration-sheet-close: 0ms;
+      --pu-duration-page: 0ms;
+      --pu-duration-pulse: 0ms;
+      --pu-duration-spin: 1600ms;
+      --pu-open-scale: 1;
+      --pu-close-scale: 1;
+    }
+  }
+
+  /* ---------------------------------------------------------------------------------- tier 2: the dark theme */
+
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* The ink's channels and how much the theme lifts each strength a scope sets (scopes.css). */
+    --pu-ink-rgb: 255 255 255;
+    --pu-ink-3-lift: 0;
+    --pu-well-lift: 0;
+    --pu-press-lift: 0;
+
+    /* Grounds, deepest first: the window, a panel one step up, what floats on top. */
+    --pu-ground: var(--pu-raw-night-window);
+    --pu-ground-sunken: var(--pu-raw-night-sunken);
+    --pu-ground-panel: var(--pu-raw-night-panel);
+    --pu-ground-sheet: var(--pu-raw-night-sheet);
+    --pu-ground-raised: var(--pu-raw-night-raised);
+
+    /* Fills: the ink at an alpha, so each is right on every ground. Chosen is one step of fill. */
+    --pu-fill-1: rgb(var(--pu-ink-rgb) / 0.04);
+    --pu-fill-2: rgb(var(--pu-ink-rgb) / 0.07);
+    --pu-fill-3: rgb(var(--pu-ink-rgb) / 0.1);
+    --pu-fill-chosen: rgb(var(--pu-ink-rgb) / 0.14);
+    --pu-fill-track: rgb(var(--pu-ink-rgb) / 0.1);
+
+    /* Lines and depth. */
+    --pu-line: rgb(var(--pu-ink-rgb) / 0.07);
+    --pu-line-strong: rgb(var(--pu-ink-rgb) / 0.07);
+    --pu-scrim: rgb(0 0 0 / 0.5);
+    --pu-shadow-float: 0 0 0 1px var(--pu-line), 0 12px 32px rgb(0 0 0 / 0.5);
+
+    /* Inks: one ink at strengths. Ink 3 is set by the scope (scopes.css); disabled is exempt from contrast. Every
+       ink holds 4.5 : 1 on every ground and fill, but one case: on what floats (a menu, a popover) ink 3 is not used
+       on the chosen or the keyed fill, where it falls to 4.36 and 4.45 : 1 in dark; words there take ink 2. */
+    --pu-ink-1: var(--pu-raw-white);
+    --pu-ink-2: rgb(var(--pu-ink-rgb) / 0.62);
+    --pu-ink-off: rgb(var(--pu-ink-rgb) / 0.3);
+    --pu-ink-inverse: var(--pu-raw-ink);
+
+    /* The accent says "chosen". Words never stand on the plain accent: a filled, chosen control takes the fill,
+       the accent mixed 76% with black in OKLab, under white words. */
+    --pu-accent: var(--pu-raw-iris);
+    --pu-on-accent: var(--pu-raw-white);
+    --pu-accent-soft-share: 18%;
+    --pu-accent-fill-share: 76%;
+    --pu-accent-fill-hover-share: 86%;
+
+    /* The key colour says "keyed in time": as words (--pu-key) and as the diamond (--pu-key-mark). */
+    --pu-key: var(--pu-raw-yellow);
+    --pu-key-mark: var(--pu-raw-yellow);
+    --pu-key-edge: transparent;
+
+    /* Status. A failure is always danger, never the warning's amber. */
+    --pu-danger: var(--pu-raw-red);
+    --pu-danger-soft: color-mix(in srgb, var(--pu-danger) 14%, transparent);
+    --pu-warning: var(--pu-raw-amber);
+    --pu-warning-soft: color-mix(in srgb, var(--pu-warning) 14%, transparent);
+    --pu-success: var(--pu-raw-green);
+    --pu-success-soft: color-mix(in srgb, var(--pu-success) 14%, transparent);
+    --pu-info: var(--pu-raw-blue);
+    --pu-info-soft: color-mix(in srgb, var(--pu-info) 14%, transparent);
+
+    /* Seven numbered hues for the kinds of things in a list of layers and on a timeline, and one for a group.
+       You map your kinds to the numbers once. */
+    --pu-kind-1: var(--pu-raw-hue-1);
+    --pu-kind-2: var(--pu-raw-hue-2);
+    --pu-kind-3: var(--pu-raw-hue-3);
+    --pu-kind-4: var(--pu-raw-hue-4);
+    --pu-kind-5: var(--pu-raw-hue-5);
+    --pu-kind-6: var(--pu-raw-hue-6);
+    --pu-kind-7: var(--pu-raw-hue-7);
+    --pu-kind-group: rgb(var(--pu-ink-rgb) / 0.55);
+    --pu-kind-tint: 20%;
+
+    /* Over a picture: it stands on the work, so it is the same in both themes. */
+    --pu-over-ground: rgb(0 0 0 / 0.6);
+    --pu-over-ink: var(--pu-raw-white);
+    --pu-over-line: rgb(255 255 255 / 0.7);
+
+    /* Scrollbars on Windows and Linux. */
+    --pu-scrollbar-thumb: rgb(var(--pu-ink-rgb) / 0.3);
+    --pu-scrollbar-thumb-hover: rgb(var(--pu-ink-rgb) / 0.44);
+    --pu-scrollbar-thumb-held: rgb(var(--pu-ink-rgb) / 0.56);
+    --pu-scrollbar-lane-hover: rgb(var(--pu-ink-rgb) / 0.04);
+
+    /* The selection on a canvas, the same in both themes. */
+    --pu-canvas-select: var(--pu-raw-select);
+    --pu-canvas-handle: var(--pu-raw-white);
+    --pu-canvas-halo: rgb(0 0 0 / 0.35);
+  }
+
+  /* --------------------------------------------------------------------------------- tier 2: the light theme */
+
+  /* Every role set again. Deepest first, as in dark: the surround a light grey, panels a hair under white, what
+     floats pure white; one ink at alphas; a shadow only on what floats. */
+  [data-theme="light"] {
+    color-scheme: light;
+
+    --pu-ink-rgb: 14 15 17;
+    --pu-ink-3-lift: 0.11;
+    --pu-well-lift: 0.005;
+    --pu-press-lift: 0.01;
+
+    --pu-ground: var(--pu-raw-day-window);
+    --pu-ground-sunken: var(--pu-raw-day-sunken);
+    --pu-ground-panel: var(--pu-raw-day-panel);
+    --pu-ground-sheet: var(--pu-raw-white);
+    --pu-ground-raised: var(--pu-raw-white);
+
+    --pu-fill-1: rgb(var(--pu-ink-rgb) / 0.04);
+    --pu-fill-2: rgb(var(--pu-ink-rgb) / 0.065);
+    --pu-fill-3: rgb(var(--pu-ink-rgb) / 0.09);
+    --pu-fill-chosen: rgb(var(--pu-ink-rgb) / 0.11);
+    --pu-fill-track: rgb(var(--pu-ink-rgb) / 0.1);
+
+    /* A docked panel takes the strong line and no shadow; only what floats has a shadow, never above 12%. */
+    --pu-line: rgb(var(--pu-ink-rgb) / 0.1);
+    --pu-line-strong: rgb(var(--pu-ink-rgb) / 0.16);
+    --pu-scrim: rgb(var(--pu-ink-rgb) / 0.24);
+    --pu-shadow-float: 0 0 0 0.5px rgb(var(--pu-ink-rgb) / 0.12), 0 2px 6px rgb(var(--pu-ink-rgb) / 0.05),
+      0 8px 28px rgb(var(--pu-ink-rgb) / 0.08);
+
+    --pu-ink-1: var(--pu-raw-ink);
+    --pu-ink-2: rgb(var(--pu-ink-rgb) / 0.72);
+    --pu-ink-off: rgb(var(--pu-ink-rgb) / 0.4);
+    --pu-ink-inverse: var(--pu-raw-white);
+
+    /* The deep accent is dark enough to carry white words itself, so here the fill is the whole accent. */
+    --pu-accent: var(--pu-raw-iris-deep);
+    --pu-on-accent: var(--pu-raw-white);
+    --pu-accent-soft-share: 12%;
+    --pu-accent-fill-share: 100%;
+    --pu-accent-fill-hover-share: 88%;
+
+    /* Keyed words in a deep ochre; the diamond keeps its yellow, with an edge of ink. */
+    --pu-key: var(--pu-raw-ochre);
+    --pu-key-mark: var(--pu-raw-yellow-deep);
+    --pu-key-edge: rgb(var(--pu-ink-rgb) / 0.5);
+
+    --pu-danger: var(--pu-raw-red-deep);
+    --pu-danger-soft: color-mix(in srgb, var(--pu-danger) 10%, transparent);
+    --pu-warning: var(--pu-raw-amber-deep);
+    --pu-warning-soft: color-mix(in srgb, var(--pu-raw-yellow-deep) 14%, transparent);
+    --pu-success: var(--pu-raw-green-deep);
+    --pu-success-soft: color-mix(in srgb, var(--pu-success) 10%, transparent);
+    --pu-info: var(--pu-raw-blue-deep);
+    --pu-info-soft: color-mix(in srgb, var(--pu-info) 10%, transparent);
+
+    /* The kind hues stay, deepened to hold as marks on light grounds; 6 turns neutral. */
+    --pu-kind-1: var(--pu-raw-hue-1-deep);
+    --pu-kind-2: var(--pu-raw-hue-2-deep);
+    --pu-kind-3: var(--pu-raw-hue-3-deep);
+    --pu-kind-4: var(--pu-raw-hue-4-deep);
+    --pu-kind-5: var(--pu-raw-hue-5-deep);
+    --pu-kind-6: var(--pu-raw-hue-6-deep);
+    --pu-kind-7: var(--pu-raw-hue-7-deep);
+    --pu-kind-group: rgb(var(--pu-ink-rgb) / 0.5);
+    --pu-kind-tint: 20%;
+
+    --pu-over-ground: rgb(0 0 0 / 0.6);
+    --pu-over-ink: var(--pu-raw-white);
+    --pu-over-line: rgb(255 255 255 / 0.7);
+
+    /* Under the pointer the thumb is 46% here, not dark's 44%: on light grounds 44% falls just under 3 : 1. */
+    --pu-scrollbar-thumb: rgb(var(--pu-ink-rgb) / 0.3);
+    --pu-scrollbar-thumb-hover: rgb(var(--pu-ink-rgb) / 0.46);
+    --pu-scrollbar-thumb-held: rgb(var(--pu-ink-rgb) / 0.56);
+    --pu-scrollbar-lane-hover: rgb(var(--pu-ink-rgb) / 0.04);
+
+    --pu-canvas-select: var(--pu-raw-select);
+    --pu-canvas-handle: var(--pu-raw-white);
+    --pu-canvas-halo: rgb(0 0 0 / 0.35);
+  }
+}
