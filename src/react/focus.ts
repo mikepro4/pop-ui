@@ -4,7 +4,7 @@
 // that is now on top. Never to the body while a layer is open: a keyboard would lose its place.
 import { topSurface } from './layers.ts';
 
-/** What a person can focus by its kind, in groups: where it goes, what it does, what is typed or chosen, the rest. */
+/** What a person can focus by its kind, in groups: links, buttons, fields, then the rest. */
 const NATIVE = [
   // Links.
   'a[href]',
@@ -15,10 +15,9 @@ const NATIVE = [
   'input:not([type="hidden"])',
   'select',
   'textarea',
-  // The rest: text edited in place, a details' own summary, a frame, media that shows its controls.
+  // The rest: text edited in place, a details' own summary, media that shows its controls.
   '[contenteditable]:not([contenteditable="false"])',
   'details > summary:first-of-type',
-  'iframe',
   'audio[controls]',
   'video[controls]',
 ].join(', ');
@@ -27,6 +26,12 @@ const NATIVE = [
 const ANY = `${NATIVE}, [tabindex]`;
 
 const CONTROLS = new Set(['button', 'input', 'select', 'textarea']);
+
+/**
+ * What holds a document of its own. Once focus is inside one, ⇥ is heard by that document and not by a layer that
+ * holds ⇥ inside itself, so it could leave the layer: a frame is never one of the stops listed here.
+ */
+const FRAMES = new Set(['iframe', 'frame', 'object', 'embed']);
 
 /** A tabindex as the browser reads it: a whole number, or null when there is none or it is not one. */
 function tabindexOf(el: Element): number | null {
@@ -56,7 +61,38 @@ function shut(el: Element): boolean {
   return false;
 }
 
-/** Whether an element can take focus at all (⇥ or a script): a control that is on, or anything with a tabindex. */
+type Visible = { checkVisibility?(options?: { visibilityProperty?: boolean }): boolean };
+
+/**
+ * Whether it is drawn: not `display: none` (its own or an ancestor's), not `visibility: hidden`, as the computed
+ * style says where the environment can tell. An area is drawn when an image that is drawn uses its map.
+ */
+function drawn(el: Element): boolean {
+  if (el.localName === 'area') {
+    const name = el.closest('map')?.getAttribute('name');
+    if (!name) return false;
+    const images = Array.from(el.ownerDocument.querySelectorAll('img[usemap]'));
+    return images.some((img) => img.getAttribute('usemap') === `#${name}` && drawn(img));
+  }
+  const look = el as Element & Visible;
+  if (typeof look.checkVisibility === 'function') return look.checkVisibility({ visibilityProperty: true });
+  const view = el.ownerDocument.defaultView;
+  if (!view?.getComputedStyle) return true;
+  if (view.getComputedStyle(el).visibility === 'hidden') return false;
+  for (let at: Element | null = el; at; at = at.parentElement) if (view.getComputedStyle(at).display === 'none') return false;
+  return true;
+}
+
+/** A radio's group: its name within its form, or within its tree when it has no form; none without a name. */
+function groupOf(el: Element): string | null {
+  if (el.localName !== 'input' || (el as HTMLInputElement).type !== 'radio') return null;
+  return (el as HTMLInputElement).name || null;
+}
+
+/**
+ * Whether an element can take focus from a script, as an opener or the ground around it: a control that is on, or
+ * anything with a tabindex (a negative one too).
+ */
 export function isFocusable(el: Element | null | undefined): el is HTMLElement {
   if (!el || turnedOff(el)) return false;
   return tabindexOf(el) !== null || el.matches(NATIVE);
@@ -64,19 +100,38 @@ export function isFocusable(el: Element | null | undefined): el is HTMLElement {
 
 /**
  * The controls of an element that ⇥ reaches, in the order it reaches them: those with a positive tabindex first, by
- * its number, then the rest as they stand in the document. Never one turned off, shut away or with a negative tabindex.
+ * its number, then the rest as they stand in the document. Never one turned off, shut away, not drawn, with a negative
+ * tabindex, or a frame; one stop for a group of radios (its checked one, else its first).
  */
 export function focusables(root: Element): HTMLElement[] {
   const reached = Array.from(root.querySelectorAll<HTMLElement>(ANY)).filter((el) => {
-    if (turnedOff(el) || shut(el)) return false;
+    if (FRAMES.has(el.localName) || turnedOff(el) || shut(el)) return false;
     const index = tabindexOf(el);
-    return index === null ? el.matches(NATIVE) : index >= 0;
+    if (index === null ? !el.matches(NATIVE) : index < 0) return false;
+    return drawn(el);
   });
+  // The stop of each group of radios, by its name and its form (or its tree, without one).
+  const stops = new Map<Node, Map<string, HTMLElement>>();
+  for (const el of reached) {
+    const name = groupOf(el);
+    if (name === null) continue;
+    const owner: Node = (el as HTMLInputElement).form ?? el.getRootNode();
+    let named = stops.get(owner);
+    if (!named) stops.set(owner, (named = new Map()));
+    const stop = named.get(name);
+    if (!stop || (!(stop as HTMLInputElement).checked && (el as HTMLInputElement).checked)) named.set(name, el);
+  }
   const turn = (el: Element): number => {
     const index = tabindexOf(el);
     return index !== null && index > 0 ? index : Number.MAX_SAFE_INTEGER;
   };
-  return reached.sort((a, b) => turn(a) - turn(b));
+  return reached
+    .filter((el) => {
+      const name = groupOf(el);
+      if (name === null) return true;
+      return stops.get((el as HTMLInputElement).form ?? el.getRootNode())?.get(name) === el;
+    })
+    .sort((a, b) => turn(a) - turn(b));
 }
 
 /** Moves focus to `el` when it can take it, and says whether it did. */
