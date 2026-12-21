@@ -13,7 +13,8 @@
 // than the cap, or all of them together hold more than the total cap (`node --test` runs a file a core), it kills the
 // whole group, says which cap was passed, which test file's process held the most and how much, and exits with 1.
 // Otherwise it passes through what the tests print and the exit code. Where there is no `ps` (Windows), it says so
-// once and runs the tests without a cap. When it is interrupted or ended itself, it stops the group too.
+// once and runs the tests without a cap. When it is interrupted or ended itself, it stops the group too; when it is
+// killed outright (SIGKILL, which runs no handler), a small sentinel process it started stops the group instead.
 //
 //   node scripts/test.mjs                     every test (scripts/*.test.mjs and src/**/*.test.ts)
 //   node scripts/test.mjs <file> [options]    the files and options are given to `node --test`
@@ -22,7 +23,8 @@
 // The cap is 2,048 MB for each process (a test file takes about 220 MB); POP_UI_TEST_MEMORY_MB changes it. The
 // total cap is three times that (6,144 MB); POP_UI_TEST_TOTAL_MB changes it.
 // Options (words that start with "-") are put before the files, as `node` reads only what comes before the first
-// file as its own; give an option's value with "=" (`--test-name-pattern=letters`) so it is not read as a file.
+// file as its own. An option's value may follow it (`--test-name-pattern letters`) for the options in VALUE_OPTIONS;
+// for any other, write it with "=" so it is not read as a file. Caps are whole numbers of megabytes, at least 16.
 // With no file, the default files are run.
 // It has no dependency and needs only Node.
 
@@ -51,12 +53,18 @@ const SAY = 'POP UI tests:';
  * @typedef {{ env?: NodeJS.ProcessEnv, cwd?: string, write?: (text: string) => void }} RunOptions
  */
 
-/** A number of megabytes from the environment, or `fallback` when it is not set; anything but a positive number is an error. */
+/** The smallest cap accepted: a Node process alone takes about 40 MB. */
+export const LEAST_MB = 16;
+
+/**
+ * A number of megabytes from the environment, or `fallback` when it is not set. Only plain decimal digits are taken
+ * (not `0.5`, not `0x10`), and at least LEAST_MB.
+ */
 function megabytes(/** @type {NodeJS.ProcessEnv} */ env, /** @type {string} */ variable, /** @type {number} */ fallback) {
   const raw = env[variable];
   if (raw === undefined || raw.trim() === '') return fallback;
-  const mb = Number(raw);
-  if (!Number.isFinite(mb) || mb <= 0) throw new Error(`${variable} must be a number of megabytes above 0, not "${raw}"`);
+  const mb = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  if (!(mb >= LEAST_MB)) throw new Error(`${variable} must be a whole number of megabytes, at least ${LEAST_MB}, written in digits, not "${raw}"`);
   return mb;
 }
 
@@ -71,13 +79,87 @@ export function totalFrom(/** @type {NodeJS.ProcessEnv} */ env) {
 }
 
 /**
+ * Node's options (those a test run is likely to be given) that take a value: written with a space, the next argument
+ * is their value, not a file.
+ */
+export const VALUE_OPTIONS = new Set([
+  '--test-name-pattern', '--test-skip-pattern', '--test-reporter', '--test-reporter-destination', '--test-concurrency',
+  '--test-timeout', '--test-shard', '--test-isolation', '--test-global-setup', '--test-rerun-failures',
+  '--test-coverage-include', '--test-coverage-exclude', '--test-coverage-branches', '--test-coverage-functions',
+  '--test-coverage-lines', '--import', '--require', '-r', '--loader', '--experimental-loader', '--conditions', '-C',
+  '--env-file', '--env-file-if-exists', '--input-type', '--watch-path', '--inspect-port', '--stack-size',
+  '--max-old-space-size', '--max-semi-space-size',
+]);
+
+/**
  * The arguments for `node`: `--test`, the preload, the options, then the files given, or the default files when none
- * was given. `node` reads as its own only the options before the first file, so the options go first.
+ * was given. `node` reads as its own only the options before the first file, so the options go first, each with its
+ * value when it was written apart (`--test-name-pattern letters`). An option that needs a value and has none is an
+ * error.
  */
 export function nodeArgs(/** @type {string[]} */ args) {
-  const options = args.filter((arg) => arg.startsWith('-'));
-  const files = args.filter((arg) => !arg.startsWith('-'));
+  /** @type {string[]} */
+  const options = [];
+  /** @type {string[]} */
+  const files = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = /** @type {string} */ (args[i]);
+    if (!arg.startsWith('-')) {
+      files.push(arg);
+      continue;
+    }
+    options.push(arg);
+    if (VALUE_OPTIONS.has(arg)) {
+      const value = args[i + 1];
+      if (value === undefined) throw new Error(`${arg} needs a value: write it as ${arg}=<value>`);
+      options.push(value);
+      i += 1;
+    }
+  }
   return ['--test', `--import=${PRELOAD}`, ...options, ...(files.length > 0 ? files : DEFAULT_FILES)];
+}
+
+/** The word that starts this file as the sentinel instead of the runner. */
+export const SENTINEL = '--sentinel-for-runner';
+const SENTINEL_EVERY_MS = 200;
+
+/** True while a process (or, with a negative id, a process group) exists. */
+function exists(/** @type {number} */ id) {
+  try {
+    process.kill(id, 0);
+    return true;
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'EPERM';
+  }
+}
+
+/**
+ * The sentinel: a small process of its own, started by the runner with the runner's pid and the test group's id. A
+ * runner that is killed outright (SIGKILL) runs no handler, and would leave its tests running with no cap; the
+ * sentinel then kills the group. It ends as soon as the group is gone, which is also how it ends after a run in
+ * order (the runner kills it too).
+ */
+export function sentinel(/** @type {number} */ runner, /** @type {number} */ pgid) {
+  const timer = setInterval(() => {
+    if (!exists(-pgid)) return clearInterval(timer);
+    // Once the runner is gone this process is handed to another parent; its pid alone could be taken again.
+    if (process.ppid !== runner || !exists(runner)) {
+      signalGroup(pgid, 'SIGKILL');
+      clearInterval(timer);
+    }
+  }, SENTINEL_EVERY_MS);
+}
+
+/** Starts the sentinel detached, in a group of its own, not waited for and not counted against the caps. */
+function startSentinel(/** @type {number} */ pgid) {
+  try {
+    const watcher = spawn(process.execPath, [fileURLToPath(import.meta.url), SENTINEL, String(process.pid), String(pgid)], { detached: true, stdio: 'ignore' });
+    watcher.on('error', () => {});
+    watcher.unref();
+    return watcher;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Reads `ps -o pid=,pgid=,rss=,command=`: one process a line. */
@@ -166,9 +248,12 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
   let capMb;
   /** @type {number} */
   let totalMb;
+  /** @type {string[]} */
+  let argv;
   try {
     capMb = capFrom(env);
     totalMb = totalFrom(env);
+    argv = nodeArgs(args);
   } catch (error) {
     write(`${SAY} ${/** @type {Error} */ (error).message}.`);
     return Promise.resolve(1);
@@ -176,8 +261,9 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
   const watch = psWorks();
   if (!watch) write(`${SAY} there is no \`ps\` here, so the memory caps of ${capMb} MB a process and ${totalMb} MB in all are not kept: the tests run without them.`);
 
-  const child = spawn(process.execPath, nodeArgs(args), { cwd: options.cwd ?? process.cwd(), env, stdio: 'inherit', detached: watch });
+  const child = spawn(process.execPath, argv, { cwd: options.cwd ?? process.cwd(), env, stdio: 'inherit', detached: watch });
   const pgid = child.pid;
+  const watcher = watch && pgid !== undefined ? startSentinel(pgid) : undefined;
   let running = pgid !== undefined;
   let busy = false;
   /** @type {NodeJS.Signals | undefined} */
@@ -225,9 +311,11 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
   };
   const signals = /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP']);
   for (const signal of signals) process.on(signal, onSignal);
-  // Whatever ends this process, the group does not outlive it.
+  // Whatever ends this process in order (an exception included), the group does not outlive it. A SIGKILL runs no
+  // handler at all: the sentinel stops the group then.
   const onExit = () => {
     if (running) stopGroup('SIGKILL');
+    watcher?.kill('SIGKILL');
   };
   process.on('exit', onExit);
 
@@ -237,6 +325,7 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
       if (timer) clearInterval(timer);
       // A file's process left behind by a runner that ended is stopped with it.
       if (watch && pgid !== undefined) signalGroup(pgid, 'SIGKILL');
+      watcher?.kill('SIGKILL');
       for (const signal of signals) process.off(signal, onSignal);
       process.off('exit', onExit);
       done(code);
@@ -255,5 +344,6 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = await run(process.argv.slice(2));
+  if (process.argv[2] === SENTINEL) sentinel(Number(process.argv[3]), Number(process.argv[4]));
+  else process.exitCode = await run(process.argv.slice(2));
 }

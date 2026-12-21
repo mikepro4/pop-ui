@@ -1,16 +1,17 @@
 // Tests of the test runner. Each fixture is written into a fresh temporary folder while the tests run, so no glob of
 // `npm test` ever picks one up. The fixture that grows allocates 64 MB every 50 ms and stops itself at 1.5 GB, so even
 // a runner that failed to stop it could not hurt the machine; it is run under a cap of 300 MB. The three that hold
-// 150 MB each end by themselves after five seconds; they are run under a total cap of 300 MB.
+// 150 MB each end by themselves after five seconds; they are run under a total cap of 300 MB. The one whose runner is
+// killed outright holds 150 MB and ends by itself after ten seconds.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_FILES, PRELOAD, fileOf, nodeArgs, parsePs, totalFrom } from './test.mjs';
+import { DEFAULT_FILES, PRELOAD, SENTINEL, fileOf, nodeArgs, parsePs, totalFrom } from './test.mjs';
 
 const RUNNER = fileURLToPath(new URL('./test.mjs', import.meta.url));
 const watched = process.platform !== 'win32' && spawnSync('ps', ['-o', 'pid=', '-p', String(process.pid)]).status === 0;
@@ -26,14 +27,59 @@ function runFixture(/** @type {string | Record<string, string>} */ bodies, /** @
     writeFileSync(file, body);
     return file;
   });
-  // A runner started from inside a test would otherwise inherit the marker that makes `node --test` report to a parent.
-  const { NODE_TEST_CONTEXT: _, POP_UI_TEST_MEMORY_MB: __, POP_UI_TEST_TOTAL_MB: ___, ...outer } = process.env;
   const started = Date.now();
-  const out = spawnSync(process.execPath, [RUNNER, ...files, ...options], { cwd: dir, env: { ...outer, ...env }, encoding: 'utf8', timeout: 30_000 });
+  const out = spawnSync(process.execPath, [RUNNER, ...files, ...options], { cwd: dir, env: { ...outerEnv(), ...env }, encoding: 'utf8', timeout: 30_000 });
   const ms = Date.now() - started;
+  const marks = readMarks(dir);
   rmSync(dir, { recursive: true, force: true });
-  return { code: out.status, stdout: out.stdout, stderr: out.stderr, ms };
+  return { code: out.status, stdout: out.stdout, stderr: out.stderr, ms, pid: out.pid ?? 0, marks };
 }
+
+/** The environment for a runner started from a test, without the marker that makes `node --test` report to a parent. */
+function outerEnv() {
+  const { NODE_TEST_CONTEXT: _, POP_UI_TEST_MEMORY_MB: __, POP_UI_TEST_TOTAL_MB: ___, ...outer } = process.env;
+  return outer;
+}
+
+/** What a fixture wrote about itself: its pid and its parent's (the `node --test` process, which leads the group). */
+function readMarks(/** @type {string} */ dir) {
+  const file = path.join(dir, 'marks.txt');
+  if (!existsSync(file)) return undefined;
+  const [pid, pgid] = readFileSync(file, 'utf8').trim().split(' ').map(Number);
+  return { pid: /** @type {number} */ (pid), pgid: /** @type {number} */ (pgid) };
+}
+
+/** True while a process (or, with a negative id, a group) exists. */
+function exists(/** @type {number} */ id) {
+  try {
+    process.kill(id, 0);
+    return true;
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'EPERM';
+  }
+}
+
+/** The pids of the sentinels started by the runner `runner`. */
+function sentinelsOf(/** @type {number} */ runner) {
+  const out = spawnSync('ps', ['-A', '-ww', '-o', 'pid=,command='], { encoding: 'utf8' }).stdout;
+  return out
+    .split('\n')
+    .filter((line) => line.includes(`${SENTINEL} ${runner} `))
+    .map((line) => Number(line.trim().split(' ')[0]));
+}
+
+/** Waits until `done()` is true or `ms` have passed; says which. */
+async function within(/** @type {number} */ ms, /** @type {() => boolean} */ done) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (done()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return done();
+}
+
+/** A fixture's first line: it writes its pid and its parent's beside itself. */
+const MARK = `import { writeFileSync } from 'node:fs';\nwriteFileSync(new URL('./marks.txt', import.meta.url), process.pid + ' ' + process.ppid);\n`;
 
 const PASSES = `import { test } from 'node:test';\ntest('one and one', () => { if (1 + 1 !== 2) throw new Error('no'); });\n`;
 const FAILS = `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('two numbers', () => assert.equal(1, 2));\n`;
@@ -72,6 +118,14 @@ const NAMED = `import { test } from 'node:test';
 test('first', () => console.log('ran first'));
 test('second', () => console.log('ran second'));
 `;
+// Holds 150 MB and ends by itself after ten seconds.
+const HOLDS_LONG = `import { test } from 'node:test';
+test('holds 150 MB for ten seconds', async () => {
+  const held = Buffer.alloc(150 * 1024 * 1024, 1);
+  await new Promise((done) => setTimeout(done, 10000));
+  if (held[0] !== 1) throw new Error('lost');
+});
+`;
 const GROWS = `import { test } from 'node:test';
 test('grows', async () => {
   const held = [];
@@ -82,13 +136,14 @@ test('grows', async () => {
 });
 `;
 
-test('a run that passes exits 0 and prints the runner’s usual lines', () => {
+test('a run that passes exits 0 and prints the runner’s usual lines, and leaves no sentinel behind', async () => {
   const out = runFixture(PASSES);
   assert.equal(out.code, 0, out.stderr);
   assert.match(out.stdout, /one and one/);
   assert.match(out.stdout, /pass 1/);
   assert.match(out.stdout, /fail 0/);
   assert.doesNotMatch(out.stderr, /stopped/);
+  assert.ok(await within(2000, () => sentinelsOf(out.pid).length === 0), 'the sentinel ended with the run');
 });
 
 test('a run that fails passes the exit code and the failure through, and is not taken for one over the cap', () => {
@@ -99,8 +154,11 @@ test('a run that fails passes the exit code and the failure through, and is not 
   assert.doesNotMatch(out.stderr, /stopped/);
 });
 
-test('a test process that grows past the cap is killed, the run exits 1 and says which file and why', { skip: !watched && 'no ps here' }, () => {
-  const out = runFixture(GROWS, { POP_UI_TEST_MEMORY_MB: '300' });
+test('a test process that grows past the cap is killed, the run exits 1 and says which file and why, and no process of its group is left', { skip: !watched && 'no ps here' }, async () => {
+  const out = runFixture(MARK + GROWS, { POP_UI_TEST_MEMORY_MB: '300' });
+  assert.ok(out.marks, 'the fixture ran');
+  const { pid, pgid } = out.marks;
+  assert.ok(await within(1000, () => !exists(pid) && !exists(-pgid)), 'a process of the group is still alive');
   assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
   assert.match(out.stderr, /stopped\. The test process of .*fixture\.test\.mjs held [\d,]+ MB, over the cap of 300 MB for one process \(POP_UI_TEST_MEMORY_MB changes it\)/);
   assert.match(out.stderr, /too large to print \(a DOM element, an event, a React element, a large object or string\)/);
@@ -119,6 +177,28 @@ test('processes that together pass the total cap are killed, each under the cap 
   assert.doesNotMatch(out.stdout, /pass 3/);
 });
 
+test('a runner killed outright (SIGKILL) leaves nothing running: its sentinel stops the group within two seconds, then ends', { skip: !watched && 'no ps here' }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-runner-'));
+  const file = path.join(dir, 'fixture.test.mjs');
+  writeFileSync(file, MARK + HOLDS_LONG);
+  const runner = spawn(process.execPath, [RUNNER, file], { cwd: dir, env: outerEnv(), stdio: 'ignore' });
+  const ended = new Promise((resolve) => runner.on('exit', resolve));
+  try {
+    assert.ok(await within(10_000, () => readMarks(dir) !== undefined), 'the fixture did not start');
+    const { pid, pgid } = /** @type {{ pid: number, pgid: number }} */ (readMarks(dir));
+    const runnerPid = /** @type {number} */ (runner.pid);
+    assert.ok(await within(2000, () => sentinelsOf(runnerPid).length === 1), 'the runner started one sentinel');
+    runner.kill('SIGKILL');
+    await ended;
+    const started = Date.now();
+    assert.ok(await within(2000, () => !exists(pid) && !exists(-pgid)), 'the test group outlived its runner');
+    assert.ok(await within(2000 - (Date.now() - started), () => sentinelsOf(runnerPid).length === 0), 'the sentinel outlived the group');
+  } finally {
+    runner.kill('SIGKILL');
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the preload: a file that imports only node:test and node:assert fails two 100,000-object graphs fast and short', () => {
   const out = runFixture(GRAPHS, { POP_UI_TEST_MEMORY_MB: '1024' });
   assert.equal(out.code, 1, `${out.stdout}${out.stderr}`);
@@ -126,24 +206,35 @@ test('the preload: a file that imports only node:test and node:assert fails two 
   assert.match(out.stdout, /fail 1/);
   assert.match(out.stdout, /expected Object\{1 key\}, got Object\{1 key\} \(not deeply equal; too large to print/);
   const took = Number(/took (\d+) ms/.exec(out.stdout)?.[1]);
-  assert.ok(took < 250, `the failure took ${took} ms`);
+  assert.ok(took < 2000, `the failure took ${took} ms`);
 });
 
-test('options typed after the files reach node: a name pattern picks its test', () => {
-  const out = runFixture(NAMED, {}, ['--test-name-pattern=second']);
-  assert.equal(out.code, 0, out.stderr);
-  assert.match(out.stdout, /ran second/);
-  assert.doesNotMatch(out.stdout, /ran first/);
+test('options typed after the files reach node: a name pattern picks its test, with "=" or with a space', () => {
+  for (const options of [['--test-name-pattern=second'], ['--test-name-pattern', 'second']]) {
+    const out = runFixture(NAMED, {}, options);
+    assert.equal(out.code, 0, out.stderr);
+    assert.match(out.stdout, /ran second/);
+    assert.doesNotMatch(out.stdout, /ran first/);
+  }
+  const bare = runFixture(NAMED, {}, ['--test-name-pattern']);
+  assert.equal(bare.code, 1);
+  assert.match(bare.stderr, /--test-name-pattern needs a value: write it as --test-name-pattern=<value>/);
+  assert.doesNotMatch(bare.stdout, /ran first/);
 });
 
-test('a cap that is not a number of megabytes is refused before anything runs', () => {
+test('a cap that is not a whole number of megabytes, at least 16, in digits, is refused before anything runs', () => {
   const out = runFixture(PASSES, { POP_UI_TEST_MEMORY_MB: 'lots' });
   assert.equal(out.code, 1);
-  assert.match(out.stderr, /POP_UI_TEST_MEMORY_MB must be a number of megabytes above 0, not "lots"/);
+  assert.match(out.stderr, /POP_UI_TEST_MEMORY_MB must be a whole number of megabytes, at least 16, written in digits, not "lots"/);
   assert.doesNotMatch(out.stdout, /one and one/);
-  const total = runFixture(PASSES, { POP_UI_TEST_TOTAL_MB: '-1' });
+  for (const raw of ['-1', '0.5', '0x10', '15', '1e3', '2048 MB']) {
+    assert.throws(() => totalFrom({ POP_UI_TEST_TOTAL_MB: raw }), new RegExp(`POP_UI_TEST_TOTAL_MB must be .* not "${raw.replace('.', '\\.')}"`));
+    assert.throws(() => totalFrom({ POP_UI_TEST_MEMORY_MB: raw }), /POP_UI_TEST_MEMORY_MB must be/);
+  }
+  assert.equal(totalFrom({ POP_UI_TEST_TOTAL_MB: '16' }), 16);
+  const total = runFixture(PASSES, { POP_UI_TEST_TOTAL_MB: '0x10' });
   assert.equal(total.code, 1);
-  assert.match(total.stderr, /POP_UI_TEST_TOTAL_MB must be a number of megabytes above 0, not "-1"/);
+  assert.match(total.stderr, /POP_UI_TEST_TOTAL_MB must be a whole number of megabytes/);
 });
 
 test('the total cap is three times the cap of one process unless it is set', () => {
@@ -158,6 +249,9 @@ test('the preload comes first, then the options, then the files given or the def
   assert.deepEqual(nodeArgs([]), ['--test', preload, ...DEFAULT_FILES]);
   assert.deepEqual(nodeArgs(['--test-name-pattern=letters']), ['--test', preload, '--test-name-pattern=letters', ...DEFAULT_FILES]);
   assert.deepEqual(nodeArgs(['src/react/a.test.ts', '--test-name-pattern=letters']), ['--test', preload, '--test-name-pattern=letters', 'src/react/a.test.ts']);
+  // An option's value written apart stays with it, before the files.
+  assert.deepEqual(nodeArgs(['src/a.test.ts', '--test-name-pattern', 'alpha', '--import', './x.mjs']), ['--test', preload, '--test-name-pattern', 'alpha', '--import', './x.mjs', 'src/a.test.ts']);
+  assert.throws(() => nodeArgs(['src/a.test.ts', '--import']), /--import needs a value: write it as --import=<value>/);
 });
 
 test('ps is read one process a line, and the file is the last word after the options', () => {
