@@ -3,11 +3,14 @@
 // read from their first render; every layer above the ones opened before it; a turned phone; a sheet's height when
 // focus moves in; a dial with no value; minus and plus onto the step's grid.
 import { dom, frame, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, rightClick, typeKey, wait } from './render.test-helper.ts';
+import { cleanup, fire, mount, rightClick, typeKey, wait, watchListeners } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useState } from 'react';
-import { Dial, stepAlong } from './dial.ts';
+import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
+import { listeningForBack } from './back-step.ts';
+import { Dial, nextMark, typedOn } from './dial.ts';
+import { Menu } from './menu.ts';
+import { Tooltip } from './tooltip.ts';
 import { Panel } from './panel.ts';
 import { Popover } from './popover.ts';
 import { Section } from './section.ts';
@@ -102,7 +105,8 @@ test('a sheet stacked above another: ⇥ goes round its own controls, and a drag
       ],
     }),
   );
-  const [lower, upper] = Array.from(dom.document.querySelectorAll<HTMLElement>('.pu-sheet'));
+  const lower = dom.document.querySelector<HTMLElement>('.pu-sheet[aria-label="Below"]');
+  const upper = dom.document.querySelector<HTMLElement>('.pu-sheet[aria-label="Above"]');
   const height = lower!.style.getPropertyValue('--pu-sheet-h');
   act(() => dom.document.getElementById('last')!.focus());
   typeKey(dom.document.getElementById('last')!, 'Tab');
@@ -119,35 +123,68 @@ test('a sheet stacked above another: ⇥ goes round its own controls, and a drag
 
 // ---------------------------------------------------------------- The one step of history, where there is no close watcher
 
-/** A history of its own: pushState and back move along a list; Back as a person presses it. */
+/** A history of its own, with addresses: pushState, replaceState and back move along a list; Back as a person presses
+ *  it, a link to a #part of the page, and a reload's leftover mark. The page's address follows (by the small DOM's own
+ *  replaceState). */
 function fakeHistory() {
   const h0 = dom.history;
-  // The page's own state before any sheet (not whatever the tests before left in this small DOM's history).
-  const states: unknown[] = [{ page: 1 }];
+  const real = { push: h0.pushState, replace: h0.replaceState, back: h0.back, state: Object.getOwnPropertyDescriptor(h0, 'state') };
+  const base = 'http://localhost/page';
+  real.replace.call(h0, null, '', base);
+  const entries: { state: unknown; url: string }[] = [{ state: { page: 1 }, url: base }];
   let at = 0;
-  const original = { push: h0.pushState, back: h0.back, state: Object.getOwnPropertyDescriptor(h0, 'state') };
-  Object.defineProperty(h0, 'state', { configurable: true, get: () => states[at] ?? null });
-  h0.pushState = (state: unknown) => {
-    states.splice(at + 1, states.length, state);
+  let backs = 0;
+  const go = (url: string) => real.replace.call(h0, null, '', url);
+  const resolve = (url?: string | URL | null) => (url ? new URL(String(url), dom.location.href).href : dom.location.href);
+  Object.defineProperty(h0, 'state', { configurable: true, get: () => entries[at]?.state ?? null });
+  h0.pushState = (state: unknown, _t: string, url?: string | URL | null) => {
+    entries.splice(at + 1, entries.length, { state, url: resolve(url) });
     at += 1;
+    go(entries[at]!.url);
+  };
+  h0.replaceState = (state: unknown, _t: string, url?: string | URL | null) => {
+    entries[at] = { state, url: resolve(url) };
+    go(entries[at]!.url);
   };
   const backOne = () => {
     at = Math.max(0, at - 1);
-    dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: states[at] as object | null }));
+    go(entries[at]!.url);
+    dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: entries[at]!.state as object | null }));
   };
-  h0.back = () => setTimeout(backOne, 1);
+  h0.back = () => {
+    backs += 1;
+    setTimeout(backOne, 40);
+  };
   return {
     get at() {
       return at;
     },
     get state() {
-      return states[at];
+      return entries[at]?.state;
+    },
+    get url() {
+      return dom.location.href;
+    },
+    get backs() {
+      return backs;
+    },
+    get length() {
+      return entries.length;
     },
     pressBack: () => act(() => backOne()),
+    /** A link to a #part of the page: a new entry, and a popstate, as a browser does. */
+    hash: (part: string) =>
+      act(() => {
+        entries.splice(at + 1, entries.length, { state: null, url: `${dom.location.href.split('#')[0]}#${part}` });
+        at += 1;
+        go(entries[at]!.url);
+        dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: null }));
+      }),
     restore: () => {
-      h0.pushState = original.push;
-      h0.back = original.back;
-      if (original.state) Object.defineProperty(h0, 'state', original.state);
+      h0.pushState = real.push;
+      h0.replaceState = real.replace;
+      h0.back = real.back;
+      if (real.state) Object.defineProperty(h0, 'state', real.state);
       else delete (h0 as unknown as { state?: unknown }).state;
     },
   };
@@ -163,7 +200,7 @@ function Two(props: { a: boolean; b: boolean; onA?: (d: Detent | 'closed') => vo
 }
 
 test('history: A then B open take ONE step; A closed by its owner keeps B’s; B closed by its owner gives it back', async () => {
-  await wait(30); // the steps the tests before gave back
+  await settled(); // the steps the tests before gave back
   delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
   const hist = fakeHistory();
   const start = { at: hist.at, state: JSON.stringify(hist.state) };
@@ -171,18 +208,18 @@ test('history: A then B open take ONE step; A closed by its owner keeps B’s; B
   m.render(h(Two, { a: true, b: true }));
   assert.equal(hist.at, start.at + 1, 'one step for both');
   m.render(h(Two, { a: false, b: true }));
-  await wait(20);
+  await settled();
   assert.equal(hist.at, start.at + 1, 'B still has its step');
   assert.ok(dom.document.querySelector('.pu-sheet[data-modal]'), 'B is open');
   m.render(h(Two, { a: false, b: false }));
-  await wait(20);
+  await settled();
   assert.deepEqual({ at: hist.at, state: JSON.stringify(hist.state) }, start, 'as before');
   m.unmount();
   hist.restore();
 });
 
 test('history: Back closes the top sheet only and keeps a step for the other; then both by their owner, either order', async () => {
-  await wait(30);
+  await settled();
   const hist = fakeHistory();
   const start = { at: hist.at, state: JSON.stringify(hist.state) };
   const told: string[] = [];
@@ -193,11 +230,11 @@ test('history: Back closes the top sheet only and keeps a step for the other; th
   }
   const m = mount(h(Owner));
   hist.pressBack();
-  await wait(20);
+  await settled();
   assert.deepEqual(told, ['b closed'], 'Back closed B');
   assert.equal(hist.at, start.at + 1, 'A keeps a step');
   hist.pressBack();
-  await wait(20);
+  await settled();
   assert.deepEqual(told, ['b closed', 'a closed']);
   assert.deepEqual({ at: hist.at, state: JSON.stringify(hist.state) }, start);
   m.unmount();
@@ -205,7 +242,7 @@ test('history: Back closes the top sheet only and keeps a step for the other; th
     const n = mount(h(Two, { a: true, b: true }));
     n.render(h(Two, { a: order[0] !== 'a', b: order[0] !== 'b' }));
     n.render(h(Two, { a: false, b: false }));
-    await wait(20);
+    await settled();
     assert.deepEqual({ at: hist.at, state: JSON.stringify(hist.state) }, start, order.join(' then '));
     n.unmount();
   }
@@ -213,18 +250,18 @@ test('history: Back closes the top sheet only and keeps a step for the other; th
 });
 
 test('history: unmounting the whole tree, and strict mode, leave it as it was', async () => {
-  await wait(30);
+  await settled();
   const hist = fakeHistory();
   const start = { at: hist.at, state: JSON.stringify(hist.state) };
   const m = mount(h(Two, { a: true, b: true }));
   m.unmount();
-  await wait(20);
+  await settled();
   assert.deepEqual({ at: hist.at, state: JSON.stringify(hist.state) }, start, 'unmounted');
   const s = mount(h(StrictMode, null, h(Two, { a: true, b: false })));
-  await wait(20);
+  await settled();
   assert.equal(hist.at, start.at + 1, 'strict mode: one step');
   s.render(h(StrictMode, null, h(Two, { a: false, b: false })));
-  await wait(20);
+  await settled();
   assert.deepEqual({ at: hist.at, state: JSON.stringify(hist.state) }, start, 'strict mode: given back');
   s.unmount();
   hist.restore();
@@ -356,23 +393,239 @@ test('a dial with no value: the scale at the middle of its range, a dash, said a
   assert.equal(dom.document.querySelector('.pu-dial__ruler')?.getAttribute('aria-valuetext'), 'No value');
 });
 
-test('minus and plus go to the next mark of the step’s grid: a whole step on it, the nearer mark ahead between', () => {
+test('minus and plus go to the next mark of the scale: a whole step from a mark, the mark on that side from between two', () => {
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
-  for (const [value, sign, by, to] of [
-    [3.37, -1, 1, 3],
-    [3.37, 1, 1, 4],
-    [3, -1, 1, 2],
-    [2.3, 1, 0.5, 2.5],
-    [2.5, 1, 0.5, 3],
-    [0.37, -1, 0.1, 0.3],
-    [0.3, -1, 0.1, 0.2],
-    [12, 1, 5, 15],
-    [15, -1, 5, 10],
+  for (const [value, direction, spacing, first, to] of [
+    [3.37, -1, 1, 0, 3],
+    [3.37, 1, 1, 0, 4],
+    [3, -1, 1, 0, 2],
+    [3, 1, 1, 0, 4],
+    [2.3, 1, 0.5, 0, 2.5],
+    [2.5, 1, 0.5, 0, 3],
+    [0.37, -1, 0.1, 0, 0.3],
+    [0.3, -1, 0.1, 0, 0.2],
+    [12, 1, 5, 0, 15],
+    [15, -1, 5, 0, 10],
+    [-3.37, -1, 1, 0, -4],
+    [-3.37, 1, 1, 0, -3],
+    [-3, -1, 1, 0, -4],
+    [2, -1, 1, 0.3, 1.3],
+    [1.3, 1, 1, 0.3, 2.3],
+    [2.9999999, 1, 1, 0, 4],
   ] as const) {
-    assert.ok(near(stepAlong(value, sign, by), to), `${value} ${sign > 0 ? '+' : '−'} ${by}: ${stepAlong(value, sign, by)}`);
+    const got = nextMark(value, direction, spacing, first);
+    assert.ok(near(got, to), `${value} ${direction > 0 ? '+' : '−'} ${spacing} from ${first}: ${got}`);
   }
   const inputs: number[] = [];
   mount(h(Dial, { label: 'Size', defaultValue: 3.37, step: 1, resetValue: 0, onInput: (v: number) => inputs.push(v), onCommit() {} }));
   click(dom.document.querySelector('.pu-dial__step')!);
   assert.deepEqual(inputs, [3]);
+});
+
+// --------------------------------------------------------------- The app's own history while a sheet is open
+
+function One(props: { open: boolean; onDetent?: (d: Detent | 'closed') => void }) {
+  return h(Sheet, { modal: true, closable: true, title: 'One', detent: props.open ? 'half' : 'closed', ...(props.onDetent ? { onDetent: props.onDetent } : {}), children: h('button', { id: 'in-one' }, '1') });
+}
+const settled = () => wait(80);
+
+test('history: the app navigates from inside the sheet (a push), then the sheet closes: nothing is taken back', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  dom.history.pushState({ app: 'next' }, '', '/page?page=2');
+  m.render(h(One, { open: false }));
+  await settled();
+  assert.equal(hist.backs, 0);
+  assert.equal(hist.url, 'http://localhost/page?page=2');
+  assert.deepEqual(hist.state, { app: 'next' });
+  m.unmount();
+  hist.restore();
+});
+
+test('history: the app replaces the entry while the sheet is open, then Esc: its address and state stay, our mark goes', async () => {
+  await settled();
+  const hist = fakeHistory();
+  mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: h('button', { id: 'in-one' }, '1') }));
+  dom.history.replaceState({ ...(dom.history.state as object), q: 1 }, '', '/page?q=1');
+  typeKey(dom.document.activeElement ?? dom.document.body, 'Escape');
+  await settled();
+  assert.equal(hist.backs, 0);
+  assert.equal(hist.url, 'http://localhost/page?q=1');
+  assert.deepEqual(hist.state, { page: 1, q: 1 }, 'the app’s state, without our mark');
+  hist.restore();
+});
+
+test('history: two entries of the app while open, then a close: both kept; the app going back itself closes the sheet only', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  dom.history.pushState({ app: 1 }, '', '/page?a');
+  dom.history.pushState({ app: 2 }, '', '/page?b');
+  m.render(h(One, { open: false }));
+  await settled();
+  assert.equal(hist.backs, 0);
+  assert.equal(hist.url, 'http://localhost/page?b');
+  m.unmount();
+  hist.restore();
+  await settled();
+  const again = fakeHistory();
+  let closed = 0;
+  mount(h(One, { open: true, onDetent: (d) => (closed += d === 'closed' ? 1 : 0) }));
+  again.pressBack();
+  await settled();
+  assert.equal(closed, 1, 'the sheet closed');
+  assert.equal(again.url, 'http://localhost/page');
+  assert.equal(again.backs, 0, 'and nothing else moved');
+  again.restore();
+});
+
+test('history: a link to a #part of the page inside the sheet leaves it open, and its close takes nothing back', async () => {
+  await settled();
+  const hist = fakeHistory();
+  let closed = 0;
+  const m = mount(h(One, { open: true, onDetent: (d) => (closed += d === 'closed' ? 1 : 0) }));
+  hist.hash('sec');
+  await settled();
+  assert.equal(closed, 0, 'still open');
+  m.render(h(One, { open: false }));
+  await settled();
+  assert.equal(hist.backs, 0);
+  assert.equal(hist.url, 'http://localhost/page#sec');
+  hist.restore();
+});
+
+test('history: a mark left by an earlier load (a reload with a sheet open) is not ours: Back still closes the sheet', async () => {
+  await settled();
+  const hist = fakeHistory();
+  dom.history.replaceState({ page: 1, puSheetStep: 'an-earlier-load' }, '', '/page');
+  let closed = 0;
+  mount(h(One, { open: true, onDetent: (d) => (closed += d === 'closed' ? 1 : 0) }));
+  hist.pressBack();
+  await settled();
+  assert.equal(closed, 1);
+  assert.deepEqual(hist.state, { page: 1 }, 'the old mark is cleaned off');
+  hist.restore();
+});
+
+test('history: one step back of ours at a time; a sheet reopened in the same moment keeps its step', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  m.render(h(One, { open: false }));
+  m.render(h(One, { open: true }));
+  await settled();
+  assert.equal(hist.backs, 0, 'reopened at once: no step back');
+  assert.equal(hist.at, 1);
+  m.render(h(One, { open: false }));
+  await wait(5); // our step back has started and not landed (the fake history lands it 40 ms later)
+  m.render(h(One, { open: true }));
+  m.render(h(One, { open: false }));
+  await wait(80);
+  assert.equal(hist.backs, 1, 'never a second step back while ours is on its way');
+  assert.equal(hist.at, 0);
+  m.unmount();
+  hist.restore();
+});
+
+test('history: closed, no popstate listener is left', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const watch = watchListeners();
+  const m = mount(h(One, { open: true }));
+  assert.equal(listeningForBack(dom), true, 'open: it listens');
+  m.render(h(One, { open: false }));
+  await wait(300); // its close, and our step back landing
+  assert.equal(listeningForBack(dom), false, 'closed: it does not');
+  assert.equal(watch.live(), 0);
+  watch.stop();
+  m.unmount();
+  hist.restore();
+});
+
+// ------------------------------------------------------------------------------------ Scopes render only their parts
+
+test('showing a tooltip, a menu or a popover renders no row; a wrapper’s scope renders exactly the rows inside it', async () => {
+  const renders = { inside: 0, outside: 0 };
+  const rows = (where: 'inside' | 'outside') =>
+    h(Profiler, { id: where, onRender: () => (renders[where] += 1) }, ['A', 'B'].map((label) => h(ValueRow, { key: label, label, defaultValue: 1, step: 1, resetValue: 0, onCommit() {} })));
+  function Page(props: { tip: boolean; pop: boolean }) {
+    return h(
+      'div',
+      null,
+      h('div', { id: 'wrap' }, rows('inside')),
+      rows('outside'),
+      h(Tooltip, { label: 'Name', open: props.tip, children: h('button', { id: 'named' }, 'n') }),
+      h(Popover, { label: 'P', open: props.pop, anchor: { x: 10, y: 10 }, children: 'p' }),
+      h(Menu, { items: [{ id: 'a', label: 'A' }], open: props.pop, anchor: { x: 20, y: 20 } }),
+    );
+  }
+  const m = mount(h('div', { 'data-density': 'compact' }, h(Page, { tip: false, pop: false })));
+  await wait(10);
+  renders.inside = renders.outside = 0;
+  m.render(h('div', { 'data-density': 'compact' }, h(Page, { tip: true, pop: true })));
+  await wait(10);
+  m.render(h('div', { 'data-density': 'compact' }, h(Page, { tip: false, pop: false })));
+  await wait(10);
+  // The page itself rendered twice; the rows' own renders are what the Profiler counts beyond those.
+  const afterLayers = { ...renders };
+  act(() => dom.document.getElementById('wrap')!.setAttribute('data-density', 'touch'));
+  await wait(10);
+  assert.equal(renders.outside - afterLayers.outside, 0, 'a scope set on the wrapper renders nothing outside it');
+  assert.ok(renders.inside - afterLayers.inside >= 1, 'and the rows inside it render');
+  assert.equal(afterLayers.inside, afterLayers.outside, 'the layers rendered the rows only as often as their page did');
+  assert.ok(m.host.querySelector('#wrap .pu-value-row[data-dial]'));
+});
+
+// ------------------------------------------------------------------------------------------- Same-commit order
+
+test('nested popovers open at mount stand outer below inner', () => {
+  const inner = h(Popover, { label: 'Inner', defaultOpen: true, trigger: h('button', { id: 'inner-trigger' }, 'i'), children: 'inner' });
+  mount(h(Popover, { label: 'Outer', defaultOpen: true, trigger: h('button', { id: 'outer-trigger' }, 'o'), children: inner }));
+  const [outer, innerEl] = [dom.document.querySelector('[aria-label="Outer"]'), dom.document.querySelector('[aria-label="Inner"]')];
+  assert.ok(layerOf(outer) < layerOf(innerEl), `${layerOf(outer)} < ${layerOf(innerEl)}`);
+});
+
+// ------------------------------------------------------------------------- No hold while the ruler is dragged
+
+test('a finger held on the dial’s name during a drag opens no menu', async () => {
+  let menu = 0;
+  mount(h(Dial, { label: 'Glow', defaultValue: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit() {}, onMenu: () => (menu += 1) }));
+  const ruler = dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+  const t = { pointerType: 'touch', pointerId: 31 };
+  await act(async () => pointer(ruler, 'pointerdown', 400, t));
+  await act(async () => {
+    pointer(ruler, 'pointermove', 380, t);
+    await frame();
+  });
+  await act(async () => pointer(dom.document.querySelector('.pu-dial__name')!, 'pointerdown', 100, { pointerType: 'touch', pointerId: 32 }));
+  await wait(800);
+  assert.equal(menu, 0);
+  await act(async () => pointer(ruler, 'pointerup', 380, { ...t, buttons: 0 }));
+});
+
+// ---------------------------------------------------------------------------------- A turned phone, exactly
+
+test('wider than tall but 640 px tall or more is not a turned phone: the panel’s sheet stays at the foot', () => {
+  const tall = Object.getOwnPropertyDescriptor(dom, 'innerHeight');
+  const wide = Object.getOwnPropertyDescriptor(dom, 'innerWidth');
+  Object.defineProperty(dom, 'innerHeight', { configurable: true, value: 640 });
+  Object.defineProperty(dom, 'innerWidth', { configurable: true, value: 1000 });
+  mount(h('div', { 'data-density': 'touch' }, h(Panel, { id: 'p', title: 'Light', children: 'x' })));
+  assert.equal(dom.document.querySelector('.pu-sheet')?.getAttribute('data-side'), null);
+  cleanup();
+  Object.defineProperty(dom, 'innerHeight', { configurable: true, value: 639 });
+  mount(h('div', { 'data-density': 'touch' }, h(Panel, { id: 'p', title: 'Light', children: 'x' })));
+  assert.equal(dom.document.querySelector('.pu-sheet')?.getAttribute('data-side'), 'end');
+  if (tall) Object.defineProperty(dom, 'innerHeight', tall);
+  if (wide) Object.defineProperty(dom, 'innerWidth', wide);
+});
+
+test('the pad’s sign key turns the sign each time it is pressed', () => {
+  let f = typedOn({ negative: false, digits: '' }, '1');
+  f = typedOn(f, '2');
+  f = typedOn(f, 'sign');
+  assert.deepEqual(f, { negative: true, digits: '12' });
+  f = typedOn(f, 'sign');
+  assert.deepEqual(f, { negative: false, digits: '12' });
 });
