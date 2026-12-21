@@ -1,0 +1,129 @@
+// Checks the built package in dist/ (run after `npm run build`; `npm run check` does both): one .js and one .d.ts per
+// source file and nothing else of the source's; "use client" kept at the head of every file that is a client file
+// and of every file of the react entry that uses a hook; the time model free of React; imports that resolve; every
+// address of package.json's exports there; and the parts rendered on a server from dist, as a server component's
+// page would import them. Whether a fresh Next.js app builds a server page with them is checked inside POP, which
+// installs the package.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const src = path.join(root, 'src');
+const dist = path.join(root, 'dist');
+
+/** @param {string} dir @returns {string[]} paths relative to dir, with forward slashes */
+function walk(dir, base = dir) {
+  /** @type {string[]} */
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...walk(full, base));
+    else out.push(path.relative(base, full).split(path.sep).join('/'));
+  }
+  return out.sort();
+}
+
+const isSource = (/** @type {string} */ f) => f.endsWith('.ts') && !f.endsWith('.d.ts') && !f.includes('.test.') && !f.includes('.test-helper.');
+const sources = walk(src).filter(isSource);
+const built = existsSync(dist) ? walk(dist) : [];
+const read = (/** @type {string} */ f) => readFileSync(path.join(dist, f), 'utf8');
+const startsClient = (/** @type {string} */ text) => /^(['"])use client\1;?/.test(text);
+
+test('dist/ is built: one .js and one .d.ts per source file, no test, and the stylesheets as they are', () => {
+  assert.ok(built.length > 0, 'dist/ is missing: run npm run build');
+  const js = built.filter((f) => f.endsWith('.js')).sort();
+  assert.deepEqual(js, sources.map((f) => f.replace(/\.ts$/, '.js')).sort());
+  for (const f of js) assert.ok(built.includes(f.replace(/\.js$/, '.d.ts')), `${f} has no .d.ts`);
+  assert.ok(!built.some((f) => /\.test\.|test-helper/.test(f)), 'no test is built');
+  const css = walk(src).filter((f) => f.endsWith('.css'));
+  for (const f of css) assert.equal(read(f), readFileSync(path.join(src, f), 'utf8'), f);
+  assert.deepEqual(built.filter((f) => f.endsWith('.css')), css);
+});
+
+test('"use client" stays at the head of every client file, and of every react file that uses a hook', () => {
+  for (const f of sources) {
+    const source = readFileSync(path.join(src, f), 'utf8');
+    const out = read(f.replace(/\.ts$/, '.js'));
+    if (startsClient(source)) assert.ok(startsClient(out), `${f} lost "use client"`);
+  }
+  const hooks = /\buse(State|Effect|LayoutEffect|Ref|Memo|Callback|Context|Id|SyncExternalStore|Value|Messages|Latest|ValueControl|MenuPlace|KeyUnderPointer|ShellState)\s*\(/;
+  for (const f of built.filter((x) => x.startsWith('react/') && x.endsWith('.js'))) {
+    const out = read(f);
+    if (hooks.test(out)) assert.ok(startsClient(out), `dist/${f} uses a hook and does not start with "use client"`);
+  }
+});
+
+test('the time model imports nothing from React and nothing outside itself', () => {
+  for (const f of built.filter((x) => x.startsWith('time/') && x.endsWith('.js'))) {
+    const out = read(f);
+    for (const m of out.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+      const spec = m[1] ?? '';
+      assert.ok(spec.startsWith('./'), `dist/${f} imports ${spec}`);
+    }
+    assert.ok(!/\breact\b/.test(out.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), `dist/${f} names react`);
+  }
+});
+
+test('every relative import in dist/ ends in .js and resolves; every CSS @import resolves', () => {
+  for (const f of built.filter((x) => x.endsWith('.js') || x.endsWith('.d.ts'))) {
+    for (const m of read(f).matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const spec = m[1] ?? '';
+      assert.ok(!spec.endsWith('.ts'), `dist/${f} imports ${spec}`);
+      assert.ok(existsSync(path.resolve(path.dirname(path.join(dist, f)), spec)), `dist/${f}: ${spec} is not there`);
+    }
+  }
+  for (const f of built.filter((x) => x.endsWith('.css')))
+    for (const m of read(f).matchAll(/@import\s+"([^"]+)"/g))
+      assert.ok(existsSync(path.resolve(path.dirname(path.join(dist, f)), m[1] ?? '')), `dist/${f}: ${m[1]}`);
+});
+
+test('every address in package.json’s exports is there; react and react-dom are optional peers; no dependency', () => {
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  for (const [address, target] of Object.entries(pkg.exports)) {
+    const targets = typeof target === 'string' ? [target] : Object.values(/** @type {Record<string, string>} */ (target));
+    for (const t of targets) {
+      if (t.includes('*')) continue;
+      assert.ok(existsSync(path.join(root, t)), `${address}: ${t}`);
+    }
+  }
+  assert.ok(existsSync(path.join(root, 'dist/styles/components/value.css')), './styles/*.css reaches a component’s sheet');
+  assert.deepEqual(pkg.files, ['dist']);
+  assert.deepEqual(pkg.sideEffects, ['**/*.css']);
+  assert.equal(pkg.dependencies, undefined, 'zero runtime dependencies');
+  assert.deepEqual(pkg.peerDependenciesMeta, { react: { optional: true }, 'react-dom': { optional: true } });
+  assert.equal(pkg.private, true, 'not published to a registry yet');
+});
+
+test('the packed tarball holds dist/ and the package’s own papers only', () => {
+  const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const [packed] = JSON.parse(out);
+  const files = packed.files.map((/** @type {{ path: string }} */ f) => f.path);
+  for (const f of files) assert.ok(f.startsWith('dist/') || /^(package\.json|README\.md|LICENSE|CHANGELOG\.md)$/.test(f), f);
+  assert.ok(files.includes('dist/react/value.js'));
+  assert.ok(files.includes('dist/styles/index.css'));
+});
+
+test('from dist, the time model runs with no React, and the parts render on a server', async () => {
+  const time = await import(pathToFileURL(path.join(dist, 'time/index.js')).href);
+  const track = { id: 'x', keys: [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 10, ease: 'linear' }] };
+  assert.equal(time.valueAt(track, 0.5), 5);
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const react = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  assert.equal(typeof react.useValue, 'function');
+  const html = renderToString(
+    h('div', null,
+      h(draft.ValueRow, { label: 'Glow', look: 'track', value: 0.64, min: 0, max: 2, step: 0.01, resetValue: 0, unit: 's', keyed: 'some', onKey() {}, onCommit() {} }),
+      h(draft.Value, { label: 'Width', prefix: 'W', value: 1080, step: 1, resetValue: 1080, onCommit() {} }),
+      h(draft.Keyframe, { state: 'here', label: 'Glow' }),
+    ),
+  );
+  assert.match(html, /role="slider"[^>]*aria-valuetext="0.64 seconds"/);
+  assert.match(html, /role="spinbutton"/);
+  assert.match(html, /aria-label="Delete the keyframe: Glow"/);
+});

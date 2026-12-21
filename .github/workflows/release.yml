@@ -1,0 +1,63 @@
+name: Release
+
+# A tag v* (v0.0.1, v0.1.0-next.15) builds the package from that tag, checks it, packs it, and attaches the tarball
+# to a GitHub release of the tag, which is where it is installed from until the package is on a registry. A tag
+# with a hyphen is a prerelease.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: The tag is the package's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::The tag $TAG does not match package.json's version $version"
+            exit 1
+          fi
+
+      - name: Check (the guard, the type check, the tests, the build and its checks)
+        run: npm run check
+
+      - name: Pack
+        id: pack
+        run: |
+          file="$(npm pack --ignore-scripts --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s)[0].filename))")"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "Packed $file"
+
+      - name: Attach it to a release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" "$FILE" --verify-tag --title "$TAG" --notes "The package of $TAG, built by this workflow from the tag. What changed is in CHANGELOG.md." $prerelease
