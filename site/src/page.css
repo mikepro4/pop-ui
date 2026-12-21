@@ -1,0 +1,273 @@
+/*
+ * The page's own styles, after POP UI's: a column of prose and the parts, readable at a desk and at 390 px wide, in
+ * the dark theme and the light one. Every colour is one of POP UI's roles, so the theme switch changes them all.
+ */
+@layer pop-ui, site;
+
+@layer site {
+  html {
+    background: var(--pu-ground);
+    color: var(--pu-ink-1);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font: 400 16px / 1.55 var(--pu-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .site {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 24px 16px 64px;
+  }
+
+  .site-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .site-kicker {
+    margin: 0;
+    color: var(--pu-ink-2);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  h1 {
+    margin: 0 0 12px;
+    font-size: 36px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    margin: 32px 0 8px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .site-lead {
+    margin: 0 0 24px;
+    color: var(--pu-ink-2);
+    text-wrap: pretty;
+  }
+
+  .site-stage {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 14px;
+    corner-shape: superellipse(1.6);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+  }
+
+  .site-lane {
+    position: relative;
+    height: 24px;
+    margin: 0 12px;
+  }
+
+  .site-lane::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--pu-line-strong);
+  }
+
+  .site-dot {
+    position: absolute;
+    top: 50%;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-accent);
+  }
+
+  .site-graph {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .site-graph__line {
+    fill: none;
+    stroke: var(--pu-ink-2);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .site-graph__now {
+    stroke: var(--pu-line-strong);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .site-graph__key {
+    fill: var(--pu-key-mark);
+  }
+
+  .site-graph__dot {
+    fill: var(--pu-accent);
+  }
+
+  .site-panel {
+    margin-top: 16px;
+    padding: 8px 4px;
+    border-radius: 14px;
+    corner-shape: superellipse(1.6);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+  }
+
+  .site-select {
+    width: 100%;
+    min-width: 0;
+    height: var(--pu-control-sm);
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(1.6);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: 500 var(--pu-type-field) / 1 var(--pu-font-sans);
+  }
+
+  .site-select:focus-visible {
+    outline: none;
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .site-count {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .site-figure {
+    display: grid;
+    gap: 2px;
+    padding: 12px;
+    border-radius: 12px;
+    corner-shape: superellipse(1.6);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 0 0 1px var(--pu-line);
+  }
+
+  .site-figure__n {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .site-figure__w {
+    color: var(--pu-ink-2);
+    font-size: 13px;
+  }
+
+  .site-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .site-button {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 18px;
+    corner-shape: round;
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+    font: 500 14px / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: default;
+  }
+
+  .site-button:not(:disabled):hover {
+    background: var(--pu-fill-3);
+  }
+
+  .site-button:disabled {
+    color: var(--pu-ink-off);
+  }
+
+  .site-button:focus-visible {
+    outline: none;
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .site-log {
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--pu-ink-2);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .site-log li + li {
+    margin-top: 4px;
+  }
+
+  .site-notes ul {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--pu-ink-2);
+  }
+
+  .site-notes p {
+    color: var(--pu-ink-2);
+  }
+
+  .site-notes a {
+    color: var(--pu-ink-1);
+  }
+
+  .site-diamonds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
+
+  .site-diamonds > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .site-diamonds .pu-keyframe:disabled {
+    opacity: 1;
+  }
+
+  .site-small {
+    font-size: 14px;
+  }
+
+  @media (width < 640px) {
+    h1 {
+      font-size: 30px;
+    }
+
+    .site-figure__n {
+      font-size: 22px;
+    }
+  }
+}

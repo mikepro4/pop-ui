@@ -16,7 +16,7 @@
 // once and runs the tests without a cap. When it is interrupted or ended itself, it stops the group too; when it is
 // killed outright (SIGKILL, which runs no handler), a small sentinel process it started stops the group instead.
 //
-//   node scripts/test.mjs                     every test (scripts/*.test.mjs and src/**/*.test.ts)
+//   node scripts/test.mjs                     every test (scripts/*.test.mjs, src/**/*.test.ts, site/src/**/*.test.ts)
 //   node scripts/test.mjs <file> [options]    the files and options are given to `node --test`
 //   npm test -- src/react/menu.test.ts --test-name-pattern="letters"
 //
@@ -36,7 +36,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CAP_MB = 2048;
-export const DEFAULT_FILES = ['scripts/*.test.mjs', 'src/**/*.test.ts'];
+export const DEFAULT_FILES = ['scripts/*.test.mjs', 'src/**/*.test.ts', 'site/src/**/*.test.ts'];
 export const CAP_VARIABLE = 'POP_UI_TEST_MEMORY_MB';
 export const TOTAL_VARIABLE = 'POP_UI_TEST_TOTAL_MB';
 /** The total cap is this many times the cap of one process, unless TOTAL_VARIABLE says otherwise. */
