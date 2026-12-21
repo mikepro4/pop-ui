@@ -333,6 +333,24 @@ test('assistive technology: a slider with the unit’s name; the figure, minus, 
   assert.equal(dom.document.querySelector('.pu-dial__reset')?.textContent, 'Reset');
 });
 
+test('what a reader hears is the number shown: a binary fraction’s dust is rounded away, on the server and in the page', async () => {
+  const { renderToString } = await import('react-dom/server');
+  const noisy = { label: 'Width', min: 0, max: 5000, step: 1, resetValue: 0, unit: 'px', value: 1250.0000000000002 } as DialProps;
+  assert.match(renderToString(h(Dial, noisy)), /aria-valuenow="1250"/, 'the server’s markup');
+  dial(newLog(), { ...noisy, defaultValue: undefined } as Partial<DialProps>);
+  assert.equal(ruler().getAttribute('aria-valuenow'), '1250', 'drawn in the page');
+  assert.equal(ruler().getAttribute('aria-valuetext'), '1250 pixels');
+  assert.equal(dom.document.querySelector('.pu-dial__number')?.textContent, '1250');
+  cleanup();
+  // A finer step keeps one decimal more than it, as the figure does: 0.1 + 0.2 is heard as 0.3, 0.645 as 0.645.
+  dial(newLog(), { value: 0.1 + 0.2, defaultValue: undefined } as Partial<DialProps>);
+  assert.equal(ruler().getAttribute('aria-valuenow'), '0.3');
+  cleanup();
+  dial(newLog(), { value: 0.645, defaultValue: undefined } as Partial<DialProps>);
+  assert.equal(ruler().getAttribute('aria-valuenow'), '0.645');
+  assert.equal(dom.document.querySelector('.pu-dial__number')?.textContent, '0.645');
+});
+
 test('render: rest, keyed, between, mixed, disabled with its reason, compact, at the reset value', () => {
   dial(newLog(), { keyed: 'here', onKey: () => {} });
   assert.equal(root().getAttribute('data-keyed'), 'here');

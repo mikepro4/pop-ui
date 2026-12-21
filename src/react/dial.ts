@@ -17,7 +17,7 @@ import { Keyframe } from './keyframe.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
-import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
+import { decimalsOf, precisionOf, readTyped, roundTo, settleValue, stepFactor, writeValue } from './sums.ts';
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -222,7 +222,8 @@ function DialBase(props: DialProps): JSX.Element {
     const slider = ruler.current;
     if (slider && !(l.mixed && !busy)) {
       const unitName = l.unit ? (l.messages.units[l.unit] ?? l.unit) : '';
-      slider.setAttribute('aria-valuenow', String(at));
+      // What a reader hears is the number shown: rounded as it is written, never with a binary fraction's dust.
+      slider.setAttribute('aria-valuenow', String(roundTo(at, l.precision)));
       slider.setAttribute('aria-valuetext', !Number.isFinite(at) ? l.messages.noValue : unitName ? `${write(at)} ${unitName}` : write(at));
     }
   }
@@ -595,7 +596,7 @@ function DialBase(props: DialProps): JSX.Element {
       'aria-label': label,
       'aria-valuemin': min,
       'aria-valuemax': max,
-      'aria-valuenow': mixed || !Number.isFinite(value) ? undefined : value,
+      'aria-valuenow': mixed || !Number.isFinite(value) ? undefined : roundTo(value, precision),
       'aria-valuetext': said,
       'aria-orientation': 'horizontal',
       'aria-disabled': off || undefined,
