@@ -147,7 +147,7 @@ export const FILLS = [
 export const FILLS_UNDER = ['--pu-ground-panel', '--pu-ground-raised'] as const;
 
 /** The one rule of use the tokens rest on (tokens.css, by the inks): on what floats, ink 3 is not used on these. */
-export const INK_3_NOT_ON_RAISED: readonly string[] = ['--pu-fill-chosen', '--pu-press', '--pu-key-soft'];
+export const INK_3_NOT_ON_RAISED: readonly string[] = ['--pu-fill-chosen', '--pu-key-soft'];
 
 /** The inks that carry words, held to 4.5 : 1 on every ground and fill. */
 export const TEXT_INKS = ['--pu-ink-1', '--pu-ink-2', '--pu-ink-3'] as const;

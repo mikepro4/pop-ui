@@ -147,11 +147,11 @@ test('every ink holds its contrast on every ground and fill, in both themes and 
     .filter((k) => k.need > 0 && k.ratio < k.need)
     .map((k) => `${k.theme} ${k.scope}: ${k.ink} on ${k.on} is ${k.ratio.toFixed(2)}, needs ${k.need}`);
   assert.deepEqual(failing, []);
-  // The pairs excused from 4.5 are exactly the ones named in tokens.css: ink 3 on three fills of what floats.
+  // The pairs excused from 4.5 are exactly the ones named in tokens.css: ink 3 on two fills of what floats.
   const excused = checks.filter((k) => k.need === 0 && k.what.startsWith('ink 3 not used'));
   assert.deepEqual(
     [...new Set(excused.map((k) => k.on))].sort(),
-    ['--pu-fill-chosen over --pu-ground-raised', '--pu-key-soft over --pu-ground-raised', '--pu-press over --pu-ground-raised'],
+    ['--pu-fill-chosen over --pu-ground-raised', '--pu-key-soft over --pu-ground-raised'],
   );
 });
 
