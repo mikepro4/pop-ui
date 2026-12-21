@@ -108,7 +108,8 @@ export function createSite(root = existsSync(built) ? built : path.join(here, 'p
       return res.end(head ? undefined : 'ok\n');
     }
     const file = fileFor(root, url.pathname);
-    if (file) {
+    // The 404 page is only ever the answer to something missing, with its status: never a 200 for /404.
+    if (file && path.basename(file) !== '404.html') {
       const ext = /** @type {keyof typeof TYPES} */ (path.extname(file).toLowerCase());
       const type = TYPES[ext] ?? 'application/octet-stream';
       return send(res, 200, { ...secure, 'content-type': type, 'cache-control': cacheFor(file), 'content-length': statSync(file).size }, file, head);

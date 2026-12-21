@@ -2,7 +2,8 @@
 // every other file are asked for again each time, so a deploy is seen at once and new HTML never meets an old script.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -45,5 +46,39 @@ test('the server says so in its headers: the HTML no-cache, the hashed files a y
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('nothing outside the served folder, however the path is spelt; and the 404 page is never a 200', async () => {
+  const base = mkdtempSync(path.join(tmpdir(), 'pop-ui-site-'));
+  const root = path.join(base, 'out');
+  mkdirSync(root);
+  writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>Page</title>');
+  writeFileSync(path.join(root, '404.html'), '<!doctype html><title>Missing</title>');
+  // A file just outside the folder: a path that reached it would be answered 200.
+  writeFileSync(path.join(base, 'secret.txt'), 'not for the site');
+  const server = createSite(root);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address() as AddressInfo;
+  // Sent as written: fetch would resolve the dots itself before sending.
+  const status = (raw: string) =>
+    new Promise<number>((done, fail) => {
+      const asked = request({ host: '127.0.0.1', port, path: raw, method: 'GET' }, (answer) => {
+        answer.resume();
+        answer.on('end', () => done(answer.statusCode ?? 0));
+      });
+      asked.on('error', fail);
+      asked.end();
+    });
+  try {
+    for (const raw of ['/..%2fsecret.txt', '/%2e%2e%2fsecret.txt', '/..%2f..%2fpackage.json', '/%2e%2e%2f%2e%2e%2fpackage.json', '/x/..%2f..%2fsecret.txt'])
+      assert.equal(await status(raw), 404, raw);
+    assert.equal(await status('/404'), 404, '/404 is not a page');
+    assert.equal(await status('/404.html'), 404);
+    assert.equal(await status('/nothing-here'), 404);
+    assert.equal(await status('/'), 200);
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+    rmSync(base, { recursive: true, force: true });
   }
 });

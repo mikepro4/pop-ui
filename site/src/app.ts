@@ -269,14 +269,23 @@ export function App(): ReactElement {
       'section',
       { className: 'site-notes' },
       h('h2', null, 'How to try it'),
+      // The ways at a desk, and the ways under a finger: each list is shown by the density scope, as the rows are.
       h(
         'ul',
-        null,
+        { className: 'site-desk' },
         h('li', null, 'Drag the name Time or Place sideways: one step for every 2 px; hold ⇧ for ten steps, ⌥ for a tenth.'),
         h('li', null, 'Drag along a bar: it moves by how far you go, never jumping to where you pressed.'),
         h('li', null, 'Double-click a name to put it back. Right-click a row, or press ⇧ F10, for its menu.'),
         h('li', null, 'With the pointer over Place, press K to add or delete a keyframe here, or press the diamond.'),
         h('li', null, 'Tab to a bar and use the arrow keys; Home and End go to its ends.'),
+      ),
+      h(
+        'ul',
+        { className: 'site-touch' },
+        h('li', null, 'Drag the name Time or Place sideways with a finger: one step for every 2 px.'),
+        h('li', null, 'Drag along a bar: it moves by how far you go, never jumping to where you pressed.'),
+        h('li', null, 'Hold a row still for its menu: put it back, add or delete a keyframe, copy, paste.'),
+        h('li', null, 'Press the diamond beside Place to add or delete a keyframe here.'),
       ),
       h('h2', null, 'The diamond'),
       h(

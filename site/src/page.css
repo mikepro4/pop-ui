@@ -253,6 +253,15 @@
     gap: 4px;
   }
 
+  /* How to try it: the desk's ways or a finger's, by the density scope. */
+  .site-desk {
+    display: var(--pu-desk-only);
+  }
+
+  .site-touch {
+    display: var(--pu-touch-only);
+  }
+
   /* The diamond's three marks drawn bare, in the colours the part gives them. */
   .site-mark {
     display: inline-grid;
