@@ -6,6 +6,7 @@ import { dom, frame, implicitCapture, key, pointer } from './dom.test-helper.ts'
 import { cleanup, mount, watchListeners } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { loadSheets } from '../../scripts/styles/css.ts';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState, type ReactNode } from 'react';
 import { applyMoves } from '../time/moves.ts';
@@ -1336,4 +1337,13 @@ test('while the rows scroll nothing in them fades (a pointer resting over them w
   assert.ok(rule && /transition:\s*none/.test(rule[1]!), 'the stylesheet takes every fade away from the rows while they scroll');
   m.unmount();
   assert.equal(grid.hasAttribute('data-scrolling'), false);
+});
+
+test('the top edge under a finger is a strip of 44 px in the flow, in both touch scopes (in a browser every point of it takes a press)', () => {
+  const blocks = loadSheets().flatMap((s) => s.blocks).filter((b) => b.file === 'scopes.css');
+  const touch = blocks.filter((b) => b.prelude === '[data-density="touch"]' || (b.prelude === ':root:not([data-density])' && b.path.some((p) => p === '@media (pointer: coarse)')));
+  const value = (b: (typeof blocks)[number], prop: string) => b.decls.filter((d) => d.prop === prop).at(-1)?.value;
+  const edges = touch.filter((b) => value(b, '--pu-timeline-edge') !== undefined);
+  assert.equal(edges.length, 2, 'the touch scope and the coarse pointer’s default');
+  for (const b of edges) assert.deepEqual([value(b, '--pu-timeline-edge'), value(b, '--pu-timeline-edge-place')], ['44px', 'relative'], b.path.join(' > '));
 });
