@@ -543,3 +543,11 @@ test('without a menu provider a right click on an edge or a rail opens nothing, 
   assert.ok(event.defaultPrevented);
   assert.ok(dom.document.querySelector('[role="menu"]') === null);
 });
+
+test('a wrapped panel’s kept size comes back after a reload: the restore waits for it to register', async () => {
+  undo.push(measure('pu-group', 1440, 800));
+  dom.localStorage.setItem(`${STORE_PREFIX}wrapped`, JSON.stringify({ step: 0, layout: { layers: { size: 320, folded: false } } }));
+  mount(h(PanelGroup, { storageKey: 'wrapped', children: [h(Wrapped, { key: 'w', id: 'layers' }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+  await wait(10);
+  assert.equal(sizeOf('layers'), '320px');
+});
