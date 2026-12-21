@@ -22,10 +22,10 @@ export type IconProps = {
 
 export type IconComponent = ((props: IconProps) => ReactElement) & { readonly iconName: string; displayName?: string };
 
-/** The svg's attributes, in the order iconMarkup (markup.ts) writes them, so the two give the same markup. */
-export function svgAttributes(name: string, props: IconProps, viewBox: string): Record<string, unknown> {
-  const { size, label, className, style, ref } = props;
-  const attrs: Record<string, unknown> = {
+/** The svg's attributes, in the order iconMarkup (markup.ts) writes them, so the two give the same markup. Kept
+ *  small on purpose: it is the part every icon shares, and the whole of what one icon adds to a bundle but its path. */
+export function svgAttributes(name: string, { size, label, className, ...rest }: IconProps, viewBox: string): Record<string, unknown> {
+  return {
     className: className ? `pu-icon ${className}` : 'pu-icon',
     viewBox,
     width: 16,
@@ -37,37 +37,23 @@ export function svgAttributes(name: string, props: IconProps, viewBox: string): 
     strokeLinejoin: 'round',
     focusable: 'false',
     'data-pu-icon': name,
+    'data-pu-size': size,
+    role: label ? 'img' : undefined,
+    'aria-label': label,
+    'aria-hidden': label ? undefined : true,
+    ...rest,
   };
-  if (size) attrs['data-pu-size'] = size;
-  if (label) {
-    attrs.role = 'img';
-    attrs['aria-label'] = label;
-  } else attrs['aria-hidden'] = true;
-  if (style) attrs.style = style;
-  if (ref) attrs.ref = ref;
-  return attrs;
 }
 
-/** The three kinds of path an icon is made of, as React elements. */
-function parts(paths: IconPaths): ReactElement[] {
-  const out: ReactElement[] = [];
-  if (paths.line) out.push(createElement('path', { key: 'line', d: paths.line }));
-  if (paths.solid) out.push(createElement('path', { key: 'solid', d: paths.solid, fill: 'currentColor' }));
-  if (paths.fill) out.push(createElement('path', { key: 'fill', d: paths.fill, fill: 'currentColor', stroke: 'none' }));
-  return out;
+function named(name: string, displayName: string, render: (props: IconProps) => ReactElement): IconComponent {
+  return Object.assign(render, { iconName: name, displayName });
 }
 
-function named(name: string, render: (props: IconProps) => ReactElement): IconComponent {
-  const component = render as IconComponent & { iconName: string };
-  component.iconName = name;
-  component.displayName = `${name.replace(/(^|-)([a-z0-9])/g, (_, __, c: string) => c.toUpperCase())}Icon`;
-  return component;
-}
-
-/** One of POP UI's own icons, from its paths. */
-export function drawn(name: string, paths: IconPaths): IconComponent {
-  const children = parts(paths);
-  return named(name, (props: IconProps) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), ...children));
+/** One of POP UI's own icons, from its paths: a line, a solid (filled and lined) and a fill, each when given. */
+export function drawn(name: string, displayName: string, { line, solid, fill }: IconPaths): IconComponent {
+  const c = 'currentColor';
+  const children = [line && createElement('path', { d: line }), solid && createElement('path', { d: solid, fill: c }), fill && createElement('path', { d: fill, fill: c, stroke: 'none' })];
+  return named(name, displayName, (props) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), ...children));
 }
 
 /**
@@ -79,5 +65,6 @@ export function drawn(name: string, paths: IconPaths): IconComponent {
  */
 export function createIcon(name: string, paths: ReactNode, options: { filled?: boolean } = {}): IconComponent {
   const children = options.filled ? createElement('g', { fill: 'currentColor', stroke: 'none' }, paths) : paths;
-  return named(name, (props: IconProps) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), children));
+  const displayName = `${name.replace(/(^|-)([a-z0-9])/g, (_, __: string, ch: string) => ch.toUpperCase())}Icon`;
+  return named(name, displayName, (props: IconProps) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), children));
 }
