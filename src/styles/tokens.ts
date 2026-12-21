@@ -249,6 +249,8 @@ export const TOKENS = [
   '--pu-focus-ring',
   '--pu-focus-ring-on-accent',
   '--pu-kind',
+  '--pu-sheet-h',
+  '--pu-sheet-bottom',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

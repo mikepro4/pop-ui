@@ -1,0 +1,206 @@
+/*
+ * The sheet: from the foot of the screen, above the keyboard when it is up, full width with its top corners round;
+ * its height written on it as --pu-sheet-h by the sheet itself on every move (no transition while a finger holds
+ * it). A grabber, a 44 px head (hidden at peek), a body that scrolls only at full or fit. Turned, a panel at the end
+ * side. The safe area's padding box sits here too.
+ */
+
+@layer pop-ui.components {
+  .pu-sheet {
+    /* Written by the sheet: its height now, and how far above the screen's foot it stands. */
+    --pu-sheet-h: 0px;
+    --pu-sheet-bottom: 0px;
+
+    position: fixed;
+    right: 0;
+    bottom: calc(var(--pu-sheet-bottom) + var(--pu-keyboard));
+    left: 0;
+    z-index: var(--pu-z-sheet);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: var(--pu-sheet-h);
+    overflow: hidden;
+    border-radius: var(--pu-radius-3xl) var(--pu-radius-3xl) 0 0;
+    background: var(--pu-ground-sheet);
+    box-shadow: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
+    color: var(--pu-ink-1);
+    overscroll-behavior: contain;
+    transition: height var(--pu-duration-sheet) var(--pu-ease-out);
+
+    &[data-dragging] {
+      transition: none;
+    }
+
+    &[data-closing] {
+      transition-duration: var(--pu-duration-sheet-close);
+    }
+
+    &[data-modal] {
+      z-index: var(--pu-z-modal);
+    }
+
+    /* Turned: a panel of 340 px at the end side, below the bar, 8 px from the foot. */
+    &[data-side] {
+      top: calc(var(--pu-safe-top) + 44px);
+      right: calc(var(--pu-safe-right) + 8px);
+      bottom: calc(var(--pu-safe-bottom) + 8px);
+      left: auto;
+      width: min(340px, calc(100vw - 16px));
+      height: auto;
+      border-radius: var(--pu-radius-3xl);
+    }
+
+    &:focus-visible {
+      box-shadow: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
+    }
+  }
+
+  .pu-sheet__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--pu-z-scrim);
+    background: var(--pu-scrim);
+    animation: pu-fade var(--pu-duration-sheet) var(--pu-ease-colour);
+  }
+
+  @keyframes pu-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The grabber: a 16 px strip a finger drags, its bar a true pill of 36 × 5, white at 28%. */
+  .pu-sheet__grab {
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: var(--pu-sheet-grab);
+    border-radius: var(--pu-radius-sm);
+    cursor: var(--pu-cursor-grab);
+    touch-action: none;
+
+    &::before {
+      content: "";
+      display: block;
+      width: 36px;
+      height: 5px;
+      border-radius: 2.5px;
+      corner-shape: round;
+      background: rgb(var(--pu-ink-rgb) / 0.28);
+    }
+  }
+
+  .pu-sheet__head {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(44px, auto) 1fr minmax(44px, auto);
+    align-items: center;
+    gap: var(--pu-gap);
+    min-height: 44px;
+    padding: 0 var(--pu-gap);
+    touch-action: none;
+  }
+
+  .pu-sheet[data-detent="peek"] .pu-sheet__head {
+    display: none;
+  }
+
+  .pu-sheet__back {
+    --pu-iconbutton: 44px;
+  }
+
+  .pu-sheet__title {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font: var(--pu-weight-title) 17px / 1.2 var(--pu-font-sans);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-sheet__done {
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) 15px / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+
+    &:active {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-sheet__spacer {
+    display: block;
+    width: 44px;
+  }
+
+  .pu-sheet__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 8px var(--pu-edge) calc(var(--pu-safe-bottom) + 8px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .pu-sheet[data-detent="full"] .pu-sheet__body,
+  .pu-sheet[data-detent="fit"] .pu-sheet__body {
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+
+  /* A page of the stack slides in from the end side, and back. */
+  .pu-sheet__page[data-moving="in"] {
+    animation: pu-page-in var(--pu-duration-page) var(--pu-ease-out);
+  }
+
+  .pu-sheet__page[data-moving="out"] {
+    animation: pu-page-back var(--pu-duration-page) var(--pu-ease-out);
+  }
+
+  @keyframes pu-page-in {
+    from {
+      translate: calc(100% * var(--pu-motion)) 0;
+    }
+  }
+
+  @keyframes pu-page-back {
+    from {
+      translate: calc(-30% * var(--pu-motion)) 0;
+      opacity: 0;
+    }
+  }
+
+  /* The safe area: padded by the insets of the edges asked for, and by the keyboard at its foot when asked. */
+  .pu-safe-area[data-pu-safe~="top"] {
+    padding-top: var(--pu-safe-top);
+  }
+
+  .pu-safe-area[data-pu-safe~="right"] {
+    padding-right: var(--pu-safe-right);
+  }
+
+  .pu-safe-area[data-pu-safe~="bottom"] {
+    padding-bottom: var(--pu-safe-bottom);
+  }
+
+  .pu-safe-area[data-pu-safe~="left"] {
+    padding-left: var(--pu-safe-left);
+  }
+
+  .pu-safe-area[data-keyboard] {
+    padding-bottom: var(--pu-keyboard);
+  }
+
+  .pu-safe-area[data-keyboard][data-pu-safe~="bottom"] {
+    padding-bottom: calc(var(--pu-safe-bottom) + var(--pu-keyboard));
+  }
+}
