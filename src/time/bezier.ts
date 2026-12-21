@@ -8,7 +8,9 @@
 //   - `newtonThenHalving`, for the stretches of curve(…): up to 8 of Newton's steps from p, stopping within 1e-9;
 //     where the curve stands too upright for them, the same halving, at most 50 times.
 //
-// Either lands within 1e-9 of p in time, far inside the 1e-7 a browser's solver allows itself.
+// Either lands within 1e-9 of p in time. The value is then off by about the curve's slope × 1e-9: under 4e-7 on any
+// legal curve whose slope stays under 400, and at worst about 1.3e-5 at the one kind of place a legal curve can stand
+// upright inside its span (handles like x1 = 1, x2 = 0, around p = 0.5), where any solver's answer is that sensitive.
 
 /** x (or y) of the curve at its own parameter t, for handles a and b: the Bernstein sum written in Horner's form. */
 export function cubicAt(a: number, b: number, t: number): number {
@@ -57,8 +59,9 @@ export function newtonThenHalving(x1: number, x2: number, p: number): number {
 }
 
 /**
- * A cubic-bezier as a function of time: 0 at p ≤ 0 and 1 at p ≥ 1 exactly, whatever its numbers. x1 and x2 are
- * expected within 0 and 1 (parseEase refuses others); outside it the answer is still a number, never a throw.
+ * A cubic-bezier as a function of time: 0 at p ≤ 0 and 1 at p ≥ 1 exactly, whatever its numbers. Solved to 1e-9 in
+ * time, so about slope × 1e-9 in value (see above). x1 and x2 are expected within 0 and 1 (parseEase refuses others);
+ * outside it the answer is still a number, never a throw.
  */
 export function bezier(x1: number, y1: number, x2: number, y2: number): (p: number) => number {
   return (p) => {

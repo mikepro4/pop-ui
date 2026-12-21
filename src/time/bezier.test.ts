@@ -1,7 +1,10 @@
 // cubic-bezier against an independent port of WebKit's UnitBezier (Source/WebCore/platform/graphics/UnitBezier.h):
-// the solver browsers have used for CSS timing functions, here with a tight epsilon as the reference.
+// the solver browsers have used for CSS timing functions, here with a tight epsilon as the reference. The model solves
+// to 1e-9 in time, so its value is off by about slope × 1e-9: within 1e-7 on the presets and on curves of ordinary
+// slope; the last test holds the whole legal range to that slope-scaled bound.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cubicAt, halving } from './bezier.ts';
 import { bezier, easeAt, PRESETS, bezierOf } from './index.ts';
 
 class UnitBezier {
@@ -101,4 +104,36 @@ test('ends are exact and the curve is read through easeAt the same', () => {
   assert.equal(f(7), 1);
   assert.equal(f(Number.NaN), 0);
   for (let i = 0; i <= 100; i++) assert.equal(easeAt('cubic-bezier(0.16, 1, 0.3, 1)', i / 100), f(i / 100));
+});
+
+test('the full legal range: y from −4 to 4, x at and near 0 and 1, solved to 1e-9 in time', () => {
+  const xs = [0, 1e-4, 0.001, 0.01, 0.5, 0.99, 0.999, 1];
+  const ys = [-4, -1, 0, 1, 4];
+  let worstTime = 0;
+  let worstValue = 0;
+  for (const x1 of xs)
+    for (const y1 of ys)
+      for (const x2 of xs)
+        for (const y2 of ys) {
+          const ours = bezier(x1, y1, x2, y2);
+          const theirs = new UnitBezier(x1, y1, x2, y2);
+          for (let i = 1; i < 1000; i++) {
+            const p = i / 1000;
+            // In time: the parameter found puts x within 1e-9 of p.
+            worstTime = Math.max(worstTime, Math.abs(cubicAt(x1, x2, halving(x1, x2, p)) - p));
+            // In value: within the slope times that, against UnitBezier solved tightly.
+            const t = theirs.solveCurveX(p, 1e-14);
+            const dx = theirs.sampleCurveDerivativeX(t);
+            const dy = (3 * theirs.ay * t + 2 * theirs.by) * t + theirs.cy;
+            const slope = Math.abs(dx) > 1e-9 ? Math.abs(dy / dx) : Infinity;
+            const off = Math.abs(ours(p) - theirs.solve(p, 1e-14));
+            if (Number.isFinite(slope)) assert.ok(off <= 2e-9 * slope + 1e-12, `${x1}, ${y1}, ${x2}, ${y2} at ${p}: ${off}, slope ${slope}`);
+            worstValue = Math.max(worstValue, off);
+          }
+          assert.equal(ours(0), 0);
+          assert.equal(ours(1), 1);
+        }
+  assert.ok(worstTime < 1e-9, String(worstTime));
+  // The worst of all, where a curve stands upright inside its span, as the module's notes say.
+  assert.ok(worstValue < 2e-5, String(worstValue));
 });
