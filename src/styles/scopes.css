@@ -39,6 +39,7 @@
     --pu-icon-md: 14px;
     --pu-icon-lg: 16px;
 
+    --pu-scope-radius-from-base: 0;
     --pu-scope-radius-control: 7px;
     --pu-scope-radius-asset: 12px;
     --pu-scope-radius-xs: 3px;
@@ -80,16 +81,18 @@
     --pu-icon-md: 16px;
     --pu-icon-lg: 20px;
 
-    /* A control of 40 px or less is a full pill at the base radius of 20; the rest are parts of the base. */
-    --pu-scope-radius-control: var(--pu-radius-base);
-    --pu-scope-radius-asset: var(--pu-radius-base);
-    --pu-scope-radius-xs: calc(var(--pu-radius-base) * 0.2);
-    --pu-scope-radius-sm: calc(var(--pu-radius-base) * 0.3);
-    --pu-scope-radius-md: calc(var(--pu-radius-base) * 0.4);
-    --pu-scope-radius-lg: calc(var(--pu-radius-base) * 0.6);
-    --pu-scope-radius-xl: calc(var(--pu-radius-base) * 0.8);
-    --pu-scope-radius-2xl: var(--pu-radius-base);
-    --pu-scope-radius-3xl: calc(var(--pu-radius-base) * 1.2);
+    /* Every radius is drawn from the base radius (the last rule): a control of 40 px or less is a full pill at the
+       base of 20, and the rest are its parts (0.2, 0.3, 0.4, 0.6, 0.8, 1 and 1.2 of it). */
+    --pu-scope-radius-from-base: 1;
+    --pu-scope-radius-control: 0px;
+    --pu-scope-radius-asset: 0px;
+    --pu-scope-radius-xs: 0px;
+    --pu-scope-radius-sm: 0px;
+    --pu-scope-radius-md: 0px;
+    --pu-scope-radius-lg: 0px;
+    --pu-scope-radius-xl: 0px;
+    --pu-scope-radius-2xl: 0px;
+    --pu-scope-radius-3xl: 0px;
 
     --pu-scope-ink-3: 0.52;
     --pu-scope-well: 0.04;
@@ -103,7 +106,8 @@
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
-     nobody chose. The tests hold the two blocks equal. */
+     nobody chose. The tests hold the two blocks equal. Under touch POP UI draws no scrollbar of its own (its bar is
+     0 px wide even where the system is marked windows or linux): a finger scrolls by dragging the content. */
   [data-density="touch"] {
     --pu-control-sm: 36px;
     --pu-control-md: 44px;
@@ -124,6 +128,7 @@
     --pu-icon-md: 20px;
     --pu-icon-lg: 24px;
 
+    --pu-scope-radius-from-base: 0;
     --pu-scope-radius-control: 12px;
     --pu-scope-radius-asset: 16px;
     --pu-scope-radius-xs: 4px;
@@ -140,7 +145,7 @@
     --pu-scope-press: 0.12;
     --pu-scope-press-give: 0;
 
-    --pu-scrollbar: var(--pu-scrollbar-panel);
+    --pu-scrollbar: 0px;
     --pu-scrollbar-inset: 2px;
     --pu-scrollbar-least: 32px;
   }
@@ -166,6 +171,7 @@
       --pu-icon-md: 20px;
       --pu-icon-lg: 24px;
 
+      --pu-scope-radius-from-base: 0;
       --pu-scope-radius-control: 12px;
       --pu-scope-radius-asset: 16px;
       --pu-scope-radius-xs: 4px;
@@ -182,7 +188,7 @@
       --pu-scope-press: 0.12;
       --pu-scope-press-give: 0;
 
-      --pu-scrollbar: var(--pu-scrollbar-panel);
+      --pu-scrollbar: 0px;
       --pu-scrollbar-inset: 2px;
       --pu-scrollbar-least: 32px;
     }
@@ -196,7 +202,8 @@
     }
   }
 
-  /* The roles a scope and a theme make together, worked out again wherever either is declared. */
+  /* The roles a scope and a theme make together, and those made from the theming roles, worked out again wherever
+     a theme or a scope is declared. */
   :root,
   [data-theme],
   [data-density] {
@@ -206,14 +213,26 @@
     --pu-press: rgb(var(--pu-ink-rgb) / calc(var(--pu-scope-press) + var(--pu-press-lift)));
     --pu-press-scale: calc(1 - var(--pu-scope-press-give) * var(--pu-motion));
 
-    --pu-radius-control: calc(var(--pu-scope-radius-control) * var(--pu-radius-scale));
-    --pu-radius-asset: calc(var(--pu-scope-radius-asset) * var(--pu-radius-scale));
-    --pu-radius-xs: calc(var(--pu-scope-radius-xs) * var(--pu-radius-scale));
-    --pu-radius-sm: calc(var(--pu-scope-radius-sm) * var(--pu-radius-scale));
-    --pu-radius-md: calc(var(--pu-scope-radius-md) * var(--pu-radius-scale));
-    --pu-radius-lg: calc(var(--pu-scope-radius-lg) * var(--pu-radius-scale));
-    --pu-radius-xl: calc(var(--pu-scope-radius-xl) * var(--pu-radius-scale));
-    --pu-radius-2xl: calc(var(--pu-scope-radius-2xl) * var(--pu-radius-scale));
-    --pu-radius-3xl: calc(var(--pu-scope-radius-3xl) * var(--pu-radius-scale));
+    /* Radii: the scope's own (compact, touch) or parts of the base radius (comfortable), at 0.8 without corner-shape. */
+    --pu-radius-control: calc((var(--pu-scope-radius-control) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-asset: calc((var(--pu-scope-radius-asset) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-xs: calc((var(--pu-scope-radius-xs) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.2 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-sm: calc((var(--pu-scope-radius-sm) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.3 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-md: calc((var(--pu-scope-radius-md) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.4 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-lg: calc((var(--pu-scope-radius-lg) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.6 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-xl: calc((var(--pu-scope-radius-xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 0.8 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-2xl: calc((var(--pu-scope-radius-2xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+    --pu-radius-3xl: calc((var(--pu-scope-radius-3xl) * (1 - var(--pu-scope-radius-from-base)) + var(--pu-radius-base) * 1.2 * var(--pu-scope-radius-from-base)) * var(--pu-radius-scale));
+
+    /* What is made from the theming roles, so that setting --pu-accent or --pu-key-mark on any element with
+       data-theme or data-density redoes it there. */
+    --pu-accent-soft: color-mix(in srgb, var(--pu-accent) var(--pu-accent-soft-share), transparent);
+    --pu-accent-line: color-mix(in srgb, var(--pu-accent) 62%, transparent);
+    --pu-accent-fill: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-share), #000);
+    --pu-accent-fill-hover: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-hover-share), #000);
+    --pu-key-soft: color-mix(in srgb, var(--pu-key-mark) 16%, transparent);
+    /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
+    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
+    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
   }
 }

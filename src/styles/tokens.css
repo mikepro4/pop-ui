@@ -8,11 +8,19 @@
  *
  * Themes are an attribute: dark is the default (on :root and under data-theme="dark"); light is given under
  * data-theme="light". Either may be set on any element. color-scheme follows the theme, so form controls and the
- * system's own scrollbars match it.
+ * system's own scrollbars match it. Note that importing these styles therefore sets color-scheme: dark on :root,
+ * for the whole page, until you set data-theme="light" (or your own color-scheme outside the layer).
  *
- * To theme, set roles in your own CSS: --pu-accent, --pu-key, --pu-kind-1 to 7, --pu-radius-base,
- * --pu-corner-shape, --pu-font-sans, --pu-font-mono. Set them on :root, or on an element that carries data-theme or
- * data-density: the roles made from them (the accent's fill and tints, the radii) are worked out there.
+ * To theme, set roles in your own CSS: --pu-accent, --pu-on-accent, --pu-key, --pu-key-mark, --pu-kind-1 to 7,
+ * --pu-radius-base, --pu-corner-shape, --pu-font-sans, --pu-font-mono. Set them on :root, or on any element that
+ * carries data-theme or data-density: the roles made from them (the accent's tint, fills and focus ring, the key's
+ * tint, every radius) are worked out again by one rule on exactly those elements (the last rule of scopes.css).
+ * On an element with neither attribute, a role you set is used as it is, but what is made from it is not redone.
+ *
+ * Internal inputs. A few properties exist only to feed that rule and are not for you to read or set: the scope's
+ * sizes and strengths before the theme and the fallback act on them (--pu-scope-*), how much a theme lifts a
+ * strength (--pu-*-lift), how much of the accent a fill takes (--pu-*-share), and the cursor of the gesture under
+ * way (--pu-cursor-now). tokens.ts lists them apart, as INTERNAL; they may change in any release.
  *
  * Everything sits in @layer pop-ui.tokens, so any rule of yours outside a layer wins without !important.
  */
@@ -286,16 +294,14 @@
     /* The accent says "chosen". Words never stand on the plain accent: a filled, chosen control takes the fill,
        the accent mixed 76% with black in OKLab, under white words. */
     --pu-accent: var(--pu-raw-iris);
-    --pu-accent-soft: color-mix(in srgb, var(--pu-accent) 18%, transparent);
-    --pu-accent-line: color-mix(in srgb, var(--pu-accent) 62%, transparent);
-    --pu-accent-fill: color-mix(in oklab, var(--pu-accent) 76%, #000);
-    --pu-accent-fill-hover: color-mix(in oklab, var(--pu-accent) 86%, #000);
     --pu-on-accent: var(--pu-raw-white);
+    --pu-accent-soft-share: 18%;
+    --pu-accent-fill-share: 76%;
+    --pu-accent-fill-hover-share: 86%;
 
     /* The key colour says "keyed in time": as words (--pu-key) and as the diamond (--pu-key-mark). */
     --pu-key: var(--pu-raw-yellow);
-    --pu-key-soft: color-mix(in srgb, var(--pu-key) 16%, transparent);
-    --pu-key-mark: var(--pu-key);
+    --pu-key-mark: var(--pu-raw-yellow);
     --pu-key-edge: transparent;
 
     /* Status. A failure is always danger, never the warning's amber. */
@@ -330,10 +336,6 @@
     --pu-scrollbar-thumb-hover: rgb(var(--pu-ink-rgb) / 0.44);
     --pu-scrollbar-thumb-held: rgb(var(--pu-ink-rgb) / 0.56);
     --pu-scrollbar-lane-hover: rgb(var(--pu-ink-rgb) / 0.04);
-
-    /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
-    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
-    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
 
     /* The selection on a canvas, the same in both themes. */
     --pu-canvas-select: var(--pu-raw-select);
@@ -377,17 +379,15 @@
     --pu-ink-off: rgb(var(--pu-ink-rgb) / 0.4);
     --pu-ink-inverse: var(--pu-raw-white);
 
-    /* The deep accent is dark enough to carry white words itself, so here the fill is the accent. */
+    /* The deep accent is dark enough to carry white words itself, so here the fill is the whole accent. */
     --pu-accent: var(--pu-raw-iris-deep);
-    --pu-accent-soft: color-mix(in srgb, var(--pu-accent) 12%, transparent);
-    --pu-accent-line: color-mix(in srgb, var(--pu-accent) 62%, transparent);
-    --pu-accent-fill: var(--pu-accent);
-    --pu-accent-fill-hover: color-mix(in oklab, var(--pu-accent) 88%, #000);
     --pu-on-accent: var(--pu-raw-white);
+    --pu-accent-soft-share: 12%;
+    --pu-accent-fill-share: 100%;
+    --pu-accent-fill-hover-share: 88%;
 
     /* Keyed words in a deep ochre; the diamond keeps its yellow, with an edge of ink. */
     --pu-key: var(--pu-raw-ochre);
-    --pu-key-soft: color-mix(in srgb, var(--pu-raw-yellow-deep) 16%, transparent);
     --pu-key-mark: var(--pu-raw-yellow-deep);
     --pu-key-edge: rgb(var(--pu-ink-rgb) / 0.5);
 
@@ -420,9 +420,6 @@
     --pu-scrollbar-thumb-hover: rgb(var(--pu-ink-rgb) / 0.46);
     --pu-scrollbar-thumb-held: rgb(var(--pu-ink-rgb) / 0.56);
     --pu-scrollbar-lane-hover: rgb(var(--pu-ink-rgb) / 0.04);
-
-    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
-    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
 
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);
