@@ -20,3 +20,16 @@ export type { KeyEasingSlot, KeyPopoverProps } from '../react/key-popover.ts';
 export { FoldStrip } from '../react/fold-strip.ts';
 export type { FoldStripProps, StripSpan } from '../react/fold-strip.ts';
 export type { TimelineMessages } from '../react/timeline-messages.ts';
+// The editor's frame: the shell, the panel group and its edges, tabs, the context menu and its registry, the bar.
+export { EditorShell, useEditorShell } from '../react/editor-shell.ts';
+export type { EditorShellProps, ShellForm, ShellKeys, ShellPhone } from '../react/editor-shell.ts';
+export { PanelGroup } from '../react/panel-group.ts';
+export type { LayoutWhy, PanelGroupProps, PanelLayout } from '../react/panel-group.ts';
+export { Tabs } from '../react/tabs.ts';
+export type { Tab, TabsProps } from '../react/tabs.ts';
+export { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useContextMenu, useOwnMenu } from '../react/context-menu.ts';
+export type { Command, ContextMenuProviderProps, MenuDefinition, MenuLine, MenuRegistry, MenuRule, MenuTarget, OwnMenu } from '../react/context-menu.ts';
+export { TopBar } from '../react/top-bar.ts';
+export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
+export { FRAME_MESSAGES } from '../react/frame-messages.ts';
+export type { FrameMessages } from '../react/frame-messages.ts';

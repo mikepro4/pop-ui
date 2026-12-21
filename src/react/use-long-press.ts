@@ -3,7 +3,7 @@
 // calls, and the release that follows is not a press. With onLift, the hold first lifts the thing: a carry that
 // follows belongs to a drag (usePointerDrag with afterHold), and a still release opens the menu.
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
-import { forgetLift, holdAt, isDragging, markLifted, swallowNextClick } from './hold.ts';
+import { forgetAnswer, forgetLift, holdAt, isDragging, markAnswered, markLifted, swallowNextClick } from './hold.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
 type Kind = 'mouse' | 'pen' | 'touch';
@@ -100,6 +100,7 @@ export function useLongPress(
         return;
       }
       fired.current = true;
+      markAnswered(p.pointerId);
       p.view.navigator?.vibrate?.(10);
       swallow(p);
       const o = latest.current;
@@ -163,6 +164,7 @@ export function useLongPress(
           return;
         }
         fired.current = false;
+        forgetAnswer(event.pointerId);
         if (o.disabled || event.button !== 0) return;
         const pointerType = kindOf(event.pointerType);
         if (!(o.pointers ?? ['touch', 'pen']).includes(pointerType)) return;

@@ -1,0 +1,301 @@
+/*
+ * TopBar. 40 px (56 under a finger at a desk), the panel ground with a ring of the line, 6 px in at each end, three
+ * clusters 12 px apart: the start (the main menu's button, the place, the title, its state), the adding (Add… in the
+ * middle of the bar, the kinds hanging off its end), the end (what can leave, then the mode and the kept actions at the
+ * end). Inside an EditorShell's bar the shell draws the surface. Its parts are 28 px.
+ *
+ *   rest       the clusters at their places
+ *   hover      a part one step of fill; Add… a deeper accent
+ *   pressed    Add… gives by the scope's token; held at its hover fill while its library is open
+ *   focus      the ring inside a part; white inside Add…
+ *   disabled   an add at 40%, its reason in its tooltip
+ *
+ * Under the touch scope: the phone's bar, 44 px, back, the title with its state under it, More, the first kept action.
+ */
+
+@layer pop-ui.components {
+  .pu-topbar {
+    --pu-topbar-pad: 6px;
+    --pu-topbar-gap: 12px;
+    --pu-topbar-h: calc(var(--pu-control-md) + 12px);
+    --pu-topbar-phone: 44px;
+    --pu-iconbutton: max(28px, var(--pu-target));
+    --pu-button-h: max(28px, var(--pu-target));
+
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--pu-topbar-gap);
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: var(--pu-topbar-h);
+    padding-inline: var(--pu-topbar-pad);
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 1.2 var(--pu-font-sans);
+    outline: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  /* In the shell's bar, the shell draws the surface. */
+  .pu-shell__bar > .pu-topbar {
+    background: none;
+    box-shadow: none;
+  }
+
+  .pu-topbar__start,
+  .pu-topbar__end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .pu-topbar__start {
+    justify-self: start;
+    max-inline-size: 100%;
+  }
+
+  .pu-topbar__end {
+    justify-content: flex-end;
+    justify-self: end;
+    max-inline-size: 100%;
+  }
+
+  .pu-topbar__menu,
+  .pu-topbar__title {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    block-size: var(--pu-iconbutton);
+    margin: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: inherit;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover {
+      background: var(--pu-fill-2);
+    }
+
+    &:active {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-topbar__menu {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+
+  .pu-topbar__logo {
+    display: flex;
+    align-items: center;
+    max-block-size: 20px;
+  }
+
+  .pu-topbar__chevron,
+  .pu-topbar__plus {
+    display: flex;
+
+    & svg {
+      inline-size: var(--pu-icon-sm);
+      block-size: var(--pu-icon-sm);
+    }
+  }
+
+  .pu-topbar__chevron {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-topbar__place {
+    flex: none;
+    color: var(--pu-ink-3);
+    white-space: nowrap;
+  }
+
+  .pu-topbar__slash {
+    flex: none;
+    color: var(--pu-ink-off);
+  }
+
+  /* The title is cut first when room runs out. */
+  .pu-topbar__title {
+    flex: 0 1 auto;
+    display: block;
+    min-inline-size: 0;
+    padding-inline: 6px;
+    margin-inline: -6px;
+    overflow: hidden;
+    font-weight: 550;
+    line-height: var(--pu-iconbutton);
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  span.pu-topbar__title:hover {
+    background: transparent;
+  }
+
+  .pu-topbar__field {
+    flex: 0 1 20ch;
+    box-sizing: border-box;
+    min-inline-size: 6ch;
+    block-size: var(--pu-iconbutton);
+    margin: 0;
+    padding-inline: 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: inherit;
+    font-weight: 550;
+    user-select: text;
+  }
+
+  .pu-topbar__status {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .pu-topbar__unsaved {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    block-size: 18px;
+    padding-inline: 7px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-key-soft);
+    color: var(--pu-key);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  /* Add… stands in the middle of the bar; the kinds hang off its end, so it stays where it was when they leave. */
+  .pu-topbar__adding {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-self: center;
+  }
+
+  .pu-topbar__add {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    block-size: var(--pu-button-h);
+    margin: 0;
+    padding-block: 0;
+    padding-inline: 9px 12px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-title) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background: var(--pu-accent-fill-hover);
+    }
+
+    &:active {
+      scale: var(--pu-press-scale);
+    }
+
+    &:not([data-word]) {
+      justify-content: center;
+      inline-size: var(--pu-button-h);
+      padding-inline: 0;
+    }
+  }
+
+  .pu-topbar__word {
+    display: block;
+  }
+
+  .pu-topbar__kinds {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(100% + 4px);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .pu-topbar__zoom,
+  .pu-topbar__mode,
+  .pu-topbar__kept {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  /* ------------------------------------------------------------------------------------------- the phone */
+
+  .pu-topbar[data-phone] {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: 8px;
+    min-block-size: var(--pu-topbar-phone);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .pu-topbar__name {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-inline-size: 0;
+
+    & > .pu-topbar__title {
+      margin: 0;
+      padding: 0;
+      font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+      line-height: 1.2;
+      block-size: auto;
+    }
+  }
+
+  .pu-topbar__under {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A contrast theme: Add… and the bar keep a drawn edge. */
+  @media (forced-colors: active) {
+    .pu-topbar,
+    .pu-topbar__add {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-topbar__unsaved {
+      border: 1px solid CanvasText;
+    }
+  }
+}

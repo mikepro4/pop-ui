@@ -1,10 +1,11 @@
 // Every word POP UI says, in one object a consumer can replace (MessagesProvider). This first set holds the words
 // of the values and their hooks; each later family adds its own field when it lands. A family whose words only its
 // own parts need keeps them in a module of its own and takes a replacement here (`ease`: the easing parts';
-// `timeline`: the timeline's; `picture`: the picture's parts').
+// `timeline`: the timeline's; `picture`: the picture's parts'; `frame`: the editor's frame).
 import type { EaseMessages } from './ease-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
+import type { FrameMessages } from './frame-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -61,6 +62,8 @@ export type Messages = {
   timeline?: Partial<TimelineMessages>;
   /** The picture's parts' words to replace; theirs are in picture-messages.ts, read by those parts alone. */
   picture?: Partial<PictureMessages>;
+  /** The editor frame's words to replace; theirs are in frame-messages.ts, read by those parts alone. */
+  frame?: Partial<FrameMessages>;
 };
 
 export const MESSAGES: Messages = {

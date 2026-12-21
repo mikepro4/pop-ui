@@ -1,0 +1,489 @@
+/*
+ * EditorShell and PanelGroup. The shell: the window ground, 8 px of air round and between its regions; a bar across
+ * the top on the panel ground (40 px compact, 56 under touch); the middle a row group (start panel, picture, end
+ * panel) over the dock, a column group's foot. Panels look afloat (their own corners and the air) but stay docked.
+ *
+ * A docked panel stands in a slot whose size is --pu-dock-size, written by the group (and, during a drag, by the
+ * edge at most once a frame, outside React). Folded, the slot is a rail of the panel's own surface whose first button
+ * stands where the panel's fold button stood. The edge is a 6 px target (24 under touch) centred in the gap, 12 px
+ * short of each end; its 2 px accent line shows on hover, focus and drag, with a tag of the size at the pointer.
+ *
+ *   rest       the edge invisible in the air; the panels at their sizes
+ *   hover      the edge's line, and the resize cursor
+ *   focus      the line in the full accent (a separator's mark)
+ *   dragging   the line held, the tag at the pointer, no transition anywhere in the group
+ *   folded     the rail; the panel's body hidden and inert
+ *
+ * The phone's form: the bar 44 px over the status strip, the picture, the play strip 52, the tool rail 64 (hidden
+ * under an open sheet and when turned), the tab bar 49 over the home strip.
+ */
+
+@layer pop-ui.components {
+  .pu-shell {
+    --pu-shell-pad: 8px;
+    --pu-shell-bar: calc(var(--pu-control-md) + 12px);
+    --pu-shell-phone-bar: 44px;
+    --pu-shell-strip: 52px;
+    --pu-shell-rail: 64px;
+    --pu-shell-tabs: 49px;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-gap);
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+    padding: var(--pu-shell-pad);
+    overflow: hidden;
+    background: var(--pu-ground);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-shell__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    min-block-size: var(--pu-shell-bar);
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    -webkit-touch-callout: none;
+    user-select: none;
+
+    & > * {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+
+  .pu-shell__body {
+    flex: 1 1 0;
+  }
+
+  .pu-shell__row {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .pu-shell__middle {
+    flex: 1 1 0;
+  }
+
+  /* The picture: the consumer's. Its own box, the sheet it may be driven by, and the ring F6 shows on it. */
+  .pu-shell__picture {
+    --pu-sheet-under: 0px;
+
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    outline: none;
+
+    & > * {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+
+  /* The bar form: the start panel over the picture's start side, opened from the bar. */
+  .pu-shell__float {
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    max-inline-size: 100%;
+
+    & > * {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+
+  .pu-shell__over {
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset: 0;
+    pointer-events: none;
+
+    & > * {
+      pointer-events: auto;
+    }
+  }
+
+  /* Only the picture: every region but the picture goes. */
+  .pu-shell[data-bare] > .pu-shell__bar,
+  .pu-shell[data-bare] .pu-dock {
+    display: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------- the phone */
+
+  .pu-shell[data-form="phone"] {
+    gap: 0;
+    padding: 0;
+
+    & > .pu-shell__bar {
+      min-block-size: calc(var(--pu-shell-phone-bar) + var(--pu-safe-top));
+      padding-block-start: var(--pu-safe-top);
+      padding-inline: max(8px, var(--pu-safe-left)) max(8px, var(--pu-safe-right));
+      border-radius: 0;
+      background: var(--pu-ground);
+      box-shadow: none;
+    }
+
+    & .pu-shell__picture {
+      border-radius: 0;
+    }
+  }
+
+  /* The picture refits above an open sheet that drives it (it covers the play strip first). */
+  .pu-shell[data-form="phone"][data-sheet] .pu-shell__picture {
+    margin-block-end: max(0px, calc(var(--pu-sheet-under) - var(--pu-shell-strip)));
+  }
+
+  .pu-shell__strip,
+  .pu-shell__rail,
+  .pu-shell__tabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    padding-inline: var(--pu-safe-left) var(--pu-safe-right);
+
+    & > * {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+
+  .pu-shell__strip {
+    block-size: var(--pu-shell-strip);
+  }
+
+  .pu-shell__rail {
+    block-size: var(--pu-shell-rail);
+  }
+
+  .pu-shell__tabs {
+    block-size: calc(var(--pu-shell-tabs) + var(--pu-safe-bottom));
+    padding-block-end: var(--pu-safe-bottom);
+  }
+
+  .pu-shell[data-sheet] > .pu-shell__rail {
+    display: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------- the group */
+
+  .pu-group {
+    --pu-edge-hit: 6px;
+    --pu-edge-line: 2px;
+    --pu-rail: 40px;
+
+    display: flex;
+    gap: var(--pu-gap);
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+
+    &[data-direction="column"] {
+      flex-direction: column;
+    }
+  }
+
+  /* Under a finger (an iPad's desk): a wider target that reaches 8 px over each neighbour, and a wider rail. */
+  [data-density="touch"] .pu-group,
+  .pu-group[data-density="touch"] {
+    --pu-edge-hit: 24px;
+    --pu-rail: 52px;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-group {
+      --pu-edge-hit: 24px;
+      --pu-rail: 52px;
+    }
+  }
+
+  .pu-group__fill {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 0;
+
+    & > * {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+
+  .pu-dock {
+    --pu-dock-size: 240px;
+
+    position: relative;
+    display: flex;
+    flex: none;
+    min-inline-size: 0;
+    min-block-size: 0;
+    inline-size: var(--pu-dock-size);
+    transition: inline-size var(--pu-duration-open) var(--pu-ease-out);
+
+    &[data-direction="column"] {
+      inline-size: auto;
+      block-size: var(--pu-dock-size);
+      transition-property: block-size;
+    }
+  }
+
+  /* Nothing animates while an edge is held: the panel and the picture follow the pointer exactly. */
+  .pu-group[data-dragging] > .pu-dock {
+    transition: none;
+  }
+
+  .pu-dock__body {
+    display: flex;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    min-block-size: 0;
+
+    & > * {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      min-block-size: 0;
+    }
+  }
+
+  .pu-dock[data-folded] > .pu-dock__body,
+  .pu-dock[data-folding] > .pu-dock__body {
+    visibility: hidden;
+  }
+
+  /* The fold button at the head's outer edge, centred where the rail's first button will stand. */
+  .pu-panel__head > .pu-panel__fold {
+    display: flex;
+    flex: none;
+    min-inline-size: auto;
+    overflow: visible;
+
+    &:first-child {
+      margin-inline-start: calc(var(--pu-rail) / 2 - var(--pu-iconbutton) / 2 - 12px);
+    }
+
+    &:last-child {
+      margin-inline-end: calc(var(--pu-rail) / 2 - var(--pu-iconbutton) / 2 - 6px);
+    }
+
+    & + :not(.pu-panel__actions) {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      overflow: hidden;
+    }
+  }
+
+  /* The mark of a side panel's toggle faces the side it folds to. */
+  .pu-dock:dir(rtl) .pu-dock__toggle svg,
+  .pu-shell__float:dir(rtl) .pu-dock__toggle svg {
+    rotate: y 180deg;
+  }
+
+  .pu-dock__rail {
+    --pu-iconbutton: max(28px, var(--pu-target));
+
+    position: absolute;
+    inset-block: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    inline-size: var(--pu-rail);
+    padding-block: calc((max(var(--pu-panel-head), var(--pu-target)) - var(--pu-iconbutton)) / 2) 8px;
+    overflow: hidden;
+    border-radius: var(--pu-radius-asset);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+  }
+
+  .pu-dock[data-side="start"] > .pu-dock__rail {
+    inset-inline-start: 0;
+  }
+
+  .pu-dock[data-side="end"] > .pu-dock__rail {
+    inset-inline-end: 0;
+  }
+
+  .pu-dock[data-folded] > .pu-dock__rail,
+  .pu-dock[data-folding] > .pu-dock__rail {
+    display: flex;
+  }
+
+  /* A foot's rail runs along it: its first button at the end, where the head's fold button stood. */
+  .pu-dock[data-direction="column"] > .pu-dock__rail {
+    inset: 0;
+    flex-direction: row-reverse;
+    inline-size: auto;
+    padding-block: 0;
+    padding-inline: calc(var(--pu-rail) / 2 - var(--pu-iconbutton) / 2);
+  }
+
+  .pu-dock__rail-body {
+    display: flex;
+    flex-direction: inherit;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .pu-dock__edge-at {
+    display: contents;
+  }
+
+  .pu-dock__edge {
+    position: absolute;
+    z-index: 1;
+    inset-block: 12px;
+    inset-inline-end: calc(-0.5 * (var(--pu-gap) + var(--pu-edge-hit)));
+    box-sizing: border-box;
+    inline-size: var(--pu-edge-hit);
+    outline: none;
+    cursor: var(--pu-cursor-edge-col);
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+
+    /* The line: 2 px of the accent in the middle of the target, shown on hover, focus and drag. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: calc(50% - var(--pu-edge-line) / 2);
+      inline-size: var(--pu-edge-line);
+      border-radius: calc(var(--pu-edge-line) / 2);
+      background-color: var(--pu-accent);
+      opacity: 0;
+      transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+    }
+
+    &:hover::before,
+    &[data-dragging]::before,
+    &:focus-visible::before {
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      box-shadow: none;
+    }
+  }
+
+  .pu-dock[data-side="end"] > .pu-dock__edge-at > .pu-dock__edge {
+    inset-inline-start: calc(-0.5 * (var(--pu-gap) + var(--pu-edge-hit)));
+    inset-inline-end: auto;
+  }
+
+  .pu-dock[data-direction="column"] > .pu-dock__edge-at > .pu-dock__edge {
+    inset-block: auto;
+    inset-inline: 12px;
+    inline-size: auto;
+    block-size: var(--pu-edge-hit);
+    cursor: var(--pu-cursor-edge-row);
+
+    &::before {
+      inset-block: auto;
+      inset-block-start: calc(50% - var(--pu-edge-line) / 2);
+      inset-inline: 0;
+      inline-size: auto;
+      block-size: var(--pu-edge-line);
+    }
+  }
+
+  .pu-dock[data-direction="column"][data-side="end"] > .pu-dock__edge-at > .pu-dock__edge {
+    inset-block-start: calc(-0.5 * (var(--pu-gap) + var(--pu-edge-hit)));
+  }
+
+  .pu-dock[data-direction="column"][data-side="start"] > .pu-dock__edge-at > .pu-dock__edge {
+    inset-block-end: calc(-0.5 * (var(--pu-gap) + var(--pu-edge-hit)));
+  }
+
+  /* The size while dragged, or Fold, beside the line at the pointer, toward the picture. */
+  .pu-dock__tag {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: calc(100% + 6px);
+    display: none;
+    padding: 2px 6px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+
+  .pu-dock__edge[data-dragging] > .pu-dock__tag {
+    display: block;
+  }
+
+  .pu-dock[data-side="end"] .pu-dock__tag {
+    inset-inline-start: auto;
+    inset-inline-end: calc(100% + 6px);
+  }
+
+  .pu-dock[data-direction="column"] .pu-dock__tag {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + 6px);
+    inset-inline-start: 0;
+    translate: -50% 0;
+  }
+
+  /* A contrast theme: the edges, the rails and the bar keep a drawn edge; the line in hand is the system's. */
+  @media (forced-colors: active) {
+    .pu-shell__bar,
+    .pu-dock__rail {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-dock__edge::before {
+      background: GrayText;
+      opacity: 1;
+    }
+
+    .pu-dock__edge:hover::before,
+    .pu-dock__edge[data-dragging]::before,
+    .pu-dock__edge:focus-visible::before {
+      background: Highlight;
+    }
+
+    .pu-dock__edge:focus-visible {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-dock__tag {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-shell__picture:focus-visible {
+      outline: 2px solid Highlight;
+    }
+  }
+}

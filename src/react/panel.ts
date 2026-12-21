@@ -2,10 +2,12 @@
 // A surface that holds one part of an editor: a 36 px head with its title (or tabs) and its actions, a body that is
 // its one scroller, an optional foot. A region landmark named by its title. A right click on its ground (where nothing
 // more particular answers), ⇧ F10 on the panel itself, or a finger held still on its ground opens its menu. Under the
-// touch scope the same children are drawn in a Sheet with its title, its actions in the sheet's first row. Docking,
-// resizing by an edge and folding to a rail come with the panel group (0.2) through `dock`.
-import { createElement, Fragment, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+// touch scope the same children are drawn in a Sheet with its title, its actions in the sheet's first row. Docked in a
+// PanelGroup (`dock`), it resizes by its edge and folds to a rail: the group tells it its side and its fold, and gives
+// it the fold button its head shows at its outer edge; docked, it stays a panel under touch (the group is a desk's).
+import { createElement, Fragment, useContext, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { useTouchScope } from './density.ts';
+import { DockSlotContext } from './dock-slot.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
@@ -14,7 +16,7 @@ import { SkeletonRows } from './skeleton.ts';
 import { useLongPress } from './use-long-press.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
 
-/** Docked to a side of a panel group (0.2): resized by its edge, folded to a rail. */
+/** Docked to a side of a panel group: resized by its edge, folded to a rail. */
 export type PanelDock = {
   side: 'start' | 'end';
   size?: number;
@@ -47,7 +49,7 @@ export type PanelProps = {
   loading?: boolean;
   /** Its form under the touch scope; false keeps it a panel. Default: a sheet with peek, half and full. */
   sheet?: Omit<SheetProps, 'children'> | false;
-  /** Honoured inside a panel group (0.2); ignored, with a warning in development, outside one. */
+  /** Honoured inside a PanelGroup (or an EditorShell's region); ignored, with a warning in development, outside one. */
   dock?: PanelDock;
   /** The menu of its ground (a right click where nothing more particular is). */
   menu?: readonly MenuEntry[] | false;
@@ -75,10 +77,11 @@ export function Panel(props: PanelProps): JSX.Element {
   const marker = useRef<HTMLSpanElement | null>(null);
   const [scrolls, setScrolls] = useState(false);
   const [place, setPlace] = useState<MenuPlace | null>(null);
+  const slot = useContext(DockSlotContext);
   const touch = useTouchScope(() => root.current ?? marker.current);
-  const asSheet = touch && sheet !== false;
+  const asSheet = touch && sheet !== false && !slot;
 
-  if (dock) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup (0.2); outside one it is ignored.');
+  if (dock && !slot) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup; outside one it is ignored.');
 
   // The body takes the keyboard (the arrows scroll it) only when it has something to scroll.
   useBrowserLayoutEffect(() => {
@@ -139,6 +142,7 @@ export function Panel(props: PanelProps): JSX.Element {
     );
   }
 
+  const foldFirst = slot !== null && slot.direction === 'row' && slot.side === 'start';
   const heading = createElement(`h${level}`, { id: titleId, className: 'pu-panel__title', dir: 'auto' }, title);
   const element = renderPart(
     render,
@@ -152,6 +156,8 @@ export function Panel(props: PanelProps): JSX.Element {
       'aria-busy': loading || undefined,
       'data-loading': loading || undefined,
       'data-pu-panel': '',
+      'data-side': slot?.side,
+      'data-folded': slot ? String(slot.folded) : undefined,
       tabIndex: lines ? -1 : undefined,
       ...ownEvents({ onKeyDown }),
       ...pressHandlers,
@@ -159,14 +165,18 @@ export function Panel(props: PanelProps): JSX.Element {
         createElement(
           'div',
           { key: 'h', className: 'pu-panel__head' },
+          // Docked, the fold button stands at the head's outer edge: before the title at the start side, after the
+          // actions at the end side and at a foot's.
+          foldFirst ? slot?.foldButton : null,
           head ?? (title !== undefined ? heading : null),
           actions ? createElement('div', { className: 'pu-panel__actions' }, actions) : null,
+          slot && !foldFirst ? slot.foldButton : null,
         ),
         createElement('div', { key: 'b', ref: body, className: 'pu-panel__body', 'data-flush': flush || undefined, tabIndex: scrolls ? 0 : undefined }, content),
         foot ? createElement('div', { key: 'f', className: 'pu-panel__foot' }, foot) : null,
       ],
     },
-    { folded: false },
+    { folded: slot?.folded ?? false },
   );
   return createElement(Fragment, null, element, menu$);
 }
