@@ -79,11 +79,10 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   const mixed = keys.some((k) => k.v !== first.v);
   const sameEase = keys.every((k) => k.ease === first.ease) ? first.ease : null;
 
-  const commit = (moves: KeyMove[], label: string, kind: 'type' | 'menu'): void => {
-    tl.previewKeys(null);
-    // Written whole, as the Timeline writes its own; to the consumer's onCommit when one is given here.
-    tl.commitKeys(moves, label, kind, props.onCommit);
-  };
+  // Written whole, as the Timeline writes its own; to the consumer's onCommit when one is given here. A value's or a
+  // time's commit carries the gesture of its inputs, so they are one gesture and its one commit; an easing pressed
+  // ends the preview of the one rested on first.
+  const commit = (moves: KeyMove[], label: string, kind: 'type' | 'menu', gesture?: string): void => tl.commitKeys(moves, label, kind, props.onCommit, gesture);
   const setValue = (v: number): KeyMove[] => keys.map((k) => ({ row: track.id, key: k.id, t: k.t, v }));
   const shift = (to: number): KeyMove[] => {
     let by = onFrame(to, fps) - first.t;
@@ -159,9 +158,9 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
         ...(track.unit ? { unit: track.unit } : {}),
         ...(track.format ? { format: track.format } : {}),
         menu: false,
-        onInput: (v: number) => tl.previewKeys(setValue(v)),
+        onInput: (v: number, gesture: string) => tl.previewKeys(setValue(v), gesture),
         onCancel: () => tl.previewKeys(null),
-        onCommit: (c: Commit<number>) => commit(setValue(c.value), words.keyValue, 'type'),
+        onCommit: (c: Commit<number>) => commit(setValue(c.value), words.keyValue, 'type', c.gesture),
       }),
       h(ValueRow, {
         label: words.time,
@@ -175,9 +174,10 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
         units: { f: 1 / fps },
         disabled: readOnly,
         menu: false,
-        onInput: (t: number) => tl.previewKeys(shift(t)),
+        // A time scrubbed, dialled or stepped is drawn on the timeline as it changes (the keys go where it puts them).
+        onInput: (t: number, gesture: string) => tl.previewKeys(shift(t), gesture),
         onCancel: () => tl.previewKeys(null),
-        onCommit: (c: Commit<number>) => commit(shift(c.value), words.keyTime, 'type'),
+        onCommit: (c: Commit<number>) => commit(shift(c.value), words.keyTime, 'type', c.gesture),
       }),
       h('div', { className: 'pu-keypopover__arrives' }, h('span', { className: 'pu-keypopover__label' }, words.arrives), picks),
       );

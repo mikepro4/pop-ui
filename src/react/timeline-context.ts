@@ -93,10 +93,19 @@ export type TimelineShared = {
   /** Ruler format, as the Ruler last told it. */
   rulerFormat: 'seconds' | 'timecode';
   setRulerFormat(format: 'seconds' | 'timecode'): void;
-  /** Commits key moves made by a part (the KeyPopover) as one step. */
-  commitKeys(moves: readonly KeyMove[], label: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void): void;
-  /** A preview of keys (an easing rested on) and its end. */
-  previewKeys(moves: readonly KeyMove[] | null): void;
+  /**
+   * Commits key moves made by a part (the KeyPopover) as one step. Given the gesture of the preview it ends (a time
+   * dialled, then let go), it is that gesture's one commit; any other preview is cancelled first.
+   */
+  commitKeys(moves: readonly KeyMove[], label: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string): void;
+  /**
+   * A preview of keys (an easing rested on, a value or a time typed, scrubbed or dialled) and its end (null: a
+   * cancel). Keys whose time it changes are drawn there, as a held arrow draws them. A gesture of the part's own keeps
+   * its inputs and its commit under one id.
+   */
+  previewKeys(moves: readonly KeyMove[] | null, gesture?: string): void;
+  /** Keys drawn apart from the run they stand in while a preview moves some of the run and not the rest. */
+  apart: ReadonlySet<string>;
   /** The consumer's commit, when there is one (the KeyPopover's default). */
   onKeysCommit: ((c: Commit<readonly KeyMove[]>) => void) | undefined;
   newKeyEase: Ease;

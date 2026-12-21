@@ -13,7 +13,7 @@ import { Timeline, type TimelineProps, type TimelineRow } from './timeline.ts';
 import { useHistory } from './use-history.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
-import type { BarSpan, TrackRow } from './timeline-context.ts';
+import { useTimeline, type BarSpan, type TimelineShared, type TrackRow } from './timeline-context.ts';
 import type { Commit } from './types.ts';
 
 afterEach(cleanup);
@@ -1114,4 +1114,114 @@ test('two timelines on a page: one never takes focus for the other, and each kee
   await act(async () => two.out.setRows(withB(two.out.rows, null)));
   assert.ok(two.m.host.contains(dom.document.activeElement), 'in the second');
   assert.equal(focusNow(), 'c');
+});
+
+// ------------------------------------------------------------------------------------- the fourth review's asks
+
+const translateOf = (el: HTMLElement | undefined): number => parseFloat(el?.style.getPropertyValue('translate') || '0');
+
+test('a time stepped in the key’s popover is drawn on the timeline as it changes, for a consumer that applies commits only: one commit under its inputs’ gesture; Esc puts it back', async () => {
+  const gestures: string[] = [];
+  const { m, log } = harness({ onKeysInput: (moves, g) => void (log.inputs.push([...moves]), gestures.push(g)) });
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const time = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]!;
+  await act(async () => time.focus());
+  await act(async () => key(time, 'keydown', 'ArrowUp'));
+  for (let i = 0; i < 2; i += 1) await act(async () => key(time, 'keydown', 'ArrowUp', { repeat: true }));
+  assert.equal(log.inputs.length, 3);
+  assert.equal(log.commits.length, 0);
+  assert.equal(keyEl(m, 'b').getAttribute('data-t'), '1', 'the rows are as they were');
+  assert.ok(Math.abs(translateOf(keyEl(m, 'b')) - 3 * (PPS / FPS)) < 1e-6, `drawn 3 frames on: ${keyEl(m, 'b').style.getPropertyValue('translate')}`);
+  assert.equal(translateOf(keyEl(m, 'c')), 0, 'its neighbour stays');
+  await act(async () => key(time, 'keydown', 'Enter'));
+  assert.equal(log.commits.length, 1, 'one commit');
+  assert.equal(log.cancels, 0, 'and no cancel before it');
+  assert.ok(gestures.every((g) => g === log.commits[0]!.gesture), 'its inputs’ gesture');
+  assert.equal(keyEl(m, 'b').getAttribute('data-t'), String(Math.round((1 + 3 / FPS) * 1e6) / 1e6));
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '', 'drawn where the rows now put it, once');
+  // Esc in the middle: put back, told as a cancel, nothing committed.
+  await act(async () => key(time, 'keydown', 'ArrowDown'));
+  assert.ok(translateOf(keyEl(m, 'b')) < 0);
+  await act(async () => key(time, 'keydown', 'Escape'));
+  assert.equal(log.cancels, 1);
+  assert.equal(log.commits.length, 1);
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+});
+
+test('a run of which the popover moves one key is drawn as its keys while it moves, and as a run again at rest', async () => {
+  const rows = ROWS.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'b' ? { ...k, t: 0.5 + 1 / FPS } : k)) } : r));
+  const popover = h(Timeline.KeyPopover, { key: 'kp', row: 'opacity', keys: ['b'], open: true, onOpenChange() {} });
+  const { m, log } = harness({}, [h(Timeline.Ruler, { key: 'r' }), popover], rows);
+  assert.equal(keyEl(m, 'b').getAttribute('data-pu-run'), 'a b', 'a run at rest');
+  const time = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]!;
+  await act(async () => time.focus());
+  await act(async () => key(time, 'keydown', 'ArrowUp'));
+  const b = keyEl(m, 'b');
+  assert.ok(!b.hasAttribute('data-pu-run'), 'b drawn on its own');
+  assert.ok(Math.abs(translateOf(b) - PPS / FPS) < 1e-6, `b drawn a frame on: ${b.style.getPropertyValue('translate')}`);
+  assert.equal(translateOf(keyEl(m, 'a')), 0, 'a stays');
+  assert.ok(!keyEl(m, 'a').hasAttribute('data-pu-run'));
+  // Put back by Esc: the run is one again.
+  await act(async () => key(time, 'keydown', 'Escape'));
+  assert.equal(log.cancels, 1);
+  assert.equal(log.commits.length, 0);
+  assert.equal(keyEl(m, 'b').getAttribute('data-pu-run'), 'a b', 'the run again at rest');
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+});
+
+test('a part’s preview and its commit: under one gesture one commit and no cancel; a commit that changes nothing is that gesture’s cancel', async () => {
+  let tl: TimelineShared | null = null;
+  function Probe() {
+    tl = useTimeline();
+    return null;
+  }
+  const { m, log } = harness({}, [h(Timeline.Ruler, { key: 'r' }), h(Probe, { key: 'p' })]);
+  const later: KeyMove[] = [{ row: 'opacity', key: 'b', t: 1.5 }];
+  await act(async () => tl!.previewKeys(later, 'scrub:9001'));
+  assert.ok(translateOf(keyEl(m, 'b')) > 0);
+  await act(async () => tl!.commitKeys(later, 'Keyframe time', 'type', undefined, 'scrub:9001'));
+  assert.deepEqual([log.commits.length, log.cancels, log.commits[0]!.gesture], [1, 0, 'scrub:9001']);
+  // Moved there and dialled back: nothing changes, so nothing is committed and the inputs are cancelled.
+  const here: KeyMove[] = [{ row: 'opacity', key: 'b', t: 1.5 }];
+  await act(async () => tl!.previewKeys([{ row: 'opacity', key: 'b', t: 2.5 }], 'scrub:9002'));
+  await act(async () => tl!.commitKeys(here, 'Keyframe time', 'type', undefined, 'scrub:9002'));
+  assert.deepEqual([log.commits.length, log.cancels], [1, 1]);
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+  // Another gesture's commit while one is previewed: the preview is cancelled first.
+  await act(async () => tl!.previewKeys([{ row: 'opacity', key: 'b', t: 2.5 }], 'scrub:9003'));
+  await act(async () => tl!.commitKeys([{ row: 'opacity', key: 'b', t: 1.5, ease: 'in' }], 'Easing', 'menu'));
+  assert.deepEqual([log.commits.length, log.cancels], [2, 2]);
+  assert.notEqual(log.commits[1]!.gesture, 'scrub:9003');
+});
+
+test('a popover’s time committed and applied a frame later: the key stays drawn where it went until then; never applied, it goes back two frames on', async () => {
+  for (const applies of [true, false]) {
+    const commits: Commit<readonly KeyMove[]>[] = [];
+    const box: { out: ReturnType<typeof withHistory>['out'] | null; apply: (() => void) | null } = { out: null, apply: null };
+    const { m, out } = withHistory({
+      onKeysCommit: (c) => {
+        commits.push(c);
+        if (applies) box.apply = () => box.out!.setRows(applyMoves(box.out!.rows, c.value));
+      },
+    });
+    box.out = out;
+    await act(async () => keyEl(m, 'b').focus());
+    await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+    const time = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]!;
+    await act(async () => time.focus());
+    await act(async () => key(time, 'keydown', 'ArrowUp'));
+    await act(async () => key(time, 'keydown', 'Enter'));
+    assert.equal(commits.length, 1);
+    assert.equal(keyEl(m, 'b').getAttribute('data-t'), '1', 'not applied yet');
+    assert.ok(Math.abs(translateOf(keyEl(m, 'b')) - PPS / FPS) < 1e-6, `still drawn where it went: ${keyEl(m, 'b').style.getPropertyValue('translate')}`);
+    if (applies) await act(async () => box.apply!());
+    else
+      await act(async () => {
+        for (let i = 0; i < 3; i += 1) await frame();
+      });
+    assert.equal(keyEl(m, 'b').getAttribute('data-t'), applies ? String(Math.round((1 + 1 / FPS) * 1e6) / 1e6) : '1');
+    assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '', applies ? 'drawn by the rows alone' : 'back where the rows put it');
+    m.unmount();
+  }
 });
