@@ -91,18 +91,21 @@ export function buttonStep(o: { min?: number | undefined; max?: number | undefin
   return (o.max - o.min) / o.step > 200 ? (o.max - o.min) / 100 : o.step;
 }
 
+/** How close to a mark of the scale a value may be and still stand on it: a thousandth of the distance between marks. */
+const ON_MARK = 0.001;
+
 /**
- * One press of minus or plus: the next value of the grid of `by` (counted from `origin`) in that direction. A value
- * on the grid moves a whole `by`; one between two marks of the grid goes to the nearer mark ahead (3.37 with a step of
- * 1: minus gives 3, plus 4).
+ * The value a press of minus (−1) or plus (+1) gives: a neighbouring mark of the dial's scale, whose marks stand every
+ * `spacing` from `firstMark`. Counted in marks: the mark at or just under the value, and the one over it. A value on a
+ * mark goes to the next mark either way; a value between two goes to the mark on the side asked for.
  */
-export function stepAlong(value: number, sign: 1 | -1, by: number, origin = 0): number {
-  if (!(by > 0)) return value;
-  const at = (value - origin) / by;
-  const near = Math.round(at);
-  const onGrid = Math.abs(at - near) < 1e-9;
-  const mark = onGrid ? near + sign : sign > 0 ? Math.ceil(at) : Math.floor(at);
-  return origin + mark * by;
+export function nextMark(value: number, direction: 1 | -1, spacing: number, firstMark = 0): number {
+  if (!(spacing > 0)) return value;
+  const inMarks = (value - firstMark) / spacing;
+  const under = Math.floor(inMarks + ON_MARK);
+  const standsOnIt = inMarks - under <= ON_MARK;
+  const mark = direction > 0 ? under + 1 : standsOnIt ? under - 1 : under;
+  return firstMark + mark * spacing;
 }
 
 /** How fine a finger moves the scale at a speed (px per ms, smoothed): 1, a half, or a fifth. */
@@ -349,7 +352,7 @@ function DialBase(props: DialProps): JSX.Element {
     }
     clearTimeout(r.timer);
     const before = r.current;
-    r.current = settle(stepAlong(before, sign, buttonStep({ min: l.min, max: l.max, step: l.step }), l.min ?? 0));
+    r.current = settle(nextMark(before, sign, buttonStep({ min: l.min, max: l.max, step: l.step }), l.min ?? 0));
     input(r.current, r.gesture);
     ticks(before, r.current);
     r.timer = setTimeout(endSteps, STEP_RUN_MS);
@@ -522,6 +525,8 @@ function DialBase(props: DialProps): JSX.Element {
 
   // A long press on the name or the figure, or a right click: the value's menu.
   const { handlers: hold } = useLongPress(() => {
+    // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu.
+    if (live.current || run.current) return;
     if (onMenu && !off) onMenu();
   });
   const menuHandlers = onMenu
@@ -671,11 +676,11 @@ function DialBase(props: DialProps): JSX.Element {
 }
 
 /** A figure on the pad, held as its sign and the characters after it (digits and at most one point). */
-type Figure = { negative: boolean; digits: string };
+export type Figure = { negative: boolean; digits: string };
 const BLANK: Figure = { negative: false, digits: '' };
 
 /** The pad's keys, row by row, as the spec lays them out; every one but a digit says what it does. */
-type PadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'erase' | 'sign' | 'point' | 'reset' | 'done';
+export type PadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'erase' | 'sign' | 'point' | 'reset' | 'done';
 const KEY_ROWS: readonly (readonly PadKey[])[] = [
   ['1', '2', '3', 'erase'],
   ['4', '5', '6', 'sign'],

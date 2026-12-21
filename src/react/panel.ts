@@ -61,8 +61,6 @@ export type PanelProps = {
 /** Whether a press landed on the ground of `surface`: not on a control, a row or a head of its own. */
 export function onGround(target: Element | null, surface: Element | null): boolean {
   if (!target || !surface) return false;
-  // Only what is inside the surface in the page: a part drawn at the end of the body (a sheet, a menu) is not ground.
-  if (!surface.contains(target)) return false;
   const owner = target.closest('button, a[href], input, select, textarea, [role], [tabindex], [contenteditable], .pu-section__head');
   return !owner || owner === surface || !surface.contains(owner) || owner.classList.contains('pu-panel__body') || owner.classList.contains('pu-panel__sheet');
 }
