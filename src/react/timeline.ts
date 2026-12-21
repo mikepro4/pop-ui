@@ -459,6 +459,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const drawKeys = (moves: readonly KeyMove[] | null): void => {
     const els = new Set<HTMLElement>();
     const split: string[] = [];
+    const moving = new Set<string>();
     if (moves?.length) {
       const to = new Map(moves.filter((m) => !m.deleted).map((m) => [m.key, m.t]));
       const p = live.current.pps;
@@ -468,6 +469,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           const t = to.get(id);
           const now = keyNow(id)?.key.t;
           return t === undefined || now === undefined ? null : t - now;
+        });
+        ids.forEach((id, i) => {
+          if (by[i] !== null && Math.abs(by[i]!) >= 1e-9) moving.add(id);
         });
         if (by.every((d) => d === null || Math.abs(d) < 1e-9)) continue;
         if (by.some((d) => d === null || Math.abs(d - by[0]!) > 1e-9)) {
@@ -480,9 +484,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }
     for (const el of drawnKeys.current.els) if (!els.has(el)) el.style.removeProperty('translate');
     drawnKeys.current = { moves: moves?.length ? moves : null, els, settling: false };
-    if (moves === null || !moves.length) {
-      if (apart.size) setApart(new Set());
-    } else if (split.some((id) => !apart.has(id))) setApart(new Set([...apart, ...split]));
+    // Apart: the keys of a run that part of it leaves, and those already apart that are still away from their place.
+    const next = new Set([...split, ...[...apart].filter((id) => moving.has(id))]);
+    if (next.size !== apart.size || [...next].some((id) => !apart.has(id))) setApart(next);
   };
   /**
    * A drawn gesture committed: its keys stay drawn where they went until the rows that hold the commit are drawn (so

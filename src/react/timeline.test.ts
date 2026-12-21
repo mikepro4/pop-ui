@@ -1347,3 +1347,16 @@ test('the top edge under a finger is a strip of 44 px in the flow, in both touch
   assert.equal(edges.length, 2, 'the touch scope and the coarse pointer’s default');
   for (const b of edges) assert.deepEqual([value(b, '--pu-timeline-edge'), value(b, '--pu-timeline-edge-place')], ['44px', 'relative'], b.path.join(' > '));
 });
+
+test('a run’s key moved by the popover and stepped back to its place joins its run again while the popover stays open', async () => {
+  const rows = ROWS.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'b' ? { ...k, t: 0.5 + 1 / FPS } : k)) } : r));
+  const popover = h(Timeline.KeyPopover, { key: 'kp', row: 'opacity', keys: ['b'], open: true, onOpenChange() {} });
+  const { m } = harness({}, [h(Timeline.Ruler, { key: 'r' }), popover], rows);
+  const time = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]!;
+  await act(async () => time.focus());
+  await act(async () => key(time, 'keydown', 'ArrowUp'));
+  assert.ok(!keyEl(m, 'b').hasAttribute('data-pu-run'), 'apart while away');
+  await act(async () => key(time, 'keydown', 'ArrowDown'));
+  assert.equal(keyEl(m, 'b').getAttribute('data-pu-run'), 'a b', 'a run again, back in its place');
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+});
