@@ -16,11 +16,14 @@ export type IconMarkupOptions = {
   name?: string;
 };
 
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** As React escapes an attribute's value, so the two give the same markup. */
+const escape = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** One icon's svg, from its paths. */
+/** One icon's svg, from its paths. A size other than sm, md or lg is refused (it would be written into the markup). */
 export function iconMarkup(paths: IconPaths, options: IconMarkupOptions = {}): string {
   const { size, label, className, name } = options;
+  if (size !== undefined && size !== 'sm' && size !== 'md' && size !== 'lg') throw new TypeError(`iconMarkup: size is sm, md or lg, not ${JSON.stringify(size)}`);
   let open = `<svg class="${escape(className ? `pu-icon ${className}` : 'pu-icon')}" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"`;
   if (name) open += ` data-pu-icon="${escape(name)}"`;
   if (size) open += ` data-pu-size="${size}"`;

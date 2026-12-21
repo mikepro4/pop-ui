@@ -45,15 +45,11 @@ export function svgAttributes(name: string, { size, label, className, ...rest }:
   };
 }
 
-function named(name: string, displayName: string, render: (props: IconProps) => ReactElement): IconComponent {
-  return Object.assign(render, { iconName: name, displayName });
-}
-
 /** One of POP UI's own icons, from its paths: a line, a solid (filled and lined) and a fill, each when given. */
-export function drawn(name: string, displayName: string, { line, solid, fill }: IconPaths): IconComponent {
+export function drawn(iconName: string, displayName: string, { line, solid, fill }: IconPaths): IconComponent {
   const c = 'currentColor';
   const children = [line && createElement('path', { d: line }), solid && createElement('path', { d: solid, fill: c }), fill && createElement('path', { d: fill, fill: c, stroke: 'none' })];
-  return named(name, displayName, (props) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), ...children));
+  return Object.assign((props: IconProps) => createElement('svg', svgAttributes(iconName, props, '0 0 16 16'), ...children), { iconName, displayName });
 }
 
 /**
@@ -66,5 +62,5 @@ export function drawn(name: string, displayName: string, { line, solid, fill }: 
 export function createIcon(name: string, paths: ReactNode, options: { filled?: boolean } = {}): IconComponent {
   const children = options.filled ? createElement('g', { fill: 'currentColor', stroke: 'none' }, paths) : paths;
   const displayName = `${name.replace(/(^|-)([a-z0-9])/g, (_, __: string, ch: string) => ch.toUpperCase())}Icon`;
-  return named(name, displayName, (props: IconProps) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), children));
+  return Object.assign((props: IconProps) => createElement('svg', svgAttributes(name, props, '0 0 16 16'), children), { iconName: name, displayName });
 }
