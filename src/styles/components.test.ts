@@ -255,3 +255,12 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   assert.match(decl('.pu-curves__mode', 'min-width') ?? '', /var\(--pu-target\)/);
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });
+
+test('one key colour in the timeline: the name column’s Keyframe draws in the lanes’ key colour', () => {
+  const blocks = sheets.find((s) => s.file === 'components/timeline.css')!.blocks;
+  const own = blocks.find((b) => b.prelude === '.pu-timeline__name .pu-keyframe');
+  assert.ok(own, 'a rule for the name column’s Keyframe');
+  assert.ok(own.decls.some((d) => d.prop === '--pu-key-mark' && d.value === 'var(--pu-timeline-key-mark)'), 'its mark reads the lanes’ token');
+  const mark = blocks.find((b) => b.prelude === '.pu-timeline__mark')!;
+  assert.ok(mark.decls.some((d) => d.prop === 'background' && d.value === 'var(--pu-timeline-key-mark)'), 'and so do the lanes’ marks');
+});

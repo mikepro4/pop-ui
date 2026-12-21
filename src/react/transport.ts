@@ -1,0 +1,353 @@
+'use client';
+// Transport: Play and its neighbours in the middle of the timeline's head. To the start, the keyframe before, Play (a
+// true circle that turns into Pause in place, with a whole ring while getting ready), the keyframe after, loop, the
+// clock you can type and scrub, and the speed. Under a finger it is the play strip: Play, the scrub and the time.
+import {
+  createElement as h,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import type { TimeClock } from '../time/types.ts';
+
+import { IconButton } from './icon-button.ts';
+import { Menu } from './menu.ts';
+import { useMessages } from './messages-provider.ts';
+import { useTimelineWords, type TimelineWords } from './timeline-messages.ts';
+import { FoldStrip } from './fold-strip.ts';
+import { useTouchScope } from './density.ts';
+import { useBrowserLayoutEffect } from './parts.ts';
+import { readTyped } from './sums.ts';
+import { timeGlyph } from './time-glyphs.ts';
+import { clamp, onFrame, seconds } from './timeline-math.ts';
+import { useTimeline } from './timeline-context.ts';
+import { Tooltip } from './tooltip.ts';
+import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
+
+/** Play's five states, written as data-play on Play: ready, getting ready, plays when ready, playing, waiting mid-play. */
+export type PlayState = 'ready' | 'getting' | 'when-ready' | 'playing' | 'waiting';
+
+/** The three numbers of loading Play reads: every soon need ready, the share loaded (0 to 1), the seconds left or null. */
+export type TransportReady = { soonReady: boolean; share: number; left: number | null };
+
+export type TransportProps = {
+  playing: boolean;
+  onPlay(playing: boolean): void;
+  loop?: boolean;
+  onLoop?(loop: boolean): void;
+  /** 0.25, 0.5, 1 or 2. Without onRate the speed is not shown. */
+  rate?: number;
+  onRate?(rate: number): void;
+  /** Read from the Timeline inside one; required outside. */
+  time?: number;
+  length?: number;
+  fps?: number;
+  onTime?(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
+  clock?: TimeClock;
+  /** The keyframes before and after; inside a Timeline, its own. */
+  onPreviousKey?(): void;
+  onNextKey?(): void;
+  /** Under the touch scope: what stands before Play in the play strip (Undo, Redo). */
+  start?: ReactNode;
+  /** What Play needs to know of loading. Absent, everything is ready. */
+  ready?: TransportReady;
+};
+
+const RATES = [0.25, 0.5, 1, 2] as const;
+/** Pixels of scrub on the clock for one frame. */
+const PX_PER_FRAME = 4;
+
+
+/** What a Timeline asks of the Transport inside it: Space, ⇧ Space and ⇧ L. */
+export type TransportControl = { press(): void; fromStart(): void; loop(): void };
+
+/** How Play looks in each of its states: the word it is named by, its icon, and whether the loading ring shows. */
+const PLAY_LOOK: Readonly<Record<PlayState, { word: 'play' | 'pause' | 'playWhenReady'; icon: 'play' | 'pause'; ring: boolean }>> = {
+  ready: { word: 'play', icon: 'play', ring: false },
+  getting: { word: 'play', icon: 'play', ring: true },
+  'when-ready': { word: 'playWhenReady', icon: 'play', ring: true },
+  playing: { word: 'pause', icon: 'pause', ring: false },
+  waiting: { word: 'pause', icon: 'pause', ring: true },
+};
+
+/** The state Play is drawn in, from what the consumer says (playing, ready) and whether it is armed. */
+export function playState(playing: boolean, armed: boolean, ready: TransportReady | undefined): PlayState {
+  const soon = ready ? ready.soonReady : true;
+  if (playing) return soon ? 'playing' : 'waiting';
+  if (armed) return 'when-ready';
+  return soon ? 'ready' : 'getting';
+}
+
+/**
+ * What happens to Play: `press` (Play or Space), `ready` (everything soon needed has become ready), `ended` (playing
+ * stopped: the end, or a pause), `stop` (the consumer started or stopped playing some other way).
+ */
+export type PlayEvent = 'press' | 'ready' | 'ended' | 'stop';
+
+/**
+ * Play's machine: from a state and an event, whether Play stays armed (plays when ready) and what to tell the consumer
+ * (onPlay(true), onPlay(false) or nothing). Only `press` while getting ready arms it; only `ready` while armed plays.
+ */
+export function playStep(state: PlayState, event: PlayEvent): { armed: boolean; play?: boolean } {
+  if (event === 'press') {
+    if (state === 'ready') return { armed: false, play: true };
+    if (state === 'getting') return { armed: true };
+    if (state === 'when-ready') return { armed: false };
+    return { armed: false, play: false };
+  }
+  if (event === 'ready' && state === 'when-ready') return { armed: false, play: true };
+  return { armed: false };
+}
+
+/** The whole ring inside Play's circle: a track all round, and over it the share loaded, measured as a length of 1. */
+function Ring(props: { share: number }): JSX.Element {
+  const loaded = clamp(Number.isFinite(props.share) ? props.share : 0, 0, 1);
+  const circle = { cx: 16, cy: 16, r: 15, pathLength: 1 };
+  return h(
+    'svg',
+    { className: 'pu-transport__ring', viewBox: '0 0 32 32', 'aria-hidden': true, focusable: 'false' },
+    h('circle', { ...circle, className: 'pu-transport__ring-track' }),
+    h('circle', { ...circle, className: 'pu-transport__ring-share', strokeDasharray: '1 1', strokeDashoffset: 1 - loaded }),
+  );
+}
+
+export function Transport(props: TransportProps): JSX.Element {
+  const tl = useTimeline();
+  const messages = useMessages();
+  const words = useTimelineWords();
+  const { playing, onPlay, loop = false, onLoop, rate = 1, onRate, ready, start } = props;
+  const time = Number.isFinite(props.time ?? NaN) ? props.time! : (tl?.time ?? 0);
+  const length = Number.isFinite(props.length ?? NaN) && props.length! >= 0 ? props.length! : (tl?.length ?? 0);
+  const fps = Number.isFinite(props.fps ?? NaN) && props.fps! > 0 ? props.fps! : (tl?.fps ?? 30);
+  const clock = props.clock ?? tl?.clock;
+  const [armed, setArmed] = useState(false);
+  const state = playState(playing, armed, ready);
+  const latest = useLatest({ props, tl, time, length, fps, state });
+  const own = useRef<HTMLDivElement | null>(null);
+  // Which form it is drawn in: the desk's row, or the play strip under a finger, read from the scope it sits in. A
+  // server (and the first render in the browser, which must match it) draws both, the scope's tokens showing one;
+  // before the first paint only the one in force stays.
+  const touch = useTouchScope(() => own.current);
+  const [settled, setSettled] = useState(false);
+  useBrowserLayoutEffect(() => setSettled(true), []);
+
+  const tell = (t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void => {
+    const { props: p, tl: timeline, length: total, fps: rate$ } = latest.current;
+    const at = clamp(onFrame(t, rate$), 0, total);
+    if (p.onTime) p.onTime(at, how);
+    else timeline?.goTo(at, how);
+  };
+  const happen = (event: PlayEvent): void => {
+    const step = playStep(latest.current.state, event);
+    setArmed(step.armed);
+    if (step.play !== undefined) latest.current.props.onPlay(step.play);
+  };
+  const press = (): void => happen('press');
+  useEffect(() => {
+    if (!ready || ready.soonReady) happen('ready');
+  }, [ready?.soonReady]);
+  useEffect(() => happen(playing ? 'stop' : 'ended'), [playing]);
+
+  // The Timeline's Space, ⇧ Space and ⇧ L run through here.
+  useLayoutEffect(() => {
+    if (!tl) return;
+    const control: TransportControl = {
+      press,
+      fromStart: () => {
+        tell(0, 'jump');
+        if (!latest.current.props.playing) press();
+      },
+      loop: () => latest.current.props.onLoop?.(!latest.current.props.loop),
+    };
+    tl.transport.current = control;
+    return () => {
+      if (tl.transport.current === control) tl.transport.current = null;
+    };
+  });
+
+  // The clock: written from the moment outside React; typed, stepped and scrubbed.
+  const field = useRef<HTMLInputElement | null>(null);
+  const shown = useRef<HTMLSpanElement | null>(null);
+  const write = (t: number): void => {
+    const el = field.current;
+    if (el && el.ownerDocument.activeElement !== el) el.value = seconds(t);
+    if (shown.current) shown.current.textContent = seconds(t);
+  };
+  useBrowserLayoutEffect(() => write(time), [time]);
+  useEffect(() => {
+    if (tl) return tl.bus.listen(write);
+    return clock?.listen(write);
+  }, [tl?.bus, clock]);
+
+  // A press on the clock focuses its field as any field does; once it travels sideways it becomes a scrub, the field
+  // lets go of the typing, and the moment follows a frame per 4 px; let go, it is told once.
+  const scrub = useRef<{ from: number; t: number } | null>(null);
+  const clockBox = useRef<HTMLLabelElement | null>(null);
+  const [drag] = useState(() =>
+    createPointerDrag(() => ({
+      axis: 'x',
+      onPress() {
+        const { tl: timeline, time: now } = latest.current;
+        const from = timeline?.bus.now() ?? now;
+        scrub.current = { from, t: from };
+      },
+      onStart() {
+        field.current?.blur();
+        clockBox.current?.setAttribute('data-scrubbing', '');
+      },
+      onMove(at: DragAt) {
+        const s = scrub.current;
+        if (!s) return;
+        const { tl: timeline, fps: rate$, length: total } = latest.current;
+        s.t = clamp(s.from + Math.round(at.dx / PX_PER_FRAME) / rate$, 0, total);
+        timeline?.show(s.t);
+        if (field.current) field.current.value = seconds(s.t);
+      },
+      onEnd(_at: DragAt, moved: boolean) {
+        const s = scrub.current;
+        scrub.current = null;
+        clockBox.current?.removeAttribute('data-scrubbing');
+        if (s && moved) tell(s.t, 'scrub');
+        else if (s && field.current && field.current.ownerDocument.activeElement !== field.current) field.current.focus();
+      },
+      onCancel() {
+        const s = scrub.current;
+        scrub.current = null;
+        clockBox.current?.removeAttribute('data-scrubbing');
+        if (!s) return;
+        latest.current.tl?.show(s.from);
+        write(s.from);
+      },
+    })),
+  );
+  useEffect(() => () => drag.dispose(), [drag]);
+  const onClockDown = (event: ReactPointerEvent<HTMLLabelElement>): void => {
+    // Typing already: the field's own press (a caret, a selection).
+    if (field.current && field.current.ownerDocument.activeElement === field.current) return;
+    drag.press(event.nativeEvent, event.currentTarget);
+  };
+  const onClockKey = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    const el = event.currentTarget;
+    const { time: now, fps: rate$, length: total } = latest.current;
+    const current = latest.current.tl?.bus.now() ?? now;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const worked = readTyped(el.value, { current, unit: 's', units: { f: 1 / rate$ }, min: 0, max: total });
+      if (worked === null) write(current);
+      else {
+        el.value = seconds(clamp(onFrame(worked, rate$), 0, total));
+        tell(worked, 'jump');
+      }
+      el.select();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      el.blur();
+      write(current);
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const by = ((event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1)) / rate$;
+      const next = clamp(onFrame(current + by, rate$), 0, total);
+      el.value = seconds(next);
+      tell(next, 'step');
+    }
+  };
+
+  const before = tl ? tl.keyBefore() : null;
+  const after = tl ? tl.keyAfter() : null;
+  const previous = props.onPreviousKey ?? (tl ? () => before && tl.goTo(before.key.t, 'key') : undefined);
+  const next = props.onNextKey ?? (tl ? () => after && tl.goTo(after.key.t, 'key') : undefined);
+  const noBefore = tl && !props.onPreviousKey ? !before : !previous;
+  const noAfter = tl && !props.onNextKey ? !after : !next;
+
+  const look = PLAY_LOOK[state];
+  const playName = words[look.word as keyof TimelineWords] as string;
+  const playButton = (where: 'desk' | 'strip'): JSX.Element =>
+    h(Tooltip, {
+      label: playName,
+      keys: 'Space',
+      kind: 'label',
+      children: h(
+        'button',
+        { type: 'button', className: 'pu-transport__play', 'aria-label': playName, 'aria-keyshortcuts': 'Space', 'data-play': state, 'data-pu-play': where, onClick: press },
+        timeGlyph(look.icon),
+        look.ring ? h(Ring, { share: ready?.share ?? 0 }) : null,
+      ),
+    });
+
+  const speed = onRate
+    ? h(Menu, {
+        label: words.speed,
+        items: RATES.map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: r === rate, onSelect: () => onRate(r) })),
+        trigger: h('button', { type: 'button', className: 'pu-transport__speed', 'aria-label': `${words.speed}: ${rate}×`, 'data-pu-speed': '' }, `${rate}×`),
+      })
+    : null;
+
+  const desk = (): JSX.Element =>
+    h(
+      'div',
+      { className: 'pu-transport__row' },
+      h(IconButton, { icon: timeGlyph('to-start'), label: words.toStart, keys: 'Home', onClick: () => tell(0, 'jump') }),
+      h(IconButton, { icon: timeGlyph('key-before'), label: words.previousKey, keys: ',', disabled: noBefore ? (tl ? words.noKeyBefore : true) : false, onClick: () => previous?.() }),
+      playButton('desk'),
+      h(IconButton, { icon: timeGlyph('key-after'), label: words.nextKey, keys: '.', disabled: noAfter ? (tl ? words.noKeyAfter : true) : false, onClick: () => next?.() }),
+      onLoop ? h(IconButton, { icon: timeGlyph('loop'), label: loop ? words.loopOn : words.loopOff, keys: '⇧ L', pressed: loop, onClick: () => onLoop(!loop) }) : null,
+      h(
+        'label',
+        { className: 'pu-transport__clock', ref: clockBox, onPointerDown: onClockDown, onLostPointerCapture: (event: ReactPointerEvent<HTMLLabelElement>) => drag.lost(event.nativeEvent) },
+        h('input', {
+          ref: field,
+          className: 'pu-transport__time',
+          type: 'text',
+          inputMode: 'decimal',
+          role: 'spinbutton',
+          'aria-label': words.timeAtPlayhead,
+          'aria-valuemin': 0,
+          'aria-valuemax': length,
+          'aria-valuenow': Math.round(time * 1000) / 1000,
+          'aria-valuetext': `${seconds(time)} ${messages.units.s ?? 's'}`,
+          defaultValue: seconds(time),
+          spellCheck: false,
+          autoComplete: 'off',
+          onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
+          onKeyDown: onClockKey,
+          onBlur: () => write(latest.current.tl?.bus.now() ?? latest.current.time),
+        }),
+        h('span', { className: 'pu-transport__total', 'aria-hidden': true }, `/ ${seconds(length)}`),
+        h('span', { className: 'pu-transport__suffix', 'aria-hidden': true }, words.secondsShort),
+      ),
+      speed,
+    );
+
+  const strip = (): JSX.Element =>
+    h(
+      'div',
+      { className: 'pu-transport__row' },
+      start ? h('div', { className: 'pu-transport__start' }, start) : null,
+      playButton('strip'),
+      h(FoldStrip, { ...(props.time !== undefined ? { time: props.time } : {}), ...(props.length !== undefined ? { length: props.length } : {}), ...(props.fps !== undefined ? { fps: props.fps } : {}), ...(props.onTime ? { onTime: props.onTime } : {}), ...(clock ? { clock } : {}) }),
+      h('span', { className: 'pu-transport__now', ref: shown, 'aria-hidden': true }, seconds(time)),
+    );
+
+  return h(
+    'div',
+    {
+      ref: own,
+      className: 'pu-transport',
+      role: 'toolbar',
+      'aria-label': words.transport,
+      'data-form': !settled ? undefined : touch ? 'strip' : 'desk',
+      'data-playing': playing || undefined,
+      'data-loop': loop || undefined,
+      'data-pu-transport': '',
+      onContextMenu: tl ? undefined : (event: { preventDefault(): void }) => event.preventDefault(),
+    },
+    !settled || !touch ? h('div', { className: 'pu-transport__desk' }, desk()) : null,
+    !settled || touch ? h('div', { className: 'pu-transport__strip' }, strip()) : null,
+  );
+}

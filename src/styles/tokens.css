@@ -238,6 +238,53 @@
     --pu-easelibrary-tile: 148px;
     --pu-curves-pad: 16px;
     --pu-curves-list: 196px;
+    /* The timeline: its head, its ruler, the room kept before 0 and after the length, a level's indent, the reach of
+       snapping, a key's two rings and a bar's inset; the moment, the peek and the snap guide as the timeline writes
+       them (lengths along the lanes), and the FoldStrip's playhead (a share of the strip). The sizes that change with
+       density (rows, the name column, a key's target and marks, a bar's ends) are in scopes.css; the colours that
+       follow the theme are made with the roles (the last rule of scopes.css). */
+    --pu-timeline-head: 40px;
+    --pu-timeline-ruler: 28px;
+    --pu-timeline-inset: 12px;
+    --pu-timeline-indent: 14px;
+    --pu-timeline-snap: 6px;
+    --pu-timeline-key-ring: 1.5px;
+    --pu-timeline-chosen-ring: 3px;
+    --pu-timeline-bar-inset: 3px;
+    --pu-timeline-at: 0px;
+    --pu-timeline-peek: 0px;
+    --pu-timeline-guide: 0px;
+    --pu-foldstrip-at: 0%;
+    --pu-timeline-guide-on: 0;
+    /* How strongly a kind's hue shows: a bar at rest, under the pointer and chosen (words on it stay ink 1: 4.5 : 1
+       on every hue up to 44%), a track's lane, and the line of a track's value. */
+    --pu-timeline-bar-tint: 34%;
+    --pu-timeline-bar-tint-hover: 40%;
+    --pu-timeline-bar-tint-chosen: 44%;
+    --pu-timeline-lane-tint: 5%;
+    --pu-timeline-line-tint: 40%;
+    /* A bar's corner; a ring key's line; the flag's and the tag's pill and the ruler's numbers; the lift of a held key
+       and a held bar; the loupe under a finger; the top edge's grip and the heights it resizes between. */
+    --pu-timeline-bar-radius: 5px;
+    --pu-timeline-ring-weight: 2px;
+    --pu-timeline-pill: 16px;
+    --pu-timeline-count-type: 10px;
+    --pu-timeline-key-lift: 0 3px 8px rgb(0 0 0 / 0.6);
+    --pu-timeline-bar-lift: 0 6px 16px rgb(0 0 0 / 0.45);
+    --pu-timeline-loupe-pad: 8px 12px;
+    --pu-timeline-loupe-radius: 10px;
+    --pu-timeline-loupe-type: 15px;
+    --pu-timeline-height: 280px;
+    --pu-timeline-height-least: 120px;
+    --pu-timeline-height-most: 720px;
+    /* The FoldStrip's playhead ring and its knob's shadow under a finger. */
+    --pu-foldstrip-head-ring: rgb(0 0 0 / 0.5);
+    --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    /* The transport: room between its targets and its clock's width; the key's popover. */
+    --pu-transport-gap: 8px;
+    --pu-transport-clock: 104px;
+    --pu-transport-now: 15px;
+    --pu-keypopover-width: 248px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -320,6 +367,8 @@
     --pu-key: var(--pu-raw-yellow);
     --pu-key-mark: var(--pu-raw-yellow);
     --pu-key-edge: transparent;
+    /* How much darker a timeline's key mark is drawn than the key colour, so it holds 3 : 1 on the tinted lanes. */
+    --pu-timeline-key-shade-share: 0%;
 
     /* Status. A failure is always danger, never the warning's amber. */
     --pu-danger: var(--pu-raw-red);
@@ -412,6 +461,7 @@
     --pu-key: var(--pu-raw-ochre);
     --pu-key-mark: var(--pu-raw-yellow-deep);
     --pu-key-edge: rgb(var(--pu-ink-rgb) / 0.5);
+    --pu-timeline-key-shade-share: 22%;
 
     --pu-danger: var(--pu-raw-red-deep);
     --pu-danger-soft: color-mix(in srgb, var(--pu-danger) 10%, transparent);

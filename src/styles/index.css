@@ -33,3 +33,5 @@
 @import "./components/ease-library.css";
 @import "./components/bezier-pad.css";
 @import "./components/curve-editor.css";
+@import "./components/transport.css";
+@import "./components/timeline.css";

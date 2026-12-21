@@ -197,3 +197,27 @@ test('from dist, the easing parts render on a server: a glyph, a row, the librar
   assert.match(html, /role="slider"[^>]*aria-label="Handle leaving the keyframe before"/);
   assert.match(html, /class="pu-curves" role="group" aria-label="Curves"/);
 });
+
+test('from dist, the timeline renders on a server: its grid, its keys, the ruler’s slider and the transport', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const rows = [
+    { kind: 'bar', id: 'title', name: 'Title', hue: 1, from: 0, to: 2 },
+    { kind: 'track', id: 'opacity', name: 'Opacity', depth: 1, keys: [{ id: 'a', t: 0.5, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 1, ease: 'out' }] },
+  ];
+  const html = renderToString(
+    h(draft.Timeline, { length: 2, fps: 24, time: 0, onTime() {}, rows, onKeysCommit() {} },
+      h(draft.Timeline.Ruler),
+      h(draft.Timeline.Playhead),
+      h(draft.Timeline.Transport, { playing: false, onPlay() {} }),
+    ),
+  );
+  assert.match(html, /role="treegrid"[^>]*aria-label="Timeline"/);
+  assert.match(html, /aria-roledescription="keyframe"/);
+  assert.match(html, /role="slider"[^>]*aria-label="Time at the playhead"/);
+  assert.match(html, /role="toolbar"[^>]*aria-label="Transport"/);
+  assert.equal(typeof draft.timelineLines, 'function');
+  assert.equal(typeof draft.FoldStrip, 'function');
+  assert.equal(typeof draft.KeyPopover, 'function');
+});

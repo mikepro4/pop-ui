@@ -1,0 +1,125 @@
+'use client';
+// What the timeline's parts share: the rows' shapes, what a gesture leaves, what a menu landed on, and the context
+// the Timeline gives the parts drawn inside it (its scale, its words, the chosen keys and a bus that carries the
+// moment outside React).
+import { createContext, useContext, type ReactNode } from 'react';
+import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
+import type { KindSlot } from '../styles/kinds.ts';
+import type { Messages } from './messages.ts';
+import type { TimelineWords } from './timeline-messages.ts';
+import type { TransportControl } from './transport.ts';
+import type { Commit } from './types.ts';
+import type { KeyMove } from '../time/types.ts';
+
+/** A row's kind hue: one of the foundations' slots (styles/kinds.ts), as its attribute value or as a number. */
+type Hue = KindSlot | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type TrackRow = { kind: 'track'; id: string; name: string; depth?: number; hue?: Hue; keys: readonly Key[]; unit?: string; format?(value: number): string };
+export type BarRow = {
+  kind: 'bar';
+  id: string;
+  name: string;
+  depth?: number;
+  hue?: Hue;
+  icon?: ReactNode;
+  from: number;
+  to: number;
+  open?: boolean;
+  locked?: boolean;
+  hidden?: boolean;
+  actions?: ReactNode;
+};
+export type GroupRow = { kind: 'group'; id: string; name: string; depth?: number; open: boolean };
+
+export type TimelineRow = TrackRow | BarRow | GroupRow;
+
+/** A bar as a gesture leaves it; edge says which part was dragged. */
+export type BarSpan = { row: string; from: number; to: number; edge: 'move' | 'start' | 'end' };
+
+/** What a right click, ⇧ F10 or a long press landed on. */
+export type TimelineTarget =
+  | { on: 'key'; row: string; keys: readonly string[] }
+  | { on: 'bar'; row: string }
+  | { on: 'lane'; row: string; t: number }
+  | { on: 'name'; row: string }
+  | { on: 'ruler'; t: number };
+
+/** Hears the moment as it moves (a scrub, a key step, the clock), outside React. */
+export type TimeBus = {
+  /** The moment shown now (it may be ahead of the time prop while a gesture goes on). */
+  now(): number;
+  listen(draw: (t: number) => void): () => void;
+  /** Hears the zoom while a pinch goes on (pixels a second), outside React. */
+  listenScale(draw: (pps: number) => void): () => void;
+};
+
+/** What the Timeline gives every part inside it. */
+export type TimelineShared = {
+  messages: Messages;
+  words: TimelineWords;
+  time: number;
+  length: number;
+  fps: number;
+  tempo: number | undefined;
+  model: TimeModel;
+  /** Pixels a second at rest (React's), for what is worked out once per render. */
+  pps: number;
+  look: 'bars' | 'blocks' | 'dope';
+  chosen: ReadonlySet<string>;
+  /** Keys and bars can be moved, added and eased. */
+  editable: boolean;
+  barsEditable: boolean;
+  /** The key or bar held by a drag, for its tag. */
+  held: string | null;
+  /** The item that holds the grid's one tab stop. */
+  focusId: string | null;
+  bus: TimeBus;
+  clock: TimeClock | undefined;
+  /** Rows by id. */
+  rowOf(id: string): TimelineRow | undefined;
+  /** The press on a track's diamond, or K. */
+  toggleKeyHere(row: string): void;
+  /** A twist pressed. `all`: ⌥ Click, every row at once. */
+  twist(row: string, all: boolean): void;
+  /** The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. */
+  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
+  /** A scrub's live moment: the playhead, the flag and the clock, outside React. */
+  show(t: number): void;
+  /** Keys before and after the playhead on any row (or a row), for the transport and the diamond's menu. */
+  keyBefore(row?: string): { row: string; key: Key } | null;
+  keyAfter(row?: string): { row: string; key: Key } | null;
+  /** Opens a key's popover. */
+  openPopover(row: string, keys: readonly string[]): void;
+  /** Ruler format, as the Ruler last told it. */
+  rulerFormat: 'seconds' | 'timecode';
+  setRulerFormat(format: 'seconds' | 'timecode'): void;
+  /** Commits key moves made by a part (the KeyPopover) as one step. */
+  commitKeys(moves: readonly KeyMove[], label: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void): void;
+  /** A preview of keys (an easing rested on) and its end. */
+  previewKeys(moves: readonly KeyMove[] | null): void;
+  /** The consumer's commit, when there is one (the KeyPopover's default). */
+  onKeysCommit: ((c: Commit<readonly KeyMove[]>) => void) | undefined;
+  newKeyEase: Ease;
+  /** The Transport drawn inside it, for Space, ⇧ Space and ⇧ L. */
+  transport: { current: TransportControl | null };
+  /** The rows as given (a part that reads them draws again when they change). */
+  rows: readonly TimelineRow[];
+  /** Where the Timeline is in its document, for parts that write the moment themselves. */
+  root(): HTMLElement | null;
+};
+
+export const TimelineContext = createContext<TimelineShared | null>(null);
+
+/** The Timeline a part is drawn in, or null outside one. */
+export function useTimeline(): TimelineShared | null {
+  return useContext(TimelineContext);
+}
+
+/** Where a Playhead or a Ruler is being drawn inside the Timeline: on the ruler's row, or through the lanes. */
+export const PlaceContext = createContext<'ruler' | 'lanes' | null>(null);
+
+/** Whether the density scope an element sits in is touch (the scopes' own switch, --pu-touch-only). */
+export function isTouchScope(el: Element | null): boolean {
+  if (!el) return false;
+  return el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue('--pu-touch-only').trim() === 'block';
+}
