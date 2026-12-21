@@ -1,0 +1,49 @@
+name: Something is wrong
+description: A part of POP UI does not behave or look as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected to see instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: The smallest steps or example that shows it. A link to a small repository or a sandbox helps most.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of POP UI, or the commit.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Browser, system and device
+      description: For example, Safari on an iPhone, or Chrome on Windows 11 with a mouse, with their versions.
+    validations:
+      required: true
+  - type: dropdown
+    id: density
+    attributes:
+      label: Density
+      options:
+        - compact
+        - comfortable
+        - touch
+        - not sure
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme
+      options:
+        - dark
+        - light
+        - not sure

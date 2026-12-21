@@ -1,0 +1,77 @@
+# Contributing to POP UI
+
+Thank you for wanting to help. POP UI is a design system for motion and design editors: pure interface, and nothing else. This page says how a change gets in and what it must be to stay.
+
+If you are an agent writing code here, read [AGENTS.md](AGENTS.md) first. Its rules hold for people too.
+
+## The licence of what you give
+
+What you contribute is given under the same licence as the rest: [MIT](LICENSE). There is no agreement to sign. Instead, every commit carries a `Signed-off-by` line, which says that you wrote the change, or otherwise have the right to give it under this licence, as set out in the [Developer Certificate of Origin](https://developercertificate.org/).
+
+Add the line with `-s`:
+
+```sh
+git commit -s -m "A plain sentence that says what changed"
+```
+
+It reads `Signed-off-by: Your Name <your address>`, with the name and address from your git settings. CI checks every commit of a pull request for it. To sign commits already made: `git rebase --signoff main`, then push again.
+
+The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TRADEMARK.md](TRADEMARK.md).
+
+## How a change gets in
+
+1. **A branch.** Nobody pushes to `main`, the owner included. Make a branch for one change.
+2. **The guard, before every push.** Switch the hook on once per checkout, then run the whole check:
+
+   ```sh
+   npm ci
+   npm run hooks    # sets git's core.hooksPath to .githooks, so the guard reads every commit
+   npm run check    # the guard over every file, the type check, the tests
+   ```
+
+3. **A pull request** that fills in the template: what changed and why, the definition of done below as boxes, and what the guard printed.
+4. **CI green.** The job named `check` runs the guard over the whole tree and over the files the pull request changes, checks every commit's sign-off, type-checks and runs the tests.
+5. **An independent reading.** Someone who did not write the change reads it before it is merged: a person, or a separate reviewing session that was not part of writing it. When the guard flagged anything along the way, the owner reads it too.
+
+## What the guard refuses
+
+This repository is public, and its history cannot be taken back. So these are refused by the hook before a commit and by CI before a merge:
+
+- **A private package.** POP UI depends on nothing of POP's: no import, require or mention of a package from POP's private repository.
+- **Shaders.** No GLSL or WGSL, as a file (`.glsl`, `.vert`, `.frag`, `.wgsl`) or as source inside another file.
+- **Pictures and films** (`.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.mp4`, `.mov`, `.webm` and the like) anywhere but `docs/pictures/`. Interface is drawn with CSS and SVG. A picture for the docs goes into `docs/pictures/`, is named in the pull request, and carries its own notice there: it is not under the MIT licence unless it says so.
+- **Secrets.** `.env` files, private keys, access tokens, and database addresses with a password in them.
+
+The guard is [scripts/guard.mjs](scripts/guard.mjs), with no dependency; its tests are beside it. If it refuses something it should not, say so in the pull request rather than working around it.
+
+## The definition of done for a component
+
+A component may be merged before it is done; it then lives in a draft entry point that may change in any release (see the promises below). It joins the public API when all of these hold:
+
+1. Every state is drawn, each with exactly one look.
+2. It can be used completely from the keyboard, and it opens its own menu on a right click, on Shift+F10 and on a long press.
+3. Assistive technology hears its name, its role and its value, with the unit.
+4. It works compact and comfortable at a desk; and under the touch density, or in a form made for phones, or with a written reason why it has none.
+5. It fits at 360, 390 and 430 pixels wide, upright and turned.
+6. On Windows and Linux its scrollbars and its key hints are right.
+7. It keeps the craft rules: targets never touch; nothing moves under the pointer; circles are true circles; no coloured line runs along one edge of a rounded shape; a word sits in the middle of its pill; every menu option fits on one line.
+8. Its API is documented, it has a written spec, and a page of the docs shows it live.
+9. Every state has a render test, and the audit finds nothing on its page.
+10. It is used in at least one real editor.
+
+Points that need tools not built yet (the render tests, the audit) apply from the release that brings those tools; until then, say in the pull request how the point was checked by hand.
+
+## Promises about the API
+
+- **The draft entry point:** no promise. It may change in any release; pin an exact version if you use it.
+- **0.x releases:** a minor version may break things. Every break is in [CHANGELOG.md](CHANGELOG.md) with what to change, and with a codemod where the change is mechanical.
+- **Deprecation:** a deprecated prop keeps working for one minor version and warns once in development.
+- **From 1.0:** semantic versioning. No break without a major version; a major version at most once a year; the previous major gets fixes for six months.
+
+What is planned, release by release, is in [ROADMAP.md](ROADMAP.md).
+
+## Issues
+
+Use the forms: a bug, or a part you need. For a security problem, do not open an issue: see [SECURITY.md](SECURITY.md).
+
+Everyone taking part holds to the [code of conduct](CODE_OF_CONDUCT.md).

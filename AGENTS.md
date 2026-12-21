@@ -1,0 +1,50 @@
+# AGENTS.md
+
+For coding agents working in this repository. Read this before writing anything. It holds for people too.
+
+POP UI is a design system for motion and design editors: the timeline, keys and easing, values that scrub, panels, layers, selection on a canvas, menus, and the contracts that hold them together. It is pure interface. The rendering engines, the content and the data of any product built on it, POP included, are not part of it.
+
+This repository is public, and its history cannot be taken back.
+
+## The rule for agents
+
+1. **Work from this checkout alone.** Write POP UI only from a session whose working folder is this repository. Never write it from a session that is also changing POP or any other product.
+2. **Write anew.** Work from the specs and the intent of a part: read what it must do, then write it yourself. Never copy code, comments or tests from another repository into this one.
+3. **Name nothing after a product's content.** No engine, effect, look, preset, layout, customer or data set of POP's, or of anyone's. Demos use plain words (Glow, Size, Title) and pictures POP UI draws itself.
+4. **No pictures made by a product.** Nothing rendered by POP goes into the package or the code. A picture the docs truly need goes into `docs/pictures/` and is named in the pull request.
+5. **Run the guard before every push** (`npm run check`), and say in the pull request that it ran and what it printed.
+6. **When in doubt, leave it out.** If you cannot tell whether something is pure interface or a product's own work, it is the product's: leave it out and ask.
+
+## The contracts
+
+- **A gesture is many inputs and exactly one commit.** While a value is dragged, typed or scrubbed, each change is an input: draw it, nothing more. When the gesture ends, it commits once: that is what is stored, undone as one step and sent. Esc cancels: it commits nothing and puts the value back where it was.
+- **Density is an attribute.** `data-density="compact | comfortable | touch"` on any element sets the sizes of everything inside it. With none set, the default follows the pointer (coarse means touch).
+- **No size props.** A component never takes a `size` or density prop. Its measures come from the density scope it sits in, and every part has a measure in all three.
+- **Themes are an attribute too.** `data-theme` on any element; dark first, light given.
+- **Plain CSS in `@layer pop-ui`.** Native nesting and custom properties, in the layers `reset`, `tokens`, `base` and `components` inside `pop-ui`. Tokens are prefixed `--pu-`: raw values, then roles, then a component's own. No Sass, no CSS-in-JS, nothing to configure to get the look.
+- **Zero runtime dependencies.** React 19 or later is an optional peer: the time model (keys and easing) works without React, in Node and in a page.
+- **Every interactive component is a client component** and starts with `"use client"`. Tokens, icons and the time model work on the server. A part renders on the server to the same markup as its first render in the browser.
+- **Built file by file.** TypeScript writes one `.js` and one `.d.ts` per source file, never a bundle, so `"use client"` survives at the head of each file.
+
+## The craft rules
+
+- Targets never touch, and nothing moves under the pointer: a control stands where it stood in all its states.
+- Every icon button has a name and a tooltip with its key.
+- A right click opens a menu written for the thing under it, never the browser's.
+- Every menu option fits on one line; a menu is as wide as its longest line.
+- Icons are drawn on a 16 px grid and shown at the size they were drawn.
+- A circle is a true circle. No coloured line along one edge of a rounded shape.
+- Fit at 360, 390 and 430 pixels wide.
+
+## Commands
+
+Node 24.
+
+```sh
+npm ci            # install
+npm run hooks     # once per checkout: the guard reads every commit
+npm run check     # the guard over every file, the type check, the tests
+npm run guard     # the guard over the staged files only
+```
+
+A change goes in by a branch and a pull request, never a push to `main`; every commit signed off with `git commit -s`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the definition of done.

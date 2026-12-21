@@ -6,7 +6,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 ## Status
 
-In design. There is nothing to install yet. This repository is public from its first commit, and the system will be built here in the open.
+In design. There is nothing to install yet. Day 1 is in: the repository's rules, and a guard that checks every commit and every pull request before anything else is written. The code begins next, one pull request at a time, here in the open.
 
 ## What is coming
 
@@ -22,6 +22,14 @@ In design. There is nothing to install yet. This repository is public from its f
 
 POP UI is pure interface. It holds no rendering engines, layouts or other content.
 
+## Working here
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how a change gets in, the sign-off, and the definition of done for a component.
+- [AGENTS.md](AGENTS.md): the rules and contracts for coding agents, and for people.
+- [ROADMAP.md](ROADMAP.md): the releases, 0.0 to 1.0. [CHANGELOG.md](CHANGELOG.md): what has changed.
+- [SECURITY.md](SECURITY.md): how to report a security problem privately.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): the Contributor Covenant.
+
 ## Licence
 
-POP UI will be free to use under a permissive open-source licence. The licence file arrives with the first code.
+POP UI is free to use under the [MIT licence](LICENSE). The names POP and POP UI, and POP's mark, are not covered by it: see [TRADEMARK.md](TRADEMARK.md).

@@ -1,0 +1,30 @@
+name: A part I need
+description: Something an editor needs that POP UI does not have, or does not do yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: building
+    attributes:
+      label: What you are building
+      description: The editor or tool, and what its users do with it.
+    validations:
+      required: true
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing
+      description: The part or behaviour you need, and how you work around it today.
+    validations:
+      required: true
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: Seen elsewhere
+      description: An editor or library that does it well, if you know one.
+  - type: checkboxes
+    id: pure
+    attributes:
+      label: Pure interface
+      options:
+        - label: This is interface (a control, a contract, a layout of the editor), not content such as rendering, effects or presets. POP UI holds interface only.
+          required: true
