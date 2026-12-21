@@ -2,7 +2,7 @@
 // registry's `extend` lines for its kind; with menu={false} it names its kind (data-menu) and the registry's menu of
 // that name answers. Outside a provider each part keeps its own menu (its own tests say how).
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { cleanup, mount, press, rightClick, wait } from './render.test-helper.ts';
+import { cleanup, mount, placeAt, press, rightClick, wait } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
@@ -393,4 +393,44 @@ test('a hold on a Dial inside a Panel under a finger answers once, the Dial’s,
     assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0, 'and not the panel’s');
     cleanup();
   }
+});
+
+test('Dial inside a provider: with no onMenu it names its kind and the registry’s value menu answers; a resting second finger during a turn opens nothing', async () => {
+  let menusAsked = 0;
+  inProvider(h(Dial, { label: 'Glow', value: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit() {}, onMenu: () => void (menusAsked += 1) }));
+  assert.ok(!dom.document.querySelector('.pu-dial')!.hasAttribute('data-menu'), 'with onMenu, its own');
+  rightClick(dom.document.querySelector('.pu-dial__name')!);
+  assert.equal(menusAsked, 1);
+  assert.equal(menus(), 0, 'onMenu answers alone');
+  cleanup();
+
+  inProvider(h(Dial, { label: 'Glow', value: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit() {} }));
+  const dial = dom.document.querySelector('.pu-dial')!;
+  assert.equal(dial.getAttribute('data-menu'), 'value');
+  assert.equal(dial.getAttribute('data-menu-name'), 'Glow');
+  const event = rightClick(dom.document.querySelector('.pu-dial__name')!);
+  assert.ok(event.defaultPrevented);
+  assert.deepEqual(words(), ['Glow', 'Value from the registry']);
+  escape();
+  await act(async () => wait(100));
+  await hold(dom.document.querySelector('.pu-dial__figure')!, 55);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Glow', 'Value from the registry']);
+  escape();
+  // A finger turning the ruler, and a second resting on the name: the fine finger, never a menu.
+  const ruler = dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+  placeAt(dom.document.querySelector('.pu-dial')!, { left: 0, top: 0, width: 800, height: 220 });
+  placeAt(ruler, { left: 0, top: 60, width: 800, height: 52 });
+  const turning = { pointerType: 'touch', pointerId: 56, y: 80 };
+  await act(async () => pointer(ruler, 'pointerdown', 400, turning));
+  for (const x of [410, 420, 430]) await act(async () => pointer(ruler, 'pointermove', x, turning));
+  await act(async () => pointer(dom.document.querySelector('.pu-dial__name')!, 'pointerdown', 20, { pointerType: 'touch', pointerId: 57 }));
+  await act(async () => wait(520));
+  assert.equal(menus(), 0, 'the second finger is the fine finger');
+  await act(async () => pointer(dom.document.body, 'pointerup', 20, { pointerType: 'touch', pointerId: 57, buttons: 0 }));
+  await act(async () => wait(150));
+  await act(async () => pointer(ruler, 'pointerup', 430, { ...turning, buttons: 0 }));
+  cleanup();
+  mount(h(Dial, { label: 'Glow', value: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit() {} }));
+  assert.ok(!dom.document.querySelector('.pu-dial')!.hasAttribute('data-menu'), 'outside a provider it names none');
 });
