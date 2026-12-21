@@ -11,10 +11,9 @@
 //   opened, whose own clicks go on), and focus is put back where it belongs.
 // - The guard comes off at the first of: that click, the next pointerdown (a new press is the person's own, and so is
 //   its click: a browser may make no click after a hold at all), or the time limit after the lift.
-// - A click made by the keyboard (↵ or Space on a focused button) is never stopped and leaves the guard on. A browser
-//   sends it in the same task as the key (↵ as it goes down, Space as it comes up), with no count and no pointer type
-//   (`detail` 0, `pointerType` ""), where a pointer's click, the one made up after a touch too, counts 1 and names its
-//   pointer. A click with no count and no key before it (a script's `click()`) is taken as the lift's.
+// - Only a pointer's click is stopped: one that names its pointer (`pointerType` not empty) or counts at least 1, as the
+//   click a browser makes up after a touch does ("touch", 1). A click with neither (the keyboard's ↵ or Space, a
+//   screen reader's or a switch's activation, a script's `click()`) always goes on, and leaves the guard on.
 // - A guard armed while the finger is still down waits for the lift as long as it is armed; one armed as a tap lifts
 //   waits for the lift no longer than the time limit.
 
@@ -42,11 +41,11 @@ export type LiftGuard = {
   active(): boolean;
 };
 
-/** Whether the keyboard made this click: ↵ or Space went down or up in this same task (`keyed`), and the click has
- *  no count and names no pointer. */
-export function byKeys(event: MouseEvent, keyed: boolean): boolean {
+/** Whether a pointer made this click: it names its pointer or counts at least 1. The keyboard's, assistive
+ *  technology's and a script's clicks do neither. */
+export function byPointer(event: MouseEvent): boolean {
   const type = (event as MouseEvent & { pointerType?: string }).pointerType;
-  return keyed && event.detail === 0 && !type;
+  return Boolean(type) || event.detail >= 1;
 }
 
 /** Puts focus back into a surface (its sheet's title, or itself) when it is not there already. */
@@ -76,19 +75,8 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     view.removeEventListener(type, fn, true);
   };
 
-  // ↵ or Space went down or up in this task: a click that follows in it may be theirs. Forgotten when the task ends.
-  let keyed = false;
-  let keyTimer: ReturnType<typeof setTimeout> | undefined;
-  const key = (event: KeyboardEvent): void => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    keyed = true;
-    clearTimeout(keyTimer);
-    keyTimer = setTimeout(() => {
-      keyed = false;
-    }, 0);
-  };
   const click = (event: MouseEvent): void => {
-    if (byKeys(event, keyed)) return;
+    if (!byPointer(event)) return;
     const surface = inside?.() ?? null;
     if (!surface || !surface.contains(event.target as Node | null)) {
       event.stopPropagation();
@@ -106,8 +94,6 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     timer = setTimeout(off, ms);
     listen('click', click as EventListener);
     listen('pointerdown', press);
-    listen('keydown', key as EventListener);
-    listen('keyup', key as EventListener);
   };
   const touchEnd = (event: TouchEvent): void => {
     forget('touchend');
@@ -128,7 +114,6 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     if (!on) return;
     on = false;
     clearTimeout(timer);
-    clearTimeout(keyTimer);
     for (const type of [...heard.keys()]) forget(type);
   };
 

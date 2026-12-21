@@ -412,7 +412,7 @@ test('where the lift cannot be cancelled, the mousedown that follows takes focus
     (dom.document.activeElement as HTMLElement | null)?.blur();
   });
   assert.ok(!sheetHasFocus());
-  await act(async () => void dom.document.body.dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
+  await act(async () => void dom.document.body.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, detail: 1 })));
   assert.ok(sheetHasFocus(), 'the click puts focus back in the sheet');
   const tile = openSheet()!.querySelector<HTMLElement>('.pu-easelibrary__tile[data-pu-item="p-snap"]')!;
   await act(async () => tile.click());

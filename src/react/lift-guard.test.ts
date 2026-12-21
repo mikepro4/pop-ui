@@ -108,7 +108,7 @@ test('the next press takes the guard off: its click is the person’s own', () =
   const watch = attachedListeners();
   const guard = guardLift(dom, { inside: () => s.sheet });
   lift(false);
-  assert.deepEqual(watch.byType(), { 'window click': 1, 'window pointerdown': 1, 'window keydown': 1, 'window keyup': 1 }, 'waiting for the click, or a new press');
+  assert.deepEqual(watch.byType(), { 'window click': 1, 'window pointerdown': 1 }, 'waiting for the click, or a new press');
   down(s.page);
   assert.equal(guard.active(), false);
   assert.deepEqual(watch.byType(), {});
@@ -137,7 +137,7 @@ test('nothing stays armed: a tap’s guard waits a second for its lift, and a se
     mock.timers.tick(500);
     lift(false);
     mock.timers.tick(999);
-    assert.deepEqual(watch.byType(), { 'window click': 1, 'window pointerdown': 1, 'window keydown': 1, 'window keyup': 1 }, 'the second runs from the lift');
+    assert.deepEqual(watch.byType(), { 'window click': 1, 'window pointerdown': 1 }, 'the second runs from the lift');
     mock.timers.tick(1);
     assert.deepEqual(watch.byType(), {});
     watch.stop();
@@ -159,7 +159,7 @@ test('a hold’s guard waits for its own pointer’s lift however long it is hel
     up(8);
     assert.equal(watch.byType()['window click'], undefined, 'another pointer’s lift is not this one');
     up(7);
-    assert.deepEqual(watch.byType(), { 'window touchend': 1, 'window click': 1, 'window pointerdown': 1, 'window keydown': 1, 'window keyup': 1 }, 'lifted: the click is awaited, and the touchend may still be cancelled');
+    assert.deepEqual(watch.byType(), { 'window touchend': 1, 'window click': 1, 'window pointerdown': 1 }, 'lifted: the click is awaited, and the touchend may still be cancelled');
     mock.timers.tick(79);
     assert.equal(click(s.page).defaultPrevented, true, 'the lift’s click is stopped');
     assert.deepEqual(s.heard, []);
@@ -214,17 +214,10 @@ test('off() takes it off at once, and again is nothing', () => {
   s.done();
 });
 
-test('a click made by the keyboard (↵ or Space on a button) is never stopped, and the guard stays for the lift’s own click', async () => {
+test('only a pointer’s click is stopped: one with no pointer type and no count (the keyboard’s, assistive technology’s, a script’s) goes on, and the guard stays for the lift’s own', async () => {
   const { swallowNextClick } = await import('./hold.ts');
-  // As a browser sends it: ↵ goes down (Space comes up), and in that same task the click, with no pointer type and no
-  // count.
-  const keyboardClick = (on: Element, key: 'Enter' | ' ' = 'Enter') => {
-    on.dispatchEvent(new dom.KeyboardEvent(key === 'Enter' ? 'keydown' : 'keyup', { bubbles: true, cancelable: true, key }));
-    const event = new dom.PointerEvent('click', { bubbles: true, cancelable: true, pointerType: '', detail: 0 });
-    on.dispatchEvent(event);
-    return event;
-  };
-  const noCount = (on: Element) => {
+  // As a browser sends a click no pointer made: a pointer event with no pointer type and no count.
+  const unpointed = (on: Element) => {
     const event = new dom.PointerEvent('click', { bubbles: true, cancelable: true, pointerType: '', detail: 0 });
     on.dispatchEvent(event);
     return event;
@@ -232,47 +225,38 @@ test('a click made by the keyboard (↵ or Space on a button) is never stopped, 
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const s = stage();
-    // A long press lifted 10 ms ago: ↵ on a focused button within its 80 ms, then Space.
+    // A long press lifted 10 ms ago: ↵ on a focused button within its 80 ms, a screen reader's activation, a script.
     const guard = swallowNextClick(dom as unknown as Window, 4);
     up(4);
     mock.timers.tick(10);
-    assert.equal(keyboardClick(s.page).defaultPrevented, false, 'the keyboard’s click goes on');
-    mock.timers.tick(1);
-    assert.equal(keyboardClick(s.page, ' ').defaultPrevented, false, 'Space’s too');
-    assert.deepEqual(s.heard, ['BUTTON', 'BUTTON']);
+    s.page.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+    assert.equal(unpointed(s.page).defaultPrevented, false, 'the keyboard’s click goes on');
+    assert.equal(unpointed(s.page).defaultPrevented, false, 'and one with no key before it');
+    const plain = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 });
+    s.page.dispatchEvent(plain);
+    assert.equal(plain.defaultPrevented, false, 'a plain mouse event with no count');
+    assert.deepEqual(s.heard, ['BUTTON', 'BUTTON', 'BUTTON']);
     assert.equal(guard.active(), true, 'still waiting for the lift’s click');
-    // The key's task is over: a click with no count and no key before it (a script's) is taken as the lift's.
-    mock.timers.tick(1);
-    assert.equal(noCount(s.page).defaultPrevented, true);
-    assert.deepEqual(s.heard, ['BUTTON', 'BUTTON']);
-    // A tap's guard with a sheet: the keyboard's click outside it goes on; the click made up after the touch does not.
-    guardLift(dom, { inside: () => s.sheet });
-    lift(false);
-    assert.equal(keyboardClick(s.page).defaultPrevented, false);
-    assert.equal(s.heard.length, 3);
     const made = new dom.PointerEvent('click', { bubbles: true, cancelable: true, pointerType: 'touch', detail: 1 });
     s.page.dispatchEvent(made);
-    assert.equal(made.defaultPrevented, true, 'the click made after the touch is stopped, though a key went down just before');
-    // Nor is a key's click let through when it counts or names a pointer.
+    assert.equal(made.defaultPrevented, true, 'the click made after the touch is stopped');
+    assert.equal(guard.active(), false);
+    // A tap's guard with a sheet: the same.
+    guardLift(dom, { inside: () => s.sheet });
+    lift(false);
+    assert.equal(unpointed(s.page).defaultPrevented, false);
+    assert.equal(s.heard.length, 4);
+    // A pointer type alone, or a count alone, is a pointer's.
     guardLift(dom, { held: true });
     lift(false);
-    s.page.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
-    const counted = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    s.page.dispatchEvent(counted);
-    assert.equal(counted.defaultPrevented, true);
-    // Nor one that names a pointer, though it has no count.
-    guardLift(dom, { held: true });
-    lift(false);
-    s.page.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
     const named = new dom.PointerEvent('click', { bubbles: true, cancelable: true, pointerType: 'touch', detail: 0 });
     s.page.dispatchEvent(named);
-    assert.equal(named.defaultPrevented, true);
-    // Another key is not ↵ or Space.
+    assert.equal(named.defaultPrevented, true, 'it names its pointer');
     guardLift(dom, { held: true });
     lift(false);
-    mock.timers.tick(1);
-    s.page.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, key: 'a' }));
-    assert.equal(noCount(s.page).defaultPrevented, true);
+    const counted = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    s.page.dispatchEvent(counted);
+    assert.equal(counted.defaultPrevented, true, 'it counts 1');
     s.done();
   } finally {
     mock.timers.reset();

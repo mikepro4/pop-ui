@@ -305,7 +305,7 @@ test('a long press calls longPress after 450 ms with one still finger, and the c
     act(() => pointer(t.area, 'pointerup', 300, finger(1)));
     let clicks = 0;
     t.area.addEventListener('click', () => void (clicks += 1));
-    t.area.dispatchEvent(new dom.MouseEvent('click', { bubbles: true }));
+    t.area.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, detail: 1 }));
     assert.equal(clicks, 0);
     assert.equal(t.heard.double.length, 0);
 
