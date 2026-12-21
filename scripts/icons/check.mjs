@@ -1,47 +1,110 @@
 // The icons' provenance check: is any of POP UI's icons or shape glyphs, as a shape, a near copy of a drawing in
-// another icon set? Every drawing is normalised to one box and compared as ink (raster.ts says how), in all eight
-// ways it can be turned and mirrored; a near match is one whose farthest ink lies under 0.5 px of the other's on the
-// 16 px grid (measured on a grid of quarter pixels, and a close pair again on eighths). The sets are read from where
-// they are installed and never become a dependency of POP UI.
+// another icon set? Every drawing is normalised to one box (its larger side 12 px on the 16 grid) and compared as ink
+// (raster.ts says how), in all eight ways it can be turned and mirrored. Two measures:
+//
+//   distance   the Hausdorff distance between the two inks: the farthest any ink of either lies from the other's
+//              (on a grid of quarter pixels; a close pair is measured again on eighths).
+//   ink        the distance within which nine tenths of the edge of each drawing's ink lies from the other's (on
+//              eighths of a pixel). Under 0.1 px, nine tenths of the two outlines coincide: a copy with a small part
+//              added, moved or taken away (a dot, a tick) inside the drawing's box, which the farthest ink alone
+//              does not see.
+//
+// The rules, on the 16 grid:
+//   - a mark within 0.25 px of any one drawing (0.25 included), or with nine tenths of its outline on one's (ink under 0.1 px), fails,
+//     whatever else matches;
+//   - a mark with a near twin between 0.25 and 0.5 px passes only as a convention: near twins in sets of at least
+//     three different makers (a maker's several sets count once: MAKERS below). Every mark passed so is listed with
+//     its nearest drawing, so a person can read the list;
+//   - the simple marks (SIMPLE below: a plus, a chevron, a check, a square, the geometric shape glyphs) are listed
+//     apart and do not fail: there is one way to draw them.
+// A mark that fails is drawn again.
+//
+// Known limits: both measures compare the drawings after each is fitted to one box, so they do not see a copy that
+// is turned by a few degrees, squashed, or given a part outside its box (the fit moves everything), and a line
+// thickened or thinned shifts every edge. The check is one net; a person looking at the marks beside the sets'
+// nearest drawings is the other.
 //
 //   node scripts/icons/check.mjs [--modules <node_modules>]... [--svg <folder>]... [--module <file.js>]...
-//                                [--under 0.5] [--near 1] [--sets 3] [--only <name,name>] [--json <report.json>]
+//                                [--under 0.5] [--hard 0.25] [--ink 0.1] [--near 1] [--makers 3] [--only <name,name>]
+//                                [--json <report.json>]
 //
 //   --modules  a node_modules folder: every Iconify set in it (@iconify-json/*, @iconify/json) is read
 //   --svg      a folder of .svg files, read with every folder inside it (a set that ships its files)
 //   --module   a JavaScript module whose exports hold drawings as { markup } or { body } or { svg } strings
-//   --sets     a mark with near twins in this many independent sets or more is a convention, not a drawing of
-//              anybody's (a five-pointed star, a magnifier, an eye): listed apart, it does not fail the check
-//   --only     compare only these of POP UI's drawings (a shape glyph is shape:<id>), while one is being redrawn
+//   --only     compare only these of POP UI's drawings (a shape glyph is shape:<id>)
 //
-// It prints a summary: the sets compared, every near match, and the closest drawings under --near. It exits 1 when a
-// mark that is neither in SIMPLE below nor a convention (--sets) has a near match: that mark is drawn again.
+// It exits 0 when no mark fails, 1 when one does, and 2 when it cannot judge: no drawing of any set was read, or a
+// name given to --only is not one of POP UI's drawings.
 
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ICON_PATHS } from '../../src/icons/paths.ts';
-import { SHAPE_GLYPHS } from '../../src/icons/shapes.ts';
-import { FINE, ORIENTATIONS, directed, distanceField, orient, rasterize, shapesOf, shapesOfIcon } from './raster.ts';
+import { SHAPE_GLYPHS, shapePath } from '../../src/icons/shapes.ts';
+import { FINE, ORIENTATIONS, directed, distanceField, edgeOf, mostlyWithin, orient, quantile, rasterize, shapesOf, shapesOfIcon } from './raster.ts';
 import { readSvg } from './svg.ts';
 
 /**
  * Marks too plain to be anybody's drawing: a plus, a minus, a chevron, a check, a cross, straight arrows, dots, a
- * circle, a square, a diamond, a triangle. Every icon set draws them the same way because there is one way to draw
- * them. So are the shape glyphs (shape:<id>), which are geometric forms drawn by formula: polygons, stars, petals, a
- * box, an oval. A near match for one of these is listed apart and does not fail the check.
+ * circle, a square, a diamond, the play, pause and stop of a transport, and the regular polygons and the
+ * five-pointed star (as the shape glyphs of the same forms: every proportion of a five-pointed star tried sat within
+ * half a pixel of some set's). Every icon set draws them the same way because there is one way to draw them. So are
+ * the shape glyphs (shape:<id>), which are geometric forms drawn by formula: polygons, stars, petals, a box, an oval.
+ * A near match for one of these is listed apart and does not fail the check.
  */
 export const SIMPLE = new Set([
   'plus', 'minus', 'close', 'check', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right',
   'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up-right', 'more', 'grip', 'menu',
   'diamond', 'diamond-filled', 'rec', 'rec-ring', 'stop', 'shape', 'play', 'pause',
+  'hexagon', 'star', 'star-filled',
 ]);
 const simpleMark = (/** @type {string} */ name) => SIMPLE.has(name) || name.startsWith('shape:');
 
+/**
+ * Who made each set, so that one maker's several sets count once towards a convention. A prefix ending in * stands
+ * for every set whose prefix begins so. A set not listed is its own maker.
+ * @type {readonly (readonly [string, readonly string[]])[]}
+ */
+export const MAKERS = [
+  ['Google (Material)', ['material-symbols*', 'material-icon-theme', 'ic']],
+  ['Microsoft (Fluent)', ['fluent*']],
+  ['Lucide and Feather', ['lucide*', 'feather', 'fe']],
+  ['Tabler', ['tabler']],
+  ['Phosphor', ['ph']],
+  ['Heroicons', ['heroicons*']],
+  ['Remix', ['ri']],
+  ['Bootstrap', ['bi']],
+  ['IBM (Carbon)', ['carbon']],
+  ['ByteDance (IconPark)', ['icon-park*']],
+  ['Streamline', ['streamline*']],
+  ['Token', ['token*']],
+  ['Cryptocurrency icons', ['cryptocurrency*']],
+  ['Iconoir', ['iconoir']],
+  ['Radix', ['radix-icons']],
+  ['GitHub (Octicons)', ['octicon']],
+  ['Solar', ['solar']],
+  ['Hugeicons', ['hugeicons']],
+  ['MingCute', ['mingcute']],
+  ['Akar', ['akar-icons']],
+  ['Gravity UI', ['gravity-ui']],
+  ['Humbleicons', ['humbleicons']],
+  ['Mage', ['mage']],
+  ['Majesticons', ['majesticons']],
+  ['Myna UI', ['mynaui']],
+  ['Pixelarticons', ['pixelarticons']],
+];
+
+/** The maker of a set, by its prefix. @param {string} set */
+export function makerOf(set) {
+  for (const [maker, prefixes] of MAKERS)
+    for (const p of prefixes) if (p.endsWith('*') ? set.startsWith(p.slice(0, -1)) : set === p) return maker;
+  return set;
+}
+
 /** @param {string[]} argv */
 function readArgs(argv) {
-  /** @type {{ modules: string[], svg: string[], module: string[], under: number, near: number, sets: number, json: string | null, only: string[] }} */
-  const out = { modules: [], svg: [], module: [], under: 0.5, near: 1, sets: 3, json: null, only: [] };
+  /** @type {{ modules: string[], svg: string[], module: string[], under: number, hard: number, near: number, makers: number, ink: number, json: string | null, only: string[] }} */
+  const out = { modules: [], svg: [], module: [], under: 0.5, hard: 0.25, ink: 0.1, near: 1, makers: 3, json: null, only: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1] ?? '';
@@ -49,8 +112,10 @@ function readArgs(argv) {
     else if (k === '--svg') out.svg.push(resolve(v));
     else if (k === '--module') out.module.push(resolve(v));
     else if (k === '--under') out.under = Number(v);
+    else if (k === '--hard') out.hard = Number(v);
+    else if (k === '--ink') out.ink = Number(v);
     else if (k === '--near') out.near = Number(v);
-    else if (k === '--sets') out.sets = Number(v);
+    else if (k === '--makers') out.makers = Number(v);
     else if (k === '--json') out.json = resolve(v);
     else if (k === '--only') out.only = v.split(',').filter(Boolean);
     else throw new Error(`unknown argument ${k}`);
@@ -59,6 +124,7 @@ function readArgs(argv) {
   if (!out.modules.length && !out.svg.length && !out.module.length) out.modules.push(resolve('node_modules'));
   return out;
 }
+
 
 /**
  * A set of drawings to compare with.
@@ -134,51 +200,85 @@ async function moduleDrawings(file) {
   return { set: pkg.name ?? basename(file), version: pkg.version ?? '', licence: pkg.license ?? '', drawings };
 }
 
-/** POP UI's own drawings: every icon and every shape glyph, each in all eight orientations. */
-function ours() {
-  /** @type {{ name: string, o: number, shapes: import('./raster.ts').Shape[], raster: NonNullable<ReturnType<typeof rasterize>>, field: Float32Array }[]} */
+
+/** Every one of POP UI's drawings by name: the icons, and the shape glyphs as shape:<id>.
+ *  @returns {Map<string, import('./raster.ts').Shape[]>} */
+export function ourDrawings() {
+  /** @type {Map<string, import('./raster.ts').Shape[]>} */
+  const all = new Map();
+  for (const [name, paths] of Object.entries(ICON_PATHS)) all.set(name, shapesOfIcon(paths));
+  // A shape glyph's line is 1.5 px on screen at 16 px: 2.25 on its 24 box.
+  for (const g of SHAPE_GLYPHS) all.set(`shape:${g.id}`, shapesOf(shapePath(g.shape), { line: 2.25 }));
+  return all;
+}
+
+/** The chosen drawings, each in all eight orientations.
+ *  @param {Map<string, import('./raster.ts').Shape[]>} all @param {string[]} names */
+function orientations(all, names) {
+  /** @type {{ name: string, o: number, shapes: import('./raster.ts').Shape[], raster: NonNullable<ReturnType<typeof rasterize>>, field: Float32Array, fine?: Fine }[]} */
   const out = [];
-  /** @type {[string, import('./raster.ts').Shape[]][]} */
-  const all = [
-    ...Object.entries(ICON_PATHS).map(([name, paths]) => /** @type {[string, import('./raster.ts').Shape[]]} */ ([name, shapesOfIcon(paths)])),
-    // A shape glyph's line is 1.5 px on screen at 16 px: 2.25 on its 24 box.
-    ...SHAPE_GLYPHS.map((g) => /** @type {[string, import('./raster.ts').Shape[]]} */ ([`shape:${g.id}`, shapesOf(g.d, { line: 2.25 })])),
-  ];
-  for (const [name, shapes] of all)
+  for (const name of names)
     for (let o = 0; o < ORIENTATIONS.length; o++) {
-      const turned = orient(shapes, o);
+      const turned = orient(all.get(name) ?? [], o);
       const raster = rasterize(turned);
       if (raster) out.push({ name, o, shapes: turned, raster, field: distanceField(raster) });
     }
   return out;
 }
 
-async function main() {
-  const args = readArgs(process.argv.slice(2));
+/**
+ * A drawing on the grid of eighths, worked out once: its ink, its outline and their distance fields.
+ * @typedef {{ raster: NonNullable<ReturnType<typeof rasterize>>, field: Float32Array, edge: NonNullable<ReturnType<typeof rasterize>>, edgeField: Float32Array } | null} Fine
+ */
+/** @param {import('./raster.ts').Shape[]} shapes @returns {Fine} */
+function fineOf(shapes) {
+  const raster = rasterize(shapes, FINE);
+  if (!raster) return null;
+  const edge = edgeOf(raster);
+  return { raster, field: distanceField(raster), edge, edgeField: distanceField(edge) };
+}
+
+/** Both measures of a pair on the grid of eighths. @param {Fine} a @param {Fine} b */
+function measure(a, b) {
+  if (!a || !b) return { distance: Infinity, ink: Infinity };
+  return {
+    distance: Math.max(directed(a.raster, b.field), directed(b.raster, a.field)),
+    ink: Math.max(quantile(a.edge, b.edgeField, INK_SHARE), quantile(b.edge, a.edgeField, INK_SHARE)),
+  };
+}
+/** The share of each drawing's ink the second measure reads. */
+const INK_SHARE = 0.9;
+
+/**
+ * Runs the check and says what it found. Returns the exit code: 0 no mark fails, 1 a mark fails, 2 it cannot judge.
+ * `drawings` stands in for POP UI's own (a drawing being tried, or a test's).
+ * @param {string[]} argv @param {(line: string) => void} [say] @param {Map<string, import('./raster.ts').Shape[]>} [drawings]
+ */
+export async function run(argv, say = console.log, drawings = ourDrawings()) {
+  const args = readArgs(argv);
   const started = Date.now();
   /** @type {Source[]} */
   const sources = [];
-  for (const dir of args.modules) sources.push(...iconifySets(dir));
-  for (const dir of args.svg) sources.push(svgFolder(dir));
+  for (const dir of args.modules) if (existsSync(dir)) sources.push(...iconifySets(dir));
+  for (const dir of args.svg) if (existsSync(dir)) sources.push(svgFolder(dir));
   for (const file of args.module) sources.push(await moduleDrawings(file));
-  const mine = ours().filter((m) => !args.only.length || args.only.includes(m.name));
-  const names = new Set(mine.map((m) => m.name));
+  const all = drawings;
+  const unknown = args.only.filter((n) => !all.has(n));
+  if (unknown.length) {
+    say(`Not one of POP UI's drawings: ${unknown.join(', ')}. Nothing was compared.`);
+    return 2;
+  }
+  const names = args.only.length ? args.only : [...all.keys()];
+  const mine = orientations(all, names);
 
-  /** @type {{ ours: string, set: string, name: string, distance: number, orientation: string }[]} */
-  const near = [];
-  /** The distance of a close pair measured again on the finer grid (an eighth of a pixel).
-   *  @param {import('./raster.ts').Shape[]} a @param {import('./raster.ts').Shape[]} b */
-  const fine = (a, b) => {
-    const ra = rasterize(a, FINE);
-    const rb = rasterize(b, FINE);
-    if (!ra || !rb) return Infinity;
-    return Math.max(directed(ra, distanceField(rb)), directed(rb, distanceField(ra)));
-  };
-  /** @type {{ set: string, version: string, licence: string, drawings: number, read: number }[]} */
+  /** @type {{ ours: string, set: string, maker: string, name: string, distance: number, ink: number, orientation: string }[]} */
+  const found = [];
+  /** @type {{ set: string, maker: string, version: string, licence: string, drawings: number, read: number }[]} */
   const table = [];
   const slack = (2 * args.near + 0.5) / 12;
   for (const source of sources) {
     let read = 0;
+    const maker = makerOf(source.set);
     for (const d of source.drawings) {
       let raster;
       /** @type {import('./raster.ts').Shape[]} */
@@ -193,65 +293,96 @@ async function main() {
       read++;
       /** @type {Float32Array | null} */
       let field = null;
+      /** @type {Fine | undefined} */
+      let theirs;
       for (const m of mine) {
         if (Math.abs(m.raster.aspect - raster.aspect) > slack) continue;
         const one = directed(raster, m.field, args.near);
-        if (one > args.near) continue;
+        // Most of the ink in place (within two cells), though some lies far: measured on the finer grid.
+        const mostly = (/** @type {Float32Array} */ f) => mostlyWithin(raster, m.field, 0.5, INK_SHARE) && mostlyWithin(m.raster, f, 0.5, INK_SHARE);
+        // A copy with a small part changed has about as much ink: only then is the second measure worth taking.
+        const alike = Math.abs(raster.ink.length - m.raster.ink.length) <= 0.2 * m.raster.ink.length;
+        if (one > args.near && !(alike && mostlyWithin(raster, m.field, 0.5, INK_SHARE))) continue;
         field ??= distanceField(raster);
-        const other = directed(m.raster, field, args.near);
-        let distance = Math.max(one, other);
-        // Under the quarter-pixel grid's own error of the line, measure the pair again on the finer grid.
-        if (distance < args.under + 0.25) distance = fine(m.shapes, shapes);
-        if (distance <= args.near) near.push({ ours: m.name, set: source.set, name: d.name, distance, orientation: ORIENTATIONS[m.o] ?? '' });
+        const coarse = one > args.near ? Infinity : Math.max(one, directed(m.raster, field, args.near));
+        const inked = alike && mostly(field);
+        if (coarse > args.near && !inked) continue;
+        let distance = coarse;
+        let ink = Infinity;
+        if (inked || distance < args.under + 0.25) {
+          m.fine ??= fineOf(m.shapes);
+          theirs ??= fineOf(shapes);
+          const fine = measure(m.fine, theirs);
+          distance = fine.distance;
+          if (inked) ink = fine.ink;
+        }
+        if (distance <= args.near || ink < args.ink)
+          found.push({ ours: m.name, set: source.set, maker, name: d.name, distance, ink, orientation: ORIENTATIONS[m.o] ?? '' });
       }
     }
-    table.push({ set: source.set, version: source.version, licence: source.licence, drawings: source.drawings.length, read });
+    table.push({ set: source.set, maker, version: source.version, licence: source.licence, drawings: source.drawings.length, read });
+  }
+  const readAll = table.reduce((a, t) => a + t.read, 0);
+  if (!readAll) {
+    say(`No drawing of another set was read (looked in ${[...args.modules, ...args.svg, ...args.module].join(', ')}). Nothing was compared.`);
+    return 2;
   }
 
-  // The closest of each pair (ours, theirs) over the eight orientations.
-  /** @type {Map<string, (typeof near)[number]>} */
+  // Each pair (ours, theirs) at its closest over the eight orientations, by each measure.
+  /** @type {Map<string, (typeof found)[number]>} */
   const best = new Map();
-  for (const n of near) {
+  for (const n of found) {
     const key = `${n.ours}|${n.set}|${n.name}`;
     const was = best.get(key);
-    if (!was || n.distance < was.distance) best.set(key, n);
+    if (!was) best.set(key, { ...n });
+    else {
+      if (n.distance < was.distance) Object.assign(was, { distance: n.distance, orientation: n.orientation });
+      was.ink = Math.min(was.ink, n.ink);
+    }
   }
   const pairs = [...best.values()].sort((a, b) => a.distance - b.distance);
-  const under = pairs.filter((p) => p.distance < args.under);
-  /** @type {Map<string, Set<string>>} */
-  const setsOf = new Map();
-  for (const p of under) setsOf.set(p.ours, (setsOf.get(p.ours) ?? new Set()).add(p.set));
-  const convention = (/** @type {string} */ name) => (setsOf.get(name)?.size ?? 0) >= args.sets;
-  const failing = under.filter((p) => !simpleMark(p.ours) && !convention(p.ours));
-  const common = under.filter((p) => !simpleMark(p.ours) && convention(p.ours));
-  const simple = under.filter((p) => simpleMark(p.ours));
+  /** @type {{ name: string, verdict: 'fails' | 'convention' | 'simple', why: string, nearest: (typeof pairs)[number], makers: string[], twins: number }[]} */
+  const verdicts = [];
+  for (const name of names) {
+    const own = pairs.filter((p) => p.ours === name);
+    const hard = own.filter((p) => p.distance <= args.hard || p.ink < args.ink);
+    const under = own.filter((p) => p.distance < args.under);
+    if (!hard.length && !under.length) continue;
+    const makers = [...new Set(under.map((p) => p.maker))].sort();
+    const byDistance = [...hard, ...under].sort((a, b) => a.distance - b.distance)[0];
+    const byInk = hard.filter((p) => p.ink < args.ink).sort((a, b) => a.ink - b.ink)[0];
+    const close = hard.some((p) => p.distance <= args.hard);
+    const nearest = !close && byInk ? byInk : byDistance;
+    if (!nearest) continue;
+    const twins = new Set([...hard, ...under].map((p) => `${p.set}:${p.name}`)).size;
+    if (simpleMark(name)) verdicts.push({ name, verdict: 'simple', why: '', nearest, makers, twins });
+    else if (hard.length)
+      verdicts.push({ name, verdict: 'fails', why: close ? `within ${args.hard} px of one drawing` : `nine tenths of its outline on one drawing's (ink under ${args.ink} px)`, nearest, makers, twins });
+    else if (makers.length >= args.makers) verdicts.push({ name, verdict: 'convention', why: '', nearest, makers, twins });
+    else verdicts.push({ name, verdict: 'fails', why: `near twins from ${makers.length} ${makers.length === 1 ? 'maker' : 'makers'}, fewer than ${args.makers}`, nearest, makers, twins });
+  }
   const fmt = (/** @type {number} */ n) => n.toLocaleString('en');
+  const px = (/** @type {number} */ n) => (Number.isFinite(n) ? `${n.toFixed(2)} px` : '-');
+  const near = (/** @type {(typeof pairs)[number]} */ p) => `${p.set}:${p.name} at ${px(p.distance)} (ink ${px(p.ink)}, ${p.orientation})`;
+  const of = (/** @type {string} */ v) => verdicts.filter((x) => x.verdict === v);
 
-  const lines = [];
-  lines.push(`POP UI's drawings: ${fmt(names.size)} (${Object.keys(ICON_PATHS).length} icons, ${SHAPE_GLYPHS.length} shape glyphs), each tried in 8 orientations.`);
-  lines.push(`Compared with ${table.length} sets, ${fmt(table.reduce((a, t) => a + t.read, 0))} drawings read (${fmt(table.reduce((a, t) => a + t.drawings, 0))} listed), in ${Math.round((Date.now() - started) / 1000)} s:`);
-  for (const t of table) lines.push(`  ${t.set.padEnd(28)} ${t.version.padEnd(10)} ${fmt(t.read).padStart(7)}${t.read < t.drawings ? ` of ${fmt(t.drawings)}` : ''}${t.licence ? `  (${t.licence})` : ''}`);
-  lines.push('');
-  const group = (/** @type {typeof pairs} */ list) => {
-    /** @type {Map<string, typeof pairs>} */
-    const by = new Map();
-    for (const p of list) by.set(p.ours, [...(by.get(p.ours) ?? []), p]);
-    return [...by.entries()].map(([name, ps]) => `  ${name.padEnd(22)} ${ps.length} ${ps.length === 1 ? 'drawing' : 'drawings'} in ${setsOf.get(name)?.size ?? 0} ${setsOf.get(name)?.size === 1 ? 'set' : 'sets'}, closest ${ps[0]?.set}:${ps[0]?.name} at ${ps[0]?.distance.toFixed(2)} px (${ps[0]?.orientation})`);
-  };
-  lines.push(`Near matches under ${args.under} px of a mark not too simple to be anybody's, in fewer than ${args.sets} sets (drawn again): ${failing.length ? '' : 'none'}`);
-  lines.push(...group(failing));
-  lines.push('');
-  lines.push(`Conventions: marks with near twins in ${args.sets} or more independent sets, so the form is everybody's: ${common.length ? '' : 'none'}`);
-  lines.push(...group(common));
-  lines.push('');
-  lines.push(`Near matches under ${args.under} px of the simple marks (a plus, a chevron, a square …), listed apart: ${simple.length ? '' : 'none'}`);
-  lines.push(...group(simple));
-  lines.push('');
-  const closer = pairs.filter((p) => p.distance >= args.under);
-  lines.push(`Between ${args.under} and ${args.near} px (not near matches, for the record): ${new Set(closer.map((p) => p.ours)).size} of POP UI's drawings have one or more.`);
-  console.log(lines.join('\n'));
-  if (args.json) writeFileSync(args.json, JSON.stringify({ table, pairs }, null, 1));
-  process.exitCode = failing.length ? 1 : 0;
+  say(`Drawings compared: ${fmt(names.length)} of ${fmt(all.size)}, each tried in 8 orientations.`);
+  say(`Compared with ${table.length} sets from ${new Set(table.map((t) => t.maker)).size} makers, ${fmt(readAll)} drawings read (${fmt(table.reduce((a, t) => a + t.drawings, 0))} listed), in ${Math.round((Date.now() - started) / 1000)} s:`);
+  for (const t of table) say(`  ${t.set.padEnd(24)} ${t.maker.padEnd(24)} ${t.version.padEnd(9)} ${fmt(t.read).padStart(7)}${t.read < t.drawings ? ` of ${fmt(t.drawings)}` : ''}${t.licence ? `  (${t.licence})` : ''}`);
+  say('');
+  say(`Fail (drawn again): ${of('fails').length ? '' : 'none'}`);
+  for (const v of of('fails')) say(`  ${v.name.padEnd(20)} ${v.why}; nearest ${near(v.nearest)}`);
+  say('');
+  say(`Passed as conventions (near twins over ${args.hard} and under ${args.under} px from ${args.makers} or more makers): ${of('convention').length ? '' : 'none'}`);
+  for (const v of of('convention')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers (${v.makers.join(', ')})`);
+  say('');
+  say(`Simple marks with near twins, listed apart: ${of('simple').length ? '' : 'none'}`);
+  for (const v of of('simple')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins`);
+  say('');
+  const record = new Set(pairs.filter((p) => p.distance >= args.under).map((p) => p.ours));
+  say(`Between ${args.under} and ${args.near} px (not near matches, for the record): ${record.size} of the drawings compared have one or more.`);
+  if (args.json) writeFileSync(args.json, JSON.stringify({ table, pairs, verdicts }, null, 1));
+  return of('fails').length ? 1 : 0;
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) process.exitCode = await run(process.argv.slice(2));

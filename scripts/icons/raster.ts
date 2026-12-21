@@ -216,3 +216,38 @@ export function directed(from: Raster, to: Float32Array, cap = Infinity): number
   }
   return most;
 }
+
+/** Whether at least `least` of the ink of `from` lies within `within` px of the ink of `to` (given as its distance
+ *  field), stopping as soon as too many cells lie farther. A copy with a small part added or taken away keeps
+ *  most of its ink in place, though its farthest ink (directed) moves far. */
+export function mostlyWithin(from: Raster, to: Float32Array, within: number, least: number): boolean {
+  const allowed = Math.floor(from.ink.length * (1 - least));
+  let far = 0;
+  for (let i = 0; i < from.ink.length; i++)
+    if (to[from.ink[i]!]! > within && ++far > allowed) return false;
+  return true;
+}
+
+/** The distance within which a share `q` of the ink of `from` lies from the ink of `to`. */
+export function quantile(from: Raster, to: Float32Array, q: number): number {
+  const ds = Array.from(from.ink, (c) => to[c]!).sort((a, b) => a - b);
+  return ds[Math.min(ds.length - 1, Math.floor(q * ds.length))] ?? 0;
+}
+
+/** The edge of a drawing's ink: its cells with a side that touches no ink (for a line, nearly all of it; for a
+ *  solid shape, its outline alone, so two solid shapes are not alike only for filling the same middle). */
+export function edgeOf(r: Raster): Raster {
+  const { n, cells } = r;
+  const edge = new Uint8Array(n * n);
+  const list: number[] = [];
+  for (const c of r.ink) {
+    const i = c % n;
+    const j = (c - i) / n;
+    const open = i === 0 || j === 0 || i === n - 1 || j === n - 1 || !cells[c - 1] || !cells[c + 1] || !cells[c - n] || !cells[c + n];
+    if (open) {
+      edge[c] = 1;
+      list.push(c);
+    }
+  }
+  return { n, cells: edge, ink: Int32Array.from(list), aspect: r.aspect };
+}
