@@ -205,3 +205,30 @@ test('⇧ with a wheel turned down scrolls a list that scrolls toward its end, a
   assert.ok(event.defaultPrevented, 'the page does not scroll with it');
   assert.deepEqual(heard, []);
 });
+
+test('the fade goes at the end: data-end is set when the list cannot scroll or stands at its end, either way, and not before', () => {
+  mount(h(View));
+  const list = dom.document.querySelector<HTMLElement>('[role="tablist"]')!;
+  assert.ok(list.hasAttribute('data-end'), 'nothing to scroll: no fade');
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 200 });
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 100 });
+  let scroll = 0;
+  Object.defineProperty(list, 'scrollLeft', { configurable: true, get: () => scroll, set: (v: number) => (scroll = v) });
+  const scrolled = (to: number): void => {
+    scroll = to;
+    act(() => {
+      list.dispatchEvent(new dom.Event('scroll'));
+    });
+  };
+  scrolled(0);
+  assert.ok(!list.hasAttribute('data-end'), 'at the start of a list that scrolls: the fade shows');
+  scrolled(98);
+  assert.ok(!list.hasAttribute('data-end'), 'two pixels short');
+  scrolled(99.5);
+  assert.ok(list.hasAttribute('data-end'), 'at its end: the fade goes');
+  scrolled(40);
+  assert.ok(!list.hasAttribute('data-end'), 'back from the end');
+  // Right to left, the scroll runs below 0 toward the end.
+  scrolled(-100);
+  assert.ok(list.hasAttribute('data-end'));
+});

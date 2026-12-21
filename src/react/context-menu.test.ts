@@ -374,6 +374,38 @@ test('the contextmenu after a keyboard menu is swallowed for 400 ms only', async
   assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
 });
 
+test('the contextmenu that follows a keyboard menu is the same request up to 400 ms after the key (not opened again), a new one after', () => {
+  let clock = 5000;
+  const perf = dom.performance as unknown as { now: () => number };
+  Object.defineProperty(perf, 'now', { configurable: true, value: () => clock });
+  try {
+    let opened = 0;
+    app(true, undefined, () => void (opened += 1));
+    const title = dom.document.getElementById('title')!;
+    const keyed = (): void => {
+      act(() => title.focus());
+      act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+    };
+    keyed();
+    assert.equal(opened, 1);
+    const first = menu();
+    clock += 399;
+    const after = rightClick(title, 0, 0);
+    assert.ok(after.defaultPrevented, 'never the browser’s');
+    assert.equal(opened, 1, 'swallowed: not opened again');
+    same(menu(), first, 'the menu the key opened');
+    assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), 'duplicate', 'its first line still in hand');
+    act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    keyed();
+    assert.equal(opened, 2);
+    clock += 401;
+    rightClick(title, 0, 0);
+    assert.equal(opened, 3, 'past 400 ms: a request of its own');
+  } finally {
+    delete (perf as unknown as Record<string, unknown>).now;
+  }
+});
+
 test('a press forgets a stale answered hold: a pen whose id comes again still opens its menu by a hold', async () => {
   app();
   const title = dom.document.getElementById('title')!;
