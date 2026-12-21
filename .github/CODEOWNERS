@@ -1,0 +1,5 @@
+# The repository's checks and settings are read by the owner before a change to them is merged.
+/scripts/ @mikepro4
+/.github/ @mikepro4
+/.githooks/ @mikepro4
+/package.json @mikepro4

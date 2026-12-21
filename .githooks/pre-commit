@@ -1,0 +1,13 @@
+#!/bin/sh
+# POP UI's pre-commit hook: the guard reads the files staged for this commit and refuses the commit if any of them
+# names a private package, holds a shader, a picture outside docs/pictures/ or a secret.
+# Switched on once per checkout with `npm run hooks` (git config core.hooksPath .githooks).
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "The guard needs Node on the PATH, and it was not found, so nothing was committed." >&2
+  exit 1
+fi
+
+exec node scripts/guard.mjs --staged

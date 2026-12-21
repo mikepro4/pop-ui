@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # The guard and the sign-off check are taken from the commit this change is measured against (the pull
+      # request's base, or on main the commit before the push), so a change cannot weaken the guard that reads it.
+      # A ref that does not hold a script yet (the pull request that adds them) uses the change's own copy, and
+      # says so.
+      - name: Take the checks from the base commit
+        env:
+          REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted"
+          for f in guard.mjs dco.mjs; do
+            if [ -n "$REF" ] && git cat-file -e "$REF:scripts/$f" 2>/dev/null; then
+              git show "$REF:scripts/$f" > "$RUNNER_TEMP/trusted/$f"
+              echo "scripts/$f taken from $REF"
+            else
+              cp "scripts/$f" "$RUNNER_TEMP/trusted/$f"
+              echo "::notice::scripts/$f is not in ${REF:-the base}; this run uses the change's own copy"
+            fi
+          done
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: The guard, over every file
+        run: node "$RUNNER_TEMP/trusted/guard.mjs" --all
+
+      - name: The guard, over the files this pull request changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node "$RUNNER_TEMP/trusted/guard.mjs" --diff "$BASE_SHA"
+
+      - name: Every commit signed off
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node "$RUNNER_TEMP/trusted/dco.mjs" "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
