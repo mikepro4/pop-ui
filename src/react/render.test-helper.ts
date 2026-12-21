@@ -118,13 +118,6 @@ export function focusByKeys(element: HTMLElement): void {
   act(() => element.focus());
 }
 
-/** Two nodes (or nulls) are the same, said without printing a whole DOM when they are not. */
-export function same(actual: unknown, expected: unknown, message = ''): void {
-  if (actual === expected) return;
-  const name = (n: unknown) => (n && typeof n === 'object' && 'nodeName' in n ? `<${String((n as Element).nodeName).toLowerCase()}${(n as Element).id ? ` #${(n as Element).id}` : ''}${(n as Element).getAttribute?.('data-pu-line') ? ` ${(n as Element).getAttribute('data-pu-line')}` : ''}>` : String(n));
-  throw new Error(`${message ? message + ': ' : ''}expected ${name(expected)}, got ${name(actual)}`);
-}
-
 /** Renders a tree into a fresh element and gives it back with a query inside it and a way to unmount it. */
 export function mountTree(tree: ReactNode) {
   const m = mount(tree);

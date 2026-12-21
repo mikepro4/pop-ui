@@ -1,7 +1,8 @@
 // The popover: focus moved in and given back; ⇥ past the last closes it (non-modal); held inside when modal with
 // the rest inert; Esc after a field used its own; a press outside; placement; its trigger's states.
 import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
-import { mount, press, same, sizeAll, typeKey, cleanup } from './render.test-helper.ts';
+import { mount, press, sizeAll, typeKey, cleanup } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type KeyboardEvent as ReactKeyboardEvent } from 'react';

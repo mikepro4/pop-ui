@@ -4,7 +4,7 @@ import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
 import { fire, focusByKeys, hover, leave, mount, placeAt, press, typeKey, wait, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { same } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { createElement as h } from 'react';
 import { Tooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';

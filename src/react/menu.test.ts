@@ -4,7 +4,7 @@ import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
 import { fire, hover, mount, press, rightClick, sizeAll, typeKey, wait, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { same } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { act, createElement as h, useState } from 'react';
 import { Menu, type MenuEntry } from './menu.ts';
 import { layersOpen } from './layers.ts';

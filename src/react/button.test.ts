@@ -2,7 +2,8 @@
 // described; ↵ and Space stay the button's; a link drawn as a button; tones and states as attributes; the icon
 // button's name, keys, tooltip, toggle, menu and long press.
 import { dom } from './dom.test-helper.ts';
-import { fire, focusByKeys, hover, mount, press, rightClick, same, typeKey, wait, cleanup } from './render.test-helper.ts';
+import { fire, focusByKeys, hover, mount, press, rightClick, typeKey, wait, cleanup } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h } from 'react';
@@ -146,7 +147,7 @@ test('IconButton: a reason keeps it focusable and described; loading shows the s
   assert.equal(tip()!.textContent, 'Nothing to undo');
   m.render(h(IconButton, { id: 'b', icon: Icon, label: 'Undo', loading: true }));
   assert.ok(b.querySelector('.pu-spinner'));
-  assert.equal(b.querySelector('[data-icon]'), null);
+  same(b.querySelector('[data-icon]'), null, 'the spinner stands in for the icon');
   assert.equal(b.getAttribute('aria-busy'), 'true');
   m.unmount();
 });
