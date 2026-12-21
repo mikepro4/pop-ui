@@ -159,6 +159,17 @@ const onServer = (): boolean => false;
 /** A press that may become the sheet's drag: where it began, whether on its list (which scrolls) or on its bar. */
 type Press = { from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startY: number };
 
+/** The theme, density, direction and language in force at `from`, as attributes for a part drawn elsewhere. */
+function scopeAt(from: Element | null): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!from) return out;
+  for (const name of ['data-theme', 'data-density', 'dir', 'lang']) {
+    const value = from.closest(`[${name}]`)?.getAttribute(name);
+    if (value !== null && value !== undefined) out[name] = value;
+  }
+  return out;
+}
+
 /** What opened each open sheet, by its element: where focus goes when a sheet opened from it outlives it. */
 const openers = new WeakMap<Element, Opener>();
 
@@ -200,7 +211,6 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const opener = useRef<Opener>({ element: null, around: [] });
   const [fit, setFit] = useState(0);
   const [stackHead, setStackHead] = useState<Head | null>(null);
-  const [scoped, setScoped] = useState(false);
   const told = useLatest(props.onDetent);
 
   const view = client ? (home.current?.ownerDocument.defaultView ?? window) : null;
@@ -378,6 +388,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       holds: (node) => Boolean(layer.current?.contains(node)),
       surface: () => (modal ? layer.current : sheet.current),
       stack: () => layer.current,
+      opener: () => home.current,
       ...(escape ? { escape: () => escape() } : {}),
     },
     doc,
@@ -391,16 +402,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const el = sheet.current;
     const wrap = layer.current;
     if (!el || !wrap) return;
-    const stop = followScope(() => home.current, wrap);
-    // Its children are drawn only now, in the scope of where it stands, so the first thing they read is right.
-    setScoped(true);
-    return () => {
-      stop();
-      setScoped(false);
-    };
+    return followScope(() => home.current, wrap);
   }, [present, client]);
   useBrowserLayoutEffect(() => {
-    if (!open || !client || !scoped) return;
+    if (!open || !client) return;
     const el = sheet.current;
     if (!el) return;
     const d = el.ownerDocument;
@@ -410,8 +415,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const from = had instanceof HTMLElement ? had.closest('.pu-sheet') : null;
     const further = from ? openers.get(from) : undefined;
     openers.set(el, opener.current);
-    // At its height at once (it rises into view by translate, in its stylesheet), so the control that takes focus
-    // below is laid out where it will stand.
+    // At its height at once: it is laid out in its final box and shown rising by a transform (its stylesheet), and
+    // focus moves in at once, so a keyboard and a screen reader are inside it from the first moment.
     if (!latest.current.aside) write(latest.current.heightOf(latest.current.detent), false);
     if (modal) {
       const first = focusables(el.querySelector('.pu-sheet__body') ?? el)[0] ?? el.querySelector<HTMLElement>('.pu-sheet__title') ?? el;
@@ -423,7 +428,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       returnFocus(d, opener.current);
       if (further && (focusIsIn(d, null) || el.contains(d.activeElement))) returnFocus(d, further);
     };
-  }, [open, client, scoped]);
+  }, [open, client]);
 
   // Its height follows the detent and the measures, outside a drag.
   useBrowserLayoutEffect(() => {
@@ -458,7 +463,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const measure = (): void => setFit(Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom));
     measure();
     return watchSize([el], measure);
-  }, [present, scoped, detents.join(' '), hasHead, insets.bottom]);
+  }, [present, detents.join(' '), hasHead, insets.bottom]);
 
   // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view.
   useEffect(() => {
@@ -578,7 +583,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     createElement(
       'div',
       { ref: body, className: 'pu-sheet__body' },
-      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(HeadContext.Provider, { value: setStackHead }, scoped ? children : null)),
+      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(HeadContext.Provider, { value: setStackHead }, children)),
     ),
   );
 
@@ -587,7 +592,9 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       ? createPortal(
           createElement(
             'div',
-            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '' },
+            // The scope of where it stands, given as it is drawn, so its children read it from their first render;
+            // followScope keeps it should that place change while it is open.
+            { ref: layer, className: 'pu-sheet-layer', 'data-closing': open ? undefined : '', ...scopeAt(home.current) },
             modal
               ? createElement('div', {
                   className: 'pu-sheet__scrim',
