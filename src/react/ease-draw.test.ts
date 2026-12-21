@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { easeAt } from '../time/ease.ts';
 import { PRESETS } from '../time/presets.ts';
 import { GLYPH_ROOM, extentOf, glyphLayout, jumpsOf, readerOf, runFrames } from './ease-draw.ts';
-import { bendStart, bent, nearestFeel } from './ease-bend.ts';
+import { bendStart, bent, nearestFeel, stepped } from './ease-bend.ts';
 import { feel } from '../time/feel.ts';
 import { feltOf } from '../time/felt.ts';
 import { springOf } from '../time/spring.ts';
@@ -226,4 +226,124 @@ test('each of the 58 fits is at least as near as any feel of a grid of 21 balanc
     for (let i = 0; i <= 20; i++)
       for (let j = 0; j <= 10; j++) assert.ok(found <= miss(preset.ease, -1 + i / 10, j / 10) + 1e-6, `${preset.id}: the grid's ${-1 + i / 10}, ${j / 10} is nearer`);
   }
+});
+
+/** How far a curve goes past each of its ends: below 0 and above 1, read at 1,000 moments. */
+function pastEnds(e: string): { below: number; above: number } {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i <= 1000; i++) {
+    const v = easeAt(e, i / 1000);
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  return { below: -lo, above: hi - 1 };
+}
+
+const pastGroup = PRESETS.filter((p) => p.group === 'past');
+
+test('a bend keeps a curve’s own way past its ends: up makes more of it at each end (or holds), down less, to none at strength 0', () => {
+  assert.equal(pastGroup.length, 7);
+  for (const preset of pastGroup) {
+    const start = bendStart(read, preset.ease);
+    assert.ok(start.kind === 'curve' && start.past !== null, `${preset.id}: has a part past its ends`);
+    const own = pastEnds(preset.ease);
+    // Up: at each end never less than the curve's own, and never less than a pixel before; more in all by 24 px.
+    let prev = own;
+    for (let dy = -4; dy >= -160; dy -= 4) {
+      const now = pastEnds(bent(start, 0, dy));
+      for (const end of ['below', 'above'] as const) {
+        assert.ok(now[end] >= own[end] - 1e-4, `${preset.id} up ${-dy}: ${end} ${now[end]} under its own ${own[end]}`);
+        assert.ok(now[end] >= prev[end] - 1e-4, `${preset.id} up ${-dy}: ${end} ${now[end]} fell from ${prev[end]}`);
+      }
+      prev = now;
+    }
+    const up24 = pastEnds(bent(start, 0, -24));
+    assert.ok(up24.below + up24.above > own.below + own.above + 0.01, `${preset.id}: up 24 px makes more of it (${up24.below + up24.above} from ${own.below + own.above})`);
+    // Down: never more than a pixel before, and none where the strength reaches 0.
+    prev = own;
+    for (let dy = 4; dy <= 80 * start.strength; dy += 4) {
+      const now = pastEnds(bent(start, 0, dy));
+      for (const end of ['below', 'above'] as const) assert.ok(now[end] <= prev[end] + 1e-4, `${preset.id} down ${dy}: ${end} ${now[end]} grew from ${prev[end]}`);
+      prev = now;
+    }
+    const down = pastEnds(bent(start, 0, 80 * start.strength + 1));
+    assert.ok(down.below <= 1e-4 && down.above <= 1e-4, `${preset.id}: at strength 0 nothing past its ends`);
+  }
+  // The fault this mends: Out, back lost its 0.080 past its end within 24 px of a bend up.
+  const back = bendStart(read, 'cubic-bezier(0.34, 1.5, 0.64, 1)');
+  assert.ok(pastEnds(bent(back, 0, -24)).above > 0.1);
+});
+
+test('a bend up stops when a handle stands 1.5 past its end, or where it stood when that was farther', () => {
+  const start = bendStart(read, 'cubic-bezier(0.34, 1.96, 0.64, 1)');
+  const far = bezierOf(bent(start, 0, -2000))!;
+  assert.equal(far[1], 2.5);
+  const beyond = bendStart(read, 'cubic-bezier(0.3, 3, 0.6, 1)');
+  assert.ok(beyond.kind === 'curve' && beyond.past !== null);
+  assert.equal(bezierOf(bent(beyond, 0, -2000))![1], 3);
+  const under = bendStart(read, 'cubic-bezier(0.36, 0, 0.66, -0.5)');
+  assert.equal(bezierOf(bent(under, 0, -2000))![3], -1.5);
+});
+
+test('with no travel and coming back within one gesture a curve past its ends is exactly itself; its bend never lurches', () => {
+  for (const preset of pastGroup) {
+    const start = bendStart(read, preset.ease);
+    assert.equal(bezierOf(bent(start, 0, 0))!.join(), bezierOf(preset.ease)!.join(), `${preset.id}: no travel`);
+    // There and back: the same travel gives the same curve, whatever came between.
+    const there = bent(start, 37, -51);
+    bent(start, -80, 90);
+    assert.equal(bent(start, 37, -51), there);
+    // The eased value moves at most about 0.03 a pixel along each axis in the first 24 px, and diagonally no more
+    // than a curve that never goes past its ends already does (0.051).
+    for (const [dx, dy, most] of [[-1, 0, 0.033], [1, 0, 0.033], [0, 1, 0.033], [0, -1, 0.033], [1, -1, 0.05], [-1, 1, 0.05], [1, 1, 0.05], [-1, -1, 0.05]] as const) {
+      let prev = preset.ease;
+      for (let i = 1; i <= 24; i++) {
+        const next = bent(start, dx * i, dy * i);
+        let moved = 0;
+        for (let j = 0; j <= 200; j++) moved = Math.max(moved, Math.abs(easeAt(next, j / 200) - easeAt(prev, j / 200)));
+        assert.ok(moved <= most, `${preset.id} ${dx},${dy} at ${i} px: ${moved.toFixed(4)}`);
+        prev = next;
+      }
+    }
+  }
+});
+
+test('a handle past its end that the curve never follows is not a way past it: such a curve bends as a plain one', () => {
+  const ease = 'cubic-bezier(0.3, 1.2, 0.7, 0.4)';
+  const own = pastEnds(ease);
+  assert.ok(own.above <= 0 && own.below <= 0, 'it stays inside 0 to 1');
+  const start = bendStart(read, ease);
+  assert.ok(start.kind === 'curve' && start.past === null);
+  for (const dy of [-24, -80, -160]) {
+    const e = pastEnds(bent(start, 0, dy));
+    assert.ok(e.above <= 0.005 && e.below <= 0.005, `up ${-dy}: ${e.above}`);
+  }
+});
+
+test('the keys step the same way: ↑ makes more of a curve’s way past its ends, ↓ less; a plain curve steps to the feel', () => {
+  for (const preset of pastGroup) {
+    const own = pastEnds(preset.ease);
+    const up = pastEnds(stepped(read, preset.ease, 'ArrowUp'));
+    const down = pastEnds(stepped(read, preset.ease, 'ArrowDown'));
+    assert.ok(up.below + up.above > own.below + own.above, `${preset.id} ↑: ${up.below + up.above}`);
+    assert.ok(down.below + down.above < own.below + own.above, `${preset.id} ↓: ${down.below + down.above}`);
+    for (const end of ['below', 'above'] as const) {
+      assert.ok(up[end] >= own[end] - 1e-4, `${preset.id} ↑ ${end}`);
+      assert.ok(down[end] <= own[end] + 1e-4, `${preset.id} ↓ ${end}`);
+    }
+    // Six presses up keep growing it; sideways keys keep it a curve that goes past an end.
+    let e = preset.ease;
+    let last = own.below + own.above;
+    for (let i = 0; i < 6; i++) {
+      e = stepped(read, e, 'ArrowUp');
+      const now = pastEnds(e);
+      assert.ok(now.below + now.above > last, `${preset.id}: press ${i + 1} up`);
+      last = now.below + now.above;
+    }
+  }
+  const plain = spell(feel(0.3, 0.5));
+  const start = bendStart(read, plain);
+  assert.ok(start.kind === 'curve');
+  assert.equal(stepped(read, plain, 'ArrowUp'), spell(feel(start.balance, start.strength + 0.05)));
 });
