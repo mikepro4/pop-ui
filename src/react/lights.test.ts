@@ -1024,3 +1024,171 @@ test('PlainLights inside Lights draws once an input with a consumer that echoes,
     t.unmount();
   }
 });
+
+// ------------------------------------------------------------------------- a line does what it says
+
+/** A Lights whose value and locks can be changed from outside, its commits and lock calls kept. */
+function outsideProbe() {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const log = { commits: [] as Commit<LightsValue>[], locks: [] as [string, boolean][] };
+  let setOutside: ((v: LightsValue) => void) | null = null;
+  let setLockedOutside: ((ids: string[]) => void) | null = null;
+  let current = START;
+  function Probe() {
+    const [value, setValue] = useState(START);
+    const [locked, setLocked] = useState<string[]>([]);
+    setOutside = setValue;
+    setLockedOutside = setLocked;
+    current = value;
+    return h(Lights, {
+      value,
+      locked,
+      onInput() {},
+      onCommit: (c: Commit<LightsValue>) => (log.commits.push(c), setValue(c.value)),
+      onLock: (id: string, on: boolean) => (log.locks.push([id, on]), setLocked((l) => (on ? [...l, id] : l.filter((x) => x !== id)))),
+    });
+  }
+  const t = mountTree(h(Probe));
+  const items = () => [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+  const word = (el: HTMLElement) => el.querySelector('.pu-menu__word')!.textContent;
+  return {
+    ...t,
+    log,
+    value: () => current,
+    outside: (v: LightsValue) => setOutside!(v),
+    lockOutside: (ids: string[]) => setLockedOutside!(ids),
+    items,
+    word,
+    bodyMenu: async (id: string) => {
+      await act(async () => void t.q(`.pu-handle[data-light="${id}"]`).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 50, clientY: 50 })));
+      return items();
+    },
+    rowMenu: async (name: string) => {
+      const row = [...t.host.querySelectorAll<HTMLElement>('.pu-lights__row')].find((r) => r.textContent?.includes(name))!;
+      await act(async () => key(row.querySelector('.pu-lights__name') ?? row, 'keydown', 'F10', { shiftKey: true }));
+      return items();
+    },
+  };
+}
+
+const withOn = (v: LightsValue, id: string, on: boolean): LightsValue => ({ ...v, lights: v.lights.map((l) => (l.id === id ? { ...l, on } : l)) });
+
+test('a menu left open while the light is switched from outside: "Switch off" switches off (here nothing), never on', async () => {
+  const t = outsideProbe();
+  let lines = await t.bodyMenu('a');
+  assert.equal(t.word(lines[2]!), 'Switch off');
+  await act(async () => t.outside(withOn(t.value(), 'a', false)));
+  await act(async () => lines[2]!.click());
+  assert.equal(t.log.commits.length, 0, 'already off: nothing committed');
+  assert.equal(byId(t.value(), 'a').on, false);
+  // And the other way: opened on "Switch on", switched on from outside, chosen.
+  lines = await t.bodyMenu('a');
+  assert.equal(t.word(lines[2]!), 'Switch on');
+  await act(async () => t.outside(withOn(t.value(), 'a', true)));
+  await act(async () => lines[2]!.click());
+  assert.equal(t.log.commits.length, 0);
+  assert.equal(byId(t.value(), 'a').on, true);
+  // Not changed from outside, the line does its work: one commit, labelled as it says.
+  lines = await t.bodyMenu('a');
+  await act(async () => lines[2]!.click());
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Switch off']);
+  assert.equal(byId(t.value(), 'a').on, false);
+});
+
+test('a menu left open while the light is locked from outside: "Lock" locks (here nothing), never unlocks', async () => {
+  const t = outsideProbe();
+  let lines = await t.rowMenu('Light 2');
+  assert.equal(t.word(lines[3]!), 'Lock');
+  await act(async () => t.lockOutside(['b']));
+  await act(async () => lines[3]!.click());
+  assert.deepEqual(t.log.locks, [], 'already locked: the consumer is not told');
+  lines = await t.rowMenu('Light 2');
+  assert.equal(t.word(lines[3]!), 'Unlock');
+  await act(async () => t.lockOutside([]));
+  await act(async () => lines[3]!.click());
+  assert.deepEqual(t.log.locks, [], 'already unlocked');
+  lines = await t.rowMenu('Light 2');
+  await act(async () => lines[3]!.click());
+  assert.deepEqual(t.log.locks, [['b', true]]);
+});
+
+test('the list’s eye sets the state its label names, and the reading changes only the reading of the value now', async () => {
+  const t = outsideProbe();
+  const eye = () => [...t.host.querySelectorAll<HTMLElement>('.pu-lights__row')][0]!.querySelector<HTMLElement>('[data-cell="eye"] button')!;
+  assert.equal(eye().getAttribute('aria-label'), 'Switch off');
+  await act(async () => eye().click());
+  assert.equal(byId(t.value(), 'a').on, false);
+  assert.equal(eye().getAttribute('aria-label'), 'Switch on');
+  await act(async () => eye().click());
+  assert.equal(byId(t.value(), 'a').on, true);
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Switch off', 'Switch on']);
+  // The reading: changed from outside first, then Paint chosen: the edge given from outside is kept.
+  await act(async () => t.outside({ ...t.value(), edge: 5.5 }));
+  const paint = [...t.host.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent === 'Paint')!;
+  await act(async () => paint.click());
+  assert.equal(t.log.commits.at(-1)!.value.reading, 'paint');
+  assert.equal(t.log.commits.at(-1)!.value.edge, 5.5);
+});
+
+// ------------------------------------------------------------------- an answer that is not taken for one
+
+test('a consumer that writes in the defaults (on, bend) is answering, not interrupting: the drag goes on', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const log = { commits: [] as Commit<LightsValue>[], cancels: 0 };
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (text: string) => void said.push(text);
+  undo.push(() => void (console.warn = warn));
+  const filled = (v: LightsValue): LightsValue => ({ ...v, lights: v.lights.map((l) => ({ on: true, bend: 0, sBend: 0, ...l })) });
+  function Probe() {
+    const [value, setValue] = useState(START);
+    return h(Lights, { value, onInput: (v: LightsValue) => setValue(filled(v)), onCommit: (c: Commit<LightsValue>) => (log.commits.push(c), setValue(filled(c.value))), onCancel: () => void (log.cancels += 1) });
+  }
+  const t = mountTree(h(Probe));
+  await drag(t.q('.pu-handle[data-light="a"]'), { x: 100, y: 50 }, [{ x: 110, y: 50 }, { x: 120, y: 55 }, { x: 130, y: 60 }]);
+  assert.equal(log.cancels, 0);
+  assert.deepEqual(log.commits.map((c) => c.label), ['Move']);
+  assert.deepEqual(said.filter((s) => s.includes('came back changed')), []);
+});
+
+test('a consumer whose answer changes something else (it reorders): the gesture is cancelled and that is said once a control, by path', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const log = { commits: [] as Commit<LightsValue>[], cancels: 0 };
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (text: string) => void said.push(text);
+  undo.push(() => void (console.warn = warn));
+  let mode: 'reorder' | 'other' = 'reorder';
+  const answer = (v: LightsValue): LightsValue =>
+    mode === 'reorder' ? { ...v, lights: [...v.lights].sort((p, q) => p.x - q.x) } : { ...v, lights: v.lights.map((l) => (l.id === 'b' ? { ...l, rx: l.rx + 0.1 } : l)) };
+  function Probe() {
+    const [value, setValue] = useState(START);
+    return h(Lights, { value, onInput: (v: LightsValue) => setValue(answer(v)), onCommit: (c: Commit<LightsValue>) => (log.commits.push(c), setValue(c.value)), onCancel: (from: LightsValue) => (log.cancels += 1, setValue(from)) });
+  }
+  const t = mountTree(h(Probe));
+  // Light a dragged past light c: the consumer's order changes, which the drag does not do.
+  await drag(t.q('.pu-handle[data-light="a"]'), { x: 100, y: 50 }, [{ x: 200, y: 50 }, { x: 260, y: 50 }]);
+  assert.equal(log.cancels, 1);
+  const told = said.filter((s) => s.includes('came back changed'));
+  assert.equal(told.length, 1);
+  assert.match(told[0]!, /changed at lights \(which lights there are, or their order\)/);
+  assert.match(told[0]!, /hand back what you were given/);
+  // Said once: another kind of wrong answer is not said again.
+  mode = 'other';
+  await drag(t.q('.pu-handle[data-light="a"]'), { x: 100, y: 50 }, [{ x: 110, y: 50 }]);
+  assert.equal(log.cancels, 2);
+  assert.equal(said.filter((s) => s.includes('came back changed')).length, 1);
+});
+
+test('the reading chosen during a drag: the drag commits first, and the reading keeps where it left the light', async () => {
+  const t = outsideProbe();
+  const handle = t.q('.pu-handle[data-light="a"]');
+  await drag(handle, { x: 100, y: 50 }, [{ x: 120, y: 50 }, { x: 140, y: 50 }], { release: false });
+  await act(async () => frame());
+  const paint = [...t.host.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent === 'Paint')!;
+  await act(async () => paint.click());
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Move', 'Paint']);
+  assert.equal(byId(t.log.commits[1]!.value, 'a').x, byId(t.log.commits[0]!.value, 'a').x, 'the light where the drag left it');
+  assert.ok(byId(t.log.commits[1]!.value, 'a').x > START.lights[0]!.x);
+  await act(async () => pointer(handle, 'pointerup', 140, { y: 50 }));
+});

@@ -282,13 +282,14 @@ test('the lights entry is the geometry and the drawing alone: no directive, no R
 });
 
 test('the picture’s parts from the built package, bundled and minified (React outside): within their budgets', async () => {
-  // Measured when written (esbuild 0.28.2), in bytes gzip: PlainLights 6478 and drawLights alone 4539 (each with CSS's
-  // 148 colour names and the readers of rgb() and hsl(), about 1.7 kB), Frame 14725, Handle 14838, Lights 57292 (with
-  // the rows it is built of, which bring the Dial and the Sheet under a finger, the menu, the tooltip and the drag), a
-  // bare Button 5780 (it carries none of the picture's words). The budgets leave about a tenth of room.
+  // Measured when written (esbuild 0.28.2), in bytes gzip: PlainLights 7374 and drawLights alone 5414 (each with CSS's
+  // 148 colour names as a table of numbers and the readers of the colour forms, about 2.6 kB), Frame 14725, Handle
+  // 14838, Lights 58665 (with the rows it is built of, which bring the Dial and the Sheet under a finger, the menu, the
+  // tooltip and the drag), a bare Button 5780 (it carries none of the picture's words). The budgets leave about a
+  // tenth of room.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const budgets = { PlainLights: 7200, drawLights: 5000, Frame: 16200, Handle: 16400, Lights: 63100, Button: 6400 };
+  const budgets = { PlainLights: 8100, drawLights: 6000, Frame: 16200, Handle: 16400, Lights: 64500, Button: 6400 };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

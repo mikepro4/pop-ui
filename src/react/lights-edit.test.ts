@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lightAt, lightsToFrame, type Light, type LightsValue } from '../lights/field.ts';
-import { LIMITS, addLight, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, spreadLights, stageOf, toStage, wrapDegrees } from './lights-edit.ts';
+import { LIMITS, addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, spreadLights, stageOf, toStage, wrapDegrees } from './lights-edit.ts';
 
 const value = (more: Partial<LightsValue> = {}): LightsValue => ({
   zoom: 1,
@@ -104,4 +104,26 @@ test('the shift’s limit: at the most zoom it brings the arrangement’s edge, 
     const along = acrossCovers ? edge.x : edge.y;
     assert.ok(Math.abs(along - 0.5) < 1e-9, `${aspect} on ${ratio}: ${along}`);
   }
+});
+
+test('values read by content: the lights reordered is a change ("lights"), the sequence copied is none, a stop changed is', () => {
+  const two = value({ lights: [value().lights[0]!, { id: 'b', x: 0.2, y: 0.3, rx: 0.3, ry: 0.2, angle: 0, strength: 0.5 }] });
+  const reordered = { ...two, lights: [two.lights[1]!, two.lights[0]!] };
+  assert.deepEqual(changedPaths(two, reordered), ['lights'], 'the same lights in another order');
+  assert.deepEqual(changedPaths(two, { ...two, lights: two.lights.map((l) => ({ ...l })) }), [], 'copies of each light');
+  const copied = { ...two, sequence: two.sequence.map(([at, colour]) => [at, colour] as const) };
+  assert.ok(copied.sequence !== two.sequence && copied.sequence[0] !== two.sequence[0]);
+  assert.deepEqual(changedPaths(two, copied), [], 'a sequence copied, stop by stop');
+  assert.deepEqual(changedPaths(two, { ...two, sequence: [[0, '#000000'], [1, '#fffffe']] }), ['sequence']);
+  assert.deepEqual(changedPaths(two, { ...two, sequence: [[0, '#000000'], [0.9, '#ffffff']] }), ['sequence']);
+  assert.deepEqual(changedPaths(two, { ...two, sequence: [[0, '#000000']] }), ['sequence']);
+});
+
+test('a light’s fields left out are the same as their defaults written in: on, no bend, no S-bend; anything else is not', () => {
+  const v = value();
+  const filled = { ...v, lights: v.lights.map((l) => ({ ...l, on: true, bend: 0, sBend: 0 })) };
+  assert.deepEqual(changedPaths(v, filled), []);
+  assert.deepEqual(changedPaths(filled, v), []);
+  assert.deepEqual(changedPaths(v, { ...v, lights: v.lights.map((l) => ({ ...l, on: false })) }), ['lights:a:on']);
+  assert.deepEqual(changedPaths(v, { ...v, lights: v.lights.map((l) => ({ ...l, bend: 0.5 })) }), ['lights:a:bend']);
 });

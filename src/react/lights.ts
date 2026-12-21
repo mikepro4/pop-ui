@@ -57,7 +57,7 @@ import { createLive, LiveLightsContext, type LiveStore } from './lights-live.ts'
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
-import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { developing, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { useTouchScope } from './density.ts';
 import { usePictureMessages, type PictureMessages } from './picture-messages.ts';
 import { PlainLights } from './plain-lights.ts';
@@ -74,6 +74,8 @@ export type { PictureMessages } from './picture-messages.ts';
 export type LightsProps = {
   /** Draws its loading state (skeleton rows, or the picture's well breathing) until the consumer's data or renderer is ready; everything that already works keeps working. */
   loading?: boolean;
+  /** The value drawn. During a gesture, a value given that changes only what the gesture changes is read as your
+   *  answer to it, and the next move goes on from the hand's place (see `onCancel`). */
   value: LightsValue;
   onInput(value: LightsValue, gesture: string): void;
   onCommit(c: Commit<LightsValue>): void;
@@ -82,8 +84,12 @@ export type LightsProps = {
    * before it. When the value you give changes from outside during a gesture (an undo, a key at the playhead, another
    * person), the gesture is cancelled too, and then `from` is the value you now give, not the one before: do not
    * restore an earlier snapshot of your own over it. A value is read by its content: a copy of what the control sent,
-   * or one that changes only what the gesture changes (rounded, clamped), is your answer and goes on; one that changes
-   * anything else is a change from outside.
+   * one that writes in a field's default (`on: true`, `bend: 0`), or one that changes only what the gesture changes
+   * (rounded, clamped), is your answer and goes on; one that changes anything else is a change from outside, and in
+   * development a value like that given right after an input is said once, by its paths. A consumer that rounds must
+   * round its commits as it rounds its inputs. A change from outside to the very numbers the gesture is changing (an
+   * undo of the light in hand) is not told apart from an answer: the hand holding the light wins, and the next move
+   * writes over it.
    */
   onCancel?(from: LightsValue, gesture: string): void;
   /** Your renderer; default PlainLights. */
@@ -151,7 +157,25 @@ type Session = {
   /** Every path its inputs have changed ("lights:l7:x", "zoom"): a value given that changes only these is the
    *  consumer's answer, however it was made (a copy, a rounding); one that changes anything else came from outside. */
   moving: Set<string>;
+  /** An input has been sent and no value given since: the next one given is most likely the consumer's answer. */
+  answering: boolean;
 };
+
+/** Says once a control, in development, that a value given right after an input changed what the gesture does not
+ *  change, so the gesture was taken as interrupted from outside: most often a consumer that hands back something else. */
+function tellAnswer(told: { current: boolean }, given: LightsValue, theirs: readonly string[]): void {
+  if (told.current || !developing()) return;
+  told.current = true;
+  const where = (path: string): string => {
+    const [, id, field] = path.split(':');
+    if (!id) return path === 'lights' ? 'lights (which lights there are, or their order)' : path;
+    const at = given.lights.findIndex((l) => l.id === id);
+    return `lights[${at < 0 ? id : at}].${field}`;
+  };
+  console.warn(
+    `POP UI Lights: the value came back changed at ${theirs.map(where).join(', ')}; a gesture is cancelled when the value changes outside it. If this is your own answer to onInput, hand back what you were given (a copy, or with only what the gesture changes rounded or clamped).`,
+  );
+}
 
 /** One handle the picture draws, worked out from a value: where, what it is, and what its drag does. */
 type Spot = {
@@ -595,7 +619,7 @@ function Overlay(props: OverlayProps): JSX.Element {
       input: (spot, at, mods, gesture) => {
         const s = control.session();
         const sc = latest.current.scene;
-        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set() };
+        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false };
         const chosen = control.chosen();
         const moving = spot.light && chosen.includes(spot.light) ? control.free(chosen) : spot.light ? [spot.light] : [];
         const next = gripValue(spot, base, at, mods, sc.ratio, moving);
@@ -771,7 +795,7 @@ function List(props: ListProps): JSX.Element {
   const menuFor = useRef<{ id: string; from: HTMLElement | null } | null>(null);
   const current = value.lights.some((l) => l.id === focused) ? focused : (chosen[0] ?? value.lights[0]?.id ?? null);
   const locked = new Set(props.locked);
-  const latest = useLatest({ value, words });
+  const latest = useLatest({ value, words, locked: props.locked, onLock: props.onLock });
 
   // The amounts follow a gesture by style (a strength dragged in the numbers).
   useEffect(
@@ -857,14 +881,17 @@ function List(props: ListProps): JSX.Element {
       cancel(gesture: string): void {
         control.cancel(gesture);
       },
-      on(id: string): void {
-        const v = latest.current.value;
+      // A button does what its label says: "Switch off" switches the light off, and does nothing if it is off already.
+      on(id: string, on: boolean): void {
+        const v = control.now();
         const w = latest.current.words;
         const light = lightOf(v, id);
-        control.apply(changeLights(control.now(), [id], (x) => ({ ...x, on: x.on === false })), light?.on === false ? w.switchOn : w.switchOff, nameOf(v, id, w), 'set');
+        if (!light || (light.on !== false) === on) return;
+        control.apply(changeLights(v, [id], (x) => ({ ...x, on })), on ? w.switchOn : w.switchOff, nameOf(v, id, w), 'set');
       },
-      lock(id: string, on: boolean): void {
-        props.onLock?.(id, on);
+      lock(id: string, locked: boolean): void {
+        if (latest.current.locked.includes(id) === locked) return;
+        latest.current.onLock?.(id, locked);
       },
       row(id: string, el: HTMLElement | null): void {
         if (el) rows.current.set(id, el);
@@ -907,7 +934,7 @@ type RowActs = {
   openMenu(id: string, place: MenuPlace, from: HTMLElement | null): void;
   strength(id: string, n: number, gesture: string, done: boolean): void;
   cancel(gesture: string): void;
-  on(id: string): void;
+  on(id: string, on: boolean): void;
   lock(id: string, on: boolean): void;
   row(id: string, el: HTMLElement | null): void;
 };
@@ -996,7 +1023,7 @@ const ListRow = memo(function ListRow(props: RowProps): JSX.Element {
     h(
       'div',
       { className: 'pu-lights__toggle', role: 'gridcell', 'data-cell': 'eye', ...ownEvents({ onKeyDown: cellKeys('eye') }) },
-      h(IconButton, { icon: on ? EyeIcon : EyeOffIcon, label: on ? words.switchOff : words.switchOn, tabIndex: tab, onClick: () => acts.on(light.id) }),
+      h(IconButton, { icon: on ? EyeIcon : EyeOffIcon, label: on ? words.switchOff : words.switchOn, tabIndex: tab, onClick: () => acts.on(light.id, !on) }),
     ),
   );
 },
@@ -1319,9 +1346,10 @@ export function Lights(props: LightsProps): JSX.Element {
         }
         if (!s) {
           const from = store.read().value;
-          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen: latest.current.props.value, moving: new Set() };
+          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen: latest.current.props.value, moving: new Set(), answering: false };
         }
         for (const path of changedPaths(s.from, next)) s.moving.add(path);
+        s.answering = true;
         s.value = next;
         s.label = label;
         s.what = what;
@@ -1371,6 +1399,7 @@ export function Lights(props: LightsProps): JSX.Element {
   // one seen (a copy, a parent drawing again), it is nothing; changed only where the gesture changes things, it is the
   // consumer's answer (echoed, copied, rounded); changed anywhere else, it came from outside (an undo, a key at the
   // playhead, another person): the gesture is cancelled and that value is drawn.
+  const toldAnswer = useRef(false);
   useBrowserLayoutEffect(() => {
     const s = session.current;
     if (!s) {
@@ -1381,8 +1410,10 @@ export function Lights(props: LightsProps): JSX.Element {
     const changed = changedPaths(s.seen, given);
     if (changed.every((path) => s.moving.has(path))) {
       s.seen = given;
+      s.answering = false;
       return;
     }
+    if (s.answering) tellAnswer(toldAnswer, given, changed.filter((path) => !s.moving.has(path)));
     dead.current.add(s.gesture);
     const p = pinch.current;
     if (p?.frame) root.current?.ownerDocument.defaultView?.cancelAnimationFrame(p.frame);
@@ -1489,10 +1520,16 @@ export function Lights(props: LightsProps): JSX.Element {
     const v = control.now();
     control.apply(spreadLights(v, control.free(list.length ? list : idsNow())), words.spread, list.length ? whatOf(v, list) : '', 'set');
   };
-  const toggleOn = (id: string): void => {
+  /** A light switched on or off, as a line says: already so, nothing is committed. */
+  const setOn = (id: string, on: boolean): void => {
     const v = control.now();
-    const off = lightOf(v, id)?.on === false;
-    control.apply(changeLights(v, [id], (l) => ({ ...l, on: l.on === false })), off ? words.switchOn : words.switchOff, nameOf(v, id, words), 'menu');
+    const light = lightOf(v, id);
+    if (!light || (light.on !== false) === on) return;
+    control.apply(changeLights(v, [id], (l) => ({ ...l, on })), on ? words.switchOn : words.switchOff, nameOf(v, id, words), 'menu');
+  };
+  /** A light locked or unlocked, as a line says: already so, the consumer is not told. */
+  const setLock = (id: string, locked: boolean): void => {
+    if (latest.current.locked.includes(id) !== locked) latest.current.props.onLock?.(id, locked);
   };
   const middle = (): Place => {
     const v = control.now();
@@ -1502,21 +1539,23 @@ export function Lights(props: LightsProps): JSX.Element {
   };
   const lockedReason = (list: readonly string[]): string | false => (list.length > 0 && control.free(list).length === 0 ? words.locked : false);
   // What a line runs: the newest of these, whenever it is chosen.
-  const acting = useLatest({ duplicate, remove, mirror, toggleOn, add, onLock: props.onLock });
+  const acting = useLatest({ duplicate, remove, mirror, setOn, setLock, add });
 
-  /** A light's menu, built as it opens from the value drawn then; each line runs on the value drawn when it is chosen. */
+  /** A light's menu, built as it opens from the value drawn then; each line runs on the value drawn when it is chosen,
+   *  and a line that names a state ("Switch off", "Lock") sets that state, whatever happened while the menu was open. */
   const lightMenu = (id: string): MenuEntry[] => {
     const v = control.now();
     const list = targets(id);
     const light = lightOf(v, id);
     const isLocked = latest.current.locked.includes(id);
+    const switchOn = light?.on === false;
     const held = lockedReason(list);
     const lines: MenuEntry[] = [
       { id: 'duplicate', label: words.duplicate, keys: '⌘ D', disabled: held || (v.lights.length >= max ? words.atMost(max) : false), onSelect: () => acting.current.duplicate(list) },
       { id: 'mirror', label: words.mirror, disabled: held, onSelect: () => acting.current.mirror(list) },
-      { id: 'on', label: light?.on === false ? words.switchOn : words.switchOff, onSelect: () => acting.current.toggleOn(id) },
+      { id: 'on', label: switchOn ? words.switchOn : words.switchOff, onSelect: () => acting.current.setOn(id, switchOn) },
     ];
-    if (props.onLock) lines.push({ id: 'lock', label: isLocked ? words.unlock : words.lock, onSelect: () => acting.current.onLock?.(id, !isLocked) });
+    if (props.onLock) lines.push({ id: 'lock', label: isLocked ? words.unlock : words.lock, onSelect: () => acting.current.setLock(id, !isLocked) });
     lines.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌫', danger: true, disabled: held || (v.lights.length - control.free(list).length < 1 ? words.lastLight : false), onSelect: () => acting.current.remove(list) });
     return lines;
   };
@@ -1548,7 +1587,10 @@ export function Lights(props: LightsProps): JSX.Element {
     }
   };
 
-  const readingChange = useLatest((reading: LightsValue['reading']) => control.apply({ ...shown, reading }, reading === 'paint' ? words.paint : words.sequence, '', 'set'));
+  const readingChange = useLatest((reading: LightsValue['reading']) => {
+    const v = control.now();
+    if (v.reading !== reading) control.apply({ ...v, reading }, reading === 'paint' ? words.paint : words.sequence, '', 'set');
+  });
   const chosenHeld = lockedReason(chosen);
   const toolActs = useLatest({ add: () => add(middle()), duplicate: () => duplicate(chosen), remove: () => remove(chosen), mirror: () => mirror(chosen), spread: () => spread(chosen), bend: () => setBend((b) => !b) });
   const tools = h(Tools, {

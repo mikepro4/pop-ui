@@ -6,10 +6,12 @@ import { frameToLights, lightsToFrame, type Light, type LightsValue, type Place 
 /** The most the whole may be zoomed: three times the size that covers the frame. */
 const ZOOM_MOST = 3;
 /**
- * How far the whole may be shifted, in shares of the frame. An arrangement that covers the frame reaches at least
- * half the frame past its middle along the side it covers it by; zoomed to the most, ZOOM_MOST × ½. Shifted by that
- * much, that edge of the arrangement stands in the frame's middle: every part of it can be brought to the middle of
- * the frame, and no further, whatever its aspect and the frame's.
+ * How far the whole may be shifted, in shares of the frame. An arrangement that covers the frame reaches half the
+ * frame past its middle along the side it covers it by (the side where it is exactly as long as the frame); zoomed to
+ * the most, ZOOM_MOST × ½. Shifted by that much along that side, that edge of the arrangement stands in the frame's
+ * middle: along that side every part of it can be brought to the middle of the frame, and no further, whatever its
+ * aspect and the frame's. Along the other side the arrangement is longer than the frame, so this limit reaches less
+ * of it there.
  */
 const SHIFT_MOST = ZOOM_MOST / 2;
 
@@ -95,6 +97,11 @@ export function nameOf(value: LightsValue, id: string, words: { light(n: number)
 const WHOLE = ['zoom', 'x', 'y', 'turn', 'edge', 'aspect', 'reading', 'ground'] as const;
 const EACH = ['x', 'y', 'rx', 'ry', 'angle', 'strength', 'bend', 'sBend', 'colour', 'on'] as const;
 
+/** What a light's optional fields are when it leaves them out, as the picture draws it: no bend, no S-bend, on. A
+ *  value that writes them so is the same value as one that leaves them out. */
+export const LIGHT_DEFAULTS = { bend: 0, sBend: 0, on: true } as const;
+const fieldOf = (light: Light, key: (typeof EACH)[number]): unknown => light[key] ?? (LIGHT_DEFAULTS as Partial<Record<string, unknown>>)[key];
+
 /** Whether two sequences hold the same stops, by their numbers and colours (a copy is the same sequence). */
 function sameSequence(a: LightsValue['sequence'], b: LightsValue['sequence']): boolean {
   if (a === b) return true;
@@ -105,7 +112,8 @@ function sameSequence(a: LightsValue['sequence'], b: LightsValue['sequence']): b
 /**
  * Where two values differ, by path: a number of the whole ("zoom"), the sequence, the lights' list itself ("lights":
  * a light added, removed or moved in the order) and a number of a light by its id ("lights:l7:x"). Read by content:
- * a copy of a value differs from it nowhere.
+ * a copy of a value differs from it nowhere, and a field left out is the same as its default written in
+ * (LIGHT_DEFAULTS).
  */
 export function changedPaths(a: LightsValue, b: LightsValue): string[] {
   if (a === b) return [];
@@ -117,7 +125,7 @@ export function changedPaths(a: LightsValue, b: LightsValue): string[] {
   for (const l of a.lights) {
     const m = theirs.get(l.id);
     if (!m || m === l) continue;
-    for (const k of EACH) if (l[k] !== m[k]) out.push(`lights:${l.id}:${k}`);
+    for (const k of EACH) if (fieldOf(l, k) !== fieldOf(m, k)) out.push(`lights:${l.id}:${k}`);
   }
   return out;
 }
