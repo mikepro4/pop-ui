@@ -264,6 +264,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const lastPointer = useRef<string>('mouse');
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    steps.heed('keydown', event);
     if (isMenuKey(event)) {
       if (props.menu === false) return;
       event.preventDefault();
@@ -336,10 +337,13 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         onFocus: () => setFocus(true),
         onBlur: () => {
           setFocus(false);
-          steps.settle();
+          steps.leave();
         },
         onKeyDown,
-        onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => steps.release(event.key),
+        onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+          steps.heed('keyup', event);
+          steps.release(event.key);
+        },
         onClick: () => {
           // A drag's release is not a press, and a finger's tap has opened the sheet already.
           if (travelled.current) {

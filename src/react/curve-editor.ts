@@ -55,7 +55,7 @@ import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
-import { escapedKey } from './key-steps.ts';
+import { ARROW_KEYS, endsRun, escapedKey } from './key-steps.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
@@ -687,7 +687,15 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return true;
   };
 
+  /** A key the arrows' run cannot go on after (key-steps.ts, endsRun): it commits, and the keys still down then start
+   *  nothing until freshly pressed. */
+  const heedKeys = (type: 'keydown' | 'keyup', event: { key: string; metaKey: boolean; ctrlKey: boolean }): void => {
+    if (!keyRun.current || !endsRun(type, event, (key) => ARROW_KEYS.has(key))) return;
+    settleKeys();
+    escaped.escaped();
+  };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    heedKeys('keydown', event);
     if (isTyping(event.target)) return;
     if (event.key === 'Escape') {
       if (cancelKeys()) {
@@ -789,11 +797,14 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   const keyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    heedKeys('keyup', event);
     const r = keyRun.current;
     if (r?.down.delete(event.key) && r.down.size === 0) settleKeys();
   };
   const blur = (event: { relatedTarget: EventTarget | null }): void => {
-    if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) settleKeys();
+    if (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget)) return;
+    if (keyRun.current) escaped.escaped();
+    settleKeys();
   };
 
   // ------------------------------------------------------------------------------------------- the menus

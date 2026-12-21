@@ -24,7 +24,7 @@ import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
-import { escapedKey } from './key-steps.ts';
+import { endsRun, escapedKey } from './key-steps.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
 import type { GestureKind, PointerHandlers, UseValue, UseValueOptions } from './types.ts';
@@ -353,17 +353,35 @@ export function useValue(options: UseValueOptions): UseValue {
       }
       if (!run) {
         const view = event.currentTarget.ownerDocument.defaultView ?? window;
-        const up = (e: KeyboardEvent) => release(e.key);
+        const element = event.currentTarget;
+        // A key the run cannot go on after (endsRun: ⌘ or ⌃, or a key not its own) commits it, and the keys still down
+        // then start nothing until freshly pressed; so does focus leaving the element or the window.
+        const own = (key: string): boolean => {
+          const r = keyRun.current;
+          return !!r && (r.joins ? JOINED_KEYS.has(key) : r.down.has(key));
+        };
+        const stop = (): void => {
+          endKey();
+          escaped.escaped();
+        };
+        const up = (e: KeyboardEvent) => {
+          if (keyRun.current && endsRun('keyup', e, own)) stop();
+          else release(e.key);
+        };
         const esc = (e: KeyboardEvent) => {
-          if (e.key !== 'Escape' || !keyRun.current) return;
+          if (!keyRun.current) return;
+          if (e.key !== 'Escape') {
+            if (endsRun('keydown', e, own)) stop();
+            return;
+          }
           e.preventDefault();
           e.stopImmediatePropagation();
           endKey(true);
         };
-        const away = () => endKey();
         view.addEventListener('keyup', up, true);
         view.addEventListener('keydown', esc, true);
-        view.addEventListener('blur', away);
+        view.addEventListener('blur', stop);
+        element.addEventListener('blur', stop);
         const from = tools.held();
         run = {
           down: new Set(),
@@ -380,7 +398,8 @@ export function useValue(options: UseValueOptions): UseValue {
           detach: () => {
             view.removeEventListener('keyup', up, true);
             view.removeEventListener('keydown', esc, true);
-            view.removeEventListener('blur', away);
+            view.removeEventListener('blur', stop);
+            element.removeEventListener('blur', stop);
           },
         };
         keyRun.current = run;

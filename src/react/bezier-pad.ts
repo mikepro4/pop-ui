@@ -284,6 +284,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     kept.answer(props.onCommit({ value, from, gesture: nextGesture(kindOfSet), label }));
   };
   const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
+    steps.heed('keydown', event);
     if (isMenuKey(event)) {
       event.preventDefault();
       openMenu(placeAt(event.currentTarget));
@@ -314,7 +315,10 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       return spell(moveHandle(b, which, b[which * 2]! + dir[0] * by, b[which * 2 + 1]! + dir[1] * by));
     }, event.repeat);
   };
-  const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => steps.release(event.key);
+  const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => {
+    steps.heed('keyup', event);
+    steps.release(event.key);
+  };
   const toCorner = (which: Which): void => {
     if (!handles || off) return;
     commitSet(spell(moveHandle(handles, which, which, which)));
@@ -412,7 +416,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
               'data-pu-cursor': off ? undefined : 'arrow',
               onKeyDown: onHandleKey(which),
               onKeyUp: onHandleKeyUp,
-              onBlur: () => steps.settle(),
+              onBlur: () => steps.leave(),
               onDoubleClick: () => toCorner(which),
             },
             h('circle', { className: 'pu-bezierpad__hit' }),

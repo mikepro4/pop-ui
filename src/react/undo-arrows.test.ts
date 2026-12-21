@@ -27,7 +27,7 @@ afterEach(cleanup);
 const ALL: readonly Consumer[] = ['C', 'E', 'N', 'E′', 'E″', 'L', 'CL', 'T', 'R=', 'R0', 'R≠'];
 
 /** One key event of a script, or Esc. */
-type Press = { down?: string; up?: string; repeat?: boolean; shiftKey?: boolean; esc?: true; check?: 'nothing committed yet' };
+type Press = { down?: string; up?: string; repeat?: boolean; shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; esc?: true; blur?: true; check?: 'nothing committed yet' };
 type Script = { name: string; presses: readonly Press[]; cancel?: boolean };
 
 const SCRIPTS: readonly Script[] = [
@@ -79,8 +79,13 @@ async function play<V>(run: Run<V>, presses: readonly Press[]): Promise<string[]
   const faults: string[] = [];
   for (const p of presses) {
     const el = run.target();
-    const mods = p.shiftKey ? { shiftKey: true } : {};
+    const mods = { ...(p.shiftKey ? { shiftKey: true } : {}), ...(p.metaKey ? { metaKey: true } : {}), ...(p.ctrlKey ? { ctrlKey: true } : {}) };
     if (p.esc) await act(async () => key(el, 'keydown', 'Escape'));
+    else if (p.blur)
+      await act(async () => {
+        el.dispatchEvent(new dom.FocusEvent('blur'));
+        el.dispatchEvent(new dom.FocusEvent('focusout', { bubbles: true }));
+      });
     else if (p.down) await act(async () => key(el, 'keydown', p.down!, { ...mods, ...(p.repeat ? { repeat: true } : {}) }));
     else if (p.up) await act(async () => key(el, 'keyup', p.up!, mods));
     else if (p.check && run.probe.commits.length) faults.push(`${run.probe.commits.length} commit(s) before the last release`);
@@ -311,3 +316,88 @@ for (const part of [VALUE, DIAL] as Part<number>[])
       holds(commits.length === 2 && equalData(commits[0], [0.64, 0.65]) && commits[1]![1] === 0 && run.probe.value() === 0 ? [] : [`commits ${show(commits)}, the value ${run.probe.value()}`], `${part.name}, → then Home, ${consumer}`);
     });
   }
+
+// A run of arrows whose keyup may be lost (a Mac sends none for a key released while ⌘ is down) cannot wait for its
+// last release: ⌘ or ⌃ (pressed or released, or a key pressed with them), focus leaving the element, or any other key
+// pressed ends it, with one commit of all it did; the keys still down then start nothing until freshly pressed. Here
+// → and ↑ are held, the run is ended, →'s keyup never comes, a repeat of → is ignored, and a fresh ↓ is a gesture of its
+// own: two commits, the end the same as → ↑ ↓ pressed one after another.
+const ENDINGS: readonly [string, Press[]][] = [
+  ['⌘ pressed', [{ down: 'Meta', metaKey: true }, { down: 'ArrowRight', repeat: true, metaKey: true }, { up: 'Meta' }]],
+  ['⌃ pressed', [{ down: 'Control', ctrlKey: true }, { up: 'Control' }]],
+  ['⌘ released (pressed before the run)', [{ up: 'Meta' }]],
+  ['a key pressed with ⌘ (⌘C)', [{ down: 'c', metaKey: true }, { up: 'c', metaKey: true }]],
+  ['focus leaving the element', [{ blur: true }]],
+  ['another key (a letter)', [{ down: 'x' }, { up: 'x' }]],
+];
+const THREE: Script = { name: '→ ↑ ↓', presses: [{ down: 'ArrowRight' }, { down: 'ArrowUp' }, { down: 'ArrowDown' }] };
+for (const part of PARTS)
+  for (const [ending, presses] of ENDINGS)
+    test(`${part.name}: arrows held, then ${ending}: one commit of both arrows' work at that moment; the keys still down start nothing; a fresh press is its own gesture`, async () => {
+      const ref2 = part.mount('C');
+      await play(ref2, oneByOne({ name: '', presses: [{ down: 'ArrowRight' }, { down: 'ArrowUp' }] }));
+      await settle(ref2.probe);
+      const two = ref2.probe.value();
+      cleanup();
+      const ref3 = part.mount('C');
+      await play(ref3, oneByOne(THREE));
+      await settle(ref3.probe);
+      const three = ref3.probe.value();
+      cleanup();
+      const run = part.mount('C');
+      const faults = await play(run, [{ down: 'ArrowRight' }, { down: 'ArrowUp' }, { up: 'ArrowUp' }, ...presses]);
+      const first = run.probe.commits.map((c) => (part.endOf ? part.endOf(run.probe.start, c) : c.value));
+      if (first.length !== 1 || !equalData(first[0], two)) faults.push(`at the end: ${first.length} commit(s), ${show(first)}; expected one, to ${show(two)}`);
+      faults.push(...(await play(run, [{ down: 'ArrowRight', repeat: true }, { down: 'ArrowRight', repeat: true }])));
+      if (run.probe.commits.length !== 1) faults.push(`a repeat of → after the end: ${run.probe.commits.length} commits`);
+      faults.push(...(await play(run, [{ down: 'ArrowDown' }, { up: 'ArrowDown' }])));
+      await settle(run.probe);
+      if (run.probe.commits.length !== 2) faults.push(`a fresh ↓: ${run.probe.commits.length} commits in all`);
+      if (!equalData(run.probe.value(), three)) faults.push(`the value is ${show(run.probe.value())}, → ↑ ↓ one after another give ${show(three)}`);
+      holds(faults, `${part.name}, ${ending}`);
+    });
+
+// The case as a Mac makes it: → held, ⌘ pressed (→'s keyup is never sent), ⌘ released, ↑ pressed and released, the
+// element left. Two commits, each from where the one before ended, as on main; the work of → is never left hanging.
+for (const part of PARTS)
+  test(`${part.name}: → held, ⌘ pressed, →'s keyup lost, ⌘ released, ↑ pressed and released, the element left: two commits, the end as → ↑ one after another`, async () => {
+    const ref = part.mount('C');
+    await play(ref, oneByOne({ name: '', presses: [{ down: 'ArrowRight' }, { down: 'ArrowUp' }] }));
+    await settle(ref.probe);
+    const end = ref.probe.value();
+    cleanup();
+    const run = part.mount('C');
+    const faults = await play(run, [{ down: 'ArrowRight' }, { down: 'Meta', metaKey: true }]);
+    if (run.probe.commits.length !== 1) faults.push(`as ⌘ goes down: ${run.probe.commits.length} commits`);
+    faults.push(...(await play(run, [{ up: 'Meta' }, { down: 'ArrowUp' }, { up: 'ArrowUp' }, { blur: true }])));
+    await settle(run.probe);
+    if (run.probe.commits.length !== 2) faults.push(`${run.probe.commits.length} commits`);
+    if (!equalData(run.probe.value(), end)) faults.push(`the value is ${show(run.probe.value())}, expected ${show(end)}`);
+    holds(faults, `${part.name}, ⌘ and a lost keyup`);
+  });
+
+// A fresh press of a key already down in the run (its release was never heard) ends the run and begins another, as
+// on main, in Value and the Dial (useValue).
+for (const part of [VALUE, DIAL] as Part<number>[])
+  test(`${part.name}: a fresh press of → while → is down in the run (its keyup lost) ends it: two commits, as on main, under E`, async () => {
+    const run = part.mount('E');
+    await play(run, [{ down: 'ArrowRight' }, { down: 'ArrowRight' }, { up: 'ArrowRight' }]);
+    const commits = run.probe.commits.map((c) => [c.from, c.value]);
+    holds(equalData(commits, [[0.64, 0.65], [0.65, 0.66]]) ? [] : [`commits ${show(commits)}`], `${part.name}, a fresh press of a key down`);
+  });
+
+// The CurveEditor names a gesture by what it did: ↑ alone moves a key's value; ↑ then → held together moved keys in
+// value and in time, named as → alone and as a drag of keys are.
+test('CurveEditor: ↑ then → held together are named as keys moved (as → alone), not as ↑ alone', async () => {
+  const labelOf = async (presses: Press[]): Promise<string> => {
+    const run = CURVES.mount('C');
+    await play(run, presses);
+    const label = run.probe.commits[0]?.label ?? '';
+    cleanup();
+    return label;
+  };
+  const up = await labelOf([{ down: 'ArrowUp' }, { up: 'ArrowUp' }]);
+  const right = await labelOf([{ down: 'ArrowRight' }, { up: 'ArrowRight' }]);
+  const both = await labelOf([{ down: 'ArrowUp' }, { down: 'ArrowRight' }, { up: 'ArrowRight' }, { up: 'ArrowUp' }]);
+  holds(up !== right && both === right ? [] : [`↑ ${up}, → ${right}, ↑ then → ${both}`], 'CurveEditor, the name of mixed arrows');
+});

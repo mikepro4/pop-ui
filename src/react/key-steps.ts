@@ -2,7 +2,8 @@
 // key held down (repeating) is still one commit, on key up. Arrows held together are one gesture too: from the first
 // press, every arrow's steps (its repeats, ⇧ or ⌥ steps) move one running value, and the gesture commits once, when
 // the last arrow still down is released, from where the first press began. A lost focus or the part's end commits it
-// first; Esc takes all of it back with nothing committed. With a part's hold (commit-hold.ts), its commit is kept
+// first, and so does a key the run cannot trust its keys down after (`endsRun`); Esc takes all of it back with nothing
+// committed. With a part's hold (commit-hold.ts), its commit is kept
 // there, so the part's next gesture begins where this one ended, however late it is applied.
 import type { CommitHold } from './commit-hold.ts';
 import { nextGesture } from './gesture.ts';
@@ -33,6 +34,23 @@ export function escapedKey(): EscapedKey {
   };
 }
 
+/** The arrows: the keys a run of keySteps is made of. */
+export const ARROW_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/**
+ * Whether a key event ends a run of keys in hand, with its commit. A Mac never sends the keyup of a key released while
+ * ⌘ is down, so after ⌘ or ⌃ (their press or release, or a key pressed with them) the run cannot trust its keys down any
+ * more; and any other key pressed (not one of the run's own, `own`, nor ⇧ or ⌥, which change the step, nor Esc, which
+ * cancels) ends it, as a run ended before keys were joined. After it the keys still down start nothing until freshly
+ * pressed (escapedKey).
+ */
+export function endsRun(type: 'keydown' | 'keyup', event: { key: string; metaKey?: boolean; ctrlKey?: boolean }, own: (key: string) => boolean): boolean {
+  if (event.key === 'Meta' || event.key === 'Control') return true;
+  if (type === 'keyup') return false;
+  if (event.metaKey || event.ctrlKey) return true;
+  return !own(event.key) && event.key !== 'Shift' && event.key !== 'Alt' && event.key !== 'Escape';
+}
+
 export type KeySteps<T> = {
   /** A press (or a repeat, `repeat`) of `key`: the next value from the one in hand, begun at `current` if no key is
    *  down yet. After Esc, repeats do nothing until a key is freshly pressed. */
@@ -41,6 +59,11 @@ export type KeySteps<T> = {
   release(key: string): void;
   /** Commits whatever step is in hand (focus left, another gesture began). */
   settle(): void;
+  /** Every key event on the part, first: one that ends the run (`endsRun`) commits it, and the keys still down then
+   *  start nothing until freshly pressed. */
+  heed(type: 'keydown' | 'keyup', event: { key: string; metaKey?: boolean; ctrlKey?: boolean }): void;
+  /** Focus left the part: the run in hand commits, and the keys still down start nothing until freshly pressed. */
+  leave(): void;
   /** Esc: back to where the step began, nothing committed. Says whether there was one. */
   cancel(): boolean;
   live(): boolean;
@@ -88,6 +111,16 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
       if (run?.down.delete(key) && run.down.size === 0) settle();
     },
     settle,
+    heed(type, event) {
+      if (!run || !endsRun(type, event, (key) => ARROW_KEYS.has(key))) return;
+      settle();
+      esc.escaped();
+    },
+    leave() {
+      if (!run) return;
+      settle();
+      esc.escaped();
+    },
     cancel() {
       const r = run;
       run = null;
