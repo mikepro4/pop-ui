@@ -96,6 +96,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       modal,
       holds: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
       surface: () => surface.current,
+      opener: () => triggerEl.current ?? anchorElement(anchor) ?? opener.current.element,
       escape: () => close('keys'),
       // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
       ...(modal ? {} : { outside: () => close('outside') }),

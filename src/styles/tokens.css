@@ -160,10 +160,9 @@
     /* Stacking. */
     --pu-z-raised: 1;
     --pu-z-sticky: 100;
-    --pu-z-sheet: 300;
-    --pu-z-scrim: 400;
+    /* The base of the layer stack: a layer stands at --pu-z-modal + 2 × its place on the stack + 1, its scrim one
+       under it (menus, popovers, sheets alike, in the order they opened); tooltips stand above them all. */
     --pu-z-modal: 500;
-    --pu-z-popover: 600;
     --pu-z-toast: 700;
     --pu-z-tooltip: 800;
 

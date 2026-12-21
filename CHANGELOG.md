@@ -18,7 +18,8 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 - `--pu-ease-colour` is written `cubic-bezier(0.25, 0.1, 0.25, 1)`, the curve CSS's `ease` names, so the time model reads it as it stands. Nothing moves differently.
 - Under the touch scope a `ValueRow` of a number is one 52 px line (its name and sentence, the value written on the right, the key slot), and a tap anywhere on it but the key slot opens the Dial in a modal sheet holding the same value: the Dial's inputs, commits and cancels are the row's own, one commit a gesture. `dial={false}` keeps the stacked form of 0.0.1.
 - A row's name shows its tooltip at the start of the line (the right in a row that reads right to left), and below the name without room there; `Tooltip` takes `side="start"` and `side="end"`, read along the control's direction.
-- A floating part held to its room puts back the scroll of itself and its own children only; it no longer reads every element inside it.
+- A floating part held to its room keeps the scroll of whatever a person scrolled inside it, noted as it scrolls; it no longer reads every element inside it.
+- Layers stand in the order they opened, whatever their kind: a menu, a popover or a sheet opened after another stands above it (a layer opened from inside another, even in the same commit, above that one). Each takes `--pu-z-modal` + 2 × its place on the layer stack + 1, a modal sheet's scrim one under it; tooltips stay above all at `--pu-z-tooltip`. `--pu-z-sheet`, `--pu-z-scrim` and `--pu-z-popover` are gone: set `--pu-z-modal` to move the whole stack.
 
 ## 0.0.1 (2026-12-21)
 
