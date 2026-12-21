@@ -108,6 +108,9 @@ test('the packed tarball holds dist/ and the package’s own papers only', () =>
   for (const sheet of ['sheet', 'panel', 'dial']) assert.ok(files.includes(`dist/styles/components/${sheet}.css`), sheet);
   assert.ok(files.includes('dist/styles/index.css'));
   assert.ok(files.includes('dist/icons/index.js') && files.includes('dist/icons/paths.js'));
+  for (const f of ['lights/index', 'lights/field']) assert.ok(files.includes(`dist/${f}.js`) && files.includes(`dist/${f}.d.ts`), f);
+  for (const f of ['frame', 'frame-view', 'handle', 'lights', 'lights-edit', 'lights-live', 'picture-messages', 'plain-lights']) assert.ok(files.includes(`dist/react/${f}.js`) && files.includes(`dist/react/${f}.d.ts`), f);
+  for (const f of ['frame', 'handle', 'lights']) assert.ok(files.includes(`dist/styles/components/${f}.css`), f);
 });
 
 test('from dist, the icons render on a server, and their data and markup import no React', async () => {
@@ -220,4 +223,75 @@ test('from dist, the timeline renders on a server: its grid, its keys, the ruler
   assert.equal(typeof draft.timelineLines, 'function');
   assert.equal(typeof draft.FoldStrip, 'function');
   assert.equal(typeof draft.KeyPopover, 'function');
+});
+
+test('from dist, the picture’s parts render on a server: a frame with a handle, Lights, and PlainLights’ empty canvas', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const react = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  for (const name of ['Frame', 'Handle', 'Lights', 'PlainLights', 'useFrame', 'drawLights', 'fieldAt', 'lightsToFrame', 'frameToLights']) assert.equal(typeof react[name], 'function', name);
+  // The react entry's geometry is the lights entry's own, never through a client module.
+  assert.match(read('react/index.js'), /export \{ drawLights, fieldAt, frameToLights, lightsToFrame \} from '\.\.\/lights\/field\.js';/);
+  const frame = renderToString(h(react.Frame, { title: 'Glow' }, h(react.Handle, { kind: 'point', x: 0.62, y: 0.4, label: 'Glow', value: 'across 0.62, down 0.40', onInput() {}, onCommit() {} })));
+  assert.match(frame, /<section class="pu-frame" role="group" aria-labelledby="[^"]+"/);
+  assert.match(frame, /role="slider" aria-roledescription="handle" aria-label="Glow, across 0.62, down 0.40"/);
+  const value = {
+    zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 16 / 9, reading: 'sequence',
+    sequence: [[0, '#000000'], [1, '#ffffff']],
+    lights: [{ id: 'a', x: 0.6, y: 0.4, rx: 0.3, ry: 0.2, angle: 0, strength: 0.8 }],
+  };
+  const lights = renderToString(h(react.Lights, { value, onInput() {}, onCommit() {} }));
+  assert.match(lights, /class="pu-lights" role="group" aria-label="Lights" data-reading="sequence"/);
+  assert.match(lights, /<canvas class="pu-plain-lights" role="img" aria-label="Combined gradient of 1 light, through a sequence" width="0" height="0"><\/canvas>/);
+  assert.match(lights, /role="grid" aria-label="Lights" aria-multiselectable="true"/);
+  // The geometry is the same in Node as in a page.
+  const back = react.frameToLights(value, 16 / 9, react.lightsToFrame(value, 16 / 9, { x: 0.3, y: 0.7 }));
+  assert.ok(Math.abs(back.x - 0.3) < 1e-9 && Math.abs(back.y - 0.7) < 1e-9);
+  assert.ok(Math.abs(react.fieldAt(value, 16 / 9, react.lightsToFrame(value, 16 / 9, { x: 0.6, y: 0.4 })) - 0.8) < 1e-12);
+});
+
+test('the lights entry is the geometry and the drawing alone: no directive, no React, every import its own, and it draws in Node', async () => {
+  for (const f of built.filter((x) => x.startsWith('lights/') && x.endsWith('.js'))) {
+    const out = read(f);
+    assert.ok(!startsClient(out), `dist/${f} is a client module`);
+    for (const m of out.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) assert.ok(/^\.\.?\//.test(m[1] ?? '') && !/react/.test(m[1] ?? ''), `dist/${f} imports ${m[1]}`);
+  }
+  for (const f of ['lights/field.js', 'time/colour.js']) assert.ok(!/\breact\b/.test(read(f).replace(/\/\/.*$/gm, '')), `dist/${f} names react`);
+  const lights = await import(pathToFileURL(path.join(dist, 'lights/index.js')).href);
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.exports['./lights'], { types: './dist/lights/index.d.ts', default: './dist/lights/index.js' });
+  const value = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 16 / 9, reading: 'sequence', sequence: [[0, '#000000'], [1, '#ffffff']], lights: [{ id: 'a', x: 0.8, y: 0.5, rx: 0.3, ry: 0.2, angle: 0, strength: 1 }] };
+  /** @type {Uint8ClampedArray[]} */
+  const put = [];
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      createImageData: (/** @type {number} */ w, /** @type {number} */ h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData: (/** @type {{ data: Uint8ClampedArray }} */ image) => void put.push(image.data),
+    }),
+  };
+  lights.drawLights(canvas, value, { cells: 32, ratio: 16 / 9 });
+  const pixels = put[0] ?? new Uint8ClampedArray(0);
+  assert.deepEqual([canvas.width, canvas.height, pixels.length], [32, 18, 32 * 18 * 4]);
+  const out = new Uint8ClampedArray(32 * 18 * 4);
+  lights.paintLights(value, 16 / 9, 32, 18, out);
+  assert.deepEqual([...out.slice(0, 16)], [...pixels.slice(0, 16)]);
+  const middle = lights.lightsToFrame(value, 16 / 9, { x: 0.8, y: 0.5 });
+  assert.equal(lights.fieldAt(value, 16 / 9, middle), 1);
+});
+
+test('the picture’s parts from the built package, bundled and minified (React outside): within their budgets', async () => {
+  // Measured when written (esbuild 0.28.2), in bytes gzip: PlainLights 4295, drawLights 2830, Frame 14653, Handle 14814,
+  // Lights 54720 (with the rows it is built of, which bring the Dial and the Sheet under a finger, the menu, the tooltip
+  // and the drag), a bare Button 5781 (it carries none of the picture's words). The budgets leave about a tenth of room.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const budgets = { PlainLights: 4800, drawLights: 3100, Frame: 16200, Handle: 16300, Lights: 60200, Button: 6400 };
+  for (const [name, budget] of Object.entries(budgets)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < budget, `${name}: ${bytes} bytes gzip`);
+  }
 });

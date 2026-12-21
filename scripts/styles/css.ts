@@ -47,6 +47,9 @@ export const SHEETS = [
   'components/curve-editor.css',
   'components/transport.css',
   'components/timeline.css',
+  'components/frame.css',
+  'components/handle.css',
+  'components/lights.css',
 ] as const;
 
 export function stripComments(text: string): string {

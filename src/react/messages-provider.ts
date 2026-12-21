@@ -1,6 +1,6 @@
 'use client';
 // Replaces any of POP UI's words below it. A provider inside another one changes only the words it names; the
-// units' names, and a family's own words (`ease`, `timeline`), are joined, not replaced as a whole.
+// units' names, and a family's own words (`ease`, `timeline`, `picture`), are joined, not replaced as a whole.
 import { createContext, createElement, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { MESSAGES, type Messages } from './messages.ts';
 
@@ -14,6 +14,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       const joined: Messages = { ...above, ...messages, units: { ...above.units, ...messages.units } };
       if (above.ease || messages.ease) joined.ease = { ...above.ease, ...messages.ease };
       if (above.timeline || messages.timeline) joined.timeline = { ...above.timeline, ...messages.timeline };
+      if (above.picture || messages.picture) joined.picture = { ...above.picture, ...messages.picture };
       return joined;
     },
     [above, messages],

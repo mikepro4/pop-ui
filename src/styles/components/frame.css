@@ -1,0 +1,120 @@
+/*
+ * Frame: the one frame every control on a picture is drawn in. A column: the head (its name and a few actions), the
+ * picture in its well, the foot of exact numbers, 6 px apart. As wide as its container.
+ *
+ *   rest       the picture in its well (the sunken ground, radius 8, an even 1 px ring of the line inside it)
+ *   zoomed     data-zoomed: the picture drawn through the view (a transform written by the part)
+ *   loading    the well breathes once in 1.6 s while the picture comes; handles and foot work
+ *   disabled   no handles; the picture at full strength; the reason under it
+ *
+ * The well clips the picture; the handles stand over it unclipped, so one at the picture's edge is whole. Fingers on
+ * the picture are the frame's (touch-action: none): a pinch never zooms the page.
+ */
+
+@layer pop-ui.components {
+  .pu-frame {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-frame-gap);
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-frame__head {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    min-height: var(--pu-frame-head);
+  }
+
+  .pu-frame__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--pu-font-title);
+    color: var(--pu-ink-1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-frame__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-tool-gap);
+  }
+
+  .pu-frame__picture {
+    position: relative;
+    width: 100%;
+    border-radius: var(--pu-frame-radius);
+    background: var(--pu-ground-sunken);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-frame__well {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+
+  /* The ring lies over the picture, inside the well's edge, even all round. */
+  .pu-frame__well::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    pointer-events: none;
+  }
+
+  .pu-frame__view {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+  }
+
+  .pu-frame__over {
+    position: absolute;
+    inset: 0;
+  }
+
+  .pu-frame[data-loading] .pu-frame__well {
+    animation: pu-frame-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+  }
+
+  @keyframes pu-frame-breathe {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0.55;
+    }
+  }
+
+  .pu-frame__reason {
+    margin: 0;
+    font: var(--pu-font-caption);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-frame__foot {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  @media (forced-colors: active) {
+    .pu-frame__picture {
+      border: 1px solid CanvasText;
+    }
+  }
+}
