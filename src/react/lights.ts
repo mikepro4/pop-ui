@@ -174,6 +174,9 @@ type Session = {
   /** Every number its inputs have sent, by path: a value given whose changes are all among them is an answer (a
    *  copy, however late it comes), never a change of the consumer's own. */
   sentAt: Map<string, Set<unknown>>;
+  /** The gesture this one ended by beginning (it was committed first), as it ended: a value given that is that
+   *  commit, applied by the consumer only now, is not a change from outside. */
+  ended?: LightsValue;
 };
 
 /** Says once a control, in development, that a value given right after an input changed what the gesture does not
@@ -628,14 +631,17 @@ function Overlay(props: OverlayProps): JSX.Element {
     const id = (event.target as Element).getAttribute?.('data-light');
     if (!id || event.metaKey || event.ctrlKey) return;
     if (event.key === 'Escape' && keys.current) {
-      // Esc while an arrow is held: the move is taken back and nothing is committed; the choice stays (a second Esc
-      // chooses none, as ever).
-      event.preventDefault();
-      event.stopPropagation();
       const k = keys.current;
       keys.current = null;
-      control.cancel(k.gesture);
-      return;
+      // Esc while an arrow is held: the move is taken back and nothing is committed; the choice stays (a second Esc
+      // chooses none, as ever). A run already ended by another gesture (a drag that began while the key was down,
+      // and committed it first) is only forgotten: Esc does what it does at rest.
+      if (control.session()?.gesture === k.gesture) {
+        event.preventDefault();
+        event.stopPropagation();
+        control.cancel(k.gesture);
+        return;
+      }
     }
     const words = latest.current.scene.words;
     if (event.key === ' ' || event.key === 'Enter') {
@@ -1419,14 +1425,17 @@ export function Lights(props: LightsProps): JSX.Element {
       input(next, gesture, label, what) {
         if (dead.current.has(gesture)) return;
         let s = session.current;
+        let ended: LightsValue | undefined;
         if (s && s.gesture !== gesture) {
           // A new gesture while another is live: the old one ends first, as its own commit.
+          ended = s.value;
           c.commit(s.gesture);
           s = null;
         }
         if (!s) {
           const from = store.read().value;
           s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen: latest.current.props.value, moving: new Set(), answering: false, sentAt: new Map() };
+          if (ended) s.ended = ended;
         }
         for (const path of changedPaths(s.from, next)) {
           s.moving.add(path);
@@ -1494,6 +1503,12 @@ export function Lights(props: LightsProps): JSX.Element {
       return;
     }
     if (given === s.seen) return;
+    // The gesture this one ended, its commit applied by the consumer only now: it catches up, and nothing else.
+    if (s.ended && changedPaths(s.ended, given).every((path) => s.moving.has(path))) {
+      s.seen = given;
+      s.ended = undefined;
+      return;
+    }
     const changed = changedPaths(s.seen, given);
     const p = pinch.current;
     if (changed.every((path) => s.moving.has(path))) {

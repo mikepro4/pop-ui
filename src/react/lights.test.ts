@@ -1611,3 +1611,31 @@ test('the chosen body’s number keeps its corner while the light wavers about a
   await act(async () => outside!(turned(-60)));
   assert.equal(corner(), 'bottom-left', 'a turn of more than ten degrees past the tie moves it');
 });
+
+test('Esc on a held arrow on a body: the move is cancelled and the choice stays; a second Esc chooses none', async () => {
+  const t = setup({ defaultSelected: ['a'], echo: true });
+  const body = t.body('a');
+  await act(async () => key(body, 'keydown', 'ArrowRight'));
+  await act(async () => key(body, 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(body, 'keydown', 'Escape'));
+  assert.deepEqual([t.log.commits.length, t.log.cancels.length], [0, 1]);
+  assert.equal(byId(t.value(), 'a').x, 0.6);
+  assert.ok(t.body('a').hasAttribute('data-chosen'), 'the first Esc is the move’s: the choice stays');
+  await act(async () => key(body, 'keyup', 'ArrowRight'));
+  assert.equal(t.log.commits.length, 0, 'the release after Esc does nothing');
+  await act(async () => key(body, 'keydown', 'Escape'));
+  assert.deepEqual(t.log.chosen.at(-1), [], 'the second chooses none');
+});
+
+test('an arrow held on one body, then a drag of another: the drag ends the keys, and Esc after it does what it does at rest', async () => {
+  const t = setup({ defaultSelected: ['a'] });
+  await act(async () => key(t.body('a'), 'keydown', 'ArrowRight'));
+  await act(async () => key(t.body('a'), 'keydown', 'ArrowRight', { repeat: true }));
+  await drag(t.body('b'), { x: 100, y: 50 }, [{ x: 110, y: 50 }, { x: 120, y: 50 }, { x: 130, y: 50 }]);
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Move', 'Move'], 'the keys, then the drag (not cancelled by the keys’ commit as it lands)');
+  assert.deepEqual(t.log.chosen.at(-1), ['b']);
+  const esc = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' });
+  await act(async () => void t.body('a').dispatchEvent(esc));
+  assert.deepEqual(t.log.chosen.at(-1), [], 'Esc chooses none, as at rest: a key run that has ended does not take it');
+  assert.equal(t.log.cancels.length, 0);
+});
