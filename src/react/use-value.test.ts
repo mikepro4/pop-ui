@@ -583,7 +583,7 @@ test('the same words said twice are heard twice, in the document the value is dr
   const first = dom.document.querySelector('[data-pop-ui-announcer]')!.firstChild;
   announce('Size reset');
   const second = dom.document.querySelector('[data-pop-ui-announcer]')!.firstChild;
-  assert.notEqual(first, second, 'a new line each time');
+  assert.ok(first !== second, 'a new line each time');
   assert.equal(second!.textContent, 'Size reset');
 
   const other = new HappyWindow().document as unknown as Document;
