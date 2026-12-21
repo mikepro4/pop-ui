@@ -11,6 +11,7 @@ import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { Keyframe } from './keyframe.ts';
 import { IconButton } from './icon-button.ts';
+import { Section } from './section.ts';
 
 afterEach(() => cleanup());
 
@@ -263,4 +264,53 @@ test('IconButton inside a provider: its lines and the registry’s; menu={false}
   assert.equal(dom.document.querySelector('[role="tooltip"]')?.textContent, 'More', 'its name over it');
   assert.equal(menus(), 0, 'and no menu');
   await act(async () => pointer(b(), 'pointerup', 20, { pointerType: 'touch', pointerId: 45 }));
+});
+
+test('Section inside a provider: its lines and the registry’s from its head; menu={false} the registry’s section menu; none, what is round it', async () => {
+  const section = (menu?: readonly { id: string; label: string }[] | false) =>
+    h(Section, { title: 'Colour', ...(menu !== undefined ? { menu } : {}), children: h('p', { id: 'row' }, 'rows') });
+  inProvider(section([{ id: 'own', label: 'Fold all' }]));
+  const toggle = () => dom.document.querySelector<HTMLButtonElement>('.pu-section__toggle')!;
+  assert.ok(rightClick(toggle()).defaultPrevented);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Fold all', 'Fold the others']);
+  assert.equal(menu()?.getAttribute('aria-label'), 'Colour menu');
+  escape();
+  act(() => toggle().focus());
+  act(() => key(toggle(), 'keydown', 'ContextMenu'));
+  assert.deepEqual(words(), ['Fold all', 'Fold the others']);
+  escape();
+  assert.ok(dom.document.activeElement === toggle(), 'focus back on the head’s toggle');
+  await hold(toggle(), 46);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Fold all', 'Fold the others']);
+  escape();
+  rightClick(dom.document.getElementById('row')!);
+  assert.deepEqual(words(), ['Paste here'], 'its rows are not its head');
+  escape();
+  cleanup();
+
+  inProvider(section(false));
+  const head = dom.document.querySelector('.pu-section__head')!;
+  assert.equal(head.getAttribute('data-menu'), 'section');
+  assert.equal(head.getAttribute('data-menu-name'), 'Colour');
+  rightClick(toggle());
+  assert.deepEqual(words(), ['Colour', 'Section from the registry']);
+  escape();
+  await act(async () => wait(100));
+  await hold(toggle(), 47);
+  assert.equal(menus(), 1, 'a hold too');
+  assert.deepEqual(words(), ['Colour', 'Section from the registry']);
+  escape();
+  cleanup();
+
+  inProvider(section());
+  assert.ok(!dom.document.querySelector('.pu-section__head')!.hasAttribute('data-menu'));
+  rightClick(toggle());
+  assert.deepEqual(words(), ['Paste here']);
+  escape();
+  await act(async () => wait(100));
+  await hold(toggle(), 48);
+  assert.equal(menus(), 1, 'a hold on a head with no menu is answered by what is round it, as its right click is');
+  assert.deepEqual(words(), ['Paste here']);
 });
