@@ -12,6 +12,7 @@ import type { KeyMove } from '../time/types.ts';
 import { Timeline, type TimelineProps, type TimelineRow } from './timeline.ts';
 import { useHistory } from './use-history.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { Popover } from './popover.ts';
 import type { BarSpan, TrackRow } from './timeline-context.ts';
 import type { Commit } from './types.ts';
 
@@ -372,14 +373,14 @@ test('the popover: a double-click opens it with focus inside, a typed value comm
   assert.equal(log.commits[0]!.label, 'Keyframe value');
   assert.equal(log.commits[0]!.value.find((mv) => mv.key === 'b')!.v, 42);
   for (let i = 0; i < 2 && dom.document.querySelector('[role="dialog"]'); i += 1) await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
-  assert.equal(dom.document.querySelector('[role="dialog"]'), null);
+  assert.ok(dom.document.querySelector('[role="dialog"]') === null, 'none');
   assert.equal((dom.document.activeElement as HTMLElement | null)?.getAttribute('data-pu-key'), 'b', 'focus back on the key');
   const kids = dom.document.body.children.length;
   for (let i = 0; i < 200; i += 1) {
     await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
     await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
   }
-  assert.equal(dom.document.querySelector('[role="dialog"]'), null);
+  assert.ok(dom.document.querySelector('[role="dialog"]') === null, 'none');
   assert.equal(dom.document.body.children.length, kids, 'nothing left in body');
 });
 
@@ -401,7 +402,7 @@ test('menus: a right click on a key, a lane, a name, the ruler and a bar opens t
     const lines = [...menu!.querySelectorAll('[role^="menuitem"]')].map((x) => x.textContent ?? '');
     assert.ok(lines.some((x) => x.includes(line)), `${line} in ${el.className}: ${lines.join(' | ')}`);
     await act(async () => key(menu as HTMLElement, 'keydown', 'Escape'));
-    assert.equal(dom.document.querySelector('[role="menu"]'), null);
+    assert.ok(dom.document.querySelector('[role="menu"]') === null, 'none');
   }
   const b = keyEl(m, 'b');
   await act(async () => b.focus());
@@ -419,7 +420,7 @@ test('a key rested on: its tooltip says its name, and for a spelling that cannot
   assert.match(tip!.textContent ?? '', /Size, keyframe at 3.00 seconds, 20, straight/);
   assert.match(tip!.textContent ?? '', /cannot be followed/);
   await act(async () => m.find('.pu-timeline__sheet')!.dispatchEvent(new dom.PointerEvent('pointerleave', { pointerType: 'mouse', pointerId: 1 })));
-  assert.equal(dom.document.querySelector('[role="tooltip"]'), null);
+  assert.ok(dom.document.querySelector('[role="tooltip"]') === null, 'none');
 });
 
 test('virtual rows: 133 rows in a 300 px body put at most 30 rows in the DOM', () => {
@@ -464,7 +465,7 @@ test('nothing listens at rest; unmounted mid-drag while a clock plays, nothing s
 test('folded: the head alone, the strip where snapping and zoom were, Fold at the end, the transport in the middle', () => {
   const { m } = harness({ folded: true }, [h(Timeline.Transport, { key: 't', playing: false, onPlay() {} })]);
   assert.equal(m.find('.pu-timeline')!.hasAttribute('data-folded'), true);
-  assert.equal(m.find('[role="treegrid"]'), null);
+  assert.ok(m.find('[role="treegrid"]') === null, 'none');
   assert.ok(m.find('.pu-timeline__end [data-pu-strip]'));
   assert.ok(m.find('.pu-timeline__middle [role="toolbar"]'));
   const buttons = m.all('.pu-timeline__end > .pu-iconbutton');
@@ -666,7 +667,7 @@ test('the focused row stays drawn while it is scrolled out of view', async () =>
 test('under a finger a tap on a chosen key opens its popover', async () => {
   const { m } = harness();
   await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
-  assert.equal(dom.document.querySelector('[role="dialog"]'), null);
+  assert.ok(dom.document.querySelector('[role="dialog"]') === null, 'none');
   await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
   assert.ok(dom.document.querySelector('[role="dialog"]'));
 });
@@ -918,6 +919,18 @@ test('a word of the easing parts translated once reads the same in the timeline:
   assert.ok(drawn.length > 0 && drawn.every((n) => n === 1), drawn.join(' '));
 });
 
+/** A task's end: what the timeline decides about focus that went away is decided then. */
+const tick = () => act(async () => new Promise((done) => setTimeout(done, 0)));
+/** Where focus is, said shortly. */
+const focusNow = (): string => {
+  const a = dom.document.activeElement as HTMLElement | null;
+  if (!a || a === dom.document.body) return 'body';
+  return a.getAttribute('data-pu-run') ? `run:${a.getAttribute('data-pu-run')}` : (a.getAttribute('data-pu-key') ?? a.getAttribute('data-pu-name') ?? a.id ?? a.tagName);
+};
+/** The opacity track's rows with key b moved, or taken away. */
+const withB = (rows: readonly TimelineRow[], t: number | null): TimelineRow[] =>
+  rows.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: t === null ? r.keys.filter((k) => k.id !== 'b') : r.keys.map((k) => (k.id === 'b' ? { ...k, t } : k)) } : r));
+
 /** Opens b's popover, types a time into it, and closes it by Esc: where is focus then? */
 async function editTimeAndClose(m: M, typed: string): Promise<string | null> {
   await click(keyEl(m, 'b'), xAt(1));
@@ -932,8 +945,14 @@ async function editTimeAndClose(m: M, typed: string): Promise<string | null> {
     time.dispatchEvent(new dom.Event('input', { bubbles: true }));
   });
   await act(async () => key(time, 'keydown', 'Enter'));
-  for (let i = 0; i < 3 && dom.document.querySelector('[role="dialog"]'); i += 1) await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
-  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  // The commit changed the rows: the field typed in keeps the keyboard.
+  assert.ok(dom.document.activeElement === time, `still in the Time field: ${focusNow()}`);
+  // A task between the presses, as a person's hand leaves: the field's own Esc puts its focus down (on the body) and
+  // the popover's closes it.
+  for (let i = 0; i < 3 && dom.document.querySelector('[role="dialog"]'); i += 1) {
+    await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+    await tick();
+  }
   const a = dom.document.activeElement as HTMLElement | null;
   return a === dom.document.body ? 'body' : (a?.getAttribute('data-pu-run') ? `run:${a.getAttribute('data-pu-run')}` : (a?.getAttribute('data-pu-key') ?? a?.getAttribute('data-pu-name') ?? a?.tagName ?? null));
 }
@@ -947,6 +966,11 @@ test('the popover closed after its time was typed: focus on the key, on the run 
   const where = await editTimeAndClose(joined.m, String(2 - 1 / FPS));
   assert.ok(where?.startsWith('run:') && where.includes('b'), `in the run: ${where}`);
   joined.m.unmount();
+  // Backwards: a frame after a, the run is "a b"; on from b's old moment would be c.
+  const back = withHistory();
+  const behind = await editTimeAndClose(back.m, String(0.5 + 1 / FPS));
+  assert.ok(behind?.startsWith('run:') && behind.includes('b'), `in the run behind it: ${behind}`);
+  back.m.unmount();
   // Gone: the consumer takes it away while the popover is open.
   const gone = withHistory();
   await click(keyEl(gone.m, 'b'), xAt(1));
@@ -967,7 +991,127 @@ test('an undo that takes the focused key away leaves focus in the timeline', asy
   const added = (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys.find((k) => !['a', 'b', 'c'].includes(k.id))!;
   await act(async () => keyEl(m, added.id).focus());
   await act(async () => void out.history!.undo());
-  assert.equal(keyEl(m, added.id), undefined);
+  assert.ok(keyEl(m, added.id) === undefined, 'gone');
   assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-key'), 'a', 'the next key of its track');
   void meta;
+});
+
+test('focus the user took away is never taken back: put down on the page, a rows change, an undo of the page', async () => {
+  const { m, out } = withHistory();
+  const b = keyEl(m, 'b');
+  await click(b, xAt(1));
+  await act(async () => b.focus());
+  // A held → commits one move of b; then a press on the page where nothing takes focus puts it on the body.
+  await act(async () => key(b, 'keydown', 'ArrowRight'));
+  await act(async () => key(keyEl(m, 'b'), 'keyup', 'ArrowRight'));
+  assert.equal(out.commits, 1);
+  const blank = dom.document.createElement('div');
+  dom.document.body.append(blank);
+  await act(async () => blank.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })));
+  await act(async () => (dom.document.activeElement as HTMLElement).blur());
+  await tick();
+  assert.equal(focusNow(), 'body');
+  // The page's own history undoes the move: the rows change and b's element with them.
+  await act(async () => void out.history!.undo());
+  assert.equal(focusNow(), 'body', 'not back on the key');
+  await act(async () => out.setRows(withB(out.rows, null)));
+  assert.equal(focusNow(), 'body', 'nor on from it when it goes');
+  blank.remove();
+});
+
+test('focus taken into another part’s popover: when that popover goes and the rows change, the timeline takes none', async () => {
+  const { m, out } = withHistory();
+  const other = dom.document.createElement('div');
+  other.setAttribute('data-pu-popover', '');
+  const field = dom.document.createElement('input');
+  other.append(field);
+  dom.document.body.append(other);
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => field.focus());
+  await tick();
+  other.remove();
+  await act(async () => out.setRows(withB(out.rows, 1.5)));
+  assert.equal(focusNow(), 'body');
+  await act(async () => out.setRows(withB(out.rows, null)));
+  assert.equal(focusNow(), 'body');
+});
+
+test('focus in a field elsewhere on the page stays there through a rows change that takes its key away', async () => {
+  const { m, out } = withHistory();
+  const field = dom.document.createElement('input');
+  field.id = 'elsewhere';
+  dom.document.body.append(field);
+  await act(async () => keyEl(m, 'b').focus());
+  // In the very task focus moved (the page answering its focus): the rows change before the timeline has forgotten.
+  await act(async () => {
+    field.focus();
+    out.setRows(withB(out.rows, 1.5));
+  });
+  assert.equal(focusNow(), 'elsewhere', 'in the same task');
+  await tick();
+  await act(async () => out.setRows(withB(out.rows, null)));
+  assert.equal(focusNow(), 'elsewhere');
+  field.remove();
+});
+
+test('another part’s popover open over the timeline is not the timeline’s: leaving for it is leaving', async () => {
+  const out = { setRows: (_r: readonly TimelineRow[]) => undefined as void, rows: ROWS as readonly TimelineRow[], setOther: (_o: boolean) => undefined as void };
+  function Page() {
+    const [rows, setRows] = useState<readonly TimelineRow[]>(ROWS);
+    const [other, setOther] = useState(false);
+    out.setRows = setRows;
+    out.rows = rows;
+    out.setOther = setOther;
+    return h(
+      'div',
+      null,
+      h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime() {}, rows, onKeysCommit() {} }),
+      // A sibling of the timeline in the same React tree, standing over its lanes.
+      h(Popover, { label: 'Other', open: other, onOpenChange: setOther, anchor: { x: 400, y: 40 }, children: h('input', { id: 'theirs' }) }),
+    );
+  }
+  const m = mount(h(Page));
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => out.setOther(true));
+  await tick();
+  assert.equal(focusNow(), 'theirs', 'their popover took focus');
+  await act(async () => out.setOther(false));
+  await tick();
+  // Their popover gave focus back to what had it, the key: that is theirs to do. Now away again, for nothing.
+  await act(async () => (dom.document.activeElement as HTMLElement).blur());
+  await tick();
+  await act(async () => out.setRows(withB(out.rows, null)));
+  assert.equal(focusNow(), 'body');
+});
+
+test('a key deleted from the menu the timeline opened for it: focus goes on to the next key of its track', async () => {
+  const { m } = withHistory();
+  const b = keyEl(m, 'b');
+  await click(b, xAt(1));
+  await act(async () => b.focus());
+  await act(async () => key(b, 'keydown', 'F10', { shiftKey: true }));
+  const line = [...dom.document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((x) => (x.textContent ?? '').startsWith('Delete'))!;
+  assert.ok(line, 'a Delete line');
+  await act(async () => line.focus());
+  await tick();
+  await act(async () => line.click());
+  await tick();
+  assert.ok(keyEl(m, 'b') === undefined, 'deleted');
+  assert.equal(focusNow(), 'c');
+});
+
+test('two timelines on a page: one never takes focus for the other, and each keeps its own', async () => {
+  const one = withHistory();
+  const two = withHistory();
+  const keyIn = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-pu-key="${id}"]`)!;
+  await act(async () => keyIn(one.m.host, 'b').focus());
+  await act(async () => keyIn(two.m.host, 'b').focus());
+  await tick();
+  await act(async () => one.out.setRows(withB(one.out.rows, null)));
+  assert.ok(two.m.host.contains(dom.document.activeElement), 'still in the second');
+  assert.equal(focusNow(), 'b');
+  // The second's own key goes while it has focus: it lands in the second, on c.
+  await act(async () => two.out.setRows(withB(two.out.rows, null)));
+  assert.ok(two.m.host.contains(dom.document.activeElement), 'in the second');
+  assert.equal(focusNow(), 'c');
 });

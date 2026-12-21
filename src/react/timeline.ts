@@ -546,7 +546,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // element it was on goes (deleted, replaced by a paste, joined into a run by a zoom or a copy beside it, its whole
   // track removed) focus goes on from there, never to the page's body.
   const lastFocus = useRef<{ key: string | null; row: string; t: number; index: number } | null>(null);
+  // Whether focus is in the timeline or in a layer of its own (its popover, sheet or menu): React's focus events reach
+  // the root from those layers as well, through their portals, and from nothing else on the page.
+  const holding = useRef(false);
   const noteFocus = (event: { target: EventTarget | null }): void => {
+    holding.current = true;
     const el = event.target instanceof Element ? event.target : null;
     const keyEl = el?.closest<HTMLElement>('[data-pu-key]');
     const nameEl = el?.closest<HTMLElement>('[data-pu-name]');
@@ -561,13 +565,23 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       lastFocus.current = { key, row, t: keyNow(key ?? '')?.key.t ?? Number(keyEl.getAttribute('data-t')), index };
     } else lastFocus.current = { key: null, row, t: live.current.t, index };
   };
-  // Focus taken to something else on the page (not lost with an element, which leaves it on the body): nothing to put
-  // back.
-  const noteBlur = (event: { relatedTarget: EventTarget | null }): void => {
-    const to = event.relatedTarget;
-    // Into what the timeline opened (its popover, its sheet, a menu) is not away: focus comes back from there.
-    const opened = to instanceof Element && to.closest('[data-pu-popover], [data-pu-menu], .pu-sheet') !== null;
-    if (to instanceof Element && to !== to.ownerDocument.body && !root.current?.contains(to) && !opened) lastFocus.current = null;
+  // Focus leaving what the timeline holds. Taken into one of its own layers, a focus event of ours follows at once.
+  // Else, once this task is over, the user has left and the timeline forgets where it was, so that it never takes focus
+  // back later: for something else on the page, or for nothing (a click on the page) from the timeline. Two losses are
+  // not leaving. The element going (deleted, joined into a run, its layer closed), told by its being no longer in the
+  // page, since whether a browser tells of a removal at all differs. And focus put down inside a layer of its own that
+  // is still open (a field's Esc in its popover): that layer's closing decides, as focus is then on the body.
+  const noteBlur = (event: { target: EventTarget | null; relatedTarget: EventTarget | null }): void => {
+    holding.current = false;
+    const lost = event.target instanceof Node ? event.target : null;
+    const toSomething = event.relatedTarget !== null;
+    const view = root.current?.ownerDocument.defaultView;
+    if (!view) return;
+    view.setTimeout(() => {
+      if (holding.current) return;
+      const inOwnLayer = lost !== null && lost.isConnected && !root.current?.contains(lost);
+      if (toSomething || (lost?.isConnected && !inOwnLayer)) lastFocus.current = null;
+    }, 0);
   };
   /**
    * Focus lost with an element (it is on the body): back to the key it was on, by its id (its own element, or the run
@@ -577,6 +591,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const was = lastFocus.current;
     const doc = root.current?.ownerDocument;
     if (!was || !doc) return;
+    // Never from anything alive on the page: only from the body, where an element that went leaves it.
     const active = doc.activeElement;
     if (active && active !== doc.body && active.isConnected) return;
     let id: string;
