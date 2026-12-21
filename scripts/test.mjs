@@ -6,19 +6,24 @@
 // copies buffers that live outside the JavaScript heap, where `--max-old-space-size` does not reach. Such a test
 // process grows by gigabytes a second until the machine runs out of memory. This runner stops it first.
 //
-// How. It starts `node --test …` in a process group of its own and reads, four times a second, the resident memory
-// of every process in that group (with `ps`, on macOS and Linux). When any one of them holds more than the cap, it
-// kills the whole group, says which test file's process it was and how much it held, and exits with 1. Otherwise it
-// passes through what the tests print and the exit code. Where there is no `ps` (Windows), it says so once and runs
-// the tests without a cap. When it is interrupted or ended itself, it stops the group too.
+// How. Every test process loads scripts/bounded-assert.mjs first (`--import`), so a failed assertion on a value too
+// large to print says one short line instead. That is the first defence; the cap is the net for what it cannot
+// foresee. The runner starts `node --test …` in a process group of its own and reads, four times a second, the
+// resident memory of every process in that group (with `ps`, on macOS and Linux). When any one of them holds more
+// than the cap, or all of them together hold more than the total cap (`node --test` runs a file a core), it kills the
+// whole group, says which cap was passed, which test file's process held the most and how much, and exits with 1.
+// Otherwise it passes through what the tests print and the exit code. Where there is no `ps` (Windows), it says so
+// once and runs the tests without a cap. When it is interrupted or ended itself, it stops the group too.
 //
 //   node scripts/test.mjs                     every test (scripts/*.test.mjs and src/**/*.test.ts)
-//   node scripts/test.mjs <file> [options]    the arguments are given to `node --test` unchanged
+//   node scripts/test.mjs <file> [options]    the files and options are given to `node --test`
 //   npm test -- src/react/menu.test.ts --test-name-pattern="letters"
 //
-// The cap is 2,048 MB for each process (a test file takes about 220 MB); POP_UI_TEST_MEMORY_MB changes it.
-// When every argument is an option (starts with "-"), the default files are added after them; give an option's
-// value with "=" (`--test-name-pattern=letters`) so it is not read as a file.
+// The cap is 2,048 MB for each process (a test file takes about 220 MB); POP_UI_TEST_MEMORY_MB changes it. The
+// total cap is three times that (6,144 MB); POP_UI_TEST_TOTAL_MB changes it.
+// Options (words that start with "-") are put before the files, as `node` reads only what comes before the first
+// file as its own; give an option's value with "=" (`--test-name-pattern=letters`) so it is not read as a file.
+// With no file, the default files are run.
 // It has no dependency and needs only Node.
 
 import { spawn, execFile, spawnSync } from 'node:child_process';
@@ -29,7 +34,14 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_CAP_MB = 2048;
 export const DEFAULT_FILES = ['scripts/*.test.mjs', 'src/**/*.test.ts'];
 export const CAP_VARIABLE = 'POP_UI_TEST_MEMORY_MB';
+export const TOTAL_VARIABLE = 'POP_UI_TEST_TOTAL_MB';
+/** The total cap is this many times the cap of one process, unless TOTAL_VARIABLE says otherwise. */
+export const TOTAL_TIMES = 3;
+/** Loaded into every test process before its file: failed assertions on large values say one short line. */
+export const PRELOAD = new URL('./bounded-assert.mjs', import.meta.url).href;
 const EVERY_MS = 250;
+/** A reading of `ps` slower than this is said, once. */
+const SLOW_MS = 1000;
 /** How long a group asked to stop by a signal is given before it is killed. */
 const GRACE_MS = 2000;
 const SAY = 'POP UI tests:';
@@ -39,19 +51,33 @@ const SAY = 'POP UI tests:';
  * @typedef {{ env?: NodeJS.ProcessEnv, cwd?: string, write?: (text: string) => void }} RunOptions
  */
 
-/** The cap in megabytes, from the environment; a value that is not a positive number is an error. */
-export function capFrom(/** @type {NodeJS.ProcessEnv} */ env) {
-  const raw = env[CAP_VARIABLE];
-  if (raw === undefined || raw.trim() === '') return DEFAULT_CAP_MB;
+/** A number of megabytes from the environment, or `fallback` when it is not set; anything but a positive number is an error. */
+function megabytes(/** @type {NodeJS.ProcessEnv} */ env, /** @type {string} */ variable, /** @type {number} */ fallback) {
+  const raw = env[variable];
+  if (raw === undefined || raw.trim() === '') return fallback;
   const mb = Number(raw);
-  if (!Number.isFinite(mb) || mb <= 0) throw new Error(`${CAP_VARIABLE} must be a number of megabytes above 0, not "${raw}"`);
+  if (!Number.isFinite(mb) || mb <= 0) throw new Error(`${variable} must be a number of megabytes above 0, not "${raw}"`);
   return mb;
 }
 
-/** The arguments for `node`: `--test`, then what was given, or the default files when no file was given. */
+/** The cap of one process in megabytes, from the environment. */
+export function capFrom(/** @type {NodeJS.ProcessEnv} */ env) {
+  return megabytes(env, CAP_VARIABLE, DEFAULT_CAP_MB);
+}
+
+/** The cap of all the processes together in megabytes, from the environment: three times the cap of one by default. */
+export function totalFrom(/** @type {NodeJS.ProcessEnv} */ env) {
+  return megabytes(env, TOTAL_VARIABLE, TOTAL_TIMES * capFrom(env));
+}
+
+/**
+ * The arguments for `node`: `--test`, the preload, the options, then the files given, or the default files when none
+ * was given. `node` reads as its own only the options before the first file, so the options go first.
+ */
 export function nodeArgs(/** @type {string[]} */ args) {
-  const named = args.some((arg) => !arg.startsWith('-'));
-  return ['--test', ...args, ...(named ? [] : DEFAULT_FILES)];
+  const options = args.filter((arg) => arg.startsWith('-'));
+  const files = args.filter((arg) => !arg.startsWith('-'));
+  return ['--test', `--import=${PRELOAD}`, ...options, ...(files.length > 0 ? files : DEFAULT_FILES)];
 }
 
 /** Reads `ps -o pid=,pgid=,rss=,command=`: one process a line. */
@@ -105,14 +131,30 @@ function signalGroup(/** @type {number} */ pgid, /** @type {NodeJS.Signals} */ s
 
 const mb = (/** @type {number} */ kb) => Math.round(kb / 1024).toLocaleString('en-US');
 
+const who = (/** @type {Row} */ row, /** @type {boolean} */ leader) => {
+  const file = leader ? undefined : fileOf(row.command);
+  return file ? `the test process of ${file}` : leader ? 'the test runner’s own process' : 'a test process';
+};
+
+const CAUSE = [
+  'Likely cause: a failed assertion on something too large to print (a DOM element, an event, a React element, a large object or string): Node prints both values in full and compares the printouts.',
+  'Compare such values with same() from src/react/safe-assert.test-helper.ts, or assert on one of their properties (an id, a tag name, a length).',
+];
+
 /** What is printed when a process passes the cap: what happened, then the likely cause in two lines. */
 export function overCapMessage(/** @type {Row} */ row, /** @type {number} */ capMb, /** @type {boolean} */ leader) {
-  const file = leader ? undefined : fileOf(row.command);
-  const who = file ? `The test process of ${file}` : leader ? 'The test runner’s own process' : 'A test process';
+  const name = who(row, leader);
   return [
-    `${SAY} stopped. ${who} held ${mb(row.rssKb)} MB, over the cap of ${capMb.toLocaleString('en-US')} MB (${CAP_VARIABLE} changes it).`,
-    'Likely cause: a failed assertion on something too large to print (a DOM element, an event, a React element): Node prints both values in full and compares the printouts.',
-    'Compare such values with same() from src/react/safe-assert.test-helper.ts, or assert on one of their properties (an id, a tag name).',
+    `${SAY} stopped. ${name[0]?.toUpperCase()}${name.slice(1)} held ${mb(row.rssKb)} MB, over the cap of ${capMb.toLocaleString('en-US')} MB for one process (${CAP_VARIABLE} changes it).`,
+    ...CAUSE,
+  ].join('\n');
+}
+
+/** What is printed when the processes together pass the total cap. */
+export function overTotalMessage(/** @type {number} */ totalKb, /** @type {number} */ count, /** @type {Row} */ largest, /** @type {number} */ totalMb, /** @type {boolean} */ leader) {
+  return [
+    `${SAY} stopped. The ${count} test processes together held ${mb(totalKb)} MB, over the total cap of ${totalMb.toLocaleString('en-US')} MB (${TOTAL_VARIABLE} changes it); the largest was ${who(largest, leader)}, with ${mb(largest.rssKb)} MB.`,
+    ...CAUSE,
   ].join('\n');
 }
 
@@ -122,14 +164,17 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
   const write = options.write ?? ((text) => void process.stderr.write(`${text}\n`));
   /** @type {number} */
   let capMb;
+  /** @type {number} */
+  let totalMb;
   try {
     capMb = capFrom(env);
+    totalMb = totalFrom(env);
   } catch (error) {
     write(`${SAY} ${/** @type {Error} */ (error).message}.`);
     return Promise.resolve(1);
   }
   const watch = psWorks();
-  if (!watch) write(`${SAY} there is no \`ps\` here, so the memory cap of ${capMb} MB is not kept: the tests run without it.`);
+  if (!watch) write(`${SAY} there is no \`ps\` here, so the memory caps of ${capMb} MB a process and ${totalMb} MB in all are not kept: the tests run without them.`);
 
   const child = spawn(process.execPath, nodeArgs(args), { cwd: options.cwd ?? process.cwd(), env, stdio: 'inherit', detached: watch });
   const pgid = child.pid;
@@ -138,6 +183,7 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
   /** @type {NodeJS.Signals | undefined} */
   let interrupted;
   let overCap = false;
+  let saidSlow = false;
 
   const stopGroup = (/** @type {NodeJS.Signals} */ signal) => {
     if (watch && pgid !== undefined) signalGroup(pgid, signal);
@@ -146,16 +192,28 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
 
   const timer = watch
     ? setInterval(async () => {
+        // One reading at a time: a slow `ps` is waited for, never overlapped.
         if (busy || !running || pgid === undefined) return;
         busy = true;
+        const started = Date.now();
         const rows = (await readPs()).filter((row) => row.pgid === pgid);
+        const took = Date.now() - started;
         busy = false;
         if (!running || overCap) return;
+        if (took > SLOW_MS && !saidSlow) {
+          saidSlow = true;
+          write(`${SAY} reading the memory of the test processes took ${took.toLocaleString('en-US')} ms, so the caps are checked less often than four times a second.`);
+        }
         const largest = rows.reduce((a, b) => (b.rssKb > a.rssKb ? b : a), { pid: 0, pgid, rssKb: 0, command: '' });
+        const totalKb = rows.reduce((sum, row) => sum + row.rssKb, 0);
         if (largest.rssKb > capMb * 1024) {
           overCap = true;
           stopGroup('SIGKILL');
           write(overCapMessage(largest, capMb, largest.pid === pgid));
+        } else if (totalKb > totalMb * 1024) {
+          overCap = true;
+          stopGroup('SIGKILL');
+          write(overTotalMessage(totalKb, rows.length, largest, totalMb, largest.pid === pgid));
         }
       }, EVERY_MS)
     : undefined;

@@ -1,0 +1,627 @@
+// Bounded assertions: a failed assertion on a value too large to print says one short line.
+//
+// Why. When `assert.strictEqual(a, b)` or `assert.deepStrictEqual(a, b)` fails, Node writes the failure by printing
+// both values in full (every level, getters read, custom printing off) and comparing the two printouts line by line.
+// The comparison keeps a copy of its working buffer at every step, in memory outside the JavaScript heap, where
+// `--max-old-space-size` does not reach. A DOM element reaches its document, its window and the React tree hung on
+// it, so the printouts are enormous: such a test process grows by gigabytes a second. Passing a message does not
+// help (Node still adds the diff for the strict forms). Large plain values do the same: an array of 50,000 numbers
+// against the same array reversed passes 2 GB in under a second.
+//
+// What. This file wraps the functions of `node:assert` and `node:assert/strict` that print values when they fail.
+// When either value is too large to print (`tooLarge`: a DOM node, window or event, a React element or fiber, or any
+// value whose bounded walk reaches LIMITS), the wrap decides the assertion itself, without printing: the equal forms
+// by identity, the deep forms by identity, then item by item for two arrays, then by Node's own comparison
+// (`util.isDeepStrictEqual`, or the loose one). A failure throws an AssertionError made from a short message only,
+// naming each side in a few bounded words:
+//   expected <button #two .primary>, got <button #one .primary>
+//   the arrays differ at index 25000: expected -1, got 25000 (got 50000 items, expected 50000)
+// Small values go to Node's own function untouched, so an ordinary failure keeps Node's own message and diff.
+//
+// It is a preload: scripts/test.mjs passes `--import` with this file to every test process, so every test file is
+// covered, whatever it imports. src/react/safe-assert.test-helper.ts imports it too, so a DOM test run by hand is
+// covered as well. Named imports (`import { equal } from 'node:assert'`) are copies taken when the module is first
+// imported; `syncBuiltinESMExports()` brings them up to date after the wrap.
+//
+// `same(actual, expected, message?)` is the plain way to say "these two are the same value".
+
+import assert from 'node:assert';
+import { syncBuiltinESMExports } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual, types } from 'node:util';
+
+/** Where the walk stops: reaching any of these makes a value too large to print. */
+export const LIMITS = Object.freeze({ values: 400, depth: 8, characters: 20_000, items: 2_000 });
+
+/** The longest a short name of one side may be. */
+const NAME_MAX = 80;
+const TEXT_MAX = 60;
+const LARGE = Symbol('large');
+const NOTHING = Symbol('nothing');
+const WRAPPED = Symbol.for('pop-ui.bounded-assert');
+const HERE = [import.meta.url, fileURLToPath(import.meta.url)];
+
+/** @typedef {(this: unknown, ...args: unknown[]) => unknown} Fn */
+/** @typedef {'node' | 'window' | 'event' | 'React element' | 'React fiber' | 'proxy'} Kind */
+
+const typedLength = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length')?.get);
+const mapSize = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get);
+const setSize = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(Set.prototype, 'size')?.get);
+const bufferLength = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get);
+
+const isObject = (/** @type {unknown} */ value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
+
+/**
+ * The kinds that are too large to print however few properties they show: told by their shape, not by `instanceof`,
+ * so a node, a window or an event of any DOM (any happy-dom window, a browser's) is known. `in` runs no getter.
+ */
+function kindOf(/** @type {unknown} */ value) {
+  if (!isObject(value)) return undefined;
+  const object = /** @type {object} */ (value);
+  if (types.isProxy(object)) return /** @type {Kind} */ ('proxy');
+  if (typeof object === 'function') return undefined;
+  if ('nodeType' in object && 'nodeName' in object) return /** @type {Kind} */ ('node');
+  if ('document' in object && 'navigator' in object) return /** @type {Kind} */ ('window');
+  if ('type' in object && 'target' in object && 'preventDefault' in object) return /** @type {Kind} */ ('event');
+  if ('$$typeof' in object) return /** @type {Kind} */ ('React element');
+  if ('stateNode' in object && 'memoizedProps' in object) return /** @type {Kind} */ ('React fiber');
+  return undefined;
+}
+
+/**
+ * The values a printout of `object` would show one level down (own enumerable properties, the entries of a Map or a
+ * Set), read through descriptors so no getter runs; or LARGE when the object is large by itself.
+ */
+function childrenOf(/** @type {object} */ object) {
+  if (kindOf(object) !== undefined) return LARGE;
+  // A settled promise prints its value, which cannot be read here.
+  if (types.isPromise(object)) return LARGE;
+  if (Array.isArray(object) && object.length > LIMITS.items) return LARGE;
+  if (types.isTypedArray(object) && typedLength.call(object) > LIMITS.items) return LARGE;
+  if (types.isArrayBuffer(object) && bufferLength.call(object) > LIMITS.items) return LARGE;
+  if (types.isSharedArrayBuffer(object)) return LARGE;
+  /** @type {unknown[]} */
+  const values = [];
+  if (types.isMap(object)) {
+    if (mapSize.call(object) > LIMITS.items) return LARGE;
+    Map.prototype.forEach.call(object, (value, key) => void values.push(key, value));
+  } else if (types.isSet(object)) {
+    if (setSize.call(object) > LIMITS.items) return LARGE;
+    Set.prototype.forEach.call(object, (value) => void values.push(value));
+  }
+  for (const key of Reflect.ownKeys(object)) {
+    const described = Reflect.getOwnPropertyDescriptor(object, key);
+    if (!described?.enumerable) continue;
+    // Node prints an own getter's result, which cannot be known without running it.
+    if (described.get) return LARGE;
+    if ('value' in described) values.push(described.value);
+    if (values.length > LIMITS.values) return LARGE;
+  }
+  return values;
+}
+
+/**
+ * True when Node's printout of `value` could be too large to diff: a string over LIMITS.characters; a DOM node,
+ * window or event, a React element or fiber, a proxy; or an object whose walk, breadth first over what a printout
+ * shows, meets more than LIMITS.values values, an object at LIMITS.depth, an array, a typed array, a Map or a Set of
+ * over LIMITS.items items, or anything it cannot read. Primitives, small objects and short arrays are not.
+ */
+export function tooLarge(/** @type {unknown} */ value) {
+  if (typeof value === 'string') return value.length > LIMITS.characters;
+  if (!isObject(value)) return false;
+  try {
+    const start = /** @type {object} */ (value);
+    const seen = new Set([start]);
+    /** @type {Array<[object, number]>} */
+    const queue = [[start, 0]];
+    let count = 1;
+    for (let at = 0; at < queue.length; at += 1) {
+      const [object, depth] = /** @type {[object, number]} */ (queue[at]);
+      const children = childrenOf(object);
+      if (children === LARGE) return true;
+      for (const child of children) {
+        count += 1;
+        if (count > LIMITS.values) return true;
+        if (typeof child === 'string') {
+          if (child.length > LIMITS.characters) return true;
+          continue;
+        }
+        if (!isObject(child) || seen.has(/** @type {object} */ (child))) continue;
+        if (depth + 1 >= LIMITS.depth) return true;
+        seen.add(/** @type {object} */ (child));
+        queue.push([/** @type {object} */ (child), depth + 1]);
+      }
+    }
+    return false;
+  } catch {
+    // A revoked proxy, a throwing `ownKeys` or anything else that cannot be read is not printed either.
+    return true;
+  }
+}
+
+const clip = (/** @type {string} */ text, max = TEXT_MAX) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** Reads a property of a DOM or React value (whose getters are its own API); a getter that throws gives undefined. */
+function get(/** @type {object} */ object, /** @type {string} */ key) {
+  try {
+    return /** @type {Record<string, unknown>} */ (object)[key];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The name of an object's constructor, read through descriptors: `Object`, `Array`, `Map`, a class's name. */
+function constructorName(/** @type {object} */ object) {
+  const proto = Object.getPrototypeOf(object);
+  if (proto === null) return '[Object: null prototype]';
+  if (types.isProxy(proto)) return 'Object';
+  const maker = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+  const name = typeof maker === 'function' ? Object.getOwnPropertyDescriptor(maker, 'name')?.value : undefined;
+  return typeof name === 'string' && name !== '' ? clip(name, 30) : 'Object';
+}
+
+function typeName(/** @type {unknown} */ type) {
+  if (typeof type === 'string') return clip(type, 30);
+  if (typeof type === 'function' || (typeof type === 'object' && type !== null)) {
+    const own = get(type, 'displayName') ?? get(type, 'name');
+    return typeof own === 'string' && own !== '' ? clip(own, 30) : 'anonymous';
+  }
+  return String(type);
+}
+
+function nodeName(/** @type {object} */ node) {
+  const type = get(node, 'nodeType');
+  if (type === 1) {
+    const tag = String(get(node, 'localName') ?? get(node, 'nodeName')).toLowerCase();
+    const id = get(node, 'id');
+    const getAttribute = get(node, 'getAttribute');
+    let classes = '';
+    try {
+      classes = typeof getAttribute === 'function' ? String(getAttribute.call(node, 'class') ?? '') : '';
+    } catch {
+      // A node without attributes is named by its tag alone.
+    }
+    const first = classes.trim().split(/\s+/)[0];
+    return `<${clip(tag, 30)}${typeof id === 'string' && id ? ` #${clip(id, 30)}` : ''}${first ? ` .${clip(first, 30)}` : ''}>`;
+  }
+  if (type === 3 || type === 8) return `<${String(get(node, 'nodeName'))} ${JSON.stringify(clip(String(get(node, 'data') ?? ''), 16))}>`;
+  return `<${clip(String(get(node, 'nodeName')), 30)}>`;
+}
+
+/** A few words for an object: `<button #one .primary>`, `Array(1204)`, `Object{12 keys}`, `Map(3)`. */
+function objectName(/** @type {object} */ object) {
+  const kind = kindOf(object);
+  if (kind === 'proxy') return 'Proxy';
+  if (kind === 'node') return nodeName(object);
+  if (kind === 'window') return '<window>';
+  if (kind === 'event') return `<${clip(String(get(object, 'type')), 30)} event>`;
+  if (kind === 'React element') return `<React element ${typeName(get(object, 'type'))}>`;
+  if (kind === 'React fiber') return `<React fiber ${typeName(get(object, 'type'))}>`;
+  if (typeof object === 'function') {
+    const name = Object.getOwnPropertyDescriptor(object, 'name')?.value;
+    return `[Function: ${typeof name === 'string' && name !== '' ? clip(name, 30) : '(anonymous)'}]`;
+  }
+  const maker = constructorName(object);
+  if (Array.isArray(object)) return `${maker}(${object.length})`;
+  if (types.isTypedArray(object)) return `${maker}(${typedLength.call(object)})`;
+  if (types.isMap(object)) return `${maker}(${mapSize.call(object)})`;
+  if (types.isSet(object)) return `${maker}(${setSize.call(object)})`;
+  if (types.isPromise(object)) return 'Promise';
+  if (types.isNativeError(object)) {
+    const message = Object.getOwnPropertyDescriptor(object, 'message')?.value;
+    return `${maker}(${typeof message === 'string' ? JSON.stringify(clip(message, 40)) : ''})`;
+  }
+  const keys = Object.keys(object).length;
+  return `${maker}{${keys.toLocaleString('en-US')} key${keys === 1 ? '' : 's'}}`;
+}
+
+/** A string in quotes, escaped as JSON, and cut at TEXT_MAX characters inside the quotes (escapes can lengthen it). */
+function quote(/** @type {string} */ text, /** @type {boolean} */ cut) {
+  let inside = JSON.stringify(text).slice(1, -1);
+  if (inside.length > TEXT_MAX) {
+    inside = inside.slice(0, TEXT_MAX);
+    cut = true;
+  }
+  return `"${inside}${cut ? '…' : ''}"`;
+}
+
+/**
+ * A short name for any value, bounded in length and never made by printing the value: `"first 60 characters…"
+ * (48,211 characters)`, `null`, `-0`, `Array(1204)`, `<button #one .primary>`.
+ */
+export function nameOf(/** @type {unknown} */ value) {
+  try {
+    switch (typeof value) {
+      case 'string':
+        return value.length <= TEXT_MAX ? quote(value, false) : `${quote(value.slice(0, TEXT_MAX), true)} (${value.length.toLocaleString('en-US')} characters)`;
+      case 'number':
+        return Object.is(value, -0) ? '-0' : String(value);
+      case 'bigint':
+        return clip(`${value}n`);
+      case 'symbol':
+        return `Symbol(${clip(value.description ?? '', 40)})`;
+      case 'object':
+      case 'function':
+        return value === null ? 'null' : clip(objectName(value), NAME_MAX);
+      default:
+        return String(value);
+    }
+  } catch {
+    return 'a value that cannot be read';
+  }
+}
+
+// The real functions, kept before anything is wrapped. In Node, `assert.equal` is `Assert.prototype.equal` and
+// `assert.strict.equal` is `assert.strictEqual`: a function's meaning is told by which real function it is.
+const AssertClass = /** @type {{ prototype: Record<string, unknown> } | undefined} */ (/** @type {any} */ (assert).Assert);
+// A second copy of this file (reached by another path) finds the functions wrapped, and takes the real ones from under
+// the wraps.
+const realOf = (/** @type {string} */ name) => {
+  const found = /** @type {Fn & { [WRAPPED]?: Fn }} */ (/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (assert))[name]);
+  return /** @type {Fn} */ (found?.[WRAPPED] ?? found);
+};
+const real = {
+  equal: realOf('equal'),
+  notEqual: realOf('notEqual'),
+  strictEqual: realOf('strictEqual'),
+  notStrictEqual: realOf('notStrictEqual'),
+  deepEqual: realOf('deepEqual'),
+  notDeepEqual: realOf('notDeepEqual'),
+  deepStrictEqual: realOf('deepStrictEqual'),
+  notDeepStrictEqual: realOf('notDeepStrictEqual'),
+  partialDeepStrictEqual: realOf('partialDeepStrictEqual'),
+  throws: realOf('throws'),
+  rejects: realOf('rejects'),
+  fail: realOf('fail'),
+  ifError: realOf('ifError'),
+  match: realOf('match'),
+  doesNotMatch: realOf('doesNotMatch'),
+};
+
+/** Removes this file's lines from an error's stack, so it starts at the line of the test that asserted. */
+function trim(/** @type {unknown} */ error) {
+  if (typeof error !== 'object' || error === null) return error;
+  try {
+    const stack = /** @type {{ stack?: unknown }} */ (error).stack;
+    if (typeof stack !== 'string') return error;
+    const kept = stack.split('\n').filter((line) => !(/^\s+at /.test(line) && HERE.some((here) => line.includes(here))));
+    /** @type {{ stack?: unknown }} */ (error).stack = kept.join('\n');
+  } catch {
+    // A frozen error keeps its stack as it is.
+  }
+  return error;
+}
+
+/** Calls Node's own function, and takes this file's frames out of the stack of what it throws. */
+function callReal(/** @type {Fn} */ fn, /** @type {unknown} */ self, /** @type {unknown[]} */ args) {
+  try {
+    return Reflect.apply(fn, self, args);
+  } catch (error) {
+    throw trim(error);
+  }
+}
+
+/**
+ * Throws a short AssertionError, made from a message only: Node neither prints the values nor writes a diff. The test's
+ * own message comes first; an Error given as the message is thrown as it is, as Node does.
+ */
+function fail(/** @type {string} */ why, /** @type {unknown} */ message, /** @type {string} */ operator, /** @type {Function | undefined} */ from) {
+  if (message instanceof Error) throw message;
+  const given = message !== undefined && message !== null;
+  const text = given ? `${clip(String(message), 200)}: ${why}` : why;
+  // With a strict operator Node would add a diff to a message; the operator is set only afterwards, for a reader.
+  const error = new assert.AssertionError(from ? { message: text, stackStartFn: from } : { message: text });
+  error.operator = operator;
+  error.generatedMessage = !given;
+  throw trim(error);
+}
+
+const sentinel = 'bounded-assert: a verdict without a message';
+
+/** Node's loose deep verdict. With a message, a failed loose deepEqual writes only that message: no printout, no diff. */
+function looseDeepEqual(/** @type {unknown} */ actual, /** @type {unknown} */ expected) {
+  try {
+    real.deepEqual(actual, expected, sentinel);
+    return true;
+  } catch (error) {
+    if (error instanceof assert.AssertionError && error.message === sentinel) return false;
+    throw error;
+  }
+}
+
+/** Node's partial verdict, for two values small enough to print. */
+function smallPartial(/** @type {unknown} */ actual, /** @type {unknown} */ expected) {
+  try {
+    real.partialDeepStrictEqual(actual, expected);
+    return true;
+  } catch (error) {
+    if (error instanceof assert.AssertionError) return false;
+    throw error;
+  }
+}
+
+const plainly = (/** @type {unknown} */ actual, /** @type {unknown} */ expected) => `expected ${nameOf(expected)}, got ${nameOf(actual)}`;
+
+function notDeeply(/** @type {unknown} */ actual, /** @type {unknown} */ expected) {
+  const got = nameOf(actual);
+  const want = nameOf(expected);
+  return `expected ${want}, got ${got}${got === want ? ' (not deeply equal; too large to print, so compare a smaller part to see where)' : ''}`;
+}
+
+const items = (/** @type {number} */ count) => `${count} item${count === 1 ? '' : 's'}`;
+
+/** Why two arrays differ, item by item, or undefined when every item agrees. */
+function arraysDiffer(/** @type {unknown[]} */ actual, /** @type {unknown[]} */ expected, /** @type {(a: unknown, b: unknown) => boolean} */ agree) {
+  const shared = Math.min(actual.length, expected.length);
+  let at = -1;
+  for (let i = 0; i < shared && at === -1; i += 1) if (!agree(actual[i], expected[i])) at = i;
+  if (at === -1 && actual.length !== expected.length) at = shared;
+  if (at === -1) return undefined;
+  const want = at < expected.length ? nameOf(expected[at]) : 'nothing';
+  const got = at < actual.length ? nameOf(actual[at]) : 'nothing';
+  return `the arrays differ at index ${at}: expected ${want}, got ${got} (got ${items(actual.length)}, expected ${expected.length})`;
+}
+
+/**
+ * The deep verdict when a side is large: identity, then two arrays item by item, then Node's own comparison.
+ * @returns {string | undefined}
+ */
+function deepDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {boolean} */ strict) {
+  if (Object.is(actual, expected)) return undefined;
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    return arraysDiffer(actual, expected, (a, b) => {
+      if (tooLarge(a) || tooLarge(b)) return deepDiffers(a, b, strict) === undefined;
+      return strict ? isDeepStrictEqual(a, b) : looseDeepEqual(a, b);
+    });
+  }
+  const equal = strict ? isDeepStrictEqual(actual, expected) : looseDeepEqual(actual, expected);
+  return equal ? undefined : notDeeply(actual, expected);
+}
+
+/** True for an object whose keys partialDeepStrictEqual compares one by one. */
+const keyed = (/** @type {unknown} */ value) =>
+  typeof value === 'object' && value !== null && kindOf(value) === undefined && !Array.isArray(value) && !types.isMap(value) && !types.isSet(value) && !types.isTypedArray(value);
+
+/**
+ * The partial verdict when a side is large: every key of `expected` holds in `actual`; arrays hold the expected items
+ * in their order. Map, Set and other values are compared in full.
+ */
+function partialDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {Map<unknown, Set<unknown>>} */ pairs = new Map()) {
+  if (Object.is(actual, expected)) return undefined;
+  // Equal in full is equal in part: only the parts that differ are walked into.
+  const agree = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
+    isDeepStrictEqual(a, b) || (tooLarge(a) || tooLarge(b) ? partialDiffers(a, b, pairs) === undefined : smallPartial(a, b));
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    let next = 0;
+    for (let i = 0; i < actual.length && next < expected.length; i += 1) if (agree(actual[i], expected[next])) next += 1;
+    if (next === expected.length) return undefined;
+    return `the array does not hold, in order, the expected item at index ${next}: ${nameOf(expected[next])} (got ${items(actual.length)}, expected ${expected.length})`;
+  }
+  if (keyed(actual) && keyed(expected)) {
+    // A pair met again in a cycle is taken as agreeing, as a deep comparison does.
+    const met = pairs.get(actual) ?? new Set();
+    if (met.has(expected)) return undefined;
+    pairs.set(actual, met.add(expected));
+    for (const key of Object.keys(/** @type {object} */ (expected))) {
+      const want = Object.getOwnPropertyDescriptor(expected, key)?.value;
+      const described = Object.getOwnPropertyDescriptor(actual, key);
+      if (!described) return `the key ${JSON.stringify(clip(key, 40))} is missing: expected ${nameOf(want)}`;
+      if (!agree(described.value, want)) return `at the key ${JSON.stringify(clip(key, 40))}: expected ${nameOf(want)}, got ${nameOf(described.value)}`;
+    }
+    return undefined;
+  }
+  return isDeepStrictEqual(actual, expected) ? undefined : notDeeply(actual, expected);
+}
+
+/** Why an equality assertion fails when a side is large, or undefined when it holds. */
+function verdict(/** @type {string} */ form, /** @type {unknown} */ actual, /** @type {unknown} */ expected) {
+  switch (form) {
+    case 'equal':
+      // eslint-disable-next-line eqeqeq -- the loose form compares as Node's does
+      return actual == expected || (Number.isNaN(actual) && Number.isNaN(expected)) ? undefined : plainly(actual, expected);
+    case 'strictEqual':
+      return Object.is(actual, expected) ? undefined : plainly(actual, expected);
+    case 'deepEqual':
+      return deepDiffers(actual, expected, false);
+    case 'deepStrictEqual':
+      return deepDiffers(actual, expected, true);
+    case 'partialDeepStrictEqual':
+      return partialDiffers(actual, expected);
+    default: {
+      const positive = form.slice(3, 4).toLowerCase() + form.slice(4);
+      if (verdict(positive, actual, expected) !== undefined) return undefined;
+      const same = Object.is(actual, expected);
+      return `expected a value other than ${nameOf(expected)}, got ${same ? 'that same value' : `${nameOf(actual)}, which is ${/deep/i.test(positive) ? 'deeply ' : ''}equal to it`}`;
+    }
+  }
+}
+
+/** @type {Map<Fn, Fn>} */
+const wrappers = new Map();
+
+function mark(/** @type {Fn} */ wrapper, /** @type {Fn} */ fn) {
+  Object.defineProperty(wrapper, 'name', { value: fn.name });
+  Object.defineProperty(wrapper, 'length', { value: fn.length });
+  Object.defineProperty(wrapper, WRAPPED, { value: fn });
+  wrappers.set(fn, wrapper);
+  return wrapper;
+}
+
+function wrapEquality(/** @type {keyof typeof real} */ form) {
+  const fn = real[form];
+  /** @type {Fn} */
+  const safe = function (...args) {
+    const [actual, expected, message] = args;
+    if (args.length < 2 || (!tooLarge(actual) && !tooLarge(expected))) return callReal(fn, this, args);
+    const why = verdict(form, actual, expected);
+    if (why !== undefined) fail(why, message, form, safe);
+    return undefined;
+  };
+  return mark(safe, fn);
+}
+
+/** True for an object that throws and rejects match key by key. */
+const matcher = (/** @type {unknown} */ value) => typeof value === 'object' && value !== null && !types.isRegExp(value);
+
+/**
+ * Why a thrown error does not match a validation object whose values, or the error's at its keys, are large; or
+ * NOTHING when they are not large and Node's own function can say it.
+ */
+function thrownDiffers(/** @type {unknown} */ thrown, /** @type {object} */ expected) {
+  if (typeof thrown !== 'object' || thrown === null) return NOTHING;
+  const keys = Object.keys(expected);
+  if (expected instanceof Error) keys.push('name', 'message');
+  if (keys.length === 0) return NOTHING;
+  const want = (/** @type {string} */ key) => get(expected, key);
+  const got = (/** @type {string} */ key) => get(thrown, key);
+  if (!keys.some((key) => tooLarge(want(key)) || tooLarge(got(key)))) return NOTHING;
+  for (const key of keys) {
+    const value = got(key);
+    const pattern = want(key);
+    if (typeof value === 'string' && types.isRegExp(pattern) && RegExp.prototype.exec.call(pattern, value) !== null) continue;
+    const name = JSON.stringify(clip(key, 40));
+    if (!(key in thrown)) return `the error thrown has no ${name}: expected ${nameOf(pattern)}`;
+    if (deepDiffers(value, pattern, true) !== undefined) return `the error thrown has ${name} ${nameOf(value)}, expected ${nameOf(pattern)}`;
+  }
+  return undefined;
+}
+
+/**
+ * A validation function that keeps what was thrown and accepts it, given to Node's own throws or rejects so Node
+ * still checks the arguments, calls the function, waits for the promise and says when nothing was thrown. It carries
+ * the validation object's name, as Node's message about a missing exception uses it.
+ */
+function catcher(/** @type {object} */ expected, /** @type {(error: unknown) => void} */ keep) {
+  const accept = (/** @type {unknown} */ error) => {
+    keep(error);
+    return true;
+  };
+  const name = get(expected, 'name');
+  Object.defineProperty(accept, 'name', { value: typeof name === 'string' ? name : '' });
+  return accept;
+}
+
+function wrapThrows() {
+  const fn = real.throws;
+  /** @type {Fn} */
+  const safe = function (...args) {
+    const [act, expected, message] = args;
+    if (!matcher(expected)) return callReal(fn, this, args);
+    /** @type {unknown} */
+    let thrown = NOTHING;
+    callReal(fn, this, [act, catcher(/** @type {object} */ (expected), (error) => void (thrown = error)), ...args.slice(2)]);
+    const why = thrownDiffers(thrown, /** @type {object} */ (expected));
+    if (why === NOTHING) return callReal(fn, this, [() => { throw thrown; }, ...args.slice(1)]);
+    if (why !== undefined) fail(why, message, 'throws', safe);
+    return undefined;
+  };
+  return mark(safe, fn);
+}
+
+function wrapRejects() {
+  const fn = real.rejects;
+  /** @type {Fn} */
+  const safe = async function (...args) {
+    const [act, expected, message] = args;
+    if (!matcher(expected)) return trimmed(Reflect.apply(fn, this, args));
+    /** @type {unknown} */
+    let thrown = NOTHING;
+    await trimmed(Reflect.apply(fn, this, [act, catcher(/** @type {object} */ (expected), (error) => void (thrown = error)), ...args.slice(2)]));
+    const why = thrownDiffers(thrown, /** @type {object} */ (expected));
+    if (why === NOTHING) return trimmed(Reflect.apply(fn, this, [Promise.reject(thrown), ...args.slice(1)]));
+    if (why !== undefined) fail(why, message, 'rejects', undefined);
+    return undefined;
+  };
+  return mark(safe, fn);
+}
+
+async function trimmed(/** @type {unknown} */ promise) {
+  try {
+    return await promise;
+  } catch (error) {
+    throw trim(error);
+  }
+}
+
+/** fail(actual, expected, message?, operator?): with two values Node prints both in full; one short line here. */
+function wrapFail() {
+  const fn = real.fail;
+  /** @type {Fn} */
+  const safe = function (...args) {
+    const [actual, expected, message, operator] = args;
+    if (args.length < 2 || (!tooLarge(actual) && !tooLarge(expected))) return callReal(fn, this, args);
+    const op = typeof operator === 'string' ? clip(operator, 30) : '!=';
+    fail(`${nameOf(actual)} ${op} ${nameOf(expected)}`, message, op === '!=' ? 'fail' : op, safe);
+  };
+  return mark(safe, fn);
+}
+
+/** ifError(value): a value that is not an error with a message is printed; a large one is named here instead. */
+function wrapIfError() {
+  const fn = real.ifError;
+  /** @type {Fn} */
+  const safe = function (...args) {
+    const [value] = args;
+    if (value === null || value === undefined || typeof get(/** @type {object} */ (Object(value)), 'message') === 'string' || !tooLarge(value)) return callReal(fn, this, args);
+    fail(`ifError got unwanted exception: ${nameOf(value)}`, undefined, 'ifError', safe);
+  };
+  return mark(safe, fn);
+}
+
+/** match and doesNotMatch: a large value that is not a string, or a long string, is named here instead of printed. */
+function wrapMatch(/** @type {'match' | 'doesNotMatch'} */ form) {
+  const fn = real[form];
+  /** @type {Fn} */
+  const safe = function (...args) {
+    const [input, pattern, message] = args;
+    if (!types.isRegExp(pattern) || (typeof input === 'string' ? input.length <= LIMITS.characters : !tooLarge(input))) return callReal(fn, this, args);
+    if (typeof input !== 'string') return fail(`The "string" argument must be of type string. Received ${nameOf(input)}`, message, form, safe);
+    const found = RegExp.prototype.exec.call(pattern, input) !== null;
+    if (found === (form === 'match')) return undefined;
+    const said = form === 'match' ? 'The input did not match' : 'The input was expected to not match';
+    fail(`${said} the regular expression ${clip(String(pattern), 60)}. Input: ${nameOf(input)}`, message, form, safe);
+  };
+  return mark(safe, fn);
+}
+
+const EQUALITY = /** @type {const} */ (['equal', 'notEqual', 'strictEqual', 'notStrictEqual', 'deepEqual', 'notDeepEqual', 'deepStrictEqual', 'notDeepStrictEqual', 'partialDeepStrictEqual']);
+
+for (const form of EQUALITY) if (typeof real[form] === 'function') wrapEquality(form);
+wrapThrows();
+wrapRejects();
+wrapFail();
+wrapIfError();
+wrapMatch('match');
+wrapMatch('doesNotMatch');
+
+/**
+ * Node tells `rejects`, `doesNotReject` and `match` apart by comparing a function with `Assert.prototype.rejects` and
+ * `Assert.prototype.match`; those stay Node's own on the prototype, and are wrapped only on the two assert objects.
+ */
+const PROTOTYPE_KEEPS = new Set([real.rejects, real.match, real.doesNotMatch]);
+
+/** Puts each wrapper wherever its real function sits: on `assert`, on `assert.strict`, on `Assert.prototype`. */
+function install(/** @type {Record<string, unknown> | undefined} */ target, /** @type {boolean} */ prototype) {
+  if (!target) return;
+  for (const key of Object.keys(target).concat(prototype ? Object.getOwnPropertyNames(target) : [])) {
+    const value = target[key];
+    if (typeof value !== 'function') continue;
+    const wrapper = wrappers.get(/** @type {Fn} */ (value));
+    if (!wrapper || (prototype && PROTOTYPE_KEEPS.has(/** @type {Fn} */ (value)))) continue;
+    target[key] = wrapper;
+  }
+}
+
+if (!(WRAPPED in /** @type {Fn} */ (/** @type {any} */ (assert).strictEqual))) {
+  install(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (assert)), false);
+  install(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (assert.strict)), false);
+  install(AssertClass?.prototype, true);
+  // Named and namespace imports of a built-in module are copies made when it is first imported; this updates them.
+  syncBuiltinESMExports();
+}
+
+/** Asserts that `actual` is `expected` itself (the same node, event or object), naming both shortly if not. */
+export function same(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {string | Error | undefined} */ message = undefined) {
+  if (Object.is(actual, expected)) return;
+  fail(plainly(actual, expected), message, 'same', same);
+}

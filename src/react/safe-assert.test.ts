@@ -1,6 +1,7 @@
-// The safe assertions: a failed equality on a DOM node, an event, a window or a React element says one short line,
-// quickly, and the real function still runs for every other value. A real React tree is mounted first: the fibers
-// React hangs on each element are what make a printout of one enormous.
+// The bounded assertions on DOM values: a failed equality on a DOM node, an event, a window or a React element says
+// one short line, quickly, and Node's own function still runs for small values. A real React tree is mounted first:
+// the fibers React hangs on each element are what make a printout of one enormous. (The same on plain values is in
+// scripts/bounded-assert.test.mjs.)
 //
 // Run it with `npm test -- src/react/safe-assert.test.ts`: under the runner's memory cap, a wrap that failed would be
 // stopped, not left to take the machine's memory.
@@ -65,8 +66,10 @@ test('two different elements fail in one short line with every equal form, on bo
     for (const form of EQUAL) {
       const error = failure(() => object[form](one, two));
       assert.equal(error.message, 'expected <button #two .primary>, got <button #one .primary>', `${label} ${form}`);
-      assert.equal(error.operator, form);
-      assert.equal(error.generatedMessage, false);
+      // On node:assert/strict, equal is Node's strictEqual and deepEqual its deepStrictEqual, and say so.
+      assert.equal(error.operator, label === 'node:assert/strict' ? form.replace(/^(equal|deepEqual)$/, (f) => (f === 'equal' ? 'strictEqual' : 'deepStrictEqual')) : form);
+      assert.equal(error.generatedMessage, true);
+      assert.equal(error.actual, undefined, 'the error holds neither value, so a reporter cannot print them either');
     }
   }
 });
@@ -112,8 +115,10 @@ test('two events fail shortly', () => {
   }
   const [first, second] = heard;
   assert.ok(first && second && first.target === one);
-  assert.equal(failure(() => assert.deepStrictEqual(first, second)).message, 'expected <click event>, got <click event>');
+  assert.equal(failure(() => assert.strictEqual(first, second)).message, 'expected <click event>, got <click event>');
+  assert.match(failure(() => assert.deepStrictEqual(first, second)).message, /^expected <click event>, got <click event>/);
   passes(() => assert.equal(first, first));
+  passes(() => assert.deepStrictEqual(first, first));
 });
 
 test('the window against the document, and a text node, are named shortly', () => {
@@ -127,32 +132,38 @@ test('a React element against an element, and two of React’s fibers, fail shor
   assert.equal(failure(() => assert.deepEqual(element, one)).message, 'expected <button #one .primary>, got <React element button>');
   const fiber = (node: Element) => (node as unknown as Record<string, unknown>)[Object.keys(node).find((key) => key.startsWith('__reactFiber$')) ?? ''];
   assert.ok(fiber(one), 'React put a fiber on the element');
-  assert.equal(failure(() => assert.deepStrictEqual(fiber(one), fiber(two))).message, 'expected <React fiber button>, got <React fiber button>');
+  assert.match(failure(() => assert.deepStrictEqual(fiber(one), fiber(two))).message, /^expected <React fiber button>, got <React fiber button>/);
+  // Two React elements alike are deeply equal, as Node says; the verdict is Node's own, only the printout is spared.
+  passes(() => assert.deepStrictEqual(createElement('b', { id: 'x' }), createElement('b', { id: 'x' })));
+  assert.match(failure(() => assert.deepStrictEqual(createElement('b', { id: 'x' }), createElement('b', { id: 'y' }))).message, /^expected <React element b>, got <React element b>/);
 });
 
-test('lists of elements: a different length or order names the first index that differs and both lengths', () => {
+test('arrays of elements: a different length or order names the first index that differs and both lengths', () => {
   assert.equal(
     failure(() => assert.deepStrictEqual([one, two], [one, two, three])).message,
-    'the lists differ at index 2: expected <button #three .primary>, got nothing (got 2 items, expected 3)',
+    'the arrays differ at index 2: expected <button #three .primary>, got nothing (got 2 items, expected 3)',
   );
   assert.equal(
     failure(() => assert.deepEqual([two, one], [one, two])).message,
-    'the lists differ at index 0: expected <button #one .primary>, got <button #two .primary> (got 2 items, expected 2)',
+    'the arrays differ at index 0: expected <button #one .primary>, got <button #two .primary> (got 2 items, expected 2)',
   );
   passes(() => assert.deepStrictEqual([one, two], [one, two]));
   passes(() => assert.notDeepStrictEqual([one, two], [two, one]));
-  // A NodeList is a list too.
+  // A NodeList is not an array: spread it to compare its items.
   const buttons = tree.host.querySelectorAll('button');
-  passes(() => assert.deepStrictEqual(buttons, [one, two, three]));
-  assert.match(failure(() => assert.deepStrictEqual(buttons, [one, three])).message, /^the lists differ at index 1: .* \(got 3 items, expected 2\)$/);
-  // partialDeepStrictEqual: each expected item is found in the list.
-  passes(() => assert.partialDeepStrictEqual([one, two, three], [three, one]));
-  assert.match(failure(() => assert.partialDeepStrictEqual([one, two], [three])).message, /^expected the list to hold <button #three \.primary>/);
+  passes(() => assert.deepStrictEqual([...buttons], [one, two, three]));
+  assert.match(failure(() => assert.deepStrictEqual([...buttons], [one, three])).message, /^the arrays differ at index 1: .* \(got 3 items, expected 2\)$/);
+  // partialDeepStrictEqual: the expected items are found in the array, in their order, as Node has it.
+  passes(() => assert.partialDeepStrictEqual([one, two, three], [one, three]));
+  assert.equal(
+    failure(() => assert.partialDeepStrictEqual([one, two, three], [three, one])).message,
+    'the array does not hold, in order, the expected item at index 1: <button #one .primary> (got 3 items, expected 2)',
+  );
 });
 
 test('named and namespace imports follow the wrap', () => {
   assert.equal(failure(() => namedEqual(one, two)).message, 'expected <button #two .primary>, got <button #one .primary>');
-  assert.equal(failure(() => namedDeepStrictEqual([one], [two])).message, 'the lists differ at index 0: expected <button #two .primary>, got <button #one .primary> (got 1 item, expected 1)');
+  assert.equal(failure(() => namedDeepStrictEqual([one], [two])).message, 'the arrays differ at index 0: expected <button #two .primary>, got <button #one .primary> (got 1 item, expected 1)');
   assert.equal(failure(() => namedLegacyDeepEqual(one, null)).message, 'expected null, got <button #one .primary>');
   assert.equal(failure(() => strictSpace.strictEqual(one, two)).message, 'expected <button #two .primary>, got <button #one .primary>');
 });
