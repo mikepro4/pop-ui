@@ -105,4 +105,5 @@ const LIBRARY: Readonly<Record<EaseGroup, readonly Row[]>> = {
 };
 
 /** The 58 standard presets, group by group in EASE_GROUPS' order, gentlest first within each group. */
-export const PRESETS: readonly EasePreset[] = EASE_GROUPS.flatMap(({ id: group }) => LIBRARY[group].map(([id, name, ease]) => ({ id, name, group, ease })));
+// Marked pure, so a bundle that never reads PRESETS leaves the list out.
+export const PRESETS: readonly EasePreset[] = /* @__PURE__ */ EASE_GROUPS.flatMap(({ id: group }) => LIBRARY[group].map(([id, name, ease]) => ({ id, name, group, ease })));
