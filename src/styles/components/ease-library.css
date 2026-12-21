@@ -434,11 +434,43 @@
   }
 
   @media (forced-colors: active) {
+    /* A tile is a well, and a contrast theme takes wells away: its edge is drawn instead. */
+    .pu-easelibrary__tile {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
     .pu-easelibrary__option[data-chosen],
     .pu-easelibrary__tile[data-chosen],
     .pu-easelibrary__pick[data-chosen] {
       outline: 2px solid Highlight;
       outline-offset: -2px;
+    }
+
+    /* The tile a tap shows is the one in hand: the strongest edge, over its being chosen too. */
+    .pu-easelibrary__tile[data-shown] {
+      outline: 4px solid Highlight;
+      outline-offset: -4px;
+    }
+
+    /* The find field and the group chips are wells too: a field's edge and a button's. */
+    .pu-easelibrary__find {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-easelibrary__chip {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-easelibrary__keep {
+      border: 1px solid ButtonText;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .pu-easelibrary__keep:disabled {
+      border-color: GrayText;
+      color: GrayText;
     }
 
     .pu-easelibrary:focus-within .pu-easelibrary__option[data-active="keys"],

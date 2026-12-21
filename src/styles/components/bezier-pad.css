@@ -197,6 +197,11 @@
     text-overflow: ellipsis;
   }
 
+  /* The Dial a number opens: the sheet's title names it, so the Dial does not say the name again. */
+  .pu-dialfield__sheet .pu-dial__label {
+    display: none;
+  }
+
   .pu-bezierpad__reason {
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);

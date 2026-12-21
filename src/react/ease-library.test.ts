@@ -3,6 +3,7 @@
 import { dom, key } from './dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { act, createElement as h, useState } from 'react';
 import { toCSS } from '../time/css.ts';
 import { PRESETS } from '../time/presets.ts';
@@ -224,4 +225,42 @@ test('loading: the own shelf shows three skeleton rows', () => {
   assert.equal(t.host.querySelectorAll('.pu-easelibrary__waiting .pu-skeleton').length, 3);
   assert.equal(t.q('[role="listbox"]').getAttribute('aria-busy'), 'true');
   t.unmount();
+});
+
+test('a contrast theme: every tile keeps an edge, the tile shown has the strongest; Keep, the chips and the find field keep theirs', () => {
+  const css = readFileSync(new URL('../styles/components/ease-library.css', import.meta.url), 'utf8');
+  const at = css.indexOf('@media (forced-colors: active)');
+  assert.ok(at > 0);
+  // The block of the media rule, to its closing brace.
+  let depth = 0;
+  let end = css.indexOf('{', at);
+  for (let i = end; i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    if (css[i] === '}' && --depth === 0) {
+      end = i;
+      break;
+    }
+  }
+  const forced = css.slice(at, end).replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = forced
+    .slice(forced.indexOf('{') + 1)
+    .split('}')
+    .filter((chunk) => chunk.includes('{'))
+    .map((chunk) => {
+      const [selectors, body] = chunk.split('{') as [string, string];
+      return { selectors: selectors.split(',').map((x) => x.trim()), body };
+    });
+  const rule = (selector: string): string => {
+    const found = rules.find((r) => r.selectors.includes(selector));
+    assert.ok(found, `${selector} in the contrast theme`);
+    return found!.body;
+  };
+  assert.match(rule('.pu-easelibrary__tile'), /outline: 1px solid CanvasText/);
+  assert.match(rule('.pu-easelibrary__tile[data-chosen]'), /outline: 2px solid Highlight/);
+  assert.match(rule('.pu-easelibrary__tile[data-shown]'), /outline: 4px solid Highlight/);
+  assert.ok(forced.indexOf('.pu-easelibrary__tile[data-shown]') > forced.indexOf('.pu-easelibrary__tile[data-chosen]'), 'shown is drawn over chosen');
+  assert.match(rule('.pu-easelibrary__keep'), /border: 1px solid ButtonText/);
+  assert.match(rule('.pu-easelibrary__keep:disabled'), /GrayText/);
+  assert.match(rule('.pu-easelibrary__find'), /border: 1px solid CanvasText/);
+  assert.match(rule('.pu-easelibrary__chip'), /border: 1px solid ButtonText/);
 });

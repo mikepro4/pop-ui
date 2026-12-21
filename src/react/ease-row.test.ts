@@ -6,7 +6,7 @@ import { dom, drawAt, frame, implicitCapture, key, pointer } from './dom.test-he
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState } from 'react';
-import { bezierOf } from '../time/ease.ts';
+import { bezierOf, easeAt } from '../time/ease.ts';
 import { toCSS } from '../time/css.ts';
 import { feel, feelOf } from '../time/feel.ts';
 import { spell } from '../time/ease.ts';
@@ -129,6 +129,27 @@ test('a spring stays a spring: up adds bounce', async () => {
   const bounce = Number(/, ([\d.]+)\)/.exec(t.log.commits[0]!.value)![1]);
   assert.ok(bounce > 0.3, `bounce ${bounce}`);
   t.unmount();
+});
+
+test('Out, back bent up by a drag and by ↑ keeps going past its end, and more of it', async () => {
+  const back = 'cubic-bezier(0.34, 1.5, 0.64, 1)';
+  const most = (e: Ease) => Math.max(...Array.from({ length: 501 }, (_, i) => easeAt(e, i / 500)));
+  const own = most(back);
+  assert.ok(own > 1.07, `its own ${own}`);
+  const t = row(back);
+  await drag(t.glyph, [[10, 4], [10, -14]]);
+  assert.equal(t.log.commits.length, 1);
+  assert.ok(t.log.inputs.every((e) => most(e) >= own - 1e-4), 'no input on the way loses it');
+  assert.ok(most(t.log.commits[0]!.value) > own + 0.02, `after 24 px up ${most(t.log.commits[0]!.value)}`);
+  t.unmount();
+  const k = row(back);
+  await act(async () => {
+    key(k.glyph, 'keydown', 'ArrowUp');
+    key(k.glyph, 'keyup', 'ArrowUp');
+  });
+  assert.equal(k.log.commits.length, 1);
+  assert.ok(most(k.log.commits[0]!.value) > own, `after ↑ ${most(k.log.commits[0]!.value)}`);
+  k.unmount();
 });
 
 test('no React render per move when the consumer stores only the commit', async () => {
@@ -401,6 +422,19 @@ test('where the lift cannot be cancelled, the mousedown that follows takes focus
   await act(async () => t.glyph.click());
   assert.ok(openSheet() !== null, 'the next activation opens it');
   t.unmount();
+});
+
+test('a row that goes while a tap’s lift is still awaited takes the lift’s guard off with it', async () => {
+  const t = row(half);
+  const watch = attachedListeners();
+  await tapByFinger(t.glyph);
+  assert.ok(openSheet(), 'the sheet is open, the guard armed');
+  assert.equal(watch.byType()['window touchend'], 1, 'waiting for the lift');
+  t.unmount();
+  const left = watch.byType();
+  watch.stop();
+  assert.equal(left['window touchend'], undefined, 'nothing waits for a lift');
+  assert.equal(left['window click'], undefined, 'nothing waits for a click');
 });
 
 test('a key, a press, a right click and a hold inside the row’s menu or its sheet do nothing to the row', async () => {

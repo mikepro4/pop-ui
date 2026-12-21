@@ -2,6 +2,11 @@
 // A number of the easing parts (the pad's four, the curve editor's handles and speeds): at a desk a Value field; under
 // the touch scope a readout whose tap opens the Dial in a sheet, as a value row's does. One commit per gesture either
 // way: the Dial's turns are inputs and its rest the commit.
+//
+// The value given is a sum the part worked out (a speed from the handles, a handle read from a spelling), so it may
+// carry the float's noise past its last true digit (80.00000000000001): what a reader hears of it (the field's and the
+// ruler's aria-valuenow, the readout's name) is cut to twelve significant digits first, which keeps every digit a
+// person can type and drops only the noise.
 import { createElement as h, useRef, useState, type JSX } from 'react';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
@@ -10,7 +15,11 @@ import { Value, type ValueProps } from './value.ts';
 
 const written = (value: number, precision: number | undefined): string => (Number.isFinite(value) ? String(Number(value.toFixed(precision ?? 2))) : '–');
 
-export function DialField(props: ValueProps): JSX.Element {
+/** A number without the float's noise: twelve significant digits (a value that is not finite is left as it is). */
+export const plain = (value: number): number => (Number.isFinite(value) ? Number(value.toPrecision(12)) : value);
+
+export function DialField(given: ValueProps): JSX.Element {
+  const props: ValueProps = given.value === undefined ? given : { ...given, value: plain(given.value) };
   const place = useRef<HTMLSpanElement | null>(null);
   const readout = useRef<HTMLButtonElement | null>(null);
   const touch = useTouchScope(() => place.current);
@@ -50,7 +59,10 @@ export function DialField(props: ValueProps): JSX.Element {
       onDetent: (d) => {
         if (d === 'closed') setOpen(false);
       },
+      // The sheet's title names the value; the Dial's own name under it would say it again, so its sheet hides it
+      // (the ruler and the figure are still named by it).
       title: props.label,
+      className: 'pu-dialfield__sheet',
       children: h(Dial, {
         label: props.label,
         value,
