@@ -1,10 +1,10 @@
-// spring(duration, bounce): a damped spring released from rest at 0 towards 1.
+// spring(duration, bounce): the step response of a mass on a damped spring, from 0 at rest to 1.
 //
-// The damping ratio ζ is 1 − bounce, so bounce 0 is critically damped and never overshoots. Time is measured in
-// durations (q = 1 at the duration). The stiffness is the least that brings the spring within 0.001 of its place at
-// q = 1: with a decay rate u (in durations), what is left of the motion is at most e^(−u·q) · min(1 + u·q, 1/√(1 − ζ²)),
-// so u is the root of e^(−u) · min(1 + u, 1/√(1 − ζ²)) = 0.001. The thousandth still missing at q = 1 is added back as
-// rest · q², which leaves the start (still, at 0) as it was and lands on 1 exactly.
+// Write q for time in units of the duration, so the spring is due at q = 1, and ζ = 1 − bounce for the damping ratio
+// (ζ = 1, bounce 0, is critical damping: no overshoot). With u the decay rate per duration, the distance still to go
+// is bounded by e^(−u·q) · min(1 + u·q, 1/√(1 − ζ²)). The spring is made exactly as stiff as it must be for that bound
+// to fall to 0.001 at q = 1, which fixes u. What little is still missing at q = 1 (the "rest") is then blended in
+// as rest · q²: the curve still leaves 0 with zero speed, and reaches 1 exactly on time.
 
 import type { Ease, Spring } from './types.ts';
 
@@ -13,7 +13,7 @@ export const SPRING_BOUNCE = [0, 0.9] as const;
 
 const SPRING_TEXT = /^spring\((\d+(?:\.\d+)?), ?(\d+(?:\.\d+)?)\)$/;
 
-/** The two numbers of `spring(duration, bounce)`, or null when the text is not a spring that can be followed. */
+/** Duration and bounce read from `spring(…)` text; null unless both are plain numbers inside the limits. */
 export function springOf(ease: Ease): Spring | null {
   if (typeof ease !== 'string') return null;
   const m = SPRING_TEXT.exec(ease);
@@ -68,7 +68,7 @@ function motionOf(bounce: number): Motion {
   return motion;
 }
 
-/** A spring of this bounce at q of its duration: 0 at q ≤ 0, 1 at q ≥ 1, exactly. */
+/** Progress of a spring with this bounce at q durations; pinned to exactly 0 for q ≤ 0 and exactly 1 for q ≥ 1. */
 export function springShape(bounce: number, q: number): number {
   if (!(q > 0)) return 0;
   if (q >= 1) return 1;
@@ -77,8 +77,9 @@ export function springShape(bounce: number, q: number): number {
 }
 
 /**
- * A spring at p of a span of `span` seconds. It settles by its own duration, or by the end of the span when the span
- * is shorter (squeezed to the key). With no span it is drawn over its own duration.
+ * The spring's progress at p (0 to 1) of a gap of `span` seconds between two keys. If the gap is longer than the
+ * spring's duration, the spring is done at its duration and rests at 1 for the remainder; if the gap is shorter, the
+ * whole response is compressed to fit the gap. Without a span, p is read as a share of the duration itself.
  */
 export function springAt(spring: Spring, p: number, span?: number): number {
   if (!(p > 0)) return 0;

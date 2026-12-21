@@ -1,15 +1,16 @@
 // Reading a track at a moment.
 //
-// Keys are read in the order of their times; two at one moment in the order of their ids, and the later one is the
-// one reached. A key counts as reached when its time is at most SAME_MOMENT after the moment read. Before the first key
-// the value is the first key's; after the last, the last key's. Between two keys a and b the value goes from a.v to
-// b.v along b's easing over the span b.t − a.t (a key's easing is the one its value ARRIVES with).
+// Order: keys sort by t, and ties in t sort by id; when several share a moment, the last of them in that order wins.
+// Reached: the moment t has reached a key once key.t ≤ t + SAME_MOMENT, so float noise just short of a key still
+// lands on it. Outside the keys the value is flat (the first key's value before, the last key's after). Inside, a gap
+// a → b moves from a.v to b.v shaped by b.ease, the easing a key is approached with, over p = (t − a.t) / (b.t − a.t).
 //
-// `smooth` reads more than its two keys. Spans that arrive by `smooth` and take time form a run, and the run is one
-// cubic Hermite curve through its keys. The slope at an inner key is the harmonic mean of the slopes either side,
-// weighted by the spans' lengths (Fritsch and Butland), and 0 where the value turns or rests, so no span passes its
-// keys. The slope at an end of the run comes from the end span and the one inwards of it, as a three-point curve
-// would end, kept to the end span's direction and, where the run turns, within three times its slope.
+// `smooth` is the one easing that looks past its own gap. Consecutive gaps that are approached with `smooth` and that
+// have length chain into one curve: a piecewise cubic Hermite through the chained keys. At a key inside the chain its
+// tangent blends the two neighbouring secant slopes with a length-weighted harmonic mean (the Fritsch–Butland choice),
+// which is zero whenever the secants disagree in sign or one is flat, so the curve never overshoots a key. At the
+// chain's first and last key the tangent is extrapolated from the two outermost gaps (a three-point estimate), then
+// zeroed if it points against the outer gap and capped at three times that gap's slope when the chain bends back.
 
 import { bezierOf, easeAt, kindOf } from './ease.ts';
 import { bezierSlope } from './bezier.ts';
@@ -57,14 +58,18 @@ function reachedAt<V>(keys: readonly Key<V>[], t: number): number {
   return lo - 1;
 }
 
-/** Whether the span arriving at key i belongs to a smooth run. */
+/** True when the gap ending at key i is part of a smooth chain: it is approached with `smooth` and has length. */
 function smoothInto(keys: readonly Num[], i: number): boolean {
   const k = keys[i];
   const prev = keys[i - 1];
   return k !== undefined && prev !== undefined && k.ease === 'smooth' && k.t - prev.t > SAME_MOMENT;
 }
 
-/** The slope at an inner key of a run: d0 over h0 seconds before it, d1 over h1 after. */
+/**
+ * Tangent at a key inside a smooth chain. The gap before it lasts h0 seconds with secant slope d0, the gap after it h1
+ * with slope d1. Disagreeing or flat secants give 0 (a turning point or a rest); otherwise a harmonic mean of d0 and
+ * d1 whose weights lean towards the shorter gap.
+ */
 function innerSlope(h0: number, d0: number, h1: number, d1: number): number {
   if (d0 === 0 || d1 === 0 || d0 > 0 !== d1 > 0) return 0;
   const a = 2 * h1 + h0;
@@ -72,7 +77,11 @@ function innerSlope(h0: number, d0: number, h1: number, d1: number): number {
   return (a + b) / (a / d0 + b / d1);
 }
 
-/** The slope at an end of a run, from the end span (h, d) and the one inwards of it (h1, d1). */
+/**
+ * Tangent at the first or last key of a smooth chain: extrapolated from the outer gap (h, d) and its inner neighbour
+ * (h1, d1), then forced to 0 if it would leave against the outer gap's direction, and limited to 3·d where the chain
+ * reverses direction so the outer gap cannot bulge past its keys.
+ */
 function endSlope(h: number, d: number, h1: number, d1: number): number {
   if (d === 0) return 0;
   const m = ((2 * h + h1) * d - h * d1) / (h + h1);
@@ -81,7 +90,7 @@ function endSlope(h: number, d: number, h1: number, d1: number): number {
   return m;
 }
 
-/** The value on a smooth run between keys a and b at t; `l` is the run's key before a and `r` after b, where it goes on. */
+/** Hermite value at t in the gap a → b of a smooth chain; `l` and `r` are the chain's keys beyond a and b, when it has them. */
 function smoothBetween(l: Num | undefined, a: Num, b: Num, r: Num | undefined, t: number): number {
   const h = b.t - a.t;
   const s = (t - a.t) / h;

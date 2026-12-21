@@ -65,7 +65,8 @@ export function throughPoints(stretches: readonly Stretch[]): (p: number) => num
   return (p) => {
     if (!(p > 0)) return 0;
     if (p >= 1) return 1;
-    // The last stretch that has begun and takes time; at a cut, the one after it.
+    // Pick the stretch p falls in: scan for the furthest one with non-zero width that starts at or before p. Where two
+    // points share an x, the zero-width stretch between them is passed over, so p at the cut reads the right-hand side.
     let here: Piece = pieces[0]!;
     for (const piece of pieces) if (piece.width > 0 && piece.from <= p) here = piece;
     if (!(here.width > 0)) return p;
