@@ -1,0 +1,402 @@
+'use client';
+// A drag measured in the element's own pixels at whatever scale it is drawn, with a slop before it starts, the
+// pointer captured once it has, ⇧ ⌥ ⌃ ⌘ read on every move, Esc and a lost pointer as a cancel, and the moves handed
+// over at most once a frame, outside React. useValue's scrub and track run on it.
+//
+// Carried before its release: shipped inside the package now, exported from the react entry in 0.1.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { nextGesture } from './gesture.ts';
+import type { GestureKind } from './types.ts';
+
+/** A point of a drag, in the element's own CSS pixels (units 'px') or in shares of it (units 'share'). */
+export type DragAt = {
+  x: number;
+  y: number;
+  /** Since the press, in the same units. */
+  dx: number;
+  dy: number;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  /** ⌃ on a Mac, Ctrl elsewhere, while held after the drag has started. */
+  ctrlKey: boolean;
+  pointerType: 'mouse' | 'pen' | 'touch';
+  /** "drag:7" */
+  gesture: string;
+};
+
+export type PointerDragOptions = {
+  units?: 'px' | 'share';
+  /** Travel before a drag starts, in the element's own pixels. Default 3 for a mouse or pen, 8 for a finger. */
+  slop?: number;
+  axis?: 'x' | 'y' | 'both';
+  /** A touch that starts this near a side of the screen starts nothing (the system's swipe). Default 16. */
+  edge?: number;
+  disabled?: boolean;
+  /** The press, before the slop. */
+  onPress?(at: DragAt): void;
+  /** The slop passed. Return false to refuse: nothing is captured and the browser keeps the gesture. */
+  onStart?(at: DragAt): boolean | void;
+  /** At most once a frame, with the latest point. */
+  onMove(at: DragAt): void;
+  /** At the release; `moved` is false when the slop was never passed (a click). */
+  onEnd?(at: DragAt, moved: boolean): void;
+  /** Esc, pointercancel, a lost capture, a second finger, or cancel(). Nothing else is called for that gesture after it. */
+  onCancel?(gesture: string): void;
+  /** A second finger landing mid-drag: 'cancel' (the default: two fingers are the view), or a function that hears it while the first finger drags on. */
+  secondPointer?: 'cancel' | ((at: DragAt) => void);
+};
+
+/** The drag's engine, free of React: the hook below wires it to an element, and useValue to its own handlers. */
+export type PointerDrag = {
+  press(event: PointerEvent, element: HTMLElement): void;
+  move(event: PointerEvent): void;
+  release(event: PointerEvent): void;
+  /** pointercancel */
+  abort(event: PointerEvent): void;
+  /** lostpointercapture */
+  lost(event: PointerEvent): void;
+  cancel(): void;
+  /** Drops a live drag silently (no callback) and removes every listener: for unmounting. */
+  dispose(): void;
+};
+
+type Live = {
+  element: HTMLElement;
+  view: Window;
+  pointerId: number;
+  pointerType: DragAt['pointerType'];
+  gesture: string;
+  left: number;
+  top: number;
+  scaleX: number;
+  scaleY: number;
+  width: number;
+  height: number;
+  startX: number;
+  startY: number;
+  started: boolean;
+  captured: boolean;
+  pending: DragAt | null;
+  sent: DragAt | null;
+  frame: number;
+  seen: Event | null;
+  detach: () => void;
+};
+
+const isMac = (view: Window): boolean => /mac/i.test(view.navigator?.platform ?? '');
+
+const typeOf = (event: PointerEvent): DragAt['pointerType'] =>
+  event.pointerType === 'touch' || event.pointerType === 'pen' ? event.pointerType : 'mouse';
+
+let warned = false;
+function warnTouchAction(element: HTMLElement, view: Window, axis: PointerDragOptions['axis']): void {
+  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  const action = view.getComputedStyle?.(element).touchAction ?? '';
+  const fine = action === 'none' || (axis === 'x' && action.includes('pan-y')) || (axis === 'y' && action.includes('pan-x'));
+  if (fine || action === '') return;
+  warned = true;
+  console.warn(`POP UI: a drag's element has touch-action "${action}", so a browser on a touch screen may take the drag. Give it touch-action: none, or pan-y for a sideways drag.`);
+}
+
+/**
+ * Makes a drag engine. `read` gives the latest options on every event, so a component can pass new callbacks on
+ * every render without making a new engine. `kind` names its gestures ("drag:7", "scrub:8").
+ */
+export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag'): PointerDrag {
+  let live: Live | null = null;
+  // A second finger that cancelled a drag: its own press must not start one. Forgotten when that finger lifts,
+  // wherever it lifts.
+  let ignored: { pointerId: number; forget: () => void } | null = null;
+
+  const ignore = (view: Window, pointerId: number): void => {
+    ignored?.forget();
+    const lifted = (event: PointerEvent): void => {
+      if (event.pointerId === pointerId) forget();
+    };
+    const forget = (): void => {
+      view.removeEventListener('pointerup', lifted, true);
+      view.removeEventListener('pointercancel', lifted, true);
+      if (ignored?.pointerId === pointerId) ignored = null;
+    };
+    view.addEventListener('pointerup', lifted, true);
+    view.addEventListener('pointercancel', lifted, true);
+    ignored = { pointerId, forget };
+  };
+
+  const pointAt = (s: Live, event: PointerEvent | { clientX: number; clientY: number }, keys: Partial<DragAt>): DragAt => {
+    const share = read().units === 'share';
+    let x = (event.clientX - s.left) / s.scaleX;
+    let y = (event.clientY - s.top) / s.scaleY;
+    const axis = read().axis ?? 'both';
+    if (s.started && axis === 'x') y = s.startY;
+    if (s.started && axis === 'y') x = s.startX;
+    let dx = x - s.startX;
+    let dy = y - s.startY;
+    if (share) {
+      const w = s.width || 1;
+      const h = s.height || 1;
+      x /= w;
+      dx /= w;
+      y /= h;
+      dy /= h;
+    }
+    return {
+      x,
+      y,
+      dx,
+      dy,
+      shiftKey: keys.shiftKey ?? false,
+      altKey: keys.altKey ?? false,
+      metaKey: keys.metaKey ?? false,
+      ctrlKey: keys.ctrlKey ?? false,
+      pointerType: s.pointerType,
+      gesture: s.gesture,
+    };
+  };
+
+  const pointOf = (s: Live, event: PointerEvent): DragAt =>
+    pointAt(s, event, { shiftKey: event.shiftKey, altKey: event.altKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey });
+
+  // Ends the drag's life: no callback here, the callers say what happened.
+  const finish = (s: Live): void => {
+    if (s.frame) s.view.cancelAnimationFrame(s.frame);
+    s.frame = 0;
+    s.detach();
+    s.element.removeAttribute('data-dragging');
+    if (s.captured && s.element.hasPointerCapture?.(s.pointerId)) {
+      try {
+        s.element.releasePointerCapture(s.pointerId);
+      } catch {
+        // The pointer is already gone: nothing to release.
+      }
+    }
+    if (live === s) live = null;
+  };
+
+  const sendCancel = (s: Live): void => {
+    const started = s.started;
+    finish(s);
+    if (started) read().onCancel?.(s.gesture);
+  };
+
+  const flush = (s: Live): void => {
+    s.frame = 0;
+    const at = s.pending;
+    s.pending = null;
+    if (at && live === s) {
+      s.sent = at;
+      read().onMove(at);
+    }
+  };
+
+  const schedule = (s: Live, at: DragAt): void => {
+    s.pending = at;
+    if (!s.frame) s.frame = s.view.requestAnimationFrame(() => flush(s));
+  };
+
+  const move = (event: PointerEvent): void => {
+    const s = live;
+    if (!s || event.pointerId !== s.pointerId || event === s.seen) return;
+    // A mouse that moves with no button held was released where we could not hear it (outside the window, or
+    // under a dialog): this move is the release.
+    if (s.pointerType === 'mouse' && event.buttons === 0) {
+      release(event);
+      return;
+    }
+    s.seen = event;
+    const options = read();
+    const at = pointOf(s, event);
+    if (!s.started) {
+      const ownX = (event.clientX - s.left) / s.scaleX - s.startX;
+      const ownY = (event.clientY - s.top) / s.scaleY - s.startY;
+      const slop = options.slop ?? (s.pointerType === 'touch' ? 8 : 3);
+      if (Math.hypot(ownX, ownY) < slop) return;
+      const axis = options.axis ?? 'both';
+      if ((axis === 'x' && Math.abs(ownY) > Math.abs(ownX)) || (axis === 'y' && Math.abs(ownX) > Math.abs(ownY))) {
+        finish(s);
+        return;
+      }
+      if (options.onStart?.(at) === false) {
+        finish(s);
+        return;
+      }
+      s.started = true;
+      try {
+        s.element.setPointerCapture(s.pointerId);
+        s.captured = true;
+      } catch {
+        // A pointer the browser no longer knows: the drag goes on without capture.
+      }
+      s.element.setAttribute('data-dragging', '');
+    }
+    schedule(s, pointOf(s, event));
+  };
+
+  const release = (event: PointerEvent): void => {
+    const s = live;
+    if (!s || event.pointerId !== s.pointerId) return;
+    if (!s.started) {
+      const at = pointOf(s, event);
+      finish(s);
+      read().onEnd?.(at, false);
+      return;
+    }
+    if (s.frame) s.view.cancelAnimationFrame(s.frame);
+    s.frame = 0;
+    const at = pointOf(s, event);
+    const changed = !s.sent || s.pending !== null || at.x !== s.sent.x || at.y !== s.sent.y;
+    s.pending = null;
+    finish(s);
+    if (changed) read().onMove(at);
+    read().onEnd?.(at, true);
+  };
+
+  const abort = (event: PointerEvent): void => {
+    if (live && event.pointerId === live.pointerId) sendCancel(live);
+  };
+
+  const lost = (event: PointerEvent): void => {
+    if (live && live.captured && event.pointerId === live.pointerId) sendCancel(live);
+  };
+
+  const press = (event: PointerEvent, element: HTMLElement): void => {
+    const options = read();
+    if (event.pointerId === ignored?.pointerId) return;
+    if (live || options.disabled || event.button !== 0) return;
+    const view = element.ownerDocument.defaultView;
+    if (!view) return;
+    // ⌃ at the press is a right click on a Mac: the menu's, not a drag's.
+    if (event.ctrlKey && isMac(view)) return;
+    const pointerType = typeOf(event);
+    const edge = options.edge ?? 16;
+    if (pointerType === 'touch' && (event.clientX < edge || event.clientX > view.innerWidth - edge)) return;
+    const box = element.getBoundingClientRect();
+    const scaleX = element.offsetWidth > 0 && box.width > 0 ? box.width / element.offsetWidth : 1;
+    const scaleY = element.offsetHeight > 0 && box.height > 0 ? box.height / element.offsetHeight : 1;
+    const startX = (event.clientX - box.left) / scaleX;
+    const startY = (event.clientY - box.top) / scaleY;
+
+    const onKey = (key: KeyboardEvent): void => {
+      if (key.key !== 'Escape' || !live?.started) return;
+      key.preventDefault();
+      key.stopImmediatePropagation();
+      sendCancel(live);
+    };
+    const onDown = (down: PointerEvent): void => {
+      const s = live;
+      if (!s || down.pointerId === s.pointerId || s.pointerType !== 'touch' || down.pointerType !== 'touch') return;
+      ignore(s.view, down.pointerId);
+      const second = read().secondPointer;
+      if (typeof second === 'function' && s.started) second(pointOf(s, down));
+      else sendCancel(s);
+    };
+    const onMove = (e: PointerEvent): void => move(e);
+    const onUp = (e: PointerEvent): void => release(e);
+    const onAbort = (e: PointerEvent): void => abort(e);
+    // The window lost focus (another app, a system dialog): the release may never come, so the drag is given up.
+    const onBlur = (): void => {
+      if (live) sendCancel(live);
+    };
+    view.addEventListener('blur', onBlur);
+    view.addEventListener('keydown', onKey, true);
+    view.addEventListener('pointerdown', onDown, true);
+    view.addEventListener('pointermove', onMove, true);
+    view.addEventListener('pointerup', onUp, true);
+    view.addEventListener('pointercancel', onAbort, true);
+
+    const s: Live = {
+      element,
+      view,
+      pointerId: event.pointerId,
+      pointerType,
+      gesture: nextGesture(kind),
+      left: box.left,
+      top: box.top,
+      scaleX,
+      scaleY,
+      width: element.offsetWidth || box.width,
+      height: element.offsetHeight || box.height,
+      startX,
+      startY,
+      started: false,
+      captured: false,
+      pending: null,
+      sent: null,
+      frame: 0,
+      seen: null,
+      detach: () => {
+        view.removeEventListener('blur', onBlur);
+        view.removeEventListener('keydown', onKey, true);
+        view.removeEventListener('pointerdown', onDown, true);
+        view.removeEventListener('pointermove', onMove, true);
+        view.removeEventListener('pointerup', onUp, true);
+        view.removeEventListener('pointercancel', onAbort, true);
+      },
+    };
+    live = s;
+    warnTouchAction(element, view, options.axis);
+    options.onPress?.(pointOf(s, event));
+  };
+
+  return {
+    press,
+    move,
+    release,
+    abort,
+    lost,
+    cancel: () => {
+      if (live) sendCancel(live);
+    },
+    dispose: () => {
+      if (live) finish(live);
+      ignored?.forget();
+    },
+  };
+}
+
+/** Keeps the latest value in a ref, written after each render, for handlers that outlive it. */
+export function useLatest<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
+/**
+ * A drag on an element of your own. Put `ref` on the element; the hook listens to it natively, so React does not
+ * render per move.
+ */
+export function usePointerDrag<E extends HTMLElement = HTMLElement>(
+  options: PointerDragOptions,
+): { ref: (element: E | null) => void; cancel(): void } {
+  const latest = useLatest(options);
+  const [drag] = useState(() => createPointerDrag(() => latest.current));
+  useEffect(() => () => drag.dispose(), [drag]);
+  const ref = useCallback(
+    (element: E | null) => {
+      if (!element) return;
+      const down = (event: PointerEvent): void => drag.press(event, element);
+      const move = (event: PointerEvent): void => drag.move(event);
+      const up = (event: PointerEvent): void => drag.release(event);
+      const abort = (event: PointerEvent): void => drag.abort(event);
+      const lost = (event: PointerEvent): void => drag.lost(event);
+      element.addEventListener('pointerdown', down);
+      element.addEventListener('pointermove', move);
+      element.addEventListener('pointerup', up);
+      element.addEventListener('pointercancel', abort);
+      element.addEventListener('lostpointercapture', lost);
+      return () => {
+        element.removeEventListener('pointerdown', down);
+        element.removeEventListener('pointermove', move);
+        element.removeEventListener('pointerup', up);
+        element.removeEventListener('pointercancel', abort);
+        element.removeEventListener('lostpointercapture', lost);
+        drag.dispose();
+      };
+    },
+    [drag],
+  );
+  return { ref, cancel: drag.cancel };
+}

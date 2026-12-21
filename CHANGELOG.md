@@ -10,5 +10,5 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 - The guard, run by CI from the base commit and by a pre-commit hook: it refuses packages of POP's private repository, shader source (GLSL, WGSL, HLSL), pictures, films and archives outside `docs/pictures/` (by name, by their first bytes, or as `data:` addresses), binary data, environment files and secrets, symbolic links and submodules. With its tests.
 - CI (the guard over every file and over a pull request's changes, the sign-off of every commit, the type check, the tests), issue forms and a pull-request template.
 - The roadmap of releases 0.0 to 1.0.
-
-No code of the design system yet: it begins next.
+- The value contract in the React entry: `useValue`, a hook for a number that is scrubbed (1 step per 2 px, ⇧ ×10, ⌥ ×0.1), dragged along a track, stepped by keys and typed as a sum (`*2`, `+10`, `50%`, `500ms`), and reset; every gesture is many inputs and exactly one commit (`Commit<T>`: value, from, gesture, label), and Esc commits nothing. With `MessagesProvider` and `MESSAGES` for its words. React 19 is an optional peer dependency.
+- Inside the package, not exported yet (0.1): the pointer drag under the scrub and the track, measured in the element's own pixels at any scale, with pointer capture.
