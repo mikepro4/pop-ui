@@ -436,6 +436,16 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const onBlur = useCallback(() => keepTyped(false), [keepTyped]);
 
+  // A value changed from outside while the field has focus and nothing has been typed or stepped there yet (an undo
+  // applied by the consumer's history, another person's change): the typing session starts again from it, so the
+  // next ↑ steps from the value shown, not from the one the field held when it was focused.
+  useEffect(() => {
+    const session = typing.current;
+    const value = options.value;
+    if (!session || session.sent || draftRef.current !== null || pointer.current || keyRun.current) return;
+    if (session.entry !== value) typing.current = { ...session, entry: value, current: value };
+  }, [options.value]);
+
   // Read by a drag at its start (above): a held key ends as its own commit, and so does a typing session that has
   // sent input; the drag starts from the value either left.
   settleOthers.current = () => {

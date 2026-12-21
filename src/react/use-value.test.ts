@@ -675,3 +675,30 @@ test('the hook speaks in the document the value is drawn in, not the global one'
   act(() => root.unmount());
   await other.happyDOM.close();
 });
+
+test('an undo that changes the value while the field has focus: the next ↑ steps from the value shown', async () => {
+  let setFromOutside: (value: number) => void = () => {};
+  const commits: Commit<number>[] = [];
+  function Probe() {
+    const [value, setValue] = useState(10);
+    setFromOutside = setValue;
+    const v = useValue({ label: 'Size', value, step: 1, resetValue: 0, onInput: setValue, onCommit: (c) => (commits.push(c), setValue(c.value)) });
+    return createElement('input', { 'data-part': 'input', ...v.inputProps });
+  }
+  const host = dom.document.createElement('div');
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(createElement(Probe)));
+  const input = host.querySelector('input') as HTMLInputElement;
+  await act(async () => input.focus());
+  await act(async () => key(input, 'keydown', 'ArrowUp'));
+  await act(async () => key(input, 'keydown', 'Enter'));
+  assert.deepEqual(commits.map((c) => [c.from, c.value]), [[10, 11]]);
+  // The consumer's history undoes that step while the field keeps focus.
+  await act(async () => setFromOutside(10));
+  await act(async () => key(input, 'keydown', 'ArrowUp'));
+  await act(async () => key(input, 'keydown', 'Enter'));
+  assert.deepEqual(commits.map((c) => [c.from, c.value]), [[10, 11], [10, 11]], 'from the undone value, not from 11');
+  act(() => root.unmount());
+  host.remove();
+});
