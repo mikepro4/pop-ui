@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
 import { act, createElement as h, Profiler, useEffect, useState } from 'react';
 import { Lights, type LightsProps } from './lights.ts';
+import { MessagesProvider } from './messages-provider.ts';
 import type { Light, LightsValue } from '../lights/field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
@@ -1337,7 +1338,29 @@ test('the picture is held to the window’s height under a finger only: at a des
   // The switch it reads is the scope's: 0 at a desk, 1 under a finger.
   const scopes = readFileSync(new URL('../styles/scopes.css', import.meta.url), 'utf8');
   const of = (selector: string) => new RegExp(`${selector} \\{[^}]*--pu-lights-strip: (\\d);`).exec(scopes)?.[1];
-  assert.deepEqual([of('\\[data-density="compact"\\]'), of('\\[data-density="comfortable"\\]'), of('\\[data-density="touch"\\]')], ['0', '0', '1']);
+  assert.deepEqual(
+    [of('\\[data-density="compact"\\]'), of('\\[data-density="comfortable"\\]'), of('\\[data-density="touch"\\]'), of('@media \\(pointer: coarse\\) \\{\\s*:root:not\\(\\[data-density\\]\\)')],
+    ['0', '0', '1', '1'],
+  );
+  // What the rule comes to, worked out from the stylesheets as written: a column 600 px wide in a window 500 px tall.
+  const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+  const most = /--pu-lights-picture-most: ([^;]+);/.exec(tokens)![1]!;
+  const widthAt = (strip: number): number => {
+    const max = /max-width: ([^;]+);/.exec(rule)![1]!;
+    const sum = max
+      .replaceAll('var(--pu-lights-picture-most)', `(${most})`)
+      .replaceAll('var(--pu-viewport-h)', '500')
+      .replaceAll('var(--pu-lights-ratio)', String(16 / 9))
+      .replaceAll('var(--pu-lights-strip)', String(strip))
+      .replaceAll('100%', '600')
+      .replaceAll('calc(', '(')
+      .replaceAll('max(', 'Math.max(')
+      .replaceAll('min(', 'Math.min(');
+    assert.match(sum, /^([\d\s.+\-*/(),]|Math\.max|Math\.min)+$/, sum);
+    return Math.round(new Function(`return ${sum};`)() as number);
+  };
+  assert.equal(widthAt(0), 600, 'at a desk: the whole column');
+  assert.equal(widthAt(1), Math.round(500 * 0.6 * (16 / 9)), 'under a finger: held to 60% of the window’s height');
 });
 
 // ------------------------------------------------------------------------------------------- a body's number
@@ -1378,4 +1401,138 @@ test('cancelled from outside: what the gesture changed is put back, what the out
   assert.deepEqual([cancels[0]!.edge, byId(cancels[0]!, 'a').x, byId(cancels[0]!, 'a').y], [7, 0.25, 0.33]);
   await act(async () => pointer(body, 'pointerup', 140, { y: 70 }));
   assert.deepEqual([current.edge, byId(current, 'a').x, byId(current, 'a').y], [7, 0.25, 0.33]);
+});
+
+// ------------------------------------------------------------------------- a gesture named by what it changed
+
+test('two fingers moved together, with no pinch, commit a Shift; the zoom is untouched', async () => {
+  const t = setup({ echo: true });
+  const area = t.q('.pu-lights__frame-area');
+  const finger = (id: number) => ({ y: 100, pointerType: 'touch', pointerId: id });
+  await act(async () => {
+    pointer(area, 'pointerdown', 150, finger(1));
+    pointer(area, 'pointerdown', 250, finger(2));
+  });
+  for (let i = 1; i <= 8; i += 1)
+    await act(async () => {
+      pointer(area, 'pointermove', 150 + i * 5, finger(1));
+      pointer(area, 'pointermove', 250 + i * 5, finger(2));
+      await frame();
+    });
+  await act(async () => {
+    pointer(area, 'pointerup', 190, finger(1));
+    pointer(area, 'pointerup', 290, finger(2));
+  });
+  await wait(260);
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Shift']);
+  const c = t.log.commits[0]!;
+  assert.equal(c.value.zoom, START.zoom);
+  assert.ok(c.value.x > START.x, `${c.value.x}`);
+});
+
+test('⌘ with the wheel that ends at the zoom it began at, the shift pulled in by its limit on the way: a Shift', async () => {
+  const t = setup({ start: { ...START, zoom: 3, x: 1.5 } });
+  const picture = t.q('.pu-frame__picture');
+  // Out, then in past the most: the zoom comes back to 3; the shift, pulled in as the arrangement shrank, does not.
+  for (const deltaY of [40, 40, 40, -40, -40, -40, -40, -40, -40])
+    await act(async () => {
+      wheel(picture, { ctrlKey: true, deltaY, x: 100, y: 80 });
+      await frame();
+    });
+  await wait(260);
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Shift']);
+  const c = t.log.commits[0]!;
+  assert.equal(c.value.zoom, 3);
+  assert.ok(c.value.x < 1.5, `${c.value.x}`);
+});
+
+test('a pinch reads where it began once: a stored shift past its limit, zoomed in and back, is where it was', async () => {
+  const t = setup({ start: { ...START, zoom: 1, x: 1.5 } });
+  const picture = t.q('.pu-frame__picture');
+  // In a long way, then out part of the way: the zoom ends above 1, where the stored shift is no further out.
+  for (const deltaY of [-40, -40, -40, -40, 40, 40])
+    await act(async () => {
+      wheel(picture, { ctrlKey: true, deltaY, x: 100, y: 80 });
+      await frame();
+    });
+  await wait(260);
+  const c = t.log.commits.at(-1)!;
+  assert.equal(c.label, 'Zoom');
+  assert.ok(c.value.zoom > 1);
+  assert.equal(c.value.x, 1.5, 'the shift it began with, kept');
+});
+
+// --------------------------------------------------------------------------- a change of nothing to the eye
+
+test('a stored shift past its limit dragged further out changes nothing, and commits nothing; numbers not touched are not rounded', async () => {
+  const stored: LightsValue = { ...START, aspect: 16 / 9, zoom: 1, x: 1.5, lights: START.lights.map((l) => (l.id === 'a' ? { ...l, rx: 0.123456 } : l)) };
+  const t = setup({ start: stored });
+  await drag(t.q('.pu-lights__ground'), { x: 100, y: 100 }, [{ x: 160, y: 100 }, { x: 220, y: 100 }]);
+  assert.deepEqual(t.log.commits.map((c) => c.label), [], 'held where it was: nothing to undo');
+  // The corner's zoom: the aspect, 16 / 9 as stored, is not the gesture's and stays as it was.
+  await drag(t.handle('Zoom')!, { x: 100, y: 50 }, [{ x: 110, y: 55 }, { x: 120, y: 60 }]);
+  let c = t.log.commits.at(-1)!;
+  assert.equal(c.label, 'Zoom');
+  assert.equal(c.value.aspect, 16 / 9);
+  // A light moved: its length, 0.123456, is not the move's and stays as it was.
+  await drag(t.body('a'), { x: 100, y: 50 }, [{ x: 120, y: 50 }, { x: 140, y: 50 }]);
+  c = t.log.commits.at(-1)!;
+  assert.equal(c.label, 'Move');
+  assert.equal(byId(c.value, 'a').rx, 0.123456);
+});
+
+test('the shift rows’ range is written as their figures are, never as float noise', () => {
+  const t = setup();
+  const row = (field: string) => t.q(`[data-lights-number="${field}"] input`);
+  for (const field of ['x', 'y']) {
+    assert.equal(row(field).getAttribute('aria-valuemin'), '-0.5', field);
+    assert.equal(row(field).getAttribute('aria-valuemax'), '0.5', field);
+  }
+  t.unmount();
+  const zoomed = setup({ start: { ...START, zoom: 2.37, turn: 23 } });
+  for (const field of ['x', 'y'])
+    for (const end of ['aria-valuemin', 'aria-valuemax']) {
+      const n = zoomed.q(`[data-lights-number="${field}"] input`).getAttribute(end)!;
+      assert.match(n, /^-?\d+(\.\d{1,2})?$/, `${field} ${end} ${n}`);
+    }
+});
+
+// ------------------------------------------------------------------------------------- a body's number, placed
+
+test('the chosen body’s number stands at the corner facing away from its knob; the others at the upper right', async () => {
+  const tilted: LightsValue = { ...START, lights: START.lights.map((l) => (l.id === 'c' ? { ...l, angle: -60 } : l)) };
+  const t = setup({ start: tilted, defaultSelected: ['a'] });
+  const at = (id: string) => t.body(id).querySelector('.pu-handle__tag')!.getAttribute('data-at');
+  assert.deepEqual([at('a'), at('b'), at('c')], ['top-left', 'top-right', 'top-right'], 'Light 1 points right: its knob is there');
+  t.unmount();
+  const u = setup({ start: tilted, defaultSelected: ['c'] });
+  assert.equal(u.body('c').querySelector('.pu-handle__tag')!.getAttribute('data-at'), 'bottom-left', 'pointing up and right');
+  // Turned by its knob while it is held, the number goes round with it, drawn by style.
+  const knob = u.handle('Angle')!;
+  const body = u.body('c');
+  const px = (el: HTMLElement, side: 'left' | 'top') => (parseFloat(el.style[side]) / 100) * (side === 'left' ? 400 : 225);
+  // The knob brought to 60 px straight under the body.
+  const dx = px(body, 'left') - px(knob, 'left');
+  const dy = px(body, 'top') - px(knob, 'top') + 60;
+  await drag(knob, { x: 0, y: 0 }, [{ x: dx / 2, y: dy / 2 }, { x: dx, y: dy }], { release: false });
+  assert.equal(body.querySelector('.pu-handle__tag')!.getAttribute('data-at'), 'top-right', 'pointing down: away is up');
+  await act(async () => pointer(knob, 'pointerup', dx, { y: dy }));
+});
+
+test('lights named without numbers: ⌥ ↓ still renumbers the bodies, though their names stay the same', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  function Probe() {
+    const [value, setValue] = useState(START);
+    return h(MessagesProvider, {
+      messages: { picture: { light: () => 'Glow', shadow: () => 'Shade' } },
+      children: h(Lights, { value, onInput() {}, onCommit: (c: Commit<LightsValue>) => setValue(c.value) }),
+    });
+  }
+  const t = mountTree(h(Probe));
+  const tags = () => ['a', 'b', 'c'].map((id) => t.q(`.pu-handle[data-light="${id}"] .pu-handle__tag`).textContent);
+  assert.deepEqual(tags(), ['1', '2', '3']);
+  const first = t.q('.pu-lights__name');
+  await act(async () => key(first, 'keydown', 'ArrowDown', { altKey: true }));
+  assert.equal(t.q('.pu-handle[data-light="a"]').getAttribute('aria-label')?.startsWith('Glow,'), true);
+  assert.deepEqual(tags(), ['2', '1', '3']);
 });

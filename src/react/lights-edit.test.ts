@@ -3,8 +3,8 @@
 // reach).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameToLights, lightAt, type Light, type LightsValue } from '../lights/field.ts';
-import { addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, shiftSpan, spreadLights, stageOf, toStage, wholeInLimits, wrapDegrees } from './lights-edit.ts';
+import { frameToLights, lightAt, lightsToFrame, type Light, type LightsValue } from '../lights/field.ts';
+import { addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, moveLights, reorderLight, sameValue, shiftSpan, spreadLights, stageOf, toStage, wholeInLimits, wrapDegrees } from './lights-edit.ts';
 
 const value = (more: Partial<LightsValue> = {}): LightsValue => ({
   zoom: 1,
@@ -203,4 +203,53 @@ test('a light’s fields left out are the same as their defaults written in: on,
   assert.deepEqual(changedPaths(filled, v), []);
   assert.deepEqual(changedPaths(v, { ...v, lights: v.lights.map((l) => ({ ...l, on: false })) }), ['lights:a:on']);
   assert.deepEqual(changedPaths(v, { ...v, lights: v.lights.map((l) => ({ ...l, bend: 0.5 })) }), ['lights:a:bend']);
+});
+
+test('a small arrangement reaches every corner of the frame with its middle, and no further', () => {
+  const ratio = 16 / 9;
+  for (const [x, y] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] as const) {
+    const v = value({ zoom: 0.3, x, y });
+    const held = wholeInLimits(v, ratio);
+    assert.deepEqual([held.x, held.y], [x, y], `the corner ${x}, ${y}`);
+    // Its middle stands on that corner of the frame.
+    const middle = lightsToFrame(held, ratio, { x: held.aspect / 2, y: 0.5 });
+    assert.ok(Math.abs(middle.x - (x + 0.5)) < 1e-9 && Math.abs(middle.y - (y + 0.5)) < 1e-9);
+    assert.deepEqual([wholeInLimits({ ...v, x: x * 3, y: y * 3 }, ratio).x, wholeInLimits({ ...v, x: x * 3, y: y * 3 }, ratio).y], [x, y], 'past it: held there');
+  }
+});
+
+test('a shift past its limit is kept along the arrangement too: brought back across, it may go further down within it', () => {
+  // Zoomed to 3 and shifted twice the frame across, past its limit: the frame's middle lies past the arrangement's end.
+  const ratio = 16 / 9;
+  const stored = value({ zoom: 3, x: 2, y: 0 });
+  // A little way back across, and well down, where the arrangement (three frames tall) still reaches: the frame's
+  // middle no further out across than it was, and inside the arrangement down. Kept as asked.
+  const asked = { ...stored, x: 1.9, y: 0.8 };
+  const held = wholeInLimits(asked, ratio, stored);
+  assert.deepEqual([held.x, held.y], [1.9, 0.8]);
+});
+
+test('a zoom out from the limit pulls the shift in with it: the frame never empties', () => {
+  const ratio = 16 / 9;
+  const atLimit = wholeInLimits(value({ zoom: 3, x: 9 }), ratio);
+  assert.equal(atLimit.x, 1.5);
+  const out = wholeInLimits({ ...atLimit, zoom: 1 }, ratio, atLimit);
+  assert.equal(out.x, 0.5);
+  const smaller = wholeInLimits({ ...atLimit, zoom: 0.3 }, ratio, atLimit);
+  assert.equal(smaller.x, 0.5);
+});
+
+test('a change holds and rounds only its own numbers: a stored 16 / 9 or a length between four decimals is kept', () => {
+  const stored = value({ aspect: 16 / 9, edge: 2.123456, lights: [{ id: 'a', x: 0.8, y: 0.5, rx: 0.123456, ry: 0.2, angle: 30.00001, strength: 1 }] });
+  const shifted = wholeInLimits({ ...stored, x: 0.2 }, 16 / 9, stored);
+  assert.deepEqual([shifted.aspect, shifted.edge, shifted.x], [16 / 9, 2.123456, 0.2]);
+  const moved = moveLights(stored, ['a'], 0.1, 0);
+  assert.deepEqual([moved.lights[0]!.rx, moved.lights[0]!.angle, moved.lights[0]!.x], [0.123456, 30.00001, 0.9]);
+  // A stored shift past its limit, between four decimals, pushed further out: it stays that very number.
+  const far = value({ x: 1.234567, y: 0.1 });
+  const pushed = wholeInLimits({ ...far, x: 2 }, 16 / 9, far);
+  assert.equal(pushed.x, 1.234567);
+  assert.ok(sameValue(pushed, far), 'the same value: a gesture that ends so commits nothing');
+  // With no value it began from, everything is held, as before.
+  assert.equal(wholeInLimits(stored, 16 / 9).aspect, 1.7778);
 });
