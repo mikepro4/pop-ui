@@ -23,6 +23,7 @@ import {
   type Ref,
 } from 'react';
 import { useMenuProvider } from './context-menu.ts';
+import { densityAt } from './density.ts';
 import { PHONE_UNDER } from './dock-room.ts';
 import { ShellFormContext } from './dock-slot.ts';
 import { isRtl, watchSize } from './float.ts';
@@ -90,7 +91,8 @@ export type TopBarProps = {
   /** The zoom's line in the main menu once it has left the bar. */
   zoomLine?: MenuEntry;
   actions?: readonly TopBarAction[];
-  /** The bar's widths under which each part leaves. Default 1100, 980, 880, 800, 700. */
+  /** The bar's widths under which each part leaves. Default 1100, 980, 880, 800, 700. Where parts would still run into
+   *  one another (longer words, a finger's targets), more leave, in the same order. */
   shed?: TopBarShed;
   /** In the phone's form: its back button. */
   onBack?(): void;
@@ -119,21 +121,26 @@ export function shedAt(width: number, shed: TopBarShed = {}): number {
   return count;
 }
 
-/** Whether two parts of the desk's bar overlap, or one stands past the bar's ends: the parts of its three clusters
- *  and the kinds, as drawn. */
-function overlaps(bar: HTMLElement): boolean {
+/** How much wider than the width it was seen to need a step must the bar grow before it takes back a step it shed for
+ *  want of room: 16 px of the bar, 8 px more room on each side of its middle. Held at one width, it never flips. */
+export const STEP_BACK = 16;
+
+/** How far the desk's bar's parts run into one another, or past the bar's ends, in pixels (0: every part clear): the
+ *  parts of its three clusters and the kinds, as drawn. */
+function crowding(bar: HTMLElement): number {
   const parts = Array.from(bar.querySelectorAll<HTMLElement>(':scope > .pu-topbar__start > *, :scope > .pu-topbar__adding > *:not(.pu-topbar__kinds), .pu-topbar__kinds > *, :scope > .pu-topbar__end > *'));
   const box = bar.getBoundingClientRect();
   const spans = parts.map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0);
+  let deepest = 0;
   for (let i = 0; i < spans.length; i += 1) {
     const a = spans[i]!;
-    if (a.left < box.left - 0.5 || a.right > box.right + 0.5) return true;
+    deepest = Math.max(deepest, box.left - a.left, a.right - box.right);
     for (let j = i + 1; j < spans.length; j += 1) {
       const b = spans[j]!;
-      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5) return true;
+      deepest = Math.max(deepest, Math.min(a.right, b.right) - Math.max(a.left, b.left));
     }
   }
-  return false;
+  return deepest > 0.5 ? deepest : 0;
 }
 
 /** ← → inside a cluster move focus to the part before or after. */
@@ -177,56 +184,74 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const root = useRef<HTMLDivElement | null>(null);
   const titleButton = useRef<HTMLButtonElement | null>(null);
   const shellForm = useContext(ShellFormContext);
-  // What its own box says: the steps its width has shed, more steps shed because parts would overlap (bigger targets
-  // under a finger, longer words), the phone's form under the shell's bound or where even all shed cannot stand.
-  const [room, setRoom] = useState<{ base: number; extra: number; small: boolean; cramped: number }>({ base: 0, extra: 0, small: false, cramped: 0 });
+  // What its own box says: how many steps are shed (past the last, the phone's form begins there because even every
+  // step shed cannot stand), and whether it is under the phone's bound.
+  const [room, setRoom] = useState<{ level: number; small: boolean }>({ level: 0, small: false });
   const roomRef = useRef(room);
   roomRef.current = room;
-  const width = useRef(0);
-  const extraAt = useRef(Number.POSITIVE_INFINITY);
   const [renaming, setRenaming] = useState(false);
   const [surface, setSurface] = useState<MenuPlace | null>(null);
-  const phone = form ? form === 'phone' : (shellForm ? shellForm === 'phone' : room.small) || width.current < room.cramped;
-  const gone = Math.min(SHED_ORDER.length, room.base + room.extra);
+  const cramped = form !== 'desk' && room.level > SHED_ORDER.length;
+  const phone = form ? form === 'phone' : (shellForm ? shellForm === 'phone' : room.small) || cramped;
+  const gone = Math.min(SHED_ORDER.length, room.level);
 
-  // Its own width, measured; state only when a step is crossed.
-  const shedKey = SHED_ORDER.map((p) => shed?.[p] ?? SHED_AT[p]).join(' ');
+  // The step the bar stands on, worked out at every size its box takes (each resize the observer reports, either way)
+  // and after every render: the step its width sheds by `shed`, then as many more as its parts need so that none runs
+  // into another or past an end. What a step was seen to need is kept (the width it overlapped at, and twice the
+  // overlap, since the middle stands in the middle), and a step is taken back only once the bar is STEP_BACK wider
+  // than that. State only when the step or the bound changes; what was learnt is forgotten when the parts change.
+  const needs = useRef<number[]>([]);
+  const needsFor = useRef('');
+  const drawnFrom = [
+    title,
+    place ?? '',
+    renaming,
+    Boolean(visiting),
+    status !== undefined,
+    zoom !== undefined,
+    mode !== undefined,
+    add ? (add.label ?? '+') : '',
+    adds.map((a) => a.id).join(' '),
+    actions.map((a) => `${a.id}${a.keep ? '*' : ''}`).join(' '),
+    SHED_ORDER.map((p) => shed?.[p] ?? SHED_AT[p]).join(' '),
+  ].join('|');
+  const settle = useRef(() => {});
+  settle.current = () => {
+    const el = root.current;
+    if (!el || form === 'phone' || shellForm === 'phone') return;
+    const w = el.offsetWidth;
+    if (!w) return;
+    const now = roomRef.current;
+    const small = !form && !shellForm && w < PHONE_UNDER;
+    if (small) {
+      if (!now.small) setRoom({ ...now, small });
+      return;
+    }
+    const sizes = `${densityAt(el)}|${drawnFrom}`;
+    if (sizes !== needsFor.current) {
+      needsFor.current = sizes;
+      needs.current = [];
+    }
+    const top = form === 'desk' ? SHED_ORDER.length : SHED_ORDER.length + 1;
+    let level = shedAt(w, shed);
+    while (level < top && w < (needs.current[level] ?? 0) + (level < now.level ? STEP_BACK : 0)) level += 1;
+    // The desk's bar as drawn now, on the step it stands on: parts that run into one another shed one step more.
+    if (level === now.level && !el.hasAttribute('data-phone')) {
+      const depth = crowding(el);
+      if (depth > 0) {
+        needs.current[level] = Math.max(needs.current[level] ?? 0, Math.ceil(w + 2 * depth));
+        level = Math.min(top, level + 1);
+      }
+    }
+    if (level === now.level && small === now.small) return;
+    setRoom({ level, small });
+  };
   useBrowserLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const measure = (): void => {
-      const w = el.offsetWidth;
-      if (!w) return;
-      width.current = w;
-      const base = shedAt(w, shed);
-      const small = w < PHONE_UNDER;
-      const now = roomRef.current;
-      // Wider than where more had to be shed: try with fewer again.
-      const extra = w > extraAt.current ? 0 : now.extra;
-      if (extra !== now.extra) extraAt.current = Number.POSITIVE_INFINITY;
-      // Wider than where the desk's bar could not stand: the desk's bar is tried again.
-      const cramped = now.cramped && w >= now.cramped ? 0 : now.cramped;
-      // State only when it changes (a same-value update can still render once).
-      if (now.base === base && now.small === small && now.extra === extra && now.cramped === cramped) return;
-      setRoom({ base, small, extra, cramped });
-    };
-    measure();
-    return watchSize([el], measure);
-  }, [shedKey]);
-
-  // Nothing overlaps at any width: while two parts of the desk's bar would, one more step is shed; when every step is
-  // shed and they still would, the phone's form begins here (until the bar is wider again).
-  useBrowserLayoutEffect(() => {
-    const el = root.current;
-    if (!el || phone || form) return;
-    if (!overlaps(el)) {
-      if (room.cramped && width.current >= room.cramped) setRoom((now) => ({ ...now, cramped: 0 }));
-      return;
-    }
-    extraAt.current = width.current;
-    if (gone < SHED_ORDER.length) setRoom((now) => ({ ...now, extra: now.extra + 1 }));
-    else setRoom((now) => ({ ...now, cramped: width.current + 1 }));
-  });
+    return watchSize([el], () => settle.current());
+  }, [phone]);
+  useBrowserLayoutEffect(() => settle.current());
 
   const left = (part: (typeof SHED_ORDER)[number]): boolean => !phone && gone > SHED_ORDER.indexOf(part);
   const touch = phone;

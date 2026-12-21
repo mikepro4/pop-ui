@@ -7,7 +7,7 @@ import { fakeResize, measure } from './frame.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, type ReactNode } from 'react';
-import { SHED_AT, SHED_ORDER, shedAt, TopBar, type TopBarProps } from './top-bar.ts';
+import { SHED_AT, SHED_ORDER, shedAt, STEP_BACK, TopBar, type TopBarProps } from './top-bar.ts';
 import type { Commit } from './types.ts';
 
 let undo: (() => void)[] = [];
@@ -243,4 +243,235 @@ test('custom widths keep the order: a part leaves only after the ones before it'
   assert.equal(shedAt(1150, { adds: 1200 }), 0);
   assert.equal(shedAt(1050, { adds: 1200 }), 2);
   assert.equal(shedAt(900, { place: 800 }), 0);
+});
+
+// ------------------------------------------------------------------------------------------- the bar at every size
+
+/** A desk bar laid out as a browser would by its CSS (a grid of 1fr, auto, 1fr with 12 px between and 6 px in; the
+ *  start from the start, the title cut first; Add… in the middle, the kinds 4 px off its end; the end from the end),
+ *  its parts' widths by the density (under a finger the end's parts are wide enough to run into the kinds). The bar's
+ *  width is set by `to(width)`; `undo()` puts the small DOM back. */
+function laidOut(): { to(width: number): void; clash(): number; undo(): void } {
+  let width = 1440;
+  const touch = (el: Element) => el.closest('[data-density="touch"]') !== null;
+  const wide = (el: Element): number => {
+    const t = touch(el);
+    if (el.matches('.pu-topbar__menu')) return t ? 60 : 44;
+    if (el.matches('.pu-topbar__place')) return 70;
+    if (el.matches('.pu-topbar__slash')) return 8;
+    if (el.matches('.pu-topbar__title')) return (el.textContent?.length ?? 0) * 7;
+    if (el.matches('.pu-topbar__field')) return 160;
+    if (el.matches('.pu-topbar__status')) return 8;
+    if (el.matches('.pu-topbar__add')) return el.hasAttribute('data-word') ? (t ? 86 : 70) : t ? 44 : 28;
+    if (el.matches('.pu-topbar__zoom')) return t ? 96 : 56;
+    if (el.matches('#share')) return t ? 96 : 60;
+    if (el.matches('.pu-topbar__mode')) return t ? 160 : 120;
+    if (el.matches('#export')) return t ? 96 : 64;
+    return t ? 44 : 28;
+  };
+  const place = (bar: HTMLElement): Map<Element, [number, number]> => {
+    const at = new Map<Element, [number, number]>();
+    const kids = (sel: string) => Array.from(bar.querySelectorAll(sel));
+    const start = kids(':scope > .pu-topbar__start > *');
+    const add = kids(':scope > .pu-topbar__adding > .pu-topbar__add');
+    const kinds = kids('.pu-topbar__kinds > *');
+    const end = kids(':scope > .pu-topbar__end > *');
+    const middle = add.reduce((s, el) => s + wide(el), 0);
+    const side = (width - 12 - 24 - middle) / 2;
+    // The start: the title takes what its column leaves.
+    const fixed = start.reduce((s, el) => s + (el.matches('.pu-topbar__title') ? 0 : wide(el)), 0) + 6 * Math.max(0, start.length - 1);
+    let x = 6;
+    for (const el of start) {
+      const w = el.matches('.pu-topbar__title') ? Math.max(0, Math.min(wide(el), side - fixed)) : wide(el);
+      at.set(el, [x, x + w]);
+      x += w + 6;
+    }
+    x = 6 + side + 12;
+    for (const el of add) {
+      at.set(el, [x, x + wide(el)]);
+      x += wide(el) + 4;
+    }
+    for (const el of kinds) {
+      at.set(el, [x, x + wide(el)]);
+      x += wide(el) + 4;
+    }
+    x = width - 6;
+    for (const el of [...end].reverse()) {
+      at.set(el, [x - wide(el), x]);
+      x -= wide(el) + 6;
+    }
+    return at;
+  };
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const before = proto.getBoundingClientRect;
+  const rect = (l: number, r: number) => ({ left: l, right: r, x: l, y: 0, top: 0, bottom: 28, width: r - l, height: 28, toJSON() {} }) as DOMRect;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.classList?.contains('pu-topbar')) return rect(0, width);
+    const bar = this.closest?.('.pu-topbar') as HTMLElement | null;
+    if (!bar || bar.hasAttribute('data-phone')) return before.call(this);
+    const span = place(bar).get(this);
+    return span ? rect(span[0], span[1]) : before.call(this);
+  };
+  let owner: object | null = dom.HTMLElement.prototype;
+  while (owner && !Object.getOwnPropertyDescriptor(owner, 'offsetWidth')) owner = Object.getPrototypeOf(owner);
+  const had = owner ? Object.getOwnPropertyDescriptor(owner, 'offsetWidth') : undefined;
+  Object.defineProperty(dom.HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.classList?.contains('pu-topbar')) return width;
+      return had?.get ? had.get.call(this) : 0;
+    },
+  });
+  return {
+    to: (w) => void (width = w),
+    // How far two parts run into one another or past the bar's ends, by this model and not the bar's own reading.
+    clash: () => {
+      const bar = dom.document.querySelector<HTMLElement>('.pu-topbar');
+      if (!bar || bar.hasAttribute('data-phone')) return 0;
+      const spans = [...place(bar).values()].filter(([l, r]) => r > l);
+      let worst = 0;
+      for (let i = 0; i < spans.length; i += 1) {
+        const [l, r] = spans[i]!;
+        worst = Math.max(worst, -l, r - width);
+        for (let j = i + 1; j < spans.length; j += 1) worst = Math.max(worst, Math.min(r, spans[j]![1]) - Math.max(l, spans[j]![0]));
+      }
+      return worst > 0.5 ? worst : 0;
+    },
+    undo: () => {
+      proto.getBoundingClientRect = before;
+      if (owner === dom.HTMLElement.prototype && had) Object.defineProperty(dom.HTMLElement.prototype, 'offsetWidth', had);
+      else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth;
+    },
+  };
+}
+
+/** The bar's state as drawn: its step on the desk, or P for the phone's bar. */
+const stateOf = (): string => {
+  const el = dom.document.querySelector('.pu-topbar');
+  return el?.hasAttribute('data-phone') ? 'P' : `D${el?.getAttribute('data-shed')}`;
+};
+
+/** Every 5 px from 1440 down to `low` and back up, resized in place (one mount), each width reported three times. */
+async function sweep(where: 'alone' | 'shell', density: 'compact' | 'touch', low = 600, more: Partial<TopBarProps> = {}) {
+  const { ShellFormContext } = await import('./dock-slot.ts');
+  const resize = fakeResize();
+  const model = laidOut();
+  undo.push(resize.undo, model.undo);
+  let commits = 0;
+  const tree = h(Profiler, { id: 'sweep', onRender: () => (commits += 1) }, h(TopBar, props(more)));
+  mount(h('div', { 'data-density': density }, where === 'shell' ? h(ShellFormContext.Provider, { value: 'desk' }, tree) : tree));
+  const widths: number[] = [];
+  for (let w = 1440; w >= low; w -= 5) widths.push(w);
+  const down = new Map<number, string>();
+  const up = new Map<number, string>();
+  const faults: string[] = [];
+  for (const [i, w] of [...widths, ...[...widths].reverse()].entries()) {
+    model.to(w);
+    resize.fire();
+    const state = stateOf();
+    const clash = model.clash();
+    if (clash) faults.push(`${w}: ${state} runs ${clash} px into itself`);
+    // Held at the width: two more reports change nothing and render nothing.
+    const held = commits;
+    resize.fire();
+    resize.fire();
+    if (stateOf() !== state || commits !== held) faults.push(`${w}: ${state} became ${stateOf()} with ${commits - held} renders while held`);
+    (i < widths.length ? down : up).set(w, state);
+  }
+  return { down, up, faults, widths };
+}
+
+const level = (state: string | undefined) => (state === 'P' ? 6 : Number(state?.slice(1)));
+
+test('under a mouse, alone and in a shell: at every size, down and up, the steps its width sheds and no more; nothing runs into anything', async () => {
+  for (const where of ['alone', 'shell'] as const) {
+    const { down, up, faults, widths } = await sweep(where, 'compact');
+    assert.deepEqual(faults, [], where);
+    for (const w of widths) {
+      const expected = where === 'alone' && w < 640 ? 'P' : `D${shedAt(w)}`;
+      assert.equal(down.get(w), expected, `${where} ${w} down`);
+      assert.equal(up.get(w), expected, `${where} ${w} up`);
+    }
+    cleanup();
+    for (const fn of undo.reverse()) fn();
+    undo = [];
+  }
+});
+
+test('under a finger, alone and in a shell: parts that would run into one another shed as many steps as it takes, at once and on every resize; a step comes back only 16 px past its need', async () => {
+  for (const where of ['alone', 'shell'] as const) {
+    const { down, up, faults, widths } = await sweep(where, 'touch');
+    assert.deepEqual(faults, [], where);
+    // The kinds run into the zoom from 1220 down, before the width sheds them at 980: the bar sheds the place, then
+    // the kinds, at once. Add… runs into the zoom from 1025 down: the zoom goes too.
+    assert.equal(down.get(1225), 'D0');
+    assert.equal(down.get(1215), 'D2');
+    assert.equal(down.get(1030), 'D2');
+    assert.equal(down.get(1025), 'D3');
+    // As few as it takes going down; going up, held until STEP_BACK past where the step was needed.
+    for (const w of widths) {
+      const d = level(down.get(w));
+      const u = level(up.get(w));
+      // (the step's need is read to the pixel above, so the bar may hold one 5 px stop past STEP_BACK)
+      const later = level(down.get(Math.max(widths.at(-1)!, w - 5 * Math.ceil((STEP_BACK + 5) / 5))));
+      assert.ok(u >= d && u <= later, `${where} ${w}: down ${down.get(w)}, up ${up.get(w)}`);
+    }
+    assert.equal(up.get(1225), 'D2', 'held: the kinds needed 1220');
+    assert.equal(up.get(1240), 'D0', 'back once 16 px wider than that');
+    cleanup();
+    for (const fn of undo.reverse()) fn();
+    undo = [];
+  }
+});
+
+test('a long title, the rename field open, a title renamed: still nothing runs into anything, and a shorter title gives the steps back', async () => {
+  const { faults } = await sweep('alone', 'touch', 640, { title: 'A title long enough to fill its column' });
+  assert.deepEqual(faults, []);
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  const resize = fakeResize();
+  const model = laidOut();
+  undo.push(resize.undo, model.undo);
+  model.to(1100);
+  const { render: rerender } = mount(h('div', { 'data-density': 'touch' }, h(TopBar, props())));
+  assert.equal(stateOf(), 'D2');
+  assert.equal(model.clash(), 0);
+  act(() => (dom.document.querySelector('.pu-topbar__title') as HTMLButtonElement).click());
+  assert.ok(dom.document.querySelector('.pu-topbar__field'));
+  assert.equal(model.clash(), 0, 'the field open');
+  typeKey(dom.document.querySelector('.pu-topbar__field')!, 'Escape');
+  model.to(1300);
+  resize.fire();
+  assert.equal(stateOf(), 'D0');
+  rerender(h('div', { 'data-density': 'touch' }, h(TopBar, props({ adds: [...props().adds!, { id: 'image', label: 'Image', icon: Icon, onAdd: () => {} }] }))));
+  assert.equal(model.clash(), 0, 'a third kind: more steps at once');
+  assert.equal(stateOf(), 'D2');
+  rerender(h('div', { 'data-density': 'touch' }, h(TopBar, props())));
+  assert.equal(stateOf(), 'D0', 'what was learnt goes with the parts that taught it');
+});
+
+test('when every step is shed and the parts still run into one another, the phone’s form begins there, and the desk comes back 16 px past it', async () => {
+  const resize = fakeResize();
+  const model = laidOut();
+  undo.push(resize.undo, model.undo);
+  const big = { actions: [...props().actions!, { id: 'more', node: h('button', { type: 'button', id: 'more' }, 'More'), keep: true }, { id: 'again', node: h('button', { type: 'button', id: 'again' }, 'Again'), keep: true }] };
+  model.to(900);
+  mount(h('div', { 'data-density': 'touch' }, h(TopBar, props(big))));
+  const states: string[] = [];
+  for (let w = 900; w >= 640; w -= 5) {
+    model.to(w);
+    resize.fire();
+    assert.equal(model.clash(), 0, `${w}`);
+    if (states.at(-1)?.split(':')[1] !== stateOf()) states.push(`${w}:${stateOf()}`);
+  }
+  assert.ok(states.some((s) => s.endsWith(':P')), states.join(' '));
+  const at = Number(states.find((s) => s.endsWith(':P'))!.split(':')[0]);
+  model.to(at + 5);
+  resize.fire();
+  assert.equal(stateOf(), 'P', 'held');
+  model.to(at + STEP_BACK + 10);
+  resize.fire();
+  assert.equal(stateOf(), 'D5');
+  assert.equal(model.clash(), 0);
 });
