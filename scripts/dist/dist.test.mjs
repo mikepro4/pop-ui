@@ -379,10 +379,12 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     Menu: 20600,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before).
     Popover: 24800,
-    // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before).
-    IconButton: 22900,
-    // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before).
-    Section: 23300,
+    // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
+    // 22964 measured with that, so the ceiling is a tenth over.
+    IconButton: 25300,
+    // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before). It joins the menu registry too:
+    // 23227 measured with that, so the ceiling is a tenth over.
+    Section: 25600,
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
     // tenth over that, whichever of the two lands first.
