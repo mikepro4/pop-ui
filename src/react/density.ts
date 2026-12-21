@@ -42,8 +42,6 @@ function subscribe(listener: () => void): () => void {
       scopes?.disconnect();
     };
   }
-  // A scope set while this part was being drawn (its sheet carried it in the same commit) is read once more now.
-  queueMicrotask(listener);
   return () => {
     watch.listeners.delete(listener);
     if (watch.listeners.size === 0 && watch.stop) {
