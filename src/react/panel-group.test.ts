@@ -685,3 +685,21 @@ test('unmounted and mounted again with another kept width: the late panel takes 
   land('layers');
   assert.equal(sizeOf('layers'), '320px');
 });
+
+test('in development, a panel known only once it registers says to wrap it in PanelGroupDock for a server; one in a PanelGroupDock says nothing', async () => {
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (...args: unknown[]) => void said.push(String(args[0]));
+  try {
+    undo.push(measure('pu-group', 1440, 800));
+    mount(h(PanelGroup, { children: [h(Wrapped, { key: 'w', id: 'hinted' }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+    await wait(5);
+    assert.equal(said.filter((w) => w.includes('"hinted"') && w.includes('PanelGroupDock')).length, 1);
+    cleanup();
+    mount(h(PanelGroup, { children: [h(PanelGroup.Dock, { key: 'd', id: 'carried', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h(Wrapped, { id: 'carried' }) }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+    await wait(5);
+    assert.ok(!said.some((w) => w.includes('"carried"')));
+  } finally {
+    console.warn = warn;
+  }
+});

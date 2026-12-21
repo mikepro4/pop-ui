@@ -179,6 +179,12 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     let fn = registers.get(key);
     if (!fn) {
       fn = (info) => {
+        // Known only once it registers, after the first render: a server drew the region as it is (loose), and the page
+        // moves when the browser takes over.
+        if (info)
+          warnOnce(
+            `the Panel "${info.id}" is docked in a PanelGroup from inside another component, so it is known only once it has rendered. If the page is rendered on a server, wrap that component in a PanelGroupDock (PanelGroup.Dock) with the same id and dock, so the server draws it docked too and nothing moves as the page starts.`,
+          );
         setRegistered((now) => {
           const was = now[key];
           if (info === null) {

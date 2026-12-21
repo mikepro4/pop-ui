@@ -407,3 +407,16 @@ test('a late start panel keeps its kept width and fold across the bar form and b
     dom.localStorage.clear();
   }
 });
+
+test('two panels docked at one side are named in development', async () => {
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (...args: unknown[]) => void said.push(String(args[0]));
+  try {
+    shell(1440, 900, { end: h(Panel, { id: 'second', title: 'Second', dock: { side: 'start', min: 200, max: 300, rest: 220 }, children: 'x' }) });
+    await wait(5);
+    assert.ok(said.some((w) => w.includes('"layers" and "second" both dock at the start side')), said.join(' / '));
+  } finally {
+    console.warn = warn;
+  }
+});

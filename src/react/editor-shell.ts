@@ -35,7 +35,7 @@ import { useLayer } from './layers.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { dockHint, GroupLinkContext, PanelGroup, type GroupLink, type LayoutWhy, type PanelLayout } from './panel-group.ts';
 import type { PanelDock } from './panel.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { PanelLeftIcon } from '../icons/icons.ts';
 
 /** The phone's editor: what each strip holds. */
@@ -155,6 +155,18 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   const startDock = flatDock(start === null || start === undefined ? null : (rowStart ?? knownStart.current ?? dockHint(start)));
   const endDock = flatDock(end === null || end === undefined ? null : (reported.row.find((d) => d.dock.side === 'end') ?? dockHint(end)));
   const bottomDock = flatDock(bottom === null || bottom === undefined ? null : (reported.column.find((d) => d.dock.side === 'end') ?? dockHint(bottom)));
+  // Two panels docked at one side (a region's panel docked at the other's side): said in development, by name.
+  useEffect(() => {
+    for (const [list, sides] of [[reported.row, ['start', 'end']], [reported.column, ['end']]] as const) {
+      for (const side of sides) {
+        const claim = list.filter((d) => d.dock.side === side);
+        if (claim.length > 1)
+          warnOnce(
+            `EditorShell: the panels "${claim[0]!.id}" and "${claim[1]!.id}" both dock at the ${list === reported.column ? 'foot' : side} side. The shell's keys, its fold table and its bar form know only "${claim[0]!.id}": dock each region's panel at its own side.`,
+          );
+      }
+    }
+  }, [reported]);
   const spelled: Required<ShellKeys> = { ...DEFAULT_KEYS, ...(typeof keys === 'object' ? keys : {}) };
   const bound = keys !== false;
 
