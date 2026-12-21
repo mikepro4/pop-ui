@@ -436,6 +436,7 @@ test('a row under touch: one line whose tap opens the Dial in a modal sheet; the
   assert.equal(readout.getAttribute('aria-haspopup'), 'dialog');
   click(row.querySelector('.pu-value-row__name')!);
   const sheet = dom.document.querySelector<HTMLElement>('.pu-sheet[data-modal]');
+  assert.ok(sheet?.contains(dom.document.activeElement), 'focus moved into the sheet');
   assert.ok(sheet?.querySelector('.pu-dial'), 'the Dial in a modal sheet');
   assert.equal(sheet?.getAttribute('data-detent'), 'fit');
   assert.equal(sheet?.querySelector('.pu-sheet__title')?.textContent, 'Glow');
@@ -447,6 +448,10 @@ test('a row under touch: one line whose tap opens the Dial in a modal sheet; the
   assert.match(log.commits[0]?.gesture ?? '', /^dial:/);
   assert.equal(readout.textContent, '0.54s', 'the row shows the kept value');
   assert.ok(log.inputs.length >= 1, 'the Dial’s inputs are the row’s');
+  typeKey(dom.document.activeElement!, 'Escape');
+  await wait(220);
+  assert.ok(dom.document.querySelector('.pu-sheet') === null, 'Esc closed it');
+  assert.equal(dom.document.activeElement?.className, 'pu-value-row__readout', 'focus back on the row’s readout');
 });
 
 test('a row under touch: the key slot keeps its own press; dial={false} keeps the stacked form', () => {

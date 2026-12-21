@@ -130,7 +130,7 @@
       display: block;
       width: 36px;
       height: 5px;
-      border-radius: var(--pu-radius-round);
+      border-radius: 2.5px;
       corner-shape: round;
       background: rgb(var(--pu-ink-rgb) / 0.28);
     }

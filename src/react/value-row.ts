@@ -405,7 +405,14 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     setPlace: shell.setPlace,
     press: shell.press,
     dial: dialForm,
-    tap: dialForm && !off ? () => setDialOpen(true) : undefined,
+    // The readout is what opened the Dial (a tap on the name lands on nothing that takes focus): focus goes back to it.
+    tap:
+      dialForm && !off
+        ? () => {
+            readout.current?.focus({ preventScroll: true });
+            setDialOpen(true);
+          }
+        : undefined,
     extra: dialSheet,
   });
 }
