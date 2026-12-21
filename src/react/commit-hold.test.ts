@@ -134,6 +134,18 @@ test('by content: a copy of the from or of an input holds, a copy of the value c
   assert.equal(hold.until(), null);
 });
 
+test('trail: the commit’s value first, then all it waits for; nothing when nothing is held', () => {
+  const { hold } = held<number>();
+  assert.deepEqual(hold.trail(), []);
+  hold.input(0.7);
+  hold.keep({ value: 0.73, from: 0.64 });
+  hold.input(0.8);
+  hold.keep({ value: 0.82, from: 0.73 });
+  assert.deepEqual(hold.trail(), [0.82, 0.64, 0.7, 0.73, 0.73, 0.8]);
+  hold.read(0.82);
+  assert.deepEqual(hold.trail(), []);
+});
+
 test('clear ends it at once, with the inputs in hand', () => {
   const { hold } = held<number>();
   hold.input(0.7);

@@ -51,6 +51,12 @@ export type CommitHold<T> = {
   clear(): void;
   /** A commit is held: the time it is held until, else null. */
   until(): number | null;
+  /**
+   * What the application may still give on its way to the held commit: its value first, then what it waits for (the
+   * commit's from and inputs, and those of a commit held before it). Empty when nothing is held. For a part that reads
+   * a value given during its next gesture (Lights): one of these is the application catching up, not a change.
+   */
+  trail(): readonly T[];
 };
 
 type Kept<T> = { value: T; waiting: T[]; until: number };
@@ -97,6 +103,7 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
       live = [];
     },
     until: () => kept?.until ?? null,
+    trail: () => (kept ? [kept.value, ...kept.waiting] : []),
   };
 }
 
