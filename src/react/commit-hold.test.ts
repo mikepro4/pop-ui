@@ -331,3 +331,13 @@ test('start: begun from a held commit that lands only past the bound: cancelled 
   hold.read(0.94);
   assert.equal(back(), 0.94, 'landed, late');
 });
+
+test('start: begun from a held commit that lands, and then the application gives another value (an echo of the gesture’s inputs): cancelled back to the commit it took', () => {
+  const { hold } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  const back = hold.start(hold.read(0.64));
+  hold.read(0.94);
+  hold.read(0.8);
+  assert.equal(back(), 0.94);
+});
