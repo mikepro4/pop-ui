@@ -424,6 +424,28 @@ test('not modal: a press outside closes it and leaves focus where it went; a pre
   assert.ok(sheet() === null, 'the trigger toggles it closed');
 });
 
+test('not modal: a press outside on what takes no focus closes it and gives focus to nothing', () => {
+  const m = mount(touch(h(Popover, { label: 'Key', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('button', { type: 'button', id: 'ok' }, 'OK') }), h('p', { id: 'words' }, 'words')));
+  tap(m.find('#trigger')!);
+  same(active(), m.find('#ok'));
+  // The press is heard before the browser moves focus for it: the popover closes then, and gives nothing back.
+  act(() => void m.find('#words')!.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 2, button: 0, buttons: 1 })));
+  assert.ok(sheet() === null);
+  assert.ok(active() !== m.find('#trigger'), 'not put back on the trigger');
+});
+
+test('a sheet opened inside a popover’s sheet keeps its own rules: the dial gives focus back to its row inside the popover', () => {
+  const m = mount(touch(h(Popover, { label: 'Light', trigger: h('button', { type: 'button', id: 'trigger' }, 'Light'), children: glow() })));
+  tap(m.find('#trigger')!);
+  const outer = sheet()!;
+  tap(outer.querySelector('.pu-value-row__name')!);
+  const readout = outer.querySelector<HTMLElement>('.pu-value-row__readout')!;
+  assert.equal(dom.document.querySelectorAll('.pu-sheet').length, 2);
+  typeKey(active()!, 'Escape');
+  assert.equal(dom.document.querySelectorAll('.pu-sheet:not([data-closing])').length, 1, 'only the dial closed');
+  same(active(), readout, 'focus back on the row’s readout, inside the popover’s sheet');
+});
+
 test('modal: a sheet with a scrim that holds focus; sheet={false} keeps it a popover', () => {
   const m = popover({ modal: true }, h('button', { id: 'ok', type: 'button' }, 'OK'));
   tap(m.find('#trigger')!);
