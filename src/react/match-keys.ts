@@ -2,23 +2,22 @@
 // ⌥ is Alt. Modifiers must match exactly. A letter is matched by what the key types, and by its place on the
 // keyboard only when ⌥ on a Mac or a non-Latin layout changed the character. Carried inside the package for the
 // history's undo keys before the keys hook is released.
+import { osOf } from '../styles/os.ts';
 
 export type Platform = 'mac' | 'windows' | 'linux' | 'other';
 
 export type KeyPress = { key: string; code: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
 
-const OS = new Set<Platform>(['mac', 'windows', 'linux', 'other']);
-
-/** The page's platform: data-os on <html> when it is set, else the browser's own word for it. */
+/** The page's platform for keys: data-os on <html> when it is set, else what the browser says. An iPad's keyboard has ⌘ as a Mac's does. */
 export function platformOf(doc?: Document): Platform {
   const page = doc ?? (typeof document === 'undefined' ? undefined : document);
-  const set = page?.documentElement?.getAttribute('data-os') as Platform | null | undefined;
-  if (set && OS.has(set)) return set;
   const nav = page?.defaultView?.navigator as (Navigator & { userAgentData?: { platform?: string } }) | undefined;
-  const name = nav?.userAgentData?.platform || nav?.platform || '';
-  if (/mac|iphone|ipad|ipod/i.test(name)) return 'mac';
-  if (/win/i.test(name)) return 'windows';
-  if (/linux|android|cros/i.test(name)) return 'linux';
+  const os =
+    page?.documentElement?.getAttribute('data-os') ||
+    (nav ? osOf({ uaPlatform: nav.userAgentData?.platform, platform: nav.platform, userAgent: nav.userAgent, maxTouchPoints: nav.maxTouchPoints }) : 'other');
+  if (os === 'mac' || os === 'ios') return 'mac';
+  if (os === 'windows') return 'windows';
+  if (os === 'linux' || os === 'android' || os === 'chromeos') return 'linux';
   return 'other';
 }
 

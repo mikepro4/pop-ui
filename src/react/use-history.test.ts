@@ -310,3 +310,23 @@ test('a key someone already took, or a key while composing text, is left alone',
     os(null);
   }
 });
+
+test('with no data-os the platform is read from the browser, as the head script reads it', () => {
+  os(null);
+  const nav = dom.navigator as unknown as Record<string, unknown>;
+  const was = Object.getOwnPropertyDescriptor(nav, 'platform');
+  Object.defineProperty(nav, 'platform', { configurable: true, value: 'Win32' });
+  try {
+    const t = mount({ keys: true });
+    const log: string[] = [];
+    act(() => t.history.push(stepOf(log, 'A')));
+    act(() => key(t.part('button'), 'keydown', 'z', { metaKey: true }));
+    assert.deepEqual(log, [], '⌘ is the Windows key there');
+    act(() => key(t.part('button'), 'keydown', 'z', { ctrlKey: true }));
+    assert.deepEqual(log, ['undo A']);
+    t.unmount();
+  } finally {
+    if (was) Object.defineProperty(nav, 'platform', was);
+    else delete nav.platform;
+  }
+});
