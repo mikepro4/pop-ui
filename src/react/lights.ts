@@ -166,6 +166,8 @@ type Grip = 'move' | 'length' | 'width' | 'bend' | 'angle' | 'zoom' | 'turn';
 type Session = {
   gesture: string;
   from: LightsValue;
+  /** What its cancel hands back (commit-hold.ts): decided as it began. */
+  back: () => LightsValue;
   value: LightsValue;
   label: string;
   /** What it changed, said after the label: "Light 2". */
@@ -697,7 +699,7 @@ function Overlay(props: OverlayProps): JSX.Element {
       input: (spot, at, mods, gesture) => {
         const s = control.session();
         const sc = latest.current.scene;
-        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false, sentAt: new Map(), behind: [] };
+        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), back: control.now, value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false, sentAt: new Map(), behind: [] };
         const chosen = control.chosen();
         const moving = spot.light && chosen.includes(spot.light) ? control.free(chosen) : spot.light ? [spot.light] : [];
         const next = gripValue(spot, base, at, mods, sc.ratio, moving);
@@ -1454,7 +1456,7 @@ export function Lights(props: LightsProps): JSX.Element {
         if (!s) {
           const from = store.read().value;
           const seen = kept.read(latest.current.props.value);
-          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen, moving: new Set(), answering: false, sentAt: new Map(), behind: kept.behind() };
+          s = session.current = { gesture, from, back: kept.start(from), value: from, label, what, stage: latest.current.stage, seen, moving: new Set(), answering: false, sentAt: new Map(), behind: kept.behind() };
           if (ended) s.ended = ended;
         }
         for (const path of changedPaths(s.from, next)) {
@@ -1477,7 +1479,7 @@ export function Lights(props: LightsProps): JSX.Element {
         end();
         // A gesture that came back where it began commits nothing: it is told as a cancel (one commit or one cancel).
         if (sameValue(s.value, s.from)) {
-          latest.current.props.onCancel?.(kept.back(s.from), gesture);
+          latest.current.props.onCancel?.(s.back(), gesture);
           return;
         }
         kept.keep({ value: s.value, from: s.from });
@@ -1487,7 +1489,7 @@ export function Lights(props: LightsProps): JSX.Element {
       cancel(gesture, to) {
         const s = session.current;
         if (!s || s.gesture !== gesture) return;
-        const back = to ?? kept.back(s.from);
+        const back = to ?? s.back();
         store.write(back, false);
         end();
         latest.current.props.onCancel?.(back, gesture);

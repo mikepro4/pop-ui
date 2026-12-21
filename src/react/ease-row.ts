@@ -118,7 +118,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const say = (value: Ease): void => announce(words.easeSaid(easeTitle(value, words, PRESETS), easeFigures(value, words)), doc());
 
   // -------------------------------------------------------------------------------------------- the bend
-  const bend = useRef<{ from: Ease; start: BendStart; now: Ease } | null>(null);
+  const bend = useRef<{ from: Ease; back: () => Ease; start: BendStart; now: Ease } | null>(null);
   const travelled = useRef(false);
   /** The guard of a finger's lift that opened the sheet (its compatibility mouse events are kept from the page). */
   const lift = useRef<LiftGuard | null>(null);
@@ -127,7 +127,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     disabled: off || mixed,
     onStart: () => {
       const from = kept.read(latest.current.ease);
-      bend.current = { from, start: bendStart(read, from), now: from };
+      bend.current = { from, back: kept.start(from), start: bendStart(read, from), now: from };
       setDragging(true);
     },
     onMove: (at) => {
@@ -154,7 +154,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       setSettled((n) => n + 1);
       // A bend that came back where it began is told as a cancel: one commit or one cancel a gesture.
-      if (b.now === b.from) latest.current.onCancel?.(kept.back(b.from), at.gesture);
+      if (b.now === b.from) latest.current.onCancel?.(b.back(), at.gesture);
       else {
         kept.keep({ value: b.now, from: b.from });
         kept.answer(latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing }));
@@ -167,7 +167,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       paint(null);
       setSettled((n) => n + 1);
-      if (b) latest.current.onCancel?.(kept.back(b.from), gesture);
+      if (b) latest.current.onCancel?.(b.back(), gesture);
     },
   });
   const buttonRef = useCallback(
@@ -213,12 +213,15 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
 
   // -------------------------------------------------------------------------------------------- the library
   /** A preset worn while resting in the library: one 'rest' gesture, put back on leaving, committed on a press. */
-  const rest = useRef<{ from: Ease; gesture: string } | null>(null);
+  const rest = useRef<{ from: Ease; back: () => Ease; gesture: string } | null>(null);
   const [worn, setWorn] = useState<Ease | null>(null);
   const preview = (next: Ease | null): void => {
     const p = latest.current;
     if (next !== null) {
-      if (!rest.current) rest.current = { from: kept.read(p.ease), gesture: nextGesture('rest') };
+      if (!rest.current) {
+        const from = kept.read(p.ease);
+        rest.current = { from, back: kept.start(from), gesture: nextGesture('rest') };
+      }
       setWorn(next);
       paint(next);
       p.onInput?.(next, rest.current.gesture);
@@ -228,7 +231,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     rest.current = null;
     setWorn(null);
     paint(null);
-    if (r) p.onCancel?.(kept.back(r.from), r.gesture);
+    if (r) p.onCancel?.(r.back(), r.gesture);
   };
   const pick = (next: Ease): void => {
     const p = latest.current;
@@ -240,7 +243,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       kept.keep({ value: next, from });
       kept.answer(p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing }));
       say(next);
-    } else if (r) p.onCancel?.(kept.back(r.from), r.gesture);
+    } else if (r) p.onCancel?.(r.back(), r.gesture);
   };
   const openLibrary = (byTouch = false): void => {
     const p = latest.current;

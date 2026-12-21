@@ -145,8 +145,8 @@ export function Handle(props: HandleProps): JSX.Element | null {
   };
 
   // Where the drag began (its true place) and the place it has reached.
-  const grip = useRef<{ from: Place; at: Place; chosen: boolean | undefined } | null>(null);
-  const keyed = useRef<{ from: Place; at: Place; gesture: string; mods: Mods } | null>(null);
+  const grip = useRef<{ from: Place; back: () => Place; at: Place; chosen: boolean | undefined } | null>(null);
+  const keyed = useRef<{ from: Place; back: () => Place; at: Place; gesture: string; mods: Mods } | null>(null);
   // Arrows still down when Esc took their move back: their repeats start nothing until a key is freshly pressed.
   const [escaped] = useState(escapedKey);
 
@@ -162,7 +162,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       endKeys();
       const from = k ? k.at : placeNow();
       // Whether it was chosen before this press: a press chooses it, but under a finger only a tap before moves it.
-      grip.current = { from, at: from, chosen: p.selected };
+      grip.current = { from, back: kept.start(from), at: from, chosen: p.selected };
       p.onPress?.(modsOf(at));
     },
     onStart: (at) => {
@@ -192,7 +192,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const p = latest.current.props;
       // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
       if (g.at.x === g.from.x && g.at.y === g.from.y) {
-        p.onCancel?.(kept.back(g.from), at.gesture);
+        p.onCancel?.(g.back(), at.gesture);
         return;
       }
       kept.keep({ value: g.at, from: g.from });
@@ -202,7 +202,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const g = grip.current;
       grip.current = null;
       setBusy(false);
-      if (g) latest.current.props.onCancel?.(kept.back(g.from), gesture);
+      if (g) latest.current.props.onCancel?.(g.back(), gesture);
     },
   });
 
@@ -233,7 +233,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     const p = latest.current.props;
     // Keys that came back where they began are told as a cancel: one commit or one cancel a gesture.
     if (k.at.x === k.from.x && k.at.y === k.from.y) {
-      p.onCancel?.(kept.back(k.from), k.gesture);
+      p.onCancel?.(k.back(), k.gesture);
       return;
     }
     kept.keep({ value: k.at, from: k.from });
@@ -255,7 +255,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const k = keyed.current;
       keyed.current = null;
       escaped.escaped();
-      props.onCancel?.(kept.back(k.from), k.gesture);
+      props.onCancel?.(k.back(), k.gesture);
       return;
     }
     if (off) return;
@@ -270,7 +270,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     event.preventDefault();
     if (escaped.ignores(event)) return;
     const step = (props.step ?? 0.01) * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
-    const k = (keyed.current ??= { from: place, at: place, gesture: nextGesture('key'), mods: modsOf(event) });
+    const k = (keyed.current ??= { from: place, back: kept.start(place), at: place, gesture: nextGesture('key'), mods: modsOf(event) });
     k.at = { x: round6(k.at.x + dir[0] * step), y: round6(k.at.y + dir[1] * step) };
     k.mods = modsOf(event);
     props.onInput(k.at, k.mods, k.gesture);

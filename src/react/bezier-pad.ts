@@ -166,7 +166,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   };
 
   // ------------------------------------------------------------------------------------- a handle's drag
-  const drag = useRef<{ which: Which; from: Ease; start: Bezier; now: Bezier; frame: Frame } | null>(null);
+  const drag = useRef<{ which: Which; from: Ease; back: () => Ease; start: Bezier; now: Bezier; frame: Frame } | null>(null);
   const hitRadius = (): number => {
     const el = pad.current;
     const hit = el ? parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue('--pu-handle-hit') ?? '') : NaN;
@@ -199,7 +199,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       const which = nearest(at);
       if (which === null || !handles) return;
       frozen.current = frame.range;
-      drag.current = { which, from: ease, start: handles, now: handles, frame: { ...frame, range: frame.range } };
+      drag.current = { which, from: ease, back: kept.start(ease), start: handles, now: handles, frame: { ...frame, range: frame.range } };
       setHeld(which);
     },
     onStart: () => drag.current !== null,
@@ -227,7 +227,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (!moved) return;
       const value = spell(d.now);
       // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
-      if (value === d.from) latest.current.onCancel?.(kept.back(d.from), at.gesture);
+      if (value === d.from) latest.current.onCancel?.(d.back(), at.gesture);
       else {
         kept.keep({ value, from: d.from });
         kept.answer(latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label }));
@@ -239,7 +239,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (!d) return;
       paint(d.start, d.frame, { x: null, y: null });
       end();
-      latest.current.onCancel?.(kept.back(d.from), gesture);
+      latest.current.onCancel?.(d.back(), gesture);
     },
   });
   // Inside <HoldCommits>, after every render with no gesture going on, what a gesture painted by ref is painted again
@@ -333,7 +333,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- drawing
   // A number's gesture began from the easing in force at its first input: what its commit names as from.
-  const numberFrom = useRef<{ gesture: string; ease: Ease } | null>(null);
+  const numberFrom = useRef<{ gesture: string; ease: Ease; back: () => Ease } | null>(null);
   const withNumber = (i: number, v: number): Ease => {
     const next = [...(handles ?? [0, 0, 1, 1])] as [number, number, number, number];
     next[i] = v;
@@ -350,25 +350,28 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       precision: 4,
       resetValue: [0, 0, 1, 1][i]!,
       onInput: (v, gesture) => {
-        if (numberFrom.current?.gesture !== gesture) numberFrom.current = { gesture, ease: kept.read(latest.current.ease) };
+        if (numberFrom.current?.gesture !== gesture) {
+          const ease = kept.read(latest.current.ease);
+          numberFrom.current = { gesture, ease, back: kept.start(ease) };
+        }
         latest.current.onInput?.(withNumber(i, v), gesture);
       },
       onCommit: (c) => {
-        const told = numberFrom.current?.gesture === c.gesture;
-        const from = told ? numberFrom.current!.ease : kept.read(latest.current.ease);
+        const begun = numberFrom.current?.gesture === c.gesture ? numberFrom.current : null;
+        const from = begun ? begun.ease : kept.read(latest.current.ease);
         numberFrom.current = null;
         const value = withNumber(i, c.value);
         if (value === from) {
-          if (told) latest.current.onCancel?.(kept.back(from), c.gesture);
+          if (begun) latest.current.onCancel?.(begun.back(), c.gesture);
         } else {
           kept.keep({ value, from });
           kept.answer(latest.current.onCommit({ value, from, gesture: c.gesture, label }));
         }
       },
       onCancel: (_from, gesture) => {
-        const from = numberFrom.current?.gesture === gesture ? numberFrom.current.ease : kept.read(latest.current.ease);
+        const begun = numberFrom.current?.gesture === gesture ? numberFrom.current : null;
         numberFrom.current = null;
-        latest.current.onCancel?.(kept.back(from), gesture);
+        latest.current.onCancel?.(begun ? begun.back() : kept.read(latest.current.ease), gesture);
       },
     };
     if (disabled) given.disabled = disabled;

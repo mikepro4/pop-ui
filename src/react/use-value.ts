@@ -38,6 +38,8 @@ export const NO_VALUE = '–';
 type Running = {
   gesture: string;
   from: number;
+  /** What its cancel hands back (commit-hold.ts): decided as it began. */
+  back: () => number;
   current: number;
   factor: number;
   base: number;
@@ -50,7 +52,7 @@ type Running = {
 type KeyRun = Running & { key: string; detach: () => void };
 
 // A typing session runs from focus to ↵, ⇥, leaving the field, or Esc.
-type Typing = { gesture: string; entry: number; current: number; sent: boolean };
+type Typing = { gesture: string; entry: number; back: () => number; current: number; sent: boolean };
 
 // The document's language, read on the client after hydration, so a server and a browser draw the same first markup.
 function subscribeToLanguage(change: () => void): () => void {
@@ -130,7 +132,7 @@ export function useValue(options: UseValueOptions): UseValue {
     const { now, held, settle, show, sendInput, commit } = tools;
     const begin = (at: DragAt): Running => {
       const from = settleOthers.current() ?? held();
-      return { gesture: at.gesture, from, current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
+      return { gesture: at.gesture, from, back: hold.start(from), current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
     };
     const rebase = (run: Running, at: DragAt, travel: number) => {
       const factor = stepFactor(at);
@@ -144,14 +146,14 @@ export function useValue(options: UseValueOptions): UseValue {
     // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
     const end = (run: Running) => {
       pointer.current = null;
-      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(hold.back(run.from), run.gesture);
+      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(run.back(), run.gesture);
     };
     const cancelled = (gesture: string) => {
       const run = pointer.current;
       if (!run || run.gesture !== gesture) return;
       pointer.current = null;
       show(run.from);
-      now().onCancel?.(hold.back(run.from), gesture);
+      now().onCancel?.(run.back(), gesture);
     };
 
     // Scrub: one step per `pixelsPerStep` of travel in the element's own pixels; ⇧ ten steps, ⌥ a tenth.
@@ -313,8 +315,8 @@ export function useValue(options: UseValueOptions): UseValue {
       if (cancelled) {
         escaped.escaped();
         tools.show(run.from);
-        tools.now().onCancel?.(hold.back(run.from), run.gesture);
-      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(hold.back(run.from), run.gesture);
+        tools.now().onCancel?.(run.back(), run.gesture);
+      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(run.back(), run.gesture);
     },
     [tools, escaped],
   );
@@ -351,6 +353,7 @@ export function useValue(options: UseValueOptions): UseValue {
           key: event.key,
           gesture: nextGesture('key'),
           from,
+          back: hold.start(from),
           current: from,
           factor: 1,
           base: from,
@@ -416,8 +419,8 @@ export function useValue(options: UseValueOptions): UseValue {
       }
       setDraftText(null);
       setTyped(null);
-      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(hold.back(session.entry), session.gesture);
-      typing.current = stay ? { gesture: nextGesture('type'), entry: value, current: value, sent: false } : null;
+      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(session.back(), session.gesture);
+      typing.current = stay ? { gesture: nextGesture('type'), entry: value, back: hold.start(value), current: value, sent: false } : null;
     },
     [tools, latest, setDraftText],
   );
@@ -429,8 +432,8 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!session) return;
       setDraftText(null);
       setTyped(null);
-      if (session.sent) tools.now().onCancel?.(hold.back(session.entry), session.gesture);
-      typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, current: session.entry, sent: false } : null;
+      if (session.sent) tools.now().onCancel?.(session.back(), session.gesture);
+      typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, back: session.back, current: session.entry, sent: false } : null;
     },
     [tools, setDraftText],
   );
@@ -444,7 +447,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const onFocus = useCallback(
     (event: FocusEvent<HTMLInputElement>) => {
       const value = tools.held();
-      typing.current = { gesture: nextGesture('type'), entry: value, current: value, sent: false };
+      typing.current = { gesture: nextGesture('type'), entry: value, back: hold.start(value), current: value, sent: false };
       event.currentTarget.select();
     },
     [tools],
@@ -458,8 +461,8 @@ export function useValue(options: UseValueOptions): UseValue {
   useEffect(() => {
     const session = typing.current;
     if (!session || session.sent || draftRef.current !== null || pointer.current || keyRun.current) return;
-    if (session.entry !== value) typing.current = { ...session, entry: value, current: value };
-  }, [value]);
+    if (session.entry !== value) typing.current = { ...session, entry: value, back: hold.start(value), current: value };
+  }, [value, hold]);
 
   // Read by a drag at its start (above): a held key ends as its own commit, and so does a typing session that has
   // sent input; the drag starts from the value either left.

@@ -126,6 +126,8 @@ function tick(view: Window | null | undefined): void {
 type Live = {
   gesture: string;
   from: number;
+  /** What its cancel hands back (commit-hold.ts): decided as it began. */
+  back: () => number;
   current: number;
   /** Where the scale stands, in px along the range: follows the finger exactly, the value is snapped from it. */
   x: number;
@@ -138,7 +140,7 @@ type Live = {
 };
 
 type Run = { frame: number; detach: () => void };
-type StepRun = { gesture: string; from: number; current: number; timer: ReturnType<typeof setTimeout> };
+type StepRun = { gesture: string; from: number; back: () => number; current: number; timer: ReturnType<typeof setTimeout> };
 
 function DialBase(props: DialProps): JSX.Element {
   const { label, step, resetValue, min, max, unit, units, precision: givenPrecision, format, keyed = 'none', onKey, pixelsPerStep = 8, about, compact = false, typing, onMenu, track, mixed = false, disabled = false, className } = props;
@@ -185,6 +187,18 @@ function DialBase(props: DialProps): JSX.Element {
   };
   /** Where a gesture begins: read when it begins, through the hold. */
   const startValue = (): number => kept.read(latest.current.given);
+  // The keys and the field are useValue's, which holds nothing of the Dial's: inside <HoldCommits>, what one of their
+  // gestures hands back if cancelled is decided by the Dial's hold, at its first input (where it began).
+  const valueBack = useRef<{ gesture: string; back: () => number } | null>(null);
+  const valueInput = (at: number, gesture: string): void => {
+    if (kept.inside && valueBack.current?.gesture !== gesture) valueBack.current = { gesture, back: kept.start(startValue()) };
+    latest.current.props.onInput?.(at, gesture);
+  };
+  const valueCancel = (from: number, gesture: string): void => {
+    const b = kept.inside && valueBack.current?.gesture === gesture ? valueBack.current.back() : from;
+    valueBack.current = null;
+    latest.current.props.onCancel?.(b, gesture);
+  };
 
   const v = useValue({
     label,
@@ -199,9 +213,9 @@ function DialBase(props: DialProps): JSX.Element {
     ...(format !== undefined ? { format } : {}),
     disabled: off,
     mixed,
-    ...(props.onInput ? { onInput: props.onInput } : {}),
+    onInput: valueInput,
     onCommit: commitOut,
-    ...(props.onCancel ? { onCancel: props.onCancel } : {}),
+    onCancel: valueCancel,
     draw: (at) => draw(at),
   });
 
@@ -251,17 +265,17 @@ function DialBase(props: DialProps): JSX.Element {
     latest.current.props.onInput?.(at, gesture);
   };
   // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
-  const finish = (at: number, from: number, gesture: string): void => {
+  const finish = (g: { current: number; from: number; back: () => number; gesture: string }): void => {
     setSettled((n) => n + 1);
-    const told = sent.current.delete(gesture);
-    if (Number.isFinite(at) && at !== from) commitOut({ value: at, from, gesture, label: latest.current.label });
-    else if (told) latest.current.props.onCancel?.(kept.back(from), gesture);
+    const told = sent.current.delete(g.gesture);
+    if (Number.isFinite(g.current) && g.current !== g.from) commitOut({ value: g.current, from: g.from, gesture: g.gesture, label: latest.current.label });
+    else if (told) latest.current.props.onCancel?.(g.back(), g.gesture);
   };
-  const cancel = (from: number, gesture: string): void => {
+  const cancel = (g: { from: number; back: () => number; gesture: string }): void => {
     setSettled((n) => n + 1);
-    draw(from);
-    sent.current.delete(gesture);
-    latest.current.props.onCancel?.(kept.back(from), gesture);
+    draw(g.from);
+    sent.current.delete(g.gesture);
+    latest.current.props.onCancel?.(g.back(), g.gesture);
   };
   /** The tick: when a change crosses the reset value or reaches an end. */
   const ticks = (before: number, after: number): void => {
@@ -302,8 +316,8 @@ function DialBase(props: DialProps): JSX.Element {
     r.detach();
     root.current?.removeAttribute('data-running');
     if (!s) return;
-    if (how === 'commit') finish(s.current, s.from, s.gesture);
-    else if (how === 'cancel') cancel(s.from, s.gesture);
+    if (how === 'commit') finish(s);
+    else if (how === 'cancel') cancel(s);
   };
   const startRun = (s: Live, speed: number): void => {
     const view = root.current?.ownerDocument.defaultView;
@@ -354,7 +368,7 @@ function DialBase(props: DialProps): JSX.Element {
     if (!r) return;
     clearTimeout(r.timer);
     stepRun.current = null;
-    finish(r.current, r.from, r.gesture);
+    finish(r);
   };
   const bump = (sign: 1 | -1): void => {
     const l = latest.current;
@@ -363,7 +377,7 @@ function DialBase(props: DialProps): JSX.Element {
     let r = stepRun.current;
     if (!r) {
       const at = startValue();
-      r = { gesture: nextGesture('step'), from: at, current: Number.isFinite(at) ? at : l.resetValue, timer: setTimeout(() => {}, 0) };
+      r = { gesture: nextGesture('step'), from: at, back: kept.start(at), current: Number.isFinite(at) ? at : l.resetValue, timer: setTimeout(() => {}, 0) };
       stepRun.current = r;
     }
     clearTimeout(r.timer);
@@ -390,7 +404,7 @@ function DialBase(props: DialProps): JSX.Element {
       const l = latest.current;
       const at = startValue();
       const from = Number.isFinite(at) ? at : l.resetValue;
-      live.current = { gesture: nextGesture('dial'), from: at, current: from, x: l.xOf(from), lastDx: 0, samples: [{ x: 0, t: clock() }], speed: 0, second: false, fine: 1 };
+      live.current = { gesture: nextGesture('dial'), from: at, back: kept.start(at), current: from, x: l.xOf(from), lastDx: 0, samples: [{ x: 0, t: clock() }], speed: 0, second: false, fine: 1 };
     },
     onMove: (at: DragAt) => {
       const s = live.current;
@@ -434,14 +448,14 @@ function DialBase(props: DialProps): JSX.Element {
         return;
       }
       live.current = null;
-      finish(s.current, s.from, s.gesture);
+      finish(s);
     },
     onCancel: () => {
       const s = live.current;
       live.current = null;
       secondUp.current?.();
       setFine(null);
-      if (s) cancel(s.from, s.gesture);
+      if (s) cancel(s);
     },
     // A second finger held anywhere on the dial: ten times finer until it lifts.
     secondPointer: (at: DragAt) => {

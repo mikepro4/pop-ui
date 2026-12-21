@@ -269,10 +269,65 @@ test('chain: an earlier commit of the chain landing is the store catching up: th
   assert.equal(hold.until(), null);
 });
 
-test('back: while a hold is on a cancel hands back what the application gives, never the held value', () => {
+test('start: a gesture begun while nothing is held is cancelled back to its own from', () => {
   const { hold } = held<number>();
   hold.read(0.64);
-  assert.equal(hold.back(0.7), 0.7, 'no hold: the from asked');
+  const back = hold.start(0.64);
   hold.keep({ value: 0.94, from: 0.64 });
-  assert.equal(hold.back(0.94), 0.64);
+  assert.equal(back(), 0.64);
+});
+
+test('start: a gesture begun from a held commit is cancelled back to what the application gave as it began, before the bound and past it', () => {
+  const { hold, time } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  const from = hold.read(0.64);
+  assert.equal(from, 0.94, 'it begins from the held commit');
+  const back = hold.start(from);
+  time.now = 100;
+  hold.read(0.64);
+  assert.equal(back(), 0.64, 'at 100 ms');
+  time.now = HOLD_MOST + 50;
+  assert.equal(hold.read(0.64), 0.64, 'the bound: the hold is over');
+  assert.equal(back(), 0.64, 'past the bound: still what the application gave, never the held value');
+});
+
+test('start: begun from a held commit, then that commit lands while it goes on: it is cancelled back to the commit', () => {
+  const { hold } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  const back = hold.start(hold.read(0.64));
+  hold.read(0.94);
+  assert.equal(back(), 0.94);
+});
+
+test('start: begun from a held commit, then the application answers with a value of its own: it is cancelled back to that', () => {
+  const { hold } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  const back = hold.start(hold.read(0.64));
+  hold.read(0.9);
+  hold.read(0.5);
+  assert.equal(back(), 0.9, 'the answer that ended the hold, not what came after it');
+});
+
+test('start: begun from a held commit, then onCommit answered false: cancelled back to what the application gave', () => {
+  const { hold } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  const back = hold.start(hold.read(0.64));
+  hold.answer(false);
+  assert.equal(back(), 0.64);
+});
+
+test('start: begun from a held commit that lands only past the bound: cancelled back to the commit once it has landed', () => {
+  const { hold, time } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  const back = hold.start(hold.read(0.64));
+  time.now = HOLD_MOST + 200;
+  hold.read(0.64);
+  assert.equal(back(), 0.64, 'not landed yet');
+  hold.read(0.94);
+  assert.equal(back(), 0.94, 'landed, late');
 });
