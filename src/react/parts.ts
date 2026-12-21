@@ -26,8 +26,12 @@ export type RenderProp<S> =
 export type Side = 'top' | 'right' | 'bottom' | 'left';
 /** Where along that side it lines up. */
 export type Align = 'start' | 'center' | 'end';
-/** What a floating thing is placed beside: an element, or a point in the window (a right click). */
-export type Anchor = RefObject<HTMLElement | null> | { x: number; y: number };
+/**
+ * What a floating thing is placed beside: an element, or a point in the window (a right click). A point may name the
+ * element it was taken on (`from`), whose theme, density, direction and language the floating thing then takes;
+ * without it, the element at the point is asked.
+ */
+export type Anchor = RefObject<HTMLElement | null> | { x: number; y: number; from?: Element | null };
 
 /** An icon: a component (drawn with aria-hidden) or an element drawn as it is. */
 export type IconLike = ReactElement | ComponentType<Record<never, never>>;

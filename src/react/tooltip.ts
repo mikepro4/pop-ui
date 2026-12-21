@@ -1,29 +1,16 @@
 'use client';
 // A control's name, its key and, when wanted, one sentence of what it does: shown after the pointer rests on the
-// control, at once on focus from the keyboard, never on a touch. It wraps its one child and adds handlers and aria
-// to it (no element of its own round the child), and draws itself at the end of the body, placed beside the child on
-// the side asked for or the one that fits. It takes no press.
-import {
-  cloneElement,
-  createElement,
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type FocusEvent as ReactFocusEvent,
-  type JSX,
-  type PointerEvent as ReactPointerEvent,
-  type ReactElement,
-  type Ref,
-} from 'react';
+// control, at once on focus from the keyboard, never on a touch. It wraps its one child, giving it a ref and, while
+// it shows, an accessible description (no element of its own round the child, no handler of the child replaced): it
+// hears the control through listeners on the control itself. It draws itself at the end of the body, beside the
+// control on the side asked for or the one that fits, takes no press, and goes with Esc, a press, a scroll or a
+// change of the window's size.
+import { cloneElement, createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactElement, type Ref } from 'react';
 import { createPortal } from 'react-dom';
+import { carryScope, edgesOf, standBeside, watchViewport } from './float.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
-import { openLayer } from './layers.ts';
+import { useLayer } from './layers.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
-import { boxOf, place } from './place.ts';
 
 export type TooltipProps = {
   /** The control's name: one or two words. */
@@ -46,12 +33,12 @@ export type TooltipProps = {
   children: ReactElement;
 };
 
-/** How long after one tooltip closes the next opens without waiting. */
+/** Along a row: how long after the last tooltip went the next one still shows without a wait. */
 const WARM_MS = 400;
-let showing = 0;
-let lastClosed = -Infinity;
-
-const now = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
+/** The tooltips showing now, and when the last one went: shared by every tooltip of the page. */
+const row = { showing: 0, wentAt: Number.NEGATIVE_INFINITY };
+const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
+const warm = (): boolean => row.showing > 0 || clock() - row.wentAt < WARM_MS;
 
 /** The key tiles a tooltip or a menu line shows. */
 export function KeyTiles(props: { keys: string; className: string }): JSX.Element {
@@ -63,130 +50,126 @@ export function KeyTiles(props: { keys: string; className: string }): JSX.Elemen
   );
 }
 
+function byKeyboard(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
 export function Tooltip(props: TooltipProps): JSX.Element {
   const { label, keys, more, side = 'top', align = 'center', delay = 350, kind = 'description', disabled = false, open, children } = props;
   const id = useId();
-  const [hovered, setHovered] = useState(false);
-  const trigger = useRef<HTMLElement | null>(null);
+  // Whether the pointer or the keyboard asks for it; `open` overrides either way.
+  const [asked, setAsked] = useState(false);
+  const control = useRef<HTMLElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const shown = !disabled && open !== false && (open === true || hovered);
+  const shown = !disabled && open !== false && (open === true || asked);
 
-  const stopTimer = (): void => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  const hide = useCallback(() => {
-    stopTimer();
-    setHovered(false);
-  }, []);
-  const show = (at: 'now' | 'later'): void => {
-    if (disabled) return;
-    stopTimer();
-    if (at === 'now' || showing > 0 || now() - lastClosed < WARM_MS) setHovered(true);
-    else timer.current = setTimeout(() => setHovered(true), delay);
-  };
-
-  useEffect(() => stopTimer, []);
+  // The control's own listeners: hover (not a finger), leave, press, focus coming in and going out. Attached to
+  // whatever element the child draws, again if it draws another.
+  const wanted = useRef({ delay, disabled });
+  wanted.current = { delay, disabled };
+  const heard = useRef<{ el: HTMLElement; off: () => void } | null>(null);
+  useBrowserLayoutEffect(() => {
+    const el = control.current;
+    if (heard.current?.el === el) return;
+    heard.current?.off();
+    heard.current = null;
+    if (!el) return;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const drop = (): void => {
+      clearTimeout(wait);
+      setAsked(false);
+    };
+    const ask = (now: boolean): void => {
+      clearTimeout(wait);
+      if (wanted.current.disabled) return;
+      if (now || warm()) setAsked(true);
+      else wait = setTimeout(() => setAsked(true), wanted.current.delay);
+    };
+    const over = (event: PointerEvent): void => {
+      const from = event.relatedTarget as Node | null;
+      if (event.pointerType === 'touch' || (from && el.contains(from))) return;
+      ask(false);
+    };
+    const out = (event: PointerEvent): void => {
+      const to = event.relatedTarget as Node | null;
+      if (!to || !el.contains(to)) drop();
+    };
+    const focusIn = (event: FocusEvent): void => {
+      if (event.target instanceof Element && byKeyboard(event.target)) ask(true);
+    };
+    const focusOut = (event: FocusEvent): void => {
+      const to = event.relatedTarget as Node | null;
+      if (!to || !el.contains(to)) drop();
+    };
+    const events: [string, EventListener][] = [
+      ['pointerover', over as EventListener],
+      ['pointerout', out as EventListener],
+      ['pointerdown', drop],
+      ['focusin', focusIn as EventListener],
+      ['focusout', focusOut as EventListener],
+    ];
+    for (const [name, fn] of events) el.addEventListener(name, fn);
+    heard.current = {
+      el,
+      off: () => {
+        clearTimeout(wait);
+        for (const [name, fn] of events) el.removeEventListener(name, fn);
+      },
+    };
+  });
+  useEffect(
+    () => () => {
+      heard.current?.off();
+      heard.current = null;
+    },
+    [],
+  );
   useEffect(() => {
-    if (disabled) hide();
-  }, [disabled, hide]);
+    if (disabled) setAsked(false);
+  }, [disabled]);
 
-  // While it shows: counted for the warm passage, the top layer for Esc, closed by a scroll or a resize.
+  // While it shows it is counted for the row, sits on the layer stack (Esc reaches it first; it holds no press) and
+  // goes when anything scrolls or the window changes size.
+  useLayer(shown, {
+    holds: () => false,
+    surface: () => box.current,
+    passive: true,
+    escape: () => setAsked(false),
+    outside: () => setAsked(false),
+  }, () => control.current?.ownerDocument);
   useEffect(() => {
     if (!shown) return;
-    showing += 1;
-    const doc = trigger.current?.ownerDocument ?? document;
-    const view = doc.defaultView;
-    const close = openLayer(doc, {
-      contains: (node) => Boolean(trigger.current?.contains(node) || box.current?.contains(node)),
-      root: () => box.current,
-      onEscape: () => hide(),
-      onOutside: () => hide(),
-    });
-    const away = (): void => hide();
-    view?.addEventListener('scroll', away, true);
-    view?.addEventListener('resize', away);
+    row.showing += 1;
+    const stop = watchViewport(control.current?.ownerDocument.defaultView, () => setAsked(false));
     return () => {
-      showing -= 1;
-      lastClosed = now();
-      close();
-      view?.removeEventListener('scroll', away, true);
-      view?.removeEventListener('resize', away);
+      stop();
+      row.showing -= 1;
+      row.wentAt = clock();
     };
-  }, [shown, hide]);
+  }, [shown]);
 
-  // Placed once its size is known, written to the element (no render of its own).
+  // Placed once drawn, measured as laid out, and again only when its words change.
   useBrowserLayoutEffect(() => {
     const el = box.current;
-    const at = trigger.current;
+    const at = control.current;
     if (!shown || !el || !at) return;
-    const view = el.ownerDocument.defaultView;
-    const r = el.getBoundingClientRect();
-    const placed = place({
-      anchor: boxOf(at),
-      size: { width: r.width, height: r.height },
-      view: { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 },
-      side,
-      align,
-      offset: 8,
-    });
-    el.style.left = `${placed.left}px`;
-    el.style.top = `${placed.top}px`;
-    el.setAttribute('data-side', placed.side);
-    el.setAttribute('data-placed', '');
-  });
+    carryScope(at, el);
+    standBeside(el, edgesOf(at), { side, align, gap: 8 });
+  }, [shown, label, keys, more, side, align]);
 
-  const childProps = (children.props ?? {}) as Record<string, unknown> & { ref?: Ref<HTMLElement> };
-  const triggerRef = useMemo(() => joinRefs(trigger, childProps.ref), [childProps.ref]);
-  const call = (name: string, event: unknown): void => {
-    const own = childProps[name];
-    if (typeof own === 'function') (own as (e: unknown) => void)(event);
-  };
-  const describedBy = [childProps['aria-describedby'], shown && kind === 'description' ? id : undefined].filter(Boolean).join(' ') || undefined;
+  const theirs = (children.props ?? {}) as { ref?: Ref<HTMLElement>; 'aria-describedby'?: string };
+  const ref = useMemo(() => joinRefs(control, theirs.ref), [theirs.ref]);
+  const describedBy = [theirs['aria-describedby'], shown && kind === 'description' ? id : undefined].filter(Boolean).join(' ') || undefined;
+  const child = cloneElement(children, { ref, 'aria-describedby': describedBy } as Record<string, unknown>);
 
-  const trigger$ = cloneElement(children, {
-    ref: triggerRef,
-    'aria-describedby': describedBy,
-    onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
-      call('onPointerEnter', event);
-      if (event.pointerType !== 'touch') show('later');
-    },
-    onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
-      call('onPointerLeave', event);
-      hide();
-    },
-    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-      call('onPointerDown', event);
-      hide();
-    },
-    onFocus: (event: ReactFocusEvent<HTMLElement>) => {
-      call('onFocus', event);
-      let byKeys = false;
-      try {
-        byKeys = event.currentTarget.matches(':focus-visible');
-      } catch {
-        byKeys = false;
-      }
-      if (byKeys) show('now');
-    },
-    onBlur: (event: ReactFocusEvent<HTMLElement>) => {
-      call('onBlur', event);
-      hide();
-    },
-  } as Record<string, unknown>);
-
-  if (!shown || typeof document === 'undefined') return trigger$;
+  if (!shown || typeof document === 'undefined') return child;
   const tip = createElement(
     'div',
-    {
-      ref: box,
-      id,
-      role: 'tooltip',
-      className: 'pu-tooltip',
-      'aria-hidden': kind === 'label' ? true : undefined,
-      'data-side': side,
-    },
+    { ref: box, id, role: 'tooltip', className: 'pu-tooltip', 'aria-hidden': kind === 'label' ? true : undefined, 'data-side': side },
     createElement(
       'span',
       { className: 'pu-tooltip__line' },
@@ -195,6 +178,5 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     ),
     more ? createElement('span', { className: 'pu-tooltip__more' }, more) : null,
   );
-  const host = trigger.current?.ownerDocument.body ?? document.body;
-  return createElement(Fragment, null, trigger$, createPortal(tip, host));
+  return createElement(Fragment, null, child, createPortal(tip, control.current?.ownerDocument.body ?? document.body));
 }

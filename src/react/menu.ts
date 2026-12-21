@@ -3,9 +3,11 @@
 // keys at the end, every line on one line, with submenus that open to the end side. The mechanism every right-click
 // menu of POP UI is drawn with.
 //
-// The menu is drawn at the end of the body, placed beside its anchor and flipped to fit; a submenu beside its line.
-// Focus moves through the lines (roving: the line in hand has the focus), letters jump to a line, Esc closes one
-// level, a press outside closes them all, and choosing a line closes the menu, gives focus back, then runs the line.
+// Each level is drawn at the end of the body, with the scope (theme, density, direction, language) of the place it
+// was opened from, placed beside its anchor and flipped to fit; a submenu beside its line. Each level is a layer of
+// its own: Esc closes the top one, a press outside closes the levels it misses. Focus moves through the lines (the
+// line in hand has the focus), letters jump to a line, and choosing a line closes the menu, gives focus back, then
+// runs the line. A scroll outside the menu or a change of the window's size closes it.
 import {
   cloneElement,
   createElement,
@@ -24,11 +26,13 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { carryScope, edgesOf, isRtl, standBeside, watchViewport } from './float.ts';
+import { focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
-import { openLayer } from './layers.ts';
+import { useLayer } from './layers.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
-import { boxOf, place, pointBox, type Box } from './place.ts';
+import { pointEdges, type Edges } from './place.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 
 export type MenuItem = {
@@ -69,12 +73,15 @@ export type MenuProps = {
   loading?: number;
 };
 
-/** Where focus goes as a menu opens: its first line, its last, the menu itself (opened by a press), or nowhere (a
- *  submenu opened by the pointer resting on its line, whose menu keeps the keys). */
+/** Where focus goes as a level opens, or is asked to again: its first line, its last, the menu itself (opened by a
+ *  press), or nowhere (a submenu opened by the pointer resting on its line: the keys stay with that line). */
 type Landing = 'first' | 'last' | 'menu' | 'none';
 
+/** Letters typed within this many ms of each other are read as one word. */
 const TYPEAHEAD_MS = 600;
 const SUBMENU_REST_MS = 100;
+/** The menu's inset: a submenu's first line stands level with the line that opened it. */
+const INSET = 4;
 
 const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry);
 const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
@@ -92,25 +99,64 @@ function keyboardHasFocus(): boolean {
   }
 }
 
+/**
+ * Typeahead as a small buffer: each letter is added to it and it empties itself TYPEAHEAD_MS after the last one. A
+ * word is looked for from the line in hand; one letter, or the same letter typed again and again, from the line after
+ * it, so pressing it again walks through the lines it starts.
+ */
+function useTypeahead(): (letter: string, labels: readonly (string | null)[], from: number) => number {
+  const buffer = useRef({ letters: '', clear: undefined as ReturnType<typeof setTimeout> | undefined });
+  useEffect(() => () => clearTimeout(buffer.current.clear), []);
+  return useCallback((letter, labels, from) => {
+    const b = buffer.current;
+    clearTimeout(b.clear);
+    b.letters += letter.toLowerCase();
+    b.clear = setTimeout(() => {
+      b.letters = '';
+    }, TYPEAHEAD_MS);
+    const first = b.letters.charAt(0);
+    const oneLetter = [...b.letters].every((c) => c === first);
+    const word = oneLetter ? first : b.letters;
+    const start = oneLetter ? from + 1 : Math.max(from, 0);
+    for (let step = 0; step < labels.length; step += 1) {
+      const index = (start + step) % labels.length;
+      if (labels[index]?.toLowerCase().startsWith(word)) return index;
+    }
+    return -1;
+  }, []);
+}
+
 type ListProps = {
   menuId: string;
   entries: readonly MenuEntry[];
   level: number;
-  /** Level 0: the anchor; a submenu: its line. */
-  anchor: () => Box | null;
+  /** Level 0: the anchor; a submenu: its line beside its menu. */
+  anchor: () => Edges | null;
+  /** Changes when the anchor moves (a point opened again elsewhere): the level is placed again. */
+  anchorKey: string;
+  /** The element whose scope the level takes. */
+  scopeFrom: () => Element | null;
   side: Side;
   align: Align;
-  offset: number;
+  gap: number;
+  /** Where it goes when neither side has room: a submenu below its line. */
+  fallback?: Side;
   label: string | undefined;
   minWidth: number | undefined;
   loading: number | undefined;
   landing: Landing;
+  /** Changes when the parent asks for the landing again (→ on a submenu already open). */
+  landAgain: number;
   /** The id of the line that opened it (a submenu), for aria-labelledby. */
   ownerId?: string;
+  /** Besides its panel, what a press may land on without closing it (level 0: the trigger). */
+  alsoHolds?: (node: Node) => boolean;
   /** Run a line: close everything, give focus back, run it. */
   run(item: MenuItem): void;
-  /** Esc or ← in a submenu: close this level. */
+  /** Esc or ←: close this level and give focus back to what opened it. */
   back(): void;
+  /** A press outside: close this level, focus left where the press put it. */
+  dismiss(): void;
   /** ⇥: close everything; focus goes on from the trigger. */
   leave(): void;
   /** The pointer reached this list (a submenu): its parent keeps it open. */
@@ -119,15 +165,15 @@ type ListProps = {
 };
 
 function MenuList(props: ListProps): JSX.Element {
-  const { menuId, entries, level, side, align, offset, label, minWidth, loading, landing, ownerId, run, back, leave, onEnter } = props;
+  const { menuId, entries, level, anchorKey, side, align, gap, label, minWidth, loading, landing, landAgain, ownerId, run, back, dismiss, leave, onEnter } = props;
   const platform = useKeyPlatform();
   const baseId = useId();
   const panel = useRef<HTMLDivElement | null>(null);
   const lines = useRef(new Map<number, HTMLDivElement>());
   const [active, setActive] = useState(-1);
-  const [sub, setSub] = useState<{ index: number; landing: Landing } | null>(null);
+  const [sub, setSub] = useState<{ index: number; landing: Landing; again: number } | null>(null);
   const subTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const typed = useRef<{ text: string; at: number }>({ text: '', at: 0 });
+  const seek = useTypeahead();
 
   const usable = entries.map((entry, index) => (isItem(entry) && !isOff(entry) ? index : -1)).filter((i) => i >= 0);
   const lineId = (index: number): string => `${baseId}-${index}`;
@@ -135,7 +181,14 @@ function MenuList(props: ListProps): JSX.Element {
   const focusLine = useCallback((index: number) => {
     setActive(index);
     const el = lines.current.get(index);
-    if (el) el.focus({ preventScroll: false });
+    const box = panel.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // A list taller than its room scrolls itself, never the page, to show the line in hand.
+    if (box && box.scrollHeight > box.clientHeight) {
+      if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop - INSET;
+      else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight + INSET;
+    }
   }, []);
 
   const stopSubTimer = (): void => {
@@ -144,40 +197,33 @@ function MenuList(props: ListProps): JSX.Element {
   };
   useEffect(() => stopSubTimer, []);
 
-  // Placed once drawn; written to the element. Focus lands as it opens.
+  // Every level is a layer: Esc closes the top one, a press outside closes each level it misses.
+  useLayer(true, {
+    holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),
+    surface: () => panel.current,
+    escape: () => back(),
+    outside: () => dismiss(),
+  });
+
+  // Placed once drawn, in the scope of where it was opened, and again only when its lines or its anchor change.
+  const shape = entries.map((e) => (isItem(e) ? `${e.label}\t${e.keys ?? ''}\t${e.items ? '>' : ''}` : e.type)).join('\n') + `\n${loading ?? 0}`;
   useBrowserLayoutEffect(() => {
     const el = panel.current;
     const at = props.anchor();
     if (!el || !at) return;
-    const view = el.ownerDocument.defaultView;
-    el.style.maxHeight = '';
-    const r = el.getBoundingClientRect();
-    const placed = place({
-      anchor: at,
-      size: { width: r.width, height: r.height },
-      view: { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 },
-      side,
-      align,
-      offset,
-    });
-    el.style.left = `${placed.left}px`;
-    el.style.top = `${placed.top}px`;
-    if (r.height > placed.room && placed.room > 0) el.style.maxHeight = `${placed.room}px`;
-    el.setAttribute('data-side', placed.side);
-    el.setAttribute('data-placed', '');
-  });
+    carryScope(props.scopeFrom(), el);
+    standBeside(el, at, { side, align, gap, ...(props.fallback ? { fallback: props.fallback } : {}) }, true);
+  }, [shape, anchorKey, side, align, gap]);
   useBrowserLayoutEffect(() => {
     if (landing === 'none') return;
-    if (landing === 'menu') panel.current?.focus({ preventScroll: true });
-    else if (landing === 'first' && usable.length) focusLine(usable[0] as number);
+    if (landing === 'first' && usable.length) focusLine(usable[0] as number);
     else if (landing === 'last' && usable.length) focusLine(usable[usable.length - 1] as number);
     else panel.current?.focus({ preventScroll: true });
-    // Only as it opens.
-  }, []);
+  }, [landAgain]);
 
   const openSub = (index: number, how: Landing): void => {
     stopSubTimer();
-    setSub({ index, landing: how });
+    setSub((now) => ({ index, landing: how, again: (now?.again ?? 0) + 1 }));
   };
   const closeSub = (): void => {
     stopSubTimer();
@@ -188,6 +234,7 @@ function MenuList(props: ListProps): JSX.Element {
     const entry = entries[index];
     if (!entry || !isItem(entry) || isOff(entry)) return;
     if (entry.items) {
+      // Opened by resting on it or not: the keys go into it.
       openSub(index, 'first');
       return;
     }
@@ -209,76 +256,42 @@ function MenuList(props: ListProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // Keys of a submenu are its own: they bubble through the parent's panel in React's tree, not in the page's.
     if (event.target instanceof Element && event.target.closest('[data-pu-menu-level]') !== panel.current) return;
-    const rtl = panel.current ? panel.current.ownerDocument.defaultView?.getComputedStyle(panel.current).direction === 'rtl' : false;
+    const rtl = isRtl(panel.current);
     const inward = rtl ? 'ArrowLeft' : 'ArrowRight';
     const outward = rtl ? 'ArrowRight' : 'ArrowLeft';
-    const stop = (): void => {
+    const take = (): void => {
       event.preventDefault();
       event.stopPropagation();
     };
-    switch (event.key) {
-      case 'ArrowDown':
-        stop();
-        move(active, 1);
-        return;
-      case 'ArrowUp':
-        stop();
-        move(active, -1);
-        return;
-      case 'Home':
-        stop();
-        if (usable.length) focusLine(usable[0] as number);
-        return;
-      case 'End':
-        stop();
-        if (usable.length) focusLine(usable[usable.length - 1] as number);
-        return;
-      case 'Enter':
-      case ' ': {
-        stop();
-        if (active >= 0) choose(active);
-        return;
-      }
-      case 'Escape':
-        stop();
-        back();
-        return;
-      case 'Tab':
-        leave();
-        return;
-      default:
-        break;
-    }
-    if (event.key === inward) {
-      stop();
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      take();
+      move(active, event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Home' || event.key === 'End') {
+      take();
+      if (usable.length) focusLine(usable[event.key === 'Home' ? 0 : usable.length - 1] as number);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      take();
+      if (active >= 0) choose(active);
+    } else if (event.key === 'Tab') {
+      leave();
+    } else if (event.key === inward) {
+      take();
       const entry = entries[active];
       if (entry && isItem(entry) && entry.items && !isOff(entry)) openSub(active, 'first');
-      return;
-    }
-    if (event.key === outward) {
-      stop();
+    } else if (event.key === outward) {
+      take();
       if (level > 0) back();
-      return;
-    }
-    // Typeahead: letters move to the next line that starts with them; disabled lines too, to hear their reason.
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      stop();
-      const at = Date.now();
-      const text = (at - typed.current.at < TYPEAHEAD_MS ? typed.current.text : '') + event.key.toLowerCase();
-      typed.current = { text, at };
-      const order = entries.map((_, i) => (active + 1 + i) % entries.length);
-      // A single letter pressed again goes on to the next match; letters joined look from the line in hand.
-      const from = text.length > 1 ? [active, ...order] : order;
-      const found = from.find((i) => {
-        const entry = entries[i];
-        return entry && isItem(entry) && entry.label.toLowerCase().startsWith(text);
-      });
-      if (found !== undefined && found >= 0) focusLine(found);
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      // Disabled lines are found too, to hear their reason.
+      take();
+      const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);
+      if (found >= 0) focusLine(found);
     }
   };
 
   const marks = entries.some((e) => isItem(e) && (e.items || e.checked !== undefined));
   const icons = entries.some((e) => isItem(e) && e.icon !== undefined);
+  const endSide: Side = isRtl(panel.current) ? 'left' : 'right';
 
   const drawLine = (entry: MenuEntry, index: number): ReactNode => {
     if (!isItem(entry)) {
@@ -288,7 +301,6 @@ function MenuList(props: ListProps): JSX.Element {
     const off = isOff(entry);
     const reason = typeof entry.disabled === 'string' ? entry.disabled : undefined;
     const reasonId = reason ? `${lineId(index)}-why` : undefined;
-    const role = entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem';
     const line = createElement(
       'div',
       {
@@ -298,7 +310,7 @@ function MenuList(props: ListProps): JSX.Element {
           if (el) lines.current.set(index, el);
           else lines.current.delete(index);
         },
-        role,
+        role: entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem',
         tabIndex: -1,
         className: 'pu-menu__line',
         'aria-checked': entry.checked === undefined ? undefined : entry.checked,
@@ -338,13 +350,13 @@ function MenuList(props: ListProps): JSX.Element {
       marks
         ? createElement(
             'span',
-            { className: 'pu-menu__mark', 'aria-hidden': true },
+            { className: entry.items ? 'pu-menu__mark pu-menu__mark--sub' : 'pu-menu__mark', 'aria-hidden': true },
             entry.items ? createElement(Glyph, { name: 'chevron-right' }) : entry.checked ? createElement(Glyph, { name: 'check' }) : null,
           )
         : null,
       reasonId ? createElement('span', { id: reasonId, hidden: true }, reason) : null,
     );
-    return reason ? createElement(Tooltip, { key: index, label: reason, kind: 'label', side: 'right', children: line }) : line;
+    return reason ? createElement(Tooltip, { key: index, label: reason, kind: 'label', side: endSide, children: line }) : line;
   };
 
   const skeletons = Array.from({ length: Math.max(0, loading ?? 0) }, (_, i) =>
@@ -359,22 +371,26 @@ function MenuList(props: ListProps): JSX.Element {
           menuId,
           entries: opened.items,
           level: level + 1,
+          // Beside this level's edge (as laid out, not as its opening scales it), level with the line.
           anchor: () => {
             const line = lines.current.get(sub.index);
             const box = panel.current;
             if (!line || !box) return null;
-            const p = boxOf(box);
-            const l = boxOf(line);
-            // Beside the menu's edge, its first line level with the line that opened it.
-            return { left: p.left, width: p.width, top: l.top - 4, height: l.height + 8 };
+            const left = parseFloat(box.style.left) || 0;
+            const lineTop = (parseFloat(box.style.top) || 0) + line.offsetTop - box.scrollTop;
+            return { left, right: left + box.offsetWidth, top: lineTop - INSET, bottom: lineTop + line.offsetHeight + INSET };
           },
-          side: panel.current?.ownerDocument.defaultView?.getComputedStyle(panel.current).direction === 'rtl' ? 'left' : 'right',
+          anchorKey: String(sub.index),
+          scopeFrom: () => lines.current.get(sub.index) ?? panel.current,
+          side: isRtl(panel.current) ? 'left' : 'right',
           align: 'start',
-          offset: 2,
+          gap: 2,
+          fallback: 'bottom',
           label: opened.label,
           minWidth: undefined,
           loading: undefined,
           landing: sub.landing,
+          landAgain: sub.again,
           ownerId: lineId(sub.index),
           run,
           back: () => {
@@ -382,6 +398,7 @@ function MenuList(props: ListProps): JSX.Element {
             closeSub();
             focusLine(index);
           },
+          dismiss: closeSub,
           leave,
           onEnter: stopSubTimer,
         })
@@ -421,70 +438,77 @@ export function Menu(props: MenuProps): JSX.Element {
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const [landing, setLanding] = useState<Landing>('menu');
-  // A menu opened at an anchor from the keyboard (⇧ F10 on a focused thing) lands on its first line.
+  const triggerEl = useRef<HTMLElement | null>(null);
+  // What had focus as it opened, read as it opens (before the list moves focus in), to give it back.
   const wasOpen = useRef(false);
-  const anchoredLanding = useRef<Landing>('menu');
-  const returnTo = useRef<HTMLElement | null>(null);
+  const atAnchorLanding = useRef<Landing>('menu');
+  const opener = useRef<Opener>({ element: null, around: [] });
   if (open && !wasOpen.current) {
-    // What had focus as it opened, to give it back (read before the list moves focus in).
-    if (!trigger) anchoredLanding.current = keyboardHasFocus() ? 'first' : 'menu';
+    // A menu opened at an anchor from the keyboard (⇧ F10 on a focused thing) lands on its first line.
+    if (!trigger) atAnchorLanding.current = keyboardHasFocus() ? 'first' : 'menu';
     const had = typeof document === 'undefined' ? null : document.activeElement;
-    returnTo.current = had instanceof HTMLElement && had !== document.body ? had : null;
+    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== document.body ? had : null));
   }
   wasOpen.current = open;
   const [menuId] = useState(() => {
     menus += 1;
     return `pu-menu-${menus}`;
   });
-  const triggerEl = useRef<HTMLElement | null>(null);
-  const panelEl = useRef<HTMLDivElement | null>(null);
   const theirRef = (trigger?.props as { ref?: Ref<HTMLElement> } | undefined)?.ref;
   const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
+  const told = useRef(onOpenChange);
+  told.current = onOpenChange;
 
   const setOpen = useCallback(
     (next: boolean) => {
       if (given === undefined) setOwn(next);
-      onOpenChange?.(next);
+      told.current?.(next);
     },
-    [given, onOpenChange],
+    [given],
   );
-
+  // How the menu is closing: 'outside' leaves focus where the press put it; 'returned' has already given it back.
+  const closing = useRef<'outside' | 'returned' | null>(null);
+  const doc = (): Document | null => triggerEl.current?.ownerDocument ?? (typeof document === 'undefined' ? null : document);
   const giveBack = (): void => {
-    const to = triggerEl.current ?? returnTo.current;
-    if (to && to.isConnected) to.focus({ preventScroll: true });
+    const home = doc();
+    closing.current = 'returned';
+    if (home) returnFocus(home, opener.current);
+  };
+  const close = (how: 'back' | 'outside' | 'away'): void => {
+    if (how === 'back') giveBack();
+    else if (how === 'outside') closing.current = 'outside';
+    setOpen(false);
   };
 
-  // The layer: a press outside closes it (focus stays where the press put it); Esc is the menu's own keys, and
-  // reaches here only when focus is outside the menu.
+  // While open: a scroll outside the menu or a change of the window's size closes it. As it closes by any other way
+  // than a press outside (its owner set open to false), focus left inside it goes back to what had it.
   useEffect(() => {
     if (!open) return;
-    const doc = triggerEl.current?.ownerDocument ?? document;
-    const inside = (node: Node): boolean => {
-      const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
-      return Boolean(el?.closest(`[data-pu-menu="${menuId}"]`) || (triggerEl.current && triggerEl.current.contains(node)));
-    };
-    return openLayer(doc, {
-      contains: inside,
-      root: () => panelEl.current,
-      onEscape: () => {
-        setOpen(false);
-        giveBack();
-      },
-      onOutside: () => setOpen(false),
+    closing.current = null;
+    const home = doc();
+    const stop = watchViewport(home?.defaultView, (event) => {
+      const target = event.target as Element | null;
+      if (event.type === 'scroll' && typeof target?.closest === 'function' && target.closest(`[data-pu-menu="${menuId}"]`)) return;
+      const inside = home ? home.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`) : null;
+      close(inside ? 'back' : 'away');
     });
-    // giveBack reads refs only.
-  }, [open, menuId, setOpen]);
+    return () => {
+      stop();
+      if (home && closing.current === null && focusIsIn(home, null)) returnFocus(home, opener.current);
+    };
+    // close and giveBack read refs only.
+  }, [open, menuId]);
 
-  const anchorBox = (): Box | null => {
-    if (anchor && !('current' in anchor)) return pointBox(anchor);
-    const el = anchorElement(anchor) ?? triggerEl.current;
-    return el ? boxOf(el) : null;
+  const scopeFrom = (): Element | null => {
+    if (triggerEl.current) return triggerEl.current;
+    if (anchor && 'current' in anchor) return anchor.current;
+    if (anchor) return anchor.from ?? doc()?.elementFromPoint?.(anchor.x, anchor.y) ?? opener.current.element;
+    return opener.current.element;
   };
-
-  const run = (item: MenuItem): void => {
-    setOpen(false);
-    giveBack();
-    item.onSelect?.();
+  const anchorEdges = (): Edges | null => {
+    if (anchor && !('current' in anchor)) return pointEdges(anchor);
+    const el = anchorElement(anchor) ?? triggerEl.current;
+    return el ? edgesOf(el) : null;
   };
 
   const list = open
@@ -492,24 +516,25 @@ export function Menu(props: MenuProps): JSX.Element {
         menuId,
         entries: items,
         level: 0,
-        anchor: anchorBox,
+        anchor: anchorEdges,
+        anchorKey: anchor && !('current' in anchor) ? `${anchor.x},${anchor.y}` : '',
+        scopeFrom,
         side,
         align,
-        offset: anchor && !('current' in anchor) ? 2 : 6,
+        gap: anchor && !('current' in anchor) ? 2 : 6,
         label,
         minWidth,
         loading,
-        landing: trigger ? landing : anchoredLanding.current,
-        run,
-        back: () => {
-          setOpen(false);
-          giveBack();
+        landing: trigger ? landing : atAnchorLanding.current,
+        landAgain: 0,
+        alsoHolds: (node) => Boolean(triggerEl.current?.contains(node)),
+        run: (item) => {
+          close('back');
+          item.onSelect?.();
         },
-        leave: () => {
-          setOpen(false);
-          giveBack();
-        },
-        panelRef: panelEl,
+        back: () => close('back'),
+        dismiss: () => close('outside'),
+        leave: () => close('back'),
       })
     : null;
 

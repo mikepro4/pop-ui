@@ -204,3 +204,36 @@ test('IconButton render: tones at rest, pressed, disabled and loading, in compac
         m.unmount();
       }
 });
+
+test('IconButton: after a long press that no click followed, the keyboard still presses it; a pen holds as a finger does', async () => {
+  let clicks = 0;
+  const m = mount(h(IconButton, { id: 'b', icon: Icon, label: 'Glow', onClick: () => (clicks += 1) }));
+  const b = m.find('#b')!;
+  fire(b, new dom.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 5, clientX: 5, clientY: 5, button: 0, buttons: 1 }));
+  await wait(480);
+  assert.equal(tip()?.textContent, 'Glow');
+  fire(b, new dom.PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 5, clientX: 5, clientY: 5 }));
+  // The system sent no click after the lift. Later, ↵ presses the button: a click with no detail.
+  await wait(120);
+  fire(b, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+  assert.equal(clicks, 1, 'nothing left over from the hold swallows it');
+  m.render(h(IconButton, { id: 'b', icon: Icon, label: 'Glow', menu: [{ id: 'x', label: 'Reset' }] }));
+  fire(b, new dom.PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen', pointerId: 6, clientX: 5, clientY: 5, button: 0, buttons: 1 }));
+  await wait(480);
+  assert.ok(dom.document.querySelector('[role="menu"]'), 'a pen held still opens its menu');
+  fire(b, new dom.PointerEvent('pointerup', { bubbles: true, pointerType: 'pen', pointerId: 6, clientX: 5, clientY: 5 }));
+  m.unmount();
+});
+
+test('IconButton: its menu takes the theme, density and direction of the place the button sits in', () => {
+  const m = mount(
+    h('div', { 'data-theme': 'light', 'data-density': 'comfortable', dir: 'rtl' }, h(IconButton, { id: 'b', icon: Icon, label: 'Glow', menu: [{ id: 'x', label: 'Reset' }] })),
+  );
+  rightClick(m.find('#b')!, 30, 30);
+  const menu = dom.document.querySelector<HTMLElement>('[role="menu"]')!;
+  assert.deepEqual(
+    ['data-theme', 'data-density', 'dir'].map((name) => menu.getAttribute(name)),
+    ['light', 'comfortable', 'rtl'],
+  );
+  m.unmount();
+});

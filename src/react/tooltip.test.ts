@@ -1,7 +1,7 @@
 // The tooltip: after a rest, at once from the keyboard, never on a touch; one wait along a row; Esc closes it and
-// nothing else; placed and flipped by the window; label or description.
-import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
-import { fire, focusByKeys, hover, leave, mount, placeAt, press, typeKey, wait, cleanup } from './render.test-helper.ts';
+// nothing else; placed and flipped by the window; label or description; the scope of where it was opened.
+import { dom, hearEsc } from './dom.test-helper.ts';
+import { fire, focusByKeys, hover, leave, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
@@ -117,7 +117,7 @@ test('sides: right of a control at the window’s right edge flips to the left; 
   }
   const m = mount(h(Tooltip, { label: 'Size', side: 'right', children: h('button', { type: 'button', id: 'b' }) }));
   placeAt(m.find('#b')!, { left: dom.innerWidth - 30, top: 300, width: 24, height: 24 });
-  const restore = sizeTips(120, 23);
+  const restore = sizeAll('pu-tooltip', 120, 23);
   focusByKeys(m.find('#b')!);
   assert.equal(tip()!.getAttribute('data-side'), 'left');
   assert.equal(tip()!.style.left, `${dom.innerWidth - 30 - 8 - 120}px`);
@@ -125,17 +125,22 @@ test('sides: right of a control at the window’s right edge flips to the left; 
   m.unmount();
 });
 
-function sizeTips(width: number, height: number): () => void {
-  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
-  const before = proto.getBoundingClientRect;
-  proto.getBoundingClientRect = function (this: HTMLElement) {
-    if (this.classList?.contains('pu-tooltip')) return { left: 0, top: 0, x: 0, y: 0, width, height, right: width, bottom: height, toJSON() {} } as DOMRect;
-    return before.call(this);
-  };
-  return () => {
-    proto.getBoundingClientRect = before;
-  };
-}
+test('it takes the theme, density, direction and language of the place its control sits in', () => {
+  const m = mount(
+    h('div', { 'data-theme': 'light', 'data-density': 'comfortable', dir: 'rtl', lang: 'ar' }, h(Tooltip, { label: 'Size', children: h('button', { type: 'button', id: 'b' }) })),
+  );
+  focusByKeys(m.find('#b')!);
+  const box = tip()!;
+  assert.deepEqual(
+    ['data-theme', 'data-density', 'dir', 'lang'].map((name) => box.getAttribute(name)),
+    ['light', 'comfortable', 'rtl', 'ar'],
+  );
+  m.unmount();
+  const n = mount(h(Tooltip, { label: 'Size', children: h('button', { type: 'button', id: 'b' }) }));
+  focusByKeys(n.find('#b')!);
+  assert.equal(tip()!.getAttribute('data-theme'), null, 'nothing set where nothing is');
+  n.unmount();
+});
 
 test('disabled never opens; open forces it; a scroll closes it', async () => {
   const m = mount(h(Tooltip, { label: 'Off', disabled: true, children: h('button', { type: 'button', id: 'b' }) }));
@@ -167,8 +172,8 @@ test('the child keeps its own handlers and ref', () => {
   m.unmount();
 });
 
-test('unmounted while shown: no listener and no layer left behind', () => {
-  const watch = watchWindowListeners();
+test('unmounted while shown: no listener on the window or the document and no layer left behind', () => {
+  const watch = watchListeners();
   const m = row();
   focusByKeys(m.find('#one')!);
   assert.equal(layersOpen(dom.document), 1);

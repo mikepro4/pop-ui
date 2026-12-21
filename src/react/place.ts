@@ -1,116 +1,118 @@
-// Where a floating part stands: beside its anchor on the side asked for, flipped to the other side when it does not
-// fit there and fits better there, shifted along its side to stay a margin inside the window and outside the safe
-// insets. Pure arithmetic over rectangles, so it is the same on a server, in a test and in a browser; the parts
-// measure and write the result themselves.
+// Placement as plain arithmetic: given the edges of the thing a floating part belongs to, the part's own size and the
+// window, say where the part's corner goes. No DOM here (float.ts measures and writes), so a server, a test and a
+// browser all get the same answer.
+//
+// The two sides along one axis are candidates. The side asked for wins when the part fits there; otherwise the side
+// facing it wins when it fits; otherwise a fallback side (or the one facing it) when it fits; otherwise whichever of
+// the first two has more room. Along the other axis the part lines up with the anchor's
+// start, centre or end, turns its alignment over when that keeps it inside, and is finally pushed inside the field
+// (the window less its margin and the screen's safe insets).
 import type { Align, Side } from './parts.ts';
 
-export type Box = { left: number; top: number; width: number; height: number };
+/** A rectangle by its four edges, in window pixels. A point is a rectangle whose edges meet. */
+export type Edges = { left: number; top: number; right: number; bottom: number };
 
-export type PlaceOptions = {
-  /** The anchor's rectangle in the window (a point is a rectangle of no size). */
-  anchor: Box;
-  /** The floating part's own size. */
-  size: { width: number; height: number };
-  /** The window's size. */
-  view: { width: number; height: number };
+export type Request = {
+  /** What the part stands beside. */
+  anchor: Edges;
+  /** The part's own size, untransformed. */
+  width: number;
+  height: number;
+  /** The window's inner size. */
+  viewport: { width: number; height: number };
   side?: Side;
   align?: Align;
-  /** From the anchor. Default 6. */
-  offset?: number;
-  /** Kept free inside the window. Default 8. */
+  /** Where to go when neither the side asked for nor the one facing it has room (a submenu on a narrow screen: below
+   *  its line rather than over it). Left out, the side with more room is taken. */
+  fallback?: Side;
+  /** Between the anchor and the part. Default 6. */
+  gap?: number;
+  /** Kept free at every edge of the window. Default 8. */
   margin?: number;
-  /** The screen's safe insets, kept clear too. */
-  insets?: { top?: number; right?: number; bottom?: number; left?: number };
+  /** The screen's safe areas, kept free as well. */
+  insets?: Partial<Edges>;
+  /** A right-to-left page: start and end along a horizontal edge are read from the right. */
+  rtl?: boolean;
 };
 
-export type Placed = {
-  left: number;
-  top: number;
-  /** The side it stands on after flipping. */
+export type Spot = {
+  /** The part's top-left corner. */
+  x: number;
+  y: number;
+  /** The side it ended on. */
   side: Side;
+  /** The alignment it ended with, as asked (start and end are not swapped back for rtl). */
   align: Align;
-  /** The room on its side, along the side's axis: a list taller than this scrolls. */
-  room: number;
+  /** The tallest it may be drawn there: a list taller than this scrolls. */
+  maxHeight: number;
 };
 
-const OPPOSITE: Readonly<Record<Side, Side>> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+type Axis = 'x' | 'y';
 
-function clamp(value: number, low: number, high: number): number {
-  return high < low ? low : Math.min(high, Math.max(low, value));
-}
+/** Each side: the axis it moves the part along, which way, and the side across from it. */
+const SIDES: Readonly<Record<Side, { axis: Axis; outward: -1 | 1; facing: Side }>> = {
+  top: { axis: 'y', outward: -1, facing: 'bottom' },
+  bottom: { axis: 'y', outward: 1, facing: 'top' },
+  left: { axis: 'x', outward: -1, facing: 'right' },
+  right: { axis: 'x', outward: 1, facing: 'left' },
+};
 
-export function place(options: PlaceOptions): Placed {
-  const { anchor, size, view } = options;
-  const align = options.align ?? 'start';
-  const offset = options.offset ?? 6;
-  const margin = options.margin ?? 8;
-  const inset = options.insets ?? {};
-  const bounds = {
+const low = (e: Edges, axis: Axis): number => (axis === 'x' ? e.left : e.top);
+const high = (e: Edges, axis: Axis): number => (axis === 'x' ? e.right : e.bottom);
+const within = (value: number, min: number, max: number): number => (max < min ? min : value < min ? min : value > max ? max : value);
+
+export function placeBeside(request: Request): Spot {
+  const { anchor, viewport } = request;
+  const gap = request.gap ?? 6;
+  const margin = request.margin ?? 8;
+  const inset = request.insets ?? {};
+  const field: Edges = {
     left: margin + (inset.left ?? 0),
     top: margin + (inset.top ?? 0),
-    right: view.width - margin - (inset.right ?? 0),
-    bottom: view.height - margin - (inset.bottom ?? 0),
+    right: viewport.width - margin - (inset.right ?? 0),
+    bottom: viewport.height - margin - (inset.bottom ?? 0),
   };
-  const room = (side: Side): number => {
-    switch (side) {
-      case 'top':
-        return anchor.top - offset - bounds.top;
-      case 'bottom':
-        return bounds.bottom - (anchor.top + anchor.height + offset);
-      case 'left':
-        return anchor.left - offset - bounds.left;
-      case 'right':
-        return bounds.right - (anchor.left + anchor.width + offset);
-    }
+  const length = (axis: Axis): number => (axis === 'x' ? request.width : request.height);
+
+  // The free length between the anchor (and the gap) and the field's edge, on one side.
+  const candidate = (side: Side): { side: Side; free: number; fits: boolean } => {
+    const { axis, outward } = SIDES[side];
+    const free = outward > 0 ? high(field, axis) - high(anchor, axis) - gap : low(anchor, axis) - gap - low(field, axis);
+    return { side, free, fits: free >= length(axis) };
   };
-  const need = (side: Side): number => (side === 'top' || side === 'bottom' ? size.height : size.width);
+  const asked = candidate(request.side ?? 'bottom');
+  const facing = candidate(SIDES[asked.side].facing);
+  const spare = request.fallback ? [candidate(request.fallback), candidate(SIDES[request.fallback].facing)] : [];
+  const chosen = [asked, facing, ...spare].find((c) => c.fits) ?? (facing.free > asked.free ? facing : asked);
 
-  let side = options.side ?? 'bottom';
-  if (room(side) < need(side)) {
-    const other = OPPOSITE[side];
-    if (room(other) >= need(other) || room(other) > room(side)) side = other;
-  }
+  const { axis, outward } = SIDES[chosen.side];
+  const cross: Axis = axis === 'x' ? 'y' : 'x';
 
-  // Along the side: the alignment asked for, turned over when it would run out of the window and the other fits.
-  const across = (start: number, length: number, low: number, high: number, extent: number): { at: number; align: Align } => {
-    const fromStart = start;
-    const fromEnd = start + length - extent;
-    let chosen = align;
-    if (align === 'start' && fromStart + extent > high && fromEnd >= low) chosen = 'end';
-    else if (align === 'end' && fromEnd < low && fromStart + extent <= high) chosen = 'start';
-    const at = chosen === 'start' ? fromStart : chosen === 'end' ? fromEnd : start + (length - extent) / 2;
-    return { at: clamp(at, low, high - extent), align: chosen };
-  };
+  // Along the side's own axis. A list cannot grow narrower, but it can scroll: on a top or bottom side it is held to
+  // the free length; on a left or right side it is pushed inside the field.
+  const drawn = axis === 'y' ? Math.min(length(axis), Math.max(0, chosen.free)) : length(axis);
+  const along = outward > 0 ? high(anchor, axis) + gap : low(anchor, axis) - gap - drawn;
+  const main = within(along, low(field, axis), high(field, axis) - drawn);
 
-  let left: number;
-  let top: number;
-  let aligned: Align;
-  if (side === 'top' || side === 'bottom') {
-    // Taller than its room, it is held to the room (the part scrolls its list) and stands at the room's edge.
-    const height = Math.min(size.height, Math.max(0, room(side)));
-    top = side === 'bottom' ? anchor.top + anchor.height + offset : anchor.top - offset - height;
-    top = Math.max(bounds.top, top);
-    const a = across(anchor.left, anchor.width, bounds.left, bounds.right, size.width);
-    left = a.at;
-    aligned = a.align;
-  } else {
-    left = side === 'right' ? anchor.left + anchor.width + offset : anchor.left - offset - size.width;
-    left = clamp(left, bounds.left, bounds.right - size.width);
-    const a = across(anchor.top, anchor.height, bounds.top, bounds.bottom, size.height);
-    top = a.at;
-    aligned = a.align;
-  }
-  const placedRoom = side === 'top' || side === 'bottom' ? Math.max(0, room(side)) : Math.max(0, bounds.bottom - bounds.top);
-  return { left: Math.round(left), top: Math.round(top), side, align: aligned, room: Math.floor(placedRoom) };
+  // Across it: start, centre or end of the anchor, the alignment turned over when only the other one stays inside.
+  const size = length(cross);
+  const flipped = cross === 'x' && request.rtl === true;
+  const asStart = flipped ? high(anchor, cross) - size : low(anchor, cross);
+  const asEnd = flipped ? low(anchor, cross) : high(anchor, cross) - size;
+  const fitsAt = (at: number): boolean => at >= low(field, cross) && at + size <= high(field, cross);
+  let align: Align = request.align ?? 'start';
+  if (align === 'start' && !fitsAt(asStart) && fitsAt(asEnd)) align = 'end';
+  else if (align === 'end' && !fitsAt(asEnd) && fitsAt(asStart)) align = 'start';
+  const at = align === 'start' ? asStart : align === 'end' ? asEnd : (low(anchor, cross) + high(anchor, cross) - size) / 2;
+  const across = within(at, low(field, cross), high(field, cross) - size);
+
+  const x = axis === 'x' ? main : across;
+  const y = axis === 'y' ? main : across;
+  const maxHeight = axis === 'y' ? Math.max(0, chosen.free) : field.bottom - field.top;
+  return { x: Math.round(x), y: Math.round(y), side: chosen.side, align, maxHeight: Math.max(0, Math.floor(maxHeight)) };
 }
 
-/** A point as a rectangle of no size. */
-export function pointBox(point: { x: number; y: number }): Box {
-  return { left: point.x, top: point.y, width: 0, height: 0 };
-}
-
-/** The rectangle of an element, as a Box. */
-export function boxOf(element: Element): Box {
-  const r = element.getBoundingClientRect();
-  return { left: r.left, top: r.top, width: r.width, height: r.height };
+/** A point, as edges that meet. */
+export function pointEdges(point: { x: number; y: number }): Edges {
+  return { left: point.x, right: point.x, top: point.y, bottom: point.y };
 }

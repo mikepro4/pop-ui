@@ -1,12 +1,14 @@
 // The menu: opened by a trigger or at a point; its keys (arrows, Home, End, ↵, Space, letters, → ←, Esc, ⇥); focus
-// given back before a line runs; submenus; a press outside; a right click on a line; placement; its states.
-import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
-import { fire, hover, mount, press, rightClick, sizeAll, typeKey, wait, cleanup } from './render.test-helper.ts';
+// given back before a line runs; submenus; a press outside; a right click on a line; placement; the scope it was
+// opened in; a scroll or a resize; its place on the layer stack; its states.
+import { dom, hearEsc } from './dom.test-helper.ts';
+import { fire, hover, mount, placeAt, press, rightClick, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
 import { act, createElement as h, useState } from 'react';
 import { Menu, type MenuEntry } from './menu.ts';
+import { Popover } from './popover.ts';
 import { layersOpen } from './layers.ts';
 
 afterEach(cleanup);
@@ -300,17 +302,163 @@ test('render: rest, a line focused, disabled, ticked, danger and a submenu open,
   }
 });
 
-test('unmounted while open, a submenu with it: no listener, no layer, no panel left', () => {
-  const watch = watchWindowListeners();
+test('unmounted while open, a submenu with it: no listener on the window or the document, no layer, no panel left', () => {
+  const watch = watchListeners();
   const m = withTrigger([]);
   typeKey(m.find('#trigger')!, 'ArrowDown');
   typeKey(active()!, 'End');
   typeKey(active()!, 'ArrowUp');
   typeKey(active()!, 'ArrowRight');
-  assert.equal(layersOpen(dom.document), 1);
+  assert.equal(layersOpen(dom.document), 2, 'each level is a layer');
   m.unmount();
   assert.equal(layersOpen(dom.document), 0);
   assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0);
   assert.equal(watch.live(), 0);
   watch.stop();
+});
+
+test('a submenu opened by resting on its line: → or ↵ then moves focus into it', async () => {
+  for (const key of ['ArrowRight', 'Enter']) {
+    const m = withTrigger([]);
+    press(m.find('#trigger')!);
+    hover(line('more')!);
+    await wait(130);
+    assert.ok(panel(1));
+    same(active(), line('more'), 'resting leaves the keys with the line');
+    typeKey(active()!, key);
+    same(active(), line('css'), key);
+    m.unmount();
+  }
+});
+
+test('the same letter again walks through the lines it starts; letters joined find a word', () => {
+  const items = [{ id: 'alpha', label: 'Alpha' }, { id: 'blur', label: 'Blur' }, { id: 'bold', label: 'Bold' }, { id: 'back', label: 'Back' }];
+  const m = mount(h(Menu, { label: 'M', items, trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  typeKey(m.find('#t')!, 'ArrowDown');
+  typeKey(active()!, 'b');
+  same(active(), line('blur'));
+  typeKey(active()!, 'b');
+  same(active(), line('bold'), 'b again: the next line that starts with b');
+  typeKey(active()!, 'b');
+  same(active(), line('back'));
+  typeKey(active()!, 'b');
+  same(active(), line('blur'), 'and round');
+  m.unmount();
+  const n = mount(h(Menu, { label: 'M', items, trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  typeKey(n.find('#t')!, 'ArrowDown');
+  typeKey(active()!, 'b');
+  typeKey(active()!, 'o');
+  same(active(), line('bold'), '“bo”');
+  n.unmount();
+});
+
+test('Esc while a disabled line’s reason shows closes the reason first, then the menu', () => {
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  typeKey(active()!, 'p');
+  same(active(), line('off'));
+  const reason = dom.document.querySelector<HTMLElement>('[role="tooltip"]');
+  assert.equal(reason?.textContent, 'Nothing copied yet');
+  typeKey(active()!, 'Escape');
+  same(dom.document.querySelector('[role="tooltip"]'), null, 'the reason went');
+  assert.ok(panel(), 'the menu stays');
+  typeKey(active()!, 'Escape');
+  same(panel(), null);
+  m.unmount();
+});
+
+test('it takes the theme, density, direction and language of where it was opened; ← opens a submenu right to left', () => {
+  const restore = sizeAll('pu-menu', 220, 120);
+  const m = mount(
+    h(
+      'section',
+      { 'data-theme': 'light', 'data-density': 'comfortable', dir: 'rtl', lang: 'he' },
+      h(Menu, { label: 'Glow', items: lines([]), trigger: h('button', { type: 'button', id: 'trigger' }, 'More') }),
+    ),
+  );
+  placeAt(m.find('#trigger')!, { left: 600, top: 100, width: 60, height: 24 });
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  assert.deepEqual(
+    ['data-theme', 'data-density', 'dir', 'lang'].map((name) => panel()!.getAttribute(name)),
+    ['light', 'comfortable', 'rtl', 'he'],
+  );
+  assert.equal(panel()!.style.left, `${660 - 220}px`, 'its start is the trigger’s right edge');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'ArrowUp');
+  typeKey(active()!, 'ArrowRight');
+  same(panel(1), null, '→ points away from a submenu that opens to the left');
+  typeKey(active()!, 'ArrowLeft');
+  assert.ok(panel(1));
+  assert.equal(panel(1)!.getAttribute('dir'), 'rtl', 'and its submenu too');
+  assert.equal(panel(1)!.getAttribute('data-side'), 'left');
+  same(active(), line('css'));
+  typeKey(active()!, 'ArrowRight');
+  same(panel(1), null, '→ closes it');
+  same(active(), line('more'));
+  restore();
+  m.unmount();
+});
+
+test('placed by its laid-out size, not by the size its opening scale draws it at; and only when its lines change', () => {
+  const restore = sizeAll('pu-menu', 220, 120);
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const sized = proto.getBoundingClientRect;
+  // While it opens it is drawn at 0.97 of its size.
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const r = sized.call(this);
+    if (!this.classList?.contains('pu-menu')) return r;
+    return { ...r, width: r.width * 0.97, height: r.height * 0.97, right: r.left + r.width * 0.97, bottom: r.top + r.height * 0.97 } as DOMRect;
+  };
+  const view = (items: MenuEntry[]) => h(Menu, { anchor: { x: 1000, y: 100 }, open: true, label: 'Layer', items });
+  const m = mount(view([{ id: 'a', label: 'Rename' }]));
+  assert.equal(panel()!.style.left, `${1000 - 220}px`);
+  panel()!.style.left = '5px';
+  m.render(view([{ id: 'a', label: 'Rename' }]));
+  assert.equal(panel()!.style.left, '5px', 'a render with the same lines does not place it again');
+  m.render(view([{ id: 'a', label: 'Rename' }, { id: 'b', label: 'Duplicate' }]));
+  assert.equal(panel()!.style.left, `${1000 - 220}px`, 'new lines: placed again');
+  proto.getBoundingClientRect = sized;
+  restore();
+  m.unmount();
+});
+
+test('a scroll outside it or a change of the window’s size closes it and gives focus back; its own scroll does not', () => {
+  for (const close of ['scroll', 'resize']) {
+    const m = withTrigger([]);
+    typeKey(m.find('#trigger')!, 'ArrowDown');
+    fire(panel()!, new dom.Event('scroll'));
+    assert.ok(panel(), 'a long menu scrolling its own lines stays open');
+    fire(close === 'scroll' ? dom.document.body : dom, new dom.Event(close, { bubbles: close === 'scroll' }));
+    same(panel(), null, close);
+    same(active(), m.find('#trigger'), close);
+    m.unmount();
+  }
+});
+
+test('inside a popover whose owner re-renders it with new callbacks: still the top layer, a press beside it closes it alone', () => {
+  let render: (n: number) => void = () => {};
+  function Owner() {
+    const [n, setN] = useState(0);
+    render = setN;
+    return h(Popover, {
+      label: `Key ${n}`,
+      trigger: h('button', { type: 'button', id: 'p' }, 'Key'),
+      onOpenChange: () => {},
+      children: [
+        h('input', { key: 'f', id: 'field' }),
+        h(Menu, { key: 'm', label: 'Ease', onOpenChange: () => {}, items: [{ id: 'a', label: 'Linear' }], trigger: h('button', { type: 'button', id: 'm' }, 'Ease') }),
+      ],
+    });
+  }
+  const m = mount(h(Owner));
+  press(m.find('#p')!);
+  press(m.find('#m')!);
+  assert.ok(panel());
+  act(() => render(1));
+  act(() => render(2));
+  assert.equal(layersOpen(dom.document), 2);
+  press(m.find('#field')!);
+  same(panel(), null, 'the menu, on top, heard the press');
+  assert.ok(dom.document.querySelector('[role="dialog"]'), 'the popover under it did not');
+  m.unmount();
 });

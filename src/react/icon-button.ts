@@ -13,14 +13,15 @@ import {
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
 import { describe, keepPressKeys, Spinner } from './button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { cx, drawIcon, joinRefs, renderPart, type IconLike, type RenderProp, type Side } from './parts.ts';
-import { usePressHold } from './press-hold.ts';
 import { Tooltip } from './tooltip.ts';
+import { useLongPress } from './use-long-press.ts';
 
 export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'disabled' | 'aria-label'> & {
   icon: IconLike;
@@ -49,11 +50,36 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
 const NAME_MS = 1400;
 
 export function IconButton(props: IconButtonProps): JSX.Element {
-  const { icon, label, keys, more, side = 'top', pressed, tone = 'plain', loading = false, disabled = false, menu, render, className, onClick, onKeyDown, onKeyUp, onContextMenu, ref, type, ...rest } = props;
+  const {
+    icon,
+    label,
+    keys,
+    more,
+    side = 'top',
+    pressed,
+    tone = 'plain',
+    loading = false,
+    disabled = false,
+    menu,
+    render,
+    className,
+    onClick,
+    onKeyDown,
+    onKeyUp,
+    onContextMenu,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+    onPointerLeave,
+    ref,
+    type,
+    ...rest
+  } = props;
   const platform = useKeyPlatform();
   const id = useId();
   const element = useRef<HTMLButtonElement | null>(null);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; from: Element | null } | null>(null);
   const [named, setNamed] = useState(false);
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const off = disabled !== false;
@@ -69,16 +95,31 @@ export function IconButton(props: IconButtonProps): JSX.Element {
 
   const openMenuAtSelf = (): void => {
     const r = element.current?.getBoundingClientRect();
-    if (r) setMenuAt({ x: r.left, y: r.bottom });
+    if (r) setMenuAt({ x: r.left, y: r.bottom, from: element.current });
   };
-  const hold = usePressHold((at) => {
-    if (lines) setMenuAt(at);
-    else setNamed(true);
-  });
+  // A finger or a pen held still on it: its menu, or, with none, its name over it. The release after is not a press.
+  const hold = useLongPress(
+    (at) => {
+      if (lines) setMenuAt({ x: at.x, y: at.y, from: element.current });
+      else setNamed(true);
+    },
+    { disabled: loading },
+  );
+  // Its own handlers first; a handler that called preventDefault keeps the hold's from running.
+  const chain =
+    <E extends { defaultPrevented: boolean }>(theirs: ((event: E) => void) | undefined, ours: (event: E) => void) =>
+    (event: E): void => {
+      theirs?.(event);
+      if (!event.defaultPrevented) ours(event);
+    };
 
   const own: Record<string, unknown> = {
     ...rest,
-    ...(hold ?? {}),
+    onPointerDown: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerDown, hold.handlers.onPointerDown),
+    onPointerMove: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerMove, hold.handlers.onPointerMove),
+    onPointerUp: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerUp, hold.handlers.onPointerUp),
+    onPointerCancel: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerCancel, hold.handlers.onPointerCancel),
+    onPointerLeave: chain<ReactPointerEvent<HTMLButtonElement>>(onPointerLeave, hold.handlers.onPointerLeave),
     ref: joinRefs<HTMLButtonElement | null>(element, ref),
     className: cx('pu-iconbutton', className),
     'aria-label': label,
@@ -102,9 +143,11 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     },
     onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => {
       onContextMenu?.(event);
-      if (event.defaultPrevented || !lines) return;
-      event.preventDefault();
-      setMenuAt({ x: event.clientX, y: event.clientY });
+      if (event.defaultPrevented) return;
+      // With a menu, a right click opens it where it was made. Without one, the surface's menu answers, but for the
+      // contextmenu a phone sends after the hold has already shown the name.
+      if (lines) hold.handlers.onContextMenu(event);
+      else if (hold.fired.current) event.preventDefault();
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
       onKeyDown?.(event);

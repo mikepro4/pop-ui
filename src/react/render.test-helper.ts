@@ -54,7 +54,10 @@ export function placeAt(element: Element, box: { left: number; top: number; widt
     ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON() {} }) as DOMRect;
 }
 
-/** Gives every element of a class a size when it is drawn, at the place it wrote itself (for floating parts). */
+/**
+ * Gives every element of a class a size when it is drawn (its laid-out size, which placement reads, and its rectangle
+ * at the place it wrote itself), for floating parts.
+ */
 export function sizeAll(className: string, width: number, height: number): () => void {
   const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
   const before = proto.getBoundingClientRect;
@@ -67,8 +70,52 @@ export function sizeAll(className: string, width: number, height: number): () =>
     }
     return before.call(this);
   };
+  const undo: (() => void)[] = [];
+  for (const [name, value] of [['offsetWidth', width], ['offsetHeight', height]] as const) {
+    let owner: object | null = dom.HTMLElement.prototype;
+    while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+    const had = owner ? Object.getOwnPropertyDescriptor(owner, name) : undefined;
+    Object.defineProperty(dom.HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.classList?.contains(className)) return value;
+        return had?.get ? had.get.call(this) : 0;
+      },
+    });
+    undo.push(() => {
+      if (owner === dom.HTMLElement.prototype && had) Object.defineProperty(dom.HTMLElement.prototype, name, had);
+      else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    });
+  }
   return () => {
     proto.getBoundingClientRect = before;
+    for (const fn of undo) fn();
+  };
+}
+
+/** Counts the listeners added to and taken from the window and the document, to show none stay at rest. */
+export function watchListeners(): { live(): number; stop(): void } {
+  let live = 0;
+  const targets = [dom, dom.document] as unknown as EventTarget[];
+  const kept = targets.map((target) => ({ target, add: target.addEventListener, remove: target.removeEventListener }));
+  for (const { target, add, remove } of kept) {
+    target.addEventListener = function (this: EventTarget, ...args: Parameters<EventTarget['addEventListener']>) {
+      live += 1;
+      return add.apply(this, args);
+    } as EventTarget['addEventListener'];
+    target.removeEventListener = function (this: EventTarget, ...args: Parameters<EventTarget['removeEventListener']>) {
+      live -= 1;
+      return remove.apply(this, args);
+    } as EventTarget['removeEventListener'];
+  }
+  return {
+    live: () => live,
+    stop: () => {
+      for (const { target, add, remove } of kept) {
+        target.addEventListener = add;
+        target.removeEventListener = remove;
+      }
+    },
   };
 }
 

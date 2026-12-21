@@ -1,12 +1,15 @@
-// The popover: focus moved in and given back; ⇥ past the last closes it (non-modal); held inside when modal with
-// the rest inert; Esc after a field used its own; a press outside; placement; its trigger's states.
-import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
-import { mount, press, sizeAll, typeKey, cleanup } from './render.test-helper.ts';
+// The popover: focus moved in and given back (also when its owner closes it, and where focus can go when its opener
+// cannot take it); ⇥ past the last closes it (non-modal); held inside when modal with the rest inert; Esc after a
+// field used its own; a press outside, also on a control whose tooltip shows; placement, kept beside its anchor while
+// the page scrolls; the scope it was opened in; its trigger's states.
+import { dom, hearEsc } from './dom.test-helper.ts';
+import { hover, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { act, createElement as h, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Popover } from './popover.ts';
+import { Tooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';
 
 afterEach(cleanup);
@@ -118,12 +121,15 @@ test('modal: focus held inside, the rest of the page inert, a press outside does
   m.unmount();
 });
 
-test('a head with its title and a close button named Close', () => {
+test('a head with its title and a close button: an icon button named Close, its tooltip with Esc', () => {
   const m = form({ title: 'Key' });
   press(m.find('#trigger')!);
   assert.equal(dom.document.querySelector('.pu-popover__title')!.textContent, 'Key');
   const close = dom.document.querySelector<HTMLElement>('.pu-popover__head button')!;
   assert.equal(close.getAttribute('aria-label'), 'Close');
+  assert.equal(close.className, 'pu-iconbutton');
+  assert.ok(close.querySelector('.pu-iconbutton__icon > svg'), 'the cross drawn at the icon’s size, not the square’s');
+  assert.equal(close.getAttribute('aria-keyshortcuts'), 'Escape');
   press(close);
   same(surface(), null);
   m.unmount();
@@ -137,12 +143,24 @@ test('initialFocus none keeps focus on the trigger; at an anchor, focus returns 
   same(active(), trigger);
   m.unmount();
   const anchorEl = { current: null as HTMLElement | null };
-  const n = mount(h('div', null, h('button', { type: 'button', id: 'b', ref: (el: HTMLElement | null) => (anchorEl.current = el) }), h(Popover, { label: 'Colour', anchor: anchorEl, defaultOpen: false, children: h('input', { id: 'hex' }) })));
+  let ask: (open: boolean) => void = () => {};
+  function AtAnchor() {
+    const [open, setOpen] = useState(false);
+    ask = setOpen;
+    return h(
+      'div',
+      null,
+      h('button', { type: 'button', id: 'b', ref: (el: HTMLElement | null) => (anchorEl.current = el) }),
+      h(Popover, { label: 'Colour', anchor: anchorEl, open, onOpenChange: setOpen, children: h('input', { id: 'hex' }) }),
+    );
+  }
+  const n = mount(h(AtAnchor));
   const b = n.find('#b')!;
   act(() => b.focus());
-  n.render(h('div', null, h('button', { type: 'button', id: 'b', ref: (el: HTMLElement | null) => (anchorEl.current = el) }), h(Popover, { label: 'Colour', anchor: anchorEl, open: true, children: h('input', { id: 'hex' }) })));
+  act(() => ask(true));
   same(active(), n.find('#hex'));
   typeKey(active()!, 'Escape');
+  same(surface(), null);
   same(active(), b);
   n.unmount();
 });
@@ -168,8 +186,8 @@ test('render: open on each side, in compact and comfortable', () => {
     }
 });
 
-test('unmounted while open: no listener, no layer, no inert left', () => {
-  const watch = watchWindowListeners();
+test('unmounted while open: no listener on the window or the document, no layer, no inert left', () => {
+  const watch = watchListeners();
   const m = form({ modal: true });
   press(m.find('#trigger')!);
   assert.equal(layersOpen(dom.document), 1);
@@ -178,4 +196,124 @@ test('unmounted while open: no listener, no layer, no inert left', () => {
   assert.equal(dom.document.querySelectorAll('[inert]').length, 0);
   assert.equal(watch.live(), 0);
   watch.stop();
+});
+
+test('a press on a control whose tooltip shows is a press outside: it closes the popover', async () => {
+  const m = mount(
+    h(
+      'div',
+      null,
+      h(Popover, { label: 'Key', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input', { id: 'in' }) }),
+      h(Tooltip, { label: 'Snap', delay: 0, children: h('button', { type: 'button', id: 'tool' }, 'Snap') }),
+    ),
+  );
+  press(m.find('#trigger')!);
+  hover(m.find('#tool')!);
+  await wait(20);
+  assert.ok(dom.document.querySelector('[role="tooltip"]'));
+  press(m.find('#tool')!);
+  same(surface(), null);
+  same(dom.document.querySelector('[role="tooltip"]'), null);
+  m.unmount();
+});
+
+test('closed by its owner while focus is inside: focus goes back to the trigger, modal or not', () => {
+  for (const modal of [false, true]) {
+    const view = (open: boolean) => h('div', null, h(Popover, { label: 'Key', modal, open, trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input', { id: 'in' }) }));
+    const m = mount(view(false));
+    act(() => m.find('#trigger')!.focus());
+    m.render(view(true));
+    same(active(), m.find('#in'));
+    m.render(view(false));
+    same(active(), m.find('#trigger'), modal ? 'modal' : 'non-modal');
+    m.unmount();
+  }
+});
+
+test('when its opener cannot take focus: the nearest focusable place round it, else the layer below, never the body', () => {
+  // The trigger disabled while it was open: its focusable ancestor takes focus.
+  const view = (disabled: boolean, open: boolean) =>
+    h('div', { id: 'row', tabIndex: -1 }, h(Popover, { label: 'Key', modal: true, open, trigger: h('button', { type: 'button', id: 'trigger', disabled }, 'Key'), children: h('input', { id: 'in' }) }));
+  const m = mount(view(false, false));
+  act(() => m.find('#trigger')!.focus());
+  m.render(view(false, true));
+  m.render(view(true, true));
+  m.render(view(true, false));
+  same(active(), m.find('#row'));
+  m.unmount();
+  // A popover opened from inside another, its trigger gone with it: the surface it sat in.
+  const nested = (inner: boolean) =>
+    h(Popover, {
+      label: 'Outer',
+      trigger: h('button', { type: 'button', id: 'outer' }, 'Outer'),
+      children: [h('input', { key: 'a', id: 'a' }), inner ? h(Popover, { key: 'p', label: 'Inner', trigger: h('button', { type: 'button', id: 'inner' }, 'Inner'), children: h('input', { id: 'b' }) }) : null],
+    });
+  const n = mount(nested(true));
+  press(n.find('#outer')!);
+  press(n.find('#inner')!);
+  same(active(), n.find('#b'));
+  n.render(nested(false));
+  assert.equal(active()?.getAttribute('aria-label'), 'Outer', 'the outer popover, which held its trigger');
+  n.unmount();
+  // Its trigger gone, with nothing focusable round it: into the layer now on top.
+  const two = (b: boolean) =>
+    h(
+      'div',
+      null,
+      h(Popover, { label: 'A', open: true, anchor: { x: 10, y: 10 }, children: h('input', { id: 'a' }) }),
+      b ? h('div', null, h(Popover, { label: 'B', trigger: h('button', { type: 'button', id: 'tb' }, 'B'), children: h('input', { id: 'bb' }) })) : null,
+    );
+  const k = mount(two(true));
+  same(active(), k.find('#a'));
+  press(k.find('#tb')!);
+  same(active(), k.find('#bb'));
+  k.render(two(false));
+  same(active(), k.find('#a'), 'the first control of the layer below');
+  k.unmount();
+});
+
+test('a non-modal layer under a modal one: a press outside both closes neither', () => {
+  const m = mount(
+    h(
+      'div',
+      null,
+      h(Popover, {
+        label: 'Outer',
+        trigger: h('button', { type: 'button', id: 'outer' }, 'Outer'),
+        children: h(Popover, { label: 'Inner', modal: true, trigger: h('button', { type: 'button', id: 'inner' }, 'Inner'), children: h('input', { id: 'b' }) }),
+      }),
+      h('button', { type: 'button', id: 'page' }, 'Page'),
+    ),
+  );
+  press(m.find('#outer')!);
+  press(m.find('#inner')!);
+  assert.equal(layersOpen(dom.document), 2);
+  press(m.find('#page')!);
+  assert.equal(layersOpen(dom.document), 2, 'the modal layer kept the press from the one under it');
+  typeKey(active()!, 'Escape');
+  assert.equal(layersOpen(dom.document), 1);
+  same(active(), m.find('#inner'));
+  press(m.find('#page')!);
+  assert.equal(layersOpen(dom.document), 0, 'with the modal one gone, the press reaches it');
+  m.unmount();
+});
+
+test('while open it stays beside its anchor as the page scrolls, at most once a frame; it takes the anchor’s scope', async () => {
+  const restore = sizeAll('pu-popover', 200, 100);
+  const m = mount(h('div', { 'data-theme': 'light', 'data-density': 'touch' }, h(Popover, { label: 'Key', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input') })));
+  const trigger = m.find('#trigger')!;
+  placeAt(trigger, { left: 100, top: 100, width: 40, height: 24 });
+  press(trigger);
+  assert.equal(surface()!.style.top, '130px');
+  assert.equal(surface()!.getAttribute('data-theme'), 'light');
+  assert.equal(surface()!.getAttribute('data-density'), 'touch');
+  placeAt(trigger, { left: 100, top: 40, width: 40, height: 24 });
+  act(() => {
+    dom.dispatchEvent(new dom.Event('scroll'));
+    dom.dispatchEvent(new dom.Event('scroll'));
+  });
+  await wait(40);
+  assert.equal(surface()!.style.top, '70px');
+  restore();
+  m.unmount();
 });

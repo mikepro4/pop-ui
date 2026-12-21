@@ -2,12 +2,14 @@
 // A small surface anchored to its control, holding controls of its own. It opens on a press of its trigger (never on
 // hover), moves focus in and gives it back as it closes; Esc closes it unless a control inside used the Esc first;
 // ⇥ past its last control closes it and focus goes on from the trigger. Non-modal by default; modal, it holds focus
-// and makes the rest of the page inert. Drawn at the end of the body, placed beside its anchor, no arrow.
+// and makes the rest of the page inert. Drawn at the end of the body with the scope of the place it was opened from,
+// placed beside its anchor with no arrow, and kept beside it, once a frame, while the page scrolls.
 import {
   cloneElement,
   createElement,
   Fragment,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -21,12 +23,14 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { carryScope, edgesOf, standBeside, watchViewport } from './float.ts';
+import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
-import { openLayer } from './layers.ts';
+import { IconButton } from './icon-button.ts';
+import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
-import { boxOf, place, pointBox } from './place.ts';
-import { Tooltip } from './tooltip.ts';
+import { pointEdges, type Edges } from './place.ts';
 
 export type PopoverProps = {
   /** Its accessible name (and the sheet's title on a phone). */
@@ -51,104 +55,121 @@ export type PopoverProps = {
   ref?: Ref<HTMLDivElement>;
 };
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"])';
-
-/** The controls of an element that ⇥ reaches, in order. */
-export function focusables(root: Element): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('[inert]') && !el.hidden);
-}
-
 export function Popover(props: PopoverProps): JSX.Element {
-  const { label, title, open: given, defaultOpen = false, onOpenChange, trigger, anchor, side = 'bottom', align = 'start', offset = 6, modal = false, initialFocus = 'first', children } = props;
+  const { label, title, open: given, defaultOpen = false, trigger, anchor, side = 'bottom', align = 'start', offset = 6, modal = false, initialFocus = 'first', children } = props;
   const messages = useMessages();
   const id = useId();
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const triggerEl = useRef<HTMLElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
+  const opener = useRef<Opener>({ element: null, around: [] });
+  // One ref callback for the trigger's life, so React does not let go of the element as the popover closes.
+  const theirRef = (trigger?.props as { ref?: Ref<HTMLElement> } | undefined)?.ref;
+  const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
+  const told = useRef(props.onOpenChange);
+  told.current = props.onOpenChange;
 
   const setOpen = useCallback(
     (next: boolean) => {
       if (given === undefined) setOwn(next);
-      onOpenChange?.(next);
+      told.current?.(next);
     },
-    [given, onOpenChange],
+    [given],
   );
-  const giveBack = useCallback(() => {
-    const to = triggerEl.current ?? returnTo.current;
-    if (to && to.isConnected) to.focus({ preventScroll: true });
-  }, []);
-  // Modal, focus goes back once the page is no longer inert (as the layer closes); otherwise at once, so that ⇥
-  // goes on from the trigger.
-  const backOnClose = useRef(true);
-  // One ref callback for the trigger's life, so React does not let go of the element as the popover closes.
-  const theirRef = (trigger?.props as { ref?: Ref<HTMLElement> } | undefined)?.ref;
-  const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
-  const modalNow = useRef(modal);
-  modalNow.current = modal;
-  const close = useCallback(
-    (back: boolean) => {
-      backOnClose.current = back;
-      setOpen(false);
-      if (back && !modal) giveBack();
-    },
-    [setOpen, giveBack, modal],
-  );
+  const doc = (): Document => surface.current?.ownerDocument ?? triggerEl.current?.ownerDocument ?? document;
+  // How it is closing: a press outside leaves focus where the press put it; ⇥ has already given it back.
+  const closing = useRef<'outside' | 'returned' | null>(null);
+  const close = (how: 'keys' | 'outside' | 'tab'): void => {
+    if (how === 'tab') {
+      closing.current = 'returned';
+      returnFocus(doc(), opener.current);
+    } else if (how === 'outside') closing.current = 'outside';
+    setOpen(false);
+  };
 
-  // The layer before focus moves in, and closed before focus goes back.
-  useBrowserLayoutEffect(() => {
-    if (!open) return;
-    const doc = surface.current?.ownerDocument ?? document;
-    return openLayer(doc, {
+  // On the layer stack while open; declared before the focus below, so a modal one leaves the stack (the page is live
+  // again) before focus goes back.
+  useLayer(
+    open,
+    {
       modal,
-      contains: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
-      root: () => surface.current,
-      onEscape: () => close(true),
+      holds: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
+      surface: () => surface.current,
+      escape: () => close('keys'),
       // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
-      ...(modal ? {} : { onOutside: () => close(false) }),
-    });
-  }, [open, modal, close]);
+      ...(modal ? {} : { outside: () => close('outside') }),
+    },
+    doc,
+  );
 
-  // As it opens: remember what had focus, move focus in; as a modal one closes, give it back.
+  // As it opens: remember what had focus, move focus in.
   useBrowserLayoutEffect(() => {
     if (!open) return;
     const el = surface.current;
     if (!el) return;
-    const doc = el.ownerDocument;
-    const active = doc.activeElement;
-    returnTo.current = active instanceof HTMLElement && active !== doc.body ? active : null;
-    backOnClose.current = true;
+    const home = el.ownerDocument;
+    const had = home.activeElement;
+    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== home.body ? had : null));
+    closing.current = null;
     if (initialFocus !== 'none') {
       const target = initialFocus === 'first' ? (focusables(el)[0] ?? el) : (initialFocus.current ?? el);
       target.focus({ preventScroll: true });
     }
+  }, [open]);
+  // As it closes by any way but a press outside, focus that was in it (or was lost with it) goes back to what opened
+  // it. After the commit, once the surface (and an opener closed with it) has left the page, and after a modal layer
+  // has made the page live again.
+  useEffect(() => {
+    const el = surface.current;
+    if (!open || !el) return;
+    const home = el.ownerDocument;
     return () => {
-      if (modalNow.current && backOnClose.current) giveBack();
+      if (closing.current === null && focusIsIn(home, el)) returnFocus(home, opener.current);
     };
   }, [open]);
 
+  const anchorEdges = (): Edges | null => {
+    if (anchor && !('current' in anchor)) return pointEdges(anchor);
+    const el = anchorElement(anchor) ?? triggerEl.current;
+    return el ? edgesOf(el) : null;
+  };
+  const scopeFrom = (): Element | null => {
+    if (anchor && !('current' in anchor)) return anchor.from ?? opener.current.element ?? triggerEl.current;
+    return anchorElement(anchor) ?? triggerEl.current;
+  };
+  const placeNow = (): void => {
+    const el = surface.current;
+    const at = anchorEdges();
+    if (!el || !at) return;
+    standBeside(el, at, { side, align, gap: offset });
+  };
+  const placeLatest = useRef(placeNow);
+  placeLatest.current = placeNow;
+  // Placed as it opens, in the scope it was opened from; then beside its anchor, at most once a frame, while anything
+  // scrolls or the window changes size. No listener while closed.
   useBrowserLayoutEffect(() => {
     const el = surface.current;
     if (!open || !el) return;
-    const at = anchor && !('current' in anchor) ? pointBox(anchor) : (anchorElement(anchor) ?? triggerEl.current);
-    if (!at) return;
-    const view = el.ownerDocument.defaultView;
-    const r = el.getBoundingClientRect();
-    const placed = place({
-      anchor: 'left' in at ? at : boxOf(at),
-      size: { width: r.width, height: r.height },
-      view: { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 },
-      side,
-      align,
-      offset,
+    carryScope(scopeFrom(), el);
+    placeNow();
+  }, [open, side, align, offset]);
+  useEffect(() => {
+    if (!open) return;
+    const view = doc().defaultView;
+    let frame = 0;
+    const stop = watchViewport(view, () => {
+      if (frame || !view) return;
+      frame = view.requestAnimationFrame(() => {
+        frame = 0;
+        placeLatest.current();
+      });
     });
-    el.style.left = `${placed.left}px`;
-    el.style.top = `${placed.top}px`;
-    el.setAttribute('data-side', placed.side);
-    el.setAttribute('data-placed', '');
-  });
+    return () => {
+      stop();
+      if (frame) view?.cancelAnimationFrame(frame);
+    };
+  }, [open]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'Tab' || !surface.current) return;
@@ -173,10 +194,10 @@ export function Popover(props: PopoverProps): JSX.Element {
     }
     if (!event.shiftKey && (at === last || !last)) {
       // Past the last: closed, and ⇥ goes on from the trigger.
-      close(true);
+      close('tab');
     } else if (event.shiftKey && (at === first || at === surface.current)) {
       event.preventDefault();
-      close(true);
+      close('tab');
     }
   };
 
@@ -185,14 +206,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         'div',
         { className: 'pu-popover__head' },
         createElement('span', { className: 'pu-popover__title' }, title),
-        createElement(
-          Tooltip,
-          { label: messages.close, keys: 'Esc', kind: 'label', children: createElement(
-            'button',
-            { type: 'button', className: 'pu-iconbutton', 'aria-label': messages.close, onClick: () => close(true) },
-            createElement(Glyph, { name: 'cross' }),
-          ) },
-        ),
+        createElement(IconButton, { icon: createElement(Glyph, { name: 'cross' }), label: messages.close, keys: 'Esc', onClick: () => close('keys') }),
       )
     : null;
 
