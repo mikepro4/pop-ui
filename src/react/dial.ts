@@ -257,6 +257,7 @@ function DialBase(props: DialProps): JSX.Element {
   const finish = (at: number, from: number, gesture: string): void => {
     setSettled((n) => n + 1);
     if (Number.isFinite(at) && at !== from) commitOut({ value: at, from, gesture, label: latest.current.label });
+    else kept.forget();
   };
   const cancel = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
@@ -305,6 +306,7 @@ function DialBase(props: DialProps): JSX.Element {
     if (!s) return;
     if (how === 'commit') finish(s.current, s.from, s.gesture);
     else if (how === 'cancel') cancel(s.from, s.gesture);
+    else kept.forget();
   };
   const startRun = (s: Live, speed: number): void => {
     const view = root.current?.ownerDocument.defaultView;

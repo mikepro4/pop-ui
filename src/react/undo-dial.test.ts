@@ -8,7 +8,7 @@ import { cleanup, fire, mount } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, before, after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useState } from 'react';
 import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Dial, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
@@ -363,4 +363,25 @@ test('Dial under L: from the commit until the consumer applies it, the number an
     assert.equal(drawn(), atEnd, `tick ${i + 1}: given ${probe.value()}`);
   }
   assert.equal(probe.value(), end);
+});
+
+test('Dial: a drag that comes back where it began commits nothing, and what is drawn after it is what is given (a change from outside made during it)', async () => {
+  let set: (v: number) => void = () => {};
+  const commits: unknown[] = [];
+  function Page() {
+    const [value, setValue] = useState(0.64);
+    set = setValue;
+    return h(Dial, { ...SPEC, value, onCommit: (c: unknown) => void commits.push(c) } as DialProps);
+  }
+  mount(h(Page));
+  await act(async () => pointer(ruler(), 'pointerdown', 400));
+  for (const x of [440, 400]) {
+    await act(async () => pointer(ruler(), 'pointermove', x));
+    await frame();
+    if (x === 440) await act(async () => set(1.5));
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 400, { buttons: 0 }));
+  await frame();
+  assert.equal(commits.length, 0);
+  assert.equal(figure().textContent, '1.50s');
 });

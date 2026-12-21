@@ -372,3 +372,19 @@ test('CurveEditor under L: from the drag’s commit until the consumer applies i
   }
   assert.ok(equalData(probe.tracks(), applyMoves(START, probe.commits[0]!.value)));
 });
+
+test('CurveEditor under E″ (inputs answered late): during a drag, the key drawn is where the drag put it at every tick', async () => {
+  const { probe, svg } = mountCurves('E″', START);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await act(async () => pointer(svg, 'pointerdown', b[0], { y: b[1] }));
+  for (const d of [10, 20, 30, 40]) {
+    await act(async () => {
+      pointer(svg, 'pointermove', b[0] + d, { y: b[1] + d / 2 });
+      await frame();
+    });
+    const now = keyEl('b').getAttribute('transform');
+    await act(async () => probe.tick());
+    assert.equal(keyEl('b').getAttribute('transform'), now, `at ${d}: a late input landing draws nothing back`);
+  }
+  await act(async () => pointer(svg, 'pointerup', b[0] + 40, { y: b[1] + 20 }));
+});

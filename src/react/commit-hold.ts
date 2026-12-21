@@ -36,16 +36,19 @@ export function sameData(a: unknown, b: unknown): boolean {
 
 export type CommitHold<T> = {
   /**
-   * What the part draws and begins a gesture from, given `given`: the held commit's value while the application has
-   * not caught up with it, else `given`. Read it with every value given (each render), so that a value from outside
-   * ends the hold when it comes and not only when a gesture begins.
+   * What the part draws and begins a gesture from, given `given`: the last input of the gesture in hand while one is
+   * going on; else the held commit's value while the application has not caught up with it; else `given`. Read it
+   * with every value given (each render), so that a value from outside ends the hold when it comes and not only when
+   * a gesture begins.
    */
   read(given: T): T;
-  /** An input of the gesture in hand: a value given that is one of these is on its way back, not from outside. */
+  /** An input of the gesture in hand: drawn until the gesture ends, and a value given that is one of these is on its
+   *  way back, not from outside. */
   input(value: T): void;
   /** The gesture's commit was sent: it is held, with the gesture's start and inputs (and a hold still on before it). */
   keep(commit: { value: T; from: T }): void;
-  /** The gesture in hand ended with no commit: its inputs are no longer waited for. A hold already on stays. */
+  /** The gesture in hand ended with no commit (a cancel, or it came back where it began): its inputs are no longer
+   *  drawn or waited for. A hold already on stays. Every gesture that sent an input ends in `keep` or here. */
   forget(): void;
   /** Ends the hold now. */
   clear(): void;
@@ -78,12 +81,11 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
   return {
     read(given) {
       const k = kept;
-      if (!k) return given;
-      if (clock() >= k.until || same(given, k.value) || !(among(k.waiting, given) || among(live, given))) {
-        kept = null;
-        return given;
-      }
-      return k.value;
+      if (k && (clock() >= k.until || same(given, k.value) || !(among(k.waiting, given) || among(live, given)))) kept = null;
+      // A gesture in hand is drawn as its last input: a value given meanwhile (its own inputs coming back late, a
+      // re-render) never draws it back. Then the commit held, then what is given.
+      if (live.length) return live[live.length - 1] as T;
+      return kept ? kept.value : given;
     },
     input(value) {
       live.push(value);

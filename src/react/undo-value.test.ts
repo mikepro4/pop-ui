@@ -5,7 +5,7 @@ import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mountTree } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useState } from 'react';
 import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
@@ -401,4 +401,44 @@ test('ValueRow: its name scrubbed, then at once its track dragged, the scrub’s
     });
   await act(async () => pointer(w, 'pointerup', 40));
   holds(await judgeTwo(probe), 'ValueRow, scrub then track, L');
+});
+
+test('Value under E″ (inputs answered late): during a drag, what is drawn is the drag’s last input at every tick, never an older one', async () => {
+  const { probe, t } = mountValue('E″', 0.64, TRACK);
+  const w = well(t);
+  await act(async () => pointer(w, 'pointerdown', 10));
+  for (const x of [20, 40, 60, 80]) {
+    await act(async () => {
+      pointer(w, 'pointermove', x);
+      await frame();
+    });
+    await act(async () => probe.tick());
+    const last = probe.inputs.at(-1)!;
+    assert.equal(t.q('.pu-value__number').textContent, last.toFixed(2), `at ${x}: given ${probe.value()}`);
+    assert.equal(w.getAttribute('aria-valuenow'), String(last));
+  }
+  await act(async () => pointer(w, 'pointerup', 80));
+});
+
+test('Value: a drag that comes back where it began commits nothing, and what is drawn after it is what is given (here a change from outside made during it)', async () => {
+  let set: (v: number) => void = () => {};
+  const commits: unknown[] = [];
+  function Page() {
+    const [value, setValue] = useState(0.64);
+    set = setValue;
+    return h(Value, { ...TRACK, value, onCommit: (c: unknown) => void commits.push(c) } as ValueProps);
+  }
+  const t = mountTree(h(Page));
+  const w = well(t);
+  await act(async () => pointer(w, 'pointerdown', 10));
+  for (const x of [40, 10]) {
+    await act(async () => {
+      pointer(w, 'pointermove', x);
+      await frame();
+    });
+    if (x === 40) await act(async () => set(1.5));
+  }
+  await act(async () => pointer(w, 'pointerup', 10));
+  assert.equal(commits.length, 0);
+  assert.equal(t.q('.pu-value__number').textContent, '1.50');
 });

@@ -100,14 +100,26 @@ test('the next commit holds in its turn, and what the first waited for is still 
   assert.equal(hold.until(), null, 'caught up with the last');
 });
 
-test('the inputs of a gesture going on are on the way too; a cancel forgets them, and the hold before it stays', () => {
+test('a gesture in hand is read as its last input, whatever is given; a cancel forgets its inputs, and the hold before it stays', () => {
   const { hold } = held<number>();
   hold.keep({ value: 0.73, from: 0.64 });
   hold.input(0.75);
-  assert.equal(hold.read(0.75), 0.73, 'an input of the gesture in hand, applied before the commit before it');
+  hold.input(0.78);
+  assert.equal(hold.read(0.64), 0.78, 'the start given, late');
+  assert.equal(hold.read(0.75), 0.78, 'an input of its own coming back late');
+  assert.equal(hold.until() !== null, true, 'neither ends the hold before it');
   hold.forget();
   assert.equal(hold.read(0.64), 0.73, 'the hold stays after a cancel');
   assert.equal(hold.read(0.75), 0.75, 'a forgotten input is from outside');
+});
+
+test('a gesture in hand with nothing held: its last input, then (forgotten) what is given', () => {
+  const { hold } = held<number>();
+  hold.input(0.7);
+  assert.equal(hold.read(0.64), 0.7);
+  assert.equal(hold.read(0.2), 0.7, 'a value from outside during a gesture: the gesture owns what is drawn');
+  hold.forget();
+  assert.equal(hold.read(0.2), 0.2);
 });
 
 test('a gesture’s inputs are kept with its commit only: the next commit does not wait for them twice', () => {

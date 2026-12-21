@@ -517,9 +517,11 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         } else if (l.hit.what === 'graph') choose([]);
         return;
       }
-      if (l.moves.length === 0) return;
       const c = commitMoves(l.base, l.moves);
-      if (c.value.length === 0) return;
+      if (l.moves.length === 0 || c.value.length === 0) {
+        kept.forget();
+        return;
+      }
       const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS);
       sendCommit(l.base, { value: c.value, from: c.from, gesture: l.gesture, label: l.hit.what === 'key' ? words.moveKeys : words.easing });
       say(what);
@@ -531,6 +533,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       paint({ ...l, moves: [] });
       endDrag();
       if (l.moves.length) sendCancel(back, gesture);
+      else kept.forget();
     },
   });
   const svgRef = useMemo(
@@ -645,13 +648,17 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const settleKeys = (): void => {
     const r = keyRun.current;
     keyRun.current = null;
-    if (!r || r.moves.length === 0) return;
+    if (!r) return;
+    if (r.moves.length === 0) {
+      kept.forget();
+      return;
+    }
     setSettled((n) => n + 1);
     const c = commitMoves(r.base, r.moves);
     if (c.value.length) {
       sendCommit(r.base, { value: c.value, from: c.from, gesture: r.gesture, label: r.what });
       say(r.what);
-    }
+    } else kept.forget();
   };
   const keyStep = (key: string, what: string, make: (now: readonly Key[]) => KeyMove[]): void => {
     if (keyRun.current && keyRun.current.key !== key) settleKeys();
@@ -671,6 +678,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     paint({ hit: { what: 'graph' }, gesture: r.gesture, base: r.base, moves: [], frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 });
     setSettled((n) => n + 1);
     if (r.moves.length) sendCancel(commitMoves(r.base, r.moves).from, r.gesture);
+    else kept.forget();
     return true;
   };
 
@@ -863,7 +871,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         if (done.value.length) {
           sendCommit(base, { value: done.value, from: done.from, gesture: c.gesture, label: words.easing });
           say(words.easing);
-        }
+        } else kept.forget();
       },
       onCancel: (_v, gesture) => {
         const base = numberBase.current?.gesture === gesture ? numberBase.current.base : null;

@@ -509,3 +509,26 @@ test('BezierPad: a handle dragged, then at once a number stepped by ↑ in its f
   await act(async () => key(input, 'keydown', 'Enter'));
   holds(await judgeTwo(probe), 'BezierPad, drag then a number stepped, L');
 });
+
+test('EaseRow and BezierPad under E″ (inputs answered late): during a drag, what is drawn is the drag’s last input at every tick', async () => {
+  for (const which of ['row', 'pad'] as const) {
+    const { probe, t } = mountPart('E″', which === 'row' ? half : BEZ, which);
+    const el = which === 'row' ? t.q('.pu-easerow__glyph') : t.q('.pu-bezierpad__pad');
+    const [x0, y0] = which === 'row' ? [10, 10] : where(handles()[0]!);
+    const drawn = () => (which === 'row' ? `${t.q('.pu-easerow__name').textContent} ${t.q('.pu-easerow__numbers').textContent}` : handles().map((g) => g.getAttribute('transform')).join(' '));
+    await act(async () => pointer(el, 'pointerdown', x0, { y: y0 }));
+    const seen: string[] = [];
+    for (const [dx, dy] of [[10, 0], [25, -5], [40, -10], [55, -15]] as const) {
+      await act(async () => {
+        pointer(el, 'pointermove', x0 + dx, { y: y0 + dy });
+        await frame();
+      });
+      const now = drawn();
+      await act(async () => probe.tick());
+      assert.equal(drawn(), now, `${which}: a late input landing draws nothing back`);
+      seen.push(now);
+    }
+    await act(async () => pointer(el, 'pointerup', x0 + 55, { y: y0 - 15 }));
+    cleanup();
+  }
+});

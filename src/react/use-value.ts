@@ -118,7 +118,10 @@ export function useValue(options: UseValueOptions): UseValue {
       now().onInput?.(value, run.gesture);
     };
     const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
-      if (!Number.isFinite(value) || value === from) return false;
+      if (!Number.isFinite(value) || value === from) {
+        hold.forget();
+        return false;
+      }
       hold.keep({ value, from });
       now().onCommit({ value, from, gesture, label: label ?? now().label });
       return true;
