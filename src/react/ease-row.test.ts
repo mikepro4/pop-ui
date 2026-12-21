@@ -12,9 +12,17 @@ import { feel, feelOf } from '../time/feel.ts';
 import { spell } from '../time/ease.ts';
 import type { Ease } from '../time/types.ts';
 import { EaseRow, type EaseRowProps } from './ease-row.ts';
+import { same } from './safe-assert.test-helper.ts';
 import type { Commit } from './types.ts';
 import { hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
+
+/** The pointer moves over an element (a real pointer moves before it rests: a list does not wear a row under a parked pointer). */
+const moveOver = (el: Element) =>
+  act(() => {
+    el.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  });
+
 
 type Log = { inputs: string[]; commits: Commit<Ease>[]; cancels: string[]; renders: number };
 
@@ -165,6 +173,7 @@ test('resting on a preset in its library wears it (one rest gesture); leaving pu
   const t = row('out');
   await act(async () => press(t.glyph));
   const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-out-expo"]')!;
+  moveOver(option);
   hover(option);
   assert.deepEqual(t.log.inputs, ['cubic-bezier(0.16, 1, 0.3, 1)']);
   leave(option);
@@ -279,13 +288,15 @@ test('resting on each of the 58 presets in the row’s popover in turn moves not
   const was = shape();
   const options = [...pop.querySelectorAll('.pu-easelibrary__option')];
   assert.equal(options.length, 58);
+  // The pointer comes in over the first row: the move wears it; resting on it again is no new preview.
+  moveOver(options[0]!);
   for (const option of options) {
     hover(option);
     assert.ok(pop.querySelector('.pu-bezierpad__numbers') === numbers, 'the numbers’ room is the same element');
     assert.ok(pop.querySelector('.pu-easelibrary__head') === head && pop.querySelector('[role="listbox"]') === list);
     assert.equal(shape(), was, `resting on ${option.getAttribute('data-pu-item')}`);
   }
-  assert.equal(t.log.inputs.length, 58, 'one input a rest');
+  assert.equal(t.log.inputs.length, 58, 'one input a row');
   t.unmount();
 });
 
@@ -311,4 +322,76 @@ test('E on the picture opens its library; under a finger a tap within the slop o
   assert.equal(f.log.commits.length, 1);
   assert.ok(dom.document.querySelector('.pu-easesheet') === null, 'a kept tile closes the sheet');
   f.unmount();
+});
+
+test('typing in the find field brings a row under a parked pointer: nothing is worn until the pointer moves', async () => {
+  const t = row('out');
+  await act(async () => press(t.glyph));
+  const pop = dom.document.querySelector('.pu-popover')!;
+  const find = pop.querySelector<HTMLInputElement>('.pu-easelibrary__find')!;
+  moveOver(pop.querySelector('.pu-easelibrary__option')!);
+  const was = t.log.inputs.length;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(find, 'exp');
+    find.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  // The list changed under the pointer: the browser tells the row now under it that the pointer is over it.
+  const under = pop.querySelector('.pu-easelibrary__option')!;
+  hover(under);
+  assert.equal(t.log.inputs.length, was, 'no preview under a parked pointer');
+  moveOver(under);
+  assert.equal(t.log.inputs.length, was + 1, 'the first move wears it');
+  t.unmount();
+});
+
+/** A finger's tap on the picture: down, a 6 px wiggle (inside its slop), up. */
+async function tapByFinger(glyph: HTMLElement) {
+  await act(async () => pointer(glyph, 'pointerdown', 40, { y: 10, pointerType: 'touch' }));
+  await act(async () => {
+    pointer(glyph, 'pointermove', 46, { y: 10, pointerType: 'touch' });
+    await frame();
+  });
+  await act(async () => pointer(glyph, 'pointerup', 46, { y: 10, pointerType: 'touch' }));
+}
+
+const sheetHasFocus = () => Boolean(dom.document.querySelector('.pu-easesheet')?.contains(dom.document.activeElement));
+
+test('a tap opens the sheet with focus in it; its lift is cancelled, so no mouse event reaches the page; Done gives focus back to the picture, which answers at once', async () => {
+  const t = row(half);
+  await tapByFinger(t.glyph);
+  assert.ok(sheetHasFocus(), 'focus in the sheet');
+  const lift = new dom.Event('touchend', { bubbles: true, cancelable: true });
+  await act(async () => void t.glyph.dispatchEvent(lift));
+  assert.equal(lift.defaultPrevented, true, 'the lift is cancelled: no compatibility mousedown or click');
+  assert.ok(sheetHasFocus(), 'still in the sheet');
+  await act(async () => (dom.document.querySelector('.pu-easesheet__done') as HTMLElement).click());
+  assert.ok(dom.document.querySelector('.pu-easesheet') === null);
+  same(dom.document.activeElement, t.glyph, 'focus back on the picture');
+  // ↵ on the picture is its click: the library opens again, nothing left armed by the tap.
+  await act(async () => t.glyph.click());
+  assert.ok(dom.document.querySelector('.pu-easesheet') !== null, 'opened again');
+  t.unmount();
+});
+
+test('where the lift cannot be cancelled, the mousedown that follows takes focus away and the click puts it back in the sheet; keeping a tile gives it to the picture', async () => {
+  const t = row(half);
+  await tapByFinger(t.glyph);
+  const lift = new dom.Event('touchend', { bubbles: true, cancelable: false });
+  await act(async () => void t.glyph.dispatchEvent(lift));
+  // The compatibility mousedown lands on the page under the sheet and focus goes to the body.
+  await act(async () => {
+    dom.document.body.dispatchEvent(new dom.MouseEvent('mousedown', { bubbles: true }));
+    (dom.document.activeElement as HTMLElement | null)?.blur();
+  });
+  assert.ok(!sheetHasFocus());
+  await act(async () => void dom.document.body.dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
+  assert.ok(sheetHasFocus(), 'the click puts focus back in the sheet');
+  const tile = dom.document.querySelector<HTMLElement>('.pu-easesheet .pu-easelibrary__tile[data-pu-item="p-snap"]')!;
+  await act(async () => tile.click());
+  await act(async () => tile.click());
+  assert.ok(dom.document.querySelector('.pu-easesheet') === null, 'kept, closed');
+  same(dom.document.activeElement, t.glyph, 'focus back on the picture');
+  await act(async () => t.glyph.click());
+  assert.ok(dom.document.querySelector('.pu-easesheet') !== null, 'the next activation opens it');
+  t.unmount();
 });

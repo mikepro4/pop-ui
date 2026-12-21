@@ -29,7 +29,7 @@ import { easeTitle, easeFigures } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
 import type { MenuEntry } from './menu.ts';
-import { useEaseWords } from './ease-messages.ts';
+import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
@@ -118,7 +118,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   // -------------------------------------------------------------------------------------------- the bend
   const bend = useRef<{ from: Ease; start: BendStart; now: Ease } | null>(null);
   const travelled = useRef(false);
-  const tapped = useRef(false);
+  /** The sheet was opened by a finger's lift (its compatibility mouse events are kept from the page). */
+  const byLift = useRef(false);
   const drag = usePointerDrag<HTMLButtonElement>({
     disabled: off || mixed,
     onStart: () => {
@@ -136,10 +137,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     onEnd: (at, moved) => {
       const b = bend.current;
       bend.current = null;
-      // A finger that lifts within its slop tapped: the sheet, whether or not the browser sends a click after it.
+      // A finger that lifts within its slop tapped: the sheet opens now, whether or not the browser sends a click after
+      // it (a click that does come finds it open and changes nothing).
       if (!moved && at.pointerType === 'touch') {
-        tapped.current = true;
-        openLibrary(true);
+        openLibrary(true, true);
         return;
       }
       if (!moved || !b) return;
@@ -227,9 +228,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       say(next);
     } else if (r) p.onCancel?.(r.from, r.gesture);
   };
-  const openLibrary = (byTouch = false): void => {
+  const openLibrary = (byTouch = false, byLiftOfFinger = false): void => {
     const p = latest.current;
     if (p.disabled) return;
+    byLift.current = byLiftOfFinger;
     if (p.onOpenLibrary) {
       p.onOpenLibrary();
       return;
@@ -309,8 +311,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         'data-pu-cursor': off ? undefined : 'arrow',
         onPointerDown: (event: { pointerType: string }) => {
           lastPointer.current = event.pointerType;
-          // A tap whose click never came leaves nothing behind for the next press.
-          tapped.current = false;
         },
         onPointerEnter: (event: { pointerType: string }) => event.pointerType !== 'touch' && setHover(true),
         onPointerLeave: () => setHover(false),
@@ -323,11 +323,11 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => steps.release(event.key),
         onClick: () => {
           // A drag's release is not a press, and a finger's tap has opened the sheet already.
-          if (travelled.current || tapped.current) {
+          if (travelled.current) {
             travelled.current = false;
-            tapped.current = false;
             return;
           }
+          if (ownOpen !== null) return;
           openLibrary(lastPointer.current === 'touch');
         },
       },
@@ -371,7 +371,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
           ),
         })
       : ownOpen === 'sheet'
-        ? h(SheetSeam, { open: true, title: label, label: words.everyEasing, onDone: closeLibrary, from: () => root.current, children: library('sheet') })
+        ? h(SheetSeam, { open: true, title: label, label: words.everyEasing, onDone: closeLibrary, from: () => root.current, opener: () => button.current, underFinger: byLift.current, children: library('sheet') })
         : null;
 
   return h(

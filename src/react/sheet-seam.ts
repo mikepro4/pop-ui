@@ -21,6 +21,15 @@ export type SheetSeamProps = {
   onDone(): void;
   /** The element it was opened from: its theme, density and direction are the sheet's. */
   from: () => Element | null;
+  /** Where focus goes back as it closes (the control that opened it); else what had focus as it opened. */
+  opener?: () => HTMLElement | null;
+  /**
+   * Opened by a finger still on the glass (a tap's lift opens it): the lift would end in the mouse events made for
+   * pages that know no touch, a mousedown on the page under the sheet that takes focus away from it, then a click. The
+   * lift's touchend is cancelled, which stops them; where the browser does not let it be cancelled, focus is put back
+   * in the sheet at the click that follows. As the Menu does after a hold.
+   */
+  underFinger?: boolean;
   children: ReactNode;
 };
 
@@ -48,10 +57,31 @@ export function SheetSeam(props: SheetSeamProps): JSX.Element | null {
     const el = surface.current;
     if (!props.open || !el) return;
     const had = el.ownerDocument.activeElement;
-    opener.current = rememberOpener(had instanceof HTMLElement && had !== el.ownerDocument.body ? had : null);
+    opener.current = rememberOpener(told.current.opener?.() ?? (had instanceof HTMLElement && had !== el.ownerDocument.body ? had : null));
     const stop = followScope(() => told.current.from(), el);
     el.focus({ preventScroll: true });
     return stop;
+  }, [props.open]);
+  useBrowserLayoutEffect(() => {
+    const el = surface.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!props.open || !props.underFinger || !el || !view) return;
+    const regain = (): void => {
+      if (!el.contains(view.document.activeElement)) el.focus({ preventScroll: true });
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lifted = (event: TouchEvent): void => {
+      view.removeEventListener('touchend', lifted, true);
+      if (event.cancelable) event.preventDefault();
+      view.addEventListener('click', regain, true);
+      timer = setTimeout(() => view.removeEventListener('click', regain, true), 1000);
+    };
+    view.addEventListener('touchend', lifted, { capture: true, passive: false });
+    return () => {
+      clearTimeout(timer);
+      view.removeEventListener('touchend', lifted, true);
+      view.removeEventListener('click', regain, true);
+    };
   }, [props.open]);
   useEffect(() => {
     const el = surface.current;

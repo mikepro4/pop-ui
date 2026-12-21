@@ -32,7 +32,7 @@ import { finds, easeTitle, easeFigures, presetName } from './ease-words.ts';
 import { StarFilledIcon, StarIcon } from '../icons/icons.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
-import { useEaseWords } from './ease-messages.ts';
+import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
@@ -161,17 +161,29 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   }, [shelf, query, group, layout, presets, starred, recent, own, loading, words]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
+  // When the list changes (a letter typed, a shelf or a group chosen), a row may come to lie under a pointer that has
+  // not moved: it is not worn until the pointer moves.
+  const parked = useRef(false);
+  const listed = flat.map((item) => item.id).join(' ');
+  useBrowserLayoutEffect(() => {
+    parked.current = true;
+  }, [listed]);
   const optionId = (item: Item): string => `${id}-${item.id}`;
   const activeItem = active ? flat.find((item) => item.id === active.id) : undefined;
 
   // ------------------------------------------------------------------------------------------ wearing, keeping
+  /** What is worn now: a rest on the row already worn is not a new preview. */
+  const worn = useRef<Ease | null>(null);
   const preview = (ease: Ease | null): void => {
     if (ease === null && !previewing.current) return;
+    if (ease !== null && previewing.current && worn.current === ease) return;
     previewing.current = ease !== null;
+    worn.current = ease;
     told.current.onPreview?.(ease);
   };
   const keep = (item: Item): void => {
     previewing.current = false;
+    worn.current = null;
     setShown(null);
     if (!told.current.recent) setOwnRecent((now) => [item.ease, ...now.filter((e) => e !== item.ease)].slice(0, RECENT_KEPT));
     told.current.onPick(item.ease);
@@ -329,7 +341,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         'data-active': isActive ? active!.by : undefined,
         'data-shown': shown === item.id ? '' : undefined,
         onPointerEnter: (event: ReactPointerEvent) => {
-          if (event.pointerType === 'mouse' || event.pointerType === 'pen') reach(item, 'pointer');
+          if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && !parked.current) reach(item, 'pointer');
         },
         onClick: () => {
           if (tile && shown !== item.id) {
@@ -447,6 +459,14 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     onPointerLeave: (event: ReactPointerEvent) => {
       if (event.pointerType !== 'touch') preview(null);
     },
+    // The first move after the list changed: the row under the pointer is worn now. Later moves do nothing here.
+    onPointerMove: (event: ReactPointerEvent) => {
+      if (!parked.current || event.pointerType === 'touch') return;
+      parked.current = false;
+      const el = (event.target as Element).closest?.('[data-pu-item]') as HTMLElement | null;
+      const item = el ? flat.find((x) => x.id === el.dataset.puItem) : undefined;
+      if (item && layout !== 'sheet') reach(item, 'pointer');
+    },
   };
 
   if (layout === 'strip') {
@@ -548,6 +568,10 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
         onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
           hold.onPointerLeave(event);
           rootProps.onPointerLeave(event);
+        },
+        onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+          hold.onPointerMove(event);
+          rootProps.onPointerMove(event);
         },
       },
       head,

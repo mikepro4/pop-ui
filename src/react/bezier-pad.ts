@@ -10,7 +10,7 @@ import type { Bezier, Ease } from '../time/types.ts';
 import { readerOf, extentOf, traceEase, watchBox } from './ease-draw.ts';
 import { easeLines, isKeys, EASE_KEYS, copyText, pasteEase } from './ease-menu.ts';
 import { keySteps } from './key-steps.ts';
-import { useEaseWords } from './ease-messages.ts';
+import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import type { Commit } from './types.ts';

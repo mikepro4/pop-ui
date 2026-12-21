@@ -14,6 +14,13 @@ import type { Commit } from './types.ts';
 import { hover, leave, mountTree } from './render.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 
+/** The pointer moves over an element (a real pointer moves before it rests: a list does not wear a row under a parked pointer). */
+const moveOver = (el: Element) =>
+  act(() => {
+    el.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  });
+
+
 const START: CurveTrack[] = [
   {
     id: 'opacity',
@@ -221,6 +228,7 @@ test('the arrow keys move the chosen keys a frame (⇧ ten), one commit a press'
 test('a preset rested on in the docked library is drawn with the curve before it dashed; leaving restores; a press commits every chosen key', async () => {
   const t = editor({ defaultSelected: ['b', 'c'] });
   const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-snap"]')!;
+  moveOver(option);
   hover(option);
   assert.ok(t.host.querySelector('.pu-curves__before'), 'the curve before, dashed');
   assert.equal(t.log.commits.length, 0);
@@ -324,5 +332,23 @@ test('a handle dragged across a joined keyframe beside a spring leaves the sprin
   assert.equal(keyOf(t.log.tracks(), 'c').ease, 'spring(0.6, 0.3)');
   assert.equal(keyOf(t.log.tracks(), 'b').tie, undefined);
   assert.match(t.q('.pu-curves__note').textContent ?? '', /Not joined/);
+  t.unmount();
+});
+
+test('a drag that un-joins on the way and ends joined says nothing of it: only the final state is said', async () => {
+  // b is joined, and the segment leaving it is flat: only a speed of 0 at b can carry through.
+  const start: CurveTrack[] = [{ id: 'opacity', name: 'Opacity', unit: '%', keys: [
+    { id: 'a', t: 0.2, v: 0, ease: 'linear' },
+    { id: 'b', t: 0.7, v: 100, ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)', tie: true },
+    { id: 'c', t: 1.6, v: 100, ease: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+  ] }];
+  const t = editor({}, false, start);
+  const second = at('.pu-curves__handle[data-pu-handle="1"]');
+  // Off the level (the speed at b is not 0: not joined), then back onto it (snapped to level: joined).
+  await drag(t.svg, second, [[second[0] - 10, second[1] + 30], [second[0] - 10, second[1] + 1]]);
+  assert.equal(t.log.commits.length, 1);
+  const moves = t.log.commits[0]!.value;
+  assert.ok(!moves.some((m) => m.key === 'b' && m.tie === false), 'b stays joined');
+  assert.doesNotMatch(t.q('.pu-curves__note').textContent ?? '', /Not joined/);
   t.unmount();
 });

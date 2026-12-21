@@ -79,9 +79,12 @@ export function joinMoves(...lists: readonly (readonly KeyMove[])[]): KeyMove[] 
   return [...byKey.values()];
 }
 
-/** Whether a neighbour's easing can carry a joined keyframe's speed: a curve or a straight line, never a spring, steps,
- *  hold or a curve through points (a grab never changes the kind of a neighbour). */
-export const canCarry = (ease: Ease): boolean => kindOf(ease) === 'curve' || kindOf(ease) === 'linear';
+/**
+ * Whether a neighbour's easing can carry a joined keyframe's speed: a curve or the straight line, never a spring, steps,
+ * hold or a curve through points (a grab never changes the kind of a neighbour), and never a spelling the model cannot
+ * follow (read as a straight line, but not one: a join leaves it as it is written).
+ */
+export const canCarry = (ease: Ease): boolean => ease === 'linear' || kindOf(ease) === 'curve';
 
 /** Speeds nearer than this, in units a second, are the same: a flat neighbour meets only a speed of 0. */
 const STILL = 1e-9;
@@ -287,14 +290,18 @@ export function stepOf(keys: readonly Key[], clip?: readonly [number, number]): 
   return 10 ** Math.round(Math.log10(room / 100));
 }
 
+/** The decimals a number needs to be written to its last significant digit (0 for 100, 5 for 0.00001). */
+const decimalsOf = (n: number): number => (n > 0 && Number.isFinite(n) ? Math.max(0, -Math.floor(Math.log10(n) + 1e-9)) : 0);
+
 /**
- * How a value a keyframe is moved to is written: to four significant digits of the room the track spans (its clip
- * when given, else its keyframes' range), and never to more than four decimals, as the stored spellings are.
+ * How a value a keyframe is moved to is written: to whichever is finer, the step's own decimals or four significant
+ * digits of the room the track spans (its clip when given, else its keyframes' range). A value is not a spelling:
+ * there is no cap at four decimals, so a track from 0 to 0.001 keeps its steps of 0.00001.
  */
-export function valueRounder(keys: readonly Key[], clip?: readonly [number, number]): (v: number) => number {
+export function valueRounder(keys: readonly Key[], clip?: readonly [number, number], step = stepOf(keys, clip)): (v: number) => number {
   const vs = keys.map((k) => k.v);
   const room = clip ? Math.abs(clip[1] - clip[0]) : vs.length > 1 ? Math.max(...vs) - Math.min(...vs) : Math.abs(vs[0] ?? 0);
-  const places = room > 0 ? Math.min(4, Math.max(0, 3 - Math.floor(Math.log10(room)))) : 4;
+  const places = Math.min(15, Math.max(decimalsOf(step), room > 0 ? 3 - Math.floor(Math.log10(room) + 1e-9) : decimalsOf(step), 0));
   const scale = 10 ** places;
   return (v) => Math.round(v * scale) / scale + 0;
 }

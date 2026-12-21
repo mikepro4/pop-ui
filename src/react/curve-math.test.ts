@@ -253,10 +253,54 @@ test('the speed graph with hold and steps: 0 inside them, their jumps left out o
   assert.ok(r.high > 100, 'the curve’s own speeds are in it');
 });
 
-test('a value written to four significant digits of the track’s room, never past four decimals', () => {
-  const round = valueRounder(ordered(three()));
-  assert.equal(round(88.01895987206642), 88);
-  assert.equal(round(88.06), 88.1);
-  assert.equal(valueRounder([{ id: 'x', t: 0, v: 0.5, ease: 'linear' }, { id: 'y', t: 1, v: 1, ease: 'linear' }])(0.123456), 0.1235);
+test('a value is written to the finer of its step’s decimals and four significant digits of the room, with no cap', () => {
+  const track01 = (top: number) => [{ id: 'x', t: 0, v: 0, ease: 'linear' }, { id: 'y', t: 1, v: top, ease: 'linear' }];
+  // 0 to 0.001: the step is 0.00001 and four digits of the room are 0.000001.
+  const tiny = valueRounder(track01(0.001));
+  assert.equal(tiny(0.00051234567), 0.000512);
+  assert.notEqual(tiny(0.0005 + 0.00001), 0.0005, 'one step up is kept');
+  assert.equal(valueRounder(track01(1))(0.123456), 0.123);
+  assert.equal(valueRounder(track01(100))(88.01895987206642), 88);
+  assert.equal(valueRounder(track01(100))(88.06), 88.1);
+  assert.equal(valueRounder(track01(1e6))(123456.789), 123457);
   assert.equal(valueRounder([], [0, 100])(55.55555), 55.6);
+});
+
+test('a spelling the model cannot follow is never rewritten by a join: the keyframe reads as not joined', () => {
+  for (const other of ['steps(2, start)', 'cubic-bezier(1.5, 0, 0, 1)', 'not an easing']) {
+    const t = track([
+      { id: 'a', t: 0, v: 0, ease: 'linear' },
+      { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.3, 0.2, 0.6, 0.9)', tie: true },
+      { id: 'c', t: 2, v: 40, ease: other },
+    ]);
+    const unjoined: string[] = [];
+    const after = apply(t, setSegment('opacity', ordered(t), 1, [0.3, 0.2, 0.5, 0.7], 'in', false, unjoined));
+    assert.equal(after.keys[2]!.ease, other, other);
+    assert.deepEqual(unjoined, ['b'], other);
+  }
+});
+
+test('a speed that needs a short influence (between a ten-thousandth and a hundredth) is still met', () => {
+  const seg = segmentInto(ordered(three()), 2)!;
+  const rate = seg.dv / seg.dt;
+  // The share the height of 4 allows: 4 × rate ÷ speed = 0.005.
+  const speed = (4 * rate) / 0.005;
+  const carried = carrySpeed(seg, [0.3333, 0.2, 0.7, 0.9], 'out', speed)!;
+  assert.ok(carried !== null && carried[0] < 0.01 && carried[0] >= 0.0001, `${carried}`);
+  assert.ok(Math.abs((carried[1] / carried[0]) * rate - speed) <= (5e-5 * Math.abs(rate)) / carried[0] + 1e-6);
+});
+
+test('the speed graph never reads across a cut: a curve through points with a cut keeps its range to its real speeds', () => {
+  const keys: Key[] = [
+    { id: 'a', t: 0, v: 0, ease: 'linear' },
+    { id: 'b', t: 1, v: 100, ease: 'curve(0.3, 0, 0.42, 0.12, 0.5, 0.3, 0.5, 0.3, 0.5, 0.7, 0.5, 0.7, 0.58, 0.88, 0.7, 1)' },
+  ];
+  const r = rangeOf(keys, 'speed');
+  let most = 0;
+  for (let i = 0; i <= 4000; i++) {
+    const t = i / 4000;
+    if (Math.abs(t - 0.5) < 2e-4) continue;
+    most = Math.max(most, Math.abs(speedAt({ id: 'o', keys }, t)));
+  }
+  assert.ok(r.high <= most * 1.05 + 1, `${r.high} against speeds up to ${most}`);
 });

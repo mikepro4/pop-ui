@@ -128,25 +128,79 @@ test('a bend starts where the curve is: with no travel every curve, line and spr
   }
 });
 
-test('the bend’s measures: 60 px of balance, 80 px of strength, a felt length a tenth longer for 6 px', () => {
-  // From a curve that is exactly a feel, 40 px up is half the strength more.
+test('the bend’s measures: 60 px of balance and 80 px of strength to their ends, a fade of 24 px at least, a felt length a tenth longer for 6 px', () => {
+  // From a curve made from a feel: 40 px up blends its handles 40 ÷ (0.8 × 80) of the way to the feel half a strength on.
   const base = spell(feel(0, 0.2));
   const start = bendStart(read, base);
   assert.ok(start.kind === 'curve');
-  const up = bezierOf(bent(start, 0, -40))!;
-  const want = feel(start.balance, start.strength + 0.5);
-  const from = feel(start.balance, start.strength);
   const h = bezierOf(base)!;
-  for (let i = 0; i < 4; i++) assert.ok(Math.abs(up[i]! - (h[i]! + want[i]! - from[i]!)) <= 1e-4, `handle ${i}`);
-  const right = bezierOf(bent(start, 30, 0))!;
-  const wantR = feel(start.balance + 0.5, start.strength);
-  for (let i = 0; i < 4; i++) assert.ok(Math.abs(right[i]! - (h[i]! + wantR[i]! - from[i]!)) <= 1e-4, `handle ${i} sideways`);
+  const check = (dx: number, dy: number, k: number, label: string) => {
+    const got = bezierOf(bent(start, dx, dy))!;
+    const want = feel(Math.max(-1, Math.min(1, start.balance + dx / 60)), Math.max(0, Math.min(1, start.strength - dy / 80)));
+    for (let i = 0; i < 4; i++) assert.ok(Math.abs(got[i]! - (h[i]! + (want[i]! - h[i]!) * k)) <= 1e-4, `${label}: handle ${i}`);
+  };
+  check(0, -40, 40 / ((1 - start.strength) * 80), 'up 40');
+  check(30, 0, 30 / ((1 - start.balance) * 60), 'right 30');
+  check(-12, 0, 12 / ((1 + start.balance) * 60), 'left 12');
+  // Near an end the fade still takes 24 px: from strength 0.9, 4 px up is a sixth of the way.
+  const near = bendStart(read, spell(feel(0, 0.9)));
+  assert.ok(near.kind === 'curve' && near.strength > 0.85);
+  const hn = bezierOf(spell(feel(0, 0.9)))!;
+  const four = bezierOf(bent(near, 0, -4))!;
+  const wantN = feel(near.balance, Math.min(1, near.strength + 4 / 80));
+  for (let i = 0; i < 4; i++) assert.ok(Math.abs(four[i]! - (hn[i]! + (wantN[i]! - hn[i]!) * (4 / 24))) <= 1e-4, `near the end: handle ${i}`);
   const spring = bendStart(read, 'spring(0.6, 0.3)');
   assert.ok(spring.kind === 'spring');
   const longer = springOf(bent(spring, 6, 0))!;
   assert.ok(Math.abs(feltOf(longer) / spring.felt - 1.1) < 2e-3, `${feltOf(longer) / spring.felt}`);
   const bouncier = springOf(bent(spring, 0, -8))!;
   assert.ok(Math.abs(bouncier.bounce - 0.4) < 1e-9, `${bouncier.bounce}`);
+});
+
+test('a long bend never dips or overshoots: every curve without either, bent along eight ways to the ends at ten points of travel', () => {
+  const extent = (e: string): [number, number] => {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i <= 500; i++) {
+      const v = easeAt(e, i / 500);
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    return [lo, hi];
+  };
+  const plain = PRESETS.filter((p) => kindOf(p.ease) === 'curve' && extent(p.ease)[0] >= 0 && extent(p.ease)[1] <= 1);
+  assert.ok(plain.length > 25);
+  for (const preset of plain) {
+    const start = bendStart(read, preset.ease);
+    assert.ok(start.kind === 'curve');
+    for (const [dx, dy] of [[-120, 0], [120, 0], [0, 80], [0, -80], [-120, 80], [120, 80], [-120, -80], [120, -80]] as const) {
+      for (let i = 1; i <= 10; i++) {
+        const e = bent(start, (dx * i) / 10, (dy * i) / 10);
+        const [lo, hi] = extent(e);
+        assert.ok(lo >= -0.005 && hi <= 1.005, `${preset.id} ${dx},${dy} at ${i}/10: ${e} reaches [${lo}, ${hi}]`);
+      }
+      // The far end is the feel's own curve.
+      const end = bent(start, dx * 2, dy * 2);
+      assert.equal(end, spell(feel(Math.max(-1, Math.min(1, start.balance + (dx * 2) / 60)), Math.max(0, Math.min(1, start.strength - (dy * 2) / 80)))), `${preset.id} ${dx},${dy}: the end`);
+    }
+    // Coming back within one gesture gives the curve itself.
+    assert.equal(bezierOf(bent(start, 0, 0))!.join(), bezierOf(preset.ease)!.join(), `${preset.id}: back at the start`);
+  }
+});
+
+test('the bend moves smoothly: between neighbouring pixels of travel no handle moves more than 0.06', () => {
+  for (const preset of PRESETS.filter((p) => kindOf(p.ease) === 'curve')) {
+    const start = bendStart(read, preset.ease);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]] as const) {
+      let prev = bezierOf(bent(start, 0, 0))!;
+      for (let i = 1; i <= 140; i++) {
+        const next = bezierOf(bent(start, dx * i, dy * i))!;
+        const most = Math.max(...next.map((v, j) => Math.abs(v - prev[j]!)));
+        assert.ok(most <= 0.06, `${preset.id} ${dx},${dy} at ${i} px: ${most}`);
+        prev = next;
+      }
+    }
+  }
 });
 
 test('the nearest feel by the curve’s shape: a curve made from a feel is found again, in under a millisecond', () => {
@@ -157,4 +211,19 @@ test('the nearest feel by the curve’s shape: a curve made from a feel is found
   const t = performance.now();
   for (let i = 0; i < 100; i++) nearestFeel(read, PRESETS[i % PRESETS.length]!.ease);
   assert.ok((performance.now() - t) / 100 < 1, 'under a millisecond each');
+});
+
+test('each of the 58 fits is at least as near as any feel of a grid of 21 balances by 11 strengths', () => {
+  const shares = Array.from({ length: 12 }, (_, i) => (i + 0.5) / 12);
+  const miss = (ease: string, b: number, s: number) => {
+    const curve = spell(feel(b, s));
+    return shares.reduce((sum, p) => sum + (easeAt(curve, p) - easeAt(ease, p)) ** 2, 0);
+  };
+  for (const preset of PRESETS) {
+    if (kindOf(preset.ease) === 'spring') continue;
+    const f = nearestFeel(read, preset.ease);
+    const found = miss(preset.ease, f.balance, f.strength);
+    for (let i = 0; i <= 20; i++)
+      for (let j = 0; j <= 10; j++) assert.ok(found <= miss(preset.ease, -1 + i / 10, j / 10) + 1e-6, `${preset.id}: the grid's ${-1 + i / 10}, ${j / 10} is nearer`);
+  }
 });

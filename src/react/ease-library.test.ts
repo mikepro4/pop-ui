@@ -10,6 +10,13 @@ import type { Ease } from '../time/types.ts';
 import { EaseLibrary, type EaseLibraryProps, type OwnEase } from './ease-library.ts';
 import { hover, leave, mountTree, rightClick } from './render.test-helper.ts';
 
+/** The pointer moves over an element (a real pointer moves before it rests: a list does not wear a row under a parked pointer). */
+const moveOver = (el: Element) =>
+  act(() => {
+    el.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  });
+
+
 type Heard = { preview: (Ease | null)[]; pick: Ease[]; saved: OwnEase[] };
 
 function library(more: Partial<EaseLibraryProps> = {}) {
@@ -57,6 +64,7 @@ test('the 58 presets in their 8 groups, a listbox of options in named groups, th
 test('rest, leave, press: onPreview(e), onPreview(null), onPick(e) in that order; no onPick on a rest', () => {
   const t = library();
   const option = t.options()[7]!;
+  moveOver(option);
   hover(option);
   assert.equal(t.heard.pick.length, 0);
   leave(option);

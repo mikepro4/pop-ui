@@ -55,7 +55,7 @@ import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
-import { useEaseWords } from './ease-messages.ts';
+import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
@@ -437,6 +437,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         }
         next = withSpeed(s, hh, which === 0 ? 'out' : 'in', share, speed);
       }
+      // Each move works the change out again from the start of the drag: what it could not keep joined is this move's.
+      unjoined.current = [];
       l.moves = setSegment(row, ks, segIndex, next.map((n) => Math.round(n * 10000) / 10000) as unknown as Bezier, which === 0 ? 'out' : 'in', l.alt || at.altKey, unjoined.current);
       showSnap(l, line);
     }
@@ -731,6 +733,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         if (!s) return [];
         const hh = handlesOf(s.b.ease);
         const next: Bezier = which === 0 ? [clamp(hh[0] + dir[0] * by, 0, 1), clamp(hh[1] + dir[1] * by, -4, 4), hh[2], hh[3]] : [hh[0], hh[1], clamp(hh[2] + dir[0] * by, 0, 1), clamp(hh[3] + dir[1] * by, -4, 4)];
+        unjoined.current = [];
         return setSegment(row, ks, segIndex, next.map((n) => Math.round(n * 10000) / 10000) as unknown as Bezier, which === 0 ? 'out' : 'in', false, unjoined.current);
       });
       return;
@@ -806,6 +809,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const ks = ordered(t);
     const s = segmentInto(ks, segIndex);
     if (!s) return [];
+    unjoined.current = [];
     return setSegment(row, ks, segIndex, make(handlesOf(s.b.ease), s), moved, false, unjoined.current);
   };
   const numberField = (key: string, p: { label: string; prefix?: string; unit?: string; value: number; min?: number; max?: number; step: number; precision?: number; reset: number; moved: 'out' | 'in'; make: (h: Bezier, v: number, s: NonNullable<typeof seg>) => Bezier; off?: string | boolean }) => {
@@ -956,6 +960,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
                 if (!seg) return;
                 const hh = handlesOf(seg.b.ease);
                 const next: Bezier = i === 0 ? [0, 0, hh[2], hh[3]] : [hh[0], hh[1], 1, 1];
+                unjoined.current = [];
                 commitNow(setSegment(row, keys, segIndex, next, i === 0 ? 'out' : 'in', false, unjoined.current), words.easing, 'set');
               },
             },

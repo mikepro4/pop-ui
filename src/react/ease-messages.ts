@@ -1,11 +1,9 @@
-'use client';
 // The words of the easing parts (the picture of an easing, its row, the library, the Bézier pad, the curve editor),
 // and the words of easing that the time family shares (the timeline reads easing, easy ease, hold… from here). They
 // live in this module, which only the easing parts import, so a page that draws none of them carries none of them.
-// A MessagesProvider replaces any of them by its `ease` field; the parts read them with useEaseWords().
-import { useMemo } from 'react';
+// A MessagesProvider replaces any of them by its `ease` field; the parts read them with useEaseWords(). No React
+// here and no "use client": a server component can read the words.
 import type { EaseKind } from '../time/types.ts';
-import { useMessages } from './messages-provider.ts';
 
 export type EaseMessages = {
   /** A row's name, and the first words of an easing's control: "Easing". */
@@ -211,9 +209,3 @@ export const EASE_MESSAGES: EaseMessages = {
   copied: 'Copied',
   nothingToPaste: 'No easing to paste',
 };
-
-/** The easing words in force where a part is drawn: these, with any a MessagesProvider gives as its `ease` field. */
-export function useEaseWords(): EaseMessages {
-  const given = useMessages().ease;
-  return useMemo(() => (given ? { ...EASE_MESSAGES, ...given } : EASE_MESSAGES), [given]);
-}
