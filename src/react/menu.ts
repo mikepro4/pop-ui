@@ -556,18 +556,24 @@ export function Menu(props: MenuProps): JSX.Element {
   // touch: a mousedown on whatever is under the finger, which takes focus from the menu (then Esc reaches nothing),
   // and a click. So the lift's touchend is cancelled, which stops them. Where the browser does not let it be
   // cancelled, the click that follows is stopped wherever it lands (on a sheet's scrim it would close the menu, on a
-  // line run it: the lift after a hold chooses nothing), and focus is put back in the menu.
+  // line run it: the lift after a hold chooses nothing), and focus is put back in the menu. That guard is taken off
+  // at the first of: that click, the next press (a new press is the person's own, and so is its click: a browser may
+  // make no click after a hold at all), or a second.
   useBrowserLayoutEffect(() => {
     if (!open || openedBy !== 'hold') return;
     const view = doc()?.defaultView;
     if (!view) return;
     const inMenu = (): boolean => Boolean(view.document.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`));
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const disarm = (): void => {
+      clearTimeout(timer);
+      view.removeEventListener('click', regain, true);
+      view.removeEventListener('pointerdown', disarm, true);
+    };
     const regain = (event: MouseEvent): void => {
       event.stopPropagation();
       event.preventDefault();
-      view.removeEventListener('click', regain, true);
-      clearTimeout(timer);
+      disarm();
       if (!inMenu()) view.document.querySelector<HTMLElement>(`[data-pu-menu="${menuId}"][data-pu-menu-level="0"]`)?.focus({ preventScroll: true });
     };
     const lifted = (event: TouchEvent): void => {
@@ -577,15 +583,16 @@ export function Menu(props: MenuProps): JSX.Element {
         return;
       }
       view.addEventListener('click', regain, true);
-      timer = setTimeout(() => view.removeEventListener('click', regain, true), 1000);
+      view.addEventListener('pointerdown', disarm, true);
+      timer = setTimeout(disarm, 1000);
     };
     view.addEventListener('touchend', lifted, { capture: true, passive: false });
     return () => {
-      clearTimeout(timer);
       view.removeEventListener('touchend', lifted, true);
-      view.removeEventListener('click', regain, true);
+      disarm();
     };
   }, [open]);
+
   const scopeFrom = (): Element | null => {
     if (triggerEl.current) return triggerEl.current;
     if (anchor && 'current' in anchor) return anchor.current;

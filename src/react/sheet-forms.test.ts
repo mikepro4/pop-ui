@@ -407,6 +407,22 @@ test('where the lift cannot be cancelled, its click on the scrim is stopped: the
   assert.ok(sheet() === null);
 });
 
+test('where the lift cannot be cancelled, a new press takes the guard off: its click is the person’s own', async () => {
+  const m = mount(touch(glow()));
+  const name = m.find('.pu-value-row__name')!;
+  await holdOn(name, 38);
+  await act(async () => pointer(name, 'pointerup', 20, { pointerType: 'touch', pointerId: 38 }));
+  await act(async () => void name.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: false })));
+  await wait(100);
+  // A browser that makes no click after a hold: the next thing is a new press, on the scrim.
+  const scrim = dom.document.querySelector<HTMLElement>('.pu-sheet__scrim')!;
+  await act(async () => void scrim.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 39, button: 0, buttons: 1 })));
+  const click = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+  await act(async () => void scrim.dispatchEvent(click));
+  assert.equal(click.defaultPrevented, false, 'its click is not stopped');
+  assert.ok(sheet() === null, 'the tap on the scrim closes the sheet');
+});
+
 test('the dial’s menu opened from inside its sheet: a sheet over a sheet, Esc one at a time, focus back in order', async () => {
   let commits = 0;
   const m = mount(touch(glow(() => (commits += 1))));
