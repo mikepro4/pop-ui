@@ -1355,3 +1355,27 @@ test('each body carries its light’s number, as the list names it: lights of on
   await act(async () => key(t.row('Light 1'), 'keydown', 'ArrowDown', { altKey: true }));
   assert.deepEqual(tags(), ['2', '1', '3']);
 });
+
+test('cancelled from outside: what the gesture changed is put back, what the outside changed is kept, even in the light in hand', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const cancels: LightsValue[] = [];
+  let outside: ((v: LightsValue) => void) | null = null;
+  let current = START;
+  function Probe() {
+    const [value, setValue] = useState(START);
+    outside = setValue;
+    current = value;
+    return h(Lights, { value, onInput: (v: LightsValue) => setValue(v), onCommit: (c: Commit<LightsValue>) => setValue(c.value), onCancel: (from: LightsValue) => (cancels.push(from), setValue(from)) });
+  }
+  const t = mountTree(h(Probe));
+  const body = t.q<HTMLButtonElement>('.pu-handle[data-light="a"]');
+  await drag(body, { x: 100, y: 50 }, [{ x: 120, y: 60 }, { x: 140, y: 70 }], { release: false });
+  const moved = byId(current, 'a');
+  assert.ok(moved.x > 0.6 && moved.y > 0.33, 'the page holds the drag’s inputs');
+  // From outside: the edge, and Light 1's across (not its down), over the page's value of now.
+  await act(async () => outside!({ ...current, edge: 7, lights: current.lights.map((l) => (l.id === 'a' ? { ...l, x: 0.25 } : l)) }));
+  assert.equal(cancels.length, 1);
+  assert.deepEqual([cancels[0]!.edge, byId(cancels[0]!, 'a').x, byId(cancels[0]!, 'a').y], [7, 0.25, 0.33]);
+  await act(async () => pointer(body, 'pointerup', 140, { y: 70 }));
+  assert.deepEqual([current.edge, byId(current, 'a').x, byId(current, 'a').y], [7, 0.25, 0.33]);
+});
