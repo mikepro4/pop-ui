@@ -31,10 +31,10 @@ function View(props: { onChange?: (id: string) => void; icons?: 'auto' | 'always
       ...(props.icons ? { icons: props.icons } : {}),
       onChange: (id) => {
         props.onChange?.(id);
-        setView(id);
+        setView(id as typeof view);
       },
     }),
-    h(Tabs.Panel, { of: 'views', id: view }, h('p', { id: 'view' }, view)),
+    h(Tabs.Panel, { of: 'views', id: view, children: h('p', { id: 'view' }, view) }),
   );
 }
 

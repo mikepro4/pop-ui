@@ -37,13 +37,16 @@ function group(width = 1440, props: Record<string, unknown> = {}, more: { end?: 
   const tree = h(
     Profiler,
     { id: 'g', onRender: () => (calls.commits += 1) },
-    h(
-      PanelGroup,
-      { label: 'Workspace', onLayout: (layout: PanelLayout, why: string) => calls.layouts.push({ layout, why }), ...props },
-      h(Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h('p', { id: 'rows' }, h('button', { type: 'button', id: 'row' }, 'Title')) }),
-      h(PanelGroup.Fill, { label: 'Picture' }, h(Picture)),
-      h(Panel, { id: 'inspector', title: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264, ...(more.end ?? {}) }, children: h('button', { type: 'button', id: 'inner' }, 'x') }),
-    ),
+    h(PanelGroup, {
+      label: 'Workspace',
+      onLayout: (layout: PanelLayout, why: string) => calls.layouts.push({ layout, why }),
+      ...props,
+      children: [
+        h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h('p', { id: 'rows' }, h('button', { type: 'button', id: 'row' }, 'Title')) }),
+        h(PanelGroup.Fill, { key: 'f', label: 'Picture', children: h(Picture) }),
+        h(Panel, { key: 'i', id: 'inspector', title: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264, ...(more.end ?? {}) }, children: h('button', { type: 'button', id: 'inner' }, 'x') }),
+      ],
+    }),
   );
   const m = mount(tree);
   return { m, calls };

@@ -175,7 +175,7 @@ test('⌥ ⌘ 1, 2 and 3 fold and open the start, end and foot (⌥ changes the 
   assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, 'Layers folded');
   k('1');
   assert.equal(state('layers'), '240px');
-  await act(async () => new Promise((r) => dom.requestAnimationFrame(() => r(null))));
+  await act(async () => new Promise<void>((r) => dom.requestAnimationFrame(() => r())));
   assert.ok(dom.document.getElementById('layers')?.contains(dom.document.activeElement), 'the keyboard is in the layers');
   k('2');
   k('3');
@@ -191,7 +191,7 @@ test('⌥ ⌘ 1, 2 and 3 fold and open the start, end and foot (⌥ changes the 
 
 test('⌘ . leaves only the picture; Esc or ⌘ . brings everything back; keys={false} binds nothing; a key may be spelled anew', () => {
   dom.document.documentElement.setAttribute('data-os', 'mac');
-  const { m } = shell(1440, 900, { onBare: undefined });
+  const { m } = shell(1440);
   press('.', { metaKey: true });
   assert.ok(root().hasAttribute('data-bare'));
   press('Escape');
