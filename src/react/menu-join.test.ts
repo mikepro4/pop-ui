@@ -90,7 +90,7 @@ test('ValueRow inside a provider: one menu, its own lines and then the registry�
   act(() => input.focus());
   act(() => key(input, 'keydown', 'F10', { shiftKey: true }));
   assert.equal(menus(), 1);
-  assert.deepEqual(words(), FIELD_LINES);
+  assert.deepEqual(words(), [...FIELD_LINES, ...ROW_LINES, 'Lock the value'], 'the field’s lines, then the value’s');
   escape();
   act(() => input.blur());
 
@@ -161,7 +161,7 @@ test('Value inside a provider: its lines and the registry’s, by a right click 
   escape();
   act(() => input.focus());
   act(() => key(input, 'keydown', 'ContextMenu'));
-  assert.deepEqual(words(), FIELD_LINES, 'being typed in: the field’s');
+  assert.deepEqual(words(), [...FIELD_LINES, 'Reset to default', 'Copy the value', 'Paste the value', 'Lock the value'], 'being typed in: the field’s, then the value’s');
   escape();
   act(() => input.blur());
   await hold(dom.document.querySelector('.pu-value__prefix')!, 33);
@@ -546,9 +546,11 @@ test('a number being typed in is a field by every way, at rest it is the value; 
     const field = part === 'Custom' || typed;
     const lines = part === 'Value' ? VALUE : part === 'ValueRow' ? ROW_LINES : [];
     if (field) {
-      // Inside a provider the field's menu; outside one the browser's own; a long press is always the system's.
+      // A long press is always the system's. Inside a provider the field's menu, then a value's own lines; outside
+      // one a right click is the browser's, and the menu keys open a value's menu (the keyboard's only way to it).
       if (route === 'hold') return { words: [], prevented: false };
-      return provided ? { words: FIELD_LINES, prevented: true } : { words: [], prevented: false };
+      if (provided) return { words: part === 'Custom' ? FIELD_LINES : [...FIELD_LINES, ...lines, 'Lock the value'], prevented: true };
+      return route !== 'right click' && part !== 'Custom' ? { words: lines, prevented: true } : { words: [], prevented: false };
     }
     return { words: provided ? [...lines, 'Lock the value'] : lines, prevented: true };
   };
@@ -667,8 +669,44 @@ test('a click that only puts the focus in a number’s field makes it typed in: 
     // What a browser sends for the Menu key a person left to it: a contextmenu at the focused field, no press of its own.
     const event = rightClick(field, 20, 10);
     assert.equal(menus(), provided ? 1 : 0, provided ? 'the field’s' : 'the browser’s');
-    if (provided) assert.deepEqual(words(), FIELD_LINES);
+    if (provided) assert.deepEqual(words(), [...FIELD_LINES, 'Reset to default', 'Copy the value', 'Paste the value', 'Lock the value']);
     else assert.equal(event.defaultPrevented, false);
     cleanup();
   }
+});
+
+test('every line of a value’s menu is reached and run by the keyboard alone, from its field, inside a provider and outside', async () => {
+  const done: string[] = [];
+  Object.defineProperty(dom.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async () => void done.push('copied'), readText: async () => (done.push('read'), '1') },
+  });
+  for (const provided of [true, false])
+    for (const part of ['Value', 'ValueRow'] as const) {
+      const ids = [...(part === 'ValueRow' ? ['reset', 'key'] : ['reset']), 'copy', 'paste', ...(provided ? ['lockValue'] : [])];
+      for (const id of ids) {
+        done.length = 0;
+        const props = { onCommit: () => void done.push('committed'), onKey: () => void done.push('keyed') };
+        const tree = part === 'Value' ? value({ prefix: 'S', ...props }) : row(props);
+        if (provided) inProvider(tree);
+        else mount(tree);
+        const field = dom.document.querySelector<HTMLInputElement>('.pu-value input')!;
+        act(() => field.focus());
+        act(() => key(field, 'keydown', 'F10', { shiftKey: true }));
+        assert.equal(menus(), 1, `${part} ${provided ? 'inside' : 'outside'}: a menu from the keyboard`);
+        let steps = 0;
+        while (dom.document.activeElement?.getAttribute('data-pu-line') !== id && steps < 12) {
+          act(() => key(dom.document.activeElement as HTMLElement, 'keydown', 'ArrowDown'));
+          steps += 1;
+        }
+        assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), id, `${part} ${provided ? 'inside' : 'outside'}: ${id} reached`);
+        const before = ran.length;
+        await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Enter'));
+        await act(async () => wait(0));
+        const effect = { reset: 'committed', key: 'keyed', copy: 'copied', paste: 'read' }[id as 'reset'];
+        if (id === 'lockValue') assert.equal(ran.length, before + 1, 'the registry’s line ran');
+        else assert.ok(done.includes(effect), `${part} ${provided ? 'inside' : 'outside'}: ${id} ran (${done.join(', ')})`);
+        cleanup();
+      }
+    }
 });

@@ -17,6 +17,8 @@ export type HostWays = {
   before?: (how: MenuHow) => void;
   /** Where focus goes back when the menu closes, and whose theme, density and direction it takes. Default: the part. */
   from?: () => HTMLElement | null;
+  /** Its own text field (a value's number) being typed in: the field's menu, then the part's lines after it. */
+  fields?: boolean | undefined;
 };
 
 export type HostEntry = HostWays & {
@@ -65,6 +67,9 @@ export function useHostedMenu(
     accepts: (target, how) => latest.current.ways.accepts?.(target, how) ?? true,
     before: (how) => latest.current.ways.before?.(how),
     from: () => latest.current.ways.from?.() ?? null,
+    get fields() {
+      return latest.current.ways.fields;
+    },
   };
   // After every commit, on the element drawn now: a part that draws another element (a panel that became a sheet)
   // is found by the new one.

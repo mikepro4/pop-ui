@@ -493,7 +493,17 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         const more = entry?.kind ? registry.extended(entry.kind, target) : [];
         lines = more.length ? [...mine, { type: 'separator' }, ...more] : mine;
         from = entry?.from?.() ?? target.element;
-      } else lines = relabel(registry.lines(target), fieldWords(w));
+      } else {
+        lines = relabel(registry.lines(target), fieldWords(w));
+        // A value's own number being typed in: the field's lines, then the value's, so typing loses none of them.
+        let at: Element | null = target.tier === 'field' ? target.element : null;
+        while (at && !(own.get(at)?.fields && !own.get(at)?.named)) at = at.parentElement;
+        const entry = at ? own.get(at) : undefined;
+        if (entry) {
+          const more = entry.kind ? registry.extended(entry.kind, target) : [];
+          lines = [...lines, { type: 'separator' }, ...entry.lines(), ...(more.length ? [{ type: 'separator' } as const, ...more] : [])];
+        }
+      }
       const noun = registry.noun(target.menu);
       const caption = target.name ? (noun ? w.caption(noun, target.name) : target.name) : '';
       if (caption && target.tier !== 'own') lines = [{ type: 'label', label: caption }, ...lines];

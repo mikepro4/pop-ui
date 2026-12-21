@@ -112,6 +112,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     accepts: (target, how) => latest.current.options.accepts?.(target, how) ?? true,
     before: (how) => latest.current.options.before?.(how),
     from: () => latest.current.options.from?.() ?? null,
+    fields: options.ownFields,
   });
   const joined = host !== null;
   const messages = useMessages();

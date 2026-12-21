@@ -274,8 +274,8 @@ export type ValueWiring = {
   inRow?: boolean;
   /** K on a track: the row's key. */
   onKey?: () => void;
-  /** The menu key on the control: the menu opens at it. */
-  onMenuKey?: (element: HTMLElement) => void;
+  /** The menu key on the control: true when the part opened its menu at it (the key is then prevented). */
+  onMenuKey?: (element: HTMLElement) => boolean;
   /** On the root of a Value used alone: its right click and its long press. */
   root?: Record<string, unknown>;
 };
@@ -333,10 +333,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
 
   const keyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (isMenuKey(event)) {
-      if (wiring.onMenuKey) {
-        event.preventDefault();
-        wiring.onMenuKey(event.currentTarget);
-      }
+      if (wiring.onMenuKey?.(event.currentTarget)) event.preventDefault();
       return;
     }
     if (look === 'track' && wiring.onKey && (event.key === 'k' || event.key === 'K') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !props.disabled) {
@@ -419,8 +416,15 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
         // Disabled with a reason: still focusable and read, never changed.
         disabled: props.disabled === true,
         readOnly: reason ? true : undefined,
-        // The field has the keyboard: it is being typed in, and the menu keys are the field's (useFieldTyping).
-        onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => input.onKeyDown?.(event),
+        // The field has the keyboard: it is being typed in. The menu keys open the value's menu outside a provider (the
+        // keyboard's only way to it); inside one the provider's menu holds the field's lines and then the value's.
+        onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+          if (isMenuKey(event)) {
+            if (wiring.onMenuKey?.(event.currentTarget)) event.preventDefault();
+            return;
+          }
+          input.onKeyDown?.(event);
+        },
       }),
       unit,
     ),
@@ -455,7 +459,9 @@ export function Value(props: ValueProps): JSX.Element {
     control,
     {
       onMenuKey: (element) => {
+        if (own.joined && typedFieldAt(element)) return false;
         if (!props.loading) own.show(placeAt(element), element);
+        return true;
       },
       root: {
         ...own.handlers,

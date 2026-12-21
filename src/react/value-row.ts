@@ -28,6 +28,7 @@ import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { LongPressHandlers } from './use-long-press.ts';
 import { useOwnMenu, type OwnMenu } from './part-menu.ts';
+import { typedFieldAt } from './menu-host.ts';
 import {
   drawValue,
   isMenuKey,
@@ -330,7 +331,11 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
       ...(said ? { describedBy: aboutId } : {}),
       inRow: true,
       ...(props.onKey ? { onKey: props.onKey } : {}),
-      onMenuKey: (element) => own.show(placeAt(element), element),
+      onMenuKey: (element) => {
+        if (own.joined && typedFieldAt(element)) return false;
+        own.show(placeAt(element), element);
+        return true;
+      },
     },
     { reason: reasonId },
   );
