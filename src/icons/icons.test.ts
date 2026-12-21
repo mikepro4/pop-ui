@@ -149,8 +149,9 @@ test('a glyph’s straight sides fall so the edges of its 1.5 px line land on ha
   const off: string[] = [];
   for (const g of SHAPE_GLYPHS)
     for (const a of axisPieces(parsePath(shapePath(g.shape)))) {
-      const at = (a.at * 16) / 24;
-      if (!onHalf(at - 0.75)) off.push(`${g.id}: ${a.axis === 'x' ? 'x' : 'y'} = ${a.at}`);
+      // The glyph's numbers are rounded to 0.01 on its 24 box, so at 16 px a side may lie up to 0.004 px off.
+      const at = (a.at * 16) / 24 - 0.75;
+      if (Math.abs(at * 2 - Math.round(at * 2)) > 0.02) off.push(`${g.id}: ${a.axis === 'x' ? 'x' : 'y'} = ${a.at}`);
     }
   assert.deepEqual(off, []);
 });
@@ -212,11 +213,12 @@ test('shapePath: the glyphs are their formulas; a star 5 at 0.4 has ten points a
   const points = run.slice(0, 10);
   const top = points[0]!;
   const centre = { x: top.x, y: top.y + 9.5 };
-  points.forEach((p, i) => assert.ok(Math.abs(Math.hypot(p.x - centre.x, p.y - centre.y) - (i % 2 ? 3.8 : 9.5)) < 0.01, `point ${i}`));
+  // The numbers are rounded to 0.01, so a radius measured between two rounded points is good to 0.015.
+  points.forEach((p, i) => assert.ok(Math.abs(Math.hypot(p.x - centre.x, p.y - centre.y) - (i % 2 ? 3.8 : 9.5)) < 0.015, `point ${i}`));
   assert.equal(shapePath(star.shape, { x: 0, y: 0, w: 24, h: 24 }), shapePath(star.shape));
   // In another box the outline is the formula's, scaled: every number of the star in a 240 box is ten times its own.
   const big = polylines(parsePath(shapePath(star.shape, { x: 0, y: 0, w: 240, h: 240 })))[0]!.points.slice(0, 10);
-  big.forEach((p, i) => assert.ok(Math.abs(p.x - points[i]!.x * 10) < 0.02 && Math.abs(p.y - points[i]!.y * 10) < 0.02, `point ${i}`));
+  big.forEach((p, i) => assert.ok(Math.abs(p.x - points[i]!.x * 10) < 0.06 && Math.abs(p.y - points[i]!.y * 10) < 0.06, `point ${i}`));
   const moved = polylines(parsePath(shapePath({ form: 'polygon', sides: 4 }, { x: 100, y: 50, w: 48, h: 24 })))[0]!.points.slice(0, 4);
   assert.deepEqual(moved.map((p) => [p.x, p.y]), [[124, 52.5], [143, 62], [124, 71.5], [105, 62]]);
 });

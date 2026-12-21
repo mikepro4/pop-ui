@@ -257,7 +257,8 @@ function outline(shape: ShapeForm): Op[] {
   }
 }
 
-const num = (v: number) => String(Math.round(v * 1000) / 1000);
+/** Numbers rounded to 0.01, as the spec writes them. */
+const num = (v: number) => String(Math.round(v * 100) / 100);
 
 /**
  * The outline of a shape as SVG path data, in a box (by default 0 0 24 24, the glyphs' own, where straight sides sit
