@@ -3,6 +3,7 @@
 // that name answers. Outside a provider each part keeps its own menu (its own tests say how).
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount, placeAt, press, rightClick, wait } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, type ReactNode } from 'react';
@@ -1011,4 +1012,140 @@ test('a right click’s press is read once: the Menu key’s contextmenu that fo
   const keyed = rightClick(field, 20, 10);
   assert.equal(menus(), 0);
   assert.equal(keyed.defaultPrevented, false, 'typed in: the browser’s');
+});
+
+// ------------------------------------------------------------------------------- the fourth review's round
+
+/** A registry whose value lines keep the target they ran with. */
+function keeping(): { targets: MenuTarget[]; more: Partial<MenuDefinition> } {
+  const targets: MenuTarget[] = [];
+  const base = definition();
+  const keep = (label: string) => ({ label, run: (t: MenuTarget) => void targets.push(t) });
+  return { targets, more: { commands: { ...base.commands, lockValue: keep('Lock the value'), valueThing: keep('Value from the registry') } } };
+}
+
+type Way = 'right click at rest' | 'right click typed' | 'Menu key typed' | '⇧ F10 typed';
+const WAYS: Way[] = ['right click at rest', 'right click typed', 'Menu key typed', '⇧ F10 typed'];
+
+/** Opens the menu of `field` one way and runs the line `id` (by a click after a right click, by the arrows and ↵ after
+ *  a key): the words it showed and whether the focus came back to the field. */
+async function runBy(field: HTMLInputElement, way: Way, id: string): Promise<{ words: string[]; focusBack: boolean }> {
+  if (way === 'right click at rest') {
+    act(() => field.blur());
+    rightClick(field, 20, 10);
+  } else if (way === 'right click typed') {
+    act(() => field.focus());
+    pointer(field, 'pointerdown', 20, { button: 2, buttons: 2 });
+    rightClick(field, 20, 10);
+  } else {
+    act(() => field.focus());
+    act(() => key(field, 'keydown', way === 'Menu key typed' ? 'ContextMenu' : 'F10', { shiftKey: way === '⇧ F10 typed' }));
+  }
+  assert.equal(menus(), 1, `${way}: one menu`);
+  const seen = words();
+  if (way.startsWith('right click')) {
+    act(() => dom.document.querySelector<HTMLElement>(`[data-pu-line="${id}"]`)!.click());
+  } else {
+    let steps = 0;
+    while (dom.document.activeElement?.getAttribute('data-pu-line') !== id && steps < 12) {
+      act(() => key(dom.document.activeElement as HTMLElement, 'keydown', 'ArrowDown'));
+      steps += 1;
+    }
+    assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), id, `${way}: ${id} reached by the arrows`);
+    await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Enter'));
+  }
+  await act(async () => wait(0));
+  assert.equal(menus(), 0, `${way}: the menu closed`);
+  return { words: seen, focusBack: dom.document.activeElement === field };
+}
+
+test('an extend line after a number being typed in runs on the value, as a right click on it at rest does: the same element, tier, name and count', async () => {
+  for (const [part, tree, rootSel, name] of [
+    ['Value', () => value({ prefix: 'S' }), '.pu-value', 'Size'],
+    ['ValueRow', () => row(), '.pu-value-row', 'Glow'],
+  ] as const) {
+    const { targets, more } = keeping();
+    inProvider(tree(), more);
+    const root = dom.document.querySelector(rootSel)!;
+    const field = dom.document.querySelector<HTMLInputElement>(`${rootSel} input`)!;
+    for (const way of WAYS) {
+      targets.length = 0;
+      const { words: seen } = await runBy(field, way, 'lockValue');
+      assert.equal(seen.at(-1), 'Lock the value', `${part} ${way}: the line is there`);
+      assert.equal(targets.length, 1, `${part} ${way}: it ran once`);
+      const t = targets[0]!;
+      same(t.element, root, `${part} ${way}: its element is the ${part}, not its field`);
+      assert.equal(t.tier, 'own', `${part} ${way}: tier`);
+      assert.equal(t.menu, 'value', `${part} ${way}: menu`);
+      assert.equal(t.name, name, `${part} ${way}: name`);
+      assert.equal(t.count, 1, `${part} ${way}: count`);
+      assert.equal(t.how, way.startsWith('right click') ? 'pointer' : 'keyboard', `${part} ${way}: how`);
+    }
+    cleanup();
+  }
+});
+
+test('with menu={false}, the registry’s menu a row names follows a field being typed in, by the keys and a right click: the lines and targets a right click at rest gives', async () => {
+  const done: string[] = [];
+  Object.defineProperty(dom.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async () => void done.push('copied'), readText: async () => (done.push('read'), '1') },
+  });
+  const ROW_THING = ['Glow', 'Value from the registry'];
+  for (const part of ['ValueRow', 'Custom'] as const) {
+    const label = part === 'ValueRow' ? 'Glow' : 'Title';
+    const thing = [label, 'Value from the registry'];
+    const tree = () =>
+      part === 'ValueRow'
+        ? row({ menu: false })
+        : h(ValueRow.Custom, { label: 'Title', menu: false, onReset() {}, children: h('input', { id: 'custom', defaultValue: 'Spring' }) });
+    const fieldSel = part === 'ValueRow' ? '.pu-value-row input' : '#custom';
+
+    // At rest (a ValueRow's number; a Custom row's name, since its consumer's field is always a field): the thing.
+    const { targets, more } = keeping();
+    inProvider(tree(), more);
+    const rootEl = dom.document.querySelector('.pu-value-row')!;
+    if (part === 'ValueRow') {
+      const rest = await runBy(dom.document.querySelector<HTMLInputElement>(fieldSel)!, 'right click at rest', 'valueThing');
+      assert.deepEqual(rest.words, ROW_THING, 'at rest: the registry’s menu, its caption the row’s name');
+    } else {
+      rightClick(dom.document.querySelector('.pu-value-row__name')!);
+      assert.deepEqual(words(), thing);
+      act(() => dom.document.querySelector<HTMLElement>('[data-pu-line="valueThing"]')!.click());
+      await act(async () => wait(0));
+    }
+    assert.equal(targets.length, 1);
+    const atRest = targets[0]!;
+    assert.ok(atRest.element === rootEl && atRest.tier === 'thing' && atRest.name === label && atRest.count === 1, `${part}: at rest, the row as a thing`);
+    cleanup();
+
+    // Typed in, by each way: the field's lines, then the same caption and lines, run on the same thing.
+    for (const way of ['right click typed', 'Menu key typed', '⇧ F10 typed'] as const) {
+      for (const id of ['field.cut', 'field.copy', 'field.paste', 'field.select-all', 'valueThing']) {
+        const kept = keeping();
+        inProvider(tree(), kept.more);
+        const field = dom.document.querySelector<HTMLInputElement>(fieldSel)!;
+        act(() => field.focus());
+        field.setSelectionRange(0, field.value.length);
+        done.length = 0;
+        const got = await runBy(field, way, id);
+        const name = `${part} ${way} ${id}`;
+        assert.deepEqual(got.words, [...FIELD_LINES, ...thing], `${name}: the field’s lines, then the row’s as a right click at rest shows them`);
+        if (id === 'valueThing') {
+          assert.equal(kept.targets.length, 1, `${name}: ran`);
+          const t = kept.targets[0]!;
+          const el = dom.document.querySelector('.pu-value-row')!;
+          same(t.element, el, `${name}: on the row, not on its field`);
+          assert.ok(t.tier === atRest.tier && t.menu === atRest.menu && t.name === atRest.name && t.count === atRest.count, `${name}: the target a right click at rest gives`);
+        } else if (id === 'field.select-all') {
+          assert.ok(field.selectionStart === 0 && field.selectionEnd === field.value.length, `${name}: all chosen`);
+        } else {
+          await act(async () => wait(0));
+          assert.ok(done.includes({ 'field.cut': 'copied', 'field.copy': 'copied', 'field.paste': 'read' }[id]!), `${name}: ran (${done.join(', ')})`);
+        }
+        assert.ok(got.focusBack, `${name}: focus back on the field`);
+        cleanup();
+      }
+    }
+  }
 });

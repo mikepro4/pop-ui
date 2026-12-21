@@ -513,13 +513,27 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         from = entry?.from?.() ?? target.element;
       } else {
         lines = relabel(registry.lines(target), fieldWords(w));
-        // A value's own number being typed in: the field's lines, then the value's, so typing loses none of them.
+        // A value's own number being typed in: the field's lines, then the value's, so typing loses none of them. The
+        // value's lines run on the value, as they do when it is right-clicked at rest: the same target but for where
+        // and how the menu was asked for (the field's lines alone run on the field).
         let at: Element | null = target.tier === 'field' ? target.element : null;
-        while (at && !(own.get(at)?.fields && !own.get(at)?.named)) at = at.parentElement;
+        while (at && !own.get(at)?.fields) at = at.parentElement;
         const entry = at ? own.get(at) : undefined;
-        if (entry) {
-          const more = entry.kind ? registry.extended(entry.kind, target) : [];
+        if (at && entry && !entry.named) {
+          const part: MenuTarget = { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1, at: target.at, how: target.how };
+          const more = entry.kind ? registry.extended(entry.kind, part) : [];
           lines = [...lines, { type: 'separator' }, ...entry.lines(), ...(more.length ? [{ type: 'separator' } as const, ...more] : [])];
+        } else if (at && entry) {
+          // With no lines of its own (menu={false}) it names its kind, and the registry's menu of that name follows, as
+          // a right click on it at rest opens it: its caption, then its lines, for the very thing that click reads.
+          const thing = registry.resolve(at);
+          if (thing.element === at && thing.tier === 'thing') {
+            const part: MenuTarget = { ...thing, at: target.at, how: target.how };
+            const noun = registry.noun(part.menu);
+            const caption = part.name ? (noun ? w.caption(noun, part.name) : part.name) : '';
+            const more = registry.lines(part);
+            if (more.length) lines = [...lines, { type: 'separator' }, ...(caption ? [{ type: 'label', label: caption } as const] : []), ...more];
+          }
         }
       }
       const noun = registry.noun(target.menu);
