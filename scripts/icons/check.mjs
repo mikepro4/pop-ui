@@ -5,15 +5,17 @@
 // they are installed and never become a dependency of POP UI.
 //
 //   node scripts/icons/check.mjs [--modules <node_modules>]... [--svg <folder>]... [--module <file.js>]...
-//                                [--under 0.5] [--near 1] [--only <name,name>] [--json <report.json>]
+//                                [--under 0.5] [--near 1] [--sets 3] [--only <name,name>] [--json <report.json>]
 //
 //   --modules  a node_modules folder: every Iconify set in it (@iconify-json/*, @iconify/json) is read
 //   --svg      a folder of .svg files, read with every folder inside it (a set that ships its files)
 //   --module   a JavaScript module whose exports hold drawings as { markup } or { body } or { svg } strings
+//   --sets     a mark with near twins in this many independent sets or more is a convention, not a drawing of
+//              anybody's (a five-pointed star, a magnifier, an eye): listed apart, it does not fail the check
 //   --only     compare only these of POP UI's drawings (a shape glyph is shape:<id>), while one is being redrawn
 //
 // It prints a summary: the sets compared, every near match, and the closest drawings under --near. It exits 1 when a
-// near match is found for a mark that is not in SIMPLE below.
+// mark that is neither in SIMPLE below nor a convention (--sets) has a near match: that mark is drawn again.
 
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
@@ -26,22 +28,20 @@ import { readSvg } from './svg.ts';
 /**
  * Marks too plain to be anybody's drawing: a plus, a minus, a chevron, a check, a cross, straight arrows, dots, a
  * circle, a square, a diamond, a triangle. Every icon set draws them the same way because there is one way to draw
- * them. A near match for one of these is listed apart and does not fail the check.
+ * them. So are the shape glyphs (shape:<id>), which are geometric forms drawn by formula: polygons, stars, petals, a
+ * box, an oval. A near match for one of these is listed apart and does not fail the check.
  */
 export const SIMPLE = new Set([
   'plus', 'minus', 'close', 'check', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right',
   'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'arrow-up-right', 'more', 'grip', 'menu',
   'diamond', 'diamond-filled', 'rec', 'rec-ring', 'stop', 'shape', 'play', 'pause',
-  'shape:box', 'shape:rounded', 'shape:squircle', 'shape:pill', 'shape:oval', 'shape:ring', 'shape:half', 'shape:quarter',
-  'shape:triangle', 'shape:diamond', 'shape:pentagon', 'shape:hexagon', 'shape:octagon', 'shape:star', 'shape:sparkle',
-  'shape:star6', 'shape:star8', 'shape:burst', 'shape:seal', 'shape:cross', 'shape:line', 'shape:arrow', 'shape:chevron',
-  'shape:heart', 'shape:drop', 'shape:arc', 'shape:arrow-line',
 ]);
+const simpleMark = (/** @type {string} */ name) => SIMPLE.has(name) || name.startsWith('shape:');
 
 /** @param {string[]} argv */
 function readArgs(argv) {
-  /** @type {{ modules: string[], svg: string[], module: string[], under: number, near: number, json: string | null, only: string[] }} */
-  const out = { modules: [], svg: [], module: [], under: 0.5, near: 1, json: null, only: [] };
+  /** @type {{ modules: string[], svg: string[], module: string[], under: number, near: number, sets: number, json: string | null, only: string[] }} */
+  const out = { modules: [], svg: [], module: [], under: 0.5, near: 1, sets: 3, json: null, only: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1] ?? '';
@@ -50,6 +50,7 @@ function readArgs(argv) {
     else if (k === '--module') out.module.push(resolve(v));
     else if (k === '--under') out.under = Number(v);
     else if (k === '--near') out.near = Number(v);
+    else if (k === '--sets') out.sets = Number(v);
     else if (k === '--json') out.json = resolve(v);
     else if (k === '--only') out.only = v.split(',').filter(Boolean);
     else throw new Error(`unknown argument ${k}`);
@@ -217,8 +218,13 @@ async function main() {
   }
   const pairs = [...best.values()].sort((a, b) => a.distance - b.distance);
   const under = pairs.filter((p) => p.distance < args.under);
-  const failing = under.filter((p) => !SIMPLE.has(p.ours));
-  const simple = under.filter((p) => SIMPLE.has(p.ours));
+  /** @type {Map<string, Set<string>>} */
+  const setsOf = new Map();
+  for (const p of under) setsOf.set(p.ours, (setsOf.get(p.ours) ?? new Set()).add(p.set));
+  const convention = (/** @type {string} */ name) => (setsOf.get(name)?.size ?? 0) >= args.sets;
+  const failing = under.filter((p) => !simpleMark(p.ours) && !convention(p.ours));
+  const common = under.filter((p) => !simpleMark(p.ours) && convention(p.ours));
+  const simple = under.filter((p) => simpleMark(p.ours));
   const fmt = (/** @type {number} */ n) => n.toLocaleString('en');
 
   const lines = [];
@@ -230,10 +236,13 @@ async function main() {
     /** @type {Map<string, typeof pairs>} */
     const by = new Map();
     for (const p of list) by.set(p.ours, [...(by.get(p.ours) ?? []), p]);
-    return [...by.entries()].map(([name, ps]) => `  ${name.padEnd(22)} ${ps.length} ${ps.length === 1 ? 'drawing' : 'drawings'}, closest ${ps[0]?.set}:${ps[0]?.name} at ${ps[0]?.distance.toFixed(2)} px (${ps[0]?.orientation})`);
+    return [...by.entries()].map(([name, ps]) => `  ${name.padEnd(22)} ${ps.length} ${ps.length === 1 ? 'drawing' : 'drawings'} in ${setsOf.get(name)?.size ?? 0} ${setsOf.get(name)?.size === 1 ? 'set' : 'sets'}, closest ${ps[0]?.set}:${ps[0]?.name} at ${ps[0]?.distance.toFixed(2)} px (${ps[0]?.orientation})`);
   };
-  lines.push(`Near matches under ${args.under} px of a mark not too simple to be anybody's: ${failing.length ? '' : 'none'}`);
+  lines.push(`Near matches under ${args.under} px of a mark not too simple to be anybody's, in fewer than ${args.sets} sets (drawn again): ${failing.length ? '' : 'none'}`);
   lines.push(...group(failing));
+  lines.push('');
+  lines.push(`Conventions: marks with near twins in ${args.sets} or more independent sets, so the form is everybody's: ${common.length ? '' : 'none'}`);
+  lines.push(...group(common));
   lines.push('');
   lines.push(`Near matches under ${args.under} px of the simple marks (a plus, a chevron, a square …), listed apart: ${simple.length ? '' : 'none'}`);
   lines.push(...group(simple));
