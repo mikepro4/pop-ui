@@ -1456,6 +1456,18 @@ test('⌘ with the wheel out and back in to the zoom it began at gives the shift
   assert.equal(c.value.x, once.x, 'limited once, from where it began');
 });
 
+test('⌘ with the wheel in past the most zoom and one step back out: the way back zooms out at once', async () => {
+  const t = setup({ echo: true, start: { ...START, zoom: 3 } });
+  const picture = t.q('.pu-frame__picture');
+  for (const deltaY of [-40, -40, -40, 40])
+    await act(async () => {
+      wheel(picture, { ctrlKey: true, deltaY, x: 100, y: 80 });
+      await frame();
+    });
+  assert.ok(t.value().zoom < 3, `${t.value().zoom}: out from the most by the step back, not after the steps asked past it`);
+  await wait(260);
+});
+
 test('two fingers carried past the shift’s limit and back: the way back moves at once', async () => {
   const t = setup({ echo: true });
   const area = t.q('.pu-lights__frame-area');
