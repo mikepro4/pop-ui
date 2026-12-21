@@ -10,13 +10,20 @@
 //
 // What. This file wraps the functions of `node:assert` and `node:assert/strict` that print values when they fail.
 // When either value is too large to print (`tooLarge`: a DOM node, window or event, a React element or fiber, or any
-// value whose bounded walk reaches LIMITS), the wrap decides the assertion itself, without printing: the equal forms
-// by identity, the deep forms by identity, then item by item for two arrays, then by Node's own comparison
-// (`util.isDeepStrictEqual`, or the loose one). A failure throws an AssertionError made from a short message only,
-// naming each side in a few bounded words:
+// value whose bounded walk reaches LIMITS), the wrap decides the assertion itself, without printing. The verdict is
+// always Node's own on the whole pair: identity for the equal forms (`==` for the loose pair), and for the deep forms
+// `util.isDeepStrictEqual`, or Node's loose deepEqual given a message (which then writes no printout). Two arrays are
+// read item by item only afterwards, to name in the message the first index that differs. Node has no partial
+// comparison that prints nothing, so partialDeepStrictEqual on a large pair is decided here for plain objects and
+// plain arrays only, and fails with one plain line for any other shape: it never passes what it cannot decide. A
+// failure throws an AssertionError made from a short message only, naming each side in a few bounded words:
 //   expected <button #two .primary>, got <button #one .primary>
 //   the arrays differ at index 25000: expected -1, got 25000 (got 50000 items, expected 50000)
 // Small values go to Node's own function untouched, so an ordinary failure keeps Node's own message and diff.
+//
+// Known gaps, which the runner's memory caps catch: an AssertionError that a test builds itself with large `actual`
+// and `expected` and a strict operator still prints both (the class is not replaced: others compare it by identity);
+// and a value Node prints larger than the walk sees.
 //
 // It is a preload: scripts/test.mjs passes `--import` with this file to every test process, so every test file is
 // covered, whatever it imports. src/react/safe-assert.test-helper.ts imports it too, so a DOM test run by hand is
