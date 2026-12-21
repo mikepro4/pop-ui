@@ -264,7 +264,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const lastPointer = useRef<string>('mouse');
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
-    steps.heed('keydown', event);
+    steps.heed(event);
     if (isMenuKey(event)) {
       if (props.menu === false) return;
       event.preventDefault();
@@ -341,7 +341,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         },
         onKeyDown,
         onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-          steps.heed('keyup', event);
+          steps.heed(event);
           steps.release(event.key);
         },
         onClick: () => {

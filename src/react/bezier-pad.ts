@@ -284,7 +284,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     kept.answer(props.onCommit({ value, from, gesture: nextGesture(kindOfSet), label }));
   };
   const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
-    steps.heed('keydown', event);
+    steps.heed(event);
     if (isMenuKey(event)) {
       event.preventDefault();
       openMenu(placeAt(event.currentTarget));
@@ -316,7 +316,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     }, event.repeat);
   };
   const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => {
-    steps.heed('keyup', event);
+    steps.heed(event);
     steps.release(event.key);
   };
   const toCorner = (which: Which): void => {

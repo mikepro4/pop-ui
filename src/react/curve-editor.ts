@@ -689,13 +689,13 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
 
   /** A key the arrows' run cannot go on after (key-steps.ts, endsRun): it commits, and the keys still down then start
    *  nothing until freshly pressed. */
-  const heedKeys = (type: 'keydown' | 'keyup', event: { key: string; metaKey: boolean }): void => {
-    if (!keyRun.current || !endsRun(type, event)) return;
+  const heedKeys = (event: { key: string; metaKey: boolean }): void => {
+    if (!keyRun.current || !endsRun(event)) return;
     settleKeys();
     escaped.escaped();
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    heedKeys('keydown', event);
+    heedKeys(event);
     if (isTyping(event.target)) return;
     if (event.key === 'Escape') {
       if (cancelKeys()) {
@@ -797,7 +797,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   const keyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    heedKeys('keyup', event);
+    heedKeys(event);
     const r = keyRun.current;
     if (r?.down.delete(event.key) && r.down.size === 0) settleKeys();
   };

@@ -38,10 +38,11 @@ export function escapedKey(): EscapedKey {
  * Whether a key event ends a run of keys in hand, with its commit. A Mac never sends the keyup of a key released while
  * ⌘ is down, so after ⌘ (pressed or released, or a key pressed with it) the run cannot trust its keys down any more.
  * Nothing else ends it here: ⌃, a letter or a dead key leave a held arrow going, as they always did (focus leaving ends
- * it, by the part's blur). After it the keys still down start nothing until freshly pressed (escapedKey).
+ * it, by the part's blur). After it the keys still down start nothing until freshly pressed (escapedKey). (No run
+ * starts while ⌘ is down: every part leaves an arrow pressed with it alone.)
  */
-export function endsRun(type: 'keydown' | 'keyup', event: { key: string; metaKey?: boolean }): boolean {
-  return event.key === 'Meta' || (type === 'keydown' && !!event.metaKey);
+export function endsRun(event: { key: string; metaKey?: boolean }): boolean {
+  return event.key === 'Meta' || !!event.metaKey;
 }
 
 export type KeySteps<T> = {
@@ -54,7 +55,7 @@ export type KeySteps<T> = {
   settle(): void;
   /** Every key event on the part, first: one that ends the run (`endsRun`) commits it, and the keys still down then
    *  start nothing until freshly pressed. */
-  heed(type: 'keydown' | 'keyup', event: { key: string; metaKey?: boolean }): void;
+  heed(event: { key: string; metaKey?: boolean }): void;
   /** Focus left the part: the run in hand commits, and the keys still down start nothing until freshly pressed. */
   leave(): void;
   /** Esc: back to where the step began, nothing committed. Says whether there was one. */
@@ -104,8 +105,8 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
       if (run?.down.delete(key) && run.down.size === 0) settle();
     },
     settle,
-    heed(type, event) {
-      if (!run || !endsRun(type, event)) return;
+    heed(event) {
+      if (!run || !endsRun(event)) return;
       settle();
       esc.escaped();
     },

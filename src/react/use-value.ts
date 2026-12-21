@@ -361,13 +361,13 @@ export function useValue(options: UseValueOptions): UseValue {
           escaped.escaped();
         };
         const up = (e: KeyboardEvent) => {
-          if (keyRun.current && endsRun('keyup', e)) stop();
+          if (keyRun.current && endsRun(e)) stop();
           else release(e.key);
         };
         const esc = (e: KeyboardEvent) => {
           if (!keyRun.current) return;
           if (e.key !== 'Escape') {
-            if (endsRun('keydown', e)) stop();
+            if (endsRun(e)) stop();
             return;
           }
           e.preventDefault();
