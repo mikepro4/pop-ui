@@ -13,7 +13,7 @@
  *   a page             12 px   6 px            8 px                8 px     the scope's
  *   a panel            10 px   6 px            8 px                8 px     32 px
  *   the compact scope   8 px   4 px            6 px                6 px     24 px
- *   the touch scope     none: a finger scrolls by dragging the content
+ *   the touch scope     none of ours (0 px in Chromium, the system's own in Firefox): a finger drags the content
  *
  * The thumb is the ink at 30% at rest (findable, never louder than the work), under the pointer 44% in dark and 46%
  * in light (3 : 1 on every ground, as a control must be), and 56% while held. The lane shows at 4% under the pointer and stops 4 px short of
@@ -188,6 +188,30 @@
       [data-os="windows"] *,
       [data-os="linux"] * {
         scrollbar-width: thin;
+      }
+
+      /* Under touch, chosen or by a coarse pointer, Firefox too is left with the system's own bar. These two
+         properties do not follow the nearest scope, so a desk scope inside a touch region keeps the system's bar. */
+      [data-os="windows"][data-density="touch"],
+      [data-os="linux"][data-density="touch"],
+      [data-os="windows"] [data-density="touch"],
+      [data-os="linux"] [data-density="touch"],
+      [data-os="windows"][data-density="touch"] *,
+      [data-os="linux"][data-density="touch"] *,
+      [data-os="windows"] [data-density="touch"] *,
+      [data-os="linux"] [data-density="touch"] * {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+
+      @media (pointer: coarse) {
+        [data-os="windows"]:not([data-density]),
+        [data-os="linux"]:not([data-density]),
+        [data-os="windows"]:not([data-density]) *,
+        [data-os="linux"]:not([data-density]) * {
+          scrollbar-width: auto;
+          scrollbar-color: auto;
+        }
       }
     }
   }

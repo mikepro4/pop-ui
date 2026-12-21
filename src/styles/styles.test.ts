@@ -374,7 +374,24 @@ test('what is made from the theming roles is made in the one rule that runs on :
   assert.equal(px(compact, '--pu-radius-control'), 7, 'compact keeps its own corners');
 });
 
-test('under touch POP UI draws no scrollbar of its own, chosen or by the pointer', () => {
+test('under touch POP UI draws no scrollbar of its own, chosen or by the pointer, in Chromium and in Firefox', () => {
   assert.equal(props(blockOf(sheets, PRELUDE.touch)).get('--pu-scrollbar'), '0px');
   assert.equal(props(blockOf(sheets, PRELUDE.coarse, ['@media (pointer: coarse)'])).get('--pu-scrollbar'), '0px');
+  // Firefox draws only the standard pair, so under touch both go back to the system's.
+  const firefox = sheet('scrollbars.css').blocks.filter((b) => under(b, '@supports (-moz-appearance: none)'));
+  const handsBack = (b: Block) =>
+    b.decls.some((d) => d.prop === 'scrollbar-width' && d.value === 'auto') && b.decls.some((d) => d.prop === 'scrollbar-color' && d.value === 'auto');
+  const chosen = firefox.filter((b) => handsBack(b) && !under(b, '@media (pointer: coarse)'));
+  const coarse = firefox.filter((b) => handsBack(b) && under(b, '@media (pointer: coarse)'));
+  assert.equal(chosen.length, 1);
+  assert.equal(coarse.length, 1);
+  for (const os of ['windows', 'linux']) {
+    for (const s of [`[data-os="${os}"] [data-density="touch"]`, `[data-os="${os}"] [data-density="touch"] *`, `[data-os="${os}"][data-density="touch"] *`])
+      assert.ok(selectors(chosen[0]?.prelude ?? '').includes(s), s);
+    for (const s of [`[data-os="${os}"]:not([data-density])`, `[data-os="${os}"]:not([data-density]) *`])
+      assert.ok(selectors(coarse[0]?.prelude ?? '').includes(s), s);
+  }
+  // They come after the rules that set the thin bar, so they win at equal or greater weight.
+  const order = firefox.map((b) => b.decls.some((d) => d.value === 'thin'));
+  assert.ok(order.indexOf(true) < firefox.indexOf(chosen[0] as Block));
 });
