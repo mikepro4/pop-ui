@@ -12,6 +12,7 @@ import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
 import { listeningForBack } from './back-step.ts';
 import { Dial, nextMark, typedOn } from './dial.ts';
 import { Menu } from './menu.ts';
+import { loadTouchForms } from './touch-forms-load.ts';
 import { Tooltip } from './tooltip.ts';
 import { Panel } from './panel.ts';
 import { Popover } from './popover.ts';
@@ -57,6 +58,8 @@ test('a hold or a right click on the dial a row opened is never the panel’s gr
   rightClick(ruler);
   assert.ok(!menus().some((m) => m.includes('Fold every section')), 'nor does a right click');
   rightClick(dom.document.querySelector('#inspector .pu-panel__title')!);
+  // Under the touch scope the menu is a sheet of lines, whose form comes as it is first wanted.
+  await act(async () => void (await loadTouchForms()));
   assert.ok(menus().some((m) => m.includes('Fold every section')), 'its own ground still opens it');
 });
 

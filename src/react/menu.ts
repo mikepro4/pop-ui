@@ -486,12 +486,21 @@ export function Menu(props: MenuProps): JSX.Element {
     if (anchor) return anchor.from ?? (typeof document === 'undefined' ? null : document.elementFromPoint?.(anchor.x, anchor.y)) ?? null;
     return null;
   });
-  const forms = useTouchForms(touch);
   // The sheet going down after a line ran or one of its ways closed it: the menu reads as closed, and a press on its
   // trigger opens a fresh sheet (`round`) rather than toggling the one going away.
   const [leaving, setLeaving] = useState(false);
   const [round, setRound] = useState(0);
   if (!open && leaving) setLeaving(false);
+  // Each opening asks for the phone form again should the last asking have failed, and falls back to the desk form
+  // only for a failure that came after it began.
+  const openings = useRef({ count: 0, open: false, failures: 0 });
+  const forms = useTouchForms(touch, openings.current.count + (open && !openings.current.open ? 1 : 0));
+  if (open && !openings.current.open) openings.current = { count: openings.current.count + 1, open: true, failures: forms.failures };
+  if (!open) openings.current.open = false;
+  const fallback = touch && open && forms.status === 'failed' && forms.failures > openings.current.failures;
+  const sheetForms = touch && forms.status === 'ready' ? forms.forms : null;
+  // Under the touch scope, nothing is drawn until the form has come: the trigger says expanded only once something is.
+  const drawn = open && !leaving && (!touch || sheetForms !== null || fallback);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -549,6 +558,13 @@ export function Menu(props: MenuProps): JSX.Element {
     // close and giveBack read refs only.
   }, [open, menuId, touch]);
 
+  // Waiting for the phone form: Esc (or a second press of the trigger) gives up this opening.
+  useLayer(open && touch && !drawn && !leaving, {
+    holds: (node) => Boolean(triggerEl.current?.contains(node)),
+    surface: () => null,
+    escape: () => close('back'),
+  });
+
   // Opened by a hold, the finger is still down. Its lift would end in the mouse events made for pages that know no
   // touch: a mousedown on whatever is under the finger, which takes focus from the menu (then Esc reaches nothing),
   // and a click. So the lift's touchend is cancelled, which stops them. Where the browser does not let it be
@@ -596,7 +612,7 @@ export function Menu(props: MenuProps): JSX.Element {
     return el ? edgesOf(el) : null;
   };
 
-  const list = open && !touch
+  const list = open && (!touch || fallback)
     ? createElement(MenuList, {
         menuId,
         entries: items,
@@ -625,8 +641,8 @@ export function Menu(props: MenuProps): JSX.Element {
 
   // The phone's form: nothing until it has come (never the desk's form first), then the sheet of lines.
   const asSheet =
-    open && touch && forms
-      ? createElement(forms.MenuSheet, {
+    open && sheetForms
+      ? createElement(sheetForms.MenuSheet, {
           key: round,
           items,
           title: label ?? triggerEl.current?.getAttribute('aria-label') ?? triggerEl.current?.textContent?.trim() ?? '',
@@ -655,9 +671,9 @@ export function Menu(props: MenuProps): JSX.Element {
   const trigger$ = cloneElement(trigger, {
     ref: triggerRef,
     'aria-haspopup': 'menu',
-    'aria-expanded': open && !leaving,
-    'aria-controls': open && !leaving ? menuId : undefined,
-    'data-state': open && !leaving ? 'open' : 'closed',
+    'aria-expanded': drawn,
+    'aria-controls': drawn ? menuId : undefined,
+    'data-state': drawn ? 'open' : 'closed',
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
       if (call('onClick', event)) return;
       // A click from the keyboard (↵ or Space on a button) has no detail: focus goes to the first line.

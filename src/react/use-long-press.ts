@@ -4,7 +4,6 @@
 // follows belongs to a drag (usePointerDrag with afterHold), and a still release opens the menu.
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { forgetLift, holdAt, isDragging, markLifted, swallowNextClick } from './hold.ts';
-import { loadTouchForms } from './touch-forms-load.ts';
 import { useLatest } from './parts.ts';
 
 type Kind = 'mouse' | 'pen' | 'touch';
@@ -167,8 +166,6 @@ export function useLongPress(
         if (o.disabled || event.button !== 0) return;
         const pointerType = kindOf(event.pointerType);
         if (!(o.pointers ?? ['touch', 'pen']).includes(pointerType)) return;
-        // The menu this hold may open is a sheet under a finger: its form is fetched now, 450 ms before it is wanted.
-        if (pointerType !== 'mouse') void loadTouchForms();
         const element = event.currentTarget;
         const view = element.ownerDocument.defaultView;
         if (!view) return;

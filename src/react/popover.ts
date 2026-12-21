@@ -81,8 +81,17 @@ export function Popover(props: PopoverProps): JSX.Element {
   told.current = props.onOpenChange;
   // Under the touch scope, read where it was opened from (a point names its element).
   const touch = useTouchScope(() => triggerEl.current ?? anchorElement(anchor) ?? (anchor && !('current' in anchor) ? (anchor.from ?? null) : null));
-  const asSheet = touch && props.sheet !== false;
-  const forms = useTouchForms(asSheet);
+  const wantSheet = touch && props.sheet !== false;
+  // Each opening asks for the phone form again should the last asking have failed, and is drawn as at a desk only
+  // for a failure that came after it began; until the form has come, nothing is drawn.
+  const openings = useRef({ count: 0, open: false, failures: 0 });
+  const forms = useTouchForms(wantSheet, openings.current.count + (open && !openings.current.open ? 1 : 0));
+  if (open && !openings.current.open) openings.current = { count: openings.current.count + 1, open: true, failures: forms.failures };
+  if (!open) openings.current.open = false;
+  const fallback = wantSheet && open && forms.status === 'failed' && forms.failures > openings.current.failures;
+  const sheetForms = wantSheet && forms.status === 'ready' ? forms.forms : null;
+  const asSheet = wantSheet && !fallback;
+  const drawn = open && (!wantSheet || sheetForms !== null || fallback);
   // As a sheet opens (before it moves focus in): what had focus, to give it back.
   const wasOpen = useRef(false);
   if (asSheet && open && !wasOpen.current && typeof document !== 'undefined') {
@@ -107,6 +116,13 @@ export function Popover(props: PopoverProps): JSX.Element {
     } else if (how === 'outside') closing.current = 'outside';
     setOpen(false);
   };
+
+  // Waiting for the phone form: Esc (or a second press of the trigger) gives up this opening.
+  useLayer(open && wantSheet && !drawn, {
+    holds: (node) => Boolean(triggerEl.current?.contains(node)),
+    surface: () => null,
+    escape: () => close('keys'),
+  });
 
   // On the layer stack while open; declared before the focus below, so a modal one leaves the stack (the page is live
   // again) before focus goes back.
@@ -162,11 +178,11 @@ export function Popover(props: PopoverProps): JSX.Element {
       target.focus({ preventScroll: true });
     }
     return stop;
-  }, [open]);
+  }, [open, asSheet]);
   // Placed again when the side, the alignment or the distance asked for change while open.
   useBrowserLayoutEffect(() => {
     if (open) placeLatest.current();
-  }, [side, align, offset]);
+  }, [side, align, offset, asSheet]);
   // As it closes by any way but a press outside, focus that was in it (or was lost with it) goes back to what opened
   // it. After the commit, once the surface (and an opener closed with it) has left the page, and after a modal layer
   // has made the page live again.
@@ -177,7 +193,7 @@ export function Popover(props: PopoverProps): JSX.Element {
     return () => {
       if (closing.current === null && focusIsIn(home, el)) returnFocus(home, opener.current);
     };
-  }, [open]);
+  }, [open, asSheet]);
   // While open it stays beside its anchor, at most once a frame: when anything outside it scrolls, the window changes
   // size, or its own content or its anchor changes size. Its own scroll is not a reason. No listener or observer
   // while closed.
@@ -205,7 +221,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       stopKeep();
       if (frame) view?.cancelAnimationFrame(frame);
     };
-  }, [open]);
+  }, [open, asSheet]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'Tab' || !surface.current) return;
@@ -268,8 +284,9 @@ export function Popover(props: PopoverProps): JSX.Element {
     : null;
   const host = typeof document === 'undefined' ? null : document.body;
   const portal = asSheet
-    ? forms
-      ? createElement(forms.PopoverSheet, {
+    ? sheetForms
+      ? createElement(sheetForms.PopoverSheet, {
+          id,
           open,
           label,
           title,
@@ -292,9 +309,9 @@ export function Popover(props: PopoverProps): JSX.Element {
   const trigger$ = cloneElement(trigger, {
     ref: triggerRef,
     'aria-haspopup': 'dialog',
-    'aria-expanded': open,
-    'aria-controls': open ? id : undefined,
-    'data-state': open ? 'open' : 'closed',
+    'aria-expanded': drawn,
+    'aria-controls': drawn ? id : undefined,
+    'data-state': drawn ? 'open' : 'closed',
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
       const fn = theirs.onClick;
       if (typeof fn === 'function') (fn as (e: unknown) => void)(event);

@@ -32,7 +32,7 @@ import { focusables, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { isItem, isOff, useTypeahead, type MenuEntry, type MenuItem } from './menu.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { setRefs, useBrowserLayoutEffect } from './parts.ts';
 import { CLOSE_MS, Sheet, SheetSteerContext, useSheetStack, type Detent, type SheetProps, type SheetSteer } from './sheet.ts';
 
 // ------------------------------------------------------------------------------------------------ the sheet of lines
@@ -328,6 +328,13 @@ export function MenuSheet(props: MenuSheetProps): JSX.Element {
     [landing],
   );
   const root = useMemo(() => ({ id: 'menu', title, body: h(Lines, { path: [], title }) }), [title]);
+  // The trigger's aria-controls names the sheet, whichever page it shows.
+  const named = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (el && el.id !== menuId) el.id = menuId;
+    },
+    [menuId],
+  );
   return h(
     SheetSteerContext.Provider,
     { value: steer },
@@ -345,6 +352,7 @@ export function MenuSheet(props: MenuSheetProps): JSX.Element {
       },
       side: 'auto',
       className: 'pu-sheetmenu-sheet',
+      ref: named,
       children: h(PagesContext.Provider, { value: pages }, h(Sheet.Stack, { root })),
     }),
   );
@@ -353,6 +361,8 @@ export function MenuSheet(props: MenuSheetProps): JSX.Element {
 // ------------------------------------------------------------------------------------------------------- the sheet
 
 export type PopoverSheetProps = {
+  /** The id the trigger's aria-controls names: given to the sheet. */
+  id: string;
   open: boolean;
   label: string;
   title?: ReactNode;
@@ -415,6 +425,15 @@ export function PopoverSheet(props: PopoverSheetProps): JSX.Element {
     [],
   );
 
+  const theirRef = props.ref;
+  const named = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (el && el.id !== props.id) el.id = props.id;
+      setRefs(el, theirRef);
+    },
+    [props.id, theirRef],
+  );
+
   // Not modal, ⇥ past its last control closes it and focus goes on from what opened it, as the popover's does.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (modal || event.key !== 'Tab' || event.shiftKey) return;
@@ -435,7 +454,7 @@ export function PopoverSheet(props: PopoverSheetProps): JSX.Element {
       label,
       ...rest,
       modal,
-      ...(props.ref ? { ref: props.ref } : {}),
+      ref: named,
       detent: open ? at : 'closed',
       onDetent: (d) => {
         onDetent?.(d);
