@@ -45,6 +45,8 @@ export const SHEETS = [
   'components/ease-library.css',
   'components/bezier-pad.css',
   'components/curve-editor.css',
+  'components/transport.css',
+  'components/timeline.css',
 ] as const;
 
 export function stripComments(text: string): string {

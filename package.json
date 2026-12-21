@@ -71,6 +71,7 @@
   "scripts": {
     "start": "node site/serve.mjs",
     "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
     "site": "node site/build.mjs",
     "heroku-postbuild": "npm run site",
     "check": "npm run guard -- --all && npm run typecheck && npm test && npm run build && npm run test:dist",

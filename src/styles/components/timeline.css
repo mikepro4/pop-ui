@@ -1,0 +1,1249 @@
+/*
+ * The timeline: a head (the consumer's start, the transport in the middle, snapping, zoom and Fold at the end), then
+ * a scroller holding the sheet: the ruler's row (sticky at the top), the rows (each a name cell sticky at the left
+ * over its lane) and an overlay of the playhead, the peek line, the snap guide and the marquee. The name column is
+ * drawn over every lane: keys, bars, their tags and the marquee pass under it. Time runs left to right in every
+ * direction of the page.
+ *
+ * Every key and bar is placed by a calc of its moment and --pu-timeline-pps (pixels a second, written on the sheet),
+ * so a pinch zooms the lanes without React. The moment, the peek and the snap guide are lengths along the lanes,
+ * written on the root as --pu-timeline-at, --pu-timeline-peek and --pu-timeline-guide (--pu-timeline-guide-on shows
+ * the guide).
+ *
+ * Colour says kind: each bar in its kind's hue, each track's lane tinted faintly in the hue of the bar it belongs to,
+ * the line of a track's value in that hue; keys in the key colour, their shape saying how the value arrives (a
+ * diamond eased, a ring straight, a square held, a square with a notch in steps). Rows are straight and parted by a
+ * hairline above each row, across the names too.
+ *
+ * Declarations run from the outside in: custom properties, placing, layout, size, space, edges, fill, words, the
+ * pointer, motion.
+ */
+
+@layer pop-ui.components {
+  .pu-timeline {
+    position: relative;
+    z-index: 0;
+    /* Its own stacking context: the layers inside (lanes 0, overlay 1, held things 2, names 3, hairlines 4, the
+       ruler's row 5, grips 6 and 8, the loupe 7) never mix with the page's. */
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: var(--pu-timeline-head);
+    overflow: hidden;
+    container: pu-timeline / inline-size;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-timeline[data-flush] {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .pu-timeline[data-folded] {
+    height: auto;
+  }
+
+  /* The top edge's grip (resizable): drag it up and the timeline grows by as much. At a desk a thin band over the top
+     edge; under a finger a 44 px strip of its own above the head (the line drawn in it stays thin), which a drag takes
+     from the page's scroll. */
+  .pu-timeline__edge {
+    position: var(--pu-timeline-edge-place);
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 8;
+    flex: none;
+    height: var(--pu-timeline-edge);
+    cursor: var(--pu-cursor-edge-row);
+    touch-action: none;
+  }
+
+  .pu-timeline__edge::after {
+    position: absolute;
+    top: calc(50% - 1px);
+    right: var(--pu-radius-asset);
+    left: var(--pu-radius-asset);
+    height: 2px;
+    border-radius: 1px;
+    background-color: var(--pu-accent);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+    content: "";
+  }
+
+  .pu-timeline__edge:hover::after,
+  .pu-timeline__edge:focus-visible::after,
+  .pu-timeline__edge[data-dragging]::after {
+    opacity: 1;
+  }
+
+  /* ------------------------------------------------------------------------------------------------------ head */
+
+  .pu-timeline__head {
+    --pu-iconbutton: max(28px, var(--pu-target));
+    display: grid;
+    flex: none;
+    grid-template-areas: var(--pu-timeline-head-areas);
+    grid-template-columns: var(--pu-timeline-head-columns);
+    align-items: center;
+    gap: var(--pu-gap) 16px;
+    min-height: var(--pu-timeline-head);
+    padding: var(--pu-space-1) var(--pu-space-2);
+  }
+
+  .pu-timeline__start,
+  .pu-timeline__end {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-1);
+    min-width: 0;
+  }
+
+  .pu-timeline__start {
+    grid-area: lead;
+  }
+
+  .pu-timeline__middle {
+    display: flex;
+    grid-area: play;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .pu-timeline__end {
+    grid-area: tail;
+    justify-content: flex-end;
+  }
+
+  .pu-timeline__view {
+    display: var(--pu-desk-only);
+  }
+
+  .pu-timeline__tools {
+    display: var(--pu-touch-only);
+  }
+
+  .pu-timeline__viewrow,
+  .pu-timeline__toolrow {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-1);
+  }
+
+  .pu-timeline__toolrow {
+    gap: var(--pu-row-gap);
+  }
+
+  .pu-timeline__more,
+  .pu-timeline__fold,
+  .pu-timeline__snap,
+  .pu-timeline__zoom {
+    flex: none;
+  }
+
+  .pu-timeline__divider {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    background: var(--pu-line-strong);
+  }
+
+  .pu-timeline__readout {
+    width: 48px;
+    height: var(--pu-iconbutton);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-timeline__readout:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-timeline__strip {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 120px;
+  }
+
+  /* The head gives way by its own width: the read-out and the speed go into More (drawn from 780 px down), then
+     snapping and the zoom. */
+  @container pu-timeline (width < 780px) {
+    .pu-timeline__readout,
+    .pu-timeline__head .pu-transport__speed {
+      display: none;
+    }
+  }
+
+  @container pu-timeline (width < 700px) {
+    .pu-timeline__snap,
+    .pu-timeline__zoom,
+    .pu-timeline__divider[data-wide] {
+      display: none;
+    }
+  }
+
+  /* -------------------------------------------------------------------------------------------------- body */
+
+  .pu-timeline__frame {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .pu-timeline__body {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    contain: inline-size;
+    overscroll-behavior: contain;
+    direction: ltr;
+    touch-action: pan-x pan-y;
+  }
+
+  .pu-timeline__sheet {
+    position: relative;
+    min-height: 100%;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-timeline__ruler-row {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    height: var(--pu-timeline-ruler);
+    background:
+      linear-gradient(var(--pu-line), var(--pu-line)) bottom / 100% 1px no-repeat,
+      var(--pu-ground-panel);
+  }
+
+  .pu-timeline__corner {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    width: var(--pu-timeline-names);
+    padding: 0 var(--pu-space-2) 0 var(--pu-space-3);
+    background: var(--pu-ground-panel);
+    font-size: var(--pu-type-sm);
+    unicode-bidi: plaintext;
+  }
+
+  .pu-timeline__corner .pu-timeline__label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--pu-ink-2);
+    font-weight: var(--pu-weight-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-timeline__length {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--pu-ink-3);
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+  }
+
+  .pu-timeline__ruler-lane {
+    position: relative;
+    flex: none;
+    width: calc(100% - var(--pu-timeline-names));
+  }
+
+  /* --------------------------------------------------------------------------------------------------- ruler */
+
+  .pu-timeline__ruler {
+    position: absolute;
+    inset: 0;
+    cursor: var(--pu-cursor-resize-ew);
+    touch-action: none;
+  }
+
+  .pu-timeline__ruler:focus-visible {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-timeline__counts {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .pu-timeline__count,
+  .pu-timeline__measure {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding: 7px 0 0 3px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-timeline-count-type) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-timeline__count[data-frames] {
+    color: var(--pu-ink-3);
+  }
+
+  /* The last number stands before its mark, inside the lanes, never cut by their end. */
+  .pu-timeline__count[data-last] {
+    padding: 7px 3px 0 0;
+    translate: -100% 0;
+  }
+
+  .pu-timeline__count::before {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    height: 8px;
+    background: var(--pu-ink-off);
+    content: "";
+  }
+
+  .pu-timeline__count[data-last]::before {
+    right: 0;
+    left: auto;
+  }
+
+  .pu-timeline__measure {
+    top: auto;
+    bottom: 1px;
+    padding-top: 0;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-timeline__length-mark {
+    position: absolute;
+    top: 6px;
+    bottom: 0;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--pu-ink-2);
+  }
+
+  .pu-timeline__length-mark::after {
+    position: absolute;
+    top: 0;
+    left: -2px;
+    width: 5px;
+    height: 3px;
+    background: var(--pu-ink-2);
+    content: "";
+  }
+
+  /* ---------------------------------------------------------------------------------------- playhead and peek */
+
+  .pu-timeline__flag,
+  .pu-timeline__pointer-time {
+    position: absolute;
+    top: 5px;
+    left: 0;
+    z-index: 2;
+    height: var(--pu-timeline-pill);
+    padding: 0 5px;
+    border-radius: calc(var(--pu-timeline-pill) / 2);
+    font: 650 var(--pu-timeline-count-type) / var(--pu-timeline-pill) var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-timeline__flag {
+    background: var(--pu-ink-1);
+    color: var(--pu-ink-inverse);
+    cursor: var(--pu-cursor-resize-ew);
+    touch-action: none;
+    translate: calc(var(--pu-timeline-at) - 50%) 0;
+  }
+
+  .pu-timeline__pointer-time {
+    display: none;
+    background: var(--pu-ground-raised);
+    color: var(--pu-ink-2);
+    font-weight: var(--pu-weight-label);
+    pointer-events: none;
+    translate: calc(var(--pu-timeline-peek) - 50%) 0;
+  }
+
+  .pu-timeline[data-peek] .pu-timeline__pointer-time,
+  .pu-timeline[data-peek] .pu-timeline__peek {
+    display: block;
+  }
+
+  .pu-timeline[data-scrub] .pu-timeline__pointer-time,
+  .pu-timeline[data-scrub] .pu-timeline__peek,
+  .pu-timeline[data-drag] .pu-timeline__pointer-time,
+  .pu-timeline[data-drag] .pu-timeline__peek {
+    display: none;
+  }
+
+  .pu-timeline__overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: var(--pu-timeline-names);
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .pu-timeline__playhead,
+  .pu-timeline__peek,
+  .pu-timeline__guide {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    margin-left: -0.5px;
+  }
+
+  .pu-timeline__playhead {
+    background: var(--pu-ink-1);
+    translate: var(--pu-timeline-at) 0;
+  }
+
+  .pu-timeline__peek {
+    display: none;
+    background: var(--pu-timeline-peek-line);
+    translate: var(--pu-timeline-peek) 0;
+  }
+
+  .pu-timeline__guide {
+    background-color: var(--pu-accent);
+    opacity: var(--pu-timeline-guide-on);
+    translate: var(--pu-timeline-guide) 0;
+  }
+
+  .pu-timeline__marquee {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--pu-accent) 10%, transparent);
+    box-shadow: 0 0 0 1px var(--pu-accent-line);
+  }
+
+  .pu-timeline__marquee[hidden] {
+    display: none;
+  }
+
+  /* ---------------------------------------------------------------------------------------------------- rows */
+
+  .pu-timeline__rows {
+    position: relative;
+  }
+
+  .pu-timeline__row {
+    position: absolute;
+    right: 0;
+    left: 0;
+    display: flex;
+  }
+
+  /* The hairline between two rows, across the names too, straight. */
+  .pu-timeline__row::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 4;
+    height: 1px;
+    background: var(--pu-timeline-row-line);
+    pointer-events: none;
+    content: "";
+  }
+
+  .pu-timeline__row[data-begins]::before {
+    background: var(--pu-line);
+  }
+
+  .pu-timeline__name {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1);
+    width: var(--pu-timeline-names);
+    height: 100%;
+    padding-inline-end: var(--pu-space-1);
+    background: var(--pu-ground-panel);
+    unicode-bidi: plaintext;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-timeline__row:hover .pu-timeline__name {
+    background: color-mix(in srgb, var(--pu-ink-1) 4%, var(--pu-ground-panel));
+  }
+
+  .pu-timeline__twist {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--pu-radius-sm);
+    color: var(--pu-ink-3);
+    cursor: default;
+  }
+
+  .pu-timeline__twist[data-empty] {
+    visibility: hidden;
+  }
+
+  .pu-timeline__twist:hover {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-timeline__twist [data-pu-icon] {
+    width: 12px;
+    height: 12px;
+    transition: rotate var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  .pu-timeline__twist[data-open] [data-pu-icon] {
+    rotate: 90deg;
+  }
+
+  .pu-timeline__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 16%, transparent);
+    color: var(--pu-kind, var(--pu-kind-group));
+  }
+
+  .pu-timeline__icon > svg {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-timeline__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-timeline__title[data-kind="bar"] {
+    color: var(--pu-ink-1);
+    font-weight: var(--pu-weight-label);
+  }
+
+  .pu-timeline__title[data-kind="group"] {
+    color: var(--pu-ink-1);
+    font-weight: var(--pu-weight-title);
+  }
+
+  .pu-timeline__title[data-kind="track"] {
+    font-size: var(--pu-type-sm);
+  }
+
+  /* Under a finger the 128 px column keeps the name: the value is read in the key's popover and a key is added from
+     the row of tools, so neither stands in the column. */
+  .pu-timeline__value {
+    display: var(--pu-desk-only);
+    flex: none;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+  }
+
+  .pu-timeline__name[data-keyed="some"] .pu-timeline__value {
+    color: var(--pu-key);
+  }
+
+  .pu-timeline__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .pu-timeline__diamond {
+    --pu-row-key: var(--pu-timeline-key-hit);
+    display: var(--pu-desk-only);
+    flex: none;
+  }
+
+  .pu-timeline__lane {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* A track's lane, faintly in the hue of the bar it belongs to. */
+  .pu-timeline__row[data-kind="track"] .pu-timeline__lane[data-pu-kind-hue] {
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-timeline-lane-tint), transparent);
+  }
+
+  .pu-timeline__line {
+    position: absolute;
+    top: 3px;
+    left: var(--pu-timeline-inset);
+    width: calc(100% - 2 * var(--pu-timeline-inset));
+    height: calc(100% - 6px);
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .pu-timeline__line path {
+    fill: none;
+    stroke: var(--pu-timeline-line);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-timeline__lane[data-pu-kind-hue] .pu-timeline__line path {
+    stroke: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-timeline-line-tint), transparent);
+  }
+
+  .pu-timeline__skeleton {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: var(--pu-timeline-inset);
+    width: 40%;
+    border-radius: 4px;
+    background: var(--pu-fill-2);
+    animation: pu-timeline-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1;
+  }
+
+  @keyframes pu-timeline-breathe {
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  /* ---------------------------------------------------------------------------------------------------- keys */
+
+  .pu-timeline__key {
+    position: absolute;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: var(--pu-timeline-key-hit);
+    height: var(--pu-timeline-key-hit);
+    margin: calc(var(--pu-timeline-key-hit) / -2) 0 0 calc(var(--pu-timeline-key-hit) / -2);
+    border-radius: var(--pu-radius-sm);
+    cursor: default;
+    touch-action: pan-x pan-y;
+  }
+
+  .pu-timeline__key[data-chosen],
+  .pu-timeline__run[data-chosen],
+  .pu-timeline__bar[data-chosen] {
+    touch-action: none;
+  }
+
+  /* Where targets overlap (44 px under a finger), what is chosen lies on top: a finger that lands on it drags it rather
+     than scrolling the lanes; which key a press means is decided by the nearest mark all the same. */
+  .pu-timeline__key[data-chosen],
+  .pu-timeline__run[data-chosen] {
+    z-index: 1;
+  }
+
+  .pu-timeline__key[data-held] {
+    z-index: 2;
+  }
+
+  /* The mark: a filled diamond for an easing, a ring for a straight line, a square for a hold, the square notched for
+     steps; cut from what is under it by a ring of the panel's ground. Its size grows on hover, never by a scale. */
+  .pu-timeline__mark {
+    --pu-timeline-mark: var(--pu-timeline-diamond);
+    position: relative;
+    box-sizing: border-box;
+    width: var(--pu-timeline-mark);
+    height: var(--pu-timeline-mark);
+    border-radius: 1px;
+    background: var(--pu-timeline-key-mark);
+    box-shadow: 0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel);
+    pointer-events: none;
+    rotate: 45deg;
+    transition:
+      width var(--pu-duration-fast) var(--pu-ease-out),
+      height var(--pu-duration-fast) var(--pu-ease-out),
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      border-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-timeline__key[data-shape="circle"] .pu-timeline__mark {
+    --pu-timeline-mark: var(--pu-timeline-circle);
+    border: var(--pu-timeline-ring-weight) solid var(--pu-timeline-key-mark);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-ground-panel);
+    rotate: none;
+  }
+
+  .pu-timeline__key[data-shape="square"] .pu-timeline__mark {
+    --pu-timeline-mark: var(--pu-timeline-square);
+    border-radius: 1.5px;
+    rotate: none;
+  }
+
+  /* Steps: the square with its top-left quarter cut away by the ground, two treads rising, a stair at a glance. */
+  .pu-timeline__key[data-kind="steps"] .pu-timeline__mark::after {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    width: calc(50% + 1px);
+    height: calc(50% + 1px);
+    background: var(--pu-ground-panel);
+    content: "";
+  }
+
+  .pu-timeline__key:hover .pu-timeline__mark {
+    width: calc(var(--pu-timeline-mark) + 2px);
+    height: calc(var(--pu-timeline-mark) + 2px);
+    border-color: var(--pu-timeline-key-hover);
+    background: var(--pu-timeline-key-hover);
+  }
+
+  .pu-timeline__key[data-shape="circle"]:hover .pu-timeline__mark {
+    background: var(--pu-ground-panel);
+  }
+
+  .pu-timeline__key[data-chosen] .pu-timeline__mark {
+    box-shadow:
+      0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel),
+      0 0 0 calc(var(--pu-timeline-key-ring) + var(--pu-timeline-chosen-ring)) var(--pu-accent);
+  }
+
+  .pu-timeline__key[data-held] .pu-timeline__mark {
+    box-shadow:
+      0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel),
+      0 0 0 calc(var(--pu-timeline-key-ring) + var(--pu-timeline-chosen-ring)) var(--pu-accent),
+      var(--pu-timeline-key-lift);
+  }
+
+  .pu-timeline__key[data-cannot] .pu-timeline__mark {
+    outline: 1px dashed var(--pu-ink-2);
+    outline-offset: 3px;
+  }
+
+  .pu-timeline__row[data-dim] .pu-timeline__lane {
+    opacity: 0.35;
+  }
+
+  .pu-timeline__tag {
+    position: absolute;
+    bottom: calc(50% + var(--pu-timeline-circle) / 2 + var(--pu-timeline-key-ring) + 1px);
+    left: 50%;
+    z-index: 2;
+    padding: 2px 5px;
+    border-radius: calc(var(--pu-timeline-pill) / 2);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: 600 var(--pu-timeline-count-type) / 12px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+
+  /* Keys nearer than 10 px: one run from the first to the last, which chooses them all. */
+  .pu-timeline__run {
+    position: absolute;
+    top: 50%;
+    box-sizing: content-box;
+    height: var(--pu-timeline-key-hit);
+    margin: calc(var(--pu-timeline-key-hit) / -2) 0 0 -6px;
+    padding: 0 6px;
+    border-radius: var(--pu-radius-sm);
+    cursor: default;
+    touch-action: pan-x pan-y;
+  }
+
+  .pu-timeline__run::before {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    left: 2px;
+    height: 7px;
+    margin-top: -3.5px;
+    border-radius: 3.5px;
+    background: var(--pu-timeline-key-mark);
+    box-shadow: 0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel);
+    content: "";
+  }
+
+  .pu-timeline__run:hover::before {
+    background: var(--pu-timeline-key-hover);
+  }
+
+  .pu-timeline__run[data-chosen]::before,
+  .pu-timeline__run[data-some]::before {
+    box-shadow:
+      0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel),
+      0 0 0 calc(var(--pu-timeline-key-ring) + var(--pu-timeline-chosen-ring)) var(--pu-accent);
+  }
+
+  .pu-timeline__run[data-some]::before {
+    opacity: 0.7;
+  }
+
+  /* ---------------------------------------------------------------------------------------------------- bars */
+
+  .pu-timeline__bar {
+    position: absolute;
+    top: var(--pu-timeline-bar-inset);
+    bottom: var(--pu-timeline-bar-inset);
+    display: flex;
+    align-items: center;
+    min-width: 4px;
+    border-radius: var(--pu-timeline-bar-radius);
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-timeline-bar-tint), transparent);
+    color: var(--pu-ink-1);
+    cursor: default;
+    touch-action: pan-x pan-y;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-timeline__bar:hover {
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-timeline-bar-tint-hover), transparent);
+  }
+
+  .pu-timeline__bar[data-chosen] {
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-timeline-bar-tint-chosen), transparent);
+    box-shadow: inset 0 0 0 1.5px var(--pu-accent);
+  }
+
+  .pu-timeline__bar[data-held] {
+    z-index: 2;
+    box-shadow:
+      inset 0 0 0 1.5px var(--pu-accent),
+      var(--pu-timeline-bar-lift);
+  }
+
+  .pu-timeline__bar:focus-visible {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-timeline__bar[data-locked] {
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 14%, transparent) 0 4px,
+      color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 22%, transparent) 4px 8px
+    );
+  }
+
+  .pu-timeline__bar[data-hidden] {
+    opacity: 0.4;
+  }
+
+  .pu-timeline__bar .pu-timeline__label {
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 7px;
+    font-size: var(--pu-type-sm);
+    font-weight: var(--pu-weight-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .pu-timeline__grab {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--pu-timeline-bar-edge);
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-timeline__grab[data-edge="start"] {
+    left: 0;
+  }
+
+  .pu-timeline__grab[data-edge="end"] {
+    right: 0;
+  }
+
+  .pu-timeline__grab::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2px;
+    height: 8px;
+    margin: -4px 0 0 -1px;
+    border-radius: 1px;
+    background: var(--pu-timeline-grip);
+    opacity: 0;
+    content: "";
+  }
+
+  .pu-timeline__bar:hover .pu-timeline__grab::after,
+  .pu-timeline__bar[data-chosen] .pu-timeline__grab::after {
+    opacity: 1;
+  }
+
+  .pu-timeline__group {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    border-radius: calc(var(--pu-timeline-bar-radius) - 1px);
+    background: var(--pu-fill-2);
+  }
+
+  .pu-timeline__summary {
+    position: absolute;
+    right: 0;
+    bottom: 2px;
+    left: 0;
+    height: 5px;
+    pointer-events: none;
+  }
+
+  .pu-timeline__dot {
+    position: absolute;
+    top: 0;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    background: var(--pu-timeline-key-mark);
+    opacity: 0.8;
+    rotate: 45deg;
+  }
+
+  /* ------------------------------------------------------------------- the names' edge, a key's tip, the loupe */
+
+  .pu-timeline__grip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--pu-timeline-names) - 3px);
+    z-index: 6;
+    display: var(--pu-desk-only);
+    width: 6px;
+    cursor: var(--pu-cursor-edge-col);
+    touch-action: none;
+  }
+
+  .pu-timeline__grip::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2.5px;
+    width: 1px;
+    background-color: var(--pu-accent);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+    content: "";
+  }
+
+  .pu-timeline__grip:hover::after,
+  .pu-timeline__grip:focus-visible::after,
+  .pu-timeline__grip[data-dragging]::after {
+    opacity: 1;
+  }
+
+  /* Where a rested key's tooltip stands: the key's own box, taking no press. */
+  .pu-timeline__tipat {
+    position: fixed;
+    pointer-events: none;
+  }
+
+  /* Under a finger the time of what is dragged, 112 px above the finger, or beside it where there is no room. */
+  .pu-timeline__loupe {
+    position: absolute;
+    z-index: 7;
+    padding: var(--pu-timeline-loupe-pad);
+    border-radius: var(--pu-timeline-loupe-radius);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: 600 var(--pu-timeline-loupe-type) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% -50%;
+  }
+
+  .pu-timeline__loupe[data-beside] {
+    translate: 0 -50%;
+  }
+
+  .pu-timeline__loupe[hidden] {
+    display: none;
+  }
+
+  /* -------------------------------------------------------------------------------------------- the FoldStrip */
+
+  .pu-foldstrip {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 120px;
+    height: var(--pu-foldstrip-height);
+    border-radius: 4px;
+    cursor: default;
+    touch-action: none;
+  }
+
+  .pu-foldstrip:focus-visible {
+    box-shadow: 0 0 0 var(--pu-focus-width) var(--pu-accent);
+  }
+
+  .pu-foldstrip__track {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: var(--pu-foldstrip-bar);
+    margin-top: calc(var(--pu-foldstrip-bar) / -2);
+  }
+
+  .pu-foldstrip__span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 4px;
+    background: var(--pu-foldstrip-span);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-foldstrip:hover .pu-foldstrip__span {
+    background: var(--pu-foldstrip-span-hover);
+  }
+
+  .pu-foldstrip__span[data-open],
+  .pu-foldstrip:hover .pu-foldstrip__span[data-open] {
+    background: var(--pu-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--pu-accent);
+  }
+
+  .pu-foldstrip__span[data-narrow] {
+    visibility: hidden;
+  }
+
+  .pu-foldstrip__head {
+    position: absolute;
+    top: 50%;
+    left: var(--pu-foldstrip-at);
+    width: 2px;
+    height: calc(var(--pu-foldstrip-bar) + 8px);
+    margin: calc((var(--pu-foldstrip-bar) + 8px) / -2) 0 0 -1px;
+    border-radius: 1px;
+    background: var(--pu-ink-1);
+    box-shadow: 0 0 0 1px var(--pu-foldstrip-head-ring);
+    pointer-events: none;
+  }
+
+  .pu-foldstrip__knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: var(--pu-touch-only);
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-ink-1);
+    box-shadow: var(--pu-foldstrip-knob-shadow);
+  }
+
+  /* A span's name, over the strip after a rest. */
+  .pu-foldstrip__name {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    z-index: 2;
+    padding: 3px 6px;
+    border-radius: var(--pu-tooltip-radius);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font-size: var(--pu-type-sm);
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+
+  /* ------------------------------------------------------------------------------------------- the KeyPopover */
+
+  .pu-keypopover {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: min(var(--pu-keypopover-width), calc(100vw - 32px));
+  }
+
+  .pu-keypopover__head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pu-keypopover__row {
+    overflow: hidden;
+    color: var(--pu-ink-1);
+    font-size: var(--pu-type);
+    font-weight: var(--pu-weight-title);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-keypopover__at {
+    flex: none;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-weight: var(--pu-weight-body);
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+  }
+
+  .pu-keypopover__arrives {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px var(--pu-row-inset) 2px;
+  }
+
+  .pu-keypopover__label {
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-keypopover__picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pu-row-gap);
+  }
+
+  .pu-keypopover__pick {
+    display: grid;
+    place-items: center;
+    width: max(34px, var(--pu-target));
+    height: max(28px, var(--pu-target));
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    cursor: default;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-keypopover__pick:not(:disabled):hover {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-keypopover__pick:disabled {
+    opacity: 0.4;
+  }
+
+  .pu-keypopover__pick[aria-pressed="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-keypopover__pick > svg {
+    width: 30px;
+    height: 18px;
+    overflow: visible;
+  }
+
+  .pu-keypopover__pick path {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5px;
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-timeline__mark,
+    .pu-timeline__run::before,
+    .pu-timeline__dot {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .pu-timeline__key[data-shape="circle"] .pu-timeline__mark {
+      border-color: CanvasText;
+      background: Canvas;
+    }
+
+    .pu-timeline__key[data-chosen] .pu-timeline__mark,
+    .pu-timeline__run[data-chosen]::before {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+      background: Highlight;
+    }
+
+    .pu-timeline__playhead,
+    .pu-timeline__flag,
+    .pu-foldstrip__head,
+    .pu-timeline__guide {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+
+    .pu-timeline__peek {
+      background: GrayText;
+      forced-color-adjust: none;
+    }
+
+    .pu-timeline__grab::after {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .pu-timeline__bar {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-timeline__bar[data-chosen] {
+      border-color: Highlight;
+      outline: 2px solid Highlight;
+    }
+
+    .pu-timeline__marquee,
+    .pu-foldstrip__span[data-open] {
+      border: 1px solid Highlight;
+    }
+  }
+}

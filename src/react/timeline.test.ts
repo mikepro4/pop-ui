@@ -1,0 +1,901 @@
+// The Timeline over a small DOM: its rows and parts, the grid's names and roles, a key drag as inputs and one commit
+// (Esc cancels, a drag back commits nothing, a key landing on another replaces it), snapping, ⌥ stretching, a scrub
+// with no React render between the press and the release, the keys of the key table, the popover, the menus, virtual
+// rows, and nothing left behind at rest or after unmounting mid-gesture.
+import { dom, frame, implicitCapture, key, pointer } from './dom.test-helper.ts';
+import { cleanup, mount, watchListeners } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, Profiler, useState, type ReactNode } from 'react';
+import { applyMoves } from '../time/moves.ts';
+import type { KeyMove } from '../time/types.ts';
+import { Timeline, type TimelineProps, type TimelineRow } from './timeline.ts';
+import { useHistory } from './use-history.ts';
+import { MessagesProvider } from './messages-provider.ts';
+import type { BarSpan, TrackRow } from './timeline-context.ts';
+import type { Commit } from './types.ts';
+
+afterEach(cleanup);
+
+const LENGTH = 4;
+const FPS = 24;
+/** The lanes in this small DOM: the column of names is 200 px, the lanes 760 px wide, 12 px kept at each end. */
+const PPS = (760 - 24) / LENGTH;
+const xAt = (t: number): number => 200 + 12 + t * PPS;
+const onFrame = (t: number): number => Math.round(t * FPS) / FPS;
+
+export const ROWS: TimelineRow[] = [
+  { kind: 'bar', id: 'title', name: 'Title', hue: 1, from: 0.5, to: 3, open: true },
+  {
+    kind: 'track',
+    id: 'opacity',
+    name: 'Opacity',
+    depth: 1,
+    unit: '%',
+    keys: [
+      { id: 'a', t: 0.5, v: 0, ease: 'linear' },
+      { id: 'b', t: 1, v: 100, ease: 'out' },
+      { id: 'c', t: 2, v: 50, ease: 'hold' },
+    ],
+  },
+  { kind: 'track', id: 'size', name: 'Size', depth: 1, keys: [{ id: 'd', t: 1.5, v: 10, ease: 'spring(0.6, 0.3)' }, { id: 'e', t: 3, v: 20, ease: 'wobble(2)' }] },
+  { kind: 'bar', id: 'shape', name: 'Shape', hue: 3, from: 1, to: 2, locked: true },
+];
+
+type Log = { inputs: KeyMove[][]; commits: Commit<readonly KeyMove[]>[]; cancels: number; bars: Commit<BarSpan>[]; times: [number, string][]; renders: number; selected: string[][] };
+
+function harness(extra: Partial<TimelineProps> = {}, children?: ReactNode, rows0: TimelineRow[] = ROWS) {
+  const log: Log = { inputs: [], commits: [], cancels: 0, bars: [], times: [], renders: 0, selected: [] };
+  let n = 0;
+  function Harness() {
+    const [rows, setRows] = useState<readonly TimelineRow[]>(rows0);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [time, setTime] = useState(0);
+    const props: TimelineProps = {
+      length: LENGTH,
+      fps: FPS,
+      time,
+      onTime: (t, how) => {
+        log.times.push([t, how]);
+        setTime(t);
+      },
+      rows,
+      selected,
+      onSelect: (ids) => {
+        log.selected.push(ids);
+        setSelected(ids);
+      },
+      onKeysInput: (moves) => void log.inputs.push([...moves]),
+      onKeysCommit: (c) => {
+        log.commits.push(c);
+        setRows((now) => applyMoves(now, c.value));
+      },
+      onKeysCancel: () => void (log.cancels += 1),
+      onBarCommit: (c) => {
+        log.bars.push(c);
+        setRows((now) => now.map((r) => (r.id === c.value.row && r.kind === 'bar' ? { ...r, from: c.value.from, to: c.value.to } : r)));
+      },
+      newId: () => `new${(n += 1)}`,
+      ...extra,
+    };
+    return h(Profiler, { id: 'timeline', onRender: () => void (log.renders += 1) }, h(Timeline, props, children ?? [h(Timeline.Ruler, { key: 'r' }), h(Timeline.Playhead, { key: 'p' })]));
+  }
+  const m = mount(h(Harness));
+  return { m, log };
+}
+
+type M = ReturnType<typeof mount>;
+const keyEl = (m: M, id: string): HTMLElement => m.all<HTMLElement>('[data-pu-key]').find((el) => el.getAttribute('data-pu-key') === id || (el.getAttribute('data-pu-run') ?? '').split(' ').includes(id))!;
+
+async function click(el: Element, x: number, keys: { shiftKey?: boolean; pointerType?: string } = {}): Promise<void> {
+  await act(async () => pointer(el, 'pointerdown', x, keys));
+  await act(async () => pointer(dom, 'pointerup', x, keys));
+}
+
+async function drag(el: Element, from: number, to: number, keys: { altKey?: boolean; shiftKey?: boolean; ctrlKey?: boolean; pointerType?: string } = {}, steps = 4): Promise<void> {
+  // ⌃ is read once the drag has started (at the press it would be a right click on a Mac).
+  const { ctrlKey: _ctrl, ...atPress } = keys;
+  await act(async () => pointer(el, 'pointerdown', from, atPress));
+  for (let i = 1; i <= steps; i += 1) {
+    await act(async () => {
+      pointer(dom, 'pointermove', from + ((to - from) * i) / steps, keys);
+      await Promise.resolve();
+      await frame();
+    });
+  }
+  await act(async () => pointer(dom, 'pointerup', to, keys));
+}
+
+const dragKey = (m: M, id: string, from: number, to: number, keys: { altKey?: boolean; shiftKey?: boolean; ctrlKey?: boolean } = {}) => drag(keyEl(m, id), xAt(from), xAt(to), keys);
+
+test('the grid: rows, names, keys as items that are never buttons, with their names and shapes', () => {
+  const { m } = harness();
+  const grid = m.find('[role="treegrid"]')!;
+  assert.equal(grid.getAttribute('aria-label'), 'Timeline');
+  assert.equal(grid.getAttribute('aria-rowcount'), '4');
+  assert.equal(m.all('[role="row"]').length, 4);
+  assert.equal(m.all('[role="rowheader"]').length, 4);
+  const b = keyEl(m, 'b');
+  assert.equal(b.tagName, 'DIV');
+  assert.equal(b.getAttribute('role'), 'gridcell');
+  assert.equal(b.getAttribute('aria-roledescription'), 'keyframe');
+  assert.equal(b.getAttribute('aria-label'), 'Opacity, key at 1.00 seconds, 100%, eased');
+  assert.equal(b.getAttribute('data-shape'), 'diamond');
+  assert.equal(keyEl(m, 'a').getAttribute('data-shape'), 'circle');
+  assert.equal(keyEl(m, 'c').getAttribute('data-shape'), 'square');
+  assert.equal(keyEl(m, 'd').getAttribute('data-kind'), 'spring');
+  const cannot = keyEl(m, 'e');
+  assert.equal(cannot.hasAttribute('data-cannot'), true);
+  assert.match(cannot.getAttribute('aria-label') ?? '', /cannot be followed/);
+  assert.equal(m.all('[role="treegrid"] [tabindex="0"]').length, 1, 'one tab stop into the grid');
+  const bar = m.find('[data-pu-bar="title"]')!;
+  assert.equal(bar.getAttribute('aria-roledescription'), 'bar');
+  assert.equal(bar.getAttribute('data-pu-kind-hue'), '1');
+  assert.equal(dom.document.getElementById(bar.getAttribute('aria-describedby')!)?.textContent, 'from 0.50 to 3.00 seconds');
+  assert.equal(bar.querySelectorAll('[data-edge]').length, 2);
+  const locked = m.find('[data-pu-bar="shape"]')!;
+  assert.equal(locked.hasAttribute('data-locked'), true);
+  assert.equal(locked.querySelectorAll('[data-edge]').length, 0);
+  const ruler = m.find('[data-pu-ruler][role="slider"]')!;
+  assert.equal(ruler.getAttribute('aria-label'), 'Time at the playhead');
+  assert.equal(ruler.getAttribute('aria-valuetext'), '0.00 seconds, frame 0');
+});
+
+test('a 40 px drag of two chosen keys: an input a frame and one commit whose from restores the rows', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'a'), xAt(0.5));
+  await click(keyEl(m, 'b'), xAt(1), { shiftKey: true });
+  assert.deepEqual(log.selected.at(-1), ['a', 'b']);
+  await dragKey(m, 'b', 1, 1 + 40 / PPS);
+  assert.ok(log.inputs.length >= 2, `inputs: ${log.inputs.length}`);
+  assert.equal(log.commits.length, 1);
+  const c = log.commits[0]!;
+  assert.match(c.gesture, /^drag:\d+$/);
+  assert.equal(c.label, 'Move keyframes');
+  const dt = onFrame(40 / PPS);
+  const moved = Object.fromEntries(c.value.map((mv) => [mv.key, mv.t]));
+  assert.equal(moved.a, Math.round((0.5 + dt) * 1e6) / 1e6);
+  assert.equal(moved.b, Math.round((1 + dt) * 1e6) / 1e6);
+  const start = ROWS.filter((r): r is TrackRow => r.kind === 'track');
+  assert.deepEqual(applyMoves(applyMoves(start, c.value), c.from), applyMoves(start, []));
+});
+
+test('Esc in the middle of a key drag: a cancel and no commit; a drag back to its start commits nothing', async () => {
+  const { m, log } = harness();
+  const el = keyEl(m, 'b');
+  await act(async () => pointer(el, 'pointerdown', xAt(1)));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(1) + 30);
+    await frame();
+  });
+  await act(async () => key(el, 'keydown', 'Escape'));
+  await act(async () => pointer(dom, 'pointerup', xAt(1) + 30));
+  assert.equal(log.commits.length, 0);
+  assert.equal(log.cancels, 1);
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '', 'the key is drawn where it was');
+  const k = keyEl(m, 'b');
+  await act(async () => pointer(k, 'pointerdown', xAt(1)));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(1) + 25);
+    await frame();
+  });
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(1));
+    await frame();
+  });
+  await act(async () => pointer(dom, 'pointerup', xAt(1)));
+  assert.equal(log.commits.length, 0, 'a drag that ends where it began commits nothing');
+});
+
+test('a press without travel chooses the key alone and moves the playhead to it', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'c'), xAt(2));
+  assert.deepEqual(log.selected.at(-1), ['c']);
+  assert.deepEqual(log.times.at(-1), [2, 'key']);
+  assert.equal(keyEl(m, 'c').getAttribute('aria-selected'), 'true');
+  assert.equal(log.commits.length, 0);
+});
+
+test('snapping: to the playhead within 6 px; ⌃ frees it; a key on another’s moment replaces it, and from brings it back', async () => {
+  const { m, log } = harness();
+  await click(m.find('[data-pu-ruler]')!, xAt(1.25));
+  assert.deepEqual(log.times.at(-1), [1.25, 'scrub']);
+  await dragKey(m, 'd', 1.5, 1.25 + 5 / PPS);
+  assert.equal(log.commits.at(-1)!.value.find((mv) => mv.key === 'd')!.t, 1.25);
+  await dragKey(m, 'd', 1.25, 1.25 + 5 / PPS, { ctrlKey: true });
+  assert.equal(log.commits.at(-1)!.value.find((mv) => mv.key === 'd')!.t, Math.round(onFrame(1.25 + 5 / PPS) * 1e6) / 1e6);
+  await dragKey(m, 'b', 1, 2 + 2 / PPS);
+  const c = log.commits.at(-1)!;
+  assert.ok(c.value.some((mv) => mv.key === 'c' && mv.deleted), 'the key landed on is deleted');
+  assert.ok(c.from.some((mv) => mv.key === 'c' && !mv.deleted), 'and put back by from');
+});
+
+test('⌥ drag with three keys chosen stretches their times about the earliest, labelled Stretch keyframes', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'a'), xAt(0.5));
+  await click(keyEl(m, 'b'), xAt(1), { shiftKey: true });
+  await click(keyEl(m, 'c'), xAt(2), { shiftKey: true });
+  assert.deepEqual(log.selected.at(-1), ['a', 'b', 'c']);
+  await dragKey(m, 'c', 2, 3.5, { altKey: true });
+  const c = log.commits.at(-1)!;
+  assert.equal(c.label, 'Stretch keyframes');
+  const t = Object.fromEntries(c.value.map((mv) => [mv.key, mv.t]));
+  assert.equal(t.a, 0.5, 'the earliest stays');
+  assert.equal(t.c, 3.5);
+  assert.equal(t.b, Math.round(onFrame(0.5 + 0.5 * 2) * 1e6) / 1e6);
+});
+
+test('a scrub: 90 moves and no React render between the press and the release; onTimeInput each frame; onTime once on a frame', async () => {
+  const inputs: number[] = [];
+  const { m, log } = harness({ onTimeInput: (t) => void inputs.push(t) });
+  const ruler = m.find('[data-pu-ruler]')!;
+  const root = m.find('.pu-timeline')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(0.2)));
+  const renders = log.renders;
+  for (let i = 1; i <= 90; i += 1) {
+    await act(async () => {
+      pointer(dom, 'pointermove', xAt(0.2) + i * 5);
+      await frame();
+    });
+  }
+  assert.equal(log.renders, renders, 'no render while scrubbing');
+  assert.equal(root.hasAttribute('data-scrub'), true);
+  assert.ok(inputs.length >= 90);
+  const last = (xAt(0.2) + 450 - 212) / PPS;
+  assert.equal(m.find('[data-pu-flag]')!.textContent, last.toFixed(2));
+  assert.equal(root.style.getPropertyValue('--pu-timeline-at'), `${12 + last * PPS}px`);
+  await act(async () => pointer(dom, 'pointerup', xAt(0.2) + 450));
+  assert.equal(log.times.length, 1);
+  assert.deepEqual(log.times[0], [onFrame(last), 'scrub']);
+  assert.equal(root.hasAttribute('data-scrub'), false);
+});
+
+test('Esc mid-scrub returns to the moment of the press and tells nothing', async () => {
+  const inputs: number[] = [];
+  const { m, log } = harness({ onTimeInput: (t) => void inputs.push(t) });
+  const ruler = m.find('[data-pu-ruler]')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(1)));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(2));
+    await frame();
+  });
+  await act(async () => key(ruler, 'keydown', 'Escape'));
+  assert.equal(log.times.length, 0);
+  assert.equal(inputs.at(-1), 0);
+});
+
+test('a clock playing moves the playhead with no React render', () => {
+  let draw: (t: number) => void = () => undefined;
+  const clock = { now: () => 0, listen: (fn: (t: number) => void) => ((draw = fn), () => undefined) };
+  const { m, log } = harness({ clock });
+  const renders = log.renders;
+  for (let i = 1; i <= 60; i += 1) act(() => draw(i / 60));
+  assert.equal(log.renders, renders);
+  assert.equal(m.find('.pu-timeline')!.style.getPropertyValue('--pu-timeline-at'), `${12 + PPS}px`);
+  assert.equal(m.find('[data-pu-flag]')!.textContent, '1.00');
+});
+
+test('bars: the body moves, an end trims, never nearer the other end than a frame; a locked bar moves nothing', async () => {
+  const { m, log } = harness();
+  await drag(m.find('[data-pu-bar="title"]')!, xAt(1.5), xAt(1.5) + 50);
+  assert.equal(log.bars.length, 1);
+  const moved = log.bars[0]!;
+  assert.equal(moved.label, 'Move bar');
+  assert.equal(moved.value.edge, 'move');
+  assert.ok(Math.abs(moved.value.to - moved.value.from - 2.5) < 1e-9);
+  assert.deepEqual([moved.from.from, moved.from.to], [0.5, 3]);
+  await drag(m.find('[data-pu-bar="title"] [data-edge="end"]')!, xAt(moved.value.to), xAt(0));
+  const trimmed = log.bars.at(-1)!;
+  assert.equal(trimmed.value.edge, 'end');
+  assert.ok(Math.abs(trimmed.value.to - (trimmed.value.from + 1 / FPS)) < 1e-9);
+  const count = log.bars.length;
+  await drag(m.find('[data-pu-bar="shape"]')!, xAt(1.5), xAt(2.5));
+  assert.equal(log.bars.length, count);
+  assert.deepEqual(log.selected.at(-1), ['shape'], 'a press on a locked bar chooses it');
+});
+
+test('under a finger: a tap chooses a key; a drag of a chosen key is many inputs and one commit, through the child’s loss of the capture', async () => {
+  const { m, log } = harness();
+  const sheet = m.find<HTMLElement>('.pu-timeline__sheet')!;
+  await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
+  assert.deepEqual(log.selected.at(-1), ['b']);
+  implicitCapture(sheet, keyEl(m, 'b'));
+  await drag(keyEl(m, 'b'), xAt(1), xAt(1) + 72, { pointerType: 'touch' }, 6);
+  assert.ok(log.inputs.length >= 4, `inputs ${log.inputs.length}`);
+  assert.equal(log.commits.length, 1);
+});
+
+test('keys: Space plays from a key, ⇧ L loops, , and . go to keys, → steps a frame, K adds and deletes, ⌫ deletes', async () => {
+  let playing = false;
+  let loop = false;
+  const { m, log } = harness({}, [
+    h(Timeline.Ruler, { key: 'r' }),
+    h(Timeline.Playhead, { key: 'p' }),
+    h(Timeline.Transport, { key: 't', playing: false, onPlay: (on: boolean) => void (playing = on), loop: false, onLoop: (on: boolean) => void (loop = on) }),
+  ]);
+  const b = keyEl(m, 'b');
+  await act(async () => key(b, 'keydown', ' '));
+  assert.equal(playing, true, 'Space on a key plays');
+  await act(async () => key(b, 'keydown', 'L', { shiftKey: true }));
+  assert.equal(loop, true);
+  await act(async () => key(b, 'keydown', '.'));
+  assert.deepEqual(log.times.at(-1), [0.5, 'key']);
+  await act(async () => key(keyEl(m, 'a'), 'keydown', '.'));
+  assert.deepEqual(log.times.at(-1), [1, 'key']);
+  const name = m.find('[data-pu-name="opacity"]')!;
+  await act(async () => key(name, 'keydown', 'ArrowRight'));
+  assert.deepEqual(log.times.at(-1), [onFrame(1 + 1 / FPS), 'step']);
+  await act(async () => key(name, 'keydown', 'k'));
+  assert.equal(log.commits.at(-1)!.label, 'Add a keyframe');
+  const added = log.commits.at(-1)!.value[0]!;
+  assert.equal(added.ease, 'linear');
+  await act(async () => key(m.find('[data-pu-name="opacity"]')!, 'keydown', 'k'));
+  assert.equal(log.commits.at(-1)!.label, 'Delete the keyframe');
+  await click(keyEl(m, 'c'), xAt(2));
+  await act(async () => key(keyEl(m, 'c'), 'keydown', 'Backspace'));
+  assert.equal(log.commits.at(-1)!.label, 'Delete keyframes');
+  assert.equal(m.all('[data-pu-key="c"]').length, 0);
+});
+
+test('easing keys: F9, then H and H again back to what it was; each one commit', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'F9'));
+  assert.equal(log.commits.at(-1)!.label, 'Easy ease');
+  assert.equal(log.commits.at(-1)!.value.length, 2, 'the key and the side leaving it');
+  const eased = log.commits.at(-1)!.value.find((mv) => mv.key === 'b')!.ease;
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'h'));
+  assert.equal(log.commits.at(-1)!.value[0]!.ease, 'hold');
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'h'));
+  assert.equal(log.commits.at(-1)!.value[0]!.ease, eased, 'H again: back to what it was');
+});
+
+test('the popover: a double-click opens it with focus inside, a typed value commits once, Esc gives focus back to the key; 200 opens leave nothing', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  const b = keyEl(m, 'b');
+  await act(async () => b.focus());
+  await act(async () => b.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
+  const dialog = dom.document.querySelector('[role="dialog"]') as HTMLElement | null;
+  assert.ok(dialog, 'opened');
+  assert.equal(dialog!.getAttribute('aria-label'), 'Keyframe of Opacity at 1.00 seconds');
+  assert.ok(dialog!.contains(dom.document.activeElement), 'focus moved in');
+  const input = dialog!.querySelector('input') as HTMLInputElement;
+  await act(async () => input.focus());
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!;
+  await act(async () => {
+    setter.call(input, '42');
+    input.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  await act(async () => key(input, 'keydown', 'Enter'));
+  assert.equal(log.commits.length, 1);
+  assert.equal(log.commits[0]!.label, 'Keyframe value');
+  assert.equal(log.commits[0]!.value.find((mv) => mv.key === 'b')!.v, 42);
+  for (let i = 0; i < 2 && dom.document.querySelector('[role="dialog"]'); i += 1) await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+  assert.equal(dom.document.querySelector('[role="dialog"]'), null);
+  assert.equal((dom.document.activeElement as HTMLElement | null)?.getAttribute('data-pu-key'), 'b', 'focus back on the key');
+  const kids = dom.document.body.children.length;
+  for (let i = 0; i < 200; i += 1) {
+    await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+    await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+  }
+  assert.equal(dom.document.querySelector('[role="dialog"]'), null);
+  assert.equal(dom.document.body.children.length, kids, 'nothing left in body');
+});
+
+test('menus: a right click on a key, a lane, a name, the ruler and a bar opens that thing’s menu; ⇧ F10 on a key too', async () => {
+  const { m } = harness();
+  const cases: [Element, string][] = [
+    [keyEl(m, 'b'), 'Easy ease'],
+    [m.find('[data-pu-lane="size"]')!, 'Add a keyframe here'],
+    [m.find('[data-pu-name="size"]')!, 'Select its keyframes'],
+    [m.find('[data-pu-ruler]')!, 'Timecode'],
+    [m.find('[data-pu-bar="title"]')!, 'Select its keyframes'],
+  ];
+  for (const [el, line] of cases) {
+    const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 400, clientY: 40 });
+    await act(async () => el.dispatchEvent(event));
+    assert.equal(event.defaultPrevented, true, 'never the browser’s');
+    const menu = dom.document.querySelector('[role="menu"]');
+    assert.ok(menu, `a menu for ${el.className}`);
+    const lines = [...menu!.querySelectorAll('[role^="menuitem"]')].map((x) => x.textContent ?? '');
+    assert.ok(lines.some((x) => x.includes(line)), `${line} in ${el.className}: ${lines.join(' | ')}`);
+    await act(async () => key(menu as HTMLElement, 'keydown', 'Escape'));
+    assert.equal(dom.document.querySelector('[role="menu"]'), null);
+  }
+  const b = keyEl(m, 'b');
+  await act(async () => b.focus());
+  await act(async () => key(b, 'keydown', 'F10', { shiftKey: true }));
+  assert.ok(dom.document.querySelector('[role="menu"]'));
+});
+
+test('a key rested on: its tooltip says its name, and for a spelling that cannot be followed, the sentence', async () => {
+  const { m } = harness();
+  const e = keyEl(m, 'e');
+  await act(async () => e.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 })));
+  await act(async () => new Promise((done) => setTimeout(done, 420)));
+  const tip = dom.document.querySelector('[role="tooltip"]');
+  assert.ok(tip, 'a tooltip');
+  assert.match(tip!.textContent ?? '', /Size, key at 3.00 seconds, 20, straight/);
+  assert.match(tip!.textContent ?? '', /cannot be followed/);
+  await act(async () => m.find('.pu-timeline__sheet')!.dispatchEvent(new dom.PointerEvent('pointerleave', { pointerType: 'mouse', pointerId: 1 })));
+  assert.equal(dom.document.querySelector('[role="tooltip"]'), null);
+});
+
+test('virtual rows: 133 rows in a 300 px body put at most 30 rows in the DOM', () => {
+  const rows: TimelineRow[] = Array.from({ length: 133 }, (_, i) => ({ kind: 'track' as const, id: `r${i}`, name: `Row ${i}`, keys: [{ id: `k${i}`, t: (i % 30) / 10, v: i, ease: 'linear' }] }));
+  const { m } = harness({}, undefined, rows);
+  const drawn = m.all('[role="row"]').length;
+  assert.ok(drawn <= 30, `${drawn} rows drawn`);
+  assert.equal(m.find('[role="treegrid"]')!.getAttribute('aria-rowcount'), '133');
+});
+
+test('without onKeysCommit the keys only show: no drag, and the menus hold what reads', async () => {
+  const { m, log } = harness({ onKeysCommit: undefined as never });
+  await dragKey(m, 'b', 1, 2);
+  assert.equal(log.inputs.length, 0);
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 400, clientY: 40 });
+  await act(async () => keyEl(m, 'b').dispatchEvent(event));
+  const lines = [...dom.document.querySelectorAll('[role^="menuitem"]')].map((x) => x.textContent ?? '');
+  assert.ok(lines.some((l) => l.includes('Copy')));
+  assert.ok(!lines.some((l) => l.includes('Delete')));
+});
+
+test('nothing listens at rest; unmounted mid-drag while a clock plays, nothing stays and nothing is told', async () => {
+  let draw: ((t: number) => void) | null = null;
+  const clock = { now: () => 0, listen: (fn: (t: number) => void) => ((draw = fn), () => void (draw = null)) };
+  const watch = watchListeners();
+  const { m, log } = harness({ clock });
+  const atRest = watch.live();
+  await act(async () => pointer(keyEl(m, 'b'), 'pointerdown', xAt(1)));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(1.5));
+    await frame();
+  });
+  assert.ok(watch.live() > atRest, 'a drag listens on the window while it lasts');
+  m.unmount();
+  assert.ok(watch.live() <= 0, `listeners left: ${watch.live()}`);
+  assert.equal(draw, null, 'the clock is let go');
+  assert.equal(log.commits.length, 0);
+  assert.equal(log.cancels, 0);
+  watch.stop();
+});
+
+test('folded: the head alone, the strip where snapping and zoom were, Fold at the end, the transport in the middle', () => {
+  const { m } = harness({ folded: true }, [h(Timeline.Transport, { key: 't', playing: false, onPlay() {} })]);
+  assert.equal(m.find('.pu-timeline')!.hasAttribute('data-folded'), true);
+  assert.equal(m.find('[role="treegrid"]'), null);
+  assert.ok(m.find('.pu-timeline__end [data-pu-strip]'));
+  assert.ok(m.find('.pu-timeline__middle [role="toolbar"]'));
+  const buttons = m.all('.pu-timeline__end > .pu-iconbutton');
+  assert.equal(buttons.at(-1)?.getAttribute('aria-label'), 'Unfold the timeline');
+});
+
+// ------------------------------------------------------------------------------------- what the review asked for
+
+/** The timeline with a history of the consumer's own, as an editor would hold one. */
+function withHistory(extra: Partial<TimelineProps> = {}, rows0: TimelineRow[] = ROWS) {
+  const out = { steps: 0, commits: 0, bars: [] as Commit<BarSpan>[], rows: rows0 as readonly TimelineRow[], history: null as ReturnType<typeof useHistory> | null, setRows: (_r: readonly TimelineRow[]) => undefined as void, time: 0, setTime: (_t: number) => undefined as void };
+  function Harness() {
+    const [rows, setRows] = useState<readonly TimelineRow[]>(rows0);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [time, setTime] = useState(0);
+    const history = useHistory();
+    out.steps = history.steps.length;
+    out.rows = rows;
+    out.history = history;
+    out.setRows = setRows;
+    out.setTime = setTime;
+    const keys = (moves: readonly KeyMove[]) => setRows((now) => applyMoves(now, moves));
+    const bar = (span: BarSpan) => setRows((now) => now.map((r) => (r.id === span.row && r.kind === 'bar' ? { ...r, from: span.from, to: span.to } : r)));
+    return h(Timeline, {
+      length: LENGTH,
+      fps: FPS,
+      time,
+      onTime: setTime,
+      rows,
+      selected,
+      onSelect: setSelected,
+      onKeysCommit: (c) => {
+        out.commits += 1;
+        keys(c.value);
+        history.record(c, keys);
+      },
+      onBarCommit: (c) => {
+        out.bars.push(c);
+        bar(c.value);
+        history.record(c, bar);
+      },
+      ...extra,
+    });
+  }
+  const m = mount(h(Harness));
+  return { m, out };
+}
+
+test('keys typed in the popover or in a menu the timeline opened are theirs, never the timeline’s', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const dialog = dom.document.querySelector('[role="dialog"]')!;
+  const pick = dialog.querySelector('.pu-keypopover__pick') as HTMLElement;
+  const field = dialog.querySelector('input') as HTMLInputElement;
+  const times = log.times.length;
+  await act(async () => key(pick, 'keydown', 'Backspace'));
+  await act(async () => key(pick, 'keydown', 'h'));
+  await act(async () => key(field, 'keydown', 'ArrowLeft'));
+  await act(async () => key(pick, 'keydown', 'ArrowRight'));
+  assert.equal(log.commits.filter((c) => c.label === 'Delete keyframes' || c.label === 'Hold').length, 0);
+  assert.equal(log.times.length, times, 'the playhead did not step');
+  await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+  await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+  // A right click's menu: ⌫, H and → on its lines, a right click on a line, a press of a line.
+  await act(async () => keyEl(m, 'b').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 400, clientY: 40 })));
+  const line = dom.document.querySelector('[role="menu"] [role^="menuitem"]') as HTMLElement;
+  for (const k of ['Backspace', 'h', 'ArrowRight']) await act(async () => key(line, 'keydown', k));
+  await act(async () => line.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })));
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length <= 1, true, 'no second menu from a line');
+  await act(async () => line.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, detail: 2 })));
+  assert.equal(log.commits.filter((c) => c.label === 'Delete keyframes' || c.label === 'Hold' || c.label === 'Add a keyframe').length, 0);
+});
+
+test('focus stays in the timeline when the focused key goes: to the next key of its track, else the one before, else its name', async () => {
+  const { m } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Backspace'));
+  assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-key'), 'c', 'the next');
+  await click(keyEl(m, 'c'), xAt(2));
+  await act(async () => keyEl(m, 'c').focus());
+  await act(async () => key(keyEl(m, 'c'), 'keydown', 'Backspace'));
+  assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-key'), 'a', 'the one before');
+  await click(keyEl(m, 'a'), xAt(0.5));
+  await act(async () => keyEl(m, 'a').focus());
+  await act(async () => key(keyEl(m, 'a'), 'keydown', 'Backspace'));
+  assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-name'), 'opacity', 'its name');
+  // Space still plays from there.
+  assert.ok(m.find('.pu-timeline')!.contains(dom.document.activeElement));
+});
+
+test('⌘ D right after a press lands a frame on, never on its source', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  const meta = dom.navigator.platform.toLowerCase().includes('mac') ? { metaKey: true } : { ctrlKey: true };
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'd', meta));
+  const c = log.commits.at(-1)!;
+  assert.equal(c.label, 'Duplicate keyframes');
+  assert.ok(!c.value.some((mv) => mv.key === 'b' && mv.deleted), 'the source stays');
+  assert.equal(c.value.find((mv) => mv.key.startsWith('new'))!.t, Math.round((1 + 1 / FPS) * 1e6) / 1e6);
+});
+
+test('a held arrow is one gesture: inputs while held, one commit on its release, one step of history; two bars share it', async () => {
+  const { m, out } = withHistory({}, ROWS.map((r) => (r.id === 'shape' ? { ...r, locked: false } : r)));
+  await act(async () => pointer(keyEl(m, 'b'), 'pointerdown', xAt(1)));
+  await act(async () => pointer(dom, 'pointerup', xAt(1)));
+  const b = keyEl(m, 'b');
+  await act(async () => key(b, 'keydown', 'ArrowRight'));
+  for (let i = 0; i < 3; i += 1) await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight', { repeat: true }));
+  assert.equal(out.commits, 0, 'nothing committed while held');
+  await act(async () => key(keyEl(m, 'b'), 'keyup', 'ArrowRight'));
+  assert.equal(out.commits, 1);
+  assert.equal(out.steps, 1);
+  assert.equal(keyEl(m, 'b').getAttribute('data-t'), String(Math.round((1 + 4 / FPS) * 1e6) / 1e6));
+  // On a bar, → moves that bar: one gesture, one commit, one step, undone whole.
+  const bar = m.find('[data-pu-bar="title"]')!;
+  await act(async () => pointer(bar, 'pointerdown', xAt(1.5)));
+  await act(async () => pointer(dom, 'pointerup', xAt(1.5)));
+  await act(async () => key(m.find('[data-pu-bar="title"]')!, 'keydown', 'ArrowLeft'));
+  await act(async () => key(m.find('[data-pu-bar="title"]')!, 'keydown', 'ArrowLeft', { repeat: true }));
+  await act(async () => key(m.find('[data-pu-bar="title"]')!, 'keyup', 'ArrowLeft'));
+  assert.equal(out.bars.length, 1);
+  assert.equal(out.steps, 2);
+});
+
+test('read-only: → on a chosen key moves the playhead a frame', async () => {
+  const { m, log } = harness({ onKeysCommit: undefined as never });
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight'));
+  assert.deepEqual(log.times.at(-1), [Math.round((1 + 1 / FPS) * FPS) / FPS, 'step']);
+});
+
+test('the root keeps one ref callback: the popover is placed (and so can take focus) in the commit that opens it', async () => {
+  const { m } = harness();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const dialog = dom.document.querySelector('[role="dialog"]')!;
+  assert.equal(dialog.hasAttribute('data-placed'), true);
+});
+
+test('Space on a focused button of the head presses it and does not also play', async () => {
+  let plays = 0;
+  const { m } = harness({}, [h(Timeline.Ruler, { key: 'r' }), h(Timeline.Transport, { key: 't', playing: false, onPlay: () => void (plays += 1) })]);
+  const fold = m.find<HTMLButtonElement>('.pu-timeline__fold')!;
+  await act(async () => fold.focus());
+  await act(async () => key(fold, 'keydown', ' '));
+  assert.equal(plays, 0);
+  await act(async () => key(keyEl(m, 'b'), 'keydown', ' '));
+  assert.equal(plays, 1);
+});
+
+test('under a finger only chosen keys move', async () => {
+  const { m, log } = harness();
+  await drag(keyEl(m, 'b'), xAt(1), xAt(1) + 60, { pointerType: 'touch' }, 4);
+  assert.equal(log.inputs.length, 0);
+  assert.equal(log.commits.length, 0);
+});
+
+test('a dragged key stops at 0 and at the length', async () => {
+  const { m, log } = harness();
+  await dragKey(m, 'a', 0.5, -2);
+  assert.equal(log.commits.at(-1)!.value.find((mv) => mv.key === 'a')!.t, 0);
+  await dragKey(m, 'c', 2, 9);
+  assert.equal(log.commits.at(-1)!.value.find((mv) => mv.key === 'c')!.t, LENGTH);
+});
+
+test('the marquee reaches 5 px past its edge, and no farther', async () => {
+  for (const [short, chosen] of [[4, true], [7, false]] as const) {
+    const { m, log } = harness();
+    const lane = m.find('[data-pu-lane="opacity"]')!;
+    const y0 = 30;
+    await act(async () => pointer(lane, 'pointerdown', 300, { y: y0 }));
+    await act(async () => {
+      pointer(dom, 'pointermove', xAt(1) - short, { y: 38 });
+      await frame();
+    });
+    await act(async () => pointer(dom, 'pointerup', xAt(1) - short, { y: 38 }));
+    assert.equal((log.selected.at(-1) ?? []).includes('b'), chosen, `${short} px short`);
+    m.unmount();
+  }
+});
+
+test('the focused row stays drawn while it is scrolled out of view', async () => {
+  const rows: TimelineRow[] = Array.from({ length: 133 }, (_, i) => ({ kind: 'track' as const, id: `r${i}`, name: `Row ${i}`, keys: [] }));
+  const { m } = harness({}, undefined, rows);
+  const name = m.find<HTMLElement>('[data-pu-name="r1"]')!;
+  await act(async () => name.dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
+  const body = m.find<HTMLElement>('.pu-timeline__body')!;
+  Object.defineProperty(body, 'clientHeight', { configurable: true, value: 300 });
+  await act(async () => {
+    body.scrollTop = 2400;
+    body.dispatchEvent(new dom.Event('scroll'));
+  });
+  assert.ok(!m.find('[data-pu-name="r2"]'), 'rows out of view are not drawn');
+  assert.ok(m.find('[data-pu-name="r1"]'), 'the focused one is');
+});
+
+test('under a finger a tap on a chosen key opens its popover', async () => {
+  const { m } = harness();
+  await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
+  assert.equal(dom.document.querySelector('[role="dialog"]'), null);
+  await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
+  assert.ok(dom.document.querySelector('[role="dialog"]'));
+});
+
+test('a length or a rate that is not a number is the empty state: no NaN is written', () => {
+  const { m } = harness({ length: NaN, fps: Infinity });
+  const html = m.find('.pu-timeline')!.outerHTML;
+  assert.ok(!html.includes('NaN') && !html.includes('Infinity'));
+  assert.equal(m.find('.pu-timeline')!.hasAttribute('data-empty'), true);
+});
+
+test('the treegrid’s keys: ← on a nested row goes to its parent, ← folds an open row; the name column’s edge and the top edge by keys', async () => {
+  const opened: [string, boolean][] = [];
+  const names: number[] = [];
+  const heights: number[] = [];
+  const { m } = harness({ onOpen: (row, open) => void opened.push([row, open]), onNames: (px) => void names.push(px), resizable: true, height: 300, onHeight: (px) => void heights.push(px) });
+  const child = m.find<HTMLElement>('[data-pu-name="opacity"]')!;
+  await act(async () => key(child, 'keydown', 'ArrowLeft'));
+  await new Promise((done) => dom.requestAnimationFrame(() => done(undefined)));
+  assert.equal((dom.document.activeElement as HTMLElement | null)?.getAttribute('data-pu-name'), 'title', 'to the parent');
+  await act(async () => key(m.find<HTMLElement>('[data-pu-name="title"]')!, 'keydown', 'ArrowLeft'));
+  assert.deepEqual(opened, [['title', false]]);
+  const grip = m.find<HTMLElement>('.pu-timeline__grip')!;
+  assert.equal(grip.getAttribute('role'), 'separator');
+  await act(async () => key(grip, 'keydown', 'ArrowRight'));
+  assert.deepEqual(names, [208]);
+  const edge = m.find<HTMLElement>('.pu-timeline__edge')!;
+  assert.equal(edge.getAttribute('aria-orientation'), 'horizontal');
+  await act(async () => key(edge, 'keydown', 'ArrowUp'));
+  await act(async () => key(edge, 'keydown', 'Enter'));
+  assert.deepEqual(heights, [316, 280]);
+  assert.equal(m.find('.pu-timeline')!.style.height, '300px');
+});
+
+// ------------------------------------------------------------------------------- the second review's asks
+
+const keysOf = (rows: readonly TimelineRow[]) => JSON.stringify(rows.map((r) => (r.kind === 'track' ? [r.id, [...r.keys].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1))] : r.kind === 'bar' ? [r.id, r.from, r.to] : r.id)));
+
+/** Each gesture that can move several things: one step; undo gives back the start whole, redo the end whole. */
+test('every gesture that moves several things is one step: undone whole, redone whole', async () => {
+  const meta = dom.navigator.platform.toLowerCase().includes('mac') ? { metaKey: true } : { ctrlKey: true };
+  const gestures: [string, (m: M) => Promise<void>][] = [
+    ['a drag of two keys', async (m) => {
+      await click(keyEl(m, 'a'), xAt(0.5));
+      await click(keyEl(m, 'b'), xAt(1), { shiftKey: true });
+      await dragKey(m, 'b', 1, 1.5);
+    }],
+    ['a stretch of three keys', async (m) => {
+      await click(keyEl(m, 'a'), xAt(0.5));
+      await click(keyEl(m, 'b'), xAt(1), { shiftKey: true });
+      await click(keyEl(m, 'c'), xAt(2), { shiftKey: true });
+      await dragKey(m, 'c', 2, 3, { altKey: true });
+    }],
+    ['a held arrow on two keys', async (m) => {
+      await click(keyEl(m, 'a'), xAt(0.5));
+      await click(keyEl(m, 'd'), xAt(1.5), { shiftKey: true });
+      await act(async () => key(keyEl(m, 'd'), 'keydown', 'ArrowRight'));
+      await act(async () => key(keyEl(m, 'd'), 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(keyEl(m, 'd'), 'keyup', 'ArrowRight'));
+    }],
+    ['a held arrow on a bar', async (m) => {
+      await click(m.find('[data-pu-bar="title"]')!, xAt(1.5));
+      await act(async () => key(m.find('[data-pu-bar="title"]')!, 'keydown', 'ArrowRight'));
+      await act(async () => key(m.find('[data-pu-bar="title"]')!, 'keyup', 'ArrowRight'));
+    }],
+    ['a paste of two keys', async (m) => {
+      await click(keyEl(m, 'a'), xAt(0.5));
+      await click(keyEl(m, 'd'), xAt(1.5), { shiftKey: true });
+      await act(async () => key(keyEl(m, 'd'), 'keydown', 'c', meta));
+      for (let i = 0; i < 2; i += 1) await act(async () => key(m.find('[data-pu-name="opacity"]')!, 'keydown', 'PageDown'));
+      await act(async () => key(keyEl(m, 'd'), 'keydown', 'v', meta));
+    }],
+    ['a duplicate', async (m) => {
+      await click(keyEl(m, 'b'), xAt(1));
+      await act(async () => key(keyEl(m, 'b'), 'keydown', 'd', meta));
+    }],
+    ['a delete of two keys', async (m) => {
+      await click(keyEl(m, 'a'), xAt(0.5));
+      await click(keyEl(m, 'e'), xAt(3), { shiftKey: true });
+      await act(async () => key(keyEl(m, 'e'), 'keydown', 'Backspace'));
+    }],
+  ];
+  for (const [name, run] of gestures) {
+    const { m, out } = withHistory();
+    const start = keysOf(out.rows);
+    await run(m);
+    const end = keysOf(out.rows);
+    assert.notEqual(end, start, `${name} changed something`);
+    assert.equal(out.steps, 1, `${name}: one step`);
+    await act(async () => void out.history!.undo());
+    assert.equal(keysOf(out.rows), start, `${name}: undone whole`);
+    await act(async () => void out.history!.redo());
+    assert.equal(keysOf(out.rows), end, `${name}: redone whole`);
+    m.unmount();
+  }
+});
+
+test('⌫ while an arrow is held: the nudge is committed first, the key stays deleted; undo twice gives it back moved, then where it was', async () => {
+  const { m, out } = withHistory();
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight'));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Backspace'));
+  await act(async () => key(m.find('[data-pu-name="opacity"]')!, 'keyup', 'ArrowRight'));
+  const opacity = () => (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys;
+  assert.equal(opacity().find((k) => k.id === 'b'), undefined, 'stays deleted');
+  assert.equal(out.steps, 2);
+  await act(async () => void out.history!.undo());
+  assert.equal(opacity().find((k) => k.id === 'b')?.t, Math.round((1 + 2 / FPS) * 1e6) / 1e6, 'back, moved');
+  await act(async () => void out.history!.undo());
+  assert.equal(opacity().find((k) => k.id === 'b')?.t, 1, 'back where it began');
+});
+
+test('a held arrow draws its keys where they will land while held, and blur ends it with its one commit', async () => {
+  const inputs: string[] = [];
+  const commits: string[] = [];
+  const { m } = harness({ onKeysInput: (_m, g) => void inputs.push(g), onKeysCommit: (c) => void commits.push(c.gesture) });
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight'));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'ArrowRight', { repeat: true }));
+  assert.ok(Math.abs(parseFloat(keyEl(m, 'b').style.getPropertyValue('translate')) - 2 * (PPS / FPS)) < 1e-6);
+  assert.equal(commits.length, 0);
+  await act(async () => m.find('.pu-timeline')!.dispatchEvent(new dom.FocusEvent('focusout', { bubbles: true, relatedTarget: dom.document.body })));
+  assert.equal(commits.length, 1, 'focus gone: committed');
+  assert.ok(inputs.length === 2 && inputs.every((g) => g === commits[0]), 'one gesture id for its inputs and its commit');
+  assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+});
+
+test('focus: a copy landing beside the focused key joins them in a run, which takes the focus; a removed track gives it to the nearest name', async () => {
+  const { m, out } = withHistory();
+  const meta = dom.navigator.platform.toLowerCase().includes('mac') ? { metaKey: true } : { ctrlKey: true };
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'd', meta));
+  const active = dom.document.activeElement as HTMLElement;
+  assert.ok((active.getAttribute('data-pu-run') ?? '').split(' ').includes('b'), `the run has it: ${active.getAttribute('data-pu-run')}`);
+  await act(async () => keyEl(m, 'e').focus());
+  await act(async () => out.setRows(out.rows.filter((r) => r.id !== 'size')));
+  assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-name'), 'shape', 'the nearest row’s name');
+});
+
+test('⇧ holds a dragged key to the playhead alone', async () => {
+  const { m, log } = harness();
+  await click(m.find('[data-pu-ruler]')!, xAt(2.5));
+  // d dragged 5 px past c (2): with ⇧ it does not hold to c, and lands on the frame after; near the playhead it holds.
+  await dragKey(m, 'd', 1.5, 2 + 5 / PPS, { shiftKey: true });
+  assert.equal(log.commits.at(-1)!.value.find((mv) => mv.key === 'd')!.t, Math.round((2 + 1 / FPS) * 1e6) / 1e6);
+  await dragKey(m, 'e', 3, 2.5 + 4 / PPS, { shiftKey: true });
+  assert.equal(log.commits.at(-1)!.value.find((mv) => mv.key === 'e')!.t, 2.5);
+});
+
+test('several keys dragged together stop at 0 and at the length as one', async () => {
+  const { m, log } = harness();
+  await click(keyEl(m, 'a'), xAt(0.5));
+  await click(keyEl(m, 'b'), xAt(1), { shiftKey: true });
+  await dragKey(m, 'b', 1, -3);
+  let t = Object.fromEntries(log.commits.at(-1)!.value.map((mv) => [mv.key, mv.t]));
+  assert.deepEqual([t.a, t.b], [0, 0.5]);
+  await dragKey(m, 'b', 0.5, 9);
+  t = Object.fromEntries(log.commits.at(-1)!.value.map((mv) => [mv.key, mv.t]));
+  assert.deepEqual([t.a, t.b], [LENGTH - 0.5, LENGTH]);
+});
+
+test('under a finger the loupe stands 112 px above the finger, or beside it where there is no room', async () => {
+  const { m } = harness();
+  await click(keyEl(m, 'b'), xAt(1), { pointerType: 'touch' });
+  const loupe = m.find<HTMLElement>('.pu-timeline__loupe')!;
+  for (const [y, beside, top] of [[300, false, 188], [60, true, 60]] as const) {
+    await act(async () => pointer(keyEl(m, 'b'), 'pointerdown', xAt(1), { pointerType: 'touch', y }));
+    await act(async () => {
+      pointer(dom, 'pointermove', xAt(1) + 20, { pointerType: 'touch', y });
+      await frame();
+    });
+    assert.equal(loupe.hidden, false);
+    assert.equal(loupe.hasAttribute('data-beside'), beside, `at ${y}`);
+    assert.equal(loupe.style.top, `${top}px`);
+    await act(async () => pointer(dom, 'pointerup', xAt(1) + 20, { pointerType: 'touch', y }));
+  }
+});
+
+test('the top edge: ⇧ ↑ steps 80, held to the most its tokens give', async () => {
+  const heights: number[] = [];
+  const { m } = harness({ resizable: true, height: 600, onHeight: (px) => void heights.push(px) });
+  const edge = m.find<HTMLElement>('.pu-timeline__edge')!;
+  assert.equal(edge.getAttribute('aria-valuemin'), '120');
+  assert.equal(edge.getAttribute('aria-valuemax'), '720');
+  assert.ok(Number(edge.getAttribute('aria-valuenow')) > 0);
+  await act(async () => key(edge, 'keydown', 'ArrowUp', { shiftKey: true }));
+  await act(async () => key(edge, 'keydown', 'End'));
+  await act(async () => key(edge, 'keydown', 'ArrowDown', { shiftKey: true }));
+  assert.deepEqual(heights, [680, 720, 520]);
+  const { m: m2 } = harness({ resizable: true, height: 700, onHeight: (px) => void heights.push(px) });
+  await act(async () => key(m2.host.querySelector<HTMLElement>('.pu-timeline__edge')!, 'keydown', 'ArrowUp', { shiftKey: true }));
+  assert.equal(heights.at(-1), 720, 'held to the most');
+});
+
+test('a read-only popover: its fields and quick picks are off, and a rest on one sends nothing', async () => {
+  const inputs: number[] = [];
+  const { m } = harness({ onKeysCommit: undefined as never, onKeysInput: () => void inputs.push(1) });
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const dialog = dom.document.querySelector('[role="dialog"]')!;
+  const pick = dialog.querySelector('.pu-keypopover__pick') as HTMLButtonElement;
+  assert.equal(pick.disabled, true);
+  assert.ok([...dialog.querySelectorAll('input')].every((i) => (i as HTMLInputElement).disabled || i.getAttribute('aria-disabled') === 'true'));
+  await act(async () => pick.dispatchEvent(new dom.PointerEvent('pointerenter', { pointerType: 'mouse' })));
+  assert.equal(inputs.length, 0);
+});
+
+test('a MessagesProvider’s timeline words reach the parts', () => {
+  const m = mount(h(MessagesProvider, { messages: { timeline: { play: 'Lecture', timeline: 'Montage' } }, children: h(Timeline, { length: 2, fps: 24, time: 0, onTime() {}, rows: ROWS }, h(Timeline.Transport, { playing: false, onPlay() {} })) }));
+  assert.equal(m.find('[data-pu-play]')!.getAttribute('aria-label'), 'Lecture');
+  assert.equal(m.find('[role="treegrid"]')!.getAttribute('aria-label'), 'Montage');
+  assert.equal(m.find('[data-pu-ruler]') === null, true);
+});
+
+test('Space on a plain button of the head (the zoom’s read-out) presses it and does not play', async () => {
+  let plays = 0;
+  const { m } = harness({}, [h(Timeline.Transport, { key: 't', playing: false, onPlay: () => void (plays += 1) })]);
+  const readout = m.find<HTMLButtonElement>('.pu-timeline__readout')!;
+  await act(async () => readout.focus());
+  await act(async () => key(readout, 'keydown', ' '));
+  assert.equal(plays, 0);
+});
+
+test('a row is named by its name alone', () => {
+  const { m } = harness();
+  const row = m.find('[role="row"][data-row="opacity"]')!;
+  const name = dom.document.getElementById(row.getAttribute('aria-labelledby')!)!;
+  assert.equal(name.textContent, 'Opacity');
+  assert.equal(m.find('[data-pu-name="opacity"]')!.getAttribute('aria-labelledby'), row.getAttribute('aria-labelledby'));
+});

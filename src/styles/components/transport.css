@@ -1,0 +1,215 @@
+/*
+ * The transport: at a desk a row of 28 px buttons 8 px apart round Play, a true circle of 32 px that turns into Pause
+ * in place and wears a whole ring while it gets ready; the clock (104 px, typed and scrubbed) and the speed. Under a
+ * finger it is the play strip: what the consumer puts first (Undo, Redo), Play at 44 px, the scrub and the time.
+ * Nothing in it changes size or place with a press or a state. Time and its numbers read left to right in every
+ * direction of the page.
+ */
+
+@layer pop-ui.components {
+  .pu-transport {
+    --pu-iconbutton: max(28px, var(--pu-target));
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    direction: ltr;
+  }
+
+  /* Both forms are in a server's markup; the scope's tokens show the one in force until the browser keeps only it. */
+  .pu-transport__desk {
+    display: var(--pu-desk-only);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .pu-transport__strip {
+    display: var(--pu-touch-only);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .pu-transport__desk > .pu-transport__row,
+  .pu-transport__strip > .pu-transport__row {
+    width: 100%;
+  }
+
+  .pu-transport__row {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--pu-transport-gap);
+    min-width: 0;
+  }
+
+  .pu-transport__start {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-transport-gap);
+  }
+
+  .pu-transport__play {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--pu-transport-play);
+    height: var(--pu-transport-play);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-ink-1);
+    color: var(--pu-ink-inverse);
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      transform var(--pu-duration-press) var(--pu-ease-colour);
+  }
+
+  .pu-transport__play:active {
+    transform: scale(var(--pu-press-scale));
+  }
+
+  .pu-transport__play[data-play="when-ready"] {
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+  }
+
+  .pu-transport__play:focus-visible {
+    box-shadow:
+      inset 0 0 0 var(--pu-focus-width) var(--pu-accent),
+      inset 0 0 0 calc(var(--pu-focus-width) * 2) var(--pu-ink-1);
+  }
+
+  .pu-transport__play > [data-pu-icon] {
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
+  }
+
+  /* The ring: a track all round inside the edge and, over it, the share loaded from the top, clockwise. */
+  .pu-transport__ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    rotate: -90deg;
+    fill: none;
+    pointer-events: none;
+  }
+
+  .pu-transport__ring-track,
+  .pu-transport__ring-share {
+    stroke-width: 2px;
+  }
+
+  .pu-transport__ring-track {
+    stroke: color-mix(in srgb, currentColor 22%, transparent);
+  }
+
+  .pu-transport__ring-share {
+    stroke: currentColor;
+  }
+
+  /* The clock: three columns in its well, the typed moment taking what the length and the unit leave. */
+  .pu-transport__clock {
+    display: inline-grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--pu-space-0-5);
+    align-items: center;
+    box-sizing: border-box;
+    width: var(--pu-transport-clock);
+    height: var(--pu-control-md);
+    padding-inline: var(--pu-space-2);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+    font-variant-numeric: tabular-nums;
+    cursor: var(--pu-cursor-resize-ew);
+    touch-action: none;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-transport__clock:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-transport__clock[data-scrubbing] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-transport__time {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    cursor: inherit;
+  }
+
+  .pu-transport__time:focus {
+    cursor: var(--pu-cursor-text);
+  }
+
+  .pu-transport__total {
+    white-space: nowrap;
+  }
+
+  .pu-transport__suffix {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-transport__speed {
+    flex: none;
+    min-width: 40px;
+    height: var(--pu-control-md);
+    margin: 0;
+    padding: 0 var(--pu-space-1);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-transport__speed:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-transport__now {
+    flex: none;
+    color: var(--pu-ink-1);
+    font-size: var(--pu-transport-now);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (forced-colors: active) {
+    .pu-transport__play {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-transport__play[data-play="when-ready"] {
+      background: Highlight;
+    }
+  }
+}

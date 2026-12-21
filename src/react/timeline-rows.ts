@@ -1,0 +1,307 @@
+'use client';
+// The parts a timeline's rows are drawn with: a key (its shape from how its value arrives), a track's lane (its keys
+// and a faint line of how the value runs), a bar (a span of time in its kind's hue, with two ends), and the row
+// itself with its name cell. They draw only: every press, drag and key is the Timeline's, which listens once on its
+// lanes and reads what was hit from these elements' data attributes.
+import { createElement as h, Fragment, memo, useEffect, useId, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { kindOf } from '../time/ease.ts';
+import { keysNear } from '../time/track.ts';
+import type { EaseKind, Key } from '../time/types.ts';
+import { timeGlyph } from './time-glyphs.ts';
+import { Keyframe } from './keyframe.ts';
+import type { MenuEntry } from './menu.ts';
+import type { TimelineMessages } from './timeline-messages.ts';
+import { renderPart, type RenderProp } from './parts.ts';
+import { canFollow, runsOf, seconds, shapeOf, sortedKeys, valuePath, type KeyShape } from './timeline-math.ts';
+import { useTimeline, type BarRow, type GroupRow, type TimelineRow, type TimelineShared, type TrackRow } from './timeline-context.ts';
+
+export type TrackProps = { row: TrackRow };
+export type BarProps = { row: BarRow };
+export type KeyProps = {
+  row: string;
+  k: Key;
+  selected?: boolean;
+  render?: RenderProp<{ selected: boolean; kind: EaseKind; shape: KeyShape }>;
+};
+
+/** Where a moment stands in a lane, in CSS: it follows the zoom without React. */
+export const at = (t: number): string => `calc(var(--pu-timeline-inset) + var(--pu-timeline-pps) * ${t + 0})`;
+
+/** A value as its row writes it: its own format, or the number and its unit. */
+export function valueWords(row: TrackRow | undefined, v: number, locale?: string): string {
+  if (!Number.isFinite(v)) return '–';
+  if (row?.format) return row.format(v);
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v + 0);
+  return row?.unit ? `${n}${row.unit}` : n;
+}
+
+/** A key's accessible name: its row, its moment, its value and how it arrives. */
+export function keyName(row: TrackRow | undefined, k: Key, words: TimelineMessages, locale?: string): string {
+  const kind = kindOf(k.ease);
+  return words.keyAt(row?.name ?? '', seconds(k.t, locale), valueWords(row, k.v, locale), words.kinds[kind]);
+}
+
+const hueOf = (row: { hue?: TrackRow['hue'] }): string => (row.hue === undefined ? 'group' : String(row.hue));
+
+/** Timeline.Key: one key, drawn in its shape. */
+export function KeyPart(props: KeyProps): JSX.Element {
+  const tl = useTimeline();
+  const { row, k, render } = props;
+  const selected = props.selected ?? tl?.chosen.has(k.id) ?? false;
+  const kind = kindOf(k.ease);
+  const shape = shapeOf(kind);
+  const cannot = !canFollow(k.ease);
+  const track = tl?.rowOf(row);
+  const name = tl ? keyName(track?.kind === 'track' ? track : undefined, k, tl.words) : k.id;
+  const attributes = {
+    className: 'pu-timeline__key',
+    role: 'gridcell',
+    tabIndex: tl?.focusId === `key:${k.id}` ? 0 : -1,
+    'aria-roledescription': tl?.words.keyframe ?? 'keyframe',
+    'aria-selected': selected,
+    'aria-label': cannot && tl ? `${name}. ${tl.words.cannotFollow}` : name,
+    'aria-keyshortcuts': 'Enter',
+    'data-pu-key': k.id,
+    'data-row': row,
+    'data-t': k.t,
+    'data-shape': shape,
+    'data-kind': kind,
+    'data-chosen': selected || undefined,
+    'data-cannot': cannot || undefined,
+    'data-held': tl?.held === k.id || undefined,
+    style: { left: at(k.t) } as CSSProperties,
+  };
+  const mark = h('span', { className: 'pu-timeline__mark', 'aria-hidden': true });
+  const tag = tl?.held === k.id ? h('span', { className: 'pu-timeline__tag', 'data-pu-tag': '', 'aria-hidden': true }, `${seconds(k.t)} ${tl.words.secondsShort}`) : null;
+  if (render) return renderPart(render, 'div', { ...attributes, children: [h(Fragment, { key: 'm' }, mark), tag] }, { selected, kind, shape });
+  return h('div', attributes, mark, tag);
+}
+
+/** Keys too close to tell apart at this zoom: one target from the first to the last, which chooses them all. */
+function RunPart(props: { row: TrackRow; keys: readonly Key[]; tl: TimelineShared }): JSX.Element {
+  const { row, keys, tl } = props;
+  const first = keys[0]!;
+  const last = keys[keys.length - 1]!;
+  const selected = keys.every((k) => tl.chosen.has(k.id));
+  const some = !selected && keys.some((k) => tl.chosen.has(k.id));
+  const ids = keys.map((k) => k.id).join(' ');
+  return h('div', {
+    className: 'pu-timeline__run',
+    role: 'gridcell',
+    tabIndex: keys.some((k) => tl.focusId === `key:${k.id}`) ? 0 : -1,
+    'aria-roledescription': tl.words.keyframe,
+    'aria-selected': selected,
+    'aria-label': tl.words.runOf(row.name, keys.length, seconds(first.t), seconds(last.t)),
+    'data-pu-run': ids,
+    'data-pu-key': first.id,
+    'data-row': row.id,
+    'data-t': first.t,
+    'data-chosen': selected || undefined,
+    'data-some': some || undefined,
+    'data-count': keys.length,
+    style: { left: at(first.t), width: `calc(var(--pu-timeline-pps) * ${last.t - first.t})` } as CSSProperties,
+  });
+}
+
+/** Timeline.Track: a track's lane, its keys and the faint line of its value. */
+export function TrackPart(props: TrackProps): JSX.Element {
+  const tl = useTimeline();
+  const { row } = props;
+  const sorted = useMemo(() => sortedKeys(row.keys), [row.keys]);
+  const pps = tl?.pps ?? 100;
+  const length = tl?.length ?? 1;
+  const look = tl?.look ?? 'bars';
+  const path = useMemo(() => (tl && look !== 'dope' ? valuePath(row, length, pps, tl.model) : ''), [row, length, pps, look, tl?.model]);
+  const runs = useMemo(() => runsOf(sorted, pps), [sorted, pps]);
+  const line = path
+    ? h(
+        'svg',
+        { className: 'pu-timeline__line', viewBox: `0 -0.15 ${Math.max(length, 1e-6)} 1.3`, preserveAspectRatio: 'none', 'aria-hidden': true, focusable: 'false' },
+        h('path', { d: path }),
+      )
+    : null;
+  const marks = tl
+    ? runs.map((run) =>
+        run.length === 1 || run.some((k) => tl.held === k.id)
+          ? run.map((k) => h(KeyPart, { key: k.id, row: row.id, k }))
+          : h(RunPart, { key: `run:${run[0]!.id}`, row, keys: run, tl }),
+      )
+    : null;
+  return h(Fragment, null, line, marks);
+}
+
+/** Timeline.Bar: a span of time in its kind's hue, with two ends that trim it. */
+export function BarPart(props: BarProps): JSX.Element {
+  const tl = useTimeline();
+  const { row } = props;
+  const about = useId();
+  const chosen = tl?.chosen.has(row.id) ?? false;
+  const words = tl ? tl.words.span(seconds(row.from), seconds(row.to)) : '';
+  const still = row.locked || !tl?.barsEditable;
+  return h(
+    'div',
+    {
+      className: 'pu-timeline__bar',
+      role: 'gridcell',
+      tabIndex: tl?.focusId === `bar:${row.id}` ? 0 : -1,
+      'aria-roledescription': tl?.words.bar ?? 'bar',
+      'aria-selected': chosen,
+      'aria-label': row.name,
+      'aria-describedby': about,
+      'data-pu-bar': row.id,
+      'data-row': row.id,
+      'data-chosen': chosen || undefined,
+      'data-locked': row.locked || undefined,
+      'data-hidden': row.hidden || undefined,
+      'data-still': still || undefined,
+      'data-kind-hue': hueOf(row),
+      'data-pu-kind-hue': hueOf(row),
+      'data-held': tl?.held === `bar:${row.id}` || undefined,
+      style: { left: at(row.from), width: `max(4px, calc(var(--pu-timeline-pps) * ${Math.max(0, row.to - row.from)}))` } as CSSProperties,
+    },
+    h('span', { className: 'pu-timeline__label' }, row.name),
+    h('span', { id: about, hidden: true }, words),
+    still ? null : h('span', { className: 'pu-timeline__grab', 'data-edge': 'start', 'aria-hidden': true }),
+    still ? null : h('span', { className: 'pu-timeline__grab', 'data-edge': 'end', 'aria-hidden': true }),
+    tl?.held === `bar:${row.id}` ? h('span', { className: 'pu-timeline__tag', 'data-pu-tag': '', 'aria-hidden': true }, '') : null,
+  );
+}
+
+/** A group's bar: the span of what it holds, neutral, taking no drag. */
+function GroupBar(props: { from: number; to: number }): JSX.Element {
+  return h('div', {
+    className: 'pu-timeline__group',
+    'aria-hidden': true,
+    style: { left: at(props.from), width: `max(4px, calc(var(--pu-timeline-pps) * ${Math.max(0, props.to - props.from)}))` } as CSSProperties,
+  });
+}
+
+/** A folded row's keys, all of them, small at its foot and not pressable: a folded row still says where its keys are. */
+function Summary(props: { times: readonly number[] }): JSX.Element | null {
+  if (!props.times.length) return null;
+  return h(
+    'div',
+    { className: 'pu-timeline__summary', 'aria-hidden': true },
+    props.times.map((t, i) => h('span', { key: i, className: 'pu-timeline__dot', style: { left: at(t) } as CSSProperties })),
+  );
+}
+
+/** What a row holds beneath it while it is folded: its tracks' keys and its bars' spans. */
+export type Below = { times: readonly number[]; from: number; to: number };
+
+/** The name cell: the twist, the icon in its well, the name, and for a track its value at the playhead and its diamond. */
+function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; hasBelow: boolean; titleId: string }): JSX.Element {
+  const { row, tl, open, hasBelow, titleId } = props;
+  const valueRef = useRef<HTMLSpanElement | null>(null);
+  const track = row.kind === 'track' ? row : null;
+  const near = track ? keysNear(track, tl.time) : null;
+  const keyed = !track ? undefined : near?.here ? 'here' : track.keys.length ? 'some' : 'none';
+  // The value at the playhead, written as the moment moves, outside React.
+  useEffect(() => {
+    if (!track) return;
+    const write = (t: number): void => {
+      if (valueRef.current) valueRef.current.textContent = valueWords(track, tl.model.valueAt(track, t));
+    };
+    write(tl.bus.now());
+    return tl.bus.listen(write);
+  }, [track, tl.bus, tl.model]);
+  const twist =
+    row.kind !== 'track' && (hasBelow || row.kind === 'group')
+      ? h(
+          'span',
+          {
+            className: 'pu-timeline__twist',
+            'data-pu-twist': row.id,
+            'data-open': open || undefined,
+            role: 'button',
+            tabIndex: -1,
+            'aria-expanded': open,
+            'aria-label': `${open ? tl.words.close : tl.words.open}: ${row.name}`,
+          },
+          timeGlyph('twist'),
+        )
+      : h('span', { className: 'pu-timeline__twist', 'data-empty': '', 'aria-hidden': true });
+  const icon = row.kind === 'bar' && row.icon ? h('span', { className: 'pu-timeline__icon', 'data-pu-kind-hue': hueOf(row), 'aria-hidden': true }, row.icon) : null;
+  const before = track ? tl.keyBefore(track.id) : null;
+  const after = track ? tl.keyAfter(track.id) : null;
+  const diamondMenu: MenuEntry[] | undefined = track
+    ? [
+        { id: 'key', label: near?.here ? tl.messages.deleteKeyframe : tl.messages.addKeyframe, keys: 'K', disabled: !tl.editable, onSelect: () => tl.toggleKeyHere(track.id) },
+        { type: 'separator' },
+        { id: 'before', label: tl.words.previousKey, keys: ',', disabled: before ? false : tl.words.noKeyBefore, onSelect: () => before && tl.goTo(before.key.t, 'key') },
+        { id: 'after', label: tl.words.nextKey, keys: '.', disabled: after ? false : tl.words.noKeyAfter, onSelect: () => after && tl.goTo(after.key.t, 'key') },
+        ...(near?.here ? [{ id: 'easing', label: `${tl.words.easing}…`, keys: '↵', onSelect: () => tl.openPopover(track.id, [near.here!.id]) }] : []),
+      ]
+    : undefined;
+  return h(
+    'div',
+    {
+      className: 'pu-timeline__name',
+      role: 'rowheader',
+      // Named by its name alone: the twist and the diamond inside it carry names of their own.
+      'aria-labelledby': titleId,
+      tabIndex: tl.focusId === `name:${row.id}` ? 0 : -1,
+      'data-pu-name': row.id,
+      'data-keyed': keyed,
+      style: { paddingInlineStart: `calc(var(--pu-timeline-indent) * ${row.depth ?? 0} + 4px)` } as CSSProperties,
+    },
+    twist,
+    icon,
+    h('span', { className: 'pu-timeline__title', id: titleId, 'data-kind': row.kind }, row.name),
+    track ? h('span', { className: 'pu-timeline__value', ref: valueRef, 'aria-hidden': true }) : null,
+    row.kind === 'bar' && row.actions ? h('span', { className: 'pu-timeline__actions' }, row.actions) : null,
+    track
+      ? h(
+          'span',
+          { className: 'pu-timeline__diamond' },
+          h(Keyframe, { state: keyed ?? 'none', label: row.name, disabled: !tl.editable, onToggle: () => tl.toggleKeyHere(track.id), ...(diamondMenu ? { menu: diamondMenu } : {}) }),
+        )
+      : null,
+  );
+}
+
+/** One row: its name cell over the column and its lane. Drawn again only when its own props or the timeline change. */
+export const RowView = memo(function RowView(props: {
+  row: TimelineRow;
+  index: number;
+  top: number;
+  height: number;
+  begins: boolean;
+  open: boolean;
+  below: Below | null;
+  /** The kind hue its lane is tinted in (a track takes its bar's). */
+  hue: string | undefined;
+  custom: ReactNode | null;
+}): JSX.Element | null {
+  const tl = useTimeline();
+  const titleId = useId();
+  if (!tl) return null;
+  const { row, index, top, height, begins, open, below, hue, custom } = props;
+  const hidden = row.kind === 'bar' && row.hidden;
+  let lane: ReactNode = custom;
+  if (lane === null) {
+    if (row.kind === 'track') lane = h(TrackPart, { row });
+    else if (row.kind === 'bar') lane = h(Fragment, null, h(BarPart, { row }), !open && below ? h(Summary, { times: below.times }) : null);
+    else lane = h(Fragment, null, below && below.to > below.from ? h(GroupBar, { from: below.from, to: below.to }) : null, !open && below ? h(Summary, { times: below.times }) : null);
+  }
+  return h(
+    'div',
+    {
+      className: 'pu-timeline__row',
+      role: 'row',
+      'aria-labelledby': titleId,
+      'aria-rowindex': index + 1,
+      'aria-level': (row.depth ?? 0) + 1,
+      'aria-expanded': below ? open : undefined,
+      'data-row': row.id,
+      'data-kind': row.kind,
+      'data-begins': begins || undefined,
+      'data-dim': hidden || undefined,
+      style: { top: `${top}px`, height: `${height}px` } as CSSProperties,
+    },
+    h(NameCell, { row, tl, open, hasBelow: below !== null, titleId }),
+    h('div', { className: 'pu-timeline__lane', role: 'presentation', 'data-pu-lane': row.id, 'data-pu-kind-hue': hue }, lane),
+  );
+});
+
+export type { GroupRow };

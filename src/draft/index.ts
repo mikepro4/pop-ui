@@ -8,3 +8,15 @@ export type { CustomRowProps, RowParts, ValueRowProps } from '../react/value-row
 export { Keyframe } from '../react/keyframe.ts';
 export type { KeyframeProps, RenderProp } from '../react/keyframe.ts';
 export type { MenuEntry, MenuItem } from '../react/menu.ts';
+export { Timeline, timelineLines } from '../react/timeline.ts';
+export type { BarSpan, TimelineParts, TimelineProps, TimelineRow, TimelineTarget } from '../react/timeline.ts';
+export type { BarProps, KeyProps, TrackProps } from '../react/timeline-rows.ts';
+export { Ruler, Playhead } from '../react/timeline-ruler.ts';
+export type { PlayheadProps, RulerProps } from '../react/timeline-ruler.ts';
+export { Transport } from '../react/transport.ts';
+export type { PlayState, TransportProps, TransportReady } from '../react/transport.ts';
+export { KeyPopover } from '../react/key-popover.ts';
+export type { KeyEasingSlot, KeyPopoverProps } from '../react/key-popover.ts';
+export { FoldStrip } from '../react/fold-strip.ts';
+export type { FoldStripProps, StripSpan } from '../react/fold-strip.ts';
+export type { TimelineMessages } from '../react/timeline-messages.ts';
