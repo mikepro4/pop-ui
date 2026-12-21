@@ -82,7 +82,10 @@ function linearOf(ease: Ease, seconds: number | undefined): string {
 /**
  * Copy as CSS: a word or cubic-bezier as CSS writes it (in, out and in-out as ease-in, ease-out and ease-in-out; hold
  * as steps(1, end)), steps(n) as steps(n, end), and a spring or a curve through points as linear() with the fewest
- * points (at most 64) that stay within 0.002 of it, read over `seconds` (a spring's own duration when not given).
+ * points that stay within 0.002 of it, read over `seconds` (a spring's own duration when not given). The point count
+ * is capped at 64; a curve that would need more (a spring near the top bounce of 0.9, at any duration, or a curve
+ * with dozens of hops) is fitted more loosely until 64 suffice, and may then be off by more than 0.002: up to about
+ * 0.008 on springs of bounce 0.9, and more on a curve with dozens of hops, which 64 straight lines cannot follow.
  * `smooth` and anything that cannot be followed are linear.
  */
 export function toCSS(ease: Ease, seconds?: number): string {

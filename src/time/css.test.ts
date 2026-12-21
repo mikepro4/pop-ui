@@ -77,3 +77,28 @@ test('a cut is written as two points at one place', () => {
   assert.ok(Math.abs(at(0.4999) - 0.3) < 0.002);
   assert.ok(Math.abs(at(0.5) - 0.7) < 0.002);
 });
+
+test('at most 64 points even for wild curves; past 0.002 only where 64 cannot follow it', () => {
+  // Thirty hops, and the bounciest spring read over three times its duration.
+  const handles = (i: number): number[] => {
+    const from = (i - 1) / 30;
+    return [Math.round((from + 1 / 90) * 1e4) / 1e4, 1.3, Math.round((from + 2 / 90) * 1e4) / 1e4, 1.3];
+  };
+  const nums = handles(1);
+  for (let i = 1; i < 30; i++) nums.push(Math.round((i / 30) * 1e4) / 1e4, i % 2 ? 1 : 0.2, ...handles(i + 1));
+  const wild = `curve(${nums.join(', ')})`;
+  assert.equal(kindOf(wild), 'points');
+  for (const [ease, seconds] of [[wild, undefined], ['spring(0.3, 0.9)', 3], ['spring(10, 0.9)', undefined]] as const) {
+    const { points, at } = readLinear(toCSS(ease, seconds));
+    assert.ok(points.length <= 64, `${ease}: ${points.length}`);
+    let worst = 0;
+    for (let i = 0; i <= 1000; i++) worst = Math.max(worst, Math.abs(at(i / 1000) - easeAt(ease, i / 1000, seconds)));
+    // A spring of bounce 0.9 stays within 0.008; thirty hops cannot be followed by 64 lines, only drawn roughly.
+    assert.ok(worst <= (ease === wild ? 0.2 : 0.008), `${ease}: ${worst}`);
+  }
+  // The bounciest spring: past 0.002, within 0.008.
+  const { at } = readLinear(toCSS('spring(1, 0.9)'));
+  let worst = 0;
+  for (let i = 0; i <= 1000; i++) worst = Math.max(worst, Math.abs(at(i / 1000) - easeAt('spring(1, 0.9)', i / 1000)));
+  assert.ok(worst <= 0.008, String(worst));
+});

@@ -35,7 +35,8 @@ function ticker(): Tick {
 const wall = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * A player over `length` seconds. `fps` (default 60) is the frame a pause lands on; `loop` starts again at 0 from the
+ * A player over `length` seconds. `fps` (default 60) is the frame a pause lands on (a value that is not a positive
+ * finite number, such as Infinity, means no frames: a pause keeps the exact moment); `loop` starts again at 0 from the
  * end; `rate` is the speed (1 is real time, negative plays backwards); `at` is where it starts.
  *
  * listen() calls its function on every frame while playing, and once on each seek or pause. onStop() is told when
@@ -43,7 +44,8 @@ const wall = (): number => (typeof performance !== 'undefined' ? performance.now
  */
 export function createClock(options: { length: number; fps?: number; loop?: boolean; rate?: number; at?: number }): Player {
   const length = Math.max(0, Number.isFinite(options.length) ? options.length : 0);
-  const fps = options.fps !== undefined && options.fps > 0 ? options.fps : 60;
+  const fps = options.fps === undefined ? 60 : options.fps;
+  const frames = Number.isFinite(fps) && fps > 0;
   let loop = options.loop ?? false;
   let rate = options.rate !== undefined && Number.isFinite(options.rate) ? options.rate : 1;
   const within = (t: number): number => Math.min(length, Math.max(0, Number.isFinite(t) ? t : 0));
@@ -117,7 +119,7 @@ export function createClock(options: { length: number; fps?: number; loop?: bool
     pause() {
       if (!playing) return;
       tick.stop();
-      time = within(Math.round(time * fps) / fps);
+      if (frames) time = within(Math.round(time * fps) / fps);
       tell();
       stopped('pause');
     },

@@ -69,3 +69,13 @@ test('the rate scales time; a negative rate plays backwards to the start', async
   await wait(150);
   assert.deepEqual(stops, ['0 end']);
 });
+
+test('an fps that is not a positive finite number means no frames: a pause keeps the exact moment', async () => {
+  for (const fps of [Infinity, Number.NaN, 0, -24]) {
+    const clock = createClock({ length: 10, fps, at: 1 });
+    clock.play();
+    await wait(30);
+    clock.pause();
+    assert.ok(Number.isFinite(clock.now()) && clock.now() > 1, `${fps}: ${clock.now()}`);
+  }
+});
