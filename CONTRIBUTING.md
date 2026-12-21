@@ -25,7 +25,7 @@ The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TR
 
    ```sh
    npm ci
-   npm run hooks    # sets git's core.hooksPath to .githooks, so the guard reads every commit
+   npm run hooks    # sets git's core.hooksPath to .githooks, so the guard reads each commit you make
    npm run check    # the guard over every file, the type check, the tests
    ```
 
@@ -35,14 +35,16 @@ The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TR
 
 ## What the guard refuses
 
-This repository is public, and its history cannot be taken back. So these are refused by the hook before a commit and by CI before a merge:
+This repository is public, and its history cannot be taken back. So the guard looks for these. CI runs it on every pull request, and a pull request whose `check` fails is not merged; the pre-commit hook runs it before each commit once you have switched the hook on. It finds what it knows how to look for, not everything: the independent reading is there for the rest.
 
 - **A private package.** POP UI depends on nothing of POP's: no import, require or mention of a package from POP's private repository.
-- **Shaders.** No GLSL or WGSL, as a file (`.glsl`, `.vert`, `.frag`, `.wgsl`) or as source inside another file.
-- **Pictures and films** (`.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.mp4`, `.mov`, `.webm` and the like) anywhere but `docs/pictures/`. Interface is drawn with CSS and SVG. A picture for the docs goes into `docs/pictures/`, is named in the pull request, and carries its own notice there: it is not under the MIT licence unless it says so.
-- **Secrets.** `.env` files, private keys, access tokens, and database addresses with a password in them.
+- **Shaders.** No GLSL, WGSL or HLSL, as a file (`.glsl`, `.vert`, `.frag`, `.wgsl`, `.hlsl` and the like) or as source inside another file.
+- **Pictures, films and archives** (`.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.psd`, `.mp4`, `.mov`, `.webm`, `.zip` and the like, known by name or by their first bytes, and pictures written into text as `data:` addresses) anywhere but `docs/pictures/`. Interface is drawn with CSS and SVG. A picture for the docs goes into `docs/pictures/`, is named in the pull request, and carries its own notice there: it is not under the MIT licence unless it says so.
+- **Binary data** outside `docs/pictures/`: only UTF-8 text belongs in the code and the docs.
+- **Secrets.** Environment files, private keys, access tokens, and addresses with a password in them.
+- **Links and submodules.** Symbolic links are refused (they can point outside the repository), and so are submodules.
 
-The guard is [scripts/guard.mjs](scripts/guard.mjs), with no dependency; its tests are beside it. If it refuses something it should not, say so in the pull request rather than working around it.
+The guard is [scripts/guard.mjs](scripts/guard.mjs), with no dependency; its tests are beside it. CI runs the copy from the pull request's base, so a change to the guard is read by the guard it replaces. If it refuses something it should not, say so in the pull request rather than working around it.
 
 ## The definition of done for a component
 

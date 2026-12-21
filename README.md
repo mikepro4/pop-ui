@@ -6,7 +6,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 ## Status
 
-In design. There is nothing to install yet. Day 1 is in: the repository's rules, and a guard that checks every commit and every pull request before anything else is written. The code begins next, one pull request at a time, here in the open.
+In design. There is nothing to install yet. Day 1 is in: the repository's rules, and a guard against private packages, shaders, pictures and secrets, which CI runs on every pull request and a pre-commit hook runs for those who switch it on. The code begins next, one pull request at a time, here in the open.
 
 ## What is coming
 

@@ -37,7 +37,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement privately, through a [private report on GitHub](https://github.com/mikepro4/pop-ui/security/advisories/new) or a message to the repository's owner, [mikepro4](https://github.com/mikepro4). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement privately, through GitHub's private reporting on this repository: the Security tab, then [Report a vulnerability](https://github.com/mikepro4/pop-ui/security/advisories/new), which is used for conduct reports as well as for security problems. A matter that needs no privacy may be raised in an [issue](https://github.com/mikepro4/pop-ui/issues). All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 

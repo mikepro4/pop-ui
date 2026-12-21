@@ -7,6 +7,8 @@ The MIT licence covers the code and the documentation. It says nothing about nam
 - the names **POP** and **POP UI**;
 - POP's pill mark and its wordmarks.
 
+The names and the mark are held by Mikhail Proniushkin.
+
 ## What you may do
 
 - Use POP UI in anything you make, free or paid, and say so: "built with POP UI" or "built on POP UI".
@@ -20,4 +22,4 @@ The MIT licence covers the code and the documentation. It says nothing about nam
 
 A fork should take a name of its own and may say where it came from.
 
-If you are unsure whether a use is fine, ask by opening an issue or by writing to the repository's owner, [mikepro4](https://github.com/mikepro4), on GitHub.
+If you are unsure whether a use is fine, ask in an [issue](https://github.com/mikepro4/pop-ui/issues).

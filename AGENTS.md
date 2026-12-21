@@ -42,7 +42,7 @@ Node 24.
 
 ```sh
 npm ci            # install
-npm run hooks     # once per checkout: the guard reads every commit
+npm run hooks     # once per checkout: the guard reads each commit you make
 npm run check     # the guard over every file, the type check, the tests
 npm run guard     # the guard over the staged files only
 ```
