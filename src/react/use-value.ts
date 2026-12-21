@@ -1,0 +1,496 @@
+'use client';
+// The value contract as one hook. A scrub on a name or a letter, a drag along a track, the keys, typed sums with
+// units, and reset all follow one rule: while a gesture goes on, every change is input (draw it, store nothing);
+// when it ends, it commits exactly once (one undo step, one command); Esc in the middle commits nothing and puts the
+// value back. A gesture that ends where it began commits nothing.
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type FocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { announce } from './announce.ts';
+import { nextGesture } from './gesture.ts';
+import { useMessages } from './messages-provider.ts';
+import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
+import type { PointerHandlers, UseValue, UseValueOptions } from './types.ts';
+import { createPointerDrag, useLatest, type DragAt, type PointerDrag, type PointerDragOptions } from './use-pointer-drag.ts';
+
+// A pointer gesture (scrub or track drag) or a key gesture while it goes on. `base` and `baseAt` move whenever ⇧ or
+// ⌥ changes mid-gesture, so a new factor carries on from where the value is instead of jumping.
+type Running = {
+  gesture: string;
+  from: number;
+  current: number;
+  factor: number;
+  base: number;
+  baseAt: number;
+  /** The travel at the last move, where `current` was worked out. */
+  lastAt: number;
+  sent: boolean;
+};
+
+type KeyRun = Running & { key: string; detach: () => void };
+
+// A typing session runs from focus to ↵, ⇥, leaving the field, or Esc.
+type Typing = { gesture: string; entry: number; current: number; sent: boolean };
+
+// The document's language, read on the client after hydration, so a server and a browser draw the same first markup.
+function subscribeToLanguage(change: () => void): () => void {
+  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return () => {};
+  const watch = new MutationObserver(change);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  return () => watch.disconnect();
+}
+const languageNow = (): string => document.documentElement.lang || 'en';
+const languageOnServer = (): string => 'en';
+
+const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
+
+export function useValue(options: UseValueOptions): UseValue {
+  const messages = useMessages();
+  const locale = useSyncExternalStore(subscribeToLanguage, languageNow, languageOnServer);
+  const latest = useLatest({ options, messages, locale });
+
+  const [scrubbing, setScrubbing] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [typed, setTyped] = useState<number | null>(null);
+
+  const input = useRef<HTMLInputElement | null>(null);
+  const pointer = useRef<Running | null>(null);
+  const keyRun = useRef<KeyRun | null>(null);
+  const typing = useRef<Typing | null>(null);
+  const draftRef = useRef<string | null>(null);
+
+  // Helpers that read the latest options, so the handlers can stay the same between renders.
+  const tools = useMemo(() => {
+    const now = () => latest.current.options;
+    const precision = () => now().precision ?? precisionOf(now().step);
+    const settle = (value: number) => settleValue(value, { min: now().min, max: now().max, precision: precision() });
+    const write = (value: number) => {
+      const o = now();
+      return o.format ? o.format(value) : writeValue(value, { locale: latest.current.locale, decimals: decimalsOf(o.step), precision: precision() });
+    };
+    // The number in the field follows a gesture by its ref, so React need not render per move.
+    const show = (value: number) => {
+      const field = input.current;
+      if (field && field.ownerDocument.activeElement !== field) field.value = write(value);
+    };
+    const sendInput = (run: Running | Typing, value: number) => {
+      const first = !run.sent;
+      const changed = value !== run.current;
+      run.current = value;
+      run.sent = true;
+      if (first || changed) now().onInput?.(value, run.gesture);
+    };
+    const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
+      if (value === from) return false;
+      now().onCommit({ value, from, gesture, label: label ?? now().label });
+      return true;
+    };
+    return { now, precision, settle, write, show, sendInput, commit };
+  }, [latest]);
+
+  // ------------------------------------------------------------------ pointer gestures: the scrub and the track
+
+  const drags = useMemo(() => {
+    const { now, settle, show, sendInput, commit } = tools;
+    const begin = (at: DragAt): Running => {
+      const from = now().value;
+      return { gesture: at.gesture, from, current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
+    };
+    const rebase = (run: Running, at: DragAt, travel: number) => {
+      const factor = stepFactor(at);
+      if (factor !== run.factor) {
+        run.base = run.current;
+        run.baseAt = run.lastAt;
+        run.factor = factor;
+      }
+      run.lastAt = travel;
+    };
+    const end = (run: Running) => {
+      pointer.current = null;
+      commit(run.current, run.from, run.gesture);
+    };
+    const cancelled = (gesture: string) => {
+      const run = pointer.current;
+      if (!run || run.gesture !== gesture) return;
+      pointer.current = null;
+      show(run.from);
+      now().onCancel?.(run.from, gesture);
+    };
+
+    // Scrub: one step per `pixelsPerStep` of travel in the element's own pixels; ⇧ ten steps, ⌥ a tenth.
+    const scrubOptions = (): PointerDragOptions => ({
+      units: 'px',
+      disabled: !!now().disabled,
+      onStart: (at) => {
+        pointer.current = begin(at);
+        setScrubbing(true);
+      },
+      onMove: (at) => {
+        const run = pointer.current;
+        if (!run) return;
+        rebase(run, at, at.dx);
+        const o = now();
+        const steps = Math.round((at.dx - run.baseAt) / (o.pixelsPerStep ?? 2));
+        const value = settle(run.base + steps * o.step * run.factor);
+        show(value);
+        sendInput(run, value);
+      },
+      onEnd: (_at, moved) => {
+        const run = pointer.current;
+        if (moved && run) {
+          setScrubbing(false);
+          end(run);
+          return;
+        }
+        // A press that did not travel is a click: it goes to the field, ready to type over.
+        const field = input.current;
+        if (field && !now().disabled) {
+          field.focus();
+          field.select();
+        }
+      },
+      onCancel: (gesture) => {
+        setScrubbing(false);
+        cancelled(gesture);
+      },
+    });
+
+    // Track: the value moves by the travel's share of the width times the range; nothing jumps to the press.
+    // ⌥ makes the travel ten times finer and the grid a tenth of a step; ⇧ keeps the travel and holds the value
+    // to every tenth step.
+    const trackOptions = (): PointerDragOptions => ({
+      units: 'share',
+      axis: 'x',
+      disabled: !!now().disabled,
+      onStart: (at) => {
+        pointer.current = begin(at);
+      },
+      onMove: (at) => {
+        const run = pointer.current;
+        if (!run) return;
+        rebase(run, at, at.dx);
+        const o = now();
+        const range = o.min !== undefined && o.max !== undefined ? o.max - o.min : o.step * 100;
+        const speed = run.factor < 1 ? run.factor : 1;
+        const grid = o.step * run.factor;
+        const origin = o.min ?? 0;
+        const raw = run.base + (at.dx - run.baseAt) * range * speed;
+        const value = settle(grid > 0 ? origin + Math.round((raw - origin) / grid) * grid : raw);
+        show(value);
+        sendInput(run, value);
+      },
+      onEnd: (_at, moved) => {
+        const run = pointer.current;
+        if (moved && run) end(run);
+      },
+      onCancel: cancelled,
+    });
+
+    return {
+      scrub: createPointerDrag(scrubOptions, 'scrub'),
+      track: createPointerDrag(trackOptions, 'drag'),
+    };
+  }, [tools]);
+
+  const handlersFor = useCallback(
+    (drag: PointerDrag): PointerHandlers => ({
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => drag.press(event.nativeEvent, event.currentTarget),
+      onPointerMove: (event: ReactPointerEvent<HTMLElement>) => drag.move(event.nativeEvent),
+      onPointerUp: (event: ReactPointerEvent<HTMLElement>) => drag.release(event.nativeEvent),
+      onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => drag.abort(event.nativeEvent),
+      onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => drag.lost(event.nativeEvent),
+    }),
+    [],
+  );
+
+  // ------------------------------------------------------------------ one-off commits: reset and set
+
+  const reset = useCallback(() => {
+    const { now, settle, commit } = tools;
+    const o = now();
+    if (o.disabled) return;
+    const words = latest.current.messages.reset(o.label);
+    if (commit(settle(o.resetValue), o.value, nextGesture('reset'), words)) announce(words);
+  }, [tools, latest]);
+
+  const set = useCallback(
+    (value: number, label?: string) => {
+      const { now, settle, commit } = tools;
+      commit(settle(value), now().value, nextGesture('set'), label);
+    },
+    [tools],
+  );
+
+  // ------------------------------------------------------------------ keys: one press, or a held key's repeats, is one gesture
+
+  // Where a key moves the value from `at`, or undefined when the key is not one of the value's.
+  const keyTarget = useCallback(
+    (event: { key: string; shiftKey: boolean; altKey: boolean }, at: number, across: boolean): number | undefined => {
+      const o = tools.now();
+      const one = o.step * stepFactor(event);
+      switch (event.key) {
+        case 'ArrowUp':
+          return at + one;
+        case 'ArrowDown':
+          return at - one;
+        case 'ArrowRight':
+          return across ? at + one : undefined;
+        case 'ArrowLeft':
+          return across ? at - one : undefined;
+        case 'PageUp':
+          return at + o.step * 10;
+        case 'PageDown':
+          return at - o.step * 10;
+        case 'Home':
+          return across && o.min !== undefined ? o.min : undefined;
+        case 'End':
+          return across && o.max !== undefined ? o.max : undefined;
+        default:
+          return undefined;
+      }
+    },
+    [tools],
+  );
+
+  const endKey = useCallback(
+    (cancelled = false) => {
+      const run = keyRun.current;
+      if (!run) return;
+      keyRun.current = null;
+      run.detach();
+      if (cancelled) {
+        tools.show(run.from);
+        tools.now().onCancel?.(run.from, run.gesture);
+      } else tools.commit(run.current, run.from, run.gesture);
+    },
+    [tools],
+  );
+
+  const onKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLElement>, across = false) => {
+      const o = tools.now();
+      if (o.disabled || event.metaKey || event.ctrlKey || !STEP_KEYS.has(event.key)) return;
+      if (keyTarget(event, o.value, across) === undefined) return;
+      event.preventDefault();
+      let run = keyRun.current;
+      if (run && (!event.repeat || run.key !== event.key)) {
+        endKey();
+        run = null;
+      }
+      if (!run) {
+        const view = event.currentTarget.ownerDocument.defaultView ?? window;
+        const up = (e: KeyboardEvent) => {
+          if (e.key === keyRun.current?.key) endKey();
+        };
+        const esc = (e: KeyboardEvent) => {
+          if (e.key !== 'Escape' || !keyRun.current) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          endKey(true);
+        };
+        const away = () => endKey();
+        view.addEventListener('keyup', up, true);
+        view.addEventListener('keydown', esc, true);
+        view.addEventListener('blur', away);
+        const from = o.value;
+        run = {
+          key: event.key,
+          gesture: nextGesture('key'),
+          from,
+          current: from,
+          factor: 1,
+          base: from,
+          baseAt: 0,
+          lastAt: 0,
+          sent: false,
+          detach: () => {
+            view.removeEventListener('keyup', up, true);
+            view.removeEventListener('keydown', esc, true);
+            view.removeEventListener('blur', away);
+          },
+        };
+        keyRun.current = run;
+      }
+      const target = keyTarget(event, run.current, across);
+      if (target === undefined) return;
+      const value = tools.settle(target);
+      tools.show(value);
+      tools.sendInput(run, value);
+    },
+    [tools, keyTarget, endKey],
+  );
+
+  const cancel = useCallback(() => {
+    drags.scrub.cancel();
+    drags.track.cancel();
+    endKey(true);
+  }, [drags, endKey]);
+
+  // ------------------------------------------------------------------ typing in the field
+
+  const setDraftText = useCallback((text: string | null) => {
+    draftRef.current = text;
+    setDraft(text);
+  }, []);
+
+  // Keeps what was typed (or stepped by ↑ ↓) as one commit, and starts a fresh session if the field stays focused.
+  const keepTyped = useCallback(
+    (stay: boolean) => {
+      const session = typing.current;
+      if (!session) return;
+      const o = tools.now();
+      let value = session.current;
+      const text = draftRef.current;
+      if (text !== null) {
+        const worked = readTyped(text, { current: session.current, unit: o.unit, units: o.units, min: o.min, max: o.max });
+        if (worked === null) announce(latest.current.messages.notANumber);
+        else value = tools.settle(worked);
+      }
+      setDraftText(null);
+      setTyped(null);
+      tools.commit(value, session.entry, session.gesture);
+      typing.current = stay ? { gesture: nextGesture('type'), entry: value, current: value, sent: false } : null;
+    },
+    [tools, latest, setDraftText],
+  );
+
+  // Drops what was typed and stepped; tells the consumer to go back if it was told anything.
+  const putBack = useCallback(
+    (stay: boolean) => {
+      const session = typing.current;
+      if (!session) return;
+      setDraftText(null);
+      setTyped(null);
+      if (session.sent) tools.now().onCancel?.(session.entry, session.gesture);
+      typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, current: session.entry, sent: false } : null;
+    },
+    [tools, setDraftText],
+  );
+
+  const inputRef = useCallback((element: HTMLInputElement | null) => {
+    input.current = element;
+  }, []);
+
+  const onFocus = useCallback(
+    (event: FocusEvent<HTMLInputElement>) => {
+      const value = tools.now().value;
+      typing.current = { gesture: nextGesture('type'), entry: value, current: value, sent: false };
+      event.currentTarget.select();
+    },
+    [tools],
+  );
+
+  const onBlur = useCallback(() => keepTyped(false), [keepTyped]);
+
+  const onChange = useCallback((event: ChangeEvent<HTMLInputElement>) => setDraftText(event.target.value), [setDraftText]);
+
+  const onInputKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      const field = event.currentTarget;
+      const o = tools.now();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        keepTyped(true);
+        queueMicrotask(() => field.select());
+        return;
+      }
+      if (event.key === 'Tab') {
+        keepTyped(false);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        putBack(false);
+        field.blur();
+        return;
+      }
+      const session = typing.current;
+      if (!session) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+        if (draftRef.current === null && session.current === session.entry) return;
+        event.preventDefault();
+        event.stopPropagation();
+        putBack(true);
+        return;
+      }
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown' && event.key !== 'PageUp' && event.key !== 'PageDown') return;
+      if (o.disabled) return;
+      event.preventDefault();
+      let at = session.current;
+      if (draftRef.current !== null) {
+        const worked = readTyped(draftRef.current, { current: at, unit: o.unit, units: o.units, min: o.min, max: o.max });
+        if (worked !== null) at = worked;
+      }
+      const target = keyTarget(event, at, false);
+      if (target === undefined) return;
+      const value = tools.settle(target);
+      setDraftText(null);
+      setTyped(value);
+      tools.sendInput(session, value);
+    },
+    [tools, keepTyped, putBack, keyTarget, setDraftText],
+  );
+
+  // ------------------------------------------------------------------ what is shown and said
+
+  // Written from this render's options: the handlers' `latest` is only brought up to date after the render.
+  const o = options;
+  const precision = o.precision ?? precisionOf(o.step);
+  const shownValue = typed ?? o.value;
+  const written = o.format ? o.format(shownValue) : writeValue(shownValue, { locale, decimals: decimalsOf(o.step), precision });
+  const shown = o.mixed && typed === null ? '' : written;
+  const unitName = o.unit ? (messages.units[o.unit] ?? o.unit) : '';
+  const said = o.mixed && typed === null ? messages.mixed : unitName ? `${written} ${unitName}` : written;
+
+  const onKeyUp = useCallback(
+    (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (event.key === keyRun.current?.key) endKey();
+    },
+    [endKey],
+  );
+
+  const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick: reset }), [handlersFor, drags, reset]);
+  const trackProps = useMemo(
+    () => ({
+      ...handlersFor(drags.track),
+      onDoubleClick: reset,
+      onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => onKeyDown(event, true),
+      onKeyUp,
+    }),
+    [handlersFor, drags, reset, onKeyDown, onKeyUp],
+  );
+
+  return {
+    scrubbing,
+    shown,
+    said,
+    scrubProps,
+    trackProps,
+    inputProps: {
+      ref: inputRef,
+      value: draft ?? shown,
+      placeholder: o.mixed ? messages.mixed : undefined,
+      inputMode: 'decimal',
+      autoComplete: 'off',
+      spellCheck: false,
+      disabled: o.disabled,
+      onFocus,
+      onBlur,
+      onChange,
+      onKeyDown: onInputKeyDown,
+    },
+    onKeyDown,
+    reset,
+    set,
+    cancel,
+  };
+}
