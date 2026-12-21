@@ -108,14 +108,14 @@ test('the key slot’s column is kept on a row with no keys and no onKey', () =>
 });
 
 test('a drag through the name scrubs: many inputs, exactly one commit; the name marks scrubbing while it runs', async () => {
-  const t = row(0.5, { look: 'field' });
+  const t = row(0.4, { look: 'field' });
   await drag(t.name, 100, [104, 120, 140], false);
   assert.equal(t.root.getAttribute('data-state'), 'scrubbing');
   assert.equal(t.log.commits.length, 0);
   await act(async () => pointer(t.name, 'pointerup', 140));
   assert.ok(t.log.inputs.length >= 3);
   assert.equal(t.log.commits.length, 1);
-  assert.deepEqual([t.log.commits[0]!.from, t.log.commits[0]!.value], [0.5, 0.7]);
+  assert.deepEqual([t.log.commits[0]!.from, t.log.commits[0]!.value], [0.4, 0.6]);
   assert.match(t.log.commits[0]!.gesture, /^scrub:/);
   assert.notEqual(t.root.getAttribute('data-state'), 'scrubbing');
   t.unmount();
