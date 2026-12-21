@@ -216,7 +216,81 @@ test('two taps within 300 ms call doubleTap; a single tap, or two with a long wa
     pointer(t.area, 'pointerup', 320, finger(7));
   });
   assert.equal(t.heard.double.length, 1, 'a tap that travelled is no tap');
+  act(() => {
+    pointer(t.area, 'pointerdown', 300, finger(8));
+    pointer(t.area, 'pointerup', 300, finger(8));
+    pointer(t.area, 'pointerdown', 330, finger(9));
+    pointer(t.area, 'pointerup', 330, finger(9));
+  });
+  assert.equal(t.heard.double.length, 1, 'two taps 30 px apart are two taps');
   t.unmount();
+});
+
+test('a double tap counts from the first tap’s release to the second tap’s press', async () => {
+  const t = mount();
+  act(() => {
+    pointer(t.area, 'pointerdown', 300, finger(1));
+    pointer(t.area, 'pointerup', 300, finger(1));
+  });
+  await new Promise((done) => setTimeout(done, 200));
+  act(() => pointer(t.area, 'pointerdown', 302, finger(2)));
+  await new Promise((done) => setTimeout(done, 150));
+  act(() => pointer(t.area, 'pointerup', 302, finger(2)));
+  assert.equal(t.heard.double.length, 1, 'pressed 200 ms after the release, lifted 350 ms after it');
+
+  act(() => {
+    pointer(t.area, 'pointerdown', 300, finger(3));
+    pointer(t.area, 'pointerup', 300, finger(3));
+  });
+  await new Promise((done) => setTimeout(done, 320));
+  act(() => {
+    pointer(t.area, 'pointerdown', 300, finger(4));
+    pointer(t.area, 'pointerup', 300, finger(4));
+  });
+  assert.equal(t.heard.double.length, 1, 'pressed 320 ms after the release');
+  t.unmount();
+});
+
+test('a pen, even two of them, is ignored', () => {
+  const t = mount();
+  const pen = (pointerId: number) => ({ pointerType: 'pen', pointerId, y: 200 });
+  act(() => {
+    pointer(t.area, 'pointerdown', 300, pen(1));
+    pointer(t.area, 'pointerdown', 400, pen(2));
+    pointer(t.area, 'pointermove', 450, pen(2));
+    pointer(t.area, 'pointerup', 450, pen(2));
+    pointer(t.area, 'pointerup', 300, pen(1));
+    pointer(t.area, 'pointerdown', 300, pen(3));
+    pointer(t.area, 'pointerup', 300, pen(3));
+    pointer(t.area, 'pointerdown', 300, pen(4));
+    pointer(t.area, 'pointerup', 300, pen(4));
+  });
+  assert.deepEqual([t.heard.start, t.heard.zoom.length, t.heard.pan.length, t.heard.double.length], [0, 0, 0, 0]);
+  t.unmount();
+});
+
+test('after a finished pinch and a finished tap nothing is left on the window', () => {
+  const watch = watchWindowListeners();
+  try {
+    const t = mount();
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(1));
+      pointer(t.area, 'pointerdown', 400, finger(2));
+      pointer(t.area, 'pointermove', 450, finger(2));
+      pointer(t.area, 'pointerup', 450, finger(2));
+      pointer(t.area, 'pointerup', 300, finger(1));
+    });
+    assert.equal(t.heard.end, 1);
+    assert.equal(watch.live(), 0);
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(3));
+      pointer(t.area, 'pointercancel', 300, finger(3));
+    });
+    assert.equal(watch.live(), 0);
+    t.unmount();
+  } finally {
+    watch.stop();
+  }
 });
 
 test('a long press calls longPress after 450 ms with one still finger, and the click after it is stopped', () => {

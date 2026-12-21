@@ -26,12 +26,21 @@ export type TouchViewOptions = {
 };
 
 type Point = { x: number; y: number };
-type Finger = Point & { pressedAt: number; startX: number; startY: number };
+type Finger = Point & {
+  pressedAt: number;
+  startX: number;
+  startY: number;
+  /** Pressed soon after a tap and near it: its own tap makes a double tap. */
+  second: boolean;
+};
 
 // The rules of a tap and a hold, in the area's own pixels and in milliseconds.
 const SLOP = 8;
 const TAP_LONGEST = 500;
+/** From the first tap's release to the second tap's press. */
 const TAPS_APART = 300;
+/** How far apart the two taps of a double tap may land. */
+const TAPS_NEAR = 24;
 const HOLD = 450;
 
 let warned = false;
@@ -68,7 +77,7 @@ export function useTouchView(area: RefObject<HTMLElement | null>, on: TouchViewH
     /** The one finger that may become a tap or a hold. */
     let single: number | null = null;
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
-    let lastTap: { at: number } | null = null;
+    let lastTap: { at: number; x: number; y: number } | null = null;
     let swallowing: { off(): void } | null = null;
 
     const stopHold = (): void => {
@@ -101,7 +110,8 @@ export function useTouchView(area: RefObject<HTMLElement | null>, on: TouchViewH
         warnTouchAction(element, view);
       }
       const point = local(event);
-      fingers.set(event.pointerId, { ...point, pressedAt: event.timeStamp, startX: point.x, startY: point.y });
+      const second = lastTap !== null && event.timeStamp - lastTap.at < TAPS_APART && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) <= TAPS_NEAR;
+      fingers.set(event.pointerId, { ...point, pressedAt: event.timeStamp, startX: point.x, startY: point.y, second });
 
       if (fingers.size === 1 && !pinch) {
         single = event.pointerId;
@@ -177,20 +187,23 @@ export function useTouchView(area: RefObject<HTMLElement | null>, on: TouchViewH
         latest.current.on.end?.();
       }
       if (fingers.size === 0) listen(false);
-      if (!tapped) lastTap = null;
-      if (!tapped || !wasSingle) return;
+      // Anything but a tap (a cancel, a drag, a finger of a pinch) ends a run of taps.
+      if (!tapped || !wasSingle) {
+        lastTap = null;
+        return;
+      }
       const point = local(event);
       const quick = event.timeStamp - finger.pressedAt < TAP_LONGEST && Math.hypot(point.x - finger.startX, point.y - finger.startY) <= SLOP;
       if (!quick) {
         lastTap = null;
         return;
       }
-      if (lastTap && event.timeStamp - lastTap.at < TAPS_APART && latest.current.on.doubleTap) {
+      if (finger.second && latest.current.on.doubleTap) {
         lastTap = null;
         latest.current.on.doubleTap({ x: finger.startX, y: finger.startY });
         return;
       }
-      lastTap = { at: event.timeStamp };
+      lastTap = { at: event.timeStamp, x: finger.startX, y: finger.startY };
     };
 
     const up = (event: PointerEvent): void => lift(event, true);
