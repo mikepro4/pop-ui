@@ -913,6 +913,9 @@ test('a word of the easing parts translated once reads the same in the timeline:
   await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
   const picks = [...dom.document.querySelectorAll('.pu-keypopover__pick')].map((x) => x.getAttribute('aria-label'));
   assert.ok(picks.includes('Sortie'), picks.join(' | '));
+  // And its pictures are theirs: each quick pick draws the easing parts' glyph, not one of the timeline's own.
+  const drawn = [...dom.document.querySelectorAll('.pu-keypopover__pick')].map((x) => x.querySelectorAll(':scope > .pu-easeglyph').length);
+  assert.ok(drawn.length > 0 && drawn.every((n) => n === 1), drawn.join(' '));
 });
 
 /** Opens b's popover, types a time into it, and closes it by Esc: where is focus then? */

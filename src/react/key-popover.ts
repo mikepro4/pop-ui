@@ -3,10 +3,10 @@
 // ↵ on a chosen key (the Timeline opens it by itself). Each control commits as it changes, as one step of the
 // consumer's history; closing commits nothing. Several chosen keys share it: Value says Mixed when they differ.
 import { createElement as h, useEffect, useMemo, useRef, type JSX, type ReactNode, type RefObject } from 'react';
-import { curveFor, kindOf } from '../time/ease.ts';
 import type { Ease, Key, KeyMove } from '../time/types.ts';
 import { useTimelineWords, type TimelineMessages } from './timeline-messages.ts';
 import { useEaseWords } from './use-ease-words.ts';
+import { EaseGlyph } from './ease-glyph.ts';
 import type { Anchor } from './parts.ts';
 import { useTouchScope } from './density.ts';
 import { Popover } from './popover.ts';
@@ -45,23 +45,6 @@ const QUICK: readonly { id: keyof TimelineMessages['picks']; preset: string; eas
   { id: 'hold', preset: 'hold', ease: 'hold' },
   { id: 'spring', preset: 'spring-bouncy', ease: 'spring(0.6, 0.3)' },
 ];
-
-/** A small true drawing of an easing, from the model, for a quick pick. */
-function picture(ease: Ease): string {
-  const curve = curveFor(ease);
-  const w = 26;
-  const top = 3;
-  const foot = 15;
-  const points: string[] = [];
-  const n = kindOf(ease) === 'hold' ? 0 : 40;
-  if (n === 0) return `M2 ${foot}H${2 + w}V${top}`;
-  for (let i = 0; i <= n; i += 1) {
-    const p = i / n;
-    const v = curve(p, 0.6);
-    points.push(`${i ? 'L' : 'M'}${(2 + p * w).toFixed(2)} ${(foot - v * (foot - top)).toFixed(2)}`);
-  }
-  return points.join('');
-}
 
 export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   const tl = useTimeline();
@@ -157,7 +140,8 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
               onBlur: () => slot.onPreview(null),
               onClick: () => slot.onPick(ease),
             },
-            h('svg', { viewBox: '0 0 30 18', 'aria-hidden': true, focusable: 'false' }, h('path', { d: picture(ease) })),
+            // The easing parts' own glyph, as their library's quick picks draw it.
+            h(EaseGlyph, { ease, run: false }),
           ),
         ),
       );
