@@ -113,17 +113,12 @@ export function useValue(options: UseValueOptions): UseValue {
       const changed = value !== run.current;
       run.current = value;
       run.sent = true;
-      if (!first && !changed) return;
-      hold.input(value);
-      now().onInput?.(value, run.gesture);
+      if (first || changed) now().onInput?.(value, run.gesture);
     };
     const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
-      if (!Number.isFinite(value) || value === from) {
-        hold.forget();
-        return false;
-      }
+      if (!Number.isFinite(value) || value === from) return false;
       hold.keep({ value, from });
-      now().onCommit({ value, from, gesture, label: label ?? now().label });
+      hold.answer(now().onCommit({ value, from, gesture, label: label ?? now().label }));
       return true;
     };
     return { now, held, precision, settle, write, show, sendInput, commit };
@@ -146,16 +141,16 @@ export function useValue(options: UseValueOptions): UseValue {
       }
       run.lastAt = travel;
     };
+    // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
     const end = (run: Running) => {
       pointer.current = null;
-      commit(run.current, run.from, run.gesture);
+      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(run.from, run.gesture);
     };
     const cancelled = (gesture: string) => {
       const run = pointer.current;
       if (!run || run.gesture !== gesture) return;
       pointer.current = null;
       show(run.from);
-      hold.forget();
       now().onCancel?.(run.from, gesture);
     };
 
@@ -318,9 +313,8 @@ export function useValue(options: UseValueOptions): UseValue {
       if (cancelled) {
         escaped.escaped(run.key);
         tools.show(run.from);
-        hold.forget();
         tools.now().onCancel?.(run.from, run.gesture);
-      } else tools.commit(run.current, run.from, run.gesture);
+      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(run.from, run.gesture);
     },
     [tools, escaped],
   );
@@ -423,7 +417,7 @@ export function useValue(options: UseValueOptions): UseValue {
       }
       setDraftText(null);
       setTyped(null);
-      tools.commit(value, session.entry, session.gesture);
+      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(session.entry, session.gesture);
       typing.current = stay ? { gesture: nextGesture('type'), entry: value, current: value, sent: false } : null;
     },
     [tools, latest, setDraftText],
@@ -436,10 +430,7 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!session) return;
       setDraftText(null);
       setTyped(null);
-      if (session.sent) {
-        hold.forget();
-        tools.now().onCancel?.(session.entry, session.gesture);
-      }
+      if (session.sent) tools.now().onCancel?.(session.entry, session.gesture);
       typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, current: session.entry, sent: false } : null;
     },
     [tools, setDraftText],

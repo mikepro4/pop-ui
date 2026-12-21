@@ -49,6 +49,7 @@ export type EaseRowProps = {
   label?: string;
   ease: Ease;
   onInput?(ease: Ease, gesture: string): void;
+  /** One gesture's end; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
   onCommit(c: Commit<Ease>): void;
   onCancel?(from: Ease, gesture: string): void;
   /** A press opens the library here (the consumer docks it); left out, the row opens its own popover. */
@@ -134,7 +135,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       if (!b) return;
       b.now = bent(b.start, at.dx, at.dy);
       paint(b.now);
-      kept.input(b.now);
       latest.current.onInput?.(b.now, at.gesture);
     },
     onEnd: (at, moved) => {
@@ -153,10 +153,11 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       travelled.current = true;
       setDragging(false);
       setSettled((n) => n + 1);
-      if (b.now === b.from) kept.forget();
+      // A bend that came back where it began is told as a cancel: one commit or one cancel a gesture.
+      if (b.now === b.from) latest.current.onCancel?.(b.from, at.gesture);
       else {
         kept.keep({ value: b.now, from: b.from });
-        latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing });
+        kept.answer(latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing }));
         say(b.now);
       }
     },
@@ -166,7 +167,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       paint(null);
       setSettled((n) => n + 1);
-      kept.forget();
       if (b) latest.current.onCancel?.(b.from, gesture);
     },
   });
@@ -188,8 +188,9 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         },
         commit: (c) => {
           setSettled((n) => n + 1);
-          latest.current.onCommit(c);
+          const result = latest.current.onCommit(c);
           say(c.value);
+          return result;
         },
         cancel: (from, gesture) => {
           painter.current(null);
@@ -206,7 +207,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     const from = kept.read(p.ease);
     if (p.disabled || value === from) return;
     kept.keep({ value, from });
-    p.onCommit({ value, from, gesture: nextGesture(kind), label: p.label ?? words.easing });
+    kept.answer(p.onCommit({ value, from, gesture: nextGesture(kind), label: p.label ?? words.easing }));
     say(value);
   };
 
@@ -220,7 +221,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       if (!rest.current) rest.current = { from: kept.read(p.ease), gesture: nextGesture('rest') };
       setWorn(next);
       paint(next);
-      kept.input(next);
       p.onInput?.(next, rest.current.gesture);
       return;
     }
@@ -228,7 +228,6 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     rest.current = null;
     setWorn(null);
     paint(null);
-    kept.forget();
     if (r) p.onCancel?.(r.from, r.gesture);
   };
   const pick = (next: Ease): void => {
@@ -239,12 +238,9 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     const from = r?.from ?? kept.read(p.ease);
     if (next !== from) {
       kept.keep({ value: next, from });
-      p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing });
+      kept.answer(p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing }));
       say(next);
-    } else if (r) {
-      kept.forget();
-      p.onCancel?.(r.from, r.gesture);
-    }
+    } else if (r) p.onCancel?.(r.from, r.gesture);
   };
   const openLibrary = (byTouch = false): void => {
     const p = latest.current;
@@ -385,16 +381,12 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
               label: words.curve,
               onCommit: (c: Commit<Ease>) => {
                 kept.keep(c);
-                latest.current.onCommit(c);
+                const result = latest.current.onCommit(c);
+                kept.answer(result);
+                return result;
               },
-              onInput: (e: Ease, g: string) => {
-                kept.input(e);
-                latest.current.onInput?.(e, g);
-              },
-              onCancel: (e: Ease, g: string) => {
-                kept.forget();
-                latest.current.onCancel?.(e, g);
-              },
+              onInput: (e: Ease, g: string) => latest.current.onInput?.(e, g),
+              onCancel: (e: Ease, g: string) => latest.current.onCancel?.(e, g),
             }),
             library('dock'),
           ),

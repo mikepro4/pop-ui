@@ -9,7 +9,7 @@ import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, before, after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
-import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Dial, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { DialField } from './dial-field.ts';
@@ -281,24 +281,26 @@ for (const where of ['dial', 'row', 'field'] as Where[])
         }
         if (consumer === 'C' && reference.end === undefined) reference.end = probe.commits.at(-1)?.value;
         holds(await judge(probe, { reference: reference.end, cancelled: Boolean(c.cancel) }), `${PART[where]}, ${c.gesture}, ${consumer}`);
+        // Then the page sets a value of its own: drawn at once, and the next gesture (Reset) begins from it.
+        if (where === 'dial') holds(await pageSets(probe, 1.5, () => figure().textContent ?? '', /^1\.50/, async () => void click(dom.document.querySelector('.pu-dial__reset')!)), `${c.gesture}, ${consumer}, then the page sets a value`);
       });
   }
 
-test('Dial: ↑ held on the ruler, then at once ↓ pressed, the first one’s commit not yet come back (L): two steps', async () => {
-  const { probe } = mountDial('L', 0.64, 'dial');
+test('Dial: ↑ held on the ruler, then at once ↓ pressed, the first one’s commit not yet come back (CL): two steps', async () => {
+  const { probe } = mountDial('CL', 0.64, 'dial');
   const r = ruler();
   await act(async () => key(r, 'keydown', 'ArrowUp'));
   await act(async () => key(r, 'keydown', 'ArrowUp', { repeat: true }));
   await act(async () => key(r, 'keyup', 'ArrowUp'));
   await act(async () => key(r, 'keydown', 'ArrowDown', { shiftKey: true }));
   await act(async () => key(r, 'keyup', 'ArrowDown', { shiftKey: true }));
-  holds(await judgeTwo(probe), 'Dial, keys then keys, L');
+  holds(await judgeTwo(probe), 'Dial, keys then keys, CL');
 });
 
 // Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
 // Dial holds its commit until it is applied: commit-hold.ts), not from the value still given, a stale one.
-test('Dial: two mouse drags, the first one’s commit not yet come back (L): the second begins where the first ended', async () => {
-  const { probe } = mountDial('L', 0.64, 'dial');
+test('Dial: two mouse drags, the first one’s commit not yet come back (CL): the second begins where the first ended', async () => {
+  const { probe } = mountDial('CL', 0.64, 'dial');
   // No tick between the first release and the second press: the first commit has not been applied yet.
   for (let g = 0; g < 2; g += 1) {
     await act(async () => pointer(ruler(), 'pointerdown', 400));
@@ -308,11 +310,11 @@ test('Dial: two mouse drags, the first one’s commit not yet come back (L): the
     }
     await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
   }
-  holds(await judgeTwo(probe), 'Dial, two mouse drags, L');
+  holds(await judgeTwo(probe), 'Dial, two mouse drags, CL');
 });
 
-test('Dial: a drag, then at once plus pressed, the drag’s commit not yet come back (L): two steps', async () => {
-  const { probe } = mountDial('L', 0.64, 'dial');
+test('Dial: a drag, then at once plus pressed, the drag’s commit not yet come back (CL): two steps', async () => {
+  const { probe } = mountDial('CL', 0.64, 'dial');
   await act(async () => pointer(ruler(), 'pointerdown', 400));
   for (const x of [410, 440, 460]) {
     await act(async () => pointer(ruler(), 'pointermove', x));
@@ -322,11 +324,11 @@ test('Dial: a drag, then at once plus pressed, the drag’s commit not yet come 
   const plus = dom.document.querySelectorAll<HTMLElement>('.pu-dial__step')[1]!;
   await act(async () => plus.click());
   await wait(STEP_RUN_MS + 40);
-  holds(await judgeTwo(probe), 'Dial, drag then plus, L');
+  holds(await judgeTwo(probe), 'Dial, drag then plus, CL');
 });
 
-test('ValueRow under touch: two drags of the Dial in its sheet, the first one’s commit not yet come back (L)', async () => {
-  const { probe } = mountDial('L', 0.64, 'row');
+test('ValueRow under touch: two drags of the Dial in its sheet, the first one’s commit not yet come back (CL)', async () => {
+  const { probe } = mountDial('CL', 0.64, 'row');
   await open('row');
   for (let g = 0; g < 2; g += 1) {
     const T = { pointerType: 'touch', pointerId: 2 + g };
@@ -339,11 +341,11 @@ test('ValueRow under touch: two drags of the Dial in its sheet, the first one’
     await wait(150);
     await act(async () => pointer(ruler(), 'pointerup', 440, { ...T, buttons: 0 }));
   }
-  holds(await judgeTwo(probe), 'ValueRow under touch, two Dial drags, L');
+  holds(await judgeTwo(probe), 'ValueRow under touch, two Dial drags, CL');
 });
 
-test('Dial under L: from the commit until the consumer applies it, the number and the scale drawn are the commit’s', async () => {
-  const { probe } = mountDial('L', 0.64, 'dial');
+test('Dial under CL: from the commit until the consumer applies it, the number and the scale drawn are the commit’s', async () => {
+  const { probe } = mountDial('CL', 0.64, 'dial');
   await act(async () => pointer(ruler(), 'pointerdown', 400));
   for (const [i, x] of [410, 460].entries()) {
     await act(async () => pointer(ruler(), 'pointermove', x));
@@ -384,4 +386,51 @@ test('Dial: a drag that comes back where it began commits nothing, and what is d
   await frame();
   assert.equal(commits.length, 0);
   assert.equal(figure().textContent, '1.50s');
+});
+
+test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Dial: two mouse drags begins the second from what the store gives', async () => {
+  const { probe } = mountDial('L', 0.64, 'dial');
+  // No tick between the first release and the second press: the first commit has not been applied yet.
+  for (let g = 0; g < 2; g += 1) {
+    await act(async () => pointer(ruler(), 'pointerdown', 400));
+    for (const x of [410, 440, 460]) {
+      await act(async () => pointer(ruler(), 'pointermove', x));
+      await frame();
+    }
+    await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
+  }
+  PIN(await judgeTwo(probe), 'Dial, two mouse drags, L', 'holds');
+});
+/**
+ * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is
+ * held. Pinned, so that a change of it is deliberate: with no tick during the gestures the store is silent and the
+ * second begins where the first ended ('holds'); with ticks, the second begins at a stale start ('stale'), or (Lights)
+ * the first commit landing under the second is a change from outside and cancels it ('cancelled').
+ */
+function PIN(faults: readonly string[], what: string, kind: 'holds' | 'stale' | 'cancelled'): void {
+  const got = faults.length === 0 ? 'holds' : faults.some((f) => /^the second begins/.test(f)) ? 'stale' : faults.some((f) => /^1 commits/.test(f)) ? 'cancelled' : faults.join('; ');
+  assert.equal(got, kind, `${what}: ${faults.join('; ')}`);
+}
+
+test('Dial: a drag answered false is drawn back at once; a drag that came back where it began is one cancel, no commit', async () => {
+  const { probe } = mountDial('R0', 0.64, 'dial');
+  await act(async () => pointer(ruler(), 'pointerdown', 400));
+  for (const x of [410, 460]) {
+    await act(async () => pointer(ruler(), 'pointermove', x));
+    await frame();
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
+  await frame();
+  assert.equal(figure().textContent, '0.64s', 'back at once');
+  assert.equal(probe.commits.length, 1);
+  cleanup();
+  const c = mountDial('C', 0.64, 'dial');
+  await act(async () => pointer(ruler(), 'pointerdown', 400));
+  for (const x of [440, 400]) {
+    await act(async () => pointer(ruler(), 'pointermove', x));
+    await frame();
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 400, { buttons: 0 }));
+  assert.equal(c.probe.commits.length, 0);
+  assert.equal(c.probe.cancels.length, 1);
 });

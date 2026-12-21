@@ -54,16 +54,17 @@ test('keySteps: Esc takes a held key’s step back, and that key’s repeats sta
   assert.deepEqual(log.commits.map((c) => [c.from, c.value]), [[0, 1]], 'pressed again: a step of its own');
 });
 
-test('keySteps with a hold: the step’s inputs and commit are kept; a step back where it began is forgotten', () => {
-  const { s, hold } = steps();
+test('keySteps with a hold: its commit is kept there; a step that came back where it began is a cancel, not a commit', () => {
+  const { s, log, hold } = steps();
+  hold.read(0);
   s.step('ArrowUp', 0, (n) => n + 1);
   s.step('ArrowUp', 0, (n) => n + 1, true);
   s.release('ArrowUp');
-  assert.equal(hold.read(0), 2, 'held while the value given is still the from');
-  assert.equal(hold.read(1), 2, 'or one of its inputs');
+  assert.equal(hold.read(0), 2, 'held while the value given is still what it was (the application silent)');
   hold.clear();
   s.step('ArrowUp', 2, (n) => n + 1);
-  s.step('ArrowDown', 2, (n) => n);
-  s.release('ArrowDown');
-  assert.equal(hold.read(3), 3, 'an up then a down that came back: the up committed, the down forgotten');
+  s.step('ArrowUp', 2, (n) => n - 1, true);
+  s.release('ArrowUp');
+  assert.deepEqual(log.cancels, [2], 'up and back down: one cancel');
+  assert.equal(log.commits.length, 1);
 });

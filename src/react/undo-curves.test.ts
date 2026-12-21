@@ -41,12 +41,13 @@ type CProbe = {
   cancels: (readonly KeyMove[])[];
   history(): History;
   tick(): void;
+  set(t: readonly CurveTrack[]): void;
 };
 
 const deepCopy = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Record<string, unknown> = {}, touch = false) {
-  const probe: CProbe = { consumer, start, tracks: () => start, inputs: [], commits: [], cancels: [], history: () => null as never, tick: () => {} };
+  const probe: CProbe = { consumer, start, tracks: () => start, inputs: [], commits: [], cancels: [], history: () => null as never, tick: () => {}, set: () => {} };
   function Page() {
     const [tracks, setTracks] = useState<readonly CurveTrack[]>(start);
     const now = useRef(tracks);
@@ -55,6 +56,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
     const late = useRef<{ ready: (() => void)[]; fresh: (() => void)[] }>({ ready: [], fresh: [] });
     probe.tracks = () => now.current;
     probe.history = () => history;
+    probe.set = (next) => setTracks(next);
     const apply = (moves: readonly KeyMove[]) => setTracks((t) => (consumer === 'E′' ? deepCopy(applyMoves(t, moves)) : applyMoves(t, moves)));
     probe.tick = () => {
       const q = late.current;
@@ -75,6 +77,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       },
       onCommit: (c: Commit<readonly KeyMove[]>) => {
         probe.commits.push(c);
+        if (consumer === 'R0') return false;
         if (consumer === 'N') {
           history.record(c, () => {});
           return;
@@ -83,7 +86,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
           history.record(c, apply);
           apply(c.value);
         };
-        if (consumer === 'L') {
+        if (consumer === 'L' || consumer === 'CL') {
           late.current.fresh.push(land);
           return;
         }
@@ -93,7 +96,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       onCancel: (from: readonly KeyMove[]) => {
         probe.cancels.push(from);
         late.current = { ready: [], fresh: [] };
-        if (consumer !== 'N') apply(from);
+        if (consumer !== 'N' && consumer !== 'R0') apply(from);
       },
       ...more,
     });
@@ -286,6 +289,18 @@ for (const c of CASES) {
           }
         }
       }
+      // Then the page sets tracks of its own (key b at 1 s): drawn at once, and the next gesture (→) begins from them.
+      const fresh = start.map((tr) => (tr.id === 'opacity' ? { ...tr, keys: tr.keys.map((k) => (k.id === 'b' ? { ...k, t: 1 } : k)) } : tr));
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      const before = keyEl('b').getAttribute('transform');
+      await act(async () => probe.set(fresh));
+      if (keyEl('b').getAttribute('transform') === before) faults.push('the page set key b at 1 s: it is drawn where it was');
+      const count = probe.commits.length;
+      await act(async () => key(keyEl('b'), 'keydown', 'ArrowRight'));
+      await act(async () => key(keyEl('b'), 'keyup', 'ArrowRight'));
+      const next = probe.commits.at(-1);
+      if (probe.commits.length !== count + 1 || !next) faults.push('the next gesture did not commit once');
+      else if (!next.from.some((m) => m.key === 'b' && m.t === 1)) faults.push(`the next gesture begins at ${show(next.from)}, the page set key b at 1 s`);
       holds(faults, `CurveEditor, ${c.gesture}, ${consumer}`);
     });
 }
@@ -293,8 +308,8 @@ for (const c of CASES) {
 // Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
 // editor holds its commit, as the tracks it leaves, until it is applied: commit-hold.ts), not from stale tracks.
 
-test('CurveEditor: a key dragged, then at once a held arrow on it, the drag’s commit not yet come back (L): two steps', async () => {
-  const { probe, svg } = mountCurves('L', START);
+test('CurveEditor: a key dragged, then at once a held arrow on it, the drag’s commit not yet come back (CL): two steps', async () => {
+  const { probe, svg } = mountCurves('CL', START);
   const b = at('.pu-curves__key[data-pu-key="b"]');
   await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
   await held(probe, keyEl('b'), 'ArrowRight', 1);
@@ -312,10 +327,10 @@ test('CurveEditor: a key dragged, then at once a held arrow on it, the drag’s 
     await act(async () => void probe.history().undo());
     if (!equalData(probe.tracks(), START)) faults.push('two undos do not give the start');
   }
-  holds(faults, 'CurveEditor, drag then keys, L');
+  holds(faults, 'CurveEditor, drag then keys, CL');
 });
 
-/** Two gestures under L: two commits, the second from where the first ended, two undos back to the start. */
+/** Two gestures under CL: two commits, the second from where the first ended, two undos back to the start. */
 async function judgeTwoCurves(probe: CProbe): Promise<string[]> {
   for (let i = 0; i < 2; i += 1) await act(async () => probe.tick());
   const faults: string[] = [];
@@ -332,27 +347,27 @@ async function judgeTwoCurves(probe: CProbe): Promise<string[]> {
   return faults;
 }
 
-test('CurveEditor: a held arrow on a key, then at once that key dragged, the keys’ commit not yet come back (L): two steps', async () => {
-  const { probe, svg } = mountCurves('L', START);
+test('CurveEditor: a held arrow on a key, then at once that key dragged, the keys’ commit not yet come back (CL): two steps', async () => {
+  const { probe, svg } = mountCurves('CL', START);
   await held(probe, keyEl('b'), 'ArrowRight', 2);
   const b = at('.pu-curves__key[data-pu-key="b"]');
   await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
-  holds(await judgeTwoCurves(probe), 'CurveEditor, keys then drag, L');
+  holds(await judgeTwoCurves(probe), 'CurveEditor, keys then drag, CL');
 });
 
-test('CurveEditor: a key dragged, then at once a number typed, the drag’s commit not yet come back (L): two steps', async () => {
-  const { probe, t, svg } = mountCurves('L', START);
+test('CurveEditor: a key dragged, then at once a number typed, the drag’s commit not yet come back (CL): two steps', async () => {
+  const { probe, t, svg } = mountCurves('CL', START);
   const b = at('.pu-curves__key[data-pu-key="b"]');
   await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
   const input = t.host.querySelector<HTMLInputElement>('.pu-curves__numbers input')!;
   await act(async () => input.focus());
   await typeInto(input, '0.5');
   await act(async () => key(input, 'keydown', 'Enter'));
-  holds(await judgeTwoCurves(probe), 'CurveEditor, drag then a number, L');
+  holds(await judgeTwoCurves(probe), 'CurveEditor, drag then a number, CL');
 });
 
-test('CurveEditor under L: from the drag’s commit until the consumer applies it, the curve and the key drawn are the commit’s', async () => {
-  const { probe, svg } = mountCurves('L', START);
+test('CurveEditor under CL: from the drag’s commit until the consumer applies it, the curve and the key drawn are the commit’s', async () => {
+  const { probe, svg } = mountCurves('CL', START);
   const b = at('.pu-curves__key[data-pu-key="b"]');
   await act(async () => pointer(svg, 'pointerdown', b[0], { y: b[1] }));
   for (const [i, [x, y]] of ([[b[0] + 10, b[1]], [b[0] + 40, b[1] + 10]] as const).entries()) {
@@ -373,18 +388,65 @@ test('CurveEditor under L: from the drag’s commit until the consumer applies i
   assert.ok(equalData(probe.tracks(), applyMoves(START, probe.commits[0]!.value)));
 });
 
-test('CurveEditor under E″ (inputs answered late): during a drag, the key drawn is where the drag put it at every tick', async () => {
-  const { probe, svg } = mountCurves('E″', START);
+
+test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): CurveEditor: a key dragged, then at once a held arrow on it begins the second from what the store gives', async () => {
+  const { probe, svg } = mountCurves('L', START);
   const b = at('.pu-curves__key[data-pu-key="b"]');
-  await act(async () => pointer(svg, 'pointerdown', b[0], { y: b[1] }));
-  for (const d of [10, 20, 30, 40]) {
-    await act(async () => {
-      pointer(svg, 'pointermove', b[0] + d, { y: b[1] + d / 2 });
-      await frame();
-    });
-    const now = keyEl('b').getAttribute('transform');
-    await act(async () => probe.tick());
-    assert.equal(keyEl('b').getAttribute('transform'), now, `at ${d}: a late input landing draws nothing back`);
+  await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
+  await held(probe, keyEl('b'), 'ArrowRight', 1);
+  for (let i = 0; i < 2; i += 1) await act(async () => probe.tick());
+  const faults: string[] = [];
+  const [first, second] = probe.commits;
+  if (probe.commits.length !== 2 || !first || !second) faults.push(`${probe.commits.length} commits`);
+  else {
+    const mid = applyMoves(START, first.value);
+    const end = applyMoves(mid, second.value);
+    if (!equalData(applyMoves(end, second.from), mid)) faults.push('the second begins where the first did not end (a stale start)');
+    if (!equalData(probe.tracks(), end)) faults.push('the tracks are not where the second ended');
+    await act(async () => void probe.history().undo());
+    if (!equalData(probe.tracks(), mid)) faults.push('one undo does not give where the first ended');
+    await act(async () => void probe.history().undo());
+    if (!equalData(probe.tracks(), START)) faults.push('two undos do not give the start');
   }
-  await act(async () => pointer(svg, 'pointerup', b[0] + 40, { y: b[1] + 20 }));
+  PIN(faults, 'CurveEditor, drag then keys, L', 'stale');
+});
+/**
+ * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is
+ * held. Pinned, so that a change of it is deliberate: with no tick during the gestures the store is silent and the
+ * second begins where the first ended ('holds'); with ticks, the second begins at a stale start ('stale'), or (Lights)
+ * the first commit landing under the second is a change from outside and cancels it ('cancelled').
+ */
+function PIN(faults: readonly string[], what: string, kind: 'holds' | 'stale' | 'cancelled'): void {
+  const got = faults.length === 0 ? 'holds' : faults.some((f) => /^the second begins/.test(f)) ? 'stale' : faults.some((f) => /^1 commits/.test(f)) ? 'cancelled' : faults.join('; ');
+  assert.equal(got, kind, `${what}: ${faults.join('; ')}`);
+}
+
+test('CurveEditor: a drag answered false (not applied) is drawn back at once; a drag that came back where it began is one cancel, no commit', async () => {
+  const { probe, svg } = mountCurves('R0', START);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  const before = keyEl('b').getAttribute('transform');
+  await drag(probe, svg, b, [[b[0] + 20, b[1]], [b[0] + 40, b[1]]]);
+  await frame();
+  assert.equal(keyEl('b').getAttribute('transform'), before, 'back at once');
+  cleanup();
+  // A number of the foot ↑ ↓ ↵: back where it began, one cancel; then the page sets tracks of its own, and a number
+  // stepped begins from them.
+  const c = mountCurves('C', START);
+  const input = c.t.host.querySelector<HTMLInputElement>('.pu-curves__numbers input')!;
+  await act(async () => input.focus());
+  for (const k of ['ArrowUp', 'ArrowDown']) {
+    await act(async () => key(input, 'keydown', k));
+    await act(async () => key(input, 'keyup', k));
+  }
+  await act(async () => key(input, 'keydown', 'Enter'));
+  assert.equal(c.probe.commits.length, 0);
+  assert.equal(c.probe.cancels.length, 1);
+  const fresh = START.map((tr) => (tr.id === 'opacity' ? { ...tr, keys: tr.keys.map((k) => (k.id === 'b' ? { ...k, ease: 'cubic-bezier(0.1, 0.2, 0.3, 0.4)' } : k)) } : tr));
+  await act(async () => c.probe.set(fresh));
+  assert.equal(input.value, '0.10');
+  await act(async () => key(input, 'keydown', 'ArrowUp'));
+  await act(async () => key(input, 'keyup', 'ArrowUp'));
+  await act(async () => key(input, 'keydown', 'Enter'));
+  const last = c.probe.commits.at(-1)!;
+  assert.ok(last.from.some((m) => m.key === 'b' && m.ease === 'cubic-bezier(0.1, 0.2, 0.3, 0.4)'), JSON.stringify(last.from));
 });

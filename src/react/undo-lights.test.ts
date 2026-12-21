@@ -10,7 +10,7 @@ import type { LightsValue } from '../lights/field.ts';
 import { sameValue } from './lights-edit.ts';
 import type { Commit } from './types.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
-import { CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 
 let undo: (() => void)[] = [];
 afterEach(() => {
@@ -358,107 +358,54 @@ for (const c of CASES) {
       const end = l.probe.commits.at(-1)?.value;
       const own = !c.cancel && c.check && end ? c.check(end) : null;
       holds(own ? [...faults, own] : faults, `Lights, ${c.gesture}, ${consumer}`);
+      // Then the page sets a value of its own (light 1 elsewhere): drawn at once, and the next gesture begins from it.
+      const now = l.probe.value();
+      const fresh = { ...now, lights: now.lights.map((x) => (x.id === 'a' ? { ...x, x: 0.3, y: 0.7 } : x)) };
+      const at = () => l.t.host.querySelector<HTMLElement>('.pu-handle[data-light="a"]');
+      const next = async () => {
+        await act(async () => key(at()!, 'keydown', 'ArrowRight'));
+        await act(async () => key(at()!, 'keyup', 'ArrowRight'));
+      };
+      const before = `${at()?.style.left} ${at()?.style.top}`;
+      const moved = { test: (drawn: string) => drawn !== before } as RegExp;
+      holds(await pageSets(l.probe, fresh, () => `${at()?.style.left} ${at()?.style.top}`, moved, next), `Lights, ${c.gesture}, ${consumer}, then the page sets a value`);
     });
 }
 
 // Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (Lights
 // holds its commit until it is applied: commit-hold.ts), and the commit landing under it is not taken for a change.
 
-test('Lights: a body dragged, then at once a held arrow, the drag’s commit not yet come back (L): two steps, each its own', async () => {
-  const l = mountLights('L');
+test('Lights: a body dragged, then at once a held arrow, the drag’s commit not yet come back (CL): two steps, each its own', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
   await held(l.probe, l.body('a'), 'ArrowDown', 1);
-  holds(await judgeTwo(l.probe), 'Lights, drag then keys, L');
+  holds(await judgeTwo(l.probe), 'Lights, drag then keys, CL');
 });
 
-test('Lights: the knob turned, then at once the corner dragged, the turn’s commit not yet come back (L)', async () => {
-  const l = mountLights('L');
+test('Lights: the knob turned, then at once the corner dragged, the turn’s commit not yet come back (CL)', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.handle('Turn')!, { x: 100, y: 50 }, [{ x: 140, y: 60 }, { x: 180, y: 80 }]);
   await drag(l.probe, l.handle('Zoom')!, { x: 100, y: 50 }, [{ x: 120, y: 60 }, { x: 140, y: 70 }]);
-  holds(await judgeTwo(l.probe), 'Lights, turn then zoom, L');
+  holds(await judgeTwo(l.probe), 'Lights, turn then zoom, CL');
 });
 
-test('Lights: a body dragged, then at once another dragged, the first one’s commit not yet come back (L): two steps', async () => {
-  const l = mountLights('L');
+test('Lights: a body dragged, then at once another dragged, the first one’s commit not yet come back (CL): two steps', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
   await drag(l.probe, l.body('b'), { x: 100, y: 50 }, W(2));
-  holds(await judgeTwo(l.probe), 'Lights, drag then another drag, L');
+  holds(await judgeTwo(l.probe), 'Lights, drag then another drag, CL');
   if (l.probe.cancels.length) throw new Error(`${l.probe.cancels.length} cancel(s): the commit landing was taken for a change from outside`);
 });
 
-test('Lights: a tool (Spread), then at once a body dragged, the tool’s commit not yet come back (L): two steps', async () => {
-  const l = mountLights('L');
+test('Lights: a tool (Spread), then at once a body dragged, the tool’s commit not yet come back (CL): two steps', async () => {
+  const l = mountLights('CL');
   await act(async () => (l.t.q('.pu-lights').querySelector('[aria-label="Spread"]') as HTMLElement).click());
   await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
-  holds(await judgeTwo(l.probe), 'Lights, Spread then a drag, L');
+  holds(await judgeTwo(l.probe), 'Lights, Spread then a drag, CL');
 });
 
-/** A late consumer that hands back copies: what it applies, a tick late, is never what was sent, only equal to it. */
-function mountLateCopies() {
-  undo.push(sizeAll('pu-frame__picture', 400, 225));
-  stubCanvas();
-  const log = { commits: [] as Commit<LightsValue>[], cancels: 0 };
-  const queue: (() => void)[][] = [[], []];
-  const late = { tick: () => {} };
-  let now: () => LightsValue = () => START;
-  function Page() {
-    const [value, setValue] = useState<LightsValue>(START);
-    now = () => value;
-    late.tick = () => {
-      const due = queue.shift()!;
-      queue.push([]);
-      for (const run of due) run();
-    };
-    const later = (run: () => void) => void queue[1]!.push(run);
-    return h(Lights, {
-      value,
-      onInput: (v: LightsValue) => later(() => setValue(copy(v))),
-      onCommit: (c: Commit<LightsValue>) => {
-        log.commits.push(c);
-        later(() => setValue(copy(c.value)));
-      },
-      onCancel: (f: LightsValue) => {
-        log.cancels += 1;
-        setValue(copy(f));
-      },
-    });
-  }
-  const t = mountTree(h(Page));
-  return { t, log, tick: () => act(async () => late.tick()), now: () => now(), body: (id: string) => t.q<HTMLButtonElement>(`.pu-handle[data-light="${id}"]`) };
-}
-
-test('Lights under a late consumer of copies: the commit of the gesture before lands under the next one as a copy, and is not taken for a change from outside', async () => {
-  const m = mountLateCopies();
-  const a = m.body('a');
-  await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
-  for (const [i, x] of [110, 130].entries()) {
-    await act(async () => {
-      pointer(a, 'pointermove', x, { y: 50 });
-      await frame();
-    });
-    // One tick after the first move only: a copy of that input lands under the next gesture.
-    if (i === 0) await m.tick();
-  }
-  await act(async () => pointer(a, 'pointerup', 130, { y: 50 }));
-  // The next gesture begins before the first commit lands, and its first input is not answered yet when it does.
-  await act(async () => key(a, 'keydown', 'ArrowDown'));
-  await m.tick();
-  await m.tick();
-  await act(async () => key(a, 'keydown', 'ArrowDown', { repeat: true }));
-  await m.tick();
-  await m.tick();
-  await act(async () => key(a, 'keyup', 'ArrowDown'));
-  await m.tick();
-  await m.tick();
-  assert.equal(m.log.cancels, 0, 'no cancel');
-  assert.equal(m.log.commits.length, 2);
-  const [first, second] = m.log.commits;
-  assert.ok(sameValue(second!.from, first!.value), 'the second begins where the first ended');
-  assert.ok(sameValue(m.now(), second!.value), 'the value is where the second ended');
-});
-
-test('Lights under L: from a drag’s commit until the consumer applies it, the handles are drawn where the drag put them', async () => {
-  const l = mountLights('L');
+test('Lights under CL: from a drag’s commit until the consumer applies it, the handles are drawn where the drag put them', async () => {
+  const l = mountLights('CL');
   const a = l.body('a');
   await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
   for (const [i, x] of [110, 150].entries()) {
@@ -499,124 +446,49 @@ test('Lights: five ⌘-wheel events in one frame (−20, 30, −20, 30, 30) from
   assert.equal(commits[0]!.value.x, 0.9);
 });
 
-test('Lights under L: an input of the first gesture landing under the second (after the first’s commit was sent) is not taken for a change from outside', async () => {
+
+test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Lights: a body dragged, then at once a held arrow begins the second from what the store gives', async () => {
   const l = mountLights('L');
-  const a = l.body('a');
-  await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
-  for (const [i, x] of [110, 150].entries()) {
-    await act(async () => {
-      pointer(a, 'pointermove', x, { y: 50 });
-      await frame();
-    });
-    if (i === 0) await act(async () => l.probe.tick());
-  }
-  await act(async () => pointer(a, 'pointerup', 150, { y: 50 }));
-  // ↓ moves only a's y: the first input of the drag, landing now, differs from where the second began in a's x too.
-  await held(l.probe, a, 'ArrowDown', 2);
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
+  await held(l.probe, l.body('a'), 'ArrowDown', 1);
+  PIN(await judgeTwo(l.probe), 'Lights, drag then keys, L', 'cancelled');
+});
+test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Lights: the knob turned, then at once the corner dragged begins the second from what the store gives', async () => {
+  const l = mountLights('L');
+  await drag(l.probe, l.handle('Turn')!, { x: 100, y: 50 }, [{ x: 140, y: 60 }, { x: 180, y: 80 }]);
+  await drag(l.probe, l.handle('Zoom')!, { x: 100, y: 50 }, [{ x: 120, y: 60 }, { x: 140, y: 70 }]);
+  PIN(await judgeTwo(l.probe), 'Lights, turn then zoom, L', 'cancelled');
+});
+/**
+ * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is
+ * held. Pinned, so that a change of it is deliberate: with no tick during the gestures the store is silent and the
+ * second begins where the first ended ('holds'); with ticks, the second begins at a stale start ('stale'), or (Lights)
+ * the first commit landing under the second is a change from outside and cancels it ('cancelled').
+ */
+function PIN(faults: readonly string[], what: string, kind: 'holds' | 'stale' | 'cancelled'): void {
+  const got = faults.length === 0 ? 'holds' : faults.some((f) => /^the second begins/.test(f)) ? 'stale' : faults.some((f) => /^1 commits/.test(f)) ? 'cancelled' : faults.join('; ');
+  assert.equal(got, kind, `${what}: ${faults.join('; ')}`);
+}
+
+test('Lights: a drag answered false is drawn back at once; a drag that came back where it began is one cancel, no commit', async () => {
+  const r = mountLights('R0');
+  const was = r.body('a').style.left;
+  await drag(r.probe, r.body('a'), { x: 100, y: 50 }, W(3));
+  await frame();
+  assert.equal(r.body('a').style.left, was, 'back at once');
+  cleanup();
+  const l = mountLights('C');
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, [{ x: 130, y: 50 }, { x: 100, y: 50 }]);
+  assert.equal(l.probe.commits.length, 0);
+  assert.equal(l.probe.cancels.length, 1);
+});
+
+test('Lights under CL: a copy of the old value given again during the next gesture (the store still silent) is not a change from outside', async () => {
+  const l = mountLights('CL');
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
+  await act(async () => key(l.body('a'), 'keydown', 'ArrowDown'));
+  await act(async () => l.probe.set(copy(l.probe.value())));
+  await act(async () => key(l.body('a'), 'keyup', 'ArrowDown'));
   assert.equal(l.probe.cancels.length, 0, 'no cancel');
-  holds(await judgeTwo(l.probe), 'Lights, a late input under the next gesture, L');
-});
-
-test('Lights under a consumer that draws inputs as a preview at once and applies commits a tick late: the next gesture’s answers are answers', async () => {
-  undo.push(sizeAll('pu-frame__picture', 400, 225));
-  stubCanvas();
-  const log = { commits: [] as Commit<LightsValue>[], cancels: 0 };
-  const queue: (() => void)[] = [];
-  let now: () => LightsValue = () => START;
-  function Page() {
-    // Its document, and a preview of the gesture in hand over it: a commit ends the preview at once and reaches the
-    // document a tick later, so for that tick the value given is the document as it was.
-    const [doc, setDoc] = useState<LightsValue>(START);
-    const [preview, setPreview] = useState<LightsValue | null>(null);
-    now = () => doc;
-    return h(Lights, {
-      value: preview ?? doc,
-      onInput: (v: LightsValue) => setPreview(v),
-      onCommit: (c: Commit<LightsValue>) => {
-        log.commits.push(c);
-        setPreview(null);
-        queue.push(() => setDoc(c.value));
-      },
-      onCancel: () => {
-        log.cancels += 1;
-        setPreview(null);
-      },
-    });
-  }
-  const t = mountTree(h(Page));
-  const a = t.q<HTMLButtonElement>('.pu-handle[data-light="a"]');
-  await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
-  for (const x of [110, 150]) {
-    await act(async () => {
-      pointer(a, 'pointermove', x, { y: 50 });
-      await frame();
-    });
-  }
-  await act(async () => pointer(a, 'pointerup', 150, { y: 50 }));
-  // ↓ before the commit reaches the document: its inputs are answered (previewed) at once, from where the drag ended.
-  await act(async () => key(a, 'keydown', 'ArrowDown'));
-  await act(async () => key(a, 'keydown', 'ArrowDown', { repeat: true }));
-  await act(async () => queue.splice(0).forEach((run) => run()));
-  await act(async () => key(a, 'keydown', 'ArrowDown', { repeat: true }));
-  await act(async () => key(a, 'keyup', 'ArrowDown'));
-  await act(async () => queue.splice(0).forEach((run) => run()));
-  assert.equal(log.cancels, 0, 'no cancel');
-  assert.equal(log.commits.length, 2);
-  assert.ok(sameValue(log.commits[1]!.from, log.commits[0]!.value), 'the second begins where the first ended');
-  assert.ok(sameValue(now(), log.commits[1]!.value));
-});
-
-test('Lights under L: the first commit and the next gesture’s first answer landing together are that answer, and a change of the consumer’s own after it is its own', async () => {
-  undo.push(sizeAll('pu-frame__picture', 400, 225));
-  stubCanvas();
-  const log = { commits: [] as Commit<LightsValue>[], cancels: 0 };
-  let queue: (() => void)[] = [];
-  let set: (v: LightsValue) => void = () => {};
-  let now: () => LightsValue = () => START;
-  function Page() {
-    const [value, setValue] = useState<LightsValue>(START);
-    set = setValue;
-    now = () => value;
-    return h(Lights, {
-      value,
-      onInput: (v: LightsValue) => void queue.push(() => setValue(v)),
-      onCommit: (c: Commit<LightsValue>) => {
-        log.commits.push(c);
-        queue.push(() => setValue(c.value));
-      },
-      onCancel: (f: LightsValue) => {
-        log.cancels += 1;
-        setValue(f);
-      },
-    });
-  }
-  const t = mountTree(h(Page));
-  const a = t.q<HTMLButtonElement>('.pu-handle[data-light="a"]');
-  await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
-  for (const x of [110, 150]) {
-    await act(async () => {
-      pointer(a, 'pointermove', x, { y: 50 });
-      await frame();
-    });
-  }
-  await act(async () => pointer(a, 'pointerup', 150, { y: 50 }));
-  await act(async () => key(a, 'keydown', 'ArrowDown'));
-  // The drag's inputs, its commit and the arrow's first input land in one render: the last of them is the answer.
-  await act(async () => {
-    const due = queue;
-    queue = [];
-    for (const run of due) run();
-  });
-  // Then the consumer changes a's y itself (as an undo would), no input waiting for its answer.
-  const mine = { ...now(), lights: now().lights.map((l) => (l.id === 'a' ? { ...l, y: 0.1 } : l)) };
-  await act(async () => set(mine));
-  await act(async () => key(a, 'keyup', 'ArrowDown'));
-  await act(async () => {
-    const due = queue;
-    queue = [];
-    for (const run of due) run();
-  });
-  assert.equal(log.cancels, 0, 'no cancel');
-  assert.equal(log.commits.length, 1, 'the arrow came back where the consumer put it: nothing more to commit');
-  assert.equal(now().lights[0]!.y, 0.1, 'the consumer’s own change stands');
+  holds(await judgeTwo(l.probe), 'Lights, a copy given again, CL');
 });

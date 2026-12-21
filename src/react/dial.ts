@@ -158,6 +158,8 @@ function DialBase(props: DialProps): JSX.Element {
   const figureEl = useRef<HTMLButtonElement | null>(null);
   const live = useRef<Live | null>(null);
   const run = useRef<Run | null>(null);
+  /** The gestures that have sent input and not ended yet. */
+  const sent = useRef(new Set<string>());
   const stepRun = useRef<StepRun | null>(null);
   const typeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const primary = useRef<number | null>(null);
@@ -179,7 +181,7 @@ function DialBase(props: DialProps): JSX.Element {
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
     kept.keep(c);
-    latest.current.props.onCommit(c);
+    kept.answer(latest.current.props.onCommit(c));
   };
   /** Where a gesture begins: read when it begins, through the hold. */
   const startValue = (): number => kept.read(latest.current.given);
@@ -197,15 +199,9 @@ function DialBase(props: DialProps): JSX.Element {
     ...(format !== undefined ? { format } : {}),
     disabled: off,
     mixed,
-    onInput: (at, gesture) => {
-      kept.input(at);
-      latest.current.props.onInput?.(at, gesture);
-    },
+    ...(props.onInput ? { onInput: props.onInput } : {}),
     onCommit: commitOut,
-    onCancel: (from, gesture) => {
-      kept.forget();
-      latest.current.props.onCancel?.(from, gesture);
-    },
+    ...(props.onCancel ? { onCancel: props.onCancel } : {}),
     draw: (at) => draw(at),
   });
 
@@ -251,18 +247,20 @@ function DialBase(props: DialProps): JSX.Element {
 
   const input = (at: number, gesture: string, x?: number): void => {
     draw(at, x);
-    kept.input(at);
+    sent.current.add(gesture);
     latest.current.props.onInput?.(at, gesture);
   };
+  // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
   const finish = (at: number, from: number, gesture: string): void => {
     setSettled((n) => n + 1);
+    const told = sent.current.delete(gesture);
     if (Number.isFinite(at) && at !== from) commitOut({ value: at, from, gesture, label: latest.current.label });
-    else kept.forget();
+    else if (told) latest.current.props.onCancel?.(from, gesture);
   };
   const cancel = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
     draw(from);
-    kept.forget();
+    sent.current.delete(gesture);
     latest.current.props.onCancel?.(from, gesture);
   };
   /** The tick: when a change crosses the reset value or reaches an end. */
@@ -306,7 +304,6 @@ function DialBase(props: DialProps): JSX.Element {
     if (!s) return;
     if (how === 'commit') finish(s.current, s.from, s.gesture);
     else if (how === 'cancel') cancel(s.from, s.gesture);
-    else kept.forget();
   };
   const startRun = (s: Live, speed: number): void => {
     const view = root.current?.ownerDocument.defaultView;

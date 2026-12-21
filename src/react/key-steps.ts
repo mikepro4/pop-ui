@@ -52,11 +52,12 @@ export type KeySteps<T> = {
 
 export type KeyStepEvents<T> = {
   input(value: T, gesture: string): void;
-  commit(commit: Commit<T>): void;
+  /** Its result is the consumer's: `false` (not applied) ends the hold. */
+  commit(commit: Commit<T>): unknown;
   cancel(from: T, gesture: string): void;
   label(): string;
   same?(a: T, b: T): boolean;
-  /** The part's hold of its commits: the caller reads the step's start (`current`) through it. */
+  /** The part's hold of its commits (commit-hold.ts): the caller reads the step's start (`current`) through it. */
   hold?: CommitHold<T>;
 };
 
@@ -69,12 +70,13 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
     if (!r) return;
     const events = read();
     const same = events.same ?? Object.is;
+    // A step that came back where it began is told as a cancel: one commit or one cancel a gesture.
     if (same(r.from, r.now)) {
-      events.hold?.forget();
+      events.cancel(r.from, r.gesture);
       return;
     }
     events.hold?.keep({ value: r.now, from: r.from });
-    events.commit({ value: r.now, from: r.from, gesture: r.gesture, label: events.label() });
+    events.hold?.answer(events.commit({ value: r.now, from: r.from, gesture: r.gesture, label: events.label() }));
   };
   return {
     step(key, current, next, repeat = false) {
@@ -82,9 +84,7 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
       if (run && run.key !== key) settle();
       if (!run) run = { key, from: current, now: current, gesture: nextGesture('key') };
       run.now = next(run.now);
-      const events = read();
-      events.hold?.input(run.now);
-      events.input(run.now, run.gesture);
+      read().input(run.now, run.gesture);
     },
     release(key) {
       esc.released(key);
@@ -96,7 +96,6 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
       run = null;
       if (!r) return false;
       esc.escaped(r.key);
-      read().hold?.forget();
       read().cancel(r.from, r.gesture);
       return true;
     },

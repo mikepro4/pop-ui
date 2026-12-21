@@ -59,6 +59,7 @@ export type HandleProps = {
   /** The press, before any drag: choose here (⇧ adds). */
   onPress?(mods: Mods): void;
   onInput(at: { x: number; y: number }, mods: Mods, gesture: string): void;
+  /** One gesture's end; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
   onCommit(c: Commit<{ x: number; y: number }>): void;
   onCancel?(from: { x: number; y: number }, gesture: string): void;
   /** A path's point: ⌫ removes it. */
@@ -180,7 +181,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const dx = ax === 'y' || geo.width <= 0 ? 0 : at.dx / (geo.width * zoom);
       const dy = ax === 'x' || geo.height <= 0 ? 0 : at.dy / (geo.height * zoom);
       g.at = { x: round6(g.from.x + dx), y: round6(g.from.y + dy) };
-      kept.input(g.at);
       p.onInput(g.at, modsOf(at), at.gesture);
     },
     onEnd: (at, moved) => {
@@ -189,18 +189,18 @@ export function Handle(props: HandleProps): JSX.Element | null {
       if (!moved || !g) return;
       setBusy(false);
       const p = latest.current.props;
+      // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
       if (g.at.x === g.from.x && g.at.y === g.from.y) {
-        kept.forget();
+        p.onCancel?.(g.from, at.gesture);
         return;
       }
       kept.keep({ value: g.at, from: g.from });
-      p.onCommit({ value: g.at, from: g.from, gesture: at.gesture, label: p.action ?? p.label });
+      kept.answer(p.onCommit({ value: g.at, from: g.from, gesture: at.gesture, label: p.action ?? p.label }));
     },
     onCancel: (gesture) => {
       const g = grip.current;
       grip.current = null;
       setBusy(false);
-      kept.forget();
       if (g) latest.current.props.onCancel?.(g.from, gesture);
     },
   });
@@ -228,13 +228,15 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const endKeys = (): void => {
     const k = keyed.current;
     keyed.current = null;
-    if (!k || (k.at.x === k.from.x && k.at.y === k.from.y)) {
-      kept.forget();
+    if (!k) return;
+    const p = latest.current.props;
+    // Keys that came back where they began are told as a cancel: one commit or one cancel a gesture.
+    if (k.at.x === k.from.x && k.at.y === k.from.y) {
+      p.onCancel?.(k.from, k.gesture);
       return;
     }
-    const p = latest.current.props;
     kept.keep({ value: k.at, from: k.from });
-    p.onCommit({ value: k.at, from: k.from, gesture: k.gesture, label: p.action ?? p.label });
+    kept.answer(p.onCommit({ value: k.at, from: k.from, gesture: k.gesture, label: p.action ?? p.label }));
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
@@ -252,7 +254,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const k = keyed.current;
       keyed.current = null;
       escaped.escaped(k.key);
-      kept.forget();
       props.onCancel?.(k.from, k.gesture);
       return;
     }
@@ -272,7 +273,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
     k.at = { x: round6(k.at.x + dir[0] * step), y: round6(k.at.y + dir[1] * step) };
     k.mods = modsOf(event);
     k.key = event.key;
-    kept.input(k.at);
     props.onInput(k.at, k.mods, k.gesture);
   };
 

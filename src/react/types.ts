@@ -17,19 +17,24 @@ export type Commit<T> = {
 export type GestureKind = 'scrub' | 'drag' | 'key' | 'type' | 'reset' | 'step' | 'dial' | 'flick' | 'pad' | 'menu' | 'set' | 'rest';
 
 export type ValueEvents<T> = {
-  /** Every move of a gesture: draw it, show others a ghost, store nothing. */
+  /**
+   * Every move of a gesture: draw it, show others a ghost, store nothing. A part follows what you give it: if your
+   * store answers an input later than the next frame, the part draws that older value when it comes. Keep the value
+   * you were last handed locally until your store answers, or leave inputs unanswered and apply the commit (a part
+   * then holds its commit for you, see `onCommit`).
+   */
   onInput?: (value: T, gesture: string) => void;
   /**
-   * Once, when the gesture ends: one undo step, one command. Apply it when you can: at once, or late (a store that
-   * answers after a tick, a frame, a round trip). Until the value you give is the commit's, while it is still the
-   * commit's `from` or one of the gesture's inputs on its way back, the part draws the commit and begins its next
-   * gesture from it, so that gesture's commit has the first one's end as its `from`. Anything else you give in that
-   * time is a change of yours and wins. If you never apply a commit (you refuse it), the part shows it for at most
-   * 400 ms after it was sent, then goes back to the value you give; a gesture begun before then begins from the
-   * refused value, and its commit's `from` says so.
+   * Once, when the gesture ends: one undo step, one command. Apply it at once, or later (a store's round trip): if you
+   * gave the part nothing new during the gesture and give nothing new after it, the part keeps drawing the commit,
+   * and begins its next gesture from it (so that gesture's `from` is this one's end), until you give a different
+   * value. The first different value you give is drawn, whatever it is: the commit applied, or your own answer (a
+   * clamp, a rounding, another value, a refusal). Return `false` when you do not apply it: the part goes back to the
+   * value you give at once. A commit you neither apply nor answer is drawn for at most 400 ms, counted from the first
+   * commit you left unanswered. A gesture that sent input and came back where it began ends with `onCancel` instead.
    */
   onCommit: (commit: Commit<T>) => void;
-  /** Esc or a lost pointer in the middle of a gesture: back to `from`; nothing was committed. */
+  /** Esc, a lost pointer, or a gesture that came back where it began: back to `from`; nothing was committed. */
   onCancel?: (from: T, gesture: string) => void;
 };
 
@@ -73,9 +78,9 @@ export type UseValueOptions = ValueSpec &
 
 export type UseValue = {
   /**
-   * The value to draw: the one given, or for a moment the hook's own commit while the application has not applied it
-   * yet (a store that answers late). A gesture begins from it, so a second gesture begun in that moment begins where
-   * the first ended. See `onCommit`.
+   * The value to draw: the one given, or for a moment the hook's own commit while the application is silent about it
+   * (a store that applies commits late). A gesture begins from it, so a second gesture begun in that moment begins
+   * where the first ended. See `onCommit`.
    */
   value: number;
   /** True from the moment a scrub passes its slop to its end; set at those two moments only. */

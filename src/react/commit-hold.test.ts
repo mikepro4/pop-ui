@@ -30,144 +30,110 @@ test('sameData: by content, numbers by value, a missing key and an undefined one
   assert.ok(!sameData(null, {}));
 });
 
+test('sameData: anything but plain data by identity (two equal dates, two maps)', () => {
+  assert.ok(!sameData(new Date(0), new Date(0)));
+  assert.ok(!sameData(new Map([[1, 2]]), new Map([[1, 2]])));
+  class Point {
+    x: number;
+    constructor(x: number) {
+      this.x = x;
+    }
+  }
+  assert.ok(!sameData(new Point(1), new Point(1)));
+  const d = new Date(0);
+  assert.ok(sameData(d, d));
+  assert.ok(sameData(Object.create(null) as object, {}));
+});
+
 test('nothing held: the value given is read', () => {
   const { hold } = held<number>();
   assert.equal(hold.read(0.64), 0.64);
   assert.equal(hold.until(), null);
 });
 
-test('after a commit, the value given still at its from is read as the commit (not caught up yet)', () => {
+test('silent through the gesture: the commit is held while the application still gives what it gave as the gesture began', () => {
   const { hold } = held<number>();
+  hold.read(0.64);
   hold.keep({ value: 0.73, from: 0.64 });
   assert.equal(hold.read(0.64), 0.73);
   assert.equal(hold.read(0.64), 0.73, 'and again: it holds');
+  assert.equal(hold.quiet(), 0.64);
 });
 
-test('a value given that is one of the gesture’s own inputs on its way back is read as the commit', () => {
+test('an application that spoke during the gesture is never held: what it gives at the commit is its answer', () => {
   const { hold } = held<number>();
-  for (const v of [0.66, 0.7, 0.73]) hold.input(v);
+  hold.read(0.64);
+  hold.read(0.7);
   hold.keep({ value: 0.73, from: 0.64 });
-  assert.equal(hold.read(0.66), 0.73);
-  assert.equal(hold.read(0.7), 0.73);
-});
-
-test('caught up: the value given is the commit’s, and the hold is over (its from read again is the from)', () => {
-  const { hold } = held<number>();
-  // The last input is most often the commit's value itself: caught up all the same.
-  hold.input(0.73);
-  hold.keep({ value: 0.73, from: 0.64 });
-  assert.equal(hold.read(0.73), 0.73);
   assert.equal(hold.until(), null);
-  assert.equal(hold.read(0.64), 0.64, 'an undo after it is read as it is');
+  assert.equal(hold.read(0.7), 0.7);
 });
 
-test('a change from outside ends the hold at once, and is read', () => {
+test('the first different value given ends the hold, whatever it is: the commit, a clamp, a rounding, another value', () => {
+  for (const answer of [0.73, 0.7, 1, 0.2]) {
+    const { hold } = held<number>();
+    hold.read(0.64);
+    hold.keep({ value: 0.73, from: 0.64 });
+    assert.equal(hold.read(answer), answer, `${answer}`);
+    assert.equal(hold.until(), null);
+    assert.equal(hold.read(0.64), 0.64, 'over for good: the old start given again is read as it is');
+  }
+});
+
+test('onCommit’s answer: false ends the hold at once; anything else keeps it', () => {
   const { hold } = held<number>();
-  hold.input(0.7);
+  hold.read(0.64);
   hold.keep({ value: 0.73, from: 0.64 });
-  assert.equal(hold.read(0.2), 0.2);
-  assert.equal(hold.until(), null);
-  assert.equal(hold.read(0.64), 0.64, 'over for good: the old start is not taken for the commit after it');
+  hold.answer(undefined);
+  hold.answer(true);
+  assert.equal(hold.read(0.64), 0.73);
+  hold.answer(false);
+  assert.equal(hold.read(0.64), 0.64);
 });
 
-test('the bound: HOLD_MOST after the commit the value given is read, whatever it is (an application that refuses)', () => {
+test('the bound: HOLD_MOST after the first commit left unanswered, not restarted by the commits after it', () => {
   const { hold, time } = held<number>();
+  hold.read(0.64);
   hold.keep({ value: 0.73, from: 0.64 });
   assert.equal(hold.until(), HOLD_MOST);
+  time.now = 300;
+  assert.equal(hold.read(0.64), 0.73);
+  hold.keep({ value: 0.82, from: 0.73 });
+  assert.equal(hold.until(), HOLD_MOST, 'the second commit in the same silence keeps the first one’s time');
   time.now = HOLD_MOST - 1;
-  assert.equal(hold.read(0.64), 0.73, 'before the bound');
+  assert.equal(hold.read(0.64), 0.82, 'the latest value');
   time.now = HOLD_MOST;
   assert.equal(hold.read(0.64), 0.64, 'at the bound');
   assert.equal(hold.until(), null);
 });
 
-test('the next commit holds in its turn, and what the first waited for is still on the way (a third gesture too)', () => {
+test('a commit after the application answered the one before holds afresh, from the value it now gives', () => {
   const { hold, time } = held<number>();
-  hold.input(0.7);
+  hold.read(0.64);
   hold.keep({ value: 0.73, from: 0.64 });
-  assert.equal(hold.read(0.64), 0.73);
   time.now = 300;
-  hold.input(0.8);
-  hold.keep({ value: 0.82, from: 0.73 });
-  assert.equal(hold.read(0.64), 0.82, 'the first one’s from');
-  assert.equal(hold.read(0.7), 0.82, 'the first one’s input');
-  assert.equal(hold.read(0.73), 0.82, 'the first one applied');
-  hold.keep({ value: 0.9, from: 0.82 });
-  assert.equal(hold.read(0.8), 0.9, 'the second one’s input');
-  time.now = 300 + HOLD_MOST - 1;
-  assert.equal(hold.read(0.64), 0.9, 'the bound runs from the last commit');
-  assert.equal(hold.read(0.9), 0.9);
-  assert.equal(hold.until(), null, 'caught up with the last');
-});
-
-test('a gesture in hand is read as its last input, whatever is given; a cancel forgets its inputs, and the hold before it stays', () => {
-  const { hold } = held<number>();
-  hold.keep({ value: 0.73, from: 0.64 });
-  hold.input(0.75);
-  hold.input(0.78);
-  assert.equal(hold.read(0.64), 0.78, 'the start given, late');
-  assert.equal(hold.read(0.75), 0.78, 'an input of its own coming back late');
-  assert.equal(hold.until() !== null, true, 'neither ends the hold before it');
-  hold.forget();
-  assert.equal(hold.read(0.64), 0.73, 'the hold stays after a cancel');
-  assert.equal(hold.read(0.75), 0.75, 'a forgotten input is from outside');
-});
-
-test('a gesture in hand with nothing held: its last input, then (forgotten) what is given', () => {
-  const { hold } = held<number>();
-  hold.input(0.7);
-  assert.equal(hold.read(0.64), 0.7);
-  assert.equal(hold.read(0.2), 0.7, 'a value from outside during a gesture: the gesture owns what is drawn');
-  hold.forget();
-  assert.equal(hold.read(0.2), 0.2);
-});
-
-test('a gesture’s inputs are kept with its commit only: the next commit does not wait for them twice', () => {
-  const { hold } = held<number>();
-  hold.input(0.5);
-  hold.forget();
-  hold.keep({ value: 0.73, from: 0.64 });
-  assert.equal(hold.read(0.5), 0.5, 'an input of a cancelled gesture is not waited for');
-  hold.input(0.7);
-  hold.keep({ value: 0.73, from: 0.64 });
   assert.equal(hold.read(0.73), 0.73, 'caught up');
-  hold.keep({ value: 0.9, from: 0.73 });
-  assert.equal(hold.read(0.7), 0.7, 'an input of a gesture whose commit was applied is not waited for again');
+  hold.keep({ value: 0.82, from: 0.73 });
+  assert.equal(hold.until(), 300 + HOLD_MOST);
+  assert.equal(hold.read(0.73), 0.82);
 });
 
-test('by content: a copy of the from or of an input holds, a copy of the value catches up', () => {
+test('by content: a copy of what was given keeps the hold; a copy of the commit ends it', () => {
   const { hold } = held<{ x: number; y: number }>();
-  hold.input({ x: 0.55, y: 0.5 });
+  hold.read({ x: 0.5, y: 0.5 });
   hold.keep({ value: { x: 0.6, y: 0.5 }, from: { x: 0.5, y: 0.5 } });
-  const a = hold.read({ x: 0.5, y: 0.5 });
-  assert.equal(a.x, 0.6);
-  assert.equal(hold.read({ x: 0.55, y: 0.5 }).x, 0.6);
+  assert.equal(hold.read({ x: 0.5, y: 0.5 }).x, 0.6);
   assert.equal(hold.read({ x: 0.6, y: 0.5 }).x, 0.6);
   assert.equal(hold.until(), null);
 });
 
-test('trail: the commit’s value first, then all it waits for; nothing when nothing is held', () => {
+test('clear ends the hold at once', () => {
   const { hold } = held<number>();
-  assert.deepEqual(hold.trail(), []);
-  hold.input(0.7);
+  hold.read(0.64);
   hold.keep({ value: 0.73, from: 0.64 });
-  hold.input(0.8);
-  hold.keep({ value: 0.82, from: 0.73 });
-  assert.deepEqual(hold.trail(), [0.82, 0.64, 0.7, 0.73, 0.73, 0.8]);
-  hold.read(0.82);
-  assert.deepEqual(hold.trail(), []);
-});
-
-test('clear ends the hold at once; a gesture in hand goes on', () => {
-  const { hold } = held<number>();
-  hold.input(0.7);
-  hold.keep({ value: 0.73, from: 0.64 });
-  hold.input(0.8);
   hold.clear();
-  assert.equal(hold.until(), null);
-  assert.equal(hold.read(0.64), 0.8, 'the gesture in hand');
-  hold.forget();
   assert.equal(hold.read(0.64), 0.64);
+  assert.equal(hold.quiet(), undefined);
 });
 
 // ------------------------------------------------------------------------------------------------- the hook
@@ -249,7 +215,10 @@ test('the hook: unmounted while it holds, no frame is left asking', async () => 
 test('the hook: at the bound the hold is over even for a part that reads it only when a gesture begins', async () => {
   const seen: { hold: CommitHold<number> | null; renders: number } = { hold: null, renders: 0 };
   function Quiet() {
-    seen.hold = useCommitHold<number>(() => dom);
+    const hold = useCommitHold<number>(() => dom);
+    // Read once, as it was first drawn; never again.
+    if (!seen.hold) hold.read(0.64);
+    seen.hold = hold;
     seen.renders += 1;
     return null;
   }
@@ -258,4 +227,16 @@ test('the hook: at the bound the hold is over even for a part that reads it only
   for (let i = 0; i < Math.ceil(HOLD_MOST / 16) + 1; i += 1) await frame();
   assert.equal(seen.hold!.until(), null);
   assert.equal(seen.renders, 2, 'drawn once again at the bound');
+});
+
+test('the hook: onCommit answering false draws the part again at once, with what it is given', async () => {
+  const { seen, text } = mountHolder({ value: 0.64 });
+  await act(async () => {
+    seen.hold!.keep({ value: 0.73, from: 0.64 });
+    seen.poke();
+  });
+  assert.equal(text(), '0.73');
+  await act(async () => seen.hold!.answer(false));
+  assert.equal(text(), '0.64');
+  assert.equal(seen.hold!.until(), null);
 });

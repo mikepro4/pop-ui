@@ -152,7 +152,7 @@ export function useValueControl(props: ValueProps): ValueControl {
   const commitOwn = (commit: Commit<number>): void => {
     if (latest.current.value === undefined) setOwn(commit.value);
     setSettled((n) => n + 1);
-    latest.current.onCommit(commit);
+    return latest.current.onCommit(commit);
   };
   const cancelOwn = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
