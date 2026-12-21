@@ -25,8 +25,10 @@ export type HostEntry = HostWays & { lines: () => readonly MenuEntry[]; kind: st
 export type MenuHost = {
   /** The parts that joined with lines of their own, by their element. */
   own: Map<Element, HostEntry>;
-  /** The element whose menu is open now, if any. */
-  showing: Element | null;
+  /** The element whose menu is open now, if any (read when asked: the host itself never changes while it lives). */
+  readonly showing: Element | null;
+  /** Hears every change of `showing`, so that only the part whose menu opened or closed draws again. */
+  subscribe(listener: () => void): () => void;
   /** Opens the menu of what `element` is: at a point, or at the element as from the keyboard when none is given. */
   open(element: Element, at?: { x: number; y: number }, how?: MenuHow): void;
 };

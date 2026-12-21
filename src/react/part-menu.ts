@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type RefObject,
@@ -56,6 +57,8 @@ export function placeAt(element: Element): MenuPlace {
   const box = element.getBoundingClientRect();
   return { x: box.left, y: box.bottom + 4, how: 'keyboard' };
 }
+
+const noWatch = (): (() => void) => () => undefined;
 
 /** How a menu place was asked for, in the provider's words. */
 export const howOf = (place: MenuPlace): MenuHow => (place.how === 'hold' ? 'touch' : place.how);
@@ -169,6 +172,12 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     [press, show],
   );
 
+  // Inside a provider: whether its menu is the one open, heard from the provider (only this part draws again).
+  const shownHere = useSyncExternalStore(
+    host?.subscribe ?? noWatch,
+    () => host !== null && host.showing !== null && host.showing === element.current,
+    () => false,
+  );
   const el = element.current;
   const menu =
     !joined && shown && has
@@ -176,7 +185,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
       : null;
   return {
     handlers,
-    open: joined ? host.showing !== null && host.showing === el : menu !== null,
+    open: joined ? shownHere : menu !== null,
     menu,
     joined,
     show,

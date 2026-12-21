@@ -573,3 +573,19 @@ test('a late frame of a flick moves the scale at most 32 ms’ worth', async () 
     performance.now = now;
   }
 });
+
+test('the ruler is handed to its drag once: drawing the Dial again adds no listener to it', () => {
+  const log = newLog();
+  const m = dial(log);
+  const el = ruler();
+  let added = 0;
+  const add = el.addEventListener.bind(el);
+  el.addEventListener = ((...args: Parameters<HTMLElement['addEventListener']>) => {
+    added += 1;
+    return add(...args);
+  }) as HTMLElement['addEventListener'];
+  const props = { label: 'Glow', min: 0, max: 2, step: 0.01, resetValue: 0, onCommit() {} };
+  for (const value of [0.13, 0.27, 0.46, 0.58, 0.71]) m.render(h(Dial, { ...props, value } as DialProps));
+  assert.equal(root().querySelector('.pu-dial__number')?.textContent, '0.71', 'it drew again');
+  assert.equal(added, 0, 'no listener added to the ruler');
+});

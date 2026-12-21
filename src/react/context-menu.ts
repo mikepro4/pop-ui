@@ -618,9 +618,29 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     };
   }, [scope, open]);
 
+  // The host never changes while the provider lives (a part joined to it does not draw again when any menu opens):
+  // what is showing is read when asked, and heard by the one part it concerns.
+  const showing = useRef<Element | null>(null);
+  const watchers = useRef(new Set<() => void>()).current;
+  useEffect(() => {
+    showing.current = opened?.target.element ?? null;
+    for (const watcher of [...watchers]) watcher();
+  }, [opened, watchers]);
   const value = useMemo<Provider>(
-    () => ({ registry, own, open, close, showing: opened?.target.element ?? null }),
-    [registry, own, open, close, opened],
+    () => ({
+      registry,
+      own,
+      open,
+      close,
+      get showing() {
+        return showing.current;
+      },
+      subscribe: (listener: () => void) => {
+        watchers.add(listener);
+        return () => void watchers.delete(listener);
+      },
+    }),
+    [registry, own, open, close, watchers],
   );
 
   const menu = opened

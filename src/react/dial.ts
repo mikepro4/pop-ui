@@ -7,7 +7,7 @@
 // The keys, Reset, typing in place and the pad's figure go through useValue, as every value of POP UI does; the ruler
 // is a usePointerDrag. While a finger moves or the ruler runs, the scale, the number, the dot and the slider's value
 // are written to the elements by ref: React draws at a gesture's start and end, never per move.
-import { createElement, Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
@@ -486,6 +486,9 @@ function DialBase(props: DialProps): JSX.Element {
       };
     },
   });
+  // One ref for the ruler for as long as the dial lives: a new one each render would hand the element to the drag
+  // again, and the drag listens to it natively (its listeners would pile up with every render).
+  const rulerRef = useMemo(() => joinRefs<HTMLDivElement | null>(ruler, drag.ref), [drag.ref]);
 
   // Unmounting ends everything silently: no frame, timer or listener is left, nothing is committed.
   useEffect(
@@ -624,7 +627,7 @@ function DialBase(props: DialProps): JSX.Element {
   const ruler$ = createElement(
     'div',
     {
-      ref: joinRefs<HTMLDivElement | null>(ruler, drag.ref),
+      ref: rulerRef,
       className: 'pu-dial__ruler',
       role: 'slider',
       tabIndex: off ? -1 : 0,

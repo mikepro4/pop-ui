@@ -5,8 +5,8 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount, placeAt, press, rightClick, wait } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, type ReactNode } from 'react';
-import { ContextMenuProvider, defineMenus, type MenuDefinition, type MenuTarget } from './context-menu.ts';
+import { act, createElement as h, useRef, type ReactNode } from 'react';
+import { ContextMenuProvider, defineMenus, useOwnMenu, type MenuDefinition, type MenuTarget } from './context-menu.ts';
 import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { Keyframe } from './keyframe.ts';
@@ -433,4 +433,40 @@ test('Dial inside a provider: with no onMenu it names its kind and the registryâ
   cleanup();
   mount(h(Dial, { label: 'Glow', value: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit() {} }));
   assert.ok(!dom.document.querySelector('.pu-dial')!.hasAttribute('data-menu'), 'outside a provider it names none');
+});
+
+test('a menu opening inside a provider draws again only the part it is for, which then knows it is open', async () => {
+  const { Profiler } = await import('react');
+  let otherRenders = 0;
+  inProvider(
+    h(
+      'div',
+      null,
+      h(IconButton, { id: 'first', icon: Icon, label: 'First', menu: [{ id: 'a', label: 'A line' }] }),
+      h(Profiler, { id: 'other', onRender: () => void (otherRenders += 1) }, row(), h(Section, { title: 'Colour', menu: [{ id: 'b', label: 'B' }], children: 'rows' })),
+    ),
+  );
+  const before = otherRenders;
+  rightClick(dom.document.getElementById('first')!);
+  assert.equal(menus(), 1);
+  // While its menu is open the button keeps its tooltip shut: it knows the menu is its own.
+  assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
+  escape();
+  rightClick(dom.document.getElementById('first')!);
+  escape();
+  assert.equal(otherRenders, before, 'the row and the section were not drawn again');
+  cleanup();
+
+  function Probe(): ReactNode {
+    const ref = useRef<HTMLDivElement | null>(null);
+    const own = useOwnMenu(ref, [{ id: 'x', label: 'X' }], 'value', { name: 'Probe' });
+    return h('div', { ref, id: 'probe', 'data-open': String(own.open), onContextMenu: own.handlers.onContextMenu }, 'probe');
+  }
+  inProvider(h(Probe));
+  const probe = dom.document.getElementById('probe')!;
+  assert.equal(probe.getAttribute('data-open'), 'false');
+  rightClick(probe);
+  assert.equal(probe.getAttribute('data-open'), 'true', 'its open is true while its menu is');
+  escape();
+  assert.equal(probe.getAttribute('data-open'), 'false');
 });
