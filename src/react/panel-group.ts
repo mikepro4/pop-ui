@@ -186,9 +186,9 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   const stepRef = useRef(0);
   const measured = useRef(false);
   const tight = !row && link?.tight === true;
+  const tightRef = useRef(tight);
+  tightRef.current = tight;
   const standing = tight ? Math.max(step, lastStep(room)) : step;
-  const standingRef = useRef(standing);
-  standingRef.current = standing;
   const [own, setOwn] = useState<Record<string, DockShape>>(() => ({ ...(defaultLayout ?? {}) }));
   const ownRef = useRef(own);
   ownRef.current = own;
@@ -227,22 +227,24 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       if (say) announce(next.folded ? words.folded(docked.title) : words.opened(docked.title), doc);
     }
     latest.current.onLayout?.(layout, 'person');
-    if (latest.current.storageKey) writeStore(latest.current.storageKey, standingRef.current, layout);
+    if (latest.current.storageKey) writeStore(latest.current.storageKey, tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current, layout);
   }, [words]);
 
   // The room crossing into another step: the room decides again (a person's choices were for the step they made them
   // on). The first measure only finds where the group stands. Declared before the measure, so it runs first.
-  const settled = useRef<number | null>(null);
+  const seen = useRef<number | null>(null);
+  const finding = useRef(false);
   useBrowserLayoutEffect(() => {
-    if (!measured.current) return;
-    if (settled.current === null || settled.current === standing) {
-      settled.current = standing;
+    const was = seen.current;
+    seen.current = standing;
+    if (was === null || was === standing || !measured.current) return;
+    if (finding.current) {
+      finding.current = false;
       return;
     }
-    settled.current = standing;
     setOwn({});
     const fresh = shapeAt(roomRef.current, standing);
-    const layout: PanelLayout = Object.fromEntries(latest.current.docks.map((d) => [d.id, { ...(fresh[d.id] ?? { size: d.dock.rest, folded: false }), size: heldTo(fresh[d.id]?.size ?? d.dock.rest, d.dock) }]));
+    const layout: PanelLayout = Object.fromEntries(latest.current.docks.map((d) => [d.id, { folded: fresh[d.id]?.folded ?? false, size: heldTo(fresh[d.id]?.size ?? d.dock.rest, d.dock) }]));
     latest.current.onLayout?.(layout, 'room');
   }, [standing]);
 
@@ -261,6 +263,8 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       const rail = densityAt(el) === 'touch' ? 52 : 40;
       metrics.current = { gap, rail };
       const next = stepFor({ ...roomRef.current, gap, rail }, length);
+      // The first measure moving the group off the step it was first drawn on is finding its place, not a crossing.
+      if (!measured.current) finding.current = next !== stepRef.current;
       measured.current = true;
       if (next !== stepRef.current) {
         stepRef.current = next;
@@ -285,7 +289,9 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   useEffect(() => {
     if (!storageKey) return;
     const kept = readStore(storageKey);
-    if (!kept || kept.step !== standingRef.current) return;
+    // Where the group stands now, as measured (this runs before the render the measure asked for).
+    const now = tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current;
+    if (!kept || kept.step !== now) return;
     const ids = new Set(latest.current.docks.map((d) => d.id));
     const layout = Object.fromEntries(Object.entries(kept.layout).filter(([id]) => ids.has(id)));
     if (!Object.keys(layout).length) return;
@@ -461,7 +467,8 @@ function Edge(props: EdgeProps): JSX.Element {
     s.now = folding ? -1 : size;
     if (folding !== s.folding) {
       s.folding = folding;
-      el.toggleAttribute('data-folding', folding);
+      if (folding) el.setAttribute('data-folding', '');
+      else el.removeAttribute('data-folding');
     }
     el.style.setProperty('--pu-dock-size', folding ? 'var(--pu-rail)' : `${size}px`);
     if (tag.current) tag.current.textContent = folding ? words.foldTag : String(size);

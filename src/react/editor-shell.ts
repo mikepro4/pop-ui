@@ -246,9 +246,9 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   const regions = useCallback((): HTMLElement[] => {
     const el = root.current;
     if (!el) return [];
-    return Array.from(el.querySelectorAll<HTMLElement>('.pu-shell__bar, .pu-shell__float, .pu-dock, .pu-shell__picture')).filter(
-      (r) => r.closest('.pu-shell') === el && r.getClientRects().length > 0,
-    );
+    // Only the picture while bare; otherwise every region this shell draws (a nested shell's are its own).
+    const found = Array.from(el.querySelectorAll<HTMLElement>('.pu-shell__bar, .pu-shell__float, .pu-dock, .pu-shell__picture')).filter((r) => r.closest('.pu-shell') === el);
+    return el.hasAttribute('data-bare') ? found.filter((r) => r.classList.contains('pu-shell__picture')) : found;
   }, []);
   const enter = (region: HTMLElement): void => {
     const target = region.matches('.pu-dock[data-folded]')
