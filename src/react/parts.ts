@@ -61,19 +61,6 @@ export function joinRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
 /** The layout effect in a browser and nothing on a server (where it would warn). */
 export const useBrowserLayoutEffect: typeof useLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
-/** True while developing: warnings are given only then. */
-export function developing(): boolean {
-  return typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
-}
-
-const warned = new Set<string>();
-/** Warns once per message, while developing. */
-export function warnOnce(message: string): void {
-  if (!developing() || warned.has(message)) return;
-  warned.add(message);
-  console.warn(`POP UI: ${message}`);
-}
-
 /**
  * The props of an element a part is handed (a trigger, a link drawn as a button) joined with the part's own: the
  * element's handler runs first, and the part's does not run if it called preventDefault; class names are joined;
