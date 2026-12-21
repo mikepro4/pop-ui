@@ -240,7 +240,7 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
  */
 export function useFieldTyping(own: () => HTMLElement | null | undefined): {
   onPointerDownCapture(event: { timeStamp: number; button: number; ctrlKey: boolean; pointerType: string }): void;
-  typing(event: { target: EventTarget | null; timeStamp: number; type: string }): boolean;
+  typing(event: { target: EventTarget | null; timeStamp: number; type: string; button?: number }): boolean;
 } {
   // The press that asks for a menu (the right button, ⌃ with a click, a finger or a pen), and whether the field was
   // typed in as it began; a contextmenu takes it once. A click that only focuses the field is not one.
@@ -259,6 +259,10 @@ export function useFieldTyping(own: () => HTMLElement | null | undefined): {
       if (event.type === 'keydown') return true;
       const press = pressed.current;
       if (event.type === 'contextmenu') pressed.current = null;
+      // No button (−1) and the field focused by now: the menu of the selection a tap made (a phone's browser asks for
+      // it when the tap's focus selects the number), not a right click, not a long press (the field is focused only
+      // after the finger lifts): the person is about to type.
+      if (event.type === 'contextmenu' && event.button === -1 && field.ownerDocument.activeElement === field) return true;
       if (press && event.timeStamp - press.at < 2000) return press.typing;
       return field.ownerDocument.activeElement === field;
     },

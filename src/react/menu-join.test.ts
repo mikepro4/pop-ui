@@ -741,6 +741,32 @@ test('outside a provider a hold on a control in a panel or a section’s head th
   assert.equal(tick.count(), 1, 'with its tick');
 });
 
+test('a tap on a value’s number under a finger is for typing: the contextmenu a phone sends for the selection the tap made opens nothing; a hold at rest still opens the value’s', async () => {
+  for (const provided of [true, false]) {
+    if (provided) inProvider(value({ prefix: 'S' }));
+    else mount(value({ prefix: 'S' }));
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-value input')!;
+    const id = (pointerIds += 1);
+    // The tap: the finger goes down on the field at rest and lifts; the press the browser makes up after it focuses the
+    // field (which selects its number), and the browser asks for the selection's menu: no button, after the lift.
+    await act(async () => pointer(field, 'pointerdown', 20, { pointerType: 'touch', pointerId: id }));
+    await act(async () => pointer(field, 'pointerup', 20, { pointerType: 'touch', pointerId: id }));
+    act(() => field.focus());
+    const asked = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: -1, pointerType: 'touch', pointerId: id, clientX: 20, clientY: 10 });
+    act(() => void field.dispatchEvent(asked));
+    await act(async () => wait(20));
+    const where = provided ? 'inside' : 'outside';
+    assert.equal(menus(), 0, `${where}: no menu`);
+    assert.equal(asked.defaultPrevented, false, `${where}: left to the system`);
+    assert.ok(dom.document.activeElement === field, `${where}: the field keeps the focus, for typing`);
+    // A hold at rest (not typed in) still opens the value's menu.
+    act(() => field.blur());
+    await hold(dom.document.querySelector('.pu-value__prefix')!, (pointerIds += 1));
+    assert.equal(menus(), 1, `${where}: a hold at rest`);
+    cleanup();
+  }
+});
+
 test('inside a provider a hold or a contextmenu on an open sheet’s scrim opens nothing of what is under it', async () => {
   inProvider(h('div', { 'data-density': 'touch' }, value({ prefix: 'S' })));
   await hold(dom.document.querySelector('.pu-value__prefix')!, (pointerIds += 1));
