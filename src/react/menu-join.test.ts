@@ -610,3 +610,48 @@ test('outside a provider too, a hold on a control among a section’s actions is
   await hold(dom.document.querySelector('.pu-section__toggle')!, (pointerIds += 1));
   assert.deepEqual(words(), ['Fold all']);
 });
+
+// ------------------------------------------------------------------------------------------ the review's round
+
+test('inside a provider a hold on a row’s name ends its scrub before the menu: the lift neither commits nor focuses the field', async () => {
+  let commits = 0;
+  inProvider(row({ onCommit: () => void (commits += 1) }));
+  const name = dom.document.querySelector('.pu-value-row__name')!;
+  await act(async () => pointer(name, 'pointerdown', 20, { pointerType: 'touch', pointerId: 401 }));
+  await act(async () => pointer(name, 'pointermove', 22, { pointerType: 'touch', pointerId: 401 }));
+  await act(async () => wait(520));
+  assert.equal(menus(), 1);
+  await act(async () => pointer(name, 'pointermove', 60, { pointerType: 'touch', pointerId: 401 }));
+  await act(async () => pointer(name, 'pointerup', 60, { pointerType: 'touch', pointerId: 401 }));
+  assert.equal(commits, 0, 'the scrub ended with the hold');
+  assert.ok(dom.document.activeElement !== dom.document.querySelector('.pu-value-row input'), 'the field is not focused');
+});
+
+test('inside a provider focus goes back to the part’s own place when its menu closes (a section’s toggle)', () => {
+  inProvider(h(Section, { title: 'Colour', menu: [{ id: 'own', label: 'Fold all' }], children: 'rows' }));
+  const toggle = dom.document.querySelector<HTMLElement>('.pu-section__toggle')!;
+  rightClick(toggle);
+  assert.equal(menus(), 1);
+  escape();
+  assert.ok(dom.document.activeElement === toggle, 'focus on the toggle');
+});
+
+test('a part with its own menu leaves alone a right click that something inside it answered', () => {
+  function Holder(): ReactNode {
+    const ref = useRef<HTMLDivElement | null>(null);
+    const own = useOwnMenu(ref, [{ id: 'x', label: 'The holder’s' }], 'value');
+    return h('div', { ref, id: 'holder', onContextMenu: own.handlers.onContextMenu }, h('span', { id: 'answers', onContextMenu: (e: { preventDefault(): void }) => e.preventDefault() }, 'answers'), own.menu);
+  }
+  mount(h(Holder));
+  rightClick(dom.document.getElementById('answers')!);
+  assert.equal(menus(), 0);
+  rightClick(dom.document.getElementById('holder')!);
+  assert.deepEqual(words(), ['The holder’s']);
+});
+
+test('a part whose lines go away is no longer the provider’s own: its old lines never come back', () => {
+  const m = inProvider(h(IconButton, { id: 'b', icon: Icon, label: 'More', menu: [{ id: 'old', label: 'Old line' }] }));
+  m.render(h(ContextMenuProvider, { registry: defineMenus(definition()), children: h('div', { id: 'page' }, h(IconButton, { id: 'b', icon: Icon, label: 'More' })) }));
+  rightClick(dom.document.getElementById('b')!);
+  assert.deepEqual(words(), ['Paste here']);
+});
