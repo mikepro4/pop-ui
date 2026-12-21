@@ -486,6 +486,12 @@
     background: var(--pu-line);
   }
 
+  /* One key colour in the whole timeline: the name column's Keyframe draws its diamond in the lanes' key colour
+     (--pu-timeline-key-mark, read here as already worked out above, so the two never differ in any theme). */
+  .pu-timeline__name .pu-keyframe {
+    --pu-key-mark: var(--pu-timeline-key-mark);
+  }
+
   .pu-timeline__name {
     position: sticky;
     left: 0;
@@ -1158,6 +1164,8 @@
     background: var(--pu-well);
     color: var(--pu-ink-2);
     cursor: default;
+    --pu-easeglyph-w: 30px;
+    --pu-easeglyph-h: 18px;
     transition:
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       color var(--pu-duration-fast) var(--pu-ease-colour);
@@ -1175,20 +1183,6 @@
   .pu-keypopover__pick[aria-pressed="true"] {
     background: var(--pu-fill-chosen);
     color: var(--pu-ink-1);
-  }
-
-  .pu-keypopover__pick > svg {
-    width: 30px;
-    height: 18px;
-    overflow: visible;
-  }
-
-  .pu-keypopover__pick path {
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.5px;
   }
 
   /* --------------------------------------------------------------------------------------- a contrast theme */
