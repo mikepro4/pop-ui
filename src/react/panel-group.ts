@@ -544,7 +544,13 @@ type EdgeProps = {
   apply(id: string, patch: Partial<DockShape>, say?: boolean): void;
 };
 
-/** The edge: a separator in the gap, dragged, double-clicked, keyed. */
+/**
+ * The edge: a separator in the gap, dragged, double-clicked, keyed. Its menu (fold or open, back to rest) and the rail's
+ * are given to a context-menu provider when there is one. Without one, a right click on an edge or a rail opens
+ * nothing and still keeps the browser's menu away, by decision: what that menu would hold is already one gesture away
+ * (the fold button, ↵ on the edge and a double click do the same things), and the browser's own menu has nothing for
+ * an edge.
+ */
 function Edge(props: EdgeProps): JSX.Element {
   const { docked, shape, row, words, keys, slot, group, apply } = props;
   const { id, dock, title } = docked;
