@@ -66,6 +66,7 @@ const row = (more: Partial<ValueRowProps> = {}) =>
   h(ValueRow, { label: 'Glow', look: 'field', min: 0, max: 2, step: 0.01, resetValue: 0, value: 0.64, onCommit() {}, onKey() {}, ...more } as ValueRowProps);
 
 const ROW_LINES = ['Reset to default', 'Add a keyframe', 'Copy the value', 'Paste the value'];
+const FIELD_LINES = ['Cut', 'Copy', 'Paste', 'Select all'];
 
 test('ValueRow inside a provider: one menu, its own lines and then the registry’s for a value, by a right click, ⇧ F10 and a hold', async () => {
   inProvider(row());
@@ -79,17 +80,19 @@ test('ValueRow inside a provider: one menu, its own lines and then the registry�
 
   // On its own number field: the value's menu, not the field's Cut, Copy and Paste.
   const input = dom.document.querySelector<HTMLInputElement>('.pu-value-row input')!;
+  // (The menu gave focus back to the field: at rest again.)
+  act(() => input.blur());
   rightClick(input);
-  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value'], 'the field of a value is the value');
+  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value'], 'the field of a value at rest is the value');
   escape();
 
+  // Being typed in (it has the keyboard), the same field is a field.
   act(() => input.focus());
   act(() => key(input, 'keydown', 'F10', { shiftKey: true }));
   assert.equal(menus(), 1);
-  assert.deepEqual(words(), [...ROW_LINES, 'Lock the value']);
-  assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), 'reset', 'from the keyboard, the first line in hand');
+  assert.deepEqual(words(), FIELD_LINES);
   escape();
-  assert.ok(dom.document.activeElement === input, 'focus back on the field');
+  act(() => input.blur());
 
   await hold(name, 31);
   assert.equal(menus(), 1, 'one menu after a hold');
@@ -158,8 +161,9 @@ test('Value inside a provider: its lines and the registry’s, by a right click 
   escape();
   act(() => input.focus());
   act(() => key(input, 'keydown', 'ContextMenu'));
-  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value']);
+  assert.deepEqual(words(), FIELD_LINES, 'being typed in: the field’s');
   escape();
+  act(() => input.blur());
   await hold(dom.document.querySelector('.pu-value__prefix')!, 33);
   assert.equal(menus(), 1);
   assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value', 'Lock the value']);
@@ -474,12 +478,88 @@ test('a menu opening inside a provider draws again only the part it is for, whic
 test('from the keyboard a joined part’s menu stands at what has the keyboard, not at the part', () => {
   const seen: { x: number; y: number }[] = [];
   const registry = defineMenus(definition());
-  mount(h(ContextMenuProvider, { registry, beforeOpen: (t: MenuTarget) => void seen.push(t.at), children: row() }));
+  mount(h(ContextMenuProvider, { registry, beforeOpen: (t: MenuTarget) => void seen.push(t.at), children: row({ look: 'track' }) }));
   const rowEl = dom.document.querySelector('.pu-value-row')!;
-  const input = dom.document.querySelector<HTMLInputElement>('.pu-value-row input')!;
+  const slider = dom.document.querySelector<HTMLElement>('.pu-value-row [role="slider"]')!;
   placeAt(rowEl, { left: 0, top: 100, width: 300, height: 28 });
-  placeAt(input, { left: 120, top: 104, width: 100, height: 20 });
-  act(() => input.focus());
-  act(() => key(input, 'keydown', 'F10', { shiftKey: true }));
-  assert.deepEqual(seen.at(-1), { x: 136, y: 120 }, '16 px in from the field’s start, 4 px above its foot');
+  placeAt(slider, { left: 120, top: 104, width: 100, height: 20 });
+  act(() => slider.focus());
+  act(() => key(slider, 'keydown', 'F10', { shiftKey: true }));
+  assert.equal(seen.at(-1) !== undefined && words()[0], 'Reset to default', 'the value’s menu');
+  assert.deepEqual(seen.at(-1), { x: 136, y: 120 }, '16 px in from the track’s start, 4 px above its foot');
+});
+
+// ------------------------------------------------------------------------- a number being typed in is a field
+
+type Route = 'right click' | 'Menu key' | '⇧ F10' | 'hold';
+type Seen = { words: string[]; prevented: boolean };
+let pointerIds = 200;
+
+/** One cell: the part, typed in or at rest, by one route; what opens and whether the browser's own was prevented. */
+async function cell(part: 'Value' | 'ValueRow' | 'Custom', typed: boolean, route: Route, provided: boolean): Promise<Seen> {
+  const keyed = route === 'Menu key' || route === '⇧ F10';
+  // At rest the keyboard is on the value's track (its field, once focused, is being typed in).
+  const look = keyed && !typed && part !== 'Custom' ? 'track' : 'field';
+  const tree =
+    part === 'Value'
+      ? value({ look, prefix: 'S' })
+      : part === 'ValueRow'
+        ? row({ look })
+        : h(ValueRow.Custom, { label: 'Title', onReset() {}, children: h('input', { id: 'custom', defaultValue: 'Spring' }) });
+  if (provided) inProvider(tree);
+  else mount(tree);
+  const field = dom.document.querySelector<HTMLElement>(part === 'Custom' ? '#custom' : '.pu-value input')!;
+  const slider = dom.document.querySelector<HTMLElement>('[role="slider"]');
+  if (typed) act(() => field.focus());
+  let prevented = false;
+  if (route === 'right click') {
+    pointer(field, 'pointerdown', 20, { button: 2, buttons: 2 });
+    // A browser puts the focus in the field with the right button's own press.
+    act(() => field.focus());
+    prevented = rightClick(field, 20, 10).defaultPrevented;
+  } else if (keyed) {
+    const at = typed || part === 'Custom' ? field : slider!;
+    act(() => at.focus());
+    const event = new dom.KeyboardEvent('keydown', { key: route === 'Menu key' ? 'ContextMenu' : 'F10', shiftKey: route === '⇧ F10', bubbles: true, cancelable: true });
+    act(() => at.dispatchEvent(event));
+    prevented = event.defaultPrevented;
+  } else {
+    const id = (pointerIds += 1);
+    await act(async () => pointer(field, 'pointerdown', 20, { pointerType: 'touch', pointerId: id }));
+    await act(async () => wait(520));
+    // The contextmenu a phone sends during a long press.
+    const phone = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: id, clientX: 20, clientY: 10 });
+    act(() => void field.dispatchEvent(phone));
+    prevented = phone.defaultPrevented;
+    await act(async () => pointer(field, 'pointerup', 20, { pointerType: 'touch', pointerId: id }));
+  }
+  const seen = { words: menus() > 1 ? ['(two menus)'] : words(), prevented };
+  cleanup();
+  return seen;
+}
+
+test('a number being typed in is a field by every way, at rest it is the value; a consumer’s text field in a row is always a field', async () => {
+  const VALUE = ['Reset to default', 'Copy the value', 'Paste the value'];
+  const routes: Route[] = ['right click', 'Menu key', '⇧ F10', 'hold'];
+  const results: string[] = [];
+  const expect = (part: string, typed: boolean, route: Route, provided: boolean): Seen => {
+    const field = part === 'Custom' || typed;
+    const lines = part === 'Value' ? VALUE : part === 'ValueRow' ? ROW_LINES : [];
+    if (field) {
+      // Inside a provider the field's menu; outside one the browser's own; a long press is always the system's.
+      if (route === 'hold') return { words: [], prevented: false };
+      return provided ? { words: FIELD_LINES, prevented: true } : { words: [], prevented: false };
+    }
+    return { words: provided ? [...lines, 'Lock the value'] : lines, prevented: true };
+  };
+  for (const part of ['Value', 'ValueRow', 'Custom'] as const)
+    for (const typed of [true, false])
+      for (const route of routes)
+        for (const provided of [true, false]) {
+          const got = await cell(part, typed, route, provided);
+          const want = expect(part, typed, route, provided);
+          const name = `${part} ${typed ? 'typed' : 'at rest'} ${route} ${provided ? 'inside' : 'outside'}`;
+          if (JSON.stringify(got) !== JSON.stringify(want)) results.push(`${name}: ${JSON.stringify(got)} wanted ${JSON.stringify(want)}`);
+        }
+  assert.deepEqual(results, [], 'every cell as the rule says');
 });

@@ -32,6 +32,7 @@ import {
   drawValue,
   isMenuKey,
   placeAt,
+  useFieldTyping,
   useValueControl,
   valueLines,
   valueState,
@@ -93,6 +94,8 @@ type Shell = {
   focusable: () => HTMLElement | null;
   /** Its menu: a right click, or a finger or a pen held still, ⇧ F10 or the Menu key; a provider's when inside one. */
   own: OwnMenu;
+  /** Whether a press or a key lands in a text field being typed in (a field, not the row). */
+  field: ReturnType<typeof useFieldTyping>;
   /** Under a finger, a tap on the row (but its key slot): the Dial in a sheet. */
   tap?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
   /** The row in its one-line touch form, whose tap opens the Dial. */
@@ -150,7 +153,7 @@ function useKeyUnderPointer(onKey: (() => void) | undefined, off: boolean) {
 }
 
 function drawRow(shell: Shell): JSX.Element {
-  const { parts, state, changed, messages, nameId, aboutId, said, name, control, own } = shell;
+  const { parts, state, changed, messages, nameId, aboutId, said, name, control, own, field } = shell;
   const press = own.handlers;
   const keyed = parts.keyed ?? 'none';
   const off = !!parts.disabled;
@@ -204,16 +207,17 @@ function drawRow(shell: Shell): JSX.Element {
             }
           : undefined,
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented) return;
+          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented || field.typing(event)) return;
           event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
           own.show(placeAt(at), at);
         },
-        onPointerDown: (event: Parameters<LongPressHandlers['onPointerDown']>[0]) => inside(event) && press.onPointerDown(event),
+        onPointerDownCapture: field.onPointerDownCapture,
+        onPointerDown: (event: Parameters<LongPressHandlers['onPointerDown']>[0]) => inside(event) && !field.typing(event) && press.onPointerDown(event),
         onPointerMove: (event: Parameters<LongPressHandlers['onPointerMove']>[0]) => inside(event) && press.onPointerMove(event),
         onPointerUp: (event: Parameters<LongPressHandlers['onPointerUp']>[0]) => inside(event) && press.onPointerUp(event),
         onPointerCancel: (event: Parameters<LongPressHandlers['onPointerCancel']>[0]) => inside(event) && press.onPointerCancel(event),
-        onContextMenu: (event: Parameters<LongPressHandlers['onContextMenu']>[0]) => inside(event) && press.onContextMenu(event),
+        onContextMenu: (event: Parameters<LongPressHandlers['onContextMenu']>[0]) => inside(event) && !field.typing(event) && press.onContextMenu(event),
         // The hook's leave stops a hold being timed; the row's own leave stops listening for K.
         onPointerLeave: (event: Parameters<LongPressHandlers['onPointerLeave']>[0]) => {
           press.onPointerLeave(event);
@@ -301,6 +305,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   const lines: readonly MenuEntry[] = Array.isArray(props.menu) ? props.menu : [base.reset, ...keyLine, { type: 'separator' }, base.copy, base.paste];
   // After a hold the press under it is no longer a scrub, nor a press that focuses the field.
   const own = useRowMenu(rowEl, menuOff ? false : lines, props.label, focusable, true, () => v.cancel());
+  const field = useFieldTyping(() => control.well.current?.querySelector<HTMLElement>('input'));
 
   let state: ValueState = valueState(props, v);
   if (state === 'rest' && props.linked) state = 'linked';
@@ -399,6 +404,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     rootRef: rowEl,
     focusable,
     own,
+    field,
     dial: dialForm,
     // The readout is what opened the Dial (a tap on the name lands on nothing that takes focus): focus goes back to it.
     tap:
@@ -431,6 +437,8 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   if (state === 'rest' && changed) state = 'overridden';
   const focusable = () => root.current?.querySelector<HTMLElement>('.pu-value-row__control :is(input, button, select, textarea, [tabindex]:not([tabindex="-1"]))') ?? null;
   const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable, false);
+  // A text field of the consumer's control is always a field.
+  const field = useFieldTyping(() => null);
   return drawRow({
     parts: props,
     state,
@@ -449,6 +457,7 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     },
     focusable,
     own,
+    field,
   });
 }
 

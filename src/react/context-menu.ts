@@ -28,7 +28,7 @@ import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { MenuHostContext, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
+import { MenuHostContext, typedFieldAt, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
 import { isRtl } from './float.ts';
 import { drawIcon, type IconLike } from './parts.ts';
 import { isMenuKey, nameOf } from './part-menu.ts';
@@ -114,16 +114,7 @@ const FIELD_ID = 'pu-field';
 
 // ------------------------------------------------------------------------------------------------- the field
 
-/** The text field an element is in: an input of text, a textarea or a contenteditable. */
-export function typedFieldAt(element: Element | null): HTMLElement | null {
-  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
-  if (!field) return null;
-  if (field.localName === 'input') {
-    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
-  }
-  if (field.localName === 'textarea') return field;
-  return field.isContentEditable ? field : null;
-}
+export { typedFieldAt };
 
 /** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
 function keyboardPoint(element: Element): { x: number; y: number } {
@@ -536,10 +527,12 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       }
       const target = event.target as Element | null;
       if (!target || typeof target.closest !== 'function') return;
+      // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar).
+      const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
+      if ((kind === 'touch' || kind === 'pen') && typedFieldAt(target)) return;
       afterWalk(event, walks, false, () => {
         if (mouse.defaultPrevented) return;
         event.preventDefault();
-        const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
         open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
       });
     };

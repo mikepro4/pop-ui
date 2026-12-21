@@ -70,3 +70,14 @@ export function useHostedMenu(
   });
   return host;
 }
+
+/** The text field an element is in: an input of text, a textarea or a contenteditable. */
+export function typedFieldAt(element: Element | null): HTMLElement | null {
+  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
+  if (!field) return null;
+  if (field.localName === 'input') {
+    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
+  }
+  if (field.localName === 'textarea') return field;
+  return field.isContentEditable ? field : null;
+}

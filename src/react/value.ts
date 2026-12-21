@@ -25,6 +25,7 @@ import { readTyped } from './sums.ts';
 import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { Tooltip } from './tooltip.ts';
 import { joinRefs } from './parts.ts';
+import { typedFieldAt } from './menu-host.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
 export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValue } from './use-value.ts';
@@ -230,6 +231,36 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
 
 
 
+/**
+ * Whether a press or a key lands in a text field being typed in. A number's own field is being typed in while it has
+ * the focus, read as the press began (a right click's own press puts the focus there); any other text field (a
+ * consumer's control in a row of its own) always is. Such a field is a field, not the value: the field's menu (Cut,
+ * Copy, Paste, Select all) inside a context-menu provider, the browser's own outside one, and a finger's long press
+ * there is the system's. At rest the same number is the value, whose menu every way opens.
+ */
+export function useFieldTyping(own: () => HTMLElement | null | undefined): {
+  onPointerDownCapture(event: { timeStamp: number }): void;
+  typing(event: { target: EventTarget | null; timeStamp: number; type: string }): boolean;
+} {
+  const pressed = useRef<{ at: number; typing: boolean } | null>(null);
+  return {
+    onPointerDownCapture: (event) => {
+      const input = own();
+      pressed.current = { at: event.timeStamp, typing: !!input && input.ownerDocument.activeElement === input };
+    },
+    typing: (event) => {
+      const field = typedFieldAt(event.target as Element | null);
+      if (!field) return false;
+      const input = own();
+      if (field !== input) return true;
+      if (event.type === 'keydown') return true;
+      const press = pressed.current;
+      if (press && event.timeStamp - press.at < 1000) return press.typing;
+      return field.ownerDocument.activeElement === field;
+    },
+  };
+}
+
 // ------------------------------------------------------------------------------------------------- drawing it
 
 /** How a row wires a Value it holds. */
@@ -384,14 +415,8 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
         // Disabled with a reason: still focusable and read, never changed.
         disabled: props.disabled === true,
         readOnly: reason ? true : undefined,
-        onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-          if (isMenuKey(event) && wiring.onMenuKey) {
-            event.preventDefault();
-            wiring.onMenuKey(event.currentTarget);
-            return;
-          }
-          input.onKeyDown?.(event);
-        },
+        // The field has the keyboard: it is being typed in, and the menu keys are the field's (useFieldTyping).
+        onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => input.onKeyDown?.(event),
       }),
       unit,
     ),
@@ -407,6 +432,7 @@ export function Value(props: ValueProps): JSX.Element {
   const rootEl = useRef<HTMLDivElement | null>(null);
   const home = () => control.well.current?.ownerDocument;
   const focusable = () => control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current;
+  const field = useFieldTyping(() => control.well.current?.querySelector<HTMLElement>('input'));
   const lines = valueLines(props, control, home);
   const items: MenuEntry[] = [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
   // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
@@ -427,7 +453,20 @@ export function Value(props: ValueProps): JSX.Element {
       onMenuKey: (element) => {
         if (!props.loading) own.show(placeAt(element), element);
       },
-      root: { ...own.handlers, onKeyDown: undefined, ...own.attributes, ref: joinRefs<HTMLDivElement | null>(rootEl, props.ref) },
+      root: {
+        ...own.handlers,
+        onKeyDown: undefined,
+        // Its number field being typed in is a field: its right click and a finger's long press are left alone.
+        onPointerDownCapture: field.onPointerDownCapture,
+        onPointerDown: (event: Parameters<typeof own.handlers.onPointerDown>[0]) => {
+          if (!field.typing(event)) own.handlers.onPointerDown(event);
+        },
+        onContextMenu: (event: Parameters<typeof own.handlers.onContextMenu>[0]) => {
+          if (!field.typing(event)) own.handlers.onContextMenu(event);
+        },
+        ...own.attributes,
+        ref: joinRefs<HTMLDivElement | null>(rootEl, props.ref),
+      },
     },
     { reason },
   );
