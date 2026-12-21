@@ -7,6 +7,7 @@ import { act, createElement as h, useState } from 'react';
 import type { Commit } from './types.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { mountTree } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 
 type Log = { inputs: number[]; commits: Commit<number>[]; cancels: number[]; keys: number };
 
@@ -103,7 +104,7 @@ test('every state the row marks: one data-state, with keyed, linked and changed 
 test('the key slot’s column is kept on a row with no keys and no onKey', () => {
   const t = mountTree(h(ValueRow, base()));
   assert.ok(t.q('.pu-value-row__key'));
-  assert.equal(t.q('.pu-keyframe'), null);
+  same(t.q('.pu-keyframe'), null);
   t.unmount();
 });
 
@@ -177,7 +178,7 @@ test('a right click opens the default menu at the pointer and never the browser�
   assert.ok(menu()!.querySelector('[role="separator"]'));
   await act(async () => (menu()!.querySelector('[data-id="key"]') as HTMLElement).click());
   assert.equal(t.log.keys, 1);
-  assert.equal(menu(), null);
+  same(menu(), null);
 
   let copied = '';
   const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => '1.25s' };
@@ -208,13 +209,13 @@ test('⇧ F10 opens the menu from the control with focus on its first line; Esc 
   await act(async () => key(dom.document.activeElement!, 'keydown', 'End'));
   assert.equal(dom.document.activeElement?.textContent, 'Paste the value');
   await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
-  assert.equal(menu(), null);
-  assert.equal(dom.document.activeElement, slider);
+  same(menu(), null);
+  same(dom.document.activeElement, slider);
 
   await act(async () => key(slider, 'keydown', 'ContextMenu'));
   assert.ok(menu(), 'the Menu key too');
   await act(async () => void dom.document.body.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true })));
-  assert.equal(menu(), null, 'a press outside closes it');
+  same(menu(), null, 'a press outside closes it');
   t.unmount();
 });
 
@@ -223,7 +224,7 @@ test('menu={false}: no menu of its own, and still never the browser’s; a menu 
   const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
   await act(async () => void none.name.dispatchEvent(event));
   assert.equal(event.defaultPrevented, true);
-  assert.equal(menu(), null);
+  same(menu(), null);
   none.unmount();
 
   let unlinked = 0;
@@ -242,14 +243,14 @@ test('a long press under a finger opens the menu, and its release does not focus
   await act(async () => new Promise((done) => setTimeout(done, 480)));
   assert.ok(menu(), 'the menu after 450 ms');
   await act(async () => pointer(t.name, 'pointerup', 20, { pointerType: 'touch', pointerId: 7 }));
-  assert.notEqual(dom.document.activeElement, t.q('input'));
+  assert.ok(dom.document.activeElement !== t.q('input'), 'the field is not focused');
   assert.equal(t.log.commits.length, 0);
   await act(async () => key(menu()!, 'keydown', 'Escape'));
 
   await act(async () => pointer(t.name, 'pointerdown', 20, { pointerType: 'touch', pointerId: 8 }));
   await act(async () => pointer(t.name, 'pointermove', 40, { pointerType: 'touch', pointerId: 8 }));
   await act(async () => new Promise((done) => setTimeout(done, 480)));
-  assert.equal(menu(), null, 'a finger that moved 8 px or more is a scrub, not a long press');
+  same(menu(), null, 'a finger that moved 8 px or more is a scrub, not a long press');
   await act(async () => pointer(t.name, 'pointerup', 40, { pointerType: 'touch', pointerId: 8 }));
   t.unmount();
 });

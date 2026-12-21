@@ -3,6 +3,7 @@
 // server render that hydrates without a mismatch.
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { mountTree } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState, type ReactElement } from 'react';
@@ -114,7 +115,7 @@ test('mixed: the word, no number, no fill and no unit; said "Mixed"', () => {
   const track = mountTree(h(Value, glow({ mixed: true })));
   assert.equal(track.q('.pu-value__number').textContent, 'Mixed');
   assert.equal(track.q<HTMLElement>('.pu-value__fill').style.width, '0%');
-  assert.equal(track.q('.pu-value__unit'), null);
+  same(track.q('.pu-value__unit'), null);
   assert.equal(track.q('.pu-value__well').getAttribute('aria-valuetext'), 'Mixed');
   track.unmount();
   const field = mountTree(h(Value, glow({ look: 'field', mixed: true })));
@@ -172,8 +173,8 @@ test('loading: a still well, busy, not focusable, nothing to change', () => {
   const well = t.q('.pu-value__well');
   assert.equal(well.getAttribute('aria-busy'), 'true');
   assert.equal(well.getAttribute('tabindex'), null);
-  assert.equal(t.q('input'), null);
-  assert.equal(t.q('.pu-value__number'), null);
+  same(t.q('input'), null);
+  same(t.q('.pu-value__number'), null);
   t.unmount();
 });
 
@@ -280,18 +281,18 @@ test('its menu: a right click opens it at the pointer instead of the browser’s
   const lines = [...menu.querySelectorAll('[role="menuitem"]')].map((l) => l.textContent);
   assert.deepEqual(lines, ['Reset to default', 'Copy the value', 'Paste the value']);
   await act(async () => (menu.querySelector('[data-id="reset"]') as HTMLElement).click());
-  assert.equal(dom.document.querySelector('[role="menu"]'), null, 'choosing a line closes it');
+  same(dom.document.querySelector('[role="menu"]'), null, 'choosing a line closes it');
   assert.equal(t.log.commits.length, 1);
   assert.match(t.log.commits[0]!.gesture, /^reset:/);
-  assert.equal(dom.document.activeElement, well, 'focus came back to the value');
+  same(dom.document.activeElement, well, 'focus came back to the value');
 
   await act(async () => key(well, 'keydown', 'F10', { shiftKey: true }));
   const opened = dom.document.querySelector('[role="menu"]') as HTMLElement;
   assert.ok(opened, '⇧ F10 opens it');
   assert.equal(dom.document.activeElement?.getAttribute('role'), 'menuitem', 'opened by the keyboard, focus on a line');
   await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
-  assert.equal(dom.document.querySelector('[role="menu"]'), null);
-  assert.equal(dom.document.activeElement, well);
+  same(dom.document.querySelector('[role="menu"]'), null);
+  same(dom.document.activeElement, well);
   t.unmount();
 });
 
@@ -314,7 +315,7 @@ test('rendered on a server, it hydrates to the same markup with no mismatch', as
   await act(async () => {
     root = hydrateRoot(host, tree, { onRecoverableError: (error) => void errors.push(error) });
   });
-  assert.deepEqual(errors, []);
+  assert.deepEqual(errors.map(String), [], 'hydrated with no mismatch');
   // The fill's style is written again after hydration with the same values; only its spelling may differ.
   const plain = (html: string) => html.replace(/style="([^"]*)"/g, (_, css: string) => `style="${css.replace(/\s|;$/g, '')}"`);
   assert.equal(plain(host.innerHTML), plain(before));

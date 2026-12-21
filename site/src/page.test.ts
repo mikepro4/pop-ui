@@ -20,7 +20,7 @@ test('the page hydrates its server markup with no mismatch, and a drag of Place 
   await act(async () => {
     root = hydrateRoot(host, createElement(App), { onRecoverableError: (error) => void errors.push(error) });
   });
-  assert.deepEqual(errors, []);
+  assert.deepEqual(errors.map(String), [], 'hydrated with no mismatch');
   assert.deepEqual(figures(host), [0, 0, 0]);
 
   const place = [...host.querySelectorAll('.pu-value-row')].find((r) => r.textContent?.startsWith('Place'))!;

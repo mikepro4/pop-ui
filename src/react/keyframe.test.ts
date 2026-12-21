@@ -2,6 +2,7 @@
 // that go no further, its own menu, and the render prop.
 import { dom, key } from './dom.test-helper.ts';
 import { mountTree } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -95,7 +96,7 @@ test('its own menu by a right click and ⇧ F10: the one line of its press; a ri
   assert.deepEqual([...menu()!.querySelectorAll('.pu-menu__word')].map((w) => w.textContent), ['Delete the keyframe']);
   await act(async () => (menu()!.querySelector('[role="menuitem"]') as HTMLElement).click());
   assert.equal(presses, 1);
-  assert.equal(dom.document.activeElement, button, 'focus back on the diamond');
+  same(dom.document.activeElement, button, 'focus back on the diamond');
 
   await act(async () => key(button, 'keydown', 'F10', { shiftKey: true }));
   assert.ok(menu());
@@ -106,7 +107,7 @@ test('its own menu by a right click and ⇧ F10: the one line of its press; a ri
   const none = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
   await act(async () => void quiet.q('button').dispatchEvent(none));
   assert.equal(none.defaultPrevented, true);
-  assert.equal(menu(), null);
+  same(menu(), null);
   quiet.unmount();
   t.unmount();
 });
