@@ -8,10 +8,11 @@ import { createElement, Fragment, useId, useRef, useState, type JSX, type Keyboa
 import { useTouchScope } from './density.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, joinRefs, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
+import { cx, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
 import { Sheet, type SheetProps } from './sheet.ts';
+import { SkeletonRows } from './skeleton.ts';
 import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './value.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
 
 /** Docked to a side of a panel group (0.2): resized by its edge, folded to a rail. */
 export type PanelDock = {
@@ -56,18 +57,12 @@ export type PanelProps = {
   render?: RenderProp<{ folded: boolean }>;
 };
 
-/** Quiet rows of a row's height, for what is still coming. */
-export function SkeletonRows(props: { count?: number }): JSX.Element {
-  return createElement(
-    'div',
-    { className: 'pu-skeleton-rows', 'aria-hidden': true },
-    Array.from({ length: props.count ?? 4 }, (_, i) => createElement('div', { key: i, className: 'pu-skeleton-row' }, createElement('span', { className: 'pu-skeleton' }))),
-  );
-}
 
 /** Whether a press landed on the ground of `surface`: not on a control, a row or a head of its own. */
 export function onGround(target: Element | null, surface: Element | null): boolean {
   if (!target || !surface) return false;
+  // Only what is inside the surface in the page: a part drawn at the end of the body (a sheet, a menu) is not ground.
+  if (!surface.contains(target)) return false;
   const owner = target.closest('button, a[href], input, select, textarea, [role], [tabindex], [contenteditable], .pu-section__head');
   return !owner || owner === surface || !surface.contains(owner) || owner.classList.contains('pu-panel__body') || owner.classList.contains('pu-panel__sheet');
 }
@@ -115,17 +110,18 @@ export function Panel(props: PanelProps): JSX.Element {
   const name = label ?? (typeof title === 'string' ? title : undefined);
   const menu$ = lines && place ? partMenu(lines, place, name ? messages.menuOf(name) : messages.menuOf(id), surface(), () => setPlace(null)) : null;
   const content = loading ? createElement(SkeletonRows) : children;
-  const pressHandlers = {
+  const pressHandlers = ownEvents({
     onPointerDown: hold.onPointerDown,
     onPointerMove: hold.onPointerMove,
     onPointerUp: hold.onPointerUp,
     onPointerCancel: hold.onPointerCancel,
     onPointerLeave: hold.onPointerLeave,
     onContextMenu,
-  };
+  });
 
   if (asSheet) {
-    const sheetProps = sheet ?? {};
+    // Turned, the panel's sheet stands at the side, as the sheet's spec draws a turned phone.
+    const sheetProps: Omit<SheetProps, 'children'> = { side: 'auto', ...(sheet ?? {}) };
     return createElement(
       Fragment,
       null,
@@ -145,7 +141,7 @@ export function Panel(props: PanelProps): JSX.Element {
     );
   }
 
-  const heading = createElement(`h${level}`, { id: titleId, className: 'pu-panel__title' }, title);
+  const heading = createElement(`h${level}`, { id: titleId, className: 'pu-panel__title', dir: 'auto' }, title);
   const element = renderPart(
     render,
     'section',
@@ -159,7 +155,7 @@ export function Panel(props: PanelProps): JSX.Element {
       'data-loading': loading || undefined,
       'data-pu-panel': '',
       tabIndex: lines ? -1 : undefined,
-      onKeyDown,
+      ...ownEvents({ onKeyDown }),
       ...pressHandlers,
       children: [
         createElement(

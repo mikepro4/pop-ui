@@ -24,11 +24,11 @@ import {
 import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { SkeletonRows } from './panel.ts';
-import { cx, renderPart, type RenderProp } from './parts.ts';
+import { SkeletonRows } from './skeleton.ts';
+import { cx, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './value.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
 
 export type SectionProps = {
   /** Sentence case: "Colour balance". */
@@ -62,10 +62,15 @@ const GroupContext = createContext<Group | null>(null);
 /** Where a section's choice is kept on this device: under this prefix and its storageKey. */
 export const STORE_PREFIX = 'pop-ui:section:';
 
+/** What this device remembers of a section: open or folded; anything else is no memory at all. */
+const KEPT = { open: 'open', folded: 'folded' } as const;
+
 function readStored(key: string): boolean | null {
   try {
-    const v = typeof window === 'undefined' ? null : window.localStorage.getItem(STORE_PREFIX + key);
-    return v === '1' ? true : v === '0' ? false : null;
+    const kept = typeof window === 'undefined' ? null : window.localStorage.getItem(STORE_PREFIX + key);
+    if (kept === KEPT.open) return true;
+    if (kept === KEPT.folded) return false;
+    return null;
   } catch {
     return null;
   }
@@ -73,7 +78,7 @@ function readStored(key: string): boolean | null {
 
 function writeStored(key: string, open: boolean): void {
   try {
-    if (typeof window !== 'undefined') window.localStorage.setItem(STORE_PREFIX + key, open ? '1' : '0');
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORE_PREFIX + key, open ? KEPT.open : KEPT.folded);
   } catch {
     // Storage refused (a private window, a full disk): the choice lasts this visit only.
   }
@@ -169,6 +174,8 @@ function SectionBase(props: SectionProps): JSX.Element {
             {
               ref: hintEl,
               className: 'pu-section__hint',
+              // Cut at its end in its own direction: an English hint in a right-to-left panel keeps its start.
+              dir: 'auto',
               onPointerEnter: () => {
                 const el = hintEl.current;
                 setCut(Boolean(el && el.scrollWidth > el.clientWidth + 1));
@@ -188,11 +195,10 @@ function SectionBase(props: SectionProps): JSX.Element {
       'aria-expanded': open,
       'aria-controls': bodyId,
       'aria-disabled': disabled || undefined,
-      onClick: toggle,
-      onKeyDown,
+      ...ownEvents({ onClick: toggle, onKeyDown }),
     },
     createElement('span', { className: 'pu-section__chevron' }, createElement(Glyph, { name: 'chevron-right' })),
-    createElement('span', { className: 'pu-section__title' }, title),
+    createElement('span', { className: 'pu-section__title', dir: 'auto' }, title),
     count !== undefined ? createElement('span', { className: 'pu-section__count' }, count) : null,
     hint$,
   );
@@ -213,12 +219,14 @@ function SectionBase(props: SectionProps): JSX.Element {
           {
             key: 'h',
             className: 'pu-section__head',
-            onPointerDown: hold.onPointerDown,
-            onPointerMove: hold.onPointerMove,
-            onPointerUp: hold.onPointerUp,
-            onPointerCancel: hold.onPointerCancel,
-            onPointerLeave: hold.onPointerLeave,
-            onContextMenu,
+            ...ownEvents({
+              onPointerDown: hold.onPointerDown,
+              onPointerMove: hold.onPointerMove,
+              onPointerUp: hold.onPointerUp,
+              onPointerCancel: hold.onPointerCancel,
+              onPointerLeave: hold.onPointerLeave,
+              onContextMenu,
+            }),
           },
           createElement(`h${level}`, { className: 'pu-section__heading' }, toggleButton),
           actions ? createElement('div', { className: 'pu-section__actions' }, actions) : null,

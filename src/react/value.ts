@@ -24,7 +24,9 @@ import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
 import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress, type LongPressAt } from './use-long-press.ts';
+import { useLongPress } from './use-long-press.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValue } from './use-value.ts';
 
 /** The fourteen states. Shown on the element as data-state; never invented by a consumer. */
@@ -182,31 +184,6 @@ export function useValueControl(props: ValueProps): ValueControl {
 
 // ------------------------------------------------------------------------------------------ the value's own menu
 
-/** Where a part's own menu opens, and how: a right click (pointer), a finger or a pen held still (hold), ⇧ F10 or the
- *  Menu key (keyboard). */
-export type MenuPlace = { x: number; y: number; how: 'keyboard' | 'pointer' | 'hold' };
-
-/** The place of a right click or a long press. */
-export function placeOf(at: LongPressAt): MenuPlace {
-  return { x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' };
-}
-
-/**
- * A part's own menu at a place: the overlays' Menu, opened at a point taken on `from` (whose theme, density and
- * direction it takes, and where focus goes back), closed by its own lines, Esc, ⇥ or a press outside.
- */
-export function partMenu(items: readonly MenuEntry[], place: MenuPlace, label: string, from: HTMLElement | null, onClose: () => void): ReactElement {
-  return h(Menu, {
-    items,
-    label,
-    open: true,
-    anchor: { x: place.x, y: place.y, from },
-    openedBy: place.how,
-    onOpenChange: (open: boolean) => {
-      if (!open) onClose();
-    },
-  });
-}
 
 /** The menu a right click, ⇧ F10, the Menu key or a long press opens. */
 export function useMenuPlace(): { place: MenuPlace | null; open(place: MenuPlace): void; close(): void } {
@@ -250,16 +227,7 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
   };
 }
 
-/** ⇧ F10 or the Menu key: the menu, opened at the element by the keyboard. */
-export function isMenuKey(event: { key: string; shiftKey: boolean }): boolean {
-  return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-}
 
-/** ⇧ F10 or the Menu key: the menu at the element, under its start. */
-export function placeAt(element: Element): MenuPlace {
-  const box = element.getBoundingClientRect();
-  return { x: box.left, y: box.bottom + 4, how: 'keyboard' };
-}
 
 // ------------------------------------------------------------------------------------------------- drawing it
 
