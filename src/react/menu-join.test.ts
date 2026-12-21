@@ -470,3 +470,16 @@ test('a menu opening inside a provider draws again only the part it is for, whic
   escape();
   assert.equal(probe.getAttribute('data-open'), 'false');
 });
+
+test('from the keyboard a joined part’s menu stands at what has the keyboard, not at the part', () => {
+  const seen: { x: number; y: number }[] = [];
+  const registry = defineMenus(definition());
+  mount(h(ContextMenuProvider, { registry, beforeOpen: (t: MenuTarget) => void seen.push(t.at), children: row() }));
+  const rowEl = dom.document.querySelector('.pu-value-row')!;
+  const input = dom.document.querySelector<HTMLInputElement>('.pu-value-row input')!;
+  placeAt(rowEl, { left: 0, top: 100, width: 300, height: 28 });
+  placeAt(input, { left: 120, top: 104, width: 100, height: 20 });
+  act(() => input.focus());
+  act(() => key(input, 'keydown', 'F10', { shiftKey: true }));
+  assert.deepEqual(seen.at(-1), { x: 136, y: 120 }, '16 px in from the field’s start, 4 px above its foot');
+});
