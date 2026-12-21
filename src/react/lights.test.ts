@@ -1657,9 +1657,10 @@ test('after Esc cancels a held arrow on a body, the next arrow is a gesture of i
   const body = t.body('a');
   await act(async () => key(body, 'keydown', 'ArrowRight'));
   await act(async () => key(body, 'keydown', 'Escape'));
-  await act(async () => key(body, 'keyup', 'ArrowRight'));
+  // ← pressed while → is still down: a new run, not the cancelled one's.
   await act(async () => key(body, 'keydown', 'ArrowLeft'));
   await act(async () => key(body, 'keyup', 'ArrowLeft'));
+  await act(async () => key(body, 'keyup', 'ArrowRight'));
   assert.equal(cancelled.length, 1);
   assert.equal(t.log.commits.length, 1);
   assert.notEqual(t.log.commits[0]!.gesture, cancelled[0], 'not the cancelled run’s gesture taken up again');
