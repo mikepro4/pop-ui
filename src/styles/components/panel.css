@@ -116,6 +116,25 @@
   .pu-panel__sheet {
     display: flex;
     flex-direction: column;
+    /* Its ground holds the long press that opens its menu: it selects no text and shows no callout. */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* So does a panel's ground under a finger (a desk's form at touch density). */
+  [data-density="touch"] .pu-panel {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-panel {
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
   }
 
   /* Its head in the sheet: the first line, the tabs filling its width (each tab an equal share), over a hairline. */

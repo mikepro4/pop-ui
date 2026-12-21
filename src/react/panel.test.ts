@@ -303,3 +303,16 @@ test('Section: render: open, folded with a hint, in compact, comfortable and tou
     m.unmount();
   }
 });
+
+test('the grounds that hold a long press select no text and show no callout under a finger: a panel’s sheet, a panel and a row at touch density', async () => {
+  const { readFileSync } = await import('node:fs');
+  const panelCss = readFileSync(new URL('../styles/components/panel.css', import.meta.url), 'utf8');
+  const rowCss = readFileSync(new URL('../styles/components/value-row.css', import.meta.url), 'utf8');
+  const holds = /-webkit-touch-callout: none;\s*user-select: none;\s*-webkit-user-select: none;/;
+  const rule = (css: string, selector: string) => new RegExp(`${selector.replace(/[.[\]"()]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+  assert.match(rule(panelCss, '.pu-panel__sheet'), holds);
+  assert.match(rule(panelCss, '[data-density="touch"] .pu-panel'), holds);
+  assert.match(rule(panelCss, ':root:not([data-density]) .pu-panel'), holds);
+  assert.match(rule(rowCss, '[data-density="touch"] .pu-value-row'), holds);
+  assert.match(rule(rowCss, ':root:not([data-density]) .pu-value-row'), holds);
+});

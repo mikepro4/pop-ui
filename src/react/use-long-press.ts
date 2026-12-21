@@ -59,9 +59,18 @@ type Press = {
 
 const kindOf = (type: string): Kind => (type === 'touch' || type === 'pen' ? type : 'mouse');
 
+/** While developing: the mode as a bundler writes it in, read at the call (a page with no `process` at all is not). */
+function developing(): boolean {
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+}
+
 let warned = false;
 function warnStyle(element: HTMLElement, view: Window): void {
-  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (warned || !developing()) return;
   const style = view.getComputedStyle?.(element);
   if (!style) return;
   const select = style.getPropertyValue('user-select') || style.getPropertyValue('-webkit-user-select');

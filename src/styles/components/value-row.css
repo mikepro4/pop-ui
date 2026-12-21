@@ -30,6 +30,21 @@
     font-family: var(--pu-font-sans);
   }
 
+  /* Under a finger the whole row holds the long press that opens its menu: it selects no text and shows no callout. */
+  [data-density="touch"] .pu-value-row {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-value-row {
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+
   .pu-value-row + .pu-value-row {
     margin-top: 4px;
   }
