@@ -17,8 +17,11 @@
 @import "./scopes.css";
 @import "./base.css";
 @import "./scrollbars.css";
-@import "./components/tip.css";
+@import "./components/parts.css";
+@import "./components/button.css";
+@import "./components/tooltip.css";
 @import "./components/menu.css";
+@import "./components/popover.css";
 @import "./components/value.css";
 @import "./components/keyframe.css";
 @import "./components/value-row.css";

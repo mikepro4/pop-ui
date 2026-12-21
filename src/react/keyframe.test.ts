@@ -132,9 +132,12 @@ test('words come from the messages; a render prop draws another element with the
 });
 
 test('K is said only where a row listens for it: aria-keyshortcuts, the tooltip and the menu line', async () => {
+  const tip = () => dom.document.querySelector('[role="tooltip"]');
   const alone = mountTree(h(Keyframe, { state: 'none', label: 'Glow', onToggle() {} }));
   assert.equal(alone.q('button').getAttribute('aria-keyshortcuts'), null);
-  same(alone.q('.pu-tip__keys'), null, 'no K in its tooltip');
+  act(() => alone.q('button').focus());
+  assert.equal(tip()?.textContent, 'Add a keyframe', 'its tooltip');
+  same(tip()!.querySelector('.pu-tooltip__keys'), null, 'no K in its tooltip');
   await act(async () => void alone.q('button').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
   assert.equal(menu()!.querySelector('[role="menuitem"]')!.getAttribute('aria-keyshortcuts'), null);
   same(menu()!.querySelector('.pu-menu__keys'), null);
@@ -143,7 +146,8 @@ test('K is said only where a row listens for it: aria-keyshortcuts, the tooltip 
 
   const inRow = mountTree(h(KeyListens.Provider, { value: true }, h(Keyframe, { state: 'none', label: 'Glow', onToggle() {} })));
   assert.equal(inRow.q('button').getAttribute('aria-keyshortcuts'), 'K');
-  assert.equal(inRow.q('.pu-tip__keys').textContent, 'K');
+  act(() => inRow.q('button').focus());
+  assert.equal(tip()!.querySelector('.pu-tooltip__keys')?.textContent, 'K');
   await act(async () => void inRow.q('button').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
   assert.equal(menu()!.querySelector('[role="menuitem"]')!.getAttribute('aria-keyshortcuts'), 'K');
   await act(async () => key(menu()!, 'keydown', 'Escape'));

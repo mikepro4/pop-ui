@@ -1,0 +1,601 @@
+// The menu: opened by a trigger or at a point; its keys (arrows, Home, End, ↵, Space, letters, → ←, Esc, ⇥); focus
+// given back before a line runs; submenus; a press outside; a right click on a line; placement; the scope it was
+// opened in; a scroll or a resize; its place on the layer stack; its states.
+import { dom, hearEsc } from './dom.test-helper.ts';
+import { fire, hover, mount, placeAt, press, rightClick, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { same } from './safe-assert.test-helper.ts';
+import { act, createElement as h, useState } from 'react';
+import { Menu, type MenuEntry } from './menu.ts';
+import { Popover } from './popover.ts';
+import { layersOpen } from './layers.ts';
+
+afterEach(cleanup);
+
+const panel = (level = 0) => dom.document.querySelector<HTMLElement>(`[role="menu"][data-pu-menu-level="${level}"]`);
+const line = (id: string) => dom.document.querySelector<HTMLElement>(`[data-pu-line="${id}"]`);
+const active = () => dom.document.activeElement as HTMLElement | null;
+
+function lines(log: string[], extra: Partial<Record<string, unknown>> = {}): MenuEntry[] {
+  return [
+    { id: 'reset', label: 'Reset to default', onSelect: () => log.push(`reset:${(active() as HTMLElement | null)?.id ?? ''}`) },
+    { id: 'key', label: 'Add a keyframe', keys: 'K', onSelect: () => log.push('key') },
+    { id: 'off', label: 'Paste the value', disabled: 'Nothing copied yet' },
+    { type: 'separator' },
+    {
+      id: 'more',
+      label: 'Copy as',
+      items: [
+        { id: 'css', label: 'CSS', onSelect: () => log.push('css') },
+        { id: 'json', label: 'JSON', onSelect: () => log.push('json') },
+      ],
+    },
+    { id: 'delete', label: 'Delete', danger: true, keys: '⌫', onSelect: () => log.push('delete') },
+    ...((extra.more as MenuEntry[]) ?? []),
+  ];
+}
+
+function withTrigger(log: string[], props: Record<string, unknown> = {}) {
+  return mount(h('div', null, h(Menu, { label: 'Glow', items: lines(log), trigger: h('button', { type: 'button', id: 'trigger' }, 'More'), ...props }), h('button', { type: 'button', id: 'elsewhere' }, 'x')));
+}
+
+test('a press on the trigger opens it, focus on the menu itself; again closes it', () => {
+  const log: string[] = [];
+  const m = withTrigger(log);
+  const trigger = m.find('#trigger')!;
+  assert.equal(trigger.getAttribute('aria-haspopup'), 'menu');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  press(trigger);
+  assert.ok(panel());
+  assert.equal(panel()!.getAttribute('aria-label'), 'Glow');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  assert.equal(trigger.getAttribute('data-state'), 'open');
+  assert.equal(trigger.getAttribute('aria-controls'), panel()!.id);
+  same(active(), panel());
+  press(trigger);
+  same(panel(), null);
+  m.unmount();
+});
+
+test('from the keyboard: ↓ opens on the first line, ↑ on the last; arrows skip a disabled line and wrap', () => {
+  const m = withTrigger([]);
+  const trigger = m.find('#trigger')!;
+  typeKey(trigger, 'ArrowDown');
+  same(active(), line('reset'));
+  typeKey(active()!, 'ArrowDown');
+  same(active(), line('key'));
+  typeKey(active()!, 'ArrowDown');
+  same(active(), line('more'), 'the disabled line and the separator are skipped');
+  typeKey(active()!, 'End');
+  same(active(), line('delete'));
+  typeKey(active()!, 'ArrowDown');
+  same(active(), line('reset'), 'wraps');
+  typeKey(active()!, 'Home');
+  same(active(), line('reset'));
+  typeKey(active()!, 'Escape');
+  same(panel(), null);
+  same(active(), trigger);
+  typeKey(trigger, 'ArrowUp');
+  same(active(), line('delete'));
+  typeKey(active()!, 'Escape');
+  m.unmount();
+});
+
+test('choosing a line closes the menu and gives focus back before the line runs; ↵ and Space choose', () => {
+  const log: string[] = [];
+  const m = withTrigger(log);
+  const trigger = m.find('#trigger')!;
+  press(trigger);
+  press(line('reset')!);
+  assert.deepEqual(log, ['reset:trigger']);
+  same(panel(), null);
+  typeKey(trigger, 'ArrowDown');
+  typeKey(active()!, 'ArrowDown');
+  typeKey(active()!, 'Enter');
+  typeKey(trigger, 'ArrowUp');
+  typeKey(active()!, ' ');
+  assert.deepEqual(log, ['reset:trigger', 'key', 'delete']);
+  m.unmount();
+});
+
+test('a tick line flips and the menu stays open', () => {
+  function Ticks() {
+    const [on, setOn] = useState(false);
+    return h(Menu, { label: 'View', items: [{ id: 'snap', label: 'Snapping', checked: on, onSelect: () => setOn(!on) }], trigger: h('button', { type: 'button', id: 't' }, 'View') });
+  }
+  const m = mount(h(Ticks));
+  press(m.find('#t')!);
+  assert.equal(line('snap')!.getAttribute('role'), 'menuitemcheckbox');
+  assert.equal(line('snap')!.getAttribute('aria-checked'), 'false');
+  press(line('snap')!);
+  assert.ok(panel(), 'still open');
+  assert.equal(line('snap')!.getAttribute('aria-checked'), 'true');
+  assert.ok(line('snap')!.querySelector('.pu-menu__mark svg'), 'the tick drawn at the end');
+  m.unmount();
+});
+
+test('submenus: → opens on its first line, ← and Esc close one level and give focus back to its line', () => {
+  const log: string[] = [];
+  const esc = hearEsc();
+  const m = withTrigger(log);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'ArrowUp');
+  same(active(), line('more'));
+  assert.equal(line('more')!.getAttribute('aria-haspopup'), 'menu');
+  typeKey(active()!, 'ArrowRight');
+  assert.ok(panel(1));
+  assert.equal(line('more')!.getAttribute('aria-expanded'), 'true');
+  assert.equal(panel(1)!.getAttribute('aria-labelledby'), line('more')!.id);
+  same(active(), line('css'));
+  typeKey(active()!, 'ArrowLeft');
+  same(panel(1), null);
+  same(active(), line('more'));
+  typeKey(active()!, 'Enter');
+  same(active(), line('css'));
+  typeKey(active()!, 'Escape');
+  same(panel(1), null);
+  assert.ok(panel(0), 'one level only');
+  same(active(), line('more'));
+  typeKey(active()!, 'ArrowRight');
+  typeKey(active()!, 'ArrowDown');
+  typeKey(active()!, 'Enter');
+  assert.deepEqual(log, ['json']);
+  same(panel(0), null, 'a line of a submenu closes every level');
+  same(active(), m.find('#trigger'));
+  assert.equal(esc.count(), 0, 'no Esc reached the window');
+  esc.stop();
+  m.unmount();
+});
+
+test('a rest of 100 ms on a submenu’s line opens it; the pointer may cross other lines to reach it', async () => {
+  const m = withTrigger([]);
+  press(m.find('#trigger')!);
+  hover(line('more')!);
+  same(panel(1), null);
+  await wait(130);
+  assert.ok(panel(1));
+  same(active(), line('more'), 'focus stays with the line: the keys are still the menu’s');
+  // Crossing the next line on the way does not close it at once, and reaching the submenu keeps it.
+  hover(line('delete')!);
+  fire(panel(1)!, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+  await wait(130);
+  assert.ok(panel(1), 'kept');
+  hover(line('reset')!);
+  await wait(130);
+  same(panel(1), null, 'resting on another line closes it');
+  m.unmount();
+});
+
+test('letters move to the next line that starts with them; a disabled line is reached, to hear its reason', async () => {
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  typeKey(active()!, 'p');
+  same(active(), line('off'));
+  assert.equal(line('off')!.getAttribute('aria-disabled'), 'true');
+  const why = dom.document.getElementById(line('off')!.getAttribute('aria-describedby')!);
+  assert.equal(why?.textContent, 'Nothing copied yet');
+  typeKey(active()!, 'Enter');
+  assert.ok(panel(), 'a disabled line does not run');
+  await wait(650);
+  typeKey(active()!, 'd');
+  same(active(), line('delete'));
+  await wait(650);
+  typeKey(active()!, 'a');
+  typeKey(active()!, 'd');
+  same(active(), line('key'), '“ad” joined within 600 ms');
+  m.unmount();
+});
+
+test('⇥ closes it and focus goes on from the trigger; a press outside closes all without moving focus', () => {
+  const m = withTrigger([]);
+  const trigger = m.find('#trigger')!;
+  typeKey(trigger, 'ArrowDown');
+  typeKey(active()!, 'Tab');
+  same(panel(), null);
+  same(active(), trigger);
+  press(trigger);
+  typeKey(panel()!, 'ArrowDown');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'ArrowUp');
+  typeKey(active()!, 'ArrowRight');
+  assert.ok(panel(1));
+  const elsewhere = m.find('#elsewhere')!;
+  act(() => elsewhere.focus());
+  press(elsewhere);
+  same(panel(0), null);
+  same(panel(1), null);
+  same(active(), elsewhere);
+  m.unmount();
+});
+
+test('a right click on a line of an open menu runs it; the menu never shows the browser’s', () => {
+  const log: string[] = [];
+  const m = withTrigger(log);
+  press(m.find('#trigger')!);
+  const onPanel = rightClick(panel()!);
+  assert.ok(onPanel.defaultPrevented);
+  rightClick(line('key')!);
+  assert.deepEqual(log, ['key']);
+  m.unmount();
+});
+
+test('at a point: opened beside it, flipped at the window’s right edge; focus returns to what had it', () => {
+  const restore = sizeAll('pu-menu', 220, 120);
+  function AtPoint() {
+    const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+    return h(
+      'div',
+      { id: 'surface', tabIndex: 0, onContextMenu: (e: MouseEvent) => (e.preventDefault(), setAt({ x: e.clientX, y: e.clientY })) },
+      at ? h(Menu, { anchor: at, open: true, onOpenChange: (o: boolean) => !o && setAt(null), label: 'Layer', items: [{ id: 'a', label: 'Rename' }] }) : null,
+    );
+  }
+  const m = mount(h(AtPoint));
+  const surface = m.find('#surface')!;
+  act(() => surface.focus());
+  rightClick(surface, 1000, 100);
+  assert.ok(panel());
+  assert.equal(panel()!.style.left, `${1000 - 220}px`);
+  assert.equal(panel()!.style.top, '102px');
+  rightClick(surface, 300, 700);
+  assert.equal(panel()!.getAttribute('data-side'), 'top', 'flipped above the point near the foot');
+  typeKey(panel()!, 'Escape');
+  same(panel(), null);
+  same(active(), surface);
+  restore();
+  m.unmount();
+});
+
+test('a submenu near the window’s right edge opens to the start side', async () => {
+  const restore = sizeAll('pu-menu', 220, 120);
+  const m = mount(h(Menu, { anchor: { x: 900, y: 100 }, open: true, label: 'Layer', items: lines([]) }));
+  typeKey(panel()!, 'ArrowDown');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'ArrowUp');
+  typeKey(active()!, 'ArrowRight');
+  assert.equal(panel(1)!.getAttribute('data-side'), 'left');
+  restore();
+  m.unmount();
+});
+
+test('its lines: keys as the platform writes them, aria-keyshortcuts, an icon column, danger, a group label, lines coming', () => {
+  dom.document.documentElement.setAttribute('data-os', 'windows');
+  const m = mount(
+    h(Menu, {
+      label: 'Edit',
+      open: true,
+      anchor: { x: 10, y: 10 },
+      loading: 2,
+      items: [{ type: 'label', label: 'Clipboard' }, { id: 'copy', label: 'Copy', keys: '⌘ C', icon: h('svg', { id: 'icon' }) }, { id: 'del', label: 'Delete', danger: true }],
+    }),
+  );
+  assert.equal(line('copy')!.querySelector('.pu-menu__keys')!.textContent, 'CtrlC');
+  assert.equal(line('copy')!.getAttribute('aria-keyshortcuts'), 'Control+C');
+  assert.ok(panel()!.hasAttribute('data-icons'));
+  assert.ok(line('del')!.querySelector('.pu-menu__icon'), 'the icon column is kept on every line');
+  assert.equal(line('del')!.getAttribute('data-danger'), 'true');
+  assert.equal(dom.document.querySelector('.pu-menu__group')!.textContent, 'Clipboard');
+  assert.equal(dom.document.querySelectorAll('.pu-menu__line--coming').length, 2);
+  dom.document.documentElement.removeAttribute('data-os');
+  m.unmount();
+});
+
+test('render: rest, a line focused, disabled, ticked, danger and a submenu open, in compact and comfortable', () => {
+  for (const density of ['compact', 'comfortable']) {
+    const m = mount(
+      h('div', { 'data-density': density }, h(Menu, { label: 'Glow', items: lines([], { more: [{ id: 'tick', label: 'Snapping', checked: true }] }), trigger: h('button', { type: 'button', id: 'trigger' }, 'More') })),
+    );
+    typeKey(m.find('#trigger')!, 'ArrowDown');
+    assert.equal(line('reset')!.getAttribute('data-active'), 'true');
+    assert.equal(line('reset')!.getAttribute('role'), 'menuitem');
+    assert.equal(line('off')!.getAttribute('aria-disabled'), 'true');
+    assert.equal(line('tick')!.getAttribute('aria-checked'), 'true');
+    assert.equal(line('delete')!.getAttribute('data-danger'), 'true');
+    assert.equal(dom.document.querySelectorAll('[role="separator"]').length, 1);
+    typeKey(active()!, 'End');
+    typeKey(active()!, 'ArrowUp');
+    typeKey(active()!, 'ArrowUp');
+    typeKey(active()!, 'ArrowRight');
+    assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 2);
+    m.unmount();
+  }
+});
+
+test('unmounted while open, a submenu with it: no listener on the window or the document, no layer, no panel left', () => {
+  const watch = watchListeners();
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'ArrowUp');
+  typeKey(active()!, 'ArrowRight');
+  assert.equal(layersOpen(dom.document), 2, 'each level is a layer');
+  m.unmount();
+  assert.equal(layersOpen(dom.document), 0);
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0);
+  assert.equal(watch.live(), 0);
+  watch.stop();
+});
+
+test('a submenu opened by resting on its line: → or ↵ then moves focus into it', async () => {
+  for (const key of ['ArrowRight', 'Enter']) {
+    const m = withTrigger([]);
+    press(m.find('#trigger')!);
+    hover(line('more')!);
+    await wait(130);
+    assert.ok(panel(1));
+    same(active(), line('more'), 'resting leaves the keys with the line');
+    typeKey(active()!, key);
+    same(active(), line('css'), key);
+    m.unmount();
+  }
+});
+
+test('the same letter again walks through the lines it starts; letters joined find a word', () => {
+  const items = [{ id: 'alpha', label: 'Alpha' }, { id: 'blur', label: 'Blur' }, { id: 'bold', label: 'Bold' }, { id: 'back', label: 'Back' }];
+  const m = mount(h(Menu, { label: 'M', items, trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  typeKey(m.find('#t')!, 'ArrowDown');
+  typeKey(active()!, 'b');
+  same(active(), line('blur'));
+  typeKey(active()!, 'b');
+  same(active(), line('bold'), 'b again: the next line that starts with b');
+  typeKey(active()!, 'b');
+  same(active(), line('back'));
+  typeKey(active()!, 'b');
+  same(active(), line('blur'), 'and round');
+  m.unmount();
+  const n = mount(h(Menu, { label: 'M', items, trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  typeKey(n.find('#t')!, 'ArrowDown');
+  typeKey(active()!, 'b');
+  typeKey(active()!, 'o');
+  same(active(), line('bold'), '“bo”');
+  n.unmount();
+});
+
+test('Esc while a disabled line’s reason shows closes the reason first, then the menu', () => {
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  typeKey(active()!, 'p');
+  same(active(), line('off'));
+  const reason = dom.document.querySelector<HTMLElement>('[role="tooltip"]');
+  assert.equal(reason?.textContent, 'Nothing copied yet');
+  typeKey(active()!, 'Escape');
+  same(dom.document.querySelector('[role="tooltip"]'), null, 'the reason went');
+  assert.ok(panel(), 'the menu stays');
+  typeKey(active()!, 'Escape');
+  same(panel(), null);
+  m.unmount();
+});
+
+test('it takes the theme, density, direction and language of where it was opened; ← opens a submenu right to left', () => {
+  const restore = sizeAll('pu-menu', 220, 120);
+  const m = mount(
+    h(
+      'section',
+      { 'data-theme': 'light', 'data-density': 'comfortable', dir: 'rtl', lang: 'he' },
+      h(Menu, { label: 'Glow', items: lines([]), trigger: h('button', { type: 'button', id: 'trigger' }, 'More') }),
+    ),
+  );
+  placeAt(m.find('#trigger')!, { left: 600, top: 100, width: 60, height: 24 });
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  assert.deepEqual(
+    ['data-theme', 'data-density', 'dir', 'lang'].map((name) => panel()!.getAttribute(name)),
+    ['light', 'comfortable', 'rtl', 'he'],
+  );
+  assert.equal(panel()!.style.left, `${660 - 220}px`, 'its start is the trigger’s right edge');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'ArrowUp');
+  typeKey(active()!, 'ArrowRight');
+  same(panel(1), null, '→ points away from a submenu that opens to the left');
+  typeKey(active()!, 'ArrowLeft');
+  assert.ok(panel(1));
+  assert.equal(panel(1)!.getAttribute('dir'), 'rtl', 'and its submenu too');
+  assert.equal(panel(1)!.getAttribute('data-side'), 'left');
+  same(active(), line('css'));
+  typeKey(active()!, 'ArrowRight');
+  same(panel(1), null, '→ closes it');
+  same(active(), line('more'));
+  restore();
+  m.unmount();
+});
+
+test('placed by its laid-out size, not by the size its opening scale draws it at; and only when its lines change', () => {
+  const restore = sizeAll('pu-menu', 220, 120);
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const sized = proto.getBoundingClientRect;
+  // While it opens it is drawn at 0.97 of its size.
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const r = sized.call(this);
+    if (!this.classList?.contains('pu-menu')) return r;
+    return { ...r, width: r.width * 0.97, height: r.height * 0.97, right: r.left + r.width * 0.97, bottom: r.top + r.height * 0.97 } as DOMRect;
+  };
+  const view = (items: MenuEntry[]) => h(Menu, { anchor: { x: 1000, y: 100 }, open: true, label: 'Layer', items });
+  const m = mount(view([{ id: 'a', label: 'Rename' }]));
+  assert.equal(panel()!.style.left, `${1000 - 220}px`);
+  panel()!.style.left = '5px';
+  m.render(view([{ id: 'a', label: 'Rename' }]));
+  assert.equal(panel()!.style.left, '5px', 'a render with the same lines does not place it again');
+  m.render(view([{ id: 'a', label: 'Rename' }, { id: 'b', label: 'Duplicate' }]));
+  assert.equal(panel()!.style.left, `${1000 - 220}px`, 'new lines: placed again');
+  proto.getBoundingClientRect = sized;
+  restore();
+  m.unmount();
+});
+
+test('a scroll outside it or a change of the window’s size closes it and gives focus back; its own scroll does not', () => {
+  for (const close of ['scroll', 'resize']) {
+    const m = withTrigger([]);
+    typeKey(m.find('#trigger')!, 'ArrowDown');
+    fire(panel()!, new dom.Event('scroll'));
+    assert.ok(panel(), 'a long menu scrolling its own lines stays open');
+    fire(close === 'scroll' ? dom.document.body : dom, new dom.Event(close, { bubbles: close === 'scroll' }));
+    same(panel(), null, close);
+    same(active(), m.find('#trigger'), close);
+    m.unmount();
+  }
+});
+
+test('inside a popover whose owner re-renders it with new callbacks: still the top layer, a press beside it closes it alone', () => {
+  let render: (n: number) => void = () => {};
+  function Owner() {
+    const [n, setN] = useState(0);
+    render = setN;
+    return h(Popover, {
+      label: `Key ${n}`,
+      trigger: h('button', { type: 'button', id: 'p' }, 'Key'),
+      onOpenChange: () => {},
+      children: [
+        h('input', { key: 'f', id: 'field' }),
+        h(Menu, { key: 'm', label: 'Ease', onOpenChange: () => {}, items: [{ id: 'a', label: 'Linear' }], trigger: h('button', { type: 'button', id: 'm' }, 'Ease') }),
+      ],
+    });
+  }
+  const m = mount(h(Owner));
+  press(m.find('#p')!);
+  press(m.find('#m')!);
+  assert.ok(panel());
+  act(() => render(1));
+  act(() => render(2));
+  assert.equal(layersOpen(dom.document), 2);
+  press(m.find('#field')!);
+  same(panel(), null, 'the menu, on top, heard the press');
+  assert.ok(dom.document.querySelector('[role="dialog"]'), 'the popover under it did not');
+  m.unmount();
+});
+
+test('openedBy says how a menu at a point was opened: the keyboard lands on its first line, a pointer on the menu', () => {
+  const m = mount(h('div', null, h('button', { type: 'button', id: 'b' }, 'B')));
+  const b = m.find('#b')!;
+  // Focused by script: not a keyboard focus, yet ⇧ F10 opened it.
+  act(() => b.focus());
+  m.render(h('div', null, h('button', { type: 'button', id: 'b' }, 'B'), h(Menu, { label: 'M', open: true, openedBy: 'keyboard', anchor: { x: 10, y: 10, from: b }, items: [{ id: 'a', label: 'Alpha' }] })));
+  same(active(), line('a'), 'from the keyboard: its first line');
+  m.render(h('div', null, h('button', { type: 'button', id: 'b' }, 'B')));
+  act(() => b.focus());
+  m.render(h('div', null, h('button', { type: 'button', id: 'b' }, 'B'), h(Menu, { label: 'M', open: true, openedBy: 'pointer', anchor: { x: 10, y: 10, from: b }, items: [{ id: 'a', label: 'Alpha' }] })));
+  same(active(), panel(), 'by a pointer: the menu itself');
+  m.unmount();
+});
+
+test('at a point taken on an element that can take focus, focus goes back to it, unless what had focus was inside it', () => {
+  let close: () => void = () => {};
+  function Owner(props: { from: () => HTMLElement | null }) {
+    const [open, setOpen] = useState(false);
+    close = () => setOpen(false);
+    return h(
+      'div',
+      null,
+      h('div', { id: 'row', tabIndex: -1, onContextMenu: (e: MouseEvent) => (e.preventDefault(), setOpen(true)) }, h('input', { id: 'field' })),
+      h('button', { type: 'button', id: 'elsewhere' }, 'x'),
+      open ? h(Menu, { label: 'Row', open: true, openedBy: 'pointer', anchor: { x: 5, y: 5, from: props.from() }, onOpenChange: (o: boolean) => !o && setOpen(false), items: [{ id: 'a', label: 'Alpha' }] }) : null,
+    );
+  }
+  const m = mount(h(Owner, { from: () => dom.document.getElementById('row') }));
+  // Nothing more specific had focus (the body): back to the row.
+  rightClick(m.find('#row')!);
+  typeKey(panel()!, 'Escape');
+  same(active(), m.find('#row'));
+  // The field inside the row had focus: back to the field.
+  act(() => m.find<HTMLInputElement>('#field')!.focus());
+  rightClick(m.find('#row')!);
+  typeKey(panel()!, 'Escape');
+  same(active(), m.find('#field'));
+  // Something outside the row had focus: the row, where the menu was taken.
+  act(() => m.find('#elsewhere')!.focus());
+  rightClick(m.find('#row')!);
+  typeKey(panel()!, 'Escape');
+  same(active(), m.find('#row'));
+  void close;
+  m.unmount();
+});
+
+test('closed by its owner while focus is in it: focus goes back to the trigger', () => {
+  const view = (open: boolean) => h(Menu, { label: 'M', open, onOpenChange: () => {}, items: [{ id: 'a', label: 'Alpha' }], trigger: h('button', { type: 'button', id: 't' }, 'M') });
+  const m = mount(view(false));
+  act(() => m.find('#t')!.focus());
+  m.render(view(true));
+  typeKey(panel()!, 'ArrowDown');
+  same(active(), line('a'));
+  m.render(view(false));
+  same(panel(), null);
+  same(active(), m.find('#t'));
+  m.unmount();
+});
+
+test('a key still being composed (an input method) is not a letter to look for', () => {
+  const m = mount(h(Menu, { label: 'M', items: [{ id: 'alpha', label: 'Alpha' }, { id: 'blur', label: 'Blur' }], trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  typeKey(m.find('#t')!, 'ArrowDown');
+  const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'b', isComposing: true });
+  fire(active()!, event);
+  same(active(), line('alpha'));
+  m.unmount();
+});
+
+test('placed before focus lands: a hidden menu could not take it', () => {
+  const proto = dom.HTMLElement.prototype as unknown as { focus: (o?: FocusOptions) => void };
+  const before = proto.focus;
+  const seen: (string | null)[] = [];
+  proto.focus = function (this: HTMLElement, o?: FocusOptions) {
+    const box = this.closest('.pu-menu');
+    if (box) seen.push(box.getAttribute('data-placed'));
+    return before.call(this, o);
+  };
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  press(m.find('#trigger')!);
+  press(m.find('#trigger')!);
+  proto.focus = before;
+  assert.ok(seen.length >= 2);
+  assert.ok(seen.every((placed) => placed === ''), 'data-placed was set each time focus came in');
+  m.unmount();
+});
+
+test('it keeps the scope of where it was opened while open: a region that turns dark makes it dark', async () => {
+  const view = (theme: string) => h('section', { 'data-theme': theme }, h(Menu, { label: 'M', items: [{ id: 'a', label: 'Alpha' }], trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  const m = mount(view('light'));
+  press(m.find('#t')!);
+  assert.equal(panel()!.getAttribute('data-theme'), 'light');
+  m.render(view('dark'));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  assert.equal(panel()!.getAttribute('data-theme'), 'dark');
+  m.unmount();
+});
+
+test('the window losing focus closes it and gives focus back as Esc does; a frame of the page taking focus does not', async () => {
+  const had = dom.document.hasFocus;
+  const blur = async (documentHasFocus: boolean) => {
+    dom.document.hasFocus = () => documentHasFocus;
+    await act(async () => {
+      dom.dispatchEvent(new dom.Event('blur'));
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    dom.document.hasFocus = had;
+  };
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  // A frame inside the page took focus: the window blurs, but the document still has focus.
+  await blur(true);
+  assert.ok(panel(), 'a frame of the page taking focus closes nothing');
+  // An element's own blur is not the window's, even one that bubbles up to the window.
+  dom.document.hasFocus = () => false;
+  act(() => {
+    line('reset')!.dispatchEvent(new dom.FocusEvent('blur', { bubbles: true }));
+  });
+  await act(async () => new Promise((done) => setTimeout(done, 10)));
+  dom.document.hasFocus = had;
+  assert.ok(panel());
+  // Another window or application took it.
+  await blur(false);
+  same(panel(), null, 'closed');
+  same(active(), m.find('#trigger'), 'focus back on the trigger, in hand when the window returns');
+  m.unmount();
+  // Opened at a point too.
+  const n = mount(h(Menu, { anchor: { x: 10, y: 10 }, open: true, onOpenChange: () => {}, label: 'Layer', items: [{ id: 'a', label: 'Rename' }] }));
+  const seen: boolean[] = [];
+  n.render(h(Menu, { anchor: { x: 10, y: 10 }, open: true, onOpenChange: (o: boolean) => void seen.push(o), label: 'Layer', items: [{ id: 'a', label: 'Rename' }] }));
+  await blur(false);
+  assert.deepEqual(seen, [false]);
+  n.unmount();
+});

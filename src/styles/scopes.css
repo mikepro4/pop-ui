@@ -33,6 +33,10 @@
     --pu-gap: 8px;
     --pu-edge: 8px;
     --pu-handle-hit: 20px;
+    /* A button's height and padding, and an icon button's side: a place may set its own (a bar: 28 px). */
+    --pu-button-h: 24px;
+    --pu-button-pad: 10px;
+    --pu-iconbutton: 24px;
 
     --pu-type: 12px;
     --pu-type-sm: 11px;
@@ -87,6 +91,9 @@
     --pu-gap: 8px;
     --pu-edge: 12px;
     --pu-handle-hit: 32px;
+    --pu-button-h: 32px;
+    --pu-button-pad: 16px;
+    --pu-iconbutton: 32px;
 
     --pu-type: 13px;
     --pu-type-sm: 11px;
@@ -146,6 +153,9 @@
     --pu-gap: 8px;
     --pu-edge: 16px;
     --pu-handle-hit: 44px;
+    --pu-button-h: 44px;
+    --pu-button-pad: 16px;
+    --pu-iconbutton: 44px;
 
     --pu-type: 15px;
     --pu-type-sm: 13px;
@@ -201,6 +211,9 @@
       --pu-gap: 8px;
       --pu-edge: 16px;
       --pu-handle-hit: 44px;
+      --pu-button-h: 44px;
+      --pu-button-pad: 16px;
+      --pu-iconbutton: 44px;
 
       --pu-type: 15px;
       --pu-type-sm: 13px;

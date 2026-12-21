@@ -1,0 +1,188 @@
+'use client';
+// One stack of open floating parts per document, the latest on top.
+//
+// - Esc goes to the top layer that answers it (a modal layer that does not answer it keeps it from the ones below),
+//   after the parts' own key handlers (a field that put its value back called preventDefault, and nothing happens) and
+//   before the window's, so an application's Esc never hears one a layer used.
+// - A press is offered to the layers from the top: each one it lands outside of hears it, until one holds the press or
+//   a modal one is reached. A passive layer (a tooltip) hears it too but never holds it, so a press on a control whose
+//   tooltip shows still reaches the menu or the popover under it.
+// - While a modal layer is open, everything in the page beside the path to it and to the layers above it is inert.
+//
+// A part joins with useLayer while it is open. Its handlers are read when an event comes, never captured, so a part
+// that re-renders with new callbacks keeps its place in the stack. The document hears two listeners while any layer
+// is open, and none at rest.
+import { useRef } from 'react';
+import { useBrowserLayoutEffect } from './parts.ts';
+
+export type LayerHandlers = {
+  /** Whether a node belongs to this layer (its surfaces, its trigger): a press there is not outside it. */
+  holds(node: Node): boolean;
+  /** Its surface: kept live under a modal layer, and where focus can go when a layer above it closes. */
+  surface(): HTMLElement | null;
+  modal?: boolean;
+  /** Never holds a press (it takes none). */
+  passive?: boolean;
+  /** Esc reached it as the top layer. Left out, Esc passes on to the layer below. */
+  escape?(event: KeyboardEvent): void;
+  /** A press landed outside it, and outside every layer above it. */
+  outside?(event: PointerEvent): void;
+};
+
+type Entry = { read: () => LayerHandlers };
+
+type Stack = {
+  entries: Entry[];
+  stopListening: (() => void) | null;
+  /** The elements this stack made inert, each with the inert value it had before. */
+  made: Map<Element, string | null>;
+  /** While a modal layer is open: the body's children, watched, so one added later is made inert too. */
+  bodyWatch: MutationObserver | null;
+};
+
+const stacks = new WeakMap<Document, Stack>();
+
+function stackFor(doc: Document): Stack {
+  let stack = stacks.get(doc);
+  if (!stack) {
+    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null };
+    stacks.set(doc, stack);
+  }
+  return stack;
+}
+
+function listen(doc: Document, stack: Stack): void {
+  if (stack.stopListening) return;
+  const key = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    const answering = stack.entries.findLast((entry) => {
+      const layer = entry.read();
+      return Boolean(layer.escape) || layer.modal === true;
+    });
+    const layer = answering?.read();
+    if (!layer?.escape) return;
+    event.preventDefault();
+    event.stopPropagation();
+    layer.escape(event);
+  };
+  const press = (event: PointerEvent): void => {
+    // The node pressed, inside a shadow root too (the event's target is then the root's host).
+    const node = (event.composedPath?.()[0] ?? event.target) as Node | null;
+    if (!node || typeof node.nodeType !== 'number') return;
+    // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
+    const order = stack.entries.slice().reverse();
+    for (const entry of order) {
+      const layer = entry.read();
+      if (!layer.passive && layer.holds(node)) break;
+      layer.outside?.(event);
+      if (layer.modal) break;
+    }
+  };
+  doc.addEventListener('keydown', key);
+  doc.addEventListener('pointerdown', press, true);
+  stack.stopListening = () => {
+    doc.removeEventListener('keydown', key);
+    doc.removeEventListener('pointerdown', press, true);
+    stack.stopListening = null;
+  };
+}
+
+/** Elements left live under a modal layer: what speaks to assistive technology and what does not draw. */
+const spared = (el: Element): boolean => el.matches('[aria-live], script, style, link, template');
+
+/**
+ * Under the topmost modal layer, every element beside the paths from the body to the kept surfaces is made inert:
+ * walking up from each surface, the siblings met on the way are the rest of the page at that depth.
+ */
+function settle(doc: Document, stack: Stack): void {
+  let from = -1;
+  stack.entries.forEach((entry, index) => {
+    if (entry.read().modal) from = index;
+  });
+  const wanted = new Set<Element>();
+  if (from >= 0 && doc.body) {
+    const path = new Set<Element>();
+    for (const entry of stack.entries.slice(from)) {
+      for (let el: Element | null = entry.read().surface(); el && el !== doc.body; el = el.parentElement) path.add(el);
+    }
+    for (const el of path) {
+      for (const sibling of Array.from(el.parentElement?.children ?? [])) {
+        if (!path.has(sibling) && !spared(sibling)) wanted.add(sibling);
+      }
+    }
+  }
+  for (const [el, before] of stack.made) {
+    if (wanted.has(el)) continue;
+    if (before === null) el.removeAttribute('inert');
+    else el.setAttribute('inert', before);
+    stack.made.delete(el);
+  }
+  for (const el of wanted) {
+    if (stack.made.has(el)) continue;
+    stack.made.set(el, el.getAttribute('inert'));
+    if (!el.hasAttribute('inert')) el.setAttribute('inert', '');
+  }
+  const Observer = doc.defaultView?.MutationObserver;
+  if (from >= 0 && doc.body && Observer && !stack.bodyWatch) {
+    stack.bodyWatch = new Observer(() => settle(doc, stack));
+    stack.bodyWatch.observe(doc.body, { childList: true });
+  } else if (from < 0 && stack.bodyWatch) {
+    stack.bodyWatch.disconnect();
+    stack.bodyWatch = null;
+  }
+}
+
+function join(doc: Document, entry: Entry): () => void {
+  const stack = stackFor(doc);
+  stack.entries.push(entry);
+  listen(doc, stack);
+  settle(doc, stack);
+  return () => {
+    const at = stack.entries.indexOf(entry);
+    if (at < 0) return;
+    stack.entries.splice(at, 1);
+    settle(doc, stack);
+    if (!stack.entries.length) stack.stopListening?.();
+  };
+}
+
+/**
+ * Puts the part on its document's stack while `active` is true. The handlers are read when an event comes; the place
+ * in the stack is taken when the part opens and kept until it closes or unmounts. `doc` names the document (default:
+ * the surface's, else the page's).
+ */
+export function useLayer(active: boolean, handlers: LayerHandlers, doc?: () => Document | null | undefined): void {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const where = useRef(doc);
+  where.current = doc;
+  useBrowserLayoutEffect(() => {
+    if (!active) return;
+    const home = where.current?.() ?? latest.current.surface()?.ownerDocument ?? (typeof document === 'undefined' ? null : document);
+    if (!home) return;
+    return join(home, { read: () => latest.current });
+  }, [active]);
+  // A layer that turns modal, or stops being modal, while open keeps its place; only the inert parts change.
+  const modal = handlers.modal === true;
+  useBrowserLayoutEffect(() => {
+    if (!active) return;
+    const home = where.current?.() ?? latest.current.surface()?.ownerDocument;
+    const stack = home ? stacks.get(home) : undefined;
+    if (home && stack) settle(home, stack);
+  }, [active, modal]);
+}
+
+/** How many layers are open in `doc` (for tests, and for a part that defers to an open one). */
+export function layersOpen(doc: Document): number {
+  return stacks.get(doc)?.entries.length ?? 0;
+}
+
+/** The surface of the top layer that has one: where focus can go when nothing better can take it. */
+export function topSurface(doc: Document): HTMLElement | null {
+  const entries = stacks.get(doc)?.entries ?? [];
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const surface = entries[i]?.read().surface();
+    if (surface?.isConnected) return surface;
+  }
+  return null;
+}

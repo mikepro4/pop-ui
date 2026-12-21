@@ -1,75 +1,173 @@
 /*
- * A part's own menu, opened at a point or at the part: as wide as its longest line, every line on one line with its
- * keys at the end, focus and hover one look. Under a finger its lines are a finger's height (the sheet of lines
- * comes with the full Menu).
+ * The menu: as wide as its longest line with its keys, never narrower than its least width, never wider than the
+ * window less 16 px; every line one line. Lines 26 px (or the scope's target, when larger) with 8 px sides and
+ * corners concentric with the menu's (10 less its 4 px inset). The line in hand, by pointer or keys, has one look:
+ * the well's hover fill.
  */
 
 @layer pop-ui.components {
   .pu-menu {
     position: fixed;
+    top: 0;
+    left: 0;
     z-index: var(--pu-z-popover);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: max-content;
     min-width: var(--pu-menu-min);
     max-width: calc(100vw - 16px);
     padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: var(--pu-radius-xl);
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
-    font: var(--pu-weight-body) var(--pu-type) / 1 var(--pu-font-sans);
-    animation: pu-menu-open var(--pu-duration-open) var(--pu-ease-out);
-  }
-
-  /* Drawn once out of sight to be measured, then placed inside the window. */
-  .pu-menu:not([data-placed]) {
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
     visibility: hidden;
-  }
 
-  .pu-menu:focus-visible {
-    box-shadow: var(--pu-shadow-float);
+    &[data-placed] {
+      visibility: visible;
+      animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+    }
+
+    &[data-side="bottom"] {
+      transform-origin: top left;
+    }
+
+    &[data-side="top"] {
+      transform-origin: bottom left;
+    }
+
+    &[data-side="right"] {
+      transform-origin: top left;
+    }
+
+    &[data-side="left"] {
+      transform-origin: top right;
+    }
+
+    /* The menu itself takes focus when opened by a press: no ring round it, the lines show where the keys are. */
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
   }
 
   .pu-menu__line {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 16px;
-    height: max(var(--pu-menu-row), var(--pu-target));
+    gap: 8px;
+    box-sizing: border-box;
+    min-height: max(var(--pu-menu-row), var(--pu-target));
     padding: 0 8px;
     border-radius: calc(var(--pu-radius-xl) - 4px);
     white-space: nowrap;
-    cursor: default;
+    cursor: var(--pu-cursor-arrow);
     user-select: none;
+    outline: none;
+
+    &[data-active],
+    &:focus-visible {
+      background: var(--pu-well-hover);
+      box-shadow: none;
+    }
+
+    &:active:not([aria-disabled]) {
+      background: var(--pu-press);
+    }
+
+    &[aria-disabled] {
+      color: var(--pu-ink-off);
+
+      & .pu-menu__icon,
+      & .pu-menu__keys,
+      & .pu-menu__hint {
+        color: var(--pu-ink-off);
+      }
+    }
+
+    &[data-danger] {
+      color: var(--pu-danger);
+
+      & .pu-menu__icon {
+        color: var(--pu-danger);
+      }
+    }
   }
 
-  .pu-menu__line:focus,
-  .pu-menu__line:focus-visible {
-    background: var(--pu-well-hover);
-    box-shadow: none;
+  .pu-menu__line--coming {
+    pointer-events: none;
   }
 
-  .pu-menu__line:not([aria-disabled="true"]):active {
-    background: var(--pu-press);
-  }
+  .pu-menu__icon {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    color: var(--pu-ink-2);
 
-  .pu-menu__line[aria-disabled="true"] {
-    color: var(--pu-ink-off);
-  }
-
-  .pu-menu__line[data-danger] {
-    color: var(--pu-danger);
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
   }
 
   .pu-menu__word {
-    flex: 1;
+    flex: 1 0 auto;
   }
 
-  /* Key hints are for a keyboard at a desk: none under a finger. */
+  /* Keys in a menu are quiet letters at the line's end, not tiles; written left to right in any page. Key hints are
+     for a keyboard at a desk: none under a finger. */
   .pu-menu__keys {
+    direction: ltr;
+    unicode-bidi: isolate;
     display: var(--pu-desk-only);
+    flex: none;
+    margin-inline-start: 16px;
     color: var(--pu-ink-3);
-    font-size: var(--pu-type-sm);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+
+    & .pu-key-tile {
+      min-width: 0;
+      height: auto;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+    }
+
+    & .pu-key-tile + .pu-key-tile {
+      margin-inline-start: 2px;
+    }
+  }
+
+  .pu-menu__hint {
+    flex: none;
+    margin-inline-start: 16px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-menu__mark {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    color: var(--pu-ink-2);
+  }
+
+  /* A submenu opens to the end side: in a right-to-left menu its chevron points left. */
+  .pu-menu[dir="rtl"] .pu-menu__mark--sub > .pu-glyph {
+    rotate: 0.5turn;
   }
 
   .pu-menu__separator {
+    flex: none;
     height: 1px;
     margin: 4px 6px;
     background: var(--pu-line);
@@ -78,13 +176,21 @@
   .pu-menu__group {
     padding: 8px 8px 4px;
     color: var(--pu-ink-3);
-    font-size: var(--pu-type-sm);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    white-space: nowrap;
   }
 
-  @keyframes pu-menu-open {
-    from {
-      opacity: 0;
-      transform: scale(var(--pu-open-scale));
+  /* A contrast theme takes fills and shadows away: the menu keeps an edge, and the line in hand an outline in the
+     system's colour. */
+  @media (forced-colors: active) {
+    .pu-menu {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-menu__line[data-active],
+    .pu-menu__line:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
   }
 }

@@ -1,0 +1,107 @@
+'use client';
+// What the parts of the shell, the overlays and the buttons share: the render prop, the sides of a floating thing,
+// an icon given as a component or an element, refs joined, and handlers chained when a part adds its own to an
+// element it is handed.
+import {
+  cloneElement,
+  createElement,
+  isValidElement,
+  useEffect,
+  useLayoutEffect,
+  type ComponentType,
+  type HTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefCallback,
+  type RefObject,
+} from 'react';
+
+/** Replaces the element a part draws (render={<a href="…" />}), or draws it from props and state. No asChild. */
+export type RenderProp<S> =
+  | ReactElement
+  | ((props: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }, state: S) => ReactElement);
+
+/** A side of the thing a floating part is placed beside. */
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+/** Where along that side it lines up. */
+export type Align = 'start' | 'center' | 'end';
+/**
+ * What a floating thing is placed beside: an element, or a point in the window (a right click). A point may name the
+ * element it was taken on (`from`), whose theme, density, direction and language the floating thing then takes;
+ * without it, the element at the point is asked.
+ */
+export type Anchor = RefObject<HTMLElement | null> | { x: number; y: number; from?: Element | null };
+
+/** An icon: a component (drawn with aria-hidden) or an element drawn as it is. */
+export type IconLike = ReactElement | ComponentType<Record<never, never>>;
+
+/** Draws an icon given either way; decoration only, so it is hidden from assistive technology. */
+export function drawIcon(icon: IconLike | undefined): ReactNode {
+  if (icon === undefined || icon === null) return null;
+  if (isValidElement(icon)) return icon;
+  return createElement(icon as ComponentType<{ 'aria-hidden'?: boolean }>, { 'aria-hidden': true });
+}
+
+/** Class names joined, empty ones left out. */
+export function cx(...names: (string | false | null | undefined)[]): string {
+  return names.filter(Boolean).join(' ');
+}
+
+/** Sets one value on every ref given (callback or object); undefined and null are skipped. */
+export function setRefs<T>(value: T, ...refs: (Ref<T> | undefined)[]): void {
+  for (const ref of refs) {
+    if (!ref) continue;
+    if (typeof ref === 'function') ref(value);
+    else (ref as { current: T }).current = value;
+  }
+}
+
+/** A callback ref that writes to all the refs given. */
+export function joinRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
+  return (value: T) => setRefs(value, ...refs);
+}
+
+/** The layout effect in a browser and nothing on a server (where it would warn). */
+export const useBrowserLayoutEffect: typeof useLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
+
+/**
+ * The props of an element a part is handed (a trigger, a link drawn as a button) joined with the part's own: the
+ * element's handler runs first, and the part's does not run if it called preventDefault; class names are joined;
+ * refs are joined; the part's other props win, but for those the element sets that the part leaves undefined.
+ */
+export function joinProps(own: Record<string, unknown>, theirs: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...theirs };
+  for (const [name, value] of Object.entries(own)) {
+    if (value === undefined) continue;
+    const their = theirs[name];
+    if (/^on[A-Z]/.test(name) && typeof value === 'function' && typeof their === 'function') {
+      out[name] = (event: { defaultPrevented?: boolean }) => {
+        (their as (e: unknown) => void)(event);
+        if (!event?.defaultPrevented) (value as (e: unknown) => void)(event);
+      };
+    } else if (name === 'className' && typeof their === 'string' && their) {
+      out[name] = cx(value as string, their);
+    } else if (name === 'style' && their && typeof their === 'object') {
+      out[name] = { ...(value as object), ...(their as object) };
+    } else if (name === 'ref' && their) {
+      out[name] = joinRefs(value as Ref<unknown>, their as Ref<unknown>);
+    } else {
+      out[name] = value;
+    }
+  }
+  return out;
+}
+
+/** Draws `tag` with `props`, or what `render` asks for in its place. */
+export function renderPart<S>(render: RenderProp<S> | undefined, tag: string, props: Record<string, unknown>, state: S): ReactElement {
+  if (!render) return createElement(tag, props);
+  if (typeof render === 'function') return render(props as HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }, state);
+  return cloneElement(render, joinProps(props, (render.props ?? {}) as Record<string, unknown>));
+}
+
+/** The element an anchor names, or null for a point. */
+export function anchorElement(anchor: Anchor | undefined): HTMLElement | null {
+  if (!anchor || !('current' in anchor)) return null;
+  return anchor.current;
+}

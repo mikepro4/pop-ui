@@ -18,10 +18,11 @@ import {
   type ReactElement,
   type Ref,
 } from 'react';
-import { MenuAt, type MenuEntry, type MenuPlace } from './menu.ts';
+import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
+import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
-import type { Keyed } from './value.ts';
+import { partMenu, placeAt, placeOf, type Keyed, type MenuPlace } from './value.ts';
 
 /**
  * True inside a row that listens for K (with the pointer over it, or the keyboard on its track): only there does the
@@ -69,7 +70,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     menu === false ? [] : (menu ?? [{ id: 'key', label: action, ...(k ? { keys: 'K' } : {}), disabled: !!disabled || !onToggle, onSelect: () => onToggle?.() }]);
   // A right click, or a finger or a pen held still: its menu. The click that ends a hold is swallowed by the hook.
   const { handlers: press } = useLongPress((at) => {
-    if (lines.length > 0) setPlace({ x: at.x, y: at.y, byKeyboard: false });
+    if (lines.length > 0) setPlace(placeOf(at));
   });
 
   const attributes = {
@@ -97,8 +98,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
         event.preventDefault();
         event.stopPropagation();
         if (lines.length === 0) return;
-        const box = event.currentTarget.getBoundingClientRect();
-        setPlace({ x: box.left, y: box.bottom + 4, byKeyboard: true });
+        setPlace(placeAt(event.currentTarget));
         return;
       }
       // ↵ and Space press it, and go no further: an application's Play on Space does not also run.
@@ -113,10 +113,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     onPointerCancel: press.onPointerCancel,
     onPointerLeave: press.onPointerLeave,
   };
-  const children = [
-    h(Fragment, { key: 'mark' }, diamond(state)),
-    h('span', { key: 'tip', className: 'pu-tip', 'aria-hidden': true }, action, k ? h('kbd', { className: 'pu-tip__keys' }, 'K') : null),
-  ];
+  const children = [h(Fragment, { key: 'mark' }, diamond(state))];
   // Beside the button, not inside it, so a render prop that draws its own element still has it to point at.
   const about = state === 'some' ? h('span', { id: describe, hidden: true }, messages.keysElsewhere) : null;
 
@@ -130,11 +127,13 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
   }
   else drawn = h('button', attributes, ...children);
 
+  // Its tooltip: what a press does, with K where a row listens for it. It stands at a row's far end: it lines up with
+  // the diamond's end, and placement keeps it inside the window.
   return h(
     Fragment,
     null,
-    drawn,
+    h(Tooltip, { label: action, ...(k ? { keys: 'K' } : {}), kind: 'label', align: 'end', children: drawn }),
     about,
-    place ? h(MenuAt, { items: lines, at: place, label: messages.menuOf(label ?? action), from: own.current, onClose: () => setPlace(null) }) : null,
+    place ? partMenu(lines, place, messages.menuOf(label ?? action), own.current, () => setPlace(null)) : null,
   );
 }

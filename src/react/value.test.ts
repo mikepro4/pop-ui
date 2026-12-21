@@ -133,7 +133,10 @@ test('error: aria-invalid, the reason in the description and as the caption a fi
     const described = control.getAttribute('aria-describedby')!;
     assert.equal(dom.document.getElementById(described)?.textContent, 'Must be under 2');
     assert.equal(t.q('.pu-value__caption').textContent, 'Must be under 2');
-    assert.equal(t.q('.pu-tip').getAttribute('aria-hidden'), 'true');
+    act(() => control.focus());
+    const tip = dom.document.querySelector('[role="tooltip"]');
+    assert.equal(tip?.textContent, 'Must be under 2', 'in its tooltip too, at once from the keyboard');
+    assert.equal(tip?.getAttribute('aria-hidden'), 'true', 'not read twice');
     t.unmount();
   }
 });
@@ -280,7 +283,7 @@ test('its menu: a right click opens it at the pointer instead of the browser’s
   assert.equal(menu.getAttribute('aria-label'), 'Glow menu');
   const lines = [...menu.querySelectorAll('[role="menuitem"]')].map((l) => l.textContent);
   assert.deepEqual(lines, ['Reset to default', 'Copy the value', 'Paste the value']);
-  await act(async () => (menu.querySelector('[data-id="reset"]') as HTMLElement).click());
+  await act(async () => (menu.querySelector('[data-pu-line="reset"]') as HTMLElement).click());
   same(dom.document.querySelector('[role="menu"]'), null, 'choosing a line closes it');
   assert.equal(t.log.commits.length, 1);
   assert.match(t.log.commits[0]!.gesture, /^reset:/);
@@ -367,6 +370,11 @@ test('a value that is not a finite number is never written as NaN: a dash to see
   assert.equal(track.q<HTMLElement>('.pu-value__fill').style.width, '0%');
   assert.doesNotMatch(track.host.innerHTML, /NaN|Infinity/);
   track.unmount();
+
+  const missing = mountTree(h(Value, glow({ min: -2, max: 3, value: Number.NaN })));
+  assert.equal(missing.q('[role="slider"]').getAttribute('aria-valuenow'), '-2', 'NaN on a slider whose minimum is not zero: that minimum');
+  assert.doesNotMatch(missing.host.innerHTML, /NaN/);
+  missing.unmount();
 });
 
 test('a finger that lands on a track’s number drags the track: many inputs and one commit', async () => {
@@ -405,5 +413,29 @@ test('a right click by a mouse during a drag opens the menu and is not taken for
   assert.equal(t.log.commits.length, 1);
   const open = dom.document.querySelector('[role="menu"]');
   if (open) await act(async () => key(open, 'keydown', 'Escape'));
+  t.unmount();
+});
+
+test('what happens in its menu stays there: a right click, a held finger or ⇧ F10 on a line opens no second menu', async () => {
+  const t = controlled(0.64);
+  const well = t.q('.pu-value__well');
+  const count = () => dom.document.querySelectorAll('[role="menu"]').length;
+  const open = async () => {
+    await act(async () => void well.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 })));
+    assert.equal(count(), 1);
+    return dom.document.querySelector<HTMLElement>('[data-pu-line="copy"]')!;
+  };
+  let line = await open();
+  await act(async () => pointer(line, 'pointerdown', 20, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.equal(count(), 1, 'a hold on a line is not a hold on the value');
+  assert.deepEqual(t.log.inputs, [], 'and no scrub');
+  await act(async () => pointer(line, 'pointerup', 20, { pointerType: 'touch' }));
+  await act(async () => key(line, 'keydown', 'F10', { shiftKey: true }));
+  assert.equal(count(), 1, '⇧ F10 on a line opens nothing more');
+  await act(async () => key(line, 'keydown', 'Escape'));
+  line = await open();
+  await act(async () => void line.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.equal(count(), 0, 'a right click on a line runs it and closes the menu, and opens none again');
   t.unmount();
 });

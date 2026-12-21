@@ -217,6 +217,12 @@
     --pu-sheet-grab: 16px;
     --pu-dial-step: 8px;
     --pu-dial-ruler: 52px;
+    /* A button: the room between its icon and its word. */
+    --pu-button-gap: 6px;
+    /* A tooltip's corner, and a key's tile: its height (and least width) and its letters. */
+    --pu-tooltip-radius: 6px;
+    --pu-key-tile: 15px;
+    --pu-key-tile-type: 10px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -302,6 +308,7 @@
     /* Status. A failure is always danger, never the warning's amber. */
     --pu-danger: var(--pu-raw-red);
     --pu-danger-soft: color-mix(in srgb, var(--pu-danger) 14%, transparent);
+    --pu-danger-soft-hover: color-mix(in srgb, var(--pu-danger) 22%, transparent);
     --pu-warning: var(--pu-raw-amber);
     --pu-warning-soft: color-mix(in srgb, var(--pu-warning) 14%, transparent);
     --pu-success: var(--pu-raw-green);
@@ -388,6 +395,7 @@
 
     --pu-danger: var(--pu-raw-red-deep);
     --pu-danger-soft: color-mix(in srgb, var(--pu-danger) 10%, transparent);
+    --pu-danger-soft-hover: color-mix(in srgb, var(--pu-danger) 16%, transparent);
     --pu-warning: var(--pu-raw-amber-deep);
     --pu-warning-soft: color-mix(in srgb, var(--pu-raw-yellow-deep) 14%, transparent);
     --pu-success: var(--pu-raw-green-deep);

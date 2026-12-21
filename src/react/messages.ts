@@ -27,6 +27,8 @@ export type Messages = {
   menuOf: (label: string) => string;
   undo: (label: string) => string;
   redo: (label: string) => string;
+  /** A close button's name (a popover's head). */
+  close: string;
   /** Units' spoken names, for what a screen reader says: { s: 'seconds', px: 'pixels' }. */
   units: Readonly<Record<string, string>>;
 };
@@ -53,6 +55,7 @@ export const MESSAGES: Messages = {
   menuOf: (label) => `${label} menu`,
   undo: (label) => `Undo ${label}`,
   redo: (label) => `Redo ${label}`,
+  close: 'Close',
   units: {
     px: 'pixels',
     s: 'seconds',

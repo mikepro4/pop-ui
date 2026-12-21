@@ -2,6 +2,16 @@
 
 Every change that matters to someone using POP UI, newest first. Until 1.0 a minor version may break things; each break is written here with what to change.
 
+## Unreleased
+
+### Added
+
+- The overlays and the buttons of 0.1 in the React entry. `Tooltip`: a control's name, its keys and one sentence, after a rest of 350 ms, at once from the keyboard and along a row, never on a touch, on any side. `Menu`: from a trigger or at a point, as wide as its longest line with every line on one line, keys as the platform writes them, typeahead, submenus, focus given back before a line runs. `Popover`: a small surface of controls that moves focus in and gives it back, modal or not. `Button` (plain, chosen, quiet, danger) and `IconButton` (always named, its tooltip the name and key, a toggle, its own menu), their height from the density scope, a reason for being disabled, loading that holds the width. Menus, popovers and tooltips take the theme, density, direction and language of the place they were opened from; a point anchor may name its element (`{ x, y, from }`). A menu closes when the page scrolls outside it or the window changes size; a popover stays beside its anchor. Under them, inside the package: placement that flips and shifts inside the window, the layer stack (Esc to the top layer; a press offered from the top; the page inert under a modal one), and the formatter of keys. New tokens: `--pu-button-h`, `--pu-button-pad`, `--pu-iconbutton` (set by every density scope), `--pu-button-gap`, `--pu-danger-soft-hover` (in both themes), `--pu-tooltip-radius`, `--pu-key-tile` and `--pu-key-tile-type`. `MESSAGES.close` names a close button. A `Menu` without a trigger is told how it was opened (`openedBy`); a `Popover` stays beside its anchor as its content grows, held to its room with its body scrolling under its head; a tooltip may show several lines, each with its keys, and may be given a `fallback` side in place of the one facing the side asked for.
+
+### Changed
+
+- The drafts' small menu and their tooltip drawn in CSS alone (0.0.1, inside the package) are replaced by `Menu` and `Tooltip`. Value, ValueRow and the diamond open `Menu` at the point of a right click or a hold, or at the part for ⇧ F10 and the Menu key, with the theme, density and direction of where they were opened; after a hold the menu keeps focus through the finger's lift. Their tooltips are placed inside the window (`.pu-tip` and `tip.css` are gone). A menu line is found by `data-pu-line` (it was `data-id`), and a line's reason is its description and its tooltip (it was `aria-description`). As before, a menu closes when the window loses focus (focus goes back as on Esc; a frame inside the page taking focus is not the window losing it); it also closes when the page scrolls outside it or the window changes size. A row's name shows its tooltip beside the name, away from the row's control, or below it.
+
 ## 0.0.1 (2026-12-21)
 
 The first release: the foundations, the time model, the value contract, the hooks of the motion core, and the first three parts as drafts. Its package is attached to the GitHub release of the tag `v0.0.1`; it is not on a registry yet. Try it on the first page at ui.poppp.design, or build that page yourself with `npm run site` (it is written to `site/out`).

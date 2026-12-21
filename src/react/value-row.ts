@@ -14,20 +14,25 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type SyntheticEvent,
 } from 'react';
 import { KeyListens, Keyframe } from './keyframe.ts';
-import { MenuAt, type MenuEntry, type MenuPlace } from './menu.ts';
+import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
+import { Tooltip, type TooltipLine } from './tooltip.ts';
 import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 import {
   drawValue,
   isMenuKey,
+  partMenu,
   placeAt,
+  placeOf,
   useValueControl,
   valueLines,
   valueState,
   type Keyed,
+  type MenuPlace,
   type ValueProps,
   type ValueState,
 } from './value.ts';
@@ -155,15 +160,17 @@ function drawRow(shell: Shell): JSX.Element {
           }),
         )
       : null;
-  // The name, then K beside what it does when the slot is there to press, then the sentence.
-  const tipLines = [h('span', { key: 'n', className: 'pu-tip__title' }, parts.label)];
-  if (parts.onKey && !off)
-    tipLines.push(
-      h('span', { key: 'k', className: 'pu-tip__more' }, keyed === 'here' ? messages.deleteKeyframe : messages.addKeyframe, h('kbd', { className: 'pu-tip__keys' }, 'K')),
-    );
-  if (parts.about) tipLines.push(h('span', { key: 'a', className: 'pu-tip__more' }, parts.about));
+  // The name's tooltip: the name, then K beside what it does when the slot is there to press, then the sentence, then
+  // why it is disabled. Not while the value is being changed.
+  const tipLines: TooltipLine[] = [];
+  if (parts.onKey && !off) tipLines.push({ words: keyed === 'here' ? messages.deleteKeyframe : messages.addKeyframe, keys: 'K' });
+  if (parts.about) tipLines.push(parts.about);
   const reason = typeof parts.disabled === 'string' ? parts.disabled : undefined;
-  if (reason) tipLines.push(h('span', { key: 'r', className: 'pu-tip__more' }, reason));
+  if (reason) tipLines.push(reason);
+  const busy = state === 'scrubbing' || state === 'dragging';
+  // A row hears only what happens inside it: the menus it holds (its diamond's) are drawn elsewhere in the page, and
+  // what happens in them is theirs.
+  const inside = (event: SyntheticEvent<HTMLElement>): boolean => event.currentTarget.contains(event.target as Node);
 
   return h(
     Fragment,
@@ -182,12 +189,16 @@ function drawRow(shell: Shell): JSX.Element {
         'data-stacked': parts.stacked ? '' : undefined,
         'data-disabled': off ? '' : undefined,
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-          if (!isMenuKey(event) || event.defaultPrevented) return;
+          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented) return;
           event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
-          openAt(placeAt(at, true));
+          openAt(placeAt(at));
         },
-        ...press,
+        onPointerDown: (event: Parameters<LongPressHandlers['onPointerDown']>[0]) => inside(event) && press.onPointerDown(event),
+        onPointerMove: (event: Parameters<LongPressHandlers['onPointerMove']>[0]) => inside(event) && press.onPointerMove(event),
+        onPointerUp: (event: Parameters<LongPressHandlers['onPointerUp']>[0]) => inside(event) && press.onPointerUp(event),
+        onPointerCancel: (event: Parameters<LongPressHandlers['onPointerCancel']>[0]) => inside(event) && press.onPointerCancel(event),
+        onContextMenu: (event: Parameters<LongPressHandlers['onContextMenu']>[0]) => inside(event) && press.onContextMenu(event),
         // The hook's leave stops a hold being timed; the row's own leave stops listening for K.
         onPointerLeave: (event: Parameters<LongPressHandlers['onPointerLeave']>[0]) => {
           press.onPointerLeave(event);
@@ -201,9 +212,20 @@ function drawRow(shell: Shell): JSX.Element {
         h(
           'span',
           { className: 'pu-value-row__head' },
-          h('span', { className: 'pu-value-row__name', id: nameId, ...name }, h('span', { className: 'pu-value-row__word' }, parts.label), h('span', { className: 'pu-tip', 'aria-hidden': true }, tipLines)),
+          h(Tooltip, {
+            label: parts.label,
+            more: tipLines,
+            kind: 'label',
+            // Beside the name, away from the row's control (never over the row above, nor over its own control);
+            // without room there, below the name.
+            side: 'left',
+            fallback: 'bottom',
+            align: 'start',
+            disabled: busy,
+            children: h('span', { className: 'pu-value-row__name', id: nameId, ...name }, h('span', { className: 'pu-value-row__word' }, parts.label)),
+          }),
           parts.linked
-            ? h('span', { className: 'pu-value-row__link', 'aria-hidden': true }, chain(), h('span', { className: 'pu-tip' }, messages.linkedTo(parts.linked)))
+            ? h(Tooltip, { label: messages.linkedTo(parts.linked), kind: 'label', children: h('span', { className: 'pu-value-row__link', 'aria-hidden': true }, chain()) })
             : null,
           parts.about ? h('span', { className: 'pu-value-row__about', 'aria-hidden': true }, parts.about) : null,
         ),
@@ -212,9 +234,7 @@ function drawRow(shell: Shell): JSX.Element {
       ),
       said ? h('span', { id: aboutId, hidden: true }, said) : null,
     ),
-    place
-      ? h(MenuAt, { items: lines, at: place, label: messages.menuOf(parts.label), from: shell.focusable(), onClose: () => setPlace(null) })
-      : null,
+    place ? partMenu(lines, place, messages.menuOf(parts.label), shell.focusable(), () => setPlace(null)) : null,
   );
 }
 
@@ -227,7 +247,7 @@ function useShellState(menuOff: boolean, beforeHold?: () => void) {
   const { handlers: press } = useLongPress((at: LongPressAt) => {
     if (menuOff || at.target.closest?.('.pu-keyframe')) return;
     if (at.pointerType !== 'mouse') beforeHold?.();
-    setPlace({ x: at.x, y: at.y, byKeyboard: false });
+    setPlace(placeOf(at));
   });
   return { place, setPlace, press };
 }
@@ -277,7 +297,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
       inRow: true,
       ...(props.onKey ? { onKey: props.onKey } : {}),
       onMenuKey: (element) => {
-        if (!menuOff) shell.setPlace(placeAt(element, true));
+        if (!menuOff) shell.setPlace(placeAt(element));
       },
     },
     { reason: reasonId },

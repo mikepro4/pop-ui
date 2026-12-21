@@ -1,0 +1,87 @@
+/*
+ * The popover: a small surface on the raised ground, 8 px inside, as wide as its content up to 320 px (and the
+ * window less 16), with no arrow pointing at its control. Held to its room, its body scrolls and its head stays.
+ */
+
+@layer pop-ui.components {
+  .pu-popover {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--pu-z-popover);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 16px));
+    overflow: hidden;
+    padding: var(--pu-panel-pad);
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    visibility: hidden;
+
+    &[data-placed] {
+      visibility: visible;
+      animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+    }
+
+    &[data-side="bottom"] {
+      transform-origin: top center;
+    }
+
+    &[data-side="top"] {
+      transform-origin: bottom center;
+    }
+
+    &[data-side="left"] {
+      transform-origin: center right;
+    }
+
+    &[data-side="right"] {
+      transform-origin: center left;
+    }
+
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-popover__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    min-height: max(var(--pu-section-head), var(--pu-target));
+    margin: -4px -4px 4px 0;
+  }
+
+  /* Its controls, under the head: they may shrink with a narrow window, and they scroll when the surface is held to
+     its room. A ring's width of room on every side, so a focused control's ring is never cut by the scroll. */
+  .pu-popover__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    margin: calc(-1 * var(--pu-focus-width));
+    padding: var(--pu-focus-width);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pu-popover__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A contrast theme takes the shadow away: the surface keeps an edge. */
+  @media (forced-colors: active) {
+    .pu-popover {
+      border: 1px solid CanvasText;
+    }
+  }
+}

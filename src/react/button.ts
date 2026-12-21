@@ -1,0 +1,116 @@
+'use client';
+// A press with a word. Plain for most actions, chosen (the accent fill under white words) for the one thing to do
+// next, quiet where many sit together, danger for what cannot be taken back. Its height comes from the scope and
+// the place (--pu-button-h), never a size prop; its word stands in the middle; loading holds its width.
+import {
+  createElement,
+  Fragment,
+  useId,
+  type ButtonHTMLAttributes,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { ariaKeys, useKeyPlatform } from './key-hint.ts';
+import { useMessages } from './messages-provider.ts';
+import { cx, drawIcon, renderPart, type IconLike, type RenderProp } from './parts.ts';
+import { Tooltip } from './tooltip.ts';
+
+export type ButtonTone = 'plain' | 'chosen' | 'quiet' | 'danger';
+
+export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'disabled'> & {
+  /** The word: one or two words, sentence case. */
+  children: ReactNode;
+  /** Default plain. One chosen button on a surface at most. */
+  tone?: ButtonTone;
+  icon?: IconLike;
+  /** After the word: a chevron on a button that opens a menu. */
+  iconEnd?: IconLike;
+  /** Its key and one sentence, shown in its tooltip after 350 ms. */
+  keys?: string;
+  more?: string;
+  /** A toggle: aria-pressed, the chosen fill while on. */
+  pressed?: boolean;
+  /** Keeps its width, takes no press, stays focusable, says it is busy. */
+  loading?: boolean;
+  /** true, or the reason as words (then focusable, aria-disabled, the reason in its tooltip). */
+  disabled?: boolean | string;
+  /** As wide as its container. */
+  wide?: boolean;
+  /** Another element drawn as the button: render={<a href="/projects" />}. */
+  render?: RenderProp<{ tone: ButtonTone; loading: boolean; disabled: boolean }>;
+  ref?: Ref<HTMLButtonElement>;
+};
+
+/** The spinner a busy part shows inside itself: a whole circle, turning. */
+export function Spinner(): JSX.Element {
+  return createElement('span', { className: 'pu-spinner', 'data-pu-round': '', 'aria-hidden': true });
+}
+
+/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. */
+export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
+  if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+}
+
+/** The sentence and the reason a part's tooltip shows, also given as its accessible description. */
+export function describe(id: string, more: string | undefined, reason: string | undefined): { describedBy?: string; node: ReactNode } {
+  const words = [reason, more].filter(Boolean).join('. ');
+  if (!words) return { node: null };
+  return { describedBy: id, node: createElement('span', { id, hidden: true }, words) };
+}
+
+export function Button(props: ButtonProps): JSX.Element {
+  const { children, tone = 'plain', icon, iconEnd, keys, more, pressed, loading = false, disabled = false, wide = false, render, className, onClick, onKeyDown, onKeyUp, ref, type, ...rest } = props;
+  const messages = useMessages();
+  const platform = useKeyPlatform();
+  const id = useId();
+  const reason = typeof disabled === 'string' ? disabled : undefined;
+  const off = disabled !== false;
+  const native = disabled === true && !render;
+  const about = describe(`${id}-about`, more, reason);
+  const own: Record<string, unknown> = {
+    ...rest,
+    ref,
+    className: cx('pu-button', className),
+    'data-tone': tone,
+    'data-loading': loading || undefined,
+    'data-pressed': pressed || undefined,
+    'data-wide': wide || undefined,
+    'data-disabled': off || undefined,
+    'aria-pressed': pressed === undefined ? undefined : pressed,
+    'aria-busy': loading || undefined,
+    'aria-disabled': off && !native ? true : undefined,
+    'aria-describedby': [rest['aria-describedby'], about.describedBy].filter(Boolean).join(' ') || undefined,
+    'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,
+    disabled: native || undefined,
+    type: render ? undefined : (type ?? 'button'),
+    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+      if (loading || off) {
+        event.preventDefault();
+        return;
+      }
+      onClick?.(event);
+    },
+    onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(event);
+      keepPressKeys(event);
+    },
+    onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+      onKeyUp?.(event);
+      keepPressKeys(event);
+    },
+    children: [
+      icon ? createElement('span', { key: 'i', className: 'pu-button__icon', 'aria-hidden': true }, drawIcon(icon)) : null,
+      createElement('span', { key: 'w', className: 'pu-button__word' }, children),
+      iconEnd ? createElement('span', { key: 'e', className: 'pu-button__icon pu-button__icon--end', 'aria-hidden': true }, drawIcon(iconEnd)) : null,
+      loading ? createElement(Spinner, { key: 's' }) : null,
+      loading ? createElement('span', { key: 'b', className: 'pu-button__busy' }, messages.loading) : null,
+    ],
+  };
+  const element = renderPart(render, 'button', own, { tone, loading, disabled: off });
+  const word = typeof children === 'string' ? children : '';
+  const tip = keys || more || reason ? createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys } : {}), ...(more && !reason ? { more } : {}), kind: 'label', children: element }) : element;
+  return createElement(Fragment, null, tip, about.node);
+}
