@@ -85,9 +85,10 @@ export type LightsProps = {
   value: LightsValue;
   onInput(value: LightsValue, gesture: string): void;
   /**
-   * Once, when a gesture ends; see `ValueEvents.onCommit`. Applied late by a store that gives nothing new meanwhile,
-   * it is held: the picture and the list draw it, the next gesture begins from it, and the same old value given again
-   * during that gesture is not a change from outside. Return `false` when you do not apply it.
+   * Once, when a gesture ends; see `ValueEvents.onCommit`. By default the picture follows what you give it, at once.
+   * Inside `<HoldCommits>`, a commit your store applies late while it gives nothing new is held: the picture and the
+   * list draw it, the next gesture begins from it, and the old value given again meanwhile is not a change from
+   * outside. Return `false` when you do not apply it.
    */
   onCommit(c: Commit<LightsValue>): void;
   /**

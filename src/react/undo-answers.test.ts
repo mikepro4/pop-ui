@@ -9,7 +9,7 @@ import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, mountTree, sizeAll } from './render.test-helper.ts';
 import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useState } from 'react';
 import { HOLD_MOST } from './commit-hold.ts';
 import { within, inHold, newProbe, settle, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
@@ -268,4 +268,128 @@ test('Handle under T clamping across at 0.55: it is never drawn past 55%, and af
   }
   assert.ok(lefts.every((l) => l <= 55), lefts.join(' '));
   assert.equal(b.style.left, '55%');
+});
+
+test('inside <HoldCommits>, CL, a chain: a drag, ↑, the first commit lands, ↑ again; then a drag: every commit begins where the one before ended, and nothing drawn goes back', async () => {
+  const v = mountValue('CL', 0.64);
+  const shown: number[] = [];
+  const look = () => shown.push(Number(v.number()));
+  await drag(v.probe, v.well, 10, [40, 70], look);
+  await act(async () => v.probe.tick());
+  await press(v.well, 'ArrowUp');
+  look();
+  await act(async () => v.probe.tick());
+  look();
+  assert.equal(v.probe.value(), v.probe.commits[0]!.value, 'the first commit has landed, the second not yet');
+  await press(v.well, 'ArrowUp');
+  look();
+  await drag(v.probe, v.well, 70, [90, 100], look);
+  await settle(v.probe);
+  await settle(v.probe);
+  look();
+  const c = v.probe.commits;
+  assert.equal(c.length, 4);
+  for (let i = 1; i < c.length; i += 1) assert.equal(c[i]!.from, c[i - 1]!.value, `commit ${i + 1} begins where ${i} ended`);
+  assert.ok(shown.every((n, i) => i === 0 || n >= shown[i - 1]!), shown.join(' '));
+  assert.equal(v.probe.value(), c.at(-1)!.value);
+  for (let i = c.length - 1; i >= 0; i -= 1) {
+    await act(async () => void v.probe.history().undo());
+    assert.equal(v.probe.value(), c[i]!.from);
+  }
+});
+
+test('inside <HoldCommits>, CL: Esc on a key run begun from a held commit hands back the value the application gives, never the held one', async () => {
+  const v = mountValue('CL', 0.64);
+  await drag(v.probe, v.well, 10, [40, 70]);
+  await act(async () => key(v.well, 'keydown', 'ArrowUp'));
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.deepEqual(v.probe.cancels, [0.64], 'what the application holds');
+});
+
+test('outside <HoldCommits> (the default), CL: as on main, a second gesture begins from the value given (the provider is the answer)', async () => {
+  const v = mountValue('CL', 0.64);
+  await drag(v.probe, v.well, 10, [40, 70]);
+  await press(v.well, 'ArrowUp');
+  assert.equal(v.probe.commits[1]!.from, 0.64);
+});
+
+
+// ------------------------------------------------------------- outside the provider: ordinary stores, exactly as main
+// Pages that answer at once with something of their own, and the outcome main gives for each (measured on main): a
+// clamp, also from the clamp itself; a rounding, also back to where it was; refusals. Outside <HoldCommits> a part
+// follows what it is given, so each ends as on main. A drag, then ↑, then time.
+type Rule = { name: string; start: number; echo: boolean; apply: 'clamp' | 'tenth' | 'leave' | 'from'; ret: false | undefined; main: { atRelease: string; afterKey: string; after: string; page: number; commits: number[][] } };
+const RULES: Rule[] = [
+  { name: "clamp 1.0, echo, from 0.64", start: 0.64, echo: true, apply: 'clamp', ret: undefined, main: { atRelease: '1.00', afterKey: '1.00', after: '1.00', page: 1, commits: [[0.64, 1.24], [1, 1.01]] } },
+  { name: "clamp 1.0, commits only, from 0.64", start: 0.64, echo: false, apply: 'clamp', ret: undefined, main: { atRelease: '1.00', afterKey: '1.00', after: '1.00', page: 1, commits: [[0.64, 1.24], [1, 1.01]] } },
+  { name: "clamp 1.0, echo, from AT the clamp", start: 1, echo: true, apply: 'clamp', ret: undefined, main: { atRelease: '1.00', afterKey: '1.00', after: '1.00', page: 1, commits: [[1, 1.6], [1, 1.01]] } },
+  { name: "clamp 1.0, commits only, from AT the clamp", start: 1, echo: false, apply: 'clamp', ret: undefined, main: { atRelease: '1.00', afterKey: '1.00', after: '1.00', page: 1, commits: [[1, 1.6], [1, 1.01]] } },
+  { name: "round to tenths, echo", start: 0.6, echo: true, apply: 'tenth', ret: undefined, main: { atRelease: '1.20', afterKey: '1.20', after: '1.20', page: 1.2, commits: [[0.6, 1.2], [1.2, 1.21]] } },
+  { name: "round to tenths, commits only", start: 0.6, echo: false, apply: 'tenth', ret: undefined, main: { atRelease: '1.20', afterKey: '1.20', after: '1.20', page: 1.2, commits: [[0.6, 1.2], [1.2, 1.21]] } },
+  { name: "round to tenths, commits only, the drag ends where it rounds back", start: 0.6, echo: false, apply: 'tenth', ret: undefined, main: { atRelease: '0.60', afterKey: '0.60', after: '0.60', page: 0.6, commits: [[0.6, 0.62], [0.6, 0.61]] } },
+  { name: "R= refuses by leaving the value", start: 0.64, echo: false, apply: 'leave', ret: undefined, main: { atRelease: '0.64', afterKey: '0.64', after: '0.64', page: 0.64, commits: [[0.64, 1.24], [0.64, 0.65]] } },
+  { name: "R-from refuses by setting from", start: 0.64, echo: false, apply: 'from', ret: undefined, main: { atRelease: '0.64', afterKey: '0.64', after: '0.64', page: 0.64, commits: [[0.64, 1.24], [0.64, 0.65]] } },
+  { name: "R0 refuses and returns false", start: 0.64, echo: false, apply: 'leave', ret: false, main: { atRelease: '0.64', afterKey: '0.64', after: '0.64', page: 0.64, commits: [[0.64, 1.24], [0.64, 0.65]] } },
+];
+async function answered(r: Rule) {
+  const commits: { from: number; value: number }[] = [];
+  let now = r.start;
+  const shape = (v: number) => (r.apply === 'clamp' ? Math.min(v, 1) : Math.round(v * 10) / 10);
+  function Page() {
+    const [value, setValue] = useState(r.start);
+    now = value;
+    return h(Value, {
+      ...TRACK,
+      value,
+      onInput: (v: number) => {
+        if (r.echo && (r.apply === 'clamp' || r.apply === 'tenth')) setValue(shape(v));
+      },
+      onCommit: (c: { from: number; value: number }) => {
+        commits.push(c);
+        if (r.apply === 'clamp' || r.apply === 'tenth') setValue(shape(c.value));
+        else if (r.apply === 'from') setValue(c.from);
+        return r.ret;
+      },
+      onCancel: (v: number) => setValue(v),
+    } as ValueProps);
+  }
+  const t = mountTree(inHold(h(Page)));
+  const well = t.q('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  const moves = r.name.includes('rounds back') ? [14, 16, 12] : [30, 50, 70];
+  await act(async () => pointer(well, 'pointerdown', 10));
+  for (const x of moves) {
+    await act(async () => pointer(well, 'pointermove', x));
+    await frame();
+  }
+  await act(async () => pointer(well, 'pointerup', moves.at(-1)!));
+  const atRelease = t.q('.pu-value__number').textContent;
+  await press(well, 'ArrowUp');
+  const afterKey = t.q('.pu-value__number').textContent;
+  await wait(HOLD_MOST + 50);
+  return { atRelease, afterKey, after: t.q('.pu-value__number').textContent, page: now, commits: commits.map((c) => [c.from, c.value]) };
+}
+for (const r of RULES)
+  test(`outside <HoldCommits>, as on main: ${r.name}`, async () => {
+    const got = await answered(r);
+    assert.deepEqual(got, r.main);
+  });
+
+test('inside <HoldCommits>: a clamp the value was already at looks like silence: the drag is drawn held until the bound, then the clamp; a page that returns false for it is drawn back at once', async () => {
+  const r = RULES.find((x) => x.name === 'clamp 1.0, commits only, from AT the clamp')!;
+  const got = await answered(r);
+  assert.equal(got.atRelease, '1.60', 'held: the store gave nothing new');
+  assert.equal(got.after, '1.00', 'after the bound, what the store gives');
+  cleanup();
+  const refused = await answered({ ...r, ret: false });
+  assert.equal(refused.atRelease, '1.00', 'answered false: at once');
+});
+
+test('inside <HoldCommits>: a rounding that lands back where the value was looks like silence until the bound; one that changes it is drawn at once', async () => {
+  const back = await answered(RULES.find((x) => x.name.includes('rounds back'))!);
+  assert.equal(back.atRelease, '0.62');
+  assert.equal(back.after, '0.60');
+  cleanup();
+  const on = await answered(RULES.find((x) => x.name === 'round to tenths, commits only')!);
+  assert.equal(on.atRelease, '1.20');
 });
