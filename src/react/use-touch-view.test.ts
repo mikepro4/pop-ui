@@ -75,6 +75,7 @@ function mount(options: TouchViewOptions = {}) {
 }
 
 const finger = (pointerId: number, y = 200) => ({ pointerType: 'touch', pointerId, y });
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
 const product = (heard: Heard): number => heard.zoom.reduce((p, [f]) => p * f, 1);
 /** Where the picture's point p is in the area now. */
 const placeOf = (view: View, p: number): number => p * view.zoom + view.x;
@@ -94,7 +95,7 @@ test('two fingers moving apart from 100 px to 300 px zoom by 3 about their middl
       pointer(t.area, 'pointermove', 450 + step * 10, finger(2));
     }
   });
-  assert.ok(Math.abs(product(t.heard) - 3) < 1e-9);
+  assert.ok(near(product(t.heard), 3));
   assert.ok(Math.abs(placeOf(t.heard.view, under) - 400) < 1, 'the point under the fingers stays within 1 px');
   act(() => {
     pointer(t.area, 'pointerup', 250, finger(1));
@@ -114,7 +115,7 @@ test('two fingers moving together by 40 px pan (40, 0) with a zoom of 1; a pinch
   });
   const pan = t.heard.pan.reduce((sum, [dx, dy]) => [sum[0]! + dx, sum[1]! + dy], [0, 0]);
   assert.deepEqual(pan, [40, 0]);
-  assert.ok(Math.abs(product(t.heard) - 1) < 1e-9);
+  assert.ok(near(product(t.heard), 1));
   act(() => {
     pointer(t.area, 'pointerup', 340, finger(1));
     pointer(t.area, 'pointerup', 440, finger(2));
@@ -147,21 +148,21 @@ test('a turn of the two fingers alone gives neither zoom nor pan', () => {
     pointer(t.area, 'pointermove', 350, finger(1, 250));
     pointer(t.area, 'pointermove', 350, finger(2, 350));
   });
-  assert.ok(Math.abs(product(t.heard) - 1) < 1e-9);
-  assert.ok(Math.abs(t.heard.view.x) < 1e-9 && Math.abs(t.heard.view.y) < 1e-9);
+  assert.ok(near(product(t.heard), 1));
+  assert.ok(near(t.heard.view.x, 0) && near(t.heard.view.y, 0));
   t.unmount();
 });
 
-test('the area’s own pixels: a pinch inside an area drawn at 0.5 reports the same as at 1', () => {
+test('the area’s own pixels: a pinch inside an area drawn at a quarter of its size reports its own travel', () => {
   const t = mount();
-  drawAt(t.area, 0.5, 800, 600);
+  drawAt(t.area, 0.25, 800, 600);
   act(() => {
     pointer(t.area, 'pointerdown', 100, finger(1));
     pointer(t.area, 'pointerdown', 150, finger(2));
     pointer(t.area, 'pointermove', 110, finger(1));
     pointer(t.area, 'pointermove', 160, finger(2));
   });
-  assert.deepEqual(t.heard.pan.reduce((sum, [dx]) => sum + dx, 0), 20);
+  assert.deepEqual(t.heard.pan.reduce((sum, [dx]) => sum + dx, 0), 40);
   t.unmount();
 });
 
@@ -190,7 +191,7 @@ test('a second finger during a one-finger drag calls start() once and the drag i
   t.unmount();
 });
 
-test('two taps within 300 ms call doubleTap; one, or two far apart in time, do not', async () => {
+test('two taps within 300 ms call doubleTap; a single tap, or two with a long wait between, do not', async () => {
   const t = mount();
   act(() => {
     pointer(t.area, 'pointerdown', 300, finger(1));

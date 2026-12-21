@@ -42,8 +42,8 @@ export function isDragging(pointerId: number): boolean {
 
 /**
  * Stops the next click anywhere in `view`, once: the release after a long press would otherwise press whatever the
- * hold opened under the finger. Taken off 80 ms after the pointer lifts. `active()` is true until then; `off()` takes
- * it off at once.
+ * hold opened under the finger. Taken off 80 ms after the pointer lifts; `active()` says whether it is still on, and
+ * `off()` takes it off at once.
  */
 export function swallowNextClick(view: Window, pointerId: number): { off(): void; active(): boolean } {
   let timer: ReturnType<typeof setTimeout> | undefined;

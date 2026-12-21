@@ -80,18 +80,19 @@ test('push, undo, redo; a push after an undo drops the steps that could be redon
   assert.equal(none, null, 'nothing when there is none');
   assert.deepEqual(log, ['undo B', 'redo B', 'undo B', 'undo C', 'undo A']);
   act(() => t.history.clear());
-  assert.deepEqual([t.history.steps.length, t.history.index, t.history.canRedo], [0, 0, false]);
+  assert.equal(t.history.steps.length + t.history.index, 0);
+  assert.equal(t.history.canRedo, false);
   t.unmount();
 });
 
 test('record applies from on undo and value on redo, labelled by the commit', () => {
   const t = mount();
   const applied: number[] = [];
-  act(() => t.history.record(commit(0.8, 0.2, 'scrub:1'), (v) => void applied.push(v)));
+  act(() => t.history.record(commit(0.75, 0.25, 'scrub:1'), (v) => void applied.push(v)));
   assert.equal(t.history.undoLabel, 'Glow');
   act(() => void t.history.undo());
   act(() => void t.history.redo());
-  assert.deepEqual(applied, [0.2, 0.8]);
+  assert.deepEqual(applied, [0.25, 0.75]);
   t.unmount();
 });
 

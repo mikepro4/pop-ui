@@ -56,10 +56,10 @@ export function useHistory(options: HistoryOptions = {}): History {
     };
 
     const push = (step: Step): void => {
-      const s = store.current;
+      const now = store.current;
       // An undo or a redo whose apply commits again must not record that commit: it would drop the redo steps.
-      if (s.applying) return;
-      const kept = s.steps.slice(0, s.index);
+      if (now.applying) return;
+      const kept = now.steps.slice(0, now.index);
       const last = kept.at(-1);
       if (last && step.gesture !== undefined && last.gesture === step.gesture) {
         // One gesture, one step: the first undo (its first from), the latest redo (its last value).
@@ -68,18 +68,18 @@ export function useHistory(options: HistoryOptions = {}): History {
         kept.push(step);
       }
       const over = kept.length - Math.max(1, latest.current.limit);
-      s.steps = over > 0 ? kept.slice(over) : kept;
-      s.index = s.steps.length;
+      now.steps = over > 0 ? kept.slice(over) : kept;
+      now.index = now.steps.length;
       changed();
     };
 
     const run = (step: Step, how: 'undo' | 'redo'): void => {
-      const s = store.current;
-      s.applying = true;
+      const now = store.current;
+      now.applying = true;
       try {
         step[how]();
       } finally {
-        s.applying = false;
+        now.applying = false;
       }
       const words = latest.current.messages[how](step.label);
       announce(words, where());
@@ -92,26 +92,26 @@ export function useHistory(options: HistoryOptions = {}): History {
         push({ label: commit.label, gesture: commit.gesture, undo: () => apply(commit.from), redo: () => apply(commit.value) });
       },
       undo(): Step | null {
-        const s = store.current;
-        const step = s.steps[s.index - 1];
+        const now = store.current;
+        const step = now.steps[now.index - 1];
         if (!step) return null;
-        s.index -= 1;
+        now.index -= 1;
         run(step, 'undo');
         return step;
       },
       redo(): Step | null {
-        const s = store.current;
-        const step = s.steps[s.index];
+        const now = store.current;
+        const step = now.steps[now.index];
         if (!step) return null;
-        s.index += 1;
+        now.index += 1;
         run(step, 'redo');
         return step;
       },
       clear(): void {
-        const s = store.current;
-        if (s.steps.length === 0) return;
-        s.steps = [];
-        s.index = 0;
+        const now = store.current;
+        if (now.steps.length === 0) return;
+        now.steps = [];
+        now.index = 0;
         changed();
       },
     };
@@ -130,9 +130,9 @@ export function useHistory(options: HistoryOptions = {}): History {
       if (!undo && !redo) return;
       // Editable text keeps its own undo, unless it is a POP UI field with nothing uncommitted.
       if (textUndoOf(event.target instanceof Element ? event.target : null) === 'own') return;
-      const s = store.current;
+      const now = store.current;
       // Nothing to undo or redo: the key goes on.
-      if (undo ? s.index === 0 : s.index >= s.steps.length) return;
+      if (undo ? now.index === 0 : now.index >= now.steps.length) return;
       event.preventDefault();
       if (undo) act.undo();
       else act.redo();
@@ -141,14 +141,14 @@ export function useHistory(options: HistoryOptions = {}): History {
     return () => target.removeEventListener('keydown', onKey as EventListener);
   }, [keys, act]);
 
-  const s = store.current;
+  const now = store.current;
   return {
     ...act,
-    canUndo: s.index > 0,
-    canRedo: s.index < s.steps.length,
-    undoLabel: s.steps[s.index - 1]?.label ?? null,
-    redoLabel: s.steps[s.index]?.label ?? null,
-    steps: s.steps,
-    index: s.index,
+    canUndo: now.index > 0,
+    canRedo: now.index < now.steps.length,
+    undoLabel: now.steps[now.index - 1]?.label ?? null,
+    redoLabel: now.steps[now.index]?.label ?? null,
+    steps: now.steps,
+    index: now.index,
   };
 }
