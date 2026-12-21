@@ -613,6 +613,24 @@ test('wrapped panels that come long after the group (their data loaded): each on
   assert.deepEqual(whys, ['restore', 'restore']);
 });
 
+test('a panel that arrives is drawn at its size at once: its slot is marked for two frames, so the fold’s transition does not grow it', async () => {
+  keep('arrive', 0, { layers: { size: 300, folded: false } });
+  lateGroup('arrive', [h(Late, { key: 'a', id: 'layers' })]);
+  await act(async () => {
+    await frame();
+    await frame();
+  });
+  land('layers');
+  assert.ok(slot('layers').hasAttribute('data-arriving'));
+  assert.equal(sizeOf('layers'), '300px');
+  await act(async () => {
+    await frame();
+    await frame();
+    await frame();
+  });
+  assert.ok(!slot('layers').hasAttribute('data-arriving'), 'then folds move again');
+});
+
 test('two wrapped panels registering in either order each get their own kept shape', async () => {
   for (const order of [['layers', 'notes'], ['notes', 'layers']]) {
     keep('two', 0, { layers: { size: 320, folded: false }, notes: { size: 300, folded: false } });

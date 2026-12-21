@@ -258,6 +258,11 @@
     }
   }
 
+  /* A panel that has just registered (one drawn by the consumer's component, however late) stands at its size at once. */
+  .pu-group[data-moving]:not([data-dragging]) > .pu-dock[data-arriving] {
+    transition: none;
+  }
+
   /* A region nothing in it has said is a docked panel: drawn as it is, its own size (said in development). */
   .pu-dock[data-loose],
   .pu-dock[data-loose] > .pu-dock__body {

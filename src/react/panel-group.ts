@@ -479,6 +479,25 @@ function Dock(props: DockProps): JSX.Element {
     next?.focus({ preventScroll: true });
   }, [shape.folded]);
 
+  // A region whose panel has just said it is docked (a wrapped one registering, however late) is drawn at its own size
+  // at once, not grown to it from the loose region's: no transition for the two frames after it arrives.
+  const wasLoose = useRef(loose);
+  useBrowserLayoutEffect(() => {
+    if (wasLoose.current === loose) return;
+    wasLoose.current = loose;
+    const el = slot.current;
+    const view = el?.ownerDocument.defaultView;
+    if (loose || !el || !view) return;
+    el.setAttribute('data-arriving', '');
+    let frame = view.requestAnimationFrame(() => {
+      frame = view.requestAnimationFrame(() => el.removeAttribute('data-arriving'));
+    });
+    return () => {
+      view.cancelAnimationFrame(frame);
+      el.removeAttribute('data-arriving');
+    };
+  }, [loose]);
+
   const foldButton = h(
     'span',
     { className: 'pu-panel__fold' },
