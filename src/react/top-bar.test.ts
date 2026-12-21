@@ -25,7 +25,7 @@ function props(more: Partial<TopBarProps> = {}): TopBarProps {
   return {
     logo: h('span', { id: 'mark' }, 'M'),
     menu: [{ id: 'projects', label: 'All projects' }],
-    place: 'Studio',
+    place: 'Harbour',
     title: 'Spring launch',
     onRename: (c) => renamed.push(c),
     status: h('i', { id: 'saved', 'aria-label': 'Saved' }),
@@ -86,7 +86,7 @@ test('by its own width, the parts leave in order, and each becomes a line at the
   assert.ok(has('mode') && has('export') && dom.document.querySelector('.pu-topbar__add'));
   assert.equal(dom.document.querySelector('.pu-topbar__add')?.getAttribute('aria-label'), 'Add');
   openMain();
-  assert.deepEqual(menuWords(), ['Studio', 'Text', 'Shape', 'Zoom 100%', 'Share…', 'All projects']);
+  assert.deepEqual(menuWords(), ['Harbour', 'Text', 'Shape', 'Zoom 100%', 'Share…', 'All projects']);
   act(() => (dom.document.querySelector('[data-pu-line="add-text"]') as HTMLElement).click());
   assert.equal(added.at(-1), 'text', 'a shed kind still adds');
 });
@@ -99,7 +99,7 @@ test('the main menu opens from the mark’s button, as a menu button, and tells 
   assert.ok(button.querySelector('#mark'), 'the consumer’s mark in it');
   openMain();
   assert.equal(button.getAttribute('aria-expanded'), 'true');
-  assert.deepEqual(menuWords(), ['Studio', 'All projects']);
+  assert.deepEqual(menuWords(), ['Harbour', 'All projects']);
 });
 
 test('a resize inside a step renders nothing', () => {
@@ -141,7 +141,7 @@ test('renaming in place: a press, words, ↵ is one commit; Esc puts it back wit
   typeKey(again, 'Escape');
   assert.equal(renamed.length, 1);
   assert.ok(dom.document.querySelector('.pu-topbar__field') === null);
-  assert.equal(dom.document.querySelector('.pu-topbar__title')?.getAttribute('aria-label'), 'Spring launch, in Studio');
+  assert.equal(dom.document.querySelector('.pu-topbar__title')?.getAttribute('aria-label'), 'Spring launch, in Harbour');
 });
 
 test('visiting: Not saved in the status’s place, Save to my project at the end in place of the kept actions', () => {

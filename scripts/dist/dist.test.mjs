@@ -348,7 +348,7 @@ test('from dist, the editor’s frame renders on a server: the shell with its gr
   const html = renderToString(
     h(draft.ContextMenuProvider, { registry },
       h(draft.EditorShell, {
-        bar: h(draft.TopBar, { title: 'Spring launch', place: 'Studio', menu: [{ id: 'all', label: 'All projects' }], add: { onAdd() {} } }),
+        bar: h(draft.TopBar, { title: 'Spring launch', place: 'Harbour', menu: [{ id: 'all', label: 'All projects' }], add: { onAdd() {} } }),
         start: h(react.Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 } }, 'rows'),
         end: h(react.Panel, { id: 'inspector', label: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264 },
           head: h(draft.Tabs, { id: 'views', label: 'Views', value: 'a', onChange() {}, tabs: [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion', count: 2 }] }) }, 'values'),
