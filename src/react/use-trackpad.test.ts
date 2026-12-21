@@ -74,6 +74,16 @@ test('a mouse notch is held to ±30 a step; ⌘ with a wheel zooms too; line uni
   t.unmount();
 });
 
+test('a pinch in pages is as wide as the scroller; one in another mode is in pixels', () => {
+  const t = mount();
+  placed(t.lanes, 0, 400, 1200);
+  wheel(t.area, { ctrlKey: true, deltaY: 0.05, deltaMode: 2 });
+  wheel(t.area, { ctrlKey: true, deltaY: 7, deltaMode: 5 });
+  assert.ok(Math.abs(t.heard.zoom[0]![0] - Math.exp(-0.2)) < 1e-12);
+  assert.ok(Math.abs(t.heard.zoom[1]![0] - Math.exp(-0.07)) < 1e-12);
+  t.unmount();
+});
+
 test('the point is in the scroller’s own pixels when it is drawn at another scale, and says when it is outside', () => {
   const t = mount();
   drawAt(t.lanes, 0.5, 400, 100);
@@ -136,6 +146,93 @@ test('a sideways swipe with nowhere to go is swallowed; in the middle it is the 
   scrolls(left.lanes, 0);
   assert.equal(wheel(left.lanes, { deltaX: -20 }).defaultPrevented, false, 'swallowBack: false leaves it');
   left.unmount();
+});
+
+/** The scroller at a position of either sign, held as written: a right-to-left scroller counts from 0 down to −room. */
+function placed(lanes: HTMLElement, at: number, width: number, content: number): void {
+  Object.defineProperty(lanes, 'clientWidth', { configurable: true, value: width });
+  Object.defineProperty(lanes, 'scrollWidth', { configurable: true, value: content });
+  Object.defineProperty(lanes, 'scrollLeft', { configurable: true, writable: true, value: at });
+}
+
+type SideCase = {
+  /** Where the wheel is turned: over the scroller itself, or over the rest of the area. */
+  over: 'lanes' | 'head';
+  at: number;
+  dx: number;
+  dy?: number;
+  mode?: number;
+  /** The scroller's width and its content's (default 400 and 1200: 800 px of room). */
+  width?: number;
+  content?: number;
+  /** left: not prevented and not scrolled; swallowed: prevented, not scrolled; passed: prevented, scrolled to `to`. */
+  then: 'left' | 'swallowed' | 'passed';
+  to?: number;
+};
+
+const SIDE_CASES: readonly SideCase[] = [
+  // Which way it goes: more sideways than up or down, a tie being up or down.
+  { over: 'head', at: 300, dx: 20, then: 'passed', to: 320 },
+  { over: 'head', at: 300, dx: 20, dy: 20, then: 'left' },
+  { over: 'head', at: 300, dx: -20, dy: 20, then: 'left' },
+  { over: 'head', at: 300, dx: 20, dy: -19, then: 'passed', to: 320 },
+  { over: 'head', at: 300, dx: -21, dy: -20, then: 'passed', to: 279 },
+  { over: 'head', at: 300, dx: 0, dy: 0, then: 'left' },
+  { over: 'head', at: 300, dx: 5, dy: 40, then: 'left' },
+  { over: 'lanes', at: 300, dx: 5, dy: 40, then: 'left' },
+  { over: 'lanes', at: 300, dx: 20, then: 'left' },
+  { over: 'lanes', at: 0, dx: -5, dy: 40, then: 'left' },
+  // The units: pixels, lines of 16 px, pages as wide as the scroller; any other mode is pixels.
+  { over: 'head', at: 300, dx: 2, mode: 1, then: 'passed', to: 332 },
+  { over: 'head', at: 300, dx: 2, dy: -2, mode: 1, then: 'left' },
+  { over: 'head', at: 300, dx: 0.25, mode: 2, then: 'passed', to: 400 },
+  { over: 'head', at: 300, dx: -0.5, dy: 0.25, mode: 2, then: 'passed', to: 100 },
+  { over: 'head', at: 300, dx: 1, mode: 2, width: 0, then: 'left' },
+  { over: 'head', at: 300, dx: 3, mode: 7, then: 'passed', to: 303 },
+  // At the start and the end, left to right; the end counts from a pixel before it.
+  { over: 'lanes', at: 0, dx: -20, then: 'swallowed' },
+  { over: 'head', at: 0, dx: -20, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: 20, then: 'left' },
+  { over: 'head', at: 0, dx: 20, then: 'passed', to: 20 },
+  { over: 'lanes', at: 0.5, dx: -20, then: 'left' },
+  { over: 'lanes', at: 800, dx: 20, then: 'swallowed' },
+  { over: 'lanes', at: 799, dx: 20, then: 'swallowed' },
+  { over: 'head', at: 799, dx: 20, then: 'swallowed' },
+  { over: 'lanes', at: 798.5, dx: 20, then: 'left' },
+  { over: 'head', at: 798.5, dx: 20, then: 'passed', to: 818.5 },
+  { over: 'lanes', at: 800, dx: -20, then: 'left' },
+  { over: 'head', at: 800, dx: -20, then: 'passed', to: 780 },
+  // No room, or almost none.
+  { over: 'lanes', at: 0, dx: 20, content: 400, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: -20, content: 400, then: 'swallowed' },
+  { over: 'head', at: 0, dx: 20, content: 300, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: 20, content: 401, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: 20, content: 402, then: 'left' },
+  // Right to left, where the position runs from 0 down to −800: pinned as the hook decides it today.
+  { over: 'lanes', at: 0, dx: -20, then: 'swallowed' },
+  { over: 'lanes', at: -400, dx: -20, then: 'swallowed' },
+  { over: 'head', at: -400, dx: -20, then: 'swallowed' },
+  { over: 'lanes', at: -800, dx: -20, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: 20, then: 'left' },
+  { over: 'head', at: 0, dx: 20, dy: 4, then: 'passed', to: 20 },
+  { over: 'head', at: -400, dx: 20, then: 'passed', to: -380 },
+  { over: 'head', at: -800, dx: 20, then: 'passed', to: -780 },
+];
+
+test('a sideways wheel, case by case: whether it is left alone, swallowed or passed on, with swallowBack on and off', () => {
+  for (const swallowBack of [true, false]) {
+    const t = mount({ swallowBack });
+    for (const c of SIDE_CASES) {
+      const name = `${JSON.stringify(c)} with swallowBack ${swallowBack}`;
+      placed(t.lanes, c.at, c.width ?? 400, c.content ?? 1200);
+      const event = wheel(c.over === 'lanes' ? t.lanes : t.head, { deltaX: c.dx, deltaY: c.dy ?? 0, deltaMode: c.mode ?? 0 });
+      const then = c.then === 'swallowed' && !swallowBack ? 'left' : c.then;
+      assert.equal(event.defaultPrevented, then !== 'left', name);
+      assert.equal(t.lanes.scrollLeft, then === 'passed' ? c.to : c.at, name);
+    }
+    assert.equal(t.heard.zoom.length, 0);
+    t.unmount();
+  }
 });
 
 test('onEnd once, 180 ms after the last zoom event; never on unmount', () => {

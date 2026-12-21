@@ -24,6 +24,36 @@ type GestureLike = Event & { scale?: number; clientX?: number; clientY?: number 
 /** A pinch step: the wheel's travel held to ±30 per event, so a mouse's notch (100 or more) is about a third of one. */
 const zoomFactor = (deltaY: number): number => Math.exp(-Math.min(30, Math.max(-30, deltaY)) * 0.01);
 
+/** How many pixels one unit of a wheel's delta is: a line is 16, a page the scroller's width (the window's without one). */
+function pixelsPer(deltaMode: number, scroller: HTMLElement | null, view: Window): number {
+  switch (deltaMode) {
+    case 1:
+      return 16;
+    case 2:
+      return scroller?.clientWidth ?? view.innerWidth;
+    default:
+      return 1;
+  }
+}
+
+/** The wheel's sideways travel in pixels, or null when it moves up or down at least as much: that is the page's. */
+function acrossOf(event: WheelEvent, unit: number): number | null {
+  const across = event.deltaX * unit;
+  const along = event.deltaY * unit;
+  return Math.abs(across) <= Math.abs(along) ? null : across;
+}
+
+/**
+ * How far the scroller can still go to that side, in pixels, read from its scrollLeft as it stands. Nothing when its
+ * content fits; on the right a pixel short, so a position a fraction under the end is at the end.
+ */
+function roomAhead(scroller: HTMLElement, side: 'left' | 'right'): number {
+  const range = scroller.scrollWidth - scroller.clientWidth;
+  if (range <= 0) return 0;
+  if (side === 'left') return scroller.scrollLeft;
+  return range - 1 - scroller.scrollLeft;
+}
+
 /**
  * `area` is the whole surface that answers (a timeline's head and names included); `scroller` is the part that
  * pans. onZoom is called outside React: write styles there, and commit the view in options.onEnd. `deps` lists
@@ -71,29 +101,32 @@ export function useTrackpad(
       };
     };
 
-    const wheel = (event: WheelEvent): void => {
-      const sc = scroller.current;
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? (sc?.clientWidth ?? view.innerWidth) : 1;
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        const at = pointOf(event.clientX, event.clientY);
-        if (at) zoomed(zoomFactor(event.deltaY * unit), at);
-        return;
-      }
-      if (!sc) return;
-      const dx = event.deltaX * unit;
-      if (Math.abs(dx) <= Math.abs(event.deltaY * unit)) return;
-      const room = sc.scrollWidth - sc.clientWidth;
-      const stuck = room <= 0 || (dx < 0 && sc.scrollLeft <= 0) || (dx > 0 && sc.scrollLeft >= room - 1);
-      if (stuck) {
+    // A wheel with Control (a trackpad's pinch) or ⌘ zooms, and the page never does.
+    const pinch = (event: WheelEvent, unit: number): void => {
+      event.preventDefault();
+      const at = pointOf(event.clientX, event.clientY);
+      if (at) zoomed(zoomFactor(event.deltaY * unit), at);
+    };
+
+    const pan = (event: WheelEvent, sc: HTMLElement, unit: number): void => {
+      const across = acrossOf(event, unit);
+      if (across === null) return;
+      if (roomAhead(sc, across < 0 ? 'left' : 'right') <= 0) {
         if (latest.current.swallowBack !== false) event.preventDefault();
         return;
       }
       // Over the scroller the browser scrolls it itself, smoothly; over the rest of the area it is passed on.
-      if (!(event.target instanceof view.Node) || !sc.contains(event.target)) {
-        event.preventDefault();
-        sc.scrollLeft += dx;
-      }
+      const overScroller = event.target instanceof view.Node && sc.contains(event.target);
+      if (overScroller) return;
+      event.preventDefault();
+      sc.scrollLeft += across;
+    };
+
+    const wheel = (event: WheelEvent): void => {
+      const sc = scroller.current;
+      const unit = pixelsPer(event.deltaMode, sc, view);
+      if (event.ctrlKey || event.metaKey) pinch(event, unit);
+      else if (sc) pan(event, sc, unit);
     };
 
     // A pinch on an iPad's screen sends pointers as well as gesture events: while a finger is down the gesture
