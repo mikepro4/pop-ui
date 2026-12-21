@@ -1790,7 +1790,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       return true;
     }
     const was = new Map<string, number>();
-    for (const r of n.start.rows) for (const k of r.keys) was.set(k.id, k.t);
+    for (const r of n.start.rows) for (const k of r.keys ?? []) was.set(k.id, k.t);
     const t0 = (key: Key): number => was.get(key.id) ?? key.t;
     const lo = Math.min(...keys.map((k) => t0(k.key)));
     const hi = Math.max(...keys.map((k) => t0(k.key)));
