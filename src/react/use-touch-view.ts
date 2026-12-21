@@ -4,7 +4,7 @@
 // useTrackpad. A mouse or a pen is ignored.
 import { useEffect, type RefObject } from 'react';
 import { swallowNextClick } from './hold.ts';
-import { useLatest } from './use-pointer-drag.ts';
+import { sameTouchAction, useLatest } from './use-pointer-drag.ts';
 
 export type TouchViewHandlers = {
   /** A pinch: multiply the zoom by factor about at (the area's own pixels). Called after pan for the same move. */
@@ -23,6 +23,13 @@ export type TouchViewOptions = {
   /** A touch that starts this near a side of the screen is the system's and is ignored. Default 16. */
   edge?: number;
   disabled?: boolean;
+  /**
+   * The `touch-action` the part gives the area on purpose, when it is not none: an area the browser still scrolls
+   * with one finger, whose two fingers the part keeps from the page itself. In development the area's value is then
+   * checked against this too, and a value that is neither (a stylesheet that changed it) is said, with both named.
+   * Written as CSS writes it ("pan-x pan-y"; the order of its words does not matter).
+   */
+  touchAction?: string;
 };
 
 type Point = { x: number; y: number };
@@ -44,16 +51,18 @@ const TAPS_NEAR = 24;
 const HOLD = 450;
 
 let warned = false;
-function warnTouchAction(element: HTMLElement, view: Window): void {
+function warnTouchAction(element: HTMLElement, view: Window, declared: string | undefined): void {
   if (warned) return;
   const action = view.getComputedStyle?.(element).touchAction ?? '';
-  if (action === '' || action === 'none') return;
+  if (action === '' || action === 'none' || (declared !== undefined && sameTouchAction(action, declared))) return;
   warned = true;
-  console.warn(`POP UI: a touch view's area has touch-action "${action}", so the browser may zoom or scroll the page under a pinch. Give it touch-action: none.`);
+  if (declared !== undefined)
+    console.warn(`POP UI: a touch view's area has touch-action "${action}" where its part declared "${declared}": a stylesheet has changed it, so the browser may zoom or scroll the page under a pinch.`);
+  else console.warn(`POP UI: a touch view's area has touch-action "${action}", so the browser may zoom or scroll the page under a pinch. Give it touch-action: none.`);
 }
 
 export function useTouchView(area: RefObject<HTMLElement | null>, on: TouchViewHandlers, options: TouchViewOptions = {}): void {
-  const latest = useLatest({ on, edge: options.edge ?? 16 });
+  const latest = useLatest({ on, edge: options.edge ?? 16, touchAction: options.touchAction });
   const disabled = options.disabled ?? false;
 
   useEffect(() => {
@@ -110,7 +119,7 @@ export function useTouchView(area: RefObject<HTMLElement | null>, on: TouchViewH
         // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
         // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
         try {
-          if (process.env.NODE_ENV !== 'production') warnTouchAction(element, view);
+          if (process.env.NODE_ENV !== 'production') warnTouchAction(element, view, latest.current.touchAction);
         } catch {}
       }
       const point = local(event);

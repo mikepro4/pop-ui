@@ -888,7 +888,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         if (at.x > live.current.names) fit();
       },
     },
-    { disabled: folded },
+    // The lanes keep pan-x pan-y: one finger scrolls them, and their two fingers are kept from the page below.
+    { disabled: folded, touchAction: 'pan-x pan-y' },
   );
   // Two fingers on the lanes are the view: their moves are kept from the page's own scroll while both are down.
   useEffect(() => {
@@ -1028,6 +1029,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // The engine reads its handlers afresh on every event (they are made anew each render), so nothing in them is stale.
   const dragOptions: PointerDragOptions = {
+        // The sheet keeps the browser's own touch-action: a finger's drag off a chosen key is the lanes' scroll, and a
+        // key or a bar that a finger may drag sets none on itself.
+        touchAction: 'auto',
         onPress(at: DragAt) {
           const g = gesture.current;
           if (g?.kind === 'scrub') {
