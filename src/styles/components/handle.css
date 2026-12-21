@@ -17,8 +17,10 @@
  *   dragging  data-dragging: it follows the pointer exactly, no easing
  *   disabled  at 40%, its reason in its tooltip
  *
- *   tag       a short mark beside it (a light's number): small, white with a dark edge like the rings, at the mark's
- *             upper right; seen only, it takes no press
+ *   tag       a short mark beside it (a light's number): small and white on a plate of the rings' dark laid twice
+ *             (about 80% black, so it reads on white, on black and on anything busy), at a corner of the mark clear
+ *             of the chosen ring and the halo (the upper right, or the corner data-at names); seen only, it takes
+ *             no press
  */
 
 @layer pop-ui.components {
@@ -200,21 +202,38 @@
     cursor: var(--pu-cursor-resize-ns);
   }
 
-  /* A tag beside the mark, at its upper right, clear of it: it reads on any picture by a dark edge, and takes no press. */
+  /*
+   * A tag at a corner of the mark. Its plate's near corner stands at three quarters of the chosen ring's reach (the
+   * mark's radius, the chosen ring and the halo) along each side, which lies just outside that ring on the diagonal,
+   * so the tag never touches its own mark, ring or halo, chosen or not.
+   */
   .pu-handle__tag {
     position: absolute;
-    bottom: calc(50% + var(--pu-handle-size) * var(--pu-handle-grow) / 2 - var(--pu-space-1));
-    left: calc(50% + var(--pu-handle-size) * var(--pu-handle-grow) / 2 + var(--pu-space-0-5));
+    bottom: calc(50% + (var(--pu-handle-size) * var(--pu-handle-grow) / 2 + var(--pu-handle-chosen) + var(--pu-handle-halo-width)) * 0.75 + 1px);
+    left: calc(50% + (var(--pu-handle-size) * var(--pu-handle-grow) / 2 + var(--pu-handle-chosen) + var(--pu-handle-halo-width)) * 0.75 + 1px);
+    min-width: 1em;
+    padding: var(--pu-space-0-5) var(--pu-space-0-5);
+    border-radius: var(--pu-radius-xs);
+    background: linear-gradient(var(--pu-handle-dark) 0 0), var(--pu-handle-dark);
     font: var(--pu-font-caption);
     font-variant-numeric: tabular-nums;
     line-height: 1;
     color: var(--pu-canvas-handle);
-    text-shadow:
-      0 0 1px var(--pu-handle-dark),
-      0 0 2px var(--pu-handle-dark),
-      0 0 3px var(--pu-handle-dark);
+    text-align: center;
     white-space: nowrap;
     pointer-events: none;
+  }
+
+  .pu-handle__tag[data-at="top-left"],
+  .pu-handle__tag[data-at="bottom-left"] {
+    right: calc(50% + (var(--pu-handle-size) * var(--pu-handle-grow) / 2 + var(--pu-handle-chosen) + var(--pu-handle-halo-width)) * 0.75 + 1px);
+    left: auto;
+  }
+
+  .pu-handle__tag[data-at="bottom-right"],
+  .pu-handle__tag[data-at="bottom-left"] {
+    top: calc(50% + (var(--pu-handle-size) * var(--pu-handle-grow) / 2 + var(--pu-handle-chosen) + var(--pu-handle-halo-width)) * 0.75 + 1px);
+    bottom: auto;
   }
 
   /* A knob's stalk, from the knob back to what it turns; drawn by the part's length and turn, under the mark. */

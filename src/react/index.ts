@@ -52,7 +52,7 @@ export type { EaseMessages } from './ease-messages.ts';
 export { Frame, useFrame } from './frame.ts';
 export type { FrameProps, Mods, View } from './frame.ts';
 export { Handle } from './handle.ts';
-export type { HandleKind, HandleProps } from './handle.ts';
+export type { HandleKind, HandleProps, TagCorner } from './handle.ts';
 export { Lights } from './lights.ts';
 export type { Light, LightsProps, LightsValue } from './lights.ts';
 export { PlainLights } from './plain-lights.ts';

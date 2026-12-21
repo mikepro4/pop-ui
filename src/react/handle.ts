@@ -22,6 +22,8 @@ import { usePointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, useMenuPlace } from './value.ts';
 
 export type HandleKind = 'point' | 'shape' | 'ring' | 'knob' | 'bar' | 'path';
+/** A corner of a handle's mark, where its tag stands. */
+export type TagCorner = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
 
 type Place = { x: number; y: number };
 
@@ -41,6 +43,8 @@ export type HandleProps = {
   colour?: string;
   /** A short mark drawn small beside it (a light's number, as its list says it): seen only, for its name says it. */
   tag?: string;
+  /** The corner of the mark its tag stands at. Default the upper right. */
+  tagAt?: TagCorner;
   /** A bar's axis, or a point held to one axis. Default both (a bar: x). */
   axis?: 'x' | 'y' | 'both';
   /** A knob's stalk starts here, in shares of the picture. */
@@ -244,7 +248,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     style: colour ? ({ '--pu-handle-colour': colour } as Record<string, string>) : undefined,
   });
   const stalk = kind === 'knob' && props.stalk ? h('span', { className: 'pu-handle__stalk', ref: stalkEl, 'aria-hidden': true }) : null;
-  const tag = props.tag ? h('span', { className: 'pu-handle__tag', 'aria-hidden': true }, props.tag) : null;
+  const tag = props.tag ? h('span', { className: 'pu-handle__tag', 'data-at': props.tagAt ?? 'top-right', 'aria-hidden': true }, props.tag) : null;
   const target = h(
     'button',
     {
