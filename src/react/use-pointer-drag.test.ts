@@ -1,0 +1,239 @@
+// The drag under useValue's scrub and track, driven by real pointer and key events in React 19 over a small DOM.
+import { dom, drawAt, frame, key, pointer } from './test-dom.ts';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { usePointerDrag, type DragAt, type PointerDragOptions } from './use-pointer-drag.ts';
+
+type Heard = { press: DragAt[]; start: DragAt[]; move: DragAt[]; end: [DragAt, boolean][]; cancel: string[] };
+
+function mount(options: Partial<PointerDragOptions> = {}) {
+  const heard: Heard = { press: [], start: [], move: [], end: [], cancel: [] };
+  let cancel = () => {};
+  function Probe() {
+    const drag = usePointerDrag<HTMLDivElement>({
+      onPress: (at) => void heard.press.push(at),
+      onStart: (at) => void heard.start.push(at),
+      onMove: (at) => void heard.move.push(at),
+      onEnd: (at, moved) => void heard.end.push([at, moved]),
+      onCancel: (gesture) => void heard.cancel.push(gesture),
+      ...options,
+    });
+    cancel = drag.cancel;
+    return createElement('div', { ref: drag.ref, 'data-part': 'box', style: { touchAction: 'none' } });
+  }
+  const host = dom.document.createElement('div');
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(createElement(Probe)));
+  const box = host.querySelector('[data-part="box"]') as HTMLElement;
+  return {
+    heard,
+    box,
+    cancel: () => cancel(),
+    unmount: () => {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+async function moveTo(element: Element, x: number, more: Parameters<typeof pointer>[3] = {}) {
+  await act(async () => {
+    pointer(element, 'pointermove', x, more);
+    await frame();
+  });
+}
+
+test('a drag of 50 px on an element drawn at scale 0.5 reports dx 100 in its own pixels, and captures the pointer', async () => {
+  const t = mount();
+  drawAt(t.box, 0.5, 400, 100);
+  let captured = -1;
+  t.box.setPointerCapture = (id: number) => void (captured = id);
+  await act(async () => pointer(t.box, 'pointerdown', 10));
+  assert.equal(t.heard.press.length, 1);
+  await moveTo(t.box, 35);
+  await moveTo(t.box, 60);
+  assert.equal(captured, 1, 'captured after the slop');
+  assert.ok(t.box.hasAttribute('data-dragging'));
+  await act(async () => pointer(t.box, 'pointerup', 60));
+  assert.equal(t.heard.start.length, 1);
+  assert.equal(t.heard.move.at(-1)!.dx, 100);
+  assert.equal(t.heard.end.length, 1);
+  assert.equal(t.heard.end[0]![1], true);
+  assert.equal(t.heard.end[0]![0].dx, 100);
+  assert.match(t.heard.end[0]![0].gesture, /^drag:\d+$/);
+  assert.ok(!t.box.hasAttribute('data-dragging'));
+  t.unmount();
+});
+
+test('shares of the element, and the other axis ignored after the slop', async () => {
+  const t = mount({ units: 'share', axis: 'x' });
+  drawAt(t.box, 1, 200, 100);
+  await act(async () => pointer(t.box, 'pointerdown', 50, { y: 50 }));
+  await moveTo(t.box, 100, { y: 52 });
+  await act(async () => pointer(t.box, 'pointerup', 150, { y: 90 }));
+  const [at] = t.heard.end.at(-1)!;
+  assert.equal(at.x, 0.75);
+  assert.equal(at.dx, 0.5);
+  assert.equal(at.dy, 0);
+  t.unmount();
+});
+
+test('under the slop: onEnd(at, false), no onStart, no capture', async () => {
+  const t = mount();
+  let captured = false;
+  t.box.setPointerCapture = () => void (captured = true);
+  await act(async () => pointer(t.box, 'pointerdown', 10));
+  await moveTo(t.box, 12);
+  await act(async () => pointer(t.box, 'pointerup', 12));
+  assert.equal(t.heard.start.length, 0);
+  assert.equal(t.heard.move.length, 0);
+  assert.deepEqual(t.heard.end.map(([, moved]) => moved), [false]);
+  assert.equal(captured, false);
+  t.unmount();
+});
+
+test('onStart returning false: no capture, no onMove', async () => {
+  const t = mount({ onStart: () => false });
+  let captured = false;
+  t.box.setPointerCapture = () => void (captured = true);
+  await act(async () => pointer(t.box, 'pointerdown', 10));
+  await moveTo(t.box, 40);
+  await moveTo(t.box, 80);
+  await act(async () => pointer(t.box, 'pointerup', 80));
+  assert.equal(captured, false);
+  assert.equal(t.heard.move.length, 0);
+  assert.equal(t.heard.end.length, 0);
+  t.unmount();
+});
+
+test('Esc during a drag: onCancel once, unseen by a window listener, and no onEnd', async () => {
+  const t = mount();
+  let heard = 0;
+  const listener = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') heard += 1;
+  };
+  dom.addEventListener('keydown', listener);
+  await act(async () => pointer(t.box, 'pointerdown', 10));
+  await moveTo(t.box, 40);
+  await act(async () => key(t.box, 'keydown', 'Escape'));
+  await act(async () => key(t.box, 'keydown', 'Escape'));
+  await moveTo(t.box, 60);
+  await act(async () => pointer(t.box, 'pointerup', 60));
+  dom.removeEventListener('keydown', listener);
+  assert.equal(t.heard.cancel.length, 1);
+  assert.equal(heard, 1, 'only the second Esc, after the drag was over, reached the window');
+  assert.equal(t.heard.end.length, 0);
+  assert.ok(!t.box.hasAttribute('data-dragging'));
+  t.unmount();
+});
+
+test('a second finger cancels; a function for it hears it instead; a touch at the screen’s edge starts nothing', async () => {
+  const t = mount();
+  await act(async () => pointer(t.box, 'pointerdown', 100, { pointerType: 'touch' }));
+  await moveTo(t.box, 104, { pointerType: 'touch' });
+  assert.equal(t.heard.start.length, 0, 'a finger needs 8 px');
+  await moveTo(t.box, 120, { pointerType: 'touch' });
+  await act(async () => pointer(t.box, 'pointerdown', 300, { pointerType: 'touch', pointerId: 2 }));
+  assert.equal(t.heard.cancel.length, 1);
+  assert.equal(t.heard.press.length, 1, 'the second finger does not start a drag of its own');
+  t.unmount();
+
+  const seconds: DragAt[] = [];
+  const fine = mount({ secondPointer: (at) => void seconds.push(at) });
+  await act(async () => pointer(fine.box, 'pointerdown', 100, { pointerType: 'touch' }));
+  await moveTo(fine.box, 120, { pointerType: 'touch' });
+  await act(async () => pointer(fine.box, 'pointerdown', 300, { pointerType: 'touch', pointerId: 2 }));
+  await act(async () => pointer(fine.box, 'pointerup', 130, { pointerType: 'touch' }));
+  assert.equal(seconds.length, 1);
+  assert.equal(fine.heard.cancel.length, 0);
+  assert.equal(fine.heard.end.length, 1);
+  fine.unmount();
+
+  const edge = mount();
+  await act(async () => pointer(edge.box, 'pointerdown', 10, { pointerType: 'touch' }));
+  await moveTo(edge.box, 60, { pointerType: 'touch' });
+  await act(async () => pointer(edge.box, 'pointerup', 60, { pointerType: 'touch' }));
+  assert.equal(edge.heard.press.length + edge.heard.start.length + edge.heard.end.length, 0);
+  edge.unmount();
+});
+
+test('at most one onMove a frame, with the latest point', async () => {
+  const t = mount();
+  await act(async () => pointer(t.box, 'pointerdown', 0));
+  await act(async () => {
+    for (const x of [10, 20, 30, 40, 50]) pointer(t.box, 'pointermove', x);
+    await frame();
+  });
+  assert.equal(t.heard.move.length, 1);
+  assert.equal(t.heard.move[0]!.dx, 50);
+  await act(async () => pointer(t.box, 'pointerup', 50));
+  assert.equal(t.heard.move.length, 1, 'the release at the same point adds no move');
+  t.unmount();
+});
+
+test('⇧ ⌥ ⌃ ⌘ are read on every move; the right button and a disabled drag start nothing', async () => {
+  const t = mount();
+  await act(async () => pointer(t.box, 'pointerdown', 0));
+  await moveTo(t.box, 20);
+  await moveTo(t.box, 30, { shiftKey: true, altKey: true });
+  await act(async () => pointer(t.box, 'pointerup', 30, { shiftKey: true, altKey: true }));
+  assert.deepEqual([t.heard.move[0]!.shiftKey, t.heard.move.at(-1)!.shiftKey, t.heard.move.at(-1)!.altKey], [false, true, true]);
+  t.unmount();
+
+  const right = mount();
+  await act(async () => pointer(right.box, 'pointerdown', 0, { button: 2 }));
+  await moveTo(right.box, 40);
+  assert.equal(right.heard.press.length + right.heard.move.length, 0);
+  right.unmount();
+
+  const off = mount({ disabled: true });
+  await act(async () => pointer(off.box, 'pointerdown', 0));
+  await moveTo(off.box, 40);
+  assert.equal(off.heard.press.length + off.heard.move.length, 0);
+  off.unmount();
+});
+
+test('cancel() and pointercancel end a drag with onCancel; nothing is heard after it', async () => {
+  const t = mount();
+  await act(async () => pointer(t.box, 'pointerdown', 0));
+  await moveTo(t.box, 20);
+  await act(async () => t.cancel());
+  await moveTo(t.box, 40);
+  await act(async () => pointer(t.box, 'pointerup', 40));
+  assert.equal(t.heard.cancel.length, 1);
+  assert.equal(t.heard.end.length, 0);
+  await act(async () => pointer(t.box, 'pointerdown', 0, { pointerId: 3 }));
+  await moveTo(t.box, 20, { pointerId: 3 });
+  await act(async () => pointer(t.box, 'pointercancel', 20, { pointerId: 3 }));
+  assert.equal(t.heard.cancel.length, 2);
+  t.unmount();
+});
+
+test('unmounting in the middle of a drag removes every listener it added', async () => {
+  const added = new Map<string, number>();
+  const realAdd = dom.addEventListener.bind(dom);
+  const realRemove = dom.removeEventListener.bind(dom);
+  dom.addEventListener = ((type: string, fn: EventListener, opts?: boolean | AddEventListenerOptions) => {
+    added.set(type, (added.get(type) ?? 0) + 1);
+    realAdd(type, fn, opts);
+  }) as typeof dom.addEventListener;
+  dom.removeEventListener = ((type: string, fn: EventListener, opts?: boolean | EventListenerOptions) => {
+    added.set(type, (added.get(type) ?? 0) - 1);
+    realRemove(type, fn, opts);
+  }) as typeof dom.removeEventListener;
+  try {
+    const t = mount();
+    await act(async () => pointer(t.box, 'pointerdown', 0));
+    await moveTo(t.box, 20);
+    assert.ok([...added.values()].some((n) => n > 0), 'the drag listens on the window while it lives');
+    t.unmount();
+    assert.ok([...added.values()].every((n) => n === 0), JSON.stringify(Object.fromEntries(added)));
+    assert.equal(t.heard.cancel.length + t.heard.end.length, 0, 'nothing is called after unmounting');
+  } finally {
+    dom.addEventListener = realAdd;
+    dom.removeEventListener = realRemove;
+  }
+});
