@@ -29,6 +29,7 @@ export { Tabs, TabsPanel } from '../react/tabs.ts';
 export type { Tab, TabsProps } from '../react/tabs.ts';
 export { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useContextMenu, useOwnMenu } from '../react/context-menu.ts';
 export type { Command, ContextMenuProviderProps, MenuDefinition, MenuLine, MenuRegistry, MenuRule, MenuTarget, OwnMenu } from '../react/context-menu.ts';
+export type { OwnMenuOptions } from '../react/context-menu.ts';
 export { TopBar } from '../react/top-bar.ts';
 export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
 export { FRAME_MESSAGES } from '../react/frame-messages.ts';
