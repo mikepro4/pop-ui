@@ -21,15 +21,17 @@
 //   npm test -- src/react/menu.test.ts --test-name-pattern="letters"
 //
 // The cap is 2,048 MB for each process (a test file takes about 220 MB); POP_UI_TEST_MEMORY_MB changes it. The
-// total cap is three times that (6,144 MB); POP_UI_TEST_TOTAL_MB changes it.
+// total cap is three times that (6,144 MB), but never more than the memory there is; POP_UI_TEST_TOTAL_MB changes it.
 // Options (words that start with "-") are put before the files, as `node` reads only what comes before the first
 // file as its own. An option's value may follow it (`--test-name-pattern letters`) for the options in VALUE_OPTIONS;
-// for any other, write it with "=" so it is not read as a file. Caps are whole numbers of megabytes, at least 16.
+// for any other, write it with "=" so it is not read as a file. Caps are whole numbers of megabytes, at least 16. A
+// cap that could never be reached would turn it off without a word, so the cap of one process must be below the
+// memory there is, and a total given must not be above it.
 // With no file, the default files are run.
 // It has no dependency and needs only Node.
 
 import { spawn, execFile, spawnSync } from 'node:child_process';
-import { constants } from 'node:os';
+import { constants, totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -56,26 +58,43 @@ const SAY = 'POP UI tests:';
 /** The smallest cap accepted: a Node process alone takes about 40 MB. */
 export const LEAST_MB = 16;
 
+/** All the memory there is, in megabytes. */
+export const memoryMb = () => Math.floor(totalmem() / (1024 * 1024));
+
 /**
- * A number of megabytes from the environment, or `fallback` when it is not set. Only plain decimal digits are taken
- * (not `0.5`, not `0x10`), and at least LEAST_MB.
+ * A number of megabytes from the environment, or undefined when it is not set. Only plain decimal digits are taken
+ * (not `0.5`, not `0x10`), at least LEAST_MB.
  */
-function megabytes(/** @type {NodeJS.ProcessEnv} */ env, /** @type {string} */ variable, /** @type {number} */ fallback) {
+function megabytes(/** @type {NodeJS.ProcessEnv} */ env, /** @type {string} */ variable) {
   const raw = env[variable];
-  if (raw === undefined || raw.trim() === '') return fallback;
+  if (raw === undefined || raw.trim() === '') return undefined;
   const mb = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
   if (!(mb >= LEAST_MB)) throw new Error(`${variable} must be a whole number of megabytes, at least ${LEAST_MB}, written in digits, not "${raw}"`);
   return mb;
 }
 
-/** The cap of one process in megabytes, from the environment. */
+/**
+ * The cap of one process in megabytes, from the environment. A process cannot hold all the memory there is, so a cap
+ * that is not below it would never be reached: it is refused.
+ */
 export function capFrom(/** @type {NodeJS.ProcessEnv} */ env) {
-  return megabytes(env, CAP_VARIABLE, DEFAULT_CAP_MB);
+  const mb = megabytes(env, CAP_VARIABLE);
+  if (mb === undefined) return DEFAULT_CAP_MB;
+  const memory = memoryMb();
+  if (mb >= memory) throw new Error(`${CAP_VARIABLE} is ${mb.toLocaleString('en-US')} MB, not below the ${memory.toLocaleString('en-US')} MB of memory here, so it would never stop anything`);
+  return mb;
 }
 
-/** The cap of all the processes together in megabytes, from the environment: three times the cap of one by default. */
+/**
+ * The cap of all the processes together in megabytes, from the environment. Given, it must not be above the memory
+ * there is. Not given, it is three times the cap of one, but never more than the memory there is.
+ */
 export function totalFrom(/** @type {NodeJS.ProcessEnv} */ env) {
-  return megabytes(env, TOTAL_VARIABLE, TOTAL_TIMES * capFrom(env));
+  const memory = memoryMb();
+  const mb = megabytes(env, TOTAL_VARIABLE);
+  if (mb === undefined) return Math.min(TOTAL_TIMES * capFrom(env), memory);
+  if (mb > memory) throw new Error(`${TOTAL_VARIABLE} is ${mb.toLocaleString('en-US')} MB, more than the ${memory.toLocaleString('en-US')} MB of memory here, so it would never stop anything`);
+  return mb;
 }
 
 /**

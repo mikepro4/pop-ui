@@ -289,6 +289,175 @@ test('too large: an error by its message, stack, cause and errors; a buffer and 
   assert.equal(tooLarge(new DataView(new ArrayBuffer(16))), false);
 });
 
+test('too large: symbol descriptions, function names and constructor names count against 20,000 characters and 1,000 lines', () => {
+  const lines = (/** @type {number} */ count) => 'a\n'.repeat(count);
+  /** A class whose own name is `name`, as a printout shows it. */
+  const named = (/** @type {string} */ name) => Object.defineProperty(class {}, 'name', { value: name });
+  // A symbol: alone, as a value, and as a key (printed `[Symbol(description)]`).
+  assert.equal(tooLarge(Symbol(lines(1_000))), false);
+  assert.equal(tooLarge(Symbol(lines(1_001))), true);
+  assert.equal(tooLarge(Symbol('x'.repeat(20_000))), false);
+  assert.equal(tooLarge(Symbol('x'.repeat(20_001))), true);
+  assert.equal(tooLarge({ s: Symbol(lines(1_001)) }), true);
+  assert.equal(tooLarge([Symbol(lines(600)), Symbol(lines(600))]), true, 'counted together');
+  assert.equal(tooLarge({ [Symbol(lines(1_001))]: 1 }), true);
+  assert.equal(tooLarge(Object.defineProperty({}, Symbol(lines(1_001)), { value: 1, enumerable: false })), false, 'a key that is not printed');
+  // A function's own name.
+  assert.equal(tooLarge(Object.defineProperty(function () {}, 'name', { value: lines(1_000) })), false);
+  assert.equal(tooLarge(Object.defineProperty(function () {}, 'name', { value: lines(1_001) })), true);
+  assert.equal(tooLarge({ run: Object.defineProperty(() => {}, 'name', { value: 'x'.repeat(20_001) }) }), true);
+  // A class, the class it extends, and an instance, printed under its constructor's name.
+  const Long = named(lines(1_001));
+  assert.equal(tooLarge(Long), true);
+  assert.equal(tooLarge(class extends Long {}), true, '[class (anonymous) extends …]');
+  assert.equal(tooLarge(new Long()), true);
+  assert.equal(tooLarge({ inner: new Long() }), true);
+  assert.equal(tooLarge(Object.create(Object.create(Long.prototype))), true, 'the constructor found along the prototypes');
+  assert.equal(tooLarge(new (named(lines(1_000)))()), false);
+  let reads = 0;
+  const Got = class {
+    static get name() {
+      reads += 1;
+      return 'Got';
+    }
+  };
+  assert.equal(tooLarge(new Got()), true, 'a name from a getter cannot be known without running it');
+  assert.equal(reads, 0, 'the walk ran no getter');
+});
+
+test('symbols, functions and classes with long names fail in one short line', () => {
+  const lines = (/** @type {string} */ letter) => `${letter}\n`.repeat(15_000);
+  const name = (/** @type {Function} */ fn, /** @type {string} */ text) => Object.defineProperty(fn, 'name', { value: text });
+  // A name in a short line is escaped as a string is: a new line shows as \n.
+  assert.match(failure(() => assert.strictEqual(Symbol(lines('a')), Symbol(lines('a')))).message, /^expected Symbol\(a\\na\\n.*…\), got Symbol\(a\\na\\n.*…\)$/);
+  assert.match(failure(() => assert.deepStrictEqual({ s: Symbol(lines('a')) }, { s: Symbol(lines('a')) })).message, /^expected Object\{1 key\}, got Object\{1 key\}/);
+  assert.match(failure(() => assert.strictEqual(name(function () {}, lines('a')), name(function () {}, lines('b')))).message, /^expected \[Function: b\\nb\\n.*…\], got \[Function: a\\na\\n.*…\]$/);
+  const One = /** @type {new () => object} */ (name(class {}, lines('a')));
+  const Two = /** @type {new () => object} */ (name(class {}, lines('b')));
+  assert.match(failure(() => assert.strictEqual(One, Two)).message, /^expected \[Function: b\\nb\\n/);
+  assert.match(failure(() => assert.deepStrictEqual(new One(), new Two())).message, /^expected b\\nb\\n.*…\{0 keys\}, got a\\na\\n.*…\{0 keys\}/);
+  for (const message of [failure(() => assert.strictEqual(Symbol(lines('a')), Symbol(lines('a')))).message]) assert.ok(!message.includes('\n'), 'one line');
+  for (const message of [failure(() => assert.deepStrictEqual(new One(), new Two())).message]) assert.ok(message.length < 400);
+});
+
+test('too large: a Symbol.toStringTag, own or inherited, data or getter, counts against 20,000 characters and 1,000 lines', () => {
+  const lines = (/** @type {number} */ count) => 'a\n'.repeat(count);
+  const tagged = (/** @type {string} */ tag) => Object.defineProperty({}, Symbol.toStringTag, { value: tag });
+  assert.equal(tooLarge(tagged(lines(1_000))), false);
+  assert.equal(tooLarge(tagged(lines(1_001))), true, 'an own tag, not enumerable');
+  // Without a prototype nothing but the tag is counted (an ordinary object's constructor name, `Object`, counts too).
+  const bare = (/** @type {string} */ tag) => Object.defineProperty(Object.create(null), Symbol.toStringTag, { value: tag });
+  assert.equal(tooLarge(bare('x'.repeat(20_000))), false);
+  assert.equal(tooLarge(bare('x'.repeat(20_001))), true);
+  assert.equal(tooLarge(tagged('x'.repeat(20_000))), true, 'the tag and the name Object together');
+  assert.equal(tooLarge(Object.create(tagged(lines(1_001)))), true, 'an inherited data tag');
+  assert.equal(tooLarge({ inner: Object.create(tagged(lines(1_001))) }), true);
+  let reads = 0;
+  class Tagged {
+    get [Symbol.toStringTag]() {
+      reads += 1;
+      return 'Tagged';
+    }
+  }
+  assert.equal(tooLarge(new Tagged()), true, 'a tag from a getter of its own class cannot be known without running it');
+  assert.equal(reads, 0, 'the walk ran no getter');
+  // The language's own tag getters return short names: a typed array, an iterator.
+  assert.equal(tooLarge(new Uint8Array(3)), false);
+  assert.equal(tooLarge([1, 2].values()), false);
+  assert.equal(tooLarge(new Map([[1, 2]])), false);
+});
+
+test('too large: every name along the prototypes, wherever Node would find the one it prints', () => {
+  const long = 'a\n'.repeat(15_000);
+  const Long = Object.defineProperty(class {}, 'name', { value: long });
+  // The constructor 40 prototypes down.
+  /** @type {object} */
+  let deep = Long.prototype;
+  for (let i = 0; i < 40; i += 1) deep = Object.create(deep);
+  assert.equal(tooLarge(Object.create(deep)), true);
+  // A first constructor the object is not an instance of (Node skips it and prints a deeper one).
+  const skipped = Object.create(Object.defineProperty(Object.create(Long.prototype), 'constructor', { value: class Short {} }));
+  assert.equal(tooLarge(skipped), true);
+  // A class whose own name was deleted, so it takes its parent's.
+  const Child = class extends Long {};
+  Reflect.deleteProperty(Child, 'name');
+  assert.equal(tooLarge(Child), true);
+  assert.equal(tooLarge({ Child }), true);
+  assert.equal(tooLarge(new Child()), true);
+  // An own name of '' (Node moves on to the next named constructor).
+  const Empty = Object.defineProperty(class extends Long {}, 'name', { value: '' });
+  assert.equal(tooLarge(new Empty()), true);
+  // A chain of 1,000 prototypes is too long to follow; 990 is not.
+  const chain = (/** @type {number} */ steps) => {
+    /** @type {object} */
+    let at = {};
+    for (let i = 1; i < steps; i += 1) at = Object.create(at);
+    return at;
+  };
+  assert.equal(tooLarge(chain(990)), false);
+  assert.equal(tooLarge(chain(1_000)), true);
+});
+
+test('ordinary values keep Node’s own verdicts and messages: small class instances and plain objects', () => {
+  class Point {
+    /** @param {number} x */
+    constructor(x) {
+      this.x = x;
+    }
+  }
+  const points = Array.from({ length: 133 }, (_, i) => new Point(i));
+  assert.equal(tooLarge(points), false);
+  assert.equal(tooLarge(Array.from({ length: 399 }, (_, i) => i)), false);
+  assert.equal(tooLarge({ size: 1, name: 'Glow', nested: { on: true } }), false);
+  assert.equal(tooLarge(new Point(1)), false);
+  const moved = points.slice();
+  moved[70] = new Point(-1);
+  for (const error of [
+    failure(() => assert.deepStrictEqual(points, moved)),
+    failure(() => assert.deepStrictEqual(new Point(1), new Point(2))),
+    failure(() => assert.deepStrictEqual({ size: 1, name: 'Glow' }, { size: 2, name: 'Glow' })),
+  ]) {
+    assert.equal(error.generatedMessage, true);
+    assert.match(error.message, /^Expected values to be strictly deep-equal/, 'Node’s own message');
+  }
+  assert.match(failure(() => assert.deepStrictEqual(new Point(1), new Point(2))).message, /Point \{/);
+});
+
+test('the shapes found in review, with 15,000-line tags and names, fail in one short line', () => {
+  const long = (/** @type {string} */ letter) => `${letter}\n`.repeat(15_000);
+  const ownTag = (/** @type {string} */ letter) => Object.defineProperty({}, Symbol.toStringTag, { value: long(letter) });
+  const getterTag = (/** @type {string} */ letter) => {
+    class Tagged {
+      get [Symbol.toStringTag]() {
+        return long(letter);
+      }
+    }
+    return new Tagged();
+  };
+  const inheritedTag = (/** @type {string} */ letter) => Object.create(ownTag(letter));
+  for (const make of [ownTag, getterTag, inheritedTag]) {
+    assert.match(failure(() => assert.strictEqual(make('a'), make('b'))).message, /^expected .*, got /);
+  }
+  const named = (/** @type {string} */ letter) => Object.defineProperty(class {}, 'name', { value: long(letter) });
+  const deep = (/** @type {string} */ letter) => {
+    /** @type {object} */
+    let at = named(letter).prototype;
+    for (let i = 0; i < 40; i += 1) at = Object.create(at);
+    return Object.create(at);
+  };
+  const skipped = (/** @type {string} */ letter) =>
+    Object.create(Object.defineProperty(Object.create(named(letter).prototype), 'constructor', { value: class Short {} }));
+  const deleted = (/** @type {string} */ letter) => {
+    const Child = class extends named(letter) {};
+    Reflect.deleteProperty(Child, 'name');
+    return Child;
+  };
+  const empty = (/** @type {string} */ letter) => new (Object.defineProperty(class extends named(letter) {}, 'name', { value: '' }))();
+  for (const make of [deep, skipped, deleted, (/** @type {string} */ letter) => ({ C: deleted(letter) }), (/** @type {string} */ letter) => new (deleted(letter))(), empty]) {
+    assert.match(failure(() => assert.strictEqual(make('a'), make('b'))).message, /^expected .*, got /);
+  }
+});
+
 test('too large: a proxy by its shape, and what cannot be read by the walk’s catch', async () => {
   assert.equal(tooLarge(new Proxy({}, {})), true);
   const { proxy, revoke } = Proxy.revocable({}, {});
