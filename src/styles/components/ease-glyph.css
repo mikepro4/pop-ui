@@ -17,6 +17,7 @@
     width: var(--pu-easeglyph-w);
     height: var(--pu-easeglyph-h);
     vertical-align: middle;
+    font-family: var(--pu-font-sans);
     pointer-events: none;
   }
 

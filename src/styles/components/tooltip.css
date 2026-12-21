@@ -19,6 +19,7 @@
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
     pointer-events: none;
     visibility: hidden;
 

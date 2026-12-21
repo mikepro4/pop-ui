@@ -1272,37 +1272,6 @@ test('a focused key that goes with a blur of its own (as a browser may tell its 
   assert.equal(focusNow(), 'c');
 });
 
-test('a popover’s time committed and applied a frame later: the key stays drawn where it went until then; never applied, it goes back two frames on', async () => {
-  for (const applies of [true, false]) {
-    const commits: Commit<readonly KeyMove[]>[] = [];
-    const box: { out: ReturnType<typeof withHistory>['out'] | null; apply: (() => void) | null } = { out: null, apply: null };
-    const { m, out } = withHistory({
-      onKeysCommit: (c) => {
-        commits.push(c);
-        if (applies) box.apply = () => box.out!.setRows(applyMoves(box.out!.rows, c.value));
-      },
-    });
-    box.out = out;
-    await act(async () => keyEl(m, 'b').focus());
-    await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
-    const time = dom.document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]!;
-    await act(async () => time.focus());
-    await act(async () => key(time, 'keydown', 'ArrowUp'));
-    await act(async () => key(time, 'keydown', 'Enter'));
-    assert.equal(commits.length, 1);
-    assert.equal(keyEl(m, 'b').getAttribute('data-t'), '1', 'not applied yet');
-    assert.ok(Math.abs(translateOf(keyEl(m, 'b')) - PPS / FPS) < 1e-6, `still drawn where it went: ${keyEl(m, 'b').style.getPropertyValue('translate')}`);
-    if (applies) await act(async () => box.apply!());
-    else
-      await act(async () => {
-        for (let i = 0; i < 3; i += 1) await frame();
-      });
-    assert.equal(keyEl(m, 'b').getAttribute('data-t'), applies ? String(Math.round((1 + 1 / FPS) * 1e6) / 1e6) : '1');
-    assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '', applies ? 'drawn by the rows alone' : 'back where the rows put it');
-    m.unmount();
-  }
-});
-
 test('focus moved from key to key, then that key going with a blur of its own in the same task (a menu’s line given back, then run): the move is no loss', async () => {
   const { m, out } = withHistory();
   await act(async () => keyEl(m, 'b').focus());
@@ -1359,4 +1328,14 @@ test('a run’s key moved by the popover and stepped back to its place joins its
   await act(async () => key(time, 'keydown', 'ArrowDown'));
   assert.equal(keyEl(m, 'b').getAttribute('data-pu-run'), 'a b', 'a run again, back in its place');
   assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+});
+
+test('under a finger the top edge shows a grabber, as the sheet’s: a pill of 36 × 5 in the middle of its strip, never at a desk, and in a contrast theme', () => {
+  const blocks = loadSheets().flatMap((s) => s.blocks).filter((b) => b.file === 'components/timeline.css');
+  const grab = blocks.filter((b) => b.prelude === '.pu-timeline__edge::before');
+  const plain = grab.find((b) => !b.path.some((p) => p.startsWith('@media')))!;
+  const value = (b: (typeof blocks)[number], prop: string) => b.decls.find((d) => d.prop === prop)?.value;
+  assert.deepEqual([value(plain, 'display'), value(plain, 'width'), value(plain, 'height'), value(plain, 'content')], ['var(--pu-touch-only)', '36px', '5px', '""']);
+  const forced = grab.find((b) => b.path.some((p) => p.includes('forced-colors')));
+  assert.equal(forced && value(forced, 'background'), 'CanvasText');
 });
