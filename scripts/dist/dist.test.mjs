@@ -380,8 +380,10 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     IconButton: 22900,
     // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before).
     Section: 23300,
-    // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before).
-    Panel: 23100,
+    // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
+    // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
+    // tenth over that, whichever of the two lands first.
+    Panel: 25500,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
