@@ -274,7 +274,7 @@
     display: var(--pu-touch-only);
     box-sizing: border-box;
     width: calc(100% - 16px);
-    height: var(--pu-control-sm);
+    height: max(var(--pu-control-sm), var(--pu-target));
     margin: 8px;
     padding: 0 8px;
     border: 0;

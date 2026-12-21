@@ -50,7 +50,8 @@ import { watchBox } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import { EaseLibrary, focusFind, type OwnEase } from './ease-library.ts';
 import { EASE_KEYS, copyText, isKeys, isPlain, pasteEase } from './ease-menu.ts';
-import { underTouch } from './ease-row.ts';
+import { densityAt } from './density.ts';
+import { DialField } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
@@ -58,8 +59,8 @@ import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
 import type { KindSlot } from '../styles/kinds.ts';
-import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
-import { SheetSeam } from './sheet-seam.ts';
+import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { Sheet } from './sheet.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -234,7 +235,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (!el) return;
     return watchBox(el, (w, hh) => {
       if (w > 0 && hh > 0) setBox((now) => (now.w === w && now.h === hh ? now : { w, h: hh }));
-      setTouch(underTouch(el));
+      setTouch(densityAt(el) === 'touch');
     });
   }, []);
 
@@ -750,6 +751,13 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     }
   };
 
+  const keyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (keyRun.current?.key === event.key) settleKeys();
+  };
+  const blur = (event: { relatedTarget: EventTarget | null }): void => {
+    if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) settleKeys();
+  };
+
   // ------------------------------------------------------------------------------------------- the menus
   const openMenu = (on: 'key' | 'graph', place: MenuPlace): void => {
     const at = doc()?.activeElement;
@@ -841,7 +849,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (p.max !== undefined) given.max = p.max;
     if (p.precision !== undefined) given.precision = p.precision;
     if (p.off) given.disabled = p.off;
-    return h(Value, { key, ...given });
+    return h(DialField, { key, ...given });
   };
 
   // ------------------------------------------------------------------------------------------- drawing
@@ -1192,14 +1200,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         'data-dragging': dragging ?? undefined,
         'data-library': library ? '' : undefined,
         'data-loading': loading ? '' : undefined,
-        onKeyDown,
-        onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
-          if (keyRun.current?.key === event.key) settleKeys();
-        },
-        onBlur: (event: { relatedTarget: EventTarget | null }) => {
-          if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) settleKeys();
-        },
-        ...press,
+        // Only its own: keys, presses and right clicks inside what it opened (a number's dial, drawn elsewhere) are not
+        // the editor's.
+        ...ownEvents({ onKeyDown, onKeyUp: keyUp, onBlur: blur, ...press }),
       } as Record<string, unknown>,
       head,
       h(
@@ -1218,15 +1221,17 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       foot,
     ),
     touch && canDock
-      ? h(SheetSeam, {
-          open: sheet,
-          title: words.everyEasing,
-          label: words.everyEasing,
-          onDone: () => {
+      ? h(Sheet, {
+          modal: true,
+          closable: true,
+          detents: ['full'],
+          detent: sheet ? 'full' : 'closed',
+          onDetent: (d) => {
+            if (d !== 'closed') return;
             setWorn(null);
             setSheet(false);
           },
-          from: () => root.current,
+          title: words.everyEasing,
           children: h(EaseLibrary, {
             layout: 'sheet',
             ...(seg ? { value: seg.b.ease } : {}),

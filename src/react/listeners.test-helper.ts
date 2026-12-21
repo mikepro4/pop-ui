@@ -2,6 +2,8 @@
 // attached to the window and the document, by type. A removal of a listener that was never added changes nothing, so
 // a leak of one type can never hide behind extra removals of another.
 import { dom } from './dom.test-helper.ts';
+import { createElement, useRef, type JSX } from 'react';
+import { useTouchScope } from './density.ts';
 
 type Entry = { target: EventTarget; type: string; listener: unknown; capture: boolean };
 
@@ -39,4 +41,11 @@ export function attachedListeners(): { byType(): Record<string, number>; stop():
       }
     },
   };
+}
+
+/** A part that only watches the density scope: mounted before counting, it holds the one shared watch open. */
+export function TouchProbe(): JSX.Element {
+  const el = useRef<HTMLSpanElement | null>(null);
+  useTouchScope(() => el.current);
+  return createElement('span', { ref: el });
 }

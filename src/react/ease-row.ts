@@ -8,6 +8,7 @@ import {
   createElement as h,
   Fragment,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -31,9 +32,11 @@ import { keySteps } from './key-steps.ts';
 import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
-import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
-import { SheetSeam } from './sheet-seam.ts';
+import { densityAt, useTouchScope } from './density.ts';
+import { guardLift } from './lift-guard.ts';
+import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -60,13 +63,6 @@ export type EaseRowProps = {
 
 export type EaseRowState = 'rest' | 'hover' | 'dragging' | 'focus' | 'mixed' | 'disabled';
 
-/** Whether a place is under the touch scope (chosen, or by a coarse pointer): its parts take a finger's forms. */
-export function underTouch(el: Element | null | undefined): boolean {
-  const view = el?.ownerDocument.defaultView;
-  if (!el || !view) return false;
-  return view.getComputedStyle(el).getPropertyValue('--pu-touch-only').trim() === 'block';
-}
-
 /** Keeps a text node React drew in step with `text`: written by ref during a gesture, put right after every render. */
 function useText(text: string) {
   const el = useRef<HTMLSpanElement | null>(null);
@@ -91,6 +87,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const read = useMemo(() => readerOf(), []);
 
   const root = useRef<HTMLDivElement | null>(null);
+  const touch = useTouchScope(() => root.current);
   const button = useRef<HTMLButtonElement | null>(null);
   const glyph = useRef<HTMLSpanElement | null>(null);
   const nameText = useText(easeName);
@@ -118,8 +115,9 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   // -------------------------------------------------------------------------------------------- the bend
   const bend = useRef<{ from: Ease; start: BendStart; now: Ease } | null>(null);
   const travelled = useRef(false);
-  /** The sheet was opened by a finger's lift (its compatibility mouse events are kept from the page). */
-  const byLift = useRef(false);
+  /** The guard of a finger's lift that opened the sheet (its compatibility mouse events are kept from the page). */
+  const lift = useRef<(() => void) | null>(null);
+  useEffect(() => () => lift.current?.(), []);
   const drag = usePointerDrag<HTMLButtonElement>({
     disabled: off || mixed,
     onStart: () => {
@@ -140,7 +138,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       // A finger that lifts within its slop tapped: the sheet opens now, whether or not the browser sends a click after
       // it (a click that does come finds it open and changes nothing).
       if (!moved && at.pointerType === 'touch') {
-        openLibrary(true, true);
+        const view = root.current?.ownerDocument.defaultView;
+        lift.current?.();
+        if (view) lift.current = guardLift(view, () => root.current?.ownerDocument.querySelector(`[data-pu-row-sheet="${nameId}"]`)?.closest('.pu-sheet') ?? null);
+        openLibrary(true);
         return;
       }
       if (!moved || !b) return;
@@ -228,15 +229,17 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       say(next);
     } else if (r) p.onCancel?.(r.from, r.gesture);
   };
-  const openLibrary = (byTouch = false, byLiftOfFinger = false): void => {
+  const openLibrary = (byTouch = false): void => {
     const p = latest.current;
     if (p.disabled) return;
-    byLift.current = byLiftOfFinger;
     if (p.onOpenLibrary) {
       p.onOpenLibrary();
       return;
     }
-    setOwnOpen(byTouch || underTouch(root.current) ? 'sheet' : 'popover');
+    const asSheet = byTouch || densityAt(root.current) === 'touch';
+    // What opened the sheet takes focus first (a finger's tap focuses nothing), so the sheet gives it back there.
+    if (asSheet) button.current?.focus({ preventScroll: true });
+    setOwnOpen(asSheet ? 'sheet' : 'popover');
   };
   const closeLibrary = (): void => {
     if (rest.current) preview(null);
@@ -370,9 +373,23 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
             library('dock'),
           ),
         })
-      : ownOpen === 'sheet'
-        ? h(SheetSeam, { open: true, title: label, label: words.everyEasing, onDone: closeLibrary, from: () => root.current, opener: () => button.current, underFinger: byLift.current, children: library('sheet') })
-        : null;
+      : null;
+  // Under a finger the library is a sheet of tiles: kept drawn under the touch scope, so it can close as it slides (and
+  // drawn whenever a finger's tap asks for it, in any scope).
+  const sheet = touch || ownOpen === 'sheet'
+    ? h(Sheet, {
+        modal: true,
+        closable: true,
+        detents: ['full'],
+        detent: ownOpen === 'sheet' ? 'full' : 'closed',
+        onDetent: (d) => {
+          if (d === 'closed') closeLibrary();
+        },
+        title: label,
+        label: words.everyEasing,
+        children: h('div', { 'data-pu-row-sheet': nameId }, library('sheet')),
+      })
+    : null;
 
   return h(
     Fragment,
@@ -385,7 +402,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         role: 'group',
         'aria-labelledby': nameId,
         'data-state': state,
-        ...(props.menu === false ? {} : hold),
+        // Only its own: a press, a right click or a key inside what it opened (drawn elsewhere) is not the row's.
+        ...(props.menu === false ? {} : ownEvents(hold)),
       } as Record<string, unknown>,
       h('span', { id: nameId, className: 'pu-easerow__label' }, label),
       control,
@@ -393,6 +411,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       h('span', { ref: numbersText, className: 'pu-easerow__numbers' }, numbers),
     ),
     own,
+    sheet,
     menu.place ? partMenu(lines, menu.place, messages.menuOf(label), button.current, menu.close) : null,
   );
 }

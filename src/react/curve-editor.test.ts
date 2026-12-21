@@ -12,7 +12,7 @@ import type { KeyMove } from '../time/types.ts';
 import { CurveEditor, type CurveEditorProps, type CurveTrack } from './curve-editor.ts';
 import type { Commit } from './types.ts';
 import { hover, leave, mountTree } from './render.test-helper.ts';
-import { attachedListeners } from './listeners.test-helper.ts';
+import { attachedListeners, TouchProbe } from './listeners.test-helper.ts';
 
 /** The pointer moves over an element (a real pointer moves before it rests: a list does not wear a row under a parked pointer). */
 const moveOver = (el: Element) =>
@@ -282,8 +282,10 @@ test('states: a spring squeezed between close keys is said so; a value without k
 });
 
 test('no listener on the window or the document at rest, by type; none left after a drag and an unmount', async () => {
-  // React listens for selectionchange on a document once, with its first root: not the editor's.
+  // React listens for selectionchange on a document once, with its first root; the density scope is watched once for
+  // every part that has a touch form (a media query, which this DOM hears on the window): neither is the editor's.
   mountTree(h('div')).unmount();
+  const scope = mountTree(h(TouchProbe));
   const watch = attachedListeners();
   const t = editor();
   assert.deepEqual(watch.byType(), {}, 'at rest');
@@ -293,6 +295,7 @@ test('no listener on the window or the document at rest, by type; none left afte
   t.unmount();
   assert.deepEqual(watch.byType(), {}, 'after the unmount');
   watch.stop();
+  scope.unmount();
 });
 
 test('⇧ F9 eases in (the arriving side only) and ⇧ ⌘ F9 eases out (the leaving side only)', async () => {
@@ -350,5 +353,32 @@ test('a drag that un-joins on the way and ends joined says nothing of it: only t
   const moves = t.log.commits[0]!.value;
   assert.ok(!moves.some((m) => m.key === 'b' && m.tie === false), 'b stays joined');
   assert.doesNotMatch(t.q('.pu-curves__note').textContent ?? '', /Not joined/);
+  t.unmount();
+});
+
+test('under a finger the foot’s numbers open the Dial; keys, a right click and a press inside it do nothing to the editor', async () => {
+  function Touch() {
+    return h('div', { 'data-density': 'touch' }, h(CurveEditor, { tracks: START, length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: (c: Commit<readonly KeyMove[]>) => void commits.push(c) }));
+  }
+  const commits: Commit<readonly KeyMove[]>[] = [];
+  const t = mountTree(h(Touch));
+  await act(async () => {});
+  const readout = t.host.querySelector<HTMLElement>('.pu-curves__numbers .pu-dialfield__readout')!;
+  assert.ok(readout, 'a readout');
+  await act(async () => readout.click());
+  const ruler = dom.document.querySelector<HTMLElement>('.pu-sheet-layer:not([data-closing]) .pu-dial__ruler')!;
+  assert.ok(ruler);
+  // Keys the editor answers (H holds, F9 eases, E the library): inside the Dial they are not the editor's.
+  for (const name of ['h', 'F9', 'e']) await act(async () => key(ruler, 'keydown', name));
+  await act(async () => void ruler.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  await act(async () => pointer(ruler, 'pointerdown', 10, { pointerType: 'touch' }));
+  await act(async () => pointer(ruler, 'pointerup', 10, { pointerType: 'touch' }));
+  assert.equal(commits.length, 0, 'no command of the editor ran');
+  assert.ok(dom.document.querySelector('[role="menu"][aria-label="Curves menu"]') === null, 'not the editor’s menu');
+  await act(async () => {
+    key(ruler, 'keydown', 'ArrowUp');
+    key(ruler, 'keyup', 'ArrowUp');
+  });
+  assert.equal(commits.length, 1, 'the Dial’s own step: one commit');
   t.unmount();
 });

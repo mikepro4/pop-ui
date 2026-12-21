@@ -14,8 +14,12 @@ import type { Ease } from '../time/types.ts';
 import { EaseRow, type EaseRowProps } from './ease-row.ts';
 import { same } from './safe-assert.test-helper.ts';
 import type { Commit } from './types.ts';
-import { hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
-import { attachedListeners } from './listeners.test-helper.ts';
+import { hover, leave, mountTree, press, rightClick, wait } from './render.test-helper.ts';
+import { attachedListeners, TouchProbe } from './listeners.test-helper.ts';
+
+/** The row's sheet while it is open (a closing one slides out marked data-closing). */
+const openSheet = () => dom.document.querySelector<HTMLElement>('.pu-sheet-layer:not([data-closing]) .pu-sheet');
+
 
 /** The pointer moves over an element (a real pointer moves before it rests: a list does not wear a row under a parked pointer). */
 const moveOver = (el: Element) =>
@@ -243,11 +247,11 @@ test('the default menu: Every easing, Copy, Paste, Copy as CSS, Linear, Hold; ea
 test('under a finger: a tap opens a sheet of tiles; the drag works through the picture’s own child with 8 px of slop', async () => {
   const t = row(half);
   await act(async () => press(t.glyph, { pointerType: 'touch', clientX: 20, clientY: 10 }));
-  const sheet = dom.document.querySelector('.pu-easesheet');
+  const sheet = openSheet();
   assert.ok(sheet, 'a sheet');
   assert.ok(sheet!.querySelector('.pu-easelibrary[data-layout="sheet"] .pu-easelibrary__tile'));
-  await act(async () => void (sheet!.querySelector('.pu-easesheet__done') as HTMLElement).click());
-  assert.ok(dom.document.querySelector('.pu-easesheet') === null);
+  await act(async () => void (sheet!.querySelector('.pu-sheet__done') as HTMLElement).click());
+  assert.ok(openSheet() === null);
   const child = t.q('.pu-easeglyph');
   implicitCapture(t.glyph, child);
   await drag(t.glyph, [[44, 10], [60, 10], [80, 10], [100, 10]], { pointerType: 'touch', target: child, from: 40 });
@@ -257,8 +261,10 @@ test('under a finger: a tap opens a sheet of tiles; the drag works through the p
 });
 
 test('no listener on the window or the document at rest, by type; mounted and unmounted 200 times, nothing is left in the body', async () => {
-  // React listens for selectionchange on a document once, with its first root: not the row's.
+  // React listens for selectionchange on a document once, with its first root; the density scope is watched once for
+  // every part that has a touch form (a media query, which this DOM hears on the window): neither is the row's.
   mountTree(h('div')).unmount();
+  const scope = mountTree(h(TouchProbe));
   const watch = attachedListeners();
   const before = dom.document.body.children.length;
   for (let i = 0; i < 200; i++) {
@@ -272,6 +278,7 @@ test('no listener on the window or the document at rest, by type; mounted and un
   }
   assert.deepEqual(watch.byType(), {}, 'nothing left, of any type');
   watch.stop();
+  scope.unmount();
   const left = [...dom.document.body.children].filter((el) => !el.hasAttribute('data-pop-ui-announcer'));
   assert.ok(left.length <= before, `left in the body: ${left.length - before}`);
 });
@@ -314,13 +321,13 @@ test('E on the picture opens its library; under a finger a tap within the slop o
     await frame();
   });
   await act(async () => pointer(f.glyph, 'pointerup', 46, { y: 10, pointerType: 'touch' }));
-  assert.ok(dom.document.querySelector('.pu-easesheet'), 'the sheet');
+  assert.ok(openSheet(), 'the sheet');
   assert.equal(f.log.commits.length, 0, 'no bend');
-  const tile = dom.document.querySelector<HTMLElement>('.pu-easesheet .pu-easelibrary__tile[data-pu-item="p-snap"]')!;
+  const tile = openSheet()!.querySelector<HTMLElement>('.pu-easelibrary__tile[data-pu-item="p-snap"]')!;
   await act(async () => tile.click());
   await act(async () => tile.click());
   assert.equal(f.log.commits.length, 1);
-  assert.ok(dom.document.querySelector('.pu-easesheet') === null, 'a kept tile closes the sheet');
+  assert.ok(openSheet() === null, 'a kept tile closes the sheet');
   f.unmount();
 });
 
@@ -354,7 +361,7 @@ async function tapByFinger(glyph: HTMLElement) {
   await act(async () => pointer(glyph, 'pointerup', 46, { y: 10, pointerType: 'touch' }));
 }
 
-const sheetHasFocus = () => Boolean(dom.document.querySelector('.pu-easesheet')?.contains(dom.document.activeElement));
+const sheetHasFocus = () => Boolean(openSheet()?.contains(dom.document.activeElement));
 
 test('a tap opens the sheet with focus in it; its lift is cancelled, so no mouse event reaches the page; Done gives focus back to the picture, which answers at once', async () => {
   const t = row(half);
@@ -364,12 +371,12 @@ test('a tap opens the sheet with focus in it; its lift is cancelled, so no mouse
   await act(async () => void t.glyph.dispatchEvent(lift));
   assert.equal(lift.defaultPrevented, true, 'the lift is cancelled: no compatibility mousedown or click');
   assert.ok(sheetHasFocus(), 'still in the sheet');
-  await act(async () => (dom.document.querySelector('.pu-easesheet__done') as HTMLElement).click());
-  assert.ok(dom.document.querySelector('.pu-easesheet') === null);
+  await act(async () => (openSheet()!.querySelector('.pu-sheet__done') as HTMLElement).click());
+  assert.ok(openSheet() === null);
   same(dom.document.activeElement, t.glyph, 'focus back on the picture');
   // ↵ on the picture is its click: the library opens again, nothing left armed by the tap.
   await act(async () => t.glyph.click());
-  assert.ok(dom.document.querySelector('.pu-easesheet') !== null, 'opened again');
+  assert.ok(openSheet() !== null, 'opened again');
   t.unmount();
 });
 
@@ -386,12 +393,36 @@ test('where the lift cannot be cancelled, the mousedown that follows takes focus
   assert.ok(!sheetHasFocus());
   await act(async () => void dom.document.body.dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
   assert.ok(sheetHasFocus(), 'the click puts focus back in the sheet');
-  const tile = dom.document.querySelector<HTMLElement>('.pu-easesheet .pu-easelibrary__tile[data-pu-item="p-snap"]')!;
+  const tile = openSheet()!.querySelector<HTMLElement>('.pu-easelibrary__tile[data-pu-item="p-snap"]')!;
   await act(async () => tile.click());
   await act(async () => tile.click());
-  assert.ok(dom.document.querySelector('.pu-easesheet') === null, 'kept, closed');
+  assert.ok(openSheet() === null, 'kept, closed');
   same(dom.document.activeElement, t.glyph, 'focus back on the picture');
   await act(async () => t.glyph.click());
-  assert.ok(dom.document.querySelector('.pu-easesheet') !== null, 'the next activation opens it');
+  assert.ok(openSheet() !== null, 'the next activation opens it');
+  t.unmount();
+});
+
+test('a key, a press, a right click and a hold inside the row’s menu or its sheet do nothing to the row', async () => {
+  const t = row(half);
+  rightClick(t.glyph);
+  const line = dom.document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]')!;
+  await act(async () => key(line, 'keydown', 'ArrowRight'));
+  await act(async () => key(line, 'keyup', 'ArrowRight'));
+  await act(async () => void line.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.equal(t.log.commits.length, 0);
+  assert.ok(dom.document.querySelectorAll('[role="menu"]').length <= 1, 'no second menu');
+  await act(async () => key(line, 'keydown', 'Escape'));
+  await tapByFinger(t.glyph);
+  const tile = openSheet()!.querySelector<HTMLElement>('.pu-easelibrary__tile')!;
+  for (const name of ['ArrowRight', 'ArrowUp', 'e']) {
+    await act(async () => key(tile, 'keydown', name));
+    await act(async () => key(tile, 'keyup', name));
+  }
+  await act(async () => pointer(tile, 'pointerdown', 50, { pointerType: 'touch' }));
+  await wait(500);
+  await act(async () => pointer(tile, 'pointerup', 50, { pointerType: 'touch' }));
+  assert.equal(t.log.commits.length, 0, 'no bend of the row');
+  assert.ok(dom.document.querySelector('[role="menu"][aria-label="Arrives menu"]') === null, 'not the row’s menu');
   t.unmount();
 });

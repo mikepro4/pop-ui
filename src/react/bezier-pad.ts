@@ -12,7 +12,8 @@ import { easeLines, isKeys, EASE_KEYS, copyText, pasteEase } from './ease-menu.t
 import { keySteps } from './key-steps.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { DialField } from './dial-field.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
@@ -349,7 +350,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       },
     };
     if (disabled) given.disabled = disabled;
-    return h(Value, { key: prefix, ...given });
+    return h(DialField, { key: prefix, ...given });
   };
 
   const handleNames = [words.handleLeaving, words.handleArriving];
@@ -420,7 +421,8 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         'data-kind': kind,
         'data-dragging': held !== null ? '' : undefined,
         'data-disabled': off ? '' : undefined,
-        ...(off ? {} : press),
+        // Only its own: a press or a right click inside a number's dial (drawn elsewhere) is not the pad's.
+        ...(off ? {} : ownEvents(press)),
       },
       h(
         'div',

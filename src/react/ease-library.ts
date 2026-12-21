@@ -34,7 +34,7 @@ import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -477,7 +477,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       null,
       h(
         'div',
-        { ...rootProps, className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
+        { ...rootProps, ...ownEvents({ onPointerLeave: rootProps.onPointerLeave, onPointerMove: rootProps.onPointerMove }), className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
         picks.map((ease) => {
           const n = easeTitle(ease, words, presets);
           return h(
@@ -561,18 +561,23 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     h(
       'div',
       {
-        ...hold,
-        ...rootProps,
+        // Only its own: what its menu or its strip's popover (drawn elsewhere) hears is not the library's.
+        ...ownEvents({
+          ...hold,
+          onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
+            hold.onPointerLeave(event);
+            rootProps.onPointerLeave(event);
+          },
+          onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+            hold.onPointerMove(event);
+            rootProps.onPointerMove(event);
+          },
+          onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => event.target !== find.current && !naming && onKeyDown(event),
+        }),
+        ref: rootProps.ref,
+        'data-layout': layout,
+        'data-shelf': shelf,
         className: cx('pu-easelibrary'),
-        onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => event.target !== find.current && !naming && onKeyDown(event),
-        onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
-          hold.onPointerLeave(event);
-          rootProps.onPointerLeave(event);
-        },
-        onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
-          hold.onPointerMove(event);
-          rootProps.onPointerMove(event);
-        },
       },
       head,
       list(),

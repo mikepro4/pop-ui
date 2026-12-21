@@ -433,76 +433,6 @@
     margin: 0;
   }
 
-  /* The sheet the parts open under a finger (until the shell's Sheet is in the package). */
-  .pu-easesheet {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: var(--pu-z-sheet);
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    max-height: min(80dvh, calc(var(--pu-viewport-h) - var(--pu-safe-top) - 24px));
-    padding: 0 0 var(--pu-safe-bottom);
-    border-radius: var(--pu-radius-2xl) var(--pu-radius-2xl) 0 0;
-    background: var(--pu-ground-sheet);
-    box-shadow: var(--pu-shadow-float);
-    color: var(--pu-ink-1);
-    font-family: var(--pu-font-sans);
-    animation: pu-sheet-in var(--pu-duration-sheet) var(--pu-ease-out);
-  }
-
-  .pu-easesheet:focus-visible {
-    box-shadow: var(--pu-shadow-float);
-  }
-
-  @keyframes pu-sheet-in {
-    from {
-      translate: 0 24px;
-      opacity: 0;
-    }
-  }
-
-  .pu-easesheet__head {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 8px;
-    min-height: 52px;
-    padding: 0 8px 0 16px;
-  }
-
-  .pu-easesheet__title {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .pu-easesheet__done {
-    height: max(var(--pu-button-h), var(--pu-target));
-    margin: 0;
-    padding: 0 var(--pu-button-pad);
-    border: 0;
-    border-radius: var(--pu-radius-control);
-    corner-shape: superellipse(2);
-    background: var(--pu-well);
-    color: var(--pu-ink-1);
-    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
-    white-space: nowrap;
-  }
-
-  .pu-easesheet__body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 0 8px 8px;
-  }
-
   @media (forced-colors: active) {
     .pu-easelibrary__option[data-chosen],
     .pu-easelibrary__tile[data-chosen],
@@ -520,10 +450,6 @@
     .pu-easelibrary__shelf[aria-pressed="true"],
     .pu-easelibrary__chip[aria-pressed="true"] {
       outline: 1px solid Highlight;
-    }
-
-    .pu-easesheet {
-      border: 1px solid CanvasText;
     }
   }
 }

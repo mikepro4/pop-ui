@@ -199,3 +199,29 @@ test('a handle is held within 0 and 1 in time and ±4 in value, to four decimals
   assert.deepEqual(moveHandle([0.2, 0.3, 0.7, 0.9], 1, -0.5, -9.123456), [0.2, 0.3, 0, -4]);
   assert.deepEqual(moveHandle([0.2, 0.3, 0.7, 0.9], 1, 0.123456, 1.000049), [0.2, 0.3, 0.1235, 1]);
 });
+
+test('under a finger the four numbers are readouts whose tap opens the Dial in a sheet: one commit of the whole curve; what happens inside it is not the pad’s', async () => {
+  const commits: Commit<Ease>[] = [];
+  function Touch() {
+    const [ease, setEase] = useState<Ease>('cubic-bezier(0.25, 0.1, 0.25, 1)');
+    return h('div', { 'data-density': 'touch' }, h(BezierPad, { ease, onCommit: (c: Commit<Ease>) => { commits.push(c); setEase(c.value); } }));
+  }
+  const t = mountTree(h(Touch));
+  await act(async () => {});
+  const readouts = t.host.querySelectorAll<HTMLElement>('.pu-dialfield__readout');
+  assert.equal(readouts.length, 4);
+  assert.equal(t.host.querySelectorAll('.pu-bezierpad__numbers input').length, 0);
+  await act(async () => readouts[0]!.click());
+  const ruler = dom.document.querySelector<HTMLElement>('.pu-sheet-layer:not([data-closing]) .pu-dial__ruler')!;
+  assert.ok(ruler, 'the Dial in a sheet');
+  // A right click and a press inside the Dial's sheet: no menu of the pad's.
+  await act(async () => void ruler.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.ok(dom.document.querySelector('[role="menu"][aria-label="Curve menu"]') === null, 'not the pad’s menu');
+  await act(async () => {
+    key(ruler, 'keydown', 'ArrowRight');
+    key(ruler, 'keyup', 'ArrowRight');
+  });
+  assert.equal(commits.length, 1);
+  assert.match(commits[0]!.value, /^cubic-bezier\(0\.26, 0\.1, 0\.25, 1\)$/);
+  t.unmount();
+});
