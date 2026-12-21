@@ -314,6 +314,13 @@ export function checkFile(file, bytes, kind = 'file') {
   /** @param {string} rule @param {string} message */
   const refuse = (rule, message) => found.push({ file, line: 0, rule, message });
 
+  // A control character in a path (a newline, a tab, an escape) has no honest use, and a newline in a file's name
+  // could start a line of its own in CI's log, where a line of the right form is read as a command to the runner.
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(file)) {
+    refuse('path', 'has a control character (such as a newline or an escape) in its path; rename it');
+    return found;
+  }
+
   if (kind === 'symlink') {
     refuse('link', 'is a symbolic link; POP UI needs none, and a link can point outside the repository');
     return found;
@@ -591,7 +598,8 @@ export function main(argv, cwd) {
   }
   console.error(`The guard read ${count} and refused ${refusals.length} thing${refusals.length === 1 ? '' : 's'}:\n`);
   for (const r of refusals) {
-    const where = r.line > 0 ? `${r.file}:${r.line}` : r.file;
+    // Every path is printed escaped and quoted, so no name can write a line of its own into a log.
+    const where = JSON.stringify(r.line > 0 ? `${r.file}:${r.line}` : r.file);
     console.error(`  ${where}  ${r.message} [${r.rule}]`);
   }
   console.error('\nNothing was changed. Remove these from the commit, or say in the pull request why the guard is wrong.');

@@ -4,16 +4,18 @@
 // holding page, now). It has no dependency, keeps no state, sets no cookie, reads no secret and calls no other
 // service. It answers GET and HEAD only.
 //
+// Caching: the build puts a hash of a script's or a stylesheet's content in its name (page-XXXXXXXX.js), so such a
+// file never changes under its name and is kept a year, immutable. Everything else, the HTML first, is asked for
+// again each time (no-cache), so a deploy is seen at once and new HTML never meets an old script.
+//
 //   node site/serve.mjs            on $PORT, or 4391 when none is given
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const built = path.join(here, 'out');
-const root = existsSync(built) ? built : path.join(here, 'public');
-const port = Number(process.env.PORT) || 4391;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -43,8 +45,16 @@ const ALWAYS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
-/** The file a path names, or null: never anything outside the served folder. */
-function fileFor(pathname) {
+/** A script or a stylesheet whose name carries the build's hash of its content. */
+const HASHED = /-[A-Za-z0-9]{8,}\.(?:js|css)$/;
+
+/** How long a file may be kept: a year, immutable, when its name changes with its content; otherwise ask each time. */
+export function cacheFor(/** @type {string} */ file) {
+  return HASHED.test(path.basename(file)) ? 'public, max-age=31536000, immutable' : 'no-cache';
+}
+
+/** The file a path names in `root`, or null: never anything outside the served folder. */
+function fileFor(/** @type {string} */ root, /** @type {string} */ pathname) {
   let decoded;
   try {
     decoded = decodeURIComponent(pathname);
@@ -64,42 +74,58 @@ function fileFor(pathname) {
   return null;
 }
 
+/**
+ * @param {import('node:http').ServerResponse} res
+ * @param {number} status
+ * @param {Record<string, string | number>} headers
+ * @param {string | null} file
+ * @param {boolean} head
+ */
 function send(res, status, headers, file, head) {
   res.writeHead(status, { ...ALWAYS, ...headers });
   if (head || !file) return res.end();
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
-createServer((req, res) => {
-  const url = new URL(req.url ?? '/', 'http://site');
-  const head = req.method === 'HEAD';
-  if (req.method !== 'GET' && !head) {
-    res.writeHead(405, { ...ALWAYS, allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
-    return res.end('Only GET and HEAD.\n');
-  }
-  // Behind the host's router a plain request says so in this header: send it on to https, and say to keep to it.
-  const proto = req.headers['x-forwarded-proto'];
-  if (proto === 'http' && req.headers.host) {
-    res.writeHead(308, { ...ALWAYS, location: `https://${req.headers.host}${url.pathname}${url.search}` });
-    return res.end();
-  }
-  const secure = proto === 'https' ? { 'strict-transport-security': 'max-age=31536000' } : {};
-  if (url.pathname === '/healthz') {
-    res.writeHead(200, { ...ALWAYS, ...secure, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(head ? undefined : 'ok\n');
-  }
-  const file = fileFor(url.pathname);
-  if (file) {
-    const ext = path.extname(file).toLowerCase();
-    const type = TYPES[ext] ?? 'application/octet-stream';
-    // Pages are asked for again each time; files with a name that changes when they do may be kept.
-    const cache = ext === '.html' || ext === '.json' || ext === '.txt' ? 'no-cache' : 'public, max-age=3600';
-    return send(res, 200, { ...secure, 'content-type': type, 'cache-control': cache, 'content-length': statSync(file).size }, file, head);
-  }
-  const missing = fileFor('/404.html');
-  if (missing) return send(res, 404, { ...secure, 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'content-length': statSync(missing).size }, missing, head);
-  res.writeHead(404, { ...ALWAYS, ...secure, 'content-type': 'text/plain; charset=utf-8' });
-  res.end(head ? undefined : 'Not found.\n');
-}).listen(port, () => {
-  console.log(`serving ${path.relative(process.cwd(), root) || '.'} on port ${port}`);
-});
+/** The site's server over `root` (site/out when it is built, site/public otherwise); not yet listening. */
+export function createSite(root = existsSync(built) ? built : path.join(here, 'public')) {
+  return createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://site');
+    const head = req.method === 'HEAD';
+    if (req.method !== 'GET' && !head) {
+      res.writeHead(405, { ...ALWAYS, allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
+      return res.end('Only GET and HEAD.\n');
+    }
+    // Behind the host's router a plain request says so in this header: send it on to https, and say to keep to it.
+    const proto = req.headers['x-forwarded-proto'];
+    if (proto === 'http' && req.headers.host) {
+      res.writeHead(308, { ...ALWAYS, location: `https://${req.headers.host}${url.pathname}${url.search}` });
+      return res.end();
+    }
+    const secure = proto === 'https' ? { 'strict-transport-security': 'max-age=31536000' } : {};
+    if (url.pathname === '/healthz') {
+      res.writeHead(200, { ...ALWAYS, ...secure, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(head ? undefined : 'ok\n');
+    }
+    const file = fileFor(root, url.pathname);
+    // The 404 page is only ever the answer to something missing, with its status: never a 200 for /404.
+    if (file && path.basename(file) !== '404.html') {
+      const ext = /** @type {keyof typeof TYPES} */ (path.extname(file).toLowerCase());
+      const type = TYPES[ext] ?? 'application/octet-stream';
+      return send(res, 200, { ...secure, 'content-type': type, 'cache-control': cacheFor(file), 'content-length': statSync(file).size }, file, head);
+    }
+    const missing = fileFor(root, '/404.html');
+    if (missing) return send(res, 404, { ...secure, 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'content-length': statSync(missing).size }, missing, head);
+    res.writeHead(404, { ...ALWAYS, ...secure, 'content-type': 'text/plain; charset=utf-8' });
+    res.end(head ? undefined : 'Not found.\n');
+  });
+}
+
+// Run as the program (npm start, the Procfile), it listens; imported (by its test), it only gives createSite.
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  const port = Number(process.env.PORT) || 4391;
+  const root = existsSync(built) ? built : path.join(here, 'public');
+  createSite(root).listen(port, () => {
+    console.log(`serving ${path.relative(process.cwd(), root) || '.'} on port ${port}`);
+  });
+}

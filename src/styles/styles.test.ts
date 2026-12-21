@@ -264,7 +264,7 @@ test('scrollbars: only under data-os windows or linux, outside contrast themes, 
     assert.ok(text.includes(words), `the comment on "${words}" is missing`);
 });
 
-test('the six ranges: one table, contiguous, and every width in a query is one of its bounds', () => {
+test('the six ranges: one table, contiguous, and every width in a media query is one of its bounds', () => {
   const ranges = readRanges(readFileSync(STYLES_DIR + 'tokens.css', 'utf8'));
   assert.deepEqual(ranges, RANGES.map((r) => ({ ...r })));
   assert.equal(ranges.length, 6);
@@ -272,9 +272,11 @@ test('the six ranges: one table, contiguous, and every width in a query is one o
   assert.equal(ranges.at(-1)?.below, null);
   for (let i = 1; i < ranges.length; i++) assert.equal(ranges[i]?.from, ranges[i - 1]?.below);
   const bounds = new Set<number>(ranges.flatMap((r) => [r.from, r.below]).filter((x) => x !== null));
+  // A component answers to its own container, never to the window's range: its container queries are its own
+  // measures (the row's wider name from 320 px). Only the foundations' container queries keep to the ranges.
   for (const b of all)
     for (const p of b.path)
-      if (/^@(media|container)/.test(p))
+      if (/^@media/.test(p) || (/^@container/.test(p) && !b.file.startsWith('components/')))
         for (const m of p.matchAll(/(\d+(?:\.\d+)?)px/g)) assert.ok(bounds.has(Number(m[1])), `${b.file}: ${p} uses ${m[1]}px, not a range's bound`);
 });
 

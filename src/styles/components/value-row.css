@@ -1,0 +1,169 @@
+/*
+ * ValueRow: name · control · key slot, the slot's column kept on every row. The row is its own container, so the
+ * name is --pu-row-name wide, and --pu-row-name-wide once the row is 320 px wide or more. The container is the row's
+ * own box with no padding (its inset is the grid's), so 320 px is measured on the row, not on what is left inside it.
+ * Rows stand 4 px apart.
+ *
+ *   rest        the name in ink 2; at a desk the empty diamond shows only on hover or focus (its column is kept)
+ *   hover       the control's hover; the empty diamond appears
+ *   scrubbing   the name in the accent while it is scrubbed
+ *   disabled    the name in the disabled ink; the control at 40%
+ *   keyed       a key here: the diamond filled, the name in the key colour
+ *   between     keys elsewhere: the diamond with a dot, the name in the key colour, the well tinted
+ *   overridden  not at its reset value: the name in ink 1
+ *   linked      a chain after the name in the accent
+ *
+ * Under a finger the row takes the stacked form, by the scope's --pu-row-areas: the name (15 px) with its sentence
+ * under it (13 px) and the key slot (a 44 px target of its own, at the far end) on the first line, the control alone
+ * on the second, the full width of the row. The empty diamond is always drawn. data-stacked asks for the same form
+ * at a desk, for a control that needs the width.
+ */
+
+@layer pop-ui.components {
+  .pu-value-row {
+    container-type: inline-size;
+    position: relative;
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-value-row + .pu-value-row {
+    margin-top: 4px;
+  }
+
+  .pu-value-row__grid {
+    display: grid;
+    grid-template-columns: var(--pu-row-name) minmax(0, 1fr) var(--pu-row-key);
+    grid-template-areas: var(--pu-row-areas);
+    column-gap: var(--pu-row-gap);
+    row-gap: 4px;
+    align-items: center;
+    min-height: var(--pu-row);
+    padding-inline: var(--pu-row-inset);
+  }
+
+  @container (min-width: 320px) {
+    .pu-value-row__grid {
+      grid-template-columns: var(--pu-row-name-wide) minmax(0, 1fr) var(--pu-row-key);
+    }
+  }
+
+  .pu-value-row[data-stacked] .pu-value-row__grid {
+    grid-template-areas:
+      "head head key"
+      "control control control";
+  }
+
+  .pu-value-row__head {
+    grid-area: head;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 2px;
+    min-width: 0;
+  }
+
+  .pu-value-row__name {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-right: 4px;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+    font-weight: var(--pu-row-name-weight);
+    line-height: 1.2;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-value-row__name[data-pu-cursor] {
+    touch-action: none;
+  }
+
+  .pu-value-row__word {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-value-row__about {
+    flex-basis: 100%;
+    display: var(--pu-touch-only);
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    line-height: 1.3;
+  }
+
+  .pu-value-row__link {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    color: var(--pu-accent);
+  }
+
+  .pu-value-row__chain {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--pu-icon-stroke);
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-value-row__control {
+    grid-area: control;
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .pu-value-row__control > * {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pu-value-row__key {
+    grid-area: key;
+    display: grid;
+    place-items: center;
+    width: var(--pu-row-key);
+    height: var(--pu-row-key);
+  }
+
+  /* ------------------------------------------------------------------------------------------- the name's ink */
+
+  .pu-value-row[data-changed] .pu-value-row__name {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-value-row[data-keyed] .pu-value-row__name {
+    color: var(--pu-key);
+  }
+
+  .pu-value-row[data-state="scrubbing"] .pu-value-row__name {
+    color: var(--pu-accent);
+  }
+
+  .pu-value-row[data-disabled] .pu-value-row__name,
+  .pu-value-row[data-state="disabled"] .pu-value-row__name {
+    color: var(--pu-ink-off);
+  }
+
+  /* ------------------------------------------------------------------------------------ the empty diamond */
+
+  .pu-value-row .pu-keyframe[data-state="none"] .pu-keyframe__mark {
+    opacity: var(--pu-row-key-idle);
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-value-row:hover .pu-keyframe[data-state="none"] .pu-keyframe__mark,
+  .pu-value-row:focus-within .pu-keyframe[data-state="none"] .pu-keyframe__mark {
+    opacity: 1;
+  }
+}

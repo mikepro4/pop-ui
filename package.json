@@ -1,8 +1,8 @@
 {
   "name": "@mikepro4/pop-ui",
   "private": true,
-  "version": "0.0.0",
-  "description": "POP UI: an open design system for building motion and design editors on the web. This root holds the site served at ui.poppp.design; the package itself is not published yet.",
+  "version": "0.0.1",
+  "description": "POP UI: an open design system for building motion and design editors on the web. Not published to a registry yet: each release's package is attached to its GitHub release.",
   "license": "MIT",
   "homepage": "https://ui.poppp.design",
   "repository": {
@@ -13,27 +13,67 @@
     "url": "https://github.com/mikepro4/pop-ui/issues"
   },
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./time": {
+      "types": "./dist/time/index.d.ts",
+      "default": "./dist/time/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
+    "./draft": {
+      "types": "./dist/draft/index.d.ts",
+      "default": "./dist/draft/index.js"
+    },
+    "./styles/os": {
+      "types": "./dist/styles/os.d.ts",
+      "default": "./dist/styles/os.js"
+    },
+    "./styles/tokens": {
+      "types": "./dist/styles/tokens.d.ts",
+      "default": "./dist/styles/tokens.js"
+    },
+    "./styles.css": "./dist/styles/index.css",
+    "./styles/*.css": "./dist/styles/*.css",
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "sideEffects": [
-    "*.css"
+    "**/*.css"
   ],
   "engines": {
     "node": "24.x"
   },
   "scripts": {
     "start": "node site/serve.mjs",
-    "heroku-postbuild": "echo no build yet",
-    "check": "npm run guard -- --all && npm run typecheck && npm test",
+    "build": "node scripts/build.mjs",
+    "site": "node site/build.mjs",
+    "heroku-postbuild": "npm run site",
+    "check": "npm run guard -- --all && npm run typecheck && npm test && npm run build && npm run test:dist",
     "guard": "node scripts/guard.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/test.mjs",
+    "test:dist": "node scripts/test.mjs \"scripts/dist/*.test.mjs\"",
     "tokens": "node scripts/styles/tokens.ts",
     "hooks": "git config core.hooksPath .githooks"
   },
   "peerDependencies": {
-    "react": ">=19.0.0"
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     }
   },
@@ -41,6 +81,7 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

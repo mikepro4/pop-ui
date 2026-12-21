@@ -267,6 +267,8 @@ test('the preload comes first, then the options, then the files given or the def
   const preload = `--import=${PRELOAD}`;
   assert.match(PRELOAD, /^file:.*\/scripts\/bounded-assert\.mjs$/);
   assert.deepEqual(nodeArgs([]), ['--test', preload, ...DEFAULT_FILES]);
+  // The default files are every test but the checks of dist/ (scripts/dist), which run after the build.
+  assert.deepEqual(DEFAULT_FILES, ['scripts/*.test.mjs', 'src/**/*.test.ts', 'site/src/**/*.test.ts']);
   assert.deepEqual(nodeArgs(['--test-name-pattern=letters']), ['--test', preload, '--test-name-pattern=letters', ...DEFAULT_FILES]);
   assert.deepEqual(nodeArgs(['src/react/a.test.ts', '--test-name-pattern=letters']), ['--test', preload, '--test-name-pattern=letters', 'src/react/a.test.ts']);
   // An option's value written apart stays with it, before the files.

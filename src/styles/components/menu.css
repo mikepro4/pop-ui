@@ -1,0 +1,90 @@
+/*
+ * A part's own menu, opened at a point or at the part: as wide as its longest line, every line on one line with its
+ * keys at the end, focus and hover one look. Under a finger its lines are a finger's height (the sheet of lines
+ * comes with the full Menu).
+ */
+
+@layer pop-ui.components {
+  .pu-menu {
+    position: fixed;
+    z-index: var(--pu-z-popover);
+    min-width: var(--pu-menu-min);
+    max-width: calc(100vw - 16px);
+    padding: 4px;
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / 1 var(--pu-font-sans);
+    animation: pu-menu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  /* Drawn once out of sight to be measured, then placed inside the window. */
+  .pu-menu:not([data-placed]) {
+    visibility: hidden;
+  }
+
+  .pu-menu:focus-visible {
+    box-shadow: var(--pu-shadow-float);
+  }
+
+  .pu-menu__line {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: max(var(--pu-menu-row), var(--pu-target));
+    padding: 0 8px;
+    border-radius: calc(var(--pu-radius-xl) - 4px);
+    white-space: nowrap;
+    cursor: default;
+    user-select: none;
+  }
+
+  .pu-menu__line:focus,
+  .pu-menu__line:focus-visible {
+    background: var(--pu-well-hover);
+    box-shadow: none;
+  }
+
+  .pu-menu__line:not([aria-disabled="true"]):active {
+    background: var(--pu-press);
+  }
+
+  .pu-menu__line[aria-disabled="true"] {
+    color: var(--pu-ink-off);
+  }
+
+  .pu-menu__line[data-danger] {
+    color: var(--pu-danger);
+  }
+
+  .pu-menu__word {
+    flex: 1;
+  }
+
+  /* Key hints are for a keyboard at a desk: none under a finger. */
+  .pu-menu__keys {
+    display: var(--pu-desk-only);
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-menu__separator {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--pu-line);
+  }
+
+  .pu-menu__group {
+    padding: 8px 8px 4px;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  @keyframes pu-menu-open {
+    from {
+      opacity: 0;
+      transform: scale(var(--pu-open-scale));
+    }
+  }
+}

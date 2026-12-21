@@ -1,5 +1,5 @@
 // The drag under useValue's scrub and track, driven by real pointer and key events in React 19 over a small DOM.
-import { dom, drawAt, frame, hearEsc, key, pointer, watchWindowListeners } from './dom.test-helper.ts';
+import { dom, drawAt, frame, hearEsc, implicitCapture, key, pointer, watchWindowListeners } from './dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement } from 'react';
@@ -256,7 +256,8 @@ test('the window losing focus cancels a drag; a mouse moving with no button held
   await moveTo(t.box, 30);
   await moveTo(t.box, 45, { buttons: 0 });
   assert.equal(t.heard.end.length, 1, 'the release that was never heard');
-  assert.deepEqual([t.heard.end[0]![0].dx, t.heard.end[0]![1]], [45, true]);
+  assert.deepEqual([t.heard.end[0]![0].dx, t.heard.end[0]![1]], [30, true], 'it ends at the last point given, not where the late move found the mouse');
+  assert.equal(t.heard.move.at(-1)!.dx, 30, 'and the late point is never sent as a move');
   await moveTo(t.box, 60, { buttons: 0 });
   assert.equal(t.heard.end.length, 1);
 
@@ -379,4 +380,99 @@ test('afterHold recommends touch-action pan-y: none is warned of under touch, pa
   } finally {
     console.warn = warn;
   }
+});
+
+test('a release found by a buttonless move ends at a move still waiting for its frame, and sends it once', async () => {
+  const t = mount();
+  await act(async () => pointer(t.box, 'pointerdown', 0));
+  await moveTo(t.box, 20);
+  // A move with the button held, then at once (no frame between) a move with none: the button came up after the first.
+  await act(async () => {
+    pointer(t.box, 'pointermove', 34);
+    pointer(t.box, 'pointermove', 90, { buttons: 0 });
+  });
+  assert.equal(t.heard.end.length, 1);
+  assert.equal(t.heard.end[0]![0].dx, 34);
+  assert.deepEqual(t.heard.move.map((m) => m.dx), [20, 34]);
+  await frame();
+  assert.equal(t.heard.move.length, 2, 'nothing is sent after the end');
+  t.unmount();
+});
+
+/** A box with a child, as a row's name holds its word: a finger lands on the child. */
+function mountWithChild() {
+  const heard: Heard = { press: [], start: [], move: [], end: [], cancel: [] };
+  function Probe() {
+    const drag = usePointerDrag<HTMLDivElement>({
+      onStart: (at) => void heard.start.push(at),
+      onMove: (at) => void heard.move.push(at),
+      onEnd: (at, moved) => void heard.end.push([at, moved]),
+      onCancel: (gesture) => void heard.cancel.push(gesture),
+    });
+    return createElement('div', { ref: drag.ref, 'data-part': 'box', style: { touchAction: 'none' } }, createElement('span', { 'data-part': 'word' }, 'Glow'));
+  }
+  const host = dom.document.createElement('div');
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(createElement(Probe)));
+  return {
+    heard,
+    box: host.querySelector('[data-part="box"]') as HTMLElement,
+    word: host.querySelector('[data-part="word"]') as HTMLElement,
+    unmount: () => {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+test('a finger on a child: the child losing its implicit capture to the element is a hand-over, and the drag ends once', async () => {
+  const t = mountWithChild();
+  implicitCapture(t.box, t.word);
+  await act(async () => pointer(t.word, 'pointerdown', 40, { pointerType: 'touch' }));
+  for (const x of [52, 64, 76, 88]) await moveTo(t.word, x, { pointerType: 'touch' });
+  assert.deepEqual(t.heard.cancel, [], 'the child’s lostpointercapture did not cancel it');
+  assert.ok(t.box.hasPointerCapture(1), 'the element holds the pointer');
+  await act(async () => pointer(t.word, 'pointerup', 88, { pointerType: 'touch' }));
+  assert.ok(t.heard.move.length >= 3, `moves ${t.heard.move.length}`);
+  assert.equal(t.heard.end.length, 1);
+  assert.deepEqual([t.heard.end[0]![0].dx, t.heard.end[0]![1]], [48, true]);
+  t.unmount();
+});
+
+test('a child’s lostpointercapture bubbling up mid-drag is not the element’s; the element’s own still cancels the drag', async () => {
+  const t = mountWithChild();
+  t.box.setPointerCapture = () => {};
+  t.box.hasPointerCapture = () => true;
+  t.box.releasePointerCapture = () => {};
+  await act(async () => pointer(t.box, 'pointerdown', 40));
+  await moveTo(t.box, 60);
+  await act(async () => void t.word.dispatchEvent(new dom.PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 })));
+  await moveTo(t.box, 70);
+  assert.deepEqual(t.heard.cancel, []);
+  await act(async () => pointer(t.box, 'pointerup', 70));
+  assert.equal(t.heard.end.length, 1, 'it carried on and ended once');
+
+  await act(async () => pointer(t.box, 'pointerdown', 40));
+  await moveTo(t.box, 60);
+  await act(async () => void t.box.dispatchEvent(new dom.PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 })));
+  assert.equal(t.heard.cancel.length, 1, 'the element’s own loss of the pointer is a cancel');
+  await act(async () => pointer(t.box, 'pointerup', 60));
+  assert.equal(t.heard.end.length, 1, 'nothing after the cancel');
+  t.unmount();
+});
+
+test('only the window’s own blur cancels a drag: a field inside losing focus does not', async () => {
+  const t = mountWithChild();
+  t.box.setPointerCapture = () => {};
+  await act(async () => pointer(t.box, 'pointerdown', 40));
+  await moveTo(t.box, 60);
+  const field = dom.document.createElement('input');
+  dom.document.body.append(field);
+  await act(async () => void field.dispatchEvent(new dom.FocusEvent('blur', { bubbles: true })));
+  assert.deepEqual(t.heard.cancel, [], 'a blur that bubbled from an element');
+  await act(async () => void dom.dispatchEvent(new dom.Event('blur')));
+  assert.equal(t.heard.cancel.length, 1, 'the window’s');
+  field.remove();
+  t.unmount();
 });

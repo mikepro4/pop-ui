@@ -1,0 +1,88 @@
+/*
+ * Keyframe, the diamond: the same box in all its states, the mark swapped in place and told by its shape.
+ *
+ *   none     an outline in ink 3 (ink 1 under the pointer)
+ *   some     the outline with a dot in the middle, in the key colour: keys elsewhere
+ *   here     filled, in the key colour: a key at this moment
+ *
+ * 20 px at a desk (24 comfortable), a 44 px target under a finger; the mark at the scope's small icon size, drawn
+ * on the 16 px grid with a 1.5 px line. In the light theme the key's edge outlines it.
+ */
+
+@layer pop-ui.components {
+  .pu-keyframe {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--pu-row-key);
+    height: var(--pu-row-key);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-md);
+    background: transparent;
+    color: var(--pu-ink-3);
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      transform var(--pu-duration-press) var(--pu-ease-colour);
+  }
+
+  .pu-keyframe:not(:disabled):hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-keyframe[data-state="none"]:not(:disabled):hover {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-keyframe:not(:disabled):active {
+    transform: scale(var(--pu-press-scale));
+  }
+
+  .pu-keyframe:disabled {
+    opacity: 0.4;
+  }
+
+  .pu-keyframe[data-state="some"],
+  .pu-keyframe[data-state="here"] {
+    color: var(--pu-key-mark);
+  }
+
+  .pu-keyframe__mark {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    overflow: visible;
+    filter: drop-shadow(0 0 0.5px var(--pu-key-edge));
+  }
+
+  .pu-keyframe[data-state="none"] .pu-keyframe__mark {
+    filter: none;
+  }
+
+  .pu-keyframe__shape {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--pu-icon-stroke);
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-keyframe[data-state="here"] .pu-keyframe__shape {
+    fill: currentColor;
+  }
+
+  .pu-keyframe__dot {
+    fill: currentColor;
+  }
+
+  @media (forced-colors: active) {
+    .pu-keyframe[data-state="here"] .pu-keyframe__shape,
+    .pu-keyframe__dot {
+      fill: CanvasText;
+    }
+  }
+}

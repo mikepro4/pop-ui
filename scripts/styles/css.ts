@@ -24,7 +24,17 @@ export type Sheet = { file: string; text: string; blocks: Block[]; statements: S
 export const STYLES_DIR = fileURLToPath(new URL('../../src/styles/', import.meta.url));
 
 /** The stylesheets, in the order index.css imports them. */
-export const SHEETS = ['tokens.css', 'scopes.css', 'base.css', 'scrollbars.css'] as const;
+export const SHEETS = [
+  'tokens.css',
+  'scopes.css',
+  'base.css',
+  'scrollbars.css',
+  'components/tip.css',
+  'components/menu.css',
+  'components/value.css',
+  'components/keyframe.css',
+  'components/value-row.css',
+] as const;
 
 export function stripComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
