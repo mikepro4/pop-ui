@@ -788,6 +788,23 @@ test('outside a provider a hold on a control in a panel or a section’s head th
   await hold(dom.document.querySelector('.pu-value-row .pu-keyframe')!, (pointerIds += 1), 5);
   assert.deepEqual(words(), ['Add a keyframe']);
   assert.equal(diamond.count(), 1, 'one tick');
+  cleanup();
+  // A part with menu={false} and no provider has no menu at all: a hold on it is nothing's.
+  for (const [tree, sel] of [
+    [row({ menu: false }), '.pu-value-row__name'],
+    [h(ValueRow.Custom, { label: 'Title', menu: false, children: h('select', null, h('option', null, 'A')) }), '.pu-value-row__name'],
+    [h(Keyframe, { state: 'none', label: 'Glow', onToggle() {}, menu: false }), '.pu-keyframe'],
+  ] as const) {
+    mount(tree);
+    const tick = buzzes();
+    const el = dom.document.querySelector(sel)!;
+    const id = (pointerIds += 1);
+    await hold(el, id, 5);
+    assert.equal(menus(), 0, `${sel}: no menu`);
+    assert.equal(tick.count(), 0, `${sel}: no tick`);
+    assert.ok(tick.clickRuns(el, id), `${sel}: its click runs`);
+    cleanup();
+  }
 });
 
 test('a tap on a value’s number under a finger is for typing: the contextmenu a phone sends for the selection the tap made opens nothing; a hold at rest still opens the value’s', async () => {
