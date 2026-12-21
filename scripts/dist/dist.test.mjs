@@ -176,6 +176,18 @@ test('from dist, the time model runs with no React, and the parts render on a se
   assert.match(shell, /class="pu-safe-area" data-pu-safe="bottom"/);
   assert.match(shell, /<span hidden="" data-pu-sheet-home=""><\/span>/);
   assert.match(shell, /class="pu-dial__ruler" role="slider"[^>]*aria-valuetext="0.64 seconds"/);
+  // A menu and a popover under a touch scope set on a wrapper render on a server as they do anywhere (their triggers,
+  // closed): the browser's first render, which reads no scope either, hydrates the same markup.
+  const opening = (/** @type {string} */ density) =>
+    renderToString(
+      h('div', { 'data-density': density },
+        h(react.Menu, { label: 'Glow', items: [{ id: 'reset', label: 'Reset' }], trigger: h('button', { type: 'button' }, 'More') }),
+        h(react.Popover, { label: 'Key', trigger: h('button', { type: 'button' }, 'Key') }, h('button', { type: 'button' }, 'OK')),
+      ),
+    );
+  const underTouch = opening('touch');
+  assert.match(underTouch, /aria-haspopup="menu" aria-expanded="false"/);
+  assert.equal(underTouch.replace('data-density="touch"', 'data-density="compact"'), opening('compact'));
 });
 
 test('from dist, the easing parts render on a server: a glyph, a row, the library, the pad and the curve editor', async () => {
@@ -289,11 +301,47 @@ test('the picture’s parts from the built package, bundled and minified (React 
   // tenth of room.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const budgets = { PlainLights: 8100, drawLights: 6000, Frame: 16200, Handle: 16400, Lights: 64500, Button: 6400 };
+  const budgets = {
+    PlainLights: 8100,
+    drawLights: 6000,
+    // Opens a menu, so it carries the sheet forms of Menu and Popover: 24144 measured with them (14778 before).
+    Frame: 26600,
+    // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before).
+    Handle: 25000,
+    // Its rows already brought the Sheet and the menu; the sheet forms added to them: 61584 measured (59473 before).
+    Lights: 64500,
+    Button: 6400,
+  };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
     assert.ok(bytes < budget, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
+test('the parts that open a menu or a popover, bundled and minified (React outside): within their ceilings', async () => {
+  // Under the touch scope a menu is a sheet of lines and a popover a sheet. Those forms are imported with Menu and
+  // Popover, never fetched later: a menu opens at once and always, with no wait on the network. Measured (esbuild
+  // 0.28.2, bytes gzip, through the React entry as one file); the ceilings leave about a tenth of room.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before).
+    Menu: 20600,
+    // Carries the sheet forms and the Sheet: 22492 measured (12500 before).
+    Popover: 24800,
+    // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before).
+    IconButton: 22900,
+    // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before).
+    Section: 23300,
+    // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before).
+    Panel: 23100,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });

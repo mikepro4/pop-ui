@@ -454,6 +454,14 @@ test('with the keyboard up the detents are counted from the visual viewport, and
   assert.equal(height(), `${detentHeights({ viewport: 400, safeTop: 0, safeBottom: 0, bottom: 0, modal: false, fit: 400 }).half}px`, 'the detent holds');
   assert.equal(sheet()?.getAttribute('data-detent'), 'half');
   assert.ok(scrolled > 0, 'the field is brought into view');
+  // Its height then moves to the new room over its transition: once that ends, the field is brought into view again.
+  const once = scrolled;
+  act(() => {
+    const moved = new dom.Event('transitionend') as Event & { propertyName?: string };
+    Object.defineProperty(moved, 'propertyName', { value: 'height' });
+    sheet()!.dispatchEvent(moved);
+  });
+  assert.equal(scrolled, once + 1, 'again after the height moved');
   dom.HTMLElement.prototype.scrollIntoView = before;
   cleanup();
   vv.stop();

@@ -95,6 +95,26 @@ type Head = { title: ReactNode; onBack?: (() => void) | undefined; done?: string
 const HeadContext = createContext<((head: Head | null) => void) | null>(null);
 
 type StackApi = { push(page: SheetPage): void; pop(): void; depth: number };
+
+/**
+ * What a part that takes the form of a sheet under the touch scope (a menu, a popover) tells the sheet it is drawn
+ * in, so the sheet keeps that part's own rules: where focus lands and goes back to, what Esc and the system's Back do
+ * first, and a press outside it. Given around a Sheet by the part, never passed on to a sheet inside it. Not part of
+ * the package's API.
+ */
+export type SheetSteer = {
+  /** Where focus lands as it opens (modal or not); null leaves it where it is. */
+  land?(sheet: HTMLElement): HTMLElement | null;
+  /** What focus goes back to as it closes; null leaves focus where it is (a press outside put it there). */
+  giveBack?(): Opener | null;
+  /** Esc or the system's Back: true when the part used it (a page went back) and the sheet stays open. */
+  back?(): boolean;
+  /** Besides the sheet, what a press may land on without being outside it (the part's trigger). */
+  holds?(node: Node): boolean;
+  /** A press outside a sheet that is not modal. */
+  outside?(): void;
+};
+export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
 
 /** The stack of the sheet a part sits in: push to drill in, pop to come back. */
@@ -212,6 +232,14 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const [fit, setFit] = useState(0);
   const [stackHead, setStackHead] = useState<Head | null>(null);
   const told = useLatest(props.onDetent);
+  const steer = useContext(SheetSteerContext);
+  const steering = useLatest(steer);
+  // The system's Back used by the part (a page went back): the sheet listens for the next one.
+  const [backs, setBacks] = useState(0);
+  const systemBack = (): void => {
+    if (steering.current?.back?.()) setBacks((n) => n + 1);
+    else latest.current.go('closed');
+  };
 
   const view = client ? (home.current?.ownerDocument.defaultView ?? window) : null;
   // 'auto': turned, a phone on its side (wider than tall, and less tall than a phone is wide at most).
@@ -380,13 +408,15 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const doc = (): Document | undefined => home.current?.ownerDocument ?? layer.current?.ownerDocument;
   // Esc: a modal or closable sheet closes; another goes down to its lowest detent, and from there leaves Esc to the
   // layers below and the page.
-  const escape = modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
+  const lower = modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
+  const escape = lower && steer?.back ? () => steering.current?.back?.() || lower() : lower;
   useLayer(
     open && present && client,
     {
       modal,
-      holds: (node) => Boolean(layer.current?.contains(node)),
+      holds: (node) => Boolean(layer.current?.contains(node) || steering.current?.holds?.(node)),
       surface: () => (modal ? layer.current : sheet.current),
+      ...(steer?.outside && !modal ? { outside: () => steering.current?.outside?.() } : {}),
       stack: () => layer.current,
       opener: () => home.current,
       ...(escape ? { escape: () => escape() } : {}),
@@ -418,14 +448,18 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     // At its height at once: it is laid out in its final box and shown rising by a transform (its stylesheet), and
     // focus moves in at once, so a keyboard and a screen reader are inside it from the first moment.
     if (!latest.current.aside) write(latest.current.heightOf(latest.current.detent), false);
-    if (modal) {
+    const land = steering.current?.land;
+    if (land) land(el)?.focus({ preventScroll: true });
+    else if (modal) {
       const first = focusables(el.querySelector('.pu-sheet__body') ?? el)[0] ?? el.querySelector<HTMLElement>('.pu-sheet__title') ?? el;
       first.focus({ preventScroll: true });
     }
     return () => {
-      // Closing: focus that was in it, or lost with it, goes back to what opened it.
+      // Closing: focus that was in it, or lost with it, goes back to what opened it (or where the part says).
       if (!focusIsIn(d, el)) return;
-      returnFocus(d, opener.current);
+      const to = steering.current?.giveBack ? steering.current.giveBack() : opener.current;
+      if (!to) return;
+      returnFocus(d, to);
       if (further && (focusIsIn(d, null) || el.contains(d.activeElement))) returnFocus(d, further);
     };
   }, [open, client]);
@@ -465,12 +499,21 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     return watchSize([el], measure);
   }, [present, detents.join(' '), hasHead, insets.bottom]);
 
-  // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view.
+  // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view. The sheet's
+  // height then moves to its new room over its transition, which can carry the field out of view again: it is
+  // brought into view once more when that move ends.
   useEffect(() => {
     const el = body.current;
     const at = el?.ownerDocument.activeElement ?? null;
+    const surface = sheet.current;
     if (!open || !el || !at || !el.contains(at) || !isField(at)) return;
-    (at as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+    const keep = (): void => (at as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+    keep();
+    const moved = (event: TransitionEvent): void => {
+      if (event.target === surface && event.propertyName === 'height') keep();
+    };
+    surface?.addEventListener('transitionend', moved);
+    return () => surface?.removeEventListener('transitionend', moved);
   }, [insets.keyboard, insets.height]);
 
   // The system's Back closes the top modal sheet: a close watcher where there is one, else the one step of history the
@@ -482,11 +525,12 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const Watcher = (w as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
     if (Watcher) {
       const watcher = new Watcher();
-      watcher.onclose = () => latest.current.go('closed');
+      watcher.onclose = systemBack;
       return () => watcher.destroy();
     }
-    return holdBackStep(w, () => latest.current.go('closed'));
-  }, [modal, open, client]);
+    return holdBackStep(w, systemBack);
+    // A Back the part used is spent (the watcher has closed, the step is gone): listening again takes a new one.
+  }, [modal, open, client, backs]);
 
   // ⇥ is held inside a modal sheet.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -583,7 +627,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     createElement(
       'div',
       { ref: body, className: 'pu-sheet__body' },
-      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(HeadContext.Provider, { value: setStackHead }, children)),
+      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(SheetSteerContext.Provider, { value: null }, createElement(HeadContext.Provider, { value: setStackHead }, children))),
     ),
   );
 
