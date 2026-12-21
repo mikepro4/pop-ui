@@ -274,7 +274,14 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       if (say) announce(next.folded ? words.folded(docked.title) : words.opened(docked.title), doc);
     }
     latest.current.onLayout?.(layout, 'person');
-    if (latest.current.storageKey) writeStore(latest.current.storageKey, tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current, layout);
+    const key = latest.current.storageKey;
+    if (key) {
+      // What is kept for a panel not in the group now (one still to come, one gone with the shell's bar form) stays,
+      // when it was kept on this step.
+      const step = tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current;
+      const kept = readStore(key);
+      writeStore(key, step, kept && kept.step === step ? { ...kept.layout, ...layout } : layout);
+    }
   }, [words]);
 
   // The room crossing into another step: the room decides again (a person's choices were for the step they made them

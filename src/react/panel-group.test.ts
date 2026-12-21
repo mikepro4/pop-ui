@@ -629,6 +629,32 @@ test('two wrapped panels registering in either order each get their own kept sha
   }
 });
 
+test('a panel that joins later brings back its own kept shape only: a person’s change to another since stands', async () => {
+  keep('own', 0, { layers: { size: 300, folded: false }, notes: { size: 300, folded: false } });
+  lateGroup('own', [h(Late, { key: 'a', id: 'layers' }), h(Late, { key: 'b', id: 'notes', side: 'end' })]);
+  await wait(5);
+  land('layers');
+  assert.equal(sizeOf('layers'), '300px');
+  typeKey(edgeOf('layers'), 'End');
+  assert.equal(sizeOf('layers'), '360px');
+  land('notes');
+  assert.equal(sizeOf('notes'), '300px');
+  assert.equal(sizeOf('layers'), '360px', 'the person’s width stands');
+});
+
+test('another storage name: the kept choices under it are read', async () => {
+  keep('first', 0, { layers: { size: 300, folded: false } });
+  keep('second', 0, { layers: { size: 340, folded: false } });
+  undo.push(measure('pu-group', 1440, 800));
+  const tree = (key: string) => h(PanelGroup, { storageKey: key, children: [h(Wrapped, { key: 'w', id: 'layers' }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] });
+  const m = mount(tree('first'));
+  await wait(5);
+  assert.equal(sizeOf('layers'), '300px');
+  m.render(tree('second'));
+  await wait(5);
+  assert.equal(sizeOf('layers'), '340px');
+});
+
 test('a kept choice made on another step is not applied to a panel that registers late', async () => {
   keep('other', 2, { layers: { size: 300, folded: false } });
   const { whys } = lateGroup('other', [h(Late, { key: 'a', id: 'layers' })]);
