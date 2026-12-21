@@ -18,7 +18,8 @@ import {
 } from 'react';
 import { describe, keepPressKeys, Spinner } from './button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
-import { Menu, type MenuEntry } from './menu.ts';
+import type { MenuEntry } from './menu.ts';
+import { useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, renderPart, type IconLike, type RenderProp, type Side } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -79,13 +80,16 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   const platform = useKeyPlatform();
   const id = useId();
   const element = useRef<HTMLButtonElement | null>(null);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; from: Element | null; how: 'keyboard' | 'pointer' | 'hold' } | null>(null);
   const [named, setNamed] = useState(false);
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const off = disabled !== false;
   const native = disabled === true && !render;
   const about = describe(`${id}-about`, more, reason);
   const lines = menu ? menu : null;
+  // Its menu. Inside a context-menu provider, the provider's: its lines and then the registry's for a button; with
+  // menu={false}, the registry's button menu (it writes data-menu="button"). Left out, its surface's answers.
+  const owned = useOwnMenu(element, menu === false ? false : (menu || []), 'button', { name: label, label });
+  const hasMenu = lines !== null || (owned.joined && menu === false);
 
   useEffect(() => {
     if (!named) return;
@@ -95,12 +99,12 @@ export function IconButton(props: IconButtonProps): JSX.Element {
 
   const openMenuAtSelf = (): void => {
     const r = element.current?.getBoundingClientRect();
-    if (r) setMenuAt({ x: r.left, y: r.bottom, from: element.current, how: 'keyboard' });
+    if (r) owned.show({ x: r.left, y: r.bottom, how: 'keyboard' }, element.current);
   };
   // A finger or a pen held still on it: its menu, or, with none, its name over it. The release after is not a press.
   const hold = useLongPress(
     (at) => {
-      if (lines) setMenuAt({ x: at.x, y: at.y, from: element.current, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' });
+      if (hasMenu) owned.show({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' }, element.current);
       else setNamed(true);
     },
     { disabled: loading },
@@ -132,6 +136,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     'data-pressed': pressed || undefined,
     'data-loading': loading || undefined,
     'data-disabled': off || undefined,
+    ...owned.attributes,
     disabled: native || undefined,
     type: render ? undefined : (type ?? 'button'),
     onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -146,12 +151,12 @@ export function IconButton(props: IconButtonProps): JSX.Element {
       if (event.defaultPrevented) return;
       // With a menu, a right click opens it where it was made. Without one, the surface's menu answers, but for the
       // contextmenu a phone sends after the hold has already shown the name.
-      if (lines) hold.handlers.onContextMenu(event);
+      if (hasMenu) hold.handlers.onContextMenu(event);
       else if (hold.fired.current) event.preventDefault();
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
       onKeyDown?.(event);
-      if (lines && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
+      if (hasMenu && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
         event.preventDefault();
         openMenuAtSelf();
         return;
@@ -171,21 +176,8 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     ...(more && !reason ? { more } : {}),
     side,
     kind: 'label',
-    ...(named ? { open: true } : menuAt ? { open: false } : {}),
+    ...(named ? { open: true } : owned.open ? { open: false } : {}),
     children: button,
   });
-  const menu$ =
-    lines && menuAt
-      ? createElement(Menu, {
-          items: lines,
-          anchor: { x: menuAt.x, y: menuAt.y, from: menuAt.from },
-          openedBy: menuAt.how,
-          label,
-          open: true,
-          onOpenChange: (next: boolean) => {
-            if (!next) setMenuAt(null);
-          },
-        })
-      : null;
-  return createElement(Fragment, null, tip, about.node, menu$);
+  return createElement(Fragment, null, tip, about.node, owned.menu);
 }

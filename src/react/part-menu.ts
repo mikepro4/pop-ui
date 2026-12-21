@@ -91,7 +91,7 @@ export type OwnMenu = {
    * inside the part that the registry names is deeper.
    */
   show(place: MenuPlace, target?: Element | null): void;
-  /** For the part's element: inside a provider, with no lines, its kind as data-menu and its name as data-menu-name. */
+  /** For the part's element: inside a provider, with `false` for lines, its kind as data-menu and its name as data-menu-name. */
   attributes: { 'data-menu'?: string; 'data-menu-name'?: string };
 };
 
@@ -180,6 +180,6 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     menu,
     joined,
     show,
-    attributes: joined && !has && kind ? { 'data-menu': kind, ...(options.name ? { 'data-menu-name': options.name } : {}) } : {},
+    attributes: joined && lines === false && kind ? { 'data-menu': kind, ...(options.name ? { 'data-menu-name': options.name } : {}) } : {},
   };
 }

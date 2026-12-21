@@ -10,6 +10,7 @@ import { ContextMenuProvider, defineMenus, type MenuDefinition, type MenuTarget 
 import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { Keyframe } from './keyframe.ts';
+import { IconButton } from './icon-button.ts';
 
 afterEach(() => cleanup());
 
@@ -217,4 +218,49 @@ test('Keyframe inside a provider: its line and the registry’s for a keyframe; 
   await hold(inRow, 42, 5);
   assert.equal(menus(), 1);
   assert.deepEqual(words(), ['Add a keyframe', 'Lock the keyframe']);
+});
+
+const Icon = () => h('svg');
+
+test('IconButton inside a provider: its lines and the registry’s; menu={false} the registry’s button menu; none, its surface and its name on a hold', async () => {
+  inProvider(h(IconButton, { id: 'b', icon: Icon, label: 'More', menu: [{ id: 'own', label: 'Its own' }] }));
+  const b = () => dom.document.getElementById('b')!;
+  assert.ok(rightClick(b()).defaultPrevented);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Its own', 'Pin the button']);
+  escape();
+  act(() => b().focus());
+  act(() => key(b(), 'keydown', 'F10', { shiftKey: true }));
+  assert.deepEqual(words(), ['Its own', 'Pin the button']);
+  escape();
+  await hold(b(), 43);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Its own', 'Pin the button']);
+  escape();
+  cleanup();
+
+  inProvider(h(IconButton, { id: 'b', icon: Icon, label: 'More', menu: false }));
+  assert.equal(b().getAttribute('data-menu'), 'button');
+  assert.equal(b().getAttribute('data-menu-name'), 'More');
+  rightClick(b());
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['More', 'Button from the registry']);
+  escape();
+  await act(async () => wait(100));
+  await hold(b(), 44);
+  assert.equal(menus(), 1, 'a hold is its right click');
+  assert.deepEqual(words(), ['More', 'Button from the registry']);
+  escape();
+  cleanup();
+
+  inProvider(h(IconButton, { id: 'b', icon: Icon, label: 'More' }));
+  assert.ok(!b().hasAttribute('data-menu'), 'left out: no data-menu');
+  rightClick(b());
+  assert.deepEqual(words(), ['Paste here'], 'its surface’s (here the window’s)');
+  escape();
+  await act(async () => pointer(b(), 'pointerdown', 20, { pointerType: 'touch', pointerId: 45 }));
+  await act(async () => wait(520));
+  assert.equal(dom.document.querySelector('[role="tooltip"]')?.textContent, 'More', 'its name over it');
+  assert.equal(menus(), 0, 'and no menu');
+  await act(async () => pointer(b(), 'pointerup', 20, { pointerType: 'touch', pointerId: 45 }));
 });
