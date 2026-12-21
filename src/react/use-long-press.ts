@@ -223,6 +223,13 @@ export function useLongPress(
         const o = latest.current;
         if (o.disabled) return;
         const p = press.current;
+        // A finger's or a pen's own contextmenu (a phone's long press) on what this element does not take: let it go by,
+        // not prevented (words stay the system's to select). A right click is not asked.
+        const kind = (event.nativeEvent as globalThis.MouseEvent & { pointerType?: string }).pointerType;
+        if ((kind === 'touch' || kind === 'pen') && o.accept && !o.accept({ x: event.clientX, y: event.clientY, target: event.target as Element, pointerType: kind })) {
+          if (p && p.timer !== undefined) end();
+          return;
+        }
         // It came first, and the hold it stands for is not this element's: let it go by, unanswered.
         if (p && p.timer !== undefined && ((o.yieldInside && wasAnswered(p.pointerId)) || (o.accept && !o.accept(p.at)))) {
           end();

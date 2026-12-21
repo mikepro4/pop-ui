@@ -707,6 +707,32 @@ test('inside a provider a hold on a plain control or on words opens nothing, in 
   assert.ok(buzzed > 0, 'a hold that opens a menu still ticks');
 });
 
+test('a phone’s own contextmenu during a hold on words or a control that nothing takes is left to the system, in a panel with lines or none, inside a provider and outside', async () => {
+  const results: string[] = [];
+  for (const provided of [true, false])
+    for (const menu of ['lines', 'none'] as const)
+      for (const sel of ['#words', '#plain', '#ground']) {
+        const tree = panel(menu === 'none' ? { menu: undefined } : {});
+        if (provided) inProvider(tree);
+        else mount(tree);
+        const el = dom.document.querySelector(sel)!;
+        const id = (pointerIds += 1);
+        await act(async () => pointer(el, 'pointerdown', 20, { pointerType: 'touch', pointerId: id }));
+        await act(async () => wait(520));
+        // What a phone sends while the finger is still down, after its own long press.
+        const phone = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: -1, pointerType: 'touch', pointerId: id, clientX: 20, clientY: 10 });
+        act(() => void el.dispatchEvent(phone));
+        await act(async () => wait(20));
+        await act(async () => pointer(el, 'pointerup', 20, { pointerType: 'touch', pointerId: id }));
+        const opened = menus() > 0;
+        // Only bare ground opens: the panel's with lines; with none, the window's inside a provider (nothing outside).
+        const want = sel === '#ground' && (menu === 'lines' || provided);
+        if (opened !== want || phone.defaultPrevented !== want) results.push(`${provided ? 'inside' : 'outside'} ${menu} ${sel}: opened ${opened}, prevented ${phone.defaultPrevented}`);
+        cleanup();
+      }
+  assert.deepEqual(results, []);
+});
+
 test('a panel’s head is its own under a finger, as a section’s head is the section’s: its title and its bare head, not a control in it', async () => {
   for (const menu of [[{ id: 'collapse', label: 'Collapse all' }], false] as const) {
     inProvider(panel({ menu, actions: h('button', { type: 'button', id: 'head-act' }, 'act') }));
