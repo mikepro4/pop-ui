@@ -27,6 +27,8 @@ jobs:
       # request's base, or on main the commit before the push), so a change cannot weaken the guard that reads it.
       # A ref that does not hold a script yet (the pull request that adds them) uses the change's own copy, and
       # says so.
+      # This file itself is the pull request's own copy, so a pull request could edit it; guard-base.yml runs the
+      # same checks from the base branch's copy, which a pull request cannot change.
       - name: Take the checks from the base commit
         env:
           REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

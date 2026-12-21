@@ -1,0 +1,74 @@
+name: Guard from the base
+
+# Why this workflow exists. ci.yml runs on `pull_request`, and for that event GitHub runs the pull request's own copy
+# of the workflow: a pull request that edits ci.yml could switch its own guard off and still pass a job named
+# `check`. For `pull_request_target`, GitHub runs this file as it stands on the BASE branch, so a pull request cannot
+# change what this job does: a change to this file, to ci.yml or to the guard is read by the base's copies.
+#
+# `pull_request_target` runs with the base repository's token, so this job is written never to run anything from the
+# pull request. It checks out the base branch only, fetches the pull request's commits as git objects without
+# checking them out, and the base's scripts/guard.mjs reads their files as blobs (git ls-tree, git cat-file, git
+# diff). It installs nothing and builds nothing. No text of the pull request reaches the shell except through
+# environment variables, and those are checked to be a number and a commit id first. Its token can only read.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guard-base-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard-base:
+    name: guard (base)
+    runs-on: ubuntu-latest
+    steps:
+      # With no ref given, `pull_request_target` checks out the base branch: the same commit this file comes from.
+      - name: Check out the base branch, never the pull request
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Fetch the pull request's commits as objects, without checking them out
+        id: fetch
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$PR_NUMBER" in ''|*[!0-9]*) echo "::error::the pull request number is not a number"; exit 1 ;; esac
+          if ! printf '%s' "$HEAD_SHA" | grep -Eqx '[0-9a-f]{40}'; then
+            echo "::error::the pull request's head is not a commit id"; exit 1
+          fi
+          git fetch --no-tags --no-recurse-submodules origin "+refs/pull/$PR_NUMBER/head:refs/remotes/pull/head"
+          if ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --no-recurse-submodules origin "$HEAD_SHA"
+          fi
+          git cat-file -e "$HEAD_SHA^{commit}"
+          echo "base $(git rev-parse HEAD), head $HEAD_SHA"
+
+      - name: The base's guard, over every file of the pull request's head
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/guard.mjs --tree "$HEAD_SHA"
+
+      - name: The base's guard, over the files the pull request changes
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/guard.mjs --diff "$(git rev-parse HEAD)" "$HEAD_SHA"
+
+      - name: The base's sign-off check, over the pull request's commits
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/dco.mjs "$(git rev-parse HEAD)" "$HEAD_SHA"

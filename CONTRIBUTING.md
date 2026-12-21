@@ -30,7 +30,7 @@ The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TR
    ```
 
 3. **A pull request** that fills in the template: what changed and why, the definition of done below as boxes, and what the guard printed.
-4. **CI green.** The job named `check` runs the guard over the whole tree and over the files the pull request changes, checks every commit's sign-off, type-checks and runs the tests.
+4. **CI green.** Two jobs must pass. `check` runs the guard over the whole tree and over the files the pull request changes, checks every commit's sign-off, type-checks and runs the tests. `guard (base)` runs the guard and the sign-off check again, from the base branch's copy (see below).
 5. **An independent reading.** Someone who did not write the change reads it before it is merged: a person, or a separate reviewing session that was not part of writing it. When the guard flagged anything along the way, the owner reads it too.
 
 ## What the guard refuses
@@ -38,13 +38,17 @@ The names "POP" and "POP UI" and POP's mark are not part of the licence: see [TR
 This repository is public, and its history cannot be taken back. So the guard looks for these. CI runs it on every pull request, and a pull request whose `check` fails is not merged; the pre-commit hook runs it before each commit once you have switched the hook on. It finds what it knows how to look for, not everything: the independent reading is there for the rest.
 
 - **A private package.** POP UI depends on nothing of POP's: no import, require or mention of a package from POP's private repository.
-- **Shaders.** No GLSL, WGSL or HLSL, as a file (`.glsl`, `.vert`, `.frag`, `.wgsl`, `.hlsl` and the like) or as source inside another file.
-- **Pictures, films and archives** (`.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.psd`, `.mp4`, `.mov`, `.webm`, `.zip` and the like, known by name or by their first bytes, and pictures written into text as `data:` addresses) anywhere but `docs/pictures/`. Interface is drawn with CSS and SVG. A picture for the docs goes into `docs/pictures/`, is named in the pull request, and carries its own notice there: it is not under the MIT licence unless it says so.
-- **Binary data** outside `docs/pictures/`: only UTF-8 text belongs in the code and the docs.
-- **Secrets.** Environment files, private keys, access tokens, and addresses with a password in them.
+- **Shaders.** No GLSL, WGSL, HLSL or Metal, as a file (`.glsl`, `.vert`, `.frag`, `.wgsl`, `.hlsl`, `.metal`, `.spv`, `.shader` and the like) or as GLSL or WGSL source inside another file.
+- **Pictures, films and archives** (`.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.ico`, `.psd`, `.ppm`, `.tga`, `.mp4`, `.mov`, `.webm`, `.zip` and the like, known by name or by their first bytes, and pictures written into text as `data:` addresses, plain, escaped or with HTML entities, or as base64) anywhere but `docs/pictures/`. Interface is drawn with CSS and SVG. A picture for the docs goes into `docs/pictures/`, is named in the pull request, and carries its own notice there: it is not under the MIT licence unless it says so.
+- **Binary data** outside `docs/pictures/`: only valid UTF-8 text belongs in the code and the docs.
+- **Secrets.** Environment files, private keys, access tokens (API keys, web tokens, bearer tokens), and addresses with a password in them.
 - **Links and submodules.** Symbolic links are refused (they can point outside the repository), and so are submodules.
 
 The guard is [scripts/guard.mjs](scripts/guard.mjs), with no dependency; its tests are beside it. CI runs the copy from the pull request's base, so a change to the guard is read by the guard it replaces. If it refuses something it should not, say so in the pull request rather than working around it.
+
+### The check a pull request cannot edit
+
+`check` runs from [ci.yml](.github/workflows/ci.yml), and GitHub runs a pull request's own copy of that file: a pull request could edit it and switch its own guard off. So a second job, `guard (base)` in [guard-base.yml](.github/workflows/guard-base.yml), runs on `pull_request_target`, for which GitHub takes the workflow from the base branch, not from the pull request. It never checks out, installs or runs anything from the pull request: it checks out the base branch, fetches the pull request's commits as git objects, and the base's guard reads their files from git (`--tree` over every file of the head, `--diff` over the files changed), then the base's sign-off check reads their messages. A change to ci.yml, to guard-base.yml or to the guard is therefore read by this base check as it stood before the change. Both jobs are required.
 
 ## The definition of done for a component
 
