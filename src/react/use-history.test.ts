@@ -377,9 +377,8 @@ test('contenteditable text keeps its own undo keys', () => {
   }
 });
 
-// A focused field whose value the history changed starts its typing again from that value. useValue learns this in
-// its next change; until then this test waits for it.
-test('a focused clean field after an undo by key steps from the undone value, and its blur commits nothing more', { todo: 'needs day 5' }, () => {
+// A focused field whose value the history changed starts its typing again from that value.
+test('a focused clean field after an undo by key steps from the undone value, and its blur commits nothing more', () => {
   os('mac');
   try {
     const commits: Commit<number>[] = [];
