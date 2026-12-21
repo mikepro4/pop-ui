@@ -46,3 +46,13 @@ test('a contrast theme: the edge in hand, the chosen tab and the rails keep the 
   assert.ok(has('.pu-tabs__tab[data-chosen]', 'background', /Highlight/));
   assert.ok(has('.pu-dock__rail', 'border', /CanvasText/));
 });
+
+test('tabs in a panel’s head scroll (a wheel, a finger) instead of being cut, by a rule as heavy as the head’s and later; the fade goes at the end', () => {
+  assert.equal(decl('.pu-panel__head > .pu-tabs:not(.pu-panel__actions)', 'overflow-x'), 'auto');
+  const faded = where('mask-image', /linear-gradient/);
+  assert.ok(faded.length > 0 && faded.every((b) => b.path.some((p) => p.includes(':not([data-end])'))));
+});
+
+test('a region nothing in it says is docked is drawn as it is', () => {
+  assert.equal(decl('.pu-dock[data-loose]', 'display'), 'contents');
+});

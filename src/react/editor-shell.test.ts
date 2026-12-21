@@ -316,3 +316,53 @@ test('a server render, then the browser takes it over with no difference', async
     host.remove();
   }
 });
+
+// ------------------------------------------------------------------------------------------- the review's round
+
+function Wrapped(): ReactNode {
+  return h('div', { className: 'consumer' }, h(Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h('button', { type: 'button', id: 'layer-row' }, 'Title') }));
+}
+
+test('a wrapped start panel is docked: the fold table counts it, and ⌥ ⌘ 1 folds it', () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  shell(1031, 900, { start: h(Wrapped) });
+  assert.equal(row(), 'desk rail 264px 256px');
+  press('¡', { altKey: true, metaKey: true, code: 'Digit1' });
+  assert.equal(state('layers'), '240px');
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  shell(660, 900, { start: h(Wrapped) });
+  assert.equal(root().dataset.form, 'bar', 'it leaves the row in the bar form');
+});
+
+test('the shell’s measure waits for an edge’s release: dragging, a resize decides nothing', () => {
+  const resize = fakeResize();
+  undo.push(resize.undo);
+  shell(1440);
+  root().setAttribute('data-dragging', '');
+  boxAt(600);
+  resize.fire();
+  assert.equal(root().dataset.form, 'desk');
+  root().removeAttribute('data-dragging');
+  resize.fire();
+  assert.equal(root().dataset.form, 'phone');
+});
+
+test('a padding of 0 is 0: the shell counts its room so', () => {
+  const style = dom.getComputedStyle;
+  Object.defineProperty(dom, 'getComputedStyle', {
+    configurable: true,
+    value: (el: Element) => {
+      const real = style(el);
+      return el.classList.contains('pu-shell') ? new Proxy(real, { get: (t, k) => (k === 'paddingLeft' || k === 'paddingRight' ? '0px' : Reflect.get(t, k)) }) : real;
+    },
+  });
+  try {
+    // 656 with both rails: the bar form under 672 with 8 px a side, the desk at 656 with none.
+    shell(660);
+    assert.equal(root().dataset.form, 'desk');
+  } finally {
+    Object.defineProperty(dom, 'getComputedStyle', { configurable: true, value: style });
+  }
+});

@@ -195,6 +195,10 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   };
   const regions = items.flatMap((item) => (item.kind === 'region' ? [{ key: item.key, info: item.hint ?? registered[item.key] ?? null }] : []));
   const docks = regions.flatMap((r) => (r.info ? [r.info] : []));
+  const docksKey = docks.map((d) => `${d.id}:${d.title}:${d.dock.side}:${d.dock.min}:${d.dock.rest}:${d.dock.max}`).join(' ');
+  const docksKeyRef = useRef(docksKey);
+  docksKeyRef.current = docksKey;
+  const measuredFor = useRef<string | null>(null);
 
   // The room, from the panels' own numbers, in the order they fold.
   const metrics = useRef({ gap: 8, rail: 40 });
@@ -297,8 +301,10 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       const rail = densityAt(el) === 'touch' ? 52 : 40;
       metrics.current = { gap, rail };
       const next = stepFor({ ...roomRef.current, gap, rail }, length);
-      // The first measure moving the group off the step it was first drawn on is finding its place, not a crossing.
-      if (!measured.current) finding.current = next !== stepRef.current;
+      // The first measure, and the first after a panel came or went (a wrapped one registering), moving the group off
+      // its step is finding its place, not a crossing of the room.
+      if (!measured.current || measuredFor.current !== docksKeyRef.current) finding.current = next !== stepRef.current;
+      measuredFor.current = docksKeyRef.current;
       measured.current = true;
       if (next !== stepRef.current) {
         stepRef.current = next;
@@ -308,7 +314,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     };
     measure();
     return watchSize([el], measure);
-  }, [auto, row]);
+  }, [auto, row, docksKey]);
 
   // Folds move only once the group has been drawn where its room put it: never while the page first lays it out.
   useEffect(() => {
@@ -342,7 +348,6 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   }, [storageKey]);
 
   // The shell hears which panels the group holds (a wrapped one once it has registered).
-  const docksKey = docks.map((d) => `${d.id}:${d.title}:${d.dock.side}:${d.dock.min}:${d.dock.rest}:${d.dock.max}`).join(' ');
   useBrowserLayoutEffect(() => {
     link?.report(direction, latest.current.docks);
   }, [link, direction, docksKey]);

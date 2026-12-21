@@ -187,3 +187,60 @@ test('← → move inside a cluster', () => {
   typeKey(dom.document.activeElement!, 'ArrowLeft');
   assert.equal(dom.document.activeElement?.id, 'zoom');
 });
+
+// ------------------------------------------------------------------------------------------- the review's round
+
+test('its form comes from the room, not the pointer: under a finger at a desk’s width the desk’s bar with every part; alone under 640 px, or told, the phone’s', () => {
+  bar(1440, {}, { 'data-density': 'touch' });
+  assert.ok(!dom.document.querySelector('.pu-topbar')?.hasAttribute('data-phone'));
+  assert.ok(dom.document.querySelector('.pu-topbar__add') && has('zoom') && has('mode') && has('share'));
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  bar(600);
+  assert.ok(dom.document.querySelector('.pu-topbar')?.hasAttribute('data-phone'), 'its own box under 640 px');
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  bar(1440, { form: 'phone' });
+  assert.ok(dom.document.querySelector('.pu-topbar')?.hasAttribute('data-phone'), 'told');
+  cleanup();
+  bar(600, { form: 'desk' });
+  assert.ok(!dom.document.querySelector('.pu-topbar')?.hasAttribute('data-phone'));
+});
+
+test('inside a shell, the shell’s form decides it', async () => {
+  const { ShellFormContext } = await import('./dock-slot.ts');
+  undo.push(measure('pu-topbar', 1440, 40));
+  mount(h(ShellFormContext.Provider, { value: 'phone' }, h(TopBar, props())));
+  assert.ok(dom.document.querySelector('.pu-topbar')?.hasAttribute('data-phone'));
+  cleanup();
+  mount(h(ShellFormContext.Provider, { value: 'desk' }, h(TopBar, props())));
+  assert.ok(!dom.document.querySelector('.pu-topbar')?.hasAttribute('data-phone'));
+});
+
+test('renaming: the ↵ that confirms a composition renames nothing; an empty name cancels; ↵ and Esc give the keyboard back to the title', () => {
+  const before = renamed.length;
+  bar(1440);
+  act(() => (dom.document.querySelector('.pu-topbar__title') as HTMLButtonElement).click());
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-topbar__field')!;
+  field.value = 'Kanji';
+  act(() => {
+    field.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true }));
+  });
+  assert.equal(renamed.length, before, 'the composition’s Enter');
+  assert.ok(dom.document.querySelector('.pu-topbar__field'), 'still renaming');
+  field.value = '   ';
+  typeKey(field, 'Enter');
+  assert.equal(renamed.length, before, 'no words: no commit');
+  assert.ok(dom.document.activeElement?.classList.contains('pu-topbar__title'), 'focus back on the title');
+  act(() => (dom.document.querySelector('.pu-topbar__title') as HTMLButtonElement).click());
+  typeKey(dom.document.querySelector('.pu-topbar__field')!, 'Escape');
+  assert.ok(dom.document.activeElement?.classList.contains('pu-topbar__title'));
+});
+
+test('custom widths keep the order: a part leaves only after the ones before it', () => {
+  assert.equal(shedAt(1150, { adds: 1200 }), 0);
+  assert.equal(shedAt(1050, { adds: 1200 }), 2);
+  assert.equal(shedAt(900, { place: 800 }), 0);
+});

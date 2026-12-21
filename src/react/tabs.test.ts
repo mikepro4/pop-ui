@@ -166,3 +166,24 @@ test('the word form while the words fit with 2 px to spare; else the icon form, 
   mount(h(View, { icons: 'always' }));
   assert.equal(dom.document.querySelector('[role="tablist"]')?.getAttribute('data-form'), 'icons');
 });
+
+test('End in a list that scrolls shows the last tab whole and clear of the fade, measured as drawn (the list’s own margin not counted)', () => {
+  mount(h(View));
+  const list = dom.document.querySelector<HTMLElement>('[role="tablist"]')!;
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 200 });
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 100 });
+  list.style.setProperty('--pu-tabs-fade', '16px');
+  list.style.marginInlineStart = '-6px';
+  let scroll = 0;
+  Object.defineProperty(list, 'scrollLeft', { configurable: true, get: () => scroll, set: (v: number) => (scroll = v) });
+  // The list stands at 94..194 on the page (its −6 px margin); each tab is 50 wide, after the list's scroll.
+  list.getBoundingClientRect = () => ({ left: 94, right: 194, top: 0, bottom: 24, width: 100, height: 24, x: 94, y: 0, toJSON() {} }) as DOMRect;
+  const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'));
+  tabs.forEach((t, i) => {
+    t.getBoundingClientRect = () => ({ left: 94 + i * 50 - scroll, right: 144 + i * 50 - scroll, top: 0, bottom: 24, width: 50, height: 24, x: 94 + i * 50 - scroll, y: 0, toJSON() {} }) as DOMRect;
+  });
+  act(() => tabs[0]!.focus());
+  typeKey(tabs[0]!, 'End');
+  // Effects (the third, the last that can be chosen) ends at 244: shown to 194 − 16, so 66 px of scroll.
+  assert.equal(scroll, 66);
+});

@@ -429,3 +429,117 @@ test('no listener on the window or the document at rest; unmounted in the middle
     watch.stop();
   }
 });
+
+// ------------------------------------------------------------------------------------------- the review's round
+
+function Wrapped(props: { id: string }): ReactNode {
+  // A consumer's own component that draws the Panel: the group cannot read its dock from the element it is given.
+  return h('div', { className: 'consumer' }, h(Panel, { id: props.id, title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h('p', null, 'rows') }));
+}
+
+test('a Panel drawn by a consumer’s component registers with its region: docked, with its edge and rail, its room counted', () => {
+  undo.push(measure('pu-group', 1440, 800));
+  const calls: string[] = [];
+  mount(h(PanelGroup, { onLayout: (_l: PanelLayout, why: string) => calls.push(why), children: [h(Wrapped, { key: 'w', id: 'layers' }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+  assert.equal(sizeOf('layers'), '240px');
+  assert.ok(edgeOf('layers'), 'its edge');
+  assert.ok(slot('layers').querySelector('.pu-dock__rail .pu-dock__toggle'), 'its rail');
+  assert.ok(dom.document.querySelector('#layers .pu-panel__fold'), 'its fold button');
+  assert.equal(dom.document.getElementById('layers')?.getAttribute('data-side'), 'start');
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  undo.push(measure('pu-group', 700, 800));
+  mount(h(PanelGroup, { children: [h(Wrapped, { key: 'w', id: 'layers' }), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+  assert.ok(folded('layers'), 'the room folds a wrapped panel too');
+});
+
+test('PanelGroup.Dock carries the dock itself: a server draws the region docked, as the browser will', async () => {
+  const { renderToString } = await import('react-dom/server');
+  const tree = h(PanelGroup, {
+    children: [
+      h(PanelGroup.Dock, { key: 'd', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h(Wrapped, { id: 'layers' }) }),
+      h(PanelGroup.Fill, { key: 'f', children: h('div', null, 'picture') }),
+    ],
+  });
+  const html = renderToString(tree);
+  assert.match(html, /class="pu-dock"[^>]*style="--pu-dock-size:240px"/);
+  assert.match(html, /role="separator"[^>]*aria-label="Width of the layers"/);
+  assert.ok(!/data-loose/.test(html));
+});
+
+test('a child that is neither a docked panel, a PanelGroup.Dock nor the fill is drawn as it is, and said in development', async () => {
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (...args: unknown[]) => void said.push(String(args[0]));
+  try {
+    mount(h(PanelGroup, { children: [h('aside', { key: 'a', id: 'loose' }, 'side'), h(PanelGroup.Fill, { key: 'f', children: h(Picture) })] }));
+    await wait(10);
+    assert.ok(dom.document.getElementById('loose')?.closest('.pu-dock')?.hasAttribute('data-loose'));
+    assert.ok(said.some((w) => /neither a Panel with a dock/.test(w)));
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('a gap of 0 is a gap of 0: the room counts it so', () => {
+  const style = dom.getComputedStyle;
+  Object.defineProperty(dom, 'getComputedStyle', {
+    configurable: true,
+    value: (el: Element) => {
+      const real = style(el);
+      return el.classList.contains('pu-group') ? new Proxy(real, { get: (t, k) => (k === 'columnGap' ? '0px' : Reflect.get(t, k)) }) : real;
+    },
+  });
+  try {
+    // 240 + 264 + 560 with no gaps: at rest exactly (with 8 px gaps it would be the least).
+    group(1064);
+    assert.equal(sizeOf('layers'), '240px');
+  } finally {
+    Object.defineProperty(dom, 'getComputedStyle', { configurable: true, value: style });
+  }
+});
+
+test('an edge has one axis: a drag that sets off more down than across still resizes', async () => {
+  undo.push(measure('pu-dock__edge', 6, 500));
+  const { calls } = group();
+  const edge = edgeOf('layers');
+  pointer(edge, 'pointerdown', 100, { y: 100 });
+  pointer(edge, 'pointermove', 101, { y: 120 });
+  await act(async () => frame());
+  pointer(edge, 'pointermove', 140, { y: 130 });
+  await act(async () => frame());
+  act(() => pointer(edge, 'pointerup', 140, { y: 130 }));
+  assert.equal(sizeOf('layers'), '280px');
+  assert.equal(calls.layouts.length, 1);
+});
+
+test('kept choices wait for a measured step: a box not laid out yet restores nothing; measured on their step, they come back', async () => {
+  dom.localStorage.setItem(`${STORE_PREFIX}late`, JSON.stringify({ step: 0, layout: { layers: { size: 300, folded: false } } }));
+  const resize = fakeResize();
+  undo.push(resize.undo);
+  undo.push(measure('pu-group', 0, 0));
+  mount(h(PanelGroup, { storageKey: 'late', children: [h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'x' }), h(PanelGroup.Fill, { key: 'f', children: 'p' })] }));
+  await wait(0);
+  assert.equal(sizeOf('layers'), '240px', 'nothing restored before a measure');
+  undo.push(measure('pu-group', 1440, 800));
+  resize.fire();
+  assert.equal(sizeOf('layers'), '300px', 'restored once measured on its step');
+});
+
+test('under the touch scope a docked Panel stays a panel (the group is a desk’s), never a sheet', () => {
+  undo.push(measure('pu-group', 1440, 800));
+  mount(h('div', { 'data-density': 'touch' }, h(PanelGroup, { children: [h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: 'x' }), h(PanelGroup.Fill, { key: 'f', children: 'p' })] })));
+  assert.ok(dom.document.querySelector('section.pu-panel#layers'));
+  assert.ok(dom.document.querySelector('.pu-sheet') === null);
+});
+
+test('without a menu provider a right click on an edge or a rail opens nothing, and never the browser’s', () => {
+  group();
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+  act(() => {
+    edgeOf('layers').dispatchEvent(event);
+  });
+  assert.ok(event.defaultPrevented);
+  assert.ok(dom.document.querySelector('[role="menu"]') === null);
+});

@@ -329,3 +329,68 @@ test('useOwnMenu: inside a provider the part’s own lines, then the registry’
   rightClick(dom.document.getElementById('own')!);
   assert.ok(menu() === null);
 });
+
+// ------------------------------------------------------------------------------------------- the review's round
+
+test('every menu is named in words, never by a registry id: text, the window, a thing with no noun', () => {
+  app();
+  const names: string[] = [];
+  const take = () => {
+    names.push(menu()?.getAttribute('aria-label') ?? '');
+    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  };
+  rightClick(dom.document.getElementById('field')!);
+  take();
+  rightClick(dom.document.getElementById('ground')!);
+  take();
+  rightClick(dom.document.body);
+  take();
+  assert.deepEqual(names, ['Text menu', 'Editor menu', 'Editor menu']);
+  for (const n of names) assert.ok(!/pu-field|picture|window|layer/.test(n), n);
+});
+
+test('text being typed gets the field’s menu first, even inside a part with lines of its own', () => {
+  app(true, h(Layer, { lines: [{ id: 'reset', label: 'Reset' }], kind: 'value', children: h('input', { id: 'inner-field', defaultValue: 'x' }) }));
+  rightClick(dom.document.getElementById('inner-field')!);
+  assert.deepEqual(words(), ['Cut', 'Copy', 'Paste', 'Select all']);
+});
+
+test('leading, doubled and trailing separators are dropped', () => {
+  const d = definition();
+  const r = defineMenus({ ...d, menus: { ...d.menus, picture: ['-', 'fit', '-', '-', 'paste', '-'] } });
+  const element = dom.document.body;
+  const lines = r.lines({ element, menu: 'picture', tier: 'surface', name: '', count: 1, at: { x: 0, y: 0 }, how: 'pointer' });
+  assert.deepEqual(lines.map((l) => ('type' in l ? l.type : l.label)), ['Zoom to fit', 'separator', 'Paste here']);
+});
+
+test('the contextmenu after a keyboard menu is swallowed for 400 ms only', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  act(() => title.focus());
+  act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+  act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await wait(450);
+  rightClick(dom.document.getElementById('ground')!);
+  assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
+});
+
+test('a press forgets a stale answered hold: a pen whose id comes again still opens its menu by a hold', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  markAnswered(5);
+  pointer(title, 'pointerdown', 20, { pointerType: 'pen', pointerId: 5 });
+  await wait(500);
+  assert.ok(menu(), 'the old answer does not hold the new press');
+  pointer(title, 'pointerup', 20, { pointerType: 'pen', pointerId: 5 });
+});
+
+test('a part’s own hold inside a provider opens one menu, the part’s (the hold is marked answered)', async () => {
+  const { IconButton } = await import('./icon-button.ts');
+  app(true, h(IconButton, { id: 'icon', icon: () => h('svg'), label: 'More', menu: [{ id: 'own', label: 'Its own' }] }));
+  const icon = dom.document.getElementById('icon')!;
+  pointer(icon, 'pointerdown', 20, { pointerType: 'touch', pointerId: 11 });
+  await wait(520);
+  assert.equal(dom.document.querySelectorAll('[data-pu-menu-level="0"]').length, 1);
+  assert.deepEqual(words(), ['Its own']);
+  pointer(icon, 'pointerup', 20, { pointerType: 'touch', pointerId: 11 });
+});
