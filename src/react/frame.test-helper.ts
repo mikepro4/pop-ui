@@ -6,8 +6,9 @@ import { sizeAll } from './render.test-helper.ts';
 
 type Callback = (entries: unknown[], observer: unknown) => void;
 
-/** Puts a ResizeObserver on the window whose callbacks run when `fire()` is called. `undo()` puts the old one back. */
-export function fakeResize(): { fire(): void; watching(): number; undo(): void } {
+/** Puts a ResizeObserver on the window whose callbacks run when `fire()` is called (every observer's, or with an
+ *  element, only those of the observers watching it). `undo()` puts the old one back. */
+export function fakeResize(): { fire(target?: Element): void; watching(): number; undo(): void } {
   const live = new Set<{ callback: Callback; targets: Set<Element> }>();
   const before = (dom as unknown as { ResizeObserver: unknown }).ResizeObserver;
   class Fake {
@@ -28,9 +29,9 @@ export function fakeResize(): { fire(): void; watching(): number; undo(): void }
   }
   Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: Fake });
   return {
-    fire: () =>
+    fire: (target?: Element) =>
       act(() => {
-        for (const entry of [...live]) entry.callback([], null);
+        for (const entry of [...live]) if (!target || entry.targets.has(target)) entry.callback([], null);
       }),
     watching: () => live.size,
     undo: () => {

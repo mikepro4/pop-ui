@@ -26,7 +26,7 @@ import { useMenuProvider } from './context-menu.ts';
 import { densityAt } from './density.ts';
 import { PHONE_UNDER } from './dock-room.ts';
 import { ShellFormContext } from './dock-slot.ts';
-import { isRtl, watchSize } from './float.ts';
+import { isRtl } from './float.ts';
 import { focusables } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { nextGesture } from './gesture.ts';
@@ -121,26 +121,31 @@ export function shedAt(width: number, shed: TopBarShed = {}): number {
   return count;
 }
 
-/** How much wider than the width it was seen to need a step must the bar grow before it takes back a step it shed for
- *  want of room: 16 px of the bar, 8 px more room on each side of its middle. Held at one width, it never flips. */
+/** How much wider than the width it was seen to need a step must the bar be before it takes back a step it shed for
+ *  want of room: 16 px of the bar, 8 px more room on each side of its middle. A step taken back stands only with that
+ *  room between its parts; held at one width, the bar never flips. */
 export const STEP_BACK = 16;
 
-/** How far the desk's bar's parts run into one another, or past the bar's ends, in pixels (0: every part clear): the
- *  parts of its three clusters and the kinds, as drawn. */
-function crowding(bar: HTMLElement): number {
-  const parts = Array.from(bar.querySelectorAll<HTMLElement>(':scope > .pu-topbar__start > *, :scope > .pu-topbar__adding > *:not(.pu-topbar__kinds), .pu-topbar__kinds > *, :scope > .pu-topbar__end > *'));
+/** The desk's bar's parts as drawn, by cluster: the start, the middle (Add… and the kinds hung off it), the end. */
+function clustersOf(bar: HTMLElement): HTMLElement[][] {
+  const all = (selector: string) => Array.from(bar.querySelectorAll<HTMLElement>(selector));
+  return [all(':scope > .pu-topbar__start > *'), [...all(':scope > .pu-topbar__adding > *:not(.pu-topbar__kinds)'), ...all('.pu-topbar__kinds > *')], all(':scope > .pu-topbar__end > *')];
+}
+
+/** The room the bar's clusters leave each other, in pixels: the least gap between parts of two clusters, below 0 as
+ *  they run into one another or as a part stands past an end of the bar; Infinity when nothing can meet. */
+function roomOf(bar: HTMLElement, clusters: HTMLElement[][]): number {
   const box = bar.getBoundingClientRect();
-  const spans = parts.map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0);
-  let deepest = 0;
-  for (let i = 0; i < spans.length; i += 1) {
-    const a = spans[i]!;
-    deepest = Math.max(deepest, box.left - a.left, a.right - box.right);
-    for (let j = i + 1; j < spans.length; j += 1) {
-      const b = spans[j]!;
-      deepest = Math.max(deepest, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+  const spans = clusters.map((c) => c.map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0));
+  let least = Number.POSITIVE_INFINITY;
+  spans.forEach((cluster, i) => {
+    for (const a of cluster) {
+      const past = Math.max(box.left - a.left, a.right - box.right);
+      if (past > 0.5) least = Math.min(least, -past);
+      for (const other of spans.slice(i + 1)) for (const b of other) least = Math.min(least, Math.max(a.left, b.left) - Math.min(a.right, b.right));
     }
-  }
-  return deepest > 0.5 ? deepest : 0;
+  });
+  return least;
 }
 
 /** ← → inside a cluster move focus to the part before or after. */
@@ -195,13 +200,17 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const phone = form ? form === 'phone' : (shellForm ? shellForm === 'phone' : room.small) || cramped;
   const gone = Math.min(SHED_ORDER.length, room.level);
 
-  // The step the bar stands on, worked out at every size its box takes (each resize the observer reports, either way)
-  // and after every render: the step its width sheds by `shed`, then as many more as its parts need so that none runs
-  // into another or past an end. What a step was seen to need is kept (the width it overlapped at, and twice the
-  // overlap, since the middle stands in the middle), and a step is taken back only once the bar is STEP_BACK wider
-  // than that. State only when the step or the bound changes; what was learnt is forgotten when the parts change.
+  // The step the bar stands on, worked out whenever its box or any of its parts changes size (each report of its
+  // observer, either way: a resize, a font swapped in, a word translated, a count grown) and after every render: the
+  // step its width sheds by `shed`, then as many more as its parts need so that none runs into another or past an end.
+  // Each step drawn tells the width it needs (the width now, less twice the room its clusters leave, since the middle
+  // stands in the middle); a step is taken back only once the bar is STEP_BACK wider than that, and stands only with
+  // STEP_BACK / 2 of room, else the bar goes back to where it was. What was learnt is forgotten when the parts, their
+  // own widths or the density change. State only when the step or the bound changes.
   const needs = useRef<number[]>([]);
   const needsFor = useRef('');
+  const widths = useRef<{ level: number; of: Map<Element, number> }>({ level: -1, of: new Map() });
+  const back = useRef<{ from: number; to: number } | null>(null);
   const drawnFrom = [
     title,
     place ?? '',
@@ -227,31 +236,67 @@ export function TopBar(props: TopBarProps): JSX.Element {
       if (!now.small) setRoom({ ...now, small });
       return;
     }
+    const desk = !el.hasAttribute('data-phone');
+    const clusters = desk ? clustersOf(el) : [];
+    // The parts' own widths, cut or not (a field's is the room it is given): one that changed on the same step (a step
+    // changes some itself: Add… without its word) makes what was learnt of the steps wrong.
+    const own = new Map<Element, number>();
+    let changed = false;
+    for (const part of clusters.flat()) {
+      if (part.matches('.pu-topbar__field')) continue;
+      const width = part.scrollWidth;
+      const was = widths.current.level === now.level ? widths.current.of.get(part) : undefined;
+      if (was !== undefined && Math.abs(was - width) > 0.5) changed = true;
+      own.set(part, width);
+    }
+    if (desk) widths.current = { level: now.level, of: own };
     const sizes = `${densityAt(el)}|${drawnFrom}`;
-    if (sizes !== needsFor.current) {
+    if (changed || sizes !== needsFor.current) {
       needsFor.current = sizes;
       needs.current = [];
+    }
+    // A step back is judged once it is drawn (a measure before its render leaves it waiting).
+    const came = back.current;
+    if (came && came.from !== now.level) back.current = null;
+    if (desk) {
+      const free = roomOf(el, clusters);
+      needs.current[now.level] = Number.isFinite(free) ? Math.ceil(w - 2 * free) : 0;
+      // A step just taken back without the room it needs to stand: back to where it was.
+      if (came && came.to === now.level && free < STEP_BACK / 2) {
+        setRoom({ level: came.from, small });
+        return;
+      }
     }
     const top = form === 'desk' ? SHED_ORDER.length : SHED_ORDER.length + 1;
     let level = shedAt(w, shed);
     while (level < top && w < (needs.current[level] ?? 0) + (level < now.level ? STEP_BACK : 0)) level += 1;
-    // The desk's bar as drawn now, on the step it stands on: parts that run into one another shed one step more.
-    if (level === now.level && !el.hasAttribute('data-phone')) {
-      const depth = crowding(el);
-      if (depth > 0) {
-        needs.current[level] = Math.max(needs.current[level] ?? 0, Math.ceil(w + 2 * depth));
-        level = Math.min(top, level + 1);
-      }
-    }
     if (level === now.level && small === now.small) return;
+    if (level < now.level) back.current = { from: now.level, to: level };
     setRoom({ level, small });
   };
+  // One observer for the box and every part drawn (the parts change with the step: each is watched while it is there).
+  const watching = useRef<{ observer: ResizeObserver | null; watched: Set<Element> }>({ observer: null, watched: new Set() });
+  useBrowserLayoutEffect(() => {
+    const Observer = root.current?.ownerDocument.defaultView?.ResizeObserver;
+    if (!Observer) return;
+    const observer = new Observer(() => settle.current());
+    watching.current = { observer, watched: new Set() };
+    return () => {
+      observer.disconnect();
+      watching.current = { observer: null, watched: new Set() };
+    };
+  }, []);
   useBrowserLayoutEffect(() => {
     const el = root.current;
-    if (!el) return;
-    return watchSize([el], () => settle.current());
-  }, [phone]);
-  useBrowserLayoutEffect(() => settle.current());
+    const { observer, watched } = watching.current;
+    if (el && observer) {
+      const parts = new Set<Element>([el, ...clustersOf(el).flat()]);
+      for (const part of watched) if (!parts.has(part)) observer.unobserve(part);
+      for (const part of parts) if (!watched.has(part)) observer.observe(part);
+      watching.current.watched = parts;
+    }
+    settle.current();
+  });
 
   const left = (part: (typeof SHED_ORDER)[number]): boolean => !phone && gone > SHED_ORDER.indexOf(part);
   const touch = phone;

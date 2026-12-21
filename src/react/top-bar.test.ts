@@ -251,10 +251,15 @@ test('custom widths keep the order: a part leaves only after the ones before it'
  *  start from the start, the title cut first; Add… in the middle, the kinds 4 px off its end; the end from the end),
  *  its parts' widths by the density (under a finger the end's parts are wide enough to run into the kinds). The bar's
  *  width is set by `to(width)`; `undo()` puts the small DOM back. */
-function laidOut(): { to(width: number): void; clash(): number; undo(): void } {
+function laidOut(): { to(width: number): void; grow(selector: string, by: number): void; clash(): number; undo(): void } {
   let width = 1440;
+  const grown = new Map<string, number>();
   const touch = (el: Element) => el.closest('[data-density="touch"]') !== null;
   const wide = (el: Element): number => {
+    for (const [selector, by] of grown) if (el.matches(selector)) return natural(el) + by;
+    return natural(el);
+  };
+  const natural = (el: Element): number => {
     const t = touch(el);
     if (el.matches('.pu-topbar__menu')) return t ? 60 : 44;
     if (el.matches('.pu-topbar__place')) return 70;
@@ -312,6 +317,14 @@ function laidOut(): { to(width: number): void; clash(): number; undo(): void } {
     const span = place(bar).get(this);
     return span ? rect(span[0], span[1]) : before.call(this);
   };
+  // A part's own width, cut or not (as scrollWidth reads it in a browser).
+  const scroll = Object.getOwnPropertyDescriptor(dom.Element.prototype, 'scrollWidth');
+  Object.defineProperty(dom.HTMLElement.prototype, 'scrollWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.closest('.pu-topbar') && this.parentElement?.closest('.pu-topbar') ? wide(this) : (scroll?.get?.call(this) ?? 0);
+    },
+  });
   let owner: object | null = dom.HTMLElement.prototype;
   while (owner && !Object.getOwnPropertyDescriptor(owner, 'offsetWidth')) owner = Object.getPrototypeOf(owner);
   const had = owner ? Object.getOwnPropertyDescriptor(owner, 'offsetWidth') : undefined;
@@ -324,6 +337,7 @@ function laidOut(): { to(width: number): void; clash(): number; undo(): void } {
   });
   return {
     to: (w) => void (width = w),
+    grow: (selector, by) => void (by ? grown.set(selector, by) : grown.delete(selector)),
     // How far two parts run into one another or past the bar's ends, by this model and not the bar's own reading.
     clash: () => {
       const bar = dom.document.querySelector<HTMLElement>('.pu-topbar');
@@ -339,6 +353,7 @@ function laidOut(): { to(width: number): void; clash(): number; undo(): void } {
     },
     undo: () => {
       proto.getBoundingClientRect = before;
+      delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
       if (owner === dom.HTMLElement.prototype && had) Object.defineProperty(dom.HTMLElement.prototype, 'offsetWidth', had);
       else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth;
     },
@@ -473,5 +488,41 @@ test('when every step is shed and the parts still run into one another, the phon
   model.to(at + STEP_BACK + 10);
   resize.fire();
   assert.equal(stateOf(), 'D5');
+  assert.equal(model.clash(), 0);
+});
+
+test('a part that grows with the bar’s box unchanged (a font swapped in, a longer word) sheds at once; shrinking, it takes the step back only with STEP_BACK / 2 of room; held, nothing more', async () => {
+  const resize = fakeResize();
+  const model = laidOut();
+  undo.push(resize.undo, model.undo);
+  model.to(1300);
+  let commits = 0;
+  mount(h('div', { 'data-density': 'touch' }, h(Profiler, { id: 'b', onRender: () => (commits += 1) }, h(TopBar, props()))));
+  assert.equal(stateOf(), 'D0');
+  const zoom = () => dom.document.querySelector('.pu-topbar__zoom')!;
+  // 39 px between the kinds and the zoom at 1300. The zoom's words grow by 50: only the zoom reports it.
+  model.grow('.pu-topbar__zoom', 50);
+  resize.fire(zoom());
+  assert.equal(stateOf(), 'D2');
+  assert.equal(model.clash(), 0);
+  // Every observer reports again (the parts that moved with the step): it has settled, nothing renders.
+  const settled = commits;
+  for (let i = 0; i < 3; i += 1) resize.fire();
+  assert.equal(stateOf(), 'D2');
+  assert.equal(commits, settled, 'no render once settled');
+  // Back to 35 px wider: the kinds would stand 4 px from it, short of 8: the step is not taken back.
+  model.grow('.pu-topbar__zoom', 35);
+  resize.fire(zoom());
+  assert.equal(stateOf(), 'D2');
+  assert.equal(model.clash(), 0);
+  for (let i = 0; i < 3; i += 1) resize.fire();
+  assert.equal(stateOf(), 'D2', 'held');
+  // 25 px wider: 14 px of room: the steps come back.
+  model.grow('.pu-topbar__zoom', 25);
+  resize.fire(zoom());
+  assert.equal(stateOf(), 'D0');
+  model.grow('.pu-topbar__zoom', 0);
+  resize.fire(zoom());
+  assert.equal(stateOf(), 'D0');
   assert.equal(model.clash(), 0);
 });
