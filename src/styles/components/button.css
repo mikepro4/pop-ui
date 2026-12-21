@@ -33,20 +33,24 @@
       color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-out);
 
-    &:hover:not([data-disabled], [data-loading]) {
+    /* A toggle that is on keeps its fill under the pointer and while pressed: the hover and press fills pass it by. */
+    &:hover:not([data-disabled], [data-loading], [data-pressed]) {
       background: var(--pu-fill-3);
     }
 
     &:active:not([data-disabled], [data-loading]) {
-      background: var(--pu-press);
       scale: var(--pu-press-scale);
+    }
+
+    &:active:not([data-disabled], [data-loading], [data-pressed]) {
+      background: var(--pu-press);
     }
 
     &[data-pressed] {
       background: var(--pu-fill-chosen);
     }
 
-    &[data-tone="quiet"] {
+    &[data-tone="quiet"]:not([data-pressed]) {
       background: transparent;
 
       &:hover:not([data-disabled], [data-loading]) {
@@ -58,7 +62,7 @@
       background: var(--pu-accent-fill);
       color: var(--pu-on-accent);
 
-      &:hover:not([data-disabled], [data-loading]) {
+      &:hover:not([data-disabled], [data-loading], [data-pressed]) {
         background: var(--pu-accent-fill-hover);
       }
 
@@ -67,12 +71,12 @@
       }
     }
 
-    &[data-tone="danger"] {
+    &[data-tone="danger"]:not([data-pressed]) {
       background: var(--pu-danger-soft);
       color: var(--pu-danger);
 
       &:hover:not([data-disabled], [data-loading]) {
-        background: color-mix(in srgb, var(--pu-danger) 22%, transparent);
+        background: var(--pu-danger-soft-hover);
       }
     }
 
@@ -151,20 +155,25 @@
     color: var(--pu-ink-2);
     cursor: var(--pu-cursor-arrow);
     user-select: none;
+    -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     transition:
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-out);
 
-    &:hover:not([data-disabled], [data-loading]) {
+    /* As a Button: an on toggle keeps its fill under the pointer and while pressed. */
+    &:hover:not([data-disabled], [data-loading], [data-pressed]) {
       background: var(--pu-well-hover);
       color: var(--pu-ink-1);
     }
 
     &:active:not([data-disabled], [data-loading]) {
-      background: var(--pu-press);
       scale: var(--pu-press-scale);
+    }
+
+    &:active:not([data-disabled], [data-loading], [data-pressed]) {
+      background: var(--pu-press);
     }
 
     &[data-pressed] {
@@ -176,10 +185,6 @@
       background: var(--pu-accent-fill);
       color: var(--pu-on-accent);
 
-      &:hover:not([data-disabled], [data-loading]) {
-        background: var(--pu-accent-fill-hover);
-      }
-
       &:focus-visible {
         box-shadow: var(--pu-focus-ring-on-accent);
       }
@@ -190,7 +195,7 @@
       color: var(--pu-key);
     }
 
-    &[data-tone="danger"]:hover:not([data-disabled], [data-loading]) {
+    &[data-tone="danger"]:hover:not([data-disabled], [data-loading], [data-pressed]) {
       background: var(--pu-danger-soft);
       color: var(--pu-danger);
     }

@@ -17,7 +17,7 @@
     flex: none;
     width: var(--pu-icon-sm);
     height: var(--pu-icon-sm);
-    border: 1.5px solid color-mix(in srgb, currentColor 24%, transparent);
+    border: var(--pu-icon-stroke) solid color-mix(in srgb, currentColor 24%, transparent);
     border-top-color: currentColor;
     border-radius: var(--pu-radius-round);
     corner-shape: round;
@@ -34,7 +34,7 @@
   .pu-skeleton {
     display: block;
     width: 60%;
-    height: 8px;
+    height: var(--pu-space-2);
     border-radius: var(--pu-radius-xs);
     background: var(--pu-fill-2);
     animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
@@ -54,13 +54,13 @@
   .pu-key-tile {
     display: inline-grid;
     place-items: center;
-    min-width: 15px;
-    height: 15px;
+    min-width: var(--pu-key-tile);
+    height: var(--pu-key-tile);
     padding: 0 3px;
     border-radius: var(--pu-radius-sm);
     background: var(--pu-fill-3);
     color: var(--pu-ink-2);
-    font: var(--pu-weight-label) 10px / 1 var(--pu-font-sans);
+    font: var(--pu-weight-label) var(--pu-key-tile-type) / 1 var(--pu-font-sans);
     font-variant-numeric: tabular-nums;
   }
 

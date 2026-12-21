@@ -37,7 +37,35 @@ test('a menu line is one line, and the menu is as wide as its longest line, up t
   assert.equal(decl('.pu-menu', 'min-width'), 'var(--pu-menu-min)');
   assert.equal(decl('.pu-menu', 'max-width'), 'calc(100vw - 16px)');
   assert.equal(decl('.pu-menu__group', 'white-space'), 'nowrap');
-  assert.equal(decl('.pu-tooltip__line', 'white-space'), 'nowrap');
+});
+
+test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200), its corner 6 px as the spec says', () => {
+  assert.equal(decl('.pu-tooltip', 'max-width'), 'min(240px, calc(100vw - 16px))');
+  assert.equal(decl('.pu-tooltip__line', 'white-space'), undefined, 'no line held on one line');
+  assert.equal(decl('.pu-tooltip__name', 'overflow-wrap'), 'anywhere');
+  assert.equal(decl('.pu-tooltip__more', 'max-width'), '200px');
+  assert.equal(decl('.pu-tooltip__keys', 'flex'), 'none', 'the key tiles stay whole');
+  assert.equal(decl('.pu-tooltip', 'border-radius'), 'calc(var(--pu-tooltip-radius) * var(--pu-radius-scale))');
+  const tokens = props(sheets.find((s) => s.file === 'tokens.css')!.blocks.find((b) => b.decls.some((d) => d.prop === '--pu-tooltip-radius'))!);
+  assert.equal(tokens.get('--pu-tooltip-radius'), '6px');
+});
+
+test('a toggle that is on keeps its fill: no hover or press fill of a button reaches it', () => {
+  for (const b of blocks.filter((x) => x.file === 'components/button.css')) {
+    const where = b.path.join(' ');
+    if (!/:hover|:active/.test(where) || !b.decls.some((d) => d.prop === 'background')) continue;
+    assert.ok(/:not\([^)]*\[data-pressed\]/.test(where), `${where} sets a fill an on toggle would lose`);
+  }
+});
+
+test('measures a part shares come from tokens: the spinner’s ring, a key’s tile, a line still coming, danger’s hover', () => {
+  assert.match(decl('.pu-spinner', 'border') ?? '', /^var\(--pu-icon-stroke\) solid/);
+  assert.equal(decl('.pu-key-tile', 'height'), 'var(--pu-key-tile)');
+  assert.equal(decl('.pu-key-tile', 'min-width'), 'var(--pu-key-tile)');
+  assert.match(decl('.pu-key-tile', 'font') ?? '', /var\(--pu-key-tile-type\)/);
+  assert.equal(decl('.pu-skeleton', 'height'), 'var(--pu-space-2)');
+  for (const b of blocks.filter((x) => x.file === 'components/button.css'))
+    for (const d of b.decls) if (d.prop === 'background') assert.ok(!/color-mix|\d+%/.test(d.value), `${b.path.join(' ')}: ${d.value}`);
 });
 
 test('a button’s word stands in the middle: equal padding, centred, never wrapped; its height from the scope', () => {

@@ -15,7 +15,7 @@
     box-sizing: border-box;
     max-width: min(240px, calc(100vw - 16px));
     padding: 4px 7px;
-    border-radius: var(--pu-radius-md);
+    border-radius: calc(var(--pu-tooltip-radius) * var(--pu-radius-scale));
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
@@ -69,24 +69,31 @@
     }
   }
 
+  /* The name wraps inside the box when it is long (a reason can be a sentence); the key tiles stay whole at its end. */
   .pu-tooltip__line {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
-    white-space: nowrap;
   }
 
   .pu-tooltip__name {
-    font: var(--pu-weight-label) var(--pu-type-sm) / 15px var(--pu-font-sans);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font: var(--pu-weight-label) var(--pu-type-sm) / var(--pu-key-tile) var(--pu-font-sans);
   }
 
+  /* Key tiles read left to right in any page. */
   .pu-tooltip__keys {
+    direction: ltr;
+    unicode-bidi: isolate;
     display: inline-flex;
+    flex: none;
     gap: 2px;
   }
 
   .pu-tooltip__more {
     max-width: 200px;
+    overflow-wrap: anywhere;
     color: var(--pu-ink-2);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
   }
