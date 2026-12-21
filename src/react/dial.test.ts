@@ -294,17 +294,15 @@ test('the pad: “-12” then Done commits −12; past max is set to max with th
 
 test('its keys through useValue: arrows step (⇧ ten, ⌥ a tenth), Page ten, Home and End the limits; a held key is one commit', () => {
   const log = newLog();
-  // The value given stays 0.64 (the commits are not applied): each press begins where the last one's commit left it,
-  // which the Dial holds for a moment in case the application applies it late (commit-hold.ts).
   dial(log, { value: 0.64, defaultValue: undefined });
   const r = ruler();
   for (const [k, more, to] of [
     ['ArrowRight', {}, 0.65],
-    ['ArrowLeft', {}, 0.64],
+    ['ArrowLeft', {}, 0.63],
     ['ArrowUp', { shiftKey: true }, 0.74],
-    ['ArrowDown', { altKey: true }, 0.739],
-    ['PageUp', {}, 0.839],
-    ['PageDown', {}, 0.739],
+    ['ArrowDown', { altKey: true }, 0.639],
+    ['PageUp', {}, 0.74],
+    ['PageDown', {}, 0.54],
     ['End', {}, 2],
     ['Home', {}, 0],
   ] as const) {

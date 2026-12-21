@@ -3,12 +3,19 @@
 // undo back exactly to where it began; Esc cancels.
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mountTree } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
-import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 afterEach(cleanup);
 
@@ -22,7 +29,7 @@ function mountValue(consumer: Consumer, start: number, spec: Partial<ValueProps>
     const props = { ...spec, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel } as ValueProps;
     return row ? h(ValueRow, props as unknown as ValueRowProps) : h(Value, props);
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   return { probe, t };
 }
 
@@ -104,7 +111,7 @@ const CASES: Case[] = [
     },
   },
   {
-    gesture: 'track ↑ held, → held too, Esc, then both repeat: only ↑ (ended as → began) commits',
+    gesture: 'track ↑ held, → held too, Esc, then both repeat: only ↑ (ended as → began) commits, inside <HoldCommits> (outside it the second arrow begins from the value before the first one’s commit, as on main)',
     start: 0.64,
     spec: TRACK,
     reference: 0.66,
@@ -435,7 +442,7 @@ test('Value: a drag that comes back where it began commits nothing, and what is 
     set = setValue;
     return h(Value, { ...TRACK, value, onCommit: (c: unknown) => void commits.push(c) } as ValueProps);
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   const w = well(t);
   await act(async () => pointer(w, 'pointerdown', 10));
   for (const x of [40, 10]) {
@@ -450,8 +457,8 @@ test('Value: a drag that comes back where it began commits nothing, and what is 
   assert.equal(t.q('.pu-value__number').textContent, '1.50');
 });
 
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Value: two track drags begins the second from what the store gives', async () => {
-  const { probe, t } = mountValue('L', 0.64, TRACK);
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Value: two track drags begins the second from what the store gives', async () => {
+  const { probe, t } = mountValue('CL', 0.64, TRACK);
   const w = well(t);
   // No tick between the first release and the second press: the first commit has not been applied yet.
   for (const [a, z] of [[10, 40], [40, 70]] as const) {
@@ -463,7 +470,7 @@ test('As on main, under L (a store that answers inputs late, so it speaks during
       });
     await act(async () => pointer(w, 'pointerup', z));
   }
-  PIN(await judgeTwo(probe), 'Value, two track drags, L', 'holds');
+  PIN(await judgeTwo(probe), 'Value, two track drags, CL outside', 'stale');
 });
 /**
  * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is

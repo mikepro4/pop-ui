@@ -156,10 +156,11 @@ export function Handle(props: HandleProps): JSX.Element | null {
     disabled: off || geometry.disabled,
     onPress: (at) => {
       const p = latest.current.props;
-      // A held arrow ends as its own commit before a press begins, and the drag goes on from where the keys left it:
-      // the place given may not show that commit yet, and the hold has it.
+      // A held arrow ends as its own commit before a press begins, and the drag goes on from where the keys left it
+      // (the place given may not show that commit yet).
+      const k = keyed.current;
       endKeys();
-      const from = placeNow();
+      const from = k ? k.at : placeNow();
       // Whether it was chosen before this press: a press chooses it, but under a finger only a tap before moves it.
       grip.current = { from, at: from, chosen: p.selected };
       p.onPress?.(modsOf(at));
@@ -191,7 +192,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const p = latest.current.props;
       // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
       if (g.at.x === g.from.x && g.at.y === g.from.y) {
-        p.onCancel?.(g.from, at.gesture);
+        p.onCancel?.(kept.back(g.from), at.gesture);
         return;
       }
       kept.keep({ value: g.at, from: g.from });
@@ -201,7 +202,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const g = grip.current;
       grip.current = null;
       setBusy(false);
-      if (g) latest.current.props.onCancel?.(g.from, gesture);
+      if (g) latest.current.props.onCancel?.(kept.back(g.from), gesture);
     },
   });
 
@@ -232,7 +233,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     const p = latest.current.props;
     // Keys that came back where they began are told as a cancel: one commit or one cancel a gesture.
     if (k.at.x === k.from.x && k.at.y === k.from.y) {
-      p.onCancel?.(k.from, k.gesture);
+      p.onCancel?.(kept.back(k.from), k.gesture);
       return;
     }
     kept.keep({ value: k.at, from: k.from });
@@ -254,7 +255,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       const k = keyed.current;
       keyed.current = null;
       escaped.escaped();
-      props.onCancel?.(k.from, k.gesture);
+      props.onCancel?.(kept.back(k.from), k.gesture);
       return;
     }
     if (off) return;

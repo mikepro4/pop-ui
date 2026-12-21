@@ -28,7 +28,8 @@
 // the commit's `from` is where it began. A cancelled gesture leaves no commit, no step, and the value where it began.
 import { dom } from './dom.test-helper.ts';
 import assert from 'node:assert/strict';
-import { act, useRef, useState } from 'react';
+import { act, createElement, useRef, useState, type ReactNode } from 'react';
+import { HoldCommits } from './commit-hold.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
 
@@ -261,4 +262,13 @@ export async function pageSets<T>(probe: Probe<T>, fresh: T, drawn: () => string
   if (probe.commits.length !== before + 1 || !c) faults.push(`the next gesture committed ${probe.commits.length - before} time(s)`);
   else if (!equalData(c.from, fresh)) faults.push(`the next gesture begins at ${show(c.from)}, the page set ${show(fresh)}`);
   return faults;
+}
+
+/**
+ * Whether the parts mounted now stand inside <HoldCommits> (the hold of a late store's commits, opt-in). Off by
+ * default, as in an application: a test that wants the hold sets it, and `inHold` wraps what a mount draws.
+ */
+export const within = { held: false };
+export function inHold(node: ReactNode): ReactNode {
+  return within.held ? createElement(HoldCommits, null, node) : node;
 }

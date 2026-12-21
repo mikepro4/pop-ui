@@ -1,13 +1,20 @@
 // Handle's gestures under every kind of consumer (consumers.test-helper.ts): one commit, one step of history, the end
 // the same as under a consumer of commits only, undo back exactly to where it began; Esc cancels, the held arrow too.
 import { dom, frame, key, pointer } from './dom.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
-import { CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Frame } from './frame.ts';
 import { Handle, type HandleProps } from './handle.ts';
 import { cleanup, mountTree, sizeAll } from './render.test-helper.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 type Place = { x: number; y: number };
 let unsize: (() => void) | null = null;
@@ -24,7 +31,7 @@ function setup(consumer: Consumer, more: Partial<HandleProps> = {}) {
     const c = useConsumer(probe, (v) => ({ ...v }));
     return h(Frame, { title: 'Glow' }, h(Handle, { kind: 'point', label: 'Glow', onInput: (p: Place) => c.onInput(p), onCommit: c.onCommit, onCancel: c.onCancel, ...more, x: c.value.x, y: c.value.y }));
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   return { probe, t, button: t.q<HTMLButtonElement>('.pu-handle') };
 }
 
@@ -207,11 +214,11 @@ test('Handle under CL: a press while an arrow is held begins its drag where the 
   holds(await judgeTwo(s.probe), 'Handle, a press while keys held, CL');
 });
 
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Handle: a drag, then at once a held arrow begins the second from what the store gives', async () => {
-  const s = setup('L');
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Handle: a drag, then at once a held arrow begins the second from what the store gives', async () => {
+  const s = setup('CL');
   await drag(s.probe, s.button, { x: 10, y: 10 }, [{ x: 30, y: 10 }, { x: 50, y: 10 }]);
   await held(s.probe, s.button, 'ArrowDown', 1);
-  PIN(await judgeTwo(s.probe), 'Handle, drag then keys, L', 'stale');
+  PIN(await judgeTwo(s.probe), 'Handle, drag then keys, CL outside', 'stale');
 });
 /**
  * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is

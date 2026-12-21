@@ -181,9 +181,12 @@ type Session = {
   /** Every number its inputs have sent, by path: a value given whose changes are all among them is an answer (a
    *  copy, however late it comes), never a change of the consumer's own. */
   sentAt: Map<string, Set<unknown>>;
-  /** What the application gave, silent, while a commit before this gesture was held as it began (commit-hold.ts): the
-   *  same value given again during the gesture is that silence going on, not a change from outside. */
-  quiet?: LightsValue | undefined;
+  /** While a commit before this gesture was held as it began (inside <HoldCommits>): what the application may give and
+   *  still be silent (commit-hold.ts); one of these given during the gesture is not a change from outside. */
+  behind: readonly LightsValue[];
+  /** The gesture this one ended by beginning (it was committed first), as it ended: a value given that is that
+   *  commit, applied by the consumer only now, is not a change from outside. */
+  ended?: LightsValue | undefined;
 };
 
 /** Says once a control, in development, that a value given right after an input changed what the gesture does not
@@ -693,7 +696,7 @@ function Overlay(props: OverlayProps): JSX.Element {
       input: (spot, at, mods, gesture) => {
         const s = control.session();
         const sc = latest.current.scene;
-        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false, sentAt: new Map() };
+        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set(), answering: false, sentAt: new Map(), behind: [] };
         const chosen = control.chosen();
         const moving = spot.light && chosen.includes(spot.light) ? control.free(chosen) : spot.light ? [spot.light] : [];
         const next = gripValue(spot, base, at, mods, sc.ratio, moving);
@@ -1440,16 +1443,18 @@ export function Lights(props: LightsProps): JSX.Element {
       input(next, gesture, label, what) {
         if (dead.current.has(gesture)) return;
         let s = session.current;
+        let ended: LightsValue | undefined;
         if (s && s.gesture !== gesture) {
-          // A new gesture while another is live: the old one ends first, as its own commit (held, so what it sent
-          // coming back late is not taken for a change from outside).
+          ended = s.value;
+          // A new gesture while another is live: the old one ends first, as its own commit.
           c.commit(s.gesture);
           s = null;
         }
         if (!s) {
           const from = store.read().value;
           const seen = kept.read(latest.current.props.value);
-          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen, moving: new Set(), answering: false, sentAt: new Map(), quiet: kept.quiet() };
+          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen, moving: new Set(), answering: false, sentAt: new Map(), behind: kept.behind() };
+          if (ended) s.ended = ended;
         }
         for (const path of changedPaths(s.from, next)) {
           s.moving.add(path);
@@ -1471,7 +1476,7 @@ export function Lights(props: LightsProps): JSX.Element {
         end();
         // A gesture that came back where it began commits nothing: it is told as a cancel (one commit or one cancel).
         if (sameValue(s.value, s.from)) {
-          latest.current.props.onCancel?.(s.from, gesture);
+          latest.current.props.onCancel?.(kept.back(s.from), gesture);
           return;
         }
         kept.keep({ value: s.value, from: s.from });
@@ -1481,7 +1486,7 @@ export function Lights(props: LightsProps): JSX.Element {
       cancel(gesture, to) {
         const s = session.current;
         if (!s || s.gesture !== gesture) return;
-        const back = to ?? s.from;
+        const back = to ?? kept.back(s.from);
         store.write(back, false);
         end();
         latest.current.props.onCancel?.(back, gesture);
@@ -1524,7 +1529,13 @@ export function Lights(props: LightsProps): JSX.Element {
     if (given === s.seen) return;
     // The application still silent about a commit held as this gesture began (it gives what it gave then): nothing new.
     // Its commit applied now, or anything else, is read below from what the gesture began from.
-    if (s.quiet !== undefined && sameValue(s.quiet, given)) return;
+    // The gesture this one ended, its commit applied by the consumer only now: it catches up, and nothing else.
+    if (s.ended && changedPaths(s.ended, given).every((path) => s.moving.has(path))) {
+      s.seen = given;
+      s.ended = undefined;
+      return;
+    }
+    if (s.behind.some((v) => sameValue(v, given))) return;
     const changed = changedPaths(s.seen, given);
     const p = pinch.current;
     if (changed.every((path) => s.moving.has(path))) {

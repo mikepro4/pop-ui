@@ -6,7 +6,7 @@ import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
-import { HOLD_MOST, commitHold, sameData, useCommitHold, type CommitHold } from './commit-hold.ts';
+import { HOLD_MOST, HoldCommits, commitHold, sameData, useCommitHold, type CommitHold } from './commit-hold.ts';
 
 useTestClock();
 afterEach(cleanup);
@@ -57,7 +57,7 @@ test('silent through the gesture: the commit is held while the application still
   hold.keep({ value: 0.73, from: 0.64 });
   assert.equal(hold.read(0.64), 0.73);
   assert.equal(hold.read(0.64), 0.73, 'and again: it holds');
-  assert.equal(hold.quiet(), 0.64);
+  assert.deepEqual(hold.behind(), [0.64]);
 });
 
 test('an application that spoke during the gesture is never held: what it gives at the commit is its answer', () => {
@@ -133,7 +133,7 @@ test('clear ends the hold at once', () => {
   hold.keep({ value: 0.73, from: 0.64 });
   hold.clear();
   assert.equal(hold.read(0.64), 0.64);
-  assert.equal(hold.quiet(), undefined);
+  assert.deepEqual(hold.behind(), []);
 });
 
 // ------------------------------------------------------------------------------------------------- the hook
@@ -151,7 +151,7 @@ function mountHolder(given: { value: number }) {
     seen.draws.push(drawn);
     return h('span', { className: 'drawn' }, String(drawn));
   }
-  const m = mount(h(Holder));
+  const m = mount(h(HoldCommits, null, h(Holder)));
   return { m, seen, text: () => m.host.querySelector('.drawn')!.textContent };
 }
 
@@ -222,7 +222,7 @@ test('the hook: at the bound the hold is over even for a part that reads it only
     seen.renders += 1;
     return null;
   }
-  mount(h(Quiet));
+  mount(h(HoldCommits, null, h(Quiet)));
   await act(async () => seen.hold!.keep({ value: 0.73, from: 0.64 }));
   for (let i = 0; i < Math.ceil(HOLD_MOST / 16) + 1; i += 1) await frame();
   assert.equal(seen.hold!.until(), null);
@@ -239,4 +239,40 @@ test('the hook: onCommit answering false draws the part again at once, with what
   await act(async () => seen.hold!.answer(false));
   assert.equal(text(), '0.64');
   assert.equal(seen.hold!.until(), null);
+});
+
+test('outside <HoldCommits> the hook is inert: nothing is held, whatever is kept', async () => {
+  let hold: CommitHold<number> | null = null;
+  function Bare() {
+    hold = useCommitHold<number>(() => dom);
+    return null;
+  }
+  mount(h(Bare));
+  hold!.read(0.64);
+  hold!.keep({ value: 0.73, from: 0.64 });
+  assert.equal(hold!.read(0.64), 0.64);
+  assert.equal(hold!.until(), null);
+  assert.equal(hold!.inside, false);
+});
+
+test('chain: an earlier commit of the chain landing is the store catching up: the latest stays held, and the next commit chains on', () => {
+  const { hold } = held<number>();
+  hold.read(0.64);
+  hold.keep({ value: 0.94, from: 0.64 });
+  hold.keep({ value: 0.95, from: 0.94 });
+  assert.equal(hold.read(0.94), 0.95, 'the first commit lands: the second is still held');
+  hold.keep({ value: 0.96, from: 0.95 });
+  assert.equal(hold.read(0.94), 0.96, 'a third, from the second’s end, chained on');
+  assert.deepEqual(hold.behind(), [0.64, 0.94, 0.95]);
+  assert.equal(hold.read(0.95), 0.96);
+  assert.equal(hold.read(0.96), 0.96, 'the latest lands: caught up');
+  assert.equal(hold.until(), null);
+});
+
+test('back: while a hold is on a cancel hands back what the application gives, never the held value', () => {
+  const { hold } = held<number>();
+  hold.read(0.64);
+  assert.equal(hold.back(0.7), 0.7, 'no hold: the from asked');
+  hold.keep({ value: 0.94, from: 0.64 });
+  assert.equal(hold.back(0.94), 0.64);
 });

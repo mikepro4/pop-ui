@@ -144,14 +144,14 @@ export function useValue(options: UseValueOptions): UseValue {
     // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
     const end = (run: Running) => {
       pointer.current = null;
-      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(run.from, run.gesture);
+      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(hold.back(run.from), run.gesture);
     };
     const cancelled = (gesture: string) => {
       const run = pointer.current;
       if (!run || run.gesture !== gesture) return;
       pointer.current = null;
       show(run.from);
-      now().onCancel?.(run.from, gesture);
+      now().onCancel?.(hold.back(run.from), gesture);
     };
 
     // Scrub: one step per `pixelsPerStep` of travel in the element's own pixels; ⇧ ten steps, ⌥ a tenth.
@@ -313,8 +313,8 @@ export function useValue(options: UseValueOptions): UseValue {
       if (cancelled) {
         escaped.escaped();
         tools.show(run.from);
-        tools.now().onCancel?.(run.from, run.gesture);
-      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(run.from, run.gesture);
+        tools.now().onCancel?.(hold.back(run.from), run.gesture);
+      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(hold.back(run.from), run.gesture);
     },
     [tools, escaped],
   );
@@ -416,7 +416,7 @@ export function useValue(options: UseValueOptions): UseValue {
       }
       setDraftText(null);
       setTyped(null);
-      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(session.entry, session.gesture);
+      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(hold.back(session.entry), session.gesture);
       typing.current = stay ? { gesture: nextGesture('type'), entry: value, current: value, sent: false } : null;
     },
     [tools, latest, setDraftText],
@@ -429,7 +429,7 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!session) return;
       setDraftText(null);
       setTyped(null);
-      if (session.sent) tools.now().onCancel?.(session.entry, session.gesture);
+      if (session.sent) tools.now().onCancel?.(hold.back(session.entry), session.gesture);
       typing.current = stay ? { gesture: nextGesture('type'), entry: session.entry, current: session.entry, sent: false } : null;
     },
     [tools, setDraftText],

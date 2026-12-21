@@ -4,7 +4,7 @@
 // start back exactly, undo and redo exact; Esc and a hover that leaves cancel.
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, hover, leave, mountTree } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { applyMoves } from '../time/moves.ts';
@@ -12,7 +12,14 @@ import type { KeyMove } from '../time/types.ts';
 import { CurveEditor, type CurveTrack } from './curve-editor.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
-import { CONSUMERS, equalData, holds, typeInto, type Consumer } from './consumers.test-helper.ts';
+import { within, inHold, CONSUMERS, equalData, holds, typeInto, type Consumer } from './consumers.test-helper.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 afterEach(cleanup);
 
@@ -101,7 +108,7 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       ...more,
     });
   }
-  const t = mountTree(touch ? h('div', { 'data-density': 'touch' }, h(Page)) : h(Page));
+  const t = mountTree(inHold(touch ? h('div', { 'data-density': 'touch' }, h(Page)) : h(Page)));
   const svg = t.q('.pu-curves__svg');
   drawAt(svg as HTMLElement, 1, 640, 240);
   return { probe, t, svg };
@@ -183,7 +190,7 @@ const CASES: Case[] = [
     },
   },
   {
-    gesture: 'key → held, ↑ held too, Esc, then both repeat: only → commits',
+    gesture: 'key → held, ↑ held too, Esc, then both repeat: only → commits, inside <HoldCommits> (outside it the second arrow begins from the value before the first one’s commit, as on main)',
     run: async () => {
       const el = keyEl('b');
       await act(async () => key(el, 'keydown', 'ArrowRight'));
@@ -403,8 +410,8 @@ test('CurveEditor under CL: from the drag’s commit until the consumer applies 
 });
 
 
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): CurveEditor: a key dragged, then at once a held arrow on it begins the second from what the store gives', async () => {
-  const { probe, svg } = mountCurves('L', START);
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: CurveEditor: a key dragged, then at once a held arrow on it begins the second from what the store gives', async () => {
+  const { probe, svg } = mountCurves('CL', START);
   const b = at('.pu-curves__key[data-pu-key="b"]');
   await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
   await held(probe, keyEl('b'), 'ArrowRight', 1);
@@ -422,7 +429,7 @@ test('As on main, under L (a store that answers inputs late, so it speaks during
     await act(async () => void probe.history().undo());
     if (!equalData(probe.tracks(), START)) faults.push('two undos do not give the start');
   }
-  PIN(faults, 'CurveEditor, drag then keys, L', 'stale');
+  PIN(faults, 'CurveEditor, drag then keys, CL outside', 'stale');
 });
 /**
  * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is

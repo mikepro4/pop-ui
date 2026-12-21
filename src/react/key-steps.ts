@@ -66,7 +66,7 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
     const same = events.same ?? Object.is;
     // A step that came back where it began is told as a cancel: one commit or one cancel a gesture.
     if (same(r.from, r.now)) {
-      events.cancel(r.from, r.gesture);
+      events.cancel(events.hold ? events.hold.back(r.from) : r.from, r.gesture);
       return;
     }
     events.hold?.keep({ value: r.now, from: r.from });
@@ -75,11 +75,11 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
   return {
     step(key, current, next, repeat = false) {
       if (esc.ignores({ repeat })) return;
-      // Another key ends the step in hand as its own commit, and the next begins where it left the value (the value
-      // given may not show that commit yet).
-      const left = run && run.key !== key ? run.now : undefined;
+      // Another key ends the step in hand as its own commit. Inside <HoldCommits> the next begins where that one left
+      // the value (the value given does not show that commit yet); outside, from the value given, as ever.
+      const left = run && run.key !== key && read().hold?.inside ? { value: run.now } : null;
       if (run && run.key !== key) settle();
-      const at = left !== undefined ? left : current;
+      const at = left ? left.value : current;
       if (!run) run = { key, from: at, now: at, gesture: nextGesture('key') };
       run.now = next(run.now);
       read().input(run.now, run.gesture);
@@ -93,7 +93,8 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
       run = null;
       if (!r) return false;
       esc.escaped();
-      read().cancel(r.from, r.gesture);
+      const events = read();
+      events.cancel(events.hold ? events.hold.back(r.from) : r.from, r.gesture);
       return true;
     },
     live: () => run !== null,

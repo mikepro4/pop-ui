@@ -2,7 +2,7 @@
 // the same as under a consumer of commits only (the knob turns as far as the hand under one that applies inputs), undo
 // back exactly to where it began; Esc cancels, a held arrow on a body too.
 import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { Lights, type LightsProps } from './lights.ts';
@@ -10,7 +10,14 @@ import type { LightsValue } from '../lights/field.ts';
 import { sameValue } from './lights-edit.ts';
 import type { Commit } from './types.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
-import { CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 let undo: (() => void)[] = [];
 afterEach(() => {
@@ -69,7 +76,7 @@ function mountLights(consumer: Consumer, more: Partial<LightsProps> & { density?
       ...rest,
     });
   }
-  const t = mountTree(more.density ? h('div', { 'data-density': more.density }, h(Page)) : h(Page));
+  const t = mountTree(inHold(more.density ? h('div', { 'data-density': more.density }, h(Page)) : h(Page)));
   return {
     probe,
     t,
@@ -450,7 +457,7 @@ test('Lights: five ⌘-wheel events in one frame (−20, 30, −20, 30, 30) from
     const [value, setValue] = useState<LightsValue>({ ...START, zoom: 1.5, x: 0.9 });
     return h(Lights, { value, onInput: (v: LightsValue) => setValue(v), onCommit: (c: Commit<LightsValue>) => (commits.push(c), setValue(c.value)) });
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   const pic = t.q('.pu-frame__picture');
   await act(async () => {
     for (const d of [-20, 30, -20, 30, 30]) wheel(pic, { ctrlKey: true, deltaY: d, x: 100, y: 80 });
@@ -462,17 +469,17 @@ test('Lights: five ⌘-wheel events in one frame (−20, 30, −20, 30, 30) from
 });
 
 
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Lights: a body dragged, then at once a held arrow begins the second from what the store gives', async () => {
-  const l = mountLights('L');
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Lights: a body dragged, then at once a held arrow begins the second from what the store gives', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
   await held(l.probe, l.body('a'), 'ArrowDown', 1);
-  PIN(await judgeTwo(l.probe), 'Lights, drag then keys, L', 'cancelled');
+  PIN(await judgeTwo(l.probe), 'Lights, drag then keys, CL outside', 'cancelled');
 });
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Lights: the knob turned, then at once the corner dragged begins the second from what the store gives', async () => {
-  const l = mountLights('L');
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Lights: the knob turned, then at once the corner dragged begins the second from what the store gives', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.handle('Turn')!, { x: 100, y: 50 }, [{ x: 140, y: 60 }, { x: 180, y: 80 }]);
   await drag(l.probe, l.handle('Zoom')!, { x: 100, y: 50 }, [{ x: 120, y: 60 }, { x: 140, y: 70 }]);
-  PIN(await judgeTwo(l.probe), 'Lights, turn then zoom, L', 'cancelled');
+  PIN(await judgeTwo(l.probe), 'Lights, turn then zoom, CL outside', 'cancelled');
 });
 /**
  * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is

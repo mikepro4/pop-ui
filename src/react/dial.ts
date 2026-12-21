@@ -255,13 +255,13 @@ function DialBase(props: DialProps): JSX.Element {
     setSettled((n) => n + 1);
     const told = sent.current.delete(gesture);
     if (Number.isFinite(at) && at !== from) commitOut({ value: at, from, gesture, label: latest.current.label });
-    else if (told) latest.current.props.onCancel?.(from, gesture);
+    else if (told) latest.current.props.onCancel?.(kept.back(from), gesture);
   };
   const cancel = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
     draw(from);
     sent.current.delete(gesture);
-    latest.current.props.onCancel?.(from, gesture);
+    latest.current.props.onCancel?.(kept.back(from), gesture);
   };
   /** The tick: when a change crosses the reset value or reaches an end. */
   const ticks = (before: number, after: number): void => {

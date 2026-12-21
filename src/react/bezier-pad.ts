@@ -227,7 +227,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (!moved) return;
       const value = spell(d.now);
       // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
-      if (value === d.from) latest.current.onCancel?.(d.from, at.gesture);
+      if (value === d.from) latest.current.onCancel?.(kept.back(d.from), at.gesture);
       else {
         kept.keep({ value, from: d.from });
         kept.answer(latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label }));
@@ -239,13 +239,13 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (!d) return;
       paint(d.start, d.frame, { x: null, y: null });
       end();
-      latest.current.onCancel?.(d.from, gesture);
+      latest.current.onCancel?.(kept.back(d.from), gesture);
     },
   });
-  // After every render with no drag going on, what a gesture painted by ref is painted again from the easing drawn: a
-  // render whose easing did not change (a commit the application did not apply) leaves no handle where a drag left it.
+  // Inside <HoldCommits>, after every render with no gesture going on, what a gesture painted by ref is painted again
+  // from the easing drawn: a commit answered false leaves no handle where a drag left it.
   useBrowserLayoutEffect(() => {
-    if (!drag.current && !steps.live() && handles) paint(handles, frame, { x: null, y: null }, false);
+    if (kept.inside && !drag.current && !steps.live() && handles) paint(handles, frame, { x: null, y: null }, false);
   });
   const padRef = useMemo(
     () => (el: HTMLDivElement | null) => {
@@ -359,7 +359,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         numberFrom.current = null;
         const value = withNumber(i, c.value);
         if (value === from) {
-          if (told) latest.current.onCancel?.(from, c.gesture);
+          if (told) latest.current.onCancel?.(kept.back(from), c.gesture);
         } else {
           kept.keep({ value, from });
           kept.answer(latest.current.onCommit({ value, from, gesture: c.gesture, label }));
@@ -368,7 +368,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       onCancel: (_from, gesture) => {
         const from = numberFrom.current?.gesture === gesture ? numberFrom.current.ease : kept.read(latest.current.ease);
         numberFrom.current = null;
-        latest.current.onCancel?.(from, gesture);
+        latest.current.onCancel?.(kept.back(from), gesture);
       },
     };
     if (disabled) given.disabled = disabled;

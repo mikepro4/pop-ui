@@ -4,15 +4,22 @@
 // consumer of commits only, undo back exactly to where it began; Esc and a hover that leaves cancel.
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { feel } from '../time/feel.ts';
 import { spell } from '../time/ease.ts';
 import type { Ease } from '../time/types.ts';
-import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { EaseRow } from './ease-row.ts';
 import { BezierPad } from './bezier-pad.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 afterEach(cleanup);
 
@@ -30,7 +37,7 @@ function mountPart(consumer: Consumer, start: Ease, which: 'row' | 'pad', touch 
         : h(BezierPad, { ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
     return touch ? h('div', { 'data-density': 'touch' }, part) : part;
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   if (which === 'row') drawAt(t.q('.pu-easerow__glyph'), 1, 48, 28);
   else drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 132);
   return { probe, t };
@@ -115,7 +122,7 @@ const CASES: Case[] = [
   },
   {
     part: 'row',
-    gesture: '↑ held, → held too, Esc, then both repeat: only ↑ commits',
+    gesture: '↑ held, → held too, Esc, then both repeat: only ↑ commits, inside <HoldCommits> (outside it the second arrow begins from the value before the first one’s commit, as on main)',
     start: half,
     run: async (_p, t) => {
       const el = t.q('.pu-easerow__glyph');
@@ -131,7 +138,7 @@ const CASES: Case[] = [
   },
   {
     part: 'pad',
-    gesture: 'handle → held, ↑ held too, Esc, then both repeat: only → commits',
+    gesture: 'handle → held, ↑ held too, Esc, then both repeat: only → commits, inside <HoldCommits> (outside it the second arrow begins from the value before the first one’s commit, as on main)',
     start: BEZ,
     run: async () => {
       const el = handles()[0]!;
@@ -553,19 +560,19 @@ test('BezierPad: a handle dragged, then at once a number stepped by ↑ in its f
 });
 
 
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): EaseRow: a bend, then at once a held arrow begins the second from what the store gives', async () => {
-  const { probe, t } = mountPart('L', half, 'row');
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: EaseRow: a bend, then at once a held arrow begins the second from what the store gives', async () => {
+  const { probe, t } = mountPart('CL', half, 'row');
   const glyph = t.q('.pu-easerow__glyph');
   await drag(probe, glyph, [10, 10], [[20, 10], [40, 4], [70, 0]]);
   await held(probe, glyph, 'ArrowUp', 1);
-  PIN(await judgeTwo(probe), 'EaseRow, bend then keys, L', 'stale');
+  PIN(await judgeTwo(probe), 'EaseRow, bend then keys, CL outside', 'stale');
 });
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): BezierPad: a handle dragged, then at once a held arrow on it begins the second from what the store gives', async () => {
-  const { probe } = mountPart('L', BEZ, 'pad');
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: BezierPad: a handle dragged, then at once a held arrow on it begins the second from what the store gives', async () => {
+  const { probe } = mountPart('CL', BEZ, 'pad');
   const [hx, hy] = where(handles()[0]!);
   await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
   await held(probe, handles()[0]!, 'ArrowRight', 1);
-  PIN(await judgeTwo(probe), 'BezierPad, drag then keys, L', 'stale');
+  PIN(await judgeTwo(probe), 'BezierPad, drag then keys, CL outside', 'stale');
 });
 /**
  * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is

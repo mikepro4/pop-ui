@@ -6,13 +6,20 @@
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
-import { afterEach, before, after, mock, test } from 'node:test';
+import { afterEach, before, after, mock, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
-import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Dial, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { DialField } from './dial-field.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 useTestClock();
 before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
@@ -39,7 +46,7 @@ function mountDial(consumer: Consumer, start: number, where: Where, more: Partia
     if (where === 'row') return h('div', { 'data-density': 'touch' }, h(ValueRow, props as unknown as ValueRowProps));
     return h('div', { 'data-density': 'touch' }, h(DialField, props as never));
   }
-  const m = mount(h(Page));
+  const m = mount(inHold(h(Page)));
   return { probe, m };
 }
 
@@ -199,7 +206,7 @@ const CASES: Case[] = [
     },
   },
   {
-    gesture: 'ruler ↑ held, → held too, Esc, then both repeat: only ↑ commits',
+    gesture: 'ruler ↑ held, → held too, Esc, then both repeat: only ↑ commits, inside <HoldCommits> (outside it the second arrow begins from the value before the first one’s commit, as on main)',
     reference: 0.66,
     run: async () => {
       const el = ruler();
@@ -390,7 +397,7 @@ test('Dial: a drag that comes back where it began commits nothing, and what is d
     set = setValue;
     return h(Dial, { ...SPEC, value, onCommit: (c: unknown) => void commits.push(c) } as DialProps);
   }
-  mount(h(Page));
+  mount(inHold(h(Page)));
   await act(async () => pointer(ruler(), 'pointerdown', 400));
   for (const x of [440, 400]) {
     await act(async () => pointer(ruler(), 'pointermove', x));
@@ -403,8 +410,8 @@ test('Dial: a drag that comes back where it began commits nothing, and what is d
   assert.equal(figure().textContent, '1.50s');
 });
 
-test('As on main, under L (a store that answers inputs late, so it speaks during the gesture): Dial: two mouse drags begins the second from what the store gives', async () => {
-  const { probe } = mountDial('L', 0.64, 'dial');
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Dial: two mouse drags begins the second from what the store gives', async () => {
+  const { probe } = mountDial('CL', 0.64, 'dial');
   // No tick between the first release and the second press: the first commit has not been applied yet.
   for (let g = 0; g < 2; g += 1) {
     await act(async () => pointer(ruler(), 'pointerdown', 400));
@@ -414,7 +421,7 @@ test('As on main, under L (a store that answers inputs late, so it speaks during
     }
     await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
   }
-  PIN(await judgeTwo(probe), 'Dial, two mouse drags, L', 'holds');
+  PIN(await judgeTwo(probe), 'Dial, two mouse drags, CL outside', 'stale');
 });
 /**
  * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is

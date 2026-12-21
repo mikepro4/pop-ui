@@ -7,11 +7,11 @@
 import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, mountTree, sizeAll } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { HOLD_MOST } from './commit-hold.ts';
-import { newProbe, settle, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, newProbe, settle, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
 import { Dial, type DialProps } from './dial.ts';
 import { Frame } from './frame.ts';
@@ -19,6 +19,13 @@ import { Handle } from './handle.ts';
 import { EaseRow } from './ease-row.ts';
 import { BezierPad } from './bezier-pad.ts';
 import type { Ease } from '../time/types.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 useTestClock();
 let unsize: (() => void) | null = null;
@@ -37,7 +44,7 @@ function mountValue(consumer: Consumer, start: number, shape?: (v: number) => nu
     const c = useConsumer(probe);
     return h(Value, { ...TRACK, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel } as ValueProps);
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   const well = t.q('.pu-value__well');
   drawAt(well, 1, 200, 24);
   return { probe, t, well, number: () => t.q('.pu-value__number').textContent ?? '' };
@@ -100,7 +107,7 @@ test('R≠ (the commit answered with another value): that value is drawn at once
   assert.equal(v.probe.commits.at(-1)!.from, 0.3);
 });
 
-test('R0 (onCommit returns false): back at once to the value given, no bound', async () => {
+test('inside <HoldCommits>, R0 (onCommit returns false): back at once to the value given, no bound', async () => {
   const v = mountValue('R0', 0.64);
   await drag(v.probe, v.well, 10, [40, 80]);
   assert.equal(v.number(), '0.64');
@@ -108,7 +115,7 @@ test('R0 (onCommit returns false): back at once to the value given, no bound', a
   assert.equal(v.probe.commits.at(-1)!.from, 0.64);
 });
 
-test('R= (refuses, the value stays): the commit shows until the bound, then the value given, once; a second gesture inside the bound begins from the commit, and refused too, the part ends at what the application holds', async () => {
+test('inside <HoldCommits>, R= (refuses, the value stays): the commit shows until the bound, then the value given, once; a second gesture inside the bound begins from the commit, and refused too, the part ends at what the application holds', async () => {
   const v = mountValue('R=', 0.64);
   const shown: string[] = [];
   await drag(v.probe, v.well, 10, [40, 70]);
@@ -127,7 +134,7 @@ test('R= (refuses, the value stays): the commit shows until the bound, then the 
   assert.ok(back > 0 && shown.slice(back).every((n) => n === '0.64'), `once: ${shown.join(' ')}`);
 });
 
-test('N, gestures every 300 ms: the bound is 400 ms from the FIRST commit left unanswered, not restarted by the next', async () => {
+test('inside <HoldCommits>, N, gestures every 300 ms: the bound is 400 ms from the FIRST commit left unanswered, not restarted by the next', async () => {
   const v = mountValue('N', 0.64);
   await press(v.well, 'ArrowUp');
   await wait(300);
@@ -137,7 +144,7 @@ test('N, gestures every 300 ms: the bound is 400 ms from the FIRST commit left u
   assert.equal(v.number(), '0.64', 'back at 400 ms from the first');
 });
 
-test('CL (commits applied late, silent meanwhile): two quick gestures are two exact steps, and nothing drawn goes back', async () => {
+test('inside <HoldCommits>, CL (commits applied late, silent meanwhile): two quick gestures are two exact steps, and nothing drawn goes back', async () => {
   const v = mountValue('CL', 0.64);
   const shown: string[] = [];
   await drag(v.probe, v.well, 10, [40, 70], () => shown.push(v.number()));
@@ -170,7 +177,7 @@ function mountDial(consumer: Consumer, start: number) {
     const c = useConsumer(probe);
     return h(Dial, { label: 'Glow', unit: 's', min: 0, max: 2, step: 0.01, resetValue: 0, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel } as DialProps);
   }
-  mountTree(h(Page));
+  mountTree(inHold(h(Page)));
   return { probe, ruler: dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!, figure: () => dom.document.querySelector('.pu-dial__figure')!.textContent ?? '' };
 }
 
@@ -194,7 +201,7 @@ function mountEase(which: 'row' | 'pad', start: Ease) {
       ? h(EaseRow, { label: 'Arrives', ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel })
       : h(BezierPad, { ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   return { probe, t };
 }
 const BEZ = 'cubic-bezier(0.25, 0.1, 0.25, 1)';
@@ -251,7 +258,7 @@ test('Handle under T clamping across at 0.55: it is never drawn past 55%, and af
     const c = useConsumer(probe, (v) => ({ ...v }));
     return h(Frame, { title: 'Glow' }, h(Handle, { kind: 'point', label: 'Glow', x: c.value.x, y: c.value.y, onInput: (p: { x: number; y: number }) => c.onInput(p), onCommit: c.onCommit, onCancel: c.onCancel }));
   }
-  const t = mountTree(h(Page));
+  const t = mountTree(inHold(h(Page)));
   const b = t.q<HTMLElement>('.pu-handle');
   const lefts: number[] = [];
   await drag(probe, b, 10, [30, 60, 90], () => lefts.push(parseFloat(b.style.left)));

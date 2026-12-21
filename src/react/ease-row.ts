@@ -154,7 +154,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       setSettled((n) => n + 1);
       // A bend that came back where it began is told as a cancel: one commit or one cancel a gesture.
-      if (b.now === b.from) latest.current.onCancel?.(b.from, at.gesture);
+      if (b.now === b.from) latest.current.onCancel?.(kept.back(b.from), at.gesture);
       else {
         kept.keep({ value: b.now, from: b.from });
         kept.answer(latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing }));
@@ -167,7 +167,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       paint(null);
       setSettled((n) => n + 1);
-      if (b) latest.current.onCancel?.(b.from, gesture);
+      if (b) latest.current.onCancel?.(kept.back(b.from), gesture);
     },
   });
   const buttonRef = useCallback(
@@ -228,7 +228,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     rest.current = null;
     setWorn(null);
     paint(null);
-    if (r) p.onCancel?.(r.from, r.gesture);
+    if (r) p.onCancel?.(kept.back(r.from), r.gesture);
   };
   const pick = (next: Ease): void => {
     const p = latest.current;
@@ -240,7 +240,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       kept.keep({ value: next, from });
       kept.answer(p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing }));
       say(next);
-    } else if (r) p.onCancel?.(r.from, r.gesture);
+    } else if (r) p.onCancel?.(kept.back(r.from), r.gesture);
   };
   const openLibrary = (byTouch = false): void => {
     const p = latest.current;

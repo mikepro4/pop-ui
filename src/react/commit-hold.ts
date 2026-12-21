@@ -1,19 +1,20 @@
 'use client';
-// A commit held while the application is silent. A part sends a commit, and some applications apply it only later (a
-// store that answers after a tick, a frame or a round trip) and give nothing new meanwhile: the part is still given
-// the value it had before the gesture. A part that drew what it is given would draw that old value again for that
-// moment, and a second gesture begun in it would begin there, so its commit's `from` would not be the first one's end.
+// Holding a commit for a store that applies it late: opt-in, by <HoldCommits> round the parts.
 //
-// So the hold bridges that silence, and only that. After a commit, if the application gave nothing new through the
-// gesture (what it gives now is, by content, what it gave as the gesture began), the part keeps drawing the commit's
-// value, and begins its next gesture from it, for as long as the application stays silent. The first different value
-// given ends the hold, whatever it is: the commit applied (caught up), or the application's own answer (a clamp, a
-// rounding, a refusal that sets another value, a change from outside), and the part draws it. An application that
-// gave anything new during the gesture has answered it already and is never held. The hold also ends when `onCommit`
-// returns `false` (the application says it did not apply it), and 400 ms after the first commit it is still waiting
-// on (an application that never applies, or refuses by staying where it was): then the part is drawn once again
-// with what it is given. A chain of gestures in one silence keeps the first commit's time and the latest value.
-import { useEffect, useState } from 'react';
+// By default a part follows what it is given, at once, as ever. A store that applies a commit later than the next
+// frame (after a tick, a frame or a round trip) and gives nothing new meanwhile is still giving the value from before
+// the gesture: the part draws that old value for the moment, and a second gesture begun in it begins there, so its
+// commit's `from` is not the first one's end. An application with such a store wraps its parts in <HoldCommits>.
+//
+// Inside it, after a commit a part keeps drawing the commit's value, and begins its next gesture from it, only while
+// the application is silent: it gives what it gave as the gesture began, or the value of an earlier commit of the
+// same chain (catching up, in order). The value of the latest commit ends the hold (caught up), and so does anything
+// else (an answer: a clamp, a rounding, another value, a change from outside). `onCommit` returning `false` ends it at
+// once, and so does the bound: `ms` (400) after the first commit still unanswered, the part draws what it is given. An
+// answer that leaves the value as it was (a limit already reached, a rounding back, a refusal by staying) cannot be
+// told from silence: return `false` from `onCommit` for it. While a hold is on, a cancel hands back the value the
+// application gives, never the held one, which it has not accepted.
+import { createContext, createElement, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 
 /** The longest a commit is held while the application stays silent (ms), counted from the first unanswered commit. */
 export const HOLD_MOST = 400;
@@ -42,24 +43,30 @@ export function sameData(a: unknown, b: unknown): boolean {
 }
 
 export type CommitHold<T> = {
+  /** Inside <HoldCommits>: the hold is on for this part. Outside, false, and every other member does nothing. */
+  inside: boolean;
   /**
-   * What the part draws and begins a gesture from, given `given`: the held commit's value while the application is
-   * silent, else `given`. Read it with every value given (each render): the first different value ends the hold.
+   * What the part draws and begins a gesture from, given `given`: the latest held commit's value while the application
+   * is silent, else `given`. Read it with every value given (each render).
    */
   read(given: T): T;
   /** A commit was sent (call it before `onCommit`): held if the application was silent through the gesture. */
   keep(commit: { value: T; from: T }): void;
   /** What `onCommit` returned: `false` (not applied) ends the hold at once. */
   answer(result: unknown): void;
+  /** A cancel's `from`: the value the application gives while a hold is on (never the held one), else `from`. */
+  back(from: T): T;
   /** Ends the hold now. */
   clear(): void;
   /** A commit is held: the time it is held until, else null. */
   until(): number | null;
-  /** A commit is held: the value the application has given all along (it is silent while it gives this), else undefined. */
-  quiet(): T | undefined;
+  /** While a commit is held: what the application may give and still be silent (what it gave as the chain began, and
+   *  the earlier commits of the chain, catching up). Empty when nothing is held. */
+  behind(): readonly T[];
 };
 
-type Kept<T> = { value: T; quiet: T; since: number };
+/** A held chain: what was given as it began, the values of its commits in order (the last is drawn), its first time. */
+type Kept<T> = { quiet: T; values: T[]; since: number };
 
 const performanceNow = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
@@ -70,80 +77,129 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
   const most = options.most ?? HOLD_MOST;
   let kept: Kept<T> | null = null;
   let seen: { value: T } | null = null;
+  const latest = (k: Kept<T>): T => k.values[k.values.length - 1] as T;
+  /** Silent: what is given is what was given as the chain began, or an earlier commit of it landing. */
+  const silent = (k: Kept<T>, given: T): boolean => same(given, k.quiet) || k.values.slice(0, -1).some((v) => same(given, v));
+  const on = (): Kept<T> | null => (kept && clock() < kept.since + most ? kept : null);
   return {
+    inside: true,
     read(given) {
-      if (kept && (clock() >= kept.since + most || !same(given, kept.quiet))) kept = null;
+      const k = on();
+      if (!k || same(given, latest(k)) || !silent(k, given)) kept = null;
       seen = { value: given };
-      return kept ? kept.value : given;
+      return kept ? latest(kept) : given;
     },
     keep(commit) {
-      // Silent through the gesture: what is given now is what was given as it began (its `from`, or what a hold
-      // already on waits on). Anything else given is the application's answer: nothing is held.
-      const quiet = kept ? kept.quiet : commit.from;
-      if (!seen || !same(seen.value, quiet)) {
+      const k = on();
+      // Silent through the gesture: what is given now is what was given as it began (its `from`, or, with a chain
+      // held, what the chain began with or an earlier commit of it). Anything else is the application's answer.
+      if (!seen || !(k ? silent(k, seen.value) : same(seen.value, commit.from))) {
         kept = null;
         return;
       }
-      kept = { value: commit.value, quiet, since: kept?.since ?? clock() };
+      kept = k ? { ...k, values: [...k.values, commit.value] } : { quiet: seen.value, values: [commit.value], since: clock() };
     },
     answer(result) {
       if (result === false) kept = null;
+    },
+    back(from) {
+      return on() && seen ? seen.value : from;
     },
     clear() {
       kept = null;
     },
     until: () => (kept ? kept.since + most : null),
-    quiet: () => kept?.quiet,
+    behind: () => (kept ? [kept.quiet, ...kept.values.slice(0, -1)] : []),
   };
 }
 
+/** No hold (outside <HoldCommits>): a part follows what it is given. Nothing is kept, compared or timed. */
+const NONE: CommitHold<never> = {
+  inside: false,
+  read: (given) => given,
+  keep: () => {},
+  answer: () => {},
+  back: (from) => from,
+  clear: () => {},
+  until: () => null,
+  behind: () => [],
+};
+
+const HoldContext = createContext<{ ms: number } | null>(null);
+
+export type HoldCommitsProps = {
+  /** The longest a commit is held while your store is silent, from the first one it has not answered. Default 400. */
+  ms?: number;
+  children?: ReactNode;
+};
+
 /**
- * A part's hold, kept for its life: HOLD_MOST after the first commit it holds, or when `onCommit` returns `false`, the
- * part is drawn again (so it shows what it is given); unmounting stops the watch. Frames are asked of `view` (the part's
- * window; the page's when it has none yet).
+ * Wrap the parts whose store applies a commit later than the next frame (after a tick, a round trip). Without it a
+ * part follows what you give it at once: a quick second gesture would begin from the old value, and the control would
+ * go back until the commit lands. Inside it, a part keeps drawing its commit, and begins its next gesture from it,
+ * while you give nothing new, for up to `ms`. Give anything else and that is drawn. An answer that leaves your value
+ * as it was (a limit you were already at, a rounding back, a refusal) looks like silence: return `false` from
+ * `onCommit` for it. A store that echoes inputs late is drawn as it answers, inside or out.
+ */
+export function HoldCommits(props: HoldCommitsProps): JSX.Element {
+  const ms = props.ms ?? HOLD_MOST;
+  const [value, setValue] = useState(() => ({ ms }));
+  if (value.ms !== ms) setValue({ ms });
+  return createElement(HoldContext.Provider, { value }, props.children);
+}
+
+/**
+ * A part's hold, for its life. Outside <HoldCommits> it is NONE: `read` gives what it is given, and nothing else runs.
+ * Inside, the part is drawn again at the bound, or when `onCommit` returns `false`; unmounting stops the watch. Frames
+ * are asked of `view` (the part's window; the page's when it has none yet).
  */
 export function useCommitHold<T>(view?: () => Window | null | undefined, same?: (a: T, b: T) => boolean): CommitHold<T> {
+  const held = useContext(HoldContext);
   const [, redraw] = useState(0);
-  const [kit] = useState(() => {
-    const hold = commitHold<T>(same ? { same } : {});
-    const watch = { frame: 0, win: null as Window | null };
-    const stop = (): void => {
-      if (watch.frame && watch.win) watch.win.cancelAnimationFrame(watch.frame);
-      watch.frame = 0;
-    };
-    const check = (): void => {
-      watch.frame = 0;
-      const until = hold.until();
-      if (until === null) return;
-      if (performanceNow() >= until) {
-        hold.clear();
-        redraw((n) => n + 1);
-        return;
-      }
-      if (watch.win) watch.frame = watch.win.requestAnimationFrame(check);
-    };
-    const own: CommitHold<T> = {
-      ...hold,
-      keep(commit) {
-        hold.keep(commit);
-        const win = view?.() ?? (typeof window === 'undefined' ? null : window);
-        if (hold.until() === null || !win?.requestAnimationFrame || watch.frame) return;
-        watch.win = win;
-        watch.frame = win.requestAnimationFrame(check);
-      },
-      answer(result) {
-        if (result !== false || hold.until() === null) return;
-        hold.clear();
-        stop();
-        redraw((n) => n + 1);
-      },
-      clear() {
-        hold.clear();
-        stop();
-      },
-    };
-    return { own, stop };
-  });
-  useEffect(() => () => kit.stop(), [kit]);
-  return kit.own;
+  const kit = useRef<{ own: CommitHold<T>; stop(): void; ms: number } | null>(null);
+  useEffect(() => () => kit.current?.stop(), []);
+  if (!held) return NONE as CommitHold<T>;
+  if (!kit.current || kit.current.ms !== held.ms) kit.current = makeHold<T>(held.ms, view, same, () => redraw((n) => n + 1));
+  return kit.current.own;
+}
+
+function makeHold<T>(ms: number, view: (() => Window | null | undefined) | undefined, same: ((a: T, b: T) => boolean) | undefined, redraw: () => void) {
+  const hold = commitHold<T>({ most: ms, ...(same ? { same } : {}) });
+  const watch = { frame: 0, win: null as Window | null };
+  const stop = (): void => {
+    if (watch.frame && watch.win) watch.win.cancelAnimationFrame(watch.frame);
+    watch.frame = 0;
+  };
+  const check = (): void => {
+    watch.frame = 0;
+    const until = hold.until();
+    if (until === null) return;
+    if (performanceNow() >= until) {
+      hold.clear();
+      redraw();
+      return;
+    }
+    if (watch.win) watch.frame = watch.win.requestAnimationFrame(check);
+  };
+  const own: CommitHold<T> = {
+    ...hold,
+    keep(commit) {
+      hold.keep(commit);
+      const win = view?.() ?? (typeof window === 'undefined' ? null : window);
+      if (hold.until() === null || !win?.requestAnimationFrame || watch.frame) return;
+      watch.win = win;
+      watch.frame = win.requestAnimationFrame(check);
+    },
+    answer(result) {
+      if (result !== false || hold.until() === null) return;
+      hold.clear();
+      stop();
+      redraw();
+    },
+    clear() {
+      hold.clear();
+      stop();
+    },
+  };
+  return { own, stop, ms };
 }
