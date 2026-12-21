@@ -13,6 +13,9 @@
     "url": "https://github.com/mikepro4/pop-ui/issues"
   },
   "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
   "engines": {
     "node": "24.x"
   },

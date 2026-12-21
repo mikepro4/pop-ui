@@ -6,6 +6,7 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 
 ### Added
 
+- The time model, `src/time` (draft): keys on tracks and every kind of easing in one stored spelling (the words, cubic-bezier, spring, steps, curves through points of their own, and smooth runs through keys), the value, the speed and the held value at a moment, the 58 standard easing presets in 8 groups, a curve's feel, copying an easing as CSS (linear() for springs and curves), colours mixed in OKLab, the change format of keys with its undo, and a small clock. No dependencies and no React: it runs in a page, a worker and Node. With its tests.
 - The repository's rules: the MIT licence, the terms for the name and the mark, how to contribute (sign-off, the definition of done, the rule for agents), how to report a security problem, the code of conduct, and AGENTS.md.
 - The guard, run by CI from the base commit and by a pre-commit hook: it refuses packages of POP's private repository, shader source (GLSL, WGSL, HLSL), pictures, films and archives outside `docs/pictures/` (by name, by their first bytes, or as `data:` addresses), binary data, environment files and secrets, symbolic links and submodules. With its tests.
 - CI (the guard over every file and over a pull request's changes, the sign-off of every commit, the type check, the tests), issue forms and a pull-request template.
