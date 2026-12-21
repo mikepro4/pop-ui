@@ -208,7 +208,9 @@ function drawRow(shell: Shell): JSX.Element {
             }
           : undefined,
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented || field.typing(event)) return;
+          // In a text field being typed in, inside a provider, the provider's menu holds the field's lines and then the
+          // row's; outside one the menu keys open the row's (the keyboard's only way to it).
+          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented || (own.joined && field.typing(event))) return;
           event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
           own.show(placeAt(at), at);
@@ -268,8 +270,10 @@ function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly M
   return useOwnMenu(element, lines, 'value', {
     name: label,
     // A number's row is the value wherever it is pressed; a row of the consumer's own control leaves its control's
-    // text field, and a thing the registry names inside it, to the provider.
+    // text field, and a thing the registry names inside it, to the provider. A text field of either being typed in
+    // gets the field's lines and then the row's.
     ownFields: number,
+    fields: true,
     accepts: (target) => !target.closest?.('.pu-keyframe'),
     before: (how) => {
       if (how === 'touch') beforeHold?.();

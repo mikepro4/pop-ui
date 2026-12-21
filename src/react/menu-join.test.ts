@@ -540,19 +540,19 @@ async function cell(part: 'Value' | 'ValueRow' | 'Custom', typed: boolean, route
   return seen;
 }
 
-test('a number being typed in is a field by every way, at rest it is the value; a consumer’s text field in a row is always a field', async () => {
+test('a number being typed in is a field by every way, at rest it is the value; a consumer’s text field in a row is always a field, and its row’s menu follows the field’s', async () => {
   const VALUE = ['Reset to default', 'Copy the value', 'Paste the value'];
   const routes: Route[] = ['right click', 'Menu key', '⇧ F10', 'hold'];
   const results: string[] = [];
   const expect = (part: string, typed: boolean, route: Route, provided: boolean): Seen => {
     const field = part === 'Custom' || typed;
-    const lines = part === 'Value' ? VALUE : part === 'ValueRow' ? ROW_LINES : [];
+    const lines = part === 'Value' ? VALUE : part === 'ValueRow' ? ROW_LINES : ['Reset to default'];
     if (field) {
       // A long press is always the system's. Inside a provider the field's menu, then a value's own lines; outside
       // one a right click is the browser's, and the menu keys open a value's menu (the keyboard's only way to it).
       if (route === 'hold') return { words: [], prevented: false };
-      if (provided) return { words: part === 'Custom' ? FIELD_LINES : [...FIELD_LINES, ...lines, 'Lock the value'], prevented: true };
-      return route !== 'right click' && part !== 'Custom' ? { words: lines, prevented: true } : { words: [], prevented: false };
+      if (provided) return { words: [...FIELD_LINES, ...lines, 'Lock the value'], prevented: true };
+      return route !== 'right click' ? { words: lines, prevented: true } : { words: [], prevented: false };
     }
     return { words: provided ? [...lines, 'Lock the value'] : lines, prevented: true };
   };
@@ -832,22 +832,30 @@ test('a click that only puts the focus in a number’s field makes it typed in: 
   }
 });
 
-test('every line of a value’s menu is reached and run by the keyboard alone, from its field, inside a provider and outside', async () => {
+test('every line of a value’s menu is reached and run by the keyboard alone, from its field, inside a provider and outside; a Custom row’s from its consumer’s field', async () => {
   const done: string[] = [];
   Object.defineProperty(dom.navigator, 'clipboard', {
     configurable: true,
     value: { writeText: async () => void done.push('copied'), readText: async () => (done.push('read'), '1') },
   });
   for (const provided of [true, false])
-    for (const part of ['Value', 'ValueRow'] as const) {
-      const ids = [...(part === 'ValueRow' ? ['reset', 'key'] : ['reset']), 'copy', 'paste', ...(provided ? ['lockValue'] : [])];
+    for (const part of ['Value', 'ValueRow', 'Custom'] as const) {
+      const ids =
+        part === 'Custom'
+          ? ['reset', 'key', ...(provided ? ['lockValue'] : [])]
+          : [...(part === 'ValueRow' ? ['reset', 'key'] : ['reset']), 'copy', 'paste', ...(provided ? ['lockValue'] : [])];
       for (const id of ids) {
         done.length = 0;
         const props = { onCommit: () => void done.push('committed'), onKey: () => void done.push('keyed') };
-        const tree = part === 'Value' ? value({ prefix: 'S', ...props }) : row(props);
+        const tree =
+          part === 'Value'
+            ? value({ prefix: 'S', ...props })
+            : part === 'ValueRow'
+              ? row(props)
+              : h(ValueRow.Custom, { label: 'Title', changed: true, onReset: () => void done.push('committed'), onKey: props.onKey, children: h('input', { id: 'custom', defaultValue: 'Spring' }) });
         if (provided) inProvider(tree);
         else mount(tree);
-        const field = dom.document.querySelector<HTMLInputElement>('.pu-value input')!;
+        const field = dom.document.querySelector<HTMLInputElement>(part === 'Custom' ? '#custom' : '.pu-value input')!;
         act(() => field.focus());
         act(() => key(field, 'keydown', 'F10', { shiftKey: true }));
         assert.equal(menus(), 1, `${part} ${provided ? 'inside' : 'outside'}: a menu from the keyboard`);
