@@ -377,8 +377,9 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before).
     Menu: 20600,
-    // Carries the sheet forms and the Sheet: 22492 measured (12500 before).
-    Popover: 24800,
+    // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
+    // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
+    Popover: 27300,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
     // 22964 measured with that, so the ceiling is a tenth over.
     IconButton: 25300,
