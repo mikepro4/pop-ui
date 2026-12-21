@@ -454,15 +454,24 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // A part's own lines win over a thing at its depth or above it; a thing inside the part wins. A part that does
       // not take this press (a panel off its ground under a finger) is passed over for what is round it, whether it
       // has lines of its own or names its kind (data-menu): one rule either way.
+      // A finger's hold that the part does not take (on a control inside a panel, off its ground) opens nothing: a hold
+      // belongs to the control or to the ground it stands on, never to what is round them.
       for (let named = own.get(found.element); found.tier === 'thing' && named?.named && named.accepts && !named.accepts(element, how); named = own.get(found.element)) {
+        if (how === 'touch') return null;
         const above = found.element.parentElement;
         if (!above) break;
         found = registry.resolve(above);
       }
       for (let at: Element | null = element; at; at = at.parentElement) {
         const entry = own.get(at);
-        if (!entry || entry.named || (entry.accepts && !entry.accepts(element, how))) continue;
-        if (found.tier === 'thing' && found.element !== at && at.contains(found.element)) return found;
+        if (!entry || entry.named) continue;
+        const inside = found.tier === 'thing' && found.element !== at && at.contains(found.element);
+        if (entry.accepts && !entry.accepts(element, how)) {
+          if (inside) return found;
+          if (how === 'touch') return null;
+          continue;
+        }
+        if (inside) return found;
         return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
       }
       return found;
@@ -611,7 +620,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         y: down.clientY,
         timer: setTimeout(() => {
           const h = held;
-          if (!h || wasAnswered(id) || isDragging(id)) {
+          if (!h || wasAnswered(id) || isDragging(id) || !resolve(target, 'touch')) {
             release();
             return;
           }

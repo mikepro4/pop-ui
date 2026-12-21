@@ -92,11 +92,16 @@ test('Panel: ⇧ F10 with focus on the panel itself opens its menu; a finger hel
   typeKey(region, 'F10', { shiftKey: true });
   assert.ok(menu());
   typeKey(menu()!, 'Escape');
-  await act(async () => pointer(m.find('#ground')!, 'pointerdown', 40, { pointerType: 'touch', pointerId: 3 }));
+  // (Its ground, where no words are: a finger's hold on words is the system's, a selection.)
+  await act(async () => pointer(m.find('#rows')!, 'pointerdown', 40, { pointerType: 'touch', pointerId: 3 }));
   await wait(480);
-  await act(async () => pointer(m.find('#ground')!, 'pointerup', 40, { pointerType: 'touch', pointerId: 3, buttons: 0 }));
+  await act(async () => pointer(m.find('#rows')!, 'pointerup', 40, { pointerType: 'touch', pointerId: 3, buttons: 0 }));
   assert.ok(menu(), 'a hold on the ground');
   typeKey(menu()!, 'Escape');
+  await act(async () => pointer(m.find('#ground')!, 'pointerdown', 40, { pointerType: 'touch', pointerId: 5 }));
+  await wait(480);
+  await act(async () => pointer(m.find('#ground')!, 'pointerup', 40, { pointerType: 'touch', pointerId: 5, buttons: 0 }));
+  assert.ok(menu() === null, 'not on its words');
   await act(async () => pointer(m.find('#inner')!, 'pointerdown', 40, { pointerType: 'touch', pointerId: 4 }));
   await wait(480);
   await act(async () => pointer(m.find('#inner')!, 'pointerup', 40, { pointerType: 'touch', pointerId: 4, buttons: 0 }));
@@ -315,4 +320,9 @@ test('the grounds that hold a long press select no text and show no callout unde
   assert.match(rule(panelCss, ':root:not([data-density]) .pu-panel'), holds);
   assert.match(rule(rowCss, '[data-density="touch"] .pu-value-row'), holds);
   assert.match(rule(rowCss, ':root:not([data-density]) .pu-value-row'), holds);
+  // What they hold stays text: a panel's body's words and every field.
+  const text = /user-select: text;\s*-webkit-user-select: text;/;
+  assert.match(panelCss, new RegExp(String.raw`\.pu-panel__sheet > :not\(\.pu-panel__head, \.pu-panel__actions\),\s*\[data-density="touch"\] \.pu-panel__body,\s*:is\(\.pu-panel, \.pu-panel__sheet\) :is\(input, textarea, \[contenteditable\]\) \{\s*user-select: text;\s*-webkit-user-select: text;`));
+  assert.match(rule(panelCss, ':root:not([data-density]) .pu-panel__body'), text);
+  assert.match(rule(rowCss, '.pu-value-row :is(input, textarea, [contenteditable])'), text);
 });

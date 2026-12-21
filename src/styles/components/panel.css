@@ -137,6 +137,22 @@
     }
   }
 
+  /* What it holds stays text a finger can select: its body's words (a row of its own sets its own line again), and
+     every field. Only the ground and the head hold the long press. */
+  .pu-panel__sheet > :not(.pu-panel__head, .pu-panel__actions),
+  [data-density="touch"] .pu-panel__body,
+  :is(.pu-panel, .pu-panel__sheet) :is(input, textarea, [contenteditable]) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-panel__body {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  }
+
   /* Its head in the sheet: the first line, the tabs filling its width (each tab an equal share), over a hairline. */
   .pu-panel__head[data-in-sheet] {
     height: auto;

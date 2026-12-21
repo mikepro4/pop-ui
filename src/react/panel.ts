@@ -68,6 +68,16 @@ export function onGround(target: Element | null, surface: Element | null): boole
   return !owner || owner === surface || !surface.contains(owner) || owner.classList.contains('pu-panel__body') || owner.classList.contains('pu-panel__sheet');
 }
 
+/**
+ * Whether a finger's hold on `target` is on the ground of `surface`: its ground, and not on words (words are text a
+ * finger selects: its hold is the system's there).
+ */
+function heldOnGround(target: Element, surface: Element | null): boolean {
+  if (!onGround(target, surface)) return false;
+  for (const node of Array.from(target.childNodes)) if (node.nodeType === 3 && (node.textContent ?? '').trim()) return false;
+  return true;
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { id, title, head, actions, foot, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, children, render } = props;
   const titleId = useId();
@@ -119,7 +129,7 @@ export function Panel(props: PanelProps): JSX.Element {
   // ground: on a control inside it, what the registry says of the control answers.
   const owned = useOwnMenu(surfaceRef, menu === false ? false : (lines ?? []), 'panel', {
     name: name ?? id,
-    accepts: (target, how) => how !== 'touch' || onGround(target, surface()),
+    accepts: (target, how) => how !== 'touch' || heldOnGround(target, surface()),
     from: surface,
   });
   const hasMenu = lines !== null || (owned.joined && menu === false);
@@ -128,10 +138,10 @@ export function Panel(props: PanelProps): JSX.Element {
   const { handlers: hold } = useLongPress(
     (at) => {
       if (!hasMenu) return;
-      if (at.pointerType !== 'mouse' && !onGround(at.target, surface())) return;
+      if (at.pointerType !== 'mouse' && !heldOnGround(at.target, surface())) return;
       owned.show(placeOf(at), at.target);
     },
-    { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && onGround(at.target, surface()) } : {}) },
+    { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && heldOnGround(at.target, surface()) } : {}) },
   );
   // Text being typed inside it is a field's, never the panel's (the browser's own menu, or the provider's field menu).
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {

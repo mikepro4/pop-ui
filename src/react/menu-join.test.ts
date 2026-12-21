@@ -327,7 +327,7 @@ const panel = (more: Record<string, unknown> = {}, ...children: ReactNode[]) =>
     title: 'Light',
     menu: [{ id: 'collapse', label: 'Collapse all' }],
     ...more,
-    children: h('div', null, h('p', { id: 'ground' }, 'ground'), h('button', { type: 'button', id: 'plain' }, 'plain'), ...children),
+    children: h('div', null, h('div', { id: 'ground' }), h('p', { id: 'words' }, 'Some words'), h('button', { type: 'button', id: 'plain' }, 'plain'), ...children),
   });
 
 test('Panel inside a provider: its lines and the registry’s; a hold is its own only on its ground, a control inside gets what the registry says of it', async () => {
@@ -359,8 +359,11 @@ test('Panel inside a provider: its lines and the registry’s; a hold is its own
 
   inProvider(panel());
   await hold(dom.document.getElementById('plain')!, 51);
-  assert.equal(menus(), 1);
-  assert.deepEqual(words(), ['Paste here'], 'no rule for it: what is round the panel, never the panel’s on a control');
+  assert.equal(menus(), 0, 'no rule for it: nothing (never the panel’s, never a menu about nothing near the finger)');
+  // Nothing answered it: the click after the lift is the control's own press.
+  const click = new dom.PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, pointerType: 'touch', pointerId: 51 });
+  act(() => void dom.document.getElementById('plain')!.dispatchEvent(click));
+  assert.equal(click.defaultPrevented, false, 'its click is not swallowed');
   escape();
   cleanup();
 
@@ -577,9 +580,10 @@ test('one rule for a panel and a section, with lines of their own or menu={false
     for (const route of ['hold', 'right click'] as const) {
       const cases: [string, () => ReactNode, string, string[]][] = [
         ['panel ground', () => panel(mode === 'named' ? { menu: false } : {}), '#ground', PANEL[mode]],
-        ['panel control', () => panel(mode === 'named' ? { menu: false } : {}), '#plain', route === 'hold' ? ROUND : PANEL[mode]],
+        ['panel control', () => panel(mode === 'named' ? { menu: false } : {}), '#plain', route === 'hold' ? [] : PANEL[mode]],
+        ['panel words', () => panel(mode === 'named' ? { menu: false } : {}), '#words', route === 'hold' ? [] : PANEL[mode]],
         ['section head', () => section(mode), '.pu-section__toggle', SECTION[mode]],
-        ['section action', () => section(mode), '#act', route === 'hold' ? ROUND : SECTION[mode]],
+        ['section action', () => section(mode), '#act', route === 'hold' ? [] : SECTION[mode]],
         ['section body', () => section(mode), '#row', ROUND],
       ];
       for (const [name, tree, sel, want] of cases) {

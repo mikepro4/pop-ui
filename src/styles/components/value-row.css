@@ -45,6 +45,12 @@
     }
   }
 
+  /* Its fields still select and type. */
+  .pu-value-row :is(input, textarea, [contenteditable]) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   .pu-value-row + .pu-value-row {
     margin-top: 4px;
   }
