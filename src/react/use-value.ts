@@ -24,6 +24,7 @@ import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
+import { escapedKey } from './key-steps.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
 import type { GestureKind, PointerHandlers, UseValue, UseValueOptions } from './types.ts';
@@ -76,6 +77,8 @@ export function useValue(options: UseValueOptions): UseValue {
   const input = useRef<HTMLInputElement | null>(null);
   const pointer = useRef<Running | null>(null);
   const keyRun = useRef<KeyRun | null>(null);
+  // A held key Esc took back: its repeats start nothing until it is released or pressed again.
+  const [escaped] = useState(escapedKey);
   const typing = useRef<Typing | null>(null);
   const draftRef = useRef<string | null>(null);
   // Ends a held key or a typing session that has sent input, as its own commit, before a drag starts; returns the
@@ -310,12 +313,13 @@ export function useValue(options: UseValueOptions): UseValue {
       keyRun.current = null;
       run.detach();
       if (cancelled) {
+        escaped.escaped(run.key);
         tools.show(run.from);
         hold.forget();
         tools.now().onCancel?.(run.from, run.gesture);
       } else tools.commit(run.current, run.from, run.gesture);
     },
-    [tools],
+    [tools, escaped],
   );
 
   const onKeyDown = useCallback(
@@ -324,6 +328,7 @@ export function useValue(options: UseValueOptions): UseValue {
       if (o.disabled || pointer.current || event.metaKey || event.ctrlKey || !STEP_KEYS.has(event.key)) return;
       if (keyTarget(event, o.value, across) === undefined) return;
       event.preventDefault();
+      if (escaped.ignores(event)) return;
       let run = keyRun.current;
       if (run && (!event.repeat || run.key !== event.key)) {
         endKey();
@@ -332,6 +337,7 @@ export function useValue(options: UseValueOptions): UseValue {
       if (!run) {
         const view = event.currentTarget.ownerDocument.defaultView ?? window;
         const up = (e: KeyboardEvent) => {
+          escaped.released(e.key);
           if (e.key === keyRun.current?.key) endKey();
         };
         const esc = (e: KeyboardEvent) => {
@@ -369,7 +375,7 @@ export function useValue(options: UseValueOptions): UseValue {
       tools.show(value);
       tools.sendInput(run, value);
     },
-    [tools, keyTarget, endKey],
+    [tools, keyTarget, endKey, escaped],
   );
 
   const cancel = useCallback(() => {
@@ -544,9 +550,10 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const onKeyUp = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
+      escaped.released(event.key);
       if (event.key === keyRun.current?.key) endKey();
     },
-    [endKey],
+    [endKey, escaped],
   );
 
   const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick }), [handlersFor, drags, onDoubleClick]);

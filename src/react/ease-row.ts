@@ -294,7 +294,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') && isPlain(event) && !mixed) {
       event.preventDefault();
       const key = event.key;
-      steps.step(key, ease, (now) => stepped(read, now, key));
+      steps.step(key, ease, (now) => stepped(read, now, key), event.repeat);
     }
   };
 

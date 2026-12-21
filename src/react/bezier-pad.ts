@@ -307,7 +307,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     steps.step(event.key, ease, (now) => {
       const b = bezierOf(now) ?? handles;
       return spell(moveHandle(b, which, b[which * 2]! + dir[0] * by, b[which * 2 + 1]! + dir[1] * by));
-    });
+    }, event.repeat);
   };
   const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => steps.release(event.key);
   const toCorner = (which: Which): void => {

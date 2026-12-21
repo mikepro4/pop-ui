@@ -166,6 +166,19 @@ const CASES: Case[] = [
       await act(async () => key(keyEl('b'), 'keyup', 'ArrowRight'));
     },
   },
+  {
+    gesture: 'key → held, Esc, then the key’s repeats (still down) and its release',
+    cancel: true,
+    run: async (p) => {
+      await held(p, keyEl('b'), 'ArrowRight', 2, {}, false);
+      await act(async () => key(keyEl('b'), 'keydown', 'Escape'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(keyEl('b'), 'keydown', 'ArrowRight', { repeat: true }));
+        await act(async () => p.tick());
+      }
+      await act(async () => key(keyEl('b'), 'keyup', 'ArrowRight'));
+    },
+  },
   { gesture: 'handle ↑ held (3 repeats)', run: (p) => held(p, handleEl(0), 'ArrowUp', 3) },
   { gesture: 'F9 (easy ease)', run: async () => void (await act(async () => key(keyEl('b'), 'keydown', 'F9'))) },
   { gesture: 'H (hold)', run: async () => void (await act(async () => key(keyEl('b'), 'keydown', 'h'))) },

@@ -150,6 +150,33 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: 'body → held, Esc, then the key’s repeats (still down) and its release',
+    cancel: true,
+    run: async (p, l) => {
+      await held(p, l.body('a'), 'ArrowRight', 2, {}, false);
+      await act(async () => key(l.body('a'), 'keydown', 'Escape'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(l.body('a'), 'keydown', 'ArrowRight', { repeat: true }));
+        await act(async () => p.tick());
+      }
+      await act(async () => key(l.body('a'), 'keyup', 'ArrowRight'));
+    },
+  },
+  {
+    gesture: 'an end’s → held, Esc, then the key’s repeats (still down) and its release',
+    selected: ['a'],
+    cancel: true,
+    run: async (p, l) => {
+      await held(p, l.handle('Length')!, 'ArrowRight', 2, {}, false);
+      await act(async () => key(l.handle('Length')!, 'keydown', 'Escape'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(l.handle('Length')!, 'keydown', 'ArrowRight', { repeat: true }));
+        await act(async () => p.tick());
+      }
+      await act(async () => key(l.handle('Length')!, 'keyup', 'ArrowRight'));
+    },
+  },
+  {
     gesture: 'two chosen, ⇧ ↓ held then Esc',
     selected: ['a', 'b'],
     cancel: true,

@@ -55,6 +55,7 @@ import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
+import { escapedKey } from './key-steps.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
@@ -639,6 +640,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
 
   /** The keys as one gesture: a press an input, its release the commit; moves of the chosen keys or a handle. */
   const keyRun = useRef<{ key: string; base: readonly CurveTrack[]; moves: KeyMove[]; gesture: string; what: string } | null>(null);
+  // An arrow still down when Esc took its run back: its repeats start nothing until it is released or pressed again.
+  const [escaped] = useState(escapedKey);
   const settleKeys = (): void => {
     const r = keyRun.current;
     keyRun.current = null;
@@ -664,6 +667,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const r = keyRun.current;
     keyRun.current = null;
     if (!r) return false;
+    escaped.escaped(r.key);
     paint({ hit: { what: 'graph' }, gesture: r.gesture, base: r.base, moves: [], frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 });
     setSettled((n) => n + 1);
     if (r.moves.length) sendCancel(commitMoves(r.base, r.moves).from, r.gesture);
@@ -745,6 +749,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const dir = arrows[k];
     if (!dir || event.metaKey || event.ctrlKey || !track) return;
     event.preventDefault();
+    if (escaped.ignores(event)) return;
     if (onHandle && seg) {
       const which = Number((onHandle as HTMLElement).dataset.puHandle) as 0 | 1;
       const by = event.shiftKey ? 0.1 : event.altKey ? 0.001 : 0.01;
@@ -771,6 +776,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   };
 
   const keyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    escaped.released(event.key);
     if (keyRun.current?.key === event.key) settleKeys();
   };
   const blur = (event: { relatedTarget: EventTarget | null }): void => {

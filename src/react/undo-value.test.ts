@@ -76,6 +76,34 @@ const CASES: Case[] = [
     },
   },
   {
+    gesture: 'track ↑ held, Esc, then the key’s repeats (still down) and its release',
+    start: 0.64,
+    spec: TRACK,
+    cancel: true,
+    run: async (p, t) => {
+      await heldKey(p, well(t), 'ArrowUp', 2, {}, false);
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(well(t), 'keydown', 'ArrowUp', { repeat: true }));
+        await act(async () => p.tick());
+      }
+      await act(async () => key(well(t), 'keyup', 'ArrowUp'));
+    },
+  },
+  {
+    gesture: 'track ↑ held, Esc, its repeats, released, then ↑ pressed again',
+    start: 0.64,
+    spec: TRACK,
+    reference: 0.65,
+    run: async (p, t) => {
+      await heldKey(p, well(t), 'ArrowUp', 2, {}, false);
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      await act(async () => key(well(t), 'keydown', 'ArrowUp', { repeat: true }));
+      await act(async () => key(well(t), 'keyup', 'ArrowUp'));
+      await heldKey(p, well(t), 'ArrowUp', 0);
+    },
+  },
+  {
     gesture: 'track drag then Esc',
     start: 0.64,
     spec: TRACK,
