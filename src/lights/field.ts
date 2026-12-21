@@ -13,6 +13,7 @@
 // The field is the sum over the lights that are on. A sequence reads it, held to 0 to 1, as a place along a row of
 // colours mixed in OKLab; paint mixes each light's own colour, in OKLab, by its share of the field, over the ground.
 import { byteOfLinear, linearOfLab, mixColour, toLab } from '../time/colour.ts';
+import { colourByName } from './colour-names.ts';
 
 // No React and no directive: this module runs on a server, in a worker and in Node.
 
@@ -29,7 +30,9 @@ export type Light = {
   strength: number;
   bend?: number;
   sBend?: number;
-  /** Its colour when read as paint. */
+  /** Its colour when read as paint: #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), hsla(), transparent or a CSS
+   *  name. An alpha is not drawn (a light's amount is its strength), so transparent is black. Anything else (currentcolor,
+   *  oklch(), color()…) is drawn white and said once in development. */
   colour?: string;
   /** Switched off, it keeps its numbers and adds nothing. */
   on?: boolean;
@@ -46,8 +49,11 @@ export type LightsValue = {
   aspect: number;
   /** Through a colour sequence (the field's tone picks a colour), or as paint (each light its own colour over the ground). */
   reading: 'sequence' | 'paint';
+  /** Stops, each a place from 0 to 1 and a colour in the formats a light's colour takes (an alpha not drawn); a stop whose colour cannot be
+   *  read is left out, and with none the sequence is the ground. */
   sequence: readonly (readonly [number, string])[];
-  /** The colour under the lights when they are read as paint. Default black. */
+  /** The colour under the lights when they are read as paint, in the same formats; opaque (an alpha is not drawn).
+   *  Default (and when it cannot be read) black. */
   ground?: string;
 };
 
@@ -225,21 +231,220 @@ export function outlineOf(light: Light, radii = 1, steps = 64): Place[] {
 
 // ----------------------------------------------------------------------------------------------- the colours
 
-/** Reads a colour to 8-bit channels: #rgb, #rrggbb, #rrggbbaa (the alpha is not drawn) or rgb(). Null for anything
- *  else, the same in a page and in Node, so the same value draws the same pixels everywhere. */
-export function channelsOf(colour: unknown): [number, number, number] | null {
-  if (typeof colour !== 'string') return null;
-  const text = colour.trim();
-  let m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(text);
-  if (m) return [parseInt(m[1]! + m[1]!, 16), parseInt(m[2]! + m[2]!, 16), parseInt(m[3]! + m[3]!, 16)];
-  m = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(text);
-  if (m) {
-    const n = parseInt(m[1]!, 16);
-    return [n >> 16, (n >> 8) & 255, n & 255];
+// What a colour is read from: a CSS colour in one of the forms below, read here by arithmetic alone so that the same
+// value draws the same pixels in a page, a worker and Node. The alpha of a form that has one is checked and not
+// drawn: a light's amount is its strength, and the ground is opaque.
+
+/** Past this many characters a string is not looked at: every form read here is far shorter. */
+const LONGEST = 160;
+
+const isHex = (text: string): boolean => {
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) return false;
   }
-  m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text);
-  if (m) return [m[1], m[2], m[3]].map((n) => Math.min(255, Math.round(Number(n)))) as [number, number, number];
+  return text.length > 0;
+};
+
+/** The digits after #: three or four of one digit a channel, six or eight of two (the last, alpha, read and not drawn). */
+function fromHexDigits(digits: string): [number, number, number] | null {
+  if (!isHex(digits)) return null;
+  if (digits.length === 3 || digits.length === 4) {
+    const one = (i: number): number => parseInt(digits.charAt(i), 16) * 17;
+    return [one(0), one(1), one(2)];
+  }
+  if (digits.length === 6 || digits.length === 8) {
+    const two = (i: number): number => parseInt(digits.substring(i, i + 2), 16);
+    return [two(0), two(2), two(4)];
+  }
   return null;
+}
+
+/** One argument of rgb() or hsl(): its number and its unit ("" a plain number, "%", an angle's), or the word none. */
+type Arg = { n: number; unit: string };
+/** A token of an argument list: an argument, a comma or a slash. */
+type Token = Arg | ',' | '/';
+
+const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/y;
+const LETTERS = /[a-z%]*/y;
+const isBlank = (c: string): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
+
+/** The list between the brackets as tokens, read once from the left; null at anything that is not one. */
+function tokensOf(list: string): Token[] | null {
+  const out: Token[] = [];
+  let i = 0;
+  while (i < list.length) {
+    const c = list.charAt(i);
+    if (isBlank(c)) {
+      i += 1;
+    } else if (c === ',' || c === '/') {
+      out.push(c);
+      i += 1;
+    } else {
+      if (list.startsWith('none', i)) {
+        out.push({ n: 0, unit: 'none' });
+        i += 4;
+      } else {
+        NUMBER.lastIndex = i;
+        const number = NUMBER.exec(list);
+        if (!number) return null;
+        LETTERS.lastIndex = NUMBER.lastIndex;
+        const unit = LETTERS.exec(list)![0];
+        out.push({ n: Number(number[0]), unit });
+        i = LETTERS.lastIndex;
+      }
+      // An argument ends at a blank, a comma, a slash or the end.
+      const next = list.charAt(i);
+      if (next !== '' && !isBlank(next) && next !== ',' && next !== '/') return null;
+    }
+  }
+  return out;
+}
+
+/**
+ * The three arguments and the alpha, in either of CSS's two forms: the legacy one, every argument after a comma and
+ * the alpha the fourth (`rgb(255, 0, 0, 0.5)`), without `none`; or the modern one, the three apart by blanks and the
+ * alpha after a slash (`rgb(255 0 0 / 50%)`). Null for any other shape.
+ */
+function argumentsOf(list: string): { three: [Arg, Arg, Arg]; alpha: Arg | null; legacy: boolean } | null {
+  const tokens = tokensOf(list);
+  if (!tokens) return null;
+  const isArg = (t: Token | undefined): t is Arg => typeof t === 'object';
+  if (tokens.includes(',')) {
+    // a , b , c [, d]
+    if (tokens.length !== 5 && tokens.length !== 7) return null;
+    for (let k = 0; k < tokens.length; k += 1) if (k % 2 === 0 ? !isArg(tokens[k]) || (tokens[k] as Arg).unit === 'none' : tokens[k] !== ',') return null;
+    const [a, , b, , c, , d] = tokens as Arg[];
+    return { three: [a!, b!, c!], alpha: d ?? null, legacy: true };
+  }
+  // a b c [/ d]
+  const [a, b, c, slash, d] = tokens;
+  if (!isArg(a) || !isArg(b) || !isArg(c)) return null;
+  if (tokens.length === 3) return { three: [a, b, c], alpha: null, legacy: false };
+  if (tokens.length === 5 && slash === '/' && isArg(d)) return { three: [a, b, c], alpha: d, legacy: false };
+  return null;
+}
+
+const clampByte = (n: number): number => Math.round(Math.min(255, Math.max(0, n)));
+
+/** A channel of rgb(): a number of 0 to 255, or a percentage of 255; none is 0. NaN for any other unit. */
+function rgbChannel(arg: Arg): number {
+  if (arg.unit === '') return arg.n;
+  if (arg.unit === '%') return (arg.n * 255) / 100;
+  if (arg.unit === 'none') return 0;
+  return Number.NaN;
+}
+
+/** The hue of hsl(), in degrees: a plain number is degrees; deg, grad, rad and turn are read; none is 0. */
+function hueDegrees(arg: Arg): number {
+  switch (arg.unit) {
+    case '':
+    case 'deg':
+      return arg.n;
+    case 'grad':
+      return arg.n * 0.9;
+    case 'rad':
+      return (arg.n * 180) / Math.PI;
+    case 'turn':
+      return arg.n * 360;
+    case 'none':
+      return 0;
+    default:
+      return Number.NaN;
+  }
+}
+
+/** Saturation or lightness of hsl(), as 0 to 1: a percentage (or, in the modern form, a plain number of 0 to 100). */
+function hslShare(arg: Arg, legacy: boolean): number {
+  if (arg.unit === '%' || (!legacy && arg.unit === '')) return Math.min(1, Math.max(0, arg.n / 100));
+  if (!legacy && arg.unit === 'none') return 0;
+  return Number.NaN;
+}
+
+/** The alpha, checked: a number of 0 to 1 or a percentage (none in the modern form). True when it is one. */
+const alphaFine = (arg: Arg | null, legacy: boolean): boolean => arg === null || arg.unit === '' || arg.unit === '%' || (!legacy && arg.unit === 'none');
+
+function fromRgb(list: string): [number, number, number] | null {
+  const read = argumentsOf(list);
+  if (!read || !alphaFine(read.alpha, read.legacy)) return null;
+  // The legacy form takes three numbers or three percentages, never a mix.
+  if (read.legacy && !read.three.every((arg) => arg.unit === read.three[0].unit)) return null;
+  const bytes = read.three.map(rgbChannel);
+  if (bytes.some(Number.isNaN)) return null;
+  return [clampByte(bytes[0]!), clampByte(bytes[1]!), clampByte(bytes[2]!)];
+}
+
+const single = Math.fround;
+
+/**
+ * Hue, saturation and lightness to 8-bit channels by CSS Color 4's conversion, worked in single precision as a
+ * browser works it: a level that comes to half a step (161.5) then falls the way the browser's does, so a light
+ * reads the very colour a page shows for the same text. Each channel is lightness moved by up to `reach`, toward or
+ * away by where the hue stands from that channel's place on the wheel (red 0, green 8, blue 4, in twelfths).
+ */
+function hslBytes(degrees: number, saturation: number, lightness: number): [number, number, number] {
+  const hue = single(((degrees % 360) + 360) % 360);
+  const s = single(saturation);
+  const l = single(lightness);
+  const reach = single(s * Math.min(l, single(1 - l)));
+  const channel = (place: number): number => {
+    const k = single(single(place + single(hue / 30)) % 12);
+    const tilt = Math.max(-1, Math.min(single(k - 3), single(9 - k), 1));
+    return clampByte(single(single(l - single(reach * tilt)) * 255));
+  };
+  return [channel(0), channel(8), channel(4)];
+}
+
+function fromHsl(list: string): [number, number, number] | null {
+  const read = argumentsOf(list);
+  if (!read || !alphaFine(read.alpha, read.legacy)) return null;
+  const [h, s, l] = read.three;
+  const degrees = hueDegrees(h);
+  const saturation = hslShare(s, read.legacy);
+  const lightness = hslShare(l, read.legacy);
+  if (!Number.isFinite(degrees) || Number.isNaN(saturation) || Number.isNaN(lightness)) return null;
+  return hslBytes(degrees, saturation, lightness);
+}
+
+const warned = new Set<string>();
+/** Says once a colour, in development, that a colour cannot be read and is drawn as the fallback. */
+function tellColour(text: string): void {
+  const shown = text.length > 64 ? `${text.slice(0, 63)}…` : text;
+  if (warned.has(shown) || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  warned.add(shown);
+  console.warn(`POP UI: the colour "${shown}" cannot be read by the lights (they read #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), hsla(), transparent and CSS's names); it is drawn as the fallback.`);
+}
+
+/**
+ * Reads a colour to 8-bit channels. Read: #rgb, #rgba, #rrggbb and #rrggbbaa; rgb() and rgba() (numbers or
+ * percentages, in the legacy form with commas or the modern one with a slash before the alpha); hsl() and hsla() (the
+ * hue a number or an angle in deg, grad, rad or turn); transparent (black); and CSS's 148 names. An alpha is checked
+ * and not drawn. Not read: currentcolor, and the other functions such as oklch(), lch(), lab() and color(); for those
+ * null, said once in development. The same in a page and in Node, so the same value draws the same pixels everywhere.
+ */
+export function channelsOf(colour: unknown): [number, number, number] | null {
+  const read = readColour(colour);
+  if (read === null && typeof colour === 'string' && colour.trim() !== '') tellColour(colour.trim());
+  return read;
+}
+
+function readColour(colour: unknown): [number, number, number] | null {
+  if (typeof colour !== 'string') return null;
+  const trimmed = colour.trim();
+  if (trimmed.length === 0 || trimmed.length > LONGEST) return null;
+  const text = trimmed.toLowerCase();
+  if (text.charAt(0) === '#') return fromHexDigits(text.slice(1));
+  const open = text.indexOf('(');
+  if (open > 0 && text.charAt(text.length - 1) === ')') {
+    const name = text.slice(0, open);
+    const list = text.slice(open + 1, -1);
+    if (name === 'rgb' || name === 'rgba') return fromRgb(list);
+    if (name === 'hsl' || name === 'hsla') return fromHsl(list);
+    return null;
+  }
+  if (text === 'transparent') return [0, 0, 0];
+  const n = colourByName(text);
+  return n === undefined ? null : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 /** What a colour that cannot be read is drawn as: a light white, the ground black. */
@@ -252,16 +457,31 @@ const hexOf = (c: readonly number[]): string => `#${c.map((n) => Math.max(0, Mat
  *  that cannot be read is left out; a sequence with none is the ground all along. */
 const tables = new WeakMap<object, { ground: string; table: Uint8Array }>();
 
-export function sequenceTable(sequence: LightsValue['sequence'], ground?: unknown): Uint8Array {
-  const under = hexOf(channelsOf(ground) ?? GROUND_FALLBACK);
+/** A colour as the lights draw it, as #rrggbb: what it reads as, or the fallback (a light white, the ground black). */
+export function hexOfColour(colour: unknown, as: 'light' | 'ground' = 'light'): string {
+  return hexOf(channelsOf(colour) ?? (as === 'ground' ? GROUND_FALLBACK : LIGHT_FALLBACK));
+}
+
+/**
+ * A sequence's stops as the lights draw them: each at 0 to 1 with its colour as #rrggbb, in order; a stop that cannot
+ * be read left out; none at all, the ground. What the picture is read through, and what a bar of it shows.
+ */
+export function sequenceStops(sequence: LightsValue['sequence'], ground?: unknown): (readonly [number, string])[] {
   const list = Array.isArray(sequence) ? sequence : [];
-  const kept = tables.get(list);
-  if (kept && kept.ground === under) return kept.table;
   const stops = list
     .filter((stop) => Array.isArray(stop) && typeof stop[0] === 'number' && Number.isFinite(stop[0]) && channelsOf(stop[1]) !== null)
     .map(([at, colour]) => [Math.min(1, Math.max(0, at)), hexOf(channelsOf(colour)!)] as const)
     .sort((a, b) => a[0] - b[0]);
-  if (stops.length === 0) stops.push([0, under]);
+  if (stops.length === 0) stops.push([0, hexOfColour(ground, 'ground')]);
+  return stops;
+}
+
+export function sequenceTable(sequence: LightsValue['sequence'], ground?: unknown): Uint8Array {
+  const under = hexOfColour(ground, 'ground');
+  const list = Array.isArray(sequence) ? sequence : [];
+  const kept = tables.get(list);
+  if (kept && kept.ground === under) return kept.table;
+  const stops = sequenceStops(list, ground);
   const out = new Uint8Array(256 * 3);
   for (let i = 0; i < 256; i += 1) {
     const t = i / 255;
@@ -424,10 +644,21 @@ type Canvas2D = {
   putImageData(data: unknown, x: number, y: number): void;
 };
 
+/** What drawLights needs of a canvas: a page's canvas, a worker's OffscreenCanvas, or anything shaped so. */
+export type LightsCanvas = {
+  width: number;
+  height: number;
+  /** A canvas in a page: its box, which gives the ratio when none is given. */
+  clientWidth?: number;
+  clientHeight?: number;
+  getContext(kind: '2d'): unknown;
+};
+
 /** The same drawing into a canvas of yours (a worker's OffscreenCanvas too). */
-export function drawLights(canvas: HTMLCanvasElement | OffscreenCanvas, value: LightsValue, options: { cells?: number; ratio?: number } = {}): void {
-  const shown = canvas as HTMLCanvasElement;
-  const boxRatio = shown.clientWidth > 0 && shown.clientHeight > 0 ? shown.clientWidth / shown.clientHeight : canvas.width / Math.max(1, canvas.height);
+export function drawLights(canvas: LightsCanvas, value: LightsValue, options: { cells?: number; ratio?: number } = {}): void {
+  const boxW = canvas.clientWidth ?? 0;
+  const boxH = canvas.clientHeight ?? 0;
+  const boxRatio = boxW > 0 && boxH > 0 ? boxW / boxH : canvas.width / Math.max(1, canvas.height);
   const ratio = ratioOr(options.ratio ?? boxRatio);
   const { width, height } = gridOf(options.cells ?? 160, ratio);
   if (canvas.width !== width) canvas.width = width;

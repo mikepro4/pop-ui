@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mixColour } from '../time/colour.ts';
-import { channelsOf, colourAt, colourOfLight, drawLights, fieldAt, frameToLights, gridOf, lightAt, lightsToFrame, outlineOf, paintLights, sequenceTable, type Light, type LightsValue } from './field.ts';
+import { colourByName, NAME_COUNT } from './colour-names.ts';
+import { channelsOf, colourAt, colourOfLight, drawLights, hexOfColour, sequenceStops, fieldAt, frameToLights, gridOf, lightAt, lightsToFrame, outlineOf, paintLights, sequenceTable, type Light, type LightsValue } from './field.ts';
 
 const ONE_RADIUS = Math.exp(-0.5);
 
@@ -127,7 +128,7 @@ test('colours: #rgb, #rrggbb, #rrggbbaa and rgb() are read; anything else is not
   assert.deepEqual(channelsOf('#f80'), [255, 136, 0]);
   assert.deepEqual(channelsOf('#ff880080'), [255, 136, 0]);
   assert.deepEqual(channelsOf('rgb(1 2 3)'), [1, 2, 3]);
-  assert.equal(channelsOf('tomato'), null);
+  assert.equal(channelsOf('oklch(70% 0.1 200)'), null);
   assert.equal(channelsOf(42), null);
   assert.equal(channelsOf(undefined), null);
 });
@@ -206,7 +207,7 @@ test('a colour that cannot be read is drawn as the fallback, and a sequence with
   assert.equal(colourAt(paint, 16 / 9, { x: 0.02, y: 0.02 }), '#000000', 'the ground black');
   const empty = value({ sequence: [], ground: '#336699' });
   assert.deepEqual([...sequenceTable(empty.sequence, empty.ground).slice(0, 3)], [0x33, 0x66, 0x99]);
-  assert.deepEqual([...sequenceTable([[0.5, 'tomato']] as unknown as LightsValue['sequence'], '#102030').slice(600, 603)], [0x10, 0x20, 0x30]);
+  assert.deepEqual([...sequenceTable([[0.5, 'oklch(70% 0.1 200)']] as unknown as LightsValue['sequence'], '#102030').slice(600, 603)], [0x10, 0x20, 0x30]);
   assert.equal(colourOfLight(value({ reading: 'paint' }), light), '#ffffff');
 });
 
@@ -233,4 +234,140 @@ test('drawLights runs in Node on a plain pixel buffer: any object with a 2D cont
   const out = new Uint8ClampedArray(32 * 18 * 4);
   paintLights(value(), 16 / 9, 32, 18, out);
   assert.equal(createHash('sha256').update(put!).digest('hex'), createHash('sha256').update(out).digest('hex'));
+});
+
+test('colours read by plain arithmetic: rgb() with percentages, hsl() and hsla() in any angle, and CSS’s names', () => {
+  assert.deepEqual(channelsOf('rgb(10% 20% 30%)'), [26, 51, 77]);
+  assert.deepEqual(channelsOf('rgba(255, 128, 0, 0.5)'), [255, 128, 0]);
+  assert.deepEqual(channelsOf('rgb(300 -5 12 / 50%)'), [255, 0, 12]);
+  assert.deepEqual(channelsOf('hsl(120, 100%, 25%)'), [0, 128, 0]);
+  assert.deepEqual(channelsOf('hsl(0.5turn 100% 50%)'), [0, 255, 255]);
+  assert.deepEqual(channelsOf('hsla(240deg, 100%, 50%, 0.3)'), [0, 0, 255]);
+  assert.deepEqual(channelsOf('hsl(30 100% 50%)'), [255, 128, 0]);
+  assert.deepEqual(channelsOf('rebeccapurple'), [102, 51, 153]);
+  assert.deepEqual(channelsOf('RebeccaPurple'), [102, 51, 153]);
+  assert.deepEqual(channelsOf('lightgoldenrodyellow'), [250, 250, 210]);
+  assert.equal(hexOfColour('hsl(0, 0%, 100%)'), '#ffffff');
+});
+
+test('a colour that cannot be read is said once in development, by name, and drawn as the fallback', () => {
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (text: string) => void said.push(text);
+  try {
+    assert.equal(channelsOf('oklch(61% 0.2 30)'), null);
+    assert.equal(channelsOf('oklch(61% 0.2 30)'), null);
+    assert.equal(channelsOf('color(display-p3 1 0 0)'), null);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(said.length, 2, 'once a colour');
+  assert.match(said[0]!, /"oklch\(61% 0\.2 30\)"/);
+  assert.equal(hexOfColour('oklch(60% 0.1 40)'), '#ffffff', 'a light white');
+  assert.equal(hexOfColour('oklch(60% 0.1 40)', 'ground'), '#000000', 'the ground black');
+});
+
+test('the sequence’s stops as the lights read them: parsed, in order, an unreadable one left out, none the ground', () => {
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (text: string) => void said.push(text);
+  try {
+    assert.deepEqual(sequenceStops([[1, 'white'], [0, 'hsl(0, 100%, 50%)'], [0.5, 'oklch(1 0 0)']], '#000'), [[0, '#ff0000'], [1, '#ffffff']]);
+    assert.deepEqual(sequenceStops([], 'navy'), [[0, '#000080']]);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('the formats read before read as before: two fixed pictures hash as they did', () => {
+  const v = value({
+    sequence: [[0, '#000000'], [0.5, 'rgb(200, 40, 90)'], [1, '#fff']],
+    ground: '#101014',
+    lights: [
+      { id: 'a', x: 0.6, y: 0.4, rx: 0.5, ry: 0.3, angle: 20, strength: 0.9, colour: '#6ea8ff' },
+      { id: 'b', x: 1.2, y: 0.7, rx: 0.3, ry: 0.4, angle: -40, strength: -0.4, colour: 'rgb(244, 122, 192)' },
+    ],
+  });
+  const hash = (reading: 'sequence' | 'paint') => {
+    const px = new Uint8ClampedArray(64 * 36 * 4);
+    paintLights({ ...v, reading }, 16 / 9, 64, 36, px);
+    return createHash('sha256').update(px).digest('hex').slice(0, 16);
+  };
+  // Hashed by the module before hsl() and the names were read, and by this one: the same.
+  assert.equal(hash('sequence'), 'af91f3be95d25f2e');
+  assert.equal(hash('paint'), '34f17696dda83470');
+});
+
+test('drawLights takes any canvas-shaped thing: a width, a height and a 2D context (a worker needs no DOM types)', () => {
+  const canvas = { width: 0, height: 0, getContext: () => null };
+  drawLights(canvas, value(), { cells: 16, ratio: 2 });
+  assert.deepEqual([canvas.width, canvas.height], [16, 8]);
+});
+
+test('the colour forms as CSS reads them: alpha forms read (and not drawn), half a step rounded up, a legacy mix refused', () => {
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (text: string) => void said.push(text);
+  try {
+    // Percentages are of 255, rounded half up: 50% is 127.5, so 128, as a browser draws it.
+    assert.deepEqual(channelsOf('rgb(10% 50% 100%)'), [26, 128, 255]);
+    assert.deepEqual(channelsOf('rgb(90% 0% 0%)'), [230, 0, 0]);
+    // The modern form may mix numbers and percentages and take none; the legacy form (commas) may not.
+    assert.deepEqual(channelsOf('rgb(50% 0 0)'), [128, 0, 0]);
+    assert.deepEqual(channelsOf('rgb(none 255 0)'), [0, 255, 0]);
+    assert.equal(channelsOf('rgb(50%, 0, 0)'), null);
+    assert.equal(channelsOf('rgb(none, 255, 0)'), null);
+    // The alpha: after a slash, or the fourth after commas; a number or a percentage; checked, not drawn.
+    assert.deepEqual(channelsOf('rgb(1 2 3 / 50%)'), [1, 2, 3]);
+    assert.deepEqual(channelsOf('rgb(1, 2, 3, 0.5)'), [1, 2, 3]);
+    assert.deepEqual(channelsOf('rgba(4 5 6)'), [4, 5, 6]);
+    for (const bad of ['rgb(1,2)', 'rgb(1 2 3 4)', 'rgb(1, 2 3)', 'rgb(1,2,3/0.5)', 'rgb(1 2 3 / 0.5 / 1)', 'rgb(1px 2 3)', 'rgb(1 2 3 / 1deg)', 'rgb (1,2,3)', 'rgb(1 2 3', 'hsl(120, 50, 50)', 'hsl(1x 50% 50%)', 'hsl(none, 100%, 50%)', 'rgb(none, none, none)'])
+      assert.equal(channelsOf(bad), null, bad);
+    // hsl(): the hue a number or an angle in deg, grad, rad or turn; the modern form takes plain numbers too.
+    assert.deepEqual(channelsOf('hsl(200grad 100% 50%)'), [0, 255, 255]);
+    assert.deepEqual(channelsOf(`hsl(${Math.PI}rad 100% 50%)`), [0, 255, 255]);
+    assert.deepEqual(channelsOf('hsl(120 100 25)'), [0, 128, 0]);
+    assert.deepEqual(channelsOf('hsl(none 100% 50%)'), [255, 0, 0]);
+    assert.deepEqual(channelsOf('hsl(200 80% 50%)'), [25, 162, 230], 'a level of exactly half a step rounds up');
+    // Hex with an alpha, of four digits as of eight; transparent is black (its alpha not drawn).
+    assert.deepEqual(channelsOf('#f808'), [255, 136, 0]);
+    assert.deepEqual(channelsOf('#ff880080'), [255, 136, 0]);
+    for (const bad of ['#ggg', '#12345', '#1234567', '#']) assert.equal(channelsOf(bad), null, bad);
+    assert.deepEqual(channelsOf('transparent'), [0, 0, 0]);
+    assert.deepEqual(channelsOf(' TRANSPARENT '), [0, 0, 0]);
+    // Not read, and said: currentcolor and the other functions.
+    said.length = 0;
+    assert.equal(channelsOf('currentcolor'), null);
+    assert.equal(channelsOf('hwb(120 0% 0%)'), null);
+    assert.equal(said.length, 2);
+    assert.match(said[0]!, /"currentcolor"/);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('a string of a million characters is not read and costs next to nothing; its warning is short', () => {
+  const said: string[] = [];
+  const warn = console.warn;
+  console.warn = (text: string) => void said.push(text);
+  try {
+    const long = [`rgb(${'1 '.repeat(500_000)})`, `#${'a'.repeat(1_000_000)}`, `hsl(${'9'.repeat(1_000_000)} 50% 50%)`];
+    const t0 = performance.now();
+    for (const text of long) assert.equal(channelsOf(text), null);
+    assert.ok(performance.now() - t0 < 50, `${(performance.now() - t0).toFixed(1)} ms`);
+    assert.equal(said.length, 3);
+    assert.ok(said.every((s) => s.length < 400));
+    assert.deepEqual(channelsOf(`${' '.repeat(1_000_000)}red`), [255, 0, 0], 'blanks round a colour are no part of it');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('the names: CSS’s 148, each its own number, read whatever their case', () => {
+  assert.equal(NAME_COUNT, 148);
+  assert.equal(colourByName('rebeccapurple'), 0x663399);
+  assert.equal(colourByName('constructor'), undefined, 'nothing of an object’s own');
+  assert.equal(colourByName('__proto__'), undefined);
+  assert.deepEqual(channelsOf('DarkSlateGrey'), [47, 79, 79]);
+  assert.deepEqual(channelsOf('grey'), channelsOf('gray'));
 });
