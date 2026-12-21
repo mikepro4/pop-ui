@@ -26,7 +26,7 @@ import type { MenuEntry } from './menu.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { cx, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress } from './use-long-press.ts';
+import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
 
 export type SectionProps = {
@@ -149,15 +149,18 @@ function SectionBase(props: SectionProps): JSX.Element {
   const lines = Array.isArray(menu) ? menu : null;
   // Its menu, given to a context-menu provider when there is one (its lines, then the registry's for a section; with
   // menu={false}, the registry's section menu). Left out, its surface answers.
-  const owned = useOwnMenu(headEl, menu === false ? false : (lines ?? []), 'section', { name: title, from: () => toggleEl.current });
+  // Its head's ground is the head but its actions: a finger's hold on a control there is never the section's (as a
+  // panel's hold is its own only on its ground); a right click anywhere on the head that nothing deeper answers is.
+  const onHead = (target: Element, how: string): boolean => how !== 'touch' || !target.closest?.('.pu-section__actions');
+  const owned = useOwnMenu(headEl, menu === false ? false : (lines ?? []), 'section', { name: title, from: () => toggleEl.current, accepts: onHead });
   const hasMenu = lines !== null || (owned.joined && menu === false);
-  // A right click on the head, or a finger or a pen held still on it: its menu.
-  // Inside a provider a head with no menu leaves a hold unanswered, so the provider answers it as a right click.
+  // A right click on the head, or a finger or a pen held still on it: its menu. A hold a part inside answered first
+  // is that part's alone. Inside a provider a hold that is not the head's is left unanswered, for the provider.
   const { handlers: hold } = useLongPress(
     (at) => {
-      if (hasMenu) owned.show(placeOf(at), at.target);
+      if (hasMenu && onHead(at.target, at.pointerType === 'mouse' ? 'pointer' : 'touch')) owned.show(placeOf(at), at.target);
     },
-    owned.joined ? { accept: () => hasMenu } : {},
+    { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && onHead(at.target, 'touch') } : {}) },
   );
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (event.defaultPrevented || !hasMenu) return;

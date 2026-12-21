@@ -563,3 +563,50 @@ test('a number being typed in is a field by every way, at rest it is the value; 
         }
   assert.deepEqual(results, [], 'every cell as the rule says');
 });
+
+// ------------------------------------------------------- a hold on a control inside a panel or a section's head
+
+test('one rule for a panel and a section, with lines of their own or menu={false}: a hold is theirs only on their ground, a right click anywhere', async () => {
+  const PANEL = { own: ['Collapse all', 'Dock the panel'], named: ['Light', 'Panel from the registry'] };
+  const SECTION = { own: ['Fold all', 'Fold the others'], named: ['Colour', 'Section from the registry'] };
+  const ROUND = ['Paste here'];
+  const results: string[] = [];
+  for (const mode of ['own', 'named'] as const)
+    for (const route of ['hold', 'right click'] as const) {
+      const cases: [string, () => ReactNode, string, string[]][] = [
+        ['panel ground', () => panel(mode === 'named' ? { menu: false } : {}), '#ground', PANEL[mode]],
+        ['panel control', () => panel(mode === 'named' ? { menu: false } : {}), '#plain', route === 'hold' ? ROUND : PANEL[mode]],
+        ['section head', () => section(mode), '.pu-section__toggle', SECTION[mode]],
+        ['section action', () => section(mode), '#act', route === 'hold' ? ROUND : SECTION[mode]],
+        ['section body', () => section(mode), '#row', ROUND],
+      ];
+      for (const [name, tree, sel, want] of cases) {
+        inProvider(tree());
+        const el = dom.document.querySelector(sel)!;
+        if (route === 'hold') await hold(el, (pointerIds += 1));
+        else rightClick(el);
+        const got = menus() > 1 ? ['(two menus)'] : words();
+        if (JSON.stringify(got) !== JSON.stringify(want)) results.push(`${mode} ${route} ${name}: ${JSON.stringify(got)} wanted ${JSON.stringify(want)}`);
+        cleanup();
+      }
+    }
+  assert.deepEqual(results, []);
+});
+
+function section(mode: 'own' | 'named'): ReactNode {
+  return h(Section, {
+    title: 'Colour',
+    menu: mode === 'named' ? false : [{ id: 'own', label: 'Fold all' }],
+    actions: h('button', { type: 'button', id: 'act' }, 'act'),
+    children: h('p', { id: 'row' }, 'rows'),
+  });
+}
+
+test('outside a provider too, a hold on a control among a section’s actions is not the section’s; on its head it is', async () => {
+  mount(section('own'));
+  await hold(dom.document.getElementById('act')!, (pointerIds += 1));
+  assert.equal(menus(), 0);
+  await act(async () => wait(100));
+  await hold(dom.document.querySelector('.pu-section__toggle')!, (pointerIds += 1));
+  assert.deepEqual(words(), ['Fold all']);
+});

@@ -19,7 +19,13 @@ export type HostWays = {
   from?: () => HTMLElement | null;
 };
 
-export type HostEntry = HostWays & { lines: () => readonly MenuEntry[]; kind: string | undefined; name: () => string };
+export type HostEntry = HostWays & {
+  lines: () => readonly MenuEntry[];
+  kind: string | undefined;
+  name: () => string;
+  /** No lines of its own (`false`): it names its kind as data-menu, and is here only for the presses it takes. */
+  readonly named: boolean;
+};
 
 export type MenuHost = {
   /** The parts that joined with lines of their own, by their element. */
@@ -53,6 +59,9 @@ export function useHostedMenu(
       return latest.current.kind;
     },
     name: () => latest.current.name,
+    get named() {
+      return latest.current.lines === false;
+    },
     accepts: (target, how) => latest.current.ways.accepts?.(target, how) ?? true,
     before: (how) => latest.current.ways.before?.(how),
     from: () => latest.current.ways.from?.() ?? null,
@@ -62,7 +71,7 @@ export function useHostedMenu(
   useBrowserLayoutEffect(() => {
     const el = element.current;
     const mine = entry.current!;
-    if (!host || !el || !has) return;
+    if (!host || !el || !(has || latest.current.lines === false)) return;
     host.own.set(el, mine);
     return () => {
       if (host.own.get(el) === mine) host.own.delete(el);

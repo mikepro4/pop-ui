@@ -449,13 +449,19 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   const resolve = useCallback(
     (element: Element, how: MenuHow): Omit<MenuTarget, 'at' | 'how'> | null => {
       const field = typedFieldAt(element);
-      const found = registry.resolve(element);
+      let found = registry.resolve(element);
       if (field) return found;
       // A part's own lines win over a thing at its depth or above it; a thing inside the part wins. A part that does
-      // not take this press (a panel off its ground under a finger) is passed over for what is round it.
+      // not take this press (a panel off its ground under a finger) is passed over for what is round it, whether it
+      // has lines of its own or names its kind (data-menu): one rule either way.
+      for (let named = own.get(found.element); found.tier === 'thing' && named?.named && named.accepts && !named.accepts(element, how); named = own.get(found.element)) {
+        const above = found.element.parentElement;
+        if (!above) break;
+        found = registry.resolve(above);
+      }
       for (let at: Element | null = element; at; at = at.parentElement) {
         const entry = own.get(at);
-        if (!entry || (entry.accepts && !entry.accepts(element, how))) continue;
+        if (!entry || entry.named || (entry.accepts && !entry.accepts(element, how))) continue;
         if (found.tier === 'thing' && found.element !== at && at.contains(found.element)) return found;
         return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
       }
