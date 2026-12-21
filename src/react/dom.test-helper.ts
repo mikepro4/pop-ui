@@ -17,6 +17,7 @@ const names = [
   'UIEvent',
   'MouseEvent',
   'PointerEvent',
+  'WheelEvent',
   'KeyboardEvent',
   'FocusEvent',
   'MutationObserver',
@@ -99,4 +100,30 @@ export function hearEsc(): { count(): number; stop(): void } {
   };
   dom.addEventListener('keydown', listener);
   return { count: () => heard, stop: () => dom.removeEventListener('keydown', listener) };
+}
+
+/** A wheel event: a trackpad's pinch is a wheel with ctrlKey in Chrome and Firefox; a sideways swipe has deltaX. */
+export function wheel(target: Element, more: Keys & { deltaX?: number; deltaY?: number; deltaMode?: number; x?: number; y?: number } = {}): WheelEvent {
+  const { deltaX = 0, deltaY = 0, deltaMode = 0, x = 10, y = 10, ...keys } = more;
+  const event = new dom.WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaX, deltaY, deltaMode, clientX: x, clientY: y, ...keys });
+  // happy-dom's WheelEvent is not a MouseEvent, as a browser's is: the place and the keys are given to it here.
+  const mouse = { clientX: x, clientY: y, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...keys };
+  for (const [name, value] of Object.entries(mouse)) Object.defineProperty(event, name, { configurable: true, value });
+  target.dispatchEvent(event);
+  return event;
+}
+
+/** Safari's gesture event (gesturestart, gesturechange, gestureend), which no other browser has: a plain event with its fields. */
+export function gesture(target: Element, type: 'gesturestart' | 'gesturechange' | 'gestureend', scale: number, x = 10, y = 10): Event {
+  const event = new dom.Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { scale, rotation: 0, clientX: x, clientY: y });
+  target.dispatchEvent(event);
+  return event;
+}
+
+/** A context menu event, as a right click, ⇧ F10 or Android's long press sends it. */
+export function contextMenu(target: Element, x = 10, y = 10): MouseEvent {
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, button: 2, clientX: x, clientY: y });
+  target.dispatchEvent(event);
+  return event;
 }

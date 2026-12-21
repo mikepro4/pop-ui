@@ -19,6 +19,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { announce } from './announce.ts';
+import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
@@ -403,6 +404,8 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const inputRef = useCallback((element: HTMLInputElement | null) => {
     input.current = element;
+    // So that an undo key in this field with nothing typed or stepped goes on to the page's history.
+    if (element) registerField(element, () => draftRef.current !== null || (typing.current !== null && typing.current.current !== typing.current.entry));
   }, []);
 
   const onFocus = useCallback(
