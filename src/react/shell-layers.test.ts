@@ -950,6 +950,34 @@ test('history: on a smooth page the root’s inline scroll-behavior is ‘auto�
   plain();
 });
 
+test('history: a scroll-behavior the application writes on the root while ours stands there is its own, and stays', async () => {
+  const plain = smoothPage();
+  const root = dom.document.documentElement;
+  try {
+    for (const [value, priority] of [['smooth', ''], ['auto', ''], ['smooth', 'important']] as const) {
+      await settled();
+      const hist = fakeHistory();
+      const m = mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: 'one' }));
+      try {
+        dom.scrollTo(40, 600);
+        hist.pressBack();
+        assert.equal(rootStyle(), 'auto|important|in the attribute', 'ours while the browser puts back');
+        root.style.setProperty('scroll-behavior', value, priority); // the application's, within the two frames
+        await frame();
+        await frame();
+        await wait(1100);
+        assert.equal(rootStyle(), `${value}|${priority}|in the attribute`, `${value} ${priority || 'plain'}: the application’s, not overwritten`);
+      } finally {
+        m.unmount();
+        hist.restore();
+        root.removeAttribute('style');
+      }
+    }
+  } finally {
+    plain();
+  }
+});
+
 test('history: the root’s style is never left behind: two put-backs at once, an unmount before the popstate, a popstate that never comes, a page that keeps its scroll itself', async () => {
   const plain = smoothPage();
   const root = dom.document.documentElement;
