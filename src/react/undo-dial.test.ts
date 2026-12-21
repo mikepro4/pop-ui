@@ -263,3 +263,21 @@ for (const where of ['dial', 'row', 'field'] as Where[])
         holds(await judge(probe, { reference: reference.end, cancelled: Boolean(c.cancel) }), `${PART[where]}, ${c.gesture}, ${consumer}`);
       });
   }
+
+/** A known gap, kept here so it is seen and turns green when mended: before a late consumer has applied the first
+ *  gesture's commit, a second gesture begins from the value still given, a stale one. */
+const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+
+test('Dial: two mouse drags, the first one’s commit not yet come back (L): the second begins where the first ended', { todo: STALE }, async () => {
+  const { probe } = mountDial('L', 0.64, 'dial');
+  // No tick between the first release and the second press: the first commit has not been applied yet.
+  for (let g = 0; g < 2; g += 1) {
+    await act(async () => pointer(ruler(), 'pointerdown', 400));
+    for (const x of [410, 440, 460]) {
+      await act(async () => pointer(ruler(), 'pointermove', x));
+      await frame();
+    }
+    await act(async () => pointer(ruler(), 'pointerup', 460, { buttons: 0 }));
+  }
+  holds(await judgeTwo(probe), 'Dial, two mouse drags, L');
+});

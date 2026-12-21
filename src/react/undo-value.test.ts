@@ -270,3 +270,23 @@ for (const consumer of ['C', 'E', 'E″', 'L'] as const)
     await drag(probe, t.q('.pu-value__prefix'), 100, [104, 120]);
     holds(await judgeTwo(probe), `Value, two gestures, ${consumer}`);
   });
+
+/** A known gap, kept here so it is seen and turns green when mended: before a late consumer has applied the first
+ *  gesture's commit, a second gesture begins from the value still given, a stale one. */
+const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+
+test('Value: two track drags, the first one’s commit not yet come back (L): the second begins where the first ended', { todo: STALE }, async () => {
+  const { probe, t } = mountValue('L', 0.64, TRACK);
+  const w = well(t);
+  // No tick between the first release and the second press: the first commit has not been applied yet.
+  for (const [a, z] of [[10, 40], [40, 70]] as const) {
+    await act(async () => pointer(w, 'pointerdown', a));
+    for (const x of [a + 10, a + 20, z])
+      await act(async () => {
+        pointer(w, 'pointermove', x);
+        await frame();
+      });
+    await act(async () => pointer(w, 'pointerup', z));
+  }
+  holds(await judgeTwo(probe), 'Value, two track drags, L');
+});
