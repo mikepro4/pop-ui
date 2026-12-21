@@ -79,7 +79,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   const platform = useKeyPlatform();
   const id = useId();
   const element = useRef<HTMLButtonElement | null>(null);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; from: Element | null } | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; from: Element | null; how: 'keyboard' | 'pointer' | 'hold' } | null>(null);
   const [named, setNamed] = useState(false);
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const off = disabled !== false;
@@ -95,12 +95,12 @@ export function IconButton(props: IconButtonProps): JSX.Element {
 
   const openMenuAtSelf = (): void => {
     const r = element.current?.getBoundingClientRect();
-    if (r) setMenuAt({ x: r.left, y: r.bottom, from: element.current });
+    if (r) setMenuAt({ x: r.left, y: r.bottom, from: element.current, how: 'keyboard' });
   };
   // A finger or a pen held still on it: its menu, or, with none, its name over it. The release after is not a press.
   const hold = useLongPress(
     (at) => {
-      if (lines) setMenuAt({ x: at.x, y: at.y, from: element.current });
+      if (lines) setMenuAt({ x: at.x, y: at.y, from: element.current, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' });
       else setNamed(true);
     },
     { disabled: loading },
@@ -178,7 +178,8 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     lines && menuAt
       ? createElement(Menu, {
           items: lines,
-          anchor: menuAt,
+          anchor: { x: menuAt.x, y: menuAt.y, from: menuAt.from },
+          openedBy: menuAt.how,
           label,
           open: true,
           onOpenChange: (next: boolean) => {

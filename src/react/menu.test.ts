@@ -462,3 +462,103 @@ test('inside a popover whose owner re-renders it with new callbacks: still the t
   assert.ok(dom.document.querySelector('[role="dialog"]'), 'the popover under it did not');
   m.unmount();
 });
+
+test('openedBy says how a menu at a point was opened: the keyboard lands on its first line, a pointer on the menu', () => {
+  const m = mount(h('div', null, h('button', { type: 'button', id: 'b' }, 'B')));
+  const b = m.find('#b')!;
+  // Focused by script: not a keyboard focus, yet ⇧ F10 opened it.
+  act(() => b.focus());
+  m.render(h('div', null, h('button', { type: 'button', id: 'b' }, 'B'), h(Menu, { label: 'M', open: true, openedBy: 'keyboard', anchor: { x: 10, y: 10, from: b }, items: [{ id: 'a', label: 'Alpha' }] })));
+  same(active(), line('a'), 'from the keyboard: its first line');
+  m.render(h('div', null, h('button', { type: 'button', id: 'b' }, 'B')));
+  act(() => b.focus());
+  m.render(h('div', null, h('button', { type: 'button', id: 'b' }, 'B'), h(Menu, { label: 'M', open: true, openedBy: 'pointer', anchor: { x: 10, y: 10, from: b }, items: [{ id: 'a', label: 'Alpha' }] })));
+  same(active(), panel(), 'by a pointer: the menu itself');
+  m.unmount();
+});
+
+test('at a point taken on an element that can take focus, focus goes back to it, unless what had focus was inside it', () => {
+  let close: () => void = () => {};
+  function Owner(props: { from: () => HTMLElement | null }) {
+    const [open, setOpen] = useState(false);
+    close = () => setOpen(false);
+    return h(
+      'div',
+      null,
+      h('div', { id: 'row', tabIndex: -1, onContextMenu: (e: MouseEvent) => (e.preventDefault(), setOpen(true)) }, h('input', { id: 'field' })),
+      h('button', { type: 'button', id: 'elsewhere' }, 'x'),
+      open ? h(Menu, { label: 'Row', open: true, openedBy: 'pointer', anchor: { x: 5, y: 5, from: props.from() }, onOpenChange: (o: boolean) => !o && setOpen(false), items: [{ id: 'a', label: 'Alpha' }] }) : null,
+    );
+  }
+  const m = mount(h(Owner, { from: () => dom.document.getElementById('row') }));
+  // Nothing more specific had focus (the body): back to the row.
+  rightClick(m.find('#row')!);
+  typeKey(panel()!, 'Escape');
+  same(active(), m.find('#row'));
+  // The field inside the row had focus: back to the field.
+  act(() => m.find<HTMLInputElement>('#field')!.focus());
+  rightClick(m.find('#row')!);
+  typeKey(panel()!, 'Escape');
+  same(active(), m.find('#field'));
+  // Something outside the row had focus: the row, where the menu was taken.
+  act(() => m.find('#elsewhere')!.focus());
+  rightClick(m.find('#row')!);
+  typeKey(panel()!, 'Escape');
+  same(active(), m.find('#row'));
+  void close;
+  m.unmount();
+});
+
+test('closed by its owner while focus is in it: focus goes back to the trigger', () => {
+  const view = (open: boolean) => h(Menu, { label: 'M', open, onOpenChange: () => {}, items: [{ id: 'a', label: 'Alpha' }], trigger: h('button', { type: 'button', id: 't' }, 'M') });
+  const m = mount(view(false));
+  act(() => m.find('#t')!.focus());
+  m.render(view(true));
+  typeKey(panel()!, 'ArrowDown');
+  same(active(), line('a'));
+  m.render(view(false));
+  same(panel(), null);
+  same(active(), m.find('#t'));
+  m.unmount();
+});
+
+test('a key still being composed (an input method) is not a letter to look for', () => {
+  const m = mount(h(Menu, { label: 'M', items: [{ id: 'alpha', label: 'Alpha' }, { id: 'blur', label: 'Blur' }], trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  typeKey(m.find('#t')!, 'ArrowDown');
+  const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'b', isComposing: true });
+  fire(active()!, event);
+  same(active(), line('alpha'));
+  m.unmount();
+});
+
+test('placed before focus lands: a hidden menu could not take it', () => {
+  const proto = dom.HTMLElement.prototype as unknown as { focus: (o?: FocusOptions) => void };
+  const before = proto.focus;
+  const seen: (string | null)[] = [];
+  proto.focus = function (this: HTMLElement, o?: FocusOptions) {
+    const box = this.closest('.pu-menu');
+    if (box) seen.push(box.getAttribute('data-placed'));
+    return before.call(this, o);
+  };
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  press(m.find('#trigger')!);
+  press(m.find('#trigger')!);
+  proto.focus = before;
+  assert.ok(seen.length >= 2);
+  assert.ok(seen.every((placed) => placed === ''), 'data-placed was set each time focus came in');
+  m.unmount();
+});
+
+test('it keeps the scope of where it was opened while open: a region that turns dark makes it dark', async () => {
+  const view = (theme: string) => h('section', { 'data-theme': theme }, h(Menu, { label: 'M', items: [{ id: 'a', label: 'Alpha' }], trigger: h('button', { type: 'button', id: 't' }, 'M') }));
+  const m = mount(view('light'));
+  press(m.find('#t')!);
+  assert.equal(panel()!.getAttribute('data-theme'), 'light');
+  m.render(view('dark'));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  assert.equal(panel()!.getAttribute('data-theme'), 'dark');
+  m.unmount();
+});

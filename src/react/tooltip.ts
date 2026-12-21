@@ -7,7 +7,7 @@
 // change of the window's size.
 import { cloneElement, createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactElement, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { carryScope, edgesOf, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, standBeside, watchViewport } from './float.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { useLayer } from './layers.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
@@ -17,8 +17,11 @@ export type TooltipProps = {
   label: string;
   /** As the key table writes them: "⇧ ⌘ Z". Shown as the platform writes them. */
   keys?: string;
-  /** One sentence of what it does. */
-  more?: string;
+  /**
+   * One sentence of what it does. Or lines under the name, each with its keys if it has them: what a part says about
+   * itself in several lines (a row's name: "Add a keyframe" with K, then its sentence, then why it is disabled).
+   */
+  more?: string | readonly TooltipLine[];
   side?: Side;
   align?: Align;
   /** The rest before it shows, in ms. Default 350. */
@@ -32,6 +35,9 @@ export type TooltipProps = {
   /** The one element it belongs to; it must take a ref and pass its props on. */
   children: ReactElement;
 };
+
+/** A line under a tooltip's name: words, or words with the keys that do them. */
+export type TooltipLine = string | { words: string; keys?: string };
 
 /** Along a row: how long after the last tooltip went the next one still shows without a wait. */
 const WARM_MS = 400;
@@ -134,13 +140,18 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 
   // While it shows it is counted for the row, sits on the layer stack (Esc reaches it first; it holds no press) and
   // goes when anything scrolls or the window changes size.
-  useLayer(shown, {
-    holds: () => false,
-    surface: () => box.current,
-    passive: true,
-    escape: () => setAsked(false),
-    outside: () => setAsked(false),
-  }, () => control.current?.ownerDocument);
+  // Forced open (`open`), Esc does not close it: then it leaves Esc to the layers below and the application.
+  useLayer(
+    shown,
+    {
+      holds: () => false,
+      surface: () => box.current,
+      passive: true,
+      ...(open === true ? {} : { escape: () => setAsked(false) }),
+      outside: () => setAsked(false),
+    },
+    () => control.current?.ownerDocument,
+  );
   useEffect(() => {
     if (!shown) return;
     row.showing += 1;
@@ -152,14 +163,16 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     };
   }, [shown]);
 
-  // Placed once drawn, measured as laid out, and again only when its words change.
+  // Placed once drawn, measured as laid out, and again only when its words change; it keeps the scope of its control.
+  const words = typeof more === 'string' || more === undefined ? more : JSON.stringify(more);
   useBrowserLayoutEffect(() => {
     const el = box.current;
     const at = control.current;
     if (!shown || !el || !at) return;
-    carryScope(at, el);
+    const stop = followScope(() => control.current, el);
     standBeside(el, edgesOf(at), { side, align, gap: 8 });
-  }, [shown, label, keys, more, side, align]);
+    return stop;
+  }, [shown, label, keys, words, side, align]);
 
   const theirs = (children.props ?? {}) as { ref?: Ref<HTMLElement>; 'aria-describedby'?: string };
   const ref = useMemo(() => joinRefs(control, theirs.ref), [theirs.ref]);
@@ -176,7 +189,16 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       createElement('span', { className: 'pu-tooltip__name' }, label),
       keys ? createElement(KeyTiles, { keys, className: 'pu-tooltip__keys' }) : null,
     ),
-    more ? createElement('span', { className: 'pu-tooltip__more' }, more) : null,
+    ...(typeof more === 'string' ? [more] : (more ?? [])).map((line, index) =>
+      typeof line === 'string'
+        ? createElement('span', { key: index, className: 'pu-tooltip__more' }, line)
+        : createElement(
+            'span',
+            { key: index, className: 'pu-tooltip__more pu-tooltip__more--keyed' },
+            line.words,
+            line.keys ? createElement(KeyTiles, { keys: line.keys, className: 'pu-tooltip__keys' }) : null,
+          ),
+    ),
   );
   return createElement(Fragment, null, child, createPortal(tip, control.current?.ownerDocument.body ?? document.body));
 }

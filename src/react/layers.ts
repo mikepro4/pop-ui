@@ -36,6 +36,8 @@ type Stack = {
   stopListening: (() => void) | null;
   /** The elements this stack made inert, each with the inert value it had before. */
   made: Map<Element, string | null>;
+  /** While a modal layer is open: the body's children, watched, so one added later is made inert too. */
+  bodyWatch: MutationObserver | null;
 };
 
 const stacks = new WeakMap<Document, Stack>();
@@ -43,7 +45,7 @@ const stacks = new WeakMap<Document, Stack>();
 function stackFor(doc: Document): Stack {
   let stack = stacks.get(doc);
   if (!stack) {
-    stack = { entries: [], stopListening: null, made: new Map() };
+    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null };
     stacks.set(doc, stack);
   }
   return stack;
@@ -64,7 +66,8 @@ function listen(doc: Document, stack: Stack): void {
     layer.escape(event);
   };
   const press = (event: PointerEvent): void => {
-    const node = event.target as Node | null;
+    // The node pressed, inside a shadow root too (the event's target is then the root's host).
+    const node = (event.composedPath?.()[0] ?? event.target) as Node | null;
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
@@ -117,7 +120,15 @@ function settle(doc: Document, stack: Stack): void {
   for (const el of wanted) {
     if (stack.made.has(el)) continue;
     stack.made.set(el, el.getAttribute('inert'));
-    el.setAttribute('inert', '');
+    if (!el.hasAttribute('inert')) el.setAttribute('inert', '');
+  }
+  const Observer = doc.defaultView?.MutationObserver;
+  if (from >= 0 && doc.body && Observer && !stack.bodyWatch) {
+    stack.bodyWatch = new Observer(() => settle(doc, stack));
+    stack.bodyWatch.observe(doc.body, { childList: true });
+  } else if (from < 0 && stack.bodyWatch) {
+    stack.bodyWatch.disconnect();
+    stack.bodyWatch = null;
   }
 }
 

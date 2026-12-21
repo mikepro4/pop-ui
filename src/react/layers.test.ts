@@ -1,0 +1,91 @@
+// The layer stack on its own: Esc to the top layer that answers it, kept from the layers under a modal one that does
+// not; a press offered from the top, read where it truly landed (inside a shadow root too); the page inert under a
+// modal layer, but for the live region, with every inert value an element had before given back, and a child added
+// to the body while it is open made inert too.
+import { dom, hearEsc } from './dom.test-helper.ts';
+import { mount, press, typeKey, cleanup } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useRef } from 'react';
+import { layersOpen, useLayer, type LayerHandlers } from './layers.ts';
+
+afterEach(cleanup);
+
+function Layer(props: { id: string; open: boolean; modal?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean }) {
+  const surface = useRef<HTMLDivElement | null>(null);
+  const handlers: LayerHandlers = {
+    holds: (node) => Boolean(surface.current?.contains(node) || props.holds?.(node)),
+    surface: () => surface.current,
+    modal: props.modal ?? false,
+    outside: () => props.heard.push(`${props.id}:outside`),
+    ...(props.escape === false ? {} : { escape: () => props.heard.push(`${props.id}:esc`) }),
+  };
+  useLayer(props.open, handlers);
+  return h('div', { ref: surface, id: props.id, tabIndex: -1 }, h('button', { type: 'button', id: `${props.id}-in` }, props.id));
+}
+
+test('a modal layer that does not answer Esc still keeps it from the layers under it', () => {
+  const heard: string[] = [];
+  const esc = hearEsc();
+  const m = mount(h('div', null, h(Layer, { id: 'below', open: true, heard }), h(Layer, { id: 'modal', open: true, modal: true, escape: false, heard })));
+  typeKey(m.find('#modal-in')!, 'Escape');
+  assert.deepEqual(heard, [], 'the layer under the modal one heard nothing');
+  assert.equal(esc.count(), 1, 'the Esc is left to the application');
+  esc.stop();
+  m.unmount();
+});
+
+test('under a modal layer the live region stays live, and every inert value is given back as it was', () => {
+  const region = dom.document.createElement('div');
+  region.setAttribute('aria-live', 'polite');
+  const was = dom.document.createElement('div');
+  was.setAttribute('inert', 'kept');
+  dom.document.body.append(region, was);
+  const heard: string[] = [];
+  const view = (open: boolean) => h(Layer, { id: 'modal', open, modal: true, heard });
+  const m = mount(view(true));
+  assert.equal(region.hasAttribute('inert'), false, 'the live region is never inert');
+  assert.equal(was.getAttribute('inert'), 'kept');
+  assert.equal(m.host.hasAttribute('inert'), false, 'the modal layer’s own surface is live');
+  m.render(view(false));
+  assert.equal(was.getAttribute('inert'), 'kept', 'what was inert before stays inert, with its value');
+  assert.equal(region.hasAttribute('inert'), false);
+  region.remove();
+  was.remove();
+  m.unmount();
+});
+
+test('a child added to the body while a modal layer is open is made inert, and live again when it closes', async () => {
+  const heard: string[] = [];
+  const view = (open: boolean) => h(Layer, { id: 'modal', open, modal: true, heard });
+  const m = mount(view(true));
+  const late = dom.document.createElement('div');
+  dom.document.body.append(late);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  assert.equal(late.hasAttribute('inert'), true);
+  m.render(view(false));
+  assert.equal(late.hasAttribute('inert'), false);
+  late.remove();
+  m.unmount();
+});
+
+test('a press is read where it truly landed: inside a shadow root, the node in it, not the root’s host', () => {
+  const host = dom.document.createElement('div');
+  dom.document.body.append(host);
+  const root = host.attachShadow({ mode: 'open' });
+  const inner = dom.document.createElement('button');
+  root.append(inner);
+  const heard: string[] = [];
+  const m = mount(h(Layer, { id: 'menu', open: true, heard, holds: (node) => node === inner }));
+  act(() => {
+    inner.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, composed: true, pointerType: 'mouse' }));
+  });
+  assert.deepEqual(heard, [], 'a press on the element it holds, inside a shadow root, is not outside it');
+  press(dom.document.body);
+  assert.deepEqual(heard, ['menu:outside']);
+  assert.equal(layersOpen(dom.document), 1);
+  host.remove();
+  m.unmount();
+});

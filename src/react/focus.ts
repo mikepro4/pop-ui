@@ -7,6 +7,11 @@ import { topSurface } from './layers.ts';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"])';
 
+/** Whether an element can take focus: a control, or anything with a tabindex. */
+export function isFocusable(el: Element | null | undefined): el is HTMLElement {
+  return Boolean(el && (el.hasAttribute('tabindex') || el.matches(FOCUSABLE)));
+}
+
 /** The controls of an element that ⇥ reaches, in order. */
 export function focusables(root: Element): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('[inert]') && !el.closest('[hidden]'));
@@ -33,7 +38,7 @@ export function rememberOpener(element: HTMLElement | null): Opener {
 /** Gives focus back to an opener, or to the best place near it. */
 export function returnFocus(doc: Document, opener: Opener): void {
   if (take(opener.element)) return;
-  for (const el of opener.around) if (el.isConnected && (el.hasAttribute('tabindex') || el.matches(FOCUSABLE)) && take(el)) return;
+  for (const el of opener.around) if (el.isConnected && isFocusable(el) && take(el)) return;
   const below = topSurface(doc);
   if (below && (take(focusables(below)[0]) || take(below))) return;
 }

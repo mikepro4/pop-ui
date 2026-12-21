@@ -35,17 +35,10 @@ export type Request = {
   rtl?: boolean;
 };
 
-export type Spot = {
-  /** The part's top-left corner. */
-  x: number;
-  y: number;
-  /** The side it ended on. */
-  side: Side;
-  /** The alignment it ended with, as asked (start and end are not swapped back for rtl). */
-  align: Align;
-  /** The tallest it may be drawn there: a list taller than this scrolls. */
-  maxHeight: number;
-};
+/** Where the part goes: the rectangle it takes (held to its room), the side and alignment it ended with, and the
+ *  room it has along the window's height there (a list taller than its room scrolls). Not rounded: the page rounds
+ *  where it writes it. */
+export type Placement = { box: Edges; side: Side; align: Align; room: number };
 
 type Axis = 'x' | 'y';
 
@@ -61,7 +54,7 @@ const low = (e: Edges, axis: Axis): number => (axis === 'x' ? e.left : e.top);
 const high = (e: Edges, axis: Axis): number => (axis === 'x' ? e.right : e.bottom);
 const within = (value: number, min: number, max: number): number => (max < min ? min : value < min ? min : value > max ? max : value);
 
-export function placeBeside(request: Request): Spot {
+export function placeBeside(request: Request): Placement {
   const { anchor, viewport } = request;
   const gap = request.gap ?? 6;
   const margin = request.margin ?? 8;
@@ -89,8 +82,12 @@ export function placeBeside(request: Request): Spot {
   const cross: Axis = axis === 'x' ? 'y' : 'x';
 
   // Along the side's own axis. A list cannot grow narrower, but it can scroll: on a top or bottom side it is held to
-  // the free length; on a left or right side it is pushed inside the field.
-  const drawn = axis === 'y' ? Math.min(length(axis), Math.max(0, chosen.free)) : length(axis);
+  // the free length (never more than the field; with no free length at all, the whole field, over the anchor); on a
+  // left or right side it is pushed inside the field.
+  const fieldHeight = Math.max(0, field.bottom - field.top);
+  const free = Math.min(fieldHeight, Math.max(0, chosen.free));
+  const room = axis === 'y' ? (free > 0 ? free : fieldHeight) : fieldHeight;
+  const drawn = axis === 'y' ? Math.min(length(axis), room) : length(axis);
   const along = outward > 0 ? high(anchor, axis) + gap : low(anchor, axis) - gap - drawn;
   const main = within(along, low(field, axis), high(field, axis) - drawn);
 
@@ -106,10 +103,10 @@ export function placeBeside(request: Request): Spot {
   const at = align === 'start' ? asStart : align === 'end' ? asEnd : (low(anchor, cross) + high(anchor, cross) - size) / 2;
   const across = within(at, low(field, cross), high(field, cross) - size);
 
-  const x = axis === 'x' ? main : across;
-  const y = axis === 'y' ? main : across;
-  const maxHeight = axis === 'y' ? Math.max(0, chosen.free) : field.bottom - field.top;
-  return { x: Math.round(x), y: Math.round(y), side: chosen.side, align, maxHeight: Math.max(0, Math.floor(maxHeight)) };
+  const left = axis === 'x' ? main : across;
+  const top = axis === 'y' ? main : across;
+  const height = axis === 'y' ? drawn : Math.min(request.height, room);
+  return { box: { left, top, right: left + request.width, bottom: top + height }, side: chosen.side, align, room };
 }
 
 /** A point, as edges that meet. */

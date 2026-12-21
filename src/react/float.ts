@@ -1,10 +1,10 @@
 'use client';
-// What every floating part does to its own element: take on the scope of the place it was opened from, measure
-// itself as laid out (not as an opening animation happens to scale it), stand where placement says, and hear the
-// window scroll or change size while it is open. Floating parts are drawn at the end of the body, outside the
-// region that opened them, so a theme, a density, a direction or a language set on that region would otherwise not
-// reach them.
-import { placeBeside, type Edges, type Request, type Spot } from './place.ts';
+// What every floating part does to its own element: take on the scope of the place it was opened from (and keep it,
+// should that place change while it is open), measure itself as laid out (not as an opening animation happens to
+// scale it), stand where placement says, and hear the window scroll or change size while it is open. Floating parts
+// are drawn at the end of the body, outside the region that opened them, so a theme, a density, a direction or a
+// language set on that region would otherwise not reach them.
+import { placeBeside, type Edges, type Placement, type Request } from './place.ts';
 
 /** The attributes a region sets for everything inside it, carried onto a floating part. */
 const SCOPE = ['data-theme', 'data-density', 'dir', 'lang'] as const;
@@ -13,9 +13,23 @@ const SCOPE = ['data-theme', 'data-density', 'dir', 'lang'] as const;
 export function carryScope(from: Element | null | undefined, part: Element): void {
   for (const name of SCOPE) {
     const value = from?.closest(`[${name}]`)?.getAttribute(name) ?? null;
-    if (value === null) part.removeAttribute(name);
-    else if (part.getAttribute(name) !== value) part.setAttribute(name, value);
+    if (value === null) {
+      if (part.hasAttribute(name)) part.removeAttribute(name);
+    } else if (part.getAttribute(name) !== value) part.setAttribute(name, value);
   }
+}
+
+/**
+ * Carries the scope now, and again whenever a theme, a density, a direction or a language changes anywhere in the
+ * document while the part is open (a region turning light under an open menu). Returns the way to stop.
+ */
+export function followScope(from: () => Element | null | undefined, part: Element): () => void {
+  carryScope(from(), part);
+  const Observer = part.ownerDocument.defaultView?.MutationObserver;
+  if (!Observer) return () => {};
+  const watch = new Observer(() => carryScope(from(), part));
+  watch.observe(part.ownerDocument.documentElement, { subtree: true, attributes: true, attributeFilter: [...SCOPE] });
+  return () => watch.disconnect();
 }
 
 /** Whether an element reads right to left: its nearest dir, else the computed direction. */
@@ -33,13 +47,14 @@ export function edgesOf(element: Element): Edges {
 }
 
 /**
- * Measures `part` as laid out, places it beside `anchor` and writes the result to it: its corner, its side, a height
- * it may not pass (when `hold` is set) and data-placed, which shows it.
+ * Measures `part` as laid out, places it beside `anchor` and writes the result to it, in whole pixels: its corner, its
+ * side, a height it may not pass (when `hold` is set: a list taller than its room scrolls) and data-placed, which
+ * shows it.
  */
-export function standBeside(part: HTMLElement, anchor: Edges, ask: Omit<Request, 'anchor' | 'width' | 'height' | 'viewport'>, hold = false): Spot {
+export function standBeside(part: HTMLElement, anchor: Edges, ask: Omit<Request, 'anchor' | 'width' | 'height' | 'viewport'>, hold = false): Placement {
   const view = part.ownerDocument.defaultView;
   if (hold) part.style.maxHeight = '';
-  const spot = placeBeside({
+  const placed = placeBeside({
     ...ask,
     anchor,
     width: part.offsetWidth,
@@ -47,12 +62,12 @@ export function standBeside(part: HTMLElement, anchor: Edges, ask: Omit<Request,
     viewport: { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 },
     rtl: ask.rtl ?? isRtl(part),
   });
-  part.style.left = `${spot.x}px`;
-  part.style.top = `${spot.y}px`;
-  if (hold && spot.maxHeight > 0 && part.offsetHeight > spot.maxHeight) part.style.maxHeight = `${spot.maxHeight}px`;
-  part.setAttribute('data-side', spot.side);
+  part.style.left = `${Math.round(placed.box.left)}px`;
+  part.style.top = `${Math.round(placed.box.top)}px`;
+  if (hold && part.offsetHeight > placed.room) part.style.maxHeight = `${Math.floor(placed.room)}px`;
+  part.setAttribute('data-side', placed.side);
   part.setAttribute('data-placed', '');
-  return spot;
+  return placed;
 }
 
 /**
@@ -67,4 +82,15 @@ export function watchViewport(view: Window | null | undefined, heard: (event: Ev
     view.removeEventListener('scroll', heard, true);
     view.removeEventListener('resize', heard);
   };
+}
+
+/** Calls `changed` when any of the elements changes size, until the returned function is called. */
+export function watchSize(elements: readonly (Element | null | undefined)[], changed: () => void): () => void {
+  const first = elements.find((el) => el);
+  const Observer = first?.ownerDocument.defaultView?.ResizeObserver;
+  if (!first || !Observer) return () => {};
+  // It also reports each element once as it starts: one more placement, harmless.
+  const watch = new Observer(() => changed());
+  for (const el of elements) if (el) watch.observe(el);
+  return () => watch.disconnect();
 }

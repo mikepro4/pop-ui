@@ -183,3 +183,36 @@ test('unmounted while shown: no listener on the window or the document and no la
   watch.stop();
   same(tip(), null);
 });
+
+test('lines under the name, each with its keys if it has them', () => {
+  const m = mount(
+    h(Tooltip, { label: 'Glow', more: [{ words: 'Add a keyframe', keys: 'K' }, 'How far the light reaches.', 'Locked by the brand'], children: h('button', { type: 'button', id: 'b' }) }),
+  );
+  focusByKeys(m.find('#b')!);
+  assert.deepEqual([...tip()!.children].map((line) => line.textContent), ['Glow', 'Add a keyframeK', 'How far the light reaches.', 'Locked by the brand']);
+  assert.equal(tip()!.children[1]!.querySelector('.pu-tooltip__keys')?.textContent, 'K');
+  m.unmount();
+});
+
+test('the pointer moving onto a child of its control is not a leave', async () => {
+  const m = mount(h(Tooltip, { label: 'Size', delay: 0, children: h('button', { type: 'button', id: 'b' }, h('span', { id: 'inner' }, 'S')) }));
+  hover(m.find('#b')!);
+  await wait(20);
+  assert.ok(tip());
+  fire(m.find('#b')!, new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: m.find('#inner') }));
+  assert.ok(tip(), 'still shown');
+  leave(m.find('#b')!);
+  same(tip(), null);
+  m.unmount();
+});
+
+test('forced open, Esc does not close it, and it leaves the Esc to the application', () => {
+  const esc = hearEsc();
+  const m = mount(h(Tooltip, { label: 'Glow', open: true, children: h('button', { type: 'button', id: 'b' }) }));
+  assert.ok(tip());
+  typeKey(m.find('#b')!, 'Escape');
+  assert.ok(tip(), 'still shown');
+  assert.equal(esc.count(), 1, 'the application heard its Esc');
+  esc.stop();
+  m.unmount();
+});

@@ -23,7 +23,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { carryScope, edgesOf, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, standBeside, watchSize, watchViewport } from './float.ts';
 import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
@@ -103,32 +103,6 @@ export function Popover(props: PopoverProps): JSX.Element {
     doc,
   );
 
-  // As it opens: remember what had focus, move focus in.
-  useBrowserLayoutEffect(() => {
-    if (!open) return;
-    const el = surface.current;
-    if (!el) return;
-    const home = el.ownerDocument;
-    const had = home.activeElement;
-    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== home.body ? had : null));
-    closing.current = null;
-    if (initialFocus !== 'none') {
-      const target = initialFocus === 'first' ? (focusables(el)[0] ?? el) : (initialFocus.current ?? el);
-      target.focus({ preventScroll: true });
-    }
-  }, [open]);
-  // As it closes by any way but a press outside, focus that was in it (or was lost with it) goes back to what opened
-  // it. After the commit, once the surface (and an opener closed with it) has left the page, and after a modal layer
-  // has made the page live again.
-  useEffect(() => {
-    const el = surface.current;
-    if (!open || !el) return;
-    const home = el.ownerDocument;
-    return () => {
-      if (closing.current === null && focusIsIn(home, el)) returnFocus(home, opener.current);
-    };
-  }, [open]);
-
   const anchorEdges = (): Edges | null => {
     if (anchor && !('current' in anchor)) return pointEdges(anchor);
     const el = anchorElement(anchor) ?? triggerEl.current;
@@ -142,31 +116,66 @@ export function Popover(props: PopoverProps): JSX.Element {
     const el = surface.current;
     const at = anchorEdges();
     if (!el || !at) return;
-    standBeside(el, at, { side, align, gap: offset });
+    // Taller than its room, it is held to it and scrolls: it never covers its anchor.
+    standBeside(el, at, { side, align, gap: offset }, true);
   };
   const placeLatest = useRef(placeNow);
   placeLatest.current = placeNow;
-  // Placed as it opens, in the scope it was opened from; then beside its anchor, at most once a frame, while anything
-  // scrolls or the window changes size. No listener while closed.
+
+  // As it opens, in this order: remember what had focus; take the scope it was opened from (and keep it while open);
+  // stand beside its anchor, which shows it (a hidden element cannot take focus); then move focus in.
   useBrowserLayoutEffect(() => {
+    if (!open) return;
+    const el = surface.current;
+    if (!el) return;
+    const home = el.ownerDocument;
+    const had = home.activeElement;
+    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== home.body ? had : null));
+    closing.current = null;
+    const stop = followScope(scopeFrom, el);
+    placeNow();
+    if (initialFocus !== 'none') {
+      // Its first control: in its body, before the head's close button.
+      const body = el.querySelector('.pu-popover__body');
+      const target = initialFocus === 'first' ? ((body && focusables(body)[0]) ?? focusables(el)[0] ?? el) : (initialFocus.current ?? el);
+      target.focus({ preventScroll: true });
+    }
+    return stop;
+  }, [open]);
+  // Placed again when the side, the alignment or the distance asked for change while open.
+  useBrowserLayoutEffect(() => {
+    if (open) placeLatest.current();
+  }, [side, align, offset]);
+  // As it closes by any way but a press outside, focus that was in it (or was lost with it) goes back to what opened
+  // it. After the commit, once the surface (and an opener closed with it) has left the page, and after a modal layer
+  // has made the page live again.
+  useEffect(() => {
     const el = surface.current;
     if (!open || !el) return;
-    carryScope(scopeFrom(), el);
-    placeNow();
-  }, [open, side, align, offset]);
+    const home = el.ownerDocument;
+    return () => {
+      if (closing.current === null && focusIsIn(home, el)) returnFocus(home, opener.current);
+    };
+  }, [open]);
+  // While open it stays beside its anchor, at most once a frame: when anything scrolls, the window changes size, or
+  // its own content or its anchor changes size. No listener or observer while closed.
   useEffect(() => {
-    if (!open) return;
+    const el = surface.current;
+    if (!open || !el) return;
     const view = doc().defaultView;
     let frame = 0;
-    const stop = watchViewport(view, () => {
+    const again = (): void => {
       if (frame || !view) return;
       frame = view.requestAnimationFrame(() => {
         frame = 0;
         placeLatest.current();
       });
-    });
+    };
+    const stopView = watchViewport(view, again);
+    const stopSize = watchSize([el, anchorElement(anchor) ?? triggerEl.current], again);
     return () => {
-      stop();
+      stopView();
+      stopSize();
       if (frame) view?.cancelAnimationFrame(frame);
     };
   }, [open]);

@@ -26,8 +26,8 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { carryScope, edgesOf, isRtl, standBeside, watchViewport } from './float.ts';
-import { focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { edgesOf, followScope, isRtl, standBeside, watchViewport } from './float.ts';
+import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useLayer } from './layers.ts';
@@ -71,6 +71,12 @@ export type MenuProps = {
   minWidth?: number;
   /** Lines still coming: drawn as that many quiet lines, and the menu keeps its least width. */
   loading?: number;
+  /**
+   * How a menu without a trigger was opened. From the keyboard (⇧ F10, the Menu key) focus lands on its first line;
+   * by a pointer, or by a hold (a finger or a pen held still, still down as it opens), on the menu itself. Left out,
+   * it is read from whether the keyboard had focus.
+   */
+  openedBy?: 'keyboard' | 'pointer' | 'hold';
 };
 
 /** Where focus goes as a level opens, or is asked to again: its first line, its last, the menu itself (opened by a
@@ -211,8 +217,9 @@ function MenuList(props: ListProps): JSX.Element {
     const el = panel.current;
     const at = props.anchor();
     if (!el || !at) return;
-    carryScope(props.scopeFrom(), el);
+    const stop = followScope(props.scopeFrom, el);
     standBeside(el, at, { side, align, gap, ...(props.fallback ? { fallback: props.fallback } : {}) }, true);
+    return stop;
   }, [shape, anchorKey, side, align, gap]);
   useBrowserLayoutEffect(() => {
     if (landing === 'none') return;
@@ -281,7 +288,7 @@ function MenuList(props: ListProps): JSX.Element {
     } else if (event.key === outward) {
       take();
       if (level > 0) back();
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
       // Disabled lines are found too, to hear their reason.
       take();
       const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);
@@ -434,7 +441,7 @@ function MenuList(props: ListProps): JSX.Element {
 
 /** The menu: a trigger that opens it, or an anchor it opens at. */
 export function Menu(props: MenuProps): JSX.Element {
-  const { items, trigger, anchor, label, side = 'bottom', align = 'start', open: given, defaultOpen = false, onOpenChange, minWidth, loading } = props;
+  const { items, trigger, anchor, label, side = 'bottom', align = 'start', open: given, defaultOpen = false, onOpenChange, minWidth, loading, openedBy } = props;
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const [landing, setLanding] = useState<Landing>('menu');
@@ -445,9 +452,13 @@ export function Menu(props: MenuProps): JSX.Element {
   const opener = useRef<Opener>({ element: null, around: [] });
   if (open && !wasOpen.current) {
     // A menu opened at an anchor from the keyboard (⇧ F10 on a focused thing) lands on its first line.
-    if (!trigger) atAnchorLanding.current = keyboardHasFocus() ? 'first' : 'menu';
+    if (!trigger) atAnchorLanding.current = (openedBy ? openedBy === 'keyboard' : keyboardHasFocus()) ? 'first' : 'menu';
     const had = typeof document === 'undefined' ? null : document.activeElement;
-    opener.current = rememberOpener(triggerEl.current ?? (had instanceof HTMLElement && had !== document.body ? had : null));
+    const focused = had instanceof HTMLElement && had !== document.body ? had : null;
+    // Focus goes back to what had it. At a point taken on an element that can take focus (a row's field, a button),
+    // to that element, unless what had focus was inside it.
+    const from = anchor && !('current' in anchor) && isFocusable(anchor.from) ? anchor.from : null;
+    opener.current = rememberOpener(triggerEl.current ?? (from ? (focused && from.contains(focused) ? focused : from) : focused));
   }
   wasOpen.current = open;
   const [menuId] = useState(() => {
@@ -498,6 +509,33 @@ export function Menu(props: MenuProps): JSX.Element {
     };
     // close and giveBack read refs only.
   }, [open, menuId]);
+
+  // Opened by a hold, the finger is still down. Its lift would end in the mouse events made for pages that know no
+  // touch: a mousedown on whatever is under the finger, which takes focus from the menu (then Esc reaches nothing),
+  // and a click. So the lift's touchend is cancelled, which stops them; where the browser does not let it be
+  // cancelled, focus is put back on the menu at the click that follows.
+  useBrowserLayoutEffect(() => {
+    if (!open || openedBy !== 'hold') return;
+    const view = doc()?.defaultView;
+    if (!view) return;
+    const inMenu = (): boolean => Boolean(view.document.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`));
+    const regain = (): void => {
+      if (!inMenu()) view.document.querySelector<HTMLElement>(`[data-pu-menu="${menuId}"][data-pu-menu-level="0"]`)?.focus({ preventScroll: true });
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lifted = (event: TouchEvent): void => {
+      view.removeEventListener('touchend', lifted, true);
+      if (event.cancelable) event.preventDefault();
+      view.addEventListener('click', regain, true);
+      timer = setTimeout(() => view.removeEventListener('click', regain, true), 1000);
+    };
+    view.addEventListener('touchend', lifted, { capture: true, passive: false });
+    return () => {
+      clearTimeout(timer);
+      view.removeEventListener('touchend', lifted, true);
+      view.removeEventListener('click', regain, true);
+    };
+  }, [open]);
 
   const scopeFrom = (): Element | null => {
     if (triggerEl.current) return triggerEl.current;

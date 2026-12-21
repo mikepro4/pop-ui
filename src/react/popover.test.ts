@@ -317,3 +317,87 @@ test('while open it stays beside its anchor as the page scrolls, at most once a 
   restore();
   m.unmount();
 });
+
+test('placed before focus moves in (a hidden surface could not take it), modal or not', () => {
+  for (const modal of [false, true]) {
+    const proto = dom.HTMLElement.prototype as unknown as { focus: (o?: FocusOptions) => void };
+    const before = proto.focus;
+    const seen: (string | null)[] = [];
+    proto.focus = function (this: HTMLElement, o?: FocusOptions) {
+      const box = this.closest('.pu-popover');
+      if (box) seen.push(box.getAttribute('data-placed'));
+      return before.call(this, o);
+    };
+    const m = form({ modal });
+    press(m.find('#trigger')!);
+    proto.focus = before;
+    assert.deepEqual(seen, [''], modal ? 'modal' : 'non-modal');
+    same(active(), m.find('#value'));
+    typeKey(active()!, 'Escape');
+    m.unmount();
+  }
+});
+
+test('while open it is placed again when its content or its anchor changes size, at most once a frame', async () => {
+  const observed: { el: Element[]; report: () => void }[] = [];
+  const view = dom as unknown as Record<string, unknown>;
+  const had = view.ResizeObserver;
+  view.ResizeObserver = class {
+    el: Element[] = [];
+    report: () => void;
+    constructor(report: () => void) {
+      this.report = report;
+      observed.push(this);
+    }
+    observe(el: Element) {
+      this.el.push(el);
+    }
+    disconnect() {
+      const at = observed.indexOf(this);
+      if (at >= 0) observed.splice(at, 1);
+    }
+  };
+  let restore = sizeAll('pu-popover', 200, 100);
+  const m = mount(h(Popover, { label: 'Key', side: 'top', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input') }));
+  placeAt(m.find('#trigger')!, { left: 100, top: 600, width: 40, height: 24 });
+  press(m.find('#trigger')!);
+  assert.equal(surface()!.style.top, `${600 - 6 - 100}px`);
+  assert.equal(observed.length, 1);
+  assert.ok(observed[0]!.el.includes(surface()!) && observed[0]!.el.includes(m.find('#trigger')!), 'its surface and its anchor');
+  // Its content grew: placed again so that it does not cover its trigger.
+  restore();
+  restore = sizeAll('pu-popover', 200, 520);
+  act(() => {
+    observed[0]!.report();
+    observed[0]!.report();
+  });
+  await wait(40);
+  assert.equal(surface()!.style.top, `${600 - 6 - 520}px`);
+  typeKey(active()!, 'Escape');
+  assert.equal(observed.length, 0, 'no observer while closed');
+  restore();
+  view.ResizeObserver = had;
+  m.unmount();
+});
+
+test('with a head, focus moves to the first control of its body, not to the head’s close button', () => {
+  const m = form({ title: 'Key' });
+  press(m.find('#trigger')!);
+  same(active(), m.find('#value'));
+  m.unmount();
+  const n = mount(h(Popover, { label: 'Key', title: 'Key', open: true, anchor: { x: 10, y: 10 }, children: h('p', null, 'Nothing to press') }));
+  assert.equal(active()?.getAttribute('aria-label'), 'Close', 'no control in its body: the close button');
+  n.unmount();
+});
+
+test('taller than its room, it is held to it and scrolls, never covering its anchor', () => {
+  const restore = sizeAll('pu-popover', 200, 900);
+  const m = mount(h(Popover, { label: 'Key', side: 'top', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input') }));
+  placeAt(m.find('#trigger')!, { left: 100, top: 400, width: 40, height: 24 });
+  press(m.find('#trigger')!);
+  assert.equal(surface()!.getAttribute('data-side'), 'top');
+  assert.equal(surface()!.style.maxHeight, `${400 - 6 - 8}px`);
+  assert.equal(surface()!.style.top, '8px');
+  restore();
+  m.unmount();
+});
