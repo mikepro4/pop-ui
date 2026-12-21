@@ -83,7 +83,7 @@ export const MESSAGES: Messages = {
   dialFigure: (label, said) => `${label}: ${said}. Press to type, press twice to reset.`,
   fineChip: (factor) => `Fine × ${factor}`,
   padRange: (min, max, was) => `${min} to ${max}, was ${was}`,
-  padDelete: 'Delete a figure',
+  padDelete: 'Erase the last digit',
   padMinus: 'Minus',
   padPoint: 'Point',
   units: {

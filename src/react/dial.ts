@@ -15,7 +15,7 @@ import { MinusIcon, PlusIcon } from '../icons/icons.ts';
 import { Glyph } from './glyphs.ts';
 import { Keyframe } from './keyframe.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
@@ -91,6 +91,20 @@ export function buttonStep(o: { min?: number | undefined; max?: number | undefin
   return (o.max - o.min) / o.step > 200 ? (o.max - o.min) / 100 : o.step;
 }
 
+/**
+ * One press of minus or plus: the next value of the grid of `by` (counted from `origin`) in that direction. A value
+ * on the grid moves a whole `by`; one between two marks of the grid goes to the nearer mark ahead (3.37 with a step of
+ * 1: minus gives 3, plus 4).
+ */
+export function stepAlong(value: number, sign: 1 | -1, by: number, origin = 0): number {
+  if (!(by > 0)) return value;
+  const at = (value - origin) / by;
+  const near = Math.round(at);
+  const onGrid = Math.abs(at - near) < 1e-9;
+  const mark = onGrid ? near + sign : sign > 0 ? Math.ceil(at) : Math.floor(at);
+  return origin + mark * by;
+}
+
 /** How fine a finger moves the scale at a speed (px per ms, smoothed): 1, a half, or a fifth. */
 export function fineFor(speed: number): 1 | 0.5 | 0.2 {
   const s = Math.abs(speed);
@@ -151,6 +165,9 @@ function DialBase(props: DialProps): JSX.Element {
   const perUnit = bounded ? span / (max - min) : pixelsPerStep / step;
   const origin = bounded ? min : resetValue;
   const xOf = (v: number): number => (v - origin) * perUnit;
+  // Where the scale stands for a value: a missing one (not a finite number) leaves it at the middle of its range, or
+  // at the reset value when it has none, with the needle over no number.
+  const placeOf = (v: number): number => (Number.isFinite(v) ? xOf(v) : bounded ? span / 2 : 0);
 
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
@@ -193,7 +210,7 @@ function DialBase(props: DialProps): JSX.Element {
     const el = root.current;
     if (!el) return;
     const busy = live.current !== null || run.current !== null || stepRun.current !== null;
-    el.style.setProperty('--pu-dial-x', `${Math.round((x ?? l.xOf(at)) * 100) / 100}px`);
+    el.style.setProperty('--pu-dial-x', `${Math.round((x ?? placeOf(at)) * 100) / 100}px`);
     if (Math.abs(at - l.resetValue) < l.step / 2) el.setAttribute('data-at-reset', '');
     else el.removeAttribute('data-at-reset');
     const text = l.mixed && !busy ? l.messages.mixed : write(at);
@@ -203,7 +220,7 @@ function DialBase(props: DialProps): JSX.Element {
     if (slider && !(l.mixed && !busy)) {
       const unitName = l.unit ? (l.messages.units[l.unit] ?? l.unit) : '';
       slider.setAttribute('aria-valuenow', String(at));
-      slider.setAttribute('aria-valuetext', unitName ? `${write(at)} ${unitName}` : write(at));
+      slider.setAttribute('aria-valuetext', !Number.isFinite(at) ? l.messages.noValue : unitName ? `${write(at)} ${unitName}` : write(at));
     }
   }
 
@@ -332,7 +349,7 @@ function DialBase(props: DialProps): JSX.Element {
     }
     clearTimeout(r.timer);
     const before = r.current;
-    r.current = settle(before + sign * buttonStep({ min: l.min, max: l.max, step: l.step }));
+    r.current = settle(stepAlong(before, sign, buttonStep({ min: l.min, max: l.max, step: l.step }), l.min ?? 0));
     input(r.current, r.gesture);
     ticks(before, r.current);
     r.timer = setTimeout(endSteps, STEP_RUN_MS);
@@ -508,14 +525,14 @@ function DialBase(props: DialProps): JSX.Element {
     if (onMenu && !off) onMenu();
   });
   const menuHandlers = onMenu
-    ? {
+    ? ownEvents({
         onPointerDown: hold.onPointerDown,
         onPointerMove: hold.onPointerMove,
         onPointerUp: hold.onPointerUp,
         onPointerCancel: hold.onPointerCancel,
         onPointerLeave: hold.onPointerLeave,
         onContextMenu: hold.onContextMenu,
-      }
+      })
     : {};
 
   const shown = mixed ? messages.mixed : v.shown || '–';
@@ -527,7 +544,7 @@ function DialBase(props: DialProps): JSX.Element {
     createElement(
       'div',
       { className: 'pu-dial__name', ...menuHandlers },
-      createElement('span', { className: 'pu-dial__label' }, label),
+      createElement('span', { className: 'pu-dial__label', dir: 'auto' }, label),
       about !== undefined ? createElement('span', { id: aboutId, className: 'pu-dial__about' }, about) : null,
       reason ? createElement('span', { id: reasonId, className: 'pu-dial__reason' }, reason) : null,
     ),
@@ -580,8 +597,7 @@ function DialBase(props: DialProps): JSX.Element {
       'aria-describedby': [about !== undefined ? aboutId : '', reason ? reasonId : ''].filter(Boolean).join(' ') || undefined,
       'data-bounded': bounded || undefined,
       'data-pu-no-drag': '',
-      onKeyDown: onRulerKey,
-      onKeyUp: v.trackProps.onKeyUp,
+      ...ownEvents({ onKeyDown: onRulerKey, onKeyUp: v.trackProps.onKeyUp }),
       onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
         primary.current = event.pointerId;
       },
@@ -639,7 +655,7 @@ function DialBase(props: DialProps): JSX.Element {
       {
         ref: joinRefs<HTMLDivElement | null>(root, props.ref),
         className: cx('pu-dial', className),
-        style: { '--pu-dial-x': `${Math.round(xOf(Number.isFinite(value) ? value : resetValue) * 100) / 100}px`, '--pu-dial-reset': `${Math.round(xOf(resetValue) * 100) / 100}px` } as Record<string, string>,
+        style: { '--pu-dial-x': `${Math.round(placeOf(value) * 100) / 100}px`, '--pu-dial-reset': `${Math.round(xOf(resetValue) * 100) / 100}px` } as Record<string, string>,
         'data-keyed': keyed === 'none' ? undefined : keyed,
         'data-mixed': mixed || undefined,
         'data-disabled': off || undefined,
@@ -654,23 +670,52 @@ function DialBase(props: DialProps): JSX.Element {
   );
 }
 
-const PAD_KEYS = ['1', '2', '3', 'delete', '4', '5', '6', 'minus', '7', '8', '9', 'point', 'reset', '0', 'done'] as const;
-type PadKey = (typeof PAD_KEYS)[number];
+/** A figure on the pad, held as its sign and the characters after it (digits and at most one point). */
+type Figure = { negative: boolean; digits: string };
+const BLANK: Figure = { negative: false, digits: '' };
+
+/** The pad's keys, row by row, as the spec lays them out; every one but a digit says what it does. */
+type PadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'erase' | 'sign' | 'point' | 'reset' | 'done';
+const KEY_ROWS: readonly (readonly PadKey[])[] = [
+  ['1', '2', '3', 'erase'],
+  ['4', '5', '6', 'sign'],
+  ['7', '8', '9', 'point'],
+  ['reset', '0', 'done'],
+];
+
+/** The figure after one key ('done' is the pad's, not the figure's). */
+export function typedOn(figure: Figure, key: PadKey, resetValue?: number): Figure {
+  switch (key) {
+    case 'sign':
+      return { ...figure, negative: !figure.negative };
+    case 'erase':
+      return figure.digits ? { ...figure, digits: figure.digits.slice(0, -1) } : BLANK;
+    case 'point':
+      return figure.digits.includes('.') ? figure : { ...figure, digits: `${figure.digits || '0'}.` };
+    case 'reset':
+      return resetValue === undefined ? BLANK : { negative: resetValue < 0, digits: String(Math.abs(resetValue)) };
+    case 'done':
+      return figure;
+    default:
+      return { ...figure, digits: figure.digits + key };
+  }
+}
 
 /** POP UI's own number pad (a phone's decimal pad has no minus): a modal sheet fitted to its keys. */
 function NumberPad(props: NumberPadProps): JSX.Element {
   const { open, label, value, step, min, max, unit, units, resetValue, onDone, onClose } = props;
   const messages = useMessages();
-  const [text, setText] = useState('');
+  const [figure, setFigure] = useState<Figure>(BLANK);
   const home = useRef<HTMLDivElement | null>(null);
   // A fresh figure each time it opens.
   useEffect(() => {
-    if (open) setText('');
+    if (open) setFigure(BLANK);
   }, [open]);
   const precision = precisionOf(step);
   const locale = (): string => home.current?.ownerDocument.documentElement.lang || 'en';
   const write = (at: number): string => writeValue(at, { locale: locale(), decimals: decimalsOf(step), precision });
-  const read = text === '' || text === '-' ? null : readTyped(text, { current: value, unit, units, min, max });
+  const typed = figure.digits === '' ? null : `${figure.negative ? '-' : ''}${figure.digits}`;
+  const read = typed === null ? null : readTyped(typed, { current: value, unit, units, min, max });
   const kept = read === null ? null : settleValue(read, { min, max, precision });
   const outside = read !== null && kept !== null && kept !== read && min !== undefined && max !== undefined;
   const note = outside && kept !== null ? messages.outOfRange(min as number, max as number, kept) : undefined;
@@ -685,26 +730,17 @@ function NumberPad(props: NumberPadProps): JSX.Element {
   };
   const press = (key: PadKey): void => {
     if (key === 'done') finish();
-    else if (key === 'delete') setText((t) => t.slice(0, -1));
-    else if (key === 'minus') setText((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`));
-    else if (key === 'point') setText((t) => (t.includes('.') ? t : `${t === '' || t === '-' ? `${t}0` : t}.`));
-    else if (key === 'reset') setText(resetValue === undefined ? '' : String(resetValue));
-    else setText((t) => t + key);
+    else setFigure((now) => typedOn(now, key, resetValue));
   };
-  const face = (key: PadKey): ReactNode =>
-    key === 'delete'
-      ? createElement(Glyph, { name: 'delete-back' })
-      : key === 'minus'
-        ? createElement(MinusIcon, {})
-        : key === 'point'
-          ? '.'
-          : key === 'reset'
-            ? messages.resetWord
-            : key === 'done'
-              ? messages.done
-              : key;
-  const name = (key: PadKey): string | undefined =>
-    key === 'delete' ? messages.padDelete : key === 'minus' ? messages.padMinus : key === 'point' ? messages.padPoint : undefined;
+  const faces: Partial<Record<PadKey, () => ReactNode>> = {
+    erase: () => createElement(Glyph, { name: 'delete-back' }),
+    sign: () => createElement(MinusIcon, {}),
+    point: () => '.',
+    reset: () => messages.resetWord,
+    done: () => messages.done,
+  };
+  const names: Partial<Record<PadKey, string>> = { erase: messages.padDelete, sign: messages.padMinus, point: messages.padPoint };
+  const shown = figure.digits === '' && !figure.negative ? null : `${figure.negative ? '−' : ''}${figure.digits}`;
 
   return createElement(Sheet, {
     modal: true,
@@ -726,8 +762,8 @@ function NumberPad(props: NumberPadProps): JSX.Element {
           if (e.metaKey || e.ctrlKey || e.altKey) return;
           let key: PadKey | null = null;
           if (/^[0-9]$/.test(e.key)) key = e.key as PadKey;
-          else if (e.key === 'Backspace') key = 'delete';
-          else if (e.key === '-') key = 'minus';
+          else if (e.key === 'Backspace') key = 'erase';
+          else if (e.key === '-') key = 'sign';
           else if (e.key === '.' || e.key === ',') key = 'point';
           else if (e.key === 'Enter' && !(e.target as Element).closest?.('button')) key = 'done';
           if (!key) return;
@@ -738,7 +774,7 @@ function NumberPad(props: NumberPadProps): JSX.Element {
       createElement(
         'div',
         { className: 'pu-pad__figure' },
-        createElement('span', { className: 'pu-pad__number', 'data-empty': text === '' || undefined }, text === '' ? write(value) : text.replace('-', '−')),
+        createElement('span', { className: 'pu-pad__number', 'data-empty': shown === null || undefined }, shown ?? write(value)),
         unit ? createElement('span', { className: 'pu-pad__unit' }, unit) : null,
       ),
       createElement(
@@ -749,11 +785,11 @@ function NumberPad(props: NumberPadProps): JSX.Element {
       createElement(
         'div',
         { className: 'pu-pad__keys' },
-        PAD_KEYS.map((key) =>
+        KEY_ROWS.flat().map((key) =>
           createElement(
             'button',
-            { key, type: 'button', className: 'pu-pad__key', 'data-key': key, 'data-done': key === 'done' || undefined, 'aria-label': name(key), onClick: () => press(key) },
-            face(key),
+            { key, type: 'button', className: 'pu-pad__key', 'data-key': key, 'data-done': key === 'done' || undefined, 'aria-label': names[key], onClick: () => press(key) },
+            faces[key]?.() ?? key,
           ),
         ),
       ),
