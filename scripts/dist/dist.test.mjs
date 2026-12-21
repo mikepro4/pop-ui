@@ -308,12 +308,12 @@ test('the picture’s parts from the built package, bundled and minified (React 
     Frame: 26600,
     // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before). Then the hold of a late
     // store's commits (HoldCommits, commit-hold.ts), one commit or one cancel a gesture, and a cancel's value decided
-    // as its gesture begins: 24766 measured.
+    // as its gesture begins: 24764 measured.
     Handle: 27100,
     // Its rows already brought the Sheet and the menu; the sheet forms of Menu and Popover added to them, and then the
     // pinch kept from its start, Esc on a held arrow and the late commit of an ended gesture: 64407 measured (61584
     // with the sheet forms alone, 59473 before them). About a tenth of room. Then the hold of a late store's commits, one
-    // commit or one cancel a gesture, and a cancel's value decided as its gesture begins: 66256 measured.
+    // commit or one cancel a gesture, a cancel's value decided as its gesture begins, and the ends of a run of keys: 66431 measured.
     Lights: 70900,
     Button: 6400,
   };
