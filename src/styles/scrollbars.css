@@ -13,12 +13,13 @@
  *   a page             12 px   6 px            8 px                8 px     the scope's
  *   a panel            10 px   6 px            8 px                8 px     32 px
  *   the compact scope   8 px   4 px            6 px                6 px     24 px
+ *   the touch scope     none: a finger scrolls by dragging the content
  *
- * The thumb is the ink at 30% at rest (findable, never louder than the work), 44% under the pointer (3 : 1 on every
- * ground, as a control must be) and 56% while held. The lane shows at 4% under the pointer and stops 4 px short of
+ * The thumb is the ink at 30% at rest (findable, never louder than the work), under the pointer 44% in dark and 46%
+ * in light (3 : 1 on every ground, as a control must be), and 56% while held. The lane shows at 4% under the pointer and stops 4 px short of
  * each end, so a round thumb never runs into a panel's rounded corner. The bar is caught across its whole width:
  * the clear border round the thumb is part of it. A scroller's bar size comes from its density scope
- * (--pu-scrollbar); mark a scroller that is a whole page with data-scroll="page".
+ * (--pu-scrollbar); mark a scroller that is a whole page with data-pu-scroll="page".
  *
  * Four traps, each answered below:
  *
@@ -134,13 +135,13 @@
       }
 
       /* A page: the window (Chrome takes the window's bar from <body> as well as from <html>, so both are named)
-         and any scroller marked data-scroll="page". 12 px, the thumb inset by 3. */
+         and any scroller marked data-pu-scroll="page". 12 px, the thumb inset by 3. */
       [data-os="windows"]::-webkit-scrollbar,
       [data-os="linux"]::-webkit-scrollbar,
       [data-os="windows"] > body::-webkit-scrollbar,
       [data-os="linux"] > body::-webkit-scrollbar,
-      [data-os="windows"] [data-scroll="page"]::-webkit-scrollbar,
-      [data-os="linux"] [data-scroll="page"]::-webkit-scrollbar {
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar {
         width: var(--pu-scrollbar-page);
         height: var(--pu-scrollbar-page);
       }
@@ -149,8 +150,8 @@
       [data-os="linux"]::-webkit-scrollbar-thumb,
       [data-os="windows"] > body::-webkit-scrollbar-thumb,
       [data-os="linux"] > body::-webkit-scrollbar-thumb,
-      [data-os="windows"] [data-scroll="page"]::-webkit-scrollbar-thumb,
-      [data-os="linux"] [data-scroll="page"]::-webkit-scrollbar-thumb {
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb {
         border-width: var(--pu-scrollbar-page-inset);
       }
 
@@ -158,14 +159,14 @@
       [data-os="linux"]::-webkit-scrollbar-thumb:hover,
       [data-os="windows"] > body::-webkit-scrollbar-thumb:hover,
       [data-os="linux"] > body::-webkit-scrollbar-thumb:hover,
-      [data-os="windows"] [data-scroll="page"]::-webkit-scrollbar-thumb:hover,
-      [data-os="linux"] [data-scroll="page"]::-webkit-scrollbar-thumb:hover,
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:hover,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:hover,
       [data-os="windows"]::-webkit-scrollbar-thumb:active,
       [data-os="linux"]::-webkit-scrollbar-thumb:active,
       [data-os="windows"] > body::-webkit-scrollbar-thumb:active,
       [data-os="linux"] > body::-webkit-scrollbar-thumb:active,
-      [data-os="windows"] [data-scroll="page"]::-webkit-scrollbar-thumb:active,
-      [data-os="linux"] [data-scroll="page"]::-webkit-scrollbar-thumb:active {
+      [data-os="windows"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:active,
+      [data-os="linux"] [data-pu-scroll="page"]::-webkit-scrollbar-thumb:active {
         border-width: calc(var(--pu-scrollbar-page-inset) - 1px);
       }
     }

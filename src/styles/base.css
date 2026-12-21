@@ -1,6 +1,6 @@
 /*
  * The base: the few rules every part of POP UI shares. They touch POP UI's own elements only (everything whose
- * class starts with pu-) and the attributes POP UI defines (data-kind-hue, data-cursor, data-gesture), never the
+ * class starts with pu-) and the attributes POP UI defines (data-pu-kind-hue, data-pu-cursor, data-pu-gesture), never the
  * rest of your page. Every selector of a part is wrapped in :where(), so it weighs nothing and a component's own
  * rule, or yours, always wins.
  */
@@ -23,7 +23,7 @@
   }
 
   /* Round things are true circles: a 50% radius alone would be drawn as a squircle under a superellipse. */
-  :where(.pu-round, [data-round]) {
+  :where(.pu-round, [data-pu-round]) {
     border-radius: var(--pu-radius-round);
     corner-shape: round;
   }
@@ -34,9 +34,9 @@
    * One focus rule for every part. The ring shows when focus came from the keyboard (:focus-visible), and in a field
    * being typed in however it was reached; never after a press of the pointer on a button, a row or a tile.
    *
-   *   default                 1.5 px of the full accent inside the edge (--pu-focus-ring)
-   *   data-focus="on-accent"  white instead, on a control filled with the accent (--pu-focus-ring-on-accent)
-   *   data-focus="outside"    on a colour or a picture: 2 px outside it, still inside the part's own box
+   *   default                    1.5 px of the full accent inside the edge (--pu-focus-ring)
+   *   data-pu-focus="on-accent"  white instead, on a control filled with the accent (--pu-focus-ring-on-accent)
+   *   data-pu-focus="outside"    on a colour or a picture: 2 px outside it, still inside the part's own box
    *
    * The ring is drawn as a shadow inside the edge so that it never meets a neighbour; the accent line at 62% is
    * too faint for a focus indicator (under 3 : 1), so the ring is always the full accent.
@@ -45,17 +45,19 @@
     outline: none;
   }
 
+  /* The second selector is a field of POP UI's own that takes typing (not a checkbox, a radio, a slider, a colour,
+     a file or a button: a press of the pointer on those shows nothing). A field of yours inside a part of POP UI is
+     not touched: it keeps your own focus style. */
   :where([class^="pu-"], [class*=" pu-"]):focus-visible,
-  :where(input.pu-field, textarea.pu-field, [contenteditable="true"].pu-field, [contenteditable=""].pu-field):focus,
-  :where([class^="pu-"], [class*=" pu-"]) :where(input, textarea, [contenteditable="true"], [contenteditable=""]):focus {
+  :where(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"], [type="hidden"])):where([class^="pu-"], [class*=" pu-"]):focus {
     box-shadow: var(--pu-focus-ring);
   }
 
-  :where([class^="pu-"], [class*=" pu-"])[data-focus="on-accent"]:focus-visible {
+  :where([class^="pu-"], [class*=" pu-"])[data-pu-focus="on-accent"]:focus-visible {
     box-shadow: var(--pu-focus-ring-on-accent);
   }
 
-  :where([class^="pu-"], [class*=" pu-"])[data-focus="outside"]:focus-visible {
+  :where([class^="pu-"], [class*=" pu-"])[data-pu-focus="outside"]:focus-visible {
     box-shadow: none;
     outline: var(--pu-focus-width) solid var(--pu-accent);
     outline-offset: var(--pu-focus-gap);
@@ -64,12 +66,12 @@
   /* In a contrast theme shadows are taken away: the ring becomes a real outline in the system's colour. */
   @media (forced-colors: active) {
     :where([class^="pu-"], [class*=" pu-"]):focus-visible,
-    :where([class^="pu-"], [class*=" pu-"]) :where(input, textarea, [contenteditable="true"], [contenteditable=""]):focus {
+    :where(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"], [type="hidden"])):where([class^="pu-"], [class*=" pu-"]):focus {
       outline: 2px solid Highlight;
       outline-offset: -2px;
     }
 
-    :where([class^="pu-"], [class*=" pu-"])[data-focus="outside"]:focus-visible {
+    :where([class^="pu-"], [class*=" pu-"])[data-pu-focus="outside"]:focus-visible {
       outline: 2px solid Highlight;
       outline-offset: var(--pu-focus-gap);
     }
@@ -121,37 +123,37 @@
 
   /* --------------------------------------------------------------------------------------------- kind hues */
 
-  /* A thing of a kind carries data-kind-hue="1" to "7" (or "group"); inside it, --pu-kind is its hue. It is shown
+  /* A thing of a kind carries data-pu-kind-hue="1" to "7" (or "group"); inside it, --pu-kind is its hue. It is shown
      as a small round dot before the word or as a tint of the whole fill, never as a line along one edge. */
-  [data-kind-hue="1"] {
+  [data-pu-kind-hue="1"] {
     --pu-kind: var(--pu-kind-1);
   }
 
-  [data-kind-hue="2"] {
+  [data-pu-kind-hue="2"] {
     --pu-kind: var(--pu-kind-2);
   }
 
-  [data-kind-hue="3"] {
+  [data-pu-kind-hue="3"] {
     --pu-kind: var(--pu-kind-3);
   }
 
-  [data-kind-hue="4"] {
+  [data-pu-kind-hue="4"] {
     --pu-kind: var(--pu-kind-4);
   }
 
-  [data-kind-hue="5"] {
+  [data-pu-kind-hue="5"] {
     --pu-kind: var(--pu-kind-5);
   }
 
-  [data-kind-hue="6"] {
+  [data-pu-kind-hue="6"] {
     --pu-kind: var(--pu-kind-6);
   }
 
-  [data-kind-hue="7"] {
+  [data-pu-kind-hue="7"] {
     --pu-kind: var(--pu-kind-7);
   }
 
-  [data-kind-hue="group"] {
+  [data-pu-kind-hue="group"] {
     --pu-kind: var(--pu-kind-group);
   }
 
@@ -172,98 +174,98 @@
   /* ------------------------------------------------------------------------------------------------ cursors */
 
   /* At rest a part marks what a press there would do. */
-  [data-cursor="arrow"] {
+  [data-pu-cursor="arrow"] {
     cursor: var(--pu-cursor-arrow);
   }
 
-  [data-cursor="resize-ew"] {
+  [data-pu-cursor="resize-ew"] {
     cursor: var(--pu-cursor-resize-ew);
   }
 
-  [data-cursor="resize-ns"] {
+  [data-pu-cursor="resize-ns"] {
     cursor: var(--pu-cursor-resize-ns);
   }
 
-  [data-cursor="resize-nwse"] {
+  [data-pu-cursor="resize-nwse"] {
     cursor: var(--pu-cursor-resize-nwse);
   }
 
-  [data-cursor="resize-nesw"] {
+  [data-pu-cursor="resize-nesw"] {
     cursor: var(--pu-cursor-resize-nesw);
   }
 
-  [data-cursor="edge-col"] {
+  [data-pu-cursor="edge-col"] {
     cursor: var(--pu-cursor-edge-col);
   }
 
-  [data-cursor="edge-row"] {
+  [data-pu-cursor="edge-row"] {
     cursor: var(--pu-cursor-edge-row);
   }
 
-  [data-cursor="grab"] {
+  [data-pu-cursor="grab"] {
     cursor: var(--pu-cursor-grab);
   }
 
-  [data-cursor="text"] {
+  [data-pu-cursor="text"] {
     cursor: var(--pu-cursor-text);
   }
 
-  [data-cursor="aim"] {
+  [data-pu-cursor="aim"] {
     cursor: var(--pu-cursor-aim);
   }
 
-  [data-cursor="wait"] {
+  [data-pu-cursor="wait"] {
     cursor: var(--pu-cursor-wait);
   }
 
   /*
-   * During a gesture the part that runs it writes data-gesture on <html>, from the moment the drag starts until it
+   * During a gesture the part that runs it writes data-pu-gesture on <html>, from the moment the drag starts until it
    * ends or is cancelled, so the cursor holds wherever the pointer goes, off the handle and over any panel. Moving
    * a thing (carry) keeps the arrow; only panning the view takes the closed hand. The !important lives inside
    * @layer pop-ui and lasts only as long as the gesture.
    */
-  :root[data-gesture="carry"] {
+  :root[data-pu-gesture="carry"] {
     --pu-cursor-now: var(--pu-cursor-arrow);
   }
 
-  :root[data-gesture="copy"] {
+  :root[data-pu-gesture="copy"] {
     --pu-cursor-now: var(--pu-cursor-copy);
   }
 
-  :root[data-gesture="refused"] {
+  :root[data-pu-gesture="refused"] {
     --pu-cursor-now: var(--pu-cursor-refused);
   }
 
-  :root[data-gesture="pan"] {
+  :root[data-pu-gesture="pan"] {
     --pu-cursor-now: var(--pu-cursor-grabbing);
   }
 
-  :root[data-gesture="resize-ew"] {
+  :root[data-pu-gesture="resize-ew"] {
     --pu-cursor-now: var(--pu-cursor-resize-ew);
   }
 
-  :root[data-gesture="resize-ns"] {
+  :root[data-pu-gesture="resize-ns"] {
     --pu-cursor-now: var(--pu-cursor-resize-ns);
   }
 
-  :root[data-gesture="resize-nwse"] {
+  :root[data-pu-gesture="resize-nwse"] {
     --pu-cursor-now: var(--pu-cursor-resize-nwse);
   }
 
-  :root[data-gesture="resize-nesw"] {
+  :root[data-pu-gesture="resize-nesw"] {
     --pu-cursor-now: var(--pu-cursor-resize-nesw);
   }
 
-  :root[data-gesture="edge-col"] {
+  :root[data-pu-gesture="edge-col"] {
     --pu-cursor-now: var(--pu-cursor-edge-col);
   }
 
-  :root[data-gesture="edge-row"] {
+  :root[data-pu-gesture="edge-row"] {
     --pu-cursor-now: var(--pu-cursor-edge-row);
   }
 
-  :root[data-gesture],
-  :root[data-gesture] * {
+  :root[data-pu-gesture],
+  :root[data-pu-gesture] * {
     cursor: var(--pu-cursor-now, var(--pu-cursor-arrow)) !important;
   }
 
