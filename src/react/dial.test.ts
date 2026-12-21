@@ -337,6 +337,9 @@ test('what a reader hears is the number shown: a binary fraction’s dust is rou
   const { renderToString } = await import('react-dom/server');
   const noisy = { label: 'Width', min: 0, max: 5000, step: 1, resetValue: 0, unit: 'px', value: 1250.0000000000002 } as DialProps;
   assert.match(renderToString(h(Dial, noisy)), /aria-valuenow="1250"/, 'the server’s markup');
+  const fine = { label: 'Glow', min: 0, max: 2, step: 0.01, resetValue: 0, unit: 's' };
+  assert.match(renderToString(h(Dial, { ...fine, value: 0.1 + 0.2 } as DialProps)), /aria-valuenow="0.3"/, 'the server’s markup keeps the decimals');
+  assert.match(renderToString(h(Dial, { ...fine, value: 0.645 } as DialProps)), /aria-valuenow="0.645"/, 'and the one more than the step');
   dial(newLog(), { ...noisy, defaultValue: undefined } as Partial<DialProps>);
   assert.equal(ruler().getAttribute('aria-valuenow'), '1250', 'drawn in the page');
   assert.equal(ruler().getAttribute('aria-valuetext'), '1250 pixels');
