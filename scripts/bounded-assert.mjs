@@ -21,12 +21,12 @@
 //   the arrays differ at index 25000: expected -1, got 25000 (got 50000 items, expected 50000)
 // Small values go to Node's own function untouched, so an ordinary failure keeps Node's own message and diff.
 //
-// Known gaps, which the runner's memory caps catch: an AssertionError that a test builds itself with large `actual`
-// and `expected` and a strict operator still prints both (the class is not replaced: others compare it by identity);
-// and what Node prints that the walk does not count. The walk counts every string and symbol description it meets,
-// keys (symbols included), an error's message and stack, a function's name and the class it extends, and the name of
-// an object's constructor. It does not count a `Symbol.toStringTag` (`Object [tag]`), a boxed string's text, the
-// source of a RegExp, or the text Node writes around each value: the bounds on values, depth and items limit those.
+// What the walk counts: every value it meets up to the bounds; every string and symbol description, keys (symbols
+// included), an error's message and stack, every name along a function's prototypes, and every constructor's names
+// and `Symbol.toStringTag` along an object's prototypes. It cannot foresee everything Node prints. What it misses is
+// caught by the runner's memory caps, which is why the caps stay. One such gap is known: an AssertionError that a
+// test builds itself with large `actual` and `expected` and a strict operator still prints both (the class is not
+// replaced: others compare it by identity).
 //
 // It is a preload: scripts/test.mjs passes `--import` with this file to every test process, so every test file is
 // covered, whatever it imports. src/react/safe-assert.test-helper.ts imports it too, so a DOM test run by hand is
@@ -63,7 +63,41 @@ const setSize = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyD
 const bufferLength = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get);
 const viewBuffer = /** @type {(this: unknown) => unknown} */ (Object.getOwnPropertyDescriptor(DataView.prototype, 'buffer')?.get);
 
-/** @typedef {{ characters: number, lines: number }} Budget */
+/**
+ * What the walk has counted: characters and lines of the strings a printout would show, and, for this walk only, the
+ * names already read from each function (null when a name cannot be known without running a getter).
+ * @typedef {{ characters: number, lines: number }} Cost
+ * @typedef {Cost & { names: Map<object, Cost | null> }} Budget
+ */
+
+/** Steps along a prototype chain before it counts as too large: chains this long are not written by hand. */
+const STEPS = 1_000;
+
+/**
+ * The built-in prototypes whose `Symbol.toStringTag` is a getter of the language's own, which returns a short name:
+ * %TypedArray%.prototype (a typed array's own kind) and Iterator.prototype. Any other getter is never run.
+ */
+const BUILT_IN_TAGS = new Set(
+  [Object.getPrototypeOf(Uint8Array.prototype), /** @type {any} */ (globalThis).Iterator?.prototype].filter(
+    (proto) => Reflect.getOwnPropertyDescriptor(proto ?? {}, Symbol.toStringTag)?.get,
+  ),
+);
+
+const newBudget = () => /** @type {Budget} */ ({ characters: 0, lines: 0, names: new Map() });
+
+/** The characters and lines of a string. */
+function costOf(/** @type {string} */ text) {
+  let lines = 0;
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) lines += 1;
+  return { characters: text.length, lines };
+}
+
+/** Adds a cost to the budget; true when the budget is spent. */
+function spendCost(/** @type {Budget} */ budget, /** @type {Cost} */ cost) {
+  budget.characters += cost.characters;
+  budget.lines += cost.lines;
+  return budget.characters > LIMITS.characters || budget.lines > LIMITS.lines;
+}
 
 /** Counts a string the printout would show against the budget; true when the budget is spent. */
 function spend(/** @type {Budget} */ budget, /** @type {string} */ text) {
@@ -77,27 +111,63 @@ function spend(/** @type {Budget} */ budget, /** @type {string} */ text) {
 const spendSymbol = (/** @type {Budget} */ budget, /** @type {symbol} */ symbol) => spend(budget, symbol.description ?? '');
 
 /**
- * Counts a function's own name, read through its descriptor, as a printout shows it (`[Function: name]`,
- * `[class name]`); a name given by a getter is too large to know without running it.
+ * Every name a printout could show for a function: each own `name` along the function's prototype chain, read
+ * through descriptors (Node prints the first it finds, and a class the one it extends). Counting them all is more
+ * than Node prints, so no rule of Node's for which one it picks can get past it. Null when a name comes from a
+ * getter, a proxy is met or the chain is endless.
  */
-function spendName(/** @type {Budget} */ budget, /** @type {object} */ fn) {
-  const described = Reflect.getOwnPropertyDescriptor(fn, 'name');
-  if (!described) return false;
-  if (described.get) return true;
-  return typeof described.value === 'string' && spend(budget, described.value);
+function namesOf(/** @type {Budget} */ budget, /** @type {object} */ fn) {
+  const known = budget.names.get(fn);
+  if (known !== undefined) return known;
+  /** @type {Cost | null} */
+  let cost = { characters: 0, lines: 0 };
+  /** @type {object | null} */
+  let at = fn;
+  for (let step = 0; at !== null; step += 1) {
+    if (step >= STEPS || types.isProxy(at)) {
+      cost = null;
+      break;
+    }
+    const described = Reflect.getOwnPropertyDescriptor(at, 'name');
+    if (described?.get) {
+      cost = null;
+      break;
+    }
+    if (typeof described?.value === 'string') {
+      const own = costOf(described.value);
+      cost.characters += own.characters;
+      cost.lines += own.lines;
+    }
+    at = Object.getPrototypeOf(at);
+  }
+  budget.names.set(fn, cost);
+  return cost;
+}
+
+/** Counts a function's names (`[Function: name]`, `[class name extends Other]`); true when too large. */
+function spendFunction(/** @type {Budget} */ budget, /** @type {object} */ fn) {
+  const cost = namesOf(budget, fn);
+  return cost === null || spendCost(budget, cost);
 }
 
 /**
- * Counts the name of an object's constructor, which a printout shows before it (`Thing {`): the first `constructor`
- * along its prototypes, as Node finds it, read through descriptors. A proxy among them is not read.
+ * Counts what a printout shows before an object's braces: the name of its constructor (`Thing {`) and its
+ * `Symbol.toStringTag` (`Object [tag] {`). Node looks for each along the object's prototypes, with rules of its own
+ * (it skips a constructor the object is not an instance of, or one with an empty name). This counts every
+ * `constructor`'s names and every tag along the whole chain, the object itself included, read through descriptors:
+ * more than Node prints, never less. A tag from a getter is too large unless the getter is the language's own.
  */
-function spendConstructor(/** @type {Budget} */ budget, /** @type {object} */ object) {
-  let proto = Object.getPrototypeOf(object);
-  for (let step = 0; proto !== null && step < 32; step += 1) {
-    if (types.isProxy(proto)) return true;
-    const maker = Reflect.getOwnPropertyDescriptor(proto, 'constructor')?.value;
-    if (typeof maker === 'function') return spendName(budget, maker);
-    proto = Object.getPrototypeOf(proto);
+function spendPrefix(/** @type {Budget} */ budget, /** @type {object} */ object) {
+  /** @type {object | null} */
+  let at = object;
+  for (let step = 0; at !== null; step += 1) {
+    if (step >= STEPS || types.isProxy(at)) return true;
+    const maker = Reflect.getOwnPropertyDescriptor(at, 'constructor')?.value;
+    if (typeof maker === 'function' && spendFunction(budget, maker)) return true;
+    const tag = Reflect.getOwnPropertyDescriptor(at, Symbol.toStringTag);
+    if (tag?.get && !BUILT_IN_TAGS.has(at)) return true;
+    if (typeof tag?.value === 'string' && spend(budget, tag.value)) return true;
+    at = Object.getPrototypeOf(at);
   }
   return false;
 }
@@ -133,16 +203,12 @@ function kindOf(/** @type {unknown} */ value) {
  * The values a printout of `object` would show one level down (own enumerable properties, the entries of a Map or a
  * Set, an error's cause and its errors), read through descriptors so no getter runs; or LARGE when the object is
  * large by itself. The strings it shows (keys, symbol keys' descriptions, an error's message and stack, a function's
- * name and the name of the class it extends, an object's constructor's name) are counted against the budget.
+ * names, the names of the constructors and the tags along its prototypes) are counted against the budget.
  */
 function childrenOf(/** @type {object} */ object, /** @type {Budget} */ budget) {
   if (kindOf(object) !== undefined) return LARGE;
-  if (typeof object === 'function') {
-    if (spendName(budget, object)) return LARGE;
-    // A class prints the class it extends: `[class Two extends One]`.
-    const parent = Object.getPrototypeOf(object);
-    if (typeof parent === 'function' && (types.isProxy(parent) || spendName(budget, parent))) return LARGE;
-  } else if (spendConstructor(budget, object)) return LARGE;
+  if (typeof object === 'function' && spendFunction(budget, object)) return LARGE;
+  if (spendPrefix(budget, object)) return LARGE;
   // A settled promise prints its value, which cannot be read here.
   if (types.isPromise(object)) return LARGE;
   if (Array.isArray(object) && object.length > LIMITS.items) return LARGE;
@@ -195,8 +261,7 @@ function childrenOf(/** @type {object} */ object, /** @type {Budget} */ budget) 
  * Primitives, small objects and short arrays are not.
  */
 export function tooLarge(/** @type {unknown} */ value) {
-  /** @type {Budget} */
-  const budget = { characters: 0, lines: 0 };
+  const budget = newBudget();
   if (typeof value === 'string') return spend(budget, value);
   if (typeof value === 'symbol') return spendSymbol(budget, value);
   if (!isObject(value)) return false;
@@ -231,6 +296,8 @@ export function tooLarge(/** @type {unknown} */ value) {
 }
 
 const clip = (/** @type {string} */ text, max = TEXT_MAX) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+/** A name to show inside a short line: escaped as JSON escapes a string (a new line as `\\n`), then clipped. */
+const escaped = (/** @type {string} */ text, max = TEXT_MAX) => clip(JSON.stringify(text).slice(1, -1), max);
 
 /** Reads a property of a DOM or React value (whose getters are its own API); a getter that throws gives undefined. */
 function get(/** @type {object} */ object, /** @type {string} */ key) {
@@ -248,14 +315,14 @@ function constructorName(/** @type {object} */ object) {
   if (types.isProxy(proto)) return 'Object';
   const maker = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
   const name = typeof maker === 'function' ? Object.getOwnPropertyDescriptor(maker, 'name')?.value : undefined;
-  return typeof name === 'string' && name !== '' ? clip(name, 30) : 'Object';
+  return typeof name === 'string' && name !== '' ? escaped(name, 30) : 'Object';
 }
 
 function typeName(/** @type {unknown} */ type) {
-  if (typeof type === 'string') return clip(type, 30);
+  if (typeof type === 'string') return escaped(type, 30);
   if (typeof type === 'function' || (typeof type === 'object' && type !== null)) {
     const own = get(type, 'displayName') ?? get(type, 'name');
-    return typeof own === 'string' && own !== '' ? clip(own, 30) : 'anonymous';
+    return typeof own === 'string' && own !== '' ? escaped(own, 30) : 'anonymous';
   }
   return String(type);
 }
@@ -290,7 +357,7 @@ function objectName(/** @type {object} */ object) {
   if (kind === 'React fiber') return `<React fiber ${typeName(get(object, 'type'))}>`;
   if (typeof object === 'function') {
     const name = Object.getOwnPropertyDescriptor(object, 'name')?.value;
-    return `[Function: ${typeof name === 'string' && name !== '' ? clip(name, 30) : '(anonymous)'}]`;
+    return `[Function: ${typeof name === 'string' && name !== '' ? escaped(name, 30) : '(anonymous)'}]`;
   }
   const maker = constructorName(object);
   if (Array.isArray(object)) return `${maker}(${object.length})`;
@@ -331,7 +398,7 @@ export function nameOf(/** @type {unknown} */ value) {
       case 'bigint':
         return clip(`${value}n`);
       case 'symbol':
-        return `Symbol(${clip(value.description ?? '', 40)})`;
+        return `Symbol(${escaped(value.description ?? '', 40)})`;
       case 'object':
       case 'function':
         return value === null ? 'null' : clip(objectName(value), NAME_MAX);
