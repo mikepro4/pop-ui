@@ -29,8 +29,24 @@ export function announce(words: string, where?: Document): void {
     doc.body.append(region);
     regions.set(doc, region);
   }
-  // A new element each time, so the same words said twice are heard twice.
-  const line = doc.createElement('div');
-  line.textContent = words;
-  region.replaceChildren(line);
+  // The region is emptied first. New words are written at once; the same words as last time are written a moment
+  // later, so the region really changes (empty, then the words) and a screen reader that ignores a region set to the
+  // text it already holds hears them again.
+  const said = region;
+  const again = said.textContent === words;
+  said.replaceChildren();
+  const pending = timers.get(doc);
+  if (pending !== undefined) clearTimeout(pending);
+  const write = () => {
+    timers.delete(doc);
+    const line = doc.createElement('div');
+    line.textContent = words;
+    said.replaceChildren(line);
+  };
+  if (!again) write();
+  else timers.set(doc, setTimeout(write, AGAIN_AFTER));
 }
+
+/** Milliseconds between emptying the region and writing the same words into it again. */
+export const AGAIN_AFTER = 80;
+const timers = new WeakMap<Document, ReturnType<typeof setTimeout>>();

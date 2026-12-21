@@ -256,7 +256,8 @@ test('the window losing focus cancels a drag; a mouse moving with no button held
   await moveTo(t.box, 30);
   await moveTo(t.box, 45, { buttons: 0 });
   assert.equal(t.heard.end.length, 1, 'the release that was never heard');
-  assert.deepEqual([t.heard.end[0]![0].dx, t.heard.end[0]![1]], [45, true]);
+  assert.deepEqual([t.heard.end[0]![0].dx, t.heard.end[0]![1]], [30, true], 'it ends at the last point given, not where the late move found the mouse');
+  assert.equal(t.heard.move.at(-1)!.dx, 30, 'and the late point is never sent as a move');
   await moveTo(t.box, 60, { buttons: 0 });
   assert.equal(t.heard.end.length, 1);
 
@@ -379,4 +380,21 @@ test('afterHold recommends touch-action pan-y: none is warned of under touch, pa
   } finally {
     console.warn = warn;
   }
+});
+
+test('a release found by a buttonless move ends at a move still waiting for its frame, and sends it once', async () => {
+  const t = mount();
+  await act(async () => pointer(t.box, 'pointerdown', 0));
+  await moveTo(t.box, 20);
+  // A move with the button held, then at once (no frame between) a move with none: the button came up after the first.
+  await act(async () => {
+    pointer(t.box, 'pointermove', 34);
+    pointer(t.box, 'pointermove', 90, { buttons: 0 });
+  });
+  assert.equal(t.heard.end.length, 1);
+  assert.equal(t.heard.end[0]![0].dx, 34);
+  assert.deepEqual(t.heard.move.map((m) => m.dx), [20, 34]);
+  await frame();
+  assert.equal(t.heard.move.length, 2, 'nothing is sent after the end');
+  t.unmount();
 });

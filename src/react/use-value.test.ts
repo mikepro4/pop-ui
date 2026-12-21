@@ -3,7 +3,7 @@
 import { dom, drawAt, frame, hearEsc, key, pointer, watchWindowListeners } from './dom.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { Window as HappyWindow } from 'happy-dom';
-import { announce } from './announce.ts';
+import { AGAIN_AFTER, announce } from './announce.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -578,16 +578,100 @@ test('keys are left alone while a pointer gesture is live', async () => {
   t.unmount();
 });
 
-test('the same words said twice are heard twice, in the document the value is drawn in', () => {
+test('the same words said twice are heard twice: the region is really emptied, then set again', async () => {
+  announce('Something else');
+  const region = dom.document.querySelector('[data-pop-ui-announcer]')!;
+  const seen: string[] = [];
+  const watch = new dom.MutationObserver(() => seen.push(region.textContent ?? ''));
+  watch.observe(region, { childList: true, subtree: true, characterData: true });
   announce('Size reset');
-  const first = dom.document.querySelector('[data-pop-ui-announcer]')!.firstChild;
+  await new Promise((done) => setTimeout(done, 0));
   announce('Size reset');
-  const second = dom.document.querySelector('[data-pop-ui-announcer]')!.firstChild;
-  assert.ok(first !== second, 'a new line each time');
-  assert.equal(second!.textContent, 'Size reset');
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(region.textContent, '', 'the second time, the region is emptied first');
+  await new Promise((done) => setTimeout(done, AGAIN_AFTER + 20));
+  assert.equal(region.textContent, 'Size reset', 'and the same words are written again');
+  watch.disconnect();
+  assert.deepEqual(seen.filter((text, i) => i === 0 || text !== seen[i - 1]), ['Size reset', '', 'Size reset']);
 
   const other = new HappyWindow().document as unknown as Document;
   announce('Size reset', other);
   assert.equal(other.querySelector('[data-pop-ui-announcer]')!.textContent, 'Size reset');
   assert.equal(dom.document.querySelectorAll('[data-pop-ui-announcer]').length, 1);
+});
+
+test('a held key that spans a scrub ends as its own commit when the scrub starts, and the scrub carries on from it', async () => {
+  const t = mount(10, {}, { follow: false });
+  await act(async () => key(t.track, 'keydown', 'ArrowUp'));
+  await act(async () => key(t.track, 'keydown', 'ArrowUp', { repeat: true }));
+  // The consumer has not drawn the held key's inputs (follow: false), so its `value` is still 10.
+  await scrub(t.name, 100, [110], {}, false);
+  assert.deepEqual(t.log.commits.map((c) => [c.from, c.value, c.gesture.split(':')[0]]), [[10, 12, 'key']], 'the key commits first');
+  await act(async () => key(t.track, 'keyup', 'ArrowUp'));
+  await act(async () => pointer(t.name, 'pointerup', 110));
+  assert.deepEqual(
+    t.log.commits.map((c) => [c.from, c.value, c.gesture.split(':')[0]]),
+    [[10, 12, 'key'], [12, 17, 'scrub']],
+    'the scrub starts where the key left the value, and the key up writes nothing over it',
+  );
+  t.unmount();
+});
+
+test('↑ ↓ in the focused field during a drag change nothing; a step typed before the drag commits before it', async () => {
+  const t = mount(3);
+  await act(async () => t.input.focus());
+  await scrub(t.name, 100, [110], {}, false);
+  await act(async () => key(t.input, 'keydown', 'ArrowUp'));
+  await act(async () => key(t.input, 'keydown', 'ArrowDown'));
+  await act(async () => pointer(t.name, 'pointerup', 110));
+  assert.ok(t.log.inputs.every(([, g]) => g.startsWith('scrub:')), 'no input of the typing gesture');
+  assert.deepEqual(t.log.commits.map((c) => [c.from, c.value]), [[3, 8]]);
+  await act(async () => t.input.blur());
+  assert.equal(t.log.commits.length, 1, 'leaving the field writes nothing over the scrub');
+
+  await act(async () => t.input.focus());
+  await act(async () => key(t.input, 'keydown', 'ArrowUp'));
+  await scrub(t.name, 100, [110]);
+  await act(async () => t.input.blur());
+  assert.deepEqual(
+    t.log.commits.slice(1).map((c) => [c.from, c.value, c.gesture.split(':')[0]]),
+    [[8, 9, 'type'], [9, 14, 'scrub']],
+  );
+  t.unmount();
+});
+
+test('a value prop that is not a finite number sends no input during a scrub', async () => {
+  const t = mount(NaN, {}, { follow: false });
+  await scrub(t.name, 100, [110, 120, 130]);
+  assert.deepEqual(t.log.inputs, []);
+  assert.deepEqual(t.log.commits, []);
+  t.unmount();
+});
+
+test('the hook speaks in the document the value is drawn in, not the global one', async () => {
+  const other = new HappyWindow({ url: 'http://localhost/' });
+  const doc = other.document as unknown as Document;
+  const commits: Commit<number>[] = [];
+  let hook: UseValue | null = null;
+  function Probe() {
+    const [value, setValue] = useState(42);
+    const v = useValue({ label: 'Size', value, step: 1, resetValue: 0, onCommit: (c) => (commits.push(c), setValue(c.value)) });
+    hook = v;
+    return createElement('div', null, createElement('span', { 'data-part': 'name', ...v.scrubProps }, 'Size'), createElement('input', v.inputProps));
+  }
+  const host = doc.createElement('div');
+  doc.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(createElement(Probe)));
+  const before = dom.document.querySelectorAll('[data-pop-ui-announcer]').length;
+  const globalText = announced();
+  const name = host.querySelector('[data-part="name"]')!;
+  await act(async () => name.dispatchEvent(new other.MouseEvent('dblclick', { bubbles: true }) as unknown as Event));
+  assert.equal(commits.length, 1);
+  assert.equal(doc.querySelector('[data-pop-ui-announcer]')?.textContent, 'Size reset');
+  assert.equal(dom.document.querySelectorAll('[data-pop-ui-announcer]').length, before);
+  assert.equal(announced(), globalText, 'nothing was said in the global document');
+  assert.ok(hook);
+  act(() => root.unmount());
+  await other.happyDOM.close();
 });

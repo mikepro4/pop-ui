@@ -5,7 +5,9 @@
 // value back. A gesture that ends where it began commits nothing.
 //
 // One gesture at a time: while a scrub or a track drag is live, key presses on the value are left alone (the drag
-// owns the value until it ends or is cancelled). A value that is not a finite number is never committed.
+// owns the value until it ends or is cancelled). A drag that starts while a held key or a typed step is still live
+// ends that gesture first (its one commit) and carries on from where it left the value, so neither writes over the
+// other. A value that is not a finite number is never sent as input and never committed.
 import {
   useCallback,
   useEffect,
@@ -23,7 +25,7 @@ import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
-import type { PointerHandlers, UseValue, UseValueOptions } from './types.ts';
+import type { GestureKind, PointerHandlers, UseValue, UseValueOptions } from './types.ts';
 import { createPointerDrag, useLatest, type DragAt, type PointerDrag, type PointerDragOptions } from './use-pointer-drag.ts';
 
 // A pointer gesture (scrub or track drag) or a key gesture while it goes on. `base` and `baseAt` move whenever ⇧ or
@@ -63,6 +65,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const latest = useLatest({ options, messages, locale });
 
   const [scrubbing, setScrubbing] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [typed, setTyped] = useState<number | null>(null);
 
@@ -71,6 +74,9 @@ export function useValue(options: UseValueOptions): UseValue {
   const keyRun = useRef<KeyRun | null>(null);
   const typing = useRef<Typing | null>(null);
   const draftRef = useRef<string | null>(null);
+  // Ends a held key or a typing session that has sent input, as its own commit, before a drag starts; returns the
+  // value it left, or undefined when none was live. Written further down, read by the drags.
+  const settleOthers = useRef<() => number | undefined>(() => undefined);
 
   // Helpers that read the latest options, so the handlers can stay the same between renders.
   const tools = useMemo(() => {
@@ -81,12 +87,16 @@ export function useValue(options: UseValueOptions): UseValue {
       const o = now();
       return o.format ? o.format(value) : writeValue(value, { locale: latest.current.locale, decimals: decimalsOf(o.step), precision: precision() });
     };
-    // The number in the field follows a gesture by its ref, so React need not render per move.
+    // The number in the field follows a gesture by its ref, so React need not render per move; `draw` lets a part
+    // that writes the number itself (a track, its fill) do the same.
     const show = (value: number) => {
       const field = input.current;
-      if (field && field.ownerDocument.activeElement !== field) field.value = write(value);
+      const written = write(value);
+      if (field && field.ownerDocument.activeElement !== field) field.value = written;
+      now().draw?.(value, written);
     };
     const sendInput = (run: Running | Typing, value: number) => {
+      if (!Number.isFinite(value)) return;
       const first = !run.sent;
       const changed = value !== run.current;
       run.current = value;
@@ -106,7 +116,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const drags = useMemo(() => {
     const { now, settle, show, sendInput, commit } = tools;
     const begin = (at: DragAt): Running => {
-      const from = now().value;
+      const from = settleOthers.current() ?? now().value;
       return { gesture: at.gesture, from, current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
     };
     const rebase = (run: Running, at: DragAt, travel: number) => {
@@ -177,6 +187,7 @@ export function useValue(options: UseValueOptions): UseValue {
       disabled: !!now().disabled,
       onStart: (at) => {
         pointer.current = begin(at);
+        setDragging(true);
       },
       onMove: (at) => {
         const run = pointer.current;
@@ -194,9 +205,15 @@ export function useValue(options: UseValueOptions): UseValue {
       },
       onEnd: (_at, moved) => {
         const run = pointer.current;
-        if (moved && run) end(run);
+        if (moved && run) {
+          setDragging(false);
+          end(run);
+        }
       },
-      onCancel: cancelled,
+      onCancel: (gesture) => {
+        setDragging(false);
+        cancelled(gesture);
+      },
     });
 
     return {
@@ -235,9 +252,9 @@ export function useValue(options: UseValueOptions): UseValue {
   const onDoubleClick = useCallback((event?: { currentTarget: Element }) => resetIn(home(event?.currentTarget)), [resetIn, home]);
 
   const set = useCallback(
-    (value: number, label?: string) => {
+    (value: number, label?: string, kind: GestureKind = 'set') => {
       const { now, settle, commit } = tools;
-      commit(settle(value), now().value, nextGesture('set'), label);
+      commit(settle(value), now().value, nextGesture(kind), label);
     },
     [tools],
   );
@@ -419,6 +436,22 @@ export function useValue(options: UseValueOptions): UseValue {
 
   const onBlur = useCallback(() => keepTyped(false), [keepTyped]);
 
+  // Read by a drag at its start (above): a held key ends as its own commit, and so does a typing session that has
+  // sent input; the drag starts from the value either left.
+  settleOthers.current = () => {
+    const run = keyRun.current;
+    if (run) {
+      endKey();
+      return run.current;
+    }
+    const session = typing.current;
+    if (session && (session.sent || draftRef.current !== null)) {
+      keepTyped(true);
+      return typing.current?.entry;
+    }
+    return undefined;
+  };
+
   const onChange = useCallback((event: ChangeEvent<HTMLInputElement>) => setDraftText(event.target.value), [setDraftText]);
 
   const onInputKeyDown = useCallback(
@@ -500,6 +533,7 @@ export function useValue(options: UseValueOptions): UseValue {
 
   return {
     scrubbing,
+    dragging,
     shown,
     said,
     scrubProps,

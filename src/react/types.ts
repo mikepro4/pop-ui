@@ -56,11 +56,18 @@ export type UseValueOptions = ValueSpec &
     mixed?: boolean;
     /** Pixels of scrub for one step. Default 2. */
     pixelsPerStep?: number;
+    /**
+     * Called whenever a gesture shows a value without asking React to render: each move, each key step, a cancel.
+     * For a part that writes the number (or a fill) to its own elements by ref, as the hook does for the field.
+     */
+    draw?: (value: number, written: string) => void;
   };
 
 export type UseValue = {
   /** True from the moment a scrub passes its slop to its end; set at those two moments only. */
   scrubbing: boolean;
+  /** True from the moment a track drag passes its slop to its end; set at those two moments only. */
+  dragging: boolean;
   /** The number as written. */
   shown: string;
   /** The number with its unit's name: "0.64 seconds". For aria-valuetext. */
@@ -79,8 +86,8 @@ export type UseValue = {
   onKeyDown(event: KeyboardEvent<HTMLElement>, across?: boolean): void;
   /** Commits resetValue (gesture "reset"). */
   reset(): void;
-  /** A commit of its own (gesture "set"). */
-  set(value: number, label?: string): void;
+  /** A commit of its own: gesture "set", or the kind given ("menu" for a line of a menu). */
+  set(value: number, label?: string, kind?: GestureKind): void;
   /** Ends a live gesture as Esc does. */
   cancel(): void;
 };

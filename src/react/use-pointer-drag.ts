@@ -217,9 +217,10 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     const s = live;
     if (!s || event.pointerId !== s.pointerId || event === s.seen) return;
     // A mouse that moves with no button held was released where we could not hear it (outside the window, or
-    // under a dialog): this move is the release.
+    // under a dialog): this move is the release. Where the button came up is not known, and this move may be far
+    // from it, so the drag ends at the last point it was given, not here.
     if (s.pointerType === 'mouse' && event.buttons === 0) {
-      release(event);
+      release(event, true);
       return;
     }
     s.seen = event;
@@ -261,18 +262,22 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     schedule(s, pointOf(s, event));
   };
 
-  const release = (event: PointerEvent): void => {
+  // `late`: the release was found by a later move with no button held, so the event's own point is not where the
+  // button came up; the last point the drag was given (a move still waiting for its frame, else the last one handed
+  // over) is.
+  const release = (event: PointerEvent, late = false): void => {
     const s = live;
     if (!s || event.pointerId !== s.pointerId) return;
     if (!s.started) {
-      const at = pointOf(s, event);
+      const at = late ? pointAt(s, { clientX: s.left + s.startX * s.scaleX, clientY: s.top + s.startY * s.scaleY }, {}) : pointOf(s, event);
       finish(s);
       read().onEnd?.(at, false);
       return;
     }
     if (s.frame) s.view.cancelAnimationFrame(s.frame);
     s.frame = 0;
-    const at = pointOf(s, event);
+    const last = s.pending ?? s.sent;
+    const at = late && last ? last : pointOf(s, event);
     const changed = !s.sent || s.pending !== null || at.x !== s.sent.x || at.y !== s.sent.y;
     s.pending = null;
     finish(s);
