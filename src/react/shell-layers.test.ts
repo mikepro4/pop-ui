@@ -127,44 +127,88 @@ test('a sheet stacked above another: ⇥ goes round its own controls, and a drag
 
 // ---------------------------------------------------------------- The one step of history, where there is no close watcher
 
-/** A history of its own, with addresses: pushState, replaceState and back move along a list; Back as a person presses
- *  it, a link to a #part of the page, and a reload's leftover mark. The page's address follows (by the small DOM's own
- *  replaceState). */
-function fakeHistory() {
+/** A history of its own, as a browser keeps one: pushState, replaceState and back move along a list of entries, each
+ *  with its address, its state (stored as a structured clone, and handed back as a new copy each time the page comes
+ *  to the entry or sets its state, the same object until then), its scrollRestoration (a new entry takes the current
+ *  one's) and the window's scroll as it was when the page left it. Going to an entry sends popstate and THEN, if that
+ *  entry's mode is 'auto', puts back its scroll (`restore: 'before'` does it before the event). Back as a person
+ *  presses it, a jump of several entries, a link to a #part of the page, and a back() that never arrives (`drop`).
+ *  The page's address follows (by the small DOM's own replaceState). */
+function fakeHistory(options: { restore?: 'before' | 'after'; drop?: boolean } = {}) {
   const h0 = dom.history;
-  const real = { push: h0.pushState, replace: h0.replaceState, back: h0.back, state: Object.getOwnPropertyDescriptor(h0, 'state') };
+  const real = { push: h0.pushState, replace: h0.replaceState, back: h0.back };
   const base = 'http://localhost/page';
   real.replace.call(h0, null, '', base);
-  const entries: { state: unknown; url: string }[] = [{ state: { page: 1 }, url: base }];
+  type Entry = { stored: unknown; url: string; mode: ScrollRestoration; scroll: { x: number; y: number } };
+  const entries: Entry[] = [{ stored: { page: 1 }, url: base, mode: 'auto', scroll: { x: 0, y: 0 } }];
   let at = 0;
+  let current: unknown = structuredClone(entries[0]!.stored);
   let backs = 0;
+  let modeWrites = 0;
+  const page = { x: 0, y: 0 };
+  /** Every place the page's scroll was moved to, in order ('restored' when the browser did it). */
+  const scrolls: string[] = [];
   const go = (url: string) => real.replace.call(h0, null, '', url);
   const resolve = (url?: string | URL | null) => (url ? new URL(String(url), dom.location.href).href : dom.location.href);
-  Object.defineProperty(h0, 'state', { configurable: true, get: () => entries[at]?.state ?? null });
+  Object.defineProperty(h0, 'state', { configurable: true, get: () => current });
+  Object.defineProperty(h0, 'scrollRestoration', {
+    configurable: true,
+    get: () => entries[at]!.mode,
+    set: (mode: ScrollRestoration) => {
+      modeWrites += 1;
+      entries[at]!.mode = mode;
+    },
+  });
+  Object.defineProperty(dom, 'scrollX', { configurable: true, get: () => page.x });
+  Object.defineProperty(dom, 'scrollY', { configurable: true, get: () => page.y });
+  Object.defineProperty(dom, 'scrollTo', {
+    configurable: true,
+    writable: true,
+    value: (x: number, y: number) => {
+      page.x = x;
+      page.y = y;
+      scrolls.push(`${x},${y}`);
+    },
+  });
+  const leave = () => (entries[at]!.scroll = { ...page });
+  const enter = (to: number) => {
+    leave();
+    at = to;
+    go(entries[at]!.url);
+    current = structuredClone(entries[at]!.stored);
+    const restore = () => {
+      if (entries[at]!.mode !== 'auto') return;
+      page.x = entries[at]!.scroll.x;
+      page.y = entries[at]!.scroll.y;
+      scrolls.push(`restored ${page.x},${page.y}`);
+    };
+    if (options.restore === 'before') restore();
+    dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: current as object | null }));
+    if (options.restore !== 'before') restore();
+  };
   h0.pushState = (state: unknown, _t: string, url?: string | URL | null) => {
-    entries.splice(at + 1, entries.length, { state, url: resolve(url) });
+    leave();
+    entries.splice(at + 1, entries.length, { stored: structuredClone(state), url: resolve(url), mode: entries[at]!.mode, scroll: { ...page } });
     at += 1;
+    current = structuredClone(entries[at]!.stored);
     go(entries[at]!.url);
   };
   h0.replaceState = (state: unknown, _t: string, url?: string | URL | null) => {
-    entries[at] = { state, url: resolve(url) };
+    entries[at] = { ...entries[at]!, stored: structuredClone(state), url: resolve(url) };
+    current = structuredClone(entries[at]!.stored);
     go(entries[at]!.url);
   };
-  const backOne = () => {
-    at = Math.max(0, at - 1);
-    go(entries[at]!.url);
-    dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: entries[at]!.state as object | null }));
-  };
+  const backOne = () => enter(Math.max(0, at - 1));
   h0.back = () => {
     backs += 1;
-    setTimeout(backOne, 40);
+    if (!options.drop) setTimeout(backOne, 40);
   };
   return {
     get at() {
       return at;
     },
     get state() {
-      return entries[at]?.state;
+      return current;
     },
     get url() {
       return dom.location.href;
@@ -175,19 +219,25 @@ function fakeHistory() {
     get length() {
       return entries.length;
     },
+    /** How many times scrollRestoration was set, by anyone. */
+    get modeWrites() {
+      return modeWrites;
+    },
+    scrolls,
+    /** Back is answered from now on (after `drop`). */
+    answer: () => {
+      options.drop = false;
+    },
     pressBack: () => act(() => backOne()),
     /** A jump of more than one entry (history.go(-n)): one popstate, where it lands. */
-    go: (by: number) =>
-      act(() => {
-        at = Math.max(0, Math.min(entries.length - 1, at + by));
-        go(entries[at]!.url);
-        dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: entries[at]!.state as object | null }));
-      }),
+    go: (by: number) => act(() => enter(Math.max(0, Math.min(entries.length - 1, at + by)))),
     /** A link to a #part of the page: a new entry, and a popstate, as a browser does. */
     hash: (part: string) =>
       act(() => {
-        entries.splice(at + 1, entries.length, { state: null, url: `${dom.location.href.split('#')[0]}#${part}` });
+        leave();
+        entries.splice(at + 1, entries.length, { stored: null, url: `${dom.location.href.split('#')[0]}#${part}`, mode: entries[at]!.mode, scroll: { ...page } });
         at += 1;
+        current = null;
         go(entries[at]!.url);
         dom.dispatchEvent(new dom.PopStateEvent('popstate', { state: null }));
       }),
@@ -195,8 +245,8 @@ function fakeHistory() {
       h0.pushState = real.push;
       h0.replaceState = real.replace;
       h0.back = real.back;
-      if (real.state) Object.defineProperty(h0, 'state', real.state);
-      else delete (h0 as unknown as { state?: unknown }).state;
+      for (const key of ['state', 'scrollRestoration'] as const) delete (h0 as unknown as Record<string, unknown>)[key];
+      for (const key of ['scrollX', 'scrollY', 'scrollTo'] as const) delete (dom as unknown as Record<string, unknown>)[key];
     },
   };
 }
@@ -654,17 +704,261 @@ test('history: the app replaces the state at the same address, keeping our mark:
   hist.restore();
 });
 
-test('history: our own step back leaves the page’s scroll handling as it was', async () => {
+// ------------------------------------------------- The app's state, whatever it holds, and the page's scroll over a step back
+
+/** States of every kind a structured clone keeps, each with a change the app might make while a sheet is open, and how
+ *  to read it back. */
+const KINDS: Record<string, { initial: () => object; changed: (now: Record<string, unknown>) => object; read: (state: unknown) => string }> = {
+  Map: { initial: () => ({ m: new Map([['a', 1]]) }), changed: (now) => ({ ...now, m: new Map([['a', 2]]) }), read: (st) => String((st as { m?: Map<string, number> } | null)?.m?.get('a')) },
+  Set: { initial: () => ({ s: new Set([1]) }), changed: (now) => ({ ...now, s: new Set([2]) }), read: (st) => [...((st as { s?: Set<number> } | null)?.s ?? [])].join() },
+  Date: { initial: () => ({ d: new Date(1000) }), changed: (now) => ({ ...now, d: new Date(2000) }), read: (st) => String((st as { d?: Date } | null)?.d?.getTime()) },
+  BigInt: { initial: () => ({ n: 1n }), changed: (now) => ({ ...now, n: 2n }), read: (st) => String((st as { n?: bigint } | null)?.n) },
+  cycle: {
+    initial: () => {
+      const o: Record<string, unknown> = { k: 1 };
+      o.self = o;
+      return o;
+    },
+    changed: (now) => {
+      const o: Record<string, unknown> = { ...now, k: 2 };
+      o.self = o;
+      return o;
+    },
+    read: (st) => `${String((st as { k?: number } | null)?.k)}/${String((st as { self?: unknown } | null)?.self === st)}`,
+  },
+};
+const markOn = (state: unknown) => typeof state === 'object' && state !== null && 'puSheetStep' in state;
+
+test('history: whatever the app’s state holds (a BigInt, a cycle, a Map, a Set, a Date), the sheet opens with its step, and closed untouched the step is taken back', async () => {
+  await settled();
+  for (const [kind, k] of Object.entries(KINDS)) {
+    const hist = fakeHistory();
+    dom.history.replaceState(k.initial(), '', '/page');
+    const before = k.read(hist.state);
+    const mine = dom.history.state; // the object the app was handed
+    const m = mount(h(One, { open: true }));
+    assert.ok(dom.document.querySelector('.pu-sheet[data-modal]'), `${kind}: the sheet opened`);
+    assert.equal(hist.at, 1, `${kind}: its step`);
+    assert.ok(markOn(hist.state), `${kind}: marked`);
+    assert.equal(markOn(mine), false, `${kind}: the object the app holds is left as it was`);
+    m.render(h(One, { open: false }));
+    await settled();
+    assert.equal(hist.backs, 1, `${kind}: taken back`);
+    assert.equal(hist.at, 0, kind);
+    assert.equal(k.read(hist.state), before, `${kind}: the app’s state as it was`);
+    assert.equal(markOn(hist.state), false, kind);
+    m.unmount();
+    hist.restore();
+  }
+});
+
+test('history: the app changes its state while the sheet is open (a BigInt, a cycle, a Map, a Set, a Date): nothing is taken back and the change stays', async () => {
+  await settled();
+  for (const [kind, k] of Object.entries(KINDS)) {
+    const hist = fakeHistory();
+    dom.history.replaceState(k.initial(), '', '/page');
+    const m = mount(h(One, { open: true }));
+    dom.history.replaceState(k.changed(dom.history.state as Record<string, unknown>), '', dom.location.href);
+    const changed = k.read(hist.state);
+    m.render(h(One, { open: false }));
+    await settled();
+    assert.equal(hist.backs, 0, `${kind}: nothing taken back`);
+    assert.equal(k.read(hist.state), changed, `${kind}: the app’s change stays`);
+    assert.equal(markOn(hist.state), false, `${kind}: our mark goes`);
+    m.unmount();
+    hist.restore();
+  }
+});
+
+test('history: the app sets an equal copy of its state, or goes away and back onto our step: plain data is compared and the step is taken back', async () => {
   await settled();
   const hist = fakeHistory();
-  dom.history.scrollRestoration = 'auto';
+  dom.history.replaceState({ page: 1, list: [1, { z: 2 }] }, '', '/page');
   const m = mount(h(One, { open: true }));
+  dom.history.replaceState({ ...(dom.history.state as object) }, '', dom.location.href);
   m.render(h(One, { open: false }));
-  await wait(5);
-  assert.equal(dom.history.scrollRestoration, 'manual', 'held while our step back is on its way');
   await settled();
+  assert.equal(hist.backs, 1, 'an equal copy: taken back');
+  assert.equal(JSON.stringify(hist.state), '{"page":1,"list":[1,{"z":2}]}');
+  m.unmount();
+  hist.restore();
+  await settled();
+  const trip = fakeHistory();
+  const n = mount(h(One, { open: true }));
+  dom.history.pushState({ app: 'tmp' }, '', '/page?tmp');
+  trip.go(-1); // back onto our step: the browser hands back a new copy of its state
+  await settled();
+  assert.ok(dom.document.querySelector('.pu-sheet[data-modal]'), 'still open on our step');
+  n.render(h(One, { open: false }));
+  await settled();
+  assert.equal(trip.backs, 1, 'after a trip: taken back');
+  assert.equal(trip.at, 0);
+  n.unmount();
+  trip.restore();
+});
+
+test('history: after a trip away and back, a state that cannot be compared (a cycle, a Map) counts as touched: nothing is taken back, nothing throws', async () => {
+  await settled();
+  for (const kind of ['cycle', 'Map'] as const) {
+    const hist = fakeHistory();
+    dom.history.replaceState(KINDS[kind]!.initial(), '', '/page');
+    const m = mount(h(One, { open: true }));
+    dom.history.pushState({ app: 'tmp' }, '', '/page?tmp');
+    hist.go(-1);
+    await settled();
+    m.render(h(One, { open: false }));
+    await settled();
+    assert.equal(hist.backs, 0, `${kind}: not taken back`);
+    assert.equal(markOn(hist.state), false, `${kind}: our mark goes`);
+    assert.equal(KINDS[kind]!.read(hist.state), KINDS[kind]!.read(KINDS[kind]!.initial()), `${kind}: the app’s state stays`);
+    m.unmount();
+    hist.restore();
+  }
+});
+
+/** Opens a sheet (its own owner) on a page scrolled to the top, scrolls the page to (40, 600) while it is open, closes
+ *  it by `close`, and says where the page ended. */
+async function scrollOver(mode: ScrollRestoration, close: (hist: ReturnType<typeof fakeHistory>) => unknown, options: { restore?: 'before' } = {}) {
+  await settled();
+  const hist = fakeHistory(options);
+  dom.history.scrollRestoration = mode;
+  const m = mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: h('button', { id: 'in-one' }, '1') }));
+  dom.scrollTo(40, 600);
+  await close(hist);
+  await settled();
+  const out = { at: `${dom.scrollX},${dom.scrollY}`, mode: dom.history.scrollRestoration, writes: hist.modeWrites, backs: hist.backs, step: hist.at, open: openSheets() > 0 };
+  m.unmount();
+  hist.restore();
+  return out;
+}
+const esc = () => typeKey(dom.document.activeElement ?? dom.document.body, 'Escape');
+/** Modal sheets open, not closing. */
+const openSheets = () => dom.document.querySelectorAll('.pu-sheet-layer:not([data-closing]) .pu-sheet[data-modal]').length;
+
+test('history: our own step back leaves the page where it stands, and its scroll handling as the app set it', async () => {
+  for (const mode of ['auto', 'manual'] as const) {
+    const out = await scrollOver(mode, esc);
+    assert.equal(out.open, false, `${mode}: Esc closed it`);
+    assert.equal(out.backs, 1, mode);
+    assert.equal(out.step, 0, mode);
+    assert.equal(out.at, '40,600', `${mode}: the page stays where it was`);
+    assert.equal(out.mode, mode, `${mode}: the app’s scroll handling`);
+    assert.equal(out.writes, 1, `${mode}: only the app ever set it`);
+  }
+  const early = await scrollOver('auto', esc, { restore: 'before' });
+  assert.equal(early.at, '40,600', 'a browser that restores before popstate: put back too');
+});
+
+test('history: where the app keeps its scroll itself (manual), a move it makes on popstate is its own and stays', async () => {
+  const out = await scrollOver('manual', () => {
+    dom.addEventListener('popstate', () => dom.scrollTo(0, 100), { once: true });
+    esc();
+  });
+  assert.equal(out.backs, 1);
+  assert.equal(out.at, '0,100');
+});
+
+test('history: the page is put back once the popstate’s task is over, without waiting for a frame', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  dom.scrollTo(40, 600);
+  m.render(h(One, { open: false }));
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 80)); // real time only: no frame runs
+  });
   assert.equal(hist.backs, 1);
-  assert.equal(dom.history.scrollRestoration, 'auto', 'and put back');
+  assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600');
+  m.unmount();
+  hist.restore();
+});
+
+test('history: a frame that comes before the timeout already finds the page put back: it is never painted at the old place', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: 'one' }));
+  dom.scrollTo(40, 600);
+  hist.pressBack(); // popstate, then the browser puts back the old scroll, in one task
+  let painted = '';
+  dom.requestAnimationFrame(() => (painted = `${dom.scrollX},${dom.scrollY}`)); // in the same frame, after ours
+  await frame();
+  assert.equal(painted, '40,600');
+  m.unmount();
+  hist.restore();
+});
+
+test('history: Back pressed by the system keeps the page where it stands; with two sheets open, and then Esc on the other', async () => {
+  for (const mode of ['auto', 'manual'] as const) {
+    const one = await scrollOver(mode, (hist) => hist.pressBack());
+    assert.equal(one.open, false, `${mode}: Back closed it`);
+    assert.equal(one.backs, 0, mode);
+    assert.equal(one.at, '40,600', mode);
+    assert.equal(one.mode, mode);
+    assert.equal(one.writes, 1);
+  }
+  await settled();
+  const hist = fakeHistory();
+  function Owner() {
+    const [a, setA] = useState(true);
+    const [b, setB] = useState(true);
+    return h(Two, { a, b, onA: (d) => setA(d !== 'closed'), onB: (d) => setB(d !== 'closed') });
+  }
+  const m = mount(h(Owner));
+  dom.scrollTo(40, 600);
+  hist.pressBack();
+  await settled();
+  assert.equal(openSheets(), 1, 'Back closed B');
+  assert.equal(hist.at, 1, 'A keeps a step');
+  assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600', 'two sheets: the page stays');
+  esc();
+  await settled();
+  assert.equal(openSheets(), 0, 'Esc closed A');
+  assert.equal(hist.at, 0);
+  assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600', 'then the other closed: the page stays');
+  assert.equal(dom.history.scrollRestoration, 'auto');
+  assert.equal(hist.modeWrites, 0);
+  m.unmount();
+  hist.restore();
+});
+
+test('history: a sheet opened while our step back waits for a popstate that never comes takes its step when the wait ends', async () => {
+  await settled();
+  const hist = fakeHistory({ drop: true });
+  let closed = 0;
+  const one = (open: boolean) => h(One, { open, onDetent: (d) => (closed += d === 'closed' ? 1 : 0) });
+  const m = mount(one(true));
+  m.render(one(false));
+  await wait(5); // our step back has begun, and its popstate will not come
+  assert.equal(hist.backs, 1);
+  m.render(one(true));
+  assert.equal(hist.at, 1, 'no second step while ours is on its way');
+  await wait(1100);
+  assert.equal(hist.at, 2, 'the wait over: the open sheet has its step');
+  assert.ok(markOn(hist.state));
+  hist.answer();
+  hist.pressBack();
+  await settled();
+  assert.equal(closed, 1, 'Back closes it');
+  m.unmount();
+  hist.restore();
+});
+
+test('history: two steps of one load are not taken for each other: Back onto the first, at the same address, closes the sheet of the second', async () => {
+  await settled();
+  const hist = fakeHistory();
+  const m = mount(h(One, { open: true }));
+  dom.history.pushState({ page: 2 }, '', '/page'); // the app's own entry, at the same address
+  m.render(h(One, { open: false }));
+  await settled();
+  assert.equal(hist.backs, 0, 'the app moved on: nothing taken back');
+  let closed = 0;
+  const n = mount(h(Sheet, { modal: true, closable: true, title: 'Two', defaultDetent: 'half', onDetent: (d: Detent | 'closed') => (closed += d === 'closed' ? 1 : 0), children: 'two' }));
+  assert.equal(hist.at, 3);
+  hist.go(-2); // onto the first sheet's step, left behind, at the same address
+  await settled();
+  assert.equal(closed, 1, 'not taken for the step we stand on: Back closed the sheet');
+  assert.equal(markOn(hist.state), false, 'and the old step is cleaned');
+  n.unmount();
   m.unmount();
   hist.restore();
 });
