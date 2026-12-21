@@ -10,7 +10,6 @@ import {
   useContext,
   useId,
   useRef,
-  useState,
   type HTMLAttributes,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -21,8 +20,8 @@ import {
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress } from './use-long-press.ts';
-import { partMenu, placeAt, placeOf, type Keyed, type MenuPlace } from './value.ts';
+import { placeAt, useOwnMenu } from './part-menu.ts';
+import type { Keyed } from './value.ts';
 
 /**
  * True inside a row that listens for K (with the pointer over it, or the keyboard on its track): only there does the
@@ -61,7 +60,6 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
   const messages = useMessages();
   const describe = useId();
   const own = useRef<HTMLButtonElement | null>(null);
-  const [place, setPlace] = useState<MenuPlace | null>(null);
   const k = useContext(KeyListens);
 
   const action = state === 'here' ? messages.deleteKeyframe : messages.addKeyframe;
@@ -69,9 +67,9 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
   const lines: readonly MenuEntry[] =
     menu === false ? [] : (menu ?? [{ id: 'key', label: action, ...(k ? { keys: 'K' } : {}), disabled: !!disabled || !onToggle, onSelect: () => onToggle?.() }]);
   // A right click, or a finger or a pen held still: its menu. The click that ends a hold is swallowed by the hook.
-  const { handlers: press } = useLongPress((at) => {
-    if (lines.length > 0) setPlace(placeOf(at));
-  });
+  // Inside a context-menu provider, the provider's: its lines, then the registry's for a keyframe.
+  const menuOf = useOwnMenu(own, menu === false ? false : lines, 'keyframe', { name: label ?? action });
+  const press = menuOf.handlers;
 
   const attributes = {
     type: 'button' as const,
@@ -81,6 +79,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     'aria-describedby': state === 'some' ? describe : undefined,
     'aria-keyshortcuts': k ? 'K' : undefined,
     disabled,
+    ...menuOf.attributes,
     ref: (element: HTMLButtonElement | null) => {
       own.current = element;
       const outer = props.ref;
@@ -97,8 +96,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
       if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (lines.length === 0) return;
-        setPlace(placeAt(event.currentTarget));
+        menuOf.show(placeAt(event.currentTarget), event.currentTarget);
         return;
       }
       // ↵ and Space press it, and go no further: an application's Play on Space does not also run.
@@ -134,6 +132,6 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     null,
     h(Tooltip, { label: action, ...(k ? { keys: 'K' } : {}), kind: 'label', align: 'end', children: drawn }),
     about,
-    place ? partMenu(lines, place, messages.menuOf(label ?? action), own.current, () => setPlace(null)) : null,
+    menuOf.menu,
   );
 }

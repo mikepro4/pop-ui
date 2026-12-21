@@ -9,6 +9,7 @@ import { act, createElement as h, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus, type MenuDefinition, type MenuTarget } from './context-menu.ts';
 import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
+import { Keyframe } from './keyframe.ts';
 
 afterEach(() => cleanup());
 
@@ -177,4 +178,43 @@ test('under a finger, a hold in the Dial a row opened gives the row’s menu thr
     assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1, 'one menu');
     cleanup();
   }
+});
+
+test('Keyframe inside a provider: its line and the registry’s for a keyframe; in a row, the diamond’s and never the row’s', async () => {
+  inProvider(h(Keyframe, { state: 'none', label: 'Glow', onToggle() {} }));
+  const diamond = dom.document.querySelector<HTMLButtonElement>('.pu-keyframe')!;
+  assert.ok(rightClick(diamond).defaultPrevented);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Add a keyframe', 'Lock the keyframe']);
+  assert.equal(menu()?.getAttribute('aria-label'), 'Glow menu');
+  escape();
+  act(() => diamond.focus());
+  act(() => key(diamond, 'keydown', 'F10', { shiftKey: true }));
+  assert.deepEqual(words(), ['Add a keyframe', 'Lock the keyframe']);
+  escape();
+  await hold(diamond, 41, 5);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Add a keyframe', 'Lock the keyframe']);
+  escape();
+  cleanup();
+
+  inProvider(h(Keyframe, { state: 'none', label: 'Glow', onToggle() {}, menu: false }));
+  const named = dom.document.querySelector('.pu-keyframe')!;
+  assert.equal(named.getAttribute('data-menu'), 'keyframe');
+  assert.equal(named.getAttribute('data-menu-name'), 'Glow');
+  rightClick(named);
+  assert.deepEqual(words(), ['Glow', 'Keyframe from the registry']);
+  escape();
+  cleanup();
+
+  inProvider(row());
+  const inRow = dom.document.querySelector('.pu-value-row .pu-keyframe')!;
+  rightClick(inRow, 300, 10);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Add a keyframe', 'Lock the keyframe'], 'the diamond’s, not the row’s');
+  escape();
+  await act(async () => wait(100));
+  await hold(inRow, 42, 5);
+  assert.equal(menus(), 1);
+  assert.deepEqual(words(), ['Add a keyframe', 'Lock the keyframe']);
 });
