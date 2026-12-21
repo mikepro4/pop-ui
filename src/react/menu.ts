@@ -198,34 +198,3 @@ export function MenuAt(props: MenuAtProps): JSX.Element | null {
     doc.body,
   );
 }
-
-/** A long press: 450 ms under a finger that moves less than 8 px. Returns the handlers to spread and a way to ask whether the last press was one. */
-export function longPress(open: (x: number, y: number) => void) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let start: { x: number; y: number; id: number } | null = null;
-  let fired = false;
-  const stop = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = undefined;
-    start = null;
-  };
-  return {
-    fired: () => fired,
-    onPointerDown(event: { pointerType: string; pointerId: number; clientX: number; clientY: number }) {
-      fired = false;
-      if (event.pointerType !== 'touch') return;
-      stop();
-      start = { x: event.clientX, y: event.clientY, id: event.pointerId };
-      const { x, y } = start;
-      timer = setTimeout(() => {
-        timer = undefined;
-        fired = true;
-        open(x, y);
-      }, 450);
-    },
-    onPointerMove(event: { pointerId: number; clientX: number; clientY: number }) {
-      if (start && event.pointerId === start.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8) stop();
-    },
-    stop,
-  };
-}

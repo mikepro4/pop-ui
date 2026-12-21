@@ -7,25 +7,24 @@ import {
   createElement as h,
   Fragment,
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
-import { MenuAt, longPress, type MenuEntry, type MenuPlace } from './menu.ts';
+import { MenuAt, type MenuEntry, type MenuPlace } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
 import type { UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
-import { useValue } from './use-value.ts';
+import { useLongPress } from './use-long-press.ts';
+import { NO_VALUE, useValue } from './use-value.ts';
 
 /** The fourteen states. Shown on the element as data-state; never invented by a consumer. */
 export type ValueState =
@@ -87,14 +86,18 @@ export type ValueControl = {
 
 const SPEC_KEYS = ['min', 'max', 'unit', 'units', 'precision', 'format', 'mixed', 'pixelsPerStep'] as const;
 
-/** The value as a share of the track, and where the fill starts: the minimum, or zero when the range crosses it. */
+/**
+ * The stretch of the track the fill covers, in percent of its width. One end is where the fill is anchored (the
+ * minimum, or zero when the range runs through it), the other the value, held inside the range; the stretch runs from
+ * the lower of the two to the higher.
+ */
 export function fillOf(value: number, min = 0, max = 1): { left: number; width: number } {
-  const span = max - min;
-  if (!(span > 0) || !Number.isFinite(value)) return { left: 0, width: 0 };
-  const clamp = (x: number) => Math.min(1, Math.max(0, x));
-  const share = clamp((value - min) / span);
-  const origin = min < 0 && max > 0 ? clamp(-min / span) : 0;
-  return { left: Math.min(origin, share) * 100, width: Math.abs(share - origin) * 100 };
+  const range = max - min;
+  if (!(range > 0) || !Number.isFinite(value)) return { left: 0, width: 0 };
+  const along = (n: number) => ((Math.min(max, Math.max(min, n)) - min) / range) * 100;
+  const anchor = min < 0 && max > 0 ? 0 : min;
+  const [low, high] = [along(anchor), along(value)].sort((a, b) => a - b) as [number, number];
+  return { left: low, width: high - low };
 }
 
 const percent = (x: number) => `${Number(x.toFixed(4))}%`;
@@ -126,12 +129,16 @@ export function useValueControl(props: ValueProps): ValueControl {
         box.style.left = percent(left);
         box.style.width = percent(asMixed ? 0 : width);
       }
-      if (number.current) number.current.textContent = asMixed ? messages.mixed : written;
+      if (number.current) number.current.textContent = asMixed ? messages.mixed : written || NO_VALUE;
       const slider = well.current;
       if (slider && !p.loading) {
-        slider.setAttribute('aria-valuenow', String(at));
+        if (Number.isFinite(at)) slider.setAttribute('aria-valuenow', String(at));
+        else slider.removeAttribute('aria-valuenow');
         const word = unitWord(p);
-        slider.setAttribute('aria-valuetext', asMixed ? messages.mixed : word ? `${written} ${word}` : written);
+        // A missing value (not a finite number) is written as a dash and said as nothing.
+        if (asMixed) slider.setAttribute('aria-valuetext', messages.mixed);
+        else if (written) slider.setAttribute('aria-valuetext', word ? `${written} ${word}` : written);
+        else slider.removeAttribute('aria-valuetext');
       }
     },
     [messages],
@@ -321,7 +328,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
           'aria-valuemin': props.min,
           'aria-valuemax': props.max,
           'aria-valuenow': Number.isFinite(value) ? value : undefined,
-          'aria-valuetext': v.said,
+          'aria-valuetext': v.said || undefined,
           'aria-disabled': props.disabled ? true : undefined,
           'aria-invalid': props.error ? true : undefined,
           'data-pu-cursor': props.disabled ? undefined : 'resize-ew',
@@ -330,7 +337,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
           onKeyUp: props.disabled ? undefined : v.trackProps.onKeyUp,
         },
         h('span', { className: 'pu-value__fill', ref: (e: HTMLSpanElement | null) => void (fill.current = e), style: { left: percent(left), width: percent(mixed ? 0 : width) } }),
-        h('span', { className: 'pu-value__number', ref: (e: HTMLSpanElement | null) => void (number.current = e) }, mixed ? messages.mixed : v.shown),
+        h('span', { className: 'pu-value__number', ref: (e: HTMLSpanElement | null) => void (number.current = e) }, mixed ? messages.mixed : v.shown || NO_VALUE),
         unit,
       ),
     );
@@ -368,7 +375,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
         'aria-valuemin': props.min,
         'aria-valuemax': props.max,
         'aria-valuenow': Number.isFinite(value) && !props.mixed ? value : undefined,
-        'aria-valuetext': v.said,
+        'aria-valuetext': v.said || undefined,
         'aria-invalid': props.error ? true : undefined,
         'aria-disabled': reason ? true : undefined,
         // Disabled with a reason: still focusable and read, never changed.
@@ -403,14 +410,11 @@ export function Value(props: ValueProps): JSX.Element {
     from.current = element;
     menu.open(at);
   };
-  const [press] = useState(() => longPress((x, y) => openLatest.current(x, y)));
-  const openLatest = useRef((_x: number, _y: number) => {});
-  // A long press opens the menu, and the press under it is no longer a scrub or a click.
-  openLatest.current = (x, y) => {
-    control.v.cancel();
-    open(focusable(), { x, y, byKeyboard: false });
-  };
-  useEffect(() => () => press.stop(), [press]);
+  // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
+  const { handlers: press } = useLongPress((at) => {
+    if (at.pointerType !== 'mouse') control.v.cancel();
+    open(focusable(), { x: at.x, y: at.y, byKeyboard: false });
+  });
   const lines = valueLines(props, control, home);
   const items: MenuEntry[] = [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
   const drawn = drawValue(
@@ -418,16 +422,7 @@ export function Value(props: ValueProps): JSX.Element {
     control,
     {
       onMenuKey: (element) => open(element, placeAt(element, true)),
-      root: {
-        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-          event.preventDefault();
-          open(focusable(), { x: event.clientX, y: event.clientY, byKeyboard: false });
-        },
-        onPointerDown: press.onPointerDown,
-        onPointerMove: press.onPointerMove,
-        onPointerUp: press.stop,
-        onPointerCancel: press.stop,
-      },
+      root: { ...press },
     },
     { reason },
   );

@@ -1,12 +1,12 @@
 // Keyframe, the diamond, rendered by React 19 over a small DOM: its three shapes, its names, one call a press, its keys
 // that go no further, its own menu, and the render prop.
-import { dom, key } from './dom.test-helper.ts';
+import { dom, key, pointer } from './dom.test-helper.ts';
 import { mountTree } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
-import { Keyframe, type KeyframeProps } from './keyframe.ts';
+import { KeyListens, Keyframe, type KeyframeProps } from './keyframe.ts';
 import { MessagesProvider } from './messages-provider.ts';
 
 const menu = () => dom.document.querySelector('[role="menu"]') as HTMLElement | null;
@@ -23,7 +23,7 @@ test('three states, one box: the shape tells them apart (outline, a dot, filled)
     assert.equal(button.getAttribute('type'), 'button');
     assert.equal(button.getAttribute('aria-label'), name);
     assert.equal(button.getAttribute('aria-pressed'), null, 'no aria-pressed: the name says the action');
-    assert.equal(button.getAttribute('aria-keyshortcuts'), 'K');
+    assert.equal(button.getAttribute('aria-keyshortcuts'), null, 'standing alone, nothing listens for K');
     assert.equal(!!t.q('.pu-keyframe__dot'), dot);
     assert.equal(t.q('svg').getAttribute('viewBox'), '0 0 16 16');
     const described = button.getAttribute('aria-describedby');
@@ -129,4 +129,64 @@ test('words come from the messages; a render prop draws another element with the
   const drawn = mountTree(h(Keyframe, { state: 'here', render: (props, state) => h('i', { ...props, 'data-mine': state.state }) }));
   assert.equal(drawn.q('i').getAttribute('data-mine'), 'here');
   drawn.unmount();
+});
+
+test('K is said only where a row listens for it: aria-keyshortcuts, the tooltip and the menu line', async () => {
+  const alone = mountTree(h(Keyframe, { state: 'none', label: 'Glow', onToggle() {} }));
+  assert.equal(alone.q('button').getAttribute('aria-keyshortcuts'), null);
+  same(alone.q('.pu-tip__keys'), null, 'no K in its tooltip');
+  await act(async () => void alone.q('button').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.equal(menu()!.querySelector('[role="menuitem"]')!.getAttribute('aria-keyshortcuts'), null);
+  same(menu()!.querySelector('.pu-menu__keys'), null);
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+  alone.unmount();
+
+  const inRow = mountTree(h(KeyListens.Provider, { value: true }, h(Keyframe, { state: 'none', label: 'Glow', onToggle() {} })));
+  assert.equal(inRow.q('button').getAttribute('aria-keyshortcuts'), 'K');
+  assert.equal(inRow.q('.pu-tip__keys').textContent, 'K');
+  await act(async () => void inRow.q('button').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.equal(menu()!.querySelector('[role="menuitem"]')!.getAttribute('aria-keyshortcuts'), 'K');
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+  inRow.unmount();
+});
+
+test('its description is in the document whatever draws the button, a render prop included', () => {
+  const drawn = mountTree(h(Keyframe, { state: 'some', label: 'Glow', render: (props) => h('i', { ...props, role: 'button' }) }));
+  const id = drawn.q('i').getAttribute('aria-describedby');
+  assert.ok(id, 'described');
+  assert.equal(dom.document.getElementById(id)?.textContent, 'Keyframes at other moments', 'the id it points at is there');
+  drawn.unmount();
+});
+
+test('a finger or a pen held still opens its menu, and the click that ends the hold is not a press; a mouse held still opens nothing', async () => {
+  for (const pointerType of ['touch', 'pen'] as const) {
+    let presses = 0;
+    const t = mountTree(h(Keyframe, { state: 'none', label: 'Glow', onToggle: () => void (presses += 1) }));
+    const button = t.q<HTMLButtonElement>('button');
+    await act(async () => pointer(button, 'pointerdown', 5, { pointerType }));
+    await act(async () => new Promise((done) => setTimeout(done, 480)));
+    assert.ok(menu(), `${pointerType}: the menu after 450 ms`);
+    await act(async () => pointer(button, 'pointerup', 5, { pointerType }));
+    await act(async () => button.click());
+    assert.equal(presses, 0, `${pointerType}: the release's click is swallowed`);
+    await act(async () => key(menu()!, 'keydown', 'Escape'));
+    await act(async () => new Promise((done) => setTimeout(done, 100)));
+    await act(async () => button.click());
+    assert.equal(presses, 1, `${pointerType}: a later press presses`);
+    t.unmount();
+  }
+
+  let presses = 0;
+  const t = mountTree(h(Keyframe, { state: 'none', label: 'Glow', onToggle: () => void (presses += 1) }));
+  const button = t.q<HTMLButtonElement>('button');
+  await act(async () => pointer(button, 'pointerdown', 5));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  same(menu(), null, 'a mouse held still opens nothing');
+  await act(async () => pointer(button, 'pointerup', 5));
+  // After a right click, ↵ (a click with no pointer) still presses it.
+  await act(async () => void button.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+  await act(async () => button.click());
+  assert.equal(presses, 1);
+  t.unmount();
 });

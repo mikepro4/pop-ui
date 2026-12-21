@@ -28,6 +28,9 @@ import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue
 import type { GestureKind, PointerHandlers, UseValue, UseValueOptions } from './types.ts';
 import { createPointerDrag, useLatest, type DragAt, type PointerDrag, type PointerDragOptions } from './use-pointer-drag.ts';
 
+/** What a field shows, as its placeholder, when its value is not a finite number. */
+export const NO_VALUE = '–';
+
 // A pointer gesture (scrub or track drag) or a key gesture while it goes on. `base` and `baseAt` move whenever ⇧ or
 // ⌥ changes mid-gesture, so a new factor carries on from where the value is instead of jumping.
 type Running = {
@@ -91,7 +94,7 @@ export function useValue(options: UseValueOptions): UseValue {
     // that writes the number itself (a track, its fill) do the same.
     const show = (value: number) => {
       const field = input.current;
-      const written = write(value);
+      const written = Number.isFinite(value) ? write(value) : '';
       if (field && field.ownerDocument.activeElement !== field) field.value = written;
       now().draw?.(value, written);
     };
@@ -519,9 +522,11 @@ export function useValue(options: UseValueOptions): UseValue {
   const precision = o.precision ?? precisionOf(o.step);
   const shownValue = typed ?? o.value;
   const written = o.format ? o.format(shownValue) : writeValue(shownValue, { locale, decimals: decimalsOf(o.step), precision });
-  const shown = o.mixed && typed === null ? '' : written;
+  // A value that is not a finite number is missing: nothing is written or said (never "NaN"), and the field shows a dash.
+  const missing = !Number.isFinite(shownValue);
+  const shown = (o.mixed && typed === null) || missing ? '' : written;
   const unitName = o.unit ? (messages.units[o.unit] ?? o.unit) : '';
-  const said = o.mixed && typed === null ? messages.mixed : unitName ? `${written} ${unitName}` : written;
+  const said = o.mixed && typed === null ? messages.mixed : missing ? '' : unitName ? `${written} ${unitName}` : written;
 
   const onKeyUp = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -551,7 +556,7 @@ export function useValue(options: UseValueOptions): UseValue {
     inputProps: {
       ref: inputRef,
       value: draft ?? shown,
-      placeholder: o.mixed ? messages.mixed : undefined,
+      placeholder: o.mixed ? messages.mixed : missing ? NO_VALUE : undefined,
       inputMode: 'decimal',
       autoComplete: 'off',
       spellCheck: false,

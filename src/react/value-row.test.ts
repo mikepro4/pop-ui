@@ -270,3 +270,64 @@ test('ValueRow.Custom: the same housing; a double-click on its name is the consu
   await act(async () => key(menu()!, 'keydown', 'Escape'));
   t.unmount();
 });
+
+test('on a focused track only a plain K keys the value: ⌘ K, Ctrl K and ⌥ K do not', async () => {
+  const t = row(0.5);
+  const slider = t.q<HTMLElement>('[role="slider"]');
+  await act(async () => slider.focus());
+  for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) await act(async () => key(slider, 'keydown', 'k', held));
+  assert.equal(t.log.keys, 0, 'a K with a modifier is some other command');
+  await act(async () => key(slider, 'keydown', 'K'));
+  assert.equal(t.log.keys, 1);
+  t.unmount();
+});
+
+test('a line of the menu runs after focus is back on the control, so what it opens returns focus there', async () => {
+  let focusWhenRun: Element | null = null;
+  const t = row(0.5, { menu: [{ id: 'mine', label: 'Mine', onSelect: () => void (focusWhenRun = dom.document.activeElement) }] });
+  const slider = t.q<HTMLElement>('[role="slider"]');
+  await act(async () => slider.focus());
+  await act(async () => key(slider, 'keydown', 'F10', { shiftKey: true }));
+  assert.equal(dom.document.activeElement?.getAttribute('role'), 'menuitem');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Enter'));
+  same(menu(), null);
+  same(focusWhenRun, slider, 'focus was given back before the line ran');
+  t.unmount();
+});
+
+test('a pen held still on the name opens the menu too; a hold on the diamond opens the diamond’s menu, not the row’s', async () => {
+  const t = row(0.5, { look: 'field' });
+  await act(async () => pointer(t.name, 'pointerdown', 20, { pointerType: 'pen' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.deepEqual(lines(), ['Reset to default', 'Add a keyframe K', 'Copy the value', 'Paste the value'], 'the row’s menu');
+  await act(async () => pointer(t.name, 'pointerup', 20, { pointerType: 'pen' }));
+  assert.equal(t.log.commits.length, 0);
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+
+  const diamond = t.q<HTMLButtonElement>('.pu-keyframe');
+  await act(async () => pointer(diamond, 'pointerdown', 5, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1, 'one menu');
+  assert.deepEqual(lines(), ['Add a keyframe K'], 'the diamond’s');
+  await act(async () => pointer(diamond, 'pointerup', 5, { pointerType: 'touch' }));
+  await act(async () => diamond.click());
+  assert.equal(t.log.keys, 0, 'the release’s click is not a press');
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+  t.unmount();
+});
+
+test('the name’s tooltip: the name, then K beside what it does when the slot can be pressed, then the sentence', () => {
+  const t = row(0.5, { about: 'How far the light reaches.' });
+  const tip = t.q('.pu-value-row__name .pu-tip');
+  assert.deepEqual([...tip.children].map((line) => line.textContent), ['Glow', 'Add a keyframeK', 'How far the light reaches.']);
+  assert.equal(tip.querySelector('kbd')?.textContent, 'K');
+  t.unmount();
+
+  const here = row(0.5, { keyed: 'here' });
+  assert.equal(here.q('.pu-value-row__name .pu-tip').children[1]?.textContent, 'Delete the keyframeK');
+  here.unmount();
+
+  const none = mountTree(h(ValueRow, { ...base(), about: 'Plain.' }));
+  assert.deepEqual([...none.q('.pu-value-row__name .pu-tip').children].map((line) => line.textContent), ['Glow', 'Plain.'], 'no slot to press, no K');
+  none.unmount();
+});

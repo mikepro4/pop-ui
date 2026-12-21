@@ -11,15 +11,15 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
 } from 'react';
-import { Keyframe } from './keyframe.ts';
-import { MenuAt, longPress, type MenuEntry, type MenuPlace } from './menu.ts';
+import { KeyListens, Keyframe } from './keyframe.ts';
+import { MenuAt, type MenuEntry, type MenuPlace } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
+import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 import {
   drawValue,
   isMenuKey,
@@ -82,7 +82,8 @@ type Shell = {
   focusable: () => HTMLElement | null;
   place: MenuPlace | null;
   setPlace: (place: MenuPlace | null) => void;
-  press: ReturnType<typeof longPress>;
+  /** A right click, or a finger or a pen held still: the menu. */
+  press: LongPressHandlers;
 };
 
 /** The words added to the control's description, in this order. */
@@ -143,14 +144,23 @@ function drawRow(shell: Shell): JSX.Element {
   };
   const slot =
     parts.onKey || keyed !== 'none'
-      ? h(Keyframe, {
-          state: keyed,
-          label: parts.label,
-          disabled: off || !parts.onKey,
-          ...(parts.onKey ? { onToggle: parts.onKey } : {}),
-        })
+      ? h(
+          KeyListens.Provider,
+          { value: !!parts.onKey && !off },
+          h(Keyframe, {
+            state: keyed,
+            label: parts.label,
+            disabled: off || !parts.onKey,
+            ...(parts.onKey ? { onToggle: parts.onKey } : {}),
+          }),
+        )
       : null;
+  // The name, then K beside what it does when the slot is there to press, then the sentence.
   const tipLines = [h('span', { key: 'n', className: 'pu-tip__title' }, parts.label)];
+  if (parts.onKey && !off)
+    tipLines.push(
+      h('span', { key: 'k', className: 'pu-tip__more' }, keyed === 'here' ? messages.deleteKeyframe : messages.addKeyframe, h('kbd', { className: 'pu-tip__keys' }, 'K')),
+    );
   if (parts.about) tipLines.push(h('span', { key: 'a', className: 'pu-tip__more' }, parts.about));
   const reason = typeof parts.disabled === 'string' ? parts.disabled : undefined;
   if (reason) tipLines.push(h('span', { key: 'r', className: 'pu-tip__more' }, reason));
@@ -171,21 +181,19 @@ function drawRow(shell: Shell): JSX.Element {
         'data-changed': changed ? '' : undefined,
         'data-stacked': parts.stacked ? '' : undefined,
         'data-disabled': off ? '' : undefined,
-        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-          event.preventDefault();
-          openAt({ x: event.clientX, y: event.clientY, byKeyboard: false });
-        },
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
           if (!isMenuKey(event) || event.defaultPrevented) return;
           event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
           openAt(placeAt(at, true));
         },
-        onPointerDown: (event: { pointerType: string; pointerId: number; clientX: number; clientY: number }) => press.onPointerDown(event),
-        onPointerMove: press.onPointerMove,
-        onPointerUp: press.stop,
-        onPointerCancel: press.stop,
-        ...hover,
+        ...press,
+        // The hook's leave stops a hold being timed; the row's own leave stops listening for K.
+        onPointerLeave: (event: Parameters<LongPressHandlers['onPointerLeave']>[0]) => {
+          press.onPointerLeave(event);
+          hover.onPointerLeave();
+        },
+        onPointerEnter: hover.onPointerEnter,
       },
       h(
         'div',
@@ -210,12 +218,18 @@ function drawRow(shell: Shell): JSX.Element {
   );
 }
 
-function useShellState() {
+/**
+ * The row's menu: where it is open, and the long press (main's useLongPress: a finger or a pen held still, and a right
+ * click) that opens it. A press that lands on the diamond is the diamond's: it has a menu of its own.
+ */
+function useShellState(menuOff: boolean, beforeHold?: () => void) {
   const [place, setPlace] = useState<MenuPlace | null>(null);
-  const openAt = useRef((x: number, y: number) => setPlace({ x, y, byKeyboard: false }));
-  const [press] = useState(() => longPress((x, y) => openAt.current(x, y)));
-  useEffect(() => () => press.stop(), [press]);
-  return { place, setPlace, press, openAt };
+  const { handlers: press } = useLongPress((at: LongPressAt) => {
+    if (menuOff || at.target.closest?.('.pu-keyframe')) return;
+    if (at.pointerType !== 'mouse') beforeHold?.();
+    setPlace({ x: at.x, y: at.y, byKeyboard: false });
+  });
+  return { place, setPlace, press };
 }
 
 /** A number on a row: the name scrubs it, the slot keys it. */
@@ -224,17 +238,11 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   const nameId = useId();
   const aboutId = useId();
   const reasonId = useId();
-  const shell = useShellState();
   const menuOff = props.menu === false;
-  shell.openAt.current = menuOff ? () => undefined : (x, y) => shell.setPlace({ x, y, byKeyboard: false });
   const control = useValueControl(props);
   const { v, value } = control;
-  // A long press opens the menu, and the press under it is no longer a scrub or a click.
-  const opening = shell.openAt.current;
-  shell.openAt.current = (x, y) => {
-    v.cancel();
-    opening(x, y);
-  };
+  // After a hold the press under it is no longer a scrub, nor a press that focuses the field.
+  const shell = useShellState(menuOff, () => v.cancel());
   const changed = props.changed ?? value !== props.resetValue;
   const focusable = () => (control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current) as HTMLElement | null;
   const home = () => control.well.current?.ownerDocument;
@@ -297,8 +305,7 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   const messages = useMessages();
   const nameId = useId();
   const aboutId = useId();
-  const shell = useShellState();
-  shell.openAt.current = props.menu === false ? () => undefined : (x, y) => shell.setPlace({ x, y, byKeyboard: false });
+  const shell = useShellState(props.menu === false);
   const root = useRef<HTMLDivElement | null>(null);
   const changed = !!props.changed;
   const keyLine: MenuEntry[] = props.onKey

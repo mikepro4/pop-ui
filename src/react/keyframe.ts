@@ -4,9 +4,10 @@
 // and a press adds or deletes the key here. It never changes its own state: `state` comes in, onToggle goes out.
 import {
   cloneElement,
+  createContext,
   createElement as h,
   Fragment,
-  useEffect,
+  useContext,
   useId,
   useRef,
   useState,
@@ -17,9 +18,16 @@ import {
   type ReactElement,
   type Ref,
 } from 'react';
-import { MenuAt, longPress, type MenuEntry, type MenuPlace } from './menu.ts';
+import { MenuAt, type MenuEntry, type MenuPlace } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
+import { useLongPress } from './use-long-press.ts';
 import type { Keyed } from './value.ts';
+
+/**
+ * True inside a row that listens for K (with the pointer over it, or the keyboard on its track): only there does the
+ * diamond say K, in its tooltip, its menu and aria-keyshortcuts. A diamond standing alone hears no K.
+ */
+export const KeyListens = createContext(false);
 
 /** Replaces the element a part draws (render={<a href="…" />}), or draws it from props and state. */
 export type RenderProp<S> = ReactElement | ((props: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }, state: S) => ReactElement);
@@ -53,13 +61,16 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
   const describe = useId();
   const own = useRef<HTMLButtonElement | null>(null);
   const [place, setPlace] = useState<MenuPlace | null>(null);
-  const openAt = useRef((x: number, y: number) => setPlace({ x, y, byKeyboard: false }));
-  const [press] = useState(() => longPress((x, y) => openAt.current(x, y)));
-  useEffect(() => () => press.stop(), [press]);
+  const k = useContext(KeyListens);
 
   const action = state === 'here' ? messages.deleteKeyframe : messages.addKeyframe;
   const name = label ? `${action}: ${label}` : action;
-  const lines: readonly MenuEntry[] = menu === false ? [] : (menu ?? [{ id: 'key', label: action, keys: 'K', disabled: !!disabled || !onToggle, onSelect: () => onToggle?.() }]);
+  const lines: readonly MenuEntry[] =
+    menu === false ? [] : (menu ?? [{ id: 'key', label: action, ...(k ? { keys: 'K' } : {}), disabled: !!disabled || !onToggle, onSelect: () => onToggle?.() }]);
+  // A right click, or a finger or a pen held still: its menu. The click that ends a hold is swallowed by the hook.
+  const { handlers: press } = useLongPress((at) => {
+    if (lines.length > 0) setPlace({ x: at.x, y: at.y, byKeyboard: false });
+  });
 
   const attributes = {
     type: 'button' as const,
@@ -67,7 +78,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     'data-state': state,
     'aria-label': name,
     'aria-describedby': state === 'some' ? describe : undefined,
-    'aria-keyshortcuts': 'K',
+    'aria-keyshortcuts': k ? 'K' : undefined,
     disabled,
     ref: (element: HTMLButtonElement | null) => {
       own.current = element;
@@ -75,18 +86,11 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
       if (typeof outer === 'function') outer(element);
       else if (outer) outer.current = element;
     },
-    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-      // The click that ends a long press is not a press.
-      if (press.fired()) {
-        event.preventDefault();
-        return;
-      }
-      onToggle?.();
-    },
+    onClick: () => onToggle?.(),
+    // Its own menu, never the row's around it.
     onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => {
-      event.preventDefault();
       event.stopPropagation();
-      if (lines.length > 0) setPlace({ x: event.clientX, y: event.clientY, byKeyboard: false });
+      press.onContextMenu(event);
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
       if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
@@ -105,14 +109,16 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     },
     onPointerDown: press.onPointerDown,
     onPointerMove: press.onPointerMove,
-    onPointerUp: press.stop,
-    onPointerCancel: press.stop,
+    onPointerUp: press.onPointerUp,
+    onPointerCancel: press.onPointerCancel,
+    onPointerLeave: press.onPointerLeave,
   };
   const children = [
     h(Fragment, { key: 'mark' }, diamond(state)),
-    h('span', { key: 'tip', className: 'pu-tip', 'aria-hidden': true }, action, h('kbd', { className: 'pu-tip__keys' }, 'K')),
-    state === 'some' ? h('span', { key: 'about', id: describe, hidden: true }, messages.keysElsewhere) : null,
+    h('span', { key: 'tip', className: 'pu-tip', 'aria-hidden': true }, action, k ? h('kbd', { className: 'pu-tip__keys' }, 'K') : null),
   ];
+  // Beside the button, not inside it, so a render prop that draws its own element still has it to point at.
+  const about = state === 'some' ? h('span', { id: describe, hidden: true }, messages.keysElsewhere) : null;
 
   let drawn: ReactElement;
   if (typeof render === 'function') drawn = render(attributes as unknown as HTMLAttributes<HTMLElement>, { state });
@@ -124,11 +130,11 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
   }
   else drawn = h('button', attributes, ...children);
 
-  if (!place) return drawn;
   return h(
     Fragment,
     null,
     drawn,
-    h(MenuAt, { items: lines, at: place, label: messages.menuOf(label ?? action), from: own.current, onClose: () => setPlace(null) }),
+    about,
+    place ? h(MenuAt, { items: lines, at: place, label: messages.menuOf(label ?? action), from: own.current, onClose: () => setPlace(null) }) : null,
   );
 }

@@ -301,6 +301,8 @@ test('the fill starts at zero when the range crosses it', () => {
   assert.deepEqual(fillOf(-0.5, -1, 1), { left: 25, width: 25 });
   assert.deepEqual(fillOf(5, 0, 1), { left: 0, width: 100 });
   assert.deepEqual(fillOf(NaN, 0, 1), { left: 0, width: 0 });
+  assert.deepEqual(fillOf(15, 10, 20), { left: 0, width: 50 }, 'a range above zero fills from its minimum');
+  assert.deepEqual(fillOf(-9, -2, 2), { left: 0, width: 50 }, 'held inside the range, below zero');
 });
 
 test('rendered on a server, it hydrates to the same markup with no mismatch', async () => {
@@ -311,14 +313,58 @@ test('rendered on a server, it hydrates to the same markup with no mismatch', as
   dom.document.body.append(host);
   const before = host.innerHTML;
   const errors: unknown[] = [];
+  // An attribute that differs is neither patched nor thrown by React 19: it says so through console.error.
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...parts: unknown[]) => void said.push(parts.map(String).join(' ').slice(0, 300));
   let root: ReturnType<typeof hydrateRoot> | null = null;
-  await act(async () => {
-    root = hydrateRoot(host, tree, { onRecoverableError: (error) => void errors.push(error) });
-  });
+  try {
+    await act(async () => {
+      root = hydrateRoot(host, tree, { onRecoverableError: (error) => void errors.push(error) });
+    });
+  } finally {
+    console.error = error;
+  }
   assert.deepEqual(errors.map(String), [], 'hydrated with no mismatch');
+  assert.deepEqual(said, [], 'and React said nothing of an attribute that differs');
   // The fill's style is written again after hydration with the same values; only its spelling may differ.
   const plain = (html: string) => html.replace(/style="([^"]*)"/g, (_, css: string) => `style="${css.replace(/\s|;$/g, '')}"`);
   assert.equal(plain(host.innerHTML), plain(before));
   act(() => root!.unmount());
   host.remove();
+});
+
+test('a finger or a pen held still on a Value opens its menu; a mouse held still does not', async () => {
+  for (const pointerType of ['touch', 'pen', 'mouse'] as const) {
+    const t = controlled(0.5, { look: 'field', prefix: 'G' });
+    const input = t.q<HTMLInputElement>('input');
+    await act(async () => pointer(input, 'pointerdown', 20, { pointerType }));
+    await act(async () => new Promise((done) => setTimeout(done, 480)));
+    const opened = dom.document.querySelector('[role="menu"]');
+    if (pointerType === 'mouse') same(opened, null, 'a mouse held still opens nothing');
+    else assert.ok(opened, `${pointerType}: the menu after 450 ms`);
+    await act(async () => pointer(input, 'pointerup', 20, { pointerType }));
+    assert.equal(t.log.commits.length, 0);
+    const still = dom.document.querySelector('[role="menu"]');
+    if (still) await act(async () => key(still, 'keydown', 'Escape'));
+    t.unmount();
+  }
+});
+
+test('a value that is not a finite number is never written as NaN: an empty field with a dash, a dash on a track, nothing said', () => {
+  const field = mountTree(h(Value, glow({ look: 'field', value: Number.NaN })));
+  const input = field.q<HTMLInputElement>('input');
+  assert.equal(input.value, '');
+  assert.equal(input.placeholder, '–');
+  assert.equal(input.getAttribute('aria-valuetext'), null);
+  assert.equal(input.getAttribute('aria-valuenow'), null);
+  field.unmount();
+
+  const track = mountTree(h(Value, glow({ value: Number.POSITIVE_INFINITY })));
+  assert.equal(track.q('.pu-value__number').textContent, '–');
+  assert.equal(track.q('[role="slider"]').getAttribute('aria-valuetext'), null);
+  assert.equal(track.q('[role="slider"]').getAttribute('aria-valuenow'), null);
+  assert.equal(track.q<HTMLElement>('.pu-value__fill').style.width, '0%');
+  assert.doesNotMatch(track.host.innerHTML, /NaN|Infinity/);
+  track.unmount();
 });
