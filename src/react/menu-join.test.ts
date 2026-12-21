@@ -655,3 +655,20 @@ test('a part whose lines go away is no longer the provider’s own: its old line
   rightClick(dom.document.getElementById('b')!);
   assert.deepEqual(words(), ['Paste here']);
 });
+
+test('a click that only puts the focus in a number’s field makes it typed in: the Menu key’s contextmenu after it is the field’s', () => {
+  for (const provided of [false, true]) {
+    if (provided) inProvider(value({ prefix: 'S' }));
+    else mount(value({ prefix: 'S' }));
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-value input')!;
+    pointer(field, 'pointerdown', 20);
+    act(() => field.focus());
+    pointer(field, 'pointerup', 20);
+    // What a browser sends for the Menu key a person left to it: a contextmenu at the focused field, no press of its own.
+    const event = rightClick(field, 20, 10);
+    assert.equal(menus(), provided ? 1 : 0, provided ? 'the field’s' : 'the browser’s');
+    if (provided) assert.deepEqual(words(), FIELD_LINES);
+    else assert.equal(event.defaultPrevented, false);
+    cleanup();
+  }
+});

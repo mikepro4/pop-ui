@@ -239,14 +239,17 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
  * there is the system's. At rest the same number is the value, whose menu every way opens.
  */
 export function useFieldTyping(own: () => HTMLElement | null | undefined): {
-  onPointerDownCapture(event: { timeStamp: number }): void;
+  onPointerDownCapture(event: { timeStamp: number; button: number; ctrlKey: boolean; pointerType: string }): void;
   typing(event: { target: EventTarget | null; timeStamp: number; type: string }): boolean;
 } {
+  // The press that asks for a menu (the right button, ⌃ with a click, a finger or a pen), and whether the field was
+  // typed in as it began; a contextmenu takes it once. A click that only focuses the field is not one.
   const pressed = useRef<{ at: number; typing: boolean } | null>(null);
   return {
     onPointerDownCapture: (event) => {
+      const asks = event.button === 2 || event.ctrlKey || event.pointerType === 'touch' || event.pointerType === 'pen';
       const input = own();
-      pressed.current = { at: event.timeStamp, typing: !!input && input.ownerDocument.activeElement === input };
+      pressed.current = asks ? { at: event.timeStamp, typing: !!input && input.ownerDocument.activeElement === input } : null;
     },
     typing: (event) => {
       const field = typedFieldAt(event.target as Element | null);
@@ -255,7 +258,8 @@ export function useFieldTyping(own: () => HTMLElement | null | undefined): {
       if (field !== input) return true;
       if (event.type === 'keydown') return true;
       const press = pressed.current;
-      if (press && event.timeStamp - press.at < 1000) return press.typing;
+      if (event.type === 'contextmenu') pressed.current = null;
+      if (press && event.timeStamp - press.at < 2000) return press.typing;
       return field.ownerDocument.activeElement === field;
     },
   };
