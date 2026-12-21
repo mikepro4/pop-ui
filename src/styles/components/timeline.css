@@ -191,10 +191,11 @@
     background: var(--pu-well-hover);
   }
 
+  /* Folded at a desk, a strip of the whole length takes the view's place. Under a finger the head's play strip is that
+     strip already: a second one stood in the tail and ran into the row of tools. */
   .pu-timeline__strip {
-    display: flex;
+    display: var(--pu-desk-only);
     flex: 1 1 auto;
-    align-items: center;
     min-width: 120px;
   }
 
@@ -1265,6 +1266,18 @@
     .pu-timeline__marquee,
     .pu-foldstrip__span[data-open] {
       border: 1px solid Highlight;
+    }
+
+    /* The play strip's track: its fill is a tint that a contrast theme turns into the ground, which left only the
+       knob. An edge of the text's colour draws it, and each span an edge of the quiet text's. */
+    .pu-foldstrip__track {
+      border-radius: 4px;
+      outline: 1px solid CanvasText;
+    }
+
+    .pu-foldstrip__span:not([data-open]) {
+      outline: 1px solid GrayText;
+      outline-offset: -1px;
     }
   }
 }

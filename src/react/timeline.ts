@@ -38,7 +38,7 @@ import { matchKeys, platformOf, type KeyPress } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
-import { guardLift } from './lift-guard.ts';
+import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
@@ -888,7 +888,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         if (at.x > live.current.names) fit();
       },
     },
-    { disabled: folded },
+    // The lanes keep pan-x pan-y: one finger scrolls them, and their two fingers are kept from the page below.
+    { disabled: folded, touchAction: 'pan-x pan-y' },
   );
   // Two fingers on the lanes are the view: their moves are kept from the page's own scroll while both are down.
   useEffect(() => {
@@ -929,13 +930,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
    * A tap that opens the key's sheet ends in the mouse events made for pages that know no touch, which would take
    * focus out of the sheet and close it on its scrim: the package's lift guard stops them. Taken off at unmount.
    */
-  const liftOff = useRef<(() => void) | null>(null);
-  useEffect(() => () => liftOff.current?.(), []);
+  const liftOff = useRef<LiftGuard | null>(null);
+  useEffect(() => () => liftOff.current?.off(), []);
   const swallowLift = (): void => {
     const view = root.current?.ownerDocument.defaultView;
     if (!view) return;
-    liftOff.current?.();
-    liftOff.current = guardLift(view, () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null);
+    liftOff.current?.off();
+    liftOff.current = guardLift(view, { inside: () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null });
   };
   /** The peek line and its time at a moment, or hidden (null): data-peek on the root, the line by a custom property. */
   const showPeek = (t: number | null): void => {
@@ -1028,6 +1029,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // The engine reads its handlers afresh on every event (they are made anew each render), so nothing in them is stale.
   const dragOptions: PointerDragOptions = {
+        // The sheet keeps the browser's own touch-action: a finger's drag off a chosen key is the lanes' scroll, and a
+        // key or a bar that a finger may drag sets none on itself.
+        touchAction: 'auto',
         onPress(at: DragAt) {
           const g = gesture.current;
           if (g?.kind === 'scrub') {
@@ -1773,7 +1777,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       checked.seconds = rulerFormat === 'seconds';
       checked.timecode = rulerFormat === 'timecode';
     }
-    const bound = bindLines(timelineLines(target, words, messages), act, editable, checked);
+    const reasons: Record<string, string> = target.on === 'key' ? { 'paste-easing': words.noEasingCopied } : {};
+    const bound = bindLines(timelineLines(target, words, messages), act, editable, checked, reasons);
     return [...(latest.current.menu?.(target, bound) ?? bound)];
   };
   const rulerElement = useRef<ReactElement<RulerProps> | null>(null);
@@ -2131,7 +2136,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const narrower = box.width < 700;
   const zoomWords = zoom <= 1.0001 ? words.fit : `${Math.round(zoom * 100)}%`;
   const tp = sorted.transport?.props;
+  // Under a finger the row of tools holds Add a keyframe, Delete and Easing; the keys before and after stand there too
+  // only while the head has room (from 780 px). Narrower, they are lines of More, so no target runs into another.
+  const stepsInMore = box.touch && narrow;
   const moreItems: MenuEntry[] = [
+    ...(stepsInMore
+      ? [
+          { id: 'key-before', label: words.previousKey, keys: ',', onSelect: () => toKey(-1, focusRow ?? null) },
+          { id: 'key-after', label: words.nextKey, keys: '.', onSelect: () => toKey(1, focusRow ?? null) },
+          { type: 'separator' } as const,
+        ]
+      : []),
     ...(narrower
       ? [
           { id: 'snap', label: words.snapping, checked: snapping, onSelect: () => toggleSnap() },
@@ -2169,8 +2184,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         if (first) openPopover(first.row.id, chosenKeys().filter((k) => k.row.id === first.row.id).map((k) => k.key.id));
       },
     }),
-    h(IconButton, { icon: glyph('key-before'), label: words.previousKey, keys: ',', onClick: () => toKey(-1, focusRow ?? null) }),
-    h(IconButton, { icon: glyph('key-after'), label: words.nextKey, keys: '.', onClick: () => toKey(1, focusRow ?? null) }),
+    stepsInMore ? null : h(IconButton, { icon: glyph('key-before'), label: words.previousKey, keys: ',', onClick: () => toKey(-1, focusRow ?? null) }),
+    stepsInMore ? null : h(IconButton, { icon: glyph('key-after'), label: words.nextKey, keys: '.', onClick: () => toKey(1, focusRow ?? null) }),
     ),
   );
   const head =
@@ -2271,10 +2286,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         ),
       );
 
+  /** A menu's name, its sheet's title under a finger: a key's menu is named as its key's sheet is (its track and its
+   *  time, or how many keys of which track), anything else's as the timeline's. */
+  const menuName = (target: TimelineTarget): string => {
+    if (target.on !== 'key') return messages.menuOf(label);
+    const found = target.keys.map((id) => keyIndex.get(id)).filter((k) => k !== undefined && k.row.id === target.row);
+    const first = found[0];
+    if (!first) return messages.menuOf(label);
+    return found.length > 1 ? `${words.keyframes(found.length)} · ${first.row.name}` : `${first.row.name} · ${seconds(first.key.t)} ${words.secondsShort}`;
+  };
   const menuEl = menu
     ? h(Menu, {
         items: linesFor(menu.target),
-        label: messages.menuOf(label),
+        label: menuName(menu.target),
         open: true,
         anchor: { x: menu.x, y: menu.y, from: menu.from },
         openedBy: menu.how,

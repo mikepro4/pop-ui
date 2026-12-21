@@ -380,13 +380,39 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     IconButton: 22900,
     // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before).
     Section: 23300,
-    // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before).
-    Panel: 23100,
+    // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
+    // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
+    // tenth over that, whichever of the two lands first.
+    Panel: 25500,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
+test('the parts that grew with the sheet forms and had no ceiling, bundled and minified (React outside): within their ceilings', async () => {
+  // Measured (esbuild 0.28.2, bytes gzip, each through its entry as one file); each ceiling about a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    'draft/index.js': {
+      // Its menu by a right click or a hold, so it carries Menu with its sheet of lines and the Sheet: 21484 measured.
+      Keyframe: 23600,
+      // Its menu with the sheet of lines, and its typed field's sums: 27067 measured.
+      Value: 29800,
+    },
+    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured.
+    'react/index.js': { EaseLibrary: 38500 },
+  };
+  for (const [file, parts] of Object.entries(ceilings)) {
+    for (const [name, ceiling] of Object.entries(parts)) {
+      const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, file))}; export default ${name};`;
+      const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+      const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+      assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    }
   }
 });

@@ -4,6 +4,8 @@
 // when the hold becomes a carry, which a drag that waits for the hold (afterHold) then takes. Kept by pointer id,
 // outside React; every entry is removed when its pointer lifts, is cancelled, or its hook unmounts.
 
+import { guardLift, type LiftGuard } from './lift-guard.ts';
+
 type Lifted = { x: number; y: number; slop: number; carried: boolean };
 
 const lifted = new Map<number, Lifted>();
@@ -60,39 +62,11 @@ export function isDragging(pointerId: number): boolean {
 }
 
 /**
- * Stops the next click anywhere in `view`, once: the release after a long press would otherwise press whatever the
- * hold opened under the finger. Taken off 80 ms after the pointer lifts; `active()` says whether it is still on, and
- * `off()` takes it off at once.
+ * After a long press of this pointer, still down: the release would otherwise press whatever the hold opened under
+ * the finger. The lift guard's rules (lift-guard.ts): the lift's touchend is cancelled where it can be; otherwise the
+ * one click after it is stopped wherever it lands; off at that click, the next press, or 80 ms after the pointer
+ * lifts. `active()` says whether it is still on, and `off()` takes it off at once.
  */
-export function swallowNextClick(view: Window, pointerId: number): { off(): void; active(): boolean } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let on = true;
-  const swallow = (event: Event): void => {
-    event.stopPropagation();
-    event.preventDefault();
-    off();
-  };
-  let waiting = true;
-  const stopWaiting = (): void => {
-    if (!waiting) return;
-    waiting = false;
-    view.removeEventListener('pointerup', released, true);
-    view.removeEventListener('pointercancel', released, true);
-  };
-  const released = (event: PointerEvent): void => {
-    if (event.pointerId !== pointerId) return;
-    stopWaiting();
-    timer = setTimeout(off, 80);
-  };
-  const off = (): void => {
-    if (!on) return;
-    on = false;
-    clearTimeout(timer);
-    view.removeEventListener('click', swallow, true);
-    stopWaiting();
-  };
-  view.addEventListener('click', swallow, true);
-  view.addEventListener('pointerup', released, true);
-  view.addEventListener('pointercancel', released, true);
-  return { off, active: () => on };
+export function swallowNextClick(view: Window, pointerId: number): LiftGuard {
+  return guardLift(view, { held: pointerId, ms: 80 });
 }

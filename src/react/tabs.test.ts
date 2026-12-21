@@ -232,3 +232,14 @@ test('the fade goes at the end: data-end is set when the list cannot scroll or s
   scrolled(-100);
   assert.ok(list.hasAttribute('data-end'));
 });
+
+test('the list that holds the long press keeps a held finger from selecting its words or showing the callout', async () => {
+  // A long press is heard on the list (.pu-tabs), so the list itself carries what the long press asks of its element;
+  // each tab carrying it was not enough (the press hook reads the element it is on).
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../styles/components/tabs.css', import.meta.url), 'utf8');
+  const root = /\n  \.pu-tabs \{\n([\s\S]*?)\n  \}\n/.exec(css)?.[1] ?? '';
+  const own = root.split('\n').filter((line) => /^ {4}[a-z-]/.test(line)).join('\n');
+  assert.match(own, /^ {4}user-select: none;$/m);
+  assert.match(own, /^ {4}-webkit-touch-callout: none;$/m);
+});

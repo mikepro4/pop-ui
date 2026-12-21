@@ -412,7 +412,7 @@ test('where the lift cannot be cancelled, the mousedown that follows takes focus
     (dom.document.activeElement as HTMLElement | null)?.blur();
   });
   assert.ok(!sheetHasFocus());
-  await act(async () => void dom.document.body.dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
+  await act(async () => void dom.document.body.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, detail: 1 })));
   assert.ok(sheetHasFocus(), 'the click puts focus back in the sheet');
   const tile = openSheet()!.querySelector<HTMLElement>('.pu-easelibrary__tile[data-pu-item="p-snap"]')!;
   await act(async () => tile.click());
@@ -459,4 +459,12 @@ test('a key, a press, a right click and a hold inside the row’s menu or its sh
   assert.equal(t.log.commits.length, 0, 'no bend of the row');
   assert.ok(dom.document.querySelector('[role="menu"][aria-label="Arrives menu"]') === null, 'not the row’s menu');
   t.unmount();
+});
+
+test('the row that holds the long press keeps a held finger from selecting its words or showing the callout', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../styles/components/ease-row.css', import.meta.url), 'utf8');
+  const root = /\n  \.pu-easerow \{\n([\s\S]*?)\n  \}\n/.exec(css)?.[1] ?? '';
+  assert.match(root, /^ {4}user-select: none;$/m);
+  assert.match(root, /^ {4}-webkit-touch-callout: none;$/m);
 });

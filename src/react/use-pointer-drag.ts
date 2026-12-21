@@ -52,7 +52,20 @@ export type PointerDragOptions = {
    * (pan-x in a sideways list), so that a swipe before the hold scrolls the list. Default false.
    */
   afterHold?: boolean;
+  /**
+   * The `touch-action` the part gives the element on purpose, when it is not one this hook expects (none, or the pan
+   * across a one-axis drag): a drag that yields to the browser's own scroll by design. In development the element's
+   * value is then checked against this too, and a value that is neither (a stylesheet that changed it) is said, with
+   * both named. Written as CSS writes it ("pan-x pan-y"; the order of its words does not matter).
+   */
+  touchAction?: string;
 };
+
+/** Whether two values of touch-action say the same, whatever the order of their words. */
+export function sameTouchAction(a: string, b: string): boolean {
+  const words = (v: string): string => v.trim().split(/\s+/).sort().join(' ');
+  return words(a) === words(b);
+}
 
 /** The drag's engine, free of React: the hook below wires it to an element, and useValue to its own handlers. */
 export type PointerDrag = {
@@ -98,7 +111,7 @@ const typeOf = (event: PointerEvent): DragAt['pointerType'] =>
 
 let warned = false;
 function warnTouchAction(element: HTMLElement, view: Window, options: PointerDragOptions): void {
-  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (warned) return;
   const action = view.getComputedStyle?.(element).touchAction ?? '';
   if (action === '') return;
   const axis = options.axis;
@@ -111,9 +124,12 @@ function warnTouchAction(element: HTMLElement, view: Window, options: PointerDra
     return;
   }
   const fine = action === 'none' || (axis === 'x' && action.includes('pan-y')) || (axis === 'y' && action.includes('pan-x'));
-  if (fine) return;
+  const declared = options.touchAction;
+  if (fine || (declared !== undefined && sameTouchAction(action, declared))) return;
   warned = true;
-  console.warn(`POP UI: a drag's element has touch-action "${action}", so a browser on a touch screen may take the drag. Give it touch-action: none, or pan-y for a sideways drag.`);
+  if (declared !== undefined)
+    console.warn(`POP UI: a drag's element has touch-action "${action}" where its part declared "${declared}": a stylesheet has changed it, so a browser on a touch screen may take the drag or keep the scroll the part leaves to it.`);
+  else console.warn(`POP UI: a drag's element has touch-action "${action}", so a browser on a touch screen may take the drag. Give it touch-action: none, or pan-y for a sideways drag.`);
 }
 
 /**
@@ -373,7 +389,11 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       },
     };
     live = s;
-    warnTouchAction(element, view, options);
+    // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
+    // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
+    try {
+      if (process.env.NODE_ENV !== 'production') warnTouchAction(element, view, options);
+    } catch {}
     options.onPress?.(pointOf(s, event));
   };
 

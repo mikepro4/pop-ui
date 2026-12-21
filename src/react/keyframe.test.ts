@@ -171,7 +171,7 @@ test('a finger or a pen held still opens its menu, and the click that ends the h
     await act(async () => new Promise((done) => setTimeout(done, 480)));
     assert.ok(menu(), `${pointerType}: the menu after 450 ms`);
     await act(async () => pointer(button, 'pointerup', 5, { pointerType }));
-    await act(async () => button.click());
+    await act(async () => void button.dispatchEvent(new dom.PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, pointerType })));
     assert.equal(presses, 0, `${pointerType}: the release's click is swallowed`);
     await act(async () => key(menu()!, 'keydown', 'Escape'));
     await act(async () => new Promise((done) => setTimeout(done, 100)));

@@ -23,11 +23,11 @@ import {
   type Ref,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
 import { densityAt } from './density.ts';
 import { boundsOf, lastStep, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
 import { DockRegisterContext, DockSlotContext, ShellFormContext, type DockInfo, type DockSlot } from './dock-slot.ts';
-import { watchSize } from './float.ts';
 import { focusables, rememberOpener, returnFocus } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
@@ -160,10 +160,13 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     for (const [list, sides] of [[reported.row, ['start', 'end']], [reported.column, ['end']]] as const) {
       for (const side of sides) {
         const claim = list.filter((d) => d.dock.side === side);
-        if (claim.length > 1)
-          warnOnce(
-            `EditorShell: the panels "${claim[0]!.id}" and "${claim[1]!.id}" both dock at the ${list === reported.column ? 'foot' : side} side. The shell's keys, its fold table and its bar form know only "${claim[0]!.id}": dock each region's panel at its own side.`,
-          );
+        // The mode read at the call (see developing()), so a production bundle leaves the sentence out.
+        try {
+          if (claim.length > 1 && process.env.NODE_ENV !== 'production')
+            warnOnce(
+              `EditorShell: the panels "${claim[0]!.id}" and "${claim[1]!.id}" both dock at the ${list === reported.column ? 'foot' : side} side. The shell's keys, its fold table and its bar form know only "${claim[0]!.id}": dock each region's panel at its own side.`,
+            );
+        } catch {}
       }
     }
   }, [reported]);
@@ -215,7 +218,14 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
       setRoom(roomRef.current);
     };
     measure();
-    return watchSize([el], measure);
+    // A change of form is drawn in the frame whose size made it: settled inside the observer's report, before that frame
+    // is painted. Its border box is watched, which its form does not change (the phone's form drops the padding, which
+    // would change its content box inside that report and leave the change undelivered: an error event on the window).
+    const Observer = el.ownerDocument.defaultView?.ResizeObserver;
+    if (!Observer) return;
+    const observer = new Observer(() => flushSync(measure));
+    observer.observe(el, { box: 'border-box' });
+    return () => observer.disconnect();
   }, [auto, phoneAllowed, hasStart, rowRoom.current.docks.map((d) => `${d.id}:${d.min}:${d.rest}:${d.max}`).join(' ')]);
 
   const form = room.form;

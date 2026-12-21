@@ -47,7 +47,7 @@ function mount(options: LongPressOptions = {}) {
 const touch = { pointerType: 'touch' } as const;
 
 function click(target: Element): void {
-  target.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true }));
+  target.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
 }
 
 test('a touch held 450 ms calls onLong once with the press’s place; at 449 ms nothing; 9 px of travel stops it', () => {

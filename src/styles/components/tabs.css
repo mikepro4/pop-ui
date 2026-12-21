@@ -28,6 +28,11 @@
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
+    /* The list holds the long press (a tab's menu), so it, not only each tab, keeps a held finger from selecting its
+       words or showing the system's callout. */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
 
     &[data-over]:not([data-end]) {
       mask-image: linear-gradient(to right, #000 calc(100% - var(--pu-tabs-fade)), transparent);

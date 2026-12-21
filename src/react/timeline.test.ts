@@ -1339,3 +1339,70 @@ test('under a finger the top edge shows a grabber, as the sheet’s: a pill of 3
   const forced = grab.find((b) => b.path.some((p) => p.includes('forced-colors')));
   assert.equal(forced && value(forced, 'background'), 'CanvasText');
 });
+
+test('a key’s menu is named by its key (its sheet’s title under a finger), and Paste easing says why it is off', async () => {
+  const { m } = harness();
+  const open = async (id: string) => {
+    await act(async () => keyEl(m, id).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 400, clientY: 40 })));
+    return dom.document.querySelector<HTMLElement>('[role="menu"]')!;
+  };
+  const close = async (menu: HTMLElement) => act(async () => key(menu, 'keydown', 'Escape'));
+  let menu = await open('b');
+  assert.equal(menu.getAttribute('aria-label'), 'Opacity · 1.00 s', 'the key’s name, not the timeline’s');
+  const paste = menu.querySelector<HTMLElement>('[data-pu-line="paste-easing"]')!;
+  assert.equal(paste.getAttribute('aria-disabled'), 'true');
+  const why = paste.getAttribute('aria-describedby');
+  assert.ok(why, 'off, with its reason as its description');
+  assert.equal(dom.document.getElementById(why!)?.textContent, 'No easing copied yet');
+  // Copied: on, and no reason.
+  await act(async () => (menu.querySelector('[data-pu-line="copy-easing"]') as HTMLElement).click());
+  menu = await open('c');
+  assert.equal(menu.getAttribute('aria-label'), 'Opacity · 2.00 s');
+  const pasteNow = menu.querySelector<HTMLElement>('[data-pu-line="paste-easing"]')!;
+  assert.equal(pasteNow.getAttribute('aria-disabled'), null);
+  assert.equal(pasteNow.getAttribute('aria-describedby'), null);
+  await close(menu);
+  // Anything else keeps the timeline's name.
+  await act(async () => m.find('[data-pu-ruler]')!.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 400, clientY: 40 })));
+  menu = dom.document.querySelector<HTMLElement>('[role="menu"]')!;
+  assert.match(menu.getAttribute('aria-label') ?? '', / menu$/);
+  await close(menu);
+});
+
+test('under a finger, a head under 780 px keeps Add a keyframe, Delete and Easing in its row of tools and puts the keys before and after in More', async () => {
+  const { fakeResize } = await import('./frame.test-helper.ts');
+  const resize = fakeResize();
+  const own = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains('pu-timeline') ? 390 : 0;
+    },
+  });
+  try {
+    const { m } = harness();
+    const tools = () => m.all<HTMLElement>('.pu-timeline__toolrow button').map((b) => b.getAttribute('aria-label'));
+    // At a desk's scope, narrow: all five, and More without them.
+    resize.fire();
+    assert.deepEqual(tools(), ['Add a keyframe', 'Delete keyframes', 'Easing', 'Keyframe before', 'Keyframe after']);
+    // The touch scope, as the sheet of scopes sets it, read by the timeline as it measures.
+    m.find('.pu-timeline')!.style.setProperty('--pu-touch-only', 'block');
+    resize.fire();
+    assert.deepEqual(tools(), ['Add a keyframe', 'Delete keyframes', 'Easing']);
+    await act(async () => m.find<HTMLElement>('.pu-timeline__more')!.click());
+    const lines = [...dom.document.querySelectorAll('[role^="menuitem"]')].map((x) => x.getAttribute('data-pu-line'));
+    assert.deepEqual(lines.slice(0, 2), ['key-before', 'key-after'], lines.join(' '));
+  } finally {
+    resize.undo();
+    if (own) Object.defineProperty(dom.HTMLElement.prototype, 'clientWidth', own);
+    else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+  }
+});
+
+test('in a contrast theme the play strip’s track has an edge; under a finger the folded tail draws no second strip', () => {
+  const css = readFileSync(new URL('../styles/components/timeline.css', import.meta.url), 'utf8');
+  const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+  assert.match(forced, /\.pu-foldstrip__track \{[^}]*outline: 1px solid CanvasText;/);
+  assert.match(forced, /\.pu-foldstrip__span:not\(\[data-open\]\) \{[^}]*outline: 1px solid GrayText;/);
+  assert.match(css, /\n  \.pu-timeline__strip \{\n    display: var\(--pu-desk-only\);/);
+});

@@ -420,3 +420,42 @@ test('two panels docked at one side are named in development', async () => {
     console.warn = warn;
   }
 });
+
+test('a change of form is drawn in the frame that made it: settled inside the observer’s report, watching the border box', () => {
+  // A ResizeObserver that keeps what each observer watches, and how.
+  const before = (dom as unknown as { ResizeObserver: unknown }).ResizeObserver;
+  const all: { callback: () => void; watched: Map<Element, unknown> }[] = [];
+  class Recording {
+    entry: { callback: () => void; watched: Map<Element, unknown> };
+    constructor(callback: () => void) {
+      this.entry = { callback, watched: new Map() };
+      all.push(this.entry);
+    }
+    observe(target: Element, options?: unknown): void {
+      this.entry.watched.set(target, options);
+    }
+    unobserve(target: Element): void {
+      this.entry.watched.delete(target);
+    }
+    disconnect(): void {
+      this.entry.watched.clear();
+    }
+  }
+  Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: Recording });
+  undo.push(() => Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: before }));
+  const { m } = shell(1000);
+  const root = m.find('.pu-shell')!;
+  assert.equal(root.getAttribute('data-form'), 'desk');
+  const own = all.find((e) => [...e.watched.keys()].some((el) => el === root));
+  assert.ok(own, 'the shell watches its own box');
+  // The phone's form drops the shell's padding: its content box changes with its form, its border box does not.
+  assert.equal((own!.watched.get(root) as { box?: string } | undefined)?.box, 'border-box');
+  boxAt(600);
+  let drawn: string | null = null;
+  act(() => {
+    own!.callback();
+    // Read as the report ends, before anything else runs: the form the frame is painted with.
+    drawn = root.getAttribute('data-form');
+  });
+  assert.equal(drawn, 'phone');
+});

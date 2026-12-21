@@ -310,7 +310,7 @@ test('a pen held still on the name opens the menu too; a hold on the diamond ope
   assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1, 'one menu');
   assert.deepEqual(lines(), ['Add a keyframe K'], 'the diamond’s');
   await act(async () => pointer(diamond, 'pointerup', 5, { pointerType: 'touch' }));
-  await act(async () => diamond.click());
+  await act(async () => void diamond.dispatchEvent(new dom.PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, pointerType: 'touch' })));
   assert.equal(t.log.keys, 0, 'the release’s click is not a press');
   await act(async () => key(menu()!, 'keydown', 'Escape'));
   t.unmount();

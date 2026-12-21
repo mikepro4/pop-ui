@@ -51,6 +51,8 @@ export type TimelineMessages = {
   addKeys: string;
   deleteKeys: string;
   pasteKeys: string;
+  /** Why Paste easing is off. */
+  noEasingCopied: string;
   duplicateKeys: string;
   keyTime: string;
   moveBar: string;
@@ -118,6 +120,7 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   addKeys: 'Add keyframes',
   deleteKeys: 'Delete keyframes',
   pasteKeys: 'Paste keyframes',
+  noEasingCopied: 'No easing copied yet',
   duplicateKeys: 'Duplicate keyframes',
   keyTime: 'Keyframe time',
   moveBar: 'Move bar',

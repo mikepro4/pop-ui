@@ -280,7 +280,7 @@ test('a long press of a finger opens the menu (its lift chooses nothing); a mous
   await wait(500);
   assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
   pointer(title, 'pointerup', 20, { pointerType: 'touch', pointerId: 7 });
-  const click = new dom.MouseEvent('click', { bubbles: true, cancelable: true });
+  const click = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
   act(() => dom.document.querySelector('[data-pu-line="duplicate"]')?.dispatchEvent(click));
   assert.ok(click.defaultPrevented, 'the click after the lift is swallowed');
   act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));

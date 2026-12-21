@@ -225,6 +225,9 @@ export function TopBar(props: TopBarProps): JSX.Element {
     actions.map((a) => `${a.id}${a.keep ? '*' : ''}`).join(' '),
     SHED_ORDER.map((p) => shed?.[p] ?? SHED_AT[p]).join(' '),
   ].join('|');
+  // Whether the bar decides its form by its own box (alone, with no form given): its bound may be crossed.
+  const ownBound = useRef(false);
+  ownBound.current = !form && !shellForm;
   const settle = useRef(() => {});
   settle.current = () => {
     const el = root.current;
@@ -276,27 +279,52 @@ export function TopBar(props: TopBarProps): JSX.Element {
     setRoom({ level, small });
   };
   // One observer for the box and every part drawn (the parts change with the step: each is watched while it is there).
-  const watching = useRef<{ observer: ResizeObserver | null; watched: Set<Element> }>({ observer: null, watched: new Set() });
+  // While `paused`, nothing is watched (see the crossing of the bound below); the frame after, all is watched again.
+  const watching = useRef<{ observer: ResizeObserver | null; watched: Set<Element>; paused: boolean }>({ observer: null, watched: new Set(), paused: false });
+  const watchParts = (): void => {
+    const el = root.current;
+    const w = watching.current;
+    if (!el || !w.observer || w.paused) return;
+    const parts = new Set<Element>([el, ...clustersOf(el).flat()]);
+    for (const part of w.watched) if (!parts.has(part)) w.observer.unobserve(part);
+    for (const part of parts) if (!w.watched.has(part)) w.observer.observe(part);
+    w.watched = parts;
+  };
   useBrowserLayoutEffect(() => {
-    const Observer = root.current?.ownerDocument.defaultView?.ResizeObserver;
-    if (!Observer) return;
+    const view = root.current?.ownerDocument.defaultView;
+    const Observer = view?.ResizeObserver;
+    if (!view || !Observer) return;
+    let again = 0;
     // Settled before the frame is painted: a jump of the box (1440 to 700 in one step) never shows parts on parts.
-    const observer = new Observer(() => flushSync(() => settle.current()));
-    watching.current = { observer, watched: new Set() };
+    const observer = new Observer(() => {
+      const el = root.current;
+      // The box crossing its phone bound changes the bar's form, and with it the size of the box and of the parts the
+      // observer watches, inside its own report: the browser would leave those reports undelivered and say so by an
+      // error event on the window. So for that one change nothing is watched: the form is settled now, before the
+      // frame is painted, and the box and its parts are watched again the frame after (their first reports settle
+      // anything that moved in between).
+      if (el && ownBound.current && el.offsetWidth < PHONE_UNDER !== roomRef.current.small) {
+        for (const part of watching.current.watched) observer.unobserve(part);
+        watching.current = { observer, watched: new Set(), paused: true };
+        flushSync(() => settle.current());
+        view.cancelAnimationFrame(again);
+        again = view.requestAnimationFrame(() => {
+          watching.current.paused = false;
+          watchParts();
+        });
+        return;
+      }
+      flushSync(() => settle.current());
+    });
+    watching.current = { observer, watched: new Set(), paused: false };
     return () => {
+      view.cancelAnimationFrame(again);
       observer.disconnect();
-      watching.current = { observer: null, watched: new Set() };
+      watching.current = { observer: null, watched: new Set(), paused: false };
     };
   }, []);
   useBrowserLayoutEffect(() => {
-    const el = root.current;
-    const { observer, watched } = watching.current;
-    if (el && observer) {
-      const parts = new Set<Element>([el, ...clustersOf(el).flat()]);
-      for (const part of watched) if (!parts.has(part)) observer.unobserve(part);
-      for (const part of parts) if (!watched.has(part)) observer.observe(part);
-      watching.current.watched = parts;
-    }
+    watchParts();
     settle.current();
   });
 
@@ -334,7 +362,12 @@ export function TopBar(props: TopBarProps): JSX.Element {
       if (a.menuLine) {
         shedLines.push(a.menuLine);
         if ('label' in a.menuLine && !touch) shedNames.push(a.menuLine.label);
-      } else warnOnce(`TopBar: the action "${a.id}" has no menuLine, so it cannot be reached once it leaves the bar.`);
+      } else {
+        // The mode read at the call (see developing()), so a production bundle leaves the sentence out.
+        try {
+          if (process.env.NODE_ENV !== 'production') warnOnce(`TopBar: the action "${a.id}" has no menuLine, so it cannot be reached once it leaves the bar.`);
+        } catch {}
+      }
     }
   }
   const mainLines: readonly MenuEntry[] = shedLines.length && menu.length ? [...shedLines, { type: 'separator' }, ...menu] : [...shedLines, ...menu];
