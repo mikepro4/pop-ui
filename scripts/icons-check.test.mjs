@@ -14,6 +14,7 @@ import { shapesOfIcon } from './icons/raster.ts';
 /** The test's own mark: a corner with a ring above it, unlike itself turned or mirrored. */
 const MARK = 'M3.75 2.75V13.25H12.25M7.25 5.25A2 2 0 1 0 11.25 5.25A2 2 0 1 0 7.25 5.25Z';
 const ours = () => new Map([['corner-ring', shapesOfIcon({ line: MARK })]]);
+/** A test drawing as an Iconify body. @param {string} d @param {number} [width] @param {string} [extra] @param {string} [transform] */
 const stroke = (d, width = 1.5, extra = '', transform = '') =>
   `<g${transform ? ` transform="${transform}"` : ''}><path d="${d}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>${extra}</g>`;
 

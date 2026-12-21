@@ -30,6 +30,22 @@
       "types": "./dist/draft/index.d.ts",
       "default": "./dist/draft/index.js"
     },
+    "./icons": {
+      "types": "./dist/icons/index.d.ts",
+      "default": "./dist/icons/index.js"
+    },
+    "./icons/paths": {
+      "types": "./dist/icons/paths.d.ts",
+      "default": "./dist/icons/paths.js"
+    },
+    "./icons/markup": {
+      "types": "./dist/icons/markup.d.ts",
+      "default": "./dist/icons/markup.js"
+    },
+    "./icons/shapes": {
+      "types": "./dist/icons/shapes.d.ts",
+      "default": "./dist/icons/shapes.js"
+    },
     "./styles/os": {
       "types": "./dist/styles/os.d.ts",
       "default": "./dist/styles/os.js"

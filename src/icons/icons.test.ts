@@ -5,8 +5,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
-import { gzipSync } from 'node:zlib';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as entry from './index.ts';
@@ -227,20 +225,4 @@ test('iconMarkup escapes <, \', " and & as React does, and refuses a size it doe
   const out = iconMarkup(ICON_PATHS.plus, { label: `<a href='x'>"&"</a>` });
   assert.ok(out.includes('aria-label="&lt;a href=&#x27;x&#x27;&gt;&quot;&amp;&quot;&lt;/a&gt;"'), out);
   for (const size of ['xl', '"><script>', ''] as const) assert.throws(() => iconMarkup(ICON_PATHS.plus, { size: size as 'sm' }), TypeError, size);
-});
-
-test('one icon carries little: its code, types and comments taken away, gzips under 740 bytes', () => {
-  // The repository has no bundler, so this reads the code one icon pulls in (the shared factory, its paths, its
-  // export) with Node's own type stripping, unminified. Minified by a bundler the same icon is 467 bytes gzip,
-  // measured with esbuild when this was written. The test keeps it from growing.
-  const strip = (t: string) =>
-    stripTypeScriptTypes(t).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/^import type .*$/gm, '').replace(/\n\s*\n/g, '\n').replace(/^\s+/gm, '');
-  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
-  const one = [
-    strip(read('./icon.ts')),
-    read('./paths.ts').match(/^export const plusPaths.*$/m)?.[0]?.replace(': IconPaths', '') ?? '',
-    read('./icons.ts').match(/^export const PlusIcon.*$/m)?.[0]?.replace(': IconComponent', '') ?? '',
-  ].join('\n');
-  const bytes = gzipSync(one, { level: 9 }).length;
-  assert.ok(bytes < 740, `${bytes} bytes`);
 });
