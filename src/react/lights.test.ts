@@ -1639,3 +1639,28 @@ test('an arrow held on one body, then a drag of another: the drag ends the keys,
   assert.deepEqual(t.log.chosen.at(-1), [], 'Esc chooses none, as at rest: a key run that has ended does not take it');
   assert.equal(t.log.cancels.length, 0);
 });
+
+test('Esc on an arrow held on a chosen light’s end: the keys are cancelled and the light stays chosen', async () => {
+  const t = setup({ defaultSelected: ['a'] });
+  const end = t.handle('Length')!;
+  await act(async () => key(end, 'keydown', 'ArrowRight'));
+  await act(async () => key(end, 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(end, 'keydown', 'Escape'));
+  await act(async () => key(end, 'keyup', 'ArrowRight'));
+  assert.deepEqual([t.log.commits.length, t.log.cancels.length], [0, 1]);
+  assert.ok(t.body('a').hasAttribute('data-chosen'), 'the Esc was the keys’, not the picture’s');
+});
+
+test('after Esc cancels a held arrow on a body, the next arrow is a gesture of its own', async () => {
+  const cancelled: string[] = [];
+  const t = setup({ defaultSelected: ['a'], onCancel: (_from: LightsValue, gesture: string) => void cancelled.push(gesture) });
+  const body = t.body('a');
+  await act(async () => key(body, 'keydown', 'ArrowRight'));
+  await act(async () => key(body, 'keydown', 'Escape'));
+  await act(async () => key(body, 'keyup', 'ArrowRight'));
+  await act(async () => key(body, 'keydown', 'ArrowLeft'));
+  await act(async () => key(body, 'keyup', 'ArrowLeft'));
+  assert.equal(cancelled.length, 1);
+  assert.equal(t.log.commits.length, 1);
+  assert.notEqual(t.log.commits[0]!.gesture, cancelled[0], 'not the cancelled run’s gesture taken up again');
+});
