@@ -42,6 +42,11 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 - A sheet brings its focused field into view again once its height has finished moving to a smaller room (the keyboard up): in a browser the move itself carried the field out of view.
 - After a hold whose lift cannot be cancelled, the click that follows is stopped wherever it lands (on a sheet's scrim it closed the menu, on a line it ran it), and focus goes back into the menu. The guard is taken off at the first of that click, the next press or a second, so a browser that makes no click after a hold never loses the person's next tap; when the lift is cancelled, nothing is armed.
 - A menu opened at a point taken on an element the page has made inert (a row under the sheet its dial's menu was opened from) gives focus back to what had it, inside that sheet.
+- `useTrackpad` reads a right-to-left scroller's room by its computed direction (`scrollLeft` from 0 down to minus the room): a leftward swipe over it scrolls toward its end instead of being swallowed, and a rightward swipe at its start no longer reaches the browser's Back. Left to right is unchanged.
+- The Dial's slider says its value as the figure writes it: `aria-valuenow` is rounded to the figure's decimals, so a reader no longer hears `1250.0000000000002`.
+- After a step back on a page that scrolls smoothly, the root's inline `scroll-behavior` is put back only while it is still the one the shell set for those two frames: a value the application wrote meanwhile stays.
+- The globe icon's meridian stands 2.25 px from its axis (it was 3.25), so it no longer runs into the circle at 16 px and 1x.
+- What can take focus is listed by kind, and the walk of what ⇥ reaches skips what a browser skips: a control in a disabled fieldset, anything in a closed `details`, any negative tabindex; it reaches a `details`' own summary, a frame and media with controls, and puts a positive tabindex first.
 
 ## 0.0.1 (2026-12-21)
 
