@@ -104,6 +104,8 @@ test('the packed tarball holds dist/ and the package’s own papers only', () =>
   const files = packed.files.map((/** @type {{ path: string }} */ f) => f.path);
   for (const f of files) assert.ok(f.startsWith('dist/') || /^(package\.json|README\.md|LICENSE|CHANGELOG\.md)$/.test(f), f);
   assert.ok(files.includes('dist/react/value.js'));
+  for (const part of ['sheet', 'safe-area', 'panel', 'section', 'dial', 'density']) assert.ok(files.includes(`dist/react/${part}.js`), part);
+  for (const sheet of ['sheet', 'panel', 'dial']) assert.ok(files.includes(`dist/styles/components/${sheet}.css`), sheet);
   assert.ok(files.includes('dist/styles/index.css'));
   assert.ok(files.includes('dist/icons/index.js') && files.includes('dist/icons/paths.js'));
 });
@@ -155,4 +157,20 @@ test('from dist, the time model runs with no React, and the parts render on a se
   assert.match(html, /role="slider"[^>]*aria-valuetext="0.64 seconds"/);
   assert.match(html, /role="spinbutton"/);
   assert.match(html, /aria-label="Delete the keyframe: Glow"/);
+  // The shell and the Dial, from the react entry: a panel with a section, a safe area, a sheet (only its place until
+  // the browser takes over) and a dial.
+  const shell = renderToString(
+    h('div', null,
+      h(react.Panel, { id: 'inspector', title: 'Light' },
+        h(react.Section, { title: 'Glow', hint: '0.64 s', storageKey: 'glow' }, h('p', null, 'rows'))),
+      h(react.SafeArea, { edges: ['bottom'] }, 'bar'),
+      h(react.Sheet, { defaultDetent: 'half', title: 'Size' }, 'x'),
+      h(react.Dial, { label: 'Glow', unit: 's', defaultValue: 0.64, min: 0, max: 2, step: 0.01, resetValue: 0, onCommit() {} }),
+    ),
+  );
+  assert.match(shell, /<section[^>]*aria-labelledby="[^"]+"[^>]*class="pu-panel"|<section[^>]*class="pu-panel"[^>]*aria-labelledby/);
+  assert.match(shell, /aria-expanded="true"/);
+  assert.match(shell, /class="pu-safe-area" data-pu-safe="bottom"/);
+  assert.match(shell, /<span hidden="" data-pu-sheet-home=""><\/span>/);
+  assert.match(shell, /class="pu-dial__ruler" role="slider"[^>]*aria-valuetext="0.64 seconds"/);
 });
