@@ -10,6 +10,7 @@ import { renderToString } from 'react-dom/server';
 import { act, createElement as h, Profiler, useEffect, useState } from 'react';
 import { Lights, type LightsProps } from './lights.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { wholeInLimits } from './lights-edit.ts';
 import type { Light, LightsValue } from '../lights/field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
@@ -1430,20 +1431,56 @@ test('two fingers moved together, with no pinch, commit a Shift; the zoom is unt
   assert.ok(c.value.x > START.x, `${c.value.x}`);
 });
 
-test('⌘ with the wheel that ends at the zoom it began at, the shift pulled in by its limit on the way: a Shift', async () => {
+test('⌘ with the wheel out and back in to the zoom it began at gives the shift back: nothing changed, nothing committed', async () => {
   const t = setup({ start: { ...START, zoom: 3, x: 1.5 } });
   const picture = t.q('.pu-frame__picture');
-  // Out, then in past the most: the zoom comes back to 3; the shift, pulled in as the arrangement shrank, does not.
+  // Out, then in past the most: the zoom comes back to 3, and the shift the limit pulled in on the way comes back too.
   for (const deltaY of [40, 40, 40, -40, -40, -40, -40, -40, -40])
     await act(async () => {
       wheel(picture, { ctrlKey: true, deltaY, x: 100, y: 80 });
       await frame();
     });
   await wait(260);
-  assert.deepEqual(t.log.commits.map((c) => c.label), ['Shift']);
-  const c = t.log.commits[0]!;
-  assert.equal(c.value.zoom, 3);
-  assert.ok(c.value.x < 1.5, `${c.value.x}`);
+  assert.deepEqual(t.log.commits.map((c) => c.label), []);
+  assert.deepEqual([t.value().zoom, t.value().x], [3, 1.5]);
+  // Out, and only part of the way back: the shift is the limit's at the zoom it ends at, not the least it reached.
+  for (const deltaY of [40, 40, 40, -40])
+    await act(async () => {
+      wheel(picture, { ctrlKey: true, deltaY, x: 100, y: 80 });
+      await frame();
+    });
+  await wait(260);
+  const c = t.log.commits.at(-1)!;
+  assert.equal(c.label, 'Zoom');
+  const once = wholeInLimits({ ...c.from, zoom: c.value.zoom }, 16 / 9, c.from);
+  assert.equal(c.value.x, once.x, 'limited once, from where it began');
+});
+
+test('two fingers carried past the shift’s limit and back: the way back moves at once', async () => {
+  const t = setup({ echo: true });
+  const area = t.q('.pu-lights__frame-area');
+  const finger = (id: number) => ({ y: 100, pointerType: 'touch', pointerId: id });
+  await act(async () => {
+    pointer(area, 'pointerdown', 150, finger(1));
+    pointer(area, 'pointerdown', 250, finger(2));
+  });
+  const to = async (dx: number) =>
+    act(async () => {
+      pointer(area, 'pointermove', 150 + dx, finger(1));
+      pointer(area, 'pointermove', 250 + dx, finger(2));
+      await frame();
+    });
+  // Far past the limit (the arrangement's middle at the frame's edge), 10 px a frame as fingers go, then back 40 px.
+  for (let dx = 10; dx <= 600; dx += 10) await to(dx);
+  const most = t.value().x;
+  assert.deepEqual([most, t.value().zoom], [0.5, 1], 'held at the limit, and no zoom');
+  for (let dx = 590; dx >= 560; dx -= 10) await to(dx);
+  assert.ok(t.value().x < most, `${t.value().x}: back by the way back, not after the 400 px asked past the limit`);
+  await act(async () => {
+    pointer(area, 'pointerup', 710, finger(1));
+    pointer(area, 'pointerup', 810, finger(2));
+  });
+  await wait(260);
 });
 
 test('a pinch reads where it began once: a stored shift past its limit, zoomed in and back, is where it was', async () => {
@@ -1535,4 +1572,30 @@ test('lights named without numbers: ⌥ ↓ still renumbers the bodies, though t
   await act(async () => key(first, 'keydown', 'ArrowDown', { altKey: true }));
   assert.equal(t.q('.pu-handle[data-light="a"]').getAttribute('aria-label')?.startsWith('Glow,'), true);
   assert.deepEqual(tags(), ['2', '1', '3']);
+});
+
+test('the chosen body’s number keeps its corner while the light wavers about a tie; a real turn moves it', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  let outside: ((v: LightsValue) => void) | null = null;
+  function Probe() {
+    const [value, setValue] = useState(START);
+    outside = setValue;
+    return h(Lights, { value, selected: ['a'], onInput() {}, onCommit: (c: Commit<LightsValue>) => setValue(c.value) });
+  }
+  const t = mountTree(h(Probe));
+  const corner = () => t.q('.pu-handle[data-light="a"] .pu-handle__tag').getAttribute('data-at');
+  const turned = (angle: number) => ({ ...START, lights: START.lights.map((l) => (l.id === 'a' ? { ...l, angle } : l)) });
+  // Light 1 lies flat: its knob points right, and the two left corners face as far from it. A wobble of 0.6° either
+  // way would hand the number from one to the other at every move.
+  const seen: (string | null)[] = [];
+  for (let i = 0; i < 40; i += 1) {
+    await act(async () => outside!(turned(i % 2 ? 0.6 : -0.6)));
+    seen.push(corner());
+  }
+  assert.equal(new Set(seen).size, 1, seen.join(' '));
+  // Turned well down and right, the knob points there: the number goes to the upper left and stays when it wavers.
+  await act(async () => outside!(turned(45)));
+  assert.equal(corner(), 'top-left');
+  await act(async () => outside!(turned(-60)));
+  assert.equal(corner(), 'bottom-left', 'a turn of more than ten degrees past the tie moves it');
 });

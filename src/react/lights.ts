@@ -236,8 +236,12 @@ type Scene = {
 const n2 = (n: number): string => String(Math.round(n * 100) / 100);
 const pathOf = (points: readonly Place[]): string => (points.length ? `M${points.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}Z` : '');
 
-/** Everything the picture draws over the renderer, in the picture's own pixels and in shares of it. */
-function drawingOf(s: Scene): Drawing {
+/** How many degrees further from the knob another corner must face before a chosen body's number moves to it. */
+const TAG_KEEP = 10;
+
+/** Everything the picture draws over the renderer, in the picture's own pixels and in shares of it; `was`, the corner
+ *  the chosen body's number stood at last. */
+function drawingOf(s: Scene, was?: { id: string; at: TagCorner }): Drawing {
   const { value, ratio, stage, geometry, words } = s;
   const W = geometry.width;
   const H = geometry.height;
@@ -310,11 +314,15 @@ function drawingOf(s: Scene): Drawing {
     const knob = { x: end.x + ((beyond.x - end.x) / dl) * s.away, y: end.y + ((beyond.y - end.y) / dl) * s.away };
     spots.push({ key: 'angle', grip: 'angle', kind: 'knob', at: share(knob), stalk: share(end), label: words.angle, text: `${n2(one.angle)}°`, light: one.id });
     // Its number stands at the corner of its body facing most away from the knob and its stalk (the first of these,
-    // the upper right, when two face as far).
+    // the upper right, when two face as far). Where it stood last, it stays, unless another corner faces away by
+    // TAG_KEEP degrees more: a knob held on a diagonal does not make it flicker from corner to corner.
     const towards = { x: (beyond.x - end.x) / dl, y: (beyond.y - end.y) / dl };
     const corners: [TagCorner, number, number][] = [['top-right', 1, -1], ['top-left', -1, -1], ['bottom-right', 1, 1], ['bottom-left', -1, 1]];
+    const away = (c: [TagCorner, number, number]): number => (Math.acos(Math.max(-1, Math.min(1, (c[1] * towards.x + c[2] * towards.y) / Math.SQRT2))) * 180) / Math.PI;
     let best = corners[0]!;
-    for (const c of corners) if (c[1] * towards.x + c[2] * towards.y < best[1] * towards.x + best[2] * towards.y - 1e-6) best = c;
+    for (const c of corners) if (away(c) > away(best) + 1e-6) best = c;
+    const kept = was && was.id === one.id ? corners.find((c) => c[0] === was.at) : undefined;
+    if (kept && away(best) <= away(kept) + TAG_KEEP) best = kept;
     const mine = spots.find((spot) => spot.key === `move:${one.id}`);
     if (mine) mine.tagAt = best[0];
   }
@@ -385,7 +393,11 @@ function gripValue(spot: Spot, s: Session, at: Place, mods: Mods, ratio: number,
       const m = { x: mid.x * ratio, y: mid.y };
       const onFrame = (p: Place): Place => ({ x: s.stage.left + p.x * (s.stage.right - s.stage.left), y: s.stage.top + p.y * (s.stage.bottom - s.stage.top) });
       const p = onFrame(at);
-      const q = onFrame(spot.grip === 'zoom' ? toStage(from, ratio, s.stage, { x: from.aspect, y: 1 }) : spot.at);
+      // Measured from the value the gesture began with, never from the handle as drawn now: a consumer that applies
+      // each input draws the knob turned already, and an angle taken from there would count each move's turn twice
+      // over. The corner zooms; the knob lies on the ray from the middle through the top's middle, so that ray's
+      // angle is the knob's.
+      const q = onFrame(toStage(from, ratio, s.stage, spot.grip === 'zoom' ? { x: from.aspect, y: 1 } : { x: from.aspect / 2, y: 0 }));
       if (spot.grip === 'zoom') {
         const d0 = Math.hypot(q.x - m.x, q.y - m.y) || 1;
         return wholeInLimits({ ...from, zoom: from.zoom * (Math.hypot(p.x - m.x, p.y - m.y) / d0) }, ratio, from);
@@ -523,12 +535,15 @@ function Overlay(props: OverlayProps): JSX.Element {
   const scene: Scene = { ...props.scene, geometry };
   // The last drawing, kept by what it was drawn from: the painter and a render of the same value share it.
   const kept = useRef<{ key: unknown[]; drawing: Drawing } | null>(null);
+  const tagWas = useRef<{ id: string; at: TagCorner } | null>(null);
   const drawn = (sc: Scene): Drawing => {
     const key = [sc.value, sc.stage.left, sc.stage.top, sc.stage.right, sc.stage.bottom, sc.chosen.join(' '), sc.locked.join(' '), sc.bend, sc.away, sc.near, sc.geometry.width, sc.geometry.height, sc.words, sc.ratio];
     const k = kept.current;
     if (k && k.key.length === key.length && k.key.every((x, i) => x === key[i])) return k.drawing;
-    const drawing = drawingOf(sc);
+    const drawing = drawingOf(sc, tagWas.current ?? undefined);
     kept.current = { key, drawing };
+    const tagged = drawing.spots.find((spot) => spot.tagAt && spot.light);
+    tagWas.current = tagged ? { id: tagged.light!, at: tagged.tagAt! } : null;
     return drawing;
   };
   const drawing = drawn(scene);
@@ -612,6 +627,16 @@ function Overlay(props: OverlayProps): JSX.Element {
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const id = (event.target as Element).getAttribute?.('data-light');
     if (!id || event.metaKey || event.ctrlKey) return;
+    if (event.key === 'Escape' && keys.current) {
+      // Esc while an arrow is held: the move is taken back and nothing is committed; the choice stays (a second Esc
+      // chooses none, as ever).
+      event.preventDefault();
+      event.stopPropagation();
+      const k = keys.current;
+      keys.current = null;
+      control.cancel(k.gesture);
+      return;
+    }
     const words = latest.current.scene.words;
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
@@ -1484,6 +1509,7 @@ export function Lights(props: LightsProps): JSX.Element {
         if (p) {
           p.next = null;
           p.base = given;
+          p.raw = null;
         }
         store.write(given, true);
       }
@@ -1510,7 +1536,12 @@ export function Lights(props: LightsProps): JSX.Element {
   // began: Zoom if the zoom moved (a pinch that also travels is still a zoom: the size of everything changed, and the
   // corner names a change of size the same way), else Shift (two fingers moved together, or a zoom that came back
   // where it began and left only the shift its limit pulled).
-  const pinch = useRef<{ gesture: string; next: LightsValue | null; frame: number; base: LightsValue | null } | null>(null);
+  // Its zoom and shift are kept as asked from where it began (`raw`, the zoom held to its range) and limited once, from
+  // there, at each event, as the corner limits its zoom: out and back in to the same zoom gives back the shift the
+  // limit pulled in on the way. A pan never runs past the limit: what it asks beyond it is let go at once, so a pan
+  // back moves at once too.
+  type Asked = { zoom: number; x: number; y: number };
+  const pinch = useRef<{ gesture: string; next: LightsValue | null; frame: number; base: LightsValue | null; raw: Asked | null } | null>(null);
   const flush = (): void => {
     const p = pinch.current;
     if (!p) return;
@@ -1521,22 +1552,32 @@ export function Lights(props: LightsProps): JSX.Element {
     if (p.next) control.input(p.next, p.gesture, from && p.next.zoom !== from.zoom ? words.zoom : words.shift, '');
     p.next = null;
   };
-  const gather = (change: (now: LightsValue) => LightsValue): void => {
-    const p = (pinch.current ??= { gesture: nextGesture('pad'), next: null, frame: 0, base: null });
+  const gather = (change: (asked: Asked) => Asked, panned: boolean): void => {
+    const p = (pinch.current ??= { gesture: nextGesture('pad'), next: null, frame: 0, base: null, raw: null });
     if (dead.current.has(p.gesture)) return;
-    const now = control.now();
-    p.base ??= now;
-    p.next = wholeInLimits(change(p.next ?? now), ratio, p.base);
+    const base = (p.base ??= control.now());
+    const held = (a: Asked): LightsValue => wholeInLimits({ ...base, ...a }, ratio, base);
+    const was = p.raw ?? { zoom: base.zoom, x: base.x, y: base.y };
+    const asked = change(was);
+    const next = held(asked);
+    if (panned) {
+      // What the pan asks past the limit is let go; what the zoom's limit pulled in before stays owed.
+      const before = held(was);
+      asked.x = next.x + (was.x - before.x);
+      asked.y = next.y + (was.y - before.y);
+    }
+    p.raw = asked;
+    p.next = next;
     const win = root.current?.ownerDocument.defaultView;
     if (!p.frame && win) p.frame = win.requestAnimationFrame(flush);
   };
   const takeView = {
-    zoom: (factor: number) => gather((now) => ({ ...now, zoom: now.zoom * factor })),
+    zoom: (factor: number) => gather((a) => ({ ...a, zoom: Math.min(LIMITS.zoom[1], Math.max(LIMITS.zoom[0], a.zoom * factor)) }), false),
     pan: (dx: number, dy: number) =>
-      gather((now) => {
+      gather((a) => {
         const st = control.stage();
-        return { ...now, x: now.x + (dx * (st.right - st.left)) / ratio, y: now.y + dy * (st.bottom - st.top) };
-      }),
+        return { ...a, x: a.x + (dx * (st.right - st.left)) / ratio, y: a.y + dy * (st.bottom - st.top) };
+      }, true),
     end: () => {
       flush();
       const p = pinch.current;
