@@ -1,0 +1,87 @@
+/*
+ * What several parts draw: the small marks, the spinner a busy part shows inside itself, the quiet bar of something
+ * still coming, a key's tile, and words kept for assistive technology only.
+ */
+
+@layer pop-ui.components {
+  .pu-glyph {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* A whole circle that turns: a faint ring and a quarter of it in the full ink. */
+  .pu-spinner {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    border: 1.5px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-top-color: currentColor;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    animation: pu-turn var(--pu-duration-spin) linear infinite;
+  }
+
+  @keyframes pu-turn {
+    to {
+      rotate: 1turn;
+    }
+  }
+
+  /* Something still coming: a still well, breathing slowly (still under less motion). */
+  .pu-skeleton {
+    display: block;
+    width: 60%;
+    height: 8px;
+    border-radius: var(--pu-radius-xs);
+    background: var(--pu-fill-2);
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+  }
+
+  @keyframes pu-breathe {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0.5;
+    }
+  }
+
+  /* A key, as a tile in a tooltip. */
+  .pu-key-tile {
+    display: inline-grid;
+    place-items: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) 10px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Words heard and not seen. */
+  .pu-unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Floating parts open on the strong out curve from a little smaller, and only once placed. */
+  @keyframes pu-open {
+    from {
+      opacity: 0;
+      scale: var(--pu-open-scale);
+    }
+  }
+}

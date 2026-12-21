@@ -1,0 +1,64 @@
+/*
+ * The popover: a small surface on the raised ground, 8 px inside, as wide as its content up to 320 px (and the
+ * window less 16), with no arrow pointing at its control.
+ */
+
+@layer pop-ui.components {
+  .pu-popover {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--pu-z-popover);
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 16px));
+    padding: var(--pu-panel-pad);
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    visibility: hidden;
+
+    &[data-placed] {
+      visibility: visible;
+      animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+    }
+
+    &[data-side="bottom"] {
+      transform-origin: top center;
+    }
+
+    &[data-side="top"] {
+      transform-origin: bottom center;
+    }
+
+    &[data-side="left"] {
+      transform-origin: center right;
+    }
+
+    &[data-side="right"] {
+      transform-origin: center left;
+    }
+
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-popover__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: max(var(--pu-section-head), var(--pu-target));
+    margin: -4px -4px 4px 0;
+  }
+
+  .pu-popover__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

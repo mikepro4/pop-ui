@@ -1,21 +1,137 @@
-// For the components' tests only: renders a tree into a fresh element of the small DOM and gives it back with a
-// query and a way to unmount it. Import dom.test-helper.ts first.
+// For the parts' tests only (named *.test-helper.ts, so a published build leaves it out): mounts a React tree into
+// the small DOM, gives elements a size and a place (the DOM draws nothing), and waits for real time to pass.
 import { dom } from './dom.test-helper.ts';
-import { act, type ReactElement } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-export function mountTree(tree: ReactElement) {
+export type Mounted = {
+  host: HTMLElement;
+  render(node: ReactNode): void;
+  unmount(): void;
+  /** The first element in the whole document matching `selector` (floating parts live at the end of the body). */
+  find<E extends Element = HTMLElement>(selector: string): E | null;
+  all<E extends Element = HTMLElement>(selector: string): E[];
+};
+
+const live = new Set<Mounted>();
+
+/** Unmounts whatever a test left mounted (a failed assertion skips its own unmount): for afterEach. */
+export function cleanup(): void {
+  for (const m of [...live]) m.unmount();
+  dom.document.documentElement.removeAttribute('data-os');
+}
+
+export function mount(node: ReactNode, wrap?: (host: HTMLElement) => void): Mounted {
   const host = dom.document.createElement('div');
+  wrap?.(host);
   dom.document.body.append(host);
   const root = createRoot(host);
-  act(() => root.render(tree));
-  return {
+  act(() => root.render(node));
+  let mounted = true;
+  const m: Mounted = {
     host,
-    q: <E extends Element = HTMLElement>(selector: string) => host.querySelector(selector) as E,
-    render: (next: ReactElement) => act(() => root.render(next)),
+    render: (next) => act(() => root.render(next)),
     unmount: () => {
+      if (!mounted) return;
+      mounted = false;
+      live.delete(m);
       act(() => root.unmount());
       host.remove();
     },
+    find: <E extends Element>(selector: string) => dom.document.querySelector<E>(selector) as E | null,
+    all: <E extends Element>(selector: string) => Array.from(dom.document.querySelectorAll<E>(selector)) as E[],
+  };
+  live.add(m);
+  return m;
+}
+
+/** Gives an element a rectangle in the window, and the same size as its own. */
+export function placeAt(element: Element, box: { left: number; top: number; width: number; height: number }): void {
+  const html = element as HTMLElement;
+  Object.defineProperty(html, 'offsetWidth', { configurable: true, value: box.width });
+  Object.defineProperty(html, 'offsetHeight', { configurable: true, value: box.height });
+  html.getBoundingClientRect = () =>
+    ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON() {} }) as DOMRect;
+}
+
+/** Gives every element of a class a size when it is drawn, at the place it wrote itself (for floating parts). */
+export function sizeAll(className: string, width: number, height: number): () => void {
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const before = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.classList?.contains(className)) {
+      // Where the part wrote itself, or the window's corner before it is placed.
+      const left = parseFloat(this.style.left) || 0;
+      const top = parseFloat(this.style.top) || 0;
+      return { left, top, x: left, y: top, width, height, right: left + width, bottom: top + height, toJSON() {} } as DOMRect;
+    }
+    return before.call(this);
+  };
+  return () => {
+    proto.getBoundingClientRect = before;
+  };
+}
+
+/** Real time passing, inside act so React hears what the timers did. */
+export async function wait(ms: number): Promise<void> {
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, ms));
+  });
+}
+
+/** Dispatches an event inside act. */
+export function fire(target: Element | Document | Window, event: Event): void {
+  act(() => {
+    target.dispatchEvent(event);
+  });
+}
+
+export function hover(element: Element, pointerType = 'mouse'): void {
+  fire(element, new dom.PointerEvent('pointerover', { bubbles: true, pointerType, pointerId: 1 }));
+}
+
+export function leave(element: Element, pointerType = 'mouse'): void {
+  fire(element, new dom.PointerEvent('pointerout', { bubbles: true, pointerType, pointerId: 1, relatedTarget: dom.document.body }));
+}
+
+export function press(element: Element, more: { pointerType?: string; clientX?: number; clientY?: number } = {}): void {
+  const { pointerType = 'mouse', clientX = 0, clientY = 0 } = more;
+  fire(element, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType, pointerId: 1, button: 0, buttons: 1, clientX, clientY }));
+  fire(element, new dom.PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType, pointerId: 1, button: 0, buttons: 0, clientX, clientY }));
+  fire(element, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
+}
+
+export function typeKey(target: Element, key: string, more: { shiftKey?: boolean; altKey?: boolean } = {}): KeyboardEvent {
+  const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...more });
+  fire(target, event);
+  return event;
+}
+
+export function rightClick(element: Element, x = 10, y = 10): MouseEvent {
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y });
+  fire(element, event);
+  return event;
+}
+
+/** Focus as the keyboard gives it (the ring and the tooltip follow). */
+export function focusByKeys(element: HTMLElement): void {
+  act(() => element.focus());
+}
+
+/** Two nodes (or nulls) are the same, said without printing a whole DOM when they are not. */
+export function same(actual: unknown, expected: unknown, message = ''): void {
+  if (actual === expected) return;
+  const name = (n: unknown) => (n && typeof n === 'object' && 'nodeName' in n ? `<${String((n as Element).nodeName).toLowerCase()}${(n as Element).id ? ` #${(n as Element).id}` : ''}${(n as Element).getAttribute?.('data-pu-line') ? ` ${(n as Element).getAttribute('data-pu-line')}` : ''}>` : String(n));
+  throw new Error(`${message ? message + ': ' : ''}expected ${name(expected)}, got ${name(actual)}`);
+}
+
+/** Renders a tree into a fresh element and gives it back with a query inside it and a way to unmount it. */
+export function mountTree(tree: ReactNode) {
+  const m = mount(tree);
+  return {
+    host: m.host,
+    q: <E extends Element = HTMLElement>(selector: string) => m.host.querySelector(selector) as E,
+    render: m.render,
+    unmount: m.unmount,
   };
 }

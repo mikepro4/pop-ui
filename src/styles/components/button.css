@@ -1,0 +1,219 @@
+/*
+ * Button and IconButton. Heights come from the place: --pu-button-h and --pu-iconbutton are set by every density
+ * scope (24, 32 and 44 px) and a bar may set its own. Padding is equal on both sides, so the word stands in the
+ * middle; nothing about a button moves or changes size between its states.
+ */
+
+@layer pop-ui.components {
+  .pu-button {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--pu-button-gap);
+    box-sizing: border-box;
+    height: var(--pu-button-h);
+    min-width: var(--pu-button-h);
+    margin: 0;
+    padding: 0 var(--pu-button-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+
+    &:hover:not([data-disabled], [data-loading]) {
+      background: var(--pu-fill-3);
+    }
+
+    &:active:not([data-disabled], [data-loading]) {
+      background: var(--pu-press);
+      scale: var(--pu-press-scale);
+    }
+
+    &[data-pressed] {
+      background: var(--pu-fill-chosen);
+    }
+
+    &[data-tone="quiet"] {
+      background: transparent;
+
+      &:hover:not([data-disabled], [data-loading]) {
+        background: var(--pu-fill-2);
+      }
+    }
+
+    &[data-tone="chosen"] {
+      background: var(--pu-accent-fill);
+      color: var(--pu-on-accent);
+
+      &:hover:not([data-disabled], [data-loading]) {
+        background: var(--pu-accent-fill-hover);
+      }
+
+      &:focus-visible {
+        box-shadow: var(--pu-focus-ring-on-accent);
+      }
+    }
+
+    &[data-tone="danger"] {
+      background: var(--pu-danger-soft);
+      color: var(--pu-danger);
+
+      &:hover:not([data-disabled], [data-loading]) {
+        background: color-mix(in srgb, var(--pu-danger) 22%, transparent);
+      }
+    }
+
+    &[data-wide] {
+      display: flex;
+      width: 100%;
+    }
+
+    &[data-disabled] {
+      opacity: 0.4;
+    }
+
+    &[data-loading] {
+      cursor: var(--pu-cursor-wait);
+
+      & > .pu-button__word,
+      & > .pu-button__icon {
+        opacity: 0;
+      }
+    }
+
+    & > .pu-spinner {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+    }
+  }
+
+  .pu-button__word {
+    display: block;
+    min-width: 0;
+  }
+
+  .pu-button__icon {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  /* An icon after the word (a menu's chevron) stands 2 px nearer the edge. */
+  .pu-button__icon--end {
+    margin-inline-end: -2px;
+  }
+
+  .pu-button__busy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ----------------------------------------------------------------------------------------------- IconButton */
+
+  .pu-iconbutton {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--pu-iconbutton);
+    height: var(--pu-iconbutton);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-2);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+
+    &:hover:not([data-disabled], [data-loading]) {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &:active:not([data-disabled], [data-loading]) {
+      background: var(--pu-press);
+      scale: var(--pu-press-scale);
+    }
+
+    &[data-pressed] {
+      background: var(--pu-fill-chosen);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-tone="chosen"][data-pressed] {
+      background: var(--pu-accent-fill);
+      color: var(--pu-on-accent);
+
+      &:hover:not([data-disabled], [data-loading]) {
+        background: var(--pu-accent-fill-hover);
+      }
+
+      &:focus-visible {
+        box-shadow: var(--pu-focus-ring-on-accent);
+      }
+    }
+
+    &[data-tone="key"][data-pressed] {
+      background: var(--pu-key-soft);
+      color: var(--pu-key);
+    }
+
+    &[data-tone="danger"]:hover:not([data-disabled], [data-loading]) {
+      background: var(--pu-danger-soft);
+      color: var(--pu-danger);
+    }
+
+    &[data-disabled] {
+      opacity: 0.4;
+    }
+
+    &[data-loading] {
+      cursor: var(--pu-cursor-wait);
+    }
+  }
+
+  /* The icon at its own size: the scope's middle size (14 compact, 16 comfortable, 20 under touch). */
+  .pu-iconbutton__icon {
+    display: block;
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
+
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+}

@@ -217,6 +217,8 @@
     --pu-sheet-grab: 16px;
     --pu-dial-step: 8px;
     --pu-dial-ruler: 52px;
+    /* A button: the room between its icon and its word. */
+    --pu-button-gap: 6px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

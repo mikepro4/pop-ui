@@ -1,0 +1,93 @@
+/*
+ * The tooltip: a name, its key tiles and one sentence, on the raised ground with the floating shadow. It takes no
+ * press, rises 4 px from its side as it opens, and shows only once placed.
+ */
+
+@layer pop-ui.components {
+  .pu-tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--pu-z-tooltip);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-sizing: border-box;
+    max-width: min(240px, calc(100vw - 16px));
+    padding: 4px 7px;
+    border-radius: var(--pu-radius-md);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    pointer-events: none;
+    visibility: hidden;
+
+    &[data-placed] {
+      visibility: visible;
+      animation: pu-rise-up var(--pu-duration-fast) var(--pu-ease-out);
+    }
+
+    &[data-placed][data-side="bottom"] {
+      animation-name: pu-rise-down;
+    }
+
+    &[data-placed][data-side="left"] {
+      animation-name: pu-rise-left;
+    }
+
+    &[data-placed][data-side="right"] {
+      animation-name: pu-rise-right;
+    }
+  }
+
+  /* 4 px from its control's side; no movement under less motion. */
+  @keyframes pu-rise-up {
+    from {
+      opacity: 0;
+      translate: 0 calc(4px * var(--pu-motion));
+    }
+  }
+
+  @keyframes pu-rise-down {
+    from {
+      opacity: 0;
+      translate: 0 calc(-4px * var(--pu-motion));
+    }
+  }
+
+  @keyframes pu-rise-left {
+    from {
+      opacity: 0;
+      translate: calc(4px * var(--pu-motion)) 0;
+    }
+  }
+
+  @keyframes pu-rise-right {
+    from {
+      opacity: 0;
+      translate: calc(-4px * var(--pu-motion)) 0;
+    }
+  }
+
+  .pu-tooltip__line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .pu-tooltip__name {
+    font: var(--pu-weight-label) var(--pu-type-sm) / 15px var(--pu-font-sans);
+  }
+
+  .pu-tooltip__keys {
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  .pu-tooltip__more {
+    max-width: 200px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
+  }
+}

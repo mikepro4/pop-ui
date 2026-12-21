@@ -1,0 +1,180 @@
+// The tooltip: after a rest, at once from the keyboard, never on a touch; one wait along a row; Esc closes it and
+// nothing else; placed and flipped by the window; label or description.
+import { dom, hearEsc, watchWindowListeners } from './dom.test-helper.ts';
+import { fire, focusByKeys, hover, leave, mount, placeAt, press, typeKey, wait, cleanup } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { same } from './render.test-helper.ts';
+import { createElement as h } from 'react';
+import { Tooltip } from './tooltip.ts';
+import { layersOpen } from './layers.ts';
+
+afterEach(cleanup);
+
+const tip = () => dom.document.querySelector<HTMLElement>('[role="tooltip"]');
+
+function row(props: Partial<Parameters<typeof Tooltip>[0]> = {}) {
+  return mount(
+    h(
+      'div',
+      null,
+      h(Tooltip, { label: 'Add a keyframe', keys: 'K', more: 'Keeps this value at this moment.', delay: 30, ...props, children: h('button', { type: 'button', id: 'one' }, 'A') }),
+      h(Tooltip, { label: 'Delete', delay: 30, children: h('button', { type: 'button', id: 'two' }, 'B') }),
+    ),
+  );
+}
+
+test('opens after its rest, and not before; closes at once when the pointer leaves', async () => {
+  const m = row();
+  const one = m.find('#one')!;
+  hover(one);
+  same(tip(), null);
+  await wait(10);
+  same(tip(), null, 'not before the rest');
+  await wait(40);
+  assert.ok(tip(), 'open after the rest');
+  assert.equal(tip()!.textContent, 'Add a keyframeKKeeps this value at this moment.');
+  leave(one);
+  same(tip(), null);
+  m.unmount();
+});
+
+test('the default rest is 350 ms', async () => {
+  await wait(450); // past the warm passage of the test before
+  const m = mount(h(Tooltip, { label: 'Snap', children: h('button', { type: 'button', id: 'b' }, 'S') }));
+  hover(m.find('#b')!);
+  await wait(300);
+  same(tip(), null);
+  await wait(80);
+  assert.ok(tip());
+  m.unmount();
+});
+
+test('never on a touch; at once on focus from the keyboard; a press on its control closes it', async () => {
+  await wait(450);
+  const m = row();
+  const one = m.find('#one')!;
+  hover(one, 'touch');
+  await wait(60);
+  same(tip(), null, 'a finger has no hover');
+  focusByKeys(one);
+  assert.ok(tip(), 'keyboard focus: at once');
+  press(one);
+  same(tip(), null);
+  m.unmount();
+});
+
+test('moving to the next control while one shows opens the next at once', async () => {
+  const m = row();
+  hover(m.find('#one')!);
+  await wait(50);
+  assert.ok(tip());
+  leave(m.find('#one')!);
+  hover(m.find('#two')!);
+  assert.equal(tip()?.textContent, 'Delete', 'no second wait');
+  leave(m.find('#two')!);
+  m.unmount();
+});
+
+test('Esc closes it and nothing else: a window Esc listener does not hear it', async () => {
+  const esc = hearEsc();
+  const m = row();
+  const one = m.find('#one')!;
+  focusByKeys(one);
+  assert.ok(tip());
+  typeKey(one, 'Escape');
+  same(tip(), null);
+  assert.equal(esc.count(), 0);
+  typeKey(one, 'Escape');
+  assert.equal(esc.count(), 1, 'with nothing open, Esc is the application’s');
+  esc.stop();
+  m.unmount();
+});
+
+test('kind description joins the control by aria-describedby while it shows; kind label is hidden', () => {
+  const m = row();
+  const one = m.find('#one')!;
+  assert.equal(one.getAttribute('aria-describedby'), null);
+  focusByKeys(one);
+  assert.equal(one.getAttribute('aria-describedby'), tip()!.id);
+  assert.equal(tip()!.getAttribute('aria-hidden'), null);
+  m.unmount();
+  const n = mount(h(Tooltip, { label: 'Undo', kind: 'label', children: h('button', { type: 'button', id: 'u', 'aria-label': 'Undo' }) }));
+  focusByKeys(n.find('#u')!);
+  assert.equal(tip()!.getAttribute('aria-hidden'), 'true');
+  assert.equal(n.find('#u')!.getAttribute('aria-describedby'), null);
+  n.unmount();
+});
+
+test('sides: right of a control at the window’s right edge flips to the left; each side is written on it', () => {
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const m = mount(h(Tooltip, { label: 'Size', side, children: h('button', { type: 'button', id: 'b' }) }));
+    placeAt(m.find('#b')!, { left: 400, top: 300, width: 24, height: 24 });
+    focusByKeys(m.find('#b')!);
+    assert.equal(tip()!.getAttribute('data-side'), side);
+    assert.ok(tip()!.hasAttribute('data-placed'));
+    m.unmount();
+  }
+  const m = mount(h(Tooltip, { label: 'Size', side: 'right', children: h('button', { type: 'button', id: 'b' }) }));
+  placeAt(m.find('#b')!, { left: dom.innerWidth - 30, top: 300, width: 24, height: 24 });
+  const restore = sizeTips(120, 23);
+  focusByKeys(m.find('#b')!);
+  assert.equal(tip()!.getAttribute('data-side'), 'left');
+  assert.equal(tip()!.style.left, `${dom.innerWidth - 30 - 8 - 120}px`);
+  restore();
+  m.unmount();
+});
+
+function sizeTips(width: number, height: number): () => void {
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const before = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.classList?.contains('pu-tooltip')) return { left: 0, top: 0, x: 0, y: 0, width, height, right: width, bottom: height, toJSON() {} } as DOMRect;
+    return before.call(this);
+  };
+  return () => {
+    proto.getBoundingClientRect = before;
+  };
+}
+
+test('disabled never opens; open forces it; a scroll closes it', async () => {
+  const m = mount(h(Tooltip, { label: 'Off', disabled: true, children: h('button', { type: 'button', id: 'b' }) }));
+  focusByKeys(m.find('#b')!);
+  same(tip(), null);
+  m.render(h(Tooltip, { label: 'On', open: true, children: h('button', { type: 'button', id: 'b' }) }));
+  assert.equal(tip()?.textContent, 'On');
+  m.unmount();
+  const n = row();
+  focusByKeys(n.find('#one')!);
+  assert.ok(tip());
+  fire(dom, new dom.Event('scroll'));
+  same(tip(), null);
+  n.unmount();
+});
+
+test('the child keeps its own handlers and ref', () => {
+  let entered = 0;
+  let ref: HTMLElement | null = null;
+  const m = mount(
+    h(Tooltip, {
+      label: 'Size',
+      children: h('button', { type: 'button', id: 'b', onPointerEnter: () => (entered += 1), ref: (el: HTMLElement | null) => (ref = el) }),
+    }),
+  );
+  hover(m.find('#b')!);
+  assert.equal(entered, 1);
+  same(ref, m.find('#b'));
+  m.unmount();
+});
+
+test('unmounted while shown: no listener and no layer left behind', () => {
+  const watch = watchWindowListeners();
+  const m = row();
+  focusByKeys(m.find('#one')!);
+  assert.equal(layersOpen(dom.document), 1);
+  m.unmount();
+  assert.equal(layersOpen(dom.document), 0);
+  assert.equal(watch.live(), 0);
+  watch.stop();
+  same(tip(), null);
+});
