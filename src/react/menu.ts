@@ -32,7 +32,7 @@ import {
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
-import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useTouchScope } from './density.ts';
@@ -695,8 +695,8 @@ export function Menu(props: MenuProps): JSX.Element {
 // finger's height, its keys left out (they are a keyboard's), a line that cannot act saying why at its end. A
 // submenu is a page that slides in, titled by its line, with Back in the head's first place. A tap runs a line once
 // and closes the sheet; a tick line flips and stays. Esc and the system's Back go back a page, and close from the
-// first; the scrim, a pull down and Done close it. Focus moves into the lines and goes back to what opened the
-// menu.
+// first; the scrim, a pull down and Done close it; ⇥ closes it as at a desk. Focus moves into the lines and goes back
+// to what opened the menu.
 type MenuSheetProps = {
   items: readonly MenuEntry[];
   /** The first page's title: the menu's name. */
@@ -725,6 +725,8 @@ type Pages = {
   menuId: string;
   loading: number;
   run(item: MenuItem): void;
+  /** ⇥ or ⇧ ⇥: the sheet closes and gives focus back at once, running nothing. */
+  leave(): void;
   /** The stack of pages, as the page on top last saw it. */
   stack: { current: StackNow | null };
   /** A page coming back into view gives focus to the line that opened the page above it: by the page's path. Kept
@@ -843,6 +845,25 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
     } else if (event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
       take();
       if (stack.depth > 1) stack.pop();
+    } else if (event.key === 'Tab') {
+      // As at a desk: ⇥ and ⇧ ⇥ close the menu, and focus moves on from what opened it. The sheet's own hold on ⇥
+      // is not asked (closed, it holds nothing), and the browser's move starts from where focus is now back.
+      event.stopPropagation();
+      pages.leave();
+      // Back inside a sheet that holds focus (a dial's, under its menu): ⇥ goes round inside it, never out of it.
+      const at = list.current?.ownerDocument.activeElement;
+      const holder = at?.closest('[aria-modal="true"]');
+      const around = holder ? focusables(holder) : [];
+      const first = around[0];
+      const last = around[around.length - 1];
+      if (!first || !last) return;
+      if (!event.shiftKey && at === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && at === first) {
+        event.preventDefault();
+        last.focus();
+      }
     } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
       take();
       const found = seek(event.key, entries.map((e) => (isItem(e) ? e.label : null)), active);
@@ -960,6 +981,7 @@ function MenuSheet(props: MenuSheetProps): JSX.Element {
         goDown();
         latest.current.run(item);
       },
+      leave: goDown,
       stack,
       cameFrom,
       byKeys,

@@ -1,6 +1,6 @@
 // The phone forms of Menu and Popover: under the touch scope a menu is a sheet of lines (a tap runs a line once and
 // closes, focus given back before it runs; a submenu a page with Back; Esc and the system's Back go back a page, then
-// close; a tick line stays; a line's reason shown; no keys), a menu opened by a hold keeps its sheet through the
+// close; ⇥ closes as at a desk; a tick line stays; a line's reason shown; no keys), a menu opened by a hold keeps its sheet through the
 // finger's lift, a menu opened from inside a sheet gives focus back inside it; a popover is a sheet (its title in the
 // head, modal or not, focus that never raises the keyboard by itself, a press outside); the server's markup and the
 // first render in the browser agree; nothing stays in the body or the window after many opens.
@@ -13,7 +13,7 @@ import { act, createElement as h, StrictMode, useRef, useState, type ReactNode }
 import { layersOpen } from './layers.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { Popover } from './popover.ts';
-import { CLOSE_MS } from './sheet.ts';
+import { CLOSE_MS, Sheet } from './sheet.ts';
 import type { Commit } from './types.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -190,6 +190,64 @@ test('the keys of a connected keyboard: ↓ ↑ Home End, → opens the page, �
   typeKey(active()!, 'Enter');
   assert.deepEqual(log, ['delete']);
   same(active(), trigger);
+});
+
+/** ⇥ or ⇧ ⇥ as the browser sends it: a keydown that may be cancelled, said whether it was. */
+function tab(el: Element, shift = false): boolean {
+  const event = new dom.KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, bubbles: true, cancelable: true });
+  act(() => void el.dispatchEvent(event));
+  return event.defaultPrevented;
+}
+
+test('⇥ and ⇧ ⇥ close the sheet of lines as at a desk: focus back on the trigger at once, and the browser’s own move goes on from there', () => {
+  for (const shift of [false, true]) {
+    const log: string[] = [];
+    const told: boolean[] = [];
+    const m = withTrigger(log, { onOpenChange: (o: boolean) => told.push(o) });
+    const trigger = m.find('#trigger')!;
+    // From the lines (opened by a tap), from a line in hand, and from a page.
+    for (const from of ['list', 'line', 'page'] as const) {
+      tap(trigger);
+      if (from === 'line') typeKey(active()!, 'ArrowDown');
+      if (from === 'page') tap(line('more')!);
+      assert.ok(sheet()!.contains(active()), `${from}: focus in the sheet`);
+      const prevented = tab(active()!, shift);
+      assert.ok(sheet() === null, `${from}: closed`);
+      same(active(), trigger, `${from}: focus back on the trigger before the browser moves it on`);
+      assert.equal(prevented, false, `${from}: the browser’s ⇥ is left to move on (the sheet does not hold it)`);
+      assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    }
+    assert.deepEqual(log, [], 'nothing ran');
+    m.unmount();
+  }
+});
+
+test('⇥ in a menu opened over a sheet that holds focus goes round inside that sheet, never out of it', () => {
+  const log: string[] = [];
+  const m = mount(
+    touch(
+      h(Sheet, {
+        modal: true,
+        detents: ['fit'],
+        defaultDetent: 'fit',
+        title: 'Outer',
+        children: [
+          h('button', { key: 'a', type: 'button', id: 'first-in' }, 'First'),
+          // The menu's trigger is the outer sheet's last control.
+          h(Menu, { key: 'm', label: 'Glow', items: Lines({ log }), trigger: h('button', { type: 'button', id: 'trigger' }, 'More') }),
+        ],
+      }),
+    ),
+  );
+  const outer = m.find<HTMLElement>('.pu-sheet')!;
+  const trigger = m.find('#trigger')!;
+  tap(trigger);
+  assert.ok(!outer.contains(active()), 'focus in the menu’s sheet, over the outer one');
+  const prevented = tab(active()!);
+  assert.ok(prevented, 'the browser’s ⇥ would leave the page: taken');
+  const first = Array.from(outer.querySelectorAll<HTMLElement>('button, [tabindex="0"]')).find((el) => !el.closest('[inert]'))!;
+  same(active(), first, 'round to the outer sheet’s first control');
+  assert.ok(outer.contains(active()));
 });
 
 // ----------------------------------------------------------------------------------------- the system's Back
