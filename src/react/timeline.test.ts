@@ -1329,3 +1329,13 @@ test('a run’s key moved by the popover and stepped back to its place joins its
   assert.equal(keyEl(m, 'b').getAttribute('data-pu-run'), 'a b', 'a run again, back in its place');
   assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
 });
+
+test('under a finger the top edge shows a grabber, as the sheet’s: a pill of 36 × 5 in the middle of its strip, never at a desk, and in a contrast theme', () => {
+  const blocks = loadSheets().flatMap((s) => s.blocks).filter((b) => b.file === 'components/timeline.css');
+  const grab = blocks.filter((b) => b.prelude === '.pu-timeline__edge::before');
+  const plain = grab.find((b) => !b.path.some((p) => p.startsWith('@media')))!;
+  const value = (b: (typeof blocks)[number], prop: string) => b.decls.find((d) => d.prop === prop)?.value;
+  assert.deepEqual([value(plain, 'display'), value(plain, 'width'), value(plain, 'height'), value(plain, 'content')], ['var(--pu-touch-only)', '36px', '5px', '""']);
+  const forced = grab.find((b) => b.path.some((p) => p.includes('forced-colors')));
+  assert.equal(forced && value(forced, 'background'), 'CanvasText');
+});

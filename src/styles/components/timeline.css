@@ -79,6 +79,21 @@
     content: "";
   }
 
+  /* Under a finger, which has no hover, the strip shows what it is: a grabber drawn as the sheet's is, a true pill of
+     36 × 5 at 28% of the ink in the middle of its 44 px. Never at a desk. */
+  .pu-timeline__edge::before {
+    position: absolute;
+    top: calc(50% - 2.5px);
+    left: calc(50% - 18px);
+    display: var(--pu-touch-only);
+    width: 36px;
+    height: 5px;
+    border-radius: 2.5px;
+    corner-shape: round;
+    background: rgb(var(--pu-ink-rgb) / 0.28);
+    content: "";
+  }
+
   .pu-timeline__edge:hover::after,
   .pu-timeline__edge:focus-visible::after,
   .pu-timeline__edge[data-dragging]::after {
@@ -1114,6 +1129,7 @@
     flex-direction: column;
     gap: 2px;
     width: min(var(--pu-keypopover-width), calc(100vw - 32px));
+    font-family: var(--pu-font-sans);
   }
 
   .pu-keypopover__head {
@@ -1195,6 +1211,10 @@
   /* --------------------------------------------------------------------------------------- a contrast theme */
 
   @media (forced-colors: active) {
+    .pu-timeline__edge::before {
+      background: CanvasText;
+    }
+
     .pu-timeline__mark,
     .pu-timeline__run::before,
     .pu-timeline__dot {
