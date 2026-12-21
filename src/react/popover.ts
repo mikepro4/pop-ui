@@ -8,8 +8,8 @@ import {
   createElement,
   Fragment,
   useCallback,
-  useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -80,15 +80,38 @@ export function Popover(props: PopoverProps): JSX.Element {
     const to = triggerEl.current ?? returnTo.current;
     if (to && to.isConnected) to.focus({ preventScroll: true });
   }, []);
+  // Modal, focus goes back once the page is no longer inert (as the layer closes); otherwise at once, so that ⇥
+  // goes on from the trigger.
+  const backOnClose = useRef(true);
+  // One ref callback for the trigger's life, so React does not let go of the element as the popover closes.
+  const theirRef = (trigger?.props as { ref?: Ref<HTMLElement> } | undefined)?.ref;
+  const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
+  const modalNow = useRef(modal);
+  modalNow.current = modal;
   const close = useCallback(
     (back: boolean) => {
+      backOnClose.current = back;
       setOpen(false);
-      if (back) giveBack();
+      if (back && !modal) giveBack();
     },
-    [setOpen, giveBack],
+    [setOpen, giveBack, modal],
   );
 
-  // As it opens: remember what had focus, place it, move focus in.
+  // The layer before focus moves in, and closed before focus goes back.
+  useBrowserLayoutEffect(() => {
+    if (!open) return;
+    const doc = surface.current?.ownerDocument ?? document;
+    return openLayer(doc, {
+      modal,
+      contains: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
+      root: () => surface.current,
+      onEscape: () => close(true),
+      // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
+      ...(modal ? {} : { onOutside: () => close(false) }),
+    });
+  }, [open, modal, close]);
+
+  // As it opens: remember what had focus, move focus in; as a modal one closes, give it back.
   useBrowserLayoutEffect(() => {
     if (!open) return;
     const el = surface.current;
@@ -96,9 +119,14 @@ export function Popover(props: PopoverProps): JSX.Element {
     const doc = el.ownerDocument;
     const active = doc.activeElement;
     returnTo.current = active instanceof HTMLElement && active !== doc.body ? active : null;
-    if (initialFocus === 'none') return;
-    const target = initialFocus === 'first' ? (focusables(el)[0] ?? el) : (initialFocus.current ?? el);
-    target.focus({ preventScroll: true });
+    backOnClose.current = true;
+    if (initialFocus !== 'none') {
+      const target = initialFocus === 'first' ? (focusables(el)[0] ?? el) : (initialFocus.current ?? el);
+      target.focus({ preventScroll: true });
+    }
+    return () => {
+      if (modalNow.current && backOnClose.current) giveBack();
+    };
   }, [open]);
 
   useBrowserLayoutEffect(() => {
@@ -121,19 +149,6 @@ export function Popover(props: PopoverProps): JSX.Element {
     el.setAttribute('data-side', placed.side);
     el.setAttribute('data-placed', '');
   });
-
-  useEffect(() => {
-    if (!open) return;
-    const doc = surface.current?.ownerDocument ?? document;
-    return openLayer(doc, {
-      modal,
-      contains: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
-      root: () => surface.current,
-      onEscape: () => close(true),
-      // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
-      ...(modal ? {} : { onOutside: () => close(false) }),
-    });
-  }, [open, modal, close]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'Tab' || !surface.current) return;
@@ -207,7 +222,7 @@ export function Popover(props: PopoverProps): JSX.Element {
   if (!trigger) return createElement(Fragment, null, portal);
   const theirs = (trigger.props ?? {}) as Record<string, unknown> & { ref?: Ref<HTMLElement> };
   const trigger$ = cloneElement(trigger, {
-    ref: joinRefs(triggerEl, theirs.ref),
+    ref: triggerRef,
     'aria-haspopup': 'dialog',
     'aria-expanded': open,
     'aria-controls': open ? id : undefined,

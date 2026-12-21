@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type FocusEvent as ReactFocusEvent,
@@ -137,6 +138,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   });
 
   const childProps = (children.props ?? {}) as Record<string, unknown> & { ref?: Ref<HTMLElement> };
+  const triggerRef = useMemo(() => joinRefs(trigger, childProps.ref), [childProps.ref]);
   const call = (name: string, event: unknown): void => {
     const own = childProps[name];
     if (typeof own === 'function') (own as (e: unknown) => void)(event);
@@ -144,7 +146,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const describedBy = [childProps['aria-describedby'], shown && kind === 'description' ? id : undefined].filter(Boolean).join(' ') || undefined;
 
   const trigger$ = cloneElement(children, {
-    ref: joinRefs(trigger, childProps.ref),
+    ref: triggerRef,
     'aria-describedby': describedBy,
     onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
       call('onPointerEnter', event);

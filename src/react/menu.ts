@@ -13,6 +13,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -437,6 +438,8 @@ export function Menu(props: MenuProps): JSX.Element {
   });
   const triggerEl = useRef<HTMLElement | null>(null);
   const panelEl = useRef<HTMLDivElement | null>(null);
+  const theirRef = (trigger?.props as { ref?: Ref<HTMLElement> } | undefined)?.ref;
+  const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -519,7 +522,7 @@ export function Menu(props: MenuProps): JSX.Element {
     return Boolean((event as { defaultPrevented?: boolean }).defaultPrevented);
   };
   const trigger$ = cloneElement(trigger, {
-    ref: joinRefs(triggerEl, theirs.ref),
+    ref: triggerRef,
     'aria-haspopup': 'menu',
     'aria-expanded': open,
     'aria-controls': open ? menuId : undefined,

@@ -113,6 +113,7 @@ test('modal: focus held inside, the rest of the page inert, a press outside does
   typeKey(active()!, 'Escape');
   same(surface(), null);
   assert.ok(!m.host.hasAttribute('inert'), 'the page is given back');
+  same(active(), m.find('#trigger'), 'and focus with it');
   m.unmount();
 });
 
