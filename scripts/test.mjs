@@ -24,12 +24,13 @@
 // total cap is three times that (6,144 MB); POP_UI_TEST_TOTAL_MB changes it.
 // Options (words that start with "-") are put before the files, as `node` reads only what comes before the first
 // file as its own. An option's value may follow it (`--test-name-pattern letters`) for the options in VALUE_OPTIONS;
-// for any other, write it with "=" so it is not read as a file. Caps are whole numbers of megabytes, at least 16.
+// for any other, write it with "=" so it is not read as a file. Caps are whole numbers of megabytes, at least 16
+// and at most the memory there is.
 // With no file, the default files are run.
 // It has no dependency and needs only Node.
 
 import { spawn, execFile, spawnSync } from 'node:child_process';
-import { constants } from 'node:os';
+import { constants, totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -58,13 +59,16 @@ export const LEAST_MB = 16;
 
 /**
  * A number of megabytes from the environment, or `fallback` when it is not set. Only plain decimal digits are taken
- * (not `0.5`, not `0x10`), and at least LEAST_MB.
+ * (not `0.5`, not `0x10`), at least LEAST_MB and at most the memory of this computer.
  */
 function megabytes(/** @type {NodeJS.ProcessEnv} */ env, /** @type {string} */ variable, /** @type {number} */ fallback) {
   const raw = env[variable];
   if (raw === undefined || raw.trim() === '') return fallback;
   const mb = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
   if (!(mb >= LEAST_MB)) throw new Error(`${variable} must be a whole number of megabytes, at least ${LEAST_MB}, written in digits, not "${raw}"`);
+  // A cap above all the memory there is would never be reached: it would turn the cap off without saying so.
+  const memory = Math.floor(totalmem() / (1024 * 1024));
+  if (mb > memory) throw new Error(`${variable} is ${mb.toLocaleString('en-US')} MB, more than the ${memory.toLocaleString('en-US')} MB of memory here, so it would never stop anything`);
   return mb;
 }
 

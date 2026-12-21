@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_FILES, PRELOAD, SENTINEL, fileOf, nodeArgs, parsePs, totalFrom } from './test.mjs';
@@ -232,6 +232,18 @@ test('a cap that is not a whole number of megabytes, at least 16, in digits, is 
     assert.throws(() => totalFrom({ POP_UI_TEST_MEMORY_MB: raw }), /POP_UI_TEST_MEMORY_MB must be/);
   }
   assert.equal(totalFrom({ POP_UI_TEST_TOTAL_MB: '16' }), 16);
+  // A cap above all the memory there is would never stop anything: refused, for both variables.
+  const memory = Math.floor(totalmem() / (1024 * 1024));
+  assert.equal(totalFrom({ POP_UI_TEST_TOTAL_MB: String(memory) }), memory);
+  for (const variable of ['POP_UI_TEST_MEMORY_MB', 'POP_UI_TEST_TOTAL_MB']) {
+    for (const raw of [String(memory + 1), '99999999999']) {
+      assert.throws(() => totalFrom({ [variable]: raw }), new RegExp(`^Error: ${variable} is [\\d,]+ MB, more than the [\\d,]+ MB of memory here, so it would never stop anything$`));
+    }
+  }
+  const huge = runFixture(PASSES, { POP_UI_TEST_MEMORY_MB: '99999999999' });
+  assert.equal(huge.code, 1);
+  assert.match(huge.stderr, /POP_UI_TEST_MEMORY_MB is 99,999,999,999 MB, more than the [\d,]+ MB of memory here, so it would never stop anything/);
+  assert.doesNotMatch(huge.stdout, /one and one/);
   const total = runFixture(PASSES, { POP_UI_TEST_TOTAL_MB: '0x10' });
   assert.equal(total.code, 1);
   assert.match(total.stderr, /POP_UI_TEST_TOTAL_MB must be a whole number of megabytes/);
