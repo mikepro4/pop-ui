@@ -223,7 +223,8 @@ test('an Assert instance’s own rejects, match and doesNotMatch are bounded, an
   // The same enumerable keys as an instance of Node's own class: the bounded functions are not enumerable.
   const Original = /** @type {any} */ (legacy.Assert)[WRAPPED];
   for (const options of [{ strict: false }, {}]) assert.deepEqual(Object.keys(new legacy.Assert(options)), Object.keys(new Original(options)));
-  class Mine extends legacy.Assert {}
+  const Base = /** @type {typeof legacy.Assert} */ (/** @type {unknown} */ (legacy.Assert));
+  class Mine extends /** @type {new (options?: object) => InstanceType<typeof legacy.Assert>} */ (Base) {}
   const mine = new Mine();
   assert.ok(mine instanceof Mine && mine instanceof legacy.Assert);
   assert.equal((await rejection(() => mine.rejects(rejecter, { data: two }))).message, 'the error thrown has "data" Object{1 key}, expected Object{1 key}');
