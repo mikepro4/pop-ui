@@ -745,3 +745,17 @@ test('outside a provider a text field inside a panel with lines is a field: the 
   assert.equal(rightClick(inHead).defaultPrevented, false);
   assert.equal(menus(), 0);
 });
+
+test('a right click’s press is read once: the Menu key’s contextmenu that follows on the field, now typed in, is the field’s', () => {
+  mount(value({ prefix: 'S' }));
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-value input')!;
+  pointer(field, 'pointerdown', 20, { button: 2, buttons: 2 });
+  act(() => field.focus());
+  rightClick(field, 20, 10);
+  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value'], 'at rest: the value’s');
+  escape();
+  act(() => field.focus());
+  const keyed = rightClick(field, 20, 10);
+  assert.equal(menus(), 0);
+  assert.equal(keyed.defaultPrevented, false, 'typed in: the browser’s');
+});
