@@ -58,9 +58,14 @@ const GroupContext = createContext<Group | null>(null);
 
 const STORE_PREFIX = 'pop-ui:section:';
 
+/** This device's storage, where there is a window. */
+function storage(): Storage | undefined {
+  return typeof window === 'undefined' ? undefined : window.localStorage;
+}
+
 function readStored(key: string): boolean | null {
   try {
-    const v = globalThis.localStorage?.getItem(STORE_PREFIX + key);
+    const v = storage()?.getItem(STORE_PREFIX + key);
     return v === '1' ? true : v === '0' ? false : null;
   } catch {
     return null;
@@ -69,7 +74,7 @@ function readStored(key: string): boolean | null {
 
 function writeStored(key: string, open: boolean): void {
   try {
-    globalThis.localStorage?.setItem(STORE_PREFIX + key, open ? '1' : '0');
+    storage()?.setItem(STORE_PREFIX + key, open ? '1' : '0');
   } catch {
     // Storage refused (a private window): the choice lasts this visit only.
   }
