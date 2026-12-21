@@ -765,6 +765,13 @@ test('outside a provider a hold on a control in a panel or a section’s head th
   await hold(dom.document.getElementById('ground')!, (pointerIds += 1));
   assert.deepEqual(words(), ['Collapse all'], 'its ground is its own');
   assert.equal(tick.count(), 1, 'with its tick');
+  cleanup();
+  // A row's diamond has its own menu: one tick, the diamond's, not a second from the row that refuses the hold.
+  mount(row());
+  const diamond = buzzes();
+  await hold(dom.document.querySelector('.pu-value-row .pu-keyframe')!, (pointerIds += 1), 5);
+  assert.deepEqual(words(), ['Add a keyframe']);
+  assert.equal(diamond.count(), 1, 'one tick');
 });
 
 test('a tap on a value’s number under a finger is for typing: the contextmenu a phone sends for the selection the tap made opens nothing; a hold at rest still opens the value’s', async () => {
