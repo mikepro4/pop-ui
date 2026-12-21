@@ -84,9 +84,22 @@ export function ownEvents<H extends Record<string, ((event: never) => void) | un
 /** The layout effect in a browser and nothing on a server (where it would warn). */
 export const useBrowserLayoutEffect: typeof useLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
-/** True while developing: warnings are given only then. */
+/**
+ * True while developing: warnings are given only then. The mode is read as `process.env.NODE_ENV`, written out whole,
+ * which is what a bundler (esbuild, Vite, Next.js) puts the mode in place of; a page with no bundler has no `process`,
+ * the read throws, and that is not developing. `typeof process` is never asked: a bundler replaces the read, not the
+ * global, so in a browser bundle `process` is undefined and asking for it silenced every warning.
+ *
+ * A warning with a sentence of its own writes the same read at its call
+ * (`try { if (process.env.NODE_ENV !== 'production') warnOnce('…'); } catch {}`), so a production bundle, where the
+ * condition is false before it is minified, leaves the sentence out.
+ */
 export function developing(): boolean {
-  return typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
 }
 
 const warned = new Set<string>();

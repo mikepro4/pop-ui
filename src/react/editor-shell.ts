@@ -160,10 +160,13 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     for (const [list, sides] of [[reported.row, ['start', 'end']], [reported.column, ['end']]] as const) {
       for (const side of sides) {
         const claim = list.filter((d) => d.dock.side === side);
-        if (claim.length > 1)
-          warnOnce(
-            `EditorShell: the panels "${claim[0]!.id}" and "${claim[1]!.id}" both dock at the ${list === reported.column ? 'foot' : side} side. The shell's keys, its fold table and its bar form know only "${claim[0]!.id}": dock each region's panel at its own side.`,
-          );
+        // The mode read at the call (see developing()), so a production bundle leaves the sentence out.
+        try {
+          if (claim.length > 1 && process.env.NODE_ENV !== 'production')
+            warnOnce(
+              `EditorShell: the panels "${claim[0]!.id}" and "${claim[1]!.id}" both dock at the ${list === reported.column ? 'foot' : side} side. The shell's keys, its fold table and its bar form know only "${claim[0]!.id}": dock each region's panel at its own side.`,
+            );
+        } catch {}
       }
     }
   }, [reported]);

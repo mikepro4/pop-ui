@@ -98,7 +98,7 @@ const typeOf = (event: PointerEvent): DragAt['pointerType'] =>
 
 let warned = false;
 function warnTouchAction(element: HTMLElement, view: Window, options: PointerDragOptions): void {
-  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (warned) return;
   const action = view.getComputedStyle?.(element).touchAction ?? '';
   if (action === '') return;
   const axis = options.axis;
@@ -373,7 +373,11 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       },
     };
     live = s;
-    warnTouchAction(element, view, options);
+    // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
+    // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
+    try {
+      if (process.env.NODE_ENV !== 'production') warnTouchAction(element, view, options);
+    } catch {}
     options.onPress?.(pointOf(s, event));
   };
 

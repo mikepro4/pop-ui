@@ -45,7 +45,7 @@ const HOLD = 450;
 
 let warned = false;
 function warnTouchAction(element: HTMLElement, view: Window): void {
-  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (warned) return;
   const action = view.getComputedStyle?.(element).touchAction ?? '';
   if (action === '' || action === 'none') return;
   warned = true;
@@ -107,7 +107,11 @@ export function useTouchView(area: RefObject<HTMLElement | null>, on: TouchViewH
       if (fingers.size === 0) {
         measure();
         listen(true);
-        warnTouchAction(element, view);
+        // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
+        // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
+        try {
+          if (process.env.NODE_ENV !== 'production') warnTouchAction(element, view);
+        } catch {}
       }
       const point = local(event);
       const second = lastTap !== null && event.timeStamp - lastTap.at < TAPS_APART && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) <= TAPS_NEAR;

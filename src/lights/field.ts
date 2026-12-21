@@ -139,7 +139,7 @@ const powerOf = (edge: number): number => Math.min(16, Math.max(0.5, Number.isFi
 let told = false;
 /** Says once, in development, that a light was left out for a number that is not finite. */
 function tellOnce(light: Light): void {
-  if (told || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (told) return;
   told = true;
   console.warn(`POP UI: the light "${String(light.id)}" has a number that is not finite; it is left out of the picture.`);
 }
@@ -151,7 +151,11 @@ const finite = (light: Light): boolean =>
 function ready(light: Light, power: number): Ready | null {
   if (!light || light.on === false) return null;
   if (!finite(light)) {
-    tellOnce(light);
+    // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
+    // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
+    try {
+      if (process.env.NODE_ENV !== 'production') tellOnce(light);
+    } catch {}
     return null;
   }
   if (!light.strength) return null;
@@ -410,7 +414,7 @@ const warned = new Set<string>();
 /** Says once a colour, in development, that a colour cannot be read and is drawn as the fallback. */
 function tellColour(text: string): void {
   const shown = text.length > 64 ? `${text.slice(0, 63)}…` : text;
-  if (warned.has(shown) || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (warned.has(shown)) return;
   warned.add(shown);
   console.warn(`POP UI: the colour "${shown}" cannot be read by the lights (they read #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), hsla(), transparent and CSS's names); it is drawn as the fallback.`);
 }
@@ -424,7 +428,11 @@ function tellColour(text: string): void {
  */
 export function channelsOf(colour: unknown): [number, number, number] | null {
   const read = readColour(colour);
-  if (read === null && typeof colour === 'string' && colour.trim() !== '') tellColour(colour.trim());
+  // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
+  // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
+  try {
+    if (read === null && process.env.NODE_ENV !== 'production' && typeof colour === 'string' && colour.trim() !== '') tellColour(colour.trim());
+  } catch {}
   return read;
 }
 

@@ -170,7 +170,11 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   const words = useFrameMessages();
   const root = useRef<HTMLDivElement | null>(null);
   const items = scan(children);
-  if (items.filter((item) => item.kind === 'fill').length !== 1) warnOnce('a PanelGroup holds exactly one PanelGroup.Fill: the part that takes the rest.');
+  // Each warning reads the mode at its call (see developing()), so a production bundle leaves its sentence out.
+  try {
+    if (process.env.NODE_ENV !== 'production' && items.filter((item) => item.kind === 'fill').length !== 1)
+      warnOnce('a PanelGroup holds exactly one PanelGroup.Fill: the part that takes the rest.');
+  } catch {}
   // What a Panel inside a region said of itself, by the region's key; and the way each region hears it (one function
   // a region, so a Panel's effect does not run again with each render of the group).
   const [registered, setRegistered] = useState<Readonly<Record<string, DockInfo>>>({});
@@ -181,10 +185,12 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       fn = (info) => {
         // Known only once it registers, after the first render: a server drew the region as it is (loose), and the page
         // moves when the browser takes over.
-        if (info)
-          warnOnce(
-            `the Panel "${info.id}" is docked in a PanelGroup from inside another component, so it is known only once it has rendered. If the page is rendered on a server, wrap that component in a PanelGroupDock (PanelGroup.Dock) with the same id and dock, so the server draws it docked too and nothing moves as the page starts.`,
-          );
+        try {
+          if (info && process.env.NODE_ENV !== 'production')
+            warnOnce(
+              `the Panel "${info.id}" is docked in a PanelGroup from inside another component, so it is known only once it has rendered. If the page is rendered on a server, wrap that component in a PanelGroupDock (PanelGroup.Dock) with the same id and dock, so the server draws it docked too and nothing moves as the page starts.`,
+            );
+        } catch {}
         setRegistered((now) => {
           const was = now[key];
           if (info === null) {
@@ -388,8 +394,10 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   useEffect(() => {
     const timer = setTimeout(() => {
       const loose = root.current?.querySelectorAll(':scope > .pu-dock[data-loose] > .pu-dock__body') ?? [];
-      if (Array.from(loose).some((body) => body.childNodes.length > 0))
-        warnOnce('a PanelGroup holds a child that is neither a Panel with a dock (registered, at any depth), a PanelGroup.Dock, nor the PanelGroup.Fill: it is drawn as it is.');
+      try {
+        if (process.env.NODE_ENV !== 'production' && Array.from(loose).some((body) => body.childNodes.length > 0))
+          warnOnce('a PanelGroup holds a child that is neither a Panel with a dock (registered, at any depth), a PanelGroup.Dock, nor the PanelGroup.Fill: it is drawn as it is.');
+      } catch {}
     }, 0);
     return () => clearTimeout(timer);
   }, []);

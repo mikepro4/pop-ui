@@ -23,7 +23,10 @@
     align-items: center;
     min-height: max(28px, var(--pu-row));
     font-family: var(--pu-font-sans);
+    /* The row holds a long press (its menu): a held finger selects none of its words and shows no callout. */
     -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .pu-easerow + .pu-easerow {

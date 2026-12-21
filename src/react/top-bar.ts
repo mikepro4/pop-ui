@@ -334,7 +334,12 @@ export function TopBar(props: TopBarProps): JSX.Element {
       if (a.menuLine) {
         shedLines.push(a.menuLine);
         if ('label' in a.menuLine && !touch) shedNames.push(a.menuLine.label);
-      } else warnOnce(`TopBar: the action "${a.id}" has no menuLine, so it cannot be reached once it leaves the bar.`);
+      } else {
+        // The mode read at the call (see developing()), so a production bundle leaves the sentence out.
+        try {
+          if (process.env.NODE_ENV !== 'production') warnOnce(`TopBar: the action "${a.id}" has no menuLine, so it cannot be reached once it leaves the bar.`);
+        } catch {}
+      }
     }
   }
   const mainLines: readonly MenuEntry[] = shedLines.length && menu.length ? [...shedLines, { type: 'separator' }, ...menu] : [...shedLines, ...menu];
