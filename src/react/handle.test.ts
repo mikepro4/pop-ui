@@ -397,3 +397,18 @@ test('loading: the well breathes (data-loading, aria-busy); the handles still wo
   await drag(t.button, { x: 10, y: 10 }, [{ x: 50, y: 10 }]);
   assert.equal(t.heard.commits.length, 1);
 });
+
+test('a zoomed view pans by the wheel until its edge; there the wheel is the page’s again, the way the view cannot go', async () => {
+  const views: View[] = [];
+  const t = setup({}, { view: { zoom: 3, x: 0.5, y: 5 / 6 }, onView: (v) => void views.push(v) });
+  const picture = t.q('.pu-frame__picture');
+  // At the bottom edge: the wheel down cannot pan, so the page scrolls; up still pans.
+  const down = wheel(picture, { deltaY: 60, x: 100, y: 50 });
+  assert.equal(down.defaultPrevented, false, 'down at the bottom edge: the page’s');
+  const up = wheel(picture, { deltaY: -60, x: 100, y: 50 });
+  assert.equal(up.defaultPrevented, true, 'up: the view’s');
+  await wait(260);
+  assert.equal(views.length, 1);
+  assert.ok(views[0]!.y < 5 / 6);
+  // (Sideways at an edge the trackpad still keeps the swipe, so it is never the browser's Back.)
+});

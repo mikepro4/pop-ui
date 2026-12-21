@@ -197,9 +197,17 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     const wheel = (event: WheelEvent): void => {
       if (event.ctrlKey || event.metaKey) return;
       if (latest.current.props.takeView || latest.current.view.zoom <= 1) return;
-      event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.offsetHeight : 1;
-      panBy(-event.deltaX * unit, -event.deltaY * unit);
+      const dx = -event.deltaX * unit;
+      const dy = -event.deltaY * unit;
+      // At the edge the view cannot pan that way: the wheel is the page's again, so the page scrolls on past it.
+      const { width, height } = latest.current.size;
+      const v = current();
+      if (!width || !height) return;
+      const next = holdView({ ...v, x: v.x - dx / width / v.zoom, y: v.y - dy / height / v.zoom });
+      if (next.x === v.x && next.y === v.y) return;
+      event.preventDefault();
+      panBy(dx, dy);
       clearTimeout(timer);
       timer = setTimeout(endView, WHEEL_END);
     };
