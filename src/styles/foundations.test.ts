@@ -8,6 +8,7 @@ import { loadSheets, props, selectors, type Block } from '../../scripts/styles/c
 import { PRELUDE, SCOPES, THEMES, blockOf, colourOf, context, resolve, type Scope } from '../../scripts/styles/contrast.ts';
 import { contrast, over, parseColour } from '../../scripts/styles/colour.ts';
 import { DURATIONS, EASES, SCALES } from './motion.ts';
+import { bezierOf, parseEase } from '../time/index.ts';
 import { KIND_HUES, KIND_SHOWN } from './kinds.ts';
 import { TOKENS } from './tokens.ts';
 
@@ -121,20 +122,6 @@ test('on a tint of every hue over a panel, in both themes: ink 1 holds 4.5 : 1 u
 
 /* ------------------------------------------------------------------------------------------------ motion */
 
-/** The time model's one spelling of a curve: cubic-bezier, x in 0 to 1, y in -4 to 4, at most four decimals, ", ". */
-const SPELLING = /^cubic-bezier\(((?:-?\d+(?:\.\d{1,4})?)(?:, (?:-?\d+(?:\.\d{1,4})?)){3})\)$/;
-
-function readSpelling(text: string): number[] | null {
-  const m = SPELLING.exec(text);
-  if (!m) return null;
-  const n = (m[1] ?? '').split(', ').map(Number);
-  const [x1 = -1, y1 = 9, x2 = -1, y2 = 9] = n;
-  if (x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1 || Math.abs(y1) > 4 || Math.abs(y2) > 4) return null;
-  // Numbers as the model writes them: no trailing zeros, no leading plus.
-  if (n.map(String).join(', ') !== m[1]) return null;
-  return n;
-}
-
 test('motion.ts holds the durations, curves and scales tokens.css sets', () => {
   const raw = props(blockOf(sheets, PRELUDE.raw));
   const kebab = (k: string) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -153,16 +140,15 @@ test('motion.ts holds the durations, curves and scales tokens.css sets', () => {
   assert.equal(resolve(context(sheets, 'dark', 'touch'), 'var(--pu-press-scale)'), '1');
 });
 
-test('every curve is the time model’s spelling of a standard curve, and nothing in the chrome overshoots', () => {
+test('every curve is already in the time model’s one stored spelling, and nothing in the chrome overshoots', () => {
   for (const [k, curve] of Object.entries(EASES)) {
-    const n = readSpelling(curve);
-    assert.ok(n, `${k}: ${curve} is not in the stored spelling`);
-    const [, y1 = 0, , y2 = 0] = n;
+    assert.equal(parseEase(curve), curve, `${k}: ${curve} is not as the time model stores it`);
+    const [, y1 = 0, , y2 = 0] = bezierOf(curve) ?? [];
     assert.ok(y1 >= 0 && y1 <= 1 && y2 >= 0 && y2 <= 1, `${k} overshoots`);
   }
-  // colour is CSS's own ease, written out.
-  assert.deepEqual(readSpelling(EASES.colour), [0.25, 0.1, 0.25, 1]);
-  assert.deepEqual(readSpelling(EASES.out), [0.22, 1, 0.36, 1]);
+  // colour is CSS's own ease, as the time model reads the word.
+  assert.equal(parseEase('ease'), EASES.colour);
+  assert.deepEqual(bezierOf(EASES.out), [0.22, 1, 0.36, 1]);
 });
 
 test('closing takes half as long as opening; only the two loops last longer than 400 ms', () => {
