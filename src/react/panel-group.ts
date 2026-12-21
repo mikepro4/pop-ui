@@ -9,6 +9,7 @@
 // nothing. The edge is a separator for the keyboard: arrows, Home, End, ↵ to fold and open.
 import {
   createContext,
+  Fragment,
   createElement as h,
   isValidElement,
   useCallback,
@@ -24,15 +25,15 @@ import {
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
-import { useOwnMenu } from './context-menu.ts';
 import { densityAt } from './density.ts';
 import { heldTo, lastStep, shapeAt, stepFor, type DockShape, type RoomOf } from './dock-room.ts';
-import { DockSlotContext, type DockSlot } from './dock-slot.ts';
+import { DockRegisterContext, DockSlotContext, type DockInfo, type DockSlot } from './dock-slot.ts';
 import { isRtl, watchSize } from './float.ts';
 import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import type { PanelDock, PanelProps } from './panel.ts';
+import { useHostedMenu } from './menu-host.ts';
 import { cx, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
@@ -83,19 +84,15 @@ export type GroupLink = {
   shapes(layout: PanelLayout): void;
   /** A group registers how to fold each of its panels, so a key of the shell can. */
   folders: Map<string, (folded: boolean) => void>;
+  /** Which panels a group holds, said whenever that changes (a wrapped panel is known once it has registered). */
+  report(direction: 'row' | 'column', docks: readonly DockInfo[]): void;
 };
 
 export const GroupLinkContext = createContext<GroupLink | null>(null);
 
-type Docked = {
-  id: string;
-  dock: PanelDock;
-  title: string;
-  menu: readonly MenuEntry[] | false | undefined;
-  element: ReactElement;
-};
-
-type Item = { kind: 'dock'; docked: Docked } | { kind: 'fill'; element: ReactElement } | { kind: 'other'; node: ReactNode };
+/** The fill, or a region: anything else the group holds, docked when it carries a dock (a Panel with `dock`, a
+ *  PanelGroup.Dock) or when a Panel with a dock inside it, at any depth, registers. */
+type Item = { kind: 'fill'; element: ReactElement } | { kind: 'region'; key: string; hint: DockInfo | null; node: ReactNode };
 
 /** Children flattened out of arrays, each element kept as it was given (Children.toArray would copy each one with a
  *  new key, and the fill would then render again with every render of the group). */
@@ -105,19 +102,29 @@ function flat(children: ReactNode, out: ReactNode[] = []): ReactNode[] {
   return out;
 }
 
-/** The group's parts in order: each Panel with a dock, the fill, and anything else as it is. */
+/** What an element says of its dock by its own props (a Panel, a PanelGroup.Dock): known before anything mounts, so a
+ *  server draws it as the browser will. */
+export function dockHint(node: ReactNode): DockInfo | null {
+  if (!isValidElement(node)) return null;
+  const props = node.props as Partial<PanelProps> & { dock?: PanelDock; id?: string };
+  if (!props.dock || typeof props.id !== 'string') return null;
+  const title = typeof props.title === 'string' ? props.title : (props.label ?? props.id);
+  return { id: props.id, dock: props.dock, title, menu: props.menu };
+}
+
+/** The group's parts in order: the fill, and the regions. */
 function scan(children: ReactNode): Item[] {
-  return flat(children).map((child): Item => {
-    if (isValidElement(child)) {
-      if (child.type === Fill) return { kind: 'fill', element: child };
-      const props = child.props as Partial<PanelProps> & { dock?: PanelDock; id?: string };
-      if (props.dock && typeof props.id === 'string') {
-        const title = typeof props.title === 'string' ? props.title : (props.label ?? props.id);
-        return { kind: 'dock', docked: { id: props.id, dock: props.dock, title, menu: props.menu, element: child } };
-      }
-    }
-    return { kind: 'other', node: child };
+  return flat(children).map((child, index): Item => {
+    if (isValidElement(child) && child.type === PanelGroupFill) return { kind: 'fill', element: child };
+    const key = isValidElement(child) && child.key !== null ? `k${child.key}` : `i${index}`;
+    return { kind: 'region', key, hint: dockHint(child), node: child };
   });
+}
+
+/** A number read from the page: what it says, even 0; `fallback` only when it says nothing. */
+function pixels(text: string | undefined, fallback: number): number {
+  const n = parseFloat(text ?? '');
+  return Number.isFinite(n) ? n : fallback;
 }
 
 function readStore(key: string): { step: number; layout: PanelLayout } | null {
@@ -146,6 +153,10 @@ function writeStore(key: string, step: number, layout: PanelLayout): void {
   }
 }
 
+function sameDock(a: PanelDock, b: PanelDock): boolean {
+  return a.side === b.side && a.min === b.min && a.max === b.max && a.rest === b.rest && a.size === b.size && a.folded === b.folded && a.rail === b.rail;
+}
+
 function sameLayout(a: PanelLayout, b: PanelLayout): boolean {
   const ids = Object.keys(a);
   if (ids.length !== Object.keys(b).length) return false;
@@ -159,8 +170,31 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   const words = useFrameMessages();
   const root = useRef<HTMLDivElement | null>(null);
   const items = scan(children);
-  const docks = items.flatMap((item) => (item.kind === 'dock' ? [item.docked] : []));
   if (items.filter((item) => item.kind === 'fill').length !== 1) warnOnce('a PanelGroup holds exactly one PanelGroup.Fill: the part that takes the rest.');
+  // What a Panel inside a region said of itself, by the region's key; and the way each region hears it (one function
+  // a region, so a Panel's effect does not run again with each render of the group).
+  const [registered, setRegistered] = useState<Readonly<Record<string, DockInfo>>>({});
+  const registers = useRef(new Map<string, (info: DockInfo | null) => void>()).current;
+  const registerFor = (key: string): ((info: DockInfo | null) => void) => {
+    let fn = registers.get(key);
+    if (!fn) {
+      fn = (info) =>
+        setRegistered((now) => {
+          const was = now[key];
+          if (info === null) {
+            if (!was) return now;
+            const { [key]: _gone, ...rest } = now;
+            return rest;
+          }
+          if (was && was.id === info.id && was.title === info.title && was.menu === info.menu && sameDock(was.dock, info.dock)) return now;
+          return { ...now, [key]: info };
+        });
+      registers.set(key, fn);
+    }
+    return fn;
+  };
+  const regions = items.flatMap((item) => (item.kind === 'region' ? [{ key: item.key, info: item.hint ?? registered[item.key] ?? null }] : []));
+  const docks = regions.flatMap((r) => (r.info ? [r.info] : []));
 
   // The room, from the panels' own numbers, in the order they fold.
   const metrics = useRef({ gap: 8, rail: 40 });
@@ -259,7 +293,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       if (!length) return;
       const view = el.ownerDocument.defaultView;
       const style = view?.getComputedStyle?.(el);
-      const gap = parseFloat((row ? style?.columnGap : style?.rowGap) ?? '') || 8;
+      const gap = pixels(row ? style?.columnGap : style?.rowGap, 8);
       const rail = densityAt(el) === 'touch' ? 52 : 40;
       metrics.current = { gap, rail };
       const next = stepFor({ ...roomRef.current, gap, rail }, length);
@@ -270,6 +304,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
         stepRef.current = next;
         setStep(next);
       }
+      if (pendingRestore.current) restore.current();
     };
     measure();
     return watchSize([el], measure);
@@ -284,12 +319,14 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     return () => view.cancelAnimationFrame(frame);
   }, []);
 
-  // Kept choices come back after the first paint, so the server's markup and the first render agree; only when the
-  // group stands on the step they were made on.
-  useEffect(() => {
-    if (!storageKey) return;
-    const kept = readStore(storageKey);
-    // Where the group stands now, as measured (this runs before the render the measure asked for).
+  // Kept choices come back after the first paint, so the server's markup and the first render agree; only once the
+  // group has measured where it stands (a box not laid out yet says nothing), and only on the step they were made on.
+  const pendingRestore = useRef(false);
+  const restore = useRef(() => {});
+  restore.current = () => {
+    pendingRestore.current = false;
+    const key = latest.current.storageKey;
+    const kept = key ? readStore(key) : null;
     const now = tightRef.current ? Math.max(stepRef.current, lastStep(roomRef.current)) : stepRef.current;
     if (!kept || kept.step !== now) return;
     const ids = new Set(latest.current.docks.map((d) => d.id));
@@ -297,7 +334,29 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     if (!Object.keys(layout).length) return;
     if (!latest.current.given) setOwn((o) => ({ ...o, ...layout }));
     latest.current.onLayout?.({ ...shapeRef.current, ...layout }, 'restore');
+  };
+  useEffect(() => {
+    if (!storageKey) return;
+    if (measured.current || !auto) restore.current();
+    else pendingRestore.current = true;
   }, [storageKey]);
+
+  // The shell hears which panels the group holds (a wrapped one once it has registered).
+  const docksKey = docks.map((d) => `${d.id}:${d.title}:${d.dock.side}:${d.dock.min}:${d.dock.rest}:${d.dock.max}`).join(' ');
+  useBrowserLayoutEffect(() => {
+    link?.report(direction, latest.current.docks);
+  }, [link, direction, docksKey]);
+
+  // A region that is neither a docked panel nor a PanelGroup.Dock is drawn as it is, its own size: said in development.
+  const looseRef = useRef(regions);
+  looseRef.current = regions;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (looseRef.current.some((r) => !r.info))
+        warnOnce('a PanelGroup holds a child that is neither a Panel with a dock (registered, at any depth), a PanelGroup.Dock, nor the PanelGroup.Fill: it is drawn as it is.');
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // The shell hears every change of what is drawn, and may fold a panel by its key.
   const told = useRef<PanelLayout | null>(null);
@@ -318,15 +377,16 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
 
   const drawn = items.map((item) => {
     if (item.kind === 'fill') return item.element;
-    if (item.kind === 'other') return item.node;
-    const d = item.docked;
+    const info = item.hint ?? registered[item.key] ?? null;
     return h(Dock, {
-      key: d.id,
-      docked: d,
-      shape: shape[d.id]!,
+      key: item.key,
+      info,
+      node: item.node,
+      register: item.hint ? null : registerFor(item.key),
+      shape: info ? (shape[info.id] ?? { size: info.dock.rest, folded: false }) : { size: 0, folded: false },
       direction,
       words,
-      keys: link?.keys[d.id],
+      keys: info ? link?.keys[info.id] : undefined,
       group: root,
       apply,
     });
@@ -347,7 +407,9 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
 }
 
 type DockProps = {
-  docked: Docked;
+  info: DockInfo | null;
+  node: ReactNode;
+  register: ((info: DockInfo | null) => void) | null;
   shape: DockShape;
   direction: 'row' | 'column';
   words: FrameMessages;
@@ -356,10 +418,16 @@ type DockProps = {
   apply(id: string, patch: Partial<DockShape>, say?: boolean): void;
 };
 
-/** One docked panel: its slot (whose size the edge writes), the panel, its rail and its edge. */
+const LOOSE: DockInfo = { id: '', title: '', dock: { side: 'start', min: 0, max: 0, rest: 0 } };
+
+/** One region: a docked panel's slot (whose size the edge writes), the panel, its rail and its edge; or, while nothing
+ *  in it has said it is a docked panel, the same elements holding it as it is (so it is not mounted again when it
+ *  registers). */
 function Dock(props: DockProps): JSX.Element {
-  const { docked, shape, direction, words, keys, group, apply } = props;
+  const { info, node, register, shape, direction, words, keys, group, apply } = props;
+  const docked = info ?? LOOSE;
   const { id, dock, title } = docked;
+  const loose = info === null;
   const row = direction === 'row';
   const slot = useRef<HTMLDivElement | null>(null);
   const fold = (folded: boolean): void => apply(id, { folded }, true);
@@ -387,9 +455,11 @@ function Dock(props: DockProps): JSX.Element {
   );
   const slotValue = useMemo<DockSlot>(() => ({ id, side: dock.side, direction, folded: shape.folded, foldButton }), [id, dock.side, direction, shape.folded, words, keys]);
 
-  const railLines: readonly MenuEntry[] = Array.isArray(docked.menu) ? docked.menu : edgeLines(words, title, dock.rest, true, () => fold(false), () => apply(id, { size: dock.rest, folded: false }), keys);
+  // The rail's menu (the panel's own, or fold and rest) is given to a context-menu provider when there is one; with
+  // none, a right click on the rail opens nothing, and never the browser's.
+  const railLines: readonly MenuEntry[] = loose ? [] : Array.isArray(docked.menu) ? docked.menu : edgeLines(words, title, dock.rest, true, () => fold(false), () => apply(id, { size: dock.rest, folded: false }), keys);
   const railRef = useRef<HTMLDivElement | null>(null);
-  const railMenu = useOwnMenu(railRef, railLines, 'panel', { name: title });
+  const railHost = useHostedMenu(railRef, railLines, 'panel', title);
   const rail = h(
     'div',
     {
@@ -397,12 +467,9 @@ function Dock(props: DockProps): JSX.Element {
       className: 'pu-dock__rail',
       inert: !shape.folded || undefined,
       'data-pu-surface': '',
-      onContextMenu: railMenu.handlers.onContextMenu,
-      onPointerDown: railMenu.handlers.onPointerDown,
-      onPointerMove: railMenu.handlers.onPointerMove,
-      onPointerUp: railMenu.handlers.onPointerUp,
-      onPointerCancel: railMenu.handlers.onPointerCancel,
-      onPointerLeave: railMenu.handlers.onPointerLeave,
+      onContextMenu: (event: { preventDefault(): void }) => {
+        if (!railHost) event.preventDefault();
+      },
     },
     h(IconButton, { icon, label: words.open(title), ...(keys ? { keys } : {}), side: 'bottom', className: 'pu-dock__toggle', onClick: () => fold(false) }),
     dock.rail ? h('div', { className: 'pu-dock__rail-body' }, dock.rail) : null,
@@ -410,22 +477,26 @@ function Dock(props: DockProps): JSX.Element {
 
   const resizable = dock.min < dock.max;
   return h(
-    DockSlotContext.Provider,
-    { value: slotValue },
+    DockRegisterContext.Provider,
+    { value: register },
     h(
-      'div',
-      {
-        ref: slot,
-        className: 'pu-dock',
-        'data-side': dock.side,
-        'data-direction': direction,
-        'data-folded': shape.folded || undefined,
-        style: { '--pu-dock-size': shape.folded ? 'var(--pu-rail)' : `${shape.size}px` } as Record<string, string>,
-      },
-      h('div', { className: 'pu-dock__body', inert: shape.folded || undefined }, docked.element),
-      rail,
-      railMenu.menu,
-      resizable ? h(Edge, { docked, shape, row, words, keys, slot, group, apply }) : null,
+      DockSlotContext.Provider,
+      { value: loose ? null : slotValue },
+      h(
+        'div',
+        {
+          ref: slot,
+          className: 'pu-dock',
+          'data-loose': loose || undefined,
+          'data-side': loose ? undefined : dock.side,
+          'data-direction': direction,
+          'data-folded': (!loose && shape.folded) || undefined,
+          style: loose ? undefined : ({ '--pu-dock-size': shape.folded ? 'var(--pu-rail)' : `${shape.size}px` } as Record<string, string>),
+        },
+        h('div', { className: 'pu-dock__body', inert: (!loose && shape.folded) || undefined }, node),
+        loose ? null : rail,
+        !loose && resizable ? h(Edge, { docked, shape, row, words, keys, slot, group, apply }) : null,
+      ),
     ),
   );
 }
@@ -439,7 +510,7 @@ function edgeLines(words: FrameMessages, title: string, rest: number, folded: bo
 }
 
 type EdgeProps = {
-  docked: Docked;
+  docked: DockInfo;
   shape: DockShape;
   row: boolean;
   words: FrameMessages;
@@ -489,7 +560,9 @@ function Edge(props: EdgeProps): JSX.Element {
   };
 
   const { ref: dragRef } = usePointerDrag<HTMLDivElement>({
-    axis: row ? 'x' : 'y',
+    // An edge has one axis: a drag on it resizes along that axis however it starts (a press that sets off more down
+    // than across still drags), so no lock to the axis at the start.
+    axis: 'both',
     onStart: () => {
       const el = slot.current;
       const at = edge.current;
@@ -548,10 +621,11 @@ function Edge(props: EdgeProps): JSX.Element {
   useEffect(() => () => unmark(), []);
 
   const lines = edgeLines(words, title, dock.rest, shape.folded, () => apply(id, { folded: !shape.folded }, true), () => apply(id, { size: dock.rest, folded: false }), keys);
-  const menu = useOwnMenu(edge, lines, 'edge', { name: title });
+  // Its menu (fold or open, back to rest) is given to a context-menu provider when there is one; with none, a right
+  // click on it opens nothing, and never the browser's: the fold button and a double-click do the same.
+  const host = useHostedMenu(edge, lines, 'edge', title);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    menu.handlers.onKeyDown(event);
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const rtl = isRtl(event.currentTarget);
     const by = event.shiftKey ? KEY_STEP_BIG : KEY_STEP;
@@ -593,11 +667,9 @@ function Edge(props: EdgeProps): JSX.Element {
       'aria-valuetext': said,
       onKeyDown,
       onDoubleClick: () => apply(id, { size: dock.rest, folded: false }),
-      onContextMenu: menu.handlers.onContextMenu,
-      onPointerDown: menu.handlers.onPointerDown,
-      onPointerUp: menu.handlers.onPointerUp,
-      onPointerCancel: menu.handlers.onPointerCancel,
-      onPointerLeave: menu.handlers.onPointerLeave,
+      onContextMenu: (event: { preventDefault(): void }) => {
+        if (!host) event.preventDefault();
+      },
     },
     h('span', { ref: tag, className: 'pu-dock__tag', 'aria-hidden': true }),
   );
@@ -611,14 +683,38 @@ function Edge(props: EdgeProps): JSX.Element {
       kind: 'label',
       children: element,
     }),
-    menu.menu,
   );
 }
 
 /** The part that takes the rest: the picture. */
-function Fill(props: { children: ReactNode; label?: string; className?: string }): JSX.Element {
+export function PanelGroupFill(props: { children: ReactNode; label?: string; className?: string }): JSX.Element {
   return h('div', { className: cx('pu-group__fill', props.className), role: props.label ? 'region' : undefined, 'aria-label': props.label }, props.children);
 }
 
-PanelGroup.Fill = Fill;
+export type PanelGroupDockProps = {
+  /** The docked panel's id: the Panel inside takes the same id (the edge controls it). */
+  id: string;
+  dock: PanelDock;
+  /** Its name in words (the edge's name, the rail's button, what is said when it folds). */
+  title?: string;
+  label?: string;
+  /** The menu of its rail. */
+  menu?: readonly MenuEntry[] | false;
+  /** The consumer's own component, which draws the Panel. */
+  children: ReactNode;
+};
+
+/**
+ * A region of a group that carries its panel's dock itself, its content anything (a component of the consumer's that
+ * draws the Panel): known before anything mounts, so a server draws the region docked as the browser will. A Panel
+ * with a dock inside any region also registers itself, at any depth; this is for when the first paint matters.
+ */
+export function PanelGroupDock(props: PanelGroupDockProps): JSX.Element {
+  return h(Fragment, null, props.children);
+}
+
+/** The part that takes the rest (PanelGroupFill), and a region that carries its dock (PanelGroupDock). Both are named
+ *  exports too: a server component reaches a client component's parts only by their own names. */
+PanelGroup.Fill = PanelGroupFill;
+PanelGroup.Dock = PanelGroupDock;
 

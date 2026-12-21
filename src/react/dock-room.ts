@@ -71,3 +71,6 @@ export function boundsOf(room: RoomOf): number[] {
 export function heldTo(size: number, dock: Pick<DockSize, 'min' | 'max'>): number {
   return Math.min(dock.max, Math.max(dock.min, size));
 }
+
+/** Under this many pixels of its own width an editor's frame takes the phone's form (the shell, and a bar alone). */
+export const PHONE_UNDER = 640;

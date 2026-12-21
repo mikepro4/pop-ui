@@ -7,11 +7,13 @@
 // word), measured on the bar's own width, each becoming a line at the top of the main menu. Nothing that stays moves:
 // the start is anchored at the start; Add… stands in the middle of the bar and the kinds hang off its end, so it stays
 // where it was when they leave; at the end, what can leave stands furthest from the end, the mode and the kept
-// actions at it. Under the touch scope it is the phone's bar: back, the title with its state, More, the first kept
+// actions at it. Its form comes from the room, never the pointer (an EditorShell's form, or its own box): in the phone's
+// form it is the phone's bar: back, the title with its state, More, the first kept
 // action.
 import {
   createElement as h,
   Fragment,
+  useContext,
   useRef,
   useState,
   type JSX,
@@ -21,7 +23,8 @@ import {
   type Ref,
 } from 'react';
 import { useMenuProvider } from './context-menu.ts';
-import { useTouchScope } from './density.ts';
+import { PHONE_UNDER } from './dock-room.ts';
+import { ShellFormContext } from './dock-slot.ts';
 import { isRtl, watchSize } from './float.ts';
 import { focusables } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
@@ -89,8 +92,14 @@ export type TopBarProps = {
   actions?: readonly TopBarAction[];
   /** The bar's widths under which each part leaves. Default 1100, 980, 880, 800, 700. */
   shed?: TopBarShed;
-  /** Under the touch scope: the phone bar's back button. */
+  /** In the phone's form: its back button. */
   onBack?(): void;
+  /**
+   * Its form: the desk's bar or the phone's. Left out, the room decides, never the pointer: inside an EditorShell the
+   * shell's form; alone, its own box (the phone's form under 640 px, as the shell measures). The density sets the sizes
+   * either way (a desk's bar under a finger: 56 px with 44 px targets and every part still there).
+   */
+  form?: 'desk' | 'phone';
   /** Default: the frame's word for a bar. */
   label?: string;
   className?: string;
@@ -108,6 +117,23 @@ export function shedAt(width: number, shed: TopBarShed = {}): number {
     else break;
   }
   return count;
+}
+
+/** Whether two parts of the desk's bar overlap, or one stands past the bar's ends: the parts of its three clusters
+ *  and the kinds, as drawn. */
+function overlaps(bar: HTMLElement): boolean {
+  const parts = Array.from(bar.querySelectorAll<HTMLElement>(':scope > .pu-topbar__start > *, :scope > .pu-topbar__adding > *:not(.pu-topbar__kinds), .pu-topbar__kinds > *, :scope > .pu-topbar__end > *'));
+  const box = bar.getBoundingClientRect();
+  const spans = parts.map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0);
+  for (let i = 0; i < spans.length; i += 1) {
+    const a = spans[i]!;
+    if (a.left < box.left - 0.5 || a.right > box.right + 0.5) return true;
+    for (let j = i + 1; j < spans.length; j += 1) {
+      const b = spans[j]!;
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5) return true;
+    }
+  }
+  return false;
 }
 
 /** ← → inside a cluster move focus to the part before or after. */
@@ -144,15 +170,24 @@ function MainMenuButton(props: { logo: ReactNode; label: string; more: string | 
 }
 
 export function TopBar(props: TopBarProps): JSX.Element {
-  const { logo, menu, place, title, onRename, status, visiting, add, adds = [], mode, zoom, zoomLine, actions = [], shed, onBack, label, className } = props;
+  const { logo, menu, place, title, onRename, status, visiting, add, adds = [], mode, zoom, zoomLine, actions = [], shed, onBack, label, className, form } = props;
   const words = useFrameMessages();
   const messages = useMessages();
   const provider = useMenuProvider();
   const root = useRef<HTMLDivElement | null>(null);
-  const [gone, setGone] = useState(0);
+  const titleButton = useRef<HTMLButtonElement | null>(null);
+  const shellForm = useContext(ShellFormContext);
+  // What its own box says: the steps its width has shed, more steps shed because parts would overlap (bigger targets
+  // under a finger, longer words), the phone's form under the shell's bound or where even all shed cannot stand.
+  const [room, setRoom] = useState<{ base: number; extra: number; small: boolean; cramped: number }>({ base: 0, extra: 0, small: false, cramped: 0 });
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const width = useRef(0);
+  const extraAt = useRef(Number.POSITIVE_INFINITY);
   const [renaming, setRenaming] = useState(false);
   const [surface, setSurface] = useState<MenuPlace | null>(null);
-  const touch = useTouchScope(() => root.current);
+  const phone = form ? form === 'phone' : (shellForm ? shellForm === 'phone' : room.small) || width.current < room.cramped;
+  const gone = Math.min(SHED_ORDER.length, room.base + room.extra);
 
   // Its own width, measured; state only when a step is crossed.
   const shedKey = SHED_ORDER.map((p) => shed?.[p] ?? SHED_AT[p]).join(' ');
@@ -162,14 +197,39 @@ export function TopBar(props: TopBarProps): JSX.Element {
     const measure = (): void => {
       const w = el.offsetWidth;
       if (!w) return;
-      const next = shedAt(w, shed);
-      setGone((now) => (now === next ? now : next));
+      width.current = w;
+      const base = shedAt(w, shed);
+      const small = w < PHONE_UNDER;
+      const now = roomRef.current;
+      // Wider than where more had to be shed: try with fewer again.
+      const extra = w > extraAt.current ? 0 : now.extra;
+      if (extra !== now.extra) extraAt.current = Number.POSITIVE_INFINITY;
+      // Wider than where the desk's bar could not stand: the desk's bar is tried again.
+      const cramped = now.cramped && w >= now.cramped ? 0 : now.cramped;
+      // State only when it changes (a same-value update can still render once).
+      if (now.base === base && now.small === small && now.extra === extra && now.cramped === cramped) return;
+      setRoom({ base, small, extra, cramped });
     };
     measure();
     return watchSize([el], measure);
-  }, [shedKey, touch]);
+  }, [shedKey]);
 
-  const left = (part: (typeof SHED_ORDER)[number]): boolean => !touch && gone > SHED_ORDER.indexOf(part);
+  // Nothing overlaps at any width: while two parts of the desk's bar would, one more step is shed; when every step is
+  // shed and they still would, the phone's form begins here (until the bar is wider again).
+  useBrowserLayoutEffect(() => {
+    const el = root.current;
+    if (!el || phone || form) return;
+    if (!overlaps(el)) {
+      if (room.cramped && width.current >= room.cramped) setRoom((now) => ({ ...now, cramped: 0 }));
+      return;
+    }
+    extraAt.current = width.current;
+    if (gone < SHED_ORDER.length) setRoom((now) => ({ ...now, extra: now.extra + 1 }));
+    else setRoom((now) => ({ ...now, cramped: width.current + 1 }));
+  });
+
+  const left = (part: (typeof SHED_ORDER)[number]): boolean => !phone && gone > SHED_ORDER.indexOf(part);
+  const touch = phone;
   const kept = actions.filter((a) => a.keep);
   const unkept = actions.filter((a) => !a.keep);
 
@@ -222,12 +282,21 @@ export function TopBar(props: TopBarProps): JSX.Element {
   };
   const surfaceMenu = surface ? partMenu(mainLines, surface, messages.menuOf(barLabel), root.current, () => setSurface(null)) : null;
 
-  const rename = (commit: boolean, value: string): void => {
+  // Renaming ends with one commit, or none: Esc, the same words, or no words at all (an empty title is not a title).
+  // Ended by ↵ or Esc, the keyboard goes back to the title; ended by a press elsewhere, it stays where it went.
+  const backToTitle = useRef(false);
+  const rename = (commit: boolean, value: string, giveBack = false): void => {
+    backToTitle.current = giveBack;
     setRenaming(false);
     const next = value.trim();
     if (!commit || !onRename || !next || next === title) return;
     onRename({ value: next, from: title, gesture: nextGesture('type'), label: words.rename(title) });
   };
+  useBrowserLayoutEffect(() => {
+    if (renaming || !backToTitle.current) return;
+    backToTitle.current = false;
+    titleButton.current?.focus({ preventScroll: true });
+  }, [renaming]);
   const titleField = renaming
     ? h('input', {
         className: 'pu-topbar__field',
@@ -236,13 +305,15 @@ export function TopBar(props: TopBarProps): JSX.Element {
         autoFocus: true,
         onFocus: (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select(),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+          // The ↵ that confirms a composition (Japanese, Chinese, Korean input) is the input method's, not a rename.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'Enter') {
             event.preventDefault();
-            rename(true, event.currentTarget.value);
+            rename(true, event.currentTarget.value, true);
           } else if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();
-            rename(false, '');
+            rename(false, '', true);
           }
         },
         onBlur: (event: { currentTarget: HTMLInputElement }) => rename(true, event.currentTarget.value),
@@ -257,7 +328,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
           label: title,
           more: words.rename(title),
           side: 'bottom',
-          children: h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, onClick: () => setRenaming(true) }, title),
+          children: h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, title),
         })
       : h('span', { className: 'pu-topbar__title', 'aria-label': titleName, role: 'heading', 'aria-level': 1 }, title));
   const statusNode = visiting ? h('span', { className: 'pu-topbar__unsaved' }, words.notSaved) : status !== undefined ? h('span', { className: 'pu-topbar__status' }, status) : null;
@@ -283,7 +354,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
     const name =
       titleField ??
       (onRename
-        ? h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, onClick: () => setRenaming(true) }, h('span', { className: 'pu-topbar__line' }, title), underNode)
+        ? h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, h('span', { className: 'pu-topbar__line' }, title), underNode)
         : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, h('span', { className: 'pu-topbar__line' }, title), underNode));
     return h(
       'div',

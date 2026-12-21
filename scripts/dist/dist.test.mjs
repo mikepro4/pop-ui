@@ -318,6 +318,26 @@ test('the picture’s parts from the built package, bundled and minified (React 
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
     assert.ok(bytes < budget, `${name}: ${bytes} bytes gzip`);
   }
+});
+
+test('the editor’s frame as a server component imports it: every part a named export of the draft entry, the dotted ones too', async () => {
+  // A server component that imports a "use client" module gets a reference for each named export and nothing more:
+  // a part hung on a component as a property (PanelGroup.Fill) is undefined there. So every part of the frame is
+  // reachable by its own name, and every dotted part of its modules is also a named export.
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const parts = ['EditorShell', 'PanelGroup', 'PanelGroupFill', 'PanelGroupDock', 'Tabs', 'TabsPanel', 'TopBar', 'ContextMenuProvider'];
+  for (const name of parts) assert.equal(typeof draft[name], 'function', name);
+  assert.ok(draft.PanelGroup.Fill === draft.PanelGroupFill && draft.PanelGroup.Dock === draft.PanelGroupDock && draft.Tabs.Panel === draft.TabsPanel, 'the dotted names stay as aliases');
+  const named = new Set(Object.keys(draft));
+  for (const file of ['editor-shell.js', 'panel-group.js', 'tabs.js', 'top-bar.js', 'context-menu.js']) {
+    const text = read(`react/${file}`);
+    assert.ok(startsClient(text), `dist/react/${file} is a client module`);
+    const dotted = [...text.matchAll(/^[A-Z]\w*\.[A-Z]\w* = (\w+);/gm)].map((m) => m[1]);
+    for (const m of text.matchAll(/Object\.assign\([A-Z]\w*, \{([^}]*)\}\)/g)) for (const p of (m[1] ?? '').matchAll(/[A-Z]\w*: (\w+)/g)) dotted.push(p[1]);
+    for (const value of dotted) assert.ok(named.has(value ?? ''), `dist/react/${file}: ${value} is a dotted part with no export of its own`);
+  }
+});
+
 test('from dist, the editor’s frame renders on a server: the shell with its group, edges and rails, tabs, the bar, a menu provider', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');

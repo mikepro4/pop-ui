@@ -31,7 +31,8 @@ import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { drawIcon, useBrowserLayoutEffect, type IconLike } from './parts.ts';
+import { MenuHostContext, useHostedMenu, type HostEntry, type MenuHost } from './menu-host.ts';
+import { drawIcon, type IconLike } from './parts.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
 import { useLongPress, type LongPressHandlers } from './use-long-press.ts';
 
@@ -404,18 +405,12 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
 
 // ---------------------------------------------------------------------------------------------- the provider
 
-type OwnEntry = { lines: () => readonly MenuEntry[]; kind: string | undefined; name: () => string };
-
 type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string };
 
-type Provider = {
+type Provider = MenuHost & {
   registry: MenuRegistry;
-  /** The parts that joined with lines of their own. */
-  own: Map<Element, OwnEntry>;
   open(element: Element, at?: { x: number; y: number }, how?: MenuTarget['how']): void;
   close(): void;
-  /** The element whose menu is open, if any. */
-  showing: Element | null;
 };
 
 const ProviderContext = createContext<Provider | null>(null);
@@ -431,6 +426,8 @@ export type ContextMenuProviderProps = {
   beforeOpen?(target: MenuTarget): void;
   /** Where the provider answers; outside it the right click is left alone. Default: the whole document. */
   scope?: RefObject<HTMLElement | null>;
+  /** The application's name: the window's menu is called after it ("Spring launch menu"). Default: the frame's word. */
+  label?: string;
   children: ReactNode;
 };
 
@@ -441,7 +438,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   const menuWords = useMessages();
   const platform = useKeyPlatform();
   const [opened, setOpened] = useState<Opened | null>(null);
-  const own = useRef(new Map<Element, OwnEntry>()).current;
+  const own = useRef(new Map<Element, HostEntry>()).current;
   const latest = useRef({ props, words, menuWords });
   latest.current = { props, words, menuWords };
   const count = useRef(0);
@@ -497,7 +494,12 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       const noun = registry.noun(target.menu);
       const caption = target.name ? (noun ? w.caption(noun, target.name) : target.name) : '';
       if (caption && target.tier !== 'own') lines = [{ type: 'label', label: caption }, ...lines];
-      const label = [mw.menuOf(noun ?? (target.name || target.menu)), noun && target.name ? target.name : ''].filter(Boolean).join(', ');
+      // Its name is made of words, never of a menu's id: its noun, else what the tier is (text being typed, the
+      // application), else the thing's own name or the name of where it stands.
+      const word =
+        noun ??
+        (target.tier === 'field' ? w.text : target.tier === 'window' ? (now.label ?? w.editor) : target.name || nameOf(target.element) || now.label || w.editor);
+      const label = [mw.menuOf(word), noun && target.name ? target.name : ''].filter(Boolean).join(', ');
       count.current += 1;
       setOpened({ key: count.current, target, lines, label });
     },
@@ -554,6 +556,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     const onPointerDown = (event: Event): void => {
       const down = event as PointerEvent;
       release();
+      // A new press of this pointer: a hold some part answered before (a pen's id comes again) is forgotten.
+      forgetAnswer(down.pointerId);
       // A press is a new request: a right click that follows it is the pointer's, not the keyboard's or the hold's.
       if (down.pointerType === 'mouse') {
         keyedAt = Number.NEGATIVE_INFINITY;
@@ -567,6 +571,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       };
       const up = (e: PointerEvent): void => {
         if (held && e.pointerId === held.id) release();
+        else if (e.type === 'pointercancel') forgetAnswer(e.pointerId);
       };
       view.addEventListener('pointermove', move, true);
       view.addEventListener('pointerup', up, true);
@@ -627,7 +632,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         },
       })
     : null;
-  return createElement(ProviderContext.Provider, { value }, children, menu);
+  return createElement(MenuHostContext.Provider, { value }, createElement(ProviderContext.Provider, { value }, children, menu));
 }
 
 /** ⇧ F10 or the Menu key: the menu at the element, 16 px in from its start and 4 px above its foot. */
@@ -681,26 +686,13 @@ export type OwnMenu = {
  * on it still opens nothing of the browser's.
  */
 export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readonly MenuEntry[] | false, kind?: string, options: { name?: string } = {}): OwnMenu {
-  const provider = useContext(ProviderContext);
+  // Inside a provider: joined while it has lines, by its element.
+  const provider = useHostedMenu(element, lines, kind, options.name ?? '');
   const messages = useMessages();
-  const latest = useRef({ lines, name: options.name ?? '' });
-  latest.current = { lines, name: options.name ?? '' };
+  const latest = useRef({ lines });
+  latest.current = { lines };
   const [place, setPlace] = useState<MenuPlace | null>(null);
   const has = lines !== false && lines.length > 0;
-
-  // Inside a provider: joined while it has lines, by its element.
-  useBrowserLayoutEffect(() => {
-    const el = element.current;
-    if (!provider || !el || !has) return;
-    provider.own.set(el, {
-      lines: () => (latest.current.lines === false ? [] : latest.current.lines),
-      kind,
-      name: () => latest.current.name,
-    });
-    return () => {
-      if (provider.own.get(el)?.kind === kind) provider.own.delete(el);
-    };
-  }, [provider, has, kind]);
 
   const { handlers } = useLongPress((at) => {
     if (provider) return;
@@ -722,9 +714,14 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   if (provider) return { handlers: NO_HANDLERS, open: has && provider.showing !== null && provider.showing === element.current, menu: null };
   const menu =
     place && lines !== false && lines.length
-      ? partMenu(lines, place, messages.menuOf(options.name || kind || ''), element.current, () => setPlace(null))
+      ? partMenu(lines, place, messages.menuOf(options.name || nameOf(element.current) || ''), element.current, () => setPlace(null))
       : null;
   return { handlers: outside, open: menu !== null, menu };
+}
+
+/** The name of an element in words, as a reader would say where it stands: its own aria-label, or its landmark's. */
+function nameOf(element: Element | null): string {
+  return element?.closest('[aria-label]')?.getAttribute('aria-label') ?? '';
 }
 
 /** The field's four lines in the words in force. */

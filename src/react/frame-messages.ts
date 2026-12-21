@@ -55,6 +55,8 @@ export type FrameMessages = {
   paste: string;
   selectAll: string;
   pasteByKeys: (keys: string) => string;
+  /** The name of the menu of text being typed: "Text menu". */
+  text: string;
   caption: (kind: string, name: string) => string;
 };
 
@@ -90,7 +92,8 @@ export const FRAME_MESSAGES: FrameMessages = {
   copy: 'Copy',
   paste: 'Paste',
   selectAll: 'Select all',
-  pasteByKeys: (keys) => `The browser keeps the clipboard: paste with ${keys}`,
+  text: 'Text',
+  pasteByKeys: (keys) => `Press ${keys} to paste here: this menu cannot read what you copied`,
   caption: (kind, name) => `${kind} · ${name}`,
 };
 

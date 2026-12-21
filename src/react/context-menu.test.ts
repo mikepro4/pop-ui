@@ -266,7 +266,7 @@ test('text being typed: Cut, Copy, Paste and Select all; Copy writes the chosen 
   rightClick(field);
   act(() => (dom.document.querySelector('[data-pu-line="field.paste"]') as HTMLElement).click());
   await wait(10);
-  assert.match(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '', /paste with/i);
+  assert.match(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '', /press .* to paste/i);
 });
 
 test('a long press of a finger opens the menu (its lift chooses nothing); a mouse held still opens nothing; a hold a part answered is left to it', async () => {

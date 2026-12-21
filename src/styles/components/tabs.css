@@ -29,20 +29,24 @@
     overscroll-behavior-x: contain;
     scrollbar-width: none;
 
-    &[data-over] {
+    &[data-over]:not([data-end]) {
       mask-image: linear-gradient(to right, #000 calc(100% - var(--pu-tabs-fade)), transparent);
     }
 
-    &[data-over]:dir(rtl) {
+    &[data-over]:not([data-end]):dir(rtl) {
       mask-image: linear-gradient(to left, #000 calc(100% - var(--pu-tabs-fade)), transparent);
     }
   }
 
-  /* In a panel's head: 6 px inside each tab, and the first word level with the rows under it. */
-  .pu-panel__head > .pu-tabs {
+  /* In a panel's head: 6 px inside each tab, and the first word level with the rows under it. The head cuts its first
+     child (a title) with overflow hidden; tabs there scroll instead, by a wheel and a finger too: this rule is as heavy
+     as the head's and comes after it. */
+  .pu-panel__head > .pu-tabs:not(.pu-panel__actions) {
     --pu-tabs-pad: 6px;
 
     margin-inline-start: -6px;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 
   [data-density="touch"] .pu-tabs {

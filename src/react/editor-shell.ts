@@ -25,15 +25,15 @@ import {
 } from 'react';
 import { announce } from './announce.ts';
 import { densityAt } from './density.ts';
-import { boundsOf, lastStep, stepFor, type RoomOf } from './dock-room.ts';
-import { DockSlotContext, type DockSlot } from './dock-slot.ts';
+import { boundsOf, lastStep, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
+import { DockRegisterContext, DockSlotContext, ShellFormContext, type DockInfo, type DockSlot } from './dock-slot.ts';
 import { watchSize } from './float.ts';
 import { focusables, rememberOpener, returnFocus } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { useLayer } from './layers.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
-import { GroupLinkContext, PanelGroup, type GroupLink, type LayoutWhy, type PanelLayout } from './panel-group.ts';
+import { dockHint, GroupLinkContext, PanelGroup, type GroupLink, type LayoutWhy, type PanelLayout } from './panel-group.ts';
 import type { PanelDock } from './panel.ts';
 import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { PanelLeftIcon } from '../icons/icons.ts';
@@ -107,19 +107,19 @@ export function useEditorShell(): ShellApi {
 }
 
 const DEFAULT_KEYS: Required<ShellKeys> = { start: '⌥ ⌘ 1', end: '⌥ ⌘ 2', bottom: '⌥ ⌘ 3', bare: '⌘ .', areas: 'F6' };
-/** Under this many pixels of its own width, the phone's form; under this many tall under a finger, too. */
-export const PHONE_UNDER = 640;
+export { PHONE_UNDER };
 const PHONE_SHORT = 500;
 /** The picture's least along a row, its air included. */
 const LEAST_ROW = 560;
 
-/** The dock of a region's Panel, read from its element, with the panel's id and its name in words. */
-function dockOf(node: ReactNode): (PanelDock & { id: string; title: string }) | null {
-  if (!isValidElement(node)) return null;
-  const props = node.props as { id?: unknown; dock?: PanelDock; title?: unknown; label?: unknown };
-  if (!props.dock || typeof props.id !== 'string') return null;
-  const title = typeof props.title === 'string' ? props.title : typeof props.label === 'string' ? props.label : props.id;
-  return { ...props.dock, id: props.id, title };
+/** A region's dock, flattened for the shell: the panel's numbers, its id and its name in words. */
+type ShellDock = PanelDock & { id: string; title: string };
+const flatDock = (info: DockInfo | null): ShellDock | null => (info ? { ...info.dock, id: info.id, title: info.title } : null);
+
+/** A number read from the page: what it says, even 0; `fallback` only when it says nothing. */
+function pixels(text: string | undefined, fallback: number): number {
+  const n = parseFloat(text ?? '');
+  return Number.isFinite(n) ? n : fallback;
 }
 
 function inField(target: EventTarget | null): boolean {
@@ -138,14 +138,23 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   const barSlot = useRef<HTMLDivElement | null>(null);
   const float = useRef<HTMLDivElement | null>(null);
   const [room, setRoom] = useState<Room>({ form: 'desk', tight: false, turned: false });
+  const roomRef = useRef(room);
   const [ownBare, setOwnBare] = useState(false);
   const bare = props.bare ?? ownBare;
   const [barOpen, setBarOpen] = useState(false);
   const [shapes, setShapes] = useState<PanelLayout>({});
 
-  const startDock = dockOf(start);
-  const endDock = dockOf(end);
-  const bottomDock = dockOf(bottom);
+  // The panels of the regions: what the groups report (a wrapped Panel once it has registered), else what the region's
+  // element says by its props (a Panel, a PanelGroup.Dock) for the first paint and a server. The start panel is
+  // remembered while it stands over the picture in the bar form, where the row does not hold it.
+  const [reported, setReported] = useState<{ row: readonly DockInfo[]; column: readonly DockInfo[] }>({ row: [], column: [] });
+  const knownStart = useRef<DockInfo | null>(null);
+  const rowStart = reported.row.find((d) => d.dock.side === 'start') ?? null;
+  if (rowStart) knownStart.current = rowStart;
+  if (start === null || start === undefined) knownStart.current = null;
+  const startDock = flatDock(start === null || start === undefined ? null : (rowStart ?? knownStart.current ?? dockHint(start)));
+  const endDock = flatDock(end === null || end === undefined ? null : (reported.row.find((d) => d.dock.side === 'end') ?? dockHint(end)));
+  const bottomDock = flatDock(bottom === null || bottom === undefined ? null : (reported.column.find((d) => d.dock.side === 'end') ?? dockHint(bottom)));
   const spelled: Required<ShellKeys> = { ...DEFAULT_KEYS, ...(typeof keys === 'object' ? keys : {}) };
   const bound = keys !== false;
 
@@ -159,10 +168,14 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   };
   const phoneAllowed = phone !== false;
   const hasStart = startDock !== null;
+  const regionStart = start !== null && start !== undefined;
   useBrowserLayoutEffect(() => {
     const el = root.current;
     if (!el || !auto) {
-      setRoom((now) => (now.form === 'desk' && !now.tight && !now.turned ? now : { form: 'desk', tight: false, turned: false }));
+      if (roomRef.current.form !== 'desk' || roomRef.current.tight || roomRef.current.turned) {
+        roomRef.current = { form: 'desk', tight: false, turned: false };
+        setRoom(roomRef.current);
+      }
       return;
     }
     const measure = (): void => {
@@ -173,7 +186,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
       const view = el.ownerDocument.defaultView;
       const coarse = view?.matchMedia?.('(pointer: coarse)').matches === true;
       const style = view?.getComputedStyle?.(el);
-      const pad = (parseFloat(style?.paddingLeft ?? '') || 8) + (parseFloat(style?.paddingRight ?? '') || 8);
+      const pad = pixels(style?.paddingLeft, 8) + pixels(style?.paddingRight, 8);
       const rail = densityAt(el) === 'touch' ? 52 : 40;
       const rowLength = w - pad;
       const r = { ...rowRoom.current, rail };
@@ -183,7 +196,11 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
       const form: ShellForm = asPhone ? 'phone' : hasStart && step > last ? 'bar' : 'desk';
       const tight = r.docks.length > 0 && step >= last;
       const turned = asPhone && w > tall;
-      setRoom((now) => (now.form === form && now.tight === tight && now.turned === turned ? now : { form, tight, turned }));
+      // State only when it changes (a same-value update can still render once).
+      const now = roomRef.current;
+      if (now.form === form && now.tight === tight && now.turned === turned) return;
+      roomRef.current = { form, tight, turned };
+      setRoom(roomRef.current);
     };
     measure();
     return watchSize([el], measure);
@@ -214,6 +231,14 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
       tight: room.tight,
       keys: keysOf,
       folders,
+      report: (direction, docks) =>
+        setReported((now) => {
+          const was = now[direction];
+          const same = (x: DockInfo, y: DockInfo | undefined): boolean =>
+            Boolean(y) && x.id === y!.id && x.title === y!.title && x.dock.side === y!.dock.side && x.dock.min === y!.dock.min && x.dock.max === y!.dock.max && x.dock.rest === y!.dock.rest;
+          if (was.length === docks.length && was.every((d, i) => same(d, docks[i]))) return now;
+          return { ...now, [direction]: docks };
+        }),
       shapes: (next) => setShapes((now) => {
         const merged = { ...now, ...next };
         return Object.keys(merged).every((id) => now[id]?.size === merged[id]?.size && now[id]?.folded === merged[id]?.folded) && Object.keys(now).length === Object.keys(merged).length ? now : merged;
@@ -228,17 +253,17 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
 
   const folded = useCallback(
     (id: string): boolean => {
-      if (form === 'bar' && startDock?.id === id) return !barOpen;
+      if (form === 'bar' && regionStart && (startDock?.id === id || !startDock)) return !barOpen;
       return shapes[id]?.folded ?? false;
     },
-    [form, startDock?.id, barOpen, shapes],
+    [form, startDock?.id, regionStart, barOpen, shapes],
   );
   const fold = useCallback(
     (id: string, next: boolean) => {
-      if (form === 'bar' && startDock?.id === id) setBarOpen(!next);
+      if (form === 'bar' && regionStart && (startDock?.id === id || !startDock)) setBarOpen(!next);
       else folders.get(id)?.(next);
     },
-    [form, startDock?.id, folders],
+    [form, startDock?.id, regionStart, folders],
   );
   const api = useMemo<ShellApi>(() => ({ form, picture, folded, fold, bare }), [form, folded, fold, bare]);
 
@@ -332,7 +357,10 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   // The bar form: the start panel over the picture's start side, opened from the consumer's bar. A layer of its own:
   // Esc and a press outside it (not on the bar, whose button toggles it) close it, and focus goes back.
   const opener = useRef(rememberOpener(null));
-  const floatOpen = form === 'bar' && barOpen && start !== null && start !== undefined;
+  const floatOpen = form === 'bar' && barOpen && regionStart;
+  const learnStart = useCallback((info: DockInfo | null) => {
+    if (info) setReported((now) => ({ ...now, row: [...now.row.filter((d) => d.dock.side !== 'start'), info] }));
+  }, []);
   useBrowserLayoutEffect(() => {
     if (!floatOpen) return;
     const doc = root.current?.ownerDocument;
@@ -404,8 +432,13 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     'div',
     { className: 'pu-shell__row' },
     rowGroup,
-    floatOpen && floatSlot && startDock
-      ? h('div', { ref: float, className: 'pu-shell__float', style: { width: `${startDock.rest}px` } }, h(DockSlotContext.Provider, { value: floatSlot }, start))
+    floatOpen
+      ? h(
+          'div',
+          { ref: float, className: 'pu-shell__float', style: startDock ? { width: `${startDock.rest}px` } : undefined },
+          // A wrapped start panel first drawn here (the page opened in the bar form) says what it is here too.
+          h(DockRegisterContext.Provider, { value: startDock ? null : learnStart }, h(DockSlotContext.Provider, { value: floatSlot }, start)),
+        )
       : null,
   );
   const body = h(
@@ -423,6 +456,9 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   );
 
   return h(
+    ShellFormContext.Provider,
+    { value: form },
+    h(
     ShellContext.Provider,
     { value: api },
     h(
@@ -449,6 +485,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
         over !== undefined && over !== null ? h('div', { className: 'pu-shell__over' }, over) : null,
       ),
     ),
+  ),
   );
 }
 

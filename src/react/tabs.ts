@@ -55,6 +55,14 @@ const FIT_MARGIN = 2;
 /** How long a long press shows an icon tab's name. */
 const NAME_MS = 1400;
 
+/** Marks a scrolling list at its end (the fade then goes), in either direction. */
+function edges(box: HTMLElement): void {
+  const travel = box.scrollWidth - box.clientWidth;
+  const at = Math.abs(box.scrollLeft);
+  const end = travel <= 1 || at >= travel - 1;
+  if (end !== box.hasAttribute('data-end')) box.toggleAttribute('data-end', end);
+}
+
 /** The id of a tab's button, and of its view, from the list's base id. */
 export const tabId = (base: string, id: string): string => `${base}-tab-${id}`;
 export const viewId = (base: string, id: string): string => `${base}-view-${id}`;
@@ -112,14 +120,33 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
     if (id !== chosen) onChange?.(id);
   };
 
-  /** The focused tab shown whole inside the list, scrolling the list alone, never the page. */
+  /** The focused tab shown whole inside the list, clear of the fade, scrolling the list alone and never the page;
+   *  measured as drawn, so it holds in a right-to-left list and whatever margin the list stands at. */
   const reveal = (el: HTMLElement): void => {
     const box = list.current;
-    if (!box || box.scrollWidth <= box.clientWidth) return;
-    const start = el.offsetLeft - box.offsetLeft;
-    if (start < box.scrollLeft) box.scrollLeft = start;
-    else if (start + el.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = start + el.offsetWidth - box.clientWidth;
+    if (!box || box.scrollWidth <= box.clientWidth + 1) return;
+    const view = box.getBoundingClientRect();
+    const tab = el.getBoundingClientRect();
+    const fade = parseFloat(box.ownerDocument.defaultView?.getComputedStyle(box).getPropertyValue('--pu-tabs-fade') ?? '') || 0;
+    const rtl = isRtl(box);
+    // The fade stands at the end the list scrolls toward: room is kept for it there.
+    const left = view.left + (rtl ? fade : 0);
+    const right = view.right - (rtl ? 0 : fade);
+    if (tab.left < left) box.scrollLeft -= left - tab.left;
+    else if (tab.right > right) box.scrollLeft += tab.right - right;
+    edges(box);
   };
+
+  // Whether the list is scrolled to its end: the fade goes there, so the last tab is not under it. Written on the list
+  // as it scrolls, outside React.
+  useBrowserLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    edges(box);
+    const heard = (): void => edges(box);
+    box.addEventListener('scroll', heard, { passive: true });
+    return () => box.removeEventListener('scroll', heard);
+  }, [fit.over, fit.form]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -230,7 +257,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
 }
 
 /** The view of one tab, wherever it is drawn (a panel's body). `of` is the Tabs' id, `id` the tab's. */
-function TabsPanel(props: { of: string; id: string; children: ReactNode; className?: string }): JSX.Element {
+export function TabsPanel(props: { of: string; id: string; children: ReactNode; className?: string }): JSX.Element {
   return h(
     'div',
     {
@@ -244,4 +271,6 @@ function TabsPanel(props: { of: string; id: string; children: ReactNode; classNa
   );
 }
 
+/** The tabs, and Tabs.Panel (also the named export TabsPanel: a server component reaches a client component's parts
+ *  only by their own names). */
 export const Tabs = Object.assign(TabsList, { Panel: TabsPanel });

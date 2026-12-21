@@ -7,7 +7,7 @@
 // it the fold button its head shows at its outer edge; docked, it stays a panel under touch (the group is a desk's).
 import { createElement, Fragment, useContext, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { useTouchScope } from './density.ts';
-import { DockSlotContext } from './dock-slot.ts';
+import { DockRegisterContext, DockSlotContext } from './dock-slot.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
@@ -77,11 +77,24 @@ export function Panel(props: PanelProps): JSX.Element {
   const marker = useRef<HTMLSpanElement | null>(null);
   const [scrolls, setScrolls] = useState(false);
   const [place, setPlace] = useState<MenuPlace | null>(null);
-  const slot = useContext(DockSlotContext);
+  // Docked: the region it stands in says so, for the panel of its id (another Panel inside the docked one is not).
+  const region = useContext(DockSlotContext);
+  const slot = region && region.id === id ? region : null;
+  const register = useContext(DockRegisterContext);
   const touch = useTouchScope(() => root.current ?? marker.current);
   const asSheet = touch && sheet !== false && !slot;
 
-  if (dock && !slot) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup; outside one it is ignored.');
+  if (dock && !slot && !register) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup; outside one it is ignored.');
+
+  // Inside a group's region, at any depth (a consumer's component that draws the Panel), it tells the group it is a
+  // docked panel, with its numbers; the group then draws its slot, edge and rail round it.
+  const registered = useRef({ dock, menu, title: label ?? (typeof title === 'string' ? title : id) });
+  registered.current = { dock, menu, title: label ?? (typeof title === 'string' ? title : id) };
+  useBrowserLayoutEffect(() => {
+    if (!register || !dock) return;
+    register({ id, dock: registered.current.dock!, title: registered.current.title, menu: registered.current.menu });
+    return () => register(null);
+  }, [register, id, dock?.side, dock?.min, dock?.max, dock?.rest, dock?.size, dock?.folded, dock?.rail, registered.current.title, menu]);
 
   // The body takes the keyboard (the arrows scroll it) only when it has something to scroll.
   useBrowserLayoutEffect(() => {

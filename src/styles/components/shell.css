@@ -258,6 +258,12 @@
     }
   }
 
+  /* A region nothing in it has said is a docked panel: drawn as it is, its own size (said in development). */
+  .pu-dock[data-loose],
+  .pu-dock[data-loose] > .pu-dock__body {
+    display: contents;
+  }
+
   .pu-dock__body {
     display: flex;
     flex: 1 1 auto;
