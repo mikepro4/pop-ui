@@ -692,7 +692,7 @@ export function Menu(props: MenuProps): JSX.Element {
 
 // ------------------------------------------------------------------------------------------------ the sheet of lines
 // The menu's form under the touch scope. A modal sheet fitted to its lines and titled by the menu's name, each line a
-// finger's height, its keys left out (they are a keyboard's), a line that cannot act saying why at its end. A
+// finger's height, its keys left out (they are a keyboard's), a line that cannot act saying why under its word. A
 // submenu is a page that slides in, titled by its line, with Back in the head's first place. A tap runs a line once
 // and closes the sheet; a tick line flips and stays. Esc and the system's Back go back a page, and close from the
 // first; the scrim, a pull down and Done close it; ⇥ closes it as at a desk. Focus moves into the lines and goes back
@@ -907,13 +907,18 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
         },
       },
       icons ? createElement('span', { className: 'pu-sheetmenu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,
-      createElement('span', { className: 'pu-sheetmenu__word' }, entry.label),
-      // Keys are a keyboard's: none on a phone. A reason stands where a value would, and is the line's description.
+      // A reason stands whole under the word, on as many lines as it needs (a finger cannot rest on a line to read
+      // what is cut), and is the line's description. The word stays on one line.
       reason !== undefined
-        ? createElement('span', { id: reasonId, className: 'pu-sheetmenu__why' }, reason)
-        : entry.hint !== undefined
-          ? createElement('span', { className: 'pu-sheetmenu__hint' }, entry.hint)
-          : null,
+        ? createElement(
+            'span',
+            { className: 'pu-sheetmenu__text' },
+            createElement('span', { className: 'pu-sheetmenu__word' }, entry.label),
+            createElement('span', { id: reasonId, className: 'pu-sheetmenu__why' }, reason),
+          )
+        : createElement('span', { className: 'pu-sheetmenu__word' }, entry.label),
+      // Keys are a keyboard's: none on a phone. A value stands at the end.
+      entry.hint !== undefined ? createElement('span', { className: 'pu-sheetmenu__hint' }, entry.hint) : null,
       marks
         ? createElement(
             'span',

@@ -1,6 +1,6 @@
 // The phone forms of Menu and Popover: under the touch scope a menu is a sheet of lines (a tap runs a line once and
 // closes, focus given back before it runs; a submenu a page with Back; Esc and the system's Back go back a page, then
-// close; ⇥ closes as at a desk; a tick line stays; a line's reason shown; no keys), a menu opened by a hold keeps its sheet through the
+// close; ⇥ closes as at a desk; a tick line stays; a line's reason shown whole; no keys), a menu opened by a hold keeps its sheet through the
 // finger's lift, a menu opened from inside a sheet gives focus back inside it; a popover is a sheet (its title in the
 // head, modal or not, focus that never raises the keyboard by itself, a press outside); the server's markup and the
 // first render in the browser agree; nothing stays in the body or the window after many opens.
@@ -79,13 +79,19 @@ test('under the touch scope a menu is a modal sheet of lines titled by its label
   assert.equal(m.find('#trigger')!.getAttribute('aria-expanded'), 'true');
 });
 
-test('a disabled line shows its reason at its end and says it as its description; a tap runs nothing and keeps the sheet', () => {
+test('a disabled line shows its reason whole under its word and says it as its description; a tap runs nothing and keeps the sheet', () => {
   const log: string[] = [];
   const m = withTrigger(log);
   tap(m.find('#trigger')!);
   const paste = line('paste')!;
   const why = paste.querySelector('.pu-sheetmenu__why')!;
   assert.equal(why.textContent, 'Nothing copied yet');
+  // Under the word, in one column with it: never at the line's end, where it was cut at a phone's width.
+  const text = why.parentElement!;
+  assert.ok(text.classList.contains('pu-sheetmenu__text'), 'in the word’s column');
+  assert.equal(text.firstElementChild?.className, 'pu-sheetmenu__word');
+  assert.equal(text.firstElementChild?.textContent, 'Paste');
+  assert.ok(line('reset')!.querySelector('.pu-sheetmenu__text') === null, 'a line with no reason is its word alone');
   assert.equal(paste.getAttribute('aria-describedby'), why.id);
   assert.equal(paste.getAttribute('aria-disabled'), 'true');
   tap(paste);

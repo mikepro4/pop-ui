@@ -185,10 +185,10 @@
 
   /*
    * Under a finger the menu is a sheet of lines: a modal sheet fitted to them, titled by the menu's name, a submenu a
-   * page with Back. Lines are a finger's height (48 px) with 15 px words and 20 px icons, still one line each: at a
-   * phone's width a long word or reason is cut with an ellipsis, never wrapped. No keys (they are a keyboard's); a
-   * line that cannot act says why at its end, in the quiet ink. The line in hand has the well's hover fill, the line
-   * under a finger the pressed fill.
+   * page with Back. Lines are a finger's height (48 px) with 15 px words and 20 px icons, each word on one line: at a
+   * phone's width a long word is cut with an ellipsis, never wrapped. No keys (they are a keyboard's); a line that
+   * cannot act says why under its word, whole, in the quiet ink, and grows for it. The line in hand has the well's
+   * hover fill, the line under a finger the pressed fill.
    */
   .pu-sheetmenu {
     display: flex;
@@ -214,7 +214,7 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 48px;
-    padding: 0 12px;
+    padding: 6px 12px;
     border-radius: var(--pu-radius-control);
     color: var(--pu-ink-1);
     font: var(--pu-weight-label) 15px / 1.2 var(--pu-font-sans);
@@ -278,19 +278,36 @@
     text-overflow: ellipsis;
   }
 
-  .pu-sheetmenu__hint,
+  /* A word with its reason under it. */
+  .pu-sheetmenu__text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+
+    & > .pu-sheetmenu__word {
+      flex: none;
+    }
+  }
+
+  /* The reason is read whole: it wraps, a long word too, and is never cut. */
   .pu-sheetmenu__why {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) 13px / 1.3 var(--pu-font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-sheetmenu__hint {
     flex: 0 1 auto;
     min-width: 0;
     max-width: 55%;
     overflow: hidden;
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) 13px / 1.2 var(--pu-font-sans);
-    text-overflow: ellipsis;
-  }
-
-  .pu-sheetmenu__hint {
     font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
   }
 
   .pu-sheetmenu__mark {

@@ -47,11 +47,18 @@ test('a menu line is one line, and the menu is as wide as its longest line, up t
   assert.equal(decl('.pu-menu__group', 'white-space'), 'nowrap');
 });
 
-test('the sheet of lines: lines a finger’s height, one line each, no ring round its list or a line in hand', () => {
+test('the sheet of lines: lines a finger’s height, each word on one line, a reason whole under it, no ring round its list or a line in hand', () => {
   assert.equal(decl('.pu-sheetmenu__line', 'min-height'), '48px');
   assert.equal(decl('.pu-sheetmenu__line', 'white-space'), 'nowrap');
   assert.equal(decl('.pu-sheetmenu__word', 'text-overflow'), 'ellipsis', 'cut, never wrapped, at a phone’s width');
   assert.equal(decl('.pu-sheetmenu__icon', 'width'), '20px');
+  // A disabled line's reason: under its word, wrapping as it must, never cut (a finger cannot rest on it to read it).
+  assert.equal(decl('.pu-sheetmenu__text', 'flex-direction'), 'column');
+  assert.equal(decl('.pu-sheetmenu__why', 'white-space'), 'normal');
+  assert.equal(decl('.pu-sheetmenu__why', 'overflow-wrap'), 'anywhere');
+  assert.equal(decl('.pu-sheetmenu__why', 'text-overflow'), undefined, 'not cut');
+  assert.equal(decl('.pu-sheetmenu__why', 'overflow'), undefined);
+  assert.equal(decl('.pu-sheetmenu__why', 'max-width'), undefined);
   // The list takes focus when opened by a press, and the line in hand shows by its fill: the base ring stays off both.
   const noRing = (part: string) =>
     blocks.some((b) => b.path.includes(part) && b.path.some((p) => p.includes(':focus-visible')) && b.decls.some((d) => d.prop === 'box-shadow' && d.value === 'none'));
