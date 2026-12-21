@@ -364,7 +364,8 @@
       outline-offset: -2px;
     }
 
-    .pu-sheetmenu__line[aria-disabled] {
+    .pu-sheetmenu__line[aria-disabled],
+    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why {
       color: GrayText;
     }
 

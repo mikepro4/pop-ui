@@ -66,6 +66,13 @@ test('the sheet of lines: lines a finger’s height, each word on one line, a re
   assert.ok(noRing('.pu-sheetmenu__line'), 'no ring on a line in hand');
 });
 
+test('in a contrast theme a disabled line of the sheet of lines is GrayText, its reason too', () => {
+  const forced = blocks.filter((b) => b.path.includes('@media (forced-colors: active)'));
+  const colour = (selector: string) => forced.find((b) => selectors(b.prelude).includes(selector))?.decls.find((d) => d.prop === 'color')?.value;
+  assert.equal(colour('.pu-sheetmenu__line[aria-disabled]'), 'GrayText');
+  assert.equal(colour('.pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why'), 'GrayText', 'the reason does not keep its own ink');
+});
+
 test('a tooltip wraps its words inside its box (at most 240 px, its sentence 200), its corner 6 px as the spec says', () => {
   assert.equal(decl('.pu-tooltip', 'max-width'), 'min(240px, calc(100vw - 16px))');
   assert.equal(decl('.pu-tooltip__line', 'white-space'), undefined, 'no line held on one line');
