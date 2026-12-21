@@ -1,0 +1,444 @@
+'use client';
+// BezierPad: one curve's two handles on a square, with its four numbers under it. A handle's drag is many inputs and
+// one commit, measured in the pad's own pixels (whatever scale it is drawn at), snapping to thirds of the time and to
+// its key's level within 6 px (⌃ frees the drag); the keys move a handle as finely as the pointer; each number is a
+// Value. A spring, steps, hold or a curve through points is drawn without handles, with a line that says what it is.
+// During a drag the curve, the arms, the handles and the numbers are drawn by ref; React draws its start and its end.
+import { createElement as h, Fragment, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
+import { bezierOf, kindOf, spell } from '../time/ease.ts';
+import type { Bezier, Ease } from '../time/types.ts';
+import { readerOf, extentOf, traceEase, watchBox } from './ease-draw.ts';
+import { easeLines, isKeys, EASE_KEYS, copyText, pasteEase } from './ease-menu.ts';
+import { keySteps } from './key-steps.ts';
+import { useEaseWords } from './ease-messages.ts';
+import { useMessages } from './messages-provider.ts';
+import { useBrowserLayoutEffect } from './parts.ts';
+import type { Commit } from './types.ts';
+import { useLongPress } from './use-long-press.ts';
+import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type ValueProps } from './value.ts';
+import { nextGesture } from './gesture.ts';
+import { announce } from './announce.ts';
+
+export type BezierPadProps = {
+  ease: Ease;
+  onInput?(ease: Ease, gesture: string): void;
+  onCommit(c: Commit<Ease>): void;
+  onCancel?(from: Ease, gesture: string): void;
+  /** Its accessible name. Default "Curve". */
+  label?: string;
+  /** Snap to thirds and level within 6 px. Default true; ⌃ frees one drag. */
+  snap?: boolean;
+  /** The four numbers under the pad. Default true. */
+  numbers?: boolean;
+  disabled?: boolean | string;
+  ref?: Ref<HTMLDivElement>;
+};
+
+/** The pad's room inside its box, the default box, and how near a snap takes hold, in pixels. */
+const ROOM = 12;
+const FIRST = { w: 200, h: 132 } as const;
+const SNAP_PX = 6;
+/** The values the pad always shows past 0 and 1, and the margin kept round the curve and its handles. */
+const PAST = 0.35;
+const MARGIN = 0.1;
+const LEAST_HIT = 11;
+const Y_REACH = 4;
+
+type Which = 0 | 1;
+type Range = { low: number; high: number };
+type Frame = { w: number; h: number; range: Range };
+type Snapped = { x: number | null; y: number | null };
+
+const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
+const four = (n: number): number => Math.round(n * 10000) / 10000 + 0;
+const two = (n: number): string => n.toFixed(2);
+
+/** The values a pad shows for a curve: room past 0 and 1, and past the curve and its handles. */
+function rangeFor(ease: Ease, handles: Bezier | null): Range {
+  const [lo, hi] = extentOf(readerOf(), ease);
+  const ys = handles ? [handles[1], handles[3]] : [];
+  return { low: Math.min(-PAST, lo - MARGIN, ...ys.map((y) => y - MARGIN)), high: Math.max(1 + PAST, hi + MARGIN, ...ys.map((y) => y + MARGIN)) };
+}
+
+const xOf = (f: Frame, x: number): number => ROOM + x * (f.w - 2 * ROOM);
+const yOf = (f: Frame, v: number): number => f.h - ROOM - ((v - f.range.low) / (f.range.high - f.range.low)) * (f.h - 2 * ROOM);
+const shareX = (f: Frame, px: number): number => (px - ROOM) / (f.w - 2 * ROOM);
+const shareY = (f: Frame, px: number): number => f.range.low + ((f.h - ROOM - px) / (f.h - 2 * ROOM)) * (f.range.high - f.range.low);
+
+/** What the pad draws for a curve in a frame. */
+function drawingOf(f: Frame, ease: Ease, handles: Bezier | null) {
+  const curve = traceEase(readerOf(), ease, xOf(f, 0), xOf(f, 1), (v) => yOf(f, v)).d;
+  if (!handles) return { curve, handles: null };
+  return {
+    curve,
+    handles: [
+      { x: xOf(f, handles[0]), y: yOf(f, handles[1]), cx: xOf(f, 0), cy: yOf(f, 0) },
+      { x: xOf(f, handles[2]), y: yOf(f, handles[3]), cx: xOf(f, 1), cy: yOf(f, 1) },
+    ] as const,
+  };
+}
+
+/** Moves one handle of a curve to (x, y), held within 0 to 1 in time and ±4 in value. */
+export function moveHandle(curve: Bezier, which: Which, x: number, y: number): Bezier {
+  const nx = four(clamp(x, 0, 1));
+  const ny = four(clamp(y, -Y_REACH, Y_REACH));
+  return which === 0 ? [nx, ny, curve[2], curve[3]] : [curve[0], curve[1], nx, ny];
+}
+
+export function BezierPad(props: BezierPadProps): JSX.Element {
+  const { ease, snap = true, numbers = true, disabled = false } = props;
+  const messages = useMessages();
+  const words = useEaseWords();
+  const label = props.label ?? words.curve;
+  const latest = useLatest(props);
+  const reason = useId();
+  const kind = kindOf(ease);
+  const handles = bezierOf(ease);
+  const off = Boolean(disabled);
+
+  const pad = useRef<HTMLDivElement | null>(null);
+  const curvePath = useRef<SVGPathElement | null>(null);
+  const arms = useRef<(SVGLineElement | null)[]>([null, null]);
+  const knobs = useRef<(SVGGElement | null)[]>([null, null]);
+  const snapLine = useRef<SVGLineElement | null>(null);
+  const numbersBox = useRef<HTMLDivElement | null>(null);
+  const [box, setBox] = useState<{ w: number; h: number }>(FIRST);
+  const boxNow = useRef(box);
+  boxNow.current = box;
+  const labelNow = useRef(label);
+  labelNow.current = label;
+  // Bumped at the end of every gesture, so what a drag drew by ref is drawn again from the props.
+  const [, setSettled] = useState(0);
+  const [held, setHeld] = useState<Which | null>(null);
+  const menu = useMenuPlace();
+
+  const range = useMemo(() => rangeFor(ease, handles), [ease]);
+  // While a handle moves, the range stands still, so the handle stays under the pointer.
+  const frozen = useRef<Range | null>(null);
+  const frame: Frame = { w: box.w, h: box.h, range: frozen.current ?? range };
+  const drawing = drawingOf(frame, ease, handles);
+
+  useBrowserLayoutEffect(() => {
+    const el = pad.current;
+    if (!el) return;
+    return watchBox(el, (w, hh) => {
+      if (w > 0 && hh > 0) setBox((now) => (now.w === w && now.h === hh ? now : { w, h: hh }));
+    });
+  }, []);
+
+  const doc = (): Document | undefined => pad.current?.ownerDocument;
+
+  /** Draws a curve by ref: the path, the arms, the handles, the snap line and the numbers. */
+  const paint = (curve: Bezier, f: Frame, snapped: Snapped): void => {
+    const spelled = spell(curve);
+    const d = drawingOf(f, spelled, curve);
+    curvePath.current?.setAttribute('d', d.curve);
+    d.handles?.forEach((p, i) => {
+      const arm = arms.current[i];
+      arm?.setAttribute('x2', String(p.x));
+      arm?.setAttribute('y2', String(p.y));
+      knobs.current[i]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
+    });
+    const line = snapLine.current;
+    if (line) {
+      if (snapped.x !== null) {
+        const x = String(xOf(f, snapped.x));
+        for (const [n, v] of [['x1', x], ['x2', x], ['y1', '0'], ['y2', String(f.h)]] as const) line.setAttribute(n, v);
+        line.removeAttribute('data-off');
+      } else if (snapped.y !== null) {
+        const y = String(yOf(f, snapped.y));
+        for (const [n, v] of [['x1', '0'], ['x2', String(f.w)], ['y1', y], ['y2', y]] as const) line.setAttribute(n, v);
+        line.removeAttribute('data-off');
+      } else line.setAttribute('data-off', '');
+    }
+    const inputs = numbersBox.current?.querySelectorAll('input');
+    inputs?.forEach((input, i) => {
+      input.value = String(curve[i]);
+    });
+    knobs.current.forEach((knob, i) => knob?.setAttribute('aria-valuetext', words.handleAt(two(curve[i * 2]!), two(curve[i * 2 + 1]!))));
+  };
+
+  // ------------------------------------------------------------------------------------- a handle's drag
+  const drag = useRef<{ which: Which; from: Ease; start: Bezier; now: Bezier; frame: Frame } | null>(null);
+  const hitRadius = (): number => {
+    const el = pad.current;
+    const hit = el ? parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue('--pu-handle-hit') ?? '') : NaN;
+    return Math.max(LEAST_HIT, Number.isFinite(hit) ? hit / 2 : 0);
+  };
+  const nearest = (at: DragAt): Which | null => {
+    const d = drawingOf(frame, ease, handles);
+    if (!d.handles) return null;
+    const reach = hitRadius();
+    let best: Which | null = null;
+    let bestD = Infinity;
+    d.handles.forEach((p, i) => {
+      const dist = Math.hypot(at.x - p.x, at.y - p.y);
+      if (dist <= reach && dist < bestD) {
+        best = i as Which;
+        bestD = dist;
+      }
+    });
+    return best;
+  };
+  const end = (): void => {
+    drag.current = null;
+    frozen.current = null;
+    setHeld(null);
+    setSettled((n) => n + 1);
+  };
+  const dragging = usePointerDrag<HTMLDivElement>({
+    disabled: off || !handles,
+    onPress: (at) => {
+      const which = nearest(at);
+      if (which === null || !handles) return;
+      frozen.current = frame.range;
+      drag.current = { which, from: ease, start: handles, now: handles, frame: { ...frame, range: frame.range } };
+      setHeld(which);
+    },
+    onStart: () => drag.current !== null,
+    onMove: (at) => {
+      const d = drag.current;
+      if (!d) return;
+      const p = latest.current;
+      let x = shareX(d.frame, at.x);
+      let y = shareY(d.frame, at.y);
+      const snapped: Snapped = { x: null, y: null };
+      if ((p.snap ?? true) && !at.ctrlKey) {
+        const unitX = d.frame.w - 2 * ROOM;
+        for (const third of [1 / 3, 2 / 3]) if (Math.abs(x - third) * unitX <= SNAP_PX) snapped.x = x = third;
+        const level = d.which === 0 ? 0 : 1;
+        if (Math.abs(yOf(d.frame, y) - yOf(d.frame, level)) <= SNAP_PX) snapped.y = y = level;
+      }
+      d.now = moveHandle(d.start, d.which, x, y);
+      paint(d.now, d.frame, snapped);
+      p.onInput?.(spell(d.now), at.gesture);
+    },
+    onEnd: (at, moved) => {
+      const d = drag.current;
+      if (!d) return;
+      end();
+      if (!moved) return;
+      const value = spell(d.now);
+      if (value !== d.from) {
+        latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label });
+        announce(words.handleAt(two(d.now[d.which * 2]!), two(d.now[d.which * 2 + 1]!)), doc());
+      }
+    },
+    onCancel: (gesture) => {
+      const d = drag.current;
+      if (!d) return;
+      paint(d.start, d.frame, { x: null, y: null });
+      end();
+      latest.current.onCancel?.(d.from, gesture);
+    },
+  });
+  const padRef = useMemo(
+    () => (el: HTMLDivElement | null) => {
+      pad.current = el;
+      return dragging.ref(el);
+    },
+    [dragging.ref],
+  );
+
+  // ------------------------------------------------------------------------------------------- the keys
+  const steps = useMemo(
+    () =>
+      keySteps<Ease>(() => ({
+        input: (value, gesture) => {
+          const b = bezierOf(value);
+          if (b) paint(b, { ...boxNow.current, range: frozen.current ?? rangeFor(value, b) }, { x: null, y: null });
+          latest.current.onInput?.(value, gesture);
+        },
+        commit: (c) => {
+          setSettled((n) => n + 1);
+          latest.current.onCommit(c);
+        },
+        cancel: (from, gesture) => {
+          setSettled((n) => n + 1);
+          latest.current.onCancel?.(from, gesture);
+        },
+        label: () => labelNow.current,
+      })),
+    [],
+  );
+  const commitSet = (value: Ease, kindOfSet: 'set' | 'menu' = 'set'): void => {
+    if (value === ease || off) return;
+    props.onCommit({ value, from: ease, gesture: nextGesture(kindOfSet), label });
+  };
+  const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
+    if (isMenuKey(event)) {
+      event.preventDefault();
+      openMenu(placeAt(event.currentTarget));
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (steps.cancel()) event.preventDefault();
+      return;
+    }
+    if (off || !handles) return;
+    if (isKeys(event, EASE_KEYS.copy, doc())) {
+      event.preventDefault();
+      copyText(ease, doc(), words.copied);
+      return;
+    }
+    if (isKeys(event, EASE_KEYS.paste, doc())) {
+      event.preventDefault();
+      pasteEase(doc(), words, (e) => commitSet(e, 'menu'));
+      return;
+    }
+    const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const dir = arrows[event.key];
+    if (!dir || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    const by = event.shiftKey ? 0.1 : event.altKey ? 0.001 : 0.01;
+    steps.step(event.key, ease, (now) => {
+      const b = bezierOf(now) ?? handles;
+      return spell(moveHandle(b, which, b[which * 2]! + dir[0] * by, b[which * 2 + 1]! + dir[1] * by));
+    });
+  };
+  const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => steps.release(event.key);
+  const toCorner = (which: Which): void => {
+    if (!handles || off) return;
+    commitSet(spell(moveHandle(handles, which, which, which)));
+  };
+
+  // ------------------------------------------------------------------------------------------- the menu
+  const opener = useRef<HTMLElement | null>(null);
+  const openMenu = (place: Parameters<typeof menu.open>[0]): void => {
+    opener.current = doc()?.activeElement instanceof HTMLElement ? (doc()!.activeElement as HTMLElement) : pad.current;
+    menu.open(place);
+  };
+  const { handlers: press } = useLongPress((at) => {
+    if (at.pointerType !== 'mouse') dragging.cancel();
+    openMenu(placeOf(at));
+  });
+
+  // ------------------------------------------------------------------------------------------- drawing
+  // A number's gesture began from the easing in force at its first input: what its commit names as from.
+  const numberFrom = useRef<{ gesture: string; ease: Ease } | null>(null);
+  const withNumber = (i: number, v: number): Ease => {
+    const next = [...(handles ?? [0, 0, 1, 1])] as [number, number, number, number];
+    next[i] = v;
+    return spell(next);
+  };
+  const value4 = (i: number, prefix: string, min: number, max: number) => {
+    const given: ValueProps = {
+      label: `${label} ${prefix}`,
+      prefix,
+      value: handles ? handles[i]! : 0,
+      min,
+      max,
+      step: 0.01,
+      precision: 4,
+      resetValue: [0, 0, 1, 1][i]!,
+      onInput: (v, gesture) => {
+        if (numberFrom.current?.gesture !== gesture) numberFrom.current = { gesture, ease: latest.current.ease };
+        latest.current.onInput?.(withNumber(i, v), gesture);
+      },
+      onCommit: (c) => {
+        const from = numberFrom.current?.gesture === c.gesture ? numberFrom.current.ease : latest.current.ease;
+        numberFrom.current = null;
+        const value = withNumber(i, c.value);
+        if (value !== from) latest.current.onCommit({ value, from, gesture: c.gesture, label });
+      },
+      onCancel: (_from, gesture) => {
+        const from = numberFrom.current?.gesture === gesture ? numberFrom.current.ease : latest.current.ease;
+        numberFrom.current = null;
+        latest.current.onCancel?.(from, gesture);
+      },
+    };
+    if (disabled) given.disabled = disabled;
+    return h(Value, { key: prefix, ...given });
+  };
+
+  const handleNames = [words.handleLeaving, words.handleArriving];
+  const svgChildren = [
+    h('rect', { key: 'box', className: 'pu-bezierpad__box', x: xOf(frame, 0), y: yOf(frame, 1), width: Math.max(0, xOf(frame, 1) - xOf(frame, 0)), height: Math.max(0, yOf(frame, 0) - yOf(frame, 1)) }),
+    ...[1 / 3, 2 / 3].map((t) => h('line', { key: `grid${t}`, className: 'pu-bezierpad__grid', x1: xOf(frame, t), x2: xOf(frame, t), y1: yOf(frame, 1), y2: yOf(frame, 0) })),
+    h('line', { key: 'snap', ref: snapLine, className: 'pu-bezierpad__snap', 'data-off': '', x1: 0, x2: 0, y1: 0, y2: 0 }),
+    ...(drawing.handles
+      ? drawing.handles.map((p, i) =>
+          h('line', { key: `arm${i}`, ref: (el: SVGLineElement | null) => void (arms.current[i] = el), className: 'pu-bezierpad__arm', x1: p.cx, y1: p.cy, x2: p.x, y2: p.y }),
+        )
+      : []),
+    h('path', { key: 'curve', ref: curvePath, className: 'pu-bezierpad__curve', d: drawing.curve }),
+    ...(drawing.handles && handles
+      ? drawing.handles.map((p, i) => {
+          const which = i as Which;
+          return h(
+            'g',
+            {
+              key: `handle${i}`,
+              ref: (el: SVGGElement | null) => void (knobs.current[i] = el),
+              className: 'pu-bezierpad__handle',
+              transform: `translate(${p.x} ${p.y})`,
+              role: 'slider',
+              tabIndex: disabled === true ? -1 : 0,
+              'aria-label': handleNames[i],
+              'aria-valuemin': 0,
+              'aria-valuemax': 1,
+              'aria-valuenow': handles[which * 2],
+              'aria-valuetext': words.handleAt(two(handles[which * 2]!), two(handles[which * 2 + 1]!)),
+              'aria-disabled': off || undefined,
+              'aria-describedby': typeof disabled === 'string' ? reason : undefined,
+              'data-held': held === which ? '' : undefined,
+              'data-pu-cursor': off ? undefined : 'arrow',
+              onKeyDown: onHandleKey(which),
+              onKeyUp: onHandleKeyUp,
+              onBlur: () => steps.settle(),
+              onDoubleClick: () => toCorner(which),
+            },
+            h('circle', { className: 'pu-bezierpad__hit' }),
+            h('circle', { className: 'pu-bezierpad__ring' }),
+            h('circle', { className: 'pu-bezierpad__knob' }),
+          );
+        })
+      : []),
+  ];
+
+  const menuLines = easeLines({
+    ease,
+    words,
+    doc,
+    disabled: off,
+    set: (e) => commitSet(e, 'menu'),
+  });
+
+  const note = h('p', { className: 'pu-bezierpad__note' }, words.notACurve[kind as keyof typeof words.notACurve] ?? words.kindNames[kind]);
+  return h(
+    Fragment,
+    null,
+    h(
+      'div',
+      {
+        ref: props.ref,
+        className: 'pu-bezierpad',
+        role: 'group',
+        'aria-label': label,
+        'aria-describedby': typeof disabled === 'string' ? reason : undefined,
+        'data-kind': kind,
+        'data-dragging': held !== null ? '' : undefined,
+        'data-disabled': off ? '' : undefined,
+        ...(off ? {} : press),
+      },
+      h(
+        'div',
+        { ref: padRef, className: 'pu-bezierpad__pad' },
+        h('svg', { className: 'pu-bezierpad__svg', viewBox: `0 0 ${box.w} ${box.h}`, 'aria-hidden': drawing.handles ? undefined : true }, svgChildren),
+        handles || numbers ? null : note,
+      ),
+      // The numbers' row keeps its room whatever the easing is: a spring, steps or hold say what they are in it, so
+      // nothing below the pad moves when it shows another easing (a preset rested on in a library under it).
+      numbers
+        ? h(
+            'div',
+            { ref: numbersBox, className: 'pu-bezierpad__numbers', 'data-note': handles ? undefined : '' },
+            handles ? [value4(0, 'x1', 0, 1), value4(1, 'y1', -Y_REACH, Y_REACH), value4(2, 'x2', 0, 1), value4(3, 'y2', -Y_REACH, Y_REACH)] : note,
+          )
+        : null,
+      typeof disabled === 'string' ? h('span', { id: reason, className: 'pu-bezierpad__reason' }, disabled) : null,
+    ),
+    menu.place ? partMenu(menuLines, menu.place, messages.menuOf(label), opener.current, menu.close) : null,
+  );
+}

@@ -227,6 +227,17 @@
     --pu-tooltip-radius: 6px;
     --pu-key-tile: 15px;
     --pu-key-tile-type: 10px;
+    /* The easing parts: a glyph's box (36 by 22, which the place holding it sets), the library's dock, its rows and
+       its tiles, and the curve editor's room at the ends of time and its list of values. The measures that change
+       with density (the row's glyph, the pad's handle) are in scopes.css; the faint lines, in the rule that works
+       the roles out at the end of scopes.css. */
+    --pu-easeglyph-w: 36px;
+    --pu-easeglyph-h: 22px;
+    --pu-easelibrary-dock: 236px;
+    --pu-easelibrary-row: 28px;
+    --pu-easelibrary-tile: 148px;
+    --pu-curves-pad: 16px;
+    --pu-curves-list: 196px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

@@ -1,0 +1,154 @@
+/*
+ * EaseRow: name · the picture (the control) · the easing's name · its numbers, 8 px between. The name column is
+ * --pu-row-name wide, as a value row's, and --pu-row-name-wide once the row is 320 px wide: the row is its own
+ * container with no padding, so 320 px is the row's own width. At least a row's height (28 px at a desk, 52 under a
+ * finger). The numbers are cut at the end, never wrapped.
+ *
+ *   rest       the picture in its well in ink 2; the name in ink 1; the numbers in ink 3
+ *   hover      the well one step up in 140 ms; the picture in ink 1, its dot running
+ *   pressed    the picture gives by the scope's press (0.97 at a desk; nothing under a finger)
+ *   focus      an even 1.5 px accent ring inside the picture's button
+ *   dragging   the well held at hover; the curve and the numbers follow at once
+ *   mixed      the picture empty, the name "Mixed" in ink 3
+ *   disabled   at 40%, no drag; the reason in the tooltip
+ */
+
+@layer pop-ui.components {
+  .pu-easerow {
+    container-type: inline-size;
+    position: relative;
+    display: grid;
+    grid-template-columns: auto var(--pu-easerow-glyph-w) auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    min-height: max(28px, var(--pu-row));
+    font-family: var(--pu-font-sans);
+    -webkit-touch-callout: none;
+  }
+
+  .pu-easerow + .pu-easerow {
+    margin-top: 4px;
+  }
+
+  .pu-easerow > * {
+    min-width: 0;
+  }
+
+  .pu-easerow__label {
+    width: var(--pu-row-name);
+    overflow: hidden;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+    font-weight: var(--pu-row-name-weight);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  @container (min-width: 320px) {
+    .pu-easerow__label {
+      width: var(--pu-row-name-wide);
+    }
+  }
+
+  .pu-easerow__glyph {
+    display: grid;
+    place-items: center;
+    width: var(--pu-easerow-glyph-w);
+    height: var(--pu-easerow-glyph-h);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    cursor: default;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-colour);
+    --pu-easeglyph-w: calc(var(--pu-easerow-glyph-w) - 8px);
+    --pu-easeglyph-h: 22px;
+  }
+
+  .pu-easerow[data-state="hover"] .pu-easerow__glyph,
+  .pu-easerow[data-state="dragging"] .pu-easerow__glyph,
+  .pu-easerow__glyph:not(:disabled):hover {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easerow__glyph:not(:disabled, [aria-disabled="true"]):active {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-easerow__glyph[aria-expanded="true"] {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easerow__name {
+    overflow: hidden;
+    color: var(--pu-ink-1);
+    font-size: var(--pu-type);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Numbers read left to right in every direction: ".16 1 .30 1" is never reordered. */
+  .pu-easerow__numbers {
+    direction: ltr;
+    unicode-bidi: isolate;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-easerow[data-state="mixed"] .pu-easerow__name {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-easerow[data-state="disabled"] {
+    opacity: 0.4;
+  }
+
+  .pu-easerow[data-state="focus"] .pu-easerow__glyph:focus-visible {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  /* The row's own popover: the pad over the library, as wide as the pad's four numbers. */
+  .pu-easerow__popover {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(304px, calc(100vw - 32px));
+  }
+
+  /* Its list scrolls inside the library, so the pad stays in sight above it. */
+  .pu-easerow__popover .pu-easelibrary[data-layout="dock"] {
+    width: auto;
+    height: min(320px, 45vh);
+  }
+
+  @media (forced-colors: active) {
+    .pu-easerow__glyph {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-easerow__glyph[aria-expanded="true"] {
+      border-color: Highlight;
+    }
+  }
+}

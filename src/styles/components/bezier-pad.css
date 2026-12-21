@@ -1,0 +1,186 @@
+/*
+ * BezierPad: one curve's two handles on a square, its four numbers under it. The pad is as wide as its place, its
+ * height kept at 132 for 200; the square from 0 to 1 in the faint fill with a ring of the line; two upright lines at a
+ * third and two thirds of the time; the curve 1.75 px in ink 1; the arms 1 px in the key colour at 60%; the handles
+ * 10 px across in the key colour with a ring of black at 55%, on targets of the handle hit (16 px on 44 under a finger).
+ *
+ *   rest       the curve, its arms and handles, the numbers under it
+ *   hover      a handle grows to 12 px
+ *   pressed    the handle held fills ink 1
+ *   focus      a focused handle: an even 1.5 px accent ring round it
+ *   dragging   the snap's line in the accent while it holds
+ *   disabled   at 40%, no drag
+ */
+
+@layer pop-ui.components {
+  .pu-bezierpad {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+    -webkit-touch-callout: none;
+  }
+
+  .pu-bezierpad[data-disabled] {
+    opacity: 0.4;
+  }
+
+  .pu-bezierpad__pad {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 200 / 132;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-bezierpad__svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .pu-bezierpad__box {
+    fill: var(--pu-bezierpad-box);
+    stroke: var(--pu-line);
+    stroke-width: 1px;
+  }
+
+  .pu-bezierpad__grid {
+    stroke: var(--pu-bezierpad-grid);
+    stroke-width: 1px;
+  }
+
+  .pu-bezierpad__snap {
+    stroke: var(--pu-accent);
+    stroke-width: 1px;
+  }
+
+  .pu-bezierpad__snap[data-off] {
+    visibility: hidden;
+  }
+
+  .pu-bezierpad__curve {
+    fill: none;
+    stroke: var(--pu-ink-1);
+    stroke-width: 1.75px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .pu-bezierpad__arm {
+    stroke: color-mix(in srgb, var(--pu-key-mark) 60%, transparent);
+    stroke-width: 1px;
+  }
+
+  .pu-bezierpad__handle {
+    outline: none;
+  }
+
+  .pu-bezierpad__hit {
+    r: max(11px, calc(var(--pu-handle-hit) / 2));
+    fill: transparent;
+  }
+
+  .pu-bezierpad__knob {
+    r: calc(var(--pu-bezierpad-handle) / 2);
+    fill: var(--pu-key-mark);
+    stroke: rgb(0 0 0 / 0.55);
+    stroke-width: 1.5px;
+    transition: r var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-bezierpad__ring {
+    r: calc(var(--pu-bezierpad-handle) / 2 + 3.5px);
+    fill: none;
+    stroke: transparent;
+    stroke-width: 1.5px;
+  }
+
+  .pu-bezierpad__handle:hover .pu-bezierpad__knob {
+    r: calc(var(--pu-bezierpad-handle) / 2 + 1px);
+  }
+
+  .pu-bezierpad__handle[data-held] .pu-bezierpad__knob {
+    r: calc(var(--pu-bezierpad-handle) / 2 + 1px);
+    fill: var(--pu-ink-1);
+  }
+
+  .pu-bezierpad__handle:focus-visible .pu-bezierpad__ring {
+    stroke: var(--pu-accent);
+  }
+
+  /* Over the pad when there are no numbers; in the numbers' own room when there are. */
+  .pu-bezierpad__note {
+    position: absolute;
+    right: 12px;
+    bottom: 8px;
+    left: 12px;
+    margin: 0;
+    color: var(--pu-ink-2);
+    font-size: 11px;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  /* Four of 72 px, 6 apart; two a row where four do not fit (a finger's fields are wider). */
+  /* Numbers read left to right in every direction: x1 y1 x2 y2. */
+  .pu-bezierpad__numbers {
+    direction: ltr;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 72px));
+    gap: 6px;
+    align-items: center;
+    min-height: var(--pu-value-height);
+  }
+
+  .pu-bezierpad__numbers .pu-bezierpad__note {
+    unicode-bidi: plaintext;
+    position: static;
+    grid-column: 1 / -1;
+    text-align: start;
+  }
+
+  @container (max-width: 299px) {
+    .pu-bezierpad__numbers {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      min-height: calc(var(--pu-value-height) * 2 + 6px);
+    }
+  }
+
+  .pu-bezierpad__reason {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  @media (forced-colors: active) {
+    .pu-bezierpad__curve {
+      stroke: CanvasText;
+    }
+
+    .pu-bezierpad__knob,
+    .pu-bezierpad__handle[data-held] .pu-bezierpad__knob {
+      fill: ButtonText;
+      stroke: Canvas;
+    }
+
+    .pu-bezierpad__arm,
+    .pu-bezierpad__box {
+      stroke: GrayText;
+    }
+
+    .pu-bezierpad__handle:focus-visible .pu-bezierpad__ring,
+    .pu-bezierpad__handle[data-held] .pu-bezierpad__ring {
+      stroke: Highlight;
+    }
+
+    .pu-bezierpad__snap {
+      stroke: Highlight;
+    }
+  }
+}

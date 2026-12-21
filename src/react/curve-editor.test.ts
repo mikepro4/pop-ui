@@ -1,0 +1,328 @@
+// CurveEditor, rendered by React 19 over a small DOM: a key's drag (inputs, one commit, Esc, held inside its
+// neighbours), a handle across a joined key, the speed graph, the commands by their keys, a preset worn and kept from
+// the docked library, a typed number, the trackpad's pinch, the states it draws, no render per move, no listener at
+// rest.
+import { dom, drawAt, frame, key, pointer, wheel } from './dom.test-helper.ts';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, Profiler, useState } from 'react';
+import { bezierOf } from '../time/ease.ts';
+import { applyMoves } from '../time/moves.ts';
+import type { KeyMove } from '../time/types.ts';
+import { CurveEditor, type CurveEditorProps, type CurveTrack } from './curve-editor.ts';
+import type { Commit } from './types.ts';
+import { hover, leave, mountTree } from './render.test-helper.ts';
+import { attachedListeners } from './listeners.test-helper.ts';
+
+const START: CurveTrack[] = [
+  {
+    id: 'opacity',
+    name: 'Opacity',
+    unit: '%',
+    clip: [0, 100],
+    keys: [
+      { id: 'a', t: 0.2, v: 0, ease: 'linear' },
+      { id: 'b', t: 0.7, v: 100, ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)' },
+      { id: 'c', t: 1.6, v: 40, ease: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+    ],
+  },
+  { id: 'scale', name: 'Scale', unit: '', keys: [{ id: 's1', t: 0, v: 0.5, ease: 'linear' }, { id: 's2', t: 1, v: 1, ease: 'spring(0.6, 0.3)' }] },
+];
+
+type Log = { inputs: (readonly KeyMove[])[]; commits: Commit<readonly KeyMove[]>[]; cancels: (readonly KeyMove[])[]; renders: number; tracks: () => readonly CurveTrack[] };
+
+function editor(more: Partial<CurveEditorProps> = {}, follow = true, start: readonly CurveTrack[] = START) {
+  const log: Log = { inputs: [], commits: [], cancels: [], renders: 0, tracks: () => start };
+  function Probe() {
+    const [tracks, setTracks] = useState<readonly CurveTrack[]>(start);
+    log.tracks = () => tracks;
+    const apply = (moves: readonly KeyMove[]) => setTracks((now) => applyMoves(now, moves));
+    return h(
+      Profiler,
+      { id: 'curves', onRender: () => void (log.renders += 1) },
+      h(CurveEditor, {
+        tracks,
+        length: 2.4,
+        fps: 24,
+        defaultSelected: ['b'],
+        onInput: (moves: readonly KeyMove[]) => {
+          log.inputs.push(moves);
+          if (follow) apply(moves);
+        },
+        onCommit: (c: Commit<readonly KeyMove[]>) => {
+          log.commits.push(c);
+          apply(c.value);
+        },
+        onCancel: (from: readonly KeyMove[]) => {
+          log.cancels.push(from);
+          apply(from);
+        },
+        ...more,
+      }),
+    );
+  }
+  const t = mountTree(h(Probe));
+  const svg = t.q('.pu-curves__svg');
+  drawAt(svg as HTMLElement, 1, 640, 240);
+  return { log, ...t, svg, root: t.q('.pu-curves') };
+}
+
+const at = (selector: string): [number, number] => {
+  const g = dom.document.querySelector(selector)!;
+  const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform') ?? '')!;
+  return [Number(m[1]), Number(m[2])];
+};
+
+async function drag(el: Element, from: [number, number], moves: readonly [number, number][], more: { shiftKey?: boolean; altKey?: boolean; release?: boolean } = {}) {
+  await act(async () => pointer(el, 'pointerdown', from[0], { y: from[1], altKey: more.altKey ?? false }));
+  for (const [x, y] of moves)
+    await act(async () => {
+      pointer(el, 'pointermove', x, { y, shiftKey: more.shiftKey ?? false, altKey: more.altKey ?? false });
+      await frame();
+    });
+  if (more.release !== false) {
+    const [x, y] = moves.at(-1)!;
+    await act(async () => pointer(el, 'pointerup', x, { y }));
+  }
+}
+
+const keyOf = (tracks: readonly CurveTrack[], id: string) => tracks.flatMap((t) => t.keys).find((k) => k.id === id)!;
+
+test('a group with its head, its list of values, the graph’s keys as buttons and the segment’s handles as sliders', () => {
+  const t = editor();
+  assert.equal(t.root.getAttribute('role'), 'group');
+  assert.equal(t.root.getAttribute('aria-label'), 'Curves');
+  assert.equal(t.root.getAttribute('data-mode'), 'value');
+  assert.ok(t.root.hasAttribute('data-library'), 'the library docked at first');
+  const keys = t.host.querySelectorAll('.pu-curves__key');
+  assert.equal(keys.length, 3);
+  assert.deepEqual([...keys].map((k) => k.getAttribute('data-shape')), ['circle', 'diamond', 'diamond']);
+  assert.equal(keys[1]!.getAttribute('aria-label'), 'Opacity, keyframe at 0.70 seconds, 100%, Curve');
+  assert.ok(keys[1]!.hasAttribute('data-chosen'));
+  const handles = t.host.querySelectorAll('.pu-curves__handle');
+  assert.equal(handles.length, 2);
+  assert.equal(handles[0]!.getAttribute('role'), 'slider');
+  assert.equal(t.host.querySelectorAll('.pu-curves__value[role="option"]').length, 2);
+  assert.equal(t.q('.pu-curves__segment').textContent, 'Opacity 0 to 100 % · 0.20 to 0.70 s');
+  assert.ok(t.host.querySelector('.pu-curves__clip'), 'the hatch where opacity cannot go');
+  assert.equal(t.host.querySelectorAll('.pu-curves__other').length, 1, 'the other value faint');
+  t.unmount();
+});
+
+test('a key dragged 40 px gives inputs per frame and one commit; Esc cancels; it cannot pass its neighbour', async () => {
+  const t = editor();
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(t.svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5], [b[0] + 40, b[1] + 10]]);
+  assert.ok(t.log.inputs.length >= 2);
+  assert.equal(t.log.commits.length, 1);
+  const c = t.log.commits[0]!;
+  assert.match(c.gesture, /^drag:\d+$/);
+  const moved = keyOf(t.log.tracks(), 'b');
+  assert.ok(moved.t > 0.7 && Math.abs(moved.t * 24 - Math.round(moved.t * 24)) < 1e-6, `on a frame: ${moved.t}`);
+  assert.ok(moved.v < 100);
+  // Undo: the commit's from puts it back.
+  assert.equal(applyMoves(t.log.tracks(), c.from).flatMap((x) => x.keys).find((k) => k.id === 'b')!.t, 0.7);
+  const now = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(t.svg, now, [[now[0] + 10, now[1]], [now[0] + 30, now[1]]], { release: false });
+  await act(async () => key(t.svg, 'keydown', 'Escape'));
+  await act(async () => pointer(t.svg, 'pointerup', now[0] + 30, { y: now[1] }));
+  assert.equal(t.log.commits.length, 1);
+  assert.equal(t.log.cancels.length, 1);
+  assert.equal(keyOf(t.log.tracks(), 'b').t, moved.t);
+  const again = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(t.svg, again, [[again[0] + 20, again[1]], [again[0] + 600, again[1]]]);
+  assert.ok(keyOf(t.log.tracks(), 'b').t <= 1.6 - 1 / 24 + 1e-9, 'held a frame inside c');
+  t.unmount();
+});
+
+test('no React render per move while a key is dragged (the consumer stores only the commit)', async () => {
+  const t = editor({}, false);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await act(async () => pointer(t.svg, 'pointerdown', b[0], { y: b[1] }));
+  await act(async () => {
+    pointer(t.svg, 'pointermove', b[0] + 10, { y: b[1] });
+    await frame();
+  });
+  const renders = t.log.renders;
+  for (let i = 1; i <= 90; i++)
+    await act(async () => {
+      pointer(t.svg, 'pointermove', b[0] + 10 + i * 0.5, { y: b[1] + i * 0.2 });
+      await frame();
+    });
+  assert.equal(t.log.renders, renders, 'moves caused no render');
+  assert.ok(t.log.inputs.length >= 60);
+  const drawn = at('.pu-curves__key[data-pu-key="b"]');
+  assert.ok(drawn[0] > b[0] + 30, 'the key drawn under the pointer by ref');
+  await act(async () => pointer(t.svg, 'pointerup', b[0] + 55, { y: b[1] + 18 }));
+  assert.equal(t.log.commits.length, 1);
+  t.unmount();
+});
+
+test('a handle dragged across a joined key moves the neighbour’s handle; ⌥ breaks it instead', async () => {
+  const start = START.map((tr) => (tr.id === 'opacity' ? { ...tr, keys: tr.keys.map((k) => (k.id === 'b' ? { ...k, tie: true } : k)) } : tr));
+  const t = editor({}, true, start);
+  const second = at('.pu-curves__handle[data-pu-handle="1"]');
+  await drag(t.svg, second, [[second[0] - 10, second[1]], [second[0] - 20, second[1] + 30]]);
+  const c = t.log.commits[0]!;
+  assert.deepEqual(c.value.map((m) => m.key).sort(), ['b', 'c'], 'the neighbour’s easing moved too');
+  t.unmount();
+});
+
+test('the speed graph: dragging the leaving handle up raises the speed there; the spelling stays a cubic-bezier', async () => {
+  const t = editor({ defaultMode: 'speed' });
+  assert.equal(t.root.getAttribute('data-mode'), 'speed');
+  assert.ok(t.host.querySelector('.pu-curves__zero'));
+  const first = at('.pu-curves__handle[data-pu-handle="0"]');
+  await drag(t.svg, first, [[first[0], first[1] - 10], [first[0], first[1] - 30]]);
+  const ease = keyOf(t.log.tracks(), 'b').ease;
+  assert.match(ease, /^cubic-bezier\(/);
+  const [x1, y1] = bezierOf(ease)!;
+  assert.ok(y1 / x1 > 0.1 / 0.25, `faster leaving: ${y1 / x1}`);
+  t.unmount();
+});
+
+test('F9 eases the chosen keys; H holds and H again puts them back; ⇧ 3 the speed graph; E the library', async () => {
+  const t = editor();
+  const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
+  await act(async () => key(b, 'keydown', 'F9'));
+  assert.equal(t.log.commits.length, 1);
+  assert.match(t.log.commits[0]!.gesture, /^key:\d+$/);
+  assert.deepEqual(bezierOf(keyOf(t.log.tracks(), 'b').ease), [0.25, 0.1, 0.6667, 1]);
+  assert.deepEqual(bezierOf(keyOf(t.log.tracks(), 'c').ease)!.slice(0, 2), [0.3333, 0]);
+  const before = keyOf(t.log.tracks(), 'b').ease;
+  await act(async () => key(b, 'keydown', 'h'));
+  assert.equal(keyOf(t.log.tracks(), 'b').ease, 'hold');
+  await act(async () => key(b, 'keydown', 'h'));
+  assert.equal(keyOf(t.log.tracks(), 'b').ease, before);
+  await act(async () => key(b, 'keydown', '#', { shiftKey: true }));
+  assert.equal(t.root.getAttribute('data-mode'), 'speed');
+  await act(async () => key(b, 'keydown', 'e'));
+  assert.ok(!t.root.hasAttribute('data-library'));
+  t.unmount();
+});
+
+test('the arrow keys move the chosen keys a frame (⇧ ten), one commit a press', async () => {
+  const t = editor();
+  const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
+  await act(async () => {
+    key(b, 'keydown', 'ArrowRight');
+    key(b, 'keyup', 'ArrowRight');
+  });
+  assert.ok(Math.abs(keyOf(t.log.tracks(), 'b').t - (0.7 + 1 / 24)) < 1e-6);
+  await act(async () => {
+    key(b, 'keydown', 'ArrowUp', { shiftKey: true });
+    key(b, 'keyup', 'ArrowUp', { shiftKey: true });
+  });
+  assert.equal(keyOf(t.log.tracks(), 'b').v, 110);
+  assert.equal(t.log.commits.length, 2);
+  t.unmount();
+});
+
+test('a preset rested on in the docked library is drawn with the curve before it dashed; leaving restores; a press commits every chosen key', async () => {
+  const t = editor({ defaultSelected: ['b', 'c'] });
+  const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-snap"]')!;
+  hover(option);
+  assert.ok(t.host.querySelector('.pu-curves__before'), 'the curve before, dashed');
+  assert.equal(t.log.commits.length, 0);
+  leave(option);
+  assert.ok(t.host.querySelector('.pu-curves__before') === null);
+  hover(option);
+  await act(async () => void (option as HTMLElement).click());
+  assert.equal(t.log.commits.length, 1);
+  assert.deepEqual(t.log.commits[0]!.value.map((m) => [m.key, m.ease]), [['b', 'cubic-bezier(0.9, 0, 0.1, 1)'], ['c', 'cubic-bezier(0.9, 0, 0.1, 1)']]);
+  assert.match(t.log.commits[0]!.gesture, /^set:\d+$/);
+  t.unmount();
+});
+
+test('precision: 0.1234 typed in x1 is stored as cubic-bezier(0.1234, …)', async () => {
+  const t = editor();
+  const input = t.host.querySelector<HTMLInputElement>('.pu-curves__numbers input')!;
+  await act(async () => input.focus());
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(input, '0.1234');
+    input.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  await act(async () => key(input, 'keydown', 'Enter'));
+  assert.equal(keyOf(t.log.tracks(), 'b').ease, 'cubic-bezier(0.1234, 0.1, 0.25, 1)');
+  t.unmount();
+});
+
+test('the trackpad: a pinch zooms about the fingers, and the page’s own zoom is kept from it', async () => {
+  const t = editor();
+  const area = t.q('.pu-curves__graph');
+  let event: WheelEvent | null = null;
+  await act(async () => void (event = wheel(area, { ctrlKey: true, deltaY: -30, x: 200, y: 100 })));
+  assert.equal(event!.defaultPrevented, true, 'the page does not zoom');
+  assert.equal(t.q('.pu-curves__zoom').textContent, '135%');
+  t.unmount();
+});
+
+test('states: a spring squeezed between close keys is said so; a value without keys says how to add one; loading draws a still curve', () => {
+  const close: CurveTrack[] = [{ id: 'x', name: 'Size', unit: 'px', keys: [{ id: 'k1', t: 0, v: 0, ease: 'linear' }, { id: 'k2', t: 0.2, v: 10, ease: 'spring(0.6, 0.3)' }] }, { id: 'y', name: 'Glow', unit: '', keys: [] }];
+  const t = editor({ defaultSelected: ['k2'] }, true, close);
+  assert.equal(t.q('.pu-curves__squeezed').textContent, 'Squeezed to land on the keyframe');
+  t.unmount();
+  const empty = editor({ active: 'y' }, true, close);
+  assert.equal(empty.q('.pu-curves__empty').textContent, 'No keyframes: press K on Glow to add one');
+  assert.ok(empty.host.querySelector('.pu-curves__value[data-empty]'));
+  empty.unmount();
+  const loading = editor({ loading: true });
+  assert.ok(loading.host.querySelector('.pu-curves__waiting'));
+  assert.equal(loading.root.getAttribute('aria-busy'), 'true');
+  loading.unmount();
+});
+
+test('no listener on the window or the document at rest, by type; none left after a drag and an unmount', async () => {
+  // React listens for selectionchange on a document once, with its first root: not the editor's.
+  mountTree(h('div')).unmount();
+  const watch = attachedListeners();
+  const t = editor();
+  assert.deepEqual(watch.byType(), {}, 'at rest');
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(t.svg, b, [[b[0] + 10, b[1]], [b[0] + 20, b[1]]]);
+  assert.deepEqual(watch.byType(), {}, 'after a drag');
+  t.unmount();
+  assert.deepEqual(watch.byType(), {}, 'after the unmount');
+  watch.stop();
+});
+
+test('⇧ F9 eases in (the arriving side only) and ⇧ ⌘ F9 eases out (the leaving side only)', async () => {
+  const t = editor();
+  const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
+  await act(async () => key(b, 'keydown', 'F9', { shiftKey: true }));
+  assert.deepEqual(bezierOf(keyOf(t.log.tracks(), 'b').ease), [0.25, 0.1, 0.6667, 1]);
+  assert.equal(keyOf(t.log.tracks(), 'c').ease, 'cubic-bezier(0.4, 0, 0.6, 1)');
+  await act(async () => key(b, 'keydown', 'F9', { shiftKey: true, metaKey: true }));
+  assert.deepEqual(bezierOf(keyOf(t.log.tracks(), 'c').ease), [0.3333, 0, 0.6, 1]);
+  t.unmount();
+});
+
+test('a keyframe is a button: ↵ and Space choose it, ⇧ adds it; the zoom says 100% at first; a dragged value is rounded', async () => {
+  const t = editor({ defaultSelected: [] });
+  const c = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="c"]')!;
+  await act(async () => key(c, 'keydown', 'Enter'));
+  assert.equal(c.getAttribute('aria-pressed'), 'true');
+  const a = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="a"]')!;
+  await act(async () => key(a, 'keydown', ' ', { shiftKey: true }));
+  assert.equal(a.getAttribute('aria-pressed'), 'true');
+  assert.equal(c.getAttribute('aria-pressed'), 'true');
+  assert.equal(t.q('.pu-curves__zoom').textContent, '100%');
+  const k = at('.pu-curves__key[data-pu-key="c"]');
+  await drag(t.svg, k, [[k[0], k[1] + 5], [k[0], k[1] + 13]], { shiftKey: true });
+  const v = keyOf(t.log.tracks(), 'c').v;
+  assert.equal(v, Math.round(v * 10) / 10, `${v} written to a tenth (four significant digits of 0 to 100)`);
+  assert.equal(keyOf(t.log.tracks(), 'c').t, 1.6, '⇧ holds the time');
+  t.unmount();
+});
+
+test('a handle dragged across a joined keyframe beside a spring leaves the spring as it is, and says the keyframe is not joined', async () => {
+  const start = [{ ...START[0]!, keys: [START[0]!.keys[0]!, { ...START[0]!.keys[1]!, tie: true }, { ...START[0]!.keys[2]!, ease: 'spring(0.6, 0.3)' }] }, START[1]!];
+  const t = editor({}, true, start);
+  const second = at('.pu-curves__handle[data-pu-handle="1"]');
+  await drag(t.svg, second, [[second[0] - 10, second[1]], [second[0] - 20, second[1] + 30]]);
+  assert.equal(keyOf(t.log.tracks(), 'c').ease, 'spring(0.6, 0.3)');
+  assert.equal(keyOf(t.log.tracks(), 'b').tie, undefined);
+  assert.match(t.q('.pu-curves__note').textContent ?? '', /Not joined/);
+  t.unmount();
+});

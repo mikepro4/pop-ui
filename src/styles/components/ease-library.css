@@ -1,0 +1,529 @@
+/*
+ * EaseLibrary: the easings in place. Three layouts.
+ *
+ *   dock    236 px wide on the panel's ground; its head (8 px inset) holds the find field (24 px) and the four shelves
+ *           in equal widths; the body scrolls under it. Groups: a title of 11 px weight 500 in ink 3 with its count,
+ *           6 px above and 4 below. Rows of 28 px, straight, a hairline between every two rows (the chosen row
+ *           included): the glyph 34 by 20, the name 12 px in ink 2 (ink 1 on hover and chosen), the star at the end.
+ *   sheet   tiles at least 148 px wide, 8 px apart (two a row on a phone): the glyph 128 by 56, a track with a card
+ *           that runs by the easing, the name and the numbers; groups as chips over them, Keep in the head.
+ *   strip   six quick picks of 36 by 28, 4 px apart, then the whole library's button (28 px tall).
+ *
+ *   rest      the rows' glyphs still; the chosen row on the accent at 18%
+ *   hover     one step of fill, the glyph's dot running, the star shown
+ *   pressed   the pressed fill until it is kept
+ *   focus     the row reached by the keys: an even 1.5 px accent ring inside it
+ *   loading   the own shelf: three skeleton rows of 28 px
+ */
+
+@layer pop-ui.components {
+  .pu-easelibrary {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: var(--pu-ink-2);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+    -webkit-touch-callout: none;
+  }
+
+  /* Under a finger a dock is at least seven targets wide, so its four shelves keep their words. */
+  .pu-easelibrary[data-layout="dock"] {
+    width: max(var(--pu-easelibrary-dock), calc(var(--pu-target) * 7));
+    max-width: 100%;
+    max-height: 100%;
+    background: var(--pu-ground-panel);
+  }
+
+  /* In a sheet the sheet scrolls: the library is as tall as its tiles, and its body is no scroller of its own (a
+     finger's swipe would find nothing to move). */
+  .pu-easelibrary[data-layout="sheet"] {
+    width: 100%;
+  }
+
+  .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__body {
+    flex: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+
+  .pu-easelibrary__head {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .pu-easelibrary__find {
+    box-sizing: border-box;
+    width: 100%;
+    height: max(24px, var(--pu-control-sm));
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type-field) / 1 var(--pu-font-sans);
+    appearance: none;
+  }
+
+  .pu-easelibrary__find::placeholder {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-easelibrary__shelves {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+  }
+
+  .pu-easelibrary__shelf,
+  .pu-easelibrary__chip {
+    min-width: 0;
+    height: max(20px, calc(var(--pu-control-sm) - 4px));
+    margin: 0;
+    padding: 0 4px;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--pu-radius-md);
+    corner-shape: superellipse(2);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: default;
+  }
+
+  .pu-easelibrary__shelf:hover,
+  .pu-easelibrary__chip:hover {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__shelf[aria-pressed="true"],
+  .pu-easelibrary__chip[aria-pressed="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pu-easelibrary__chip {
+    flex: none;
+    height: var(--pu-control-sm);
+    padding: 0 12px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-well);
+  }
+
+  .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "find keep"
+      "chips chips";
+    gap: 8px;
+  }
+
+  .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__find {
+    grid-area: find;
+    height: var(--pu-button-h);
+  }
+
+  .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__chips {
+    grid-area: chips;
+  }
+
+  .pu-easelibrary__keep {
+    grid-area: keep;
+    height: var(--pu-button-h);
+    margin: 0;
+    padding: 0 var(--pu-button-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-easelibrary__keep:disabled {
+    background: var(--pu-well);
+    color: var(--pu-ink-off);
+  }
+
+  .pu-easelibrary__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 8px;
+  }
+
+  .pu-easelibrary__list,
+  .pu-easelibrary__group {
+    display: block;
+  }
+
+  .pu-easelibrary__title {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 6px 8px 4px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-easelibrary__count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-easelibrary__option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: max(var(--pu-easelibrary-row), var(--pu-target));
+    padding: 0 4px 0 8px;
+    color: var(--pu-ink-2);
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    --pu-easeglyph-w: 34px;
+    --pu-easeglyph-h: 20px;
+  }
+
+  /* A straight hairline between every two rows, the chosen row included. */
+  .pu-easelibrary__option + .pu-easelibrary__option::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--pu-hairline);
+    background: var(--pu-line);
+  }
+
+  .pu-easelibrary__option:hover,
+  .pu-easelibrary__option[data-active] {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__option[data-chosen] {
+    background: var(--pu-accent-soft);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__option:active,
+  .pu-easelibrary__tile:active {
+    background: var(--pu-press);
+  }
+
+  .pu-easelibrary:focus-within .pu-easelibrary__option[data-active="keys"],
+  .pu-easelibrary:focus-within .pu-easelibrary__tile[data-active="keys"] {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-easelibrary__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-easelibrary__star {
+    flex: none;
+    opacity: var(--pu-row-key-idle);
+    --pu-iconbutton: max(24px, var(--pu-target));
+  }
+
+  .pu-easelibrary__option:hover .pu-easelibrary__star,
+  .pu-easelibrary__option[data-active] .pu-easelibrary__star,
+  .pu-easelibrary__tile:hover .pu-easelibrary__star,
+  .pu-easelibrary__star[data-pressed],
+  .pu-easelibrary__star:focus-visible {
+    opacity: 1;
+  }
+
+  .pu-easelibrary__star[data-pressed] {
+    color: var(--pu-key);
+  }
+
+  .pu-easelibrary__items {
+    display: block;
+  }
+
+  .pu-easelibrary[data-layout="sheet"] .pu-easelibrary__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--pu-easelibrary-tile), 1fr));
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .pu-easelibrary__tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 10px 8px 8px;
+    border-radius: var(--pu-radius-lg);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    --pu-easeglyph-w: 128px;
+    --pu-easeglyph-h: 56px;
+  }
+
+  .pu-easelibrary__tile[data-shown],
+  .pu-easelibrary__tile[data-active="pointer"] {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__tile[data-chosen] {
+    background: var(--pu-accent-soft);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__tile .pu-easelibrary__name {
+    flex: none;
+    max-width: 100%;
+    color: var(--pu-ink-1);
+    font-size: 12px;
+  }
+
+  .pu-easelibrary__numbers {
+    direction: ltr;
+    unicode-bidi: isolate;
+    color: var(--pu-ink-3);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-easelibrary__track {
+    position: relative;
+    display: block;
+    width: 128px;
+    height: 14px;
+    border-radius: 7px;
+    corner-shape: round;
+    background: var(--pu-fill-1);
+  }
+
+  .pu-easelibrary__card {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    width: 28px;
+    height: 10px;
+    border-radius: 5px;
+    corner-shape: round;
+    background: var(--pu-key-mark);
+  }
+
+  .pu-easelibrary__empty {
+    margin: 0;
+    padding: 16px 8px;
+    color: var(--pu-ink-2);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .pu-easelibrary__waiting {
+    display: flex;
+    align-items: center;
+    height: var(--pu-easelibrary-row);
+    padding: 0 8px;
+  }
+
+  .pu-easelibrary__keep-as,
+  .pu-easelibrary__all {
+    height: 28px;
+    margin: 6px 8px 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: default;
+  }
+
+  .pu-easelibrary__keep-as:hover,
+  .pu-easelibrary__all:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-easelibrary__naming {
+    box-sizing: border-box;
+    width: calc(100% - 16px);
+    height: max(24px, var(--pu-control-sm));
+    margin: 6px 8px 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type-field) / 1 var(--pu-font-sans);
+  }
+
+  .pu-easelibrary[data-layout="strip"] {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .pu-easelibrary__pick {
+    display: grid;
+    place-items: center;
+    width: max(36px, var(--pu-target));
+    height: max(28px, var(--pu-target));
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    cursor: default;
+    --pu-easeglyph-w: 30px;
+    --pu-easeglyph-h: 18px;
+  }
+
+  .pu-easelibrary__pick:hover {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary__pick[data-chosen] {
+    background: var(--pu-accent-soft);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-easelibrary[data-layout="strip"] .pu-easelibrary__all {
+    margin: 0;
+  }
+
+  /* The sheet the parts open under a finger (until the shell's Sheet is in the package). */
+  .pu-easesheet {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--pu-z-sheet);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    max-height: min(80dvh, calc(var(--pu-viewport-h) - var(--pu-safe-top) - 24px));
+    padding: 0 0 var(--pu-safe-bottom);
+    border-radius: var(--pu-radius-2xl) var(--pu-radius-2xl) 0 0;
+    background: var(--pu-ground-sheet);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    animation: pu-sheet-in var(--pu-duration-sheet) var(--pu-ease-out);
+  }
+
+  .pu-easesheet:focus-visible {
+    box-shadow: var(--pu-shadow-float);
+  }
+
+  @keyframes pu-sheet-in {
+    from {
+      translate: 0 24px;
+      opacity: 0;
+    }
+  }
+
+  .pu-easesheet__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 8px 0 16px;
+  }
+
+  .pu-easesheet__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-easesheet__done {
+    height: max(var(--pu-button-h), var(--pu-target));
+    margin: 0;
+    padding: 0 var(--pu-button-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-easesheet__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 8px 8px;
+  }
+
+  @media (forced-colors: active) {
+    .pu-easelibrary__option[data-chosen],
+    .pu-easelibrary__tile[data-chosen],
+    .pu-easelibrary__pick[data-chosen] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-easelibrary:focus-within .pu-easelibrary__option[data-active="keys"],
+    .pu-easelibrary:focus-within .pu-easelibrary__tile[data-active="keys"] {
+      outline: 2px dashed Highlight;
+      outline-offset: -4px;
+    }
+
+    .pu-easelibrary__shelf[aria-pressed="true"],
+    .pu-easelibrary__chip[aria-pressed="true"] {
+      outline: 1px solid Highlight;
+    }
+
+    .pu-easesheet {
+      border: 1px solid CanvasText;
+    }
+  }
+}

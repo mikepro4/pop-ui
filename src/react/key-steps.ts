@@ -1,0 +1,56 @@
+// Steps by the keys as one gesture each: the key's press is an input, and its release the commit, so a press is one
+// commit and a key held down (repeating) is still one commit, on key up. Another key, a lost focus or the part's end
+// commits the step in hand first; Esc takes it back with nothing committed.
+import { nextGesture } from './gesture.ts';
+import type { Commit } from './types.ts';
+
+export type KeySteps<T> = {
+  /** A press (or a repeat) of `key`: the next value from the one in hand. */
+  step(key: string, current: T, next: (now: T) => T): void;
+  /** The release of `key`: its commit, when it changed something. */
+  release(key: string): void;
+  /** Commits whatever step is in hand (focus left, another gesture began). */
+  settle(): void;
+  /** Esc: back to where the step began, nothing committed. Says whether there was one. */
+  cancel(): boolean;
+  live(): boolean;
+};
+
+export type KeyStepEvents<T> = {
+  input(value: T, gesture: string): void;
+  commit(commit: Commit<T>): void;
+  cancel(from: T, gesture: string): void;
+  label(): string;
+  same?(a: T, b: T): boolean;
+};
+
+export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
+  let run: { key: string; from: T; now: T; gesture: string } | null = null;
+  const settle = (): void => {
+    const r = run;
+    run = null;
+    if (!r) return;
+    const same = read().same ?? Object.is;
+    if (!same(r.from, r.now)) read().commit({ value: r.now, from: r.from, gesture: r.gesture, label: read().label() });
+  };
+  return {
+    step(key, current, next) {
+      if (run && run.key !== key) settle();
+      if (!run) run = { key, from: current, now: current, gesture: nextGesture('key') };
+      run.now = next(run.now);
+      read().input(run.now, run.gesture);
+    },
+    release(key) {
+      if (run?.key === key) settle();
+    },
+    settle,
+    cancel() {
+      const r = run;
+      run = null;
+      if (!r) return false;
+      read().cancel(r.from, r.gesture);
+      return true;
+    },
+    live: () => run !== null,
+  };
+}

@@ -1,0 +1,314 @@
+// EaseRow, rendered by React 19 over a small DOM: the bend by a drag (inputs, one commit, Esc), the press that opens
+// the library (its own popover with the pad over the library, a sheet under a finger, or the consumer's dock), the
+// keys' steps (one commit a press, a held key one on key up), its menu and copy as CSS, a finger's drag through the
+// picture's own child, no render per move, no listener at rest, and nothing left behind.
+import { dom, drawAt, frame, implicitCapture, key, pointer } from './dom.test-helper.ts';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, Profiler, useState } from 'react';
+import { bezierOf } from '../time/ease.ts';
+import { toCSS } from '../time/css.ts';
+import { feel, feelOf } from '../time/feel.ts';
+import { spell } from '../time/ease.ts';
+import type { Ease } from '../time/types.ts';
+import { EaseRow, type EaseRowProps } from './ease-row.ts';
+import type { Commit } from './types.ts';
+import { hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
+import { attachedListeners } from './listeners.test-helper.ts';
+
+type Log = { inputs: string[]; commits: Commit<Ease>[]; cancels: string[]; renders: number };
+
+function row(start: Ease, more: Partial<EaseRowProps> = {}, follow = true) {
+  const log: Log = { inputs: [], commits: [], cancels: [], renders: 0 };
+  function Probe() {
+    const [ease, setEase] = useState<Ease>(start);
+    return h(
+      Profiler,
+      { id: 'row', onRender: () => void (log.renders += 1) },
+      h(EaseRow, {
+        label: 'Arrives',
+        ease,
+        onInput: (e: Ease) => {
+          log.inputs.push(e);
+          if (follow) setEase(e);
+        },
+        onCommit: (c: Commit<Ease>) => {
+          log.commits.push(c);
+          setEase(c.value);
+        },
+        onCancel: (from: Ease) => {
+          log.cancels.push(from);
+          setEase(from);
+        },
+        ...more,
+      }),
+    );
+  }
+  const t = mountTree(h(Probe));
+  const glyph = t.q('.pu-easerow__glyph');
+  drawAt(glyph, 1, 48, 28);
+  return { log, ...t, glyph, root: t.q('.pu-easerow') };
+}
+
+async function drag(element: Element, moves: readonly [number, number][], more: { pointerType?: string; target?: Element; release?: boolean; from?: number } = {}) {
+  const at = more.target ?? element;
+  const pointerType = more.pointerType ?? 'mouse';
+  await act(async () => pointer(at, 'pointerdown', more.from ?? 10, { y: 10, pointerType }));
+  for (const [x, y] of moves) {
+    await act(async () => {
+      pointer(at, 'pointermove', x, { y, pointerType });
+      await frame();
+    });
+  }
+  if (more.release !== false) {
+    const [x, y] = moves.at(-1) ?? [10, 10];
+    await act(async () => pointer(at, 'pointerup', x, { y, pointerType }));
+  }
+}
+
+const half = spell(feel(0, 0.5));
+
+test('a group named by its name; the picture a button that opens a dialog, named by the easing', () => {
+  const t = row('cubic-bezier(0.16, 1, 0.3, 1)');
+  assert.equal(t.root.getAttribute('role'), 'group');
+  assert.equal(t.root.getAttribute('aria-labelledby'), t.q('.pu-easerow__label').id);
+  assert.equal(t.glyph.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(t.glyph.getAttribute('aria-expanded'), 'false');
+  assert.equal(t.glyph.getAttribute('aria-label'), 'Easing: Out, expo');
+  assert.equal(t.q('.pu-easerow__name').textContent, 'Out, expo');
+  assert.equal(t.q('.pu-easerow__numbers').textContent, '.16 1 .30 1');
+  assert.equal(t.root.getAttribute('data-state'), 'rest');
+  t.unmount();
+});
+
+test('a 60 px drag right gives inputs and one commit whose curve arrives more (balance up by 1, held to 1)', async () => {
+  const t = row(half);
+  const before = feelOf(bezierOf(half)!);
+  await drag(t.glyph, [[20, 10], [40, 10], [70, 10]]);
+  assert.ok(t.log.inputs.length >= 2, `inputs ${t.log.inputs.length}`);
+  assert.equal(t.log.commits.length, 1);
+  const c = t.log.commits[0]!;
+  assert.match(c.gesture, /^drag:\d+$/);
+  assert.equal(c.label, 'Arrives');
+  assert.equal(c.from, half);
+  const after = feelOf(bezierOf(c.value)!);
+  assert.ok(Math.abs(after.balance - Math.min(1, before.balance + 1)) < 0.02, `balance ${after.balance}`);
+  assert.ok(dom.document.querySelector('.pu-popover') === null, 'a drag is not a press');
+  t.unmount();
+});
+
+test('Esc in the middle of a bend cancels it: onCancel with where it began, nothing committed', async () => {
+  const t = row(half);
+  await drag(t.glyph, [[20, 10], [30, 0]], { release: false });
+  assert.equal(t.root.getAttribute('data-state'), 'dragging');
+  await act(async () => key(t.glyph, 'keydown', 'Escape'));
+  await act(async () => pointer(t.glyph, 'pointerup', 30, { y: 0 }));
+  assert.equal(t.log.commits.length, 0);
+  assert.deepEqual(t.log.cancels, [half]);
+  assert.equal(t.q('.pu-easerow__name').textContent, 'Its own curve');
+  t.unmount();
+});
+
+test('a spring stays a spring: up adds bounce', async () => {
+  const t = row('spring(0.6, 0.3)');
+  await drag(t.glyph, [[10, 0], [10, -10]]);
+  assert.equal(t.log.commits.length, 1);
+  assert.match(t.log.commits[0]!.value, /^spring\(/);
+  const bounce = Number(/, ([\d.]+)\)/.exec(t.log.commits[0]!.value)![1]);
+  assert.ok(bounce > 0.3, `bounce ${bounce}`);
+  t.unmount();
+});
+
+test('no React render per move when the consumer stores only the commit', async () => {
+  const t = row(half, {}, false);
+  await act(async () => pointer(t.glyph, 'pointerdown', 10, { y: 10 }));
+  await act(async () => {
+    pointer(t.glyph, 'pointermove', 20, { y: 10 });
+    await frame();
+  });
+  const at = t.log.renders;
+  for (let x = 22; x < 80; x += 2) {
+    await act(async () => {
+      pointer(t.glyph, 'pointermove', x, { y: 10 });
+      await frame();
+    });
+  }
+  assert.equal(t.log.renders, at, 'moves caused no render');
+  assert.ok(t.log.inputs.length > 20);
+  assert.notEqual(t.q('.pu-easerow__name').textContent, '', 'the name follows by ref');
+  await act(async () => pointer(t.glyph, 'pointerup', 80, { y: 10 }));
+  assert.equal(t.log.commits.length, 1);
+  t.unmount();
+});
+
+test('a press without travel opens the popover with the pad over the library; with onOpenLibrary it calls that instead', async () => {
+  const t = row('out');
+  await act(async () => press(t.glyph));
+  const pop = dom.document.querySelector('.pu-popover');
+  assert.ok(pop, 'the popover');
+  assert.ok(pop!.querySelector('.pu-bezierpad'), 'the pad');
+  assert.ok(pop!.querySelector('.pu-easelibrary[data-layout="dock"]'), 'the library');
+  assert.equal(t.glyph.getAttribute('aria-expanded'), 'true');
+  await act(async () => key(dom.document.activeElement ?? t.glyph, 'keydown', 'Escape'));
+  assert.ok(dom.document.querySelector('.pu-popover') === null);
+  t.unmount();
+  let asked = 0;
+  const docked = row('out', { onOpenLibrary: () => void (asked += 1), open: true });
+  await act(async () => press(docked.glyph));
+  assert.equal(asked, 1);
+  assert.ok(dom.document.querySelector('.pu-popover') === null);
+  assert.equal(docked.glyph.getAttribute('aria-expanded'), 'true');
+  docked.unmount();
+});
+
+test('resting on a preset in its library wears it (one rest gesture); leaving puts it back; a press keeps it', async () => {
+  const t = row('out');
+  await act(async () => press(t.glyph));
+  const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-out-expo"]')!;
+  hover(option);
+  assert.deepEqual(t.log.inputs, ['cubic-bezier(0.16, 1, 0.3, 1)']);
+  leave(option);
+  assert.deepEqual(t.log.cancels, ['out']);
+  hover(option);
+  await act(async () => void (option as HTMLElement).click());
+  assert.equal(t.log.commits.length, 1);
+  assert.equal(t.log.commits[0]!.from, 'out');
+  assert.equal(t.log.commits[0]!.value, 'cubic-bezier(0.16, 1, 0.3, 1)');
+  assert.match(t.log.commits[0]!.gesture, /^rest:\d+$/);
+  t.unmount();
+});
+
+test('a press of → and of ↑ each commit once; ↑ held commits once on key up', async () => {
+  const t = row(half);
+  await act(async () => {
+    key(t.glyph, 'keydown', 'ArrowRight');
+    key(t.glyph, 'keyup', 'ArrowRight');
+  });
+  await act(async () => {
+    key(t.glyph, 'keydown', 'ArrowUp');
+    key(t.glyph, 'keyup', 'ArrowUp');
+  });
+  assert.equal(t.log.commits.length, 2);
+  assert.match(t.log.commits[0]!.gesture, /^key:\d+$/);
+  const b0 = feelOf(bezierOf(half)!);
+  const b1 = feelOf(bezierOf(t.log.commits[0]!.value)!);
+  assert.ok(Math.abs(b1.balance - b0.balance - 0.1) < 0.01, `balance ${b1.balance}`);
+  const b2 = feelOf(bezierOf(t.log.commits[1]!.value)!);
+  assert.ok(Math.abs(b2.strength - b1.strength - 0.05) < 0.01, `strength ${b2.strength}`);
+  await act(async () => {
+    for (let i = 0; i < 5; i++) key(t.glyph, 'keydown', 'ArrowUp', { repeat: i > 0 });
+  });
+  assert.equal(t.log.commits.length, 2, 'nothing committed while held');
+  await act(async () => key(t.glyph, 'keyup', 'ArrowUp'));
+  assert.equal(t.log.commits.length, 3);
+  t.unmount();
+});
+
+test('the default menu: Every easing, Copy, Paste, Copy as CSS, Linear, Hold; each line one thing', async () => {
+  let copied = '';
+  const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => 'ease-in' };
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: clipboard });
+  const t = row('spring(0.6, 0.3)');
+  rightClick(t.glyph);
+  const words = () => [...dom.document.querySelectorAll('[role="menu"] [role="menuitem"] .pu-menu__word')].map((l) => l.textContent);
+  assert.deepEqual(words(), ['Every easing', 'Copy easing', 'Paste easing', 'Copy as CSS', 'Linear', 'Hold']);
+  const line = (word: string) => [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((l) => l.textContent?.includes(word))!;
+  await act(async () => {
+    line('Copy as CSS').click();
+    await new Promise((done) => setTimeout(done, 0));
+  });
+  assert.equal(copied, toCSS('spring(0.6, 0.3)'));
+  rightClick(t.glyph);
+  await act(async () => {
+    line('Paste easing').click();
+    await new Promise((done) => setTimeout(done, 0));
+  });
+  assert.equal(t.log.commits.at(-1)!.value, 'in');
+  assert.match(t.log.commits.at(-1)!.gesture, /^menu:\d+$/);
+  rightClick(t.glyph);
+  await act(async () => line('Hold').click());
+  assert.equal(t.log.commits.at(-1)!.value, 'hold');
+  t.unmount();
+});
+
+test('under a finger: a tap opens a sheet of tiles; the drag works through the picture’s own child with 8 px of slop', async () => {
+  const t = row(half);
+  await act(async () => press(t.glyph, { pointerType: 'touch', clientX: 20, clientY: 10 }));
+  const sheet = dom.document.querySelector('.pu-easesheet');
+  assert.ok(sheet, 'a sheet');
+  assert.ok(sheet!.querySelector('.pu-easelibrary[data-layout="sheet"] .pu-easelibrary__tile'));
+  await act(async () => void (sheet!.querySelector('.pu-easesheet__done') as HTMLElement).click());
+  assert.ok(dom.document.querySelector('.pu-easesheet') === null);
+  const child = t.q('.pu-easeglyph');
+  implicitCapture(t.glyph, child);
+  await drag(t.glyph, [[44, 10], [60, 10], [80, 10], [100, 10]], { pointerType: 'touch', target: child, from: 40 });
+  assert.ok(t.log.inputs.length >= 2);
+  assert.equal(t.log.commits.length, 1, 'one commit, the child’s lost capture did not cancel it');
+  t.unmount();
+});
+
+test('no listener on the window or the document at rest, by type; mounted and unmounted 200 times, nothing is left in the body', async () => {
+  // React listens for selectionchange on a document once, with its first root: not the row's.
+  mountTree(h('div')).unmount();
+  const watch = attachedListeners();
+  const before = dom.document.body.children.length;
+  for (let i = 0; i < 200; i++) {
+    const t = row('out');
+    if (i === 0) assert.deepEqual(watch.byType(), {}, 'at rest');
+    if (i % 50 === 0) {
+      await act(async () => press(t.glyph));
+      await act(async () => key(dom.document.activeElement ?? t.glyph, 'keydown', 'Escape'));
+    }
+    t.unmount();
+  }
+  assert.deepEqual(watch.byType(), {}, 'nothing left, of any type');
+  watch.stop();
+  const left = [...dom.document.body.children].filter((el) => !el.hasAttribute('data-pop-ui-announcer'));
+  assert.ok(left.length <= before, `left in the body: ${left.length - before}`);
+});
+
+test('resting on each of the 58 presets in the row’s popover in turn moves nothing above or inside the list: one input each', async () => {
+  const t = row('out');
+  await act(async () => press(t.glyph));
+  const pop = dom.document.querySelector('.pu-popover')!;
+  const numbers = pop.querySelector('.pu-bezierpad__numbers');
+  const head = pop.querySelector('.pu-easelibrary__head');
+  const list = pop.querySelector('[role="listbox"]');
+  /** The parts above the list and the list itself, by element and class: what a preview could move. */
+  const shape = () => [...pop.querySelectorAll('.pu-easerow__popover > *, .pu-bezierpad > *, .pu-easelibrary > *')].map((el) => el.className).join(' | ');
+  const was = shape();
+  const options = [...pop.querySelectorAll('.pu-easelibrary__option')];
+  assert.equal(options.length, 58);
+  for (const option of options) {
+    hover(option);
+    assert.ok(pop.querySelector('.pu-bezierpad__numbers') === numbers, 'the numbers’ room is the same element');
+    assert.ok(pop.querySelector('.pu-easelibrary__head') === head && pop.querySelector('[role="listbox"]') === list);
+    assert.equal(shape(), was, `resting on ${option.getAttribute('data-pu-item')}`);
+  }
+  assert.equal(t.log.inputs.length, 58, 'one input a rest');
+  t.unmount();
+});
+
+test('E on the picture opens its library; under a finger a tap within the slop opens the sheet, and a kept tile closes it', async () => {
+  const t = row('out');
+  await act(async () => key(t.glyph, 'keydown', 'e'));
+  assert.ok(dom.document.querySelector('.pu-popover .pu-easelibrary'), 'E opens the library');
+  await act(async () => key(dom.document.activeElement ?? t.glyph, 'keydown', 'Escape'));
+  t.unmount();
+  const f = row(half);
+  // A finger that wiggles 6 px (under its 8 px of slop) and lifts, with no click after it.
+  await act(async () => pointer(f.glyph, 'pointerdown', 40, { y: 10, pointerType: 'touch' }));
+  await act(async () => {
+    pointer(f.glyph, 'pointermove', 46, { y: 10, pointerType: 'touch' });
+    await frame();
+  });
+  await act(async () => pointer(f.glyph, 'pointerup', 46, { y: 10, pointerType: 'touch' }));
+  assert.ok(dom.document.querySelector('.pu-easesheet'), 'the sheet');
+  assert.equal(f.log.commits.length, 0, 'no bend');
+  const tile = dom.document.querySelector<HTMLElement>('.pu-easesheet .pu-easelibrary__tile[data-pu-item="p-snap"]')!;
+  await act(async () => tile.click());
+  await act(async () => tile.click());
+  assert.equal(f.log.commits.length, 1);
+  assert.ok(dom.document.querySelector('.pu-easesheet') === null, 'a kept tile closes the sheet');
+  f.unmount();
+});

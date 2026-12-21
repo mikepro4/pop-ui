@@ -1,5 +1,7 @@
 // Every word POP UI says, in one object a consumer can replace (MessagesProvider). This first set holds the words
-// of the values and their hooks; each later family adds its own field when it lands.
+// of the values and their hooks; each later family adds its own field when it lands. A family whose words only its
+// own parts need keeps them in a module of its own and takes a replacement here (`ease`: the easing parts').
+import type { EaseMessages } from './ease-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -50,6 +52,8 @@ export type Messages = {
   padPoint: string;
   /** Units' spoken names, for what a screen reader says: { s: 'seconds', px: 'pixels' }. */
   units: Readonly<Record<string, string>>;
+  /** The easing parts' words to replace; theirs are in ease-messages.ts, read by those parts alone. */
+  ease?: Partial<EaseMessages>;
 };
 
 export const MESSAGES: Messages = {

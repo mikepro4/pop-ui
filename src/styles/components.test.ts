@@ -245,3 +245,13 @@ test('a popover held to its room scrolls its body and keeps its head, with a rin
   assert.equal(decl('.pu-popover__body', 'min-height'), '0');
   assert.equal(decl('.pu-popover__body', 'padding'), 'var(--pu-focus-width)');
 });
+
+test('the easing parts: a sheet of tiles is no scroller of its own, numbers read left to right, the switch a finger’s target', () => {
+  const sheetBody = blocks.find((b) => b.prelude === '.pu-easelibrary[data-layout="sheet"] .pu-easelibrary__body');
+  assert.ok(sheetBody?.decls.some((d) => d.prop === 'overflow' && d.value === 'visible'), 'the sheet scrolls, not the library’s body');
+  for (const s of ['.pu-bezierpad__numbers', '.pu-curves__numbers', '.pu-curves__speeds', '.pu-easerow__numbers', '.pu-easelibrary__numbers'])
+    assert.equal(decl(s, 'direction'), 'ltr', s);
+  assert.match(decl('.pu-curves__mode', 'height') ?? '', /var\(--pu-target\)/);
+  assert.match(decl('.pu-curves__mode', 'min-width') ?? '', /var\(--pu-target\)/);
+  assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
+});
