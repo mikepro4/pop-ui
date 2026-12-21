@@ -45,13 +45,16 @@ function acrossOf(event: WheelEvent, unit: number): number | null {
 
 /**
  * How far the scroller can still go to that side, in pixels, read from its scrollLeft as it stands. Nothing when its
- * content fits; on the right a pixel short, so a position a fraction under the end is at the end.
+ * content fits. Left to right, scrollLeft runs from 0 at the start up to the room; right to left (by the scroller's
+ * computed direction), from 0 at the start down to minus the room. The start is exactly 0 either way; the end is
+ * counted a pixel short, so a position a fraction before it is at the end.
  */
-function roomAhead(scroller: HTMLElement, side: 'left' | 'right'): number {
+function roomAhead(scroller: HTMLElement, side: 'left' | 'right', rtl: boolean): number {
   const range = scroller.scrollWidth - scroller.clientWidth;
   if (range <= 0) return 0;
-  if (side === 'left') return scroller.scrollLeft;
-  return range - 1 - scroller.scrollLeft;
+  const at = scroller.scrollLeft;
+  if (rtl) return side === 'left' ? range - 1 + at : -at;
+  return side === 'left' ? at : range - 1 - at;
 }
 
 /**
@@ -111,7 +114,8 @@ export function useTrackpad(
     const pan = (event: WheelEvent, sc: HTMLElement, unit: number): void => {
       const across = acrossOf(event, unit);
       if (across === null) return;
-      if (roomAhead(sc, across < 0 ? 'left' : 'right') <= 0) {
+      const rtl = view.getComputedStyle(sc).direction === 'rtl';
+      if (roomAhead(sc, across < 0 ? 'left' : 'right', rtl) <= 0) {
         if (latest.current.swallowBack !== false) event.preventDefault();
         return;
       }

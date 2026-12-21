@@ -149,7 +149,8 @@ test('a sideways swipe with nowhere to go is swallowed; in the middle it is the 
 });
 
 /** The scroller at a position of either sign, held as written: a right-to-left scroller counts from 0 down to −room. */
-function placed(lanes: HTMLElement, at: number, width: number, content: number): void {
+function placed(lanes: HTMLElement, at: number, width: number, content: number, rtl = false): void {
+  lanes.style.direction = rtl ? 'rtl' : '';
   Object.defineProperty(lanes, 'clientWidth', { configurable: true, value: width });
   Object.defineProperty(lanes, 'scrollWidth', { configurable: true, value: content });
   Object.defineProperty(lanes, 'scrollLeft', { configurable: true, writable: true, value: at });
@@ -165,6 +166,8 @@ type SideCase = {
   /** The scroller's width and its content's (default 400 and 1200: 800 px of room). */
   width?: number;
   content?: number;
+  /** The scroller's computed direction is right to left. */
+  rtl?: true;
   /** left: not prevented and not scrolled; swallowed: prevented, not scrolled; passed: prevented, scrolled to `to`. */
   then: 'left' | 'swallowed' | 'passed';
   to?: number;
@@ -208,15 +211,28 @@ const SIDE_CASES: readonly SideCase[] = [
   { over: 'head', at: 0, dx: 20, content: 300, then: 'swallowed' },
   { over: 'lanes', at: 0, dx: 20, content: 401, then: 'swallowed' },
   { over: 'lanes', at: 0, dx: 20, content: 402, then: 'left' },
-  // Right to left, where the position runs from 0 down to −800: pinned as the hook decides it today.
-  { over: 'lanes', at: 0, dx: -20, then: 'swallowed' },
-  { over: 'lanes', at: -400, dx: -20, then: 'swallowed' },
-  { over: 'head', at: -400, dx: -20, then: 'swallowed' },
-  { over: 'lanes', at: -800, dx: -20, then: 'swallowed' },
-  { over: 'lanes', at: 0, dx: 20, then: 'left' },
-  { over: 'head', at: 0, dx: 20, dy: 4, then: 'passed', to: 20 },
-  { over: 'head', at: -400, dx: 20, then: 'passed', to: -380 },
-  { over: 'head', at: -800, dx: 20, then: 'passed', to: -780 },
+  // Right to left: the position runs from 0 at the start (the content's right end in view) down to −800 at its end.
+  // Leftward is toward the end, rightward back to the start; the end counts from a pixel before it, as above.
+  { over: 'lanes', at: 0, dx: -20, rtl: true, then: 'left' },
+  { over: 'head', at: 0, dx: -20, rtl: true, then: 'passed', to: -20 },
+  { over: 'lanes', at: -400, dx: -20, rtl: true, then: 'left' },
+  { over: 'head', at: -400, dx: -20, rtl: true, then: 'passed', to: -420 },
+  { over: 'lanes', at: -798.5, dx: -20, rtl: true, then: 'left' },
+  { over: 'head', at: -798.5, dx: -20, rtl: true, then: 'passed', to: -818.5 },
+  { over: 'lanes', at: -799, dx: -20, rtl: true, then: 'swallowed' },
+  { over: 'head', at: -799, dx: -20, rtl: true, then: 'swallowed' },
+  { over: 'lanes', at: -800, dx: -20, rtl: true, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: 20, rtl: true, then: 'swallowed' },
+  { over: 'head', at: 0, dx: 20, dy: 4, rtl: true, then: 'swallowed' },
+  { over: 'lanes', at: -0.5, dx: 20, rtl: true, then: 'left' },
+  { over: 'head', at: -0.5, dx: 20, rtl: true, then: 'passed', to: 19.5 },
+  { over: 'head', at: -400, dx: 20, rtl: true, then: 'passed', to: -380 },
+  { over: 'lanes', at: -800, dx: 20, rtl: true, then: 'left' },
+  { over: 'head', at: -800, dx: 20, rtl: true, then: 'passed', to: -780 },
+  { over: 'lanes', at: 0, dx: -20, content: 400, rtl: true, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: 20, content: 400, rtl: true, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: -20, content: 401, rtl: true, then: 'swallowed' },
+  { over: 'lanes', at: 0, dx: -20, content: 402, rtl: true, then: 'left' },
 ];
 
 test('a sideways wheel, case by case: whether it is left alone, swallowed or passed on, with swallowBack on and off', () => {
@@ -224,7 +240,7 @@ test('a sideways wheel, case by case: whether it is left alone, swallowed or pas
     const t = mount({ swallowBack });
     for (const c of SIDE_CASES) {
       const name = `${JSON.stringify(c)} with swallowBack ${swallowBack}`;
-      placed(t.lanes, c.at, c.width ?? 400, c.content ?? 1200);
+      placed(t.lanes, c.at, c.width ?? 400, c.content ?? 1200, c.rtl);
       const event = wheel(c.over === 'lanes' ? t.lanes : t.head, { deltaX: c.dx, deltaY: c.dy ?? 0, deltaMode: c.mode ?? 0 });
       const then = c.then === 'swallowed' && !swallowBack ? 'left' : c.then;
       assert.equal(event.defaultPrevented, then !== 'left', name);
