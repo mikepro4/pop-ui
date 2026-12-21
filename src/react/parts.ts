@@ -62,8 +62,40 @@ export function joinRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
   return (value: T) => setRefs(value, ...refs);
 }
 
+/**
+ * Handlers that hear only what happens inside their element in the page. React passes an event from a part drawn
+ * elsewhere (a sheet, a menu, a popover at the end of the body) up through the tree that holds it, so a press in a
+ * dial's sheet would otherwise reach the panel the dial's row stands in.
+ */
+export function ownEvents<H extends Record<string, ((event: never) => void) | undefined>>(handlers: H): H {
+  const out: Record<string, unknown> = {};
+  for (const [name, fn] of Object.entries(handlers)) {
+    out[name] = fn
+      ? (event: { currentTarget: EventTarget | null; target: EventTarget | null }) => {
+          const at = event.currentTarget as Node | null;
+          if (at && typeof at.contains === 'function' && !at.contains(event.target as Node | null)) return;
+          (fn as (e: unknown) => void)(event);
+        }
+      : fn;
+  }
+  return out as H;
+}
+
 /** The layout effect in a browser and nothing on a server (where it would warn). */
 export const useBrowserLayoutEffect: typeof useLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
+
+/** True while developing: warnings are given only then. */
+export function developing(): boolean {
+  return typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
+}
+
+const warned = new Set<string>();
+/** Warns once per message, while developing. */
+export function warnOnce(message: string): void {
+  if (!developing() || warned.has(message)) return;
+  warned.add(message);
+  console.warn(`POP UI: ${message}`);
+}
 
 /**
  * The props of an element a part is handed (a trigger, a link drawn as a button) joined with the part's own: the

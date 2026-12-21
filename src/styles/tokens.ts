@@ -84,10 +84,7 @@ export const TOKENS = [
   '--pu-motion',
   '--pu-z-raised',
   '--pu-z-sticky',
-  '--pu-z-sheet',
-  '--pu-z-scrim',
   '--pu-z-modal',
-  '--pu-z-popover',
   '--pu-z-toast',
   '--pu-z-tooltip',
   '--pu-safe-top',
@@ -150,6 +147,7 @@ export const TOKENS = [
   '--pu-line-strong',
   '--pu-scrim',
   '--pu-shadow-float',
+  '--pu-shadow-sheet',
   '--pu-ink-1',
   '--pu-ink-2',
   '--pu-ink-off',
@@ -249,6 +247,10 @@ export const TOKENS = [
   '--pu-focus-ring',
   '--pu-focus-ring-on-accent',
   '--pu-kind',
+  '--pu-sheet-h',
+  '--pu-sheet-bottom',
+  '--pu-dial-x',
+  '--pu-dial-reset',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

@@ -20,6 +20,11 @@ export type LayerHandlers = {
   holds(node: Node): boolean;
   /** Its surface: kept live under a modal layer, and where focus can go when a layer above it closes. */
   surface(): HTMLElement | null;
+  /** What opened it: a layer opened from inside another one stands above it, even when both open in one commit. */
+  opener?(): Element | null;
+  /** The element that takes its place on the stack as --pu-layer (default: the surface), for a part whose surface and
+   *  scrim stand side by side in one element. */
+  stack?(): HTMLElement | null;
   modal?: boolean;
   /** Never holds a press (it takes none). */
   passive?: boolean;
@@ -132,16 +137,39 @@ function settle(doc: Document, stack: Stack): void {
   }
 }
 
+/**
+ * Every layer stands above every layer opened before it, whatever its kind: its place on the stack is written on it as
+ * --pu-layer (0, 1, 2…), from which the stylesheets work out its z-index, a modal one's scrim one step under it.
+ * Tooltips stand above them all by their own token.
+ */
+function order(stack: Stack): void {
+  stack.entries.forEach((entry, index) => {
+    const layer = entry.read();
+    const el = layer.stack?.() ?? layer.surface();
+    if (el && el.style.getPropertyValue('--pu-layer') !== String(index)) el.style.setProperty('--pu-layer', String(index));
+  });
+}
+
 function join(doc: Document, entry: Entry): () => void {
   const stack = stackFor(doc);
-  stack.entries.push(entry);
+  // A layer opened from inside one already on the stack goes above it. Layers that open in the same commit join
+  // inner first (React runs a child's effects before its parent's): one whose opener lies inside this one's surface
+  // was opened from it, so this one takes its place below it.
+  const surface = entry.read().surface();
+  const above = surface ? stack.entries.findIndex((other) => {
+    const from = other.read().opener?.();
+    return Boolean(from && surface.contains(from));
+  }) : -1;
+  stack.entries.splice(above >= 0 ? above : stack.entries.length, 0, entry);
   listen(doc, stack);
   settle(doc, stack);
+  order(stack);
   return () => {
     const at = stack.entries.indexOf(entry);
     if (at < 0) return;
     stack.entries.splice(at, 1);
     settle(doc, stack);
+    order(stack);
     if (!stack.entries.length) stack.stopListening?.();
   };
 }

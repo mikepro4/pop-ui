@@ -234,7 +234,6 @@
 
     /* Whatever its tone: the key's and the chosen tool's own fills give way to Highlight here too. */
     .pu-button[data-pressed],
-    .pu-button[data-pressed][data-tone],
     .pu-iconbutton[data-pressed],
     .pu-iconbutton[data-pressed][data-tone] {
       forced-color-adjust: none;

@@ -1,0 +1,458 @@
+/*
+ * The Dial: a head with the name and a large figure, a ruler whose ticks slide under a still needle (one every
+ * --pu-dial-step, a long one every five, faint past the range's ends, a dot at the reset value), and a foot with
+ * minus, plus, the fine chip and Reset; every target at least 44 px, 8 px apart, at a desk as under a finger. The
+ * scale's place is written on the Dial as --pu-dial-x on every move, and moves by translate only. The number pad: a
+ * modal sheet of keys.
+ *
+ *   rest       the figure, the needle in ink 1 over the ruler, the dot at the reset value
+ *   pressed    the figure, minus and plus take the press fill at once; nothing scales under a thumb
+ *   dragging   the ruler follows the finger; while fine, the chip beside plus (nothing moves)
+ *   disabled   at 40%, no gesture; the reason under the head
+ *   mixed      the figure says Mixed; the needle stands over no number
+ *   keyed      the needle and the name in the key colour; the slot filled
+ *   between    the name in the key colour; the slot with its dot
+ *   error      (the pad) a figure out of range: its line in the danger colour
+ */
+
+@layer pop-ui.components {
+  .pu-dial {
+    /* Written by the Dial: how far along the range the value stands, and where the reset value is. */
+    --pu-dial-x: 0px;
+    --pu-dial-reset: 0px;
+
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+
+    &[data-disabled] {
+      opacity: 0.4;
+    }
+  }
+
+  .pu-dial__head {
+    /* The key slot is a 44 px target here, whatever the scope. */
+    --pu-row-key: 44px;
+
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  .pu-dial__name {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-dial__label {
+    overflow: hidden;
+    font: var(--pu-weight-title) var(--pu-type) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-dial[data-keyed] .pu-dial__label {
+    color: var(--pu-key);
+  }
+
+  .pu-dial__about,
+  .pu-dial__reason {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-dial__figure,
+  .pu-dial__input {
+    display: inline-flex;
+    flex: none;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px;
+    box-sizing: border-box;
+    min-width: 88px;
+    height: 44px;
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type-big) / 44px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* A number and its unit keep their own order in a right-to-left page: "0.64 s", never "s 0.64". */
+  .pu-dial__figure,
+  .pu-pad__figure {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .pu-dial__figure:active:not([aria-disabled]) {
+    background: var(--pu-press);
+  }
+
+  .pu-dial__input {
+    width: 132px;
+    background: var(--pu-well);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-dial__unit {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+  }
+
+  .pu-dial__key {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The ruler: the needle stands still in the middle; the scale moves under it. Faded over its outer 18% each side. */
+  .pu-dial__ruler {
+    position: relative;
+    height: var(--pu-dial-ruler);
+    overflow: hidden;
+    border-radius: var(--pu-radius-control);
+    background-image:
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1px, transparent 1px var(--pu-dial-step)),
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    background-repeat: repeat-x;
+    background-position:
+      calc(50% - var(--pu-dial-x)) 100%,
+      calc(50% - var(--pu-dial-x)) 100%;
+    background-size:
+      100% 12px,
+      100% 20px;
+    cursor: var(--pu-cursor-resize-ew);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  }
+
+  [data-density="compact"] .pu-dial__ruler,
+  .pu-dial[data-compact] .pu-dial__ruler {
+    height: 44px;
+  }
+
+  /* The scale: the range's ticks at full strength, from its minimum to its maximum. */
+  .pu-dial__scale {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    translate: calc(-1 * var(--pu-dial-x)) 0;
+    background-image:
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.26) 0 1px, transparent 1px var(--pu-dial-step)),
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.55) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    background-repeat: repeat-x;
+    background-position:
+      0 100%,
+      0 100%;
+    background-size:
+      calc(100% + 1px) 12px,
+      calc(100% + 1.5px) 20px;
+    will-change: translate;
+  }
+
+  /* With no range the strong ticks run the whole ruler. */
+  .pu-dial__ruler:not([data-bounded]) .pu-dial__scale {
+    left: -2400px;
+    width: 4800px;
+    translate: 0 0;
+    background-position:
+      calc(2400px - var(--pu-dial-x)) 100%,
+      calc(2400px - var(--pu-dial-x)) 100%;
+  }
+
+  /* A paint along the range in which the strokes are drawn: the ticks are its windows. */
+  .pu-dial__paint {
+    position: absolute;
+    inset: 0;
+    mask-image:
+      repeating-linear-gradient(to right, #000 0 1px, transparent 1px var(--pu-dial-step)),
+      repeating-linear-gradient(to right, #000 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    mask-position:
+      0 100%,
+      0 100%;
+    mask-size:
+      100% 12px,
+      100% 20px;
+    mask-repeat: repeat-x;
+  }
+
+  .pu-dial__needle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - 1px);
+    width: 2px;
+    border-radius: 1px;
+    corner-shape: round;
+    background: var(--pu-ink-1);
+  }
+
+  .pu-dial[data-keyed="here"] .pu-dial__needle {
+    background: var(--pu-key);
+  }
+
+  .pu-dial[data-mixed] .pu-dial__needle {
+    opacity: 0.3;
+  }
+
+  /* The reset value: a dot of 5 px on the scale, grown to 1.4 times when the value is at it. */
+  .pu-dial__dot {
+    position: absolute;
+    top: 6px;
+    left: calc(var(--pu-dial-reset) - 2.5px);
+    width: 5px;
+    height: 5px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-ink-2);
+  }
+
+  .pu-dial__ruler:not([data-bounded]) .pu-dial__dot {
+    left: calc(2400px + var(--pu-dial-reset) - 2.5px);
+  }
+
+  .pu-dial[data-at-reset] .pu-dial__dot {
+    top: 5px;
+    width: 7px;
+    height: 7px;
+    margin-left: -1px;
+    background: var(--pu-ink-1);
+  }
+
+  /* The number, written by the Dial during a gesture. */
+  .pu-dial__number {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-dial__foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  .pu-dial__step {
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 14px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+    -webkit-tap-highlight-color: transparent;
+
+    &:active:not(:disabled) {
+      background: var(--pu-press);
+    }
+  }
+
+  /* The fine chip stands in the room beside plus, so nothing moves when it shows. */
+  .pu-dial__fine {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+    height: 28px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-dial[data-fine] .pu-dial__fine {
+    flex: 0 1 auto;
+    margin-inline-end: auto;
+    padding: 0 10px;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-3);
+  }
+
+  .pu-dial__reset {
+    flex: none;
+    min-width: 44px;
+    height: 44px;
+    margin-block: 0;
+    margin-inline: auto 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+
+    &:active:not(:disabled) {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-dial[data-fine] .pu-dial__reset {
+    margin-inline-start: 0;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the pad */
+
+  .pu-pad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pu-pad__figure {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px;
+    min-height: 44px;
+    font: var(--pu-weight-title) 28px / 44px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-pad__number[data-empty] {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-pad__unit {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) 13px / 1 var(--pu-font-sans);
+  }
+
+  .pu-pad__line {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) 13px / 1.3 var(--pu-font-sans);
+    text-align: end;
+  }
+
+  .pu-pad[data-error] .pu-pad__line {
+    color: var(--pu-danger);
+  }
+
+  .pu-pad__keys {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pu-pad__key {
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) 17px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+
+    &:active {
+      background: var(--pu-press);
+    }
+
+    & > svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    &[data-key="reset"] {
+      font-size: 15px;
+      font-weight: var(--pu-weight-title);
+    }
+
+    /* Done, the one filled key, takes the last two places of its row. */
+    &[data-done] {
+      grid-column: span 2;
+      background: var(--pu-accent-fill);
+      color: var(--pu-on-accent);
+      font-size: 15px;
+      font-weight: var(--pu-weight-title);
+    }
+
+    &[data-done]:active {
+      background: var(--pu-accent-fill-hover);
+    }
+
+    &[data-done]:focus-visible {
+      box-shadow: var(--pu-focus-ring-on-accent);
+    }
+  }
+
+  /* A contrast theme: the needle and the ticks in the text colour, the buttons in the system's. */
+  @media (forced-colors: active) {
+    .pu-dial__ruler {
+      border: 1px solid CanvasText;
+      forced-color-adjust: none;
+      background-image:
+        repeating-linear-gradient(to right, GrayText 0 1px, transparent 1px var(--pu-dial-step)),
+        repeating-linear-gradient(to right, GrayText 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    }
+
+    .pu-dial__scale {
+      forced-color-adjust: none;
+      background-image:
+        repeating-linear-gradient(to right, CanvasText 0 1px, transparent 1px var(--pu-dial-step)),
+        repeating-linear-gradient(to right, CanvasText 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    }
+
+    .pu-dial__needle {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+
+    .pu-dial__dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-dial__step,
+    .pu-dial__reset,
+    .pu-dial__figure,
+    .pu-pad__key {
+      border: 1px solid ButtonText;
+      color: ButtonText;
+    }
+
+    .pu-pad__key[data-done] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-dial[data-fine] .pu-dial__fine {
+      border: 1px solid CanvasText;
+    }
+  }
+}

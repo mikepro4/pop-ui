@@ -37,7 +37,8 @@ const under = (b: Block, prelude: string) => b.path.slice(0, -1).includes(prelud
 const CONTEXTUAL = new Set(['--pu-kind', '--pu-cursor-now']);
 
 /** Tokens deliberately left for components to declare (none yet: each part adds its own tier-3 values). */
-const LEFT_TO_COMPONENTS = new Set<string>();
+// Written by the parts themselves, on their own elements: the place a layer holds on the layer stack.
+const LEFT_TO_COMPONENTS = new Set<string>(['--pu-layer']);
 
 test('index.css orders the four layers inside pop-ui and imports every sheet in that order', () => {
   const index = loadIndex();

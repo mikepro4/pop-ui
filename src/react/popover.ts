@@ -23,7 +23,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, standBeside, watchSize, watchViewport } from './float.ts';
+import { edgesOf, followScope, keepScroll, standBeside, watchSize, watchViewport } from './float.ts';
 import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
@@ -96,6 +96,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       modal,
       holds: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
       surface: () => surface.current,
+      opener: () => triggerEl.current ?? anchorElement(anchor) ?? opener.current.element,
       escape: () => close('keys'),
       // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
       ...(modal ? {} : { outside: () => close('outside') }),
@@ -177,9 +178,11 @@ export function Popover(props: PopoverProps): JSX.Element {
       again();
     });
     const stopSize = watchSize([el, anchorElement(anchor) ?? triggerEl.current], again);
+    const stopKeep = keepScroll(el);
     return () => {
       stopView();
       stopSize();
+      stopKeep();
       if (frame) view?.cancelAnimationFrame(frame);
     };
   }, [open]);

@@ -37,6 +37,9 @@ export const SHEETS = [
   'components/value.css',
   'components/keyframe.css',
   'components/value-row.css',
+  'components/sheet.css',
+  'components/panel.css',
+  'components/dial.css',
 ] as const;
 
 export function stripComments(text: string): string {

@@ -22,9 +22,11 @@ import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
-import type { UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
+import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress, type LongPressAt } from './use-long-press.ts';
+import { useLongPress } from './use-long-press.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValue } from './use-value.ts';
 
 /** The fourteen states. Shown on the element as data-state; never invented by a consumer. */
@@ -79,6 +81,10 @@ export type ValueProps = Omit<ValueSpec, 'value'> &
 export type ValueControl = {
   v: UseValue;
   value: number;
+  /** A commit of a gesture made elsewhere for this value (a dial in a sheet): kept as the value's own. */
+  commit: (commit: Commit<number>) => void;
+  /** That gesture's cancel. */
+  cancel: (from: number, gesture: string) => void;
   messages: Messages;
   well: { current: HTMLElement | null };
   fill: { current: HTMLElement | null };
@@ -143,6 +149,16 @@ export function useValueControl(props: ValueProps): ValueControl {
     [messages],
   );
 
+  const commitOwn = (commit: Commit<number>): void => {
+    if (latest.current.value === undefined) setOwn(commit.value);
+    setSettled((n) => n + 1);
+    latest.current.onCommit(commit);
+  };
+  const cancelOwn = (from: number, gesture: string): void => {
+    setSettled((n) => n + 1);
+    latest.current.onCancel?.(from, gesture);
+  };
+
   const options: UseValueOptions = {
     label: props.label,
     value,
@@ -150,15 +166,8 @@ export function useValueControl(props: ValueProps): ValueControl {
     resetValue: props.resetValue,
     disabled: !!props.disabled || !!props.loading,
     draw: (at, written) => draw(at, written),
-    onCommit: (commit) => {
-      if (latest.current.value === undefined) setOwn(commit.value);
-      setSettled((n) => n + 1);
-      latest.current.onCommit(commit);
-    },
-    onCancel: (from, gesture) => {
-      setSettled((n) => n + 1);
-      latest.current.onCancel?.(from, gesture);
-    },
+    onCommit: (commit) => commitOwn(commit),
+    onCancel: (from, gesture) => cancelOwn(from, gesture),
   };
   if (props.onInput) options.onInput = (next, gesture) => latest.current.onInput?.(next, gesture);
   for (const key of SPEC_KEYS) if (props[key] !== undefined) (options as Record<string, unknown>)[key] = props[key];
@@ -170,36 +179,11 @@ export function useValueControl(props: ValueProps): ValueControl {
     draw(value, v.shown, !!props.mixed);
   });
 
-  return { v, value, messages, well, fill, number };
+  return { v, value, commit: commitOwn, cancel: cancelOwn, messages, well, fill, number };
 }
 
 // ------------------------------------------------------------------------------------------ the value's own menu
 
-/** Where a part's own menu opens, and how: a right click (pointer), a finger or a pen held still (hold), ⇧ F10 or the
- *  Menu key (keyboard). */
-export type MenuPlace = { x: number; y: number; how: 'keyboard' | 'pointer' | 'hold' };
-
-/** The place of a right click or a long press. */
-export function placeOf(at: LongPressAt): MenuPlace {
-  return { x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' };
-}
-
-/**
- * A part's own menu at a place: the overlays' Menu, opened at a point taken on `from` (whose theme, density and
- * direction it takes, and where focus goes back), closed by its own lines, Esc, ⇥ or a press outside.
- */
-export function partMenu(items: readonly MenuEntry[], place: MenuPlace, label: string, from: HTMLElement | null, onClose: () => void): ReactElement {
-  return h(Menu, {
-    items,
-    label,
-    open: true,
-    anchor: { x: place.x, y: place.y, from },
-    openedBy: place.how,
-    onOpenChange: (open: boolean) => {
-      if (!open) onClose();
-    },
-  });
-}
 
 /** The menu a right click, ⇧ F10, the Menu key or a long press opens. */
 export function useMenuPlace(): { place: MenuPlace | null; open(place: MenuPlace): void; close(): void } {
@@ -243,16 +227,7 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
   };
 }
 
-/** ⇧ F10 or the Menu key: the menu, opened at the element by the keyboard. */
-export function isMenuKey(event: { key: string; shiftKey: boolean }): boolean {
-  return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-}
 
-/** ⇧ F10 or the Menu key: the menu at the element, under its start. */
-export function placeAt(element: Element): MenuPlace {
-  const box = element.getBoundingClientRect();
-  return { x: box.left, y: box.bottom + 4, how: 'keyboard' };
-}
 
 // ------------------------------------------------------------------------------------------------- drawing it
 

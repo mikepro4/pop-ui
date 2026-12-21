@@ -53,9 +53,9 @@ export function edgesOf(element: Element): Edges {
  */
 export function standBeside(part: HTMLElement, anchor: Edges, ask: Omit<Request, 'anchor' | 'width' | 'height' | 'viewport'>, hold = false): Placement {
   const view = part.ownerDocument.defaultView;
-  // Its own height is measured with the held height let go, which scrolls whatever scrolls inside it back to the top:
-  // where each was scrolled is kept and put back once the height is held again.
-  const scrolled = hold ? [part, ...Array.from(part.querySelectorAll<HTMLElement>('*'))].filter((el) => el.scrollTop > 0).map((el) => [el, el.scrollTop] as const) : [];
+  // Its own height is measured with the held height let go, which scrolls back to the top whatever scrolls inside it:
+  // each is put back where keepScroll saw it last, so nothing is read here.
+  const scrolled = hold ? Array.from(scrolledIn.get(part) ?? []) : [];
   if (hold) part.style.maxHeight = '';
   const placed = placeBeside({
     ...ask,
@@ -68,10 +68,36 @@ export function standBeside(part: HTMLElement, anchor: Edges, ask: Omit<Request,
   part.style.left = `${Math.round(placed.box.left)}px`;
   part.style.top = `${Math.round(placed.box.top)}px`;
   if (hold && part.offsetHeight > placed.room) part.style.maxHeight = `${Math.floor(placed.room)}px`;
-  for (const [el, top] of scrolled) el.scrollTop = top;
+  for (const [el, [top, left]] of scrolled) {
+    el.scrollTop = top;
+    el.scrollLeft = left;
+  }
   part.setAttribute('data-side', placed.side);
   part.setAttribute('data-placed', '');
   return placed;
+}
+
+/** For each open part, what inside it is scrolled, and where: written as it scrolls, read by standBeside. */
+const scrolledIn = new WeakMap<Element, Map<Element, readonly [number, number]>>();
+
+/**
+ * While a part is open, notes every element inside it (itself too) that a person scrolls, with one listener on the
+ * part in the capture phase; a placement then puts exactly those back. Returns the way to stop, which forgets them.
+ */
+export function keepScroll(part: HTMLElement): () => void {
+  const seen = new Map<Element, readonly [number, number]>();
+  scrolledIn.set(part, seen);
+  const heard = (event: Event): void => {
+    const el = event.target;
+    if (!(el instanceof Element)) return;
+    if (el.scrollTop || el.scrollLeft) seen.set(el, [el.scrollTop, el.scrollLeft]);
+    else seen.delete(el);
+  };
+  part.addEventListener('scroll', heard, true);
+  return () => {
+    part.removeEventListener('scroll', heard, true);
+    scrolledIn.delete(part);
+  };
 }
 
 /**

@@ -1,0 +1,332 @@
+/*
+ * Panel and Section. A panel: the panel ground, its corners the asset radius, the floating shadow; a head of 36 px
+ * (12 px in at the start, 6 at the end) parted from the body by a straight hairline across its inner width; the
+ * body its one scroller (POP UI's bar on Windows and Linux, the system's on a Mac); a foot under a hairline. It draws
+ * no ring of its own: the control inside does. Under a finger its children stand in a sheet, its actions on the
+ * first line, 44 px and 8 apart.
+ *
+ * A section: a head of 28 px (the scope's target when larger, 44 under a finger) whose chevron stands before the
+ * title, always shown, turned a quarter when open; a straight hairline between two sections; folded, its hint at the
+ * head's end, cut with an ellipsis. Its body folds by its own height, and moves only after a person pressed a head.
+ *
+ *   rest       open: the chevron down in ink 3, the actions at 55%; folded: the chevron right, the hint
+ *   hover      the chevron in ink 2 and the actions at full; nothing appears or disappears
+ *   pressed    the head's fill one step up; nothing scales
+ *   disabled   the title in the disabled ink
+ *   loading    the head stays; quiet rows of a row's height
+ */
+
+@layer pop-ui.components {
+  .pu-panel {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-panel__head {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-gap);
+    height: max(var(--pu-panel-head), var(--pu-target));
+    padding-block: 0;
+    padding-inline: 12px 6px;
+
+    /* Tabs in its place are cut at their end and never run under the actions. */
+    & > :first-child:not(.pu-panel__actions) {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: var(--pu-hairline);
+      background: var(--pu-line);
+    }
+  }
+
+  .pu-panel__title {
+    margin: 0;
+    overflow: hidden;
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-panel__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+
+    /* In the sheet: the first line of its body, 44 px targets 8 px apart. */
+    &[data-in-sheet] {
+      gap: 8px;
+      margin: 0 0 8px;
+    }
+  }
+
+  .pu-panel__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: var(--pu-panel-pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    &[data-flush] {
+      padding: 0;
+    }
+  }
+
+  .pu-panel__foot {
+    position: relative;
+    flex: none;
+    padding: var(--pu-panel-pad);
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: var(--pu-hairline);
+      background: var(--pu-line);
+    }
+  }
+
+  .pu-panel__sheet {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pu-skeleton-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pu-skeleton-row {
+    display: flex;
+    align-items: center;
+    height: var(--pu-row);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- Section */
+
+  .pu-section {
+    position: relative;
+    padding: 4px 8px;
+
+    & + .pu-section::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 8px;
+      left: 8px;
+      height: var(--pu-hairline);
+      background: var(--pu-line);
+    }
+  }
+
+  .pu-section__head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: max(var(--pu-section-head), var(--pu-target));
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .pu-section__heading {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font: inherit;
+  }
+
+  /* The toggle fills the head, 4 px inside, 6 px between its parts; the chevron 2 px into the margin. */
+  .pu-section__toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: calc(100% + 2px);
+    min-height: max(var(--pu-section-head), var(--pu-target));
+    margin-block: 0;
+    margin-inline: -2px 0;
+    padding-block: 0;
+    padding-inline: 0 4px;
+    border: 0;
+    border-radius: var(--pu-radius-md);
+    background: transparent;
+    color: var(--pu-ink-1);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:active:not([aria-disabled]) {
+      background: var(--pu-fill-2);
+    }
+
+    &:hover .pu-section__chevron {
+      color: var(--pu-ink-2);
+    }
+  }
+
+  .pu-section__chevron {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    color: var(--pu-ink-3);
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  /* Pointing right folded (left in a right-to-left panel), down when open. */
+  .pu-section:dir(rtl) .pu-section__chevron {
+    rotate: 0.5turn;
+  }
+
+  .pu-section[data-open="true"] .pu-section__chevron {
+    rotate: 0.25turn;
+  }
+
+  .pu-section[data-animate] .pu-section__chevron {
+    transition:
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      rotate var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  .pu-section__title {
+    flex: none;
+    font: var(--pu-weight-title) var(--pu-type) / 1.2 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-section__count {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-section__hint {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-inline-start: auto;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-section[data-disabled] .pu-section__title {
+    color: var(--pu-ink-off);
+  }
+
+  .pu-section__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    opacity: 0.55;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-section:hover .pu-section__actions,
+  .pu-section__actions:focus-within {
+    opacity: 1;
+  }
+
+  /* Under a finger the actions are at full, 8 px apart. */
+  [data-density="touch"] .pu-section__actions {
+    gap: 8px;
+    opacity: 1;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-section__actions {
+      gap: 8px;
+      opacity: 1;
+    }
+  }
+
+  /* The body folds by its own height: a row of the grid going from its content's height to none. */
+  .pu-section__body {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+
+  .pu-section[data-open="false"] .pu-section__body {
+    grid-template-rows: 0fr;
+    visibility: hidden;
+  }
+
+  .pu-section[data-animate] .pu-section__body {
+    transition:
+      grid-template-rows var(--pu-duration-open) var(--pu-ease-out),
+      visibility var(--pu-duration-open) allow-discrete;
+  }
+
+  .pu-section__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+    padding: 2px 0 8px;
+    overflow: hidden;
+  }
+
+  .pu-section[data-open="false"] .pu-section__rows {
+    padding-block: 0;
+  }
+
+  .pu-section[data-animate] .pu-section__rows {
+    transition: padding-block var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  /* A contrast theme: the toggle keeps the system's colours and the hairlines are drawn. */
+  @media (forced-colors: active) {
+    .pu-panel {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-panel__head::after,
+    .pu-panel__foot::before,
+    .pu-section + .pu-section::before {
+      background: CanvasText;
+    }
+
+    .pu-section__toggle {
+      color: ButtonText;
+    }
+
+    .pu-section__chevron,
+    .pu-section__count,
+    .pu-section__hint {
+      color: CanvasText;
+    }
+  }
+}

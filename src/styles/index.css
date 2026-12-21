@@ -25,3 +25,6 @@
 @import "./components/value.css";
 @import "./components/keyframe.css";
 @import "./components/value-row.css";
+@import "./components/sheet.css";
+@import "./components/panel.css";
+@import "./components/dial.css";

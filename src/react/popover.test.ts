@@ -455,3 +455,38 @@ test('a popover stays open when the window loses focus', async () => {
   assert.ok(surface());
   m.unmount();
 });
+
+test('held to its room, a part keeps the scroll of a scroller deep inside it across a re-place, reads none, and forgets on close', async () => {
+  const { keepScroll, standBeside } = await import('./float.ts');
+  const part = dom.document.createElement('div');
+  const body = dom.document.createElement('div');
+  const deep = dom.document.createElement('div');
+  const still = dom.document.createElement('div');
+  body.append(deep, still);
+  part.append(body);
+  dom.document.body.append(part);
+  let deepTop = 0;
+  let deepLeft = 0;
+  let stillReads = 0;
+  Object.defineProperty(deep, 'scrollTop', { configurable: true, get: () => deepTop, set: (v: number) => (deepTop = v) });
+  Object.defineProperty(deep, 'scrollLeft', { configurable: true, get: () => deepLeft, set: (v: number) => (deepLeft = v) });
+  Object.defineProperty(still, 'scrollTop', { configurable: true, get: () => (stillReads += 1, 0), set: () => {} });
+  const stop = keepScroll(part);
+  deepTop = 200;
+  deepLeft = 40;
+  deep.dispatchEvent(new dom.Event('scroll'));
+  // Letting the held height go scrolls it back to the start, as a browser does.
+  deepTop = 0;
+  deepLeft = 0;
+  standBeside(part, { left: 10, top: 10, right: 20, bottom: 20 }, { side: 'bottom' }, true);
+  assert.equal(deepTop, 200, 'the deep list is where it was');
+  assert.equal(deepLeft, 40, 'across as well');
+  assert.equal(stillReads, 0, 'nothing that never scrolled is read');
+  stop();
+  deepTop = 90;
+  deep.dispatchEvent(new dom.Event('scroll'));
+  deepTop = 0;
+  standBeside(part, { left: 10, top: 10, right: 20, bottom: 20 }, { side: 'bottom' }, true);
+  assert.equal(deepTop, 0, 'closed: its listener is gone and nothing is put back');
+  part.remove();
+});

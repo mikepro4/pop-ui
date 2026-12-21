@@ -11,15 +11,19 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
   type SyntheticEvent,
 } from 'react';
+import { useTouchScope } from './density.ts';
+import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
+import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 import {
@@ -56,7 +60,11 @@ export type RowParts = {
   disabled?: boolean | string;
 };
 
-export type ValueRowProps = ValueProps & Omit<RowParts, 'label' | 'keyed' | 'disabled'>;
+export type ValueRowProps = ValueProps &
+  Omit<RowParts, 'label' | 'keyed' | 'disabled'> & {
+    /** Under the touch scope a tap on the row (but its key slot) opens the Dial in a sheet. Default true. */
+    dial?: boolean;
+  };
 
 /** The same housing for a control that is not a number (a choice, a select, a colour). */
 export type CustomRowProps = RowParts & { onReset?: () => void; children: ReactNode; ref?: Ref<HTMLDivElement> };
@@ -89,6 +97,12 @@ type Shell = {
   setPlace: (place: MenuPlace | null) => void;
   /** A right click, or a finger or a pen held still: the menu. */
   press: LongPressHandlers;
+  /** Under a finger, a tap on the row (but its key slot): the Dial in a sheet. */
+  tap?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
+  /** The row in its one-line touch form, whose tap opens the Dial. */
+  dial?: boolean;
+  /** Drawn after the row: the sheet with its Dial. */
+  extra?: ReactNode;
 };
 
 /** The words added to the control's description, in this order. */
@@ -186,8 +200,14 @@ function drawRow(shell: Shell): JSX.Element {
         'data-keyed': keyed !== 'none' ? keyed : undefined,
         'data-linked': parts.linked ? '' : undefined,
         'data-changed': changed ? '' : undefined,
-        'data-stacked': parts.stacked ? '' : undefined,
+        'data-stacked': parts.stacked && !shell.dial ? '' : undefined,
         'data-disabled': off ? '' : undefined,
+        'data-dial': shell.dial ? '' : undefined,
+        onClick: shell.tap
+          ? (event: ReactMouseEvent<HTMLElement>) => {
+              if (inside(event) && !(event.target as Element).closest?.('.pu-value-row__key')) shell.tap?.(event);
+            }
+          : undefined,
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
           if (!inside(event) || !isMenuKey(event) || event.defaultPrevented) return;
           event.preventDefault();
@@ -216,9 +236,9 @@ function drawRow(shell: Shell): JSX.Element {
             label: parts.label,
             more: tipLines,
             kind: 'label',
-            // Beside the name, away from the row's control (never over the row above, nor over its own control);
-            // without room there, below the name.
-            side: 'left',
+            // Beside the name at the line's start, away from the row's control (the left, or the right in a row that
+            // reads right to left: never over the row above, nor over its own control); without room there, below it.
+            side: 'start',
             fallback: 'bottom',
             align: 'start',
             disabled: busy,
@@ -235,6 +255,7 @@ function drawRow(shell: Shell): JSX.Element {
       said ? h('span', { id: aboutId, hidden: true }, said) : null,
     ),
     place ? partMenu(lines, place, messages.menuOf(parts.label), shell.focusable(), () => setPlace(null)) : null,
+    shell.extra ?? null,
   );
 }
 
@@ -264,7 +285,15 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   // After a hold the press under it is no longer a scrub, nor a press that focuses the field.
   const shell = useShellState(menuOff, () => v.cancel());
   const changed = props.changed ?? value !== props.resetValue;
-  const focusable = () => (control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current) as HTMLElement | null;
+  // Under a finger, with the dial (the default): one 52 px line whose tap opens the Dial in a sheet. Known after the
+  // first render, so a server and the browser's first render draw the desk's form.
+  const rowEl = useRef<HTMLDivElement | null>(null);
+  const readout = useRef<HTMLButtonElement | null>(null);
+  const touch = useTouchScope(() => rowEl.current);
+  const dialForm = touch && props.dial !== false;
+  const [dialOpen, setDialOpen] = useState(false);
+  const focusable = () =>
+    (dialForm ? readout.current : (control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current)) as HTMLElement | null;
   const home = () => control.well.current?.ownerDocument;
 
   const base = valueLines(props, control, home);
@@ -278,7 +307,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   if (state === 'rest' && changed) state = 'overridden';
 
   const off = !!props.disabled || !!props.loading;
-  const name = off
+  const name = off || dialForm
     ? {}
     : {
         ...v.scrubProps,
@@ -302,6 +331,63 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     },
     { reason: reasonId },
   );
+  const unit = props.unit && !props.mixed ? h('span', { className: 'pu-value-row__unit', 'aria-hidden': true }, props.unit) : null;
+  const readout$ = h(
+    'button',
+    {
+      ref: readout,
+      type: 'button',
+      className: 'pu-value-row__readout',
+      'aria-label': `${props.label}: ${v.said}`,
+      'aria-describedby': said ? aboutId : undefined,
+      'aria-haspopup': 'dialog',
+      'aria-expanded': dialOpen,
+      'aria-disabled': off || undefined,
+    },
+    h('span', { className: 'pu-value-row__figure' }, props.mixed ? messages.mixed : v.shown || '–'),
+    unit,
+  );
+  const dialSheet = dialForm
+    ? h(Sheet, {
+        modal: true,
+        closable: true,
+        detents: ['fit'],
+        detent: dialOpen ? 'fit' : 'closed',
+        onDetent: (d) => {
+          if (d === 'closed') setDialOpen(false);
+        },
+        title: props.label,
+        children: h(Dial, {
+          label: props.label,
+          value,
+          step: props.step,
+          resetValue: props.resetValue,
+          ...(props.min !== undefined ? { min: props.min } : {}),
+          ...(props.max !== undefined ? { max: props.max } : {}),
+          ...(props.unit !== undefined ? { unit: props.unit } : {}),
+          ...(props.units !== undefined ? { units: props.units } : {}),
+          ...(props.precision !== undefined ? { precision: props.precision } : {}),
+          ...(props.format !== undefined ? { format: props.format } : {}),
+          ...(props.about !== undefined ? { about: props.about } : {}),
+          ...(props.keyed !== undefined ? { keyed: props.keyed } : {}),
+          ...(props.onKey ? { onKey: props.onKey } : {}),
+          ...(props.mixed ? { mixed: true } : {}),
+          ...(props.disabled ? { disabled: props.disabled } : {}),
+          ...(props.onInput ? { onInput: props.onInput } : {}),
+          onCommit: control.commit,
+          onCancel: control.cancel,
+          ...(menuOff
+            ? {}
+            : {
+                onMenu: () => {
+                  const at = rowEl.current?.ownerDocument.activeElement;
+                  const box = (at instanceof Element ? at : readout.current)?.getBoundingClientRect();
+                  if (box) shell.setPlace({ x: box.left, y: box.bottom + 4, how: 'hold' });
+                },
+              }),
+        }),
+      })
+    : null;
   return drawRow({
     parts,
     state,
@@ -311,12 +397,23 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     aboutId,
     said,
     name,
-    control: drawn,
+    control: dialForm ? readout$ : drawn,
     lines,
+    rootRef: rowEl,
     focusable,
     place: shell.place,
     setPlace: shell.setPlace,
     press: shell.press,
+    dial: dialForm,
+    // The readout is what opened the Dial (a tap on the name lands on nothing that takes focus): focus goes back to it.
+    tap:
+      dialForm && !off
+        ? () => {
+            readout.current?.focus({ preventScroll: true });
+            setDialOpen(true);
+          }
+        : undefined,
+    extra: dialSheet,
   });
 }
 
