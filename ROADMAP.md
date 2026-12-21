@@ -6,7 +6,7 @@ Parts are used by POP's own editor as soon as they are merged, from a draft entr
 
 ## 0.0: The first commit
 
-The rules of the repository and the guard (in now). Then the tokens and the three densities in plain CSS; the model of keys and easing, with no React and no dependency; the value contract (`useValue`), the value and its row, the key diamond; one live page; a release that attaches a tarball.
+In 0.0.1: the rules of the repository and the guard; the tokens and the three densities in plain CSS; the model of keys and easing, with no React and no dependency; the value contract (`useValue`), the value and its row, the key diamond; one live page; a release that attaches a tarball.
 
 **Proof:** the time model gives the same values as POP's own player for every easing POP stores; on the live page, a value row scrubs, keys and undoes as one step.
 
