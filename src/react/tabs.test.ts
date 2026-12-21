@@ -187,3 +187,21 @@ test('End in a list that scrolls shows the last tab whole and clear of the fade,
   // Effects (the third, the last that can be chosen) ends at 244: shown to 194 − 16, so 66 px of scroll.
   assert.equal(scroll, 66);
 });
+
+test('⇧ with a wheel turned down scrolls a list that scrolls toward its end, and changes no view', () => {
+  const heard: string[] = [];
+  mount(h(View, { onChange: (id) => heard.push(id) }));
+  const list = dom.document.querySelector<HTMLElement>('[role="tablist"]')!;
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 200 });
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 100 });
+  let scroll = 0;
+  Object.defineProperty(list, 'scrollLeft', { configurable: true, get: () => scroll, set: (v: number) => (scroll = v) });
+  const event = new dom.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 });
+  Object.defineProperty(event, 'shiftKey', { value: true });
+  act(() => {
+    list.dispatchEvent(event);
+  });
+  assert.equal(scroll, 40);
+  assert.ok(event.defaultPrevented, 'the page does not scroll with it');
+  assert.deepEqual(heard, []);
+});

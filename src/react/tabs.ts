@@ -144,8 +144,19 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
     if (!box) return;
     edges(box);
     const heard = (): void => edges(box);
+    // ⇧ with a wheel turned up or down scrolls a list that scrolls along its line (every system does not turn it
+    // sideways itself), toward its end with a turn down; it never changes the view.
+    const wheel = (event: WheelEvent): void => {
+      if (!event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || box.scrollWidth <= box.clientWidth + 1) return;
+      event.preventDefault();
+      box.scrollLeft += isRtl(box) ? -event.deltaY : event.deltaY;
+    };
     box.addEventListener('scroll', heard, { passive: true });
-    return () => box.removeEventListener('scroll', heard);
+    box.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      box.removeEventListener('scroll', heard);
+      box.removeEventListener('wheel', wheel);
+    };
   }, [fit.over, fit.form]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
