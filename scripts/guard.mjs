@@ -182,7 +182,8 @@ export function main(argv, cwd) {
   }
   const { label, files } = collected;
   const refusals = files.flatMap(([file, bytes]) => checkFile(file, bytes));
-  const count = `${files.length} ${label} file${files.length === 1 ? '' : 's'}`;
+  const plural = files.length === 1 ? '' : 's';
+  const count = label.startsWith('changed') ? `${files.length} file${plural} ${label}` : `${files.length} ${label} file${plural}`;
   if (refusals.length === 0) {
     console.log(`The guard read ${count}: nothing refused.`);
     return 0;
