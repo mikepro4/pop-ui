@@ -27,7 +27,7 @@ afterEach(cleanup);
 const ALL: readonly Consumer[] = ['C', 'E', 'N', 'E′', 'E″', 'L', 'CL', 'T', 'R=', 'R0', 'R≠'];
 
 /** One key event of a script, or Esc. */
-type Press = { down?: string; up?: string; repeat?: boolean; shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; esc?: true; blur?: true; check?: 'nothing committed yet' };
+type Press = { down?: string; up?: string; repeat?: boolean; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; esc?: true; blur?: true; check?: 'nothing committed yet' };
 type Script = { name: string; presses: readonly Press[]; cancel?: boolean };
 
 const SCRIPTS: readonly Script[] = [
@@ -79,7 +79,7 @@ async function play<V>(run: Run<V>, presses: readonly Press[]): Promise<string[]
   const faults: string[] = [];
   for (const p of presses) {
     const el = run.target();
-    const mods = { ...(p.shiftKey ? { shiftKey: true } : {}), ...(p.metaKey ? { metaKey: true } : {}), ...(p.ctrlKey ? { ctrlKey: true } : {}) };
+    const mods = { ...(p.shiftKey ? { shiftKey: true } : {}), ...(p.altKey ? { altKey: true } : {}), ...(p.metaKey ? { metaKey: true } : {}), ...(p.ctrlKey ? { ctrlKey: true } : {}) };
     if (p.esc) await act(async () => key(el, 'keydown', 'Escape'));
     else if (p.blur)
       await act(async () => {
@@ -327,6 +327,7 @@ const ENDINGS: readonly [string, Press[]][] = [
   ['⌃ pressed', [{ down: 'Control', ctrlKey: true }, { up: 'Control' }]],
   ['⌘ released (pressed before the run)', [{ up: 'Meta' }]],
   ['a key pressed with ⌘ (⌘C)', [{ down: 'c', metaKey: true }, { up: 'c', metaKey: true }]],
+  ['an arrow pressed with ⌘ (⌘←)', [{ down: 'ArrowLeft', metaKey: true }, { up: 'ArrowLeft', metaKey: true }]],
   ['focus leaving the element', [{ blur: true }]],
   ['another key (a letter)', [{ down: 'x' }, { up: 'x' }]],
 ];
@@ -401,3 +402,32 @@ test('CurveEditor: ↑ then → held together are named as keys moved (as → al
   const both = await labelOf([{ down: 'ArrowUp' }, { down: 'ArrowRight' }, { up: 'ArrowRight' }, { up: 'ArrowUp' }]);
   holds(up !== right && both === right ? [] : [`↑ ${up}, → ${right}, ↑ then → ${both}`], 'CurveEditor, the name of mixed arrows');
 });
+
+// What leaves a run alone: ⇧ and ⌥ pressed and released during it (they change the step), and the release of a key
+// pressed before it began. One commit, at the last arrow's release.
+for (const part of PARTS)
+  test(`${part.name}: ⇧ and ⌥ pressed and released during a run, and a letter pressed before it released during it, leave it alone: one commit at the last release`, async () => {
+    const ref = part.mount('C');
+    await play(ref, oneByOne({ name: '', presses: [{ down: 'ArrowRight' }, { down: 'ArrowUp', shiftKey: true }] }));
+    await settle(ref.probe);
+    const end = ref.probe.value();
+    cleanup();
+    const run = part.mount('C');
+    const faults = await play(run, [
+      { down: 'x' },
+      { down: 'ArrowRight' },
+      { up: 'x' },
+      { down: 'Shift', shiftKey: true },
+      { down: 'ArrowUp', shiftKey: true },
+      { up: 'ArrowUp', shiftKey: true },
+      { up: 'Shift' },
+      { down: 'Alt', altKey: true },
+      { up: 'Alt' },
+      { check: 'nothing committed yet' },
+      { up: 'ArrowRight' },
+    ]);
+    await settle(run.probe);
+    if (run.probe.commits.length !== 1) faults.push(`${run.probe.commits.length} commits`);
+    if (!equalData(run.probe.value(), end)) faults.push(`the value is ${show(run.probe.value())}, expected ${show(end)}`);
+    holds(faults, `${part.name}, ⇧ ⌥ and an earlier key`);
+  });
