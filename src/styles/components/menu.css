@@ -194,6 +194,11 @@
     display: flex;
     flex-direction: column;
     outline: none;
+
+    /* The lines take focus when opened by a press: no ring round them, the line in hand shows where the keys are. */
+    &:focus-visible {
+      box-shadow: none;
+    }
   }
 
   /* Its lines stand closer to the sheet's sides than a sheet's content: a line's own padding is the edge. */
@@ -224,6 +229,7 @@
     &[data-active],
     &:focus-visible {
       background: var(--pu-well-hover);
+      box-shadow: none;
     }
 
     &:active:not([aria-disabled]) {
@@ -343,6 +349,10 @@
 
     .pu-sheetmenu__line[aria-disabled] {
       color: GrayText;
+    }
+
+    .pu-sheetmenu:focus-visible {
+      outline: none;
     }
   }
 }

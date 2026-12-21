@@ -9,7 +9,7 @@ import { cleanup, mount, press, typeKey, wait, watchListeners } from './render.t
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { layersOpen } from './layers.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { Popover } from './popover.ts';
@@ -151,6 +151,21 @@ test('a submenu is a page titled by its line with Back; Esc goes back a page to 
   assert.ok(sheet() === null, 'closed from the first page');
   same(active(), m.find('#trigger'));
   assert.deepEqual(log, []);
+});
+
+test('in strict mode a page that comes back still gives focus to the line that opened the page above it; a page pushed afresh starts at its first line', () => {
+  const log: string[] = [];
+  const m = mount(h(StrictMode, null, touch(h(Menu, { label: 'Glow', items: Lines({ log }), trigger: h('button', { type: 'button', id: 'trigger' }, 'More') }))));
+  tap(m.find('#trigger')!);
+  tap(line('more')!);
+  tap(line('deeper')!);
+  typeKey(active()!, 'Escape');
+  assert.equal(title(), 'Align');
+  same(active(), line('deeper'), 'the line that opened the page');
+  typeKey(active()!, 'Escape');
+  same(active(), line('more'));
+  tap(line('more')!);
+  same(active(), line('left'), 'pushed afresh: its first line');
 });
 
 test('the keys of a connected keyboard: ↓ ↑ Home End, → opens the page, ← comes back, ↵ runs, letters jump', () => {

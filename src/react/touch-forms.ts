@@ -67,7 +67,8 @@ type Pages = {
   run(item: MenuItem): void;
   /** The stack of pages, as the page on top last saw it. */
   stack: { current: StackNow | null };
-  /** A page coming back into view gives focus to the line that opened the page above it: by the page's path. */
+  /** A page coming back into view gives focus to the line that opened the page above it: by the page's path. Kept
+   *  until that page is pushed afresh. */
   cameFrom: Map<string, number>;
 };
 const PagesContext = createContext<Pages | null>(null);
@@ -112,9 +113,9 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
   useBrowserLayoutEffect(() => {
     pages.stack.current = stack;
   });
+  // Read, not taken: React's strict mode runs this twice as the page comes back, and both runs land on the same line.
   useBrowserLayoutEffect(() => {
     const from = pages.cameFrom.get(key);
-    pages.cameFrom.delete(key);
     if (from !== undefined) focusLine(from);
     else if (path.length > 0) {
       const first = usable[0];
@@ -134,6 +135,8 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
     if (entry.items) {
       pages.cameFrom.set(key, index);
       const next = [...path, index];
+      // A page pushed afresh starts at its first line, whatever was done in it the last time it showed.
+      pages.cameFrom.delete(next.join('/'));
       stack.push({ id: next.join('/'), title: entry.label, body: h(Lines, { path: next, title: entry.label }) });
       return;
     }
