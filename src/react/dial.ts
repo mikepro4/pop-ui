@@ -1,46 +1,32 @@
 'use client';
 // One value at a time under a thumb: its name and number large, a ruler that slides under a still needle (8 px a
-// step), finer as the finger slows or with a second finger down, a flick that runs on, minus and plus, Reset, the
-// key slot, and typing on POP UI's own number pad. Every gesture is many inputs and exactly one commit; Esc and a
-// lost pointer in the middle commit nothing and put the value back.
+// step), finer as the finger slows or with a second finger down, a flick that runs on, minus and plus, Reset, the key
+// slot, and typing on POP UI's own number pad. Every gesture is many inputs and exactly one commit; Esc and a lost
+// pointer in the middle commit nothing and put the value back.
 //
-// While a finger moves, the ruler, the needle's number and the dot are written to the elements, outside React.
-import {
-  createElement,
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type JSX,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-  type Ref,
-} from 'react';
+// The keys, Reset, typing in place and the pad's figure go through useValue, as every value of POP UI does; the ruler
+// is a usePointerDrag. While a finger moves or the ruler runs, the scale, the number, the dot and the slider's value
+// are written to the elements by ref: React draws at a gesture's start and end, never per move.
+import { createElement, Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { announce } from './announce.ts';
-import { Glyph } from './glyphs.ts';
+import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
+import { Glyph } from './glyphs.ts';
+import { Keyframe } from './keyframe.ts';
 import { useMessages } from './messages-provider.ts';
-import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
-import { usePressHold } from './press-hold.ts';
+import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
-import { useTouchScope } from './density.ts';
-import type { ValueEvents, ValueSpec } from './types.ts';
-import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
-
-/** The key slot: no keys, keys elsewhere (the value is animated between them), a key at the playhead. */
-export type DialKeyed = 'none' | 'some' | 'here';
-
-/** Controlled first: value, or defaultValue for the uncontrolled form. Never both. */
-type Controlled<T> = { value: T; defaultValue?: undefined } | { value?: undefined; defaultValue: T };
+import type { Commit, ValueEvents, ValueSpec } from './types.ts';
+import { useLongPress } from './use-long-press.ts';
+import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
+import { useValue } from './use-value.ts';
+import type { Controlled, Keyed } from './value.ts';
 
 export type DialProps = Omit<ValueSpec, 'value'> &
   Controlled<number> &
   ValueEvents<number> & {
-    keyed?: DialKeyed;
+    keyed?: Keyed;
     onKey?: () => void;
     /** Ruler length of one step; the whole range is held between 480 and 2,400 px. Default 8. */
     pixelsPerStep?: number;
@@ -51,10 +37,13 @@ export type DialProps = Omit<ValueSpec, 'value'> &
     typing?: 'pad' | 'keyboard';
     /** A long press on the name or the figure, and a right click: the value's menu. */
     onMenu?: () => void;
-    /** A CSS paint laid along the whole range, in which the ruler's strokes are drawn (a hue's ramp). */
+    /** A CSS paint laid along the whole range, in which the ruler's strokes are drawn (a hue's ramp, grey to full
+     *  strength): it shows where a turn leads before it is turned. */
     track?: string;
+    /** Several values differ: the figure says Mixed until the first move, which starts from `value`. */
     mixed?: boolean;
     disabled?: boolean | string;
+    className?: string;
     ref?: Ref<HTMLDivElement>;
   };
 
@@ -66,6 +55,7 @@ export type NumberPadProps = {
   min?: number;
   max?: number;
   unit?: string;
+  /** Typed units turned into this value's unit, as useValue reads them. */
   units?: Readonly<Record<string, number>>;
   resetValue?: number;
   /** The figure kept; note says it was out of range and set to the end. */
@@ -81,11 +71,14 @@ export const FRICTION = 0.95;
 export const STEP_RUN_MS = 500;
 /** The figure waits this long before it types, because its double press resets. */
 export const TYPE_WAIT_MS = 330;
+/** Below this speed (px per ms, smoothed) a finger moves the scale at half, and slower still at a fifth. */
+export const SLOW = 0.25;
+export const SLOWER = 0.08;
 
-const now = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
-/** The span the whole range is drawn along: pixelsPerStep for each step, held between 480 and 2,400 px. */
+/** The length the whole range is drawn along: pixelsPerStep for each step, held between 480 and 2,400 px. */
 export function dialSpan(o: { min?: number | undefined; max?: number | undefined; step: number; pixelsPerStep: number }): number | null {
   if (o.min === undefined || o.max === undefined || !(o.max > o.min) || !(o.step > 0)) return null;
   return clamp(((o.max - o.min) / o.step) * o.pixelsPerStep, 480, 2400);
@@ -94,372 +87,384 @@ export function dialSpan(o: { min?: number | undefined; max?: number | undefined
 /** What minus and plus move: a step, or a hundredth of the range when it has more than 200 steps. */
 export function buttonStep(o: { min?: number | undefined; max?: number | undefined; step: number }): number {
   if (o.min === undefined || o.max === undefined) return o.step;
-  const steps = (o.max - o.min) / o.step;
-  return steps > 200 ? (o.max - o.min) / 100 : o.step;
+  return (o.max - o.min) / o.step > 200 ? (o.max - o.min) / 100 : o.step;
 }
 
-/** How much finer a slow finger moves the scale: 1 at speed, down to a fifth when it barely moves. */
-export function slowFactor(speed: number): number {
-  return clamp(Math.abs(speed) / 0.25, 0.2, 1);
+/** How fine a finger moves the scale at a speed (px per ms, smoothed): 1, a half, or a fifth. */
+export function fineFor(speed: number): 1 | 0.5 | 0.2 {
+  const s = Math.abs(speed);
+  return s >= SLOW ? 1 : s >= SLOWER ? 0.5 : 0.2;
 }
 
-function vibrate(): void {
+function tick(view: Window | null | undefined): void {
   try {
-    (globalThis.navigator as Navigator | undefined)?.vibrate?.(8);
+    view?.navigator?.vibrate?.(8);
   } catch {
-    // No tick here: the dot growing says it as well.
+    // No tick here (Safari on iPhone has none for a page): the dot growing says it as well.
   }
-}
-
-function lessMotion(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
 type Live = {
   gesture: string;
   from: number;
   current: number;
+  /** Where the scale stands, in px along the range: follows the finger exactly, the value is snapped from it. */
+  x: number;
   lastDx: number;
   samples: { x: number; t: number }[];
   speed: number;
-  fine10: boolean;
-  shownFine: 0.1 | 0.5 | null;
+  /** A second finger is down: ten times finer. */
+  second: boolean;
+  fine: number;
 };
 
+type Run = { frame: number; detach: () => void };
+type StepRun = { gesture: string; from: number; current: number; timer: ReturnType<typeof setTimeout> };
+
 function DialBase(props: DialProps): JSX.Element {
-  const {
-    label,
-    step,
-    resetValue,
-    min,
-    max,
-    unit,
-    units,
-    precision: givenPrecision,
-    format,
-    keyed = 'none',
-    onKey,
-    pixelsPerStep = 8,
-    about,
-    compact = false,
-    typing,
-    onMenu,
-    track,
-    mixed = false,
-    disabled = false,
-  } = props;
+  const { label, step, resetValue, min, max, unit, units, precision: givenPrecision, format, keyed = 'none', onKey, pixelsPerStep = 8, about, compact = false, typing, onMenu, track, mixed = false, disabled = false, className } = props;
   const messages = useMessages();
   const reasonId = useId();
+  const aboutId = useId();
   const [own, setOwn] = useState<number>(props.value ?? props.defaultValue ?? resetValue);
   const value = props.value ?? own;
-  const [fine, setFine] = useState<0.1 | 0.5 | null>(null);
-  const [running, setRunning] = useState(false);
   const [typingNow, setTypingNow] = useState<'pad' | 'keyboard' | null>(null);
-  const [draft, setDraft] = useState('');
   const root = useRef<HTMLDivElement | null>(null);
   const ruler = useRef<HTMLDivElement | null>(null);
-  const figure = useRef<HTMLSpanElement | null>(null);
+  const number = useRef<HTMLSpanElement | null>(null);
+  const chip = useRef<HTMLSpanElement | null>(null);
+  const figureEl = useRef<HTMLButtonElement | null>(null);
   const live = useRef<Live | null>(null);
-  const run = useRef<{ frame: number; gesture: string; from: number; detach: () => void } | null>(null);
-  const keyRun = useRef<{ gesture: string; from: number; current: number } | null>(null);
-  const stepRun = useRef<{ gesture: string; from: number; current: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const run = useRef<Run | null>(null);
+  const stepRun = useRef<StepRun | null>(null);
   const typeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const primary = useRef<number | null>(null);
   const off = disabled !== false;
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const touch = useTouchScope(() => root.current);
   const typingMode = typing ?? (touch ? 'pad' : 'keyboard');
-
   const precision = givenPrecision ?? precisionOf(step);
-  const decimals = decimalsOf(step);
-  const settle = useCallback((v: number) => settleValue(v, { min, max, precision }), [min, max, precision]);
-  const write = useCallback(
-    (v: number): string => (format ? format(v) : writeValue(v, { decimals, precision })),
-    [format, decimals, precision],
-  );
-  const unitName = unit ? (messages.units[unit] ?? unit) : '';
-  const sayOf = (v: number): string => (unitName ? `${write(v)} ${unitName}` : write(v));
   const span = dialSpan({ min, max, step, pixelsPerStep });
+  const bounded = span !== null && min !== undefined && max !== undefined;
+  // Pixels of the scale per unit of the value.
+  const perUnit = bounded ? span / (max - min) : pixelsPerStep / step;
+  const origin = bounded ? min : resetValue;
+  const xOf = (v: number): number => (v - origin) * perUnit;
 
-  const latest = useLatest({ props, value, settle, write, min, max, step, pixelsPerStep, span, resetValue, label, messages, unitName, off });
+  const commitOut = (c: Commit<number>): void => {
+    if (latest.current.props.value === undefined) setOwn(c.value);
+    latest.current.props.onCommit(c);
+  };
 
-  /** Where the scale stands for `v`, and the dot and the figure, written to the elements. */
-  const draw = useCallback((v: number) => {
+  const v = useValue({
+    label,
+    value,
+    step,
+    resetValue,
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    ...(unit !== undefined ? { unit } : {}),
+    ...(units !== undefined ? { units } : {}),
+    ...(givenPrecision !== undefined ? { precision: givenPrecision } : {}),
+    ...(format !== undefined ? { format } : {}),
+    disabled: off,
+    mixed,
+    ...(props.onInput ? { onInput: props.onInput } : {}),
+    onCommit: commitOut,
+    ...(props.onCancel ? { onCancel: props.onCancel } : {}),
+    draw: (at) => draw(at),
+  });
+
+  const latest = useLatest({ props, value, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed });
+
+  const write = (at: number): string => {
+    const l = latest.current;
+    if (!Number.isFinite(at)) return '–';
+    if (l.format) return l.format(at);
+    const locale = root.current?.ownerDocument.documentElement.lang || 'en';
+    return writeValue(at, { locale, decimals: decimalsOf(l.step), precision: l.precision });
+  };
+  const settle = (at: number): number => settleValue(at, { min: latest.current.min, max: latest.current.max, precision: latest.current.precision });
+
+  /** The scale, the dot, the number and the slider's value, written to the elements: no render. */
+  function draw(at: number, x?: number): void {
     const l = latest.current;
     const el = root.current;
     if (!el) return;
-    const offset = ((v - (l.min ?? 0)) / l.step) * l.pixelsPerStep;
-    const scaled = l.span !== null && l.max !== undefined && l.min !== undefined ? ((v - l.min) / (l.max - l.min)) * l.span : offset;
-    el.style.setProperty('--pu-dial-x', `${Math.round(scaled * 100) / 100}px`);
-    const reset = l.span !== null && l.max !== undefined && l.min !== undefined ? ((l.resetValue - l.min) / (l.max - l.min)) * l.span : ((l.resetValue - (l.min ?? 0)) / l.step) * l.pixelsPerStep;
-    el.style.setProperty('--pu-dial-reset', `${Math.round(reset * 100) / 100}px`);
-    if (Math.abs(v - l.resetValue) < l.step / 2) el.setAttribute('data-at-reset', '');
+    const busy = live.current !== null || run.current !== null || stepRun.current !== null;
+    el.style.setProperty('--pu-dial-x', `${Math.round((x ?? l.xOf(at)) * 100) / 100}px`);
+    if (Math.abs(at - l.resetValue) < l.step / 2) el.setAttribute('data-at-reset', '');
     else el.removeAttribute('data-at-reset');
-    const mixedNow = l.props.mixed && !live.current && !run.current && !keyRun.current && !stepRun.current;
-    if (figure.current) figure.current.textContent = mixedNow ? l.messages.mixed : l.write(v);
+    const text = l.mixed && !busy ? l.messages.mixed : write(at);
+    const node = number.current?.firstChild;
+    if (node && node.nodeValue !== text) node.nodeValue = text;
     const slider = ruler.current;
-    if (slider && !mixedNow) {
-      slider.setAttribute('aria-valuenow', String(v));
-      slider.setAttribute('aria-valuetext', l.unitName ? `${l.write(v)} ${l.unitName}` : l.write(v));
+    if (slider && !(l.mixed && !busy)) {
+      const unitName = l.unit ? (l.messages.units[l.unit] ?? l.unit) : '';
+      slider.setAttribute('aria-valuenow', String(at));
+      slider.setAttribute('aria-valuetext', unitName ? `${write(at)} ${unitName}` : write(at));
     }
-  }, []);
+  }
 
+  // After every render, what a gesture wrote by ref is drawn again from the props (never while one of its own is
+  // live); the end of each gesture renders once, so a value the consumer kept as it was is put right.
+  const [, setSettled] = useState(0);
   useBrowserLayoutEffect(() => {
-    if (!live.current && !run.current) draw(value);
+    if (live.current || run.current || stepRun.current) return;
+    draw(value);
   });
 
-  const commit = useCallback((v: number, from: number, gesture: string, words?: string) => {
-    const l = latest.current;
-    if (!Number.isFinite(v) || v === from) return;
-    if (l.props.value === undefined) setOwn(v);
-    l.props.onCommit({ value: v, from, gesture, label: words ?? l.label });
-  }, []);
-  const input = (v: number, gesture: string): void => {
-    draw(v);
-    latest.current.props.onInput?.(v, gesture);
+  const input = (at: number, gesture: string, x?: number): void => {
+    draw(at, x);
+    latest.current.props.onInput?.(at, gesture);
+  };
+  const finish = (at: number, from: number, gesture: string): void => {
+    setSettled((n) => n + 1);
+    if (Number.isFinite(at) && at !== from) commitOut({ value: at, from, gesture, label: latest.current.label });
   };
   const cancel = (from: number, gesture: string): void => {
+    setSettled((n) => n + 1);
     draw(from);
     latest.current.props.onCancel?.(from, gesture);
   };
-
-  /** A step of the gesture: the tick when it crosses the reset value or reaches an end. */
-  const crossed = (before: number, after: number): boolean => {
+  /** The tick: when a change crosses the reset value or reaches an end. */
+  const ticks = (before: number, after: number): void => {
     const l = latest.current;
     const r = l.resetValue;
-    return (before < r && after >= r) || (before > r && after <= r) || (after !== before && (after === l.min || after === l.max));
+    if ((before < r && after >= r) || (before > r && after <= r) || (after !== before && (after === l.min || after === l.max))) tick(root.current?.ownerDocument.defaultView);
+  };
+  const setFine = (fine: number | null): void => {
+    const el = root.current;
+    if (!el) return;
+    const now = el.getAttribute('data-fine');
+    const next = fine === null || fine >= 1 ? null : String(fine);
+    if (now === next) return;
+    if (next === null) el.removeAttribute('data-fine');
+    else el.setAttribute('data-fine', next);
+    if (chip.current) chip.current.textContent = next === null ? '' : latest.current.messages.fineChip(Number(next));
+  };
+  /** The value at a place of the scale: snapped to the step, or to a share of it while fine. */
+  const valueAt = (x: number, fine: number): number => {
+    const l = latest.current;
+    const raw = l.origin + x / l.perUnit;
+    const grid = l.step * Math.min(1, fine);
+    const base = l.bounded ? (l.min as number) : l.resetValue;
+    return settle(grid > 0 ? base + Math.round((raw - base) / grid) * grid : raw);
+  };
+  const limitX = (x: number): number => {
+    const l = latest.current;
+    return clamp(x, l.min === undefined ? -Infinity : l.xOf(l.min), l.max === undefined ? Infinity : l.xOf(l.max));
   };
 
-  // ------------------------------------------------------------------------------------------------ the run
-  const stopRun = useCallback((how: 'commit' | 'cancel' | 'drop') => {
+  // ---------------------------------------------------------------------------------------- the run (a flick)
+  const stopRun = (how: 'commit' | 'cancel' | 'drop'): void => {
     const r = run.current;
+    const s = live.current;
     if (!r) return;
     run.current = null;
-    cancelAnimationFrame(r.frame);
-    r.detach();
-    setRunning(false);
-    const at = live.current?.current ?? latest.current.value;
     live.current = null;
-    if (how === 'commit') commit(at, r.from, r.gesture);
-    else if (how === 'cancel') cancel(r.from, r.gesture);
-  }, []);
-
+    r.detach();
+    root.current?.removeAttribute('data-running');
+    if (!s) return;
+    if (how === 'commit') finish(s.current, s.from, s.gesture);
+    else if (how === 'cancel') cancel(s.from, s.gesture);
+  };
   const startRun = (s: Live, speed: number): void => {
-    let v = speed;
-    let last = now();
-    const onKey = (e: KeyboardEvent): void => {
+    const view = root.current?.ownerDocument.defaultView;
+    if (!view) return;
+    let velocity = speed;
+    let last = clock();
+    const onEsc = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopImmediatePropagation();
       stopRun('cancel');
     };
-    window.addEventListener('keydown', onKey, true);
-    const tick = (): void => {
-      const t = now();
-      const dt = Math.max(1, t - last);
+    view.addEventListener('keydown', onEsc, true);
+    const frame = (): void => {
+      if (!run.current) return;
+      const t = clock();
+      // A frame that came late (a busy page, a tab put away) moves as far as two frames, never a jump.
+      const dt = Math.min(32, Math.max(1, t - last));
       last = t;
-      v *= FRICTION ** (dt / (1000 / 60));
-      const l = latest.current;
+      velocity *= FRICTION ** (dt / (1000 / 60));
       const before = s.current;
-      const next = l.settle(before - ((v * dt) / l.pixelsPerStep) * l.step);
+      const x = limitX(s.x - velocity * dt);
+      const atEnd = x !== s.x - velocity * dt;
+      s.x = x;
+      const next = valueAt(x, 1);
       s.current = next;
-      if (next !== before) input(next, s.gesture);
-      if (crossed(before, next)) vibrate();
-      const atEnd = next === l.min || next === l.max;
-      if (Math.abs(v) < 0.02 || atEnd || next === before) {
+      if (next !== before) input(next, s.gesture, x);
+      ticks(before, next);
+      if (Math.abs(velocity) < 0.02 || atEnd) {
         stopRun('commit');
         return;
       }
-      if (run.current) run.current.frame = requestAnimationFrame(tick);
+      run.current.frame = view.requestAnimationFrame(frame);
     };
-    run.current = { frame: requestAnimationFrame(tick), gesture: s.gesture, from: s.from, detach: () => window.removeEventListener('keydown', onKey, true) };
-    setRunning(true);
+    run.current = {
+      frame: view.requestAnimationFrame(frame),
+      detach: () => {
+        view.removeEventListener('keydown', onEsc, true);
+        if (run.current) view.cancelAnimationFrame(run.current.frame);
+      },
+    };
+    root.current?.setAttribute('data-running', '');
   };
 
-  // ------------------------------------------------------------------------------------------------ the drag
-  const [drag] = useState(() =>
-    createPointerDrag(
-      () => ({
-        axis: 'x',
-        disabled: latest.current.off,
-        onPress: () => {
-          // A finger landing on a running ruler stops it there: the run commits, a new gesture begins.
-          if (run.current) stopRun('commit');
-        },
-        onStart: (at: DragAt) => {
-          const v = latest.current.value;
-          live.current = { gesture: at.gesture, from: v, current: v, lastDx: 0, samples: [{ x: at.dx, t: now() }], speed: 0, fine10: false, shownFine: null };
-          return true;
-        },
-        onMove: (at: DragAt) => {
-          const s = live.current;
-          const l = latest.current;
-          if (!s) return;
-          const t = now();
-          const delta = at.dx - s.lastDx;
-          s.lastDx = at.dx;
-          s.samples.push({ x: at.dx, t });
-          while (s.samples.length > 2 && (s.samples[0]?.t ?? t) < t - 100) s.samples.shift();
-          const first = s.samples[0];
-          const raw = first && t > first.t ? (at.dx - first.x) / (t - first.t) : 0;
-          s.speed = s.speed * 0.6 + raw * 0.4;
-          let factor = at.pointerType === 'mouse' || at.pointerType === 'pen' ? stepFactor(at) : 1;
-          if (at.pointerType === 'touch') factor = s.fine10 ? 0.1 : slowFactor(s.speed);
-          const shown: 0.1 | 0.5 | null = factor <= 0.1 ? 0.1 : factor < 0.75 ? 0.5 : null;
-          if (shown !== s.shownFine) {
-            s.shownFine = shown;
-            setFine(shown);
-          }
-          const before = s.current;
-          const next = l.settle(before - (delta / l.pixelsPerStep) * l.step * factor);
-          s.current = next;
-          input(next, s.gesture);
-          if (crossed(before, next)) vibrate();
-        },
-        onEnd: (_at: DragAt, moved: boolean) => {
-          const s = live.current;
-          if (!moved || !s) return;
-          setFine(null);
-          const t = now();
-          const first = s.samples.find((p) => p.t >= t - 100) ?? s.samples[s.samples.length - 1];
-          const last = s.samples[s.samples.length - 1];
-          const speed = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
-          // A finger (or a pen) lifted with speed leaves the ruler running; a mouse's release is where it stops.
-          if (_at.pointerType !== 'mouse' && Math.abs(speed) > FLICK_SPEED && !lessMotion() && !s.fine10) {
-            startRun(s, speed);
-            return;
-          }
-          live.current = null;
-          commit(s.current, s.from, s.gesture);
-        },
-        onCancel: (gesture: string) => {
-          const s = live.current;
-          live.current = null;
-          setFine(null);
-          cancel(s?.from ?? latest.current.value, gesture);
-        },
-        secondPointer: () => {
-          const s = live.current;
-          if (!s) return;
-          s.fine10 = true;
-          const view = root.current?.ownerDocument.defaultView;
-          const lifted = (): void => {
-            if (live.current) live.current.fine10 = false;
-            view?.removeEventListener('pointerup', lifted, true);
-            view?.removeEventListener('pointercancel', lifted, true);
-          };
-          view?.addEventListener('pointerup', lifted, true);
-          view?.addEventListener('pointercancel', lifted, true);
-        },
-      }),
-      'dial',
-    ),
-  );
-  useEffect(
-    () => () => {
-      drag.dispose();
-      const r = run.current;
-      if (r) {
-        run.current = null;
-        cancelAnimationFrame(r.frame);
-        r.detach();
-      }
-      if (stepRun.current) clearTimeout(stepRun.current.timer);
-      if (typeTimer.current) clearTimeout(typeTimer.current);
-    },
-    [drag],
-  );
-  const rulerRef = useCallback(
-    (el: HTMLDivElement | null) => {
-      ruler.current = el;
-      if (!el) return;
-      const down = (e: PointerEvent): void => drag.press(e, el);
-      const move = (e: PointerEvent): void => drag.move(e);
-      const up = (e: PointerEvent): void => drag.release(e);
-      const abort = (e: PointerEvent): void => drag.abort(e);
-      const lost = (e: PointerEvent): void => drag.lost(e);
-      el.addEventListener('pointerdown', down);
-      el.addEventListener('pointermove', move);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', abort);
-      el.addEventListener('lostpointercapture', lost);
-      return () => {
-        el.removeEventListener('pointerdown', down);
-        el.removeEventListener('pointermove', move);
-        el.removeEventListener('pointerup', up);
-        el.removeEventListener('pointercancel', abort);
-        el.removeEventListener('lostpointercapture', lost);
-      };
-    },
-    [drag],
-  );
-
-  // ------------------------------------------------------------------------------------------------ keys
-  const onRulerKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (off) return;
-    const l = latest.current;
-    const k = event.key;
-    let by = 0;
-    let to: number | null = null;
-    const f = stepFactor(event);
-    if (k === 'ArrowRight' || k === 'ArrowUp') by = step * f;
-    else if (k === 'ArrowLeft' || k === 'ArrowDown') by = -step * f;
-    else if (k === 'PageUp') by = step * 10;
-    else if (k === 'PageDown') by = -step * 10;
-    else if (k === 'Home' && min !== undefined) to = min;
-    else if (k === 'End' && max !== undefined) to = max;
-    else if (k === 'Escape' && keyRun.current) {
-      event.preventDefault();
-      event.stopPropagation();
-      const r = keyRun.current;
-      keyRun.current = null;
-      cancel(r.from, r.gesture);
-      return;
-    } else return;
-    event.preventDefault();
-    if (live.current || run.current) return;
-    if (!keyRun.current) keyRun.current = { gesture: nextGesture('key'), from: l.value, current: l.value };
-    const r = keyRun.current;
-    const before = r.current;
-    r.current = l.settle(to ?? before + by);
-    input(r.current, r.gesture);
-    if (crossed(before, r.current)) vibrate();
-  };
-  const onRulerKeyUp = (): void => {
-    const r = keyRun.current;
-    if (!r) return;
-    keyRun.current = null;
-    commit(r.current, r.from, r.gesture);
-  };
-
-  // ------------------------------------------------------------------------------------- minus, plus, reset
-  const bump = (sign: 1 | -1): void => {
-    if (off) return;
-    const l = latest.current;
-    if (run.current) stopRun('commit');
-    if (!stepRun.current) stepRun.current = { gesture: nextGesture('step'), from: l.value, current: l.value, timer: setTimeout(() => {}, 0) };
+  // ------------------------------------------------------------------------------------- minus and plus
+  const endSteps = (): void => {
     const r = stepRun.current;
+    if (!r) return;
+    clearTimeout(r.timer);
+    stepRun.current = null;
+    finish(r.current, r.from, r.gesture);
+  };
+  const bump = (sign: 1 | -1): void => {
+    const l = latest.current;
+    if (l.off) return;
+    if (run.current) stopRun('commit');
+    let r = stepRun.current;
+    if (!r) {
+      r = { gesture: nextGesture('step'), from: l.value, current: Number.isFinite(l.value) ? l.value : l.resetValue, timer: setTimeout(() => {}, 0) };
+      stepRun.current = r;
+    }
     clearTimeout(r.timer);
     const before = r.current;
-    r.current = l.settle(before + sign * buttonStep({ min, max, step }));
+    r.current = settle(before + sign * buttonStep({ min: l.min, max: l.max, step: l.step }));
     input(r.current, r.gesture);
-    if (crossed(before, r.current)) vibrate();
-    r.timer = setTimeout(() => {
-      const done = stepRun.current;
-      stepRun.current = null;
-      if (done) commit(done.current, done.from, done.gesture);
-    }, STEP_RUN_MS);
-  };
-  const reset = (): void => {
-    if (off) return;
-    const l = latest.current;
-    if (run.current) stopRun('commit');
-    const from = l.value;
-    commit(l.resetValue, from, nextGesture('reset'), l.messages.reset(l.label));
-    draw(l.resetValue);
+    ticks(before, r.current);
+    r.timer = setTimeout(endSteps, STEP_RUN_MS);
   };
 
-  // -------------------------------------------------------------------------------------------- typing
-  const onFigurePress = (event: ReactMouseEvent<HTMLButtonElement>): void => {
+  // ------------------------------------------------------------------------------------------- the drag
+  const secondUp = useRef<(() => void) | null>(null);
+  const drag = usePointerDrag<HTMLDivElement>({
+    axis: 'x',
+    units: 'px',
+    disabled: off,
+    onPress: () => {
+      // A finger landing on a running ruler stops it there: the run commits, a new gesture begins.
+      if (run.current) stopRun('commit');
+      endSteps();
+    },
+    // The slop's travel counts: the scale follows the finger from where it pressed.
+    onStart: () => {
+      const l = latest.current;
+      const from = Number.isFinite(l.value) ? l.value : l.resetValue;
+      live.current = { gesture: nextGesture('dial'), from: l.value, current: from, x: l.xOf(from), lastDx: 0, samples: [{ x: 0, t: clock() }], speed: 0, second: false, fine: 1 };
+    },
+    onMove: (at: DragAt) => {
+      const s = live.current;
+      if (!s) return;
+      const t = clock();
+      const delta = at.dx - s.lastDx;
+      s.lastDx = at.dx;
+      s.samples.push({ x: at.dx, t });
+      while (s.samples.length > 2 && (s.samples[0]?.t ?? t) < t - 100) s.samples.shift();
+      const first = s.samples[0];
+      const raw = first && t > first.t ? (at.dx - first.x) / (t - first.t) : 0;
+      s.speed = s.speed * 0.6 + raw * 0.4;
+      // A mouse or a pen: ⇧ ten times, ⌥ a tenth. A finger: finer as it slows, ten times finer with a second down.
+      const fine = at.pointerType === 'touch' ? (s.second ? 0.1 : fineFor(s.speed)) : stepFactor(at);
+      s.fine = fine;
+      setFine(fine);
+      // The scale slides with the finger, so the number under the still needle goes down as the finger goes right.
+      const before = s.current;
+      s.x = limitX(s.x - delta * fine);
+      const next = valueAt(s.x, fine);
+      s.current = next;
+      if (next !== before || !Number.isFinite(latest.current.value)) input(next, s.gesture, s.x);
+      else draw(next, s.x);
+      ticks(before, next);
+    },
+    onEnd: (at: DragAt, moved: boolean) => {
+      const s = live.current;
+      secondUp.current?.();
+      setFine(null);
+      if (!moved || !s) return;
+      const t = clock();
+      const recent = s.samples.filter((p) => p.t >= t - 100);
+      const first = recent[0];
+      const last = recent[recent.length - 1];
+      const speed = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+      const view = root.current?.ownerDocument.defaultView;
+      const still = Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      // A finger (or a pen) lifted with speed leaves the ruler running; a mouse's release is where it stops.
+      if (at.pointerType !== 'mouse' && Math.abs(speed) > FLICK_SPEED && !still && !s.second) {
+        startRun(s, speed);
+        return;
+      }
+      live.current = null;
+      finish(s.current, s.from, s.gesture);
+    },
+    onCancel: () => {
+      const s = live.current;
+      live.current = null;
+      secondUp.current?.();
+      setFine(null);
+      if (s) cancel(s.from, s.gesture);
+    },
+    // A second finger held anywhere on the dial: ten times finer until it lifts.
+    secondPointer: (at: DragAt) => {
+      const s = live.current;
+      const el = root.current;
+      const bar = ruler.current;
+      if (!s || !el || !bar) return;
+      const box = bar.getBoundingClientRect();
+      const outer = el.getBoundingClientRect();
+      const x = box.left + at.x;
+      const y = box.top + at.y;
+      if (x < outer.left || x > outer.right || y < outer.top || y > outer.bottom) return;
+      s.second = true;
+      const view = el.ownerDocument.defaultView;
+      if (!view || secondUp.current) return;
+      const lifted = (e: PointerEvent): void => {
+        if (e.pointerId === primary.current) return;
+        if (live.current) live.current.second = false;
+        secondUp.current?.();
+      };
+      view.addEventListener('pointerup', lifted, true);
+      view.addEventListener('pointercancel', lifted, true);
+      secondUp.current = () => {
+        view.removeEventListener('pointerup', lifted, true);
+        view.removeEventListener('pointercancel', lifted, true);
+        secondUp.current = null;
+      };
+    },
+  });
+
+  // Unmounting ends everything silently: no frame, timer or listener is left, nothing is committed.
+  useEffect(
+    () => () => {
+      const r = run.current;
+      run.current = null;
+      r?.detach();
+      live.current = null;
+      secondUp.current?.();
+      if (stepRun.current) clearTimeout(stepRun.current.timer);
+      stepRun.current = null;
+      if (typeTimer.current) clearTimeout(typeTimer.current);
+    },
+    [],
+  );
+
+  // ----------------------------------------------------------------------------------------------- keys
+  const busy = (): boolean => live.current !== null || run.current !== null;
+  const onRulerKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (busy()) return;
+    endSteps();
+    v.trackProps.onKeyDown(event);
+  };
+
+  // ------------------------------------------------------------------------------------- reset and typing
+  const reset = (): void => {
+    if (latest.current.off) return;
+    if (run.current) stopRun('commit');
+    endSteps();
+    v.reset();
+  };
+  const onFigureClick = (event: ReactMouseEvent<HTMLButtonElement>): void => {
     if (off) return;
     if (event.detail >= 2 || typeTimer.current) {
       // The second press of a double press.
@@ -470,120 +475,122 @@ function DialBase(props: DialProps): JSX.Element {
     }
     typeTimer.current = setTimeout(() => {
       typeTimer.current = null;
-      setDraft(mixed ? '' : write(latest.current.value));
+      if (run.current) stopRun('commit');
+      endSteps();
       setTypingNow(typingMode);
     }, TYPE_WAIT_MS);
   };
-  const keep = (text: string, gestureKind: 'type' | 'pad'): void => {
-    const l = latest.current;
-    const read = readTyped(text, { current: l.value, unit, units, min, max });
-    setTypingNow(null);
-    if (read === null) {
-      if (text.trim() !== '') announce(l.messages.notANumber, root.current?.ownerDocument);
-      return;
+  // Typing in place ends with ↵, Esc or leaving the field: focus comes back to the figure.
+  const wasTyping = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (typingNow === 'keyboard') wasTyping.current = true;
+    else if (wasTyping.current && typingNow === null) {
+      wasTyping.current = false;
+      const at = root.current?.ownerDocument.activeElement;
+      if (!at || at === root.current?.ownerDocument.body) figureEl.current?.focus({ preventScroll: true });
     }
-    const kept = l.settle(read);
-    if (kept !== read && min !== undefined && max !== undefined) announce(l.messages.outOfRange(min, max, kept), root.current?.ownerDocument);
-    commit(kept, l.value, nextGesture(gestureKind));
-    draw(kept);
+  }, [typingNow]);
+  const fieldKeys = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    const l = latest.current;
+    if (event.key === 'Enter') {
+      const typed = readTyped(event.currentTarget.value, { current: l.value, unit: l.unit, units, min: l.min, max: l.max });
+      if (typed !== null && l.min !== undefined && l.max !== undefined && (typed < l.min || typed > l.max)) {
+        announce(l.messages.outOfRange(l.min, l.max, settle(typed)), root.current?.ownerDocument);
+      }
+    }
+    v.inputProps.onKeyDown?.(event);
+    if (event.key === 'Enter') setTypingNow(null);
   };
 
-  const hold = usePressHold(onMenu && !off ? () => onMenu() : undefined);
-  const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (!onMenu || event.defaultPrevented) return;
-    event.preventDefault();
-    onMenu();
-  };
+  // A long press on the name or the figure, or a right click: the value's menu.
+  const { handlers: hold } = useLongPress(() => {
+    if (onMenu && !off) onMenu();
+  });
+  const menuHandlers = onMenu
+    ? {
+        onPointerDown: hold.onPointerDown,
+        onPointerMove: hold.onPointerMove,
+        onPointerUp: hold.onPointerUp,
+        onPointerCancel: hold.onPointerCancel,
+        onPointerLeave: hold.onPointerLeave,
+        onContextMenu: hold.onContextMenu,
+      }
+    : {};
 
-  const shown = mixed ? messages.mixed : write(value);
-  const keyWords = keyed === 'here' ? messages.deleteKeyframe : messages.addKeyframe;
+  const shown = mixed ? messages.mixed : v.shown || '–';
   const byWords = write(buttonStep({ min, max, step }));
+  const said = mixed ? messages.mixed : v.said;
   const head = createElement(
     'div',
     { className: 'pu-dial__head' },
     createElement(
       'div',
-      { className: 'pu-dial__name', onContextMenu, ...(hold ?? {}) },
+      { className: 'pu-dial__name', ...menuHandlers },
       createElement('span', { className: 'pu-dial__label' }, label),
-      about !== undefined ? createElement('span', { className: 'pu-dial__about' }, about) : null,
+      about !== undefined ? createElement('span', { id: aboutId, className: 'pu-dial__about' }, about) : null,
       reason ? createElement('span', { id: reasonId, className: 'pu-dial__reason' }, reason) : null,
     ),
     typingNow === 'keyboard'
       ? createElement('input', {
-          className: 'pu-dial__input pu-type-field',
+          ...v.inputProps,
+          className: 'pu-dial__input',
           autoFocus: true,
-          defaultValue: draft,
-          inputMode: 'decimal',
           'aria-label': label,
-          onKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              keep(e.currentTarget.value, 'type');
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              setTypingNow(null);
-            }
-          },
-          onBlur: (e: { currentTarget: HTMLInputElement }) => {
-            if (typingNow === 'keyboard') keep(e.currentTarget.value, 'type');
+          onKeyDown: fieldKeys,
+          onBlur: () => {
+            v.inputProps.onBlur?.({} as never);
+            setTypingNow(null);
           },
         })
       : createElement(
           'button',
           {
+            ref: figureEl,
             type: 'button',
             className: 'pu-dial__figure',
-            'aria-label': messages.dialFigure(label, mixed ? messages.mixed : sayOf(value)),
+            'aria-label': messages.dialFigure(label, said),
+            'aria-haspopup': typingMode === 'pad' ? 'dialog' : undefined,
             'aria-disabled': off || undefined,
-            onClick: onFigurePress,
-            onContextMenu,
-            ...(hold ?? {}),
+            onClick: onFigureClick,
+            ...menuHandlers,
           },
-          createElement('span', { ref: figure, className: 'pu-dial__number' }, shown),
+          createElement('span', { ref: number, className: 'pu-dial__number' }, shown),
           unit && !mixed ? createElement('span', { className: 'pu-dial__unit' }, unit) : null,
         ),
-    onKey
-      ? createElement(
-          'button',
-          {
-            type: 'button',
-            className: 'pu-dial__key',
-            'data-keyed': keyed === 'none' ? undefined : keyed,
-            'aria-label': keyWords,
-            'aria-pressed': keyed === 'here',
-            disabled: off || undefined,
-            onClick: onKey,
-          },
-          createElement('span', { className: 'pu-dial__diamond', 'aria-hidden': true }),
-        )
+    onKey || keyed !== 'none'
+      ? createElement('span', { className: 'pu-dial__key' }, createElement(Keyframe, { state: keyed, label, disabled: off || !onKey, ...(onKey ? { onToggle: onKey } : {}) }))
       : null,
   );
 
   const ruler$ = createElement(
     'div',
     {
-      ref: rulerRef,
+      ref: joinRefs<HTMLDivElement | null>(ruler, drag.ref),
       className: 'pu-dial__ruler',
       role: 'slider',
       tabIndex: off ? -1 : 0,
       'aria-label': label,
       'aria-valuemin': min,
       'aria-valuemax': max,
-      'aria-valuenow': mixed ? undefined : value,
-      'aria-valuetext': mixed ? messages.mixed : sayOf(value),
+      'aria-valuenow': mixed || !Number.isFinite(value) ? undefined : value,
+      'aria-valuetext': said,
+      'aria-orientation': 'horizontal',
       'aria-disabled': off || undefined,
-      'aria-describedby': reason ? reasonId : undefined,
-      'data-bounded': span !== null || undefined,
+      'aria-describedby': [about !== undefined ? aboutId : '', reason ? reasonId : ''].filter(Boolean).join(' ') || undefined,
+      'data-bounded': bounded || undefined,
+      'data-pu-no-drag': '',
       onKeyDown: onRulerKey,
-      onKeyUp: onRulerKeyUp,
+      onKeyUp: v.trackProps.onKeyUp,
+      onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+        primary.current = event.pointerId;
+      },
     },
     createElement(
       'div',
-      { className: 'pu-dial__range', style: span !== null ? { width: `${span}px` } : undefined },
+      { className: 'pu-dial__scale', style: span !== null ? { width: `${span}px` } : undefined },
       track ? createElement('div', { className: 'pu-dial__paint', style: { background: track } }) : null,
+      createElement('span', { className: 'pu-dial__dot', 'aria-hidden': true }),
     ),
-    createElement('span', { className: 'pu-dial__dot', 'data-pu-round': '', 'aria-hidden': true }),
     createElement('span', { className: 'pu-dial__needle', 'aria-hidden': true }),
   );
 
@@ -602,30 +609,26 @@ function DialBase(props: DialProps): JSX.Element {
           { type: 'button', className: 'pu-dial__step', 'aria-label': messages.more(label, byWords), disabled: off || undefined, onClick: () => bump(1) },
           createElement(Glyph, { name: 'plus' }),
         ),
-        createElement('span', { className: 'pu-dial__fine', 'aria-live': 'polite' }, fine ? messages.fineChip(fine) : ''),
+        createElement('span', { ref: chip, className: 'pu-dial__fine', 'aria-live': 'polite' }),
         createElement('button', { type: 'button', className: 'pu-dial__reset', disabled: off || undefined, onClick: reset }, messages.resetWord),
       );
 
-  const pad =
-    typingNow === 'pad'
-      ? createElement(NumberPad, {
-          open: true,
-          label,
-          value,
-          step,
-          ...(min !== undefined ? { min } : {}),
-          ...(max !== undefined ? { max } : {}),
-          ...(unit !== undefined ? { unit } : {}),
-          ...(units !== undefined ? { units } : {}),
-          resetValue,
-          onDone: (v: number) => {
-            setTypingNow(null);
-            commit(v, latest.current.value, nextGesture('pad'));
-            draw(v);
-          },
-          onClose: () => setTypingNow(null),
-        })
-      : null;
+  const pad = createElement(NumberPad, {
+    open: typingNow === 'pad',
+    label,
+    value: Number.isFinite(value) ? value : resetValue,
+    step,
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    ...(unit !== undefined ? { unit } : {}),
+    ...(units !== undefined ? { units } : {}),
+    resetValue,
+    onDone: (at: number) => {
+      setTypingNow(null);
+      v.set(at, undefined, 'pad');
+    },
+    onClose: () => setTypingNow(null),
+  });
 
   return createElement(
     Fragment,
@@ -634,13 +637,13 @@ function DialBase(props: DialProps): JSX.Element {
       'div',
       {
         ref: joinRefs<HTMLDivElement | null>(root, props.ref),
-        className: 'pu-dial',
+        className: cx('pu-dial', className),
+        style: { '--pu-dial-x': `${Math.round(xOf(Number.isFinite(value) ? value : resetValue) * 100) / 100}px`, '--pu-dial-reset': `${Math.round(xOf(resetValue) * 100) / 100}px` } as Record<string, string>,
         'data-keyed': keyed === 'none' ? undefined : keyed,
-        'data-fine': fine ?? undefined,
-        'data-running': running || undefined,
         'data-mixed': mixed || undefined,
         'data-disabled': off || undefined,
         'data-compact': compact || undefined,
+        'data-at-reset': Math.abs(value - resetValue) < step / 2 || undefined,
       },
       head,
       ruler$,
@@ -650,59 +653,63 @@ function DialBase(props: DialProps): JSX.Element {
   );
 }
 
+const PAD_KEYS = ['1', '2', '3', 'delete', '4', '5', '6', 'minus', '7', '8', '9', 'point', 'reset', '0', 'done'] as const;
+type PadKey = (typeof PAD_KEYS)[number];
+
 /** POP UI's own number pad (a phone's decimal pad has no minus): a modal sheet fitted to its keys. */
-function NumberPad(props: NumberPadProps): JSX.Element | null {
+function NumberPad(props: NumberPadProps): JSX.Element {
   const { open, label, value, step, min, max, unit, units, resetValue, onDone, onClose } = props;
   const messages = useMessages();
   const [text, setText] = useState('');
-  const decimals = decimalsOf(step);
+  const home = useRef<HTMLDivElement | null>(null);
+  // A fresh figure each time it opens.
+  useEffect(() => {
+    if (open) setText('');
+  }, [open]);
   const precision = precisionOf(step);
-  const write = (v: number): string => writeValue(v, { decimals, precision });
-  const read = text === '' ? null : readTyped(text, { current: value, unit, units, min, max });
+  const locale = (): string => home.current?.ownerDocument.documentElement.lang || 'en';
+  const write = (at: number): string => writeValue(at, { locale: locale(), decimals: decimalsOf(step), precision });
+  const read = text === '' || text === '-' ? null : readTyped(text, { current: value, unit, units, min, max });
   const kept = read === null ? null : settleValue(read, { min, max, precision });
   const outside = read !== null && kept !== null && kept !== read && min !== undefined && max !== undefined;
+  const note = outside && kept !== null ? messages.outOfRange(min as number, max as number, kept) : undefined;
 
-  const press = (key: string): void => {
-    if (key === 'delete') setText((t) => t.slice(0, -1));
-    else if (key === 'minus') setText((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`));
-    else if (key === 'point') setText((t) => (t.includes('.') ? t : `${t === '' || t === '-' ? `${t}0` : t}.`));
-    else if (key === 'reset') setText(resetValue === undefined ? '' : write(resetValue));
-    else if (key === 'done') finish();
-    else setText((t) => t + key);
-  };
   const finish = (): void => {
     if (kept === null) {
       onClose();
       return;
     }
-    const note = outside ? messages.outOfRange(min as number, max as number, kept) : undefined;
-    if (note) announce(note);
+    if (note) announce(note, home.current?.ownerDocument);
     onDone(kept, note);
   };
+  const press = (key: PadKey): void => {
+    if (key === 'done') finish();
+    else if (key === 'delete') setText((t) => t.slice(0, -1));
+    else if (key === 'minus') setText((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`));
+    else if (key === 'point') setText((t) => (t.includes('.') ? t : `${t === '' || t === '-' ? `${t}0` : t}.`));
+    else if (key === 'reset') setText(resetValue === undefined ? '' : String(resetValue));
+    else setText((t) => t + key);
+  };
+  const face = (key: PadKey): ReactNode =>
+    key === 'delete'
+      ? createElement(Glyph, { name: 'delete-back' })
+      : key === 'minus'
+        ? createElement(Glyph, { name: 'minus' })
+        : key === 'point'
+          ? '.'
+          : key === 'reset'
+            ? messages.resetWord
+            : key === 'done'
+              ? messages.done
+              : key;
+  const name = (key: PadKey): string | undefined =>
+    key === 'delete' ? messages.padDelete : key === 'minus' ? messages.padMinus : key === 'point' ? messages.padPoint : undefined;
 
-  const keys: readonly (readonly [string, string, string?])[] = [
-    ['1', '1'],
-    ['2', '2'],
-    ['3', '3'],
-    ['delete', '⌫', messages.padDelete],
-    ['4', '4'],
-    ['5', '5'],
-    ['6', '6'],
-    ['minus', '−', messages.padMinus],
-    ['7', '7'],
-    ['8', '8'],
-    ['9', '9'],
-    ['point', '.', messages.padPoint],
-    ['reset', messages.resetWord],
-    ['0', '0'],
-    ['done', messages.done],
-  ];
-  if (!open) return null;
   return createElement(Sheet, {
     modal: true,
     closable: true,
     detents: ['fit'],
-    detent: 'fit',
+    detent: open ? 'fit' : 'closed',
     title: label,
     done: false,
     onDetent: (d) => {
@@ -711,49 +718,41 @@ function NumberPad(props: NumberPadProps): JSX.Element | null {
     children: createElement(
       'div',
       {
+        ref: home,
         className: 'pu-pad',
         'data-error': outside || undefined,
         onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => {
-          if (/^[0-9]$/.test(e.key)) press(e.key);
-          else if (e.key === 'Backspace') press('delete');
-          else if (e.key === '-') press('minus');
-          else if (e.key === '.' || e.key === ',') press('point');
-          else if (e.key === 'Enter') {
-            e.preventDefault();
-            finish();
-          } else return;
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          let key: PadKey | null = null;
+          if (/^[0-9]$/.test(e.key)) key = e.key as PadKey;
+          else if (e.key === 'Backspace') key = 'delete';
+          else if (e.key === '-') key = 'minus';
+          else if (e.key === '.' || e.key === ',') key = 'point';
+          else if (e.key === 'Enter' && !(e.target as Element).closest?.('button')) key = 'done';
+          if (!key) return;
           e.preventDefault();
+          press(key);
         },
       },
       createElement(
         'div',
-        { className: 'pu-pad__figure', role: 'status', 'aria-live': 'polite' },
-        createElement('span', { className: 'pu-pad__number' }, text === '' ? write(value) : text),
-        unit ? createElement('span', { className: 'pu-dial__unit' }, unit) : null,
+        { className: 'pu-pad__figure' },
+        createElement('span', { className: 'pu-pad__number', 'data-empty': text === '' || undefined }, text === '' ? write(value) : text.replace('-', '−')),
+        unit ? createElement('span', { className: 'pu-pad__unit' }, unit) : null,
       ),
       createElement(
         'div',
-        { className: 'pu-pad__line' },
-        outside && kept !== null
-          ? messages.outOfRange(min as number, max as number, kept)
-          : messages.padRange(min === undefined ? '−∞' : write(min), max === undefined ? '∞' : write(max), write(value)),
+        { className: 'pu-pad__line', 'aria-live': 'polite' },
+        note ?? messages.padRange(min === undefined ? '−∞' : write(min), max === undefined ? '∞' : write(max), write(value)),
       ),
       createElement(
         'div',
         { className: 'pu-pad__keys' },
-        keys.map(([key, face, name]) =>
+        PAD_KEYS.map((key) =>
           createElement(
             'button',
-            {
-              key,
-              type: 'button',
-              className: 'pu-pad__key',
-              'data-key': key,
-              'data-done': key === 'done' || undefined,
-              'aria-label': name,
-              onClick: () => press(key),
-            },
-            face,
+            { key, type: 'button', className: 'pu-pad__key', 'data-key': key, 'data-done': key === 'done' || undefined, 'aria-label': name(key), onClick: () => press(key) },
+            face(key),
           ),
         ),
       ),
@@ -761,4 +760,4 @@ function NumberPad(props: NumberPadProps): JSX.Element | null {
   });
 }
 
-export const Dial: ((props: DialProps) => JSX.Element) & { Pad: (props: NumberPadProps) => JSX.Element | null } = Object.assign(DialBase, { Pad: NumberPad });
+export const Dial: ((props: DialProps) => JSX.Element) & { Pad: (props: NumberPadProps) => JSX.Element } = Object.assign(DialBase, { Pad: NumberPad });
