@@ -259,10 +259,12 @@ function drawRow(shell: Shell): JSX.Element {
  * useLongPress), and given to a context-menu provider as a value's when there is one. A press that lands on the diamond
  * is the diamond's: it has a menu of its own.
  */
-function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly MenuEntry[] | false, label: string, focusable: () => HTMLElement | null, beforeHold?: () => void): OwnMenu {
+function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly MenuEntry[] | false, label: string, focusable: () => HTMLElement | null, number: boolean, beforeHold?: () => void): OwnMenu {
   return useOwnMenu(element, lines, 'value', {
     name: label,
-    ownFields: true,
+    // A number's row is the value wherever it is pressed; a row of the consumer's own control leaves its control's
+    // text field, and a thing the registry names inside it, to the provider.
+    ownFields: number,
     accepts: (target) => !target.closest?.('.pu-keyframe'),
     before: (how) => {
       if (how === 'touch') beforeHold?.();
@@ -298,7 +300,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     : [];
   const lines: readonly MenuEntry[] = Array.isArray(props.menu) ? props.menu : [base.reset, ...keyLine, { type: 'separator' }, base.copy, base.paste];
   // After a hold the press under it is no longer a scrub, nor a press that focuses the field.
-  const own = useRowMenu(rowEl, menuOff ? false : lines, props.label, focusable, () => v.cancel());
+  const own = useRowMenu(rowEl, menuOff ? false : lines, props.label, focusable, true, () => v.cancel());
 
   let state: ValueState = valueState(props, v);
   if (state === 'rest' && props.linked) state = 'linked';
@@ -428,7 +430,7 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   if (state === 'rest' && props.linked) state = 'linked';
   if (state === 'rest' && changed) state = 'overridden';
   const focusable = () => root.current?.querySelector<HTMLElement>('.pu-value-row__control :is(input, button, select, textarea, [tabindex]:not([tabindex="-1"]))') ?? null;
-  const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable);
+  const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable, false);
   return drawRow({
     parts: props,
     state,

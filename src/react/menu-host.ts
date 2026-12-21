@@ -3,7 +3,6 @@
 // has a menu only when a provider is there (an edge, a rail) joins through this alone. The provider (context-menu.ts)
 // gives the host.
 import { createContext, useContext, useRef, type RefObject } from 'react';
-import { isRtl } from './float.ts';
 import type { MenuEntry } from './menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
@@ -29,8 +28,8 @@ export type MenuHost = {
   readonly showing: Element | null;
   /** Hears every change of `showing`, so that only the part whose menu opened or closed draws again. */
   subscribe(listener: () => void): () => void;
-  /** Opens the menu of what `element` is: at a point, or at the element as from the keyboard when none is given. */
-  open(element: Element, at?: { x: number; y: number }, how?: MenuHow): void;
+  /** Opens the menu of what `element` is: at a point, or as from the keyboard at `placeOn` (default the element). */
+  open(element: Element, at?: { x: number; y: number }, how?: MenuHow, placeOn?: Element): void;
 };
 
 export const MenuHostContext = createContext<MenuHost | null>(null);
@@ -70,22 +69,4 @@ export function useHostedMenu(
     };
   });
   return host;
-}
-
-/** The text field an element is in: an input of text, a textarea or a contenteditable. */
-export function typedFieldAt(element: Element | null): HTMLElement | null {
-  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
-  if (!field) return null;
-  if (field.localName === 'input') {
-    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
-  }
-  if (field.localName === 'textarea') return field;
-  return field.isContentEditable ? field : null;
-}
-
-/** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
-export function keyboardPoint(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  const x = isRtl(element) ? box.right - 16 : box.left + 16;
-  return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
 }

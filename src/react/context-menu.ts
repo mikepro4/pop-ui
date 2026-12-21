@@ -28,7 +28,8 @@ import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { keyboardPoint, MenuHostContext, typedFieldAt, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
+import { MenuHostContext, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
+import { isRtl } from './float.ts';
 import { drawIcon, type IconLike } from './parts.ts';
 import { isMenuKey, nameOf } from './part-menu.ts';
 export { useOwnMenu, type OwnMenu, type OwnMenuOptions } from './part-menu.ts';
@@ -113,7 +114,23 @@ const FIELD_ID = 'pu-field';
 
 // ------------------------------------------------------------------------------------------------- the field
 
-export { typedFieldAt };
+/** The text field an element is in: an input of text, a textarea or a contenteditable. */
+export function typedFieldAt(element: Element | null): HTMLElement | null {
+  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
+  if (!field) return null;
+  if (field.localName === 'input') {
+    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
+  }
+  if (field.localName === 'textarea') return field;
+  return field.isContentEditable ? field : null;
+}
+
+/** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
+function keyboardPoint(element: Element): { x: number; y: number } {
+  const box = element.getBoundingClientRect();
+  const x = isRtl(element) ? box.right - 16 : box.left + 16;
+  return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
+}
 
 type Typed = HTMLInputElement | HTMLTextAreaElement;
 const isTyped = (el: Element): el is Typed => el.localName === 'input' || el.localName === 'textarea';
@@ -397,7 +414,6 @@ type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; la
 
 type Provider = MenuHost & {
   registry: MenuRegistry;
-  open(element: Element, at?: { x: number; y: number }, how?: MenuTarget['how']): void;
   close(): void;
 };
 
@@ -458,10 +474,10 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   );
 
   const open = useCallback(
-    (element: Element, at?: { x: number; y: number }, how: MenuTarget['how'] = at ? 'pointer' : 'keyboard') => {
+    (element: Element, at?: { x: number; y: number }, how: MenuTarget['how'] = at ? 'pointer' : 'keyboard', placeOn?: Element) => {
       const found = resolve(element, how);
       if (!found) return;
-      const place = at ?? keyboardPoint(element);
+      const place = at ?? keyboardPoint(placeOn ?? element);
       let target: MenuTarget = { ...found, at: place, how };
       const { props: now, words: w, menuWords: mw } = latest.current;
       // The part first (a hold ends the scrub under it), then the consumer (the thing becomes the selection).

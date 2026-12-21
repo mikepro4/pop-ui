@@ -17,7 +17,7 @@ import {
   type RefObject,
 } from 'react';
 import { Menu, type MenuEntry } from './menu.ts';
-import { keyboardPoint, typedFieldAt, useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
+import { useHostedMenu, type HostWays, type MenuHost, type MenuHow } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
 
@@ -73,7 +73,8 @@ export type OwnMenuOptions = HostWays & {
   name?: string;
   /** The own Menu's accessible name outside a provider. Default: messages.menuOf(name). */
   label?: string;
-  /** Its own text fields open its menu, not the field's (a value's number, whose menu copies and pastes it). */
+  /** Inside a provider, a press anywhere in it (its own number field too) is its own, not the field's or a thing's
+   *  inside it: a value, whose menu copies and pastes its number. */
   ownFields?: boolean;
   /** No long press of its own (while it loads). */
   disabled?: boolean;
@@ -125,10 +126,10 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
         // Inside a provider every press of the part is the provider's: with lines, the part's own tier; with none,
         // the registry's menu its data-menu names, else what is round it. A value's own number field is the value.
         const asked = target ?? el;
-        let at = asked;
-        if (o.ownFields && at && el && el.contains(at) && typedFieldAt(at)) at = el;
+        const at = o.ownFields ? el : asked;
         if (!at || !asked) return;
-        provider.open(at, place.how === 'keyboard' ? keyboardPoint(asked) : { x: place.x, y: place.y }, howOf(place));
+        if (place.how === 'keyboard') provider.open(at, undefined, 'keyboard', asked);
+        else provider.open(at, { x: place.x, y: place.y }, howOf(place));
         return;
       }
       if (!now) return;
@@ -155,11 +156,9 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     () => ({
       ...press,
       onContextMenu: (event) => {
-        const { host: provider, options: o } = latest.current;
-        // A part inside that answered is left alone; inside a provider text being typed is left to the provider (the
-        // field's menu comes first).
+        // A part inside that answered is left alone. (Inside a provider, text being typed gets the field's menu first:
+        // the provider reads it from the press's target.)
         if (event.defaultPrevented) return;
-        if (provider && !o.ownFields && typedFieldAt(event.target as Element)) return;
         press.onContextMenu(event);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
