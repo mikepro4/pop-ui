@@ -68,3 +68,11 @@ jobs:
 
       - name: Tests
         run: npm test
+
+      # The package as it is published: TypeScript file by file into dist/, then the checks of dist/ ("use client" on
+      # every client file, the time model importing nothing, every address resolving, what npm would pack).
+      - name: Build
+        run: npm run build
+
+      - name: The checks of dist/
+        run: npm run test:dist
