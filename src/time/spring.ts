@@ -84,14 +84,24 @@ export function springShape(bounce: number, q: number): number {
   return released(m, q) + m.rest * q * q;
 }
 
+/** The two ends of a gap, where every easing stands exactly: 1 from its close on, 0 up to its opening (and for NaN). */
+const endOfGap = (p: number): 0 | 1 | undefined => (p >= 1 ? 1 : p > 0 ? undefined : 0);
+
+/**
+ * How many of the spring's durations have passed at p of a gap of `span` seconds, the response laid over whichever
+ * of the two is shorter. A span that is missing, or not above 0, leaves p as it is.
+ */
+function durationsAt(duration: number, p: number, span = 0): number {
+  if (!(span > 0)) return p;
+  const seconds = p * span;
+  return seconds / (span < duration ? span : duration);
+}
+
 /**
  * The spring's progress at p (0 to 1) of a gap of `span` seconds between two keys. If the gap is longer than the
  * spring's duration, the spring is done at its duration and rests at 1 for the remainder; if the gap is shorter, the
  * whole response is compressed to fit the gap. Without a span, p is read as a share of the duration itself.
  */
 export function springAt(spring: Spring, p: number, span?: number): number {
-  if (!(p > 0)) return 0;
-  if (p >= 1) return 1;
-  const q = span !== undefined && span > 0 ? (p * span) / Math.min(spring.duration, span) : p;
-  return springShape(spring.bounce, q);
+  return endOfGap(p) ?? springShape(spring.bounce, durationsAt(spring.duration, p, span));
 }
