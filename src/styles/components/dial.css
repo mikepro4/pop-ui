@@ -385,7 +385,9 @@
       font-weight: var(--pu-weight-title);
     }
 
+    /* Done, the one filled key, takes the last two places of its row. */
     &[data-done] {
+      grid-column: span 2;
       background: var(--pu-accent-fill);
       color: var(--pu-on-accent);
       font-size: 15px;
