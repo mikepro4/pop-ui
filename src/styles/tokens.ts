@@ -208,6 +208,7 @@ export const TOKENS = [
   '--pu-row-inset',
   '--pu-row-name-weight',
   '--pu-row-key-idle',
+  '--pu-row-areas',
   '--pu-touch-only',
   '--pu-desk-only',
   '--pu-ink-3',

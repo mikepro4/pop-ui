@@ -158,6 +158,7 @@
     "--pu-raw-yellow",
     "--pu-raw-yellow-deep",
     "--pu-row",
+    "--pu-row-areas",
     "--pu-row-gap",
     "--pu-row-inset",
     "--pu-row-key",

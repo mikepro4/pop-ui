@@ -36,6 +36,20 @@ test('ValueRow: the name’s ink for each state, and the empty diamond shown on 
   assert.match(text, /container-type: inline-size/);
 });
 
+test('ValueRow: the container query measures the row itself, and under a finger the row is stacked', () => {
+  const blocks = sheets.find((s) => s.file === 'components/value-row.css')!.blocks;
+  const container = blocks.filter((b) => b.decls.some((d) => d.prop === 'container-type'));
+  assert.deepEqual(container.map((b) => b.prelude), ['.pu-value-row']);
+  // A padding on the container is taken out of what @container measures: 320 px would then be 320 px inside the inset.
+  assert.deepEqual(container[0]!.decls.filter((d) => /^padding|^border/.test(d.prop)).map((d) => d.prop), [], 'no padding or border on the container');
+  const grid = blocks.find((b) => b.prelude === '.pu-value-row__grid')!;
+  assert.ok(grid.decls.some((d) => d.prop === 'padding-inline' && d.value === 'var(--pu-row-inset)'), 'the inset is the grid’s');
+  assert.ok(grid.decls.some((d) => d.prop === 'grid-template-areas' && d.value === 'var(--pu-row-areas)'), 'the scope chooses the form');
+  const scopes = readFileSync(STYLES_DIR + 'scopes.css', 'utf8');
+  const areas = [...scopes.matchAll(/--pu-row-areas: ([^;]+);/g)].map((m) => m[1]);
+  assert.deepEqual(areas, ['"head control key"', '"head control key"', '"head head key" "control control control"', '"head head key" "control control control"'], 'one line at a desk; under touch, chosen or by the pointer, stacked');
+});
+
 test('Keyframe: three shapes, hover, pressed and disabled in one box', () => {
   has(/\.pu-keyframe\[data-state="here"\] \.pu-keyframe__shape/, 'here, filled');
   has(/\.pu-keyframe__dot/, 'some, the dot');

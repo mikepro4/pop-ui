@@ -41,6 +41,13 @@
     transition-delay: var(--pu-tooltip-delay), var(--pu-tooltip-delay);
   }
 
+  /* The diamond stands at a row's far end: its tip opens leftward from its right edge, so it never reaches past the
+     row (even hidden, a tip past the window's edge would widen the page). */
+  .pu-keyframe > .pu-tip {
+    right: 0;
+    left: auto;
+  }
+
   /* Nothing pops up while a value is being changed. */
   .pu-value-row[data-state="scrubbing"] .pu-tip,
   .pu-value-row[data-state="dragging"] .pu-tip,

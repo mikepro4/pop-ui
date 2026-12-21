@@ -14,8 +14,9 @@
  * colour comes from the theme. The parts' own measures that change with density (a value's height, prefix and padding;
  * a row's key slot, gap, inset and name weight) are set here too, and so are two switches of display, --pu-touch-only
  * (none at a desk, block under a finger: captions and lines that stand in for hover) and --pu-desk-only (the other
- * way round: tooltips), and --pu-row-key-idle, how much an empty diamond shows at rest in a row (0 at a desk, where
- * it shows on hover and focus; 1 under a finger, which has no hover). The last rule of this file works the roles
+ * way round: tooltips), --pu-row-key-idle, how much an empty diamond shows at rest in a row (0 at a desk, where
+ * it shows on hover and focus; 1 under a finger, which has no hover), and --pu-row-areas, the row's grid: one line at
+ * a desk, the stacked form under a finger (the name and the key slot over the control, which takes the full width). The last rule of this file works the roles
  * out of both wherever a theme or a scope is declared, so a compact region inside a light page stays light, and a
  * light card inside a touch page keeps touch's sizes. Every scope sets every one of these tokens, so a scope inside another never keeps a value of the
  * outer one by mistake.
@@ -72,6 +73,7 @@
     --pu-row-inset: 4px;
     --pu-row-name-weight: 400;
     --pu-row-key-idle: 0;
+    --pu-row-areas: "head control key";
     --pu-touch-only: none;
     --pu-desk-only: block;
   }
@@ -127,6 +129,7 @@
     --pu-row-inset: 4px;
     --pu-row-name-weight: 400;
     --pu-row-key-idle: 0;
+    --pu-row-areas: "head control key";
     --pu-touch-only: none;
     --pu-desk-only: block;
   }
@@ -183,6 +186,7 @@
     --pu-row-inset: 16px;
     --pu-row-name-weight: 600;
     --pu-row-key-idle: 1;
+    --pu-row-areas: "head head key" "control control control";
     --pu-touch-only: block;
     --pu-desk-only: none;
   }
@@ -237,6 +241,7 @@
       --pu-row-inset: 16px;
       --pu-row-name-weight: 600;
       --pu-row-key-idle: 1;
+      --pu-row-areas: "head head key" "control control control";
       --pu-touch-only: block;
       --pu-desk-only: none;
     }

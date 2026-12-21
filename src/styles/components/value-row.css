@@ -1,6 +1,8 @@
 /*
  * ValueRow: name · control · key slot, the slot's column kept on every row. The row is its own container, so the
- * name is --pu-row-name wide, and --pu-row-name-wide once the row is 320 px wide or more. Rows stand 4 px apart.
+ * name is --pu-row-name wide, and --pu-row-name-wide once the row is 320 px wide or more. The container is the row's
+ * own box with no padding (its inset is the grid's), so 320 px is measured on the row, not on what is left inside it.
+ * Rows stand 4 px apart.
  *
  *   rest        the name in ink 2; at a desk the empty diamond shows only on hover or focus (its column is kept)
  *   hover       the control's hover; the empty diamond appears
@@ -11,15 +13,16 @@
  *   overridden  not at its reset value: the name in ink 1
  *   linked      a chain after the name in the accent
  *
- * Under a finger the row is --pu-row tall (52 px), its sentence written under the name, the empty diamond always
- * drawn, and the key slot a 44 px target of its own.
+ * Under a finger the row takes the stacked form, by the scope's --pu-row-areas: the name (15 px) with its sentence
+ * under it (13 px) and the key slot (a 44 px target of its own, at the far end) on the first line, the control alone
+ * on the second, the full width of the row. The empty diamond is always drawn. data-stacked asks for the same form
+ * at a desk, for a control that needs the width.
  */
 
 @layer pop-ui.components {
   .pu-value-row {
     container-type: inline-size;
     position: relative;
-    padding-inline: var(--pu-row-inset);
     font-family: var(--pu-font-sans);
   }
 
@@ -30,10 +33,12 @@
   .pu-value-row__grid {
     display: grid;
     grid-template-columns: var(--pu-row-name) minmax(0, 1fr) var(--pu-row-key);
-    grid-template-areas: "head control key";
+    grid-template-areas: var(--pu-row-areas);
     column-gap: var(--pu-row-gap);
+    row-gap: 4px;
     align-items: center;
     min-height: var(--pu-row);
+    padding-inline: var(--pu-row-inset);
   }
 
   @container (min-width: 320px) {
@@ -43,11 +48,9 @@
   }
 
   .pu-value-row[data-stacked] .pu-value-row__grid {
-    grid-template-columns: minmax(0, 1fr) var(--pu-row-key);
     grid-template-areas:
-      "head key"
-      "control control";
-    row-gap: 4px;
+      "head head key"
+      "control control control";
   }
 
   .pu-value-row__head {
