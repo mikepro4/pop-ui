@@ -8,8 +8,9 @@
 // feel it is the feel's own curve. Steps, hold and a curve through points have no handles: they start from the curve of the nearest feel, so the
 // first bend turns them into a cubic-bezier.
 //
-// No feel goes past its ends, so a curve that does (out of back, a wind-up) carries the part of its handles that lies
-// past them as its own, and the bend keeps it on top of the feel: stronger makes more of it, softer less (see shaped).
+// No feel goes past its ends, so a curve that does (Out, back; a wind-up) carries the part of its handles that lies
+// past them as its own, and the bend keeps it on top of the feel, at the ends too: stronger makes more of it, softer
+// less (see shaped).
 import { bezier } from '../time/bezier.ts';
 import { bezierOf, kindOf, spell } from '../time/ease.ts';
 import { feel } from '../time/feel.ts';
