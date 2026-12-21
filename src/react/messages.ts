@@ -27,6 +27,8 @@ export type Messages = {
   menuOf: (label: string) => string;
   undo: (label: string) => string;
   redo: (label: string) => string;
+  /** The word on a reset button. */
+  resetWord: string;
   /** A close button's name (a popover's head). */
   close: string;
   /** Units' spoken names, for what a screen reader says: { s: 'seconds', px: 'pixels' }. */
@@ -55,6 +57,7 @@ export const MESSAGES: Messages = {
   menuOf: (label) => `${label} menu`,
   undo: (label) => `Undo ${label}`,
   redo: (label) => `Redo ${label}`,
+  resetWord: 'Reset',
   close: 'Close',
   units: {
     px: 'pixels',

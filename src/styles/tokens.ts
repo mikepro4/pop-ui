@@ -251,6 +251,8 @@ export const TOKENS = [
   '--pu-kind',
   '--pu-sheet-h',
   '--pu-sheet-bottom',
+  '--pu-dial-x',
+  '--pu-dial-reset',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

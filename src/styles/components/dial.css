@@ -1,0 +1,363 @@
+/*
+ * The Dial: a head with the name and a large figure, a ruler whose ticks slide under a still needle (one every
+ * --pu-dial-step, a long one every five, faint past the range's ends, a dot at the reset value), and a foot with
+ * minus, plus, the fine chip and Reset; every target at least 44 px, 8 px apart. The ruler's place is written on the
+ * Dial as --pu-dial-x on every move. The number pad: a modal sheet of keys.
+ */
+
+@layer pop-ui.components {
+  .pu-dial {
+    /* Written by the Dial: how far along the range the value stands, and where the reset value is. */
+    --pu-dial-x: 0px;
+    --pu-dial-reset: 0px;
+
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-gap);
+    color: var(--pu-ink-1);
+
+    &[data-disabled] {
+      opacity: 0.4;
+    }
+  }
+
+  .pu-dial__head {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-gap);
+    min-height: 44px;
+  }
+
+  .pu-dial__name {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    user-select: none;
+  }
+
+  .pu-dial__label {
+    overflow: hidden;
+    font: var(--pu-weight-title) var(--pu-type) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-dial[data-keyed] .pu-dial__label {
+    color: var(--pu-key);
+  }
+
+  .pu-dial__about,
+  .pu-dial__reason {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-dial__figure,
+  .pu-dial__input {
+    display: inline-flex;
+    flex: none;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px;
+    box-sizing: border-box;
+    min-width: 88px;
+    height: 44px;
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type-big) / 44px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    cursor: var(--pu-cursor-arrow);
+
+    &:active {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-dial__input {
+    width: 120px;
+    background: var(--pu-well);
+  }
+
+  .pu-dial__unit {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+  }
+
+  /* The key slot: an outline diamond with keys elsewhere and its dot between them, filled at a key. */
+  .pu-dial__key {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-3);
+
+    &:active {
+      background: var(--pu-press);
+    }
+
+    &[data-keyed] {
+      color: var(--pu-key-mark);
+    }
+  }
+
+  .pu-dial__diamond {
+    display: grid;
+    place-items: center;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid currentColor;
+    border-radius: 1.5px;
+    rotate: 45deg;
+  }
+
+  .pu-dial__key[data-keyed="some"] .pu-dial__diamond::after {
+    content: "";
+    display: block;
+    width: 3px;
+    height: 3px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: currentColor;
+  }
+
+  .pu-dial__key[data-keyed="here"] .pu-dial__diamond {
+    background: currentColor;
+  }
+
+  /* The ruler: the needle stands still in the middle; the ticks move. Faded over its outer 18% each side. */
+  .pu-dial__ruler {
+    position: relative;
+    height: var(--pu-dial-ruler);
+    overflow: hidden;
+    border-radius: var(--pu-radius-control);
+    background-image:
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1px, transparent 1px var(--pu-dial-step)),
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    background-repeat: repeat-x;
+    background-position:
+      calc(50% - var(--pu-dial-x)) 100%,
+      calc(50% - var(--pu-dial-x)) 100%;
+    background-size:
+      100% 12px,
+      100% 20px;
+    cursor: var(--pu-cursor-resize-ew);
+    touch-action: none;
+    user-select: none;
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  }
+
+  .pu-dial[data-compact] .pu-dial__ruler {
+    height: 44px;
+  }
+
+  /* The range: its ticks at full strength, from the minimum to the maximum. */
+  .pu-dial__range {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - var(--pu-dial-x));
+    background-image:
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.26) 0 1px, transparent 1px var(--pu-dial-step)),
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.55) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    background-repeat: repeat-x;
+    background-position:
+      0 100%,
+      0 100%;
+    background-size:
+      calc(100% + 1px) 12px,
+      calc(100% + 1.5px) 20px;
+  }
+
+  /* With no range, the strong ticks run the whole ruler. */
+  .pu-dial__ruler:not([data-bounded]) .pu-dial__range {
+    right: 0;
+    left: 0;
+    background-position:
+      calc(50% - var(--pu-dial-x)) 100%,
+      calc(50% - var(--pu-dial-x)) 100%;
+  }
+
+  /* A paint along the range in which the strokes are drawn: the ticks become its windows. */
+  .pu-dial__paint {
+    position: absolute;
+    inset: 0;
+    mask-image:
+      repeating-linear-gradient(to right, #000 0 1px, transparent 1px var(--pu-dial-step)),
+      repeating-linear-gradient(to right, #000 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+    mask-position:
+      0 100%,
+      0 100%;
+    mask-size:
+      100% 12px,
+      100% 20px;
+    mask-repeat: repeat-x;
+  }
+
+  .pu-dial__needle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - 1px);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--pu-ink-1);
+  }
+
+  .pu-dial[data-keyed="here"] .pu-dial__needle {
+    background: var(--pu-key);
+  }
+
+  .pu-dial__dot {
+    position: absolute;
+    top: 6px;
+    left: calc(50% - var(--pu-dial-x) + var(--pu-dial-reset) - 2.5px);
+    width: 5px;
+    height: 5px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-ink-2);
+  }
+
+  /* At the reset value the dot grows to 1.4 times. */
+  .pu-dial[data-at-reset] .pu-dial__dot {
+    top: 5px;
+    left: calc(50% - var(--pu-dial-x) + var(--pu-dial-reset) - 3.5px);
+    width: 7px;
+    height: 7px;
+  }
+
+  .pu-dial[data-mixed] .pu-dial__needle {
+    opacity: 0.3;
+  }
+
+  .pu-dial__foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  .pu-dial__step {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 12px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+
+    &:active:not(:disabled) {
+      background: var(--pu-press);
+    }
+  }
+
+  /* The fine chip stands in the room beside plus, so nothing moves when it shows. */
+  .pu-dial__fine {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+    height: 28px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-dial[data-fine] .pu-dial__fine {
+    flex: 0 1 auto;
+    margin-inline-end: auto;
+    padding: 0 10px;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-3);
+  }
+
+  .pu-dial__reset {
+    flex: none;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1 var(--pu-font-sans);
+
+    &:active:not(:disabled) {
+      background: var(--pu-press);
+    }
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the pad */
+
+  .pu-pad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pu-pad__figure {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px;
+    font: var(--pu-weight-title) var(--pu-type-big) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-pad__line {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+    text-align: end;
+  }
+
+  .pu-pad[data-error] .pu-pad__line {
+    color: var(--pu-danger);
+  }
+
+  .pu-pad__keys {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .pu-pad__key {
+    min-height: 44px;
+    margin: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+
+    &:active {
+      background: var(--pu-press);
+    }
+
+    &[data-done] {
+      background: var(--pu-accent-fill);
+      color: var(--pu-on-accent);
+    }
+
+    &[data-done]:focus-visible {
+      box-shadow: var(--pu-focus-ring-on-accent);
+    }
+  }
+}
