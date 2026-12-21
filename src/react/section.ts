@@ -2,7 +2,8 @@
 // A titled group of rows in a panel whose head folds it, and which says its values when folded ("0.64 s · 12 px"), so
 // a folded panel stays useful. The whole head but its actions is the toggle (the disclosure pattern: a heading
 // holding a button); ⌥ with a press folds or opens every section of its group to match. The chevron stands before
-// the title, always shown, and turns a quarter as it opens. Folding animates only after a person pressed a head.
+// the title, always shown, and turns a quarter as it opens. Folding moves only after a person pressed a head, never
+// while a page restores what it remembered; folded, the body is inert.
 import {
   createContext,
   createElement,
@@ -21,11 +22,13 @@ import {
   type Ref,
 } from 'react';
 import { Glyph } from './glyphs.ts';
-import { Menu, type MenuEntry } from './menu.ts';
+import type { MenuEntry } from './menu.ts';
+import { useMessages } from './messages-provider.ts';
 import { SkeletonRows } from './panel.ts';
-import { renderPart, type RenderProp } from './parts.ts';
-import { usePressHold } from './press-hold.ts';
+import { cx, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
+import { useLongPress } from './use-long-press.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './value.ts';
 
 export type SectionProps = {
   /** Sentence case: "Colour balance". */
@@ -52,20 +55,16 @@ export type SectionProps = {
   render?: RenderProp<{ open: boolean }>;
 };
 
-type Member = { open(): boolean; set(open: boolean): void };
+type Member = { set(open: boolean): void };
 type Group = { join(member: Member): () => void; all(open: boolean): void };
 const GroupContext = createContext<Group | null>(null);
 
-const STORE_PREFIX = 'pop-ui:section:';
-
-/** This device's storage, where there is a window. */
-function storage(): Storage | undefined {
-  return typeof window === 'undefined' ? undefined : window.localStorage;
-}
+/** Where a section's choice is kept on this device: under this prefix and its storageKey. */
+export const STORE_PREFIX = 'pop-ui:section:';
 
 function readStored(key: string): boolean | null {
   try {
-    const v = storage()?.getItem(STORE_PREFIX + key);
+    const v = typeof window === 'undefined' ? null : window.localStorage.getItem(STORE_PREFIX + key);
     return v === '1' ? true : v === '0' ? false : null;
   } catch {
     return null;
@@ -74,9 +73,9 @@ function readStored(key: string): boolean | null {
 
 function writeStored(key: string, open: boolean): void {
   try {
-    storage()?.setItem(STORE_PREFIX + key, open ? '1' : '0');
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORE_PREFIX + key, open ? '1' : '0');
   } catch {
-    // Storage refused (a private window): the choice lasts this visit only.
+    // Storage refused (a private window, a full disk): the choice lasts this visit only.
   }
 }
 
@@ -99,17 +98,19 @@ function SectionGroup(props: { children: ReactNode }): JSX.Element {
 }
 
 function SectionBase(props: SectionProps): JSX.Element {
-  const { title, count, hint, actions, open: given, defaultOpen = true, onOpenChange, storageKey, level = 3, disabled = false, loading = false, menu, className, children, render } = props;
+  const { title, count, hint, actions, open: given, defaultOpen = true, storageKey, level = 3, disabled = false, loading = false, menu, className, children, render } = props;
+  const messages = useMessages();
   const group = useContext(GroupContext);
   const bodyId = useId();
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const [animate, setAnimate] = useState(false);
   const [cut, setCut] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [place, setPlace] = useState<MenuPlace | null>(null);
   const hintEl = useRef<HTMLSpanElement | null>(null);
-  const latest = useRef({ open, given, onOpenChange, storageKey, disabled });
-  latest.current = { open, given, onOpenChange, storageKey, disabled };
+  const toggleEl = useRef<HTMLButtonElement | null>(null);
+  const latest = useRef({ open, given, onOpenChange: props.onOpenChange, storageKey, disabled });
+  latest.current = { open, given, onOpenChange: props.onOpenChange, storageKey, disabled };
 
   const set = useCallback((next: boolean) => {
     const l = latest.current;
@@ -119,8 +120,8 @@ function SectionBase(props: SectionProps): JSX.Element {
     l.onOpenChange?.(next);
   }, []);
 
-  // The remembered choice, applied after the first paint (the server's markup and the first render agree), without
-  // animation.
+  // The remembered choice, applied after the first paint (the server's markup and the first render agree), with no
+  // movement: data-animate comes only with a press.
   useEffect(() => {
     if (!storageKey || given !== undefined) return;
     const stored = readStored(storageKey);
@@ -129,7 +130,10 @@ function SectionBase(props: SectionProps): JSX.Element {
 
   useEffect(() => {
     if (!group) return;
-    return group.join({ open: () => latest.current.open, set });
+    return group.join({ set: (next) => {
+      setAnimate(true);
+      set(next);
+    } });
   }, [group, set]);
 
   const toggle = (event: ReactMouseEvent<HTMLButtonElement>): void => {
@@ -139,19 +143,19 @@ function SectionBase(props: SectionProps): JSX.Element {
     else set(!open);
   };
 
-  const lines = menu ? menu : null;
-  const hold = usePressHold(lines ? (at) => setMenuAt(at) : undefined);
+  const lines = Array.isArray(menu) ? menu : null;
+  // A right click on the head, or a finger or a pen held still on it: its menu.
+  const { handlers: hold } = useLongPress((at) => {
+    if (lines) setPlace(placeOf(at));
+  });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (event.defaultPrevented || !lines) return;
-    event.preventDefault();
-    setMenuAt({ x: event.clientX, y: event.clientY });
+    hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
-    if (lines && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
-      event.preventDefault();
-      const r = event.currentTarget.getBoundingClientRect();
-      setMenuAt({ x: r.left + 16, y: r.bottom });
-    }
+    if (!lines || !isMenuKey(event)) return;
+    event.preventDefault();
+    setPlace(placeAt(event.currentTarget));
   };
 
   const hint$ =
@@ -178,6 +182,7 @@ function SectionBase(props: SectionProps): JSX.Element {
   const toggleButton = createElement(
     'button',
     {
+      ref: toggleEl,
       type: 'button',
       className: 'pu-section__toggle',
       'aria-expanded': open,
@@ -197,35 +202,37 @@ function SectionBase(props: SectionProps): JSX.Element {
     'section',
     {
       ref: props.ref,
-      className: className ? `pu-section ${className}` : 'pu-section',
+      className: cx('pu-section', className),
       'data-open': open,
       'data-animate': animate || undefined,
       'data-disabled': disabled || undefined,
       'aria-busy': loading || undefined,
-      onContextMenu,
-      ...(hold ?? {}),
       children: [
         createElement(
           'div',
-          { key: 'h', className: 'pu-section__head' },
+          {
+            key: 'h',
+            className: 'pu-section__head',
+            onPointerDown: hold.onPointerDown,
+            onPointerMove: hold.onPointerMove,
+            onPointerUp: hold.onPointerUp,
+            onPointerCancel: hold.onPointerCancel,
+            onPointerLeave: hold.onPointerLeave,
+            onContextMenu,
+          },
           createElement(`h${level}`, { className: 'pu-section__heading' }, toggleButton),
           actions ? createElement('div', { className: 'pu-section__actions' }, actions) : null,
         ),
         createElement(
           'div',
-          { key: 'b', id: bodyId, className: 'pu-section__body', inert: !open || undefined, hidden: !open || undefined },
-          loading ? createElement(SkeletonRows, { count: 2 }) : children,
+          { key: 'b', id: bodyId, className: 'pu-section__body', inert: !open || undefined },
+          createElement('div', { className: 'pu-section__rows' }, loading ? createElement(SkeletonRows, { count: 2 }) : children),
         ),
       ],
     },
     { open },
   );
-  return createElement(
-    Fragment,
-    null,
-    element,
-    lines && menuAt ? createElement(Menu, { items: lines, anchor: menuAt, label: title, open: true, onOpenChange: (o: boolean) => !o && setMenuAt(null) }) : null,
-  );
+  return createElement(Fragment, null, element, lines && place ? partMenu(lines, place, messages.menuOf(title), toggleEl.current, () => setPlace(null)) : null);
 }
 
 export const Section: ((props: SectionProps) => JSX.Element) & { Group: (props: { children: ReactNode }) => JSX.Element } = Object.assign(SectionBase, { Group: SectionGroup });

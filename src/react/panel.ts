@@ -1,25 +1,17 @@
 'use client';
 // A surface that holds one part of an editor: a 36 px head with its title (or tabs) and its actions, a body that is
-// its one scroller, an optional foot. A region landmark named by its title. A right click on its ground opens its
-// menu. Under the touch scope the same children are drawn in a Sheet with its title, its actions in the sheet's
-// first row. Docking, resizing by an edge and folding to a rail come with the panel group (0.2) through `dock`.
-import {
-  createElement,
-  Fragment,
-  useId,
-  useRef,
-  useState,
-  type JSX,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-  type Ref,
-} from 'react';
+// its one scroller, an optional foot. A region landmark named by its title. A right click on its ground (where nothing
+// more particular answers), ⇧ F10 on the panel itself, or a finger held still on its ground opens its menu. Under the
+// touch scope the same children are drawn in a Sheet with its title, its actions in the sheet's first row. Docking,
+// resizing by an edge and folding to a rail come with the panel group (0.2) through `dock`.
+import { createElement, Fragment, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { useTouchScope } from './density.ts';
-import { Menu, type MenuEntry } from './menu.ts';
-import { joinRefs, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
-import { usePressHold } from './press-hold.ts';
+import type { MenuEntry } from './menu.ts';
+import { useMessages } from './messages-provider.ts';
+import { cx, joinRefs, renderPart, useBrowserLayoutEffect, warnOnce, type RenderProp } from './parts.ts';
 import { Sheet, type SheetProps } from './sheet.ts';
+import { useLongPress } from './use-long-press.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './value.ts';
 
 /** Docked to a side of a panel group (0.2): resized by its edge, folded to a rail. */
 export type PanelDock = {
@@ -50,7 +42,7 @@ export type PanelProps = {
   label?: string;
   /** The title's heading level. Default 2. */
   level?: 2 | 3 | 4;
-  /** Rows still coming: the head stays, the body shows quiet rows. */
+  /** Rows still coming: the head stays, the body shows quiet rows of a row's height. */
   loading?: boolean;
   /** Its form under the touch scope; false keeps it a panel. Default: a sheet with peek, half and full. */
   sheet?: Omit<SheetProps, 'children'> | false;
@@ -73,19 +65,29 @@ export function SkeletonRows(props: { count?: number }): JSX.Element {
   );
 }
 
+/** Whether a press landed on the ground of `surface`: not on a control, a row or a head of its own. */
+export function onGround(target: Element | null, surface: Element | null): boolean {
+  if (!target || !surface) return false;
+  const owner = target.closest('button, a[href], input, select, textarea, [role], [tabindex], [contenteditable], .pu-section__head');
+  return !owner || owner === surface || !surface.contains(owner) || owner.classList.contains('pu-panel__body') || owner.classList.contains('pu-panel__sheet');
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { id, title, head, actions, foot, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, children, render } = props;
+  const messages = useMessages();
   const titleId = useId();
   const root = useRef<HTMLElement | null>(null);
+  const ground = useRef<HTMLDivElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
-  const [scrolls, setScrolls] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const marker = useRef<HTMLSpanElement | null>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const [place, setPlace] = useState<MenuPlace | null>(null);
   const touch = useTouchScope(() => root.current ?? marker.current);
+  const asSheet = touch && sheet !== false;
 
   if (dock) warnOnce('a Panel’s `dock` is honoured inside a PanelGroup (0.2); outside one it is ignored.');
 
-  // The body takes the keyboard (arrows scroll it) only when it has something to scroll.
+  // The body takes the keyboard (the arrows scroll it) only when it has something to scroll.
   useBrowserLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -93,49 +95,52 @@ export function Panel(props: PanelProps): JSX.Element {
     if (now !== scrolls) setScrolls(now);
   });
 
-  const lines = menu ? menu : null;
-  const openMenuAt = (at: { x: number; y: number }): void => {
-    if (lines) setMenuAt(at);
-  };
-  const hold = usePressHold(lines ? openMenuAt : undefined);
+  const lines = Array.isArray(menu) ? menu : null;
+  const surface = (): HTMLElement | null => root.current ?? ground.current;
+  // A finger or a pen held still on the ground, or a right click where no control answered first: its menu.
+  const { handlers: hold } = useLongPress((at) => {
+    if (!lines) return;
+    if (at.pointerType !== 'mouse' && !onGround(at.target, surface())) return;
+    setPlace(placeOf(at));
+  });
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    // A control inside that answered with its own menu came first.
     if (event.defaultPrevented || !lines) return;
-    event.preventDefault();
-    openMenuAt({ x: event.clientX, y: event.clientY });
+    hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (!lines || event.target !== event.currentTarget) return;
-    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-      event.preventDefault();
-      const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      openMenuAt({ x: r.left + 16, y: r.top + 16 });
-    }
+    if (!lines || event.target !== event.currentTarget || !isMenuKey(event)) return;
+    event.preventDefault();
+    setPlace(placeAt(event.currentTarget));
   };
   const name = label ?? (typeof title === 'string' ? title : undefined);
-  const menu$ = lines && menuAt ? createElement(Menu, { items: lines, anchor: menuAt, ...(name ? { label: name } : {}), open: true, onOpenChange: (o: boolean) => !o && setMenuAt(null) }) : null;
+  const menu$ = lines && place ? partMenu(lines, place, name ? messages.menuOf(name) : messages.menuOf(id), surface(), () => setPlace(null)) : null;
   const content = loading ? createElement(SkeletonRows) : children;
+  const pressHandlers = {
+    onPointerDown: hold.onPointerDown,
+    onPointerMove: hold.onPointerMove,
+    onPointerUp: hold.onPointerUp,
+    onPointerCancel: hold.onPointerCancel,
+    onPointerLeave: hold.onPointerLeave,
+    onContextMenu,
+  };
 
-  if (touch && sheet !== false) {
+  if (asSheet) {
     const sheetProps = sheet ?? {};
     return createElement(
       Fragment,
       null,
       createElement('span', { ref: marker, hidden: true }),
-      createElement(
-        Sheet,
-        {
-          ...(title !== undefined ? { title } : {}),
-          ...(name ? { label: name } : {}),
-          ...sheetProps,
-          children: createElement(
-            'div',
-            { id, className: 'pu-panel__sheet', 'data-pu-panel': '', onContextMenu, ...(hold ?? {}) },
-            actions ? createElement('div', { className: 'pu-panel__actions pu-panel__actions--sheet' }, actions) : null,
-            content,
-          ),
-        },
-      ),
+      createElement(Sheet, {
+        ...(title !== undefined ? { title } : {}),
+        ...(name ? { label: name } : {}),
+        ...sheetProps,
+        children: createElement(
+          'div',
+          { ref: ground, id, className: 'pu-panel__sheet', 'data-pu-panel': '', 'aria-busy': loading || undefined, ...pressHandlers },
+          actions ? createElement('div', { className: 'pu-panel__actions', 'data-in-sheet': '' }, actions) : null,
+          content,
+        ),
+      }),
       menu$,
     );
   }
@@ -147,15 +152,15 @@ export function Panel(props: PanelProps): JSX.Element {
     {
       ref: joinRefs<HTMLElement | null>(root, props.ref),
       id,
-      className: className ? `pu-panel ${className}` : 'pu-panel',
+      className: cx('pu-panel', className),
       'aria-label': label,
       'aria-labelledby': label ? undefined : title !== undefined ? titleId : undefined,
       'aria-busy': loading || undefined,
       'data-loading': loading || undefined,
+      'data-pu-panel': '',
       tabIndex: lines ? -1 : undefined,
-      onContextMenu,
       onKeyDown,
-      ...(hold ?? {}),
+      ...pressHandlers,
       children: [
         createElement(
           'div',
@@ -163,18 +168,7 @@ export function Panel(props: PanelProps): JSX.Element {
           head ?? (title !== undefined ? heading : null),
           actions ? createElement('div', { className: 'pu-panel__actions' }, actions) : null,
         ),
-        createElement(
-          'div',
-          {
-            key: 'b',
-            ref: body,
-            className: 'pu-panel__body',
-            'data-flush': flush || undefined,
-            tabIndex: scrolls ? 0 : undefined,
-            onKeyDown,
-          },
-          content,
-        ),
+        createElement('div', { key: 'b', ref: body, className: 'pu-panel__body', 'data-flush': flush || undefined, tabIndex: scrolls ? 0 : undefined }, content),
         foot ? createElement('div', { key: 'f', className: 'pu-panel__foot' }, foot) : null,
       ],
     },
