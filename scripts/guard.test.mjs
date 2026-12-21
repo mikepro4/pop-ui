@@ -59,7 +59,7 @@ function run(/** @type {string} */ dir, /** @type {string[]} */ args = []) {
 test('a file that imports a package of the private repository is refused, with its file and line', () => {
   const result = run(repo({ 'src/demo.ts': `// a demo\nimport x from "${SCOPE}x";\nexport default x;\n` }));
   assert.equal(result.code, 1);
-  assert.match(result.text, /src\/demo\.ts:2 .*private repository/);
+  assert.match(result.text, /src\/demo\.ts:2" .*private repository/);
 });
 
 test('require, a dynamic import, export-from and a dependency of the private scope are refused too', () => {
@@ -78,7 +78,7 @@ test('require, a dynamic import, export-from and a dependency of the private sco
 test('a .glsl file is refused by the hook, and so is every other shader extension', () => {
   const result = run(repo({ 'src/glow.glsl': '\n' }));
   assert.equal(result.code, 1);
-  assert.match(result.text, /src\/glow\.glsl .*shader file/);
+  assert.match(result.text, /src\/glow\.glsl" .*shader file/);
   for (const ext of [
     'vert', 'frag', 'wgsl', 'vs', 'fs', 'vsh', 'fsh', 'hlsl', 'comp', 'geom', 'tesc', 'tese',
     'metal', 'shader', 'spv', 'cginc', 'usf', 'ush', 'METAL',
@@ -137,7 +137,7 @@ test('WGSL is refused when a file holds a function and a vector of f32, on one l
 test('a .png outside docs/pictures/ is refused, and allowed inside it', () => {
   const outside = run(repo({ 'src/dot.png': PNG_HEAD }));
   assert.equal(outside.code, 1);
-  assert.match(outside.text, /src\/dot\.png .*raster picture/);
+  assert.match(outside.text, /src\/dot\.png" .*raster picture/);
 
   const inside = run(repo({ 'docs/pictures/dot.png': PNG_HEAD }));
   assert.equal(inside.code, 0, inside.text);
@@ -171,7 +171,7 @@ test('a picture under another name is known by its first bytes', () => {
   }
   const renamed = run(repo({ 'src/icon.svg': PNG_HEAD }));
   assert.equal(renamed.code, 1);
-  assert.match(renamed.text, /src\/icon\.svg .*PNG picture by its first bytes/);
+  assert.match(renamed.text, /src\/icon\.svg" .*PNG picture by its first bytes/);
 });
 
 test('a picture written into text as a data: address is refused outside docs/pictures/', () => {
@@ -248,7 +248,7 @@ test('a fake key is refused by the hook, which never prints it', () => {
   const fakeKey = j('AK', 'IA', 'ABCDEFGHIJ', 'KLMNOP');
   const result = run(repo({ 'src/config.ts': `export const key = '${fakeKey}';\n` }));
   assert.equal(result.code, 1);
-  assert.match(result.text, /src\/config\.ts:1 .*access key/);
+  assert.match(result.text, /src\/config\.ts:1" .*access key/);
   assert.doesNotMatch(result.text, new RegExp(fakeKey));
 });
 
@@ -380,7 +380,7 @@ test('a symbolic link is refused by the hook, by --all and by --files', () => {
   for (const args of [[], ['--all'], ['--files', 'src/link']]) {
     const result = run(make(), args);
     assert.equal(result.code, 1, args.join(' '));
-    assert.match(result.text, /src\/link .*symbolic link/, args.join(' '));
+    assert.match(result.text, /src\/link" .*symbolic link/, args.join(' '));
   }
 });
 
@@ -393,7 +393,7 @@ test('.gitmodules and a submodule entry are refused', () => {
   sh(dir, 'update-index', '--add', '--cacheinfo', `160000,${head},vendor/x`);
   const result = run(dir);
   assert.equal(result.code, 1);
-  assert.match(result.text, /vendor\/x .*submodule/);
+  assert.match(result.text, /vendor\/x" .*submodule/);
 });
 
 test('--diff reads a file whose type changed, from a link to a file with a key in it', () => {
@@ -409,7 +409,7 @@ test('--diff reads a file whose type changed, from a link to a file with a key i
   assert.equal(sh(dir, 'diff', '--name-status', `${base}...HEAD`), 'T\tsrc/b.ts');
   const result = run(dir, ['--diff', base]);
   assert.equal(result.code, 1, result.text);
-  assert.match(result.text, /src\/b\.ts:1 .*access key/);
+  assert.match(result.text, /src\/b\.ts:1" .*access key/);
 });
 
 /* ---------------------------------------------------------------- reading a commit it never checks out */
@@ -434,7 +434,7 @@ test('--tree reads every file of a commit from git, not from the disk', () => {
   const result = run(dir, ['--tree', head]);
   assert.equal(result.code, 1, result.text);
   assert.match(result.text, /2 files in commit [0-9a-f]{12}/);
-  assert.match(result.text, /src\/b\.ts:1 .*access key/);
+  assert.match(result.text, /src\/b\.ts:1" .*access key/);
 
   // And the other way round: a key on the disk that no commit holds is not read.
   const clean = pullRequest();
@@ -449,7 +449,7 @@ test('--diff <base> <head> reads the changes between two commits, neither of the
   const result = run(dir, ['--diff', base, head]);
   assert.equal(result.code, 1, result.text);
   assert.match(result.text, /1 file changed since [0-9a-f]+/);
-  assert.match(result.text, /src\/b\.ts:1 .*access key/);
+  assert.match(result.text, /src\/b\.ts:1" .*access key/);
 });
 
 test('--tree and --diff refuse a ref that looks like an option, or that names no commit', () => {
@@ -552,4 +552,17 @@ test('the type definitions installed with the dev dependencies are not refused (
   if (files.length === 0) return;
   const refused = files.flatMap((f) => checkFile(path.relative(root, f), readFileSync(f)).map((r) => `${r.file}:${r.line} ${r.rule}`));
   assert.deepEqual(refused, [], `${refused.length} of ${files.length} files`);
+});
+
+test('a path with a control character is refused, and every path is printed escaped', () => {
+  for (const file of ['src/a\nb.ts', 'src/tab\there.ts', 'src/esc\u001b[31m.ts', 'src/del\u007f.ts'])
+    assert.deepEqual(checkFile(file, Buffer.from('export {};\n')).map((r) => r.rule), ['path'], JSON.stringify(file));
+  assert.deepEqual(checkFile('src/plain name.ts', Buffer.from('export {};\n')), []);
+  const dir = repo({ 'src/fine.ts': 'export {};\n' });
+  writeFileSync(path.join(dir, 'src', 'bad\n::error::x.ts'), 'export {};\n');
+  sh(dir, 'add', '-A');
+  const result = run(dir);
+  assert.equal(result.code, 1, result.text);
+  assert.match(result.text, /"src\/bad\\n::error::x\.ts" .*control character/);
+  assert.ok(!result.text.split('\n').some((line) => line.startsWith('::error::')), 'no line of the log starts with a runner command');
 });
