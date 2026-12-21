@@ -1,0 +1,428 @@
+// The context menu and its registry: what defineMenus refuses, how the resolver picks a menu (own, a thing, a surface,
+// the window; text being typed first), the lines worked out per target, and the provider: a right click, ⇧ F10, the
+// Menu key and a long press open the right menu and never the browser's; a part that answered itself is left alone.
+import { dom, pointer } from './dom.test-helper.ts';
+import { cleanup, mount, rightClick, wait } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useRef, type ReactNode } from 'react';
+import { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useOwnMenu, type MenuDefinition, type MenuTarget } from './context-menu.ts';
+import { markAnswered } from './hold.ts';
+import type { MenuEntry, MenuItem } from './menu.ts';
+
+afterEach(() => cleanup());
+
+const ran: string[] = [];
+const cmd = (label: string, more: Partial<MenuDefinition['commands'][string]> = {}) => ({ label, run: (t: MenuTarget) => ran.push(`${label}:${t.name}:${t.count}`), ...more });
+
+const definition = (): MenuDefinition => ({
+  commands: {
+    duplicate: cmd('Duplicate', { keys: '⌘ D' }),
+    remove: { label: (t: MenuTarget) => (t.count > 1 ? `Delete ${t.count} layers` : 'Delete'), keys: '⌫', danger: true, run: (t) => ran.push(`delete:${t.count}`) },
+    lock: cmd('Lock', { enabled: (t) => (t.name === 'Locked' ? 'Already locked' : true), checked: (t) => t.name === 'Locked' }),
+    rename: cmd('Rename', { more: true }),
+    paste: cmd('Paste here'),
+    keyframe: cmd('Delete keyframe', { keys: '⌫' }),
+    fit: cmd('Zoom to fit'),
+    lockValue: cmd('Lock the value'),
+    fold: cmd('Fold all'),
+  },
+  menus: {
+    layer: ['duplicate', 'rename', { sub: 'more', label: 'More' }, '-', '-', 'remove', '-'],
+    more: ['lock'],
+    key: ['keyframe'],
+    picture: ['fit', 'paste'],
+    panel: ['fold'],
+    window: ['paste'],
+  },
+  rules: [
+    { match: '[data-layer]', menu: 'layer', name: '@data-name', count: (el) => Number(el.getAttribute('data-count') ?? 1) },
+    { match: '.key', menu: 'key', name: '' },
+    { match: '[data-layer].key-too', menu: 'key' },
+  ],
+  surfaces: [{ match: '.ground', menu: 'picture' }, { match: '.panel', menu: 'panel' }],
+  window: 'window',
+  extend: { value: ['lockValue'] },
+  nouns: { layer: 'Layer' },
+});
+
+test('defineMenus refuses an unknown command, a sub naming no menu, a nested submenu, thirteen commands, a doubled label or key in one menu', () => {
+  const base = definition();
+  const throws = (change: (d: MenuDefinition) => MenuDefinition, words: RegExp) => assert.throws(() => defineMenus(change(definition())), words);
+  throws((d) => ({ ...d, menus: { ...d.menus, layer: ['nothing'] } }), /command "nothing" that is not defined/);
+  throws((d) => ({ ...d, menus: { ...d.menus, layer: [{ sub: 'missing', label: 'Missing' }] } }), /submenu "missing" that is not defined/);
+  throws((d) => ({ ...d, menus: { ...d.menus, more: [{ sub: 'key', label: 'Keys' }] } }), /one level only/);
+  const many = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`c${i}`, cmd(`Command ${i}`)]));
+  throws((d) => ({ ...d, commands: { ...d.commands, ...many }, menus: { ...d.menus, big: Object.keys(many) } }), /13 commands; at most 12/);
+  throws((d) => ({ ...d, commands: { ...d.commands, again: cmd('Duplicate') }, menus: { ...d.menus, layer: ['duplicate', 'again'] } }), /label "Duplicate"/);
+  throws((d) => ({ ...d, menus: { ...d.menus, layer: ['remove', 'keyframe'] } }), /keys "⌫"/);
+  throws((d) => ({ ...d, window: 'none' }), /window's menu "none"/);
+  throws((d) => ({ ...d, rules: [{ match: 'x', menu: 'none' }] }), /names a menu "none"/);
+  // ⌫ in two menus is allowed, and twelve commands are.
+  const twelve = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`c${i}`, cmd(`Command ${i}`)]));
+  assert.doesNotThrow(() => defineMenus({ ...base, commands: { ...base.commands, ...twelve }, menus: { ...base.menus, big: Object.keys(twelve) } }));
+  assert.deepEqual(Object.keys(FIELD_COMMANDS), ['field.cut', 'field.copy', 'field.paste', 'field.select-all']);
+});
+
+function page(): HTMLElement {
+  const root = dom.document.createElement('div');
+  root.innerHTML = `
+    <div class="ground">
+      <div class="panel"><p id="panel-text">text</p>
+        <div data-layer data-name="Title" data-count="3" id="title"><span id="title-word">Title</span>
+          <span class="key" id="key">◇</span>
+        </div>
+        <div data-layer class="key-too" data-name="Both" id="both"></div>
+        <div data-menu="panel" data-menu-name="Named" id="named"><span id="in-named"></span></div>
+        <div data-menu="nothing" id="unknown"></div>
+        <input id="field" value="Hello world">
+        <input id="check" type="checkbox">
+      </div>
+    </div>
+    <p id="nowhere">nowhere</p>`;
+  dom.document.body.append(root);
+  return root;
+}
+
+test('the resolver: the deepest match wins; a tie goes to data-menu, then the earlier rule; then a surface; else the window; text first', () => {
+  const r = defineMenus(definition());
+  const root = page();
+  try {
+    const at = (id: string) => {
+      const t = r.resolve(dom.document.getElementById(id)!);
+      return `${t.tier} ${t.menu} ${t.name} ${t.count} ${(t.element as HTMLElement).id || t.element.localName}`;
+    };
+    assert.equal(at('title-word'), 'thing layer Title 3 title');
+    assert.equal(at('key'), 'thing key ◇ 1 key', 'the deeper element wins');
+    assert.equal(at('both'), 'thing layer Both 1 both', 'equal depth: the earlier rule');
+    assert.equal(at('in-named'), 'thing panel Named 1 named', 'data-menu names the menu');
+    assert.equal(at('unknown'), 'surface panel  1 div', 'a data-menu of no menu is passed over');
+    assert.equal(at('panel-text'), 'surface panel  1 div');
+    assert.equal(at('nowhere'), 'window window  1 html');
+    assert.equal(at('field'), 'field pu-field  1 field');
+    assert.equal(at('check'), 'surface panel  1 div', 'a checkbox is not text being typed');
+  } finally {
+    root.remove();
+  }
+});
+
+test('the lines of a target: labels worked out, the ellipsis of more, a reason for a line off, a tick, separators tidied, a submenu', () => {
+  const r = defineMenus(definition());
+  const root = page();
+  try {
+    const element = dom.document.getElementById('title')!;
+    const lines = r.lines({ ...r.resolve(element), at: { x: 0, y: 0 }, how: 'pointer' });
+    const shape = lines.map((l) => ('type' in l ? l.type : l.label));
+    assert.deepEqual(shape, ['Duplicate', 'Rename…', 'More', 'separator', 'Delete 3 layers']);
+    const del = lines[4] as MenuItem;
+    assert.equal(del.danger, true);
+    assert.equal(del.keys, '⌫');
+    const sub = (lines[2] as MenuItem).items as readonly MenuEntry[];
+    const lock = sub[0] as MenuItem;
+    assert.equal(lock.label, 'Lock');
+    assert.equal(lock.checked, false);
+    const locked = r.lines({ element, menu: 'more', tier: 'thing', name: 'Locked', count: 1, at: { x: 0, y: 0 }, how: 'pointer' })[0] as MenuItem;
+    assert.equal(locked.disabled, 'Already locked');
+    assert.equal(locked.checked, true);
+    del.onSelect?.();
+    assert.equal(ran.at(-1), 'delete:3', 'the command runs with its target');
+  } finally {
+    root.remove();
+  }
+});
+
+const menu = () => dom.document.querySelector<HTMLElement>('[data-pu-menu-level="0"]');
+const words = () => Array.from(menu()?.children ?? []).map((c) => (c.querySelector('.pu-menu__word') ?? c).textContent?.trim()).filter(Boolean);
+
+function Layer(props: { lines?: readonly MenuEntry[] | false; kind?: string; children?: ReactNode }): ReactNode {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const own = useOwnMenu(ref, props.lines ?? false, props.kind, { name: 'Glow' });
+  return h(
+    'div',
+    { ref, id: 'own', tabIndex: 0, onContextMenu: own.handlers.onContextMenu, onKeyDown: own.handlers.onKeyDown, onPointerDown: own.handlers.onPointerDown, onPointerUp: own.handlers.onPointerUp },
+    h('span', { id: 'own-inner', 'data-layer': '', 'data-name': 'Inner' }),
+    own.menu,
+    props.children,
+  );
+}
+
+function app(provider = true, extra?: ReactNode, beforeOpen?: (t: MenuTarget) => void) {
+  const registry = defineMenus(definition());
+  const content = h(
+    'div',
+    { className: 'ground', id: 'ground' },
+    h('div', { 'data-layer': '', 'data-name': 'Title', id: 'title', tabIndex: 0 }, 'Title'),
+    h('input', { id: 'field', defaultValue: 'Hello world' }),
+    h('button', { type: 'button', id: 'answers', onContextMenu: (e: { preventDefault(): void }) => e.preventDefault() }, 'own'),
+    extra,
+  );
+  return mount(provider ? h(ContextMenuProvider, { registry, ...(beforeOpen ? { beforeOpen } : {}), children: content }) : content);
+}
+
+test('a right click opens the thing’s menu at the pointer, its caption first, and never the browser’s; a part that answered is left alone', () => {
+  app();
+  const event = rightClick(dom.document.getElementById('title')!, 40, 60);
+  assert.ok(event.defaultPrevented);
+  assert.deepEqual(words(), ['Layer · Title', 'Duplicate', 'Rename…', 'More', 'Delete']);
+  assert.equal(menu()?.getAttribute('aria-label'), 'Layer menu, Title');
+  act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.ok(menu() === null);
+  rightClick(dom.document.getElementById('answers')!);
+  assert.ok(menu() === null, 'its own answer stands');
+  rightClick(dom.document.getElementById('ground')!);
+  assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
+});
+
+test('outside a scope given, a right click is left to the page', () => {
+  const registry = defineMenus(definition());
+  function Scoped(): ReactNode {
+    const scope = useRef<HTMLDivElement | null>(null);
+    return h(ContextMenuProvider, { registry, scope, children: h('div', null, h('div', { ref: scope, id: 'inside' }, 'in'), h('div', { id: 'outside' }, 'out')) });
+  }
+  mount(h(Scoped));
+  const out = rightClick(dom.document.getElementById('outside')!);
+  assert.equal(out.defaultPrevented, false);
+  assert.ok(menu() === null);
+  const inn = rightClick(dom.document.getElementById('inside')!);
+  assert.ok(inn.defaultPrevented);
+  assert.deepEqual(words(), ['Paste here']);
+});
+
+test('a right click on a line of the open menu runs it, after focus has gone back', () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  act(() => title.focus());
+  rightClick(title, 40, 60);
+  const line = dom.document.querySelector('[data-pu-line="duplicate"]')!;
+  const before = ran.length;
+  rightClick(line);
+  const focusAtRun = dom.document.activeElement;
+  assert.equal(ran.length, before + 1);
+  assert.equal(ran.at(-1), 'Duplicate:Title:1');
+  assert.ok(menu() === null);
+  same(focusAtRun, title);
+});
+
+test('⇧ F10 and the Menu key open the menu of what has the keyboard, at it, its first line in hand; the contextmenu that follows is swallowed', () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  title.getBoundingClientRect = () => ({ left: 100, top: 50, right: 300, bottom: 74, width: 200, height: 24, x: 100, y: 50, toJSON() {} }) as DOMRect;
+  act(() => title.focus());
+  const key = new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
+  act(() => title.dispatchEvent(key));
+  assert.ok(key.defaultPrevented);
+  assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
+  assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), 'duplicate', 'the first line in hand');
+  // The contextmenu a browser sends after the key: the same request, swallowed.
+  const after = rightClick(title, 0, 0);
+  assert.ok(after.defaultPrevented);
+  assert.equal(dom.document.querySelectorAll('[data-pu-menu-level="0"]').length, 1);
+  act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  same(dom.document.activeElement, title);
+  act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true })));
+  assert.ok(menu());
+});
+
+test('a right click with the mouse just after a keyboard menu is the mouse’s, not swallowed', () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  act(() => title.focus());
+  act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+  act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.ok(menu() === null);
+  const ground = dom.document.getElementById('ground')!;
+  pointer(ground, 'pointerdown', 10, { button: 2, buttons: 2 });
+  rightClick(ground);
+  assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
+});
+
+test('text being typed: Cut, Copy, Paste and Select all; Copy writes the chosen words; Paste reads them, or says to use the keys', async () => {
+  const written: string[] = [];
+  let readable = true;
+  const clipboard = {
+    writeText: async (t: string) => void written.push(t),
+    readText: async () => {
+      if (!readable) throw new Error('refused');
+      return 'there';
+    },
+  };
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: clipboard });
+  app();
+  const field = dom.document.getElementById('field') as HTMLInputElement;
+  act(() => field.focus());
+  field.setSelectionRange(6, 11);
+  rightClick(field);
+  assert.deepEqual(words(), ['Cut', 'Copy', 'Paste', 'Select all']);
+  act(() => (dom.document.querySelector('[data-pu-line="field.copy"]') as HTMLElement).click());
+  await wait(0);
+  assert.deepEqual(written, ['world']);
+  field.setSelectionRange(6, 11);
+  rightClick(field);
+  act(() => (dom.document.querySelector('[data-pu-line="field.paste"]') as HTMLElement).click());
+  await wait(0);
+  assert.equal(field.value, 'Hello there');
+  readable = false;
+  rightClick(field);
+  act(() => (dom.document.querySelector('[data-pu-line="field.paste"]') as HTMLElement).click());
+  await wait(10);
+  assert.match(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '', /press .* to paste/i);
+});
+
+test('a long press of a finger opens the menu (its lift chooses nothing); a mouse held still opens nothing; a hold a part answered is left to it', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  pointer(title, 'pointerdown', 20, { pointerType: 'mouse' });
+  await wait(500);
+  pointer(title, 'pointerup', 20, { pointerType: 'mouse' });
+  assert.ok(menu() === null, 'a mouse held still');
+  pointer(title, 'pointerdown', 20, { pointerType: 'touch', pointerId: 7 });
+  await wait(500);
+  assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
+  pointer(title, 'pointerup', 20, { pointerType: 'touch', pointerId: 7 });
+  const click = new dom.MouseEvent('click', { bubbles: true, cancelable: true });
+  act(() => dom.document.querySelector('[data-pu-line="duplicate"]')?.dispatchEvent(click));
+  assert.ok(click.defaultPrevented, 'the click after the lift is swallowed');
+  act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  // A part that answered the same hold itself (its own menu): the provider opens nothing more.
+  pointer(title, 'pointerdown', 20, { pointerType: 'touch', pointerId: 8 });
+  markAnswered(8);
+  await wait(500);
+  assert.ok(menu() === null);
+  pointer(title, 'pointerup', 20, { pointerType: 'touch', pointerId: 8 });
+  // A finger that moves is a scroll, not a hold.
+  pointer(title, 'pointerdown', 20, { pointerType: 'touch', pointerId: 9 });
+  pointer(title, 'pointermove', 40, { pointerType: 'touch', pointerId: 9 });
+  await wait(500);
+  assert.ok(menu() === null);
+  pointer(title, 'pointerup', 40, { pointerType: 'touch', pointerId: 9 });
+});
+
+test('beforeOpen runs before the lines are worked out: a count of 3 after selecting three', () => {
+  const seen: number[] = [];
+  app(true, null, (t) => {
+    seen.push(t.count);
+    (t.element as HTMLElement).setAttribute('data-count', '3');
+  });
+  rightClick(dom.document.getElementById('title')!);
+  assert.deepEqual(seen, [1]);
+  assert.equal(words().at(-1), 'Delete 3 layers');
+});
+
+test('useOwnMenu: inside a provider the part’s own lines, then the registry’s extend for its kind; a thing inside it wins; outside, its own Menu', () => {
+  const lines: MenuEntry[] = [{ id: 'reset', label: 'Reset' }];
+  app(true, h(Layer, { lines, kind: 'value' }));
+  rightClick(dom.document.getElementById('own')!);
+  assert.deepEqual(words(), ['Reset', 'Lock the value']);
+  act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  rightClick(dom.document.getElementById('own-inner')!);
+  assert.equal(words()[0], 'Layer · Inner', 'a thing inside the part is deeper');
+  act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  cleanup();
+  app(false, h(Layer, { lines, kind: 'value' }));
+  const event = rightClick(dom.document.getElementById('own')!);
+  assert.ok(event.defaultPrevented);
+  assert.deepEqual(words(), ['Reset'], 'outside a provider: the part’s own Menu');
+  assert.equal(menu()?.getAttribute('aria-label'), 'Glow menu');
+  cleanup();
+  app(false, h(Layer, { lines: false }));
+  rightClick(dom.document.getElementById('own')!);
+  assert.ok(menu() === null);
+});
+
+// ------------------------------------------------------------------------------------------- the review's round
+
+test('every menu is named in words, never by a registry id: text, the window, a thing with no noun', () => {
+  app();
+  const names: string[] = [];
+  const take = () => {
+    names.push(menu()?.getAttribute('aria-label') ?? '');
+    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  };
+  rightClick(dom.document.getElementById('field')!);
+  take();
+  rightClick(dom.document.getElementById('ground')!);
+  take();
+  rightClick(dom.document.body);
+  take();
+  assert.deepEqual(names, ['Text menu', 'Editor menu', 'Editor menu']);
+  for (const n of names) assert.ok(!/pu-field|picture|window|layer/.test(n), n);
+});
+
+test('text being typed gets the field’s menu first, even inside a part with lines of its own', () => {
+  app(true, h(Layer, { lines: [{ id: 'reset', label: 'Reset' }], kind: 'value', children: h('input', { id: 'inner-field', defaultValue: 'x' }) }));
+  rightClick(dom.document.getElementById('inner-field')!);
+  assert.deepEqual(words(), ['Cut', 'Copy', 'Paste', 'Select all']);
+});
+
+test('leading, doubled and trailing separators are dropped', () => {
+  const d = definition();
+  const r = defineMenus({ ...d, menus: { ...d.menus, picture: ['-', 'fit', '-', '-', 'paste', '-'] } });
+  const element = dom.document.body;
+  const lines = r.lines({ element, menu: 'picture', tier: 'surface', name: '', count: 1, at: { x: 0, y: 0 }, how: 'pointer' });
+  assert.deepEqual(lines.map((l) => ('type' in l ? l.type : l.label)), ['Zoom to fit', 'separator', 'Paste here']);
+});
+
+test('the contextmenu after a keyboard menu is swallowed for 400 ms only', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  act(() => title.focus());
+  act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+  act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await wait(450);
+  rightClick(dom.document.getElementById('ground')!);
+  assert.deepEqual(words(), ['Zoom to fit', 'Paste here']);
+});
+
+test('the contextmenu that follows a keyboard menu is the same request up to 400 ms after the key (not opened again), a new one after', () => {
+  let clock = 5000;
+  const perf = dom.performance as unknown as { now: () => number };
+  Object.defineProperty(perf, 'now', { configurable: true, value: () => clock });
+  try {
+    let opened = 0;
+    app(true, undefined, () => void (opened += 1));
+    const title = dom.document.getElementById('title')!;
+    const keyed = (): void => {
+      act(() => title.focus());
+      act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+    };
+    keyed();
+    assert.equal(opened, 1);
+    const first = menu();
+    clock += 399;
+    const after = rightClick(title, 0, 0);
+    assert.ok(after.defaultPrevented, 'never the browser’s');
+    assert.equal(opened, 1, 'swallowed: not opened again');
+    same(menu(), first, 'the menu the key opened');
+    assert.equal(dom.document.activeElement?.getAttribute('data-pu-line'), 'duplicate', 'its first line still in hand');
+    act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    keyed();
+    assert.equal(opened, 2);
+    clock += 401;
+    rightClick(title, 0, 0);
+    assert.equal(opened, 3, 'past 400 ms: a request of its own');
+  } finally {
+    delete (perf as unknown as Record<string, unknown>).now;
+  }
+});
+
+test('a press forgets a stale answered hold: a pen whose id comes again still opens its menu by a hold', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  markAnswered(5);
+  pointer(title, 'pointerdown', 20, { pointerType: 'pen', pointerId: 5 });
+  await wait(500);
+  assert.ok(menu(), 'the old answer does not hold the new press');
+  pointer(title, 'pointerup', 20, { pointerType: 'pen', pointerId: 5 });
+});
+
+test('a part’s own hold inside a provider opens one menu, the part’s (the hold is marked answered)', async () => {
+  const { IconButton } = await import('./icon-button.ts');
+  app(true, h(IconButton, { id: 'icon', icon: () => h('svg'), label: 'More', menu: [{ id: 'own', label: 'Its own' }] }));
+  const icon = dom.document.getElementById('icon')!;
+  pointer(icon, 'pointerdown', 20, { pointerType: 'touch', pointerId: 11 });
+  await wait(520);
+  assert.equal(dom.document.querySelectorAll('[data-pu-menu-level="0"]').length, 1);
+  assert.deepEqual(words(), ['Its own']);
+  pointer(icon, 'pointerup', 20, { pointerType: 'touch', pointerId: 11 });
+});

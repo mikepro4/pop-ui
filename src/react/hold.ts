@@ -8,6 +8,25 @@ type Lifted = { x: number; y: number; slop: number; carried: boolean };
 
 const lifted = new Map<number, Lifted>();
 const dragging = new Set<number>();
+/** Pointers whose hold a part answered itself (its own menu, its name): a page-wide recogniser leaves them alone. */
+const answered = new Set<number>();
+
+/** A part's own long press answered this pointer's hold. Forgotten when the pointer next goes down. */
+export function markAnswered(pointerId: number): void {
+  // Pointers that never come down again (each finger has its own id) are not kept for ever.
+  if (answered.size > 16) answered.clear();
+  answered.add(pointerId);
+}
+
+/** Whether a part answered this pointer's hold. */
+export function wasAnswered(pointerId: number): boolean {
+  return answered.has(pointerId);
+}
+
+/** A new press of this pointer: whatever answered its last hold is forgotten. */
+export function forgetAnswer(pointerId: number): void {
+  answered.delete(pointerId);
+}
 
 /** A long press has lifted the thing under this pointer, at (x, y) on the screen; travel past `slop` screen pixels from there is a carry. */
 export function markLifted(pointerId: number, x: number, y: number, slop: number): void {

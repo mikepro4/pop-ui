@@ -1,0 +1,194 @@
+/*
+ * Tabs. A row of tabs 1 px apart (8 under a finger), each as tall as the scope's small control (24, 32, 44) and at
+ * least as wide as tall, its word in the middle. The chosen tab is one step of fill with its word in ink 1; no line
+ * under, over or beside it, and no bold. A count or a dot hangs at the tab's top end, out of the flow. When the words
+ * do not fit, each tab shows its icon; when even the icons do not fit, the list scrolls with a fade at its end.
+ *
+ *   rest       words in ink 3
+ *   hover      the word in ink 1; no fill of its own
+ *   pressed    the press fill
+ *   focus      the ring inside the tab
+ *   chosen     the fill 3, the word in ink 1
+ *   disabled   the disabled ink
+ */
+
+@layer pop-ui.components {
+  .pu-tabs {
+    --pu-tabs-pad: 8px;
+    --pu-tabs-count: 9px;
+    --pu-tabs-dot: 5px;
+    --pu-tabs-fade: 16px;
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    min-inline-size: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    &[data-over]:not([data-end]) {
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--pu-tabs-fade)), transparent);
+    }
+
+    &[data-over]:not([data-end]):dir(rtl) {
+      mask-image: linear-gradient(to left, #000 calc(100% - var(--pu-tabs-fade)), transparent);
+    }
+  }
+
+  /* In a panel's head: 6 px inside each tab, and the first word level with the rows under it. The head cuts its first
+     child (a title) with overflow hidden; tabs there scroll instead, by a wheel and a finger too: this rule is as heavy
+     as the head's and comes after it. */
+  .pu-panel__head > .pu-tabs:not(.pu-panel__actions) {
+    --pu-tabs-pad: 6px;
+
+    margin-inline-start: -6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  [data-density="touch"] .pu-tabs {
+    gap: 8px;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-tabs {
+      gap: 8px;
+    }
+  }
+
+  .pu-tabs__tab {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    block-size: max(var(--pu-control-sm), var(--pu-target));
+    min-inline-size: max(var(--pu-control-sm), var(--pu-target));
+    margin: 0;
+    padding-block: 0;
+    padding-inline: var(--pu-tabs-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: transparent;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    transition:
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      background-color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover:not([aria-disabled]) {
+      color: var(--pu-ink-1);
+    }
+
+    &:active:not([aria-disabled]):not([data-chosen]) {
+      background: var(--pu-press);
+    }
+
+    &[data-chosen] {
+      background: var(--pu-fill-3);
+      color: var(--pu-ink-1);
+    }
+
+    &[aria-disabled] {
+      color: var(--pu-ink-off);
+    }
+  }
+
+  /* In a sheet's head the tabs fill its width. */
+  .pu-sheet .pu-tabs__tab {
+    flex: 1 1 0;
+  }
+
+  .pu-tabs__word {
+    display: block;
+  }
+
+  .pu-tabs__icon {
+    display: none;
+    color: inherit;
+
+    & svg {
+      inline-size: var(--pu-icon-md);
+      block-size: var(--pu-icon-md);
+    }
+  }
+
+  .pu-tabs[data-form="icons"] {
+    & .pu-tabs__icon {
+      display: flex;
+    }
+
+    & .pu-tabs__icon + .pu-tabs__word {
+      display: none;
+    }
+
+    & .pu-tabs__tab:has(.pu-tabs__icon) {
+      padding-inline: 0;
+    }
+  }
+
+  .pu-tabs__count {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-end: 2px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-title) var(--pu-tabs-count) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-tabs__dot {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 3px;
+    inline-size: var(--pu-tabs-dot);
+    block-size: var(--pu-tabs-dot);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background-color: var(--pu-accent);
+
+    &[data-tone="key"] {
+      background-color: var(--pu-key);
+    }
+  }
+
+  /* The words' own width, measured and never shown: a box of no size whose words overflow it, clipped. */
+  .pu-tabs__ruler {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: flex;
+    gap: 1px;
+    inline-size: 0;
+    block-size: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .pu-tabs__view {
+    outline: none;
+    border-radius: var(--pu-radius-control);
+  }
+
+  /* A contrast theme: the chosen tab is the system's highlight. */
+  @media (forced-colors: active) {
+    .pu-tabs__tab[data-chosen] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-tabs__dot {
+      background: CanvasText;
+    }
+  }
+}
