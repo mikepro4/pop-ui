@@ -455,3 +455,22 @@ test('a popover stays open when the window loses focus', async () => {
   assert.ok(surface());
   m.unmount();
 });
+
+test('held to its room, a part keeps where its own scrollers were and reads no scroller deeper inside', async () => {
+  const { standBeside } = await import('./float.ts');
+  const part = dom.document.createElement('div');
+  const body = dom.document.createElement('div');
+  const deep = dom.document.createElement('div');
+  body.append(deep);
+  part.append(body);
+  dom.document.body.append(part);
+  let deepReads = 0;
+  let bodyTop = 30;
+  Object.defineProperty(body, 'scrollTop', { configurable: true, get: () => bodyTop, set: (v: number) => (bodyTop = v) });
+  Object.defineProperty(deep, 'scrollTop', { configurable: true, get: () => (deepReads += 1, 12), set: () => {} });
+  part.style.maxHeight = '100px';
+  standBeside(part, { left: 10, top: 10, right: 20, bottom: 20 }, { side: 'bottom' }, true);
+  assert.equal(bodyTop, 30, 'its body’s place put back');
+  assert.equal(deepReads, 0, 'a scroller with a height of its own is not read');
+  part.remove();
+});

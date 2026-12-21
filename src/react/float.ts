@@ -53,9 +53,10 @@ export function edgesOf(element: Element): Edges {
  */
 export function standBeside(part: HTMLElement, anchor: Edges, ask: Omit<Request, 'anchor' | 'width' | 'height' | 'viewport'>, hold = false): Placement {
   const view = part.ownerDocument.defaultView;
-  // Its own height is measured with the held height let go, which scrolls whatever scrolls inside it back to the top:
-  // where each was scrolled is kept and put back once the height is held again.
-  const scrolled = hold ? [part, ...Array.from(part.querySelectorAll<HTMLElement>('*'))].filter((el) => el.scrollTop > 0).map((el) => [el, el.scrollTop] as const) : [];
+  // Its own height is measured with the held height let go, which scrolls the part, and a scroller of its own whose
+  // height follows the part's (its body, a list), back to the top: where each was scrolled is kept and put back once
+  // the height is held again. Only those are read; a scroller deeper inside has a height of its own and keeps its place.
+  const scrolled = hold ? [part, ...Array.from(part.children)].filter((el) => el.scrollTop > 0).map((el) => [el, el.scrollTop] as const) : [];
   if (hold) part.style.maxHeight = '';
   const placed = placeBeside({
     ...ask,

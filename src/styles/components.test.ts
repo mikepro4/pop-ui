@@ -221,6 +221,22 @@ test('a contrast theme: menus, popovers and tooltips keep an edge, the line in h
   }
 });
 
+test('a contrast theme: a button that is on is Highlight under HighlightText, and no tone’s own fill outranks that', () => {
+  const forced = blocks.filter((b) => b.path.includes('@media (forced-colors: active)'));
+  for (const s of ['.pu-button[data-pressed]', '.pu-iconbutton[data-pressed]']) {
+    const on = forced.find((b) => selectors(b.prelude).includes(s));
+    assert.ok(on?.decls.some((d) => d.prop === 'background' && d.value === 'Highlight'), `${s}: Highlight`);
+    assert.ok(on?.decls.some((d) => d.prop === 'color' && d.value === 'HighlightText'), `${s}: HighlightText`);
+  }
+  // A plain button's tones colour it by one attribute at most where it is on: the forced rule (two, and later) wins.
+  for (const b of blocks.filter((x) => x.file === 'components/button.css' && !forced.includes(x))) {
+    const where = b.path.filter((p) => !p.startsWith('@')).join(' ');
+    if (!where.startsWith('.pu-button') || !b.decls.some((d) => d.prop === 'background' || d.prop === 'color')) continue;
+    if (/:not\([^)]*data-pressed/.test(where) || /:hover|:active|:focus/.test(where)) continue;
+    assert.ok((where.match(/\[[^\]]+\]/g) ?? []).length <= 1, `${where} would outrank the contrast theme's look of a button that is on`);
+  }
+});
+
 test('a popover held to its room scrolls its body and keeps its head, with a ring’s room round its controls', () => {
   assert.equal(decl('.pu-popover', 'overflow'), 'hidden');
   assert.equal(decl('.pu-popover', 'flex-direction'), 'column');
