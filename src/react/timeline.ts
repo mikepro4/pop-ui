@@ -1773,7 +1773,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       checked.seconds = rulerFormat === 'seconds';
       checked.timecode = rulerFormat === 'timecode';
     }
-    const bound = bindLines(timelineLines(target, words, messages), act, editable, checked);
+    const reasons: Record<string, string> = target.on === 'key' ? { 'paste-easing': words.noEasingCopied } : {};
+    const bound = bindLines(timelineLines(target, words, messages), act, editable, checked, reasons);
     return [...(latest.current.menu?.(target, bound) ?? bound)];
   };
   const rulerElement = useRef<ReactElement<RulerProps> | null>(null);
@@ -2131,7 +2132,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const narrower = box.width < 700;
   const zoomWords = zoom <= 1.0001 ? words.fit : `${Math.round(zoom * 100)}%`;
   const tp = sorted.transport?.props;
+  // Under a finger the row of tools holds Add a keyframe, Delete and Easing; the keys before and after stand there too
+  // only while the head has room (from 780 px). Narrower, they are lines of More, so no target runs into another.
+  const stepsInMore = box.touch && narrow;
   const moreItems: MenuEntry[] = [
+    ...(stepsInMore
+      ? [
+          { id: 'key-before', label: words.previousKey, keys: ',', onSelect: () => toKey(-1, focusRow ?? null) },
+          { id: 'key-after', label: words.nextKey, keys: '.', onSelect: () => toKey(1, focusRow ?? null) },
+          { type: 'separator' } as const,
+        ]
+      : []),
     ...(narrower
       ? [
           { id: 'snap', label: words.snapping, checked: snapping, onSelect: () => toggleSnap() },
@@ -2169,8 +2180,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         if (first) openPopover(first.row.id, chosenKeys().filter((k) => k.row.id === first.row.id).map((k) => k.key.id));
       },
     }),
-    h(IconButton, { icon: glyph('key-before'), label: words.previousKey, keys: ',', onClick: () => toKey(-1, focusRow ?? null) }),
-    h(IconButton, { icon: glyph('key-after'), label: words.nextKey, keys: '.', onClick: () => toKey(1, focusRow ?? null) }),
+    stepsInMore ? null : h(IconButton, { icon: glyph('key-before'), label: words.previousKey, keys: ',', onClick: () => toKey(-1, focusRow ?? null) }),
+    stepsInMore ? null : h(IconButton, { icon: glyph('key-after'), label: words.nextKey, keys: '.', onClick: () => toKey(1, focusRow ?? null) }),
     ),
   );
   const head =
@@ -2271,10 +2282,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         ),
       );
 
+  /** A menu's name, its sheet's title under a finger: a key's menu is named as its key's sheet is (its track and its
+   *  time, or how many keys of which track), anything else's as the timeline's. */
+  const menuName = (target: TimelineTarget): string => {
+    if (target.on !== 'key') return messages.menuOf(label);
+    const found = target.keys.map((id) => keyIndex.get(id)).filter((k) => k !== undefined && k.row.id === target.row);
+    const first = found[0];
+    if (!first) return messages.menuOf(label);
+    return found.length > 1 ? `${words.keyframes(found.length)} · ${first.row.name}` : `${first.row.name} · ${seconds(first.key.t)} ${words.secondsShort}`;
+  };
   const menuEl = menu
     ? h(Menu, {
         items: linesFor(menu.target),
-        label: messages.menuOf(label),
+        label: menuName(menu.target),
         open: true,
         anchor: { x: menu.x, y: menu.y, from: menu.from },
         openedBy: menu.how,

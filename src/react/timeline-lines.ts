@@ -47,8 +47,17 @@ export function timelineLines(target: TimelineTarget, words: TimelineWords = TIM
   }
 }
 
-/** Binds lines to what they do, by id; lines with nothing to do, or that change keys while nothing may change, are off. */
-export function bindLines(lines: readonly MenuEntry[], act: Readonly<Record<string, (() => void) | undefined>>, editable: boolean, checked: Readonly<Record<string, boolean>> = {}): MenuEntry[] {
+/**
+ * Binds lines to what they do, by id; lines with nothing to do, or that change keys while nothing may change, are off,
+ * with the reason given for them (`reasons`, by id), if any.
+ */
+export function bindLines(
+  lines: readonly MenuEntry[],
+  act: Readonly<Record<string, (() => void) | undefined>>,
+  editable: boolean,
+  checked: Readonly<Record<string, boolean>> = {},
+  reasons: Readonly<Record<string, string>> = {},
+): MenuEntry[] {
   const out: MenuEntry[] = [];
   for (const entry of lines) {
     if ('type' in entry) {
@@ -57,7 +66,7 @@ export function bindLines(lines: readonly MenuEntry[], act: Readonly<Record<stri
     }
     const fn = act[entry.id];
     if (!editable && !READING.has(entry.id)) continue;
-    const item: MenuItem = { ...entry, disabled: !fn };
+    const item: MenuItem = { ...entry, disabled: fn ? false : (reasons[entry.id] ?? true) };
     if (fn) item.onSelect = fn;
     if (entry.id in checked) item.checked = checked[entry.id]!;
     out.push(item);
