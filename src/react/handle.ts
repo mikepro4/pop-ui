@@ -222,6 +222,16 @@ export function Handle(props: HandleProps): JSX.Element | null {
       openMenu(placeAt(event.currentTarget));
       return;
     }
+    if (event.key === 'Escape' && keyed.current) {
+      // Esc during a held arrow: the handle returns where the keys began, nothing is committed, and the key's release
+      // does nothing.
+      event.preventDefault();
+      event.stopPropagation();
+      const k = keyed.current;
+      keyed.current = null;
+      props.onCancel?.(k.from, k.gesture);
+      return;
+    }
     if (off) return;
     if ((event.key === 'Backspace' || event.key === 'Delete') && kind === 'path' && props.onRemove) {
       event.preventDefault();
