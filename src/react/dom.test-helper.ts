@@ -1,0 +1,102 @@
+// For the hooks' tests only, named *.test-helper.ts so a published build leaves it out with the tests: a small DOM
+// (happy-dom) put on the global object before React DOM is loaded, and helpers that send real pointer and key
+// events. Import it first in a test file.
+import { Window as HappyWindow } from 'happy-dom';
+
+const view = new HappyWindow({ url: 'http://localhost/', width: 1024, height: 768 });
+
+const names = [
+  'window',
+  'document',
+  'navigator',
+  'Node',
+  'Element',
+  'HTMLElement',
+  'HTMLInputElement',
+  'Event',
+  'UIEvent',
+  'MouseEvent',
+  'PointerEvent',
+  'KeyboardEvent',
+  'FocusEvent',
+  'MutationObserver',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+] as const;
+
+const source = view as unknown as Record<string, unknown>;
+for (const name of names) {
+  const value = name === 'window' ? view : source[name];
+  Object.defineProperty(globalThis, name, {
+    configurable: true,
+    writable: true,
+    value: typeof value === 'function' && /^[a-z]/.test(name) ? (value as (...a: unknown[]) => unknown).bind(view) : value,
+  });
+}
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+export const dom = view as unknown as Window & typeof globalThis;
+
+/** Waits one animation frame, as a browser would between two moves. */
+export function frame(): Promise<void> {
+  return new Promise((done) => dom.requestAnimationFrame(() => done()));
+}
+
+type Keys = { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean };
+
+/** A pointer event. `buttons` is 1 (the primary held) for a press and a move, 0 otherwise, as a browser sends them. */
+export function pointer(target: Element | Window, type: string, x: number, more: Keys & { pointerId?: number; pointerType?: string; button?: number; buttons?: number; y?: number } = {}): void {
+  const held = type === 'pointerdown' || type === 'pointermove' ? 1 : 0;
+  const { pointerId = 1, pointerType = 'mouse', button = 0, buttons = held, y = 10, ...keys } = more;
+  const event = new dom.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId, pointerType, button, buttons, clientX: x, clientY: y, isPrimary: pointerId === 1, ...keys });
+  target.dispatchEvent(event);
+}
+
+export function key(target: Element, type: 'keydown' | 'keyup', name: string, more: Keys & { repeat?: boolean } = {}): void {
+  const event = new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, composed: true, key: name, ...more });
+  target.dispatchEvent(event);
+}
+
+/** Makes an element report that it is drawn at `scale` of its own size (a panel zoomed out, a docs page's figure). */
+export function drawAt(element: HTMLElement, scale: number, width = 200, height = 24): void {
+  Object.defineProperty(element, 'offsetWidth', { configurable: true, value: width });
+  Object.defineProperty(element, 'offsetHeight', { configurable: true, value: height });
+  element.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, x: 0, y: 0, width: width * scale, height: height * scale, right: width * scale, bottom: height * scale, toJSON() {} }) as DOMRect;
+}
+
+/**
+ * Counts the listeners added to and removed from the window from now on, by type, until `stop()`. `live()` is the
+ * number still attached: 0 means nothing was left behind.
+ */
+export function watchWindowListeners(): { live(): number; stop(): void } {
+  const counts = new Map<string, number>();
+  const add = dom.addEventListener;
+  const remove = dom.removeEventListener;
+  dom.addEventListener = function (this: Window, ...args: Parameters<Window['addEventListener']>) {
+    counts.set(args[0], (counts.get(args[0]) ?? 0) + 1);
+    return add.apply(this, args);
+  } as Window['addEventListener'];
+  dom.removeEventListener = function (this: Window, ...args: Parameters<Window['removeEventListener']>) {
+    counts.set(args[0], (counts.get(args[0]) ?? 0) - 1);
+    return remove.apply(this, args);
+  } as Window['removeEventListener'];
+  return {
+    live: () => [...counts.values()].reduce((sum, n) => sum + n, 0),
+    stop: () => {
+      dom.addEventListener = add;
+      dom.removeEventListener = remove;
+    },
+  };
+}
+
+/** Listens for Esc on the window in the bubble phase, as an app's own shortcut would. */
+export function hearEsc(): { count(): number; stop(): void } {
+  let heard = 0;
+  const listener = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') heard += 1;
+  };
+  dom.addEventListener('keydown', listener);
+  return { count: () => heard, stop: () => dom.removeEventListener('keydown', listener) };
+}

@@ -3,8 +3,12 @@
 // units, and reset all follow one rule: while a gesture goes on, every change is input (draw it, store nothing);
 // when it ends, it commits exactly once (one undo step, one command); Esc in the middle commits nothing and puts the
 // value back. A gesture that ends where it began commits nothing.
+//
+// One gesture at a time: while a scrub or a track drag is live, key presses on the value are left alone (the drag
+// owns the value until it ends or is cancelled). A value that is not a finite number is never committed.
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -89,7 +93,7 @@ export function useValue(options: UseValueOptions): UseValue {
       if (first || changed) now().onInput?.(value, run.gesture);
     };
     const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
-      if (value === from) return false;
+      if (!Number.isFinite(value) || value === from) return false;
       now().onCommit({ value, from, gesture, label: label ?? now().label });
       return true;
     };
@@ -213,13 +217,21 @@ export function useValue(options: UseValueOptions): UseValue {
 
   // ------------------------------------------------------------------ one-off commits: reset and set
 
-  const reset = useCallback(() => {
-    const { now, settle, commit } = tools;
-    const o = now();
-    if (o.disabled) return;
-    const words = latest.current.messages.reset(o.label);
-    if (commit(settle(o.resetValue), o.value, nextGesture('reset'), words)) announce(words);
-  }, [tools, latest]);
+  // The document to speak in: the one the value is drawn in.
+  const home = useCallback((element?: Element | null) => (element ?? input.current)?.ownerDocument, []);
+
+  const resetIn = useCallback(
+    (where?: Document) => {
+      const { now, settle, commit } = tools;
+      const o = now();
+      if (o.disabled) return;
+      const words = latest.current.messages.reset(o.label);
+      if (commit(settle(o.resetValue), o.value, nextGesture('reset'), words)) announce(words, where ?? home());
+    },
+    [tools, latest, home],
+  );
+  const reset = useCallback(() => resetIn(), [resetIn]);
+  const onDoubleClick = useCallback((event?: { currentTarget: Element }) => resetIn(home(event?.currentTarget)), [resetIn, home]);
 
   const set = useCallback(
     (value: number, label?: string) => {
@@ -277,7 +289,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>, across = false) => {
       const o = tools.now();
-      if (o.disabled || event.metaKey || event.ctrlKey || !STEP_KEYS.has(event.key)) return;
+      if (o.disabled || pointer.current || event.metaKey || event.ctrlKey || !STEP_KEYS.has(event.key)) return;
       if (keyTarget(event, o.value, across) === undefined) return;
       event.preventDefault();
       let run = keyRun.current;
@@ -334,6 +346,20 @@ export function useValue(options: UseValueOptions): UseValue {
     endKey(true);
   }, [drags, endKey]);
 
+  // Unmounting ends everything silently: no listener is left on the window, and nothing is committed or
+  // cancelled for a hook that is gone.
+  useEffect(
+    () => () => {
+      drags.scrub.dispose();
+      drags.track.dispose();
+      pointer.current = null;
+      keyRun.current?.detach();
+      keyRun.current = null;
+      typing.current = null;
+    },
+    [drags],
+  );
+
   // ------------------------------------------------------------------ typing in the field
 
   const setDraftText = useCallback((text: string | null) => {
@@ -351,7 +377,7 @@ export function useValue(options: UseValueOptions): UseValue {
       const text = draftRef.current;
       if (text !== null) {
         const worked = readTyped(text, { current: session.current, unit: o.unit, units: o.units, min: o.min, max: o.max });
-        if (worked === null) announce(latest.current.messages.notANumber);
+        if (worked === null) announce(latest.current.messages.notANumber, home());
         else value = tools.settle(worked);
       }
       setDraftText(null);
@@ -423,7 +449,7 @@ export function useValue(options: UseValueOptions): UseValue {
         return;
       }
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown' && event.key !== 'PageUp' && event.key !== 'PageDown') return;
-      if (o.disabled) return;
+      if (o.disabled || pointer.current) return;
       event.preventDefault();
       let at = session.current;
       if (draftRef.current !== null) {
@@ -458,15 +484,15 @@ export function useValue(options: UseValueOptions): UseValue {
     [endKey],
   );
 
-  const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick: reset }), [handlersFor, drags, reset]);
+  const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick }), [handlersFor, drags, onDoubleClick]);
   const trackProps = useMemo(
     () => ({
       ...handlersFor(drags.track),
-      onDoubleClick: reset,
+      onDoubleClick,
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => onKeyDown(event, true),
       onKeyUp,
     }),
-    [handlersFor, drags, reset, onKeyDown, onKeyUp],
+    [handlersFor, drags, onDoubleClick, onKeyDown, onKeyUp],
   );
 
   return {

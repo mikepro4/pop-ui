@@ -1,9 +1,11 @@
 // The value contract, driven by real pointer and key events in React 19 over a small DOM: one gesture is many
 // inputs and exactly one commit, and Esc commits nothing.
-import { dom, drawAt, frame, key, pointer } from './test-dom.ts';
+import { dom, drawAt, frame, hearEsc, key, pointer, watchWindowListeners } from './dom.test-helper.ts';
+import { Window as HappyWindow } from 'happy-dom';
+import { announce } from './announce.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement, useState } from 'react';
+import { act, createElement, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MessagesProvider } from './messages-provider.ts';
 import type { Commit, UseValue, UseValueOptions } from './types.ts';
@@ -46,6 +48,7 @@ function mount(start: number, options: Partial<UseValueOptions> = {}, settings: 
       createElement('span', { 'data-part': 'name', style: { touchAction: 'none' }, ...v.scrubProps }, 'Size'),
       createElement('input', { 'data-part': 'input', ...v.inputProps }),
       createElement('div', { 'data-part': 'track', tabIndex: 0, style: { touchAction: 'pan-y' }, ...v.trackProps }),
+      createElement('div', { 'data-part': 'own', tabIndex: 0, onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => v.onKeyDown(event, true) }),
     );
   }
   const host = dom.document.createElement('div');
@@ -61,6 +64,7 @@ function mount(start: number, options: Partial<UseValueOptions> = {}, settings: 
     name: part('name'),
     input: part('input') as HTMLInputElement,
     track: part('track'),
+    own: part('own'),
     unmount: () => {
       act(() => root.unmount());
       host.remove();
@@ -449,4 +453,140 @@ test('shown and said: the unit’s spoken name, words replaced by MessagesProvid
   assert.deepEqual(fr.log.commits.map((c) => c.value), [0.75, 0.25], 'a comma and a point both read');
   fr.unmount();
   dom.document.documentElement.lang = '';
+});
+
+test('unmounting mid-scrub leaves nothing behind: no commit, no listener, and Esc reaches the page again', async () => {
+  const watch = watchWindowListeners();
+  try {
+    const t = mount(10);
+    await scrub(t.name, 100, [120, 140], {}, false);
+    assert.ok(watch.live() > 0);
+    t.unmount();
+    assert.equal(watch.live(), 0, 'no listener left on the window');
+    const esc = hearEsc();
+    await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+    await act(async () => pointer(dom.document.body, 'pointerup', 140));
+    esc.stop();
+    assert.equal(esc.count(), 1, 'Esc is no longer swallowed');
+    assert.equal(t.log.commits.length + t.log.cancels.length, 0, 'nothing is said to a hook that is gone');
+  } finally {
+    watch.stop();
+  }
+});
+
+test('unmounting while a key is held leaves nothing behind and commits nothing on key up', async () => {
+  const watch = watchWindowListeners();
+  try {
+    const t = mount(10);
+    await act(async () => key(t.track, 'keydown', 'ArrowUp'));
+    assert.ok(watch.live() > 0);
+    t.unmount();
+    assert.equal(watch.live(), 0);
+    await act(async () => key(dom.document.body, 'keyup', 'ArrowUp'));
+    assert.equal(t.log.commits.length, 0);
+  } finally {
+    watch.stop();
+  }
+});
+
+test('a value that is not a finite number is never committed', async () => {
+  const t = mount(10);
+  for (const bad of [NaN, Infinity, -Infinity]) await act(async () => t.hook().set(bad));
+  assert.equal(t.log.commits.length, 0);
+  t.unmount();
+
+  const lost = mount(10, { resetValue: NaN });
+  await act(async () => lost.name.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  await act(async () => lost.hook().reset());
+  assert.equal(lost.log.commits.length, 0);
+  lost.unmount();
+});
+
+test('Esc while idle reaches the page; Esc during a held key cancels it, is stopped, and the key up commits nothing', async () => {
+  const t = mount(10);
+  const esc = hearEsc();
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.equal(esc.count(), 1);
+  await act(async () => key(t.track, 'keydown', 'ArrowUp'));
+  await act(async () => key(t.track, 'keydown', 'ArrowUp', { repeat: true }));
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.equal(esc.count(), 1, 'the Esc that cancelled the key is heard by nothing else');
+  assert.deepEqual(t.log.cancels.map((c) => c[0]), [10]);
+  await act(async () => key(t.track, 'keyup', 'ArrowUp'));
+  assert.equal(t.log.commits.length, 0);
+  assert.equal(t.value(), 10);
+  esc.stop();
+  t.unmount();
+});
+
+test('onKeyDown on an element of your own commits on the key up heard by the window, and its listeners go after', async () => {
+  const t = mount(3);
+  const watch = watchWindowListeners();
+  await act(async () => key(t.own, 'keydown', 'ArrowRight'));
+  assert.equal(t.log.commits.length, 0);
+  assert.ok(watch.live() > 0);
+  await act(async () => key(dom.document.body, 'keyup', 'ArrowRight'));
+  assert.deepEqual(t.log.commits.map((c) => c.value), [4]);
+  assert.equal(watch.live(), 0, 'key up, Esc and blur listeners removed');
+
+  await act(async () => key(t.own, 'keydown', 'ArrowUp'));
+  await act(async () => void dom.dispatchEvent(new dom.Event('blur')));
+  assert.deepEqual(t.log.commits.map((c) => c.value), [4, 5], 'leaving the window ends a held key with its commit');
+  assert.equal(watch.live(), 0);
+  watch.stop();
+  t.unmount();
+});
+
+test('the release commits the final point even when no frame came between the moves', async () => {
+  const t = mount(0);
+  await act(async () => {
+    pointer(t.name, 'pointerdown', 100);
+    pointer(t.name, 'pointermove', 120);
+    pointer(t.name, 'pointermove', 160);
+    pointer(t.name, 'pointerup', 160);
+  });
+  assert.deepEqual(t.log.commits.map((c) => c.value), [30]);
+  assert.equal(t.log.inputs.at(-1)![0], 30);
+  t.unmount();
+});
+
+test('a track under ⇧ holds the value to every tenth step', async () => {
+  const t = mount(0.5, { min: 0, max: 1, step: 0.01 });
+  drawAt(t.track, 1, 200, 24);
+  await scrub(t.track, 100, [107, 113, 126], { shiftKey: true });
+  assert.ok(t.log.inputs.every(([v]) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9), JSON.stringify(t.log.inputs));
+  assert.equal(t.log.commits[0]!.value, 0.6);
+  t.unmount();
+});
+
+test('onInput is not sent again for a value that did not change', async () => {
+  const t = mount(0);
+  await scrub(t.name, 100, [104, 104.5, 104.8, 106]);
+  assert.deepEqual(t.log.inputs.map(([v]) => v), [2, 3]);
+  t.unmount();
+});
+
+test('keys are left alone while a pointer gesture is live', async () => {
+  const t = mount(0);
+  await scrub(t.name, 100, [110], {}, false);
+  await act(async () => key(t.track, 'keydown', 'ArrowUp'));
+  await act(async () => key(t.track, 'keyup', 'ArrowUp'));
+  await act(async () => pointer(t.name, 'pointerup', 110));
+  assert.deepEqual(t.log.commits.map((c) => [c.value, c.gesture.split(':')[0]]), [[5, 'scrub']]);
+  assert.ok(t.log.inputs.every(([, g]) => g.startsWith('scrub:')));
+  t.unmount();
+});
+
+test('the same words said twice are heard twice, in the document the value is drawn in', () => {
+  announce('Size reset');
+  const first = dom.document.querySelector('[data-pop-ui-announcer]')!.firstChild;
+  announce('Size reset');
+  const second = dom.document.querySelector('[data-pop-ui-announcer]')!.firstChild;
+  assert.notEqual(first, second, 'a new line each time');
+  assert.equal(second!.textContent, 'Size reset');
+
+  const other = new HappyWindow().document as unknown as Document;
+  announce('Size reset', other);
+  assert.equal(other.querySelector('[data-pop-ui-announcer]')!.textContent, 'Size reset');
+  assert.equal(dom.document.querySelectorAll('[data-pop-ui-announcer]').length, 1);
 });

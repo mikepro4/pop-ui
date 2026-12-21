@@ -91,7 +91,7 @@ const typeOf = (event: PointerEvent): DragAt['pointerType'] =>
 
 let warned = false;
 function warnTouchAction(element: HTMLElement, view: Window, axis: PointerDragOptions['axis']): void {
-  if (warned || typeof process === 'undefined' || process.env.NODE_ENV === 'production') return;
+  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
   const action = view.getComputedStyle?.(element).touchAction ?? '';
   const fine = action === 'none' || (axis === 'x' && action.includes('pan-y')) || (axis === 'y' && action.includes('pan-x'));
   if (fine || action === '') return;
@@ -105,7 +105,24 @@ function warnTouchAction(element: HTMLElement, view: Window, axis: PointerDragOp
  */
 export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag'): PointerDrag {
   let live: Live | null = null;
-  let ignored: number | null = null;
+  // A second finger that cancelled a drag: its own press must not start one. Forgotten when that finger lifts,
+  // wherever it lifts.
+  let ignored: { pointerId: number; forget: () => void } | null = null;
+
+  const ignore = (view: Window, pointerId: number): void => {
+    ignored?.forget();
+    const lifted = (event: PointerEvent): void => {
+      if (event.pointerId === pointerId) forget();
+    };
+    const forget = (): void => {
+      view.removeEventListener('pointerup', lifted, true);
+      view.removeEventListener('pointercancel', lifted, true);
+      if (ignored?.pointerId === pointerId) ignored = null;
+    };
+    view.addEventListener('pointerup', lifted, true);
+    view.addEventListener('pointercancel', lifted, true);
+    ignored = { pointerId, forget };
+  };
 
   const pointAt = (s: Live, event: PointerEvent | { clientX: number; clientY: number }, keys: Partial<DragAt>): DragAt => {
     const share = read().units === 'share';
@@ -181,6 +198,12 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
   const move = (event: PointerEvent): void => {
     const s = live;
     if (!s || event.pointerId !== s.pointerId || event === s.seen) return;
+    // A mouse that moves with no button held was released where we could not hear it (outside the window, or
+    // under a dialog): this move is the release.
+    if (s.pointerType === 'mouse' && event.buttons === 0) {
+      release(event);
+      return;
+    }
     s.seen = event;
     const options = read();
     const at = pointOf(s, event);
@@ -239,10 +262,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
 
   const press = (event: PointerEvent, element: HTMLElement): void => {
     const options = read();
-    if (event.pointerId === ignored) {
-      ignored = null;
-      return;
-    }
+    if (event.pointerId === ignored?.pointerId) return;
     if (live || options.disabled || event.button !== 0) return;
     const view = element.ownerDocument.defaultView;
     if (!view) return;
@@ -266,7 +286,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     const onDown = (down: PointerEvent): void => {
       const s = live;
       if (!s || down.pointerId === s.pointerId || s.pointerType !== 'touch' || down.pointerType !== 'touch') return;
-      ignored = down.pointerId;
+      ignore(s.view, down.pointerId);
       const second = read().secondPointer;
       if (typeof second === 'function' && s.started) second(pointOf(s, down));
       else sendCancel(s);
@@ -274,6 +294,11 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     const onMove = (e: PointerEvent): void => move(e);
     const onUp = (e: PointerEvent): void => release(e);
     const onAbort = (e: PointerEvent): void => abort(e);
+    // The window lost focus (another app, a system dialog): the release may never come, so the drag is given up.
+    const onBlur = (): void => {
+      if (live) sendCancel(live);
+    };
+    view.addEventListener('blur', onBlur);
     view.addEventListener('keydown', onKey, true);
     view.addEventListener('pointerdown', onDown, true);
     view.addEventListener('pointermove', onMove, true);
@@ -301,6 +326,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       frame: 0,
       seen: null,
       detach: () => {
+        view.removeEventListener('blur', onBlur);
         view.removeEventListener('keydown', onKey, true);
         view.removeEventListener('pointerdown', onDown, true);
         view.removeEventListener('pointermove', onMove, true);
@@ -324,7 +350,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     },
     dispose: () => {
       if (live) finish(live);
-      ignored = null;
+      ignored?.forget();
     },
   };
 }

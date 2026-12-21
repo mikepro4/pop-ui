@@ -2,12 +2,15 @@
 // One quiet live region per document, made on first use, through which a hook says what a person cannot see
 // (a typed text that was not understood, a reset). Hidden from the eye, heard by a screen reader.
 
-let region: HTMLElement | null = null;
+const regions = new WeakMap<Document, HTMLElement>();
 
-export function announce(words: string): void {
-  if (typeof document === 'undefined' || words === '') return;
-  if (!region || !region.isConnected || region.ownerDocument !== document) {
-    region = document.createElement('div');
+/** Says `words` in the live region of `where` (the document the value is drawn in; by default the global one). */
+export function announce(words: string, where?: Document): void {
+  const doc = where ?? (typeof document === 'undefined' ? undefined : document);
+  if (!doc || !doc.body || words === '') return;
+  let region = regions.get(doc);
+  if (!region || !region.isConnected) {
+    region = doc.createElement('div');
     region.setAttribute('role', 'status');
     region.setAttribute('aria-live', 'polite');
     region.setAttribute('aria-atomic', 'true');
@@ -23,10 +26,11 @@ export function announce(words: string): void {
       clipPath: 'inset(50%)',
       whiteSpace: 'nowrap',
     });
-    document.body.append(region);
+    doc.body.append(region);
+    regions.set(doc, region);
   }
   // A new element each time, so the same words said twice are heard twice.
-  const line = document.createElement('div');
+  const line = doc.createElement('div');
   line.textContent = words;
   region.replaceChildren(line);
 }
