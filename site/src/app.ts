@@ -2,7 +2,8 @@
 // values change it, and the page counts what they send: every move of a drag is an input, and the drag's end is one
 // commit, which is one step to undo. Built from POP UI's own parts and its time model, nothing else.
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { Keyframe, ValueRow } from '../../src/draft/index.ts';
+import { ValueRow } from '../../src/draft/index.ts';
+import { diamond } from '../../src/react/keyframe.ts';
 import type { Commit } from '../../src/react/index.ts';
 import { PRESETS, valueAt, type Ease, type Key, type Track } from '../../src/time/index.ts';
 
@@ -281,9 +282,10 @@ export function App(): ReactElement {
       h(
         'p',
         { className: 'site-diamonds' },
-        h('span', null, h(Keyframe, { state: 'none', label: 'Example', disabled: true, menu: false }), 'No keys'),
-        h('span', null, h(Keyframe, { state: 'some', label: 'Example', disabled: true, menu: false }), 'Keys at other moments'),
-        h('span', null, h(Keyframe, { state: 'here', label: 'Example', disabled: true, menu: false }), 'A key at this moment'),
+        // The bare marks, not buttons: a legend has nothing to press.
+        h('span', null, h('span', { className: 'site-mark', 'data-state': 'none', 'aria-hidden': true }, diamond('none')), 'No keys'),
+        h('span', null, h('span', { className: 'site-mark', 'data-state': 'some', 'aria-hidden': true }, diamond('some')), 'Keys at other moments'),
+        h('span', null, h('span', { className: 'site-mark', 'data-state': 'here', 'aria-hidden': true }, diamond('here')), 'A key at this moment'),
       ),
       h('h2', null, 'What this is'),
       h(

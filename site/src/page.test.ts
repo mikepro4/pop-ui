@@ -15,13 +15,30 @@ test('the page hydrates its server markup with no mismatch, and a drag of Place 
   const host = dom.document.createElement('div');
   host.innerHTML = renderToString(createElement(App));
   dom.document.body.append(host);
+  const before = host.innerHTML;
   const errors: unknown[] = [];
+  // React 19 neither patches nor throws for an attribute that differs: it keeps the server's and, in development,
+  // says so through console.error. So what it says is heard too.
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...parts: unknown[]) => void said.push(parts.map(String).join(' ').slice(0, 300));
   let root: ReturnType<typeof hydrateRoot> | null = null;
-  await act(async () => {
-    root = hydrateRoot(host, createElement(App), { onRecoverableError: (error) => void errors.push(error) });
-  });
+  try {
+    await act(async () => {
+      root = hydrateRoot(host, createElement(App), { onRecoverableError: (error) => void errors.push(error) });
+    });
+  } finally {
+    console.error = error;
+  }
   assert.deepEqual(errors.map(String), [], 'hydrated with no mismatch');
+  assert.deepEqual(said, [], 'and React said nothing of an attribute that differs');
+  // React 19 only logs a mismatch of an attribute, so the markup itself is compared: the same before and after. A
+  // fill's style is written again after hydration with the same values; only its spelling may differ.
+  const plain = (html: string) => html.replace(/style="([^"]*)"/g, (_, css: string) => `style="${css.replace(/\s|;$/g, '')}"`);
+  assert.equal(plain(host.innerHTML), plain(before), 'the markup after hydration is the server’s');
   assert.deepEqual(figures(host), [0, 0, 0]);
+  assert.equal(host.querySelectorAll('.site-diamonds button').length, 0, 'the legend draws marks, not buttons');
+  assert.equal(host.querySelectorAll('.site-diamonds .site-mark[aria-hidden="true"] svg').length, 3);
 
   const place = [...host.querySelectorAll('.pu-value-row')].find((r) => r.textContent?.startsWith('Place'))!;
   const well = place.querySelector('.pu-value__well') as HTMLElement;
@@ -56,4 +73,7 @@ test('the page keeps the holding page’s noindex, loads nothing from elsewhere 
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'the server allows scripts from the site itself only');
   assert.doesNotMatch(html, /<img|<video|<picture/);
+  assert.match(html, /<link rel="icon" href="\/favicon.svg" type="image\/svg\+xml" \/>/, 'an icon of its own, so the tab asks for no missing one');
+  assert.match(html, /href="\/page.css"/, 'the build puts the hashed names in place of these');
+  assert.match(html, /src="\/page.js"/);
 });

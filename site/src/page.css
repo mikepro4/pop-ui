@@ -253,8 +253,22 @@
     gap: 4px;
   }
 
-  .site-diamonds .pu-keyframe:disabled {
-    opacity: 1;
+  /* The diamond's three marks drawn bare, in the colours the part gives them. */
+  .site-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    color: var(--pu-ink-3);
+  }
+
+  .site-mark[data-state="some"],
+  .site-mark[data-state="here"] {
+    color: var(--pu-key-mark);
+  }
+
+  .site-mark[data-state="here"] .pu-keyframe__shape {
+    fill: currentColor;
   }
 
   .site-small {
