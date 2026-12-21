@@ -120,13 +120,13 @@
     flex: 1 0 auto;
   }
 
-  /* Keys in a menu are quiet letters at the line's end, not tiles; written left to right in any page. */
+  /* Keys in a menu are quiet letters at the line's end, not tiles; written left to right in any page. Key hints are
+     for a keyboard at a desk: none under a finger. */
   .pu-menu__keys {
     direction: ltr;
     unicode-bidi: isolate;
-    display: inline-flex;
+    display: var(--pu-desk-only);
     flex: none;
-    gap: 2px;
     margin-inline-start: 16px;
     color: var(--pu-ink-3);
     font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
@@ -138,6 +138,10 @@
       background: none;
       color: inherit;
       font: inherit;
+    }
+
+    & .pu-key-tile + .pu-key-tile {
+      margin-inline-start: 2px;
     }
   }
 
@@ -174,5 +178,19 @@
     color: var(--pu-ink-3);
     font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
     white-space: nowrap;
+  }
+
+  /* A contrast theme takes fills and shadows away: the menu keeps an edge, and the line in hand an outline in the
+     system's colour. */
+  @media (forced-colors: active) {
+    .pu-menu {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-menu__line[data-active],
+    .pu-menu__line:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
 }

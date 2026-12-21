@@ -1,10 +1,13 @@
-// The components' CSS, read as text: every rule scoped to POP UI's own classes, in the components layer; the craft
-// rules that can be read from a stylesheet (a menu line on one line and the menu as wide as its longest line, the
-// word in the middle of a button, no coloured line along one edge, a press that gives only by the scope's token,
-// white words only on the accent's fill); and every size a part reads set by each density scope.
+// The components' CSS, read as text: every rule scoped to POP UI's own classes, in the components layer; every state
+// a part marks has its look, every class a part draws has its rule and every rule's class is drawn; the craft rules
+// that can be read from a stylesheet (a menu line on one line and the menu as wide as its longest line, the word in
+// the middle of a button, no coloured line along one edge, a press that gives only by the scope's token, white words
+// only on the accent's fill, no key hints under a finger); a contrast theme; and every size a part reads set by each
+// density scope.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SHEETS, loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
+import { readFileSync, readdirSync } from 'node:fs';
+import { SHEETS, STYLES_DIR, loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
 import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
 
 const sheets = loadSheets();
@@ -15,10 +18,15 @@ const decl = (selector: string, prop: string): string | undefined => {
   for (const b of rule(selector)) for (const d of b.decls) if (d.prop === prop) return d.value;
   return undefined;
 };
+const REACT_DIR = new URL('../react/', import.meta.url);
+const allSelectors = blocks.flatMap((b) => selectors(b.prelude));
+const has = (pattern: RegExp, what: string) => assert.ok(allSelectors.some((s) => pattern.test(s)), `no rule for ${what}`);
 
-test('every component sheet is imported and sits in the components layer', () => {
+test('every component sheet is imported by index.css and sits in the components layer', () => {
   assert.ok(parts.length >= 5);
   for (const s of parts) assert.ok(SHEETS.includes(s.file as (typeof SHEETS)[number]));
+  const files = readdirSync(STYLES_DIR + 'components').filter((f) => f.endsWith('.css'));
+  for (const f of files) assert.ok((SHEETS as readonly string[]).includes(`components/${f}`), f);
   for (const b of blocks) assert.equal(b.path[0], '@layer pop-ui.components', `${b.file}: ${b.path.join(' > ')}`);
 });
 
@@ -90,8 +98,8 @@ test('a press gives only by the scope’s token (nothing scales under a thumb); 
   for (const b of blocks)
     for (const d of b.decls)
       if (d.prop === 'scale' || d.prop === 'transform') {
-        const opening = b.path.some((p) => p.startsWith('@keyframes'));
-        assert.equal(d.value, opening ? 'var(--pu-open-scale)' : 'var(--pu-press-scale)', `${b.prelude}`);
+        const token = b.path.some((p) => p.startsWith('@keyframes')) ? 'var(--pu-open-scale)' : 'var(--pu-press-scale)';
+        assert.ok(d.value === (d.prop === 'scale' ? token : `scale(${token})`), `${b.prelude}: ${d.prop}: ${d.value}`);
       }
 });
 
@@ -121,4 +129,87 @@ test('every density scope sets the measures the buttons read', () => {
     assert.equal(map.get('--pu-button-pad'), pad, scope);
     assert.equal(map.get('--pu-iconbutton'), square, scope);
   }
+});
+
+test('Value: a look for each of its states', () => {
+  has(/\.pu-value\b.*__well:hover/, 'hover');
+  has(/\.pu-value\[data-look="track"\].*:active/, 'pressed (a track only)');
+  has(/__well:focus-within/, 'focus (a field)');
+  for (const state of ['dragging', 'scrubbing', 'disabled', 'mixed', 'error', 'loading'])
+    has(new RegExp(`\\.pu-value\\[data-state="${state}"\\]`), state);
+  has(/\.pu-value\[data-keyed="some"\]/, 'between');
+  assert.ok(!allSelectors.some((s) => /\.pu-value\[data-state="keyed"\]/.test(s)), 'keyed is drawn as at rest');
+});
+
+test('ValueRow: the name’s ink for each state, and the empty diamond shown on hover and focus', () => {
+  for (const mark of ['data-changed', 'data-keyed', 'data-state="scrubbing"', 'data-disabled']) has(new RegExp(`\\.pu-value-row\\[${mark.replace(/[[\]"]/g, '\\$&')}\\] \\.pu-value-row__name`), mark);
+  has(/\.pu-value-row\[data-stacked\]/, 'stacked');
+  has(/\.pu-value-row:hover .*\[data-state="none"\]/, 'the empty diamond on hover');
+  has(/\.pu-value-row:focus-within .*\[data-state="none"\]/, 'the empty diamond on focus');
+  const text = readFileSync(STYLES_DIR + 'components/value-row.css', 'utf8');
+  assert.match(text, /@container \(min-width: 320px\)/, 'the wider name from a 320 px row');
+  assert.match(text, /container-type: inline-size/);
+});
+
+test('ValueRow: the container query measures the row itself, and under a finger the row is stacked', () => {
+  const blocks = sheets.find((s) => s.file === 'components/value-row.css')!.blocks;
+  const container = blocks.filter((b) => b.decls.some((d) => d.prop === 'container-type'));
+  assert.deepEqual(container.map((b) => b.prelude), ['.pu-value-row']);
+  // A padding on the container is taken out of what @container measures: 320 px would then be 320 px inside the inset.
+  assert.deepEqual(container[0]!.decls.filter((d) => /^padding|^border/.test(d.prop)).map((d) => d.prop), [], 'no padding or border on the container');
+  const grid = blocks.find((b) => b.prelude === '.pu-value-row__grid')!;
+  assert.ok(grid.decls.some((d) => d.prop === 'padding-inline' && d.value === 'var(--pu-row-inset)'), 'the inset is the grid’s');
+  assert.ok(grid.decls.some((d) => d.prop === 'grid-template-areas' && d.value === 'var(--pu-row-areas)'), 'the scope chooses the form');
+  const scopes = readFileSync(STYLES_DIR + 'scopes.css', 'utf8');
+  const areas = [...scopes.matchAll(/--pu-row-areas: ([^;]+);/g)].map((m) => m[1]);
+  assert.deepEqual(areas, ['"head control key"', '"head control key"', '"head head key" "control control control"', '"head head key" "control control control"'], 'one line at a desk; under touch, chosen or by the pointer, stacked');
+});
+
+test('Keyframe: three shapes, hover, pressed and disabled in one box', () => {
+  has(/\.pu-keyframe\[data-state="here"\] \.pu-keyframe__shape/, 'here, filled');
+  has(/\.pu-keyframe__dot/, 'some, the dot');
+  has(/\.pu-keyframe:not\(:disabled\):hover/, 'hover');
+  has(/\.pu-keyframe:not\(:disabled\):active/, 'pressed');
+  has(/\.pu-keyframe:disabled/, 'disabled');
+  const text = readFileSync(STYLES_DIR + 'components/keyframe.css', 'utf8');
+  for (const p of ['width: var(--pu-row-key)', 'height: var(--pu-row-key)']) assert.ok(text.includes(p), p);
+});
+
+test('every pu- class a component draws has a rule, and every rule’s class is drawn by a component', () => {
+  const sources = readdirSync(REACT_DIR).filter((f) => f.endsWith('.ts') && !f.includes('.test'));
+  const drawn = new Set<string>();
+  // Every class named where a part sets className, in a string, a template or a choice between them.
+  for (const f of sources)
+    for (const line of readFileSync(new URL(f, REACT_DIR), 'utf8').matchAll(/className: ([^\n]+)/g))
+      for (const m of (line[1] ?? '').matchAll(/(?<![\w-])(pu-[a-z0-9_-]+)/g)) drawn.add(m[1] ?? '');
+  const styled = new Set(allSelectors.flatMap((s) => [...s.matchAll(/\.(pu-[a-z0-9_-]+)/g)].map((m) => m[1] ?? '')));
+  assert.deepEqual([...drawn].filter((c) => !styled.has(c)).sort(), []);
+  assert.deepEqual([...styled].filter((c) => !drawn.has(c)).sort(), []);
+});
+
+test('a circle is a true circle and nothing draws a line along one edge of a rounded shape', () => {
+  for (const s of sheets)
+    for (const b of s.blocks)
+      for (const d of b.decls) {
+        assert.ok(!/^border-(left|right|top|bottom)$/.test(d.prop), `${s.file}: ${b.prelude} draws ${d.prop}`);
+        if (d.prop === 'box-shadow') assert.ok(!/inset\s+-?\d+px\s+0\s+0\s+0|inset\s+0\s+-?\d+px\s+0\s+0/.test(d.value) || /inset 0 0 0/.test(d.value), `${b.prelude}: a shadow along one edge`);
+      }
+});
+
+test('no key hints under a finger: a menu line’s keys show only at a desk', () => {
+  assert.equal(decl('.pu-menu__keys', 'display'), 'var(--pu-desk-only)');
+  for (const scope of ['touch', 'coarse'] as const) {
+    const map = props(blockOf(sheets, PRELUDE[scope], scope === 'coarse' ? ['@media (pointer: coarse)'] : []));
+    assert.equal(map.get('--pu-desk-only'), 'none', scope);
+  }
+  assert.equal(props(blockOf(sheets, PRELUDE.compact)).get('--pu-desk-only'), 'block');
+});
+
+test('a contrast theme: menus, popovers and tooltips keep an edge, the line in hand and a button’s state their system colours', () => {
+  const forced = blocks.filter((b) => b.path.includes('@media (forced-colors: active)'));
+  const at = (selector: string) => forced.filter((b) => selectors(b.prelude).includes(selector));
+  for (const s of ['.pu-menu', '.pu-popover', '.pu-tooltip']) assert.ok(at(s).some((b) => b.decls.some((d) => d.prop === 'border' && /CanvasText/.test(d.value))), s);
+  assert.ok(at('.pu-menu__line[data-active]').some((b) => b.decls.some((d) => d.prop === 'outline' && /Highlight/.test(d.value))), 'the line in hand');
+  for (const s of ['.pu-button', '.pu-iconbutton']) assert.ok(at(s).some((b) => b.decls.some((d) => d.prop === 'border' && /ButtonText/.test(d.value))), s);
+  assert.ok(at('.pu-iconbutton[data-pressed]').some((b) => b.decls.some((d) => d.prop === 'background' && d.value === 'Highlight')), 'a toggle that is on');
 });

@@ -133,7 +133,10 @@ test('error: aria-invalid, the reason in the description and as the caption a fi
     const described = control.getAttribute('aria-describedby')!;
     assert.equal(dom.document.getElementById(described)?.textContent, 'Must be under 2');
     assert.equal(t.q('.pu-value__caption').textContent, 'Must be under 2');
-    assert.equal(t.q('.pu-tip').getAttribute('aria-hidden'), 'true');
+    act(() => control.focus());
+    const tip = dom.document.querySelector('[role="tooltip"]');
+    assert.equal(tip?.textContent, 'Must be under 2', 'in its tooltip too, at once from the keyboard');
+    assert.equal(tip?.getAttribute('aria-hidden'), 'true', 'not read twice');
     t.unmount();
   }
 });
@@ -280,7 +283,7 @@ test('its menu: a right click opens it at the pointer instead of the browser’s
   assert.equal(menu.getAttribute('aria-label'), 'Glow menu');
   const lines = [...menu.querySelectorAll('[role="menuitem"]')].map((l) => l.textContent);
   assert.deepEqual(lines, ['Reset to default', 'Copy the value', 'Paste the value']);
-  await act(async () => (menu.querySelector('[data-id="reset"]') as HTMLElement).click());
+  await act(async () => (menu.querySelector('[data-pu-line="reset"]') as HTMLElement).click());
   same(dom.document.querySelector('[role="menu"]'), null, 'choosing a line closes it');
   assert.equal(t.log.commits.length, 1);
   assert.match(t.log.commits[0]!.gesture, /^reset:/);
@@ -367,6 +370,11 @@ test('a value that is not a finite number is never written as NaN: a dash to see
   assert.equal(track.q<HTMLElement>('.pu-value__fill').style.width, '0%');
   assert.doesNotMatch(track.host.innerHTML, /NaN|Infinity/);
   track.unmount();
+
+  const missing = mountTree(h(Value, glow({ min: -2, max: 3, value: Number.NaN })));
+  assert.equal(missing.q('[role="slider"]').getAttribute('aria-valuenow'), '-2', 'NaN on a slider whose minimum is not zero: that minimum');
+  assert.doesNotMatch(missing.host.innerHTML, /NaN/);
+  missing.unmount();
 });
 
 test('a finger that lands on a track’s number drags the track: many inputs and one commit', async () => {

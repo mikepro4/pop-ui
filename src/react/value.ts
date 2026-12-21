@@ -18,12 +18,13 @@ import {
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
-import { MenuAt, type MenuEntry, type MenuPlace } from './menu.ts';
+import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
 import type { UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
-import { useLongPress } from './use-long-press.ts';
+import { Tooltip } from './tooltip.ts';
+import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { NO_VALUE, useValue } from './use-value.ts';
 
 /** The fourteen states. Shown on the element as data-state; never invented by a consumer. */
@@ -174,6 +175,32 @@ export function useValueControl(props: ValueProps): ValueControl {
 
 // ------------------------------------------------------------------------------------------ the value's own menu
 
+/** Where a part's own menu opens, and how: a right click (pointer), a finger or a pen held still (hold), ⇧ F10 or the
+ *  Menu key (keyboard). */
+export type MenuPlace = { x: number; y: number; how: 'keyboard' | 'pointer' | 'hold' };
+
+/** The place of a right click or a long press. */
+export function placeOf(at: LongPressAt): MenuPlace {
+  return { x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' };
+}
+
+/**
+ * A part's own menu at a place: the overlays' Menu, opened at a point taken on `from` (whose theme, density and
+ * direction it takes, and where focus goes back), closed by its own lines, Esc, ⇥ or a press outside.
+ */
+export function partMenu(items: readonly MenuEntry[], place: MenuPlace, label: string, from: HTMLElement | null, onClose: () => void): ReactElement {
+  return h(Menu, {
+    items,
+    label,
+    open: true,
+    anchor: { x: place.x, y: place.y, from },
+    openedBy: place.how,
+    onOpenChange: (open: boolean) => {
+      if (!open) onClose();
+    },
+  });
+}
+
 /** The menu a right click, ⇧ F10, the Menu key or a long press opens. */
 export function useMenuPlace(): { place: MenuPlace | null; open(place: MenuPlace): void; close(): void } {
   const [place, setPlace] = useState<MenuPlace | null>(null);
@@ -221,9 +248,10 @@ export function isMenuKey(event: { key: string; shiftKey: boolean }): boolean {
   return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
 }
 
-export function placeAt(element: Element, byKeyboard: boolean): MenuPlace {
+/** ⇧ F10 or the Menu key: the menu at the element, under its start. */
+export function placeAt(element: Element): MenuPlace {
   const box = element.getBoundingClientRect();
-  return { x: box.left, y: box.bottom + 4, byKeyboard };
+  return { x: box.left, y: box.bottom + 4, how: 'keyboard' };
 }
 
 // ------------------------------------------------------------------------------------------------- drawing it
@@ -266,10 +294,12 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
   const describedBy = joinIds(wiring.describedBy, !wiring.inRow && why ? ids.reason : undefined);
   const named = wiring.labelledBy ? { 'aria-labelledby': wiring.labelledBy } : { 'aria-label': props.label };
   const unit = props.unit && !props.mixed ? h('span', { className: 'pu-value__unit', 'aria-hidden': true }, props.unit) : null;
-  const tip = why ? h('span', { className: 'pu-tip', 'aria-hidden': true }, why) : null;
   const caption = why ? h('span', { className: 'pu-value__caption', id: wiring.inRow ? undefined : ids.reason }, why) : null;
+  // The reason or the error in a tooltip over the value (a caption under a finger): not while it is being changed.
+  const tipped = (el: ReactElement): ReactElement =>
+    why ? h(Tooltip, { label: why, kind: 'label', disabled: state === 'scrubbing' || state === 'dragging', children: el }) : el;
   const root = (well2: ReactElement) =>
-    h(
+    tipped(h(
       'div',
       {
         ref: props.ref,
@@ -282,10 +312,9 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
         ...wiring.root,
       },
       well2,
-      tip,
       caption,
       props.name ? h('input', { type: 'hidden', name: props.name, value: Number.isFinite(value) ? String(value) : '' }) : null,
-    );
+    ));
 
   if (props.loading) {
     return root(h('div', { className: 'pu-value__well', 'aria-busy': true, role: 'status', ...named, 'aria-description': messages.loading }));
@@ -411,7 +440,7 @@ export function Value(props: ValueProps): JSX.Element {
   // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
   const { handlers: press } = useLongPress((at) => {
     if (at.pointerType !== 'mouse') control.v.cancel();
-    open(focusable(), { x: at.x, y: at.y, byKeyboard: false });
+    open(focusable(), placeOf(at));
   });
   const lines = valueLines(props, control, home);
   const items: MenuEntry[] = [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
@@ -419,7 +448,7 @@ export function Value(props: ValueProps): JSX.Element {
     props,
     control,
     {
-      onMenuKey: (element) => open(element, placeAt(element, true)),
+      onMenuKey: (element) => open(element, placeAt(element)),
       root: { ...press },
     },
     { reason },
@@ -429,6 +458,6 @@ export function Value(props: ValueProps): JSX.Element {
     Fragment,
     null,
     drawn,
-    h(MenuAt, { items, at: menu.place, label: control.messages.menuOf(props.label), from: from.current, onClose: menu.close }),
+    partMenu(items, menu.place, control.messages.menuOf(props.label), from.current, menu.close),
   );
 }

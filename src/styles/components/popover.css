@@ -12,6 +12,8 @@
     box-sizing: border-box;
     width: max-content;
     max-width: min(320px, calc(100vw - 16px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--pu-panel-pad);
     border-radius: var(--pu-radius-asset);
     background: var(--pu-ground-raised);
@@ -53,6 +55,11 @@
     margin: -4px -4px 4px 0;
   }
 
+  /* Its controls, under the head: they may shrink with a narrow window. */
+  .pu-popover__body {
+    min-width: 0;
+  }
+
   .pu-popover__title {
     flex: 1;
     min-width: 0;
@@ -60,5 +67,12 @@
     font: var(--pu-weight-title) var(--pu-type-title) / 1.2 var(--pu-font-sans);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* A contrast theme takes the shadow away: the surface keeps an edge. */
+  @media (forced-colors: active) {
+    .pu-popover {
+      border: 1px solid CanvasText;
+    }
   }
 }

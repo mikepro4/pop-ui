@@ -176,7 +176,7 @@ test('a right click opens the default menu at the pointer and never the browser�
   assert.equal(event.defaultPrevented, true);
   assert.deepEqual(lines(), ['Reset to default', 'Add a keyframe K', 'Copy the value', 'Paste the value']);
   assert.ok(menu()!.querySelector('[role="separator"]'));
-  await act(async () => (menu()!.querySelector('[data-id="key"]') as HTMLElement).click());
+  await act(async () => (menu()!.querySelector('[data-pu-line="key"]') as HTMLElement).click());
   assert.equal(t.log.keys, 1);
   same(menu(), null);
 
@@ -184,11 +184,11 @@ test('a right click opens the default menu at the pointer and never the browser�
   const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => '1.25s' };
   Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: clipboard });
   await act(async () => void t.name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-  await act(async () => (menu()!.querySelector('[data-id="copy"]') as HTMLElement).click());
+  await act(async () => (menu()!.querySelector('[data-pu-line="copy"]') as HTMLElement).click());
   assert.equal(copied, '0.50s', 'the number as written, with its unit');
   await act(async () => void t.name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
   await act(async () => {
-    (menu()!.querySelector('[data-id="paste"]') as HTMLElement).click();
+    (menu()!.querySelector('[data-pu-line="paste"]') as HTMLElement).click();
     await new Promise((done) => setTimeout(done, 0));
   });
   assert.equal(t.log.commits.length, 1, 'paste is one commit');
@@ -316,19 +316,27 @@ test('a pen held still on the name opens the menu too; a hold on the diamond ope
   t.unmount();
 });
 
-test('the name’s tooltip: the name, then K beside what it does when the slot can be pressed, then the sentence', () => {
+/** The tooltip of a name, after the pointer rests on it. */
+async function nameTip(t: { q: (selector: string) => HTMLElement }): Promise<HTMLElement | null> {
+  await act(async () => pointer(t.q('.pu-value-row__name'), 'pointerover', 10));
+  await act(async () => new Promise((done) => setTimeout(done, 400)));
+  return dom.document.querySelector<HTMLElement>('[role="tooltip"]');
+}
+
+test('the name’s tooltip: the name, then K beside what it does when the slot can be pressed, then the sentence', async () => {
   const t = row(0.5, { about: 'How far the light reaches.' });
-  const tip = t.q('.pu-value-row__name .pu-tip');
+  const tip = (await nameTip(t))!;
   assert.deepEqual([...tip.children].map((line) => line.textContent), ['Glow', 'Add a keyframeK', 'How far the light reaches.']);
   assert.equal(tip.querySelector('kbd')?.textContent, 'K');
+  assert.equal(tip.getAttribute('aria-hidden'), 'true', 'its words are the row’s name and description already');
   t.unmount();
 
   const here = row(0.5, { keyed: 'here' });
-  assert.equal(here.q('.pu-value-row__name .pu-tip').children[1]?.textContent, 'Delete the keyframeK');
+  assert.equal((await nameTip(here))!.children[1]?.textContent, 'Delete the keyframeK');
   here.unmount();
 
   const none = mountTree(h(ValueRow, { ...base(), about: 'Plain.' }));
-  assert.deepEqual([...none.q('.pu-value-row__name .pu-tip').children].map((line) => line.textContent), ['Glow', 'Plain.'], 'no slot to press, no K');
+  assert.deepEqual([...(await nameTip(none))!.children].map((line) => line.textContent), ['Glow', 'Plain.'], 'no slot to press, no K');
   none.unmount();
 });
 
@@ -350,13 +358,16 @@ test('a finger that lands on the name’s word scrubs: many inputs and one commi
   t.unmount();
 });
 
-test('the diamond says K only where the row listens for it: not in a disabled row, not in a row without onKey', () => {
+test('the diamond says K only where the row listens for it: not in a disabled row, not in a row without onKey', async () => {
   const live = row(0.5, { keyed: 'some' });
   assert.equal(live.q('.pu-keyframe').getAttribute('aria-keyshortcuts'), 'K', 'a row with onKey');
   live.unmount();
   const off = row(0.5, { keyed: 'some', disabled: true });
   assert.equal(off.q('.pu-keyframe').getAttribute('aria-keyshortcuts'), null, 'a disabled row hears no K');
-  same(off.q('.pu-keyframe .pu-tip__keys'), null);
+  await act(async () => pointer(off.q('.pu-keyframe'), 'pointerover', 10));
+  await act(async () => new Promise((done) => setTimeout(done, 400)));
+  assert.ok(dom.document.querySelector('[role="tooltip"]'), 'its tooltip');
+  same(dom.document.querySelector('[role="tooltip"] .pu-tooltip__keys'), null, 'without K');
   off.unmount();
   const shown = mountTree(h(ValueRow, { ...base(), keyed: 'some' }));
   assert.ok(shown.q('.pu-keyframe'), 'the slot shows the keys elsewhere');
@@ -365,16 +376,32 @@ test('the diamond says K only where the row listens for it: not in a disabled ro
 });
 
 test('after a hold, focus is on the menu once the finger lifts, so Esc closes it', async () => {
+  // Chrome, after a touch hold: pointerup, touchend, then mouse events made for pages that know no touch (a mousedown
+  // on what is under the finger, which takes focus), mouseup, click. The menu cancels the touchend, which stops them.
   const t = row(0.5, { look: 'field' });
   await act(async () => pointer(t.name, 'pointerdown', 20, { pointerType: 'touch' }));
   await act(async () => new Promise((done) => setTimeout(done, 480)));
   assert.ok(menu());
-  // The browser moves focus away with the release, as Chrome does after a touch hold.
-  await act(async () => (dom.document.activeElement as HTMLElement | null)?.blur());
+  assert.ok(menu()!.contains(dom.document.activeElement), 'the menu has focus as it opens');
   await act(async () => pointer(t.name, 'pointerup', 20, { pointerType: 'touch' }));
-  await act(async () => new Promise((done) => setTimeout(done, 10)));
-  assert.ok(menu()!.contains(dom.document.activeElement), 'focus is in the menu again');
+  const lift = new dom.Event('touchend', { bubbles: true, cancelable: true });
+  await act(async () => void t.name.dispatchEvent(lift));
+  assert.equal(lift.defaultPrevented, true, 'the lift is cancelled: no mouse events follow it');
+  assert.ok(menu()!.contains(dom.document.activeElement), 'focus is still in the menu');
   await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
   same(menu(), null, 'Esc closed it');
   t.unmount();
+
+  // Where the browser does not let the lift be cancelled, the mousedown takes focus: the click after it gives it back.
+  const u = row(0.5, { look: 'field' });
+  await act(async () => pointer(u.name, 'pointerdown', 20, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  await act(async () => pointer(u.name, 'pointerup', 20, { pointerType: 'touch' }));
+  await act(async () => void u.name.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: false })));
+  await act(async () => (dom.document.activeElement as HTMLElement | null)?.blur());
+  await act(async () => void u.name.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+  assert.ok(menu()!.contains(dom.document.activeElement), 'focus is in the menu again');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  same(menu(), null, 'Esc closed it');
+  u.unmount();
 });

@@ -29,7 +29,6 @@ export const SHEETS = [
   'scopes.css',
   'base.css',
   'scrollbars.css',
-  'components/tip.css',
   'components/parts.css',
   'components/button.css',
   'components/tooltip.css',

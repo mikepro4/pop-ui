@@ -221,4 +221,28 @@
       height: 100%;
     }
   }
+
+  /* A contrast theme: ButtonText on ButtonFace with an edge of ButtonText, the ring in Highlight (base.css), and a
+     toggle that is on, or a chosen tool, in Highlight, since a fill alone would be taken away. */
+  @media (forced-colors: active) {
+    .pu-button,
+    .pu-iconbutton {
+      border: 1px solid ButtonText;
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .pu-button[data-pressed],
+    .pu-iconbutton[data-pressed] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-button[data-disabled],
+    .pu-iconbutton[data-disabled] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
 }

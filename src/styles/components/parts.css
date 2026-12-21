@@ -1,6 +1,6 @@
 /*
  * What several parts draw: the small marks, the spinner a busy part shows inside itself, the quiet bar of something
- * still coming, a key's tile, and words kept for assistive technology only.
+ * still coming, and a key's tile.
  */
 
 @layer pop-ui.components {
@@ -62,19 +62,6 @@
     color: var(--pu-ink-2);
     font: var(--pu-weight-label) var(--pu-key-tile-type) / 1 var(--pu-font-sans);
     font-variant-numeric: tabular-nums;
-  }
-
-  /* Words heard and not seen. */
-  .pu-unseen {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   /* Floating parts open on the strong out curve from a little smaller, and only once placed. */

@@ -91,10 +91,24 @@
     gap: 2px;
   }
 
+  /* A line with its keys: the words, the key tiles at its end. */
+  .pu-tooltip__more--keyed {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
   .pu-tooltip__more {
     max-width: 200px;
     overflow-wrap: anywhere;
     color: var(--pu-ink-2);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
+  }
+
+  /* A contrast theme takes the shadow away: the box keeps an edge. */
+  @media (forced-colors: active) {
+    .pu-tooltip {
+      border: 1px solid CanvasText;
+    }
   }
 }
