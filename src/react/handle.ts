@@ -55,7 +55,8 @@ export type HandleProps = {
   onCancel?(from: { x: number; y: number }, gesture: string): void;
   /** A path's point: ⌫ removes it. */
   onRemove?(): void;
-  menu?: readonly MenuEntry[] | false;
+  /** Its menu: lines, or a function that builds them as the menu opens (so they read what is true then). */
+  menu?: readonly MenuEntry[] | false | (() => readonly MenuEntry[]);
   disabled?: boolean | string;
   ref?: Ref<HTMLButtonElement>;
 };
@@ -122,6 +123,13 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const [named, setNamed] = useState(false);
   const menuAt = useMenuPlace();
   const lines = menu ? menu : null;
+  // The lines of the menu now open, built as it opened.
+  const built = useRef<readonly MenuEntry[] | null>(null);
+  const openMenu = (place: Parameters<typeof menuAt.open>[0]): void => {
+    if (!lines) return;
+    built.current = typeof lines === 'function' ? lines() : lines;
+    menuAt.open(place);
+  };
 
   // Where the drag began (its true place) and the place it has reached.
   const grip = useRef<{ from: Place; at: Place; chosen: boolean | undefined } | null>(null);
@@ -176,7 +184,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const hold = useLongPress(
     (at) => {
       drag.cancel();
-      if (lines) menuAt.open({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' });
+      if (lines) openMenu({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' });
       else if (at.pointerType !== 'mouse') setNamed(true);
     },
     { disabled: off },
@@ -205,7 +213,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     if (isMenuKey(event)) {
       if (!lines) return;
       event.preventDefault();
-      menuAt.open(placeAt(event.currentTarget));
+      openMenu(placeAt(event.currentTarget));
       return;
     }
     if (off) return;
@@ -286,6 +294,6 @@ export function Handle(props: HandleProps): JSX.Element | null {
     ...(named ? { open: true } : {}),
     children: target,
   });
-  const opened = menuAt.place && lines ? partMenu(lines, menuAt.place, messages.menuOf(label), button.current, menuAt.close) : null;
+  const opened = menuAt.place && built.current ? partMenu(built.current, menuAt.place, messages.menuOf(label), button.current, menuAt.close) : null;
   return h(Fragment, null, tip, opened);
 }

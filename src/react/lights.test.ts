@@ -7,7 +7,7 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
-import { act, createElement as h, Profiler, useState } from 'react';
+import { act, createElement as h, Profiler, useEffect, useState } from 'react';
 import { Lights, type LightsProps } from './lights.ts';
 import type { Light, LightsValue } from '../lights/field.ts';
 import { PlainLights } from './plain-lights.ts';
@@ -774,4 +774,253 @@ test('a key, a press, a right click and a hold in a light’s menu or in the dia
   assert.equal(t.log.commits.length, 0);
   assert.equal(t.log.chosen.length, 0);
   assert.deepEqual(t.value().lights.map((l) => l.id), ['a', 'b', 'c']);
+});
+
+// ------------------------------------------------------------------------------- consumers that answer otherwise
+
+type Kind = 'clone' | 'derive' | 'commit-only' | 'timer';
+
+/** What a consumer that keeps its numbers to two decimals keeps, of every value it is given. */
+const rounded = (v: LightsValue): LightsValue => ({ ...v, zoom: Math.round(v.zoom * 100) / 100, lights: v.lights.map((l) => ({ ...l, x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 })) });
+
+/** A consumer of each kind: one that copies what it is sent, one that rounds it, one that waits for the commit, and a
+ *  parent that draws the control again every 50 ms with a copy of its value. */
+function consumer(kind: Kind) {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const log = { inputs: 0, commits: [] as Commit<LightsValue>[], cancels: [] as LightsValue[] };
+  let outside: ((v: LightsValue) => void) | null = null;
+  let current = START;
+  function Probe() {
+    const [value, setValue] = useState(START);
+    const [, tick] = useState(0);
+    current = value;
+    outside = setValue;
+    useEffect(() => {
+      if (kind !== 'timer') return;
+      const id = setInterval(() => tick((n) => n + 1), 50);
+      return () => clearInterval(id);
+    }, []);
+    return h(Lights, {
+      value: kind === 'timer' ? { ...value } : value,
+      onInput: (v: LightsValue) => {
+        log.inputs += 1;
+        if (kind === 'clone' || kind === 'timer') setValue({ ...v, lights: v.lights.map((l) => ({ ...l })) });
+        if (kind === 'derive') setValue(rounded(v));
+      },
+      onCommit: (c: Commit<LightsValue>) => {
+        log.commits.push(c);
+        setValue(kind === 'derive' ? rounded(c.value) : c.value);
+      },
+      onCancel: (from: LightsValue) => {
+        log.cancels.push(from);
+        setValue(from);
+      },
+    });
+  }
+  const t = mountTree(h(Probe));
+  return { ...t, log, value: () => current, outside: (v: LightsValue) => outside!(v), body: (id: string) => t.q<HTMLButtonElement>(`.pu-handle[data-light="${id}"]`) };
+}
+
+for (const kind of ['clone', 'derive', 'commit-only', 'timer'] as const) {
+  test(`a consumer that ${kind === 'clone' ? 'copies what it is sent' : kind === 'derive' ? 'rounds what it is sent' : kind === 'commit-only' ? 'waits for the commit' : 'draws the control again on a timer'}: a drag and a pinch commit once, cancelled by nothing`, async () => {
+    const t = consumer(kind);
+    await drag(t.body('a'), { x: 100, y: 50 }, [{ x: 110, y: 50 }, { x: 120, y: 55 }, { x: 130, y: 60 }, { x: 140, y: 60 }]);
+    if (kind === 'timer') await wait(120);
+    assert.equal(t.log.cancels.length, 0, 'not cancelled');
+    assert.ok(t.log.inputs >= 3, `${t.log.inputs} inputs`);
+    assert.deepEqual(t.log.commits.map((c) => c.label), ['Move']);
+    const picture = t.q('.pu-frame__picture');
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => void wheel(picture, { ctrlKey: true, deltaY: -10, x: 100, y: 80 }));
+      await act(async () => frame());
+    }
+    await wait(260);
+    assert.equal(t.log.cancels.length, 0);
+    assert.deepEqual(t.log.commits.map((c) => c.label), ['Move', 'Zoom']);
+    assert.ok(t.value().zoom > 1, 'the zoom is what was committed');
+    // A true change from outside still cancels: the edge, which the drag does not change.
+    await drag(t.body('b'), { x: 100, y: 50 }, [{ x: 120, y: 50 }, { x: 140, y: 50 }], { release: false });
+    await act(async () => frame());
+    await act(async () => t.outside({ ...t.value(), edge: 7 }));
+    assert.equal(t.log.cancels.length, 1);
+    assert.equal(t.log.cancels[0]!.edge, 7, 'the value now given');
+    await act(async () => pointer(t.body('b'), 'pointerup', 140, { y: 50 }));
+    assert.equal(t.log.commits.length, 2);
+  });
+}
+
+// --------------------------------------------------------------------------- menus read the value when they run
+
+test('a body’s menu after a change from outside: its lines say what is true now, and each runs on the value now', async () => {
+  let outside: ((v: LightsValue) => void) | null = null;
+  let current = START;
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const commits: Commit<LightsValue>[] = [];
+  function Probe() {
+    const [value, setValue] = useState(START);
+    outside = setValue;
+    current = value;
+    return h(Lights, { value, onInput() {}, onCommit: (c: Commit<LightsValue>) => (commits.push(c), setValue(c.value)) });
+  }
+  const t = mountTree(h(Probe));
+  const body = (id: string) => t.q(`.pu-handle[data-light="${id}"]`);
+  const open = async (id: string) => {
+    await act(async () => void body(id).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 50, clientY: 50 })));
+    return [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+  };
+  // Switched off by its eye in the list (its body draws nothing new for that), then the edge changed from outside.
+  const row = [...t.host.querySelectorAll<HTMLElement>('.pu-lights__row')][0]!;
+  await act(async () => (row.querySelector('[aria-label="Switch off"]') as HTMLElement).click());
+  await act(async () => outside!({ ...current, edge: 6.5 }));
+  let lines = await open('a');
+  assert.equal(lines[2]!.textContent, 'Switch on', 'the line says what is true now');
+  await act(async () => lines[2]!.click());
+  assert.deepEqual([current.edge, byId(current, 'a').on], [6.5, true]);
+  for (const [i, label] of [[0, 'Duplicate'], [1, 'Mirror'], [3, 'Delete']] as const) {
+    await act(async () => outside!({ ...current, edge: 6 + i / 10 }));
+    lines = await open('b');
+    await act(async () => lines[i]!.click());
+    assert.equal(commits.at(-1)!.label, label);
+    assert.equal(current.edge, 6 + i / 10, `${label} kept the edge given from outside`);
+  }
+  // Two lights left from outside, then one: the body's menu knows Delete would leave none.
+  await act(async () => outside!({ ...current, lights: current.lights.slice(0, 1) }));
+  lines = await open(current.lights[0]!.id);
+  assert.equal(lines[3]!.querySelector('.pu-menu__word')!.textContent, 'Delete');
+  assert.equal(lines[3]!.getAttribute('aria-disabled'), 'true', 'never the last light');
+});
+
+test('a menu opened before a change runs on the value after it', async () => {
+  let outside: ((v: LightsValue) => void) | null = null;
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const commits: Commit<LightsValue>[] = [];
+  function Probe() {
+    const [value, setValue] = useState(START);
+    outside = setValue;
+    return h(Lights, { value, onInput() {}, onCommit: (c: Commit<LightsValue>) => (commits.push(c), setValue(c.value)) });
+  }
+  const t = mountTree(h(Probe));
+  await act(async () => void t.q('.pu-handle[data-light="b"]').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 50, clientY: 50 })));
+  const mirror = [...dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')][1]!;
+  await act(async () => outside!({ ...START, edge: 5 }));
+  await act(async () => mirror.click());
+  assert.equal(commits.at(-1)!.value.edge, 5);
+});
+
+// ------------------------------------------------------------------------------------------- colours as drawn
+
+test('the sequence’s bar and the swatches show the colours the picture is drawn with, read the lights’ way', () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const t = setup({ start: { ...START, sequence: [[0, 'hsl(0, 100%, 50%)'], [0.5, 'oklch(0.7 0.1 200)'], [1, 'white']] } });
+    const bar = t.q('.pu-lights__bar').style.backgroundImage;
+    assert.match(bar, /#ff0000 0%/);
+    assert.match(bar, /#ffffff 100%/);
+    assert.ok(!/oklch/.test(bar), 'the unread stop is left out of the bar, as out of the picture');
+    t.unmount();
+    const p = setup({ start: { ...START, reading: 'paint', ground: 'oklch(0.2 0 0)', lights: START.lights.map((l) => ({ ...l, colour: 'rebeccapurple' })) } });
+    assert.equal(p.body('a').querySelector<HTMLElement>('.pu-handle__mark')!.style.getPropertyValue('--pu-handle-colour'), '#663399');
+    assert.equal(p.row('Light 1').querySelector<HTMLElement>('.pu-lights__swatch')!.style.background, '#663399');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('a light’s colour changed from outside reaches its body', async () => {
+  let outside: ((v: LightsValue) => void) | null = null;
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const paint = { ...START, reading: 'paint' as const, lights: START.lights.map((l) => ({ ...l, colour: '#ff0000' })) };
+  function Probe() {
+    const [value, setValue] = useState<LightsValue>(paint);
+    outside = setValue;
+    return h(Lights, { value, onInput() {}, onCommit() {} });
+  }
+  const t = mountTree(h(Probe));
+  const mark = () => t.q('.pu-handle[data-light="a"] .pu-handle__mark').style.getPropertyValue('--pu-handle-colour');
+  assert.equal(mark(), '#ff0000');
+  await act(async () => outside!({ ...paint, lights: paint.lights.map((l) => (l.id === 'a' ? { ...l, colour: '#00ff00' } : l)) }));
+  assert.equal(mark(), '#00ff00');
+});
+
+// ------------------------------------------------------------------------------------------- the grid, mirrored
+
+test('right to left: ← goes on to the next cell of a row and → back, as the row reads', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  const t = mountTree(h('div', { dir: 'rtl' }, h(Lights, { value: START, onInput() {}, onCommit() {}, onLock() {} })));
+  const row = t.q('.pu-lights__row');
+  const lock = row.querySelector<HTMLButtonElement>('[data-cell="lock"] button')!;
+  await act(async () => lock.focus());
+  await act(async () => key(lock, 'keydown', 'ArrowLeft'));
+  same(dom.document.activeElement, row.querySelector('[data-cell="eye"] button'));
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'ArrowRight'));
+  same(dom.document.activeElement, lock);
+});
+
+// ----------------------------------------------------------------------------------------------- PlainLights
+
+test('PlainLights: the full picture after a rough one waits a frame more, never sharing the commit’s frame', () => {
+  const log = { draws: 0 };
+  countDraws(log);
+  // Frames by hand: each step runs the callbacks asked for before it, and those they ask for wait for the next.
+  let queue: FrameRequestCallback[] = [];
+  const raf = dom.requestAnimationFrame;
+  const caf = dom.cancelAnimationFrame;
+  dom.requestAnimationFrame = ((fn: FrameRequestCallback) => (queue.push(fn), queue.length)) as typeof raf;
+  dom.cancelAnimationFrame = (() => {}) as typeof caf;
+  undo.push(() => {
+    dom.requestAnimationFrame = raf;
+    dom.cancelAnimationFrame = caf;
+  });
+  const step = () =>
+    act(() => {
+      const now = queue;
+      queue = [];
+      for (const fn of now) fn(0);
+    });
+  const t = mountTree(h(PlainLights, { value: START, ratio: 16 / 9, rough: true }));
+  step();
+  const canvas = t.q<HTMLCanvasElement>('canvas');
+  assert.deepEqual([canvas.width, log.draws], [80, 1]);
+  t.render(h(PlainLights, { value: START, ratio: 16 / 9 }));
+  step();
+  assert.deepEqual([canvas.width, log.draws], [80, 1], 'not yet');
+  step();
+  assert.deepEqual([canvas.width, log.draws], [160, 2]);
+  t.unmount();
+});
+
+test('PlainLights inside Lights draws once an input with a consumer that echoes, or copies, what it is sent', async () => {
+  for (const kind of ['echo', 'clone'] as const) {
+    const log = { draws: 0 };
+    countDraws(log);
+    undo.push(sizeAll('pu-frame__picture', 400, 225));
+    let inputs = 0;
+    function Probe() {
+      const [value, setValue] = useState(START);
+      return h(Lights, {
+        value,
+        onInput: (v: LightsValue) => {
+          inputs += 1;
+          // As a consumer does whose state lands a moment later (a store, a frame of its own).
+          setTimeout(() => setValue(kind === 'echo' ? v : { ...v, lights: v.lights.map((l) => ({ ...l })) }), 0);
+        },
+        onCommit: (c: Commit<LightsValue>) => setValue(c.value),
+      });
+    }
+    const t = mountTree(h(Probe));
+    await act(async () => frame());
+    const before = log.draws;
+    const handle = t.q('.pu-handle[data-light="a"]');
+    await act(async () => pointer(handle, 'pointerdown', 100, { y: 50 }));
+    for (const x of [110, 120, 130, 140, 150])
+      await act(async () => {
+        pointer(handle, 'pointermove', x, { y: 50 });
+        await frame();
+        await wait(5);
+        await frame();
+      });
+    assert.ok(log.draws - before <= inputs, `${kind}: ${log.draws - before} draws for ${inputs} inputs`);
+    t.unmount();
+  }
 });

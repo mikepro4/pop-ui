@@ -6,6 +6,7 @@
 // React: inside Lights' picture it follows the control's drag without a render.
 import { createElement as h, useContext, useEffect, useRef, type JSX, type Ref } from 'react';
 import { drawLights, type LightsValue } from '../lights/field.ts';
+import { sameValue } from './lights-edit.ts';
 import { LiveLightsContext } from './lights-live.ts';
 import { useMessages } from './messages-provider.ts';
 import { drawnWords } from './picture-messages.ts';
@@ -36,6 +37,7 @@ export function PlainLights(props: PlainLightsProps): JSX.Element {
   // One draw a frame at most, of whatever is newest when the frame comes. The full picture after a rough one waits
   // a frame more, so it never shares a frame with the commit that ended the gesture.
   const wasRough = useRef(false);
+  const lastDrawn = useRef<{ value: LightsValue; box: string } | null>(null);
   const schedule = useRef(() => {});
   schedule.current = () => {
     const el = canvas.current;
@@ -55,7 +57,13 @@ export function PlainLights(props: PlainLightsProps): JSX.Element {
       }
       wasRough.current = rough;
       const cells = Math.max(2, (p.cells ?? 160) * (rough ? 0.5 : 1));
-      drawLights(c, now?.value ?? p.value, p.ratio === undefined ? { cells } : { cells, ratio: p.ratio });
+      const value = now?.value ?? p.value;
+      // The same picture as the last one drawn (an echo of the value just drawn, a copy of it): nothing to draw.
+      const box = `${cells} ${p.ratio ?? ''} ${c.clientWidth}x${c.clientHeight}`;
+      const last = lastDrawn.current;
+      if (last && last.box === box && sameValue(last.value, value)) return;
+      lastDrawn.current = { value, box };
+      drawLights(c, value, p.ratio === undefined ? { cells } : { cells, ratio: p.ratio });
     };
     frame.current = win.requestAnimationFrame(draw);
   };
@@ -93,6 +101,7 @@ export function PlainLights(props: PlainLightsProps): JSX.Element {
         el.width = 0;
         el.height = 0;
       }
+      lastDrawn.current = null;
     };
   }, []);
 

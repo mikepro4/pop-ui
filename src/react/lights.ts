@@ -24,7 +24,7 @@ import {
   type Ref,
 } from 'react';
 import { CopyIcon, CurveIcon, DistributeHorizontalIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, SplitIcon, TrashIcon, UnlockIcon } from '../icons/icons.ts';
-import { colourOfLight, fieldAt, lightsToFrame, outlineOf, type Light, type LightsValue, type Place } from '../lights/field.ts';
+import { colourOfLight, fieldAt, hexOfColour, lightsToFrame, outlineOf, sequenceStops, type Light, type LightsValue, type Place } from '../lights/field.ts';
 import { announce } from './announce.ts';
 import { isRtl } from './float.ts';
 import { FrameBase } from './frame.ts';
@@ -45,6 +45,7 @@ import {
   nameOf,
   NEW_LIGHT,
   reorderLight,
+  changedPaths,
   sameValue,
   spreadLights,
   stageOf,
@@ -76,6 +77,14 @@ export type LightsProps = {
   value: LightsValue;
   onInput(value: LightsValue, gesture: string): void;
   onCommit(c: Commit<LightsValue>): void;
+  /**
+   * A gesture ended with no commit (Esc, a lost pointer, a second finger, an unmount): put back `from`, the value
+   * before it. When the value you give changes from outside during a gesture (an undo, a key at the playhead, another
+   * person), the gesture is cancelled too, and then `from` is the value you now give, not the one before: do not
+   * restore an earlier snapshot of your own over it. A value is read by its content: a copy of what the control sent,
+   * or one that changes only what the gesture changes (rounded, clamped), is your answer and goes on; one that changes
+   * anything else is a change from outside.
+   */
   onCancel?(from: LightsValue, gesture: string): void;
   /** Your renderer; default PlainLights. */
   picture?(value: LightsValue, size: { width: number; height: number }): ReactNode;
@@ -137,9 +146,11 @@ type Session = {
   what: string;
   /** The stage held still while it goes on, so the light stays under the pointer. */
   stage: Stage;
-  /** The value given when it began, and every value it sent as input: a value given that is neither came from outside. */
-  given: LightsValue;
-  sent: WeakSet<object>;
+  /** The value last given (at its start, or the consumer's answer to an input since). */
+  seen: LightsValue;
+  /** Every path its inputs have changed ("lights:l7:x", "zoom"): a value given that changes only these is the
+   *  consumer's answer, however it was made (a copy, a rounding); one that changes anything else came from outside. */
+  moving: Set<string>;
 };
 
 /** One handle the picture draws, worked out from a value: where, what it is, and what its drag does. */
@@ -415,7 +426,7 @@ const SpotHandle = memo(
       ...(spot.stalk ? { stalk: spot.stalk } : {}),
       ...(spot.colour ? { colour: spot.colour } : {}),
       ...(spot.range ? { range: spot.range } : {}),
-      ...(spot.grip === 'move' ? { selected: Boolean(spot.selected), menu: acts.menu(spot.light!) } : {}),
+      ...(spot.grip === 'move' ? { selected: Boolean(spot.selected), menu: () => acts.menu(spot.light!) } : {}),
       onPress: (mods) => acts.press(spot, mods),
       onInput: (at, mods, gesture) => acts.input(spot, at, mods, gesture),
       onCommit: (c) => acts.commit(c.gesture),
@@ -469,6 +480,8 @@ function Overlay(props: OverlayProps): JSX.Element {
   const latest = useLatest({ props, scene, drawing, drawn });
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const lines = useRef(new Map<string, SVGPathElement>());
+  /** Whether what is on the picture was last painted by style from a value React has not drawn. */
+  const painted = useRef(false);
   const ground = useRef<HTMLDivElement | null>(null);
   const area = useRef<HTMLDivElement | null>(null);
   const menu = useMenuPlace();
@@ -482,6 +495,9 @@ function Overlay(props: OverlayProps): JSX.Element {
       props.store.subscribe(() => {
         const { scene: sc } = latest.current;
         const value = props.store.read().value;
+        // At rest, the value React has just drawn needs nothing; after a gesture painted others, it is put back.
+        if (value === sc.value && !painted.current) return;
+        painted.current = value !== sc.value;
         const next = latest.current.drawn({ ...sc, value, stage: control.stage() });
         for (const spot of next.spots) {
           const el = handles.current.get(spot.key);
@@ -579,7 +595,7 @@ function Overlay(props: OverlayProps): JSX.Element {
       input: (spot, at, mods, gesture) => {
         const s = control.session();
         const sc = latest.current.scene;
-        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), given: control.now(), sent: new WeakSet() };
+        const base: Session = s && s.gesture === gesture ? s : { gesture, from: control.now(), value: control.now(), label: '', what: '', stage: control.stage(), seen: control.now(), moving: new Set() };
         const chosen = control.chosen();
         const moving = spot.light && chosen.includes(spot.light) ? control.free(chosen) : spot.light ? [spot.light] : [];
         const next = gripValue(spot, base, at, mods, sc.ratio, moving);
@@ -702,7 +718,9 @@ const Sequence = memo(function Sequence(props: { value: LightsValue; store: Live
       }),
     [props.store, ratio],
   );
-  const stops = (Array.isArray(value.sequence) ? value.sequence : []).map(([at, colour]) => `${colour} ${Math.round(Math.min(1, Math.max(0, at)) * 1e4) / 100}%`).join(', ');
+  // The colours the picture is read through, as the lights read them: the bar never shows another answer.
+  const read = sequenceStops(value.sequence, value.ground);
+  const stops = (read.length === 1 ? [read[0]!, [1, read[0]![1]] as const] : read).map(([at, colour]) => `${colour} ${Math.round(at * 1e4) / 100}%`).join(', ');
   return h(
     'div',
     { className: 'pu-lights__sequence', 'data-reading': value.reading },
@@ -1156,7 +1174,7 @@ function Numbers(props: NumbersProps): JSX.Element {
     : [
         ...wholeSpecs.map((spec) => row(spec, false)),
         // The ground is the colour under the lights read as paint: through a sequence it means nothing, and is hidden.
-        value.reading === 'paint' ? swatchRow(words.ground, 'ground', typeof value.ground === 'string' ? value.ground : '#000000') : null,
+        value.reading === 'paint' ? swatchRow(words.ground, 'ground', hexOfColour(value.ground, 'ground')) : null,
         h(
           'button',
           { key: 'advanced', type: 'button', className: 'pu-lights__fold', 'aria-expanded': open, onClick: () => setOpen((o) => !o) },
@@ -1301,12 +1319,12 @@ export function Lights(props: LightsProps): JSX.Element {
         }
         if (!s) {
           const from = store.read().value;
-          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, given: latest.current.props.value, sent: new WeakSet() };
+          s = session.current = { gesture, from, value: from, label, what, stage: latest.current.stage, seen: latest.current.props.value, moving: new Set() };
         }
+        for (const path of changedPaths(s.from, next)) s.moving.add(path);
         s.value = next;
         s.label = label;
         s.what = what;
-        s.sent.add(next);
         store.write(next, true);
         latest.current.props.onInput(next, gesture);
       },
@@ -1349,19 +1367,27 @@ export function Lights(props: LightsProps): JSX.Element {
     return c;
   }, [store, latest]);
 
-  // At rest the copy is the value given. During a gesture, a value given that the gesture did not send came from
-  // outside (an undo, a key at the playhead, another person): the gesture is cancelled and that value is drawn.
+  // At rest the copy is the value given. During a gesture, a value given is read by its content: the same as the last
+  // one seen (a copy, a parent drawing again), it is nothing; changed only where the gesture changes things, it is the
+  // consumer's answer (echoed, copied, rounded); changed anywhere else, it came from outside (an undo, a key at the
+  // playhead, another person): the gesture is cancelled and that value is drawn.
   useBrowserLayoutEffect(() => {
     const s = session.current;
     if (!s) {
       store.write(given, false);
       return;
     }
-    if (given !== s.given && !s.sent.has(given)) {
-      dead.current.add(s.gesture);
-      pinch.current = null;
-      control.cancel(s.gesture, given);
+    if (given === s.seen) return;
+    const changed = changedPaths(s.seen, given);
+    if (changed.every((path) => s.moving.has(path))) {
+      s.seen = given;
+      return;
     }
+    dead.current.add(s.gesture);
+    const p = pinch.current;
+    if (p?.frame) root.current?.ownerDocument.defaultView?.cancelAnimationFrame(p.frame);
+    pinch.current = null;
+    control.cancel(s.gesture, given);
   });
 
   // The pinch, ⌘ with the wheel and two fingers act on the whole, gathered into one input a frame; one commit when
@@ -1412,69 +1438,92 @@ export function Lights(props: LightsProps): JSX.Element {
   );
 
   const makeId = (): string => props.newId?.() ?? fallbackId();
+  // Every tool, line and key reads the value drawn now when it runs, never one captured when it was drawn: a value
+  // changed from outside since (an undo, another person) is the one it changes.
   const full = shown.lights.length >= max;
-  const targets = (id?: string): readonly string[] => (id && !chosen.includes(id) ? [id] : chosen);
-  const whatOf = (list: readonly string[]): string => (list.length === 1 ? nameOf(shown, list[0]!, words) : words.lightsCount(list.length));
+  const targets = (id?: string): readonly string[] => {
+    const now = control.chosen();
+    return id && !now.includes(id) ? [id] : now;
+  };
+  const whatOf = (v: LightsValue, list: readonly string[]): string => (list.length === 1 ? nameOf(v, list[0]!, words) : words.lightsCount(list.length));
   const allIds = shown.lights.map((l) => l.id);
+  const idsNow = (): string[] => control.now().lights.map((l) => l.id);
 
   const add = (at: Place): void => {
-    if (full) {
+    const v = control.now();
+    if (v.lights.length >= max) {
       announce(words.atMost(max), root.current?.ownerDocument);
       return;
     }
     const id = makeId();
-    const next = addLight(shown, at, id);
+    const next = addLight(v, at, id);
     control.apply(next, words.addLight, nameOf(next, id, words), 'set');
     control.choose([id]);
   };
   const duplicate = (list: readonly string[]): void => {
+    const v = control.now();
     const free = control.free(list);
     if (!free.length) return;
-    if (shown.lights.length + free.length > max) {
+    if (v.lights.length + free.length > max) {
       announce(words.atMost(max), root.current?.ownerDocument);
       return;
     }
-    const made = duplicateLights(shown, free, makeId);
-    control.apply(made.value, words.duplicate, whatOf(free), 'set');
+    const made = duplicateLights(v, free, makeId);
+    control.apply(made.value, words.duplicate, whatOf(v, free), 'set');
     control.choose(made.ids);
   };
   const remove = (list: readonly string[]): void => {
+    const v = control.now();
     const free = control.free(list);
-    const next = deleteLights(shown, free);
+    const next = deleteLights(v, free);
     if (!next) return;
-    control.apply(next, words.delete, whatOf(free), 'set');
-    control.choose(chosen.filter((id) => !free.includes(id)));
+    control.apply(next, words.delete, whatOf(v, free), 'set');
+    control.choose(control.chosen().filter((id) => !free.includes(id)));
   };
   const mirror = (list: readonly string[]): void => {
-    const free = control.free(list.length ? list : allIds);
-    if (free.length) control.apply(mirrorLights(shown, free), list.length ? words.mirror : words.mirrorAll, list.length ? whatOf(free) : '', 'set');
+    const v = control.now();
+    const free = control.free(list.length ? list : idsNow());
+    if (free.length) control.apply(mirrorLights(v, free), list.length ? words.mirror : words.mirrorAll, list.length ? whatOf(v, free) : '', 'set');
   };
-  const spread = (list: readonly string[]): void => control.apply(spreadLights(shown, control.free(list.length ? list : allIds)), words.spread, list.length ? whatOf(list) : '', 'set');
+  const spread = (list: readonly string[]): void => {
+    const v = control.now();
+    control.apply(spreadLights(v, control.free(list.length ? list : idsNow())), words.spread, list.length ? whatOf(v, list) : '', 'set');
+  };
+  const toggleOn = (id: string): void => {
+    const v = control.now();
+    const off = lightOf(v, id)?.on === false;
+    control.apply(changeLights(v, [id], (l) => ({ ...l, on: l.on === false })), off ? words.switchOn : words.switchOff, nameOf(v, id, words), 'menu');
+  };
   const middle = (): Place => {
-    const m = { x: shown.aspect / 2, y: 0.5 };
-    const taken = shown.lights.filter((l) => Math.abs(l.x - m.x) < 1e-3 && Math.abs(l.y - m.y) < 1e-3).length;
+    const v = control.now();
+    const m = { x: v.aspect / 2, y: 0.5 };
+    const taken = v.lights.filter((l) => Math.abs(l.x - m.x) < 1e-3 && Math.abs(l.y - m.y) < 1e-3).length;
     return { x: m.x + taken * 0.06, y: m.y + taken * 0.06 };
   };
   const lockedReason = (list: readonly string[]): string | false => (list.length > 0 && control.free(list).length === 0 ? words.locked : false);
+  // What a line runs: the newest of these, whenever it is chosen.
+  const acting = useLatest({ duplicate, remove, mirror, toggleOn, add, onLock: props.onLock });
 
+  /** A light's menu, built as it opens from the value drawn then; each line runs on the value drawn when it is chosen. */
   const lightMenu = (id: string): MenuEntry[] => {
+    const v = control.now();
     const list = targets(id);
-    const light = lightOf(shown, id);
-    const isLocked = locked.includes(id);
+    const light = lightOf(v, id);
+    const isLocked = latest.current.locked.includes(id);
     const held = lockedReason(list);
     const lines: MenuEntry[] = [
-      { id: 'duplicate', label: words.duplicate, keys: '⌘ D', disabled: held || (full ? words.atMost(max) : false), onSelect: () => duplicate(list) },
-      { id: 'mirror', label: words.mirror, disabled: held, onSelect: () => mirror(list) },
-      { id: 'on', label: light?.on === false ? words.switchOn : words.switchOff, onSelect: () => control.apply(changeLights(shown, [id], (l) => ({ ...l, on: l.on === false })), light?.on === false ? words.switchOn : words.switchOff, nameOf(shown, id, words), 'menu') },
+      { id: 'duplicate', label: words.duplicate, keys: '⌘ D', disabled: held || (v.lights.length >= max ? words.atMost(max) : false), onSelect: () => acting.current.duplicate(list) },
+      { id: 'mirror', label: words.mirror, disabled: held, onSelect: () => acting.current.mirror(list) },
+      { id: 'on', label: light?.on === false ? words.switchOn : words.switchOff, onSelect: () => acting.current.toggleOn(id) },
     ];
-    if (props.onLock) lines.push({ id: 'lock', label: isLocked ? words.unlock : words.lock, onSelect: () => props.onLock?.(id, !isLocked) });
-    lines.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌫', danger: true, disabled: held || (shown.lights.length - control.free(list).length < 1 ? words.lastLight : false), onSelect: () => remove(list) });
+    if (props.onLock) lines.push({ id: 'lock', label: isLocked ? words.unlock : words.lock, onSelect: () => acting.current.onLock?.(id, !isLocked) });
+    lines.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌫', danger: true, disabled: held || (v.lights.length - control.free(list).length < 1 ? words.lastLight : false), onSelect: () => acting.current.remove(list) });
     return lines;
   };
   const pictureMenu = (at: Place): MenuEntry[] => [
-    { id: 'add', label: words.addLightHere, disabled: full ? words.atMost(max) : false, onSelect: () => add(at) },
-    { id: 'all', label: words.chooseEvery, keys: '⌘ A', onSelect: () => control.choose(allIds) },
-    { id: 'mirror-all', label: words.mirrorAll, onSelect: () => mirror([]) },
+    { id: 'add', label: words.addLightHere, disabled: control.now().lights.length >= max ? words.atMost(max) : false, onSelect: () => acting.current.add(at) },
+    { id: 'all', label: words.chooseEvery, keys: '⌘ A', onSelect: () => control.choose(idsNow()) },
+    { id: 'mirror-all', label: words.mirrorAll, onSelect: () => acting.current.mirror([]) },
   ];
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -1484,7 +1533,7 @@ export function Lights(props: LightsProps): JSX.Element {
     const lightId = target.getAttribute('data-light');
     if (command && !event.shiftKey && !event.altKey && (event.key === 'a' || event.key === 'A')) {
       event.preventDefault();
-      control.choose(allIds);
+      control.choose(idsNow());
     } else if (command && !event.shiftKey && !event.altKey && (event.key === 'd' || event.key === 'D')) {
       event.preventDefault();
       duplicate(targets(lightId ?? undefined));
