@@ -30,8 +30,11 @@ import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, types } from 'node:util';
 
-/** Where the walk stops: reaching any of these makes a value too large to print. */
-export const LIMITS = Object.freeze({ values: 400, depth: 8, characters: 20_000, items: 2_000 });
+/**
+ * Where the walk stops: reaching any of these makes a value too large to print. Characters and lines are counted over
+ * every string the walk meets, together: Node's diff grows with the square of the printout's lines.
+ */
+export const LIMITS = Object.freeze({ values: 400, depth: 8, characters: 20_000, lines: 1_000, items: 2_000 });
 
 /** The longest a short name of one side may be. */
 const NAME_MAX = 80;
@@ -48,6 +51,25 @@ const typedLength = /** @type {(this: unknown) => number} */ (Object.getOwnPrope
 const mapSize = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get);
 const setSize = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(Set.prototype, 'size')?.get);
 const bufferLength = /** @type {(this: unknown) => number} */ (Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get);
+const viewBuffer = /** @type {(this: unknown) => unknown} */ (Object.getOwnPropertyDescriptor(DataView.prototype, 'buffer')?.get);
+
+/** @typedef {{ characters: number, lines: number }} Budget */
+
+/** Counts a string the printout would show against the budget; true when the budget is spent. */
+function spend(/** @type {Budget} */ budget, /** @type {string} */ text) {
+  budget.characters += text.length;
+  if (budget.characters > LIMITS.characters) return true;
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) budget.lines += 1;
+  return budget.lines > LIMITS.lines;
+}
+
+/** Counts a buffer's bytes, which a printout shows as three characters each, or says it is too large. */
+function spendBuffer(/** @type {Budget} */ budget, /** @type {unknown} */ buffer) {
+  if (!types.isArrayBuffer(buffer)) return true;
+  const bytes = bufferLength.call(buffer);
+  budget.characters += 3 * bytes;
+  return bytes > LIMITS.items || budget.characters > LIMITS.characters;
+}
 
 const isObject = (/** @type {unknown} */ value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
@@ -70,18 +92,36 @@ function kindOf(/** @type {unknown} */ value) {
 
 /**
  * The values a printout of `object` would show one level down (own enumerable properties, the entries of a Map or a
- * Set), read through descriptors so no getter runs; or LARGE when the object is large by itself.
+ * Set, an error's cause and its errors), read through descriptors so no getter runs; or LARGE when the object is
+ * large by itself. The strings it shows (keys, an error's message and stack) are counted against the budget.
  */
-function childrenOf(/** @type {object} */ object) {
+function childrenOf(/** @type {object} */ object, /** @type {Budget} */ budget) {
   if (kindOf(object) !== undefined) return LARGE;
   // A settled promise prints its value, which cannot be read here.
   if (types.isPromise(object)) return LARGE;
   if (Array.isArray(object) && object.length > LIMITS.items) return LARGE;
   if (types.isTypedArray(object) && typedLength.call(object) > LIMITS.items) return LARGE;
-  if (types.isArrayBuffer(object) && bufferLength.call(object) > LIMITS.items) return LARGE;
+  // An ArrayBuffer prints its bytes; a DataView prints the whole buffer it views, however little of it that is.
+  if (types.isArrayBuffer(object) && spendBuffer(budget, object)) return LARGE;
+  if (types.isDataView(object) && spendBuffer(budget, viewBuffer.call(object))) return LARGE;
   if (types.isSharedArrayBuffer(object)) return LARGE;
   /** @type {unknown[]} */
   const values = [];
+  if (types.isNativeError(object)) {
+    // An error prints its stack (with its message) and, though they are not enumerable, its cause and its errors.
+    for (const key of ['message', 'stack']) {
+      const described = Reflect.getOwnPropertyDescriptor(object, key);
+      // V8 keeps the stack as an accessor of its own, which formats the frames it already holds.
+      const text = described && 'value' in described ? described.value : described?.get?.call(object);
+      if (typeof text === 'string' && spend(budget, text)) return LARGE;
+    }
+    for (const key of ['cause', 'errors']) {
+      const described = Reflect.getOwnPropertyDescriptor(object, key);
+      if (!described || described.enumerable) continue;
+      if (described.get) return LARGE;
+      values.push(described.value);
+    }
+  }
   if (types.isMap(object)) {
     if (mapSize.call(object) > LIMITS.items) return LARGE;
     Map.prototype.forEach.call(object, (value, key) => void values.push(key, value));
@@ -92,6 +132,7 @@ function childrenOf(/** @type {object} */ object) {
   for (const key of Reflect.ownKeys(object)) {
     const described = Reflect.getOwnPropertyDescriptor(object, key);
     if (!described?.enumerable) continue;
+    if (typeof key === 'string' && spend(budget, key)) return LARGE;
     // Node prints an own getter's result, which cannot be known without running it.
     if (described.get) return LARGE;
     if ('value' in described) values.push(described.value);
@@ -101,13 +142,16 @@ function childrenOf(/** @type {object} */ object) {
 }
 
 /**
- * True when Node's printout of `value` could be too large to diff: a string over LIMITS.characters; a DOM node,
- * window or event, a React element or fiber, a proxy; or an object whose walk, breadth first over what a printout
- * shows, meets more than LIMITS.values values, an object at LIMITS.depth, an array, a typed array, a Map or a Set of
- * over LIMITS.items items, or anything it cannot read. Primitives, small objects and short arrays are not.
+ * True when Node's printout of `value` could be too large to diff: a DOM node, window or event, a React element or
+ * fiber, a proxy; or a value whose walk, breadth first over what a printout shows, meets more than LIMITS.values
+ * values, an object at LIMITS.depth, strings of more than LIMITS.characters characters or LIMITS.lines lines in all,
+ * an array, a typed array, a Map, a Set or a buffer of over LIMITS.items items, or anything it cannot read.
+ * Primitives, small objects and short arrays are not.
  */
 export function tooLarge(/** @type {unknown} */ value) {
-  if (typeof value === 'string') return value.length > LIMITS.characters;
+  /** @type {Budget} */
+  const budget = { characters: 0, lines: 0 };
+  if (typeof value === 'string') return spend(budget, value);
   if (!isObject(value)) return false;
   try {
     const start = /** @type {object} */ (value);
@@ -117,13 +161,13 @@ export function tooLarge(/** @type {unknown} */ value) {
     let count = 1;
     for (let at = 0; at < queue.length; at += 1) {
       const [object, depth] = /** @type {[object, number]} */ (queue[at]);
-      const children = childrenOf(object);
+      const children = childrenOf(object, budget);
       if (children === LARGE) return true;
       for (const child of children) {
         count += 1;
         if (count > LIMITS.values) return true;
         if (typeof child === 'string') {
-          if (child.length > LIMITS.characters) return true;
+          if (spend(budget, child)) return true;
           continue;
         }
         if (!isObject(child) || seen.has(/** @type {object} */ (child))) continue;
@@ -211,7 +255,8 @@ function objectName(/** @type {object} */ object) {
     const message = Object.getOwnPropertyDescriptor(object, 'message')?.value;
     return `${maker}(${typeof message === 'string' ? JSON.stringify(clip(message, 40)) : ''})`;
   }
-  const keys = Object.keys(object).length;
+  // The keys a printout shows: own enumerable ones, symbols included.
+  const keys = Reflect.ownKeys(object).filter((key) => Reflect.getOwnPropertyDescriptor(object, key)?.enumerable).length;
   return `${maker}{${keys.toLocaleString('en-US')} key${keys === 1 ? '' : 's'}}`;
 }
 
@@ -253,7 +298,9 @@ export function nameOf(/** @type {unknown} */ value) {
 
 // The real functions, kept before anything is wrapped. In Node, `assert.equal` is `Assert.prototype.equal` and
 // `assert.strict.equal` is `assert.strictEqual`: a function's meaning is told by which real function it is.
-const AssertClass = /** @type {{ prototype: Record<string, unknown> } | undefined} */ (/** @type {any} */ (assert).Assert);
+const foundAssert = /** @type {any} */ (assert).Assert;
+// The original class, from under the bound one when this file is loaded a second time.
+const AssertClass = /** @type {(Function & { prototype: Record<string, unknown> }) | undefined} */ (foundAssert?.[WRAPPED] ?? foundAssert);
 // A second copy of this file (reached by another path) finds the functions wrapped, and takes the real ones from under
 // the wraps.
 const realOf = (/** @type {string} */ name) => {
@@ -350,7 +397,10 @@ function notDeeply(/** @type {unknown} */ actual, /** @type {unknown} */ expecte
 
 const items = (/** @type {number} */ count) => `${count} item${count === 1 ? '' : 's'}`;
 
-/** Why two arrays differ, item by item, or undefined when every item agrees. */
+/**
+ * For the message only, once Node's verdict on the whole pair is known: the first index where two arrays' items
+ * differ, or undefined when no item does.
+ */
 function arraysDiffer(/** @type {unknown[]} */ actual, /** @type {unknown[]} */ expected, /** @type {(a: unknown, b: unknown) => boolean} */ agree) {
   const shared = Math.min(actual.length, expected.length);
   let at = -1;
@@ -363,45 +413,78 @@ function arraysDiffer(/** @type {unknown[]} */ actual, /** @type {unknown[]} */ 
 }
 
 /**
- * The deep verdict when a side is large: identity, then two arrays item by item, then Node's own comparison.
+ * The deep verdict when a side is large. The verdict is always Node's own comparison of the whole pair, which prints
+ * nothing: `util.isDeepStrictEqual`, or the loose deepEqual given a message. Only then, for the message, two arrays
+ * are read item by item to name the first index that differs.
  * @returns {string | undefined}
  */
 function deepDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {boolean} */ strict) {
   if (Object.is(actual, expected)) return undefined;
+  const equal = (/** @type {unknown} */ a, /** @type {unknown} */ b) => (strict ? isDeepStrictEqual(a, b) : looseDeepEqual(a, b));
+  if (equal(actual, expected)) return undefined;
   if (Array.isArray(actual) && Array.isArray(expected)) {
-    return arraysDiffer(actual, expected, (a, b) => {
-      if (tooLarge(a) || tooLarge(b)) return deepDiffers(a, b, strict) === undefined;
-      return strict ? isDeepStrictEqual(a, b) : looseDeepEqual(a, b);
-    });
+    return (
+      arraysDiffer(actual, expected, equal) ??
+      `the arrays differ in something other than their items: a hole, an extra property, a symbol key or their prototype (both have ${items(actual.length)})`
+    );
   }
-  const equal = strict ? isDeepStrictEqual(actual, expected) : looseDeepEqual(actual, expected);
-  return equal ? undefined : notDeeply(actual, expected);
+  return notDeeply(actual, expected);
 }
 
-/** True for an object whose keys partialDeepStrictEqual compares one by one. */
-const keyed = (/** @type {unknown} */ value) =>
-  typeof value === 'object' && value !== null && kindOf(value) === undefined && !Array.isArray(value) && !types.isMap(value) && !types.isSet(value) && !types.isTypedArray(value);
+const PARTIAL_CLOSED = 'too large to compare in part without printing: assert on the parts';
+/** Thrown inside the partial walk when it meets a pair it cannot decide without printing. */
+const CLOSED = Symbol('closed');
+
+/** A plain object: Object's prototype or none, no symbol key, every own key enumerable and not a getter. */
+function plainObject(/** @type {unknown} */ value) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || kindOf(value) !== undefined) return false;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  for (const key of Reflect.ownKeys(value)) {
+    const described = Reflect.getOwnPropertyDescriptor(value, key);
+    if (typeof key === 'symbol' || !described?.enumerable || !('value' in described)) return false;
+  }
+  return true;
+}
+
+/** A plain array: Array's prototype, no hole, no key but its indices and length, no getter. */
+function plainArray(/** @type {unknown} */ value) {
+  if (!Array.isArray(value) || types.isProxy(value) || Object.getPrototypeOf(value) !== Array.prototype) return false;
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== value.length + 1) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const described = Reflect.getOwnPropertyDescriptor(value, String(i));
+    if (!described?.enumerable || !('value' in described)) return false;
+  }
+  return true;
+}
 
 /**
- * The partial verdict when a side is large: every key of `expected` holds in `actual`; arrays hold the expected items
- * in their order. Map, Set and other values are compared in full.
+ * Node's partial verdict for a large pair, decided here only for plain objects and plain arrays (Node has no partial
+ * comparison that prints nothing to borrow). Equal in full is equal in part, so Node's `isDeepStrictEqual` is asked
+ * first at every level; a pair of small leaves is asked of Node's own partialDeepStrictEqual (a small diff is cheap).
+ * Any other large shape throws CLOSED: the assertion fails with one plain line and never passes.
  */
-function partialDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {Map<unknown, Set<unknown>>} */ pairs = new Map()) {
-  if (Object.is(actual, expected)) return undefined;
-  // Equal in full is equal in part: only the parts that differ are walked into. A primitive is equal in part only
-  // when it is equal in full.
+function partialDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {Map<unknown, Set<unknown>>} */ pairs) {
+  if (Object.is(actual, expected) || isDeepStrictEqual(actual, expected)) return undefined;
   const agree = (/** @type {unknown} */ a, /** @type {unknown} */ b) => {
-    if (isDeepStrictEqual(a, b)) return true;
+    if (Object.is(a, b) || isDeepStrictEqual(a, b)) return true;
+    if ((plainArray(a) && plainArray(b)) || (plainObject(a) && plainObject(b))) return partialDiffers(a, b, pairs) === undefined;
+    // A primitive is equal in part only when it is equal in full.
     if (!isObject(a) || !isObject(b)) return false;
-    return tooLarge(a) || tooLarge(b) ? partialDiffers(a, b, pairs) === undefined : smallPartial(a, b);
+    if (!tooLarge(a) && !tooLarge(b)) return smallPartial(a, b);
+    throw CLOSED;
   };
-  if (Array.isArray(actual) && Array.isArray(expected)) {
+  if (plainArray(actual) && plainArray(expected)) {
+    const got = /** @type {unknown[]} */ (actual);
+    const want = /** @type {unknown[]} */ (expected);
+    // As Node: each expected item is found in order, each in an item of its own.
     let next = 0;
-    for (let i = 0; i < actual.length && next < expected.length; i += 1) if (agree(actual[i], expected[next])) next += 1;
-    if (next === expected.length) return undefined;
-    return `the array does not hold, in order, the expected item at index ${next}: ${nameOf(expected[next])} (got ${items(actual.length)}, expected ${expected.length})`;
+    for (let i = 0; i < got.length && next < want.length; i += 1) if (agree(got[i], want[next])) next += 1;
+    if (next === want.length) return undefined;
+    return `the array does not hold, in order, the expected item at index ${next}: ${nameOf(want[next])} (got ${items(got.length)}, expected ${want.length})`;
   }
-  if (keyed(actual) && keyed(expected)) {
+  if (plainObject(actual) && plainObject(expected)) {
     // A pair met again in a cycle is taken as agreeing, as a deep comparison does.
     const met = pairs.get(actual) ?? new Set();
     if (met.has(expected)) return undefined;
@@ -414,7 +497,17 @@ function partialDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ ex
     }
     return undefined;
   }
-  return isDeepStrictEqual(actual, expected) ? undefined : notDeeply(actual, expected);
+  throw CLOSED;
+}
+
+/** The partial verdict, or the plain line that says it cannot be decided without printing. */
+function partialVerdict(/** @type {unknown} */ actual, /** @type {unknown} */ expected) {
+  try {
+    return partialDiffers(actual, expected, new Map());
+  } catch (error) {
+    if (error === CLOSED) return `${nameOf(actual)} against ${nameOf(expected)}: ${PARTIAL_CLOSED}`;
+    throw error;
+  }
 }
 
 /** Why an equality assertion fails when a side is large, or undefined when it holds. */
@@ -430,7 +523,7 @@ function verdict(/** @type {string} */ form, /** @type {unknown} */ actual, /** 
     case 'deepStrictEqual':
       return deepDiffers(actual, expected, true);
     case 'partialDeepStrictEqual':
-      return partialDiffers(actual, expected);
+      return partialVerdict(actual, expected);
     default: {
       const positive = form.slice(3, 4).toLowerCase() + form.slice(4);
       if (verdict(positive, actual, expected) !== undefined) return undefined;
@@ -600,9 +693,33 @@ wrapMatch('doesNotMatch');
 
 /**
  * Node tells `rejects`, `doesNotReject` and `match` apart by comparing a function with `Assert.prototype.rejects` and
- * `Assert.prototype.match`; those stay Node's own on the prototype, and are wrapped only on the two assert objects.
+ * `Assert.prototype.match`; those stay Node's own on the prototype. They are wrapped on the two assert objects, and on
+ * each Assert instance as properties of its own (see `boundAssert`).
  */
 const PROTOTYPE_KEEPS = new Set([real.rejects, real.match, real.doesNotMatch]);
+
+/**
+ * `assert.Assert`, made so each instance carries the bounded rejects, match and doesNotMatch as properties of its own
+ * (not enumerable), calling Node's own functions with the instance as `this`. Everything else is the original's: an
+ * instance is built by the original constructor (with `new.target`, so a subclass still works), its prototype is the
+ * original prototype (so `instanceof` holds both ways and the prototype's functions, which Node compares by identity,
+ * are untouched), it keeps the name `Assert`, and a call without `new` throws Node's own error.
+ */
+function boundAssert(/** @type {Function} */ Original) {
+  const own = [...PROTOTYPE_KEEPS].map((fn) => /** @type {[string, Fn | undefined]} */ ([fn.name, wrappers.get(fn)]));
+  /** @this {unknown} */
+  function Assert(/** @type {unknown[]} */ ...args) {
+    if (!new.target) return Reflect.apply(Original, this, args);
+    const instance = Reflect.construct(Original, args, new.target);
+    for (const [key, wrapper] of own) if (wrapper) Object.defineProperty(instance, key, { value: wrapper, writable: true, configurable: true, enumerable: false });
+    return instance;
+  }
+  Object.defineProperty(Assert, 'length', { value: Original.length });
+  Object.defineProperty(Assert, WRAPPED, { value: Original });
+  Assert.prototype = Original.prototype;
+  Object.defineProperty(Original.prototype, 'constructor', { value: Assert, writable: true, configurable: true, enumerable: false });
+  return Assert;
+}
 
 /** Puts each wrapper wherever its real function sits: on `assert`, on `assert.strict`, on `Assert.prototype`. */
 function install(/** @type {Record<string, unknown> | undefined} */ target, /** @type {boolean} */ prototype) {
@@ -620,6 +737,11 @@ if (!(WRAPPED in /** @type {Fn} */ (/** @type {any} */ (assert).strictEqual))) {
   install(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (assert)), false);
   install(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (assert.strict)), false);
   install(AssertClass?.prototype, true);
+  if (typeof AssertClass === 'function') {
+    const Bound = boundAssert(AssertClass);
+    /** @type {any} */ (assert).Assert = Bound;
+    /** @type {any} */ (assert.strict).Assert = Bound;
+  }
   // Named and namespace imports of a built-in module are copies made when it is first imported; this updates them.
   syncBuiltinESMExports();
 }

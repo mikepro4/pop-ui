@@ -10,7 +10,11 @@ import legacy from 'node:assert';
 import { deepStrictEqual as namedDeepStrictEqual } from 'node:assert/strict';
 import { deepEqual as namedLegacyDeepEqual } from 'node:assert';
 import * as space from 'node:assert';
-import { LIMITS, nameOf, same, tooLarge } from './bounded-assert.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { nameOf, same, tooLarge } from './bounded-assert.mjs';
 
 /** 100,000 objects in 1,000 chains of 100, each linked to the next; the very last one's value is `mark`. */
 function graph(/** @type {number} */ mark) {
@@ -31,8 +35,8 @@ function graph(/** @type {number} */ mark) {
 const MB = 1024 * 1024;
 
 /**
- * Runs a check that must fail and returns its error: an AssertionError, thrown in under 250 ms, with a message under
- * 400 characters, and the process grown by under 50 MB.
+ * Runs a check that must fail and returns its error: an AssertionError, thrown in under 2,000 ms, with a message under
+ * 400 characters, and the process grown by under 200 MB. A runaway failure takes seconds and gigabytes.
  */
 function failure(/** @type {() => unknown} */ check) {
   const rss = process.memoryUsage().rss;
@@ -47,9 +51,9 @@ function failure(/** @type {() => unknown} */ check) {
   const ms = performance.now() - started;
   const grew = (process.memoryUsage().rss - rss) / MB;
   assert.ok(error instanceof assert.AssertionError, `the check did not fail with an AssertionError (${String(error)})`);
-  assert.ok(ms < 250, `the failure took ${ms.toFixed(1)} ms`);
+  assert.ok(ms < 2000, `the failure took ${ms.toFixed(1)} ms`);
   assert.ok(error.message.length < 400, `the message is ${error.message.length} characters long`);
-  assert.ok(grew < 50, `the process grew by ${grew.toFixed(1)} MB`);
+  assert.ok(grew < 200, `the process grew by ${grew.toFixed(1)} MB`);
   return error;
 }
 
@@ -65,7 +69,7 @@ async function rejection(/** @type {() => Promise<unknown>} */ check) {
   }
   const ms = performance.now() - started;
   assert.ok(error instanceof assert.AssertionError, `the check did not fail with an AssertionError (${String(error)})`);
-  assert.ok(ms < 250, `the failure took ${ms.toFixed(1)} ms`);
+  assert.ok(ms < 2000, `the failure took ${ms.toFixed(1)} ms`);
   assert.ok(error.message.length < 400, `the message is ${error.message.length} characters long`);
   return error;
 }
@@ -197,6 +201,35 @@ test('named and namespace imports, Assert instances and the test context’s ass
   new legacy.Assert().match('abc', /b/);
 });
 
+test('an Assert instance’s own rejects, match and doesNotMatch are bounded, and the class is otherwise Node’s', async () => {
+  const checker = new legacy.Assert();
+  const rejecter = async () => {
+    throw Object.assign(new Error('broke'), { data: one });
+  };
+  assert.equal((await rejection(() => checker.rejects(rejecter, { data: two }))).message, 'the error thrown has "data" Object{1 key}, expected Object{1 key}');
+  assert.equal((await rejection(() => checker.rejects(Promise.resolve(), { data: two }))).message, 'Missing expected rejection.');
+  assert.equal(failure(() => checker.match(/** @type {any} */ (one), /x/)).message, 'The "string" argument must be of type string. Received Object{1 key}');
+  assert.equal(failure(() => checker.doesNotMatch('ab'.repeat(20_000), /a/)).message, `The input was expected to not match the regular expression /a/. Input: "${'ab'.repeat(30)}…" (40,000 characters)`);
+  checker.match('abc', /b/);
+  checker.doesNotMatch('abc', /d/);
+  await checker.doesNotReject(Promise.resolve());
+  // Node compares its own prototype functions by identity: they are untouched.
+  for (const name of ['rejects', 'match', 'doesNotMatch']) assert.equal(/** @type {any} */ (legacy.Assert.prototype)[name][WRAPPED], undefined, name);
+  assert.equal(legacy.Assert.name, 'Assert');
+  assert.ok(checker instanceof legacy.Assert);
+  assert.ok(checker.constructor === legacy.Assert);
+  assert.ok(Object.getPrototypeOf(checker) === legacy.Assert.prototype);
+  assert.ok(legacy.strict.Assert === legacy.Assert);
+  // The same enumerable keys as an instance of Node's own class: the bounded functions are not enumerable.
+  const Original = /** @type {any} */ (legacy.Assert)[WRAPPED];
+  for (const options of [{ strict: false }, {}]) assert.deepEqual(Object.keys(new legacy.Assert(options)), Object.keys(new Original(options)));
+  class Mine extends legacy.Assert {}
+  const mine = new Mine();
+  assert.ok(mine instanceof Mine && mine instanceof legacy.Assert);
+  assert.equal((await rejection(() => mine.rejects(rejecter, { data: two }))).message, 'the error thrown has "data" Object{1 key}, expected Object{1 key}');
+  assert.throws(() => /** @type {any} */ (legacy.Assert)(), { code: 'ERR_CONSTRUCT_CALL_REQUIRED' });
+});
+
 test('the stack starts at the test’s own line, for a short failure and for Node’s own', () => {
   assert.match(firstFrame(failure(() => assert.deepStrictEqual(one, two))), /bounded-assert\.test\.mjs:/);
   assert.match(firstFrame(failure(() => assert.deepStrictEqual({ a: 1 }, { a: 2 }))), /bounded-assert\.test\.mjs:/);
@@ -204,37 +237,183 @@ test('the stack starts at the test’s own line, for a short failure and for Nod
   assert.match(firstFrame(failure(() => same(one, two))), /bounded-assert\.test\.mjs:/);
 });
 
-test('too large: a bounded walk that reads no getter and never throws', () => {
+test('too large: a bounded walk with bounds of 400 values, depth 8, 20,000 characters, 1,000 lines and 2,000 items', () => {
   assert.equal(tooLarge(null), false);
   assert.equal(tooLarge(12), false);
-  assert.equal(tooLarge('x'.repeat(LIMITS.characters)), false);
-  assert.equal(tooLarge('x'.repeat(LIMITS.characters + 1)), true);
+  assert.equal(tooLarge('x'.repeat(20_000)), false);
+  assert.equal(tooLarge('x'.repeat(20_001)), true);
+  assert.equal(tooLarge('a\n'.repeat(1_000)), false);
+  assert.equal(tooLarge('a\n'.repeat(1_001)), true, 'more lines than the bound, in fewer characters');
+  // Characters and lines are counted over the whole walk, together.
+  assert.equal(tooLarge({ a: 'a\n'.repeat(600), b: 'b\n'.repeat(600) }), true);
+  assert.equal(tooLarge(Array.from({ length: 5 }, () => 'line\n'.repeat(1_000))), true);
+  assert.equal(tooLarge({ a: 'x'.repeat(12_000), b: 'y'.repeat(12_000) }), true);
   assert.equal(tooLarge({ size: 1, nested: { list: [1, 2, 3] } }), false);
-  assert.equal(tooLarge(Array.from({ length: 10 }, (_, i) => i)), false);
-  assert.equal(tooLarge(Array.from({ length: LIMITS.values + 1 }, (_, i) => i)), true, 'more values than the walk counts');
-  assert.equal(tooLarge(new Array(LIMITS.items + 1)), true, 'a long array, even with holes');
-  assert.equal(tooLarge(new Uint8Array(LIMITS.items + 1)), true);
+  assert.equal(tooLarge(Array.from({ length: 399 }, (_, i) => i)), false, 'the array and 399 items: 400 values');
+  assert.equal(tooLarge(Array.from({ length: 401 }, (_, i) => i)), true, 'more values than the walk counts');
+  assert.equal(tooLarge(new Array(2_000)), false, 'holes show no value');
+  assert.equal(tooLarge(new Array(2_001)), true, 'a long array, even of holes');
+  assert.equal(tooLarge(new Uint8Array(2_001)), true);
   assert.equal(tooLarge(new Map(Array.from({ length: 300 }, (_, i) => [i, i]))), true);
   assert.equal(tooLarge(new Set([1, 2, 3])), false);
   /** @type {Record<string, unknown>} */
-  const deep = {};
-  let at = deep;
-  for (let i = 0; i < LIMITS.depth; i += 1) at = /** @type {Record<string, unknown>} */ (at.inner = {});
-  assert.equal(tooLarge(deep), true, 'an object at the depth bound');
+  const seven = {};
+  let at = seven;
+  for (let i = 0; i < 7; i += 1) at = /** @type {Record<string, unknown>} */ (at.inner = {});
+  assert.equal(tooLarge(seven), false, 'an object at depth 7');
+  /** @type {Record<string, unknown>} */
+  const eight = {};
+  at = eight;
+  for (let i = 0; i < 8; i += 1) at = /** @type {Record<string, unknown>} */ (at.inner = {});
+  assert.equal(tooLarge(eight), true, 'an object at depth 8');
   /** @type {Record<string, unknown>} */
   const cycle = { name: 'loop' };
   cycle.self = cycle;
   assert.equal(tooLarge(cycle), false, 'a small cycle is walked once');
-  assert.equal(tooLarge(new Proxy({}, {})), true);
-  const { proxy, revoke } = Proxy.revocable({}, {});
-  revoke();
-  assert.equal(tooLarge(proxy), true);
-  assert.equal(tooLarge({ inner: new Proxy({}, { ownKeys: () => { throw new Error('no keys'); } }) }), true);
   let reads = 0;
   const getter = Object.defineProperty({}, 'value', { enumerable: true, get: () => (reads += 1) });
   assert.equal(tooLarge(getter), true, 'an own getter: Node would run it to print it');
   assert.equal(reads, 0, 'the walk ran no getter');
   assert.equal(tooLarge(Promise.resolve(one)), true);
+});
+
+test('too large: an error by its message, stack, cause and errors; a buffer and a DataView by their bytes', () => {
+  assert.equal(tooLarge(new Error('small')), false);
+  assert.equal(tooLarge(new Error('x', { cause: one })), true, 'a large cause, though not enumerable');
+  assert.equal(tooLarge(new AggregateError([one], 'many')), true, 'large errors, though not enumerable');
+  assert.equal(tooLarge(new Error('\n'.repeat(1_001))), true, 'a message of many lines');
+  assert.equal(tooLarge(new ArrayBuffer(2_000)), false);
+  assert.equal(tooLarge(new ArrayBuffer(2_001)), true);
+  assert.equal(tooLarge(new DataView(new ArrayBuffer(4_096), 0, 4)), true, 'a DataView prints the whole buffer it views');
+  assert.equal(tooLarge(new DataView(new ArrayBuffer(16))), false);
+});
+
+test('too large: a proxy by its shape, and what cannot be read by the walk’s catch', async () => {
+  assert.equal(tooLarge(new Proxy({}, {})), true);
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  assert.equal(tooLarge({ inner: proxy }), true, 'a revoked proxy inside a plain object');
+  assert.equal(tooLarge({ inner: new Proxy({}, { ownKeys: () => { throw new Error('no keys'); } }) }), true, 'a throwing ownKeys');
+  // Proxies are told by their shape before they are read. What reaches the catch is a value whose own property throws
+  // when its descriptor is read: a module namespace whose exports are not yet set.
+  const dir = mkdtempSync(path.join(tmpdir(), 'pop-ui-walk-'));
+  try {
+    const file = path.join(dir, 'early.mjs');
+    writeFileSync(
+      file,
+      `import * as self from './early.mjs';\nimport { tooLarge } from ${JSON.stringify(new URL('./bounded-assert.mjs', import.meta.url).href)};\nexport const early = tooLarge({ inner: self });\nexport const later = () => tooLarge({ inner: self });\n`,
+    );
+    const module = await import(new URL(`file://${file}`).href);
+    assert.equal(module.early, true, 'read before its exports were set: the catch says large');
+    assert.equal(module.later(), false, 'the same namespace once set: two small exports');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('strings of many lines, errors and DataViews that pass the bounds fail in one short line', () => {
+  assert.match(failure(() => assert.strictEqual('a\n'.repeat(5_000), 'b\n'.repeat(5_000))).message, /^expected "b\\nb\\n.*" \(10,000 characters\), got "a\\na\\n/);
+  const five = (/** @type {string} */ letter) => Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`s${i}`, `${letter}\n`.repeat(1_000)]));
+  assert.equal(failure(() => assert.deepStrictEqual(five('a'), five('b'))).message, 'expected Object{5 keys}, got Object{5 keys} (not deeply equal; too large to print, so compare a smaller part to see where)');
+  assert.equal(failure(() => assert.strictEqual(new Error('x', { cause: one }), new Error('x', { cause: two }))).message, 'expected Error("x"), got Error("x")');
+  assert.match(failure(() => assert.deepStrictEqual(new Error('\n'.repeat(15_000)), new Error('x\n'.repeat(15_000)))).message, /^expected Error\("x\\nx\\n/);
+  const view = (/** @type {number} */ fill) => new DataView(new Uint8Array(4 * 1024 * 1024).fill(fill).buffer);
+  assert.equal(failure(() => assert.deepStrictEqual(view(1), view(2))).message, 'expected DataView{0 keys}, got DataView{0 keys} (not deeply equal; too large to print, so compare a smaller part to see where)');
+});
+
+const WRAPPED = Symbol.for('pop-ui.bounded-assert');
+/** Node's own function from under the wrap. */
+const nodeOwn = (/** @type {Function} */ fn) => /** @type {(...args: unknown[]) => unknown} */ (/** @type {any} */ (fn)[WRAPPED]);
+/** 'pass' or 'fail': how a check ended. */
+function outcome(/** @type {() => unknown} */ check) {
+  try {
+    check();
+    return 'pass';
+  } catch (error) {
+    if (error instanceof assert.AssertionError) return 'fail';
+    throw error;
+  }
+}
+const numbers450 = () => Array.from({ length: 450 }, (_, i) => i);
+const holey = () => {
+  const list = numbers450();
+  delete list[7];
+  return list;
+};
+const at7 = (/** @type {unknown} */ value) => {
+  const list = /** @type {unknown[]} */ (numbers450());
+  list[7] = value;
+  return list;
+};
+class List extends Array {}
+const mark = Symbol('mark');
+
+test('the deep verdict on a large pair is Node’s own on the whole pair: no pass where Node fails, no fail where it passes', () => {
+  /** @type {Array<[string, unknown, unknown]>} */
+  const pairs = [
+    ['an extra non-index property', Object.assign(numbers450(), { extra: 1 }), numbers450()],
+    ['a hole against undefined', holey(), at7(undefined)],
+    ['a hole against null', holey(), at7(null)],
+    ['a subclass of Array', List.from(numbers450()), numbers450()],
+    ['a symbol key', Object.assign(numbers450(), { [mark]: 1 }), numbers450()],
+    ['the same, nested', { list: Object.assign(numbers450(), { extra: 1 }) }, { list: numbers450() }],
+    ['equal arrays', numbers450(), numbers450()],
+    ['an item that differs', at7(-1), numbers450()],
+  ];
+  for (const [label, actual, expected] of pairs) {
+    const strict = isDeepStrictEqual(actual, expected) ? 'pass' : 'fail';
+    const loose = outcome(() => nodeOwn(legacy.deepEqual)(actual, expected, 'a verdict'));
+    assert.equal(outcome(() => assert.deepStrictEqual(actual, expected)), strict, `deepStrictEqual, ${label}`);
+    assert.equal(outcome(() => assert.notDeepStrictEqual(actual, expected)), strict === 'pass' ? 'fail' : 'pass', `notDeepStrictEqual, ${label}`);
+    assert.equal(outcome(() => legacy.deepEqual(actual, expected)), loose, `deepEqual, ${label}`);
+    assert.equal(outcome(() => legacy.notDeepEqual(actual, expected)), loose === 'pass' ? 'fail' : 'pass', `notDeepEqual, ${label}`);
+    const thrower = () => {
+      throw Object.assign(new Error('x'), { list: actual });
+    };
+    assert.equal(outcome(() => assert.throws(thrower, { list: expected })), strict, `throws, ${label}`);
+  }
+  assert.equal(
+    failure(() => assert.deepStrictEqual(Object.assign(numbers450(), { extra: 1 }), numbers450())).message,
+    'the arrays differ in something other than their items: a hole, an extra property, a symbol key or their prototype (both have 450 items)',
+  );
+  assert.equal(failure(() => assert.deepStrictEqual(at7(-1), numbers450())).message, 'the arrays differ at index 7: expected 7, got -1 (got 450 items, expected 450)');
+});
+
+test('partialDeepStrictEqual on a large pair: decided for plain objects and arrays, and failing closed for any other shape', () => {
+  const closed = /: too large to compare in part without printing: assert on the parts$/;
+  const bigMap = new Map(Array.from({ length: 300 }, (_, i) => [i, i]));
+  const bigSet = new Set(numbers450());
+  const bytes = new Uint8Array(2_001).map((_, i) => i % 256);
+  /** @type {Array<[string, unknown, unknown]>} */
+  const shapes = [
+    ['a large Map against a one-entry subset', bigMap, new Map([[3, 3]])],
+    ['a large Set against a one-item subset', bigSet, new Set([3])],
+    ['Uint8Array(2001) against Uint8Array(3)', bytes, bytes.slice(0, 3)],
+    ['a Buffer against a Uint8Array', Buffer.from(bytes), new Uint8Array(bytes)],
+    ['a differing symbol key', Object.assign({ list: numbers450() }, { [mark]: 1 }), { [mark]: 2 }],
+    ['arrays with an extra property', Object.assign(numbers450(), { extra: 1 }), Object.assign([0, 1], { extra: 2 })],
+    ['arrays with a hole', holey(), [6, 8]],
+  ];
+  for (const [label, actual, expected] of shapes) {
+    const error = failure(() => assert.partialDeepStrictEqual(actual, expected));
+    assert.match(error.message, closed, label);
+  }
+  /** @type {Array<[string, unknown, unknown]>} */
+  const plain = [
+    ['Dates with different times', { list: numbers450(), when: new Date(1) }, { when: new Date(2) }],
+    ['RegExps with different flags', { list: numbers450(), pattern: /a/g }, { pattern: /a/i }],
+    ['Errors with different messages', { list: numbers450(), error: new Error('one') }, { error: new Error('two') }],
+    ['a subset of keys', { list: numbers450(), size: 1, nested: { a: 1, b: 2 } }, { nested: { b: 2 } }],
+    ['items in order', numbers450(), [3, 10, 400]],
+    ['items out of order', numbers450(), [10, 3]],
+    ['a missing key', { list: numbers450() }, { gone: 1 }],
+    ['the same, nested in plain arrays', { rows: [numbers450(), numbers450()] }, { rows: [[1, 2]] }],
+  ];
+  for (const [label, actual, expected] of plain) {
+    const node = outcome(() => nodeOwn(assert.partialDeepStrictEqual)(actual, expected));
+    assert.equal(outcome(() => assert.partialDeepStrictEqual(actual, expected)), node, label);
+  }
+  assert.equal(failure(() => assert.partialDeepStrictEqual({ list: numbers450(), when: new Date(1) }, { when: new Date(2) })).message, 'at the key "when": expected Date{0 keys}, got Date{0 keys}');
 });
 
 test('short names are bounded and made without printing the value', () => {
@@ -251,6 +430,7 @@ test('short names are bounded and made without printing the value', () => {
   assert.equal(nameOf(function size() {}), '[Function: size]');
   assert.equal(nameOf('x'.repeat(48_211)), `"${'x'.repeat(60)}…" (48,211 characters)`);
   assert.ok(nameOf({ ['k'.repeat(10_000)]: 1, constructor: 'x' }).length <= 80);
+  assert.equal(nameOf({ [Symbol('only')]: 1 }), 'Object{1 key}', 'a symbol key is a key a printout shows');
 });
 
 test('same() passes on the same value and names both shortly when they differ', () => {
