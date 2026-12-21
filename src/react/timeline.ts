@@ -25,7 +25,7 @@ import {
   type Ref,
 } from 'react';
 import { stronger as strongerEase } from '../time/feel.ts';
-import { applyMoves, commitMoves } from '../time/moves.ts';
+import { applyMoves } from '../time/moves.ts';
 import { keysNear, speedAt, valueAt } from '../time/track.ts';
 import { easeAt } from '../time/ease.ts';
 import type { Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
@@ -64,6 +64,7 @@ import {
   ZOOM_STEP,
 } from './timeline-math.ts';
 import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
+import { backTo, changeOf, gestureStart, noteInput, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
 import { at, BarPart, KeyPart, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
 import { Playhead, Ruler, type PlayheadProps, type RulerProps } from './timeline-ruler.ts';
@@ -177,6 +178,10 @@ const NAMES_LEAST = 160;
 const NAMES_MOST = 360;
 /** How long after a scroll's last event the rows count as still again. */
 const SCROLL_REST = 120;
+/** The longest a committed key stays drawn where it went while the consumer has not drawn rows that carry it. */
+const SETTLE_MOST = 400;
+/** Times are stored to a millionth of a second: nearer than that, a key stands where it is drawn. */
+const STORED = 1e-6;
 
 type Moving = { row: string; id: string; t0: number; el: HTMLElement | null };
 /** A zoom's anchor: a moment and the place in the scroller it stays at. */
@@ -194,6 +199,8 @@ type Gesture =
       moves: KeyMove[] | null;
       sent: boolean;
       targets: Mark[];
+      /** The rows before its first input, and what its inputs reach. */
+      start: GestureStart | null;
     }
   | { kind: 'bar'; row: BarRow; edge: 'move' | 'start' | 'end'; el: HTMLElement | null; style: string; span: BarSpan | null; sent: boolean; still: boolean; toggled: boolean }
   | { kind: 'marquee'; x0: number; y0: number; add: boolean; box: { x: number; y: number; w: number; h: number } | null };
@@ -428,20 +435,27 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const keyNow = (id: string): { row: TrackRow; key: Key } | undefined => (ahead.current ? ahead.current.index.get(id) : keyIndex.get(id));
   const chosenKeys = (): { row: TrackRow; key: Key }[] => chosenList.map(keyNow).filter((x): x is { row: TrackRow; key: Key } => x !== undefined);
 
-  /** One commit of key moves, true when it was sent (moves that change nothing send none). */
-  const commitKeys = (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string): boolean => {
-    const send = to ?? latest.current.onKeysCommit;
-    if (!send || !moves.length) return false;
-    const before = tracksNow();
-    const { value, from } = commitMoves(before, moves, model);
-    if (!value.length) return false;
-    const after = applyMoves(before, value, model);
+  /** Rows a command of this event has told (a commit, a cancel), read in place of the rows until the event is over. */
+  const keepAhead = (after: TrackRow[]): void => {
     const index = new Map<string, { row: TrackRow; key: Key }>();
     for (const r of after) for (const k of r.keys) index.set(k.id, { row: r, key: k });
     ahead.current = { tracks: after, index };
     queueMicrotask(() => {
       ahead.current = null;
     });
+  };
+  /**
+   * One commit of key moves, true when it was sent (moves that change nothing send none). A gesture's commit is read
+   * from where it began (`start`), so its `from` puts back the rows as they were before its first input whether the
+   * consumer applied the inputs or not; a command of one step is read from the rows now.
+   */
+  const commitKeys = (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string, start?: GestureStart): boolean => {
+    const send = to ?? latest.current.onKeysCommit;
+    if (!send || !moves.length) return false;
+    const before = tracksNow();
+    const { value, from } = changeOf(start ?? null, before, moves, model);
+    if (!value.length) return false;
+    keepAhead(applyMoves(before, value, model));
     send({ value, from, gesture: gesture ?? nextGesture(kind), label: label$ });
     announce(label$, root.current?.ownerDocument);
     return true;
@@ -454,7 +468,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // neighbour, or coming within a run's reach of it, is drawn over it as itself, and joins it, or takes its place when
   // it lands on its moment, only when the commit is applied, as a drag's landing does.
   const [apart, setApart] = useState<ReadonlySet<string>>(() => new Set());
-  const drawnKeys = useRef<{ moves: readonly KeyMove[] | null; els: Set<HTMLElement>; settling: boolean }>({ moves: null, els: new Set(), settling: false });
+  type Settle = { before: Map<string, number | undefined>; to: Map<string, number>; until: number };
+  const drawnKeys = useRef<{ moves: readonly KeyMove[] | null; els: Set<HTMLElement>; settling: Settle | null }>({ moves: null, els: new Set(), settling: null });
   const settles = useRef(0);
   const drawKeys = (moves: readonly KeyMove[] | null): void => {
     const els = new Set<HTMLElement>();
@@ -471,10 +486,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           return t === undefined || now === undefined ? null : t - now;
         });
         ids.forEach((id, i) => {
-          if (by[i] !== null && Math.abs(by[i]!) >= 1e-9) moving.add(id);
+          if (by[i] !== null && Math.abs(by[i]!) >= STORED) moving.add(id);
         });
-        if (by.every((d) => d === null || Math.abs(d) < 1e-9)) continue;
-        if (by.some((d) => d === null || Math.abs(d - by[0]!) > 1e-9)) {
+        if (by.every((d) => d === null || Math.abs(d) < STORED)) continue;
+        if (by.some((d) => d === null || Math.abs(d - by[0]!) > STORED)) {
           split.push(...ids.filter((id) => to.has(id)));
           continue;
         }
@@ -483,50 +498,71 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       }
     }
     for (const el of drawnKeys.current.els) if (!els.has(el)) el.style.removeProperty('translate');
-    drawnKeys.current = { moves: moves?.length ? moves : null, els, settling: false };
+    drawnKeys.current = { moves: moves?.length ? moves : null, els, settling: null };
     // Apart: the keys of a run that part of it leaves, and those already apart that are still away from their place.
     const next = new Set([...split, ...[...apart].filter((id) => moving.has(id))]);
     if (next.size !== apart.size || [...next].some((id) => !apart.has(id))) setApart(next);
   };
   /**
-   * A drawn gesture committed: its keys stay drawn where they went until the rows that hold the commit are drawn (so
-   * nothing is seen going back for a frame when the commit is applied a frame later), or two frames on when the
-   * consumer did not apply it.
+   * A drawn gesture committed: its keys stay drawn where they went until rows that carry the commit are drawn (so a
+   * store that applies it late shows no key going back and coming again), or SETTLE_MOST after the commit for a
+   * consumer that does not apply it (then they go back, once). Rows that move those keys some other way (an undo) and
+   * another gesture end the hold at once. Called before the commit is sent, while the rows still read as before it.
    */
   const settleKeys = (moves: readonly KeyMove[]): void => {
     drawKeys(moves);
-    drawnKeys.current.settling = true;
     const view = root.current?.ownerDocument.defaultView;
+    const timed = moves.filter((m) => !m.deleted);
+    const settle: Settle = {
+      before: new Map(timed.map((m) => [m.key, keyNow(m.key)?.key.t])),
+      to: new Map(timed.map((m) => [m.key, m.t])),
+      until: performance.now() + SETTLE_MOST,
+    };
+    drawnKeys.current.settling = settle;
     const token = (settles.current += 1);
-    view?.requestAnimationFrame(() => view.requestAnimationFrame(() => {
-      if (settles.current === token && drawnKeys.current.settling) drawKeys(null);
-    }));
+    const check = (): void => {
+      if (settles.current !== token || drawnKeys.current.settling !== settle) return;
+      if (performance.now() >= settle.until) drawKeys(null);
+      else view?.requestAnimationFrame(check);
+    };
+    view?.requestAnimationFrame(check);
   };
   // After every render (the rows applied, a run parted or kept apart, a zoom): drawn again from the rows as they are.
-  // A settling drawing whose keys all stand where they were drawn is over.
+  // A settling drawing is over once the rows carry it (nothing is left to draw), or once they move its keys anywhere
+  // but where it put them or where they were.
   useBrowserLayoutEffect(() => {
     const d = drawnKeys.current;
     if (!d.moves) return;
-    const settling = d.settling;
+    const settle = d.settling;
     drawKeys(d.moves);
-    if (settling) {
-      if (drawnKeys.current.els.size) drawnKeys.current.settling = true;
-      else drawKeys(null);
-    }
+    if (!settle) return;
+    const elsewhere = [...settle.to].some(([id, to]) => {
+      const now = keyNow(id)?.key.t;
+      const was = settle.before.get(id);
+      return now === undefined || (Math.abs(now - to) > 1e-9 && (was === undefined || Math.abs(now - was) > 1e-9));
+    });
+    if (!drawnKeys.current.els.size || elsewhere) drawKeys(null);
+    else drawnKeys.current.settling = settle;
   });
-  const preview = useRef<{ moves: KeyMove[]; gesture: string } | null>(null);
+  const preview = useRef<{ moves: KeyMove[]; gesture: string; start: GestureStart } | null>(null);
   const previewKeys = (moves: readonly KeyMove[] | null, gesture?: string): void => {
     const p = latest.current;
     const was = preview.current;
-    // Another gesture's preview, or a cancel: what was previewed is put back, and told.
+    // Another gesture's preview, or a cancel: what was previewed is put back, and told; until the event is over the
+    // rows are read as the cancel leaves them (a consumer that applies inputs has not drawn them yet).
     if (was && (moves === null || (gesture !== undefined && gesture !== was.gesture))) {
       preview.current = null;
       drawKeys(null);
-      p.onKeysCancel?.(commitMoves(tracks, was.moves, model).from, was.gesture);
+      const back = backTo(was.start, tracksNow());
+      keepAhead(applyMoves(tracksNow(), back, model));
+      p.onKeysCancel?.(back, was.gesture);
     }
     if (moves === null) return;
+    // A gesture's start: the rows before its first input.
+    const start = preview.current?.start ?? gestureStart(tracksNow());
     const id = preview.current?.gesture ?? gesture ?? nextGesture('rest');
-    preview.current = { moves: [...moves], gesture: id };
+    preview.current = { moves: [...moves], gesture: id, start };
+    noteInput(start, moves, model);
     drawKeys(moves);
     p.onKeysInput?.(moves, id);
   };
@@ -534,6 +570,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const commitPart = (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string): void => {
     const was = preview.current;
     if (!was || gesture === undefined || was.gesture !== gesture) {
+      // An easing pressed after one rested on: that preview is cancelled first, and the commit read from the rows the
+      // cancel leaves (kept ahead until the event is over).
       previewKeys(null);
       commitKeys(moves, label$, kind, to, gesture);
       return;
@@ -542,16 +580,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     // rows that hold it are drawn. A commit that changes nothing (a time dialled back to where it was) is the
     // gesture's cancel.
     preview.current = null;
-    const changes = moves.some((m) => {
-      const k = keyNow(m.key)?.key;
-      return !k || m.deleted || Math.abs(k.t - m.t) > 1e-9 || (m.v !== undefined && m.v !== k.v) || (m.ease !== undefined && m.ease !== k.ease);
-    });
-    if (changes) {
+    if (changeOf(was.start, tracksNow(), moves, model).changed) {
       settleKeys(moves);
-      if (commitKeys(moves, label$, kind, to, gesture)) return;
+      if (commitKeys(moves, label$, kind, to, gesture, was.start)) return;
     }
     drawKeys(null);
-    latest.current.onKeysCancel?.(commitMoves(tracks, was.moves, model).from, was.gesture);
+    latest.current.onKeysCancel?.(backTo(was.start, tracksNow()), was.gesture);
   };
 
   const goTo = useCallback(
@@ -951,6 +985,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   snapRef.current = snapping;
 
   const clearKeyDrag = (g: Extract<Gesture, { kind: 'keys' }>): void => {
+    drawKeys(null);
     for (const m of g.moving) if (m.el) m.el.style.removeProperty('translate');
     for (const el of sheet.current?.querySelectorAll<HTMLElement>('[data-pu-run]') ?? []) el.style.removeProperty('translate');
     root.current?.removeAttribute('data-drag');
@@ -959,7 +994,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     setHeld(null);
   };
   const clearBarDrag = (g: Extract<Gesture, { kind: 'bar' }>): void => {
-    if (g.el) g.el.setAttribute('style', g.style);
+    // Back where the rows now place it, as React last drew it (a consumer that applies inputs has moved it there).
+    const row = rowIndex.get(g.row.id);
+    if (g.el) {
+      if (row?.kind === 'bar') Object.assign(g.el.style, barBox(row.from, row.to));
+      else g.el.setAttribute('style', g.style);
+    }
     root.current?.removeAttribute('data-drag');
     showGuide(null);
     showLoupe(null, '');
@@ -1006,6 +1046,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             g.moving = moving;
             g.stretch = at.altKey && moving.length >= 2;
             g.targets = marksFor(new Set(ids));
+            g.start = gestureStart(tracksNow());
             root.current?.setAttribute('data-drag', 'keys');
             showPeek(null);
             setHeld(g.grab.id);
@@ -1055,12 +1096,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             const next = (t0: number): number => clamp(onFrame(stretch ? anchor + (t0 - anchor) * factor : t0 + shift, fps), 0, length);
             const tag = stretch ? ` · ${Math.round(factor * 100)}%` : '';
             const moves: KeyMove[] = [];
-            for (const m of g.moving) {
-              const t = next(m.t0);
-              moves.push({ row: m.row, key: m.id, t });
-              if (m.el) m.el.style.setProperty('translate', `${(t - m.t0) * p}px 0`);
-            }
+            for (const m of g.moving) moves.push({ row: m.row, key: m.id, t: next(m.t0) });
             g.moves = moves;
+            // Drawn where they go, from where the rows place them now (a consumer may be applying these inputs).
+            drawKeys(moves);
+            if (g.start) noteInput(g.start, moves, model);
             showGuide(s);
             const words$ = `${seconds(next(g.grab.t0))} ${words.secondsShort}${tag}`;
             writeTag(words$);
@@ -1127,11 +1167,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             clearKeyDrag(g);
             const moves = g.moves;
             if (!moves || moves.every((m, i) => Math.abs(m.t - g.moving[i]!.t0) < 1e-9)) {
-              if (g.sent) p.onKeysCancel?.(g.moving.map((m) => ({ row: m.row, key: m.id, t: m.t0 })), at.gesture);
+              if (g.sent) p.onKeysCancel?.(g.start ? backTo(g.start, tracksNow()) : g.moving.map((m) => ({ row: m.row, key: m.id, t: m.t0 })), at.gesture);
               return;
             }
             const label$ = g.stretch ? words.stretchKeys : words.moveKeys;
-            commitKeys(moves, label$, 'drag', undefined, at.gesture);
+            commitKeys(moves, label$, 'drag', undefined, at.gesture, g.start ?? undefined);
             const held$ = moves.find((m) => m.key === g.grab.id);
             if (held$) announce(`${label$}, ${seconds(held$.t)} ${messages.units.s ?? ''}`.trim(), root.current?.ownerDocument);
             return;
@@ -1188,7 +1228,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           }
           if (g.kind === 'keys') {
             clearKeyDrag(g);
-            if (g.sent) p.onKeysCancel?.(g.moving.map((m) => ({ row: m.row, key: m.id, t: m.t0 })), id);
+            if (g.sent) p.onKeysCancel?.(g.start ? backTo(g.start, tracksNow()) : g.moving.map((m) => ({ row: m.row, key: m.id, t: m.t0 })), id);
             return;
           }
           if (g.kind === 'bar') {
@@ -1274,7 +1314,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         }
         setFocusId(`key:${id}`);
       }
-      gesture.current = { kind: 'keys', grab: { row: found.row.id, id, t0: found.key.t }, pressedChosen, toggled, ids: pressedChosen || !touch ? ids.filter((k) => keyIndex.has(k)) : own, moving: [], stretch: false, moves: null, sent: false, targets: [] };
+      gesture.current = { kind: 'keys', grab: { row: found.row.id, id, t0: found.key.t }, pressedChosen, toggled, ids: pressedChosen || !touch ? ids.filter((k) => keyIndex.has(k)) : own, moving: [], stretch: false, moves: null, sent: false, targets: [], start: null };
       drag.press(event, el);
       return;
     }
@@ -1715,7 +1755,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- the key table
   const transport = useRef<TimelineShared['transport']['current']>(null);
-  const nudging = useRef<{ gesture: string; what: string; by: number; keys: KeyMove[]; bar: { value: BarSpan; from: BarSpan } | null; drawn: { el: HTMLElement; style: string }[] } | null>(null);
+  // A nudge reads every place from where it began (the rows before its first press, the bar's span then), never from
+  // the rows as a consumer that applies its inputs has moved them since.
+  const nudging = useRef<{ gesture: string; what: string; by: number; keys: KeyMove[]; start: GestureStart; span: { from: number; to: number } | null; bar: { value: BarSpan; from: BarSpan } | null; drawn: HTMLElement[] } | null>(null);
   const pointerRow = useRef<string | null>(null);
   const focusedRow = (el: Element | null): string | null => (el?.closest('[data-row]') as HTMLElement | null)?.getAttribute('data-row') ?? null;
 
@@ -1733,23 +1775,28 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!keys.length && !movable) return false;
     const what = movable ? `bar:${movable.id}` : 'keys';
     if (nudging.current && nudging.current.what !== what) endNudge();
-    const n = nudging.current ?? (nudging.current = { gesture: nextGesture('key'), what, by: 0, keys: [], bar: null, drawn: [] });
+    const n = nudging.current ?? (nudging.current = { gesture: nextGesture('key'), what, by: 0, keys: [], start: gestureStart(tracksNow()), span: null, bar: null, drawn: [] });
     n.by += by;
     if (movable) {
-      const dt = clamp(n.by, -movable.from, length - movable.to);
-      const value: BarSpan = { row: movable.id, from: onFrame(movable.from + dt, fps), to: onFrame(movable.to + dt, fps), edge: 'move' };
-      n.bar = { value, from: { row: movable.id, from: movable.from, to: movable.to, edge: 'move' } };
+      const s0 = (n.span ??= { from: movable.from, to: movable.to });
+      const dt = clamp(n.by, -s0.from, length - s0.to);
+      const value: BarSpan = { row: movable.id, from: onFrame(s0.from + dt, fps), to: onFrame(s0.to + dt, fps), edge: 'move' };
+      n.bar = { value, from: { row: movable.id, from: s0.from, to: s0.to, edge: 'move' } };
       if (barEl) {
-        if (!n.drawn.some((d) => d.el === barEl)) n.drawn.push({ el: barEl, style: barEl.getAttribute('style') ?? '' });
+        if (!n.drawn.includes(barEl)) n.drawn.push(barEl);
         Object.assign(barEl.style, barBox(value.from, value.to));
       }
       p.onBarInput?.(value, n.gesture);
       return true;
     }
-    const lo = Math.min(...keys.map((k) => k.key.t));
-    const hi = Math.max(...keys.map((k) => k.key.t));
+    const was = new Map<string, number>();
+    for (const r of n.start.rows) for (const k of r.keys) was.set(k.id, k.t);
+    const t0 = (key: Key): number => was.get(key.id) ?? key.t;
+    const lo = Math.min(...keys.map((k) => t0(k.key)));
+    const hi = Math.max(...keys.map((k) => t0(k.key)));
     const dt = clamp(n.by, -lo, length - hi);
-    n.keys = keys.map(({ row, key }) => ({ row: row.id, key: key.id, t: onFrame(key.t + dt, fps) }));
+    n.keys = keys.map(({ row, key }) => ({ row: row.id, key: key.id, t: onFrame(t0(key) + dt, fps) }));
+    noteInput(n.start, n.keys, model);
     // Drawn where they will land, as a drag draws them.
     drawKeys(n.keys);
     p.onKeysInput?.(n.keys, n.gesture);
@@ -1760,11 +1807,15 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const n = nudging.current;
     nudging.current = null;
     if (!n) return;
-    for (const d of n.drawn) d.el.setAttribute('style', d.style);
+    // A bar drawn back where the rows now place it (where React last drew it): the commit then moves it.
+    for (const el of n.drawn) {
+      const row = rowIndex.get(el.getAttribute('data-pu-bar') ?? '');
+      if (row?.kind === 'bar') Object.assign(el.style, barBox(row.from, row.to));
+    }
     if (n.keys.length) drawKeys(null);
     const p = latest.current;
     const keys = n.keys.filter((m) => keyNow(m.key) !== undefined);
-    if (keys.length) commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture);
+    if (keys.length) commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture, n.start);
     const bar = n.bar && rowIndex.has(n.bar.value.row) && n.bar.value.from !== n.bar.from.from ? n.bar : null;
     if (bar) {
       p.onBarCommit?.({ value: bar.value, from: bar.from, gesture: n.gesture, label: words.moveBar });
