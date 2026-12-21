@@ -337,6 +337,7 @@ export async function run(argv, say = console.log, drawings = ourDrawings()) {
     }
   }
   const pairs = [...best.values()].sort((a, b) => a.distance - b.distance);
+  const some = (/** @type {number} */ n) => `${n} ${n === 1 ? 'maker' : 'makers'}`;
   /** @type {{ name: string, verdict: 'fails' | 'universal' | 'convention' | 'simple', band: string, why: string, nearest: (typeof pairs)[number], makers: string[], twins: number }[]} */
   const verdicts = [];
   for (const name of names) {
@@ -354,7 +355,6 @@ export async function run(argv, say = console.log, drawings = ourDrawings()) {
     const d = byDistance?.distance ?? Infinity;
     const band = copies.length ? 'copy' : d <= args.universal ? 'universal' : 'convention';
     const need = band === 'universal' ? args.universalMakers : args.makers;
-    const some = (/** @type {number} */ n) => `${n} ${n === 1 ? 'maker' : 'makers'}`;
     if (simpleMark(name)) verdicts.push({ name, verdict: 'simple', band, why: '', nearest, makers, twins });
     else if (band === 'copy')
       verdicts.push({ name, verdict: 'fails', band, why: close ? `a copy: within ${args.copy} px of one drawing` : `a copy: nine tenths of its outline on one drawing's (ink under ${args.ink} px)`, nearest, makers, twins });
@@ -374,13 +374,13 @@ export async function run(argv, say = console.log, drawings = ourDrawings()) {
   for (const v of of('fails')) say(`  ${v.name.padEnd(20)} ${v.why}; nearest ${near(v.nearest)}`);
   say('');
   say(`Passed as universal forms (nearest over ${args.copy} and up to ${args.universal} px, near twins from ${args.universalMakers} or more makers): ${of('universal').length ? '' : 'none'}`);
-  for (const v of of('universal')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers (${v.makers.join(', ')})`);
+  for (const v of of('universal')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${some(v.makers.length)} (${v.makers.join(', ')})`);
   say('');
   say(`Passed as conventions (nearest over ${args.universal} and under ${args.under} px, near twins from ${args.makers} or more makers): ${of('convention').length ? '' : 'none'}`);
-  for (const v of of('convention')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers (${v.makers.join(', ')})`);
+  for (const v of of('convention')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${some(v.makers.length)} (${v.makers.join(', ')})`);
   say('');
   say(`Simple marks with near twins, listed apart: ${of('simple').length ? '' : 'none'}`);
-  for (const v of of('simple')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near twins from ${v.makers.length} makers`);
+  for (const v of of('simple')) say(`  ${v.name.padEnd(20)} nearest ${near(v.nearest)}; ${v.twins} near ${v.twins === 1 ? 'twin' : 'twins'} from ${some(v.makers.length)}`);
   say('');
   const record = new Set(pairs.filter((p) => p.distance >= args.under).map((p) => p.ours));
   say(`Between ${args.under} and ${args.near} px (not near matches, for the record): ${record.size} of the drawings compared have one or more.`);
