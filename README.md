@@ -10,7 +10,7 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 - **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
 - **The time model** (`/time`): keys on tracks, every kind of easing in one stored spelling, the value and the speed at a moment, 58 easing presets. No React, no dependency.
-- **The value contract** (`/react`): `useValue`, for a number that is scrubbed, dragged, stepped by keys and typed as a sum. Every gesture is many inputs and exactly one commit; Esc commits nothing.
+- **The value contract and the hooks of the motion core** (`/react`): `useValue`, for a number that is scrubbed, dragged, stepped by keys and typed as a sum (every gesture is many inputs and exactly one commit; Esc commits nothing); `usePointerDrag`, a drag measured in the element's own pixels; `useTrackpad`, pinch and two-finger pan; `useTouchView`, two fingers for the view; `useLongPress`, a finger or a pen held still as the right click; `useHistory`, one undo step a gesture with the platform's keys; and `MessagesProvider` with `MESSAGES` for their words.
 - **The first parts, as drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond. They work and are tested, and may change in any release.
 
 Try it: the first page, "One drag, one step", is at [ui.poppp.design](https://ui.poppp.design). To build it yourself:
@@ -27,12 +27,23 @@ It is not on a registry yet. Each release's package is attached to its [GitHub r
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.0.1/mikepro4-pop-ui-0.0.1.tgz
 ```
 
-```ts
+```tsx
 import '@mikepro4/pop-ui/styles.css';
+import { useState } from 'react';
+import { useHistory } from '@mikepro4/pop-ui/react';
 import { ValueRow } from '@mikepro4/pop-ui/draft';
 
-<ValueRow label="Glow" look="track" value={glow} min={0} max={2} step={0.01} resetValue={0} unit="s"
-  onInput={setGlow} onCommit={(c) => history.record(c)} onCancel={setGlow} />
+export function Glow() {
+  const [glow, setGlow] = useState(0.64);
+  // One undo step a gesture; ⌘ Z and ⇧ ⌘ Z (Ctrl Z, Ctrl Y elsewhere) on the document.
+  const history = useHistory({ keys: true });
+  return (
+    <ValueRow label="Glow" look="track" value={glow} min={0} max={2} step={0.01} resetValue={0} unit="s"
+      onInput={setGlow}
+      onCommit={(c) => { setGlow(c.value); history.record(c, setGlow); }}
+      onCancel={setGlow} />
+  );
+}
 ```
 
 What is not there yet: the parts are not at the definition of done (no dial in a sheet under a finger, a small menu instead of the full one, no page of docs per part, no audit), and there are no screenshots in real browsers in the tests. [CHANGELOG.md](CHANGELOG.md) says it all.
