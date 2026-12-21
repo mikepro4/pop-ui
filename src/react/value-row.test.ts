@@ -1,6 +1,6 @@
 // ValueRow, rendered by React 19 over a small DOM: its group and names, every state it marks, a drag through the name
 // that scrubs and commits once, the reset, K, its menu by a right click, ⇧ F10 and a long press, and the Custom row.
-import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { dom, drawAt, frame, implicitCapture, key, pointer } from './dom.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -330,4 +330,51 @@ test('the name’s tooltip: the name, then K beside what it does when the slot c
   const none = mountTree(h(ValueRow, { ...base(), about: 'Plain.' }));
   assert.deepEqual([...none.q('.pu-value-row__name .pu-tip').children].map((line) => line.textContent), ['Glow', 'Plain.'], 'no slot to press, no K');
   none.unmount();
+});
+
+test('a finger that lands on the name’s word scrubs: many inputs and one commit, though the word held the pointer first', async () => {
+  const t = row(0.5);
+  const word = t.q('.pu-value-row__word');
+  implicitCapture(t.name, word);
+  await act(async () => pointer(word, 'pointerdown', 40, { pointerType: 'touch' }));
+  for (const x of [52, 64, 76, 88, 100]) {
+    await act(async () => {
+      pointer(word, 'pointermove', x, { pointerType: 'touch' });
+      await frame();
+    });
+  }
+  await act(async () => pointer(word, 'pointerup', 100, { pointerType: 'touch' }));
+  assert.ok(t.log.inputs.length >= 3, `inputs ${t.log.inputs.length}`);
+  assert.equal(t.log.commits.length, 1);
+  assert.deepEqual(t.log.cancels, []);
+  t.unmount();
+});
+
+test('the diamond says K only where the row listens for it: not in a disabled row, not in a row without onKey', () => {
+  const live = row(0.5, { keyed: 'some' });
+  assert.equal(live.q('.pu-keyframe').getAttribute('aria-keyshortcuts'), 'K', 'a row with onKey');
+  live.unmount();
+  const off = row(0.5, { keyed: 'some', disabled: true });
+  assert.equal(off.q('.pu-keyframe').getAttribute('aria-keyshortcuts'), null, 'a disabled row hears no K');
+  same(off.q('.pu-keyframe .pu-tip__keys'), null);
+  off.unmount();
+  const shown = mountTree(h(ValueRow, { ...base(), keyed: 'some' }));
+  assert.ok(shown.q('.pu-keyframe'), 'the slot shows the keys elsewhere');
+  assert.equal(shown.q('.pu-keyframe').getAttribute('aria-keyshortcuts'), null, 'nothing to press, no K');
+  shown.unmount();
+});
+
+test('after a hold, focus is on the menu once the finger lifts, so Esc closes it', async () => {
+  const t = row(0.5, { look: 'field' });
+  await act(async () => pointer(t.name, 'pointerdown', 20, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.ok(menu());
+  // The browser moves focus away with the release, as Chrome does after a touch hold.
+  await act(async () => (dom.document.activeElement as HTMLElement | null)?.blur());
+  await act(async () => pointer(t.name, 'pointerup', 20, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 10)));
+  assert.ok(menu()!.contains(dom.document.activeElement), 'focus is in the menu again');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  same(menu(), null, 'Esc closed it');
+  t.unmount();
 });

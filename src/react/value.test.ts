@@ -1,7 +1,7 @@
 // Value, rendered by React 19 over a small DOM: the markup of every state, the roles and names a screen reader hears,
 // a drag that is many inputs and one commit while React draws twice, Esc, controlled and uncontrolled, its menu, and a
 // server render that hydrates without a mismatch.
-import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { dom, drawAt, frame, implicitCapture, key, pointer } from './dom.test-helper.ts';
 import { mountTree } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { test } from 'node:test';
@@ -351,20 +351,59 @@ test('a finger or a pen held still on a Value opens its menu; a mouse held still
   }
 });
 
-test('a value that is not a finite number is never written as NaN: an empty field with a dash, a dash on a track, nothing said', () => {
+test('a value that is not a finite number is never written as NaN: a dash to see, “No value” to hear, a slider at its minimum', () => {
   const field = mountTree(h(Value, glow({ look: 'field', value: Number.NaN })));
   const input = field.q<HTMLInputElement>('input');
   assert.equal(input.value, '');
   assert.equal(input.placeholder, '–');
-  assert.equal(input.getAttribute('aria-valuetext'), null);
+  assert.equal(input.getAttribute('aria-valuetext'), 'No value', 'the dash is not what is heard');
   assert.equal(input.getAttribute('aria-valuenow'), null);
   field.unmount();
 
-  const track = mountTree(h(Value, glow({ value: Number.POSITIVE_INFINITY })));
+  const track = mountTree(h(Value, glow({ min: 0.25, value: Number.POSITIVE_INFINITY })));
   assert.equal(track.q('.pu-value__number').textContent, '–');
-  assert.equal(track.q('[role="slider"]').getAttribute('aria-valuetext'), null);
-  assert.equal(track.q('[role="slider"]').getAttribute('aria-valuenow'), null);
+  assert.equal(track.q('[role="slider"]').getAttribute('aria-valuetext'), 'No value');
+  assert.equal(track.q('[role="slider"]').getAttribute('aria-valuenow'), '0.25', 'a slider always has a value now: its minimum');
   assert.equal(track.q<HTMLElement>('.pu-value__fill').style.width, '0%');
   assert.doesNotMatch(track.host.innerHTML, /NaN|Infinity/);
   track.unmount();
+});
+
+test('a finger that lands on a track’s number drags the track: many inputs and one commit', async () => {
+  const t = controlled(0.5);
+  const well = t.q<HTMLElement>('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  implicitCapture(well, t.q('.pu-value__number'));
+  const number = t.q('.pu-value__number');
+  await act(async () => pointer(number, 'pointerdown', 40, { pointerType: 'touch' }));
+  for (const x of [52, 64, 76, 88, 100]) {
+    await act(async () => {
+      pointer(number, 'pointermove', x, { pointerType: 'touch' });
+      await frame();
+    });
+  }
+  await act(async () => pointer(number, 'pointerup', 100, { pointerType: 'touch' }));
+  assert.ok(t.log.inputs.length >= 3, `inputs ${t.log.inputs.length}`);
+  assert.equal(t.log.commits.length, 1);
+  assert.deepEqual(t.log.cancels, []);
+  t.unmount();
+});
+
+test('a right click by a mouse during a drag opens the menu and is not taken for a hold: the drag goes on and commits once', async () => {
+  const t = controlled(0.5);
+  const well = t.q<HTMLElement>('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  await drag(well, 10, [20, 30, 40], false);
+  await act(async () => void well.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 10 })));
+  assert.ok(dom.document.querySelector('[role="menu"]'), 'its menu');
+  assert.deepEqual(t.log.cancels, [], 'a mouse’s right click cancels nothing');
+  await act(async () => {
+    pointer(well, 'pointermove', 50);
+    await frame();
+  });
+  await act(async () => pointer(well, 'pointerup', 50));
+  assert.equal(t.log.commits.length, 1);
+  const open = dom.document.querySelector('[role="menu"]');
+  if (open) await act(async () => key(open, 'keydown', 'Escape'));
+  t.unmount();
 });

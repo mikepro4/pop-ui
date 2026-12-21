@@ -70,7 +70,7 @@ export type UseValue = {
   dragging: boolean;
   /** The number as written; empty when mixed or when the value is not a finite number. */
   shown: string;
-  /** The number with its unit's name: "0.64 seconds". For aria-valuetext. Empty when the value is not a finite number. */
+  /** The number with its unit's name: "0.64 seconds". For aria-valuetext. messages.noValue when the value is not a finite number. */
   said: string;
   /** On a name or a letter. */
   scrubProps: PointerHandlers & { onDoubleClick(): void };

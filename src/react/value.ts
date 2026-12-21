@@ -132,13 +132,11 @@ export function useValueControl(props: ValueProps): ValueControl {
       if (number.current) number.current.textContent = asMixed ? messages.mixed : written || NO_VALUE;
       const slider = well.current;
       if (slider && !p.loading) {
-        if (Number.isFinite(at)) slider.setAttribute('aria-valuenow', String(at));
-        else slider.removeAttribute('aria-valuenow');
+        // A slider always has a value now: a missing one (not a finite number) stands at the minimum, is written as a
+        // dash, and is said as messages.noValue.
+        slider.setAttribute('aria-valuenow', String(Number.isFinite(at) ? at : (p.min ?? 0)));
         const word = unitWord(p);
-        // A missing value (not a finite number) is written as a dash and said as nothing.
-        if (asMixed) slider.setAttribute('aria-valuetext', messages.mixed);
-        else if (written) slider.setAttribute('aria-valuetext', word ? `${written} ${word}` : written);
-        else slider.removeAttribute('aria-valuetext');
+        slider.setAttribute('aria-valuetext', asMixed ? messages.mixed : !written ? messages.noValue : word ? `${written} ${word}` : written);
       }
     },
     [messages],
@@ -327,7 +325,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
           'aria-describedby': describedBy,
           'aria-valuemin': props.min,
           'aria-valuemax': props.max,
-          'aria-valuenow': Number.isFinite(value) ? value : undefined,
+          'aria-valuenow': Number.isFinite(value) ? value : (props.min ?? 0),
           'aria-valuetext': v.said || undefined,
           'aria-disabled': props.disabled ? true : undefined,
           'aria-invalid': props.error ? true : undefined,

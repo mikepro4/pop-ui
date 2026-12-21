@@ -3,6 +3,8 @@
 
 export type Messages = {
   mixed: string;
+  /** Said of a value that is not a finite number (the field shows a dash). */
+  noValue: string;
   loading: string;
   addKeyframe: string;
   deleteKeyframe: string;
@@ -31,6 +33,7 @@ export type Messages = {
 
 export const MESSAGES: Messages = {
   mixed: 'Mixed',
+  noValue: 'No value',
   loading: 'Loading',
   addKeyframe: 'Add a keyframe',
   deleteKeyframe: 'Delete the keyframe',

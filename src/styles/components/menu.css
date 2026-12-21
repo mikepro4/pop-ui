@@ -62,7 +62,9 @@
     flex: 1;
   }
 
+  /* Key hints are for a keyboard at a desk: none under a finger. */
   .pu-menu__keys {
+    display: var(--pu-desk-only);
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
   }

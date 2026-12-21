@@ -78,6 +78,29 @@ export function MenuAt(props: MenuAtProps): JSX.Element | null {
     // Once, when it has been placed.
   }, [place === null]);
 
+  // Opened by a hold, the finger is still down: its release comes after the menu took focus, and the browser may move
+  // focus with it (to the body). So focus is put on the menu again just after that release, unless it is inside.
+  useEffect(() => {
+    if (at.byKeyboard) return;
+    const view = panel.current?.ownerDocument.defaultView;
+    if (!view) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const box = panel.current;
+        if (box && !box.contains(box.ownerDocument.activeElement)) box.focus({ preventScroll: true });
+      }, 0);
+    };
+    view.addEventListener('pointerup', again, true);
+    view.addEventListener('touchend', again, true);
+    return () => {
+      clearTimeout(timer);
+      view.removeEventListener('pointerup', again, true);
+      view.removeEventListener('touchend', again, true);
+    };
+  }, []);
+
   // A press outside closes it without moving focus; so does the window losing focus.
   useEffect(() => {
     const doc = panel.current?.ownerDocument;

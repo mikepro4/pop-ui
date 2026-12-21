@@ -522,11 +522,12 @@ export function useValue(options: UseValueOptions): UseValue {
   const precision = o.precision ?? precisionOf(o.step);
   const shownValue = typed ?? o.value;
   const written = o.format ? o.format(shownValue) : writeValue(shownValue, { locale, decimals: decimalsOf(o.step), precision });
-  // A value that is not a finite number is missing: nothing is written or said (never "NaN"), and the field shows a dash.
+  // A value that is not a finite number is missing: nothing is written (never "NaN"), the field shows a dash, and it is
+  // said as messages.noValue.
   const missing = !Number.isFinite(shownValue);
   const shown = (o.mixed && typed === null) || missing ? '' : written;
   const unitName = o.unit ? (messages.units[o.unit] ?? o.unit) : '';
-  const said = o.mixed && typed === null ? messages.mixed : missing ? '' : unitName ? `${written} ${unitName}` : written;
+  const said = o.mixed && typed === null ? messages.mixed : missing ? messages.noValue : unitName ? `${written} ${unitName}` : written;
 
   const onKeyUp = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
