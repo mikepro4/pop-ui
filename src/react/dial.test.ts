@@ -264,7 +264,7 @@ test('the pad: “-12” then Done commits −12; past max is set to max with th
   assert.equal(dom.document.querySelector('.pu-pad__line')?.textContent, '-50 to 50, was 3');
   click(key('1'));
   click(key('2'));
-  click(key('minus'));
+  click(key('sign'));
   assert.equal(dom.document.querySelector('.pu-pad__number')?.textContent, '−12');
   click(key('done'));
   assert.equal(log.commits.at(-1)?.value, -12);
@@ -272,17 +272,17 @@ test('the pad: “-12” then Done commits −12; past max is set to max with th
   await wait(200);
   click(figure());
   await wait(TYPE_WAIT_MS + 40);
-  for (const k of ['9', '9', 'delete', 'point', '5']) click(key(k));
+  for (const k of ['9', '9', 'erase', 'point', '5']) click(key(k));
   assert.equal(dom.document.querySelector('.pu-pad__number')?.textContent, '9.5');
-  click(key('delete'));
-  click(key('delete'));
+  click(key('erase'));
+  click(key('erase'));
   click(key('7'));
   click(key('7'));
   assert.ok(dom.document.querySelector('.pu-pad[data-error]'), 'out of range: the line says so');
   assert.equal(dom.document.querySelector('.pu-pad__line')?.textContent, 'Between -50 and 50: set to 50');
   click(key('done'));
   assert.equal(log.commits.at(-1)?.value, 50);
-  assert.equal(key('delete')?.getAttribute('aria-label') ?? 'Delete a figure', 'Delete a figure');
+  assert.equal(key('erase')?.getAttribute('aria-label'), 'Erase the last digit');
 });
 
 test('its keys through useValue: arrows step (⇧ ten, ⌥ a tenth), Page ten, Home and End the limits; a held key is one commit', () => {
@@ -468,4 +468,80 @@ test('a row under touch: the key slot keeps its own press; dial={false} keeps th
   n.unmount();
   const desk = mount(h(Row, { log }));
   assert.ok(!desk.host.querySelector('.pu-value-row')?.hasAttribute('data-dial'), 'at a desk: the row as it was');
+});
+
+test('minus pressed three times 100 ms apart: one commit, 500 ms after the last press and not before', async () => {
+  const log = newLog();
+  dial(log);
+  const minus = dom.document.querySelector<HTMLElement>('.pu-dial__step')!;
+  click(minus);
+  await wait(100);
+  click(minus);
+  await wait(100);
+  click(minus);
+  assert.deepEqual(log.inputs, [0.63, 0.62, 0.61]);
+  await wait(STEP_RUN_MS - 150);
+  assert.equal(log.commits.length, 0, 'not before 500 ms after the last press');
+  await wait(250);
+  assert.equal(log.commits.length, 1);
+  assert.equal(log.commits[0]?.value, 0.61);
+});
+
+test('Esc during a running flick cancels it: back to where it began, nothing committed', async () => {
+  const log = newLog();
+  dial(log, { max: 100 });
+  const t = { pointerType: 'touch', pointerId: 2 };
+  await act(async () => pointer(ruler(), 'pointerdown', 600, t));
+  for (const x of [560, 520, 480, 440]) {
+    await act(async () => pointer(ruler(), 'pointermove', x, t));
+    await wait(16);
+  }
+  await act(async () => pointer(ruler(), 'pointerup', 440, { ...t, buttons: 0 }));
+  await wait(20);
+  assert.ok(root().hasAttribute('data-running'), 'still running when Esc comes');
+  typeKey(dom.document.body, 'Escape');
+  assert.ok(!root().hasAttribute('data-running'), 'stopped');
+  assert.deepEqual(log.cancels, [0.64]);
+  await wait(100);
+  assert.equal(log.commits.length, 0);
+  assert.equal(dom.document.querySelector('.pu-dial__number')?.textContent, '0.64');
+});
+
+test('a late frame of a flick moves the scale at most 32 ms’ worth', async () => {
+  // Frames and time by hand: each frame runs when the test says, at the time it says.
+  const queued: FrameRequestCallback[] = [];
+  const raf = dom.requestAnimationFrame;
+  const caf = dom.cancelAnimationFrame;
+  const now = performance.now;
+  let clockAt = 1000;
+  dom.requestAnimationFrame = (fn: FrameRequestCallback) => (queued.push(fn), queued.length);
+  dom.cancelAnimationFrame = () => {};
+  performance.now = () => clockAt;
+  const step = (ms: number) => {
+    clockAt += ms;
+    const run = queued.splice(0, queued.length);
+    act(() => run.forEach((fn) => fn(clockAt)));
+  };
+  try {
+    const log = newLog();
+    dial(log, { max: 100 });
+    const t = { pointerType: 'touch', pointerId: 2 };
+    act(() => pointer(ruler(), 'pointerdown', 600, t));
+    for (const x of [560, 520, 480, 440]) {
+      act(() => pointer(ruler(), 'pointermove', x, t));
+      step(16);
+    }
+    act(() => pointer(ruler(), 'pointerup', 440, { ...t, buttons: 0 }));
+    assert.ok(root().hasAttribute('data-running'), 'a flick of 2.5 px a ms');
+    const before = log.inputs.at(-1) ?? 0;
+    step(500);
+    const moved = Math.abs((log.inputs.at(-1) ?? 0) - before) * 24;
+    // 2,400 px for 100 units: 24 px a unit. Uncapped, 500 ms at 2.5 px a ms would be hundreds of px.
+    assert.ok(moved <= 2.5 * 32 + 24, `moved ${moved} px in one late frame`);
+    assert.ok(moved > 0, 'it moved');
+  } finally {
+    dom.requestAnimationFrame = raf;
+    dom.cancelAnimationFrame = caf;
+    performance.now = now;
+  }
 });

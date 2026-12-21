@@ -200,17 +200,17 @@ test('Section: controlled and uncontrolled; onOpenChange; disabled does not fold
 });
 
 test('Section: storageKey: the first render uses defaultOpen; the remembered choice after mount, with no movement; a press remembers', () => {
-  dom.localStorage.setItem(`${STORE_PREFIX}inspector.glow`, '0');
+  dom.localStorage.setItem(`${STORE_PREFIX}inspector.glow`, 'folded');
   const m = mount(h(Section, { title: 'Glow', storageKey: 'inspector.glow', children: 'x' }));
   assert.equal(toggles()[0]?.getAttribute('aria-expanded'), 'false', 'remembered, after the first paint');
   assert.equal(m.host.querySelector('.pu-section')?.hasAttribute('data-animate'), false, 'restored without movement');
   click(toggles()[0]!);
-  assert.equal(dom.localStorage.getItem(`${STORE_PREFIX}inspector.glow`), '1');
+  assert.equal(dom.localStorage.getItem(`${STORE_PREFIX}inspector.glow`), 'open');
 });
 
 test('Section: a server renders defaultOpen, whatever was remembered', async () => {
   const { renderToString } = await import('react-dom/server');
-  dom.localStorage.setItem(`${STORE_PREFIX}inspector.glow`, '0');
+  dom.localStorage.setItem(`${STORE_PREFIX}inspector.glow`, 'folded');
   const html = renderToString(h(Section, { title: 'Glow', storageKey: 'inspector.glow', children: 'x' }));
   assert.match(html, /aria-expanded="true"/);
   assert.doesNotMatch(html, /inert/);

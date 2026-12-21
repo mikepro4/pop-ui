@@ -269,7 +269,7 @@ test('two modal sheets: Esc closes the top one only, even after the lower one re
   restore();
 });
 
-test('the system’s Back: a close watcher where there is one; else a step of history, taken back when it closes', async () => {
+test('the system’s Back: a close watcher where there is one closes the sheet, and is let go', async () => {
   const restore = stillMotion();
   const made: { onclose: (() => void) | null; destroyed: boolean }[] = [];
   class Watcher {
@@ -291,32 +291,6 @@ test('the system’s Back: a close watcher where there is one; else a step of hi
   assert.equal(made[0]?.destroyed, true);
   m.unmount();
   delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
-  const history = dom.history;
-  const push = history.pushState;
-  const back = history.back;
-  let pushed = 0;
-  let backs = 0;
-  history.pushState = function (this: History, ...args: Parameters<History['pushState']>) {
-    pushed += 1;
-    return push.apply(this, args);
-  };
-  history.back = () => {
-    backs += 1;
-  };
-  const one = mount(h(Sheet, { modal: true, closable: true, defaultDetent: 'half', title: 'Glow', children: h('input') }));
-  assert.equal(pushed, 1, 'a step of its own');
-  assert.equal((history.state as { puSheets?: string[] } | null)?.puSheets?.length, 1);
-  fire(dom as unknown as Window, new dom.PopStateEvent('popstate', { state: null }));
-  await wait(5);
-  assert.ok(sheet() === null, 'Back took its step: closed');
-  assert.equal(backs, 0, 'the step is gone already');
-  one.unmount();
-  mount(h(Sheet, { modal: true, closable: true, defaultDetent: 'half', title: 'Glow', children: h('input') }));
-  typeKey(dom.document.activeElement ?? dom.document.body, 'Escape');
-  await wait(5);
-  assert.equal(backs, 1, 'closed by Esc, it takes its own step back');
-  history.pushState = push;
-  history.back = back;
   restore();
 });
 

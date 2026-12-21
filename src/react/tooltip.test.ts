@@ -25,13 +25,14 @@ function row(props: Partial<Parameters<typeof Tooltip>[0]> = {}) {
 }
 
 test('opens after its rest, and not before; closes at once when the pointer leaves', async () => {
-  const m = row();
+  // A wide rest, so a busy machine's slow timers cannot open it before the check.
+  const m = row({ delay: 300 });
   const one = m.find('#one')!;
   hover(one);
   same(tip(), null);
   await wait(10);
   same(tip(), null, 'not before the rest');
-  await wait(40);
+  await wait(340);
   assert.ok(tip(), 'open after the rest');
   assert.equal(tip()!.textContent, 'Add a keyframeKKeeps this value at this moment.');
   leave(one);

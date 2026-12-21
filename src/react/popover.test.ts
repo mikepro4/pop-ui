@@ -456,21 +456,32 @@ test('a popover stays open when the window loses focus', async () => {
   m.unmount();
 });
 
-test('held to its room, a part keeps where its own scrollers were and reads no scroller deeper inside', async () => {
-  const { standBeside } = await import('./float.ts');
+test('held to its room, a part keeps the scroll of a scroller deep inside it across a re-place, reads none, and forgets on close', async () => {
+  const { keepScroll, standBeside } = await import('./float.ts');
   const part = dom.document.createElement('div');
   const body = dom.document.createElement('div');
   const deep = dom.document.createElement('div');
-  body.append(deep);
+  const still = dom.document.createElement('div');
+  body.append(deep, still);
   part.append(body);
   dom.document.body.append(part);
-  let deepReads = 0;
-  let bodyTop = 30;
-  Object.defineProperty(body, 'scrollTop', { configurable: true, get: () => bodyTop, set: (v: number) => (bodyTop = v) });
-  Object.defineProperty(deep, 'scrollTop', { configurable: true, get: () => (deepReads += 1, 12), set: () => {} });
-  part.style.maxHeight = '100px';
+  let deepTop = 0;
+  let stillReads = 0;
+  Object.defineProperty(deep, 'scrollTop', { configurable: true, get: () => deepTop, set: (v: number) => (deepTop = v) });
+  Object.defineProperty(still, 'scrollTop', { configurable: true, get: () => (stillReads += 1, 0), set: () => {} });
+  const stop = keepScroll(part);
+  deepTop = 200;
+  deep.dispatchEvent(new dom.Event('scroll'));
+  // Letting the held height go scrolls it back to the top, as a browser does.
+  deepTop = 0;
   standBeside(part, { left: 10, top: 10, right: 20, bottom: 20 }, { side: 'bottom' }, true);
-  assert.equal(bodyTop, 30, 'its body’s place put back');
-  assert.equal(deepReads, 0, 'a scroller with a height of its own is not read');
+  assert.equal(deepTop, 200, 'the deep list is where it was');
+  assert.equal(stillReads, 0, 'nothing that never scrolled is read');
+  stop();
+  deepTop = 90;
+  deep.dispatchEvent(new dom.Event('scroll'));
+  deepTop = 0;
+  standBeside(part, { left: 10, top: 10, right: 20, bottom: 20 }, { side: 'bottom' }, true);
+  assert.equal(deepTop, 0, 'closed: its listener is gone and nothing is put back');
   part.remove();
 });
