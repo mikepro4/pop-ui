@@ -4,9 +4,10 @@
  * list and the numbers, 1.45 parts to 1; at 260 px and under the list drops its amounts. Under a finger the list is a
  * strip of chips (--pu-lights-strip).
  *
- * The picture keeps the frame's ratio and never takes more than --pu-lights-picture-most of the window's height (it
- * narrows instead), so it is seen whole with the tools above it, upright or turned. Round the frame lies the stage,
- * where a finger scrolls the page on; on the frame's own area fingers are the picture's.
+ * The picture keeps the frame's ratio. Under a finger it never takes more than --pu-lights-picture-most of the
+ * window's height (it narrows instead), so on a phone held upright it is seen whole with the tools above it and the
+ * list below stays in reach; at a desk it takes its column's whole width, however short the window. Round the frame
+ * lies the stage, where a finger scrolls the page on; on the frame's own area fingers are the picture's.
  *
  * On the picture, every line stands on the work, so it is the same in both themes, and has a dark line under it so it
  * reads on a bright picture as the handles' dark ring does:
@@ -121,8 +122,10 @@
 
   /* -------------------------------------------------------------------------------------------- on the picture */
 
+  /* Held to the height only under a finger: --pu-lights-strip is the scope's switch for the touch form (1 there, 0
+     at a desk), and at a desk the second term, the whole width, is always the larger. */
   .pu-lights .pu-frame__picture {
-    max-width: calc(var(--pu-lights-picture-most) * var(--pu-lights-ratio));
+    max-width: max(calc(var(--pu-lights-picture-most) * var(--pu-lights-ratio)), calc(100% * (1 - var(--pu-lights-strip))));
     margin-inline: auto;
     background: var(--pu-lights-stage);
     touch-action: pan-y;

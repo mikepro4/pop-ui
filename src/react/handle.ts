@@ -39,6 +39,8 @@ export type HandleProps = {
   selected?: boolean;
   /** Its fill (a point: the colour of what it places). */
   colour?: string;
+  /** A short mark drawn small beside it (a light's number, as its list says it): seen only, for its name says it. */
+  tag?: string;
   /** A bar's axis, or a point held to one axis. Default both (a bar: x). */
   axis?: 'x' | 'y' | 'both';
   /** A knob's stalk starts here, in shares of the picture. */
@@ -242,6 +244,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     style: colour ? ({ '--pu-handle-colour': colour } as Record<string, string>) : undefined,
   });
   const stalk = kind === 'knob' && props.stalk ? h('span', { className: 'pu-handle__stalk', ref: stalkEl, 'aria-hidden': true }) : null;
+  const tag = props.tag ? h('span', { className: 'pu-handle__tag', 'aria-hidden': true }, props.tag) : null;
   const target = h(
     'button',
     {
@@ -285,6 +288,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
     },
     stalk,
     mark,
+    tag,
   );
   const tip = h(Tooltip, {
     label: reason ?? label,

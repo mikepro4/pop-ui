@@ -3,8 +3,8 @@
 // reach).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lightAt, lightsToFrame, type Light, type LightsValue } from '../lights/field.ts';
-import { LIMITS, addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, spreadLights, stageOf, toStage, wrapDegrees } from './lights-edit.ts';
+import { frameToLights, lightAt, type Light, type LightsValue } from '../lights/field.ts';
+import { addLight, changedPaths, deleteLights, duplicateLights, fourPlaces, fromStage, lightInLimits, mirrorLights, reorderLight, sameValue, shiftSpan, spreadLights, stageOf, toStage, wholeInLimits, wrapDegrees } from './lights-edit.ts';
 
 const value = (more: Partial<LightsValue> = {}): LightsValue => ({
   zoom: 1,
@@ -94,16 +94,93 @@ test('the stage reaches at most half a frame past each edge: a light further out
   assert.ok(toStage(far, 16 / 9, stage, far.lights[0]!).x > 1, 'drawn at the edge as a ring');
 });
 
-test('the shift’s limit: at the most zoom it brings the arrangement’s edge, on the side it covers the frame by, to the frame’s middle, at any aspect', () => {
-  assert.equal(LIMITS.shift[1], LIMITS.zoom[1] / 2);
-  for (const [aspect, ratio] of [[16 / 9, 16 / 9], [1, 16 / 9], [3, 16 / 9], [9 / 16, 1], [2, 0.5]] as const) {
-    const most = LIMITS.zoom[1];
-    const acrossCovers = ratio / aspect >= 1;
-    const v = value({ aspect, zoom: most, x: acrossCovers ? -LIMITS.shift[1] : 0, y: acrossCovers ? 0 : -LIMITS.shift[1] });
-    const edge = lightsToFrame(v, ratio, acrossCovers ? { x: aspect, y: 0.5 } : { x: aspect / 2, y: 1 });
-    const along = acrossCovers ? edge.x : edge.y;
-    assert.ok(Math.abs(along - 0.5) < 1e-9, `${aspect} on ${ratio}: ${along}`);
+/** Whether the rule holds: the frame's middle inside the arrangement, or the arrangement's middle inside the frame. */
+function ruleHolds(v: LightsValue, ratio: number, slack = 2e-3): boolean {
+  const m = frameToLights(v, ratio, { x: 0.5, y: 0.5 });
+  const inside = m.x >= -slack && m.x <= v.aspect + slack && m.y >= -slack && m.y <= 1 + slack;
+  return inside || (Math.abs(v.x) <= 0.5 + slack && Math.abs(v.y) <= 0.5 + slack);
+}
+
+/** How many of 41 × 41 places spread over the frame fall inside the arrangement. */
+function covered(v: LightsValue, ratio: number): number {
+  let n = 0;
+  for (let i = 0; i <= 40; i += 1)
+    for (let j = 0; j <= 40; j += 1) {
+      const p = frameToLights(v, ratio, { x: i / 40, y: j / 40 });
+      if (p.x >= 0 && p.x <= v.aspect && p.y >= 0 && p.y <= 1) n += 1;
+    }
+  return n;
+}
+
+test('the shift’s limit follows the zoom: at every zoom, turn and aspect part of the arrangement stays in the frame', () => {
+  // A steady stream of numbers, the same on every run.
+  let seed = 7;
+  const next = (): number => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let k = 0; k < 400; k += 1) {
+    const ratio = [16 / 9, 1, 9 / 16, 2.4][k % 4]!;
+    const asked = value({
+      aspect: 0.25 + next() * 3.75,
+      zoom: 0.3 + next() * 2.7,
+      turn: next() * 360 - 180,
+      x: (next() - 0.5) * 12,
+      y: (next() - 0.5) * 12,
+    });
+    const held = wholeInLimits(asked, ratio);
+    assert.ok(ruleHolds(held, ratio), `${k}: ${JSON.stringify([ratio, held.aspect, held.zoom, held.turn, held.x, held.y])}`);
+    assert.ok(covered(held, ratio) > 0, `${k}: the frame is not empty`);
+    // Held again, it stays where it is: the limit is a place, not a pull.
+    const again = wholeInLimits(held, ratio);
+    assert.deepEqual([again.x, again.y], [held.x, held.y]);
   }
+  // A shift inside the limit is never moved.
+  const small = value({ zoom: 0.5, turn: 30, x: 0.2, y: -0.3 });
+  assert.deepEqual([wholeInLimits(small, 16 / 9).x, wholeInLimits(small, 16 / 9).y], [0.2, -0.3]);
+});
+
+test('the shift’s limit at zoom 1 is where the arrangement’s edge meets the frame’s middle; it grows with the zoom', () => {
+  const ratio = 16 / 9;
+  // The review's case: at zoom 1 a shift of 1.5 left the frame empty. It now stops at 0.5.
+  const one = wholeInLimits(value({ zoom: 1, x: 1.5 }), ratio);
+  assert.equal(one.x, 0.5);
+  assert.ok(covered(one, ratio) > 0);
+  assert.ok(covered(value({ zoom: 1, x: 1.5 }), ratio) === 0, 'where it was allowed to go before: nothing in the frame');
+  // Zoomed in, the arrangement's far edge can be brought to the frame's middle: three times as far at zoom 3.
+  assert.equal(wholeInLimits(value({ zoom: 3, x: 9 }), ratio).x, 1.5);
+  assert.equal(wholeInLimits(value({ zoom: 2, y: -9 }), ratio).y, -1);
+  // Zoomed out under the frame, its middle may still go to the frame's edge, never past it.
+  assert.deepEqual([wholeInLimits(value({ zoom: 0.3, x: 9, y: 9 }), ratio).x, wholeInLimits(value({ zoom: 0.3, x: 9, y: 9 }), ratio).y], [0.5, 0.5]);
+  // The rows' spans say the same.
+  assert.deepEqual(shiftSpan(value({ zoom: 1 }), ratio, 'x'), [-0.5, 0.5]);
+  assert.deepEqual(shiftSpan(value({ zoom: 3 }), ratio, 'x').map((n) => Math.round(n * 1e9) / 1e9), [-1.5, 1.5]);
+  assert.deepEqual(shiftSpan(value({ zoom: 0.3 }), ratio, 'y'), [-0.5, 0.5]);
+  // At either end of a span, turned, the rule holds and nothing is moved.
+  for (const turn of [0, 30, 90, -135]) {
+    const v = value({ zoom: 2.2, turn, y: 0.4, aspect: 1.2 });
+    const [lo, hi] = shiftSpan(v, ratio, 'x');
+    for (const x of [lo, hi]) {
+      const held = wholeInLimits({ ...v, x }, ratio);
+      assert.ok(Math.abs(held.x - x) < 1e-3, `${turn}°: ${x} held to ${held.x}`);
+      assert.ok(ruleHolds(held, ratio));
+    }
+    assert.ok(!ruleHolds({ ...v, x: hi + 0.05 }, ratio) && !ruleHolds({ ...v, x: lo - 0.05 }, ratio), `${turn}°: past the span the rule breaks`);
+  }
+});
+
+test('a shift already past its limit is kept, drawn and brought back, never thrown away; it only goes no further out', () => {
+  const ratio = 16 / 9;
+  const stored = value({ zoom: 1, x: 1.5, y: -0.2 });
+  // A change of something else keeps it where it is.
+  assert.equal(wholeInLimits({ ...stored, edge: 5 }, ratio, stored).x, 1.5);
+  assert.equal(wholeInLimits({ ...stored, turn: 20 }, ratio, stored).x, 1.5);
+  // Brought back by any amount, or held where it was; never further out.
+  assert.equal(wholeInLimits({ ...stored, x: 1.2 }, ratio, stored).x, 1.2);
+  assert.equal(wholeInLimits({ ...stored, x: 0.1 }, ratio, stored).x, 0.1);
+  assert.equal(wholeInLimits({ ...stored, x: 2.5 }, ratio, stored).x, 1.5);
+  // Its row moves from the limit on the other side to where it is.
+  assert.deepEqual(shiftSpan(stored, ratio, 'x'), [-0.5, 1.5]);
+  // Once brought in, the limit holds again.
+  const back = wholeInLimits({ ...stored, x: 0.3 }, ratio, stored);
+  assert.equal(wholeInLimits({ ...back, x: 1.5 }, ratio, back).x, 0.5);
 });
 
 test('values read by content: the lights reordered is a change ("lights"), the sequence copied is none, a stop changed is', () => {

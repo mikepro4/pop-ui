@@ -16,6 +16,9 @@
  *   focus     from the keyboard: an even 1.5 px accent ring round the mark, apart from it
  *   dragging  data-dragging: it follows the pointer exactly, no easing
  *   disabled  at 40%, its reason in its tooltip
+ *
+ *   tag       a short mark beside it (a light's number): small, white with a dark edge like the rings, at the mark's
+ *             upper right; seen only, it takes no press
  */
 
 @layer pop-ui.components {
@@ -197,6 +200,23 @@
     cursor: var(--pu-cursor-resize-ns);
   }
 
+  /* A tag beside the mark, at its upper right, clear of it: it reads on any picture by a dark edge, and takes no press. */
+  .pu-handle__tag {
+    position: absolute;
+    bottom: calc(50% + var(--pu-handle-size) * var(--pu-handle-grow) / 2 - var(--pu-space-1));
+    left: calc(50% + var(--pu-handle-size) * var(--pu-handle-grow) / 2 + var(--pu-space-0-5));
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--pu-canvas-handle);
+    text-shadow:
+      0 0 1px var(--pu-handle-dark),
+      0 0 2px var(--pu-handle-dark),
+      0 0 3px var(--pu-handle-dark);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
   /* A knob's stalk, from the knob back to what it turns; drawn by the part's length and turn, under the mark. */
   .pu-handle__stalk {
     position: absolute;
@@ -232,6 +252,14 @@
     .pu-handle__stalk {
       forced-color-adjust: none;
       background: CanvasText;
+    }
+
+    .pu-handle__tag {
+      forced-color-adjust: none;
+      padding-inline: var(--pu-space-0-5);
+      background: Canvas;
+      color: CanvasText;
+      text-shadow: none;
     }
   }
 }
