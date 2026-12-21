@@ -11,6 +11,7 @@ import { createElement, Fragment, useEffect, useId, useRef, useState, type JSX, 
 import { announce } from './announce.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
+import { MinusIcon, PlusIcon } from '../icons/icons.ts';
 import { Glyph } from './glyphs.ts';
 import { Keyframe } from './keyframe.ts';
 import { useMessages } from './messages-provider.ts';
@@ -602,12 +603,12 @@ function DialBase(props: DialProps): JSX.Element {
         createElement(
           'button',
           { type: 'button', className: 'pu-dial__step', 'aria-label': messages.less(label, byWords), disabled: off || undefined, onClick: () => bump(-1) },
-          createElement(Glyph, { name: 'minus' }),
+          createElement(MinusIcon, {}),
         ),
         createElement(
           'button',
           { type: 'button', className: 'pu-dial__step', 'aria-label': messages.more(label, byWords), disabled: off || undefined, onClick: () => bump(1) },
-          createElement(Glyph, { name: 'plus' }),
+          createElement(PlusIcon, {}),
         ),
         createElement('span', { ref: chip, className: 'pu-dial__fine', 'aria-live': 'polite' }),
         createElement('button', { type: 'button', className: 'pu-dial__reset', disabled: off || undefined, onClick: reset }, messages.resetWord),
@@ -694,7 +695,7 @@ function NumberPad(props: NumberPadProps): JSX.Element {
     key === 'delete'
       ? createElement(Glyph, { name: 'delete-back' })
       : key === 'minus'
-        ? createElement(Glyph, { name: 'minus' })
+        ? createElement(MinusIcon, {})
         : key === 'point'
           ? '.'
           : key === 'reset'
