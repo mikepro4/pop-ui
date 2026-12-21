@@ -388,9 +388,13 @@ const keyed = (/** @type {unknown} */ value) =>
  */
 function partialDiffers(/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {Map<unknown, Set<unknown>>} */ pairs = new Map()) {
   if (Object.is(actual, expected)) return undefined;
-  // Equal in full is equal in part: only the parts that differ are walked into.
-  const agree = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
-    isDeepStrictEqual(a, b) || (tooLarge(a) || tooLarge(b) ? partialDiffers(a, b, pairs) === undefined : smallPartial(a, b));
+  // Equal in full is equal in part: only the parts that differ are walked into. A primitive is equal in part only
+  // when it is equal in full.
+  const agree = (/** @type {unknown} */ a, /** @type {unknown} */ b) => {
+    if (isDeepStrictEqual(a, b)) return true;
+    if (!isObject(a) || !isObject(b)) return false;
+    return tooLarge(a) || tooLarge(b) ? partialDiffers(a, b, pairs) === undefined : smallPartial(a, b);
+  };
   if (Array.isArray(actual) && Array.isArray(expected)) {
     let next = 0;
     for (let i = 0; i < actual.length && next < expected.length; i += 1) if (agree(actual[i], expected[next])) next += 1;
