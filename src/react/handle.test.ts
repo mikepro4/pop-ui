@@ -443,3 +443,33 @@ test('a tag’s look: a plate of the rings’ dark laid twice, clear of the chos
   assert.match(css, new RegExp(`\\.pu-handle__tag\\[data-at="bottom-right"\\],\\s*\\.pu-handle__tag\\[data-at="bottom-left"\\] \\{\\s*top: calc\\(${reach}\\);\\s*bottom: auto;`));
   assert.match(css, /@media \(forced-colors: active\) \{[\s\S]*\.pu-handle__tag \{\s*forced-color-adjust: none;[^}]*background: Canvas;\s*color: CanvasText;/);
 });
+
+test('Esc during a held arrow stays with the handle: the frame does not take the focus to the picture', async () => {
+  const t = setup();
+  await act(async () => t.button.focus());
+  await act(async () => key(t.button, 'keydown', 'ArrowRight'));
+  await act(async () => key(t.button, 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(t.button, 'keydown', 'Escape'));
+  same(dom.document.activeElement, t.button);
+  assert.deepEqual([t.heard.commits.length, t.heard.cancels.length], [0, 1]);
+  await act(async () => key(t.button, 'keyup', 'ArrowRight'));
+  assert.equal(t.heard.commits.length, 0, 'the release after Esc does nothing');
+});
+
+test('a held arrow ends as its own step when a drag of the handle begins; Esc after the drag takes nothing back', async () => {
+  const t = setup();
+  await act(async () => key(t.button, 'keydown', 'ArrowRight'));
+  await act(async () => key(t.button, 'keydown', 'ArrowRight', { repeat: true }));
+  await drag(t.button, { x: 10, y: 10 }, [{ x: 30, y: 10 }, { x: 50, y: 10 }]);
+  assert.deepEqual(
+    t.heard.commits.map((c) => [c.from.x, c.value.x]),
+    [
+      [0.5, 0.52],
+      [0.52, 0.62],
+    ],
+    'the keys, then the drag from where they left it',
+  );
+  await act(async () => key(t.button, 'keydown', 'Escape'));
+  await act(async () => key(t.button, 'keyup', 'ArrowRight'));
+  assert.deepEqual([t.heard.commits.length, t.heard.cancels.length], [2, 0]);
+});

@@ -147,8 +147,13 @@ export function Handle(props: HandleProps): JSX.Element | null {
     disabled: off || geometry.disabled,
     onPress: (at) => {
       const p = latest.current.props;
+      // A held arrow ends as its own commit before a press begins, and the drag goes on from where the keys left it
+      // (the place given may not show that commit yet).
+      const k = keyed.current;
+      endKeys();
+      const from = k ? k.at : { x: p.x, y: p.y };
       // Whether it was chosen before this press: a press chooses it, but under a finger only a tap before moves it.
-      grip.current = { from: { x: p.x, y: p.y }, at: { x: p.x, y: p.y }, chosen: p.selected };
+      grip.current = { from, at: from, chosen: p.selected };
       p.onPress?.(modsOf(at));
     },
     onStart: (at) => {
@@ -220,6 +225,16 @@ export function Handle(props: HandleProps): JSX.Element | null {
       if (!lines) return;
       event.preventDefault();
       openMenu(placeAt(event.currentTarget));
+      return;
+    }
+    if (event.key === 'Escape' && keyed.current) {
+      // Esc during a held arrow: the handle returns where the keys began, nothing is committed, and the key's release
+      // does nothing.
+      event.preventDefault();
+      event.stopPropagation();
+      const k = keyed.current;
+      keyed.current = null;
+      props.onCancel?.(k.from, k.gesture);
       return;
     }
     if (off) return;

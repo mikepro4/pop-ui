@@ -1,0 +1,292 @@
+// Value (a track and a field) and ValueRow at a desk, their gestures under every kind of consumer
+// (consumers.test-helper.ts): one commit, one step of history, the end the same as under a consumer of commits only,
+// undo back exactly to where it began; Esc cancels.
+import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { cleanup, mountTree } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import { act, createElement as h } from 'react';
+import { PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { Value, type ValueProps } from './value.ts';
+import { ValueRow, type ValueRowProps } from './value-row.ts';
+
+afterEach(cleanup);
+
+const TRACK = { label: 'Glow', look: 'track', min: 0, max: 2, step: 0.01, resetValue: 0, unit: 's' } as const;
+const FIELD = { label: 'Width', look: 'field', prefix: 'W', step: 1, resetValue: 0, unit: 'px', min: -1000, max: 1000 } as const;
+
+function mountValue(consumer: Consumer, start: number, spec: Partial<ValueProps>, row = false) {
+  const probe = newProbe<number>(consumer, start);
+  function Page() {
+    const c = useConsumer(probe);
+    const props = { ...spec, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel } as ValueProps;
+    return row ? h(ValueRow, props as unknown as ValueRowProps) : h(Value, props);
+  }
+  const t = mountTree(h(Page));
+  return { probe, t };
+}
+
+async function drag(probe: Probe<number>, el: Element, from: number, moves: readonly number[], mods: { shiftKey?: boolean; altKey?: boolean }[] = [], release = true) {
+  await act(async () => pointer(el, 'pointerdown', from));
+  for (const [i, x] of moves.entries()) {
+    await act(async () => {
+      pointer(el, 'pointermove', x, mods[i] ?? {});
+      await frame();
+    });
+    await act(async () => probe.tick());
+  }
+  if (release) await act(async () => pointer(el, 'pointerup', moves.at(-1) ?? from, mods.at(-1) ?? {}));
+}
+
+async function heldKey(probe: Probe<number>, el: Element, name: string, repeats: number, more: { shiftKey?: boolean; altKey?: boolean } = {}, release = true) {
+  await act(async () => key(el, 'keydown', name, more));
+  await act(async () => probe.tick());
+  for (let i = 0; i < repeats; i += 1) {
+    await act(async () => key(el, 'keydown', name, { ...more, repeat: true }));
+    await act(async () => probe.tick());
+  }
+  if (release) await act(async () => key(el, 'keyup', name, more));
+}
+
+type Case = { gesture: string; start: number; spec: Partial<ValueProps>; row?: boolean; cancel?: boolean; reference?: number; run(probe: Probe<number>, t: ReturnType<typeof mountTree>): Promise<void> };
+
+const well = (t: ReturnType<typeof mountTree>) => {
+  const el = t.q('.pu-value__well');
+  drawAt(el, 1, 200, 24);
+  return el;
+};
+
+const CASES: Case[] = [
+  { gesture: 'track drag (mouse)', start: 0.64, spec: TRACK, run: (p, t) => drag(p, well(t), 10, [20, 40, 60, 80]) },
+  { gesture: 'track drag, ⇧ pressed mid-drag', start: 0.64, spec: TRACK, run: (p, t) => drag(p, well(t), 10, [20, 40, 60, 80], [{}, {}, { shiftKey: true }, { shiftKey: true }]) },
+  { gesture: 'track drag, ⌥ pressed mid-drag', start: 0.64, spec: TRACK, run: (p, t) => drag(p, well(t), 10, [20, 40, 60, 80], [{}, { altKey: true }, { altKey: true }, { altKey: true }]) },
+  { gesture: 'track ↑ one press', start: 0.64, spec: TRACK, reference: 0.65, run: (p, t) => heldKey(p, well(t), 'ArrowUp', 0) },
+  { gesture: 'track ↑ held (3 repeats)', start: 0.64, spec: TRACK, reference: 0.68, run: (p, t) => heldKey(p, well(t), 'ArrowUp', 3) },
+  { gesture: 'track ⇧↑ held (3 repeats)', start: 0.64, spec: TRACK, reference: 1.04, run: (p, t) => heldKey(p, well(t), 'ArrowUp', 3, { shiftKey: true }) },
+  { gesture: 'track PageUp held (2 repeats)', start: 0.64, spec: TRACK, reference: 0.94, run: (p, t) => heldKey(p, well(t), 'PageUp', 2) },
+  {
+    gesture: 'track ↑ held then Esc',
+    start: 0.64,
+    spec: TRACK,
+    cancel: true,
+    run: async (p, t) => {
+      await heldKey(p, well(t), 'ArrowUp', 3, {}, false);
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      await act(async () => key(well(t), 'keyup', 'ArrowUp'));
+    },
+  },
+  {
+    gesture: 'track drag then Esc',
+    start: 0.64,
+    spec: TRACK,
+    cancel: true,
+    run: async (p, t) => {
+      await drag(p, well(t), 10, [20, 40, 60], [], false);
+      await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+      await act(async () => pointer(well(t), 'pointerup', 60));
+    },
+  },
+  { gesture: 'track double click (reset)', start: 0.64, spec: TRACK, reference: 0, run: async (_p, t) => void (await act(async () => void well(t).dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })))) },
+  {
+    gesture: 'menu Reset',
+    start: 0.64,
+    spec: TRACK,
+    reference: 0,
+    run: async (_p, t) => {
+      await act(async () => void well(t).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 })));
+      await act(async () => (dom.document.querySelector('[data-pu-line="reset"]') as HTMLElement).click());
+    },
+  },
+  {
+    gesture: 'menu Paste "+0.5"',
+    start: 0.64,
+    spec: TRACK,
+    reference: 1.14,
+    run: async (_p, t) => {
+      Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => Promise.resolve('+0.5'), writeText: () => Promise.resolve() } });
+      await act(async () => void well(t).dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 })));
+      await act(async () => (dom.document.querySelector('[data-pu-line="paste"]') as HTMLElement).click());
+      await act(async () => new Promise((r) => setTimeout(r, 5)));
+    },
+  },
+  // ---- field
+  { gesture: 'field prefix scrub', start: 10, spec: FIELD, run: (p, t) => drag(p, t.q('.pu-value__prefix'), 100, [104, 120, 140]) },
+  { gesture: 'field prefix scrub, ⇧ mid-drag', start: 10, spec: FIELD, run: (p, t) => drag(p, t.q('.pu-value__prefix'), 100, [104, 120, 140, 160], [{}, {}, { shiftKey: true }, { shiftKey: true }]) },
+  { gesture: 'field prefix scrub, ⌥ throughout', start: 10, spec: FIELD, run: (p, t) => drag(p, t.q('.pu-value__prefix'), 100, [104, 120, 140], [{ altKey: true }, { altKey: true }, { altKey: true }]) },
+  {
+    gesture: 'field typed "42" ↵',
+    start: 10,
+    spec: FIELD,
+    reference: 42,
+    run: async (_p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await typeInto(input, '42');
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    gesture: 'field typed "+10" ↵',
+    start: 10,
+    spec: FIELD,
+    reference: 20,
+    run: async (_p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await typeInto(input, '+10');
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    gesture: 'field typed "*2" ↵',
+    start: 10,
+    spec: FIELD,
+    reference: 20,
+    run: async (_p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await typeInto(input, '*2');
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    gesture: 'field ↑ ↑ ↑ (separate presses) then ↵',
+    start: 10,
+    spec: FIELD,
+    reference: 13,
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(input, 'keydown', 'ArrowUp'));
+        await act(async () => p.tick());
+        await act(async () => key(input, 'keyup', 'ArrowUp'));
+      }
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    gesture: 'field ↑ held (3 repeats) then blur',
+    start: 10,
+    spec: FIELD,
+    reference: 14,
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await heldKey(p, input, 'ArrowUp', 3);
+      await act(async () => input.blur());
+    },
+  },
+  {
+    gesture: 'field typed "+10" then ↑ then ↵',
+    start: 10,
+    spec: FIELD,
+    reference: 21,
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await typeInto(input, '+10');
+      await act(async () => key(input, 'keydown', 'ArrowUp'));
+      await act(async () => p.tick());
+      await act(async () => key(input, 'keyup', 'ArrowUp'));
+      await act(async () => key(input, 'keydown', 'Enter'));
+    },
+  },
+  {
+    gesture: 'field ↑ ↑ then Esc',
+    start: 10,
+    spec: FIELD,
+    cancel: true,
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      for (let i = 0; i < 2; i += 1) {
+        await act(async () => key(input, 'keydown', 'ArrowUp'));
+        await act(async () => p.tick());
+        await act(async () => key(input, 'keyup', 'ArrowUp'));
+      }
+      await act(async () => key(input, 'keydown', 'Escape'));
+    },
+  },
+  {
+    gesture: 'field ↑ ↑ then ⌘Z in the field (puts back)',
+    start: 10,
+    spec: FIELD,
+    cancel: true,
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      for (let i = 0; i < 2; i += 1) {
+        await act(async () => key(input, 'keydown', 'ArrowUp'));
+        await act(async () => p.tick());
+        await act(async () => key(input, 'keyup', 'ArrowUp'));
+      }
+      await act(async () => key(input, 'keydown', 'z', { metaKey: true }));
+      await act(async () => input.blur());
+    },
+  },
+  {
+    gesture: 'field ↑ in field then prefix scrub (two gestures)',
+    start: 10,
+    spec: FIELD,
+    run: async (p, t) => {
+      const input = t.q<HTMLInputElement>('input');
+      await act(async () => input.focus());
+      await act(async () => key(input, 'keydown', 'ArrowUp'));
+      await act(async () => p.tick());
+      await act(async () => key(input, 'keyup', 'ArrowUp'));
+      await drag(p, t.q('.pu-value__prefix'), 100, [104, 120]);
+    },
+  },
+  // ---- the row
+  { gesture: 'row: name scrub', start: 0.64, spec: TRACK, row: true, run: (p, t) => drag(p, t.q('.pu-value-row__name'), 100, [104, 120, 140]) },
+  { gesture: 'row: track drag', start: 0.64, spec: TRACK, row: true, run: (p, t) => drag(p, well(t), 10, [20, 40, 60]) },
+  { gesture: 'row: ↑ held on track', start: 0.64, spec: TRACK, row: true, reference: 0.68, run: (p, t) => heldKey(p, well(t), 'ArrowUp', 3) },
+  { gesture: 'row: name double click (reset)', start: 0.64, spec: TRACK, row: true, reference: 0, run: async (_p, t) => void (await act(async () => void t.q('.pu-value-row__name').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })))) },
+];
+
+// The two-gesture case is judged on its own below.
+const SINGLE = CASES.filter((c) => !c.gesture.includes('two gestures'));
+
+for (const c of SINGLE) {
+  const reference: { end?: number | undefined } = { end: c.reference };
+  for (const consumer of PLAIN_CONSUMERS)
+    test(`${c.row ? 'ValueRow' : 'Value'}, ${c.gesture}, under ${consumer}`, async () => {
+      const { probe, t } = mountValue(consumer, c.start, c.spec, c.row);
+      await c.run(probe, t);
+      if (consumer === 'C' && reference.end === undefined) reference.end = probe.commits.at(-1)?.value;
+      holds(await judge(probe, { reference: reference.end, cancelled: Boolean(c.cancel) }), `${c.row ? 'ValueRow' : 'Value'}, ${c.gesture}, ${consumer}`);
+    });
+}
+
+// Two gestures in a row: two steps, each undone exactly; under L the second begins before the first's commit is back.
+for (const consumer of ['C', 'E', 'E″', 'L'] as const)
+  test(`Value: ↑ in the field, then its letter scrubbed: two steps, each undone exactly, under ${consumer}`, async () => {
+    const { probe, t } = mountValue(consumer, 10, FIELD);
+    const input = t.q<HTMLInputElement>('input');
+    await act(async () => input.focus());
+    await act(async () => key(input, 'keydown', 'ArrowUp'));
+    await act(async () => probe.tick());
+    await act(async () => key(input, 'keyup', 'ArrowUp'));
+    await drag(probe, t.q('.pu-value__prefix'), 100, [104, 120]);
+    holds(await judgeTwo(probe), `Value, two gestures, ${consumer}`);
+  });
+
+/** A known gap, kept here so it is seen and turns green when mended: before a late consumer has applied the first
+ *  gesture's commit, a second gesture begins from the value still given, a stale one. */
+const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+
+test('Value: two track drags, the first one’s commit not yet come back (L): the second begins where the first ended', { todo: STALE }, async () => {
+  const { probe, t } = mountValue('L', 0.64, TRACK);
+  const w = well(t);
+  // No tick between the first release and the second press: the first commit has not been applied yet.
+  for (const [a, z] of [[10, 40], [40, 70]] as const) {
+    await act(async () => pointer(w, 'pointerdown', a));
+    for (const x of [a + 10, a + 20, z])
+      await act(async () => {
+        pointer(w, 'pointermove', x);
+        await frame();
+      });
+    await act(async () => pointer(w, 'pointerup', z));
+  }
+  holds(await judgeTwo(probe), 'Value, two track drags, L');
+});
