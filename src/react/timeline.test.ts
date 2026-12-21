@@ -119,7 +119,7 @@ test('the grid: rows, names, keys as items that are never buttons, with their na
   assert.equal(b.tagName, 'DIV');
   assert.equal(b.getAttribute('role'), 'gridcell');
   assert.equal(b.getAttribute('aria-roledescription'), 'keyframe');
-  assert.equal(b.getAttribute('aria-label'), 'Opacity, key at 1.00 seconds, 100%, eased');
+  assert.equal(b.getAttribute('aria-label'), 'Opacity, keyframe at 1.00 seconds, 100%, eased');
   assert.equal(b.getAttribute('data-shape'), 'diamond');
   assert.equal(keyEl(m, 'a').getAttribute('data-shape'), 'circle');
   assert.equal(keyEl(m, 'c').getAttribute('data-shape'), 'square');
@@ -416,7 +416,7 @@ test('a key rested on: its tooltip says its name, and for a spelling that cannot
   await act(async () => new Promise((done) => setTimeout(done, 420)));
   const tip = dom.document.querySelector('[role="tooltip"]');
   assert.ok(tip, 'a tooltip');
-  assert.match(tip!.textContent ?? '', /Size, key at 3.00 seconds, 20, straight/);
+  assert.match(tip!.textContent ?? '', /Size, keyframe at 3.00 seconds, 20, straight/);
   assert.match(tip!.textContent ?? '', /cannot be followed/);
   await act(async () => m.find('.pu-timeline__sheet')!.dispatchEvent(new dom.PointerEvent('pointerleave', { pointerType: 'mouse', pointerId: 1 })));
   assert.equal(dom.document.querySelector('[role="tooltip"]'), null);
@@ -898,4 +898,73 @@ test('a row is named by its name alone', () => {
   const name = dom.document.getElementById(row.getAttribute('aria-labelledby')!)!;
   assert.equal(name.textContent, 'Opacity');
   assert.equal(m.find('[data-pu-name="opacity"]')!.getAttribute('aria-labelledby'), row.getAttribute('aria-labelledby'));
+});
+
+// ------------------------------------------------------------------------------------- the third review's asks
+
+test('a word of the easing parts translated once reads the same in the timeline: its menus and its quick picks', async () => {
+  const ease = { easyEase: 'Aisé', easeNames: { out: 'Sortie' } };
+  const m = mount(h(MessagesProvider, { messages: { ease }, children: h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime() {}, rows: ROWS, onKeysCommit() {} }) }));
+  const b = keyEl(m, 'b');
+  await act(async () => b.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 400, clientY: 40 })));
+  const lines = [...dom.document.querySelectorAll('[role^="menuitem"]')].map((x) => x.textContent ?? '');
+  assert.ok(lines.some((l) => l.startsWith('Aisé')), lines.join(' | '));
+  await act(async () => key(dom.document.querySelector('[role="menu"]') as HTMLElement, 'keydown', 'Escape'));
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const picks = [...dom.document.querySelectorAll('.pu-keypopover__pick')].map((x) => x.getAttribute('aria-label'));
+  assert.ok(picks.includes('Sortie'), picks.join(' | '));
+});
+
+/** Opens b's popover, types a time into it, and closes it by Esc: where is focus then? */
+async function editTimeAndClose(m: M, typed: string): Promise<string | null> {
+  await click(keyEl(m, 'b'), xAt(1));
+  await act(async () => keyEl(m, 'b').focus());
+  await act(async () => key(keyEl(m, 'b'), 'keydown', 'Enter'));
+  const dialog = dom.document.querySelector('[role="dialog"]')!;
+  const time = dialog.querySelectorAll('input')[1] as HTMLInputElement;
+  await act(async () => time.focus());
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(time), 'value')!.set!;
+  await act(async () => {
+    setter.call(time, typed);
+    time.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  await act(async () => key(time, 'keydown', 'Enter'));
+  for (let i = 0; i < 3 && dom.document.querySelector('[role="dialog"]'); i += 1) await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  const a = dom.document.activeElement as HTMLElement | null;
+  return a === dom.document.body ? 'body' : (a?.getAttribute('data-pu-run') ? `run:${a.getAttribute('data-pu-run')}` : (a?.getAttribute('data-pu-key') ?? a?.getAttribute('data-pu-name') ?? a?.tagName ?? null));
+}
+
+test('the popover closed after its time was typed: focus on the key, on the run it joined, or on from there when it is gone', async () => {
+  const still = withHistory();
+  assert.equal(await editTimeAndClose(still.m, '1.25'), 'b', 'still a key');
+  still.m.unmount();
+  // 2 s less a frame is 7.7 px from c at fit: one run.
+  const joined = withHistory();
+  const where = await editTimeAndClose(joined.m, String(2 - 1 / FPS));
+  assert.ok(where?.startsWith('run:') && where.includes('b'), `in the run: ${where}`);
+  joined.m.unmount();
+  // Gone: the consumer takes it away while the popover is open.
+  const gone = withHistory();
+  await click(keyEl(gone.m, 'b'), xAt(1));
+  await act(async () => keyEl(gone.m, 'b').focus());
+  await act(async () => key(keyEl(gone.m, 'b'), 'keydown', 'Enter'));
+  await act(async () => gone.out.setRows(gone.out.rows.map((r) => (r.id === 'opacity' && r.kind === 'track' ? { ...r, keys: r.keys.filter((k) => k.id !== 'b') } : r))));
+  for (let i = 0; i < 3 && dom.document.querySelector('[role="dialog"]'); i += 1) await act(async () => key(dom.document.activeElement as HTMLElement, 'keydown', 'Escape'));
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-key'), 'c', 'on to the next key of its track');
+});
+
+test('an undo that takes the focused key away leaves focus in the timeline', async () => {
+  const { m, out } = withHistory();
+  const meta = dom.navigator.platform.toLowerCase().includes('mac') ? { metaKey: true } : { ctrlKey: true };
+  await click(m.find('[data-pu-name="opacity"]')!, 210);
+  // K adds a key at the playhead (0): focus it, then undo the add.
+  await act(async () => key(m.find('[data-pu-name="opacity"]')!, 'keydown', 'k'));
+  const added = (out.rows.find((r) => r.id === 'opacity') as TrackRow).keys.find((k) => !['a', 'b', 'c'].includes(k.id))!;
+  await act(async () => keyEl(m, added.id).focus());
+  await act(async () => void out.history!.undo());
+  assert.equal(keyEl(m, added.id), undefined);
+  assert.equal((dom.document.activeElement as HTMLElement).getAttribute('data-pu-key'), 'a', 'the next key of its track');
+  void meta;
 });

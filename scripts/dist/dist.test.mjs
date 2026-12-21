@@ -196,6 +196,8 @@ test('from dist, the easing parts render on a server: a glyph, a row, the librar
   assert.equal((html.match(/role="option"/g) ?? []).length, 58 + 58 + 1);
   assert.match(html, /role="slider"[^>]*aria-label="Handle leaving the keyframe before"/);
   assert.match(html, /class="pu-curves" role="group" aria-label="Curves"/);
+});
+
 test('from dist, the timeline renders on a server: its grid, its keys, the ruler’s slider and the transport', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');

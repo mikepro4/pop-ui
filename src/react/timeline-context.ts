@@ -6,7 +6,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import type { Messages } from './messages.ts';
-import type { TimelineMessages } from './timeline-messages.ts';
+import type { TimelineWords } from './timeline-messages.ts';
 import type { TransportControl } from './transport.ts';
 import type { Commit } from './types.ts';
 import type { KeyMove } from '../time/types.ts';
@@ -56,7 +56,7 @@ export type TimeBus = {
 /** What the Timeline gives every part inside it. */
 export type TimelineShared = {
   messages: Messages;
-  words: TimelineMessages;
+  words: TimelineWords;
   time: number;
   length: number;
   fps: number;

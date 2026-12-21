@@ -18,7 +18,7 @@ import type { TimeClock } from '../time/types.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { useTimelineWords, type TimelineMessages } from './timeline-messages.ts';
+import { useTimelineWords, type TimelineWords } from './timeline-messages.ts';
 import { FoldStrip } from './fold-strip.ts';
 import { useTouchScope } from './density.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
@@ -266,7 +266,7 @@ export function Transport(props: TransportProps): JSX.Element {
   const noAfter = tl && !props.onNextKey ? !after : !next;
 
   const look = PLAY_LOOK[state];
-  const playName = words[look.word as keyof TimelineMessages] as string;
+  const playName = words[look.word as keyof TimelineWords] as string;
   const playButton = (where: 'desk' | 'strip'): JSX.Element =>
     h(Tooltip, {
       label: playName,

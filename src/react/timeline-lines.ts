@@ -3,7 +3,7 @@
 // who adds to a menu gets them already bound (TimelineProps.menu).
 import type { MenuEntry, MenuItem } from './menu.ts';
 import { MESSAGES, type Messages } from './messages.ts';
-import { TIMELINE_MESSAGES, type TimelineMessages } from './timeline-messages.ts';
+import { TIMELINE_WORDS, type TimelineWords } from './timeline-messages.ts';
 import type { TimelineTarget } from './timeline-context.ts';
 
 const line = (id: string, label: string, keys?: string): MenuItem => (keys ? { id, label, keys } : { id, label });
@@ -16,7 +16,7 @@ export const READING = new Set(['copy', 'select-all', 'select-row', 'seconds', '
  * The lines of the menu of what was pointed at, unbound. The words default to the English ones; the Timeline passes
  * those in force where it is drawn.
  */
-export function timelineLines(target: TimelineTarget, words: TimelineMessages = TIMELINE_MESSAGES, base: Pick<Messages, 'addKeyframe'> = MESSAGES): readonly MenuEntry[] {
+export function timelineLines(target: TimelineTarget, words: TimelineWords = TIMELINE_WORDS, base: Pick<Messages, 'addKeyframe'> = MESSAGES): readonly MenuEntry[] {
   switch (target.on) {
     case 'key':
       return [

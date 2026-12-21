@@ -38,6 +38,7 @@ import { matchKeys, platformOf, type KeyPress } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
+import { guardLift } from './lift-guard.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
@@ -503,6 +504,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // -------------------------------------------------------------------------------------------- the popover
   const [popover, setPopover] = useState<{ row: string; keys: readonly string[] } | null>(null);
+  // … and when the key's popover or sheet has closed and given focus back to the key it opened from, which may be gone
+  // by then (its time typed onto a neighbour's, joining them in a run).
+  const regainRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (popover === null) regainRef.current();
+  }, [popover]);
   const openPopover = (row: string, keys: readonly string[]): void => {
     if (keys.length) setPopover({ row, keys });
   };
@@ -558,9 +565,15 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // back.
   const noteBlur = (event: { relatedTarget: EventTarget | null }): void => {
     const to = event.relatedTarget;
-    if (to instanceof Element && to !== to.ownerDocument.body && !root.current?.contains(to)) lastFocus.current = null;
+    // Into what the timeline opened (its popover, its sheet, a menu) is not away: focus comes back from there.
+    const opened = to instanceof Element && to.closest('[data-pu-popover], [data-pu-menu], .pu-sheet') !== null;
+    if (to instanceof Element && to !== to.ownerDocument.body && !root.current?.contains(to) && !opened) lastFocus.current = null;
   };
-  useBrowserLayoutEffect(() => {
+  /**
+   * Focus lost with an element (it is on the body): back to the key it was on, by its id (its own element, or the run
+   * now holding it), else on from there in its track, else to the nearest row's name.
+   */
+  const regainFocus = (): void => {
     const was = lastFocus.current;
     const doc = root.current?.ownerDocument;
     if (!was || !doc) return;
@@ -580,7 +593,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }
     setFocusId(id);
     itemElement(id)?.focus({ preventScroll: true });
-  }, [props.rows, pps, shown]);
+  };
+  // When the rows, the zoom or what is shown change (a key deleted, joined into a run or parted from one by a zoom,
+  // a track removed) …
+  useBrowserLayoutEffect(regainFocus, [props.rows, pps, shown]);
+  regainRef.current = regainFocus;
 
   // ----------------------------------------------------------------------------------------------- virtual rows
   const [range, setRange] = useState<[number, number]>(() => rowsInView(tops, 0, 400));
@@ -707,33 +724,16 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (line) line.dataset.to = mark?.kind ?? '';
   };
   /**
-   * A tap that opens something (the key's sheet) ends in the mouse events made for pages that know no touch: a
-   * mousedown that would take focus from what opened, and a click that would land on its scrim. The lift's touchend is
-   * cancelled, which stops them; where it cannot be, the click that follows is stopped instead.
+   * A tap that opens the key's sheet ends in the mouse events made for pages that know no touch, which would take
+   * focus out of the sheet and close it on its scrim: the package's lift guard stops them. Taken off at unmount.
    */
+  const liftOff = useRef<(() => void) | null>(null);
+  useEffect(() => () => liftOff.current?.(), []);
   const swallowLift = (): void => {
     const view = root.current?.ownerDocument.defaultView;
     if (!view) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const click = (event: Event): void => {
-      event.preventDefault();
-      event.stopPropagation();
-      done();
-    };
-    const lifted = (event: TouchEvent): void => {
-      view.removeEventListener('touchend', lifted, true);
-      if (event.cancelable) {
-        event.preventDefault();
-        done();
-      } else view.addEventListener('click', click, true);
-    };
-    const done = (): void => {
-      clearTimeout(timer);
-      view.removeEventListener('touchend', lifted, true);
-      view.removeEventListener('click', click, true);
-    };
-    view.addEventListener('touchend', lifted, { capture: true, passive: false });
-    timer = setTimeout(done, 1000);
+    liftOff.current?.();
+    liftOff.current = guardLift(view, () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null);
   };
   /** The peek line and its time at a moment, or hidden (null): data-peek on the root, the line by a custom property. */
   const showPeek = (t: number | null): void => {

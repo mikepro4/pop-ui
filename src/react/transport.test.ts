@@ -130,7 +130,7 @@ test('to the start, loop and speed; the keyframe buttons off with nothing that w
   assert.deepEqual(log.times.at(-1), [0, 'jump']);
   await act(async () => by('Loops: off').click());
   assert.deepEqual(log.loops, [true]);
-  const off = by('Previous keyframe');
+  const off = by('Keyframe before');
   assert.ok(off.disabled || off.getAttribute('aria-disabled') === 'true', 'off with no keyframe that way');
   const speed = t.q<HTMLButtonElement>('[data-pu-speed]');
   assert.equal(speed.textContent, '1×');

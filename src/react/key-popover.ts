@@ -6,6 +6,7 @@ import { createElement as h, useEffect, useMemo, useRef, type JSX, type ReactNod
 import { curveFor, kindOf } from '../time/ease.ts';
 import type { Ease, Key, KeyMove } from '../time/types.ts';
 import { useTimelineWords, type TimelineMessages } from './timeline-messages.ts';
+import { useEaseWords } from './use-ease-words.ts';
 import type { Anchor } from './parts.ts';
 import { useTouchScope } from './density.ts';
 import { Popover } from './popover.ts';
@@ -36,13 +37,13 @@ export type KeyPopoverProps = {
 };
 
 /** The six easings a key is most often given, in their stored spellings, named by the timeline's words. */
-const QUICK: readonly { id: keyof TimelineMessages['picks']; ease: Ease }[] = [
-  { id: 'linear', ease: 'linear' },
-  { id: 'out', ease: 'out' },
-  { id: 'in', ease: 'in' },
-  { id: 'inOut', ease: 'in-out' },
-  { id: 'hold', ease: 'hold' },
-  { id: 'spring', ease: 'spring(0.6, 0.3)' },
+const QUICK: readonly { id: keyof TimelineMessages['picks']; preset: string; ease: Ease }[] = [
+  { id: 'linear', preset: 'linear', ease: 'linear' },
+  { id: 'out', preset: 'out', ease: 'out' },
+  { id: 'in', preset: 'in', ease: 'in' },
+  { id: 'inOut', preset: 'in-out', ease: 'in-out' },
+  { id: 'hold', preset: 'hold', ease: 'hold' },
+  { id: 'spring', preset: 'spring-bouncy', ease: 'spring(0.6, 0.3)' },
 ];
 
 /** A small true drawing of an easing, from the model, for a quick pick. */
@@ -65,6 +66,7 @@ function picture(ease: Ease): string {
 export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
   const tl = useTimeline();
   const words = useTimelineWords();
+  const easeWords = useEaseWords();
   const { open, onOpenChange, easing } = props;
   const row = tl?.rowOf(props.row);
   const track = row?.kind === 'track' ? (row as TrackRow) : undefined;
@@ -138,14 +140,15 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
     : h(
         'div',
         { className: 'pu-keypopover__picks', role: 'group', 'aria-label': words.arrives },
-        QUICK.map(({ id, ease }) =>
+        QUICK.map(({ id, preset, ease }) =>
           h(
             'button',
             {
               key: id,
               type: 'button',
               className: 'pu-keypopover__pick',
-              'aria-label': words.picks[id],
+              // A preset's name as the easing parts say it (a translation of theirs reaches here), else the timeline's.
+              'aria-label': easeWords.easeNames[preset] ?? words.picks[id],
               'aria-pressed': sameEase === ease,
               disabled: readOnly,
               onPointerEnter: () => slot.onPreview(ease),

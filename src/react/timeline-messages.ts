@@ -1,9 +1,18 @@
 'use client';
 // The words of the timeline: the Timeline, its rows and keys, the Ruler, the Playhead, the Transport, the KeyPopover
 // and the FoldStrip. Only the timeline's parts import them, so a page that draws no timeline carries none. A
-// MessagesProvider given `timeline` replaces any of them (only the words it names).
+// MessagesProvider given `timeline` replaces any of them (only the words it names). The words it shares with the
+// easing parts (the easings' names, Easy ease, Hold, the key's name, Fit …) are theirs, read from `ease`, so a word
+// translated once reads the same in both.
 import { useMemo } from 'react';
+import { EASE_MESSAGES, type EaseMessages } from './ease-messages.ts';
 import { useMessages } from './messages-provider.ts';
+import { useEaseWords } from './use-ease-words.ts';
+
+/** The easing parts' words the timeline says too. */
+const SHARED = ['copyEasing', 'easeIn', 'easeOut', 'easing', 'easyEase', 'fit', 'hold', 'keyAt', 'keyValue', 'linear', 'moveKeys', 'nextKey', 'pasteEasing', 'previousKey', 'secondsShort', 'selectEveryKey', 'snappingOff', 'snappingOn', 'softer', 'speed', 'stronger'] as const;
+type Shared = (typeof SHARED)[number];
+const shared = (ease: EaseMessages): Pick<EaseMessages, Shared> => Object.fromEntries(SHARED.map((k) => [k, ease[k]])) as Pick<EaseMessages, Shared>;
 
 /** The kinds of easing a key's name says, by the model's kind. */
 export type KindWords = Readonly<Record<'linear' | 'hold' | 'curve' | 'spring' | 'steps' | 'points' | 'smooth', string>>;
@@ -17,44 +26,33 @@ export type TimelineMessages = {
   /** Play armed while getting ready. */
   playWhenReady: string;
   toStart: string;
-  previousKey: string;
-  nextKey: string;
   /** Why Previous keyframe is off. */
   noKeyBefore: string;
   /** Why Next keyframe is off. */
   noKeyAfter: string;
   loopOn: string;
   loopOff: string;
-  speed: string;
   timeAtPlayhead: string;
   snapping: string;
-  snappingOn: string;
-  snappingOff: string;
   zoomIn: string;
   zoomOut: string;
-  fit: string;
   more: string;
   fold: string;
   unfold: string;
   whereInTime: string;
   keyframe: string;
   keyframes: (count: number) => string;
-  /** A key's name: "Opacity, key at 0.90 seconds, 100%, eased". */
-  keyAt: (row: string, seconds: string, value: string, kind: string) => string;
   /** Keys too close to tell apart at this zoom, drawn as one run: "Opacity, 4 keyframes from 1.20 to 1.31 seconds". */
   runOf: (row: string, count: number, from: string, to: string) => string;
   kinds: KindWords;
   cannotFollow: string;
   chosen: (count: number) => string;
-  moveKeys: string;
   stretchKeys: string;
   addKeys: string;
   deleteKeys: string;
   pasteKeys: string;
   duplicateKeys: string;
-  keyValue: string;
   keyTime: string;
-  easing: string;
   moveBar: string;
   barStart: string;
   barEnd: string;
@@ -66,16 +64,6 @@ export type TimelineMessages = {
   arrives: string;
   /** The KeyPopover's name: "Keyframe of Opacity at 0.90 seconds" or "3 keyframes of Opacity". */
   keyOf: (row: string, count: number, seconds: string) => string;
-  copyEasing: string;
-  pasteEasing: string;
-  easyEase: string;
-  easeIn: string;
-  easeOut: string;
-  linear: string;
-  hold: string;
-  stronger: string;
-  softer: string;
-  secondsShort: string;
   framesShort: string;
   /** The playhead said: "2.17 seconds, frame 52". */
   atFrame: (seconds: string, frame: number) => string;
@@ -87,7 +75,6 @@ export type TimelineMessages = {
   paste: string;
   duplicate: string;
   delete: string;
-  selectEveryKey: string;
   selectRowKeys: string;
   addKeyHere: string;
   open: string;
@@ -109,40 +96,30 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   pause: 'Pause',
   playWhenReady: 'Play when ready',
   toStart: 'To the start',
-  previousKey: 'Previous keyframe',
-  nextKey: 'Next keyframe',
   noKeyBefore: 'No keyframe before the playhead',
   noKeyAfter: 'No keyframe after the playhead',
   loopOn: 'Loops: on',
   loopOff: 'Loops: off',
-  speed: 'Speed',
   timeAtPlayhead: 'Time at the playhead',
   snapping: 'Snapping',
-  snappingOn: 'Snapping: on',
-  snappingOff: 'Snapping: off',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
-  fit: 'Fit',
   more: 'More',
   fold: 'Fold the timeline',
   unfold: 'Unfold the timeline',
   whereInTime: 'Where in time: press to jump, drag to scrub',
   keyframe: 'keyframe',
   keyframes: (count) => (count === 1 ? '1 keyframe' : `${count} keyframes`),
-  keyAt: (row, seconds, value, kind) => `${row}, key at ${seconds} seconds, ${value}, ${kind}`,
   runOf: (row, count, from, to) => `${row}, ${count} keyframes from ${from} to ${to} seconds`,
   kinds: { linear: 'straight', hold: 'held', curve: 'eased', spring: 'sprung', steps: 'in steps', points: 'on its own curve', smooth: 'smooth' },
   cannotFollow: 'This easing cannot be followed: it plays as a straight line.',
   chosen: (count) => (count === 1 ? '1 keyframe chosen' : `${count} keyframes chosen`),
-  moveKeys: 'Move keyframes',
   stretchKeys: 'Stretch keyframes',
   addKeys: 'Add keyframes',
   deleteKeys: 'Delete keyframes',
   pasteKeys: 'Paste keyframes',
   duplicateKeys: 'Duplicate keyframes',
-  keyValue: 'Keyframe value',
   keyTime: 'Keyframe time',
-  easing: 'Easing',
   moveBar: 'Move bar',
   barStart: 'Bar start',
   barEnd: 'Bar end',
@@ -152,16 +129,6 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   time: 'Time',
   arrives: 'Arrives',
   keyOf: (row, count, seconds) => (count === 1 ? `Keyframe of ${row} at ${seconds} seconds` : `${count} keyframes of ${row}`),
-  copyEasing: 'Copy easing',
-  pasteEasing: 'Paste easing',
-  easyEase: 'Easy ease',
-  easeIn: 'Ease in',
-  easeOut: 'Ease out',
-  linear: 'Linear',
-  hold: 'Hold',
-  stronger: 'Stronger',
-  softer: 'Softer',
-  secondsShort: 's',
   framesShort: 'f',
   atFrame: (seconds, frame) => `${seconds} seconds, frame ${frame}`,
   ofSpans: (seconds, length, span, spans) => (spans > 1 ? `${seconds} seconds of ${length}, part ${span} of ${spans}` : `${seconds} seconds of ${length}`),
@@ -171,7 +138,6 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   paste: 'Paste',
   duplicate: 'Duplicate',
   delete: 'Delete',
-  selectEveryKey: 'Select every keyframe',
   selectRowKeys: 'Select its keyframes',
   addKeyHere: 'Add a keyframe here',
   open: 'Open',
@@ -182,8 +148,15 @@ export const TIMELINE_MESSAGES: TimelineMessages = {
   namesWidth: 'Width of the names',
 };
 
-/** The timeline's words where a part is drawn: the defaults, with what a MessagesProvider gave as `timeline`. */
-export function useTimelineWords(): TimelineMessages {
+/** Every word a part of the timeline says: its own and those it shares with the easing parts. */
+export type TimelineWords = TimelineMessages & Pick<EaseMessages, Shared>;
+
+/** The English words, for what is read outside a part (the menus as data). */
+export const TIMELINE_WORDS: TimelineWords = { ...shared(EASE_MESSAGES), ...TIMELINE_MESSAGES };
+
+/** The timeline's words where a part is drawn: its own (with what a MessagesProvider gave as `timeline`) and the shared ones from `ease`. */
+export function useTimelineWords(): TimelineWords {
+  const ease = useEaseWords();
   const given = useMessages().timeline;
-  return useMemo(() => (given ? { ...TIMELINE_MESSAGES, ...given } : TIMELINE_MESSAGES), [given]);
+  return useMemo(() => ({ ...shared(ease), ...TIMELINE_MESSAGES, ...given }), [ease, given]);
 }

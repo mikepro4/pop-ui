@@ -10,7 +10,7 @@ import type { EaseKind, Key } from '../time/types.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import { Keyframe } from './keyframe.ts';
 import type { MenuEntry } from './menu.ts';
-import type { TimelineMessages } from './timeline-messages.ts';
+import type { TimelineWords } from './timeline-messages.ts';
 import { renderPart, type RenderProp } from './parts.ts';
 import { canFollow, runsOf, seconds, shapeOf, sortedKeys, valuePath, type KeyShape } from './timeline-math.ts';
 import { useTimeline, type BarRow, type GroupRow, type TimelineRow, type TimelineShared, type TrackRow } from './timeline-context.ts';
@@ -36,7 +36,7 @@ export function valueWords(row: TrackRow | undefined, v: number, locale?: string
 }
 
 /** A key's accessible name: its row, its moment, its value and how it arrives. */
-export function keyName(row: TrackRow | undefined, k: Key, words: TimelineMessages, locale?: string): string {
+export function keyName(row: TrackRow | undefined, k: Key, words: TimelineWords, locale?: string): string {
   const kind = kindOf(k.ease);
   return words.keyAt(row?.name ?? '', seconds(k.t, locale), valueWords(row, k.v, locale), words.kinds[kind]);
 }
