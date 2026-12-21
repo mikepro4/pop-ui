@@ -61,6 +61,9 @@ A prerelease of everything below is tagged `v0.1.0-rc.1`, for trying 0.1 before 
 - Under a finger the timeline's top edge shows a grabber, drawn as the sheet's.
 - `Popover`, `Tooltip`, `EaseGlyph` and the key popover carry the library's sans: on a page that sets no font, their words were the browser's serif.
 - A `Panel` with a `dock` inside a `PanelGroup` (or an `EditorShell`'s region) stands in its slot with `data-side` and `data-folded`, draws its fold button at its head's outer edge, and stays a panel under the touch scope (the group is a desk's). A hold a part answers itself is marked, so a page-wide long press leaves it alone.
+- `Lights`: the whole's knob turns the arrangement as far as the hand under an application that applies each input (it turned about half as far: the turn was measured from the knob as drawn, already turned). Esc while an arrow is held on a light's body cancels the move and commits nothing; the choice stays, and a second Esc chooses none. A pinch is limited once from where it began at each event, so out and back in to the same zoom gives back the shift its limit pulled in, and what a pan asks past the limit is let go at once. The chosen body's number keeps its corner unless another faces away from the knob by ten degrees more.
+- `Handle`: Esc while an arrow is held puts it back where the keys began and commits nothing; the key's release does nothing after it.
+- The tests (not the package): every gesture of Value, ValueRow, the Dial, EaseRow, BezierPad, CurveEditor, Lights and Handle runs under every kind of application (one that applies inputs and commits, commits only, neither, fresh copies, inputs a tick late) with `useHistory`, held to one commit, one step, the same end, and undo and redo exact (`src/react/consumers.test-helper.ts`).
 
 ## 0.0.1 (2026-12-21)
 
