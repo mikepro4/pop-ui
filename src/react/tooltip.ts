@@ -7,7 +7,7 @@
 // change of the window's size.
 import { cloneElement, createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactElement, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, standBeside, watchViewport } from './float.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { useLayer } from './layers.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
@@ -22,7 +22,9 @@ export type TooltipProps = {
    * itself in several lines (a row's name: "Add a keyframe" with K, then its sentence, then why it is disabled).
    */
   more?: string | readonly TooltipLine[];
-  side?: Side;
+  /** A side, or the start or end of the line as the control's direction reads it (start is the left in a left-to-right
+   *  page, the right in a right-to-left one). Default top. */
+  side?: Side | 'start' | 'end';
   align?: Align;
   /**
    * Where it goes when the side asked for has no room, in place of the side facing it: for a control whose facing side
@@ -59,6 +61,13 @@ export function KeyTiles(props: { keys: string; className: string }): JSX.Elemen
     { className: props.className, 'aria-hidden': true },
     keyTiles(props.keys, platform).map((tile, index) => createElement('kbd', { key: index, className: 'pu-key-tile' }, tile)),
   );
+}
+
+/** A side asked for, start and end read along the line: start is the left, or the right when it reads right to left. */
+export function sideOf(side: Side | 'start' | 'end', rtl: boolean): Side {
+  if (side === 'start') return rtl ? 'right' : 'left';
+  if (side === 'end') return rtl ? 'left' : 'right';
+  return side;
 }
 
 function byKeyboard(el: Element): boolean {
@@ -175,7 +184,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const at = control.current;
     if (!shown || !el || !at) return;
     const stop = followScope(() => control.current, el);
-    standBeside(el, edgesOf(at), { side, align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
+    standBeside(el, edgesOf(at), { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
     return stop;
   }, [shown, label, keys, words, side, align, fallback]);
 
@@ -187,7 +196,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   if (!shown || typeof document === 'undefined') return child;
   const tip = createElement(
     'div',
-    { ref: box, id, role: 'tooltip', className: 'pu-tooltip', 'aria-hidden': kind === 'label' ? true : undefined, 'data-side': side },
+    { ref: box, id, role: 'tooltip', className: 'pu-tooltip', 'aria-hidden': kind === 'label' ? true : undefined, 'data-side': sideOf(side, false) },
     createElement(
       'span',
       { className: 'pu-tooltip__line' },

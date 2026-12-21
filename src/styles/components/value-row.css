@@ -17,6 +17,10 @@
  * under it (13 px) and the key slot (a 44 px target of its own, at the far end) on the first line, the control alone
  * on the second, the full width of the row. The empty diamond is always drawn. data-stacked asks for the same form
  * at a desk, for a control that needs the width.
+ *
+ * With its dial (data-dial, a number's row under a finger) the row is one line of 52 px: the name with its sentence,
+ * the value written on the right (15 px, tabular, its unit 13 px in ink 3), and the key slot; the whole row but the
+ * slot is the target whose tap opens the Dial in a sheet.
  */
 
 @layer pop-ui.components {
@@ -165,5 +169,64 @@
   .pu-value-row:hover .pu-keyframe[data-state="none"] .pu-keyframe__mark,
   .pu-value-row:focus-within .pu-keyframe[data-state="none"] .pu-keyframe__mark {
     opacity: 1;
+  }
+
+  /* ---------------------------------------------------------------------------------- with its dial, under a finger */
+
+  .pu-value-row[data-dial] .pu-value-row__grid {
+    grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
+    grid-template-areas: "head control key";
+    min-height: 52px;
+  }
+
+  .pu-value-row[data-dial] {
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-value-row__readout {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 44px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-value-row[data-dial]:active:not([data-disabled]) .pu-value-row__readout {
+    background: var(--pu-press);
+  }
+
+  .pu-value-row__figure {
+    min-width: 0;
+  }
+
+  .pu-value-row__unit {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-value-row[data-dial][data-disabled] .pu-value-row__readout {
+    opacity: 0.4;
+  }
+
+  @media (forced-colors: active) {
+    .pu-value-row__readout {
+      color: ButtonText;
+    }
   }
 }

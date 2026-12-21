@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import type { Commit } from './types.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
-import { mountTree } from './render.test-helper.ts';
+import { mountTree, placeAt, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 
 type Log = { inputs: number[]; commits: Commit<number>[]; cancels: number[]; keys: number };
@@ -338,6 +338,22 @@ test('the name’s tooltip: the name, then K beside what it does when the slot c
   const none = mountTree(h(ValueRow, { ...base(), about: 'Plain.' }));
   assert.deepEqual([...(await nameTip(none))!.children].map((line) => line.textContent), ['Glow', 'Plain.'], 'no slot to press, no K');
   none.unmount();
+});
+
+test('the name’s tooltip stands at the line’s start, away from the control (the right in a right-to-left row), else below', async () => {
+  const undo = sizeAll('pu-tooltip', 120, 40);
+  const place = async (dir: 'ltr' | 'rtl', left: number) => {
+    const t = mountTree(h('div', { dir }, h(ValueRow, { ...base() })));
+    placeAt(t.q('.pu-value-row__name'), { left, top: 300, width: 76, height: 20 });
+    const side = (await nameTip(t))?.getAttribute('data-side') ?? null;
+    t.unmount();
+    return side;
+  };
+  assert.equal(await place('ltr', 400), 'left', 'left to right: its start is the left');
+  assert.equal(await place('rtl', 700), 'right', 'right to left: its start is the right, never over the control');
+  assert.equal(await place('rtl', 900), 'bottom', 'no room at the start: below the name, not over its control');
+  assert.equal(await place('ltr', 20), 'bottom', 'the same at the left edge');
+  undo();
 });
 
 test('a finger that lands on the name’s word scrubs: many inputs and one commit, though the word held the pointer first', async () => {

@@ -22,7 +22,7 @@ import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
-import type { UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
+import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { NO_VALUE, useValue } from './use-value.ts';
@@ -79,6 +79,10 @@ export type ValueProps = Omit<ValueSpec, 'value'> &
 export type ValueControl = {
   v: UseValue;
   value: number;
+  /** A commit of a gesture made elsewhere for this value (a dial in a sheet): kept as the value's own. */
+  commit: (commit: Commit<number>) => void;
+  /** That gesture's cancel. */
+  cancel: (from: number, gesture: string) => void;
   messages: Messages;
   well: { current: HTMLElement | null };
   fill: { current: HTMLElement | null };
@@ -143,6 +147,16 @@ export function useValueControl(props: ValueProps): ValueControl {
     [messages],
   );
 
+  const commitOwn = (commit: Commit<number>): void => {
+    if (latest.current.value === undefined) setOwn(commit.value);
+    setSettled((n) => n + 1);
+    latest.current.onCommit(commit);
+  };
+  const cancelOwn = (from: number, gesture: string): void => {
+    setSettled((n) => n + 1);
+    latest.current.onCancel?.(from, gesture);
+  };
+
   const options: UseValueOptions = {
     label: props.label,
     value,
@@ -150,15 +164,8 @@ export function useValueControl(props: ValueProps): ValueControl {
     resetValue: props.resetValue,
     disabled: !!props.disabled || !!props.loading,
     draw: (at, written) => draw(at, written),
-    onCommit: (commit) => {
-      if (latest.current.value === undefined) setOwn(commit.value);
-      setSettled((n) => n + 1);
-      latest.current.onCommit(commit);
-    },
-    onCancel: (from, gesture) => {
-      setSettled((n) => n + 1);
-      latest.current.onCancel?.(from, gesture);
-    },
+    onCommit: (commit) => commitOwn(commit),
+    onCancel: (from, gesture) => cancelOwn(from, gesture),
   };
   if (props.onInput) options.onInput = (next, gesture) => latest.current.onInput?.(next, gesture);
   for (const key of SPEC_KEYS) if (props[key] !== undefined) (options as Record<string, unknown>)[key] = props[key];
@@ -170,7 +177,7 @@ export function useValueControl(props: ValueProps): ValueControl {
     draw(value, v.shown, !!props.mixed);
   });
 
-  return { v, value, messages, well, fill, number };
+  return { v, value, commit: commitOwn, cancel: cancelOwn, messages, well, fill, number };
 }
 
 // ------------------------------------------------------------------------------------------ the value's own menu
