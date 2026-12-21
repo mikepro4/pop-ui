@@ -325,15 +325,15 @@
     --pu-over-ink: var(--pu-raw-white);
     --pu-over-line: rgb(255 255 255 / 0.7);
 
-    /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
-    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
-    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
-
     /* Scrollbars on Windows and Linux. */
     --pu-scrollbar-thumb: rgb(var(--pu-ink-rgb) / 0.3);
     --pu-scrollbar-thumb-hover: rgb(var(--pu-ink-rgb) / 0.44);
     --pu-scrollbar-thumb-held: rgb(var(--pu-ink-rgb) / 0.56);
     --pu-scrollbar-lane-hover: rgb(var(--pu-ink-rgb) / 0.04);
+
+    /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
+    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
+    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
 
     /* The selection on a canvas, the same in both themes. */
     --pu-canvas-select: var(--pu-raw-select);
@@ -415,14 +415,14 @@
     --pu-over-ink: var(--pu-raw-white);
     --pu-over-line: rgb(255 255 255 / 0.7);
 
-    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
-    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
-
     /* Under the pointer the thumb is 46% here, not dark's 44%: on light grounds 44% falls just under 3 : 1. */
     --pu-scrollbar-thumb: rgb(var(--pu-ink-rgb) / 0.3);
     --pu-scrollbar-thumb-hover: rgb(var(--pu-ink-rgb) / 0.46);
     --pu-scrollbar-thumb-held: rgb(var(--pu-ink-rgb) / 0.56);
     --pu-scrollbar-lane-hover: rgb(var(--pu-ink-rgb) / 0.04);
+
+    --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
+    --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
 
     --pu-canvas-select: var(--pu-raw-select);
     --pu-canvas-handle: var(--pu-raw-white);

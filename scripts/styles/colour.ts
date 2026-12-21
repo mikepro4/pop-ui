@@ -73,14 +73,14 @@ export function parseColour(text: string): Rgba {
 }
 
 function colourMix(args: string): Rgba {
-  const [space = '', first = '', second = ''] = parts(args, ',');
+  const [space = '', left = '', right = ''] = parts(args, ',');
   const how = space.replace(/^in\s+/, '').trim();
-  const split = (s: string): [string, number | null] => {
+  const withShare = (s: string): [string, number | null] => {
     const m = /^(.*?)\s+([\d.]+)%$/.exec(s.trim());
     return m ? [m[1] ?? '', Number(m[2]) / 100] : [s.trim(), null];
   };
-  const [c1, p1raw] = split(first);
-  const [c2, p2raw] = split(second);
+  const [c1, p1raw] = withShare(left);
+  const [c2, p2raw] = withShare(right);
   let p1 = p1raw ?? (p2raw === null ? 0.5 : 1 - p2raw);
   let p2 = p2raw ?? 1 - p1;
   const sum = p1 + p2;

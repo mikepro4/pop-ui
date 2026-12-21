@@ -45,7 +45,7 @@ export function context(sheets: readonly Sheet[], theme: Theme, scope: Scope): M
   return map;
 }
 
-/** Replaces var(--x[, fallback]) with what --x holds, again and again until none is left. */
+/** Replaces var(--x[, fallback]) with what --x holds, until none is left. */
 export function resolve(map: Map<string, string>, value: string, seen: string[] = []): string {
   let out = '';
   let i = 0;
@@ -157,66 +157,66 @@ export function measure(sheets: readonly Sheet[] = loadSheets()): Check[] {
   for (const theme of THEMES)
     for (const scope of SCOPES) {
       const map = context(sheets, theme, scope);
-      const c = (name: string) => colourOf(map, name);
-      const panel = c('--pu-ground-panel');
+      const col = (name: string) => colourOf(map, name);
+      const panel = col('--pu-ground-panel');
       const push = (ink: string, on: string, fg: Rgba, bg: Rgba, need: number, what: string) =>
         out.push({ theme, scope, ink, on, ratio: contrast(fg, bg), need, what });
 
       // Words in the three inks, on every ground, and on every fill over a panel and over what floats.
       for (const ink of TEXT_INKS) {
-        for (const g of GROUNDS) push(ink, g, c(ink), c(g), 4.5, 'words');
+        for (const g of GROUNDS) push(ink, g, col(ink), col(g), 4.5, 'words');
         for (const under of FILLS_UNDER)
           for (const f of FILLS) {
             const unused = ink === '--pu-ink-3' && under === '--pu-ground-raised' && INK_3_NOT_ON_RAISED.includes(f);
-            push(ink, `${f} over ${under}`, c(ink), over(c(f), c(under)), unused ? 0 : 4.5, unused ? 'ink 3 not used here: ink 2' : 'words');
+            push(ink, `${f} over ${under}`, col(ink), over(col(f), col(under)), unused ? 0 : 4.5, unused ? 'ink 3 not used here: ink 2' : 'words');
           }
       }
 
       // Disabled words: measured, exempt (WCAG 1.4.3 excepts inactive controls).
-      push('--pu-ink-off', '--pu-ground-panel', c('--pu-ink-off'), panel, 0, 'disabled, exempt');
+      push('--pu-ink-off', '--pu-ground-panel', col('--pu-ink-off'), panel, 0, 'disabled, exempt');
 
       // White words on a filled, chosen control; never on the plain accent.
-      push('--pu-on-accent', '--pu-accent-fill', c('--pu-on-accent'), c('--pu-accent-fill'), 4.5, 'words');
-      push('--pu-on-accent', '--pu-accent-fill-hover', c('--pu-on-accent'), c('--pu-accent-fill-hover'), 4.5, 'words');
-      push('--pu-on-accent', '--pu-accent', c('--pu-on-accent'), c('--pu-accent'), 0, 'never used for words');
+      push('--pu-on-accent', '--pu-accent-fill', col('--pu-on-accent'), col('--pu-accent-fill'), 4.5, 'words');
+      push('--pu-on-accent', '--pu-accent-fill-hover', col('--pu-on-accent'), col('--pu-accent-fill-hover'), 4.5, 'words');
+      push('--pu-on-accent', '--pu-accent', col('--pu-on-accent'), col('--pu-accent'), 0, 'never used for words');
 
       // Keyed words, and status words, on the grounds they stand on.
       for (const g of ['--pu-ground-panel', '--pu-ground-raised'])
-        for (const ink of ['--pu-key', '--pu-danger']) push(ink, g, c(ink), c(g), 4.5, 'words');
-      push('--pu-key', '--pu-key-soft over --pu-ground-panel', c('--pu-key'), over(c('--pu-key-soft'), panel), 4.5, 'words');
-      push('--pu-danger', '--pu-well over --pu-ground-panel', c('--pu-danger'), over(c('--pu-well'), panel), 4.5, 'words');
-      push('--pu-danger', '--pu-danger-soft over --pu-ground-panel', c('--pu-danger'), over(c('--pu-danger-soft'), panel), 4.5, 'words');
+        for (const ink of ['--pu-key', '--pu-danger']) push(ink, g, col(ink), col(g), 4.5, 'words');
+      push('--pu-key', '--pu-key-soft over --pu-ground-panel', col('--pu-key'), over(col('--pu-key-soft'), panel), 4.5, 'words');
+      push('--pu-danger', '--pu-well over --pu-ground-panel', col('--pu-danger'), over(col('--pu-well'), panel), 4.5, 'words');
+      push('--pu-danger', '--pu-danger-soft over --pu-ground-panel', col('--pu-danger'), over(col('--pu-danger-soft'), panel), 4.5, 'words');
 
       // Over a picture: the worst pictures are white and black.
       for (const pic of ['#ffffff', '#000000'])
-        push('--pu-over-ink', `--pu-over-ground over ${pic}`, c('--pu-over-ink'), over(c('--pu-over-ground'), parseColour(pic)), 4.5, 'words');
+        push('--pu-over-ink', `--pu-over-ground over ${pic}`, col('--pu-over-ink'), over(col('--pu-over-ground'), parseColour(pic)), 4.5, 'words');
 
       // Marks, held to 3 : 1: the focus ring, the accent, the fill as a shape, the key's diamond, kinds, statuses.
       for (const g of ['--pu-ground', '--pu-ground-panel', '--pu-ground-raised'])
-        push('--pu-accent', g, c('--pu-accent'), c(g), 3, 'the focus ring, a mark');
-      push('--pu-accent', '--pu-well over --pu-ground-panel', c('--pu-accent'), over(c('--pu-well'), panel), 3, 'the focus ring');
-      push('--pu-on-accent', '--pu-accent-fill (the ring on a fill)', c('--pu-on-accent'), c('--pu-accent-fill'), 3, 'the focus ring');
-      push('--pu-accent-fill', '--pu-ground-panel', c('--pu-accent-fill'), panel, 3, 'a filled control as a shape');
-      push('--pu-accent-line', '--pu-ground-panel', c('--pu-accent-line'), panel, 0, 'decoration only');
-      const keyMark = c('--pu-key-mark');
-      const keyEdge = c('--pu-key-edge');
+        push('--pu-accent', g, col('--pu-accent'), col(g), 3, 'the focus ring, a mark');
+      push('--pu-accent', '--pu-well over --pu-ground-panel', col('--pu-accent'), over(col('--pu-well'), panel), 3, 'the focus ring');
+      push('--pu-on-accent', '--pu-accent-fill (the ring on a fill)', col('--pu-on-accent'), col('--pu-accent-fill'), 3, 'the focus ring');
+      push('--pu-accent-fill', '--pu-ground-panel', col('--pu-accent-fill'), panel, 3, 'a filled control as a shape');
+      push('--pu-accent-line', '--pu-ground-panel', col('--pu-accent-line'), panel, 0, 'decoration only');
+      const keyMark = col('--pu-key-mark');
+      const keyEdge = col('--pu-key-edge');
       const keyHolds = contrast(keyMark, panel) >= 3;
       push('--pu-key-mark', '--pu-ground-panel', keyMark, panel, keyHolds ? 3 : 0, keyHolds ? 'the diamond' : 'the diamond, held by its edge');
       if (!keyHolds) push('--pu-key-edge', '--pu-ground-panel', keyEdge, panel, 3, "the diamond's edge");
       for (const g of ['--pu-ground', '--pu-ground-panel'])
-        for (const k of [1, 2, 3, 4, 5, 6, 7].map((n) => `--pu-kind-${n}`).concat('--pu-kind-group')) push(k, g, c(k), c(g), 3, 'a mark');
-      for (const s of ['--pu-warning', '--pu-success', '--pu-info']) push(s, '--pu-ground-panel', c(s), panel, 3, 'a mark (its words take ink)');
+        for (const k of [1, 2, 3, 4, 5, 6, 7].map((n) => `--pu-kind-${n}`).concat('--pu-kind-group')) push(k, g, col(k), col(g), 3, 'a mark');
+      for (const s of ['--pu-warning', '--pu-success', '--pu-info']) push(s, '--pu-ground-panel', col(s), panel, 3, 'a mark (its words take ink)');
 
       // The scrollbar's thumb: findable at rest, a control's 3 : 1 under the pointer and held.
       for (const g of GROUNDS) {
-        push('--pu-scrollbar-thumb', g, c('--pu-scrollbar-thumb'), c(g), 0, 'at rest: findable, quiet');
-        push('--pu-scrollbar-thumb-hover', g, c('--pu-scrollbar-thumb-hover'), c(g), 3, 'under the pointer');
-        push('--pu-scrollbar-thumb-held', g, c('--pu-scrollbar-thumb-held'), c(g), 3, 'held');
+        push('--pu-scrollbar-thumb', g, col('--pu-scrollbar-thumb'), col(g), 0, 'at rest: findable, quiet');
+        push('--pu-scrollbar-thumb-hover', g, col('--pu-scrollbar-thumb-hover'), col(g), 3, 'under the pointer');
+        push('--pu-scrollbar-thumb-held', g, col('--pu-scrollbar-thumb-held'), col(g), 3, 'held');
       }
 
       // Lines, for the record.
-      push('--pu-line', '--pu-ground-panel', c('--pu-line'), panel, 0, 'a hairline, decoration');
-      push('--pu-line-strong', '--pu-ground', c('--pu-line-strong'), c('--pu-ground'), 0, 'a docked edge, decoration');
+      push('--pu-line', '--pu-ground-panel', col('--pu-line'), panel, 0, 'a hairline, decoration');
+      push('--pu-line-strong', '--pu-ground', col('--pu-line-strong'), col('--pu-ground'), 0, 'a docked edge, decoration');
     }
   return out;
 }
