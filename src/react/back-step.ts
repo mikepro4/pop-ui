@@ -10,6 +10,10 @@
 // again), or, after a trip away and back (which hands back a new copy), a copy of it equal in plain data. What cannot
 // be told counts as touched: then nothing is taken back, our token is taken off the entry we stand on, if it is there,
 // and the entry is left as the app made it. Only one step back of ours runs at a time.
+//
+// Back onto the entry under our step (ours, or the system's Back from it), the page is kept where it stands, after the
+// browser has put back that entry's old scroll: an app that scrolls in its own popstate handler then is overridden by
+// this, which comes last (see keepScroll).
 const MARK = 'puSheetStep';
 /** This page load's token. Each step adds a count to it: a step of an earlier load (the page was reloaded with a sheet
  *  open), or an earlier step of ours left behind (the app moved to a #part of the page while it was open), is not the
@@ -30,6 +34,9 @@ type Steps = {
   scroll: { x: number; y: number } | null;
   /** Gives up waiting for the popstate of our step back. */
   late: ReturnType<typeof setTimeout> | null;
+  /** The root's inline scroll-behavior as it was, while ours stands in for it; and which put-back may restore it. */
+  style: { value: string; priority: string; attribute: boolean } | null;
+  turn: number;
   pending: ReturnType<typeof setTimeout> | null;
   stop: (() => void) | null;
 };
@@ -39,7 +46,7 @@ const windows = new WeakMap<Window, Steps>();
 function stepsOf(w: Window): Steps {
   let s = windows.get(w);
   if (!s) {
-    s = { open: [], at: null, token: '', kept: null, backing: false, scroll: null, late: null, pending: null, stop: null };
+    s = { open: [], at: null, token: '', kept: null, backing: false, scroll: null, late: null, style: null, turn: 0, pending: null, stop: null };
     windows.set(w, s);
   }
   return s;
@@ -137,20 +144,47 @@ function untouched(w: Window, s: Steps): boolean {
 }
 
 /** Back onto the entry under our step, a browser puts back the scroll that entry had when the step was added, if that
- *  entry's scrollRestoration is 'auto'. It does so in the popstate's own task, after the event (and Chrome has decided
- *  to before it: 'manual' set in the handler does not stop it). Setting 'manual' on that entry before our step is
- *  added would, but it would stay on the entry whenever the app moves on while a sheet is open; so scrollRestoration
- *  is never written here, and the page is put back where it stood instead: once the event's task is over (a timeout;
- *  in Chrome it comes before the next frame sends its scroll event, so none tells of the old place) and in the next
- *  frame, before it is painted (should the timeout come later). The window's own scroll: the one a step of history
- *  restores. */
-function keepScroll(w: Window, x: number, y: number): void {
+ *  entry's scrollRestoration is 'auto'. It does so after the popstate (and Chrome has decided to before it: 'manual'
+ *  set in the handler does not stop it). Setting 'manual' on that entry before our step is added would, but it would
+ *  stay on the entry whenever the app moves on while a sheet is open; so scrollRestoration is never written here, and
+ *  the page is put back where it stood instead: once the event's task is over (a timeout; in Chrome it comes before
+ *  the next frame sends its scroll event, so none tells of the old place) and in the next frame, before it is painted
+ *  (should the timeout come later). The window's own scroll: the one a step of history restores. */
+function keepScroll(w: Window, s: Steps, x: number, y: number): void {
   if (w.history.scrollRestoration === 'manual') return; // the browser restores nothing: a move now is the app's
+  instant(w, s);
   const mend = (): void => {
-    if (w.scrollX !== x || w.scrollY !== y) w.scrollTo(x, y);
+    if (w.scrollX !== x || w.scrollY !== y) w.scrollTo({ left: x, top: y, behavior: 'instant' });
   };
   setTimeout(mend, 0);
   w.requestAnimationFrame?.(mend);
+}
+
+/** On a page whose root scrolls smoothly (`scroll-behavior: smooth` on html: the window's scroll follows html's, not
+ *  body's), the browser's put-back glides to the old place over many frames and nothing put back in between holds. It
+ *  reads the behavior when it starts, after the popstate: so for the two frames that follow, the root's inline
+ *  scroll-behavior is 'auto' (important), and the put-back is a jump that keepScroll undoes before it is painted.
+ *  Then the inline value is put back exactly as it was (most often none: the smoothness is the stylesheet's). An app
+ *  that reads html's computed scroll-behavior in those two frames finds 'auto', and a smooth scroll it starts then is
+ *  a jump. */
+function instant(w: Window, s: Steps): void {
+  const root = w.document.documentElement;
+  if (!s.style) {
+    if (w.getComputedStyle(root).scrollBehavior !== 'smooth') return;
+    s.style = { value: root.style.getPropertyValue('scroll-behavior'), priority: root.style.getPropertyPriority('scroll-behavior'), attribute: root.hasAttribute('style') };
+    root.style.setProperty('scroll-behavior', 'auto', 'important');
+  }
+  // A second step back within the two frames keeps ours a little longer; only the last put-back restores.
+  const turn = (s.turn += 1);
+  const restore = (): void => {
+    if (s.turn !== turn || !s.style) return;
+    if (s.style.value) root.style.setProperty('scroll-behavior', s.style.value, s.style.priority);
+    else root.style.removeProperty('scroll-behavior');
+    if (!s.style.attribute && !root.style.length) root.removeAttribute('style');
+    s.style = null;
+  };
+  w.requestAnimationFrame?.(() => w.requestAnimationFrame?.(restore));
+  setTimeout(restore, 1000); // a page not drawn (hidden) runs no frames
 }
 
 function idle(s: Steps): void {
@@ -173,7 +207,7 @@ function listen(w: Window, s: Steps): void {
   if (s.stop) return;
   const heard = (): void => {
     if (s.backing) {
-      if (s.scroll) keepScroll(w, s.scroll.x, s.scroll.y);
+      if (s.scroll) keepScroll(w, s, s.scroll.x, s.scroll.y);
       landed(w, s);
       return;
     }
@@ -185,7 +219,7 @@ function listen(w: Window, s: Steps): void {
     // the page, the app's own entries) leaves the sheets open.
     if (s.at === null || w.location.href !== s.at) return;
     s.at = null;
-    keepScroll(w, w.scrollX, w.scrollY);
+    keepScroll(w, s, w.scrollX, w.scrollY);
     s.open.pop()?.close();
     if (s.open.length) add(w, s);
     idle(s);

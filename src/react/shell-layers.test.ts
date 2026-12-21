@@ -131,7 +131,9 @@ test('a sheet stacked above another: ⇥ goes round its own controls, and a drag
  *  with its address, its state (stored as a structured clone, and handed back as a new copy each time the page comes
  *  to the entry or sets its state, the same object until then), its scrollRestoration (a new entry takes the current
  *  one's) and the window's scroll as it was when the page left it. Going to an entry sends popstate and THEN, if that
- *  entry's mode is 'auto', puts back its scroll (`restore: 'before'` does it before the event). Back as a person
+ *  entry's mode is 'auto', puts back its scroll (`restore: 'before'` does it before the event): at once, or, when the
+ *  root's computed scroll-behavior is smooth as it starts, gliding there over six frames that nothing else stops (as
+ *  Chrome's does). Back as a person
  *  presses it, a jump of several entries, a link to a #part of the page, and a back() that never arrives (`drop`).
  *  The page's address follows (by the small DOM's own replaceState). */
 function fakeHistory(options: { restore?: 'before' | 'after'; drop?: boolean } = {}) {
@@ -164,10 +166,10 @@ function fakeHistory(options: { restore?: 'before' | 'after'; drop?: boolean } =
   Object.defineProperty(dom, 'scrollTo', {
     configurable: true,
     writable: true,
-    value: (x: number, y: number) => {
-      page.x = x;
-      page.y = y;
-      scrolls.push(`${x},${y}`);
+    value: (x: number | ScrollToOptions, y?: number) => {
+      page.x = typeof x === 'number' ? x : (x.left ?? page.x);
+      page.y = typeof x === 'number' ? (y ?? page.y) : (x.top ?? page.y);
+      scrolls.push(`${page.x},${page.y}`);
     },
   });
   const leave = () => (entries[at]!.scroll = { ...page });
@@ -178,8 +180,20 @@ function fakeHistory(options: { restore?: 'before' | 'after'; drop?: boolean } =
     current = structuredClone(entries[at]!.stored);
     const restore = () => {
       if (entries[at]!.mode !== 'auto') return;
-      page.x = entries[at]!.scroll.x;
-      page.y = entries[at]!.scroll.y;
+      const to = { ...entries[at]!.scroll };
+      if (dom.getComputedStyle(dom.document.documentElement).scrollBehavior === 'smooth') {
+        const from = { ...page };
+        const glide = (n: number) => {
+          page.x = Math.round(from.x + ((to.x - from.x) * n) / 6);
+          page.y = Math.round(from.y + ((to.y - from.y) * n) / 6);
+          scrolls.push(`glided ${page.x},${page.y}`);
+          if (n < 6) dom.requestAnimationFrame(() => glide(n + 1));
+        };
+        dom.requestAnimationFrame(() => glide(1));
+        return;
+      }
+      page.x = to.x;
+      page.y = to.y;
       scrolls.push(`restored ${page.x},${page.y}`);
     };
     if (options.restore === 'before') restore();
@@ -826,6 +840,8 @@ async function scrollOver(mode: ScrollRestoration, close: (hist: ReturnType<type
   dom.scrollTo(40, 600);
   await close(hist);
   await settled();
+  await frame(); // frames go on after the popstate, as in a browser
+  await frame();
   const out = { at: `${dom.scrollX},${dom.scrollY}`, mode: dom.history.scrollRestoration, writes: hist.modeWrites, backs: hist.backs, step: hist.at, open: openSheets() > 0 };
   m.unmount();
   hist.restore();
@@ -885,6 +901,117 @@ test('history: a frame that comes before the timeout already finds the page put 
   assert.equal(painted, '40,600');
   m.unmount();
   hist.restore();
+});
+
+/** A page whose root scrolls smoothly by its stylesheet; returns the way to take it away. */
+function smoothPage() {
+  const sheet = dom.document.createElement('style');
+  sheet.textContent = 'html { scroll-behavior: smooth }';
+  dom.document.head.append(sheet);
+  return () => sheet.remove();
+}
+const rootStyle = () => {
+  const root = dom.document.documentElement;
+  return `${root.style.getPropertyValue('scroll-behavior')}|${root.style.getPropertyPriority('scroll-behavior')}|${(root.getAttribute('style') ?? '').includes('scroll-behavior') ? 'in the attribute' : 'not in the attribute'}`;
+};
+
+test('history: on a page that scrolls smoothly, our step back and the system’s Back keep the page where it stands, and the root’s style is put back as it was', async () => {
+  const plain = smoothPage();
+  for (const [way, close] of [['Esc', esc], ['the system’s Back', (hist: ReturnType<typeof fakeHistory>) => hist.pressBack()]] as const) {
+    const out = await scrollOver('auto', close);
+    assert.equal(out.open, false, way);
+    assert.equal(out.at, '40,600', `${way}: no glide back to the old place`);
+    assert.equal(rootStyle(), '||not in the attribute', `${way}: the root has no inline style, as before`);
+    assert.equal(dom.getComputedStyle(dom.document.documentElement).scrollBehavior, 'smooth', way);
+  }
+  plain();
+});
+
+test('history: on a smooth page the root’s inline scroll-behavior is ‘auto’ only from the popstate to two frames later, and put back exactly', async () => {
+  const plain = smoothPage();
+  const root = dom.document.documentElement;
+  for (const [value, priority] of [['', ''], ['smooth', ''], ['smooth', 'important']] as const) {
+    await settled();
+    if (value) root.style.setProperty('scroll-behavior', value, priority);
+    const before = rootStyle();
+    const hist = fakeHistory();
+    const m = mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: 'one' }));
+    dom.scrollTo(40, 600);
+    hist.pressBack();
+    assert.equal(root.style.getPropertyValue('scroll-behavior'), 'auto', `${value || 'none'}: ours while the browser puts back`);
+    await frame();
+    await frame();
+    assert.equal(rootStyle(), before, `${value || 'none'} ${priority}: put back exactly`);
+    assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600');
+    m.unmount();
+    hist.restore();
+    root.removeAttribute('style');
+  }
+  plain();
+});
+
+test('history: the root’s style is never left behind: two put-backs at once, an unmount before the popstate, a popstate that never comes, a page that keeps its scroll itself', async () => {
+  const plain = smoothPage();
+  const root = dom.document.documentElement;
+  await settled();
+  // Two sheets: the system's Back twice before a frame.
+  let hist = fakeHistory();
+  function Owner() {
+    const [a, setA] = useState(true);
+    const [b, setB] = useState(true);
+    return h(Two, { a, b, onA: (d) => setA(d !== 'closed'), onB: (d) => setB(d !== 'closed') });
+  }
+  const m = mount(h(Owner));
+  dom.scrollTo(40, 600);
+  hist.pressBack();
+  hist.pressBack();
+  assert.equal(openSheets(), 0, 'both closed');
+  await settled();
+  await frame();
+  await frame();
+  assert.equal(rootStyle(), '||not in the attribute', 'two at once: put back');
+  assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600');
+  m.unmount();
+  hist.restore();
+  await settled();
+  // Unmounted while our step back is on its way.
+  hist = fakeHistory();
+  const n = mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: 'one' }));
+  dom.scrollTo(40, 600);
+  esc();
+  await wait(5);
+  n.unmount();
+  await settled();
+  await frame();
+  await frame();
+  assert.equal(hist.backs, 1);
+  assert.equal(rootStyle(), '||not in the attribute', 'unmounted: put back');
+  assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600');
+  hist.restore();
+  await settled();
+  // A popstate that never comes: the style is never taken.
+  hist = fakeHistory({ drop: true });
+  const k = mount(h(Sheet, { modal: true, closable: true, title: 'One', defaultDetent: 'half', children: 'one' }));
+  esc();
+  await wait(5);
+  assert.equal(rootStyle(), '||not in the attribute', 'no popstate: untouched');
+  await wait(1100);
+  assert.equal(rootStyle(), '||not in the attribute', 'the wait over: untouched');
+  k.unmount();
+  hist.restore();
+  // The page keeps its scroll itself (manual): the browser glides nowhere, the style is not touched.
+  const out = await scrollOver('manual', (hb) => {
+    hb.pressBack();
+    assert.equal(rootStyle(), '||not in the attribute', 'manual: untouched');
+  });
+  assert.equal(out.at, '40,600');
+  plain();
+  // A page that does not scroll smoothly: the style is not touched either.
+  const still = await scrollOver('auto', (hb) => {
+    hb.pressBack();
+    assert.equal(rootStyle(), '||not in the attribute', 'not smooth: untouched');
+  });
+  assert.equal(still.at, '40,600');
 });
 
 test('history: Back pressed by the system keeps the page where it stands; with two sheets open, and then Esc on the other', async () => {
