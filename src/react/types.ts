@@ -17,11 +17,26 @@ export type Commit<T> = {
 export type GestureKind = 'scrub' | 'drag' | 'key' | 'type' | 'reset' | 'step' | 'dial' | 'flick' | 'pad' | 'menu' | 'set' | 'rest';
 
 export type ValueEvents<T> = {
-  /** Every move of a gesture: draw it, show others a ghost, store nothing. */
+  /**
+   * Every move of a gesture: draw it, show others a ghost, store nothing. A part follows what you give it, at once:
+   * if your store answers an input later than the next frame, the part draws that older value when it comes. Keep the
+   * value you were last handed locally until your store answers, or leave inputs unanswered and apply the commit.
+   */
   onInput?: (value: T, gesture: string) => void;
-  /** Once, when the gesture ends: one undo step, one command. */
+  /**
+   * Once, when the gesture ends: one undo step, one command. By default a part follows what you give it, at once: if
+   * your store applies a commit later than the next frame, a quick second gesture begins from the old value, and the
+   * control goes back until the commit lands. Then wrap those parts in `<HoldCommits>`: inside it a part keeps its
+   * commit, and begins its next gesture from it, for up to 400 ms while you give nothing new; the first different
+   * value you give is drawn. An answer that leaves your value as it was (a limit you were already at, a rounding back,
+   * a refusal) looks like silence to it: return `false` from `onCommit` for it, and the part goes back at once.
+   */
   onCommit: (commit: Commit<T>) => void;
-  /** Esc or a lost pointer in the middle of a gesture: back to `from`; nothing was committed. */
+  /**
+   * Esc, a lost pointer, or a gesture that came back where it began: put back `from`; nothing was committed. Inside
+   * `<HoldCommits>`, a gesture begun from a commit you have not taken yet hands back what you gave as it began (or that
+   * commit, once it has landed): never a value you have not accepted, however late the cancel.
+   */
   onCancel?: (from: T, gesture: string) => void;
 };
 
@@ -64,6 +79,11 @@ export type UseValueOptions = ValueSpec &
   };
 
 export type UseValue = {
+  /**
+   * The value to draw: the one given; inside `<HoldCommits>`, for a moment the hook's own commit while the application
+   * is silent about it (a store that applies commits late). A gesture begins from it. See `onCommit`.
+   */
+  value: number;
   /** True from the moment a scrub passes its slop to its end; set at those two moments only. */
   scrubbing: boolean;
   /** True from the moment a track drag passes its slop to its end; set at those two moments only. */

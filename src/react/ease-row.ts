@@ -22,6 +22,7 @@ import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
+import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
 import { EaseGlyph, paintGlyph } from './ease-glyph.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -48,6 +49,7 @@ export type EaseRowProps = {
   label?: string;
   ease: Ease;
   onInput?(ease: Ease, gesture: string): void;
+  /** One gesture's end; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
   onCommit(c: Commit<Ease>): void;
   onCancel?(from: Ease, gesture: string): void;
   /** A press opens the library here (the consumer docks it); left out, the row opens its own popover. */
@@ -74,7 +76,10 @@ function useText(text: string) {
 }
 
 export function EaseRow(props: EaseRowProps): JSX.Element {
-  const { ease, mixed = false, disabled = false } = props;
+  const { mixed = false, disabled = false } = props;
+  // Drawn, and begun from: the easing given, or a commit of the row's the application has not applied yet.
+  const kept = useCommitHold<Ease>(() => root.current?.ownerDocument.defaultView);
+  const ease = kept.read(props.ease);
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.easing;
@@ -113,7 +118,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const say = (value: Ease): void => announce(words.easeSaid(easeTitle(value, words, PRESETS), easeFigures(value, words)), doc());
 
   // -------------------------------------------------------------------------------------------- the bend
-  const bend = useRef<{ from: Ease; start: BendStart; now: Ease } | null>(null);
+  const bend = useRef<{ from: Ease; back: () => Ease; start: BendStart; now: Ease } | null>(null);
   const travelled = useRef(false);
   /** The guard of a finger's lift that opened the sheet (its compatibility mouse events are kept from the page). */
   const lift = useRef<LiftGuard | null>(null);
@@ -121,8 +126,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const drag = usePointerDrag<HTMLButtonElement>({
     disabled: off || mixed,
     onStart: () => {
-      const from = latest.current.ease;
-      bend.current = { from, start: bendStart(read, from), now: from };
+      const from = kept.read(latest.current.ease);
+      bend.current = { from, back: kept.start(from), start: bendStart(read, from), now: from };
       setDragging(true);
     },
     onMove: (at) => {
@@ -148,8 +153,11 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       travelled.current = true;
       setDragging(false);
       setSettled((n) => n + 1);
-      if (b.now !== b.from) {
-        latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing });
+      // A bend that came back where it began is told as a cancel: one commit or one cancel a gesture.
+      if (b.now === b.from) latest.current.onCancel?.(b.back(), at.gesture);
+      else {
+        kept.keep({ value: b.now, from: b.from });
+        kept.answer(latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing }));
         say(b.now);
       }
     },
@@ -159,7 +167,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       paint(null);
       setSettled((n) => n + 1);
-      if (b) latest.current.onCancel?.(b.from, gesture);
+      if (b) latest.current.onCancel?.(b.back(), gesture);
     },
   });
   const buttonRef = useCallback(
@@ -180,8 +188,9 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         },
         commit: (c) => {
           setSettled((n) => n + 1);
-          latest.current.onCommit(c);
+          const result = latest.current.onCommit(c);
           say(c.value);
+          return result;
         },
         cancel: (from, gesture) => {
           painter.current(null);
@@ -189,24 +198,30 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
           latest.current.onCancel?.(from, gesture);
         },
         label: () => latest.current.label ?? words.easing,
+        hold: kept,
       })),
     [],
   );
   const commitSet = (value: Ease, kind: 'menu' | 'set' = 'menu'): void => {
     const p = latest.current;
-    if (p.disabled || value === p.ease) return;
-    p.onCommit({ value, from: p.ease, gesture: nextGesture(kind), label: p.label ?? words.easing });
+    const from = kept.read(p.ease);
+    if (p.disabled || value === from) return;
+    kept.keep({ value, from });
+    kept.answer(p.onCommit({ value, from, gesture: nextGesture(kind), label: p.label ?? words.easing }));
     say(value);
   };
 
   // -------------------------------------------------------------------------------------------- the library
   /** A preset worn while resting in the library: one 'rest' gesture, put back on leaving, committed on a press. */
-  const rest = useRef<{ from: Ease; gesture: string } | null>(null);
+  const rest = useRef<{ from: Ease; back: () => Ease; gesture: string } | null>(null);
   const [worn, setWorn] = useState<Ease | null>(null);
   const preview = (next: Ease | null): void => {
     const p = latest.current;
     if (next !== null) {
-      if (!rest.current) rest.current = { from: p.ease, gesture: nextGesture('rest') };
+      if (!rest.current) {
+        const from = kept.read(p.ease);
+        rest.current = { from, back: kept.start(from), gesture: nextGesture('rest') };
+      }
       setWorn(next);
       paint(next);
       p.onInput?.(next, rest.current.gesture);
@@ -216,18 +231,19 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     rest.current = null;
     setWorn(null);
     paint(null);
-    if (r) p.onCancel?.(r.from, r.gesture);
+    if (r) p.onCancel?.(r.back(), r.gesture);
   };
   const pick = (next: Ease): void => {
     const p = latest.current;
     const r = rest.current;
     rest.current = null;
     setWorn(null);
-    const from = r?.from ?? p.ease;
+    const from = r?.from ?? kept.read(p.ease);
     if (next !== from) {
-      p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing });
+      kept.keep({ value: next, from });
+      kept.answer(p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing }));
       say(next);
-    } else if (r) p.onCancel?.(r.from, r.gesture);
+    } else if (r) p.onCancel?.(r.back(), r.gesture);
   };
   const openLibrary = (byTouch = false): void => {
     const p = latest.current;
@@ -248,6 +264,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const lastPointer = useRef<string>('mouse');
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    steps.heed(event);
     if (isMenuKey(event)) {
       if (props.menu === false) return;
       event.preventDefault();
@@ -277,7 +294,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') && isPlain(event) && !mixed) {
       event.preventDefault();
       const key = event.key;
-      steps.step(key, ease, (now) => stepped(read, now, key));
+      steps.step(key, ease, (now) => stepped(read, now, key), event.repeat);
     }
   };
 
@@ -320,10 +337,13 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         onFocus: () => setFocus(true),
         onBlur: () => {
           setFocus(false);
-          steps.settle();
+          steps.leave();
         },
         onKeyDown,
-        onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => steps.release(event.key),
+        onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+          steps.heed(event);
+          steps.release(event.key);
+        },
         onClick: () => {
           // A drag's release is not a press, and a finger's tap has opened the sheet already.
           if (travelled.current) {
@@ -366,7 +386,12 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
             h(BezierPad, {
               ease: worn ?? ease,
               label: words.curve,
-              onCommit: (c: Commit<Ease>) => latest.current.onCommit(c),
+              onCommit: (c: Commit<Ease>) => {
+                kept.keep(c);
+                const result = latest.current.onCommit(c);
+                kept.answer(result);
+                return result;
+              },
               onInput: (e: Ease, g: string) => latest.current.onInput?.(e, g),
               onCancel: (e: Ease, g: string) => latest.current.onCancel?.(e, g),
             }),

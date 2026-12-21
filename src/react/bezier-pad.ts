@@ -6,6 +6,7 @@
 // During a drag the curve, the arms, the handles and the numbers are drawn by ref; React draws its start and its end.
 import { createElement as h, Fragment, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { bezierOf, kindOf, spell } from '../time/ease.ts';
+import { useCommitHold } from './commit-hold.ts';
 import type { Bezier, Ease } from '../time/types.ts';
 import { readerOf, extentOf, traceEase, watchBox } from './ease-draw.ts';
 import { easeLines, isKeys, EASE_KEYS, copyText, pasteEase } from './ease-menu.ts';
@@ -24,6 +25,7 @@ import { announce } from './announce.ts';
 export type BezierPadProps = {
   ease: Ease;
   onInput?(ease: Ease, gesture: string): void;
+  /** One gesture's end; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
   onCommit(c: Commit<Ease>): void;
   onCancel?(from: Ease, gesture: string): void;
   /** Its accessible name. Default "Curve". */
@@ -88,7 +90,10 @@ export function moveHandle(curve: Bezier, which: Which, x: number, y: number): B
 }
 
 export function BezierPad(props: BezierPadProps): JSX.Element {
-  const { ease, snap = true, numbers = true, disabled = false } = props;
+  const { snap = true, numbers = true, disabled = false } = props;
+  // Drawn, and begun from: the easing given, or a commit of the pad's the application has not applied yet.
+  const kept = useCommitHold<Ease>(() => pad.current?.ownerDocument.defaultView);
+  const ease = kept.read(props.ease);
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.curve;
@@ -131,7 +136,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const doc = (): Document | undefined => pad.current?.ownerDocument;
 
   /** Draws a curve by ref: the path, the arms, the handles, the snap line and the numbers. */
-  const paint = (curve: Bezier, f: Frame, snapped: Snapped): void => {
+  const paint = (curve: Bezier, f: Frame, snapped: Snapped, numbers = true): void => {
     const spelled = spell(curve);
     const d = drawingOf(f, spelled, curve);
     curvePath.current?.setAttribute('d', d.curve);
@@ -153,7 +158,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         line.removeAttribute('data-off');
       } else line.setAttribute('data-off', '');
     }
-    const inputs = numbersBox.current?.querySelectorAll('input');
+    const inputs = numbers ? numbersBox.current?.querySelectorAll('input') : undefined;
     inputs?.forEach((input, i) => {
       input.value = String(curve[i]);
     });
@@ -161,7 +166,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   };
 
   // ------------------------------------------------------------------------------------- a handle's drag
-  const drag = useRef<{ which: Which; from: Ease; start: Bezier; now: Bezier; frame: Frame } | null>(null);
+  const drag = useRef<{ which: Which; from: Ease; back: () => Ease; start: Bezier; now: Bezier; frame: Frame } | null>(null);
   const hitRadius = (): number => {
     const el = pad.current;
     const hit = el ? parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue('--pu-handle-hit') ?? '') : NaN;
@@ -194,7 +199,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       const which = nearest(at);
       if (which === null || !handles) return;
       frozen.current = frame.range;
-      drag.current = { which, from: ease, start: handles, now: handles, frame: { ...frame, range: frame.range } };
+      drag.current = { which, from: ease, back: kept.start(ease), start: handles, now: handles, frame: { ...frame, range: frame.range } };
       setHeld(which);
     },
     onStart: () => drag.current !== null,
@@ -221,8 +226,11 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       end();
       if (!moved) return;
       const value = spell(d.now);
-      if (value !== d.from) {
-        latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label });
+      // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
+      if (value === d.from) latest.current.onCancel?.(d.back(), at.gesture);
+      else {
+        kept.keep({ value, from: d.from });
+        kept.answer(latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label }));
         announce(words.handleAt(two(d.now[d.which * 2]!), two(d.now[d.which * 2 + 1]!)), doc());
       }
     },
@@ -231,8 +239,13 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (!d) return;
       paint(d.start, d.frame, { x: null, y: null });
       end();
-      latest.current.onCancel?.(d.from, gesture);
+      latest.current.onCancel?.(d.back(), gesture);
     },
+  });
+  // Inside <HoldCommits>, after every render with no gesture going on, what a gesture painted by ref is painted again
+  // from the easing drawn: a commit answered false leaves no handle where a drag left it.
+  useBrowserLayoutEffect(() => {
+    if (kept.inside && !drag.current && !steps.live() && handles) paint(handles, frame, { x: null, y: null }, false);
   });
   const padRef = useMemo(
     () => (el: HTMLDivElement | null) => {
@@ -253,21 +266,25 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         },
         commit: (c) => {
           setSettled((n) => n + 1);
-          latest.current.onCommit(c);
+          return latest.current.onCommit(c);
         },
         cancel: (from, gesture) => {
           setSettled((n) => n + 1);
           latest.current.onCancel?.(from, gesture);
         },
         label: () => labelNow.current,
+        hold: kept,
       })),
     [],
   );
   const commitSet = (value: Ease, kindOfSet: 'set' | 'menu' = 'set'): void => {
-    if (value === ease || off) return;
-    props.onCommit({ value, from: ease, gesture: nextGesture(kindOfSet), label });
+    const from = kept.read(latest.current.ease);
+    if (value === from || off) return;
+    kept.keep({ value, from });
+    kept.answer(props.onCommit({ value, from, gesture: nextGesture(kindOfSet), label }));
   };
   const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
+    steps.heed(event);
     if (isMenuKey(event)) {
       event.preventDefault();
       openMenu(placeAt(event.currentTarget));
@@ -296,9 +313,12 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     steps.step(event.key, ease, (now) => {
       const b = bezierOf(now) ?? handles;
       return spell(moveHandle(b, which, b[which * 2]! + dir[0] * by, b[which * 2 + 1]! + dir[1] * by));
-    });
+    }, event.repeat);
   };
-  const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => steps.release(event.key);
+  const onHandleKeyUp = (event: ReactKeyboardEvent<SVGGElement>) => {
+    steps.heed(event);
+    steps.release(event.key);
+  };
   const toCorner = (which: Which): void => {
     if (!handles || off) return;
     commitSet(spell(moveHandle(handles, which, which, which)));
@@ -317,7 +337,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- drawing
   // A number's gesture began from the easing in force at its first input: what its commit names as from.
-  const numberFrom = useRef<{ gesture: string; ease: Ease } | null>(null);
+  const numberFrom = useRef<{ gesture: string; ease: Ease; back: () => Ease } | null>(null);
   const withNumber = (i: number, v: number): Ease => {
     const next = [...(handles ?? [0, 0, 1, 1])] as [number, number, number, number];
     next[i] = v;
@@ -334,19 +354,28 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       precision: 4,
       resetValue: [0, 0, 1, 1][i]!,
       onInput: (v, gesture) => {
-        if (numberFrom.current?.gesture !== gesture) numberFrom.current = { gesture, ease: latest.current.ease };
+        if (numberFrom.current?.gesture !== gesture) {
+          const ease = kept.read(latest.current.ease);
+          numberFrom.current = { gesture, ease, back: kept.start(ease) };
+        }
         latest.current.onInput?.(withNumber(i, v), gesture);
       },
       onCommit: (c) => {
-        const from = numberFrom.current?.gesture === c.gesture ? numberFrom.current.ease : latest.current.ease;
+        const begun = numberFrom.current?.gesture === c.gesture ? numberFrom.current : null;
+        const from = begun ? begun.ease : kept.read(latest.current.ease);
         numberFrom.current = null;
         const value = withNumber(i, c.value);
-        if (value !== from) latest.current.onCommit({ value, from, gesture: c.gesture, label });
+        if (value === from) {
+          if (begun) latest.current.onCancel?.(begun.back(), c.gesture);
+        } else {
+          kept.keep({ value, from });
+          kept.answer(latest.current.onCommit({ value, from, gesture: c.gesture, label }));
+        }
       },
       onCancel: (_from, gesture) => {
-        const from = numberFrom.current?.gesture === gesture ? numberFrom.current.ease : latest.current.ease;
+        const begun = numberFrom.current?.gesture === gesture ? numberFrom.current : null;
         numberFrom.current = null;
-        latest.current.onCancel?.(from, gesture);
+        latest.current.onCancel?.(begun ? begun.back() : kept.read(latest.current.ease), gesture);
       },
     };
     if (disabled) given.disabled = disabled;
@@ -387,7 +416,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
               'data-pu-cursor': off ? undefined : 'arrow',
               onKeyDown: onHandleKey(which),
               onKeyUp: onHandleKeyUp,
-              onBlur: () => steps.settle(),
+              onBlur: () => steps.leave(),
               onDoubleClick: () => toCorner(which),
             },
             h('circle', { className: 'pu-bezierpad__hit' }),

@@ -9,8 +9,10 @@
 // The drag is measured through the scale the frame is drawn at (a zoomed page, a scaled panel, a transformed figure),
 // not through a rotation: a handle inside a turned ancestor is not supported, and drifts by the turn.
 import { createElement as h, Fragment, useContext, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
+import { useCommitHold } from './commit-hold.ts';
 import { FrameContext, geometryOf, FIT, type FrameGeometry, type Mods } from './frame-view.ts';
 import { nextGesture } from './gesture.ts';
+import { escapedKey } from './key-steps.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { usePictureMessages } from './picture-messages.ts';
@@ -57,6 +59,7 @@ export type HandleProps = {
   /** The press, before any drag: choose here (⇧ adds). */
   onPress?(mods: Mods): void;
   onInput(at: { x: number; y: number }, mods: Mods, gesture: string): void;
+  /** One gesture's end; see `ValueEvents.onCommit` (return `false` when you do not apply it). */
   onCommit(c: Commit<{ x: number; y: number }>): void;
   onCancel?(from: { x: number; y: number }, gesture: string): void;
   /** A path's point: ⌫ removes it. */
@@ -121,6 +124,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
   const geometry = useContext(FrameContext) ?? geometryOf(FIT, 0, 0);
   const latest = useLatest({ props, geometry });
   const button = useRef<HTMLButtonElement | null>(null);
+  // Drawn, and begun from: the place given, or a commit of the handle's the application has not applied yet.
+  const kept = useCommitHold<Place>(() => button.current?.ownerDocument.defaultView);
+  const place = kept.read({ x: props.x, y: props.y });
+  const placeNow = (): Place => kept.read({ x: latest.current.props.x, y: latest.current.props.y });
   const stalkEl = useRef<HTMLSpanElement | null>(null);
   const off = disabled !== false;
   const reason = typeof disabled === 'string' ? disabled : undefined;
@@ -138,8 +145,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
   };
 
   // Where the drag began (its true place) and the place it has reached.
-  const grip = useRef<{ from: Place; at: Place; chosen: boolean | undefined } | null>(null);
-  const keyed = useRef<{ from: Place; at: Place; gesture: string; mods: Mods } | null>(null);
+  const grip = useRef<{ from: Place; back: () => Place; at: Place; chosen: boolean | undefined } | null>(null);
+  const keyed = useRef<{ from: Place; back: () => Place; at: Place; gesture: string; mods: Mods } | null>(null);
+  // Arrows still down when Esc took their move back: their repeats start nothing until a key is freshly pressed.
+  const [escaped] = useState(escapedKey);
 
   const axis = props.axis ?? (kind === 'bar' ? 'x' : 'both');
 
@@ -151,9 +160,9 @@ export function Handle(props: HandleProps): JSX.Element | null {
       // (the place given may not show that commit yet).
       const k = keyed.current;
       endKeys();
-      const from = k ? k.at : { x: p.x, y: p.y };
+      const from = k ? k.at : placeNow();
       // Whether it was chosen before this press: a press chooses it, but under a finger only a tap before moves it.
-      grip.current = { from, at: from, chosen: p.selected };
+      grip.current = { from, back: kept.start(from), at: from, chosen: p.selected };
       p.onPress?.(modsOf(at));
     },
     onStart: (at) => {
@@ -181,14 +190,19 @@ export function Handle(props: HandleProps): JSX.Element | null {
       if (!moved || !g) return;
       setBusy(false);
       const p = latest.current.props;
-      if (g.at.x === g.from.x && g.at.y === g.from.y) return;
-      p.onCommit({ value: g.at, from: g.from, gesture: at.gesture, label: p.action ?? p.label });
+      // A drag that came back where it began is told as a cancel: one commit or one cancel a gesture.
+      if (g.at.x === g.from.x && g.at.y === g.from.y) {
+        p.onCancel?.(g.back(), at.gesture);
+        return;
+      }
+      kept.keep({ value: g.at, from: g.from });
+      kept.answer(p.onCommit({ value: g.at, from: g.from, gesture: at.gesture, label: p.action ?? p.label }));
     },
     onCancel: (gesture) => {
       const g = grip.current;
       grip.current = null;
       setBusy(false);
-      if (g) latest.current.props.onCancel?.(g.from, gesture);
+      if (g) latest.current.props.onCancel?.(g.back(), gesture);
     },
   });
 
@@ -209,15 +223,21 @@ export function Handle(props: HandleProps): JSX.Element | null {
 
   // Placed after every render, by the same function a control calls while it moves the handle itself.
   useBrowserLayoutEffect(() => {
-    if (button.current) placeHandle(button.current, { x: props.x, y: props.y }, geometry, props.stalk ? { element: stalkEl.current, from: props.stalk } : null);
+    if (button.current) placeHandle(button.current, place, geometry, props.stalk ? { element: stalkEl.current, from: props.stalk } : null);
   });
 
   const endKeys = (): void => {
     const k = keyed.current;
     keyed.current = null;
-    if (!k || (k.at.x === k.from.x && k.at.y === k.from.y)) return;
+    if (!k) return;
     const p = latest.current.props;
-    p.onCommit({ value: k.at, from: k.from, gesture: k.gesture, label: p.action ?? p.label });
+    // Keys that came back where they began are told as a cancel: one commit or one cancel a gesture.
+    if (k.at.x === k.from.x && k.at.y === k.from.y) {
+      p.onCancel?.(k.back(), k.gesture);
+      return;
+    }
+    kept.keep({ value: k.at, from: k.from });
+    kept.answer(p.onCommit({ value: k.at, from: k.from, gesture: k.gesture, label: p.action ?? p.label }));
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
@@ -234,7 +254,8 @@ export function Handle(props: HandleProps): JSX.Element | null {
       event.stopPropagation();
       const k = keyed.current;
       keyed.current = null;
-      props.onCancel?.(k.from, k.gesture);
+      escaped.escaped();
+      props.onCancel?.(k.back(), k.gesture);
       return;
     }
     if (off) return;
@@ -247,9 +268,9 @@ export function Handle(props: HandleProps): JSX.Element | null {
     if (!dir || event.metaKey || event.ctrlKey) return;
     if ((axis === 'x' && dir[0] === 0) || (axis === 'y' && dir[1] === 0)) return;
     event.preventDefault();
+    if (escaped.ignores(event)) return;
     const step = (props.step ?? 0.01) * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
-    const start = { x: props.x, y: props.y };
-    const k = (keyed.current ??= { from: start, at: start, gesture: nextGesture('key'), mods: modsOf(event) });
+    const k = (keyed.current ??= { from: place, back: kept.start(place), at: place, gesture: nextGesture('key'), mods: modsOf(event) });
     k.at = { x: round6(k.at.x + dir[0] * step), y: round6(k.at.y + dir[1] * step) };
     k.mods = modsOf(event);
     props.onInput(k.at, k.mods, k.gesture);
@@ -273,10 +294,10 @@ export function Handle(props: HandleProps): JSX.Element | null {
       role: 'slider',
       'aria-roledescription': words.handle,
       'aria-label': said,
-      'aria-valuenow': round6(props.range?.now ?? (axis === 'y' ? props.y : props.x)),
-      'aria-valuemin': round6(props.range?.min ?? Math.min(0, axis === 'y' ? props.y : props.x)),
-      'aria-valuemax': round6(props.range?.max ?? Math.max(1, axis === 'y' ? props.y : props.x)),
-      'aria-valuetext': value ?? words.place(props.x, props.y),
+      'aria-valuenow': round6(props.range?.now ?? (axis === 'y' ? place.y : place.x)),
+      'aria-valuemin': round6(props.range?.min ?? Math.min(0, axis === 'y' ? place.y : place.x)),
+      'aria-valuemax': round6(props.range?.max ?? Math.max(1, axis === 'y' ? place.y : place.x)),
+      'aria-valuetext': value ?? words.place(place.x, place.y),
       'aria-orientation': axis === 'y' ? 'vertical' : 'horizontal',
       'aria-disabled': off || undefined,
       'aria-description': selected ? words.chosen : undefined,

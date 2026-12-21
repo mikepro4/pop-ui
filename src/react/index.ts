@@ -1,5 +1,7 @@
 // POP UI's React entry. React 19 or later is an optional peer: only this entry needs it.
 export { useValue } from './use-value.ts';
+export { HoldCommits, HOLD_MOST } from './commit-hold.ts';
+export type { HoldCommitsProps } from './commit-hold.ts';
 export { usePointerDrag } from './use-pointer-drag.ts';
 export { useTrackpad } from './use-trackpad.ts';
 export { useTouchView } from './use-touch-view.ts';

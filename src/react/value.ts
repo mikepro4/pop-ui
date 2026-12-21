@@ -152,7 +152,7 @@ export function useValueControl(props: ValueProps): ValueControl {
   const commitOwn = (commit: Commit<number>): void => {
     if (latest.current.value === undefined) setOwn(commit.value);
     setSettled((n) => n + 1);
-    latest.current.onCommit(commit);
+    return latest.current.onCommit(commit);
   };
   const cancelOwn = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
@@ -173,13 +173,14 @@ export function useValueControl(props: ValueProps): ValueControl {
   for (const key of SPEC_KEYS) if (props[key] !== undefined) (options as Record<string, unknown>)[key] = props[key];
   const v = useValue(options);
 
-  // After every render, what a gesture wrote by ref is drawn again from the props (not during a drag).
+  // After every render, what a gesture wrote by ref is drawn again from the props (not during a drag), or from a
+  // commit the application has not applied yet (v.value).
   useLayoutEffect(() => {
     if (well.current?.hasAttribute('data-dragging')) return;
-    draw(value, v.shown, !!props.mixed);
+    draw(v.value, v.shown, !!props.mixed);
   });
 
-  return { v, value, commit: commitOwn, cancel: cancelOwn, messages, well, fill, number };
+  return { v, value: v.value, commit: commitOwn, cancel: cancelOwn, messages, well, fill, number };
 }
 
 // ------------------------------------------------------------------------------------------ the value's own menu

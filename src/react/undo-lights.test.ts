@@ -2,12 +2,22 @@
 // the same as under a consumer of commits only (the knob turns as far as the hand under one that applies inputs), undo
 // back exactly to where it began; Esc cancels, a held arrow on a body too.
 import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { Lights, type LightsProps } from './lights.ts';
 import type { LightsValue } from '../lights/field.ts';
+import { sameValue } from './lights-edit.ts';
+import type { Commit } from './types.ts';
 import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
-import { CONSUMERS, holds, judge, judgeTwo, newProbe, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, CONSUMERS, equalData, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+
+// The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
+// every other test is outside it, as an application is by default.
+beforeEach((t) => {
+  within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
+});
+
 
 let undo: (() => void)[] = [];
 afterEach(() => {
@@ -66,7 +76,7 @@ function mountLights(consumer: Consumer, more: Partial<LightsProps> & { density?
       ...rest,
     });
   }
-  const t = mountTree(more.density ? h('div', { 'data-density': more.density }, h(Page)) : h(Page));
+  const t = mountTree(inHold(more.density ? h('div', { 'data-density': more.density }, h(Page)) : h(Page)));
   return {
     probe,
     t,
@@ -144,6 +154,48 @@ const CASES: Case[] = [
       await held(p, l.body('a'), 'ArrowRight', 2, {}, false);
       await act(async () => key(l.body('a'), 'keydown', 'Escape'));
       await act(async () => key(l.body('a'), 'keyup', 'ArrowRight'));
+    },
+  },
+  {
+    gesture: 'body → held, Esc, then the key’s repeats (still down) and its release',
+    cancel: true,
+    run: async (p, l) => {
+      await held(p, l.body('a'), 'ArrowRight', 2, {}, false);
+      await act(async () => key(l.body('a'), 'keydown', 'Escape'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(l.body('a'), 'keydown', 'ArrowRight', { repeat: true }));
+        await act(async () => p.tick());
+      }
+      await act(async () => key(l.body('a'), 'keyup', 'ArrowRight'));
+    },
+  },
+  {
+    gesture: 'an end’s → held, Esc, then the key’s repeats (still down) and its release',
+    selected: ['a'],
+    cancel: true,
+    run: async (p, l) => {
+      await held(p, l.handle('Length')!, 'ArrowRight', 2, {}, false);
+      await act(async () => key(l.handle('Length')!, 'keydown', 'Escape'));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => key(l.handle('Length')!, 'keydown', 'ArrowRight', { repeat: true }));
+        await act(async () => p.tick());
+      }
+      await act(async () => key(l.handle('Length')!, 'keyup', 'ArrowRight'));
+    },
+  },
+  {
+    gesture: 'body → held, ↓ held too (one gesture), Esc, then both repeat: nothing committed',
+    cancel: true,
+    run: async (_p, l) => {
+      const el = l.body('a');
+      await act(async () => key(el, 'keydown', 'ArrowRight'));
+      await act(async () => key(el, 'keydown', 'ArrowRight', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'ArrowDown'));
+      await act(async () => key(el, 'keydown', 'ArrowDown', { repeat: true }));
+      await act(async () => key(el, 'keydown', 'Escape'));
+      for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight']) await act(async () => key(el, 'keydown', k, { repeat: true }));
+      await act(async () => key(el, 'keyup', 'ArrowDown'));
+      await act(async () => key(el, 'keyup', 'ArrowRight'));
     },
   },
   {
@@ -328,24 +380,146 @@ for (const c of CASES) {
       const end = l.probe.commits.at(-1)?.value;
       const own = !c.cancel && c.check && end ? c.check(end) : null;
       holds(own ? [...faults, own] : faults, `Lights, ${c.gesture}, ${consumer}`);
+      // Then the page sets a value of its own (light 1 elsewhere): drawn at once, and the next gesture begins from it.
+      const now = l.probe.value();
+      const fresh = { ...now, lights: now.lights.map((x) => (x.id === 'a' ? { ...x, x: 0.3, y: 0.7 } : x)) };
+      const at = () => l.t.host.querySelector<HTMLElement>('.pu-handle[data-light="a"]');
+      const next = async () => {
+        await act(async () => key(at()!, 'keydown', 'ArrowRight'));
+        await act(async () => key(at()!, 'keyup', 'ArrowRight'));
+      };
+      const before = `${at()?.style.left} ${at()?.style.top}`;
+      const moved = { test: (drawn: string) => drawn !== before } as RegExp;
+      holds(await pageSets(l.probe, fresh, () => `${at()?.style.left} ${at()?.style.top}`, moved, next), `Lights, ${c.gesture}, ${consumer}, then the page sets a value`);
     });
 }
 
-/** A known gap, kept here so it is seen and turns green when mended: a part that draws the value it is given begins a
- *  second gesture from that value, so before a late consumer has applied the first gesture's commit the second takes a
- *  stale start (and Lights, seeing the commit land under it, cancels it). */
-const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+// Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (Lights
+// holds its commit until it is applied: commit-hold.ts), and the commit landing under it is not taken for a change.
 
-test('Lights: a body dragged, then at once a held arrow, the drag’s commit not yet come back (L): two steps, each its own', { todo: STALE }, async () => {
-  const l = mountLights('L');
+test('Lights: a body dragged, then at once a held arrow, the drag’s commit not yet come back (CL): two steps, each its own', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
   await held(l.probe, l.body('a'), 'ArrowDown', 1);
-  holds(await judgeTwo(l.probe), 'Lights, drag then keys, L');
+  holds(await judgeTwo(l.probe), 'Lights, drag then keys, CL');
 });
 
-test('Lights: the knob turned, then at once the corner dragged, the turn’s commit not yet come back (L)', { todo: STALE }, async () => {
-  const l = mountLights('L');
+test('Lights: the knob turned, then at once the corner dragged, the turn’s commit not yet come back (CL)', async () => {
+  const l = mountLights('CL');
   await drag(l.probe, l.handle('Turn')!, { x: 100, y: 50 }, [{ x: 140, y: 60 }, { x: 180, y: 80 }]);
   await drag(l.probe, l.handle('Zoom')!, { x: 100, y: 50 }, [{ x: 120, y: 60 }, { x: 140, y: 70 }]);
-  holds(await judgeTwo(l.probe), 'Lights, turn then zoom, L');
+  holds(await judgeTwo(l.probe), 'Lights, turn then zoom, CL');
+});
+
+test('Lights: a body dragged, then at once another dragged, the first one’s commit not yet come back (CL): two steps', async () => {
+  const l = mountLights('CL');
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
+  await drag(l.probe, l.body('b'), { x: 100, y: 50 }, W(2));
+  holds(await judgeTwo(l.probe), 'Lights, drag then another drag, CL');
+  if (l.probe.cancels.length) throw new Error(`${l.probe.cancels.length} cancel(s): the commit landing was taken for a change from outside`);
+});
+
+test('Lights: a tool (Spread), then at once a body dragged, the tool’s commit not yet come back (CL): two steps', async () => {
+  const l = mountLights('CL');
+  await act(async () => (l.t.q('.pu-lights').querySelector('[aria-label="Spread"]') as HTMLElement).click());
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
+  holds(await judgeTwo(l.probe), 'Lights, Spread then a drag, CL');
+});
+
+test('Lights under CL: from a drag’s commit until the consumer applies it, the handles are drawn where the drag put them', async () => {
+  const l = mountLights('CL');
+  const a = l.body('a');
+  await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
+  for (const [i, x] of [110, 150].entries()) {
+    await act(async () => {
+      pointer(a, 'pointermove', x, { y: 50 });
+      await frame();
+    });
+    // One tick after the first move only: that input lands after the commit is sent, before the commit does.
+    if (i === 0) await act(async () => l.probe.tick());
+  }
+  await act(async () => pointer(a, 'pointerup', 150, { y: 50 }));
+  const drawn = () => [...l.t.host.querySelectorAll<HTMLElement>('.pu-handle')].map((b) => `${b.style.left},${b.style.top}`).join(' ');
+  const atEnd = drawn();
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => l.probe.tick());
+    await frame();
+    assert.equal(drawn(), atEnd, `tick ${i + 1}`);
+  }
+  assert.ok(sameValue(l.probe.value(), l.probe.commits[0]!.value));
+});
+
+test('Lights: five ⌘-wheel events in one frame (−20, 30, −20, 30, 30) from zoom 1.5 and a shift of 0.9 end at the shift of 0.9', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  stubCanvas();
+  const commits: Commit<LightsValue>[] = [];
+  function Page() {
+    const [value, setValue] = useState<LightsValue>({ ...START, zoom: 1.5, x: 0.9 });
+    return h(Lights, { value, onInput: (v: LightsValue) => setValue(v), onCommit: (c: Commit<LightsValue>) => (commits.push(c), setValue(c.value)) });
+  }
+  const t = mountTree(inHold(h(Page)));
+  const pic = t.q('.pu-frame__picture');
+  await act(async () => {
+    for (const d of [-20, 30, -20, 30, 30]) wheel(pic, { ctrlKey: true, deltaY: d, x: 100, y: 80 });
+    await frame();
+  });
+  await wait(260);
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0]!.value.x, 0.9);
+});
+
+
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Lights: a body dragged, then at once a held arrow begins the second from what the store gives', async () => {
+  const l = mountLights('CL');
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
+  await held(l.probe, l.body('a'), 'ArrowDown', 1);
+  PIN(await judgeTwo(l.probe), 'Lights, drag then keys, CL outside', 'cancelled');
+});
+test('As on main, outside <HoldCommits> (the answer to a late store), under CL: Lights: the knob turned, then at once the corner dragged begins the second from what the store gives', async () => {
+  const l = mountLights('CL');
+  await drag(l.probe, l.handle('Turn')!, { x: 100, y: 50 }, [{ x: 140, y: 60 }, { x: 180, y: 80 }]);
+  await drag(l.probe, l.handle('Zoom')!, { x: 100, y: 50 }, [{ x: 120, y: 60 }, { x: 140, y: 70 }]);
+  PIN(await judgeTwo(l.probe), 'Lights, turn then zoom, CL outside', 'cancelled');
+});
+/**
+ * Under L a part follows what the store gives, as on main: the store speaks during the gesture (late), so nothing is
+ * held. Pinned, so that a change of it is deliberate: with no tick during the gestures the store is silent and the
+ * second begins where the first ended ('holds'); with ticks, the second begins at a stale start ('stale'), or (Lights)
+ * the first commit landing under the second is a change from outside and cancels it ('cancelled').
+ */
+function PIN(faults: readonly string[], what: string, kind: 'holds' | 'stale' | 'cancelled'): void {
+  const got = faults.length === 0 ? 'holds' : faults.some((f) => /^the second begins/.test(f)) ? 'stale' : faults.some((f) => /^1 commits/.test(f)) ? 'cancelled' : faults.join('; ');
+  assert.equal(got, kind, `${what}: ${faults.join('; ')}`);
+}
+
+test('Lights: a drag answered false is drawn back at once; a drag that came back where it began is one cancel, no commit', async () => {
+  const r = mountLights('R0');
+  const was = r.body('a').style.left;
+  await drag(r.probe, r.body('a'), { x: 100, y: 50 }, W(3));
+  await frame();
+  assert.equal(r.body('a').style.left, was, 'back at once');
+  cleanup();
+  const l = mountLights('C');
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, [{ x: 130, y: 50 }, { x: 100, y: 50 }]);
+  assert.equal(l.probe.commits.length, 0);
+  assert.equal(l.probe.cancels.length, 1);
+});
+
+test('Lights under CL: a copy of the old value given again during the next gesture (the store still silent) is not a change from outside', async () => {
+  const l = mountLights('CL');
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, W(3));
+  await act(async () => key(l.body('a'), 'keydown', 'ArrowDown'));
+  await act(async () => l.probe.set(copy(l.probe.value())));
+  await act(async () => key(l.body('a'), 'keyup', 'ArrowDown'));
+  assert.equal(l.probe.cancels.length, 0, 'no cancel');
+  holds(await judgeTwo(l.probe), 'Lights, a copy given again, CL');
+});
+
+test('Lights, outside <HoldCommits> (the default): a drag that came back where it began is one cancel, to the start, no commit', async () => {
+  const l = mountLights('C');
+  const start = l.probe.start;
+  await drag(l.probe, l.body('a'), { x: 100, y: 50 }, [{ x: 130, y: 50 }, { x: 100, y: 50 }]);
+  assert.equal(l.probe.commits.length, 0);
+  assert.equal(l.probe.cancels.length, 1);
+  assert.ok(equalData(l.probe.cancels[0], start), JSON.stringify(l.probe.cancels[0]));
 });
