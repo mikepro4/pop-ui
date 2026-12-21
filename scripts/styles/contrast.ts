@@ -83,7 +83,7 @@ function evalCalc(text: string): string {
   });
 }
 
-function arithmetic(text: string): number {
+export function arithmetic(text: string): number {
   const tokens = text.match(/\d*\.?\d+(?:e[+-]?\d+)?|[-+*/()]/gi) ?? [];
   let i = 0;
   const peek = () => tokens[i];

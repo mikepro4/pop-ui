@@ -18,10 +18,11 @@ import {
   selectors,
   type Block,
 } from '../../scripts/styles/css.ts';
-import { PRELUDE, SCOPES, THEMES, blockOf, colourOf, context, fills, measure, resolve } from '../../scripts/styles/contrast.ts';
+import { PRELUDE, SCOPES, THEMES, arithmetic, blockOf, colourOf, context, fills, measure, resolve, type Scope } from '../../scripts/styles/contrast.ts';
 import { contrast, parseColour } from '../../scripts/styles/colour.ts';
 import { TOKENS_FILE, tokensSource } from '../../scripts/styles/tokens.ts';
-import { RANGES, TOKENS } from './tokens.ts';
+import { INTERNAL, RANGES, TOKENS } from './tokens.ts';
+import { isInternal } from '../../scripts/styles/tokens.ts';
 
 const sheets = loadSheets();
 const all = sheets.flatMap((s) => s.blocks);
@@ -100,7 +101,7 @@ test('every density scope sets the same tokens, and the coarse pointer’s block
   assert.deepEqual(names(comfortable), names(compact));
   assert.deepEqual(names(touch), names(compact));
   assert.deepEqual([...coarse.entries()], [...touch.entries()]);
-  // The sizes chapter 41 names, in every scope.
+  // The sizes every component may read, set by every scope.
   for (const n of [
     '--pu-control-sm', '--pu-control-md', '--pu-control-lg', '--pu-target', '--pu-row', '--pu-gap', '--pu-edge',
     '--pu-type', '--pu-type-sm', '--pu-type-title', '--pu-type-field', '--pu-type-big',
@@ -130,7 +131,7 @@ test('the dark and light themes set the same roles, and color-scheme follows eac
   assert.deepEqual([...props(light).keys()].sort(), [...props(dark).keys()].sort());
   assert.ok(dark.decls.some((d) => d.prop === 'color-scheme' && d.value === 'dark'));
   assert.ok(light.decls.some((d) => d.prop === 'color-scheme' && d.value === 'light'));
-  // The light theme's settled values (chapter 46): the surround light grey, panels a hair under white, white on top.
+  // The light theme's settled values: the surround a light grey (never white), panels a hair under white, white on top.
   const l = context(sheets, 'light', 'compact');
   const hex = (n: string) => resolve(l, l.get(n) ?? '');
   assert.equal(hex('--pu-ground'), '#f0f0f2');
@@ -224,7 +225,7 @@ test('focus: the ring on :focus-visible and in a field being typed in, a real ou
 });
 
 test('moving a thing keeps the arrow', () => {
-  const carry = sheet('base.css').blocks.filter((b) => b.prelude === ':root[data-gesture="carry"]');
+  const carry = sheet('base.css').blocks.filter((b) => b.prelude === ':root[data-pu-gesture="carry"]');
   assert.equal(carry.length, 1);
   assert.equal(props(carry[0] as Block).get('--pu-cursor-now'), 'var(--pu-cursor-arrow)');
 });
@@ -279,5 +280,101 @@ test('the six ranges: one table, contiguous, and every width in a query is one o
 
 test('tokens.ts lists exactly what the stylesheets declare (npm run tokens writes it)', () => {
   assert.equal(readFileSync(TOKENS_FILE, 'utf8'), tokensSource(), 'tokens.ts is out of date: run npm run tokens');
-  assert.deepEqual([...TOKENS], [...declared(sheets)]);
+  assert.deepEqual([...TOKENS, ...INTERNAL].sort(), [...declared(sheets)].sort());
+  for (const n of INTERNAL) assert.ok(isInternal(n));
+  // Every internal input is named so in tokens.css's own comment, by its pattern.
+  const text = readFileSync(STYLES_DIR + 'tokens.css', 'utf8');
+  for (const pattern of ['--pu-scope-*', '--pu-*-lift', '--pu-*-share', '--pu-cursor-now']) assert.ok(text.includes(pattern), pattern);
+});
+
+/** A length token worked out to pixels, under a theme and a scope (base radius 20, corner-shape drawn). */
+function px(map: Map<string, string>, name: string): number {
+  const text = resolve(map, map.get(name) ?? '', [name]);
+  return Number(arithmetic(text.replace(/calc/g, '').replace(/px/g, '')).toFixed(4));
+}
+
+const SIZES = [
+  '--pu-control-sm', '--pu-control-md', '--pu-control-lg', '--pu-target', '--pu-row', '--pu-gap', '--pu-edge', '--pu-handle-hit',
+  '--pu-type', '--pu-type-sm', '--pu-type-title', '--pu-type-field', '--pu-type-big',
+  '--pu-icon-sm', '--pu-icon-md', '--pu-icon-lg', '--pu-scrollbar',
+  '--pu-radius-control', '--pu-radius-asset', '--pu-radius-xs', '--pu-radius-sm', '--pu-radius-md',
+  '--pu-radius-lg', '--pu-radius-xl', '--pu-radius-2xl', '--pu-radius-3xl',
+] as const;
+
+test('the public API, as a snapshot: every token name, the sizes of each scope and the six ranges', () => {
+  const snapshot = JSON.parse(readFileSync(STYLES_DIR + 'tokens.snapshot.json', 'utf8')) as {
+    names: string[];
+    sizes: Record<Scope, Record<string, number>>;
+    ranges: number[];
+  };
+  // A rename, an addition or a removal of a public token changes this list: the snapshot is then updated by hand,
+  // and the change written in the changelog.
+  assert.deepEqual([...TOKENS].sort(), snapshot.names);
+  for (const scope of SCOPES) {
+    const map = context(sheets, 'dark', scope);
+    const now = Object.fromEntries(SIZES.map((n) => [n, px(map, n)]));
+    assert.deepEqual(now, snapshot.sizes[scope], scope);
+  }
+  assert.deepEqual(RANGES.map((r) => r.below).filter((b) => b !== null), snapshot.ranges);
+});
+
+test('the base touches POP UI’s own elements and data-pu-* attributes only', () => {
+  const strip = (s: string) => {
+    let out = s;
+    for (let prev = ''; prev !== out; ) {
+      prev = out;
+      out = out.replace(/\([^()]*\)/g, '');
+    }
+    return out;
+  };
+  for (const b of [...sheet('base.css').blocks]) {
+    for (const s of selectors(b.prelude)) {
+      assert.match(s, /pu-/, `${s} is not scoped to POP UI's elements`);
+      const bare = strip(s).replace(/\[[^\]]*\]/g, '[]');
+      // No combinator reaches into what is inside a part (a field of yours stays yours), but the gesture's cursor.
+      if (s !== ':root[data-pu-gesture] *') assert.ok(!/[\s>+~]/.test(bare.trim()), `${s} reaches into other elements`);
+    }
+  }
+});
+
+test('the typed-field arm of the focus ring is a text-entry field of POP UI’s own, never a checkbox, slider or button', () => {
+  const ring = sheet('base.css').blocks.filter((b) => b.decls.some((d) => d.value === 'var(--pu-focus-ring)'));
+  const typed = selectors(ring[0]?.prelude ?? '').filter((s) => s.endsWith(':focus'));
+  assert.equal(typed.length, 1);
+  const s = typed[0] ?? '';
+  for (const type of ['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image'])
+    assert.ok(s.includes(`[type="${type}"]`), `a ${type} input would show the ring after a press of the pointer`);
+  assert.ok(/input:not\(/.test(s) && s.includes('textarea'));
+  // The browser's own outline is taken away wherever the ring is drawn, so it is never drawn twice.
+  const off = sheet('base.css').blocks.find((b) => b.prelude === ':where([class^="pu-"], [class*=" pu-"]):focus');
+  assert.ok(off?.decls.some((d) => d.prop === 'outline' && d.value === 'none'));
+  assert.ok(s.endsWith(':where([class^="pu-"], [class*=" pu-"]):focus'), 'the typed field must itself be POP UI\'s');
+});
+
+test('what is made from the theming roles is made in the one rule that runs on :root, [data-theme] and [data-density]', () => {
+  const derived = blockOf(sheets, PRELUDE.derived);
+  const themingRoles = /var\(--pu-(accent|on-accent|key|key-mark|radius-base|radius-scale)\)/;
+  for (const s of [sheet('tokens.css'), sheet('scopes.css')])
+    for (const b of s.blocks)
+      for (const d of b.decls)
+        if (d.prop.startsWith('--') && themingRoles.test(d.value))
+          assert.equal(b, derived, `${d.prop} is made from a theming role in ${b.prelude}, where it is not redone`);
+  // Setting the accent where the rule runs remakes the fill; setting the base radius remakes comfortable's corners.
+  for (const theme of THEMES) {
+    const map = context(sheets, theme, 'comfortable');
+    map.set('--pu-accent', '#ff0000');
+    map.set('--pu-radius-base', '8px');
+    const fill = colourOf(map, '--pu-accent-fill');
+    assert.ok(fill.r > 0.5 && fill.g < 0.05 && fill.b < 0.05, `${theme}: the fill did not follow the accent`);
+    assert.equal(px(map, '--pu-radius-control'), 8);
+    assert.equal(px(map, '--pu-radius-xs'), 1.6);
+  }
+  const compact = context(sheets, 'dark', 'compact');
+  compact.set('--pu-radius-base', '8px');
+  assert.equal(px(compact, '--pu-radius-control'), 7, 'compact keeps its own corners');
+});
+
+test('under touch POP UI draws no scrollbar of its own, chosen or by the pointer', () => {
+  assert.equal(props(blockOf(sheets, PRELUDE.touch)).get('--pu-scrollbar'), '0px');
+  assert.equal(props(blockOf(sheets, PRELUDE.coarse, ['@media (pointer: coarse)'])).get('--pu-scrollbar'), '0px');
 });

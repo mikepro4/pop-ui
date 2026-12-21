@@ -1,7 +1,7 @@
 // Written by scripts/styles/tokens.ts from the stylesheets beside this file; do not edit it by hand. The tests fail
 // when it differs from what the stylesheets declare.
 
-/** Every custom property POP UI's styles declare, in the order they first appear. */
+/** Every custom property of POP UI's styles that is for you to read or set, in the order they first appear. */
 export const TOKENS = [
   '--pu-raw-black',
   '--pu-raw-white',
@@ -136,9 +136,6 @@ export const TOKENS = [
   '--pu-dial-step',
   '--pu-dial-ruler',
   '--pu-ink-rgb',
-  '--pu-ink-3-lift',
-  '--pu-well-lift',
-  '--pu-press-lift',
   '--pu-ground',
   '--pu-ground-sunken',
   '--pu-ground-panel',
@@ -158,13 +155,8 @@ export const TOKENS = [
   '--pu-ink-off',
   '--pu-ink-inverse',
   '--pu-accent',
-  '--pu-accent-soft',
-  '--pu-accent-line',
-  '--pu-accent-fill',
-  '--pu-accent-fill-hover',
   '--pu-on-accent',
   '--pu-key',
-  '--pu-key-soft',
   '--pu-key-mark',
   '--pu-key-edge',
   '--pu-danger',
@@ -191,8 +183,6 @@ export const TOKENS = [
   '--pu-scrollbar-thumb-hover',
   '--pu-scrollbar-thumb-held',
   '--pu-scrollbar-lane-hover',
-  '--pu-focus-ring',
-  '--pu-focus-ring-on-accent',
   '--pu-canvas-select',
   '--pu-canvas-handle',
   '--pu-canvas-halo',
@@ -212,20 +202,6 @@ export const TOKENS = [
   '--pu-icon-sm',
   '--pu-icon-md',
   '--pu-icon-lg',
-  '--pu-scope-radius-control',
-  '--pu-scope-radius-asset',
-  '--pu-scope-radius-xs',
-  '--pu-scope-radius-sm',
-  '--pu-scope-radius-md',
-  '--pu-scope-radius-lg',
-  '--pu-scope-radius-xl',
-  '--pu-scope-radius-2xl',
-  '--pu-scope-radius-3xl',
-  '--pu-scope-ink-3',
-  '--pu-scope-well',
-  '--pu-scope-well-hover',
-  '--pu-scope-press',
-  '--pu-scope-press-give',
   '--pu-scrollbar',
   '--pu-scrollbar-inset',
   '--pu-scrollbar-least',
@@ -243,11 +219,44 @@ export const TOKENS = [
   '--pu-radius-xl',
   '--pu-radius-2xl',
   '--pu-radius-3xl',
+  '--pu-accent-soft',
+  '--pu-accent-line',
+  '--pu-accent-fill',
+  '--pu-accent-fill-hover',
+  '--pu-key-soft',
+  '--pu-focus-ring',
+  '--pu-focus-ring-on-accent',
   '--pu-kind',
-  '--pu-cursor-now',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];
+
+/** The internal inputs (the scope's raw sizes and strengths, a theme's lifts and shares, the gesture's cursor). They
+ *  only feed the rules that make roles, and may change in any release. */
+export const INTERNAL = [
+  '--pu-ink-3-lift',
+  '--pu-well-lift',
+  '--pu-press-lift',
+  '--pu-accent-soft-share',
+  '--pu-accent-fill-share',
+  '--pu-accent-fill-hover-share',
+  '--pu-scope-radius-from-base',
+  '--pu-scope-radius-control',
+  '--pu-scope-radius-asset',
+  '--pu-scope-radius-xs',
+  '--pu-scope-radius-sm',
+  '--pu-scope-radius-md',
+  '--pu-scope-radius-lg',
+  '--pu-scope-radius-xl',
+  '--pu-scope-radius-2xl',
+  '--pu-scope-radius-3xl',
+  '--pu-scope-ink-3',
+  '--pu-scope-well',
+  '--pu-scope-well-hover',
+  '--pu-scope-press',
+  '--pu-scope-press-give',
+  '--pu-cursor-now',
+] as const;
 
 /** The six ranges of window width (tokens.css): from `from` px, below `below` px (null: no end). */
 export const RANGES = [

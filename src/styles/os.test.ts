@@ -79,3 +79,9 @@ test('the head script is one self-contained expression, with no import and nothi
   assert.ok(!/\bimport\b|\brequire\(|\bexport\b/.test(osScript));
   assert.ok(osScript.startsWith('(function(){try{') && osScript.endsWith('}catch(e){}})();'));
 });
+
+test('the head script carries the detector itself (built from osOf’s own source), every pattern included', () => {
+  assert.ok(osScript.includes(osOf.toString()), 'osScript does not hold osOf');
+  for (const pattern of ['android', 'cros', 'iphone|ipad|ipod', '\\bwin', '\\bmac', 'linux|x11', 'maxTouchPoints'])
+    assert.ok(osScript.includes(pattern), `osScript lacks ${pattern}`);
+});
