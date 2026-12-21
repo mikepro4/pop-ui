@@ -344,6 +344,12 @@
     text-overflow: ellipsis;
   }
 
+  /* Going down after a line ran, the sheet lets presses through; its scrim takes them until it has gone, so a second
+     tap of a quick double tap lands on nothing behind it. */
+  .pu-sheet-layer[data-closing] > .pu-sheet__scrim:has(+ .pu-sheetmenu-sheet) {
+    pointer-events: auto;
+  }
+
   /* A popover's controls in its sheet: as they stand, at the scope's sizes. */
   .pu-popover-sheet {
     display: flow-root;

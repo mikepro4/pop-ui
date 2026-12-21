@@ -66,6 +66,12 @@ test('the sheet of lines: lines a finger’s height, each word on one line, a re
   assert.ok(noRing('.pu-sheetmenu__line'), 'no ring on a line in hand');
 });
 
+test('a menu’s sheet going down keeps its scrim under the finger: a quick second tap lands on nothing behind it', () => {
+  // The sheet's own rule lets a closing layer's scrim through; the sheet of lines takes it back, more specific.
+  assert.equal(decl('.pu-sheet-layer[data-closing] > .pu-sheet__scrim', 'pointer-events'), 'none');
+  assert.equal(decl('.pu-sheet-layer[data-closing] > .pu-sheet__scrim:has(+ .pu-sheetmenu-sheet)', 'pointer-events'), 'auto');
+});
+
 test('in a contrast theme a disabled line of the sheet of lines is GrayText, its reason too', () => {
   const forced = blocks.filter((b) => b.path.includes('@media (forced-colors: active)'));
   const colour = (selector: string) => forced.find((b) => selectors(b.prelude).includes(selector))?.decls.find((d) => d.prop === 'color')?.value;
