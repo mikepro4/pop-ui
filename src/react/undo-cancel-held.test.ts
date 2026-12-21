@@ -228,9 +228,30 @@ const padKeysPart = (): Part<Ease> => {
   };
 };
 
+// The Dial, its second gesture by its keys (useValue's, under the Dial's hold): ↑ held on the ruler, then Esc.
+const dialKeysPart = (): Part<number> => {
+  const p = dialPart();
+  const ruler = () => dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+  return {
+    ...p,
+    async begin() {
+      await act(async () => key(ruler(), 'keydown', 'ArrowUp'));
+      await act(async () => key(ruler(), 'keydown', 'ArrowUp', { repeat: true }));
+    },
+    async back() {
+      throw new Error('by the keys, see the Dial’s arrows held together');
+    },
+    async esc() {
+      await escape();
+      await act(async () => key(ruler(), 'keyup', 'ArrowUp'));
+    },
+  };
+};
+
 const PARTS: [string, () => Part<unknown>][] = [
   ['Value', valuePart as () => Part<unknown>],
   ['the Dial', dialPart as () => Part<unknown>],
+  ['the Dial (its keys)', dialKeysPart as () => Part<unknown>],
   ['a Handle', handlePart as () => Part<unknown>],
   ['BezierPad (a drag)', padPart as () => Part<unknown>],
   ['BezierPad (its keys)', padKeysPart as () => Part<unknown>],
@@ -254,3 +275,40 @@ for (const [name, make] of PARTS)
         assert.equal(JSON.stringify(out.now), JSON.stringify(part.start), 'the store ends at its limit');
       });
     }
+
+test('inside <HoldCommits>, Value: a store that applies a commit 100 ms late; a second drag begun at once, the first commit landing while it goes on, then Esc: its cancel hands back that commit', async () => {
+  const out = { now: 0.64, cancels: [] as number[] };
+  function Page(): ReactNode {
+    const [value, setValue] = useState(0.64);
+    out.now = value;
+    return h(Value, {
+      label: 'Glow',
+      look: 'track',
+      min: 0,
+      max: 2,
+      step: 0.01,
+      resetValue: 0,
+      value,
+      onCommit: (c: Commit<number>) => void setTimeout(() => setValue(c.value), 100),
+      onCancel: (from: number) => {
+        out.cancels.push(from);
+        setValue(from);
+      },
+    } as ValueProps);
+  }
+  mountTree(h(HoldCommits, null, h(Page)));
+  const w = dom.document.querySelector<HTMLElement>('.pu-value__well')!;
+  drawAt(w, 1, 200, 24);
+  await act(async () => pointer(w, 'pointerdown', 10));
+  await moved(w, [30, 40]);
+  await act(async () => pointer(w, 'pointerup', 40));
+  await act(async () => pointer(w, 'pointerdown', 40));
+  await moved(w, [60, 80]);
+  await wait(200);
+  assert.equal(out.now, 0.94, 'the first commit has landed');
+  await escape();
+  await act(async () => pointer(w, 'pointerup', 80));
+  await wait(50);
+  assert.deepEqual(out.cancels, [0.94]);
+  assert.equal(out.now, 0.94);
+});
