@@ -24,6 +24,7 @@ import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
 import type { Bezier, Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { useCommitHold } from './commit-hold.ts';
 import { ICONS } from './curve-icons.ts';
 import { PAD_X, placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range } from './curve-layout.ts';
 import {
@@ -147,11 +148,28 @@ const tintOf = (track: CurveTrack, index: number): string => {
 };
 
 export function CurveEditor(props: CurveEditorProps): JSX.Element {
-  const { tracks, length, fps, loading = false } = props;
+  const { length, fps, loading = false } = props;
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.curves;
   const latest = useLatest(props);
+  // Drawn, and every gesture's base: the tracks given, or as a commit of the editor's leaves them while the application
+  // has not applied it yet. Held as tracks: each input's and commit's moves applied to the tracks they were made from.
+  const kept = useCommitHold<readonly CurveTrack[]>(() => root.current?.ownerDocument.defaultView);
+  const tracks = kept.read(props.tracks);
+  const baseNow = (): readonly CurveTrack[] => kept.read(latest.current.tracks);
+  const sendInput = (base: readonly CurveTrack[], moves: readonly KeyMove[], gesture: string): void => {
+    kept.input(applyMoves(base, moves));
+    latest.current.onInput?.(moves, gesture);
+  };
+  const sendCommit = (base: readonly CurveTrack[], c: Commit<readonly KeyMove[]>): void => {
+    kept.keep({ value: applyMoves(base, c.value), from: base });
+    latest.current.onCommit(c);
+  };
+  const sendCancel = (from: readonly KeyMove[], gesture: string): void => {
+    kept.forget();
+    latest.current.onCancel?.(from, gesture);
+  };
   const hatch = `${useId().replace(/[^a-zA-Z0-9_-]/g, '')}-hatch`;
   const snapAsk = props.snap === false ? null : { frames: true, keys: true, level: true, ...(props.snap ?? {}) };
 
@@ -259,9 +277,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   /** One commit of moves made from the tracks as they are now. */
   const commitNow = (moves: readonly KeyMove[], what: string, kind: 'key' | 'menu' | 'set'): void => {
     if (moves.length === 0) return;
-    const c = commitMoves(latest.current.tracks, moves);
+    const base = baseNow();
+    const c = commitMoves(base, moves);
     if (c.value.length === 0) return;
-    latest.current.onCommit({ value: c.value, from: c.from, gesture: nextGesture(kind), label: what });
+    sendCommit(base, { value: c.value, from: c.from, gesture: nextGesture(kind), label: what });
     say(what);
   };
   const row = track?.id ?? '';
@@ -444,7 +463,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       showSnap(l, line);
     }
     paint(l);
-    latest.current.onInput?.(l.moves, l.gesture);
+    sendInput(l.base, l.moves, l.gesture);
   };
 
   const endDrag = (): void => {
@@ -468,7 +487,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         const p = hs?.[hit.which];
         if (p) Object.assign(start, { t: tOf(frame, p.x), v: vOf(frame, range, p.y) });
       }
-      live.current = { hit, gesture: at.gesture, base: latest.current.tracks, moves: [], frame: { ...frame }, range, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
+      live.current = { hit, gesture: at.gesture, base: baseNow(), moves: [], frame: { ...frame }, range, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
       frozen.current = range;
       if (hit.what === 'key') {
         setInHand(hit.id);
@@ -501,7 +520,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       const c = commitMoves(l.base, l.moves);
       if (c.value.length === 0) return;
       const what = l.hit.what === 'key' ? words.moveKeys : easeTitle(spell(handlesOf(l.moves.find((m) => m.key === seg?.b.id)?.ease ?? 'linear')), words, PRESETS);
-      latest.current.onCommit({ value: c.value, from: c.from, gesture: l.gesture, label: l.hit.what === 'key' ? words.moveKeys : words.easing });
+      sendCommit(l.base, { value: c.value, from: c.from, gesture: l.gesture, label: l.hit.what === 'key' ? words.moveKeys : words.easing });
       say(what);
     },
     onCancel: (gesture) => {
@@ -510,7 +529,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       const back = l.moves.length ? commitMoves(l.base, l.moves).from : [];
       paint({ ...l, moves: [] });
       endDrag();
-      if (l.moves.length) latest.current.onCancel?.(back, gesture);
+      if (l.moves.length) sendCancel(back, gesture);
     },
   });
   const svgRef = useMemo(
@@ -627,19 +646,19 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     setSettled((n) => n + 1);
     const c = commitMoves(r.base, r.moves);
     if (c.value.length) {
-      latest.current.onCommit({ value: c.value, from: c.from, gesture: r.gesture, label: r.what });
+      sendCommit(r.base, { value: c.value, from: c.from, gesture: r.gesture, label: r.what });
       say(r.what);
     }
   };
   const keyStep = (key: string, what: string, make: (now: readonly Key[]) => KeyMove[]): void => {
     if (keyRun.current && keyRun.current.key !== key) settleKeys();
-    if (!keyRun.current) keyRun.current = { key, base: latest.current.tracks, moves: [], gesture: nextGesture('key'), what };
+    if (!keyRun.current) keyRun.current = { key, base: baseNow(), moves: [], gesture: nextGesture('key'), what };
     const r = keyRun.current;
     const now = applyMoves(r.base, r.moves).find((t) => t.id === row);
     if (!now) return;
     r.moves = joinMoves(r.moves, make(ordered(now)));
     paint({ hit: { what: 'graph' }, gesture: r.gesture, base: r.base, moves: r.moves, frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 });
-    latest.current.onInput?.(r.moves, r.gesture);
+    sendInput(r.base, r.moves, r.gesture);
   };
   const cancelKeys = (): boolean => {
     const r = keyRun.current;
@@ -647,7 +666,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     if (!r) return false;
     paint({ hit: { what: 'graph' }, gesture: r.gesture, base: r.base, moves: [], frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 });
     setSettled((n) => n + 1);
-    if (r.moves.length) latest.current.onCancel?.(commitMoves(r.base, r.moves).from, r.gesture);
+    if (r.moves.length) sendCancel(commitMoves(r.base, r.moves).from, r.gesture);
     return true;
   };
 
@@ -808,7 +827,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   // ------------------------------------------------------------------------------------------- the foot's numbers
   const numberBase = useRef<{ gesture: string; base: readonly CurveTrack[] } | null>(null);
   const segmentFrom = (gesture: string): readonly CurveTrack[] => {
-    if (numberBase.current?.gesture !== gesture) numberBase.current = { gesture, base: latest.current.tracks };
+    if (numberBase.current?.gesture !== gesture) numberBase.current = { gesture, base: baseNow() };
     return numberBase.current.base;
   };
   const movesFor = (base: readonly CurveTrack[], make: (h: Bezier, s: NonNullable<typeof seg>) => Bezier, moved: 'out' | 'in' | 'both'): KeyMove[] => {
@@ -826,21 +845,24 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       value: p.value,
       step: p.step,
       resetValue: p.reset,
-      onInput: (v, gesture) => latest.current.onInput?.(movesFor(segmentFrom(gesture), (hh, s) => p.make(hh, v, s), p.moved), gesture),
+      onInput: (v, gesture) => {
+        const base = segmentFrom(gesture);
+        sendInput(base, movesFor(base, (hh, s) => p.make(hh, v, s), p.moved), gesture);
+      },
       onCommit: (c) => {
-        const base = numberBase.current?.gesture === c.gesture ? numberBase.current.base : latest.current.tracks;
+        const base = numberBase.current?.gesture === c.gesture ? numberBase.current.base : baseNow();
         numberBase.current = null;
         const moves = movesFor(base, (hh, s) => p.make(hh, c.value, s), p.moved);
         const done = commitMoves(base, moves);
         if (done.value.length) {
-          latest.current.onCommit({ value: done.value, from: done.from, gesture: c.gesture, label: words.easing });
+          sendCommit(base, { value: done.value, from: done.from, gesture: c.gesture, label: words.easing });
           say(words.easing);
         }
       },
       onCancel: (_v, gesture) => {
         const base = numberBase.current?.gesture === gesture ? numberBase.current.base : null;
         numberBase.current = null;
-        if (base) latest.current.onCancel?.(commitMoves(base, movesFor(base, (hh) => hh, p.moved)).from, gesture);
+        if (base) sendCancel(commitMoves(base, movesFor(base, (hh) => hh, p.moved)).from, gesture);
       },
     };
     if (p.prefix !== undefined) given.prefix = p.prefix;

@@ -5,6 +5,7 @@
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { feel } from '../time/feel.ts';
 import { spell } from '../time/ease.ts';
@@ -381,12 +382,10 @@ for (const c of CASES) {
     });
 }
 
-/** A known gap, kept here so it is seen and turns green when mended: a part that draws the value it is given begins a
- *  second gesture from that value, so before a late consumer has applied the first gesture's commit the second takes a
- *  stale start (and Lights, seeing the commit land under it, cancels it). */
-const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+// Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
+// part holds its commit until it is applied: commit-hold.ts), not from the value still given, a stale one.
 
-test('EaseRow: a bend, then at once a held arrow, the bend’s commit not yet come back (L): two steps, each its own', { todo: STALE }, async () => {
+test('EaseRow: a bend, then at once a held arrow, the bend’s commit not yet come back (L): two steps, each its own', async () => {
   const { probe, t } = mountPart('L', half, 'row');
   const glyph = t.q('.pu-easerow__glyph');
   await drag(probe, glyph, [10, 10], [[20, 10], [40, 4], [70, 0]]);
@@ -394,10 +393,88 @@ test('EaseRow: a bend, then at once a held arrow, the bend’s commit not yet co
   holds(await judgeTwo(probe), 'EaseRow, bend then keys, L');
 });
 
-test('BezierPad: a handle dragged, then at once a held arrow on it, the drag’s commit not yet come back (L)', { todo: STALE }, async () => {
+test('BezierPad: a handle dragged, then at once a held arrow on it, the drag’s commit not yet come back (L)', async () => {
   const { probe } = mountPart('L', BEZ, 'pad');
   const [hx, hy] = where(handles()[0]!);
   await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
   await held(probe, handles()[0]!, 'ArrowRight', 1);
   holds(await judgeTwo(probe), 'BezierPad, drag then keys, L');
+});
+
+test('EaseRow: a held arrow, then at once a bend, the keys’ commit not yet come back (L): two steps, each its own', async () => {
+  const { probe, t } = mountPart('L', half, 'row');
+  const glyph = t.q('.pu-easerow__glyph');
+  await held(probe, glyph, 'ArrowUp', 2);
+  await drag(probe, glyph, [10, 10], [[20, 10], [40, 4], [70, 0]]);
+  holds(await judgeTwo(probe), 'EaseRow, keys then bend, L');
+});
+
+test('EaseRow: a bend, then at once its menu’s Hold, the bend’s commit not yet come back (L): two steps', async () => {
+  const { probe, t } = mountPart('L', half, 'row');
+  const glyph = t.q('.pu-easerow__glyph');
+  await drag(probe, glyph, [10, 10], [[20, 10], [40, 4], [70, 0]]);
+  rightClick(glyph);
+  const line = [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((l) => l.textContent?.includes('Hold'))!;
+  await act(async () => line.click());
+  holds(await judgeTwo(probe), 'EaseRow, bend then Hold, L');
+});
+
+test('EaseRow under L: from the bend’s commit until the consumer applies it, the picture and the name drawn are the commit’s', async () => {
+  const { probe, t } = mountPart('L', half, 'row');
+  const glyph = t.q('.pu-easerow__glyph');
+  await act(async () => pointer(glyph, 'pointerdown', 10, { y: 10 }));
+  for (const [i, [x, y]] of ([[20, 10], [70, 0]] as const).entries()) {
+    await act(async () => {
+      pointer(glyph, 'pointermove', x, { y });
+      await frame();
+    });
+    // One tick after the first move only: that input lands after the commit is sent, before the commit does.
+    if (i === 0) await act(async () => probe.tick());
+  }
+  await act(async () => pointer(glyph, 'pointerup', 70, { y: 0 }));
+  const drawn = () => [t.q('.pu-easerow__name').textContent, t.q('.pu-easerow__numbers').textContent, t.q('.pu-easerow__glyph path')?.getAttribute('d') ?? ''].join(' | ');
+  const atEnd = drawn();
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => probe.tick());
+    assert.equal(drawn(), atEnd, `tick ${i + 1}`);
+  }
+  assert.equal(probe.value(), probe.commits[0]!.value);
+});
+
+test('BezierPad: a held arrow on a handle, then at once that handle dragged, the keys’ commit not yet come back (L)', async () => {
+  const { probe } = mountPart('L', BEZ, 'pad');
+  await held(probe, handles()[0]!, 'ArrowRight', 2);
+  const [hx, hy] = where(handles()[0]!);
+  await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+  holds(await judgeTwo(probe), 'BezierPad, keys then drag, L');
+});
+
+test('BezierPad: a handle dragged, then at once a number typed, the drag’s commit not yet come back (L)', async () => {
+  const { probe, t } = mountPart('L', BEZ, 'pad');
+  const [hx, hy] = where(handles()[1]!);
+  await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx - 5, hy], [hx - 20, hy + 10]]);
+  const input = t.q<HTMLInputElement>('.pu-bezierpad__numbers input');
+  await act(async () => input.focus());
+  await typeInto(input, '0.5');
+  await act(async () => key(input, 'keydown', 'Enter'));
+  holds(await judgeTwo(probe), 'BezierPad, drag then a number, L');
+});
+
+test('BezierPad: a handle dragged, then at once its double click (to its corner), the drag’s commit not yet come back (L)', async () => {
+  const { probe } = mountPart('L', BEZ, 'pad');
+  const [hx, hy] = where(handles()[0]!);
+  await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+  await act(async () => void handles()[1]!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  holds(await judgeTwo(probe), 'BezierPad, drag then corner, L');
+});
+
+test('BezierPad: a handle dragged, then at once a number stepped by ↑ in its field, the drag’s commit not yet come back (L)', async () => {
+  const { probe, t } = mountPart('L', BEZ, 'pad');
+  const [hx, hy] = where(handles()[0]!);
+  await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+  const input = t.host.querySelectorAll<HTMLInputElement>('.pu-bezierpad__numbers input')[3]!;
+  await act(async () => input.focus());
+  await held(probe, input, 'ArrowUp', 1);
+  await act(async () => key(input, 'keydown', 'Enter'));
+  holds(await judgeTwo(probe), 'BezierPad, drag then a number stepped, L');
 });

@@ -6,6 +6,7 @@
 // During a drag the curve, the arms, the handles and the numbers are drawn by ref; React draws its start and its end.
 import { createElement as h, Fragment, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { bezierOf, kindOf, spell } from '../time/ease.ts';
+import { useCommitHold } from './commit-hold.ts';
 import type { Bezier, Ease } from '../time/types.ts';
 import { readerOf, extentOf, traceEase, watchBox } from './ease-draw.ts';
 import { easeLines, isKeys, EASE_KEYS, copyText, pasteEase } from './ease-menu.ts';
@@ -88,7 +89,10 @@ export function moveHandle(curve: Bezier, which: Which, x: number, y: number): B
 }
 
 export function BezierPad(props: BezierPadProps): JSX.Element {
-  const { ease, snap = true, numbers = true, disabled = false } = props;
+  const { snap = true, numbers = true, disabled = false } = props;
+  // Drawn, and begun from: the easing given, or a commit of the pad's the application has not applied yet.
+  const kept = useCommitHold<Ease>(() => pad.current?.ownerDocument.defaultView);
+  const ease = kept.read(props.ease);
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.curve;
@@ -213,6 +217,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       }
       d.now = moveHandle(d.start, d.which, x, y);
       paint(d.now, d.frame, snapped);
+      kept.input(spell(d.now));
       p.onInput?.(spell(d.now), at.gesture);
     },
     onEnd: (at, moved) => {
@@ -221,7 +226,9 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       end();
       if (!moved) return;
       const value = spell(d.now);
-      if (value !== d.from) {
+      if (value === d.from) kept.forget();
+      else {
+        kept.keep({ value, from: d.from });
         latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label });
         announce(words.handleAt(two(d.now[d.which * 2]!), two(d.now[d.which * 2 + 1]!)), doc());
       }
@@ -231,6 +238,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (!d) return;
       paint(d.start, d.frame, { x: null, y: null });
       end();
+      kept.forget();
       latest.current.onCancel?.(d.from, gesture);
     },
   });
@@ -260,12 +268,15 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
           latest.current.onCancel?.(from, gesture);
         },
         label: () => labelNow.current,
+        hold: kept,
       })),
     [],
   );
   const commitSet = (value: Ease, kindOfSet: 'set' | 'menu' = 'set'): void => {
-    if (value === ease || off) return;
-    props.onCommit({ value, from: ease, gesture: nextGesture(kindOfSet), label });
+    const from = kept.read(latest.current.ease);
+    if (value === from || off) return;
+    kept.keep({ value, from });
+    props.onCommit({ value, from, gesture: nextGesture(kindOfSet), label });
   };
   const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
     if (isMenuKey(event)) {
@@ -334,18 +345,24 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       precision: 4,
       resetValue: [0, 0, 1, 1][i]!,
       onInput: (v, gesture) => {
-        if (numberFrom.current?.gesture !== gesture) numberFrom.current = { gesture, ease: latest.current.ease };
+        if (numberFrom.current?.gesture !== gesture) numberFrom.current = { gesture, ease: kept.read(latest.current.ease) };
+        kept.input(withNumber(i, v));
         latest.current.onInput?.(withNumber(i, v), gesture);
       },
       onCommit: (c) => {
-        const from = numberFrom.current?.gesture === c.gesture ? numberFrom.current.ease : latest.current.ease;
+        const from = numberFrom.current?.gesture === c.gesture ? numberFrom.current.ease : kept.read(latest.current.ease);
         numberFrom.current = null;
         const value = withNumber(i, c.value);
-        if (value !== from) latest.current.onCommit({ value, from, gesture: c.gesture, label });
+        if (value === from) kept.forget();
+        else {
+          kept.keep({ value, from });
+          latest.current.onCommit({ value, from, gesture: c.gesture, label });
+        }
       },
       onCancel: (_from, gesture) => {
-        const from = numberFrom.current?.gesture === gesture ? numberFrom.current.ease : latest.current.ease;
+        const from = numberFrom.current?.gesture === gesture ? numberFrom.current.ease : kept.read(latest.current.ease);
         numberFrom.current = null;
+        kept.forget();
         latest.current.onCancel?.(from, gesture);
       },
     };

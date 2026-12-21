@@ -22,6 +22,7 @@ import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
+import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
 import { EaseGlyph, paintGlyph } from './ease-glyph.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -74,7 +75,10 @@ function useText(text: string) {
 }
 
 export function EaseRow(props: EaseRowProps): JSX.Element {
-  const { ease, mixed = false, disabled = false } = props;
+  const { mixed = false, disabled = false } = props;
+  // Drawn, and begun from: the easing given, or a commit of the row's the application has not applied yet.
+  const kept = useCommitHold<Ease>(() => root.current?.ownerDocument.defaultView);
+  const ease = kept.read(props.ease);
   const messages = useMessages();
   const words = useEaseWords();
   const label = props.label ?? words.easing;
@@ -121,7 +125,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const drag = usePointerDrag<HTMLButtonElement>({
     disabled: off || mixed,
     onStart: () => {
-      const from = latest.current.ease;
+      const from = kept.read(latest.current.ease);
       bend.current = { from, start: bendStart(read, from), now: from };
       setDragging(true);
     },
@@ -130,6 +134,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       if (!b) return;
       b.now = bent(b.start, at.dx, at.dy);
       paint(b.now);
+      kept.input(b.now);
       latest.current.onInput?.(b.now, at.gesture);
     },
     onEnd: (at, moved) => {
@@ -148,7 +153,9 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       travelled.current = true;
       setDragging(false);
       setSettled((n) => n + 1);
-      if (b.now !== b.from) {
+      if (b.now === b.from) kept.forget();
+      else {
+        kept.keep({ value: b.now, from: b.from });
         latest.current.onCommit({ value: b.now, from: b.from, gesture: at.gesture, label: latest.current.label ?? words.easing });
         say(b.now);
       }
@@ -159,6 +166,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       setDragging(false);
       paint(null);
       setSettled((n) => n + 1);
+      kept.forget();
       if (b) latest.current.onCancel?.(b.from, gesture);
     },
   });
@@ -189,13 +197,16 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
           latest.current.onCancel?.(from, gesture);
         },
         label: () => latest.current.label ?? words.easing,
+        hold: kept,
       })),
     [],
   );
   const commitSet = (value: Ease, kind: 'menu' | 'set' = 'menu'): void => {
     const p = latest.current;
-    if (p.disabled || value === p.ease) return;
-    p.onCommit({ value, from: p.ease, gesture: nextGesture(kind), label: p.label ?? words.easing });
+    const from = kept.read(p.ease);
+    if (p.disabled || value === from) return;
+    kept.keep({ value, from });
+    p.onCommit({ value, from, gesture: nextGesture(kind), label: p.label ?? words.easing });
     say(value);
   };
 
@@ -206,9 +217,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const preview = (next: Ease | null): void => {
     const p = latest.current;
     if (next !== null) {
-      if (!rest.current) rest.current = { from: p.ease, gesture: nextGesture('rest') };
+      if (!rest.current) rest.current = { from: kept.read(p.ease), gesture: nextGesture('rest') };
       setWorn(next);
       paint(next);
+      kept.input(next);
       p.onInput?.(next, rest.current.gesture);
       return;
     }
@@ -216,6 +228,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     rest.current = null;
     setWorn(null);
     paint(null);
+    kept.forget();
     if (r) p.onCancel?.(r.from, r.gesture);
   };
   const pick = (next: Ease): void => {
@@ -223,11 +236,15 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
     const r = rest.current;
     rest.current = null;
     setWorn(null);
-    const from = r?.from ?? p.ease;
+    const from = r?.from ?? kept.read(p.ease);
     if (next !== from) {
+      kept.keep({ value: next, from });
       p.onCommit({ value: next, from, gesture: r?.gesture ?? nextGesture('set'), label: p.label ?? words.easing });
       say(next);
-    } else if (r) p.onCancel?.(r.from, r.gesture);
+    } else if (r) {
+      kept.forget();
+      p.onCancel?.(r.from, r.gesture);
+    }
   };
   const openLibrary = (byTouch = false): void => {
     const p = latest.current;
@@ -366,9 +383,18 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
             h(BezierPad, {
               ease: worn ?? ease,
               label: words.curve,
-              onCommit: (c: Commit<Ease>) => latest.current.onCommit(c),
-              onInput: (e: Ease, g: string) => latest.current.onInput?.(e, g),
-              onCancel: (e: Ease, g: string) => latest.current.onCancel?.(e, g),
+              onCommit: (c: Commit<Ease>) => {
+                kept.keep(c);
+                latest.current.onCommit(c);
+              },
+              onInput: (e: Ease, g: string) => {
+                kept.input(e);
+                latest.current.onInput?.(e, g);
+              },
+              onCancel: (e: Ease, g: string) => {
+                kept.forget();
+                latest.current.onCancel?.(e, g);
+              },
             }),
             library('dock'),
           ),

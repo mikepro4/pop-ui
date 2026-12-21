@@ -5,6 +5,7 @@
 import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, hover, leave, mountTree } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { applyMoves } from '../time/moves.ts';
 import type { KeyMove } from '../time/types.ts';
@@ -276,12 +277,10 @@ for (const c of CASES) {
     });
 }
 
-/** A known gap, kept here so it is seen and turns green when mended: a part that draws the value it is given begins a
- *  second gesture from that value, so before a late consumer has applied the first gesture's commit the second takes a
- *  stale start (and Lights, seeing the commit land under it, cancels it). */
-const STALE = 'a second gesture begun before the first commit is applied takes a stale start';
+// Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (the
+// editor holds its commit, as the tracks it leaves, until it is applied: commit-hold.ts), not from stale tracks.
 
-test('CurveEditor: a key dragged, then at once a held arrow on it, the drag’s commit not yet come back (L): two steps', { todo: STALE }, async () => {
+test('CurveEditor: a key dragged, then at once a held arrow on it, the drag’s commit not yet come back (L): two steps', async () => {
   const { probe, svg } = mountCurves('L', START);
   const b = at('.pu-curves__key[data-pu-key="b"]');
   await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
@@ -301,4 +300,62 @@ test('CurveEditor: a key dragged, then at once a held arrow on it, the drag’s 
     if (!equalData(probe.tracks(), START)) faults.push('two undos do not give the start');
   }
   holds(faults, 'CurveEditor, drag then keys, L');
+});
+
+/** Two gestures under L: two commits, the second from where the first ended, two undos back to the start. */
+async function judgeTwoCurves(probe: CProbe): Promise<string[]> {
+  for (let i = 0; i < 2; i += 1) await act(async () => probe.tick());
+  const faults: string[] = [];
+  const [first, second] = probe.commits;
+  if (probe.commits.length !== 2 || !first || !second) return [`${probe.commits.length} commits`];
+  const mid = applyMoves(START, first.value);
+  const end = applyMoves(mid, second.value);
+  if (!equalData(applyMoves(end, second.from), mid)) faults.push('the second begins where the first did not end (a stale start)');
+  if (!equalData(probe.tracks(), end)) faults.push('the tracks are not where the second ended');
+  await act(async () => void probe.history().undo());
+  if (!equalData(probe.tracks(), mid)) faults.push('one undo does not give where the first ended');
+  await act(async () => void probe.history().undo());
+  if (!equalData(probe.tracks(), START)) faults.push('two undos do not give the start');
+  return faults;
+}
+
+test('CurveEditor: a held arrow on a key, then at once that key dragged, the keys’ commit not yet come back (L): two steps', async () => {
+  const { probe, svg } = mountCurves('L', START);
+  await held(probe, keyEl('b'), 'ArrowRight', 2);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
+  holds(await judgeTwoCurves(probe), 'CurveEditor, keys then drag, L');
+});
+
+test('CurveEditor: a key dragged, then at once a number typed, the drag’s commit not yet come back (L): two steps', async () => {
+  const { probe, t, svg } = mountCurves('L', START);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]]);
+  const input = t.host.querySelector<HTMLInputElement>('.pu-curves__numbers input')!;
+  await act(async () => input.focus());
+  await typeInto(input, '0.5');
+  await act(async () => key(input, 'keydown', 'Enter'));
+  holds(await judgeTwoCurves(probe), 'CurveEditor, drag then a number, L');
+});
+
+test('CurveEditor under L: from the drag’s commit until the consumer applies it, the curve and the key drawn are the commit’s', async () => {
+  const { probe, svg } = mountCurves('L', START);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await act(async () => pointer(svg, 'pointerdown', b[0], { y: b[1] }));
+  for (const [i, [x, y]] of ([[b[0] + 10, b[1]], [b[0] + 40, b[1] + 10]] as const).entries()) {
+    await act(async () => {
+      pointer(svg, 'pointermove', x, { y });
+      await frame();
+    });
+    // One tick after the first move only: that input lands after the commit is sent, before the commit does.
+    if (i === 0) await act(async () => probe.tick());
+  }
+  await act(async () => pointer(svg, 'pointerup', b[0] + 40, { y: b[1] + 10 }));
+  const drawn = () => [dom.document.querySelector('.pu-curves__curve')?.getAttribute('d'), keyEl('b').getAttribute('transform')].join(' | ');
+  const atEnd = drawn();
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => probe.tick());
+    assert.equal(drawn(), atEnd, `tick ${i + 1}`);
+  }
+  assert.ok(equalData(probe.tracks(), applyMoves(START, probe.commits[0]!.value)));
 });
