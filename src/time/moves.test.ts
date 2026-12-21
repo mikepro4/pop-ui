@@ -99,3 +99,67 @@ test('a model of one’s own gives the value of a new key', () => {
   const [opacity] = applyMoves([start[0]!], [{ row: 'opacity', key: 'n', t: 0.65 }], model);
   assert.equal(opacity!.keys.find((k) => k.id === 'n')!.v, 7);
 });
+
+test('a key added without a value to a track with no value yet is skipped, never stored as NaN', () => {
+  const empty = [{ id: 'glow', keys: [] as Key[] }];
+  assert.deepEqual(applyMoves(empty, [{ row: 'glow', key: 'n', t: 1 }])[0]!.keys, []);
+  // The same after taking the only key away and adding its id again in one list.
+  const one = [{ id: 'glow', keys: [{ id: 'a', t: 0, v: 3, ease: 'linear' }] as Key[] }];
+  const moves: KeyMove[] = [
+    { row: 'glow', key: 'a', t: 0, deleted: true },
+    { row: 'glow', key: 'a', t: 2 },
+  ];
+  assert.deepEqual(applyMoves(one, moves)[0]!.keys, []);
+  // Given a value, it is added.
+  assert.deepEqual(applyMoves(empty, [{ row: 'glow', key: 'n', t: 1, v: 4 }])[0]!.keys, [{ id: 'n', t: 1, v: 4, ease: 'linear' }]);
+  // And the commit of a skipped add changes nothing.
+  const { value, from } = commitMoves(empty, [{ row: 'glow', key: 'n', t: 1 }]);
+  assert.deepEqual([value, from], [[], []]);
+});
+
+test('the commit writes an added key whole, so redo does not depend on the model given later', () => {
+  const seven = { valueAt: () => 7 };
+  const { value, from } = commitMoves([start[0]!], [{ row: 'opacity', key: 'n', t: 1.5 }], seven);
+  const added = value.find((m) => m.key === 'n')!;
+  assert.equal(added.v, 7);
+  assert.equal(added.ease, 'linear');
+  // Redo with no model, or another one, gives the same key.
+  const undone = applyMoves(applyMoves([start[0]!], value), from);
+  assert.deepEqual(undone, [start[0]]);
+  const redone = applyMoves(undone, value, { valueAt: () => 99 });
+  assert.equal(redone[0]!.keys.find((k) => k.id === 'n')!.v, 7);
+});
+
+test('a key moved twice in one list replaces only the key at its final place', () => {
+  const row = [
+    {
+      id: 'size',
+      keys: [
+        { id: 'a', t: 1, v: 1, ease: 'linear' },
+        { id: 'b', t: 2, v: 2, ease: 'linear' },
+        { id: 'c', t: 3, v: 3, ease: 'linear' },
+      ] as Key[],
+    },
+  ];
+  const moves: KeyMove[] = [
+    { row: 'size', key: 'a', t: 2 },
+    { row: 'size', key: 'a', t: 3 },
+  ];
+  assert.deepEqual(
+    applyMoves(row, moves)[0]!.keys.map((k) => `${k.id}@${k.t}`),
+    ['b@2', 'a@3'],
+  );
+  const { value, from } = commitMoves(row, moves);
+  assert.deepEqual(applyMoves(applyMoves(row, value), from), row);
+});
+
+test('a move that gives only a time keeps the key’s value, easing and tie', () => {
+  const [opacity] = applyMoves([start[0]!], [{ row: 'opacity', key: 'b', t: 1.3 }]);
+  assert.deepEqual(
+    opacity!.keys.find((k) => k.id === 'b'),
+    { id: 'b', t: 1.3, v: 100, ease: 'cubic-bezier(0.16, 1, 0.3, 1)', tie: true },
+  );
+  // A time-only move through the commit keeps them too, in value and after undo and redo.
+  const { value } = commitMoves([start[0]!], [{ row: 'opacity', key: 'c', t: 2.2 }]);
+  assert.equal(value.find((m) => m.key === 'c')!.ease, 'hold');
+});

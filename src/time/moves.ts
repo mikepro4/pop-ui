@@ -5,30 +5,28 @@ import { SAME_MOMENT, valueAt } from './track.ts';
 import type { Key, KeyMove, TimeModel } from './types.ts';
 
 type Row = { id: string; keys?: readonly Key[] };
+/** All applyMoves needs of a model: the value a track has at a moment, for a key added without one. */
+type Reader = Pick<TimeModel, 'valueAt'>;
 
 /** Times are stored to a millionth of a second. */
 const stored = (t: number): number => Math.round(t * 1e6) / 1e6 + 0;
 
 const byTime = (a: Key, b: Key): number => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** A key as a move leaves it; tie is kept only when true. */
-function moved(was: Key | undefined, move: KeyMove, v: number): Key {
-  const key: Key = { id: move.key, t: stored(move.t), v, ease: move.ease ?? was?.ease ?? 'linear' };
-  const tie = move.tie ?? was?.tie;
-  if (tie) key.tie = true;
-  return key;
-}
-
 /**
  * Applies a list of moves to tracks and returns new tracks; the given ones are not changed, and a track no move names
  * is returned as it was.
  *
- * Each move sets its key to its time and to the fields it gives, or takes it away when `deleted`. An id the row does
- * not hold adds a key: its easing is linear unless the move gives one, and its value is the track's value at that
- * moment (by `model`) unless the move gives one. A key a move puts within SAME_MOMENT of a key of its row that no move
- * names takes that key's place. Keys come back sorted by time, then id.
+ * Moves are applied in their order. Each sets its key to its time and to the fields it gives (the others stay as the
+ * key had them), or takes the key away when `deleted`. An id the row does not hold adds a key: its easing is linear
+ * unless the move gives one, and its value is the track's value at that moment (by `model`) unless the move gives one.
+ * When neither gives a finite number (an add to a track with no value yet), that move is skipped: a key without a
+ * value is never stored.
+ *
+ * Once every move is applied, a key whose final place is within SAME_MOMENT of a key of its row that no move names
+ * takes that key's place. Keys come back sorted by time, then id.
  */
-export function applyMoves<T extends Row>(tracks: readonly T[], moves: readonly KeyMove[], model?: TimeModel): T[] {
+export function applyMoves<T extends Row>(tracks: readonly T[], moves: readonly KeyMove[], model?: Reader): T[] {
   const byRow = new Map<string, KeyMove[]>();
   for (const m of moves) {
     const list = byRow.get(m.row);
@@ -39,73 +37,79 @@ export function applyMoves<T extends Row>(tracks: readonly T[], moves: readonly 
   return tracks.map((track) => {
     const list = byRow.get(track.id);
     if (!list) return track;
-    const before = track.keys ?? [];
-    const keys = new Map<string, Key>(before.map((k) => [k.id, k]));
+    const keys = new Map<string, Key>((track.keys ?? []).map((k) => [k.id, k]));
     const named = new Set<string>();
-    const landed: number[] = [];
     for (const m of list) {
       named.add(m.key);
-      const was = keys.get(m.key);
       if (m.deleted) {
         keys.delete(m.key);
         continue;
       }
-      const v = m.v ?? was?.v ?? read.valueAt({ id: track.id, keys: [...keys.values()] }, stored(m.t));
-      const key = moved(was, m, v);
+      const was = keys.get(m.key);
+      const t = stored(m.t);
+      const v = m.v ?? was?.v ?? read.valueAt({ id: track.id, keys: [...keys.values()] }, t);
+      if (!Number.isFinite(t) || !Number.isFinite(v)) continue;
+      const key: Key = { id: m.key, t, v, ease: m.ease ?? was?.ease ?? 'linear' };
+      if (m.tie ?? was?.tie) key.tie = true;
       keys.set(key.id, key);
-      landed.push(key.t);
     }
-    // A moved key takes the place of a key it lands on, unless a move names that key too.
+    // Where the named keys finally stand: an unnamed key there gives way.
+    const places: number[] = [];
+    for (const id of named) {
+      const k = keys.get(id);
+      if (k) places.push(k.t);
+    }
     for (const [id, k] of keys) {
-      if (named.has(id)) continue;
-      if (landed.some((t) => Math.abs(t - k.t) <= SAME_MOMENT)) keys.delete(id);
+      if (!named.has(id) && places.some((t) => Math.abs(t - k.t) <= SAME_MOMENT)) keys.delete(id);
     }
     return { ...track, keys: [...keys.values()].sort(byTime) };
   });
 }
 
-/** One key as it stands, written as the move that puts it back. */
-function restating(row: string, k: Key): KeyMove {
-  const m: KeyMove = { row, key: k.id, t: k.t, v: k.v, ease: k.ease };
-  // A false tie takes a tie away; a key without one is stored without one.
-  m.tie = k.tie === true;
-  return m;
+/** A key written whole, as the move that leaves it exactly so (a false tie takes a tie away). */
+function whole(row: string, k: Key): KeyMove {
+  return { row, key: k.id, t: k.t, v: k.v, ease: k.ease, tie: k.tie === true };
 }
 
 /**
- * A change and its undo, from moves as an editor gives them: `value` is the moves with every key they replace listed as
- * deleted, `from` puts every key back as it was (a key that was added is deleted there). So applyMoves(tracks, value)
- * and then applyMoves(that, from) gives back tracks deep-equal to the start, keys sorted.
+ * A change and its undo, from moves as an editor gives them. Both are written whole, so neither depends on the model
+ * or on anything else at the time they are applied:
+ *
+ *   value  every key the moves touch as they leave it (an added key with the value and easing it was given), and
+ *          every key they take away, the keys landed on included, as deleted;
+ *   from   every one of those keys as it was (a key that was added, deleted), and every untouched key standing at one
+ *          of their old moments, restated so that putting the keys back does not take its place.
+ *
+ * So applyMoves(tracks, value) and then applyMoves(that, from) gives back tracks deep-equal to the start, keys sorted;
+ * and value applied again redoes the change.
  */
-export function commitMoves<T extends Row>(tracks: readonly T[], moves: readonly KeyMove[], model?: TimeModel): { value: KeyMove[]; from: KeyMove[] } {
+export function commitMoves<T extends Row>(tracks: readonly T[], moves: readonly KeyMove[], model?: Reader): { value: KeyMove[]; from: KeyMove[] } {
   const after = applyMoves(tracks, moves, model);
-  const value: KeyMove[] = [...moves];
+  const value: KeyMove[] = [];
   const from: KeyMove[] = [];
   tracks.forEach((track, i) => {
     const now = after[i]!;
     if (now === track) return;
+    const row = track.id;
     const was = new Map((track.keys ?? []).map((k) => [k.id, k]));
     const is = new Map((now.keys ?? []).map((k) => [k.id, k]));
-    const named = new Set(moves.filter((m) => m.row === track.id).map((m) => m.key));
-    // Keys a move replaced: the change lists them as deleted, so applying it alone says everything it does.
-    for (const [id, k] of was) if (!is.has(id) && !named.has(id)) value.push({ row: track.id, key: id, t: k.t, deleted: true });
-    // The undo: every key the change touched, as it was; and every untouched key standing at one of their moments,
-    // restated so the undo's keys do not take its place.
-    const touched = new Set([...named, ...[...was.keys()].filter((id) => !is.has(id))]);
+    const touched = new Set<string>();
+    for (const m of moves) if (m.row === row) touched.add(m.key);
+    for (const id of was.keys()) if (!is.has(id)) touched.add(id);
     const moments: number[] = [];
     for (const id of touched) {
-      const k = was.get(id);
-      if (k) {
-        from.push(restating(track.id, k));
-        moments.push(k.t);
-      } else {
-        const added = is.get(id);
-        if (added) from.push({ row: track.id, key: id, t: added.t, deleted: true });
-      }
+      const before = was.get(id);
+      const later = is.get(id);
+      if (!before && !later) continue;
+      if (later) value.push(whole(row, later));
+      else value.push({ row, key: id, t: before!.t, deleted: true });
+      if (before) {
+        from.push(whole(row, before));
+        moments.push(before.t);
+      } else from.push({ row, key: id, t: later!.t, deleted: true });
     }
     for (const [id, k] of was) {
-      if (touched.has(id)) continue;
-      if (moments.some((t) => Math.abs(t - k.t) <= SAME_MOMENT)) from.push(restating(track.id, k));
+      if (!touched.has(id) && moments.some((t) => Math.abs(t - k.t) <= SAME_MOMENT)) from.push(whole(row, k));
     }
   });
   return { value, from };
