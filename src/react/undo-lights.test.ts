@@ -565,3 +565,58 @@ test('Lights under a consumer that draws inputs as a preview at once and applies
   assert.ok(sameValue(log.commits[1]!.from, log.commits[0]!.value), 'the second begins where the first ended');
   assert.ok(sameValue(now(), log.commits[1]!.value));
 });
+
+test('Lights under L: the first commit and the next gesture’s first answer landing together are that answer, and a change of the consumer’s own after it is its own', async () => {
+  undo.push(sizeAll('pu-frame__picture', 400, 225));
+  stubCanvas();
+  const log = { commits: [] as Commit<LightsValue>[], cancels: 0 };
+  let queue: (() => void)[] = [];
+  let set: (v: LightsValue) => void = () => {};
+  let now: () => LightsValue = () => START;
+  function Page() {
+    const [value, setValue] = useState<LightsValue>(START);
+    set = setValue;
+    now = () => value;
+    return h(Lights, {
+      value,
+      onInput: (v: LightsValue) => void queue.push(() => setValue(v)),
+      onCommit: (c: Commit<LightsValue>) => {
+        log.commits.push(c);
+        queue.push(() => setValue(c.value));
+      },
+      onCancel: (f: LightsValue) => {
+        log.cancels += 1;
+        setValue(f);
+      },
+    });
+  }
+  const t = mountTree(h(Page));
+  const a = t.q<HTMLButtonElement>('.pu-handle[data-light="a"]');
+  await act(async () => pointer(a, 'pointerdown', 100, { y: 50 }));
+  for (const x of [110, 150]) {
+    await act(async () => {
+      pointer(a, 'pointermove', x, { y: 50 });
+      await frame();
+    });
+  }
+  await act(async () => pointer(a, 'pointerup', 150, { y: 50 }));
+  await act(async () => key(a, 'keydown', 'ArrowDown'));
+  // The drag's inputs, its commit and the arrow's first input land in one render: the last of them is the answer.
+  await act(async () => {
+    const due = queue;
+    queue = [];
+    for (const run of due) run();
+  });
+  // Then the consumer changes a's y itself (as an undo would), no input waiting for its answer.
+  const mine = { ...now(), lights: now().lights.map((l) => (l.id === 'a' ? { ...l, y: 0.1 } : l)) };
+  await act(async () => set(mine));
+  await act(async () => key(a, 'keyup', 'ArrowDown'));
+  await act(async () => {
+    const due = queue;
+    queue = [];
+    for (const run of due) run();
+  });
+  assert.equal(log.cancels, 0, 'no cancel');
+  assert.equal(log.commits.length, 1, 'the arrow came back where the consumer put it: nothing more to commit');
+  assert.equal(now().lights[0]!.y, 0.1, 'the consumer’s own change stands');
+});

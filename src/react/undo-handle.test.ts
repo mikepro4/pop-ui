@@ -177,3 +177,11 @@ test('Handle under L: from the drag’s commit until the consumer applies it, it
   }
   assert.equal(s.probe.value().x, 0.65);
 });
+
+test('Handle under L: a press while an arrow is held begins its drag where the keys left it (the keys’ commit not yet come back)', async () => {
+  const s = setup('L');
+  await held(s.probe, s.button, 'ArrowRight', 2, {}, false);
+  await drag(s.probe, s.button, { x: 10, y: 10 }, [{ x: 30, y: 10 }, { x: 50, y: 20 }]);
+  await act(async () => key(s.button, 'keyup', 'ArrowRight'));
+  holds(await judgeTwo(s.probe), 'Handle, a press while keys held, L');
+});
