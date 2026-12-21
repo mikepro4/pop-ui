@@ -1702,17 +1702,30 @@ test('a pinch’s zoom undone from outside in the middle of it: it goes on from 
   await wait(260);
 });
 
-test('a pinch is limited from where it began, also between events of one frame: a stored shift zoomed in and back is kept', async () => {
+test('a pinch is limited from where it began, also between its zoom and its pan of one frame: a stored shift goes as far out as it began', async () => {
+  // Kept past its limit at zoom 1. Two fingers spread and carry it outward together: as it grows, the shift may go
+  // further, as long as the frame's middle stands no further outside the arrangement than at the start.
   const e = echoed({ ...START, zoom: 1, x: 1.5 });
-  // In and back out within one frame: the zoom ends where it began, and so does the shift kept past its limit.
+  const area = e.t.q('.pu-lights__frame-area');
+  const finger = (id: number) => ({ y: 100, pointerType: 'touch', pointerId: id });
   await act(async () => {
-    wheel(e.picture, { ctrlKey: true, deltaY: -40, x: 100, y: 80 });
-    wheel(e.picture, { ctrlKey: true, deltaY: 40, x: 100, y: 80 });
-    await frame();
+    pointer(area, 'pointerdown', 150, finger(1));
+    pointer(area, 'pointerdown', 250, finger(2));
   });
-  assert.equal(e.value().x, 1.5);
+  for (let i = 1; i <= 10; i += 1)
+    await act(async () => {
+      pointer(area, 'pointermove', 150 + i * 2, finger(1));
+      pointer(area, 'pointermove', 250 + i * 6, finger(2));
+      await frame();
+    });
+  await act(async () => {
+    pointer(area, 'pointerup', 170, finger(1));
+    pointer(area, 'pointerup', 310, finger(2));
+  });
   await wait(260);
-  assert.equal(e.value().x, 1.5);
+  const c = e.commits.at(-1)!;
+  assert.ok(c.value.zoom > 1.2, `${c.value.zoom}`);
+  assert.ok(c.value.x > 1.5, `${c.value.x}: the pan in the same frame as the zoom is held by the start, not by the zoom's step`);
 });
 
 test('two fingers: out, a pan, and back in to the zoom they began at: the shift the zoom pulled in comes back, with the pan', async () => {
