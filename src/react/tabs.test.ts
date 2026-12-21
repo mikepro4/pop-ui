@@ -1,0 +1,168 @@
+// Tabs: the tab pattern with automatic activation (one tab stop, arrows wrap, Home and End, disabled tabs skipped),
+// each tab joined to its view, the word or the icon form by the room the list has, and a count and a dot said.
+import { dom } from './dom.test-helper.ts';
+import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState, type ReactNode } from 'react';
+import { Tabs, type Tab } from './tabs.ts';
+
+afterEach(() => cleanup());
+
+const Icon = (): ReactNode => h('svg', { className: 'icon' });
+const TABS: Tab<'design' | 'motion' | 'effects' | 'export'>[] = [
+  { id: 'design', label: 'Design', icon: Icon, keys: '⌥ 1' },
+  { id: 'motion', label: 'Motion', icon: Icon, dot: 'key' },
+  { id: 'effects', label: 'Effects', icon: Icon, count: 2 },
+  { id: 'export', label: 'Export', icon: Icon, disabled: 'Nothing to export' },
+];
+
+function View(props: { onChange?: (id: string) => void; icons?: 'auto' | 'always' | 'never'; dir?: string }): ReactNode {
+  const [view, setView] = useState<'design' | 'motion' | 'effects' | 'export'>('design');
+  return h(
+    'div',
+    { dir: props.dir },
+    h(Tabs, {
+      id: 'views',
+      label: 'Inspector views',
+      value: view,
+      tabs: TABS,
+      ...(props.icons ? { icons: props.icons } : {}),
+      onChange: (id) => {
+        props.onChange?.(id);
+        setView(id);
+      },
+    }),
+    h(Tabs.Panel, { of: 'views', id: view }, h('p', { id: 'view' }, view)),
+  );
+}
+
+const tab = (id: string) => dom.document.querySelector<HTMLButtonElement>(`[role="tab"][data-tab="${id}"]`)!;
+const chosen = () => dom.document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab');
+
+test('a tablist named by its label; each tab a tab with aria-controls to its view, which is labelled by it', () => {
+  mount(h(View));
+  const list = dom.document.querySelector('[role="tablist"]')!;
+  assert.equal(list.getAttribute('aria-label'), 'Inspector views');
+  assert.equal(tab('design').id, 'views-tab-design');
+  assert.equal(tab('design').getAttribute('aria-controls'), 'views-view-design');
+  const view = dom.document.querySelector('[role="tabpanel"]')!;
+  assert.equal(view.id, 'views-view-design');
+  assert.equal(view.getAttribute('aria-labelledby'), 'views-tab-design');
+  assert.equal(tab('design').getAttribute('aria-selected'), 'true');
+  assert.ok(tab('design').hasAttribute('data-chosen'));
+});
+
+test('a press chooses (onChange once); a press on a disabled tab chooses nothing', () => {
+  const heard: string[] = [];
+  mount(h(View, { onChange: (id) => heard.push(id) }));
+  press(tab('effects'));
+  assert.deepEqual(heard, ['effects']);
+  assert.equal(chosen(), 'effects');
+  assert.equal(dom.document.getElementById('view')?.textContent, 'effects');
+  press(tab('effects'));
+  assert.deepEqual(heard, ['effects'], 'the chosen one again: no change');
+  press(tab('export'));
+  assert.deepEqual(heard, ['effects']);
+  assert.equal(tab('export').getAttribute('aria-disabled'), 'true');
+});
+
+test('one tab stop; the arrows move focus and the view together, wrapping and skipping a disabled tab; Home and End', () => {
+  mount(h(View));
+  assert.deepEqual(
+    ['design', 'motion', 'effects', 'export'].map((id) => tab(id).tabIndex),
+    [0, -1, -1, -1],
+  );
+  act(() => tab('design').focus());
+  typeKey(tab('design'), 'ArrowRight');
+  assert.equal(chosen(), 'motion');
+  same(dom.document.activeElement, tab('motion'));
+  assert.equal(tab('motion').tabIndex, 0);
+  typeKey(tab('motion'), 'End');
+  assert.equal(chosen(), 'effects', 'the last that can be chosen');
+  typeKey(tab('effects'), 'ArrowRight');
+  assert.equal(chosen(), 'design', 'wraps, past the disabled one');
+  typeKey(tab('design'), 'ArrowLeft');
+  assert.equal(chosen(), 'effects');
+  typeKey(tab('effects'), 'Home');
+  assert.equal(chosen(), 'design');
+  same(dom.document.activeElement, tab('design'));
+});
+
+test('right to left: → is the tab before', () => {
+  mount(h(View, { dir: 'rtl' }));
+  act(() => tab('design').focus());
+  typeKey(tab('design'), 'ArrowLeft');
+  assert.equal(chosen(), 'motion');
+});
+
+test('a count and a key dot hang off the word and are said after it', () => {
+  mount(h(View));
+  assert.equal(tab('effects').getAttribute('aria-label'), 'Effects, 2');
+  assert.equal(tab('effects').querySelector('.pu-tabs__count')?.getAttribute('aria-hidden'), 'true');
+  assert.equal(tab('motion').getAttribute('aria-label'), 'Motion, keyed');
+  assert.equal(tab('motion').querySelector('.pu-tabs__dot')?.getAttribute('data-tone'), 'key');
+  assert.equal(tab('design').getAttribute('aria-label'), null, 'a plain word names itself');
+});
+
+/** The list's room and the words' own width, as a browser would lay them out. */
+function room(list: number, words: number, scroll = list): () => void {
+  const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
+  const kept = ['clientWidth', 'scrollWidth'].map((name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const);
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pu-tabs') ? list : 0; } });
+  Object.defineProperty(proto, 'scrollWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.classList.contains('pu-tabs__ruler')) return words;
+      if (this.classList.contains('pu-tabs')) return scroll;
+      return 0;
+    },
+  });
+  return () => {
+    for (const [name, d] of kept) {
+      if (d) Object.defineProperty(proto, name, d);
+      else delete proto[name];
+    }
+  };
+}
+
+test('the word form while the words fit with 2 px to spare; else the icon form, each tab named by its word; overflowing, the list scrolls', () => {
+  let undo = room(300, 260);
+  try {
+    mount(h(View));
+    assert.equal(dom.document.querySelector('[role="tablist"]')?.getAttribute('data-form'), 'words');
+  } finally {
+    undo();
+  }
+  cleanup();
+  undo = room(300, 299);
+  try {
+    mount(h(View));
+    const list = dom.document.querySelector('[role="tablist"]')!;
+    assert.equal(list.getAttribute('data-form'), 'icons', 'within 2 px of the end of its room');
+    assert.equal(tab('design').getAttribute('aria-label'), 'Design', 'the icon form names each tab by its word');
+    assert.ok(!list.hasAttribute('data-over'));
+  } finally {
+    undo();
+  }
+  cleanup();
+  undo = room(60, 299, 104);
+  try {
+    mount(h(View));
+    assert.ok(dom.document.querySelector('[role="tablist"]')?.hasAttribute('data-over'), 'even the icons do not fit: it scrolls, with a fade');
+  } finally {
+    undo();
+  }
+  cleanup();
+  undo = room(60, 299);
+  try {
+    mount(h(View, { icons: 'never' }));
+    assert.equal(dom.document.querySelector('[role="tablist"]')?.getAttribute('data-form'), 'words');
+  } finally {
+    undo();
+  }
+  cleanup();
+  mount(h(View, { icons: 'always' }));
+  assert.equal(dom.document.querySelector('[role="tablist"]')?.getAttribute('data-form'), 'icons');
+});

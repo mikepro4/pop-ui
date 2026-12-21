@@ -1,0 +1,318 @@
+// EditorShell: its form and folds by its own box (the fold table worked out from the panels it holds), the foot's
+// fold by height, the bar form and the phone's, its keys, F6, only the picture, its landmarks, and a server render that
+// the browser takes over without a difference.
+import { dom } from './dom.test-helper.ts';
+import { cleanup, mount, wait } from './render.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { fakeResize, measure } from './frame.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, Profiler, type ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
+import { EditorShell, useEditorShell, type EditorShellProps } from './editor-shell.ts';
+import { Panel } from './panel.ts';
+
+let undo: (() => void)[] = [];
+afterEach(() => {
+  cleanup();
+  for (const fn of undo.reverse()) fn();
+  undo = [];
+  dom.localStorage.clear();
+  dom.document.documentElement.removeAttribute('data-os');
+});
+
+/** The shell's box, and its two groups' boxes as the shell's padding (8 a side), its bar (40) and a gap (8) leave them. */
+function boxAt(width: number, height = 900): void {
+  undo.push(measure('pu-shell', width, height));
+  undo.push(measure('pu-shell__middle', width - 16, height - 64));
+  undo.push(measure('pu-shell__body', width - 16, height - 64));
+}
+
+let pictures = 0;
+function Picture(): ReactNode {
+  pictures += 1;
+  return h('div', { id: 'art' }, h('button', { type: 'button', id: 'in-picture' }, 'art'));
+}
+
+function Bar(): ReactNode {
+  const shell = useEditorShell();
+  return h(
+    'div',
+    { role: 'toolbar', 'aria-label': 'Tools', 'data-form': shell.form },
+    h('button', { type: 'button', id: 'bar-button' }, 'Menu'),
+    h('button', { type: 'button', id: 'show-layers', onClick: () => shell.fold('layers', !shell.folded('layers')) }, 'Layers'),
+  );
+}
+
+const panels = {
+  start: h(Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: h('button', { type: 'button', id: 'layer-row' }, 'Title') }),
+  end: h(Panel, { id: 'inspector', title: 'Inspector', dock: { side: 'end', min: 240, max: 400, rest: 264 }, children: h('input', { id: 'field', 'aria-label': 'Name' }) }),
+  bottom: h(Panel, { id: 'timeline', title: 'Timeline', dock: { side: 'end', min: 136, max: 600, rest: 256 }, children: h('button', { type: 'button', id: 'play' }, 'Play') }),
+};
+
+function shell(width: number, height = 900, props: Partial<EditorShellProps> = {}) {
+  boxAt(width, height);
+  let commits = 0;
+  const m = mount(
+    h(Profiler, { id: 's', onRender: () => (commits += 1) }, h(EditorShell, { bar: h(Bar), ...panels, ...props, children: h(Picture) })),
+  );
+  return { m, commits: () => commits };
+}
+
+const root = () => dom.document.querySelector<HTMLElement>('.pu-shell')!;
+const dock = (id: string) => dom.document.getElementById(id)?.closest<HTMLElement>('.pu-dock') ?? null;
+const state = (id: string): string => {
+  const d = dock(id);
+  if (!d) return 'gone';
+  return d.hasAttribute('data-folded') ? 'rail' : d.style.getPropertyValue('--pu-dock-size');
+};
+const row = () => [root().dataset.form, state('layers'), state('inspector'), state('timeline')].join(' ');
+
+test('the fold table, by the shell’s own width, worked out from the panels it holds', () => {
+  const at = (width: number) => {
+    cleanup();
+    for (const fn of undo.reverse()) fn();
+    undo = [];
+    shell(width);
+    return row();
+  };
+  assert.equal(at(1440), 'desk 240px 264px 256px');
+  assert.equal(at(1096), 'desk 240px 264px 256px');
+  assert.equal(at(1095), 'desk 200px 240px 256px');
+  assert.equal(at(1032), 'desk 200px 240px 256px');
+  assert.equal(at(1031), 'desk rail 264px 256px');
+  assert.equal(at(896), 'desk rail 264px 256px');
+  assert.equal(at(895), 'desk rail rail rail');
+  assert.equal(at(760), 'desk rail rail rail');
+  assert.equal(at(672), 'desk rail rail rail');
+  assert.equal(at(671), 'bar gone rail rail');
+  assert.equal(at(640), 'bar gone rail rail');
+  assert.equal(at(639), 'phone gone gone gone');
+});
+
+test('the dock folds under 552 px tall, and is at its least from there', () => {
+  shell(1440, 553);
+  assert.equal(state('timeline'), '136px');
+  cleanup();
+  shell(1440, 552);
+  assert.equal(state('timeline'), '136px');
+  cleanup();
+  shell(1440, 551);
+  assert.equal(state('timeline'), 'rail');
+});
+
+test('it measures its box as laid out: drawn at half its size in a page, it folds as at its own width', () => {
+  shell(1440);
+  cleanup();
+  boxAt(1440);
+  const rect = dom.HTMLElement.prototype.getBoundingClientRect;
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const r = rect.call(this);
+    return this.classList.contains('pu-shell') ? ({ ...r, width: r.width / 2, height: r.height / 2 } as DOMRect) : r;
+  };
+  try {
+    mount(h(EditorShell, { bar: h(Bar), ...panels, children: h(Picture) }));
+    assert.equal(row(), 'desk 240px 264px 256px');
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = rect;
+  }
+});
+
+test('a resize inside a state renders nothing; the picture stays mounted whatever the form', () => {
+  const resize = fakeResize();
+  undo.push(resize.undo);
+  const { commits } = shell(1300);
+  const art = dom.document.getElementById('art');
+  const before = commits();
+  pictures = 0;
+  boxAt(1299);
+  resize.fire();
+  boxAt(1200);
+  resize.fire();
+  assert.equal(commits(), before);
+  boxAt(600);
+  resize.fire();
+  assert.equal(root().dataset.form, 'phone');
+  same(dom.document.getElementById('art'), art, 'the same picture, not a new one');
+  boxAt(1300);
+  resize.fire();
+  same(dom.document.getElementById('art'), art);
+  assert.equal(pictures, 0, 'and it never rendered again');
+});
+
+test('landmarks: the shell, its bar, the picture and each panel are named regions; a region left out is not drawn', () => {
+  shell(1440, 900, { label: 'Spring launch' });
+  assert.equal(root().getAttribute('role'), 'region');
+  assert.equal(root().getAttribute('aria-label'), 'Spring launch');
+  assert.equal(dom.document.querySelector('.pu-shell__bar')?.getAttribute('aria-label'), 'Bar');
+  const picture = dom.document.querySelector('.pu-shell__picture')!;
+  assert.equal(picture.getAttribute('role'), 'region');
+  assert.equal(picture.getAttribute('aria-label'), 'Picture');
+  for (const id of ['layers', 'inspector', 'timeline']) assert.equal(dom.document.getElementById(id)?.tagName, 'SECTION');
+  cleanup();
+  shell(1440, 900, { bar: undefined, start: null, bottom: null });
+  assert.ok(dom.document.querySelector('.pu-shell__bar') === null);
+  assert.ok(dock('layers') === null && dock('timeline') === null);
+  assert.ok(dock('inspector'));
+  assert.equal(root().getAttribute('aria-label'), 'Editor');
+});
+
+function press(key: string, more: { altKey?: boolean; metaKey?: boolean; shiftKey?: boolean; code?: string } = {}, target: Element = dom.document.body): KeyboardEvent {
+  const event = new dom.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+  return event;
+}
+
+test('⌥ ⌘ 1, 2 and 3 fold and open the start, end and foot (⌥ changes the character a Mac types); opening puts the keyboard there', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  shell(1440);
+  const k = (n: string) => press('¡', { altKey: true, metaKey: true, code: `Digit${n}` });
+  k('1');
+  assert.equal(state('layers'), 'rail');
+  assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, 'Layers folded');
+  k('1');
+  assert.equal(state('layers'), '240px');
+  await act(async () => new Promise((r) => dom.requestAnimationFrame(() => r(null))));
+  assert.ok(dom.document.getElementById('layers')?.contains(dom.document.activeElement), 'the keyboard is in the layers');
+  k('2');
+  k('3');
+  assert.equal(state('inspector'), 'rail');
+  assert.equal(state('timeline'), 'rail');
+  // None fires while a field has focus.
+  k('2');
+  const field = dom.document.getElementById('field')!;
+  act(() => field.focus());
+  press('¡', { altKey: true, metaKey: true, code: 'Digit2' }, field);
+  assert.equal(state('inspector'), '264px');
+});
+
+test('⌘ . leaves only the picture; Esc or ⌘ . brings everything back; keys={false} binds nothing; a key may be spelled anew', () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  const { m } = shell(1440, 900, { onBare: undefined });
+  press('.', { metaKey: true });
+  assert.ok(root().hasAttribute('data-bare'));
+  press('Escape');
+  assert.ok(!root().hasAttribute('data-bare'));
+  press('.', { metaKey: true });
+  press('.', { metaKey: true });
+  assert.ok(!root().hasAttribute('data-bare'));
+  m.unmount();
+  shell(1440, 900, { keys: false });
+  press('.', { metaKey: true });
+  assert.ok(!root().hasAttribute('data-bare'));
+  cleanup();
+  shell(1440, 900, { keys: { bare: '⇧ B' } });
+  press('B', { shiftKey: true });
+  assert.ok(root().hasAttribute('data-bare'));
+});
+
+test('a controlled bare: the shell asks, the consumer decides', () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  const asked: boolean[] = [];
+  shell(1440, 900, { bare: false, onBare: (b) => asked.push(b) });
+  press('.', { metaKey: true });
+  assert.deepEqual(asked, [true]);
+  assert.ok(!root().hasAttribute('data-bare'));
+});
+
+test('F6 walks the regions in order (bar, start, picture, end, dock) and ⇧ F6 back; a folded panel is reached by its rail', () => {
+  shell(1440);
+  const where = (): string => {
+    const at = dom.document.activeElement as HTMLElement;
+    return at.closest('.pu-shell__bar') ? 'bar' : (at.closest('.pu-dock')?.querySelector('[data-pu-panel]')?.id ?? (at.closest('.pu-shell__picture') ? 'picture' : 'none'));
+  };
+  const seen: string[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    press('F6');
+    seen.push(where());
+  }
+  assert.deepEqual(seen, ['bar', 'layers', 'picture', 'inspector', 'timeline', 'bar']);
+  press('F6', { shiftKey: true });
+  assert.equal(where(), 'timeline');
+  // Fold the layers: F6 lands on its rail's first button.
+  act(() => (dom.document.querySelector('#layers .pu-panel__fold button') as HTMLButtonElement).click());
+  act(() => (dom.document.getElementById('bar-button') as HTMLButtonElement).focus());
+  press('F6');
+  assert.equal(dom.document.activeElement?.getAttribute('aria-label'), 'Open the layers');
+});
+
+test('under 640 px the phone’s strips with the safe areas; the panels are left to the consumer’s sheets; phone={false} keeps the desk', () => {
+  const tabs = h('div', { id: 'tabs' }, 'tabs');
+  shell(600, 900, { phone: { bar: h('div', { id: 'phone-bar' }), strip: h('div', { id: 'strip' }), rail: h('div', { id: 'tools' }), tabs, sheet: h('div', { id: 'sheet' }) } });
+  assert.equal(root().dataset.form, 'phone');
+  assert.ok(dom.document.querySelector('.pu-shell__bar #phone-bar'));
+  assert.ok(dom.document.querySelector('.pu-shell__strip #strip'));
+  assert.ok(dom.document.querySelector('.pu-shell__rail #tools'));
+  assert.ok(dom.document.querySelector('.pu-shell__tabs #tabs'));
+  assert.ok(root().hasAttribute('data-sheet'), 'a sheet is open: the tool rail hides under it');
+  assert.ok(dock('layers') === null);
+  cleanup();
+  shell(600, 900, { phone: false });
+  assert.equal(root().dataset.form, 'bar');
+});
+
+test('under a finger: under 500 px tall the phone’s form too, turned (the tool rail not drawn); an iPad’s width keeps the desk', () => {
+  const before = dom.matchMedia;
+  Object.defineProperty(dom, 'matchMedia', {
+    configurable: true,
+    value: (q: string) => ({ matches: q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
+  });
+  try {
+    shell(844, 390, { phone: { bar: null, rail: h('div', { id: 'tools' }), tabs: h('div') } });
+    assert.equal(root().dataset.form, 'phone');
+    assert.ok(root().hasAttribute('data-turned'));
+    assert.ok(dom.document.getElementById('tools') === null);
+    cleanup();
+    shell(1024, 768);
+    assert.equal(root().dataset.form, 'desk');
+  } finally {
+    Object.defineProperty(dom, 'matchMedia', { configurable: true, value: before });
+  }
+});
+
+test('the bar form: the start panel leaves the row and opens over the picture from the bar; Esc closes it and gives focus back', () => {
+  shell(660);
+  assert.equal(root().dataset.form, 'bar');
+  assert.equal(dom.document.querySelector('[data-form]')?.getAttribute('data-form'), 'bar', 'the bar knows the form');
+  const button = dom.document.getElementById('show-layers') as HTMLButtonElement;
+  act(() => button.focus());
+  act(() => button.click());
+  const float = dom.document.querySelector('.pu-shell__float')!;
+  assert.ok(float, 'drawn');
+  assert.ok(float.querySelector('#layers'), 'the layers in it');
+  assert.ok(float.contains(dom.document.activeElement), `focus moves in (${dom.document.activeElement?.outerHTML.slice(0, 80)})`);
+  // Focus from the keyboard shows the fold button's tooltip: the first Esc is the tooltip's, the next the panel's.
+  press('Escape', {}, dom.document.activeElement!);
+  if (dom.document.querySelector('.pu-shell__float')) press('Escape', {}, dom.document.activeElement!);
+  assert.ok(dom.document.querySelector('.pu-shell__float') === null);
+  same(dom.document.activeElement, button);
+});
+
+test('a server render, then the browser takes it over with no difference', async () => {
+  const tree = h(EditorShell, { bar: h(Bar), ...panels, storageKey: 'ssr', children: h(Picture) });
+  const html = renderToString(tree);
+  assert.match(html, /class="pu-shell"/);
+  assert.match(html, /data-form="desk"/);
+  boxAt(1440);
+  const host = dom.document.createElement('div');
+  host.innerHTML = html;
+  dom.document.body.append(host);
+  const errors: unknown[] = [];
+  const error = console.error;
+  console.error = (...args: unknown[]) => errors.push(args[0]);
+  try {
+    let r: ReturnType<typeof hydrateRoot> | null = null;
+    act(() => {
+      r = hydrateRoot(host, tree);
+    });
+    await wait(0);
+    assert.equal(errors.length, 0, String(errors[0] ?? ''));
+    act(() => r?.unmount());
+  } finally {
+    console.error = error;
+    host.remove();
+  }
+});

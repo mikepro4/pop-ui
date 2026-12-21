@@ -479,9 +479,14 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       const found = resolve(element);
       if (!found) return;
       const place = at ?? keyboardPlace(element);
-      const target: MenuTarget = { ...found, at: place, how };
+      let target: MenuTarget = { ...found, at: place, how };
       const { props: now, words: w, menuWords: mw } = latest.current;
-      now.beforeOpen?.(target);
+      if (now.beforeOpen) {
+        now.beforeOpen(target);
+        // What it chose (the thing made the selection) is read again: its name and how many it stands for now.
+        const again = resolve(element);
+        if (again) target = { ...again, at: place, how };
+      }
       let lines: readonly MenuEntry[];
       if (target.tier === 'own') {
         const entry = own.get(target.element);
