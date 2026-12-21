@@ -33,11 +33,13 @@ async function hold(el: Element, x = 300) {
 test('a hold or a right click on the dial a row opened is never the panel’s ground', async () => {
   function Inspector() {
     const [glow, setGlow] = useState(0.64);
-    return h(
-      Panel,
-      { id: 'inspector', title: 'Light', menu: [{ id: 'fold', label: 'Fold every section' }], sheet: false },
-      h(ValueRow, { label: 'Glow', value: glow, min: 0, max: 2, step: 0.01, resetValue: 0, menu: false, onCommit: (c: Commit<number>) => setGlow(c.value) }),
-    );
+    return h(Panel, {
+      id: 'inspector',
+      title: 'Light',
+      menu: [{ id: 'fold', label: 'Fold every section' }],
+      sheet: false,
+      children: h(ValueRow, { label: 'Glow', value: glow, min: 0, max: 2, step: 0.01, resetValue: 0, menu: false, onCommit: (c: Commit<number>) => setGlow(c.value) }),
+    });
   }
   mount(h('div', { 'data-density': 'touch' }, h(Inspector)));
   click(dom.document.querySelector('.pu-value-row__name')!);
@@ -155,8 +157,8 @@ function Two(props: { a: boolean; b: boolean; onA?: (d: Detent | 'closed') => vo
   return h(
     'div',
     null,
-    h(Sheet, { modal: true, closable: true, title: 'A', detent: props.a ? 'half' : 'closed', onDetent: props.onA, children: h('button', { id: 'in-a' }, 'a') }),
-    h(Sheet, { modal: true, closable: true, title: 'B', detent: props.b ? 'fit' : 'closed', detents: ['fit'], onDetent: props.onB, children: h('button', { id: 'in-b' }, 'b') }),
+    h(Sheet, { modal: true, closable: true, title: 'A', detent: props.a ? 'half' : 'closed', ...(props.onA ? { onDetent: props.onA } : {}), children: h('button', { id: 'in-a' }, 'a') }),
+    h(Sheet, { modal: true, closable: true, title: 'B', detent: props.b ? 'fit' : 'closed', detents: ['fit'], ...(props.onB ? { onDetent: props.onB } : {}), children: h('button', { id: 'in-b' }, 'b') }),
   );
 }
 
@@ -265,7 +267,7 @@ test('a panel under a touch scope set on a region (not the page): its rows are i
     h(
       'div',
       { 'data-density': 'touch' },
-      h(Panel, { id: 'p', title: 'Light' }, ...['A', 'B', 'C'].map((label) => h(ValueRow, { key: label, label, defaultValue: 1, step: 1, resetValue: 0, onCommit() {} }))),
+      h(Panel, { id: 'p', title: 'Light', children: ['A', 'B', 'C'].map((label) => h(ValueRow, { key: label, label, defaultValue: 1, step: 1, resetValue: 0, onCommit() {} })) }),
     ),
   );
   assert.equal(rows().length, 3);
@@ -318,12 +320,12 @@ test('turned (wider than tall, and short), a panel’s sheet stands at the side'
   const wide = Object.getOwnPropertyDescriptor(dom, 'innerWidth');
   Object.defineProperty(dom, 'innerHeight', { configurable: true, value: 390 });
   Object.defineProperty(dom, 'innerWidth', { configurable: true, value: 844 });
-  mount(h('div', { 'data-density': 'touch' }, h(Panel, { id: 'p', title: 'Light' }, 'x')));
+  mount(h('div', { 'data-density': 'touch' }, h(Panel, { id: 'p', title: 'Light', children: 'x' })));
   assert.equal(dom.document.querySelector('.pu-sheet')?.getAttribute('data-side'), 'end');
   cleanup();
   Object.defineProperty(dom, 'innerHeight', { configurable: true, value: 844 });
   Object.defineProperty(dom, 'innerWidth', { configurable: true, value: 390 });
-  mount(h('div', { 'data-density': 'touch' }, h(Panel, { id: 'p', title: 'Light' }, 'x')));
+  mount(h('div', { 'data-density': 'touch' }, h(Panel, { id: 'p', title: 'Light', children: 'x' })));
   assert.equal(dom.document.querySelector('.pu-sheet')?.getAttribute('data-side'), null, 'upright: from the foot');
   if (tall) Object.defineProperty(dom, 'innerHeight', tall);
   if (wide) Object.defineProperty(dom, 'innerWidth', wide);
