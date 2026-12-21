@@ -216,3 +216,18 @@ test('forced open, Esc does not close it, and it leaves the Esc to the applicati
   esc.stop();
   m.unmount();
 });
+
+test('a fallback side in place of the side facing the one asked for', () => {
+  const restore = sizeAll('pu-tooltip', 160, 40);
+  const m = mount(h(Tooltip, { label: 'Glow', side: 'left', fallback: 'bottom', align: 'start', children: h('button', { type: 'button', id: 'b' }) }));
+  placeAt(m.find('#b')!, { left: 20, top: 300, width: 60, height: 20 });
+  focusByKeys(m.find('#b')!);
+  assert.equal(tip()!.getAttribute('data-side'), 'bottom', 'no room on the left: below, not on the right');
+  m.unmount();
+  const n = mount(h(Tooltip, { label: 'Glow', side: 'left', fallback: 'bottom', align: 'start', children: h('button', { type: 'button', id: 'b' }) }));
+  placeAt(n.find('#b')!, { left: 400, top: 300, width: 60, height: 20 });
+  focusByKeys(n.find('#b')!);
+  assert.equal(tip()!.getAttribute('data-side'), 'left');
+  restore();
+  n.unmount();
+});

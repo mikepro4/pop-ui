@@ -401,3 +401,57 @@ test('taller than its room, it is held to it and scrolls, never covering its anc
   restore();
   m.unmount();
 });
+
+test('held to its room, its body scrolls: its own scroll does not place it again, and a placement keeps the scroll', async () => {
+  const restore = sizeAll('pu-popover', 200, 900);
+  const m = mount(h(Popover, { label: 'Key', title: 'Key', side: 'top', trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input') }));
+  placeAt(m.find('#trigger')!, { left: 100, top: 400, width: 40, height: 24 });
+  press(m.find('#trigger')!);
+  const box = surface()!;
+  const body = box.querySelector<HTMLElement>('.pu-popover__body')!;
+  // As a browser does: letting go of the held height scrolls the body back to its top.
+  let top = 0;
+  Object.defineProperty(body, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+  const real = box.style;
+  const watched = new Proxy(real, {
+    get: (target, name) => Reflect.get(target, name),
+    set: (target, name, value) => {
+      if (name === 'maxHeight' && value === '') top = 0;
+      return Reflect.set(target, name, value);
+    },
+  });
+  Object.defineProperty(box, 'style', { configurable: true, get: () => watched });
+  body.scrollTop = 200;
+  box.style.left = '5px';
+  act(() => {
+    body.dispatchEvent(new dom.Event('scroll'));
+  });
+  await wait(40);
+  assert.equal(box.style.left, '5px', 'its own scroll: not placed again');
+  assert.equal(body.scrollTop, 200);
+  // The anchor moved and the page scrolled: placed again, and the body keeps where it was scrolled.
+  placeAt(m.find('#trigger')!, { left: 160, top: 400, width: 40, height: 24 });
+  act(() => {
+    dom.dispatchEvent(new dom.Event('scroll'));
+  });
+  await wait(40);
+  assert.equal(box.style.left, '160px', 'placed again');
+  assert.equal(body.scrollTop, 200, 'and still scrolled');
+  assert.ok(box.querySelector('.pu-popover__head') && !body.contains(box.querySelector('.pu-popover__head')), 'its head is outside what scrolls');
+  restore();
+  m.unmount();
+});
+
+test('a popover stays open when the window loses focus', async () => {
+  const m = form();
+  press(m.find('#trigger')!);
+  const had = dom.document.hasFocus;
+  dom.document.hasFocus = () => false;
+  await act(async () => {
+    dom.dispatchEvent(new dom.Event('blur'));
+    await new Promise((done) => setTimeout(done, 10));
+  });
+  dom.document.hasFocus = had;
+  assert.ok(surface());
+  m.unmount();
+});

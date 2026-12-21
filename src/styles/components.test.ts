@@ -212,4 +212,20 @@ test('a contrast theme: menus, popovers and tooltips keep an edge, the line in h
   assert.ok(at('.pu-menu__line[data-active]').some((b) => b.decls.some((d) => d.prop === 'outline' && /Highlight/.test(d.value))), 'the line in hand');
   for (const s of ['.pu-button', '.pu-iconbutton']) assert.ok(at(s).some((b) => b.decls.some((d) => d.prop === 'border' && /ButtonText/.test(d.value))), s);
   assert.ok(at('.pu-iconbutton[data-pressed]').some((b) => b.decls.some((d) => d.prop === 'background' && d.value === 'Highlight')), 'a toggle that is on');
+  // Every on look, whatever its tone, is Highlight: the forced rule is as specific as the tones' own, and later.
+  const toned = forced.find((b) => selectors(b.prelude).includes('.pu-iconbutton[data-pressed][data-tone]'));
+  assert.ok(toned?.decls.some((d) => d.prop === 'background' && d.value === 'Highlight'), 'the key and chosen tones too');
+  for (const tone of ['chosen', 'key']) {
+    const own = blocks.find((b) => b.file === 'components/button.css' && !b.path.includes('@media (forced-colors: active)') && b.path.join(' ').includes(`[data-tone="${tone}"][data-pressed]`) && b.decls.some((d) => d.prop === 'background'));
+    assert.ok(own && blocks.indexOf(own) < blocks.indexOf(toned!), `${tone}: the forced rule comes after the tone's own`);
+  }
+});
+
+test('a popover held to its room scrolls its body and keeps its head, with a ring’s room round its controls', () => {
+  assert.equal(decl('.pu-popover', 'overflow'), 'hidden');
+  assert.equal(decl('.pu-popover', 'flex-direction'), 'column');
+  assert.equal(decl('.pu-popover__head', 'flex'), 'none');
+  assert.equal(decl('.pu-popover__body', 'overflow-y'), 'auto');
+  assert.equal(decl('.pu-popover__body', 'min-height'), '0');
+  assert.equal(decl('.pu-popover__body', 'padding'), 'var(--pu-focus-width)');
 });

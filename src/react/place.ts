@@ -25,6 +25,9 @@ export type Request = {
   /** Where to go when neither the side asked for nor the one facing it has room (a submenu on a narrow screen: below
    *  its line rather than over it). Left out, the side with more room is taken. */
   fallback?: Side;
+  /** Whether the side facing the one asked for may be taken. Default true; false when that side would cover what the
+   *  part is about (a row's name: its own control), so the fallback comes next. */
+  flip?: boolean;
   /** Between the anchor and the part. Default 6. */
   gap?: number;
   /** Kept free at every edge of the window. Default 8. */
@@ -76,7 +79,9 @@ export function placeBeside(request: Request): Placement {
   const asked = candidate(request.side ?? 'bottom');
   const facing = candidate(SIDES[asked.side].facing);
   const spare = request.fallback ? [candidate(request.fallback), candidate(SIDES[request.fallback].facing)] : [];
-  const chosen = [asked, facing, ...spare].find((c) => c.fits) ?? (facing.free > asked.free ? facing : asked);
+  const flip = request.flip !== false;
+  const chosen =
+    [asked, ...(flip ? [facing] : []), ...spare].find((c) => c.fits) ?? (flip ? (facing.free > asked.free ? facing : asked) : (spare[0] ?? asked));
 
   const { axis, outward } = SIDES[chosen.side];
   const cross: Axis = axis === 'x' ? 'y' : 'x';

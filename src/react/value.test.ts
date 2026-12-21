@@ -415,3 +415,27 @@ test('a right click by a mouse during a drag opens the menu and is not taken for
   if (open) await act(async () => key(open, 'keydown', 'Escape'));
   t.unmount();
 });
+
+test('what happens in its menu stays there: a right click, a held finger or ⇧ F10 on a line opens no second menu', async () => {
+  const t = controlled(0.64);
+  const well = t.q('.pu-value__well');
+  const count = () => dom.document.querySelectorAll('[role="menu"]').length;
+  const open = async () => {
+    await act(async () => void well.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 })));
+    assert.equal(count(), 1);
+    return dom.document.querySelector<HTMLElement>('[data-pu-line="copy"]')!;
+  };
+  let line = await open();
+  await act(async () => pointer(line, 'pointerdown', 20, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.equal(count(), 1, 'a hold on a line is not a hold on the value');
+  assert.deepEqual(t.log.inputs, [], 'and no scrub');
+  await act(async () => pointer(line, 'pointerup', 20, { pointerType: 'touch' }));
+  await act(async () => key(line, 'keydown', 'F10', { shiftKey: true }));
+  assert.equal(count(), 1, '⇧ F10 on a line opens nothing more');
+  await act(async () => key(line, 'keydown', 'Escape'));
+  line = await open();
+  await act(async () => void line.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.equal(count(), 0, 'a right click on a line runs it and closes the menu, and opens none again');
+  t.unmount();
+});

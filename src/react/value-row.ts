@@ -216,6 +216,10 @@ function drawRow(shell: Shell): JSX.Element {
             label: parts.label,
             more: tipLines,
             kind: 'label',
+            // Beside the name, away from the row's control (never over the row above, nor over its own control);
+            // without room there, below the name.
+            side: 'left',
+            fallback: 'bottom',
             align: 'start',
             disabled: busy,
             children: h('span', { className: 'pu-value-row__name', id: nameId, ...name }, h('span', { className: 'pu-value-row__word' }, parts.label)),

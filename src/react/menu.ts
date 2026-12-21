@@ -7,7 +7,7 @@
 // was opened from, placed beside its anchor and flipped to fit; a submenu beside its line. Each level is a layer of
 // its own: Esc closes the top one, a press outside closes the levels it misses. Focus moves through the lines (the
 // line in hand has the focus), letters jump to a line, and choosing a line closes the menu, gives focus back, then
-// runs the line. A scroll outside the menu or a change of the window's size closes it.
+// runs the line. A scroll outside the menu, a change of the window's size or the window losing focus closes it.
 import {
   cloneElement,
   createElement,
@@ -497,13 +497,28 @@ export function Menu(props: MenuProps): JSX.Element {
     if (!open) return;
     closing.current = null;
     const home = doc();
-    const stop = watchViewport(home?.defaultView, (event) => {
+    const view = home?.defaultView;
+    const stop = watchViewport(view, (event) => {
       const target = event.target as Element | null;
       if (event.type === 'scroll' && typeof target?.closest === 'function' && target.closest(`[data-pu-menu="${menuId}"]`)) return;
       const inside = home ? home.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`) : null;
       close(inside ? 'back' : 'away');
     });
+    // The window losing focus (to another application or window) closes it, and focus goes back as on Esc, so the
+    // control is in hand when the window comes back. An element's blur is not the window's; and a frame inside the
+    // page taking focus blurs the window too, but the document still has focus then: read on the next turn.
+    let blurTimer: ReturnType<typeof setTimeout> | undefined;
+    const windowBlur = (event: Event): void => {
+      if (event.target !== view) return;
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (home && !home.hasFocus()) close('back');
+      }, 0);
+    };
+    view?.addEventListener('blur', windowBlur);
     return () => {
+      clearTimeout(blurTimer);
+      view?.removeEventListener('blur', windowBlur);
       stop();
       if (home && closing.current === null && focusIsIn(home, null)) returnFocus(home, opener.current);
     };

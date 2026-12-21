@@ -89,3 +89,20 @@ test('a press is read where it truly landed: inside a shadow root, the node in i
   host.remove();
   m.unmount();
 });
+
+test('a press is read from its composed path: the first node in it, not its target', () => {
+  const host = dom.document.createElement('div');
+  const inner = dom.document.createElement('button');
+  dom.document.body.append(host);
+  const heard: string[] = [];
+  const m = mount(h(Layer, { id: 'menu', open: true, heard, holds: (node) => node === inner }));
+  const event = new dom.PointerEvent('pointerdown', { bubbles: true, composed: true, pointerType: 'mouse' });
+  // As a press inside a shadow root reaches the document: its target is the host, its path starts at the node.
+  Object.defineProperty(event, 'composedPath', { value: () => [inner, host, dom.document.body, dom.document.documentElement, dom.document, dom] });
+  act(() => {
+    host.dispatchEvent(event);
+  });
+  assert.deepEqual(heard, [], 'the node it holds was pressed: not outside');
+  host.remove();
+  m.unmount();
+});

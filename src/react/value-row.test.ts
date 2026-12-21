@@ -391,17 +391,64 @@ test('after a hold, focus is on the menu once the finger lifts, so Esc closes it
   await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
   same(menu(), null, 'Esc closed it');
   t.unmount();
+});
 
-  // Where the browser does not let the lift be cancelled, the mousedown takes focus: the click after it gives it back.
+test('after a hold whose lift cannot be cancelled, the click that follows gives focus back to the menu', async () => {
+  // The mousedown a browser adds after the lift takes focus from the menu; the click after it gives it back.
   const u = row(0.5, { look: 'field' });
   await act(async () => pointer(u.name, 'pointerdown', 20, { pointerType: 'touch' }));
   await act(async () => new Promise((done) => setTimeout(done, 480)));
   await act(async () => pointer(u.name, 'pointerup', 20, { pointerType: 'touch' }));
-  await act(async () => void u.name.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: false })));
+  const lift = new dom.Event('touchend', { bubbles: true, cancelable: false });
+  await act(async () => void u.name.dispatchEvent(lift));
+  assert.equal(lift.defaultPrevented, false);
   await act(async () => (dom.document.activeElement as HTMLElement | null)?.blur());
+  assert.ok(!menu()!.contains(dom.document.activeElement), 'the mousedown took focus');
   await act(async () => void u.name.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
   assert.ok(menu()!.contains(dom.document.activeElement), 'focus is in the menu again');
   await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
   same(menu(), null, 'Esc closed it');
   u.unmount();
+});
+
+// The diamond's menu is drawn at the end of the body, but in React's tree it sits inside the row: what happens in it
+// must reach none of the row's own handlers.
+const menus = () => dom.document.querySelectorAll('[role="menu"]').length;
+async function diamondMenu(t: ReturnType<typeof row>): Promise<HTMLElement> {
+  await act(async () => void t.q('.pu-keyframe').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 10 })));
+  assert.equal(menus(), 1, 'the diamond’s menu');
+  assert.deepEqual(lines(), ['Add a keyframe K']);
+  return menu()!.querySelector<HTMLElement>('[role="menuitem"]')!;
+}
+
+test('a right click on a line of the diamond’s menu runs that line and opens no row menu', async () => {
+  const t = row(0.5);
+  const line = await diamondMenu(t);
+  await act(async () => void line.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.equal(t.log.keys, 1, 'the line ran');
+  assert.equal(menus(), 0, 'and no row menu opened after it');
+  t.unmount();
+});
+
+test('a finger held on a line of the diamond’s menu starts no hold of the row: no row menu, no scrub', async () => {
+  const t = row(0.5);
+  const line = await diamondMenu(t);
+  await act(async () => pointer(line, 'pointerdown', 20, { pointerType: 'touch' }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.equal(menus(), 1, 'still only the diamond’s menu');
+  assert.deepEqual(lines(), ['Add a keyframe K']);
+  assert.deepEqual(t.log.inputs, [], 'no scrub');
+  await act(async () => pointer(line, 'pointerup', 20, { pointerType: 'touch' }));
+  t.unmount();
+});
+
+test('⇧ F10 on a line of the diamond’s menu does not open the row’s menu, and keys nothing', async () => {
+  const t = row(0.5);
+  const line = await diamondMenu(t);
+  await act(async () => key(line, 'keydown', 'F10', { shiftKey: true }));
+  assert.equal(menus(), 1, 'still only the diamond’s menu');
+  assert.deepEqual(lines(), ['Add a keyframe K']);
+  assert.equal(t.log.keys, 0);
+  await act(async () => key(line, 'keydown', 'Escape'));
+  t.unmount();
 });

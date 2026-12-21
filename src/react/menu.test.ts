@@ -562,3 +562,40 @@ test('it keeps the scope of where it was opened while open: a region that turns 
   assert.equal(panel()!.getAttribute('data-theme'), 'dark');
   m.unmount();
 });
+
+test('the window losing focus closes it and gives focus back as Esc does; a frame of the page taking focus does not', async () => {
+  const had = dom.document.hasFocus;
+  const blur = async (documentHasFocus: boolean) => {
+    dom.document.hasFocus = () => documentHasFocus;
+    await act(async () => {
+      dom.dispatchEvent(new dom.Event('blur'));
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    dom.document.hasFocus = had;
+  };
+  const m = withTrigger([]);
+  typeKey(m.find('#trigger')!, 'ArrowDown');
+  // A frame inside the page took focus: the window blurs, but the document still has focus.
+  await blur(true);
+  assert.ok(panel(), 'a frame of the page taking focus closes nothing');
+  // An element's own blur is not the window's, even one that bubbles up to the window.
+  dom.document.hasFocus = () => false;
+  act(() => {
+    line('reset')!.dispatchEvent(new dom.FocusEvent('blur', { bubbles: true }));
+  });
+  await act(async () => new Promise((done) => setTimeout(done, 10)));
+  dom.document.hasFocus = had;
+  assert.ok(panel());
+  // Another window or application took it.
+  await blur(false);
+  same(panel(), null, 'closed');
+  same(active(), m.find('#trigger'), 'focus back on the trigger, in hand when the window returns');
+  m.unmount();
+  // Opened at a point too.
+  const n = mount(h(Menu, { anchor: { x: 10, y: 10 }, open: true, onOpenChange: () => {}, label: 'Layer', items: [{ id: 'a', label: 'Rename' }] }));
+  const seen: boolean[] = [];
+  n.render(h(Menu, { anchor: { x: 10, y: 10 }, open: true, onOpenChange: (o: boolean) => void seen.push(o), label: 'Layer', items: [{ id: 'a', label: 'Rename' }] }));
+  await blur(false);
+  assert.deepEqual(seen, [false]);
+  n.unmount();
+});

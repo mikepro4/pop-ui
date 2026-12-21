@@ -24,6 +24,11 @@ export type TooltipProps = {
   more?: string | readonly TooltipLine[];
   side?: Side;
   align?: Align;
+  /**
+   * Where it goes when the side asked for has no room, in place of the side facing it: for a control whose facing side
+   * holds something it must not cover (a row's name: below it, rather than over the row's own control).
+   */
+  fallback?: Side;
   /** The rest before it shows, in ms. Default 350. */
   delay?: number;
   /** label: it repeats the control's own name (an icon button), so it is not read twice. description (the default):
@@ -65,7 +70,7 @@ function byKeyboard(el: Element): boolean {
 }
 
 export function Tooltip(props: TooltipProps): JSX.Element {
-  const { label, keys, more, side = 'top', align = 'center', delay = 350, kind = 'description', disabled = false, open, children } = props;
+  const { label, keys, more, side = 'top', align = 'center', fallback, delay = 350, kind = 'description', disabled = false, open, children } = props;
   const id = useId();
   // Whether the pointer or the keyboard asks for it; `open` overrides either way.
   const [asked, setAsked] = useState(false);
@@ -170,9 +175,9 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const at = control.current;
     if (!shown || !el || !at) return;
     const stop = followScope(() => control.current, el);
-    standBeside(el, edgesOf(at), { side, align, gap: 8 });
+    standBeside(el, edgesOf(at), { side, align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
     return stop;
-  }, [shown, label, keys, words, side, align]);
+  }, [shown, label, keys, words, side, align, fallback]);
 
   const theirs = (children.props ?? {}) as { ref?: Ref<HTMLElement>; 'aria-describedby'?: string };
   const ref = useMemo(() => joinRefs(control, theirs.ref), [theirs.ref]);

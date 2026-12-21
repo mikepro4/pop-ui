@@ -157,8 +157,9 @@ export function Popover(props: PopoverProps): JSX.Element {
       if (closing.current === null && focusIsIn(home, el)) returnFocus(home, opener.current);
     };
   }, [open]);
-  // While open it stays beside its anchor, at most once a frame: when anything scrolls, the window changes size, or
-  // its own content or its anchor changes size. No listener or observer while closed.
+  // While open it stays beside its anchor, at most once a frame: when anything outside it scrolls, the window changes
+  // size, or its own content or its anchor changes size. Its own scroll is not a reason. No listener or observer
+  // while closed.
   useEffect(() => {
     const el = surface.current;
     if (!open || !el) return;
@@ -171,7 +172,10 @@ export function Popover(props: PopoverProps): JSX.Element {
         placeLatest.current();
       });
     };
-    const stopView = watchViewport(view, again);
+    const stopView = watchViewport(view, (event) => {
+      if (event.type === 'scroll' && event.target instanceof Node && el.contains(event.target)) return;
+      again();
+    });
     const stopSize = watchSize([el, anchorElement(anchor) ?? triggerEl.current], again);
     return () => {
       stopView();

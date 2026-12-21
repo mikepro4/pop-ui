@@ -79,6 +79,14 @@ test('always held inside the window, whatever the anchor: below it, or larger th
   assert.ok(huge.box.top >= 8 && huge.box.bottom <= 792, `${huge.box.top} to ${huge.box.bottom}`);
 });
 
+test('flip false: no side facing the one asked for; the fallback instead (a row’s name: never over its own control)', () => {
+  const nearLeft = at(10, 300);
+  assert.equal(placeBeside({ viewport, ...part, anchor: nearLeft, side: 'left' }).side, 'right', 'by default it flips');
+  const p = placeBeside({ viewport, ...part, anchor: nearLeft, side: 'left', fallback: 'bottom', flip: false });
+  assert.equal(p.side, 'bottom');
+  assert.equal(placeBeside({ viewport, ...part, anchor: at(400, 300), side: 'left', fallback: 'bottom', flip: false }).side, 'left', 'with room, the side asked for');
+});
+
 test('right to left: start is the anchor’s right edge, end its left; turned over as in a left-to-right page', () => {
   assert.equal(ask({ anchor: button, rtl: true }).box.left, 424 - 200);
   assert.equal(ask({ anchor: button, rtl: true, align: 'end' }).box.left, 400);
