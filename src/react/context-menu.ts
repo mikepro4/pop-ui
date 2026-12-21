@@ -497,8 +497,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   );
   const close = useCallback(() => setOpened(null), []);
 
-  // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, for as long as the
-  // provider is mounted; a press's move and lift are heard only while a finger is held.
+  // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, in the capture phase, for
+  // as long as the provider is mounted; a press's move and lift are heard only while a finger is held.
   useEffect(() => {
     const home = scope?.current ?? (typeof window === 'undefined' ? null : window);
     if (!home) return;
@@ -507,30 +507,37 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     let keyedAt = Number.NEGATIVE_INFINITY;
     let heldAt = Number.NEGATIVE_INFINITY;
     const now = (): number => view.performance?.now?.() ?? Date.now();
+    const walks = new Set<() => void>();
 
-    // Heard as it bubbles out of the page, after the parts: a part that answered it itself (its own menu, or a line
-    // of an open menu run by a right click) has prevented its default, and is left alone.
+    // Heard on the way in, so a part that stops the event on its way out cannot hide it from the provider; answered
+    // at the end of its walk (where a part stopped it, or at the window), after the parts: a part that answered it
+    // itself (its own menu, a line of an open menu run by a right click) has prevented its default, and is left alone.
     const onContextMenu = (event: Event): void => {
       const mouse = event as MouseEvent;
-      if (mouse.defaultPrevented) return;
       if (now() - keyedAt < SWALLOW_MS || now() - heldAt < SWALLOW_MS * 2) {
         event.preventDefault();
         return;
       }
       const target = event.target as Element | null;
       if (!target || typeof target.closest !== 'function') return;
-      event.preventDefault();
-      const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
-      open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
+      afterWalk(event, walks, false, () => {
+        if (mouse.defaultPrevented) return;
+        event.preventDefault();
+        const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
+        open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
+      });
     };
     const onKeyDown = (event: Event): void => {
       const key = event as KeyboardEvent;
-      if (key.defaultPrevented || !isMenuKey(key)) return;
+      if (!isMenuKey(key)) return;
       const at = (key.target as Element | null) ?? view.document.activeElement;
       if (!at || typeof at.closest !== 'function' || at.closest('[data-pu-menu]')) return;
-      event.preventDefault();
-      keyedAt = now();
-      open(at, undefined, 'keyboard');
+      afterWalk(event, walks, false, () => {
+        if (key.defaultPrevented) return;
+        event.preventDefault();
+        keyedAt = now();
+        open(at, undefined, 'keyboard');
+      });
     };
 
     // The long press: a finger or a pen held still. A part that answered the hold itself is left alone, and so is a
@@ -556,6 +563,12 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0) return;
       const target = down.target as Element | null;
       if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]')) return;
+      // Timed from the end of the press's walk, after any part's own long press (which, answering first, is left
+      // alone), even when a part stopped the press on its way out.
+      afterWalk(event, walks, true, () => hold(down, target));
+    };
+    const hold = (down: PointerEvent, target: Element): void => {
+      release();
       const move = (e: PointerEvent): void => {
         if (held && e.pointerId === held.id && Math.hypot(e.clientX - held.x, e.clientY - held.y) > HOLD_SLOP) release();
       };
@@ -593,14 +606,15 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       };
     };
 
-    home.addEventListener('contextmenu', onContextMenu);
-    home.addEventListener('keydown', onKeyDown);
-    home.addEventListener('pointerdown', onPointerDown);
+    home.addEventListener('contextmenu', onContextMenu, true);
+    home.addEventListener('keydown', onKeyDown, true);
+    home.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       release();
-      home.removeEventListener('contextmenu', onContextMenu);
-      home.removeEventListener('keydown', onKeyDown);
-      home.removeEventListener('pointerdown', onPointerDown);
+      for (const stop of walks) stop();
+      home.removeEventListener('contextmenu', onContextMenu, true);
+      home.removeEventListener('keydown', onKeyDown, true);
+      home.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, [scope, open]);
 
@@ -623,6 +637,45 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       })
     : null;
   return createElement(MenuHostContext.Provider, { value }, createElement(ProviderContext.Provider, { value }, children, menu));
+}
+
+/**
+ * Calls `then` once the event has finished its walk through the page: at the element where a listener stopped it
+ * (after that listener: a stop does not silence the other listeners of the same element), or as it leaves the window.
+ * Heard by a listener for each phase on every element of its path, all taken off as soon as it is heard. An event
+ * stopped before ours on its element (stopImmediatePropagation) is not heard: `late` then calls `then` a task later.
+ */
+function afterWalk(event: Event, walks: Set<() => void>, late: boolean, then: () => void): void {
+  const path = event.composedPath();
+  const top = path[path.length - 1];
+  if (!top) {
+    then();
+    return;
+  }
+  const stop = (): void => {
+    walks.delete(stop);
+    clearTimeout(timer);
+    for (const node of path) {
+      node.removeEventListener(event.type, hear, true);
+      node.removeEventListener(event.type, hear);
+    }
+  };
+  const hear = (heard: Event): void => {
+    if (heard !== event) return;
+    // 1 is the capture phase: at the top, the walk ends only on the way out.
+    if (!heard.cancelBubble && !(heard.currentTarget === top && heard.eventPhase !== 1)) return;
+    stop();
+    then();
+  };
+  for (const node of path) {
+    node.addEventListener(event.type, hear, true);
+    node.addEventListener(event.type, hear);
+  }
+  const timer = setTimeout(() => {
+    stop();
+    if (late) then();
+  }, 0);
+  walks.add(stop);
 }
 
 /** Opens and closes the provider's menu from code; `registry` is null outside a provider. */
