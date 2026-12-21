@@ -1,0 +1,219 @@
+/*
+ * Value: a field or a track. The well (.pu-value__well) is the control; the root holds it, the tip and, under a
+ * finger, a caption with the reason it is wrong or off. Every state has one look:
+ *
+ *   rest        the well at the scope's strength, the number in ink 1, unit and prefix in ink 3
+ *   hover       the well one step up, in --pu-duration-fast
+ *   pressed     a track gives to --pu-press-scale while pressed and still; a field does not (its caret would move)
+ *   focus       the 1.5 px accent ring inside the edge; a field shows it however it was reached
+ *   dragging    a track held at hover, the fill and the number following at once
+ *   scrubbing   a field held at hover, the prefix in ink 1
+ *   disabled    the whole value at 40%, no hover
+ *   mixed       the word in ink 3, no number, no fill, no unit
+ *   keyed       as at rest (the value is exact at this moment)
+ *   between     the well tinted with the key colour
+ *   error       a 1 px ring of the danger colour inside the edge
+ *   loading     a still well of the same size that breathes once
+ *
+ * Nothing moves as digits change: tabular figures, the unit in its own box. Alone, a value is --pu-value-height
+ * tall (44 px under a finger); in a row, --pu-control-sm.
+ */
+
+@layer pop-ui.components {
+  .pu-value {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-value__well {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: var(--pu-value-height);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      transform var(--pu-duration-press) var(--pu-ease-colour);
+  }
+
+  .pu-value[data-in-row] > .pu-value__well {
+    height: var(--pu-control-sm);
+  }
+
+  .pu-value:not([data-state="disabled"], [data-state="loading"]) > .pu-value__well:hover,
+  .pu-value > .pu-value__well:focus-within,
+  .pu-value > .pu-value__well:focus-visible,
+  .pu-value[data-state="dragging"] > .pu-value__well,
+  .pu-value[data-state="scrubbing"] > .pu-value__well {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-value[data-keyed="some"] > .pu-value__well {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-value[data-look="field"] > .pu-value__well:focus-within {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-value[data-state="error"] > .pu-value__well:not(:focus-within, :focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
+
+  .pu-value[data-state="disabled"] {
+    opacity: 0.4;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the field */
+
+  .pu-value__prefix {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--pu-value-prefix);
+    height: 100%;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-weight: var(--pu-weight-label);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-value__prefix > svg {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-value[data-state="scrubbing"] .pu-value__prefix {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-value__input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0 var(--pu-value-pad);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: var(--pu-weight-label) var(--pu-type-field) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+  }
+
+  /* The ring is the well's, all round; the input inside it draws none of its own. */
+  .pu-value__input:focus,
+  .pu-value__input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .pu-value__prefix + .pu-value__input {
+    padding-left: 0;
+  }
+
+  .pu-value__input::placeholder {
+    color: var(--pu-ink-3);
+    opacity: 1;
+  }
+
+  .pu-value__input:disabled {
+    cursor: default;
+  }
+
+  .pu-value__unit {
+    flex: none;
+    padding-right: var(--pu-value-pad);
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    pointer-events: none;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the track */
+
+  .pu-value[data-look="track"] > .pu-value__well {
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-value[data-look="track"] > .pu-value__well:active:not([data-dragging]) {
+    transform: scale(var(--pu-press-scale));
+  }
+
+  .pu-value__fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--pu-fill-track);
+    pointer-events: none;
+  }
+
+  .pu-value__number {
+    position: relative;
+    margin-left: auto;
+    padding: 0 var(--pu-value-pad);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-value__number:has(+ .pu-value__unit) {
+    padding-right: 4px;
+  }
+
+  .pu-value[data-look="track"] .pu-value__unit {
+    position: relative;
+  }
+
+  .pu-value[data-state="mixed"] .pu-value__number {
+    margin: 0 auto;
+    color: var(--pu-ink-3);
+  }
+
+  /* ----------------------------------------------------------------------------------- reasons and loading */
+
+  .pu-value__caption {
+    display: var(--pu-touch-only);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  .pu-value[data-state="error"] > .pu-value__caption {
+    color: var(--pu-danger);
+  }
+
+  .pu-value[data-state="loading"] > .pu-value__well {
+    animation: pu-value-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1;
+  }
+
+  @keyframes pu-value-breathe {
+    50% {
+      background: var(--pu-well-hover);
+    }
+  }
+
+  /* In a contrast theme the well is drawn by its edge and the fill in the system's colour. */
+  @media (forced-colors: active) {
+    .pu-value__well {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-value__fill {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

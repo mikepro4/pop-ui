@@ -1,0 +1,323 @@
+// Value, rendered by React 19 over a small DOM: the markup of every state, the roles and names a screen reader hears,
+// a drag that is many inputs and one commit while React draws twice, Esc, controlled and uncontrolled, its menu, and a
+// server render that hydrates without a mismatch.
+import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { mountTree } from './render.test-helper.ts';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, Profiler, useState, type ReactElement } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import type { Commit } from './types.ts';
+import { Value, fillOf, type ValueProps } from './value.ts';
+
+type Log = { inputs: number[]; commits: Commit<number>[]; cancels: number[] };
+
+const glow = (more: Partial<ValueProps> = {}): ValueProps =>
+  ({ label: 'Glow', look: 'track', min: 0, max: 2, step: 0.01, resetValue: 0, unit: 's', value: 0.64, onCommit: () => {}, ...more }) as ValueProps;
+
+/** A Value whose consumer keeps the number in state and follows every input, unless follow is false. */
+function controlled(start: number, more: Partial<ValueProps> = {}, follow = true) {
+  const log: Log = { inputs: [], commits: [], cancels: [] };
+  function Probe() {
+    const [value, setValue] = useState(start);
+    return h(Value, {
+      ...glow(more),
+      value,
+      onInput: (v: number) => {
+        log.inputs.push(v);
+        if (follow) setValue(v);
+      },
+      onCommit: (c: Commit<number>) => {
+        log.commits.push(c);
+        if (follow) setValue(c.value);
+      },
+      onCancel: (from: number) => {
+        log.cancels.push(from);
+        setValue(from);
+      },
+    } as ValueProps);
+  }
+  return { log, ...mountTree(h(Probe)) };
+}
+
+async function drag(element: HTMLElement, from: number, moves: readonly number[], release = true) {
+  await act(async () => pointer(element, 'pointerdown', from));
+  for (const x of moves) {
+    await act(async () => {
+      pointer(element, 'pointermove', x);
+      await frame();
+    });
+  }
+  if (release) await act(async () => pointer(element, 'pointerup', moves.at(-1) ?? from));
+}
+
+test('a track: role slider named by its label, the value said with its unit, the fill from the minimum', () => {
+  const t = mountTree(h(Value, glow()));
+  const root = t.q('.pu-value');
+  const well = t.q('.pu-value__well');
+  assert.equal(root.getAttribute('data-look'), 'track');
+  assert.equal(root.getAttribute('data-state'), 'rest');
+  assert.equal(well.getAttribute('role'), 'slider');
+  assert.equal(well.getAttribute('aria-label'), 'Glow');
+  assert.equal(well.getAttribute('aria-valuemin'), '0');
+  assert.equal(well.getAttribute('aria-valuemax'), '2');
+  assert.equal(well.getAttribute('aria-valuenow'), '0.64');
+  assert.equal(well.getAttribute('aria-valuetext'), '0.64 seconds');
+  assert.equal(well.tabIndex, 0, 'one tab stop: the track');
+  assert.equal(t.q('.pu-value__number').textContent, '0.64');
+  assert.equal(t.q('.pu-value__unit').textContent, 's');
+  assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, '32%');
+  t.unmount();
+});
+
+test('a field: a text input with role spinbutton, inputmode decimal, the prefix hidden from a screen reader', () => {
+  const t = mountTree(h(Value, { label: 'Width', prefix: 'W', unit: 'px', value: 1080, step: 1, resetValue: 1080, min: 1, onCommit() {} }));
+  const input = t.q<HTMLInputElement>('input');
+  assert.equal(t.q('.pu-value').getAttribute('data-look'), 'field');
+  assert.equal(input.getAttribute('role'), 'spinbutton');
+  assert.equal(input.getAttribute('aria-label'), 'Width');
+  assert.equal(input.getAttribute('inputmode'), 'decimal');
+  assert.equal(input.getAttribute('aria-valuetext'), '1080 pixels');
+  assert.equal(input.getAttribute('aria-valuemin'), '1');
+  assert.equal(input.value, '1080');
+  assert.equal(t.q('.pu-value__prefix').getAttribute('aria-hidden'), 'true');
+  assert.equal(t.q('.pu-value__prefix').getAttribute('tabindex'), null, 'the prefix is not a tab stop');
+  t.unmount();
+});
+
+test('every state a value draws has its one mark on the root, in both looks', () => {
+  const cases: [Partial<ValueProps>, string][] = [
+    [{}, 'rest'],
+    [{ disabled: true }, 'disabled'],
+    [{ disabled: 'Follows the brand' }, 'disabled'],
+    [{ mixed: true }, 'mixed'],
+    [{ keyed: 'here' }, 'keyed'],
+    [{ keyed: 'some' }, 'between'],
+    [{ error: 'Must be under 2' }, 'error'],
+    [{ loading: true }, 'loading'],
+    [{ loading: true, error: 'x', disabled: true }, 'loading'],
+    [{ disabled: true, error: 'x' }, 'disabled'],
+  ];
+  for (const look of ['field', 'track'] as const)
+    for (const [more, state] of cases) {
+      const t = mountTree(h(Value, glow({ look, ...more })));
+      assert.equal(t.q('.pu-value').getAttribute('data-state'), state, `${look} ${JSON.stringify(more)}`);
+      t.unmount();
+    }
+  const between = mountTree(h(Value, glow({ keyed: 'some' })));
+  assert.equal(between.q('.pu-value').getAttribute('data-keyed'), 'some');
+  between.unmount();
+});
+
+test('mixed: the word, no number, no fill and no unit; said "Mixed"', () => {
+  const track = mountTree(h(Value, glow({ mixed: true })));
+  assert.equal(track.q('.pu-value__number').textContent, 'Mixed');
+  assert.equal(track.q<HTMLElement>('.pu-value__fill').style.width, '0%');
+  assert.equal(track.q('.pu-value__unit'), null);
+  assert.equal(track.q('.pu-value__well').getAttribute('aria-valuetext'), 'Mixed');
+  track.unmount();
+  const field = mountTree(h(Value, glow({ look: 'field', mixed: true })));
+  assert.equal(field.q<HTMLInputElement>('input').value, '');
+  assert.equal(field.q<HTMLInputElement>('input').placeholder, 'Mixed');
+  assert.equal(field.q('input').getAttribute('aria-valuetext'), 'Mixed');
+  field.unmount();
+});
+
+test('error: aria-invalid, the reason in the description and as the caption a finger reads', () => {
+  for (const look of ['field', 'track'] as const) {
+    const t = mountTree(h(Value, glow({ look, error: 'Must be under 2' })));
+    const control = look === 'field' ? t.q('input') : t.q('.pu-value__well');
+    assert.equal(control.getAttribute('aria-invalid'), 'true');
+    const described = control.getAttribute('aria-describedby')!;
+    assert.equal(dom.document.getElementById(described)?.textContent, 'Must be under 2');
+    assert.equal(t.q('.pu-value__caption').textContent, 'Must be under 2');
+    assert.equal(t.q('.pu-tip').getAttribute('aria-hidden'), 'true');
+    t.unmount();
+  }
+});
+
+test('disabled: natively off; with a reason, still focusable, aria-disabled, described, and nothing changes it', async () => {
+  const off = mountTree(h(Value, glow({ look: 'field', disabled: true })));
+  assert.equal(off.q<HTMLInputElement>('input').disabled, true);
+  off.unmount();
+  const offTrack = mountTree(h(Value, glow({ disabled: true })));
+  assert.equal(offTrack.q('.pu-value__well').tabIndex, -1);
+  offTrack.unmount();
+
+  const t = controlled(0.64, { look: 'field', disabled: 'Follows the brand' });
+  const input = t.q<HTMLInputElement>('input');
+  assert.equal(input.disabled, false);
+  assert.equal(input.readOnly, true);
+  assert.equal(input.getAttribute('aria-disabled'), 'true');
+  assert.equal(dom.document.getElementById(input.getAttribute('aria-describedby')!)?.textContent, 'Follows the brand');
+  await act(async () => input.focus());
+  await act(async () => key(input, 'keydown', 'ArrowUp'));
+  await act(async () => input.blur());
+  assert.deepEqual([t.log.inputs, t.log.commits], [[], []]);
+  t.unmount();
+
+  const track = controlled(0.64, { disabled: 'Follows the brand' });
+  const well = track.q('.pu-value__well');
+  assert.equal(well.tabIndex, 0);
+  drawAt(well, 1, 200, 24);
+  await drag(well, 10, [60, 110]);
+  await act(async () => key(well, 'keydown', 'ArrowUp'));
+  assert.deepEqual([track.log.inputs, track.log.commits], [[], []]);
+  track.unmount();
+});
+
+test('loading: a still well, busy, not focusable, nothing to change', () => {
+  const t = mountTree(h(Value, glow({ loading: true })));
+  const well = t.q('.pu-value__well');
+  assert.equal(well.getAttribute('aria-busy'), 'true');
+  assert.equal(well.getAttribute('tabindex'), null);
+  assert.equal(t.q('input'), null);
+  assert.equal(t.q('.pu-value__number'), null);
+  t.unmount();
+});
+
+test('a track drag is many inputs and one commit; the number and the fill follow by ref while React draws twice', async () => {
+  const log: Log = { inputs: [], commits: [], cancels: [] };
+  let renders = 0;
+  const t = mountTree(
+    h(
+      Profiler,
+      { id: 'v', onRender: () => void (renders += 1) },
+      h(Value, glow({ value: undefined, defaultValue: 0, onInput: (v) => void log.inputs.push(v), onCommit: (c) => void log.commits.push(c) }) as ValueProps),
+    ),
+  );
+  const well = t.q('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  renders = 0;
+  await drag(well, 10, Array.from({ length: 30 }, (_, i) => 13 + i * 3), false);
+  assert.equal(t.q('.pu-value').getAttribute('data-state'), 'dragging');
+  assert.equal(log.commits.length, 0);
+  assert.ok(log.inputs.length >= 20, `many inputs (${log.inputs.length})`);
+  const last = log.inputs.at(-1)!;
+  assert.equal(t.q('.pu-value__number').textContent, last.toFixed(2), 'the number follows without the consumer');
+  assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, `${Number(((last / 2) * 100).toFixed(4))}%`);
+  assert.equal(well.getAttribute('aria-valuenow'), String(last));
+  await act(async () => pointer(well, 'pointerup', 100));
+  assert.equal(log.commits.length, 1);
+  assert.equal(log.commits[0]!.from, 0);
+  assert.match(log.commits[0]!.gesture, /^drag:/);
+  assert.equal(log.commits[0]!.label, 'Glow');
+  assert.ok(renders <= 2, `React drew ${renders} times for 30 moves`);
+  assert.equal(t.q('.pu-value').getAttribute('data-state'), 'rest');
+  assert.equal(t.q('.pu-value__number').textContent, log.commits[0]!.value.toFixed(2), 'uncontrolled: it keeps the committed number');
+  t.unmount();
+});
+
+test('Esc in the middle of a track drag: onCancel, no commit, the number and fill put back', async () => {
+  const t = controlled(0.5, {}, false);
+  const well = t.q('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  await drag(well, 10, [20, 60, 90], false);
+  assert.notEqual(t.q('.pu-value__number').textContent, '0.50');
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.deepEqual(t.log.cancels, [0.5]);
+  assert.equal(t.log.commits.length, 0);
+  assert.equal(t.q('.pu-value__number').textContent, '0.50');
+  assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, '25%');
+  await act(async () => pointer(well, 'pointerup', 90));
+  assert.equal(t.log.commits.length, 0);
+  t.unmount();
+});
+
+test('controlled: a value that is not updated after a commit snaps the shown number back', async () => {
+  const t = controlled(0.5, {}, false);
+  const well = t.q('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  await drag(well, 10, [30, 60]);
+  assert.equal(t.log.commits.length, 1);
+  assert.equal(t.q('.pu-value__number').textContent, '0.50');
+  assert.equal(t.q<HTMLElement>('.pu-value__fill').style.width, '25%');
+  assert.equal(well.getAttribute('aria-valuenow'), '0.5');
+  t.unmount();
+});
+
+test('keys on a track: ↑ → one step each, Home and End the limits, one commit a press', async () => {
+  const t = controlled(1);
+  const well = t.q('.pu-value__well');
+  for (const [name, value] of [['ArrowUp', 1.01], ['ArrowRight', 1.02], ['Home', 0], ['End', 2], ['PageDown', 1.9]] as const) {
+    await act(async () => key(well, 'keydown', name));
+    await act(async () => key(well, 'keyup', name));
+    assert.equal(t.log.commits.at(-1)!.value, value, name);
+  }
+  assert.equal(t.log.commits.length, 5);
+  assert.equal(t.q('.pu-value__well').getAttribute('aria-valuetext'), '1.90 seconds');
+  t.unmount();
+});
+
+test('a field: the prefix scrubs (inputs, one commit); typed text commits once on ↵', async () => {
+  const t = controlled(10, { look: 'field', prefix: 'W', step: 1, unit: 'px', max: 1000 });
+  await drag(t.q('.pu-value__prefix'), 100, [104, 120, 140]);
+  assert.equal(t.log.commits.length, 1);
+  assert.deepEqual([t.log.commits[0]!.from, t.log.commits[0]!.value], [10, 30]);
+  assert.match(t.log.commits[0]!.gesture, /^scrub:/);
+  const input = t.q<HTMLInputElement>('input');
+  await act(async () => input.focus());
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!;
+  await act(async () => {
+    setter.call(input, '*2');
+    input.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  await act(async () => key(input, 'keydown', 'Enter'));
+  assert.deepEqual(t.log.commits.map((c) => c.value), [30, 60]);
+  t.unmount();
+});
+
+test('its menu: a right click opens it at the pointer instead of the browser’s; Reset is one commit; Esc gives focus back', async () => {
+  const t = controlled(0.64);
+  const well = t.q('.pu-value__well');
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 });
+  await act(async () => void well.dispatchEvent(event));
+  assert.equal(event.defaultPrevented, true, 'never the browser’s menu');
+  const menu = dom.document.querySelector('[role="menu"]') as HTMLElement;
+  assert.ok(menu, 'the menu is drawn into the body');
+  assert.equal(menu.getAttribute('aria-label'), 'Glow menu');
+  const lines = [...menu.querySelectorAll('[role="menuitem"]')].map((l) => l.textContent);
+  assert.deepEqual(lines, ['Reset to default', 'Copy the value', 'Paste the value']);
+  await act(async () => (menu.querySelector('[data-id="reset"]') as HTMLElement).click());
+  assert.equal(dom.document.querySelector('[role="menu"]'), null, 'choosing a line closes it');
+  assert.equal(t.log.commits.length, 1);
+  assert.match(t.log.commits[0]!.gesture, /^reset:/);
+  assert.equal(dom.document.activeElement, well, 'focus came back to the value');
+
+  await act(async () => key(well, 'keydown', 'F10', { shiftKey: true }));
+  const opened = dom.document.querySelector('[role="menu"]') as HTMLElement;
+  assert.ok(opened, '⇧ F10 opens it');
+  assert.equal(dom.document.activeElement?.getAttribute('role'), 'menuitem', 'opened by the keyboard, focus on a line');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  assert.equal(dom.document.querySelector('[role="menu"]'), null);
+  assert.equal(dom.document.activeElement, well);
+  t.unmount();
+});
+
+test('the fill starts at zero when the range crosses it', () => {
+  assert.deepEqual(fillOf(0.5, -1, 1), { left: 50, width: 25 });
+  assert.deepEqual(fillOf(-0.5, -1, 1), { left: 25, width: 25 });
+  assert.deepEqual(fillOf(5, 0, 1), { left: 0, width: 100 });
+  assert.deepEqual(fillOf(NaN, 0, 1), { left: 0, width: 0 });
+});
+
+test('rendered on a server, it hydrates to the same markup with no mismatch', async () => {
+  const tree = h('div', null, h(Value, glow({ keyed: 'some', error: 'Too much' })), h(Value, glow({ look: 'field', prefix: 'G', mixed: true })));
+  const html = renderToString(tree);
+  const host = dom.document.createElement('div');
+  host.innerHTML = html;
+  dom.document.body.append(host);
+  const before = host.innerHTML;
+  const errors: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot> | null = null;
+  await act(async () => {
+    root = hydrateRoot(host, tree, { onRecoverableError: (error) => void errors.push(error) });
+  });
+  assert.deepEqual(errors, []);
+  // The fill's style is written again after hydration with the same values; only its spelling may differ.
+  const plain = (html: string) => html.replace(/style="([^"]*)"/g, (_, css: string) => `style="${css.replace(/\s|;$/g, '')}"`);
+  assert.equal(plain(host.innerHTML), plain(before));
+  act(() => root!.unmount());
+  host.remove();
+});

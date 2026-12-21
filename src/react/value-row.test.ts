@@ -1,0 +1,271 @@
+// ValueRow, rendered by React 19 over a small DOM: its group and names, every state it marks, a drag through the name
+// that scrubs and commits once, the reset, K, its menu by a right click, ⇧ F10 and a long press, and the Custom row.
+import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState } from 'react';
+import type { Commit } from './types.ts';
+import { ValueRow, type ValueRowProps } from './value-row.ts';
+import { mountTree } from './render.test-helper.ts';
+
+type Log = { inputs: number[]; commits: Commit<number>[]; cancels: number[]; keys: number };
+
+const base = (more: Partial<ValueRowProps> = {}): ValueRowProps =>
+  ({ label: 'Glow', look: 'track', min: 0, max: 2, step: 0.01, resetValue: 0, unit: 's', value: 0.64, onCommit() {}, ...more }) as ValueRowProps;
+
+function row(start: number, more: Partial<ValueRowProps> = {}) {
+  const log: Log = { inputs: [], commits: [], cancels: [], keys: 0 };
+  function Probe() {
+    const [value, setValue] = useState(start);
+    return h(ValueRow, {
+      ...base(more),
+      value,
+      onKey: () => void (log.keys += 1),
+      onInput: (v: number) => {
+        log.inputs.push(v);
+        setValue(v);
+      },
+      onCommit: (c: Commit<number>) => {
+        log.commits.push(c);
+        setValue(c.value);
+      },
+      onCancel: (from: number) => {
+        log.cancels.push(from);
+        setValue(from);
+      },
+      ...more,
+    } as ValueRowProps);
+  }
+  const t = mountTree(h(Probe));
+  return { log, ...t, name: t.q('.pu-value-row__name'), root: t.q('.pu-value-row') };
+}
+
+async function drag(element: Element, from: number, moves: readonly number[], release = true) {
+  await act(async () => pointer(element, 'pointerdown', from));
+  for (const x of moves) {
+    await act(async () => {
+      pointer(element, 'pointermove', x);
+      await frame();
+    });
+  }
+  if (release) await act(async () => pointer(element, 'pointerup', moves.at(-1) ?? from));
+}
+
+const menu = () => dom.document.querySelector('[role="menu"]') as HTMLElement | null;
+const lines = () => [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((l) => (l.querySelector('.pu-menu__word')?.textContent ?? '') + (l.querySelector('.pu-menu__keys') ? ` ${l.querySelector('.pu-menu__keys')!.textContent}` : ''));
+
+test('a group named by the visible name; the control labelled by it and described by the row’s states, in order', () => {
+  const t = row(0.64, { about: 'How much light spills round the forms.', keyed: 'here', linked: 'Mint' });
+  assert.equal(t.root.getAttribute('role'), 'group');
+  const nameId = t.root.getAttribute('aria-labelledby')!;
+  assert.equal(t.name.id, nameId);
+  assert.equal(t.q('.pu-value-row__word').textContent, 'Glow');
+  const slider = t.q('[role="slider"]');
+  assert.equal(slider.getAttribute('aria-labelledby'), nameId);
+  assert.equal(slider.getAttribute('aria-label'), null);
+  assert.equal(slider.getAttribute('aria-valuetext'), '0.64 seconds');
+  const said = dom.document.getElementById(slider.getAttribute('aria-describedby')!)!.textContent;
+  assert.equal(said, 'How much light spills round the forms. A keyframe here. Follows Mint. Changed.');
+  assert.equal(t.q('.pu-keyframe').getAttribute('aria-label'), 'Delete the keyframe: Glow');
+  t.unmount();
+});
+
+test('every state the row marks: one data-state, with keyed, linked and changed also as their own marks', () => {
+  const cases: [Partial<ValueRowProps>, string][] = [
+    [{ value: 0 }, 'rest'],
+    [{ value: 0.64 }, 'overridden'],
+    [{ value: 0, linked: 'Mint' }, 'linked'],
+    [{ keyed: 'here' }, 'keyed'],
+    [{ keyed: 'some' }, 'between'],
+    [{ mixed: true }, 'mixed'],
+    [{ error: 'Too much' }, 'error'],
+    [{ disabled: 'Follows the brand' }, 'disabled'],
+    [{ loading: true }, 'loading'],
+  ];
+  for (const [more, state] of cases) {
+    const t = mountTree(h(ValueRow, base(more)));
+    assert.equal(t.q('.pu-value-row').getAttribute('data-state'), state, JSON.stringify(more));
+    t.unmount();
+  }
+  const marks = mountTree(h(ValueRow, base({ keyed: 'some', linked: 'Mint', stacked: true })));
+  const root = marks.q('.pu-value-row');
+  assert.equal(root.getAttribute('data-keyed'), 'some');
+  assert.equal(root.getAttribute('data-linked'), '');
+  assert.equal(root.getAttribute('data-changed'), '');
+  assert.equal(root.getAttribute('data-stacked'), '');
+  assert.ok(marks.q('.pu-value-row__chain'), 'a chain after the name');
+  marks.unmount();
+  const unchanged = mountTree(h(ValueRow, base({ value: 0.64, changed: false })));
+  assert.equal(unchanged.q('.pu-value-row').getAttribute('data-changed'), null, 'changed may be said by the consumer');
+  unchanged.unmount();
+});
+
+test('the key slot’s column is kept on a row with no keys and no onKey', () => {
+  const t = mountTree(h(ValueRow, base()));
+  assert.ok(t.q('.pu-value-row__key'));
+  assert.equal(t.q('.pu-keyframe'), null);
+  t.unmount();
+});
+
+test('a drag through the name scrubs: many inputs, exactly one commit; the name marks scrubbing while it runs', async () => {
+  const t = row(0.5, { look: 'field' });
+  await drag(t.name, 100, [104, 120, 140], false);
+  assert.equal(t.root.getAttribute('data-state'), 'scrubbing');
+  assert.equal(t.log.commits.length, 0);
+  await act(async () => pointer(t.name, 'pointerup', 140));
+  assert.ok(t.log.inputs.length >= 3);
+  assert.equal(t.log.commits.length, 1);
+  assert.deepEqual([t.log.commits[0]!.from, t.log.commits[0]!.value], [0.5, 0.7]);
+  assert.match(t.log.commits[0]!.gesture, /^scrub:/);
+  assert.notEqual(t.root.getAttribute('data-state'), 'scrubbing');
+  t.unmount();
+});
+
+test('Esc during a scrub on the name commits nothing and puts the value back', async () => {
+  const t = row(0.5);
+  await drag(t.name, 100, [110, 130], false);
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.deepEqual(t.log.cancels, [0.5]);
+  assert.equal(t.log.commits.length, 0);
+  assert.equal(t.q('[role="slider"]').getAttribute('aria-valuenow'), '0.5');
+  t.unmount();
+});
+
+test('a drag on the track inside the row is the same contract; a double-click on the name resets once', async () => {
+  const t = row(0.5);
+  const well = t.q('.pu-value__well');
+  drawAt(well, 1, 200, 24);
+  await drag(well, 10, [30, 60]);
+  assert.equal(t.log.commits.length, 1);
+  assert.match(t.log.commits[0]!.gesture, /^drag:/);
+  await act(async () => t.name.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  assert.equal(t.log.commits.length, 2);
+  assert.equal(t.log.commits[1]!.value, 0);
+  assert.equal(t.log.commits[1]!.label, 'Glow reset');
+  t.unmount();
+});
+
+test('K with the pointer over the row keys the value once; K typed in a focused field types; K on the track keys', async () => {
+  const t = row(0.5);
+  await act(async () => void t.root.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerId: 1, relatedTarget: dom.document.body })));
+  await act(async () => key(dom.document.body, 'keydown', 'k'));
+  assert.equal(t.log.keys, 1);
+  await act(async () => key(dom.document.body, 'keydown', 'k', { metaKey: true }));
+  assert.equal(t.log.keys, 1, '⌘ K is not K');
+  await act(async () => void t.root.dispatchEvent(new dom.PointerEvent('pointerout', { bubbles: true, pointerId: 1, relatedTarget: dom.document.body })));
+  await act(async () => key(dom.document.body, 'keydown', 'k'));
+  assert.equal(t.log.keys, 1, 'not once the pointer has left');
+  await act(async () => key(t.q('[role="slider"]'), 'keydown', 'k'));
+  assert.equal(t.log.keys, 2, 'the track with the keyboard on it');
+  t.unmount();
+
+  const field = row(0.5, { look: 'field' });
+  await act(async () => void field.root.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerId: 1, relatedTarget: dom.document.body })));
+  const input = field.q<HTMLInputElement>('input');
+  await act(async () => input.focus());
+  await act(async () => key(input, 'keydown', 'k'));
+  assert.equal(field.log.keys, 0, 'a letter typed into the field stays the field’s');
+  field.unmount();
+});
+
+test('a right click opens the default menu at the pointer and never the browser’s; each line is one thing', async () => {
+  const t = row(0.5);
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 14 });
+  await act(async () => void t.name.dispatchEvent(event));
+  assert.equal(event.defaultPrevented, true);
+  assert.deepEqual(lines(), ['Reset to default', 'Add a keyframe K', 'Copy the value', 'Paste the value']);
+  assert.ok(menu()!.querySelector('[role="separator"]'));
+  await act(async () => (menu()!.querySelector('[data-id="key"]') as HTMLElement).click());
+  assert.equal(t.log.keys, 1);
+  assert.equal(menu(), null);
+
+  let copied = '';
+  const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => '1.25s' };
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: clipboard });
+  await act(async () => void t.name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  await act(async () => (menu()!.querySelector('[data-id="copy"]') as HTMLElement).click());
+  assert.equal(copied, '0.50s', 'the number as written, with its unit');
+  await act(async () => void t.name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  await act(async () => {
+    (menu()!.querySelector('[data-id="paste"]') as HTMLElement).click();
+    await new Promise((done) => setTimeout(done, 0));
+  });
+  assert.equal(t.log.commits.length, 1, 'paste is one commit');
+  assert.equal(t.log.commits[0]!.value, 1.25);
+  assert.match(t.log.commits[0]!.gesture, /^menu:/);
+  t.unmount();
+});
+
+test('⇧ F10 opens the menu from the control with focus on its first line; Esc gives focus back to the control', async () => {
+  const t = row(0.5);
+  const slider = t.q('[role="slider"]');
+  await act(async () => slider.focus());
+  await act(async () => key(slider, 'keydown', 'F10', { shiftKey: true }));
+  assert.ok(menu());
+  assert.equal(dom.document.activeElement?.textContent, 'Reset to default');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'ArrowDown'));
+  assert.equal(dom.document.activeElement?.querySelector('.pu-menu__word')?.textContent, 'Add a keyframe');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'End'));
+  assert.equal(dom.document.activeElement?.textContent, 'Paste the value');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  assert.equal(menu(), null);
+  assert.equal(dom.document.activeElement, slider);
+
+  await act(async () => key(slider, 'keydown', 'ContextMenu'));
+  assert.ok(menu(), 'the Menu key too');
+  await act(async () => void dom.document.body.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true })));
+  assert.equal(menu(), null, 'a press outside closes it');
+  t.unmount();
+});
+
+test('menu={false}: no menu of its own, and still never the browser’s; a menu of the consumer’s own replaces the default', async () => {
+  const none = row(0.5, { menu: false });
+  const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+  await act(async () => void none.name.dispatchEvent(event));
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(menu(), null);
+  none.unmount();
+
+  let unlinked = 0;
+  const own = row(0.5, { menu: [{ id: 'unlink', label: 'Unlink', onSelect: () => void (unlinked += 1) }] });
+  await act(async () => void own.name.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.deepEqual(lines(), ['Unlink']);
+  await act(async () => key(menu()!, 'keydown', 'u'));
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Enter'));
+  assert.equal(unlinked, 1, 'typeahead, then ↵ runs the line');
+  own.unmount();
+});
+
+test('a long press under a finger opens the menu, and its release does not focus the field', async () => {
+  const t = row(0.5, { look: 'field' });
+  await act(async () => pointer(t.name, 'pointerdown', 20, { pointerType: 'touch', pointerId: 7 }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.ok(menu(), 'the menu after 450 ms');
+  await act(async () => pointer(t.name, 'pointerup', 20, { pointerType: 'touch', pointerId: 7 }));
+  assert.notEqual(dom.document.activeElement, t.q('input'));
+  assert.equal(t.log.commits.length, 0);
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+
+  await act(async () => pointer(t.name, 'pointerdown', 20, { pointerType: 'touch', pointerId: 8 }));
+  await act(async () => pointer(t.name, 'pointermove', 40, { pointerType: 'touch', pointerId: 8 }));
+  await act(async () => new Promise((done) => setTimeout(done, 480)));
+  assert.equal(menu(), null, 'a finger that moved 8 px or more is a scrub, not a long press');
+  await act(async () => pointer(t.name, 'pointerup', 40, { pointerType: 'touch', pointerId: 8 }));
+  t.unmount();
+});
+
+test('ValueRow.Custom: the same housing; a double-click on its name is the consumer’s reset, and nothing scrubs', async () => {
+  let resets = 0;
+  const t = mountTree(
+    h(ValueRow.Custom, { label: 'Blend', changed: true, onReset: () => void (resets += 1), children: h('button', { type: 'button', className: 'mine' }, 'Normal') }),
+  );
+  const root = t.q('.pu-value-row');
+  assert.equal(root.getAttribute('data-state'), 'overridden');
+  assert.equal(t.q('.pu-value-row__name').getAttribute('data-pu-cursor'), null);
+  await act(async () => t.q('.pu-value-row__name').dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  assert.equal(resets, 1);
+  await act(async () => void t.q('.pu-value-row__name').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  assert.deepEqual(lines(), ['Reset to default']);
+  await act(async () => key(menu()!, 'keydown', 'Escape'));
+  t.unmount();
+});

@@ -11,9 +11,13 @@
  * takes a size prop: it reads these tokens, and the place it sits in sets them.
  *
  * A scope sets sizes and strengths only (how strong a well, ink 3 and the pressed fill are, as --pu-scope-*); their
- * colour comes from the theme. The last rule of this file works the roles out of both wherever a theme or a scope
- * is declared, so a compact region inside a light page stays light, and a light card inside a touch page keeps
- * touch's sizes. Every scope sets every one of these tokens, so a scope inside another never keeps a value of the
+ * colour comes from the theme. The parts' own measures that change with density (a value's height, prefix and padding;
+ * a row's key slot, gap, inset and name weight) are set here too, and so are two switches of display, --pu-touch-only
+ * (none at a desk, block under a finger: captions and lines that stand in for hover) and --pu-desk-only (the other
+ * way round: tooltips), and --pu-row-key-idle, how much an empty diamond shows at rest in a row (0 at a desk, where
+ * it shows on hover and focus; 1 under a finger, which has no hover). The last rule of this file works the roles
+ * out of both wherever a theme or a scope is declared, so a compact region inside a light page stays light, and a
+ * light card inside a touch page keeps touch's sizes. Every scope sets every one of these tokens, so a scope inside another never keeps a value of the
  * outer one by mistake.
  */
 
@@ -59,6 +63,17 @@
     --pu-scrollbar: var(--pu-scrollbar-compact);
     --pu-scrollbar-inset: 2px;
     --pu-scrollbar-least: 24px;
+
+    --pu-value-height: 24px;
+    --pu-value-prefix: 22px;
+    --pu-value-pad: 7px;
+    --pu-row-key: 20px;
+    --pu-row-gap: 4px;
+    --pu-row-inset: 4px;
+    --pu-row-name-weight: 400;
+    --pu-row-key-idle: 0;
+    --pu-touch-only: none;
+    --pu-desk-only: block;
   }
 
   [data-density="comfortable"] {
@@ -103,6 +118,17 @@
     --pu-scrollbar: var(--pu-scrollbar-panel);
     --pu-scrollbar-inset: 2px;
     --pu-scrollbar-least: 32px;
+
+    --pu-value-height: 32px;
+    --pu-value-prefix: 28px;
+    --pu-value-pad: 10px;
+    --pu-row-key: 24px;
+    --pu-row-gap: 4px;
+    --pu-row-inset: 4px;
+    --pu-row-name-weight: 400;
+    --pu-row-key-idle: 0;
+    --pu-touch-only: none;
+    --pu-desk-only: block;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -148,6 +174,17 @@
     --pu-scrollbar: 0px;
     --pu-scrollbar-inset: 2px;
     --pu-scrollbar-least: 32px;
+
+    --pu-value-height: 44px;
+    --pu-value-prefix: 32px;
+    --pu-value-pad: 12px;
+    --pu-row-key: 44px;
+    --pu-row-gap: 8px;
+    --pu-row-inset: 16px;
+    --pu-row-name-weight: 600;
+    --pu-row-key-idle: 1;
+    --pu-touch-only: block;
+    --pu-desk-only: none;
   }
 
   @media (pointer: coarse) {
@@ -191,6 +228,17 @@
       --pu-scrollbar: 0px;
       --pu-scrollbar-inset: 2px;
       --pu-scrollbar-least: 32px;
+
+      --pu-value-height: 44px;
+      --pu-value-prefix: 32px;
+      --pu-value-pad: 12px;
+      --pu-row-key: 44px;
+      --pu-row-gap: 8px;
+      --pu-row-inset: 16px;
+      --pu-row-name-weight: 600;
+      --pu-row-key-idle: 1;
+      --pu-touch-only: block;
+      --pu-desk-only: none;
     }
   }
 

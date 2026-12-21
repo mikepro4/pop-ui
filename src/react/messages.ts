@@ -7,6 +7,10 @@ export type Messages = {
   addKeyframe: string;
   deleteKeyframe: string;
   keysElsewhere: string;
+  /** Said of a value with a key at this moment. */
+  keyHere: string;
+  /** Said of a value that is not at its reset value. */
+  changed: string;
   resetToDefault: string;
   copyValue: string;
   pasteValue: string;
@@ -17,6 +21,8 @@ export type Messages = {
   back: string;
   fine: (factor: number) => string;
   outOfRange: (min: number, max: number, set: number) => string;
+  /** A part's own menu, by the part's name: "Glow menu". */
+  menuOf: (label: string) => string;
   undo: (label: string) => string;
   redo: (label: string) => string;
   /** Units' spoken names, for what a screen reader says: { s: 'seconds', px: 'pixels' }. */
@@ -29,6 +35,8 @@ export const MESSAGES: Messages = {
   addKeyframe: 'Add a keyframe',
   deleteKeyframe: 'Delete the keyframe',
   keysElsewhere: 'Keyframes at other moments',
+  keyHere: 'A keyframe here',
+  changed: 'Changed',
   resetToDefault: 'Reset to default',
   copyValue: 'Copy the value',
   pasteValue: 'Paste the value',
@@ -39,6 +47,7 @@ export const MESSAGES: Messages = {
   back: 'Back',
   fine: (factor) => `Fine, ${factor} times slower`,
   outOfRange: (min, max, set) => `Between ${min} and ${max}: set to ${set}`,
+  menuOf: (label) => `${label} menu`,
   undo: (label) => `Undo ${label}`,
   redo: (label) => `Redo ${label}`,
   units: {

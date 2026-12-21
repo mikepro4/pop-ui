@@ -202,15 +202,10 @@
 
     /* ---------------------------------------------------------------------------- tier 3: components */
 
-    /* A row of values: its name, the gap, the key slot, the inset. */
+    /* A row of values: its name, and the wider name of a row 320 px wide or more. The measures of rows and values
+       that change with density (the key slot, the gap, the inset, a value's prefix and padding) are in scopes.css. */
     --pu-row-name: 76px;
     --pu-row-name-wide: 96px;
-    --pu-row-gap: var(--pu-space-1);
-    --pu-row-key: 20px;
-    --pu-row-inset: var(--pu-space-1);
-    /* A value: the room of its letter or icon, and its padding. */
-    --pu-value-prefix: 22px;
-    --pu-value-pad: 7px;
     /* A panel, a section, a menu, a tooltip, a sheet, the dial. */
     --pu-panel-head: 36px;
     --pu-panel-pad: var(--pu-space-2);
