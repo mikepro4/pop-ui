@@ -21,6 +21,8 @@
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
     color: var(--pu-ink-1);
+    /* A part carries its font: on a page that sets none, what is put inside it is not the browser's serif. */
+    font-family: var(--pu-font-sans);
     visibility: hidden;
 
     &[data-placed] {
