@@ -138,7 +138,8 @@ test('a submenu is a page titled by its line with Back; Esc goes back a page to 
   assert.equal(title(), 'Align', 'the title says where you are');
   assert.ok(sheet()!.querySelector('.pu-sheet__back'), 'a way back');
   assert.deepEqual(lines().map((l) => l.getAttribute('data-pu-line')), ['left', 'deeper']);
-  same(active(), line('left'), 'focus on the page’s first line');
+  assert.equal(active()?.getAttribute('aria-label'), 'Align', 'by a finger: focus on the page’s lines, none filled');
+  assert.ok(sheet()!.querySelector('[data-active]') === null);
   tap(line('deeper')!);
   assert.equal(title(), 'Spacing');
   typeKey(active()!, 'Escape');
@@ -164,8 +165,8 @@ test('in strict mode a page that comes back still gives focus to the line that o
   same(active(), line('deeper'), 'the line that opened the page');
   typeKey(active()!, 'Escape');
   same(active(), line('more'));
-  tap(line('more')!);
-  same(active(), line('left'), 'pushed afresh: its first line');
+  typeKey(active()!, 'Enter');
+  same(active(), line('left'), 'pushed afresh from the keyboard: its first line');
 });
 
 test('the keys of a connected keyboard: ↓ ↑ Home End, → opens the page, ← comes back, ↵ runs, letters jump', () => {
@@ -180,6 +181,7 @@ test('the keys of a connected keyboard: ↓ ↑ Home End, → opens the page, �
   same(active(), line('more'));
   typeKey(active()!, 'ArrowRight');
   assert.equal(title(), 'Align');
+  same(active(), line('left'), 'from the keyboard: the page’s first line in hand');
   typeKey(active()!, 'ArrowLeft');
   assert.equal(title(), 'Glow');
   typeKey(active()!, 'End');

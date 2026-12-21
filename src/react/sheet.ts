@@ -499,12 +499,21 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     return watchSize([el], measure);
   }, [present, detents.join(' '), hasHead, insets.bottom]);
 
-  // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view.
+  // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view. The sheet's
+  // height then moves to its new room over its transition, which can carry the field out of view again: it is
+  // brought into view once more when that move ends.
   useEffect(() => {
     const el = body.current;
     const at = el?.ownerDocument.activeElement ?? null;
+    const surface = sheet.current;
     if (!open || !el || !at || !el.contains(at) || !isField(at)) return;
-    (at as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+    const keep = (): void => (at as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+    keep();
+    const moved = (event: TransitionEvent): void => {
+      if (event.target === surface && event.propertyName === 'height') keep();
+    };
+    surface?.addEventListener('transitionend', moved);
+    return () => surface?.removeEventListener('transitionend', moved);
   }, [insets.keyboard, insets.height]);
 
   // The system's Back closes the top modal sheet: a close watcher where there is one, else the one step of history the

@@ -70,6 +70,8 @@ type Pages = {
   /** A page coming back into view gives focus to the line that opened the page above it: by the page's path. Kept
    *  until that page is pushed afresh. */
   cameFrom: Map<string, number>;
+  /** Whether the page last pushed was opened from the keyboard: it lands on its first line, else on its lines. */
+  byKeys: { current: boolean };
 };
 const PagesContext = createContext<Pages | null>(null);
 
@@ -118,13 +120,14 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
     const from = pages.cameFrom.get(key);
     if (from !== undefined) focusLine(from);
     else if (path.length > 0) {
+      // From the keyboard, its first line in hand; by a finger, the lines themselves, none of them filled.
       const first = usable[0];
-      if (first !== undefined) focusLine(first);
+      if (pages.byKeys.current && first !== undefined) focusLine(first);
       else list.current?.focus({ preventScroll: true });
     }
   }, []);
 
-  const choose = (index: number): void => {
+  const choose = (index: number, byKeys = false): void => {
     const entry = entries[index];
     if (!entry || !isItem(entry)) return;
     if (isOff(entry)) {
@@ -137,6 +140,7 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
       const next = [...path, index];
       // A page pushed afresh starts at its first line, whatever was done in it the last time it showed.
       pages.cameFrom.delete(next.join('/'));
+      pages.byKeys.current = byKeys;
       stack.push({ id: next.join('/'), title: entry.label, body: h(Lines, { path: next, title: entry.label }) });
       return;
     }
@@ -171,11 +175,11 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
       if (to !== undefined) focusLine(to);
     } else if (event.key === 'Enter' || event.key === ' ') {
       take();
-      if (active >= 0) choose(active);
+      if (active >= 0) choose(active, true);
     } else if (event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
       take();
       const entry = entries[active];
-      if (entry && isItem(entry) && entry.items && !isOff(entry)) choose(active);
+      if (entry && isItem(entry) && entry.items && !isOff(entry)) choose(active, true);
     } else if (event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
       take();
       if (stack.depth > 1) stack.pop();
@@ -286,6 +290,7 @@ export function MenuSheet(props: MenuSheetProps): JSX.Element {
   };
   const stack = useRef<StackNow | null>(null);
   const [cameFrom] = useState(() => new Map<string, number>());
+  const byKeys = useRef(false);
   const pages = useMemo<Pages>(
     () => ({
       items,
@@ -297,6 +302,7 @@ export function MenuSheet(props: MenuSheetProps): JSX.Element {
       },
       stack,
       cameFrom,
+      byKeys,
     }),
     [items, menuId, loading, cameFrom],
   );
