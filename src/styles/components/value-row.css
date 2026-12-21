@@ -204,6 +204,8 @@
     font: var(--pu-weight-label) var(--pu-type) / 44px var(--pu-font-sans);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    direction: ltr;
+    unicode-bidi: isolate;
     -webkit-tap-highlight-color: transparent;
   }
 

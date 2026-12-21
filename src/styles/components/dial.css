@@ -97,6 +97,13 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* A number and its unit keep their own order in a right-to-left page: "0.64 s", never "s 0.64". */
+  .pu-dial__figure,
+  .pu-pad__figure {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   .pu-dial__figure:active:not([aria-disabled]) {
     background: var(--pu-press);
   }

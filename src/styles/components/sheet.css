@@ -87,6 +87,15 @@
     left: calc(var(--pu-safe-left) + 8px);
   }
 
+  /* Wider than a phone (from the tablet's range up), a sheet stands 560 px wide in the middle of the window's foot:
+     a phone's surface, not a band across a desk. */
+  @media (min-width: 640px) {
+    .pu-sheet:not([data-side]) {
+      width: min(560px, 100%);
+      margin-inline: auto;
+    }
+  }
+
   /* In the light theme only what floats has a shadow, and a soft one. */
   .pu-sheet-layer[data-theme="light"] > .pu-sheet {
     box-shadow:
@@ -139,7 +148,8 @@
   .pu-sheet__head {
     display: grid;
     flex: none;
-    grid-template-columns: minmax(44px, auto) minmax(0, 1fr) minmax(44px, auto);
+    /* Its two ends share the room left by the title, so the title stands in the middle whatever their words. */
+    grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
     align-items: center;
     gap: var(--pu-gap);
     min-height: 44px;
@@ -177,6 +187,10 @@
   .pu-sheet__back {
     width: 44px;
     padding: 12px;
+  }
+
+  .pu-sheet__back {
+    justify-self: start;
   }
 
   .pu-sheet__done {
