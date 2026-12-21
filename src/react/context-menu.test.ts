@@ -514,17 +514,17 @@ test('the walk’s listeners are taken off: 200 right clicks, keys and holds lea
   }
 });
 
-test('a right click or ⇧ F10 stopped at once on its element (stopImmediatePropagation) still opens the registry’s menu, a task later', async () => {
+test('⇧ F10 stopped at once on its element (stopImmediatePropagation) still opens the registry’s menu a task later; a right click stopped so is the browser’s', async () => {
   app();
   const title = dom.document.getElementById('title')!;
   const stop = (e: Event) => e.stopImmediatePropagation();
   title.addEventListener('contextmenu', stop);
   title.addEventListener('keydown', stop);
   try {
-    rightClick(title);
+    const right = rightClick(title);
     await wait(10);
-    assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
-    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.ok(menu() === null, 'the browser’s own has opened: nothing of ours beside it');
+    assert.equal(right.defaultPrevented, false);
     await wait(450);
     act(() => title.focus());
     act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));

@@ -555,7 +555,9 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar).
       const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
       if ((kind === 'touch' || kind === 'pen') && typedFieldAt(target)) return;
-      afterWalk(event, walks, true, () => {
+      // A right click stopped at once (stopImmediatePropagation) before ours on its element is not heard: the browser's
+      // own menu has opened by then and nothing can prevent it, so it is left to the browser (two menus would show).
+      afterWalk(event, walks, false, () => {
         if (mouse.defaultPrevented) return;
         event.preventDefault();
         open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
@@ -698,8 +700,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
  * (after that listener: a stop does not silence the other listeners of the same element), or as it leaves the window.
  * Heard by a listener for each phase on every element of its path, all taken off as soon as it is heard. An event
  * stopped before ours on its element (stopImmediatePropagation) is not heard: `late` then calls `then` a task later,
- * when it can no longer be prevented (a listener that stops a right click so may leave the browser's menu to show
- * beside ours: only that listener can prevent it).
+ * when it can no longer be prevented (so only where nothing of the browser's follows: a press, the menu keys).
  */
 function afterWalk(event: Event, walks: Set<() => void>, late: boolean, then: () => void): void {
   const path = event.composedPath();
