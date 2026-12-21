@@ -710,3 +710,34 @@ test('every line of a value’s menu is reached and run by the keyboard alone, f
       }
     }
 });
+
+test('outside a provider a text field inside a panel with lines is a field: the panel never answers it', () => {
+  mount(
+    panel(
+      {},
+      h(ValueRow.Custom, { label: 'Title', onReset() {}, children: h('input', { id: 'custom', defaultValue: 'Spring' }) }),
+      h('input', { id: 'plain-text', defaultValue: 'a note' }),
+      h('div', { id: 'number' }, value({ prefix: 'S' })),
+    ),
+  );
+  for (const id of ['custom', 'plain-text']) {
+    const field = dom.document.getElementById(id)!;
+    act(() => field.focus());
+    const event = rightClick(field);
+    assert.equal(menus(), 0, `${id}: no menu of ours`);
+    assert.equal(event.defaultPrevented, false, `${id}: the browser’s own`);
+  }
+  // The Menu key on a value's field being typed in: the value's menu, never the panel's.
+  const number = dom.document.querySelector<HTMLInputElement>('#number input')!;
+  act(() => number.focus());
+  act(() => key(number, 'keydown', 'ContextMenu'));
+  assert.deepEqual(words(), ['Reset to default', 'Copy the value', 'Paste the value']);
+  escape();
+  // And a section's head holding a field of its own.
+  cleanup();
+  mount(h(Section, { title: 'Colour', menu: [{ id: 'own', label: 'Fold all' }], actions: h('input', { id: 'in-head', defaultValue: 'x' }), children: 'rows' }));
+  const inHead = dom.document.getElementById('in-head')!;
+  act(() => inHead.focus());
+  assert.equal(rightClick(inHead).defaultPrevented, false);
+  assert.equal(menus(), 0);
+});

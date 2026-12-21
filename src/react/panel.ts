@@ -15,6 +15,7 @@ import { Sheet, type SheetProps } from './sheet.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
+import { typedFieldAt } from './menu-host.ts';
 
 /** Docked to a side of a panel group: resized by its edge, folded to a rail. */
 export type PanelDock = {
@@ -132,8 +133,9 @@ export function Panel(props: PanelProps): JSX.Element {
     },
     { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && onGround(at.target, surface()) } : {}) },
   );
+  // Text being typed inside it is a field's, never the panel's (the browser's own menu, or the provider's field menu).
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || !hasMenu) return;
+    if (event.defaultPrevented || !hasMenu || typedFieldAt(event.target as Element)) return;
     hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {

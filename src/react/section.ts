@@ -28,6 +28,7 @@ import { cx, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
+import { typedFieldAt } from './menu-host.ts';
 
 export type SectionProps = {
   /** Sentence case: "Colour balance". */
@@ -163,7 +164,7 @@ function SectionBase(props: SectionProps): JSX.Element {
     { yieldInside: true, ...(owned.joined ? { accept: (at: LongPressAt) => hasMenu && onHead(at.target, 'touch') } : {}) },
   );
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || !hasMenu) return;
+    if (event.defaultPrevented || !hasMenu || typedFieldAt(event.target as Element)) return;
     hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
