@@ -38,7 +38,7 @@ import { matchKeys, platformOf, type KeyPress } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
-import { guardLift } from './lift-guard.ts';
+import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
@@ -929,13 +929,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
    * A tap that opens the key's sheet ends in the mouse events made for pages that know no touch, which would take
    * focus out of the sheet and close it on its scrim: the package's lift guard stops them. Taken off at unmount.
    */
-  const liftOff = useRef<(() => void) | null>(null);
-  useEffect(() => () => liftOff.current?.(), []);
+  const liftOff = useRef<LiftGuard | null>(null);
+  useEffect(() => () => liftOff.current?.off(), []);
   const swallowLift = (): void => {
     const view = root.current?.ownerDocument.defaultView;
     if (!view) return;
-    liftOff.current?.();
-    liftOff.current = guardLift(view, () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null);
+    liftOff.current?.off();
+    liftOff.current = guardLift(view, { inside: () => [...view.document.querySelectorAll('.pu-sheet')].pop() ?? null });
   };
   /** The peek line and its time at a moment, or hidden (null): data-peek on the root, the line by a custom property. */
   const showPeek = (t: number | null): void => {

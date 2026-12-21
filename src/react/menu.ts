@@ -41,6 +41,7 @@ import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Ancho
 import { pointEdges, type Edges } from './place.ts';
 import { CLOSE_MS, Sheet, SheetSteerContext, useSheetStack, type SheetSteer } from './sheet.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
+import { guardLift } from './lift-guard.ts';
 
 export type MenuItem = {
   id: string;
@@ -552,45 +553,21 @@ export function Menu(props: MenuProps): JSX.Element {
     // close and giveBack read refs only.
   }, [open, menuId, touch]);
 
-  // Opened by a hold, the finger is still down. Its lift would end in the mouse events made for pages that know no
-  // touch: a mousedown on whatever is under the finger, which takes focus from the menu (then Esc reaches nothing),
-  // and a click. So the lift's touchend is cancelled, which stops them. Where the browser does not let it be
-  // cancelled, the click that follows is stopped wherever it lands (on a sheet's scrim it would close the menu, on a
-  // line run it: the lift after a hold chooses nothing), and focus is put back in the menu. That guard is taken off
-  // at the first of: that click, the next press (a new press is the person's own, and so is its click: a browser may
-  // make no click after a hold at all), or a second.
+  // Opened by a hold, the finger is still down: its lift is guarded (lift-guard.ts), so it neither takes focus from
+  // the menu nor closes it or runs a line. The click it may still make is stopped wherever it lands, and focus is put
+  // back in the menu; the guard comes off at that click, the next press, or a second after the lift.
   useBrowserLayoutEffect(() => {
     if (!open || openedBy !== 'hold') return;
     const view = doc()?.defaultView;
     if (!view) return;
     const inMenu = (): boolean => Boolean(view.document.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`));
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const disarm = (): void => {
-      clearTimeout(timer);
-      view.removeEventListener('click', regain, true);
-      view.removeEventListener('pointerdown', disarm, true);
-    };
-    const regain = (event: MouseEvent): void => {
-      event.stopPropagation();
-      event.preventDefault();
-      disarm();
-      if (!inMenu()) view.document.querySelector<HTMLElement>(`[data-pu-menu="${menuId}"][data-pu-menu-level="0"]`)?.focus({ preventScroll: true });
-    };
-    const lifted = (event: TouchEvent): void => {
-      view.removeEventListener('touchend', lifted, true);
-      if (event.cancelable) {
-        event.preventDefault();
-        return;
-      }
-      view.addEventListener('click', regain, true);
-      view.addEventListener('pointerdown', disarm, true);
-      timer = setTimeout(disarm, 1000);
-    };
-    view.addEventListener('touchend', lifted, { capture: true, passive: false });
-    return () => {
-      view.removeEventListener('touchend', lifted, true);
-      disarm();
-    };
+    const guard = guardLift(view, {
+      held: true,
+      regain: () => {
+        if (!inMenu()) view.document.querySelector<HTMLElement>(`[data-pu-menu="${menuId}"][data-pu-menu-level="0"]`)?.focus({ preventScroll: true });
+      },
+    });
+    return guard.off;
   }, [open]);
 
   const scopeFrom = (): Element | null => {

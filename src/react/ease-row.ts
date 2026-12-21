@@ -35,7 +35,7 @@ import { useMessages } from './messages-provider.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
 import { densityAt, useTouchScope } from './density.ts';
-import { guardLift } from './lift-guard.ts';
+import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { Commit } from './types.ts';
@@ -116,8 +116,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const bend = useRef<{ from: Ease; start: BendStart; now: Ease } | null>(null);
   const travelled = useRef(false);
   /** The guard of a finger's lift that opened the sheet (its compatibility mouse events are kept from the page). */
-  const lift = useRef<(() => void) | null>(null);
-  useEffect(() => () => lift.current?.(), []);
+  const lift = useRef<LiftGuard | null>(null);
+  useEffect(() => () => lift.current?.off(), []);
   const drag = usePointerDrag<HTMLButtonElement>({
     disabled: off || mixed,
     onStart: () => {
@@ -139,8 +139,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       // it (a click that does come finds it open and changes nothing).
       if (!moved && at.pointerType === 'touch') {
         const view = root.current?.ownerDocument.defaultView;
-        lift.current?.();
-        if (view) lift.current = guardLift(view, () => root.current?.ownerDocument.querySelector(`[data-pu-row-sheet="${nameId}"]`)?.closest('.pu-sheet') ?? null);
+        lift.current?.off();
+        if (view) lift.current = guardLift(view, { inside: () => root.current?.ownerDocument.querySelector(`[data-pu-row-sheet="${nameId}"]`)?.closest('.pu-sheet') ?? null });
         openLibrary(true);
         return;
       }
