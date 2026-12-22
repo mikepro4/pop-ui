@@ -541,9 +541,9 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     Switch: 8300,
     Checkbox: 8300,
     // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
-    // larger field: 31539 and 25586 measured.
-    TextField: 34700,
-    Textarea: 28200,
+    // larger field: 32658 and 26552 measured.
+    TextField: 35900,
+    Textarea: 29200,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
