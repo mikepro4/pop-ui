@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clean, intoGroup, outOfGroup, type Box } from './canvas-math.ts';
-import { boxRound, isSameBox, takeHold, watchHeld, type Boxes } from './canvas-held.ts';
+import { boxRound, isSameBox, takeHold, watchHeld, type Boxes, type Watch } from './canvas-held.ts';
 import { moveOf, resizeOf, pulledBox, turnOf, type Held } from './canvas-transform.ts';
 import { createBoxHitTest, type BoxThing } from './hit-test.ts';
 
@@ -12,9 +12,14 @@ const HELD: Held = { ids: ['a', 'b'], box: boxRound(['a', 'b'], AT)!, boxes: AT 
 const moved = (dx: number, dy = 0): Boxes => moveOf(HELD, dx, dy).boxes!;
 const each = (boxes: Boxes, change: (one: Box) => Box): Boxes => Object.fromEntries(Object.entries(boxes).map(([id, one]) => [id, change(one)]));
 
+const watching = (...before: Boxes[]): Watch => {
+  const watch = watchHeld();
+  watch.begin(before.length ? before : [AT]);
+  return watch;
+};
 /** An application by what it gives for what it is told; at once, or so many tellings late. */
 function gesture(answer: (told: Boxes) => Boxes, late = 0) {
-  const watch = watchHeld([AT]);
+  const watch = watching();
   const told: Boxes[] = [];
   return {
     watch,
@@ -24,9 +29,9 @@ function gesture(answer: (told: Boxes) => Boxes, late = 0) {
         const boxes = moved(dx, dy);
         told.push(boxes);
         watch.told(boxes);
-        if (!late) return watch.own(answer(boxes), true) && watch.own(answer(boxes), false);
+        if (!late) return watch.read(answer(boxes), true) !== null && watch.read(answer(boxes), false) !== null;
         const due = told.at(-1 - late);
-        return !due || watch.own(answer(due), false);
+        return !due || watch.read(answer(due), false) !== null;
       });
     },
   };
@@ -35,10 +40,10 @@ const WAY = Array.from({ length: 60 }, (_, i) => [i * 7, -i * 3] as const);
 const BACK = [...WAY, ...[...WAY].reverse()];
 
 test('an application may give nothing, or what it is told: at once, late, in copies, with the dust of its own units', () => {
-  const silent = watchHeld([AT]);
+  const silent = watching();
   for (const [dx, dy] of BACK) {
     silent.told(moved(dx, dy));
-    assert.ok(silent.own(AT, false) && silent.own(each(AT, (one) => ({ ...one })), true));
+    assert.deepEqual([silent.read(AT, false), silent.read(each(AT, (one) => ({ ...one })), true)], ['before', 'before']);
   }
   assert.ok(gesture((told) => told).run(BACK));
   assert.ok(gesture((told) => told, 5).run(BACK));
@@ -57,28 +62,38 @@ test('an application may answer with something of its own: a limit, a grid, wher
 
 test('anything else is somebody else’s: however little, and also between two answers', () => {
   const nudged = (dx: number, dy = 0): Boxes => ({ ...AT, a: { ...AT.a!, x: AT.a!.x + dx, y: AT.a!.y + dy } });
-  const silent = watchHeld([AT]);
+  const silent = watching();
   silent.told(moved(40));
-  assert.ok(!silent.own(nudged(1), false) && !silent.own(nudged(0, 300), false) && !silent.own({ ...AT, b: { ...AT.b!, w: 21 } }, false) && !silent.own({ ...AT, b: { ...AT.b!, turn: 31 } }, false));
-  assert.ok(silent.own(nudged(40), false), 'one of two there already');
+  for (const given of [nudged(1), nudged(0, 300), { ...AT, b: { ...AT.b!, w: 21 } }, { ...AT, b: { ...AT.b!, turn: 31 } }]) assert.equal(silent.read(given, false), null);
+  assert.equal(silent.read(nudged(40), false), 'answer', 'one of two there already');
   const prompt = gesture((told) => told);
   assert.ok(prompt.run([[10, 0], [20, 0], [30, 0]]));
-  assert.ok(!prompt.watch.own({ ...moved(30), a: box(165, 40) }, false), '5 units on, from an application that has answered to the unit');
+  assert.equal(prompt.watch.read({ ...moved(30), a: box(165, 40) }, false), null, '5 units on, from an application that has answered to the unit');
   const late = gesture((told) => told, 2);
   assert.ok(late.run([[10, 0], [20, 0], [30, 0], [40, 0]]));
-  assert.ok(!late.watch.own({ ...moved(20), a: box(150, 90) }, false), 'off the way it goes');
-  assert.ok(!late.watch.own({ ...moved(20), a: box(130 + 40 + 41, 40) }, false), 'farther along it than it has gone again');
+  assert.equal(late.watch.read({ ...moved(20), a: box(150, 90) }, false), null, 'off the way it goes');
+  assert.equal(late.watch.read({ ...moved(20), a: box(130 + 40 + 41, 40) }, false), null, 'farther along it than it has gone again');
 });
 
 test('two seconds late it may still come; after that it is not remembered', () => {
-  const watch = watchHeld([AT]);
+  const watch = watching();
   for (let i = 1; i <= 130; i += 1) watch.told(moved(i, i));
-  assert.ok(watch.own(AT, false), 'where it began always is');
-  assert.ok(watch.own(moved(11, 11), false));
-  assert.ok(!watchHeld([AT]).own(moved(11, 11), false));
-  const again = watchHeld([AT]);
+  assert.equal(watch.read(AT, false), 'before', 'where it began is, always');
+  assert.equal(watch.read(moved(11, 11), false), 'answer');
+  const again = watching();
   for (let i = 1; i <= 130; i += 1) again.told(moved(i, i));
-  assert.ok(!again.own(moved(10, 10), false));
+  assert.equal(again.read(moved(10, 10), false), null);
+});
+
+test('what the gesture before was told may land in the next one: it is what was, and no answer to this one', () => {
+  const watch = watching();
+  for (let i = 1; i <= 30; i += 1) watch.told(moved(i));
+  // The next begins where that one ended, and the application still gives what it gave before it.
+  watch.begin([moved(30), AT]);
+  watch.told(moved(30, 5));
+  for (const late of [AT, moved(25), moved(29), moved(30)]) assert.equal(watch.read(late, false), 'before');
+  assert.equal(watch.read(moved(3), false), null, 'long before its end, it is another’s');
+  assert.equal(watch.read(moved(30, 5), false), 'answer');
 });
 
 const PILE: readonly BoxThing[] = [

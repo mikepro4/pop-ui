@@ -25,6 +25,8 @@ export type Spot = {
   px: Point;
   /** In the frame's units. */
   at: Point;
+  /** How many of the area's pixels one unit takes there. */
+  scale: number;
   /** How near a thing counts as on it, in the frame's units: 4 px of the screen, 14 under a finger. */
   slack: number;
   touch: boolean;
@@ -75,6 +77,7 @@ const MARKS = '.pu-selection, .pu-turn';
 
 type Keys = { shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean };
 const NO_KEYS: Keys = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false };
+const keysOf = ({ shiftKey, altKey, metaKey, ctrlKey }: Keys): Keys => ({ shiftKey, altKey, metaKey, ctrlKey });
 
 export type Presses = {
   /** Offers every press to a part, until it is let go: what it has in hand then is cancelled. */
@@ -114,10 +117,14 @@ export function createPresses(surface: Surface): Presses {
     owner: Grab | null;
     gesture: string;
     last: DragAt | null;
+    /** The keys held now, whether the pointer or the keyboard told it last. */
+    keys: Keys;
     /** The area as the drag engine measured it at the press: its own pixels are turned back into the page's by it. */
     measured: Placed;
     /** The pointer has moved, and the engine tells it in the frame that comes. */
     waiting: boolean;
+    /** The frame asked for because of a key: 0 once what it is for has been told. */
+    frame: number;
     /** Something was scrolled: the area may stand elsewhere in the page. */
     scrolled: boolean;
     doubled: boolean;
@@ -142,6 +149,7 @@ export function createPresses(surface: Surface): Presses {
     return {
       px,
       at: toUnits(px, now.look),
+      scale: now.look.scale,
       slack: (touch ? SLACK.touch : SLACK.mouse) / now.look.scale,
       touch,
       shift: keys.shiftKey,
@@ -203,9 +211,10 @@ export function createPresses(surface: Surface): Presses {
   const spotOf = (p: Press, at: DragAt): Spot | null => {
     const now = p.scrolled ? surface.measured() : surface.drawn();
     p.scrolled = false;
-    return spotAt(toPage(at, p.measured), at, p.touch, now);
+    return spotAt(toPage(at, p.measured), p.keys, p.touch, now);
   };
   const move = (p: Press): void => {
+    p.frame = 0;
     const spot = p.last && spotOf(p, p.last);
     if (spot) p.owner?.move?.(spot, p.gesture);
   };
@@ -228,14 +237,29 @@ export function createPresses(surface: Surface): Presses {
         owner: null,
         gesture: at.gesture,
         last: null,
+        keys: keysOf(event),
         measured: { left: rect.left, top: rect.top, scaleX: own(rect.width, area.offsetWidth), scaleY: own(rect.height, area.offsetHeight) },
         waiting: false,
+        frame: 0,
         scrolled: false,
         doubled: false,
         stop: () => {},
       };
       const moved = (e: PointerEvent): void => {
-        if (e.pointerId === p.id) p.waiting = true;
+        if (e.pointerId !== p.id) return;
+        p.waiting = true;
+        p.keys = keysOf(e);
+      };
+      // ⇧ or ⌥ pressed while the hand rests changes what is dragged there and then, in the next frame.
+      const keyed = (e: KeyboardEvent): void => {
+        if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) return;
+        p.keys = keysOf(e);
+        if (!p.owner) return;
+        // On Windows it would open the window's own menu.
+        if (e.key === 'Alt') e.preventDefault();
+        p.frame ||= view.requestAnimationFrame(() => {
+          if (press === p && p.frame && !p.waiting) move(p);
+        });
       };
       const scrolled = (): void => void (p.scrolled = true);
       // Heard after the engine, whose own listeners are on the window already: it has said what it had to. What it has
@@ -247,12 +271,17 @@ export function createPresses(surface: Surface): Presses {
         if ((e.type === 'blur' ? e.target === view : (e as PointerEvent).pointerId === p.id) && press === p) cancel();
       };
       view.addEventListener('pointermove', moved, true);
+      view.addEventListener('keydown', keyed, true);
+      view.addEventListener('keyup', keyed, true);
       view.addEventListener('scroll', scrolled, true);
       view.addEventListener('pointerup', lifted, true);
       view.addEventListener('pointercancel', lost, true);
       view.addEventListener('blur', lost);
       p.stop = () => {
+        view.cancelAnimationFrame(p.frame);
         view.removeEventListener('pointermove', moved, true);
+        view.removeEventListener('keydown', keyed, true);
+        view.removeEventListener('keyup', keyed, true);
         view.removeEventListener('scroll', scrolled, true);
         view.removeEventListener('pointerup', lifted, true);
         view.removeEventListener('pointercancel', lost, true);
@@ -279,11 +308,15 @@ export function createPresses(surface: Surface): Presses {
       p.owner = grab;
       p.last = at;
       if (grab.cursor) show(grab.cursor);
-      // The view may move under a drag (a wheel): the thing stays under the pointer, and is told once in the frame.
+      // The view may move under a drag (a wheel): the thing stays under the pointer. Told when the frame has been drawn,
+      // which React may be doing, and before it is seen; once, where the pointer moves in that frame too.
       const stop = p.stop;
       let first = true;
       const unfollow = surface.follow(() => {
-        if (!first && !p.waiting) move(p);
+        if (first || p.waiting) return;
+        queueMicrotask(() => {
+          if (press === p && !p.waiting) move(p);
+        });
       });
       first = false;
       p.stop = () => {
@@ -296,18 +329,21 @@ export function createPresses(surface: Surface): Presses {
       const p = press;
       if (!p?.owner) return;
       p.last = at;
+      surface.flush();
       p.waiting = false;
-      if (!surface.flush()) move(p);
+      move(p);
       // A hand that moves the picture itself: drawn in this frame, not the next.
       surface.flush();
     },
     onEnd(at, moved) {
       const p = press;
       if (!p) return;
-      p.waiting = false;
       if (moved) {
         surface.flush();
-        const spot = spotOf(p, at);
+        // A key let go of in the frame of the release still counts.
+        if (p.frame) move(p);
+        p.waiting = false;
+        const spot = press === p && spotOf(p, at);
         if (spot) p.owner?.end?.(spot, at.gesture);
       } else if (!wasAnswered(p.id)) {
         if (p.touch) takeKeyboard();

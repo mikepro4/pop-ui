@@ -8,6 +8,7 @@ import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useContext, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { AREA, areaOf, click, down, drag, drawnAt, FITTED, FRAME, layArea, move, onPage, rest, turnWheel, up } from './canvas.test-helper.ts';
 import { CanvasContext, type CanvasKit } from './canvas-context.ts';
 import { ORDER, type Grab, type Spot, type Taker } from './canvas-press.ts';
@@ -32,16 +33,17 @@ const FINGER = { pointerType: 'touch', pointerId: 5 };
 const OTHER = { pointerType: 'touch', pointerId: 6 };
 const PEN = { pointerType: 'pen', pointerId: 9 };
 
-type Stage = { kit: CanvasKit; heard: string[]; spots: Spot[]; views: [View, HowSeen][]; take(taker: Partial<Taker>): () => void };
+type Stage = { kit: CanvasKit; heard: string[]; spots: Spot[]; views: [View, HowSeen][]; take(taker: Partial<Taker>): () => void; show(view: View): void };
 /** A view, and a way to add takers to it. */
 function stage(more: { view?: View; children?: ReactNode } = {}): Stage {
-  const out: Stage = { kit: null as unknown as CanvasKit, heard: [], spots: [], views: [], take: (taker) => out.kit.presses.take({ order: ORDER.things, ...taker }) };
+  const out: Stage = { kit: null as unknown as CanvasKit, heard: [], spots: [], views: [], take: (taker) => out.kit.presses.take({ order: ORDER.things, ...taker }), show: () => {} };
   function Inside(): null {
     out.kit = useContext(CanvasContext)!;
     return null;
   }
   function Stage(): ReactNode {
     const [view, setView] = useState<View>(more.view ?? { zoom: 1 / FITTED, x: 0.5, y: 0.5 });
+    out.show = (next) => flushSync(() => setView(next));
     return h(CanvasView, { frame: FRAME, view, onView: (next, how) => (out.views.push([next, how]), setView(next)), children: [h(Inside, { key: 'i' }), more.children] });
   }
   mount(h(Stage));
@@ -110,6 +112,56 @@ test('one input a frame, whatever the pointer sends; nothing is measured while i
   await up({ x: 400, y: 310 });
   assert.equal(s.heard.filter((word) => word === 'thing move').length, 1 + 20 + 1, 'one for each frame, and the release’s own place');
   assert.ok(near(s.spots.at(-1)!.at.x - s.spots[0]!.at.x, 90) && near(s.spots.at(-1)!.at.y - s.spots[0]!.at.y, 10));
+});
+
+test('⇧ or ⌥ pressed while the hand rests counts there and then; in a frame the hand moves in too, once', async () => {
+  const s = stage();
+  s.take({ press: () => noted(s, 'thing') });
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+  s.heard.length = s.spots.length = 0;
+  const held = async (type: 'keydown' | 'keyup', name: string, more = {}): Promise<KeyboardEvent> => {
+    const event = new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: name, ...more });
+    await act(async () => void areaOf().dispatchEvent(event));
+    return event;
+  };
+  await held('keydown', 'Shift', { shiftKey: true });
+  assert.deepEqual(s.heard, [], 'not before the frame');
+  await frame();
+  await frame();
+  assert.deepEqual(s.heard, ['thing move']);
+  assert.ok(s.spots[0]!.shift && near(s.spots[0]!.px.x, 300));
+  // The hand moves, and in the same frame, after it, ⌥ is pressed: one telling, with both.
+  await act(async () => pointer(areaOf(), 'pointermove', 350, { y: 300, shiftKey: true }));
+  assert.ok((await held('keydown', 'Alt', { shiftKey: true, altKey: true })).defaultPrevented, 'the window’s own menu does not open under a drag');
+  await frame();
+  await frame();
+  assert.deepEqual(s.heard, ['thing move', 'thing move']);
+  assert.deepEqual([s.spots[1]!.shift, s.spots[1]!.alt, near(s.spots[1]!.px.x, 310)], [true, true, true]);
+  await held('keydown', 'a', { shiftKey: true, altKey: true });
+  await frame();
+  assert.equal(s.heard.length, 2, 'a letter is nobody’s');
+  // Let go of just before the release: the end is without it.
+  await held('keyup', 'Shift', { altKey: true });
+  await up({ x: 350, y: 300 }, { altKey: true });
+  assert.deepEqual(s.heard.slice(2), ['thing move', 'thing end', 'thing done']);
+  assert.deepEqual(s.spots.slice(2).map(({ shift, alt }) => [shift, alt]), [[false, true], [false, true]]);
+  assert.ok(!(await held('keydown', 'Alt', { altKey: true })).defaultPrevented, 'and after it the key is the window’s');
+});
+
+test('a view given anew under a drag is told when React has drawn it, not while it does', async () => {
+  const s = stage();
+  let drawing = false;
+  const during: boolean[] = [];
+  s.take({ press: () => noted(s, 'thing', { move: () => void during.push(drawing) }) });
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+  during.length = 0;
+  await act(async () => {
+    drawing = true;
+    s.show({ zoom: 2 / FITTED, x: 0.5, y: 0.5 });
+    drawing = false;
+  });
+  assert.deepEqual(during, [false]);
+  await up({ x: 340, y: 300 });
 });
 
 test('a wheel under a drag moves the picture, and the thing stays under the pointer: told once in that frame', async () => {
