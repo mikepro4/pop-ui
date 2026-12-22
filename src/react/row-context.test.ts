@@ -8,11 +8,13 @@ import { typeInto } from './consumers.test-helper.ts';
 import { drag, laneOf, press } from './numbers.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type ReactElement, type ReactNode } from 'react';
+import { act, createElement as h, useContext, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Angle } from './angle.ts';
+import { Chips } from './chips.ts';
 import { Pair } from './pair.ts';
 import { Popover } from './popover.ts';
+import { RowContext, type RowAround } from './row-context.ts';
 import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
@@ -40,6 +42,7 @@ const PARTS: Record<string, Part> = {
   Pair: { draw: (to) => h(Pair, { label: 'Own', sides: SIDES, value: [4, 5], linked: true, onLink() {}, ...events(to) }), on: '.pu-pair__link', root: '.pu-pair' },
   ValueRange: { draw: (to) => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], ...events(to) }), on: '.pu-range__end', root: '.pu-range' },
   Segmented: { draw: (to) => h(Segmented, { label: 'Own', value: 'x', options: ['x', 'y'], onCommit: events(to).onCommit }), on: '[role="radio"]', root: '.pu-segmented' },
+  Chips: { draw: (to) => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }], onCommit: events(to).onCommit }), on: '[data-chip], .pu-chips button', root: '.pu-chips' },
   Switch: { draw: (to) => h(Switch, { label: 'Own', value: false, onCommit: events(to).onCommit }), on: '[role="switch"]', root: '.pu-toggle' },
 };
 const NUMBERS = ['Angle', 'Pair', 'ValueRange'];
@@ -223,4 +226,45 @@ test('a hold on the row while a part of it is dragged by the mouse is that drag�
     m.unmount();
     mock.timers.reset();
   }
+});
+
+test('a control that is loading as it is drawn elsewhere is asked again once it is there', () => {
+  const page = (loading: boolean): ReactElement => inRow(createPortal(h(TextField, { label: 'Own', value: 'a', loading, onCommit() {} }), dom.document.body), { disabled: 'Locked' });
+  const m = mount(page(true));
+  m.render(page(false));
+  const input = m.find<HTMLInputElement>('input')!;
+  assert.deepEqual([input.getAttribute('aria-label'), isOff(input)], ['Own', false]);
+});
+
+test('a number being typed is kept when the row asks for it, though the keyboard has not left it: one commit', async () => {
+  let row: RowAround | null = null;
+  function Asks(): null {
+    row = useContext(RowContext);
+    return null;
+  }
+  for (const [name, text, value] of [['Angle', '90', 90], ['Pair', '7', [7, 8.8]]] as const) {
+    const to = told();
+    const m = mount(inRow([h(Asks, { key: 'asks' }), h('div', { key: 'part' }, PARTS[name]!.draw(to))]));
+    const input = m.find<HTMLInputElement>('input')!;
+    await act(async () => input.focus());
+    await typeInto(input, text);
+    await act(async () => {
+      for (const keep of row!.typing) keep();
+    });
+    assert.deepEqual(to.commits, [value], name);
+    m.unmount();
+  }
+});
+
+test('K on an end in a range’s own sheet, drawn elsewhere, is the row’s key, once; not in a row that is off', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  let keys = 0;
+  const m = mount(inRow(PARTS.ValueRange!.draw(told()), { onKey: () => (keys += 1) }));
+  await act(async () => m.find('.pu-value-row__control button')!.click());
+  const end = dom.document.querySelector('[role="dialog"] .pu-range__end')!;
+  await press(end, 'k', 2);
+  assert.equal(keys, 1);
+  m.render(inRow(PARTS.ValueRange!.draw(told()), { onKey: () => (keys += 1), disabled: true }));
+  await press(end, 'k');
+  assert.equal(keys, 1);
 });

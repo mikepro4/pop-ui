@@ -188,11 +188,12 @@ export function roundTo(value: number, decimals: number): number {
   return rounded === 0 ? 0 : rounded;
 }
 
-/** A value rounded to its precision, then held inside its limits. A missing limit does not bound it. */
+/** A value rounded to its precision and held inside its limits; at a limit or past it, that limit exactly, however many
+ *  decimals it has. A missing limit does not bound it. */
 export function settleValue(value: number, limits: { min?: number | undefined; max?: number | undefined; precision: number }): number {
-  const rounded = roundTo(value, limits.precision);
   const low = limits.min ?? -Infinity;
   const high = limits.max ?? Infinity;
+  const rounded = value >= high || value <= low ? value : roundTo(value, limits.precision);
   return Math.min(high, Math.max(low, rounded));
 }
 

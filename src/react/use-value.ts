@@ -77,8 +77,8 @@ const JOINED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 
 export type ValueCore = {
   /** Brings a number into range before it is rounded and held inside its limits: a turn past 180° goes on from −180°. */
   bring?: (value: number) => number;
-  /** Where an arrow with ⇧ goes from a value, in place of ten steps. */
-  leap?: (at: number, direction: 1 | -1) => number;
+  /** Where an arrow with ⇧ goes from a value, in place of ten steps; undefined: ten steps after all. */
+  leap?: (at: number, direction: 1 | -1) => number | undefined;
   /** A drag of the part's own, about a middle (turn.ts); read once, as the part is made. */
   turn?: (kit: DragKit) => PointerDrag;
   /** A track longer than this number's own limits (another number on it leaves it less): its least, and its length in units. */
@@ -367,8 +367,10 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     (event: { key: string; shiftKey: boolean; altKey: boolean }, at: number, across: boolean): number | undefined => {
       const o = tools.now();
       const { leap } = latest.current.core;
-      if (leap && event.shiftKey && /^Arrow(Up|Down)$/.test(event.key)) return leap(at, event.key === 'ArrowUp' ? 1 : -1);
-      if (leap && event.shiftKey && across && /^Arrow/.test(event.key)) return leap(at, event.key === 'ArrowRight' ? 1 : -1);
+      if (leap && event.shiftKey && (across ? /^Arrow/ : /^Arrow(Up|Down)$/).test(event.key)) {
+        const to = leap(at, event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1);
+        if (to !== undefined) return to;
+      }
       const one = o.step * stepFactor(event);
       switch (event.key) {
         case 'ArrowUp':

@@ -160,7 +160,9 @@ export function Angle(props: AngleProps): JSX.Element {
   // A reason of the row's is in what the row says already.
   const ownWhy = error ?? (typeof props.disabled === 'string' ? props.disabled : undefined);
   // In a row, what the row says of the value and the reason are said of both the dial and the field.
-  const describedBy = [row?.saidId, inRow && ownWhy ? saidId : undefined, !inRow && why ? reasonId : undefined].filter(Boolean).join(' ') || undefined;
+  const said = [row?.saidId, inRow && ownWhy ? saidId : undefined].filter(Boolean).join(' ') || undefined;
+  // Alone, the field names its own reason (drawValue); the dial names it here.
+  const describedBy = !inRow && why ? reasonId : said;
   const hidden = inRow && ownWhy ? h('span', { id: saidId, hidden: true }, ownWhy) : null;
   const shell = {
     id: props.id,
@@ -203,7 +205,7 @@ export function Angle(props: AngleProps): JSX.Element {
           by: step,
           most: 2880,
           ...(bring ? { bring } : {}),
-          long: Math.max(1, Math.round(snap / step)),
+          ...(snap > 0 ? { long: Math.max(1, Math.round(snap / step)) } : {}),
           ...defined<Pick<ValueProps, 'min' | 'max' | 'units' | 'precision' | 'format' | 'mixed' | 'disabled'>>({
             min: limits?.[0],
             max: limits?.[1],
@@ -262,7 +264,7 @@ export function Angle(props: AngleProps): JSX.Element {
       'div',
       shell,
       reason && !loading ? h(Tooltip, { label: reason, kind: 'label', children: face }) : face,
-      drawValue(spec, control, { inRow, onMenuKey: menu.onMenuKey, ...(describedBy ? { describedBy } : {}) }, { reason: reasonId }),
+      drawValue(spec, control, { inRow, onMenuKey: menu.onMenuKey, ...(said ? { describedBy: said } : {}) }, { reason: reasonId }),
       hidden,
     ),
     menu.menu,

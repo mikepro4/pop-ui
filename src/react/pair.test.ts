@@ -218,3 +218,12 @@ test('alone with an error or a reason, no two elements have one id, and each fie
       cleanup();
     }
 });
+
+test('on its Dial a linked number’s steps are its own, not counted from where the other leaves it', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  const sides = SIDES.map((side) => ({ ...side, max: 8000 })) as unknown as readonly [PairSide, PairSide];
+  const { probe, t } = mountPart<Two, PairProps>(Pair, 'E', START, { ...SIZE, sides });
+  await act(async () => t.host.querySelectorAll<HTMLElement>('.pu-pair__row')[1]!.click());
+  await drag(dom.document.querySelector('[role="dialog"] .pu-dial__ruler')!, [[300, 10], [280, 10], [240, 10]]);
+  assert.equal(probe.value()[1] % 1, 0, String(probe.value()));
+});

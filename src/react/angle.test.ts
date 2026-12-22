@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { Angle, type AngleProps } from './angle.ts';
 import { typeInto } from './consumers.test-helper.ts';
-import { dialOf, drag, escape, mountPart, press, round, twice, type Tree } from './numbers.test-helper.ts';
+import { dialOf, dotFrom, drag, escape, mountPart, press, round, twice, type Tree } from './numbers.test-helper.ts';
 import { ValueRow } from './value-row.ts';
 
 useTestClock();
@@ -384,4 +384,73 @@ test('the Dial of an angle dragged past an end goes on from the other, and back;
     assert.ok(probe.inputs.every((v) => range === 'free' || (range === 'full' ? v >= 0 && v <= 360 : v >= -180 && v <= 180)));
     cleanup();
   }
+});
+
+test('on the Dial of an angle the reset dot is where 0° is, the nearer way round, as it is dragged across the seam too', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  const sheetDial = (): HTMLElement => dom.document.querySelector<HTMLElement>('[role="dialog"] .pu-dial')!;
+  for (const [range, value, px] of [
+    ['full', 355, 40],
+    ['full', 5, -40],
+    ['full', 0, 0],
+    ['full', 360, 0],
+    ['signed', 45, -360],
+    ['signed', -170, 1360],
+    ['free', 10, -80],
+    ['free', 450, -3600],
+  ] as const) {
+    const { t } = mountPart<number, AngleProps>(Angle, 'E', value, { ...TURN, range }, inRow());
+    await act(async () => t.q('button').click());
+    assert.equal(dotFrom(sheetDial()), px, `${range} at ${value}`);
+    cleanup();
+  }
+  const { t } = mountPart<number, AngleProps>(Angle, 'C', 355, { ...TURN, range: 'full' }, inRow());
+  await act(async () => t.q('button').click());
+  const ruler = dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+  drawAt(ruler, 1, 340, 52);
+  const places: number[] = [];
+  await act(async () => pointer(ruler, 'pointerdown', 200));
+  for (const x of [184, 168, 152, 136]) {
+    await act(async () => {
+      pointer(ruler, 'pointermove', x);
+      await frame();
+    });
+    places.push(dotFrom(sheetDial()));
+  }
+  assert.deepEqual(places, [24, 8, -8, -24], 'it slides under the needle as the seam passes, with no jump');
+  await act(async () => pointer(ruler, 'pointerup', 136));
+});
+
+test('snap={0}: a turn with ⇧ is free, and ⇧ with an arrow is ten steps', async () => {
+  const { probe, t } = mountPart<number, AngleProps>(Angle, 'E', 0, { ...TURN, snap: 0 });
+  const dial = dialOf(t);
+  await drag(dial, [round(0), ...turned(0, 37)], { keys: turned(0, 37).map(() => ({ shiftKey: true })), release: false });
+  assert.ok(!dial.hasAttribute('data-snap'), 'no marks: it is held to nothing');
+  assert.deepEqual([field(t).value, needle(t)], ['37', 'rotate(37deg)']);
+  await act(async () => pointer(dial, 'pointerup', round(37)[0], { y: round(37)[1], shiftKey: true }));
+  assert.equal(probe.commits[0]?.value, 37);
+  await press(dial, 'ArrowUp', 0, { shiftKey: true });
+  assert.equal(probe.value(), 47);
+});
+
+test('alone, a reason is named once by the dial and once by the field', () => {
+  for (const more of [{ error: 'Too far' }, { disabled: 'Locked' }]) {
+    const { t } = mountPart<number, AngleProps>(Angle, 'E', 45, { ...TURN, ...more });
+    for (const el of [t.q('.pu-angle__dial'), t.q('input')]) {
+      const ids = (el.getAttribute('aria-describedby') ?? '').split(' ');
+      assert.equal(ids.length, 1);
+      assert.match(dom.document.getElementById(ids[0]!)?.textContent ?? '', /Too far|Locked/);
+    }
+    cleanup();
+  }
+});
+
+test('on a page drawn at twice its size, the turn is about the dial’s own middle', async () => {
+  const { probe, t } = mountPart<number, AngleProps>(Angle, 'C', 0, TURN);
+  const dial = t.q('.pu-angle__dial');
+  drawAt(dial, 2, 20, 20);
+  const at = (a: number): [number, number] => [20 + Math.cos((a * Math.PI) / 180) * 30, 20 + Math.sin((a * Math.PI) / 180) * 30];
+  await drag(dial, [0, 15, 30, 45, 60, 75, 90].map(at));
+  assert.deepEqual([probe.commits.length, probe.commits[0]?.value], [1, 90]);
+  assert.deepEqual(probe.inputs, [15, 30, 45, 60, 75, 90]);
 });

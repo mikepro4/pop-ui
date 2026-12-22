@@ -3,9 +3,12 @@
 // them, on the test file's own clock.
 import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
 import { frame } from './clock.test-helper.ts';
+import { loadSheets } from '../../scripts/styles/css.ts';
 import { mountTree } from './render.test-helper.ts';
 import { act, createElement as h, type ComponentType, type ReactNode } from 'react';
 import { inHold, newProbe, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+
+const dialSheet = loadSheets().find((sheet) => sheet.file === 'components/dial.css')!;
 
 export type Tree = ReturnType<typeof mountTree>;
 export type Keys = { shiftKey?: boolean; altKey?: boolean };
@@ -79,4 +82,26 @@ export function laneOf(t: Tree): HTMLElement {
   const el = t.q('.pu-range__lane');
   drawAt(el, 1, 200, 24);
   return el;
+}
+
+/**
+ * How far to the right of the needle a Dial's reset dot stands, in px, by the stylesheet's own rule for the ruler as it
+ * is drawn (nothing is laid out here): the scale's place, then the dot's on it.
+ */
+export function dotFrom(dial: HTMLElement): number {
+  const bounded = dial.querySelector('.pu-dial__ruler')!.hasAttribute('data-bounded');
+  const rule = bounded ? '.pu-dial__dot' : '.pu-dial__ruler:not([data-bounded]) .pu-dial__dot';
+  const block = dialSheet.blocks.find((b) => b.path.at(-1) === rule && b.decls.some((d) => d.prop === 'left'))!;
+  const left = block.decls.find((d) => d.prop === 'left')!.value;
+  const terms = left
+    .replace(/^calc\(|\)$/g, '')
+    .replace(/var\((--[\w-]+)\)/g, (_all, name: string) => dial.style.getPropertyValue(name))
+    .replace(/px/g, '')
+    .replace(/- -/g, '+ ')
+    .replace(/\+ -/g, '- ')
+    .split(' ');
+  let at = Number(terms[0]);
+  for (let i = 1; i < terms.length; i += 2) at += (terms[i] === '-' ? -1 : 1) * Number(terms[i + 1]);
+  // The dot is 5 px wide. A bounded scale begins at the needle and slides by x; the other is 2,400 px either side.
+  return at + 2.5 - (bounded ? Number.parseFloat(dial.style.getPropertyValue('--pu-dial-x')) : 2400);
 }

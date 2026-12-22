@@ -417,6 +417,7 @@ export const TOKENS = [
   '--pu-sheet-bottom',
   '--pu-dial-x',
   '--pu-dial-reset',
+  '--pu-dial-from',
   '--pu-timeline-mark',
   '--pu-handle-grow',
   '--pu-handle-colour',

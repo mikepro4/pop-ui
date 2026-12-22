@@ -117,7 +117,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
   const chips = useRef(new Map<T, HTMLElement>()).current;
   // The value in force and its one way out, and how it stands: alone, or as the control of a row (choice.ts).
   const { value: given, hold, commit, apply } = useChoice<Any<T>>(props as unknown as Controlled<Any<T>> & { label: string; onCommit(commit: Commit<Any<T>>): void }, root);
-  const { off, reason, native, named, describedBy } = useStanding(label, props.disabled);
+  const { off, reason, native, named, describedBy } = useStanding(label, props.disabled, root);
   const latest = useRef({ props, given, hold });
   latest.current = { props, given, hold };
 

@@ -53,8 +53,9 @@ A prerelease of everything below is tagged `v0.2.0-rc.1`, its package attached t
 - `Tabs`: a press on a tab cut at the end of a list that scrolls chooses it. Its focus brought the tab in before the click had landed, so the click fell on nothing; now focus brings a tab in when the keyboard gave it, and a press once its click has landed.
 - `Layers` and `LayersRail`: what is carried taken away by the application, no line comes back on the next move.
 - A `ValueRow.Custom` tells the parts for choosing and typing that stand in it its name (which labels them), what it says of its value, its key state (their tint), whether it is off, and its menu's lines. K with the keyboard on its control calls `onKey` (it did only with the pointer over the row), except in text being typed and a native `<select>`: a control of your own in a `ValueRow.Custom` that answers K itself must call `preventDefault` on it, or the row makes a key too. A line of its menu run while a text of its own `TextField` is being typed keeps that text first, as a step of its own, and runs as you give it after that commit is drawn.
-- A control in a `ValueRow.Custom` asks the page whether it stands in the row: one that a consumer's own portal draws elsewhere keeps its own name, and is not off or keyed with the row (a `Popover` and a `Sheet` were known already). For `Segmented`, `Select`, `Switch`, `Checkbox`, `TextField` and `Textarea` too.
-- A `Dial` with no `min` and `max` counts its ticks from the needle, so a value on a step stands on a tick at any width; they were counted from the ruler's edge.
+- A control in a `ValueRow.Custom` asks the page whether it stands in the row: one that a consumer's own portal draws elsewhere keeps its own name, and is not off or keyed with the row (a `Popover` and a `Sheet` were known already). For `Segmented`, `Select`, `Switch`, `Checkbox`, `TextField`, `Textarea` and `Chips` too.
+- A `Dial` with no `min` and `max` counts its ticks from the needle, so a value on a step stands on a tick at any width; they were counted from the ruler's edge. Its reset dot slides with them, so it is under the needle at the reset value and nowhere else.
+- A value taken to a limit with more decimals than its `precision` keeps (a `max` of 12.0126 at a step of 0.1) is that limit exactly, by End or typed as by a drag.
 
 ### Known issues
 

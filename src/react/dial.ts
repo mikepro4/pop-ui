@@ -80,6 +80,7 @@ export const SLOW = 0.25;
 export const SLOWER = 0.08;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const inPx = (x: number): string => `${Math.round(x * 100) / 100}px`;
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
 /** The length the whole range is drawn along: pixelsPerStep for each step, held between 480 and 2,400 px. */
@@ -172,6 +173,9 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   const span = dialSpan({ min, max, step, pixelsPerStep, most: props.most });
   const pressBy = props.by ?? buttonStep({ min, max, step });
   const bounded = span !== null && min !== undefined && max !== undefined;
+  const { bring } = props;
+  // Its ticks are counted, as its steps are, from another place than its least.
+  const counted = bounded && props.from !== undefined && props.from !== min;
   // Pixels of the scale per unit of the value.
   const perUnit = bounded ? span / (max - min) : pixelsPerStep / step;
   const origin = bounded ? min : resetValue;
@@ -179,6 +183,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   // Where the scale stands for a value: a missing one (not a finite number) leaves it at the middle of its range, or
   // at the reset value when it has none, with the needle over no number.
   const placeOf = (v: number): number => (Number.isFinite(v) ? xOf(v) : bounded ? span / 2 : 0);
+  // Where the reset value stands, with the scale at x: in a range that closes on itself, the nearer way round.
+  const resetFrom = (x: number): number => (bring && span !== null ? x + goRound(xOf(resetValue) - x, -span / 2, span / 2) : xOf(resetValue));
 
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
@@ -200,7 +206,6 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     latest.current.props.onCancel?.(b, gesture);
   };
 
-  const { bring } = props;
   const v = useValueInside({
     label,
     value,
@@ -220,7 +225,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     draw: (at) => draw(at),
   }, bring ? { bring } : {});
 
-  const latest = useLatest({ bring, countFrom: props.from ?? min, props, value, given, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed, pressBy });
+  const latest = useLatest({ bring, resetFrom, countFrom: props.from ?? min, props, value, given, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed, pressBy });
 
   const write = (at: number): string => {
     const l = latest.current;
@@ -237,7 +242,9 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     const el = root.current;
     if (!el) return;
     const busy = live.current !== null || run.current !== null || stepRun.current !== null;
-    el.style.setProperty('--pu-dial-x', `${Math.round((x ?? placeOf(at)) * 100) / 100}px`);
+    const stands = x ?? placeOf(at);
+    el.style.setProperty('--pu-dial-x', inPx(stands));
+    if (l.bring) el.style.setProperty('--pu-dial-reset', inPx(l.resetFrom(stands)));
     if (Math.abs(at - l.resetValue) < l.step / 2) el.setAttribute('data-at-reset', '');
     else el.removeAttribute('data-at-reset');
     const text = l.mixed && !busy ? l.messages.mixed : write(at);
@@ -646,6 +653,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       'aria-describedby': [about !== undefined ? aboutId : '', reason ? reasonId : ''].filter(Boolean).join(' ') || undefined,
       // With no end to its scale the ticks run the whole ruler.
       'data-bounded': (bounded && !bring) || undefined,
+      'data-counted': counted || undefined,
       'data-pu-no-drag': '',
       ...ownEvents({ onKeyDown: onRulerKey, onKeyUp: v.trackProps.onKeyUp }),
       onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -706,7 +714,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       {
         ref: joinRefs<HTMLDivElement | null>(root, props.ref),
         className: cx('pu-dial', className),
-        style: { '--pu-dial-x': `${Math.round(placeOf(value) * 100) / 100}px`, '--pu-dial-reset': `${Math.round(xOf(resetValue) * 100) / 100}px`, ...(props.long ? { '--pu-dial-long': String(props.long) } : {}) } as Record<string, string>,
+        style: { '--pu-dial-x': inPx(placeOf(value)), '--pu-dial-reset': inPx(resetFrom(placeOf(value))), ...(props.long ? { '--pu-dial-long': String(props.long) } : {}), ...(counted ? { '--pu-dial-from': inPx(xOf(props.from as number)) } : {}) } as Record<string, string>,
         'data-keyed': keyed === 'none' ? undefined : keyed,
         'data-mixed': mixed || undefined,
         'data-disabled': off || undefined,

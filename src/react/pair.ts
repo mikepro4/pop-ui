@@ -7,7 +7,7 @@ import { ChainIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet, type DialSheet } from './dial-sheet.ts';
-import { Dial } from './dial.ts';
+import { DialBase } from './dial.ts';
 import { IconButton } from './icon-button.ts';
 import { useMessages } from './messages-provider.ts';
 import { useNumbersMessages } from './numbers-messages.ts';
@@ -259,7 +259,9 @@ export function Pair(props: PairProps): JSX.Element {
       { key: `d${which}` },
       side.sheet.draw(
         sides[which].label,
-        h(Dial, {
+        h(DialBase, {
+          // Its steps are its own, not counted from where a linked number leaves it.
+          from: sides[which].min ?? 0,
           ...defined<Pick<ValueProps, 'min' | 'max' | 'unit' | 'precision' | 'mixed'>>({ min, max, unit, precision, mixed }),
           label: sides[which].label,
           step: side.props.step,

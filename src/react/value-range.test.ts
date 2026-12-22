@@ -315,3 +315,26 @@ test('on the Dials too a step is the track’s own, wherever the other end stand
   const tenths = probe.value()[1] * 10;
   assert.ok(tenths > 6 && Math.abs(tenths - Math.round(tenths)) < 1e-9, `a whole number of steps: ${probe.value()}`);
 });
+
+test('a limit with more decimals than the step keeps is reached by End as by a drag', async () => {
+  const most = { ...ODD, max: 12.0126 };
+  const { probe, t } = range([3, 12.0126], most);
+  await press(end(t, 0), 'End');
+  assert.deepEqual(probe.value(), [12.0126, 12.0126]);
+  await press(end(t, 0), 'Home');
+  await drag(end(t, 0), across(199));
+  await drag(end(t, 0), across(199));
+  assert.deepEqual(probe.value(), [12.0126, 12.0126]);
+});
+
+test('the second Dial’s ticks are counted from the track’s least, as its steps are', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  for (const [from, px] of [[0.123, -98.4], [0, null]] as const) {
+    const { t } = mountPart<Two, ValueRangeProps>(ValueRange, 'E', [from, 0.9], LEVELS, (part) => h(ValueRow.Custom, { label: 'Levels', children: part }));
+    await act(async () => t.q('button').click());
+    const second = dom.document.querySelectorAll<HTMLElement>('[role="dialog"] .pu-dial')[1]!;
+    assert.equal(second.querySelector('.pu-dial__ruler')!.hasAttribute('data-counted'), px !== null);
+    assert.equal(second.style.getPropertyValue('--pu-dial-from'), px === null ? '' : `${px}px`);
+    cleanup();
+  }
+});

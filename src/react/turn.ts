@@ -11,7 +11,7 @@ import type { DragKit, ValueCore } from './use-value.ts';
 const TURN_FROM = 3;
 
 export type TurnWays = {
-  /** What ⇧ holds a turn to. */
+  /** What ⇧ holds a turn to; 0 (or less): nothing, a turn with ⇧ is free. */
   snap: () => number;
   /** At each move: whether ⇧ holds it to `snap`; null when the turn ends. */
   turning: (held: boolean | null) => void;
@@ -20,7 +20,7 @@ export type TurnWays = {
 /** What a value that turns hands to useValue. Kept for the life of the part: `ways` is read as it is needed. */
 export function turnCore(ways: TurnWays): Pick<ValueCore, 'turn' | 'leap'> {
   return {
-    leap: (at, direction) => nextMark(at, direction, ways.snap()),
+    leap: (at, direction) => (ways.snap() > 0 ? nextMark(at, direction, ways.snap()) : undefined),
     turn: (kit) => createTurn(kit, ways),
   };
 }
@@ -52,8 +52,9 @@ function createTurn(kit: DragKit, ways: TurnWays): PointerDrag {
         const snap = ways.snap();
         const fine = Math.min(1, run.factor);
         const by = (hand.turned - run.baseAt) * fine;
-        ways.turning(at.shiftKey);
-        kit.move(run, at.shiftKey ? Math.round((run.base + by) / snap) * snap : run.base + Math.round(by / (step * fine)) * step * fine);
+        const held = at.shiftKey && snap > 0;
+        ways.turning(held);
+        kit.move(run, held ? Math.round((run.base + by) / snap) * snap : run.base + Math.round(by / (step * fine)) * step * fine);
       },
       onEnd: (_at, moved) => {
         ways.turning(null);

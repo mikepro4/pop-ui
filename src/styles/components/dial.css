@@ -20,6 +20,7 @@
     /* Written by the Dial: how far along the range the value stands, and where the reset value is. */
     --pu-dial-x: 0px;
     --pu-dial-reset: 0px;
+    --pu-dial-from: 0px;
 
     display: flex;
     flex-direction: column;
@@ -176,6 +177,16 @@
     will-change: translate;
   }
 
+  /* A scale whose steps are counted from another place than its least: its ticks stand on them, in tiles of whole ticks. */
+  .pu-dial__ruler[data-counted] .pu-dial__scale {
+    background-position:
+      var(--pu-dial-from) 100%,
+      var(--pu-dial-from) 100%;
+    background-size:
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 12px,
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 20px;
+  }
+
   /* With no range, or one that closes on itself, the strong ticks run the whole ruler, counted from the needle: the
      faint ones have nothing to show, and a tile of whole ticks keeps the seam between two tiles unseen. */
   .pu-dial__ruler:not([data-bounded]) {
@@ -242,7 +253,7 @@
   }
 
   .pu-dial__ruler:not([data-bounded]) .pu-dial__dot {
-    left: calc(2400px + var(--pu-dial-reset) - 2.5px);
+    left: calc(2400px + var(--pu-dial-reset) - var(--pu-dial-x) - 2.5px);
   }
 
   .pu-dial[data-at-reset] .pu-dial__dot {
