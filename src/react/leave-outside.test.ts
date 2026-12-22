@@ -1,7 +1,7 @@
 // A press outside a popover (or its sheet, or a modal sheet's scrim) that has a field being typed in: the field is left
 // before it is taken away, as the same press leaves it in a panel, so what was typed is kept by one commit, under every
 // kind of consumer. Esc still takes it back. What floats out of the popover keeps its own rules.
-import { dom } from './dom.test-helper.ts';
+import { dom, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, fire, mount, typeKey } from './render.test-helper.ts';
 import { CONSUMERS, holds, inHold, judge, newProbe, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
@@ -94,8 +94,8 @@ test('under a finger, the popover’s sheet: a press outside keeps the typing to
   assert.deepEqual(probe.commits.map((c) => c.value), ['Titles']);
 });
 
-test('a modal sheet: its scrim and its Done keep the typing, Esc in the field takes it back', async () => {
-  for (const [how, want] of [['.pu-sheet__scrim', ['Titles']], ['.pu-sheet__done', ['Titles']]] as const) {
+test('a modal sheet: its scrim, its Done and a pull that closes it keep the typing', async () => {
+  for (const [how, want] of [['.pu-sheet__scrim', ['Titles']], ['.pu-sheet__done', ['Titles']], ['.pu-sheet__grab', ['Titles']]] as const) {
     const probe = newProbe<string>('E', 'Title');
     const Page = (): ReactNode => {
       const [at, setAt] = useState<'half' | 'closed'>('half');
@@ -105,7 +105,15 @@ test('a modal sheet: its scrim and its Done keep the typing, Esc in the field ta
     const input = doc.querySelector<HTMLInputElement>('.pu-sheet input')!;
     act(() => input.focus());
     await typeInto(input, 'Titles');
-    fire(doc.querySelector(how)!, new dom.MouseEvent('click', { bubbles: true }));
+    const on = doc.querySelector(how)!;
+    if (how === '.pu-sheet__grab') {
+      await act(async () => pointer(on, 'pointerdown', 200, { y: 100, pointerType: 'touch', pointerId: 7 }));
+      for (const y of [200, 400, 700]) {
+        await act(async () => pointer(on, 'pointermove', 200, { y, pointerType: 'touch', pointerId: 7 }));
+        await frame();
+      }
+      await act(async () => pointer(on, 'pointerup', 200, { y: 700, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+    } else fire(on, new dom.MouseEvent('click', { bubbles: true }));
     assert.deepEqual(probe.commits.map((c) => c.value), want, how);
     assert.equal(probe.cancels.length, 0);
     cleanup();
