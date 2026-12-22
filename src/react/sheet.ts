@@ -626,6 +626,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           'aria-valuenow': Math.max(0, places.indexOf(detent as Detent)),
           'aria-valuetext': messages.detents[detent],
           onKeyDown: onGrabKey,
+          // A hold on the grabber moves the sheet: no menu of the phone's (its callout, a selection) or of ours.
+          onContextMenu: preventMenu,
         }),
     head,
     createElement(
@@ -652,6 +654,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
                   onClick: () => {
                     if (latest.current.open) close();
                   },
+                  // The scrim stands for nothing: a hold or a right click on it opens no menu, the phone's or ours.
+                  onContextMenu: preventMenu,
                 })
               : null,
             surface,
@@ -662,6 +666,9 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   // Where it stands in the tree: the place whose scope it takes.
   return createElement(Fragment, null, createElement('span', { ref: home, hidden: true, 'data-pu-sheet-home': '' }), drawn);
 }
+
+/** A contextmenu on the grabber or the scrim: prevented, so neither a phone's menu nor a provider's opens there. */
+const preventMenu = (event: { preventDefault(): void }): void => event.preventDefault();
 
 type StackProps = { root: SheetPage; done?: string | false; onDone?(): void };
 
