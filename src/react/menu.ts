@@ -32,15 +32,15 @@ import {
 import { createPortal } from 'react-dom';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
 import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
-import { Glyph } from './glyphs.ts';
-import { ariaKeys, keyTiles, useKeyPlatform } from './key-hint.ts';
+import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useTouchScope } from './density.ts';
 import { useLayer } from './layers.ts';
-import { isItem, isOff, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
+import { LineInside } from './menu-line.ts';
+import { isItem, isOff, saysMore, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { MenuSheet } from './menu-sheet.ts';
 import { anchorElement, joinRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
-import { KeyTiles, Tooltip } from './tooltip.ts';
+import { Tooltip } from './tooltip.ts';
 import { guardLift } from './lift-guard.ts';
 
 export type { MenuEntry, MenuItem } from './menu-lines.ts';
@@ -64,7 +64,8 @@ export type MenuProps = {
   /**
    * How a menu without a trigger was opened. From the keyboard (⇧ F10, the Menu key) focus lands on its first line;
    * by a pointer, or by a hold (a finger or a pen held still, still down as it opens), on the menu itself. Left out,
-   * it is read from whether the keyboard had focus.
+   * it is read from whether the keyboard had focus. With a trigger it is read from its press; "keyboard" then puts
+   * focus on the first line at a desk however it was pressed: a menu that is walked by the keys more often than not.
    */
   openedBy?: 'keyboard' | 'pointer' | 'hold';
 };
@@ -178,7 +179,7 @@ function MenuList(props: ListProps): JSX.Element {
   useBrowserLayoutEffect(() => (panel.current ? keepScroll(panel.current) : undefined), []);
 
   // Placed once drawn, in the scope of where it was opened, and again only when its lines or its anchor change.
-  const shape = entries.map((e) => (isItem(e) ? `${e.label}\t${e.keys ?? ''}\t${e.items ? '>' : ''}` : e.type)).join('\n') + `\n${loading ?? 0}`;
+  const shape = entries.map((e) => (isItem(e) ? `${e.label}\t${e.more ?? ''}\t${e.keys ?? ''}\t${e.items ? '>' : ''}` : e.type)).join('\n') + `\n${loading ?? 0}`;
   useBrowserLayoutEffect(() => {
     const el = panel.current;
     const at = props.anchor();
@@ -290,7 +291,7 @@ function MenuList(props: ListProps): JSX.Element {
         'aria-haspopup': entry.items ? 'menu' : undefined,
         'aria-expanded': entry.items ? sub?.index === index : undefined,
         'aria-disabled': off || undefined,
-        'aria-describedby': reasonId,
+        ...saysMore(entry, lineId(index), reasonId),
         'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform, entry.otherKeys) : undefined,
         'data-danger': entry.danger || undefined,
         'data-active': active === index || undefined,
@@ -313,21 +314,7 @@ function MenuList(props: ListProps): JSX.Element {
           choose(index);
         },
       },
-      icons ? createElement('span', { className: 'pu-menu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,
-      createElement('span', { className: 'pu-menu__word' }, entry.label),
-      // A key this platform has no form of is not written: the line has its hint's place free.
-      entry.keys && keyTiles(entry.keys, platform, entry.otherKeys).length > 0
-        ? createElement(KeyTiles, { keys: entry.keys, other: entry.otherKeys, className: 'pu-menu__keys' })
-        : entry.hint !== undefined
-          ? createElement('span', { className: 'pu-menu__hint' }, entry.hint)
-          : null,
-      marks
-        ? createElement(
-            'span',
-            { className: entry.items ? 'pu-menu__mark pu-menu__mark--sub' : 'pu-menu__mark', 'aria-hidden': true },
-            entry.items ? createElement(Glyph, { name: 'chevron-right' }) : entry.checked ? createElement(Glyph, { name: 'check' }) : null,
-          )
-        : null,
+      createElement(LineInside, { item: entry, id: lineId(index), icons, marks }),
       reasonId ? createElement('span', { id: reasonId, hidden: true }, reason) : null,
     );
     return reason ? createElement(Tooltip, { key: index, label: reason, kind: 'label', side: endSide, children: line }) : line;
@@ -554,7 +541,7 @@ export function Menu(props: MenuProps): JSX.Element {
         label,
         minWidth,
         loading,
-        landing: trigger ? landing : atAnchorLanding.current,
+        landing: trigger ? (landing === 'menu' && openedBy === 'keyboard' ? 'first' : landing) : atAnchorLanding.current,
         landAgain: 0,
         alsoHolds: (node) => Boolean(triggerEl.current?.contains(node)),
         run: (item) => {

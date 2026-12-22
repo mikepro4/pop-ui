@@ -65,6 +65,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - `nextOf(turns)` (draft): what to offer under a talk: the next steps that came with its newest turn, and none while an answer is on its way or once the person has spoken. The package holds none of its own.
 - Their words, `ChatMessages` (`CHAT_MESSAGES`), replaced through `MessagesProvider`'s new `chat`. They hold the words of a chat's window, its field and its list of chats too, whose parts are not here yet. A page without a chat carries none of them.
 - New tokens: set by each density scope, `--pu-talk-type`, `--pu-talk-change`, `--pu-talk-reply`, `--pu-talk-acts` (how much a turn's buttons show at rest), `--pu-talk-back`, `--pu-talk-back-place`, `--pu-talk-back-press`, `--pu-talk-said-areas` and `--pu-jobs-row`; by the theme and the scope, `--pu-talk-answer-ink`, `--pu-talk-said-radius` and `--pu-talk-said-corner`; and each part's own `--pu-talk-*`, `--pu-steps-*`, `--pu-jobs-*` and `--pu-choice-*`.
+- A line of a menu takes `more` (after `v0.2.0-rc.2`): what it does, in a few words, on a second line under its label, in `Menu`, in its sheet of lines and in the list under "/". A screen reader hears the label, then that. It widens a menu only so far, and then wraps.
 
 ### Changed
 
@@ -127,6 +128,8 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - After `v0.2.0-rc.2`: a `Sheet` leaves a finger that goes more sideways than down to what it is on, so a strip in its body goes sideways in Safari. It took such a touch for a pull down as soon as it was a pixel lower than where it began.
 - After `v0.2.0-rc.2`: a list that carries the rows of `ListItem` no longer makes the browser style a page again as the pointer or the keyboard goes from one part of it to another. One rule named every element in whatever is hovered or focused, wherever that is: with 12,800 elements on a page it took 14 ms each time, and now 0.3.
 - After `v0.2.0-rc.2`: a part's own menu whose lines are taken away while it is open is closed, and does not open again by itself when the part has lines once more.
+- After `v0.2.0-rc.2`: `Menu` with a `trigger` and `openedBy="keyboard"` puts the keyboard on its first line at a desk, however the trigger was pressed; with a trigger `openedBy` did nothing.
+- After `v0.2.0-rc.2`: under a finger a group's caption in a menu's sheet is read whole, on as many lines as it needs; it was cut at the end of one.
 
 ### Known issues
 

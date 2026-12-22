@@ -121,6 +121,42 @@
     flex: 1 0 auto;
   }
 
+  /* A line of two: what it does under its label, 40 px with one line of it. The label leads by its weight and its ink,
+     and the icon stands beside it in the same ink. The second line makes a menu wider only so far; then it wraps, whole. */
+  .pu-menu__line:has(> .pu-menu__text) {
+    align-items: start;
+    min-height: 40px;
+    padding-block: 6px;
+  }
+
+  .pu-menu__text {
+    flex: 1 0 auto;
+  }
+
+  .pu-menu__text > .pu-menu__word {
+    display: block;
+  }
+
+  .pu-menu__more {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    max-width: 20em;
+    margin-top: 2px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type-sm) / calc(var(--pu-type-sm) + 3px) var(--pu-font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-menu__line:not([aria-disabled], [data-danger]) > .pu-menu__icon:has(+ .pu-menu__text) {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-menu__line[aria-disabled] .pu-menu__more {
+    color: var(--pu-ink-off);
+  }
+
   /* Keys in a menu are quiet letters at the line's end, not tiles; written left to right in any page. Key hints are
      for a keyboard at a desk: none under a finger. */
   .pu-menu__keys {
@@ -291,8 +327,9 @@
     }
   }
 
-  /* The reason is read whole: it wraps, a long word too, and is never cut. */
-  .pu-sheetmenu__why {
+  /* The reason, and what a line does, are read whole: they wrap, a long word too, and are never cut. */
+  .pu-sheetmenu__why,
+  .pu-sheetmenu__more {
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) 13px / 1.3 var(--pu-font-sans);
     white-space: normal;
@@ -335,13 +372,13 @@
     background: var(--pu-line);
   }
 
+  /* A caption is read whole: a finger cannot rest on it to read what is cut. */
   .pu-sheetmenu__group {
     padding: 12px 12px 6px;
     color: var(--pu-ink-3);
-    font: var(--pu-weight-label) 13px / 1.2 var(--pu-font-sans);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font: var(--pu-weight-label) 13px / 1.3 var(--pu-font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* Going down after a line ran, the sheet lets presses through; its scrim takes them until it has gone, so a second
@@ -371,7 +408,8 @@
     }
 
     .pu-sheetmenu__line[aria-disabled],
-    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why {
+    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__why,
+    .pu-sheetmenu__line[aria-disabled] .pu-sheetmenu__more {
       color: GrayText;
     }
 

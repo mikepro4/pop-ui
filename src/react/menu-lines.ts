@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 export type MenuItem = {
   id: string;
   label: string;
+  /** What it does, in a few words, on a second line under its label. It widens a menu only so far, and then wraps. */
+  more?: string;
   icon?: ReactNode;
   /** As the key table writes them, a Mac's order: "⌥ ⌘ C". Shown as the platform writes them; not at all where it has
    *  no form of them (both ⌃ and ⌘, off a Mac) and `otherKeys` gives none. */
@@ -34,6 +36,15 @@ const TYPEAHEAD_MS = 600;
 export const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry);
 /** Whether a line cannot act: disabled, with or without its reason. */
 export const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
+
+/** The id of a line's second line, from the line's own. */
+export const moreId = (line: string): string => `${line}-more`;
+
+/** How a line with a second one is read: by its label, then what it does, then why it is off. */
+export function saysMore(item: MenuItem, id: string, reasonId: string | undefined): { 'aria-label'?: string; 'aria-describedby'?: string | undefined } {
+  if (item.more === undefined) return { 'aria-describedby': reasonId };
+  return { 'aria-label': item.label, 'aria-describedby': [moreId(id), reasonId].filter(Boolean).join(' ') };
+}
 
 /**
  * Typeahead as a small buffer: each letter is added to it and it empties itself TYPEAHEAD_MS after the last one. A
