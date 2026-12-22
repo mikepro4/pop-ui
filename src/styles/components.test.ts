@@ -314,6 +314,8 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   for (const s of ['.pu-bezierpad__numbers', '.pu-curves__numbers', '.pu-curves__speeds', '.pu-easerow__numbers', '.pu-easelibrary__numbers'])
     assert.equal(decl(s, 'direction'), 'ltr', s);
   assert.match(decl('.pu-curves__mode', 'height') ?? '', /var\(--pu-target\)/);
+  assert.equal(decl('.pu-easelibrary[data-layout="strip"] .pu-easelibrary__all', 'height'), decl('.pu-easelibrary__pick', 'height'), 'a strip’s last button is as tall as its picks');
+  assert.equal(decl('.pu-sheet .pu-easelibrary[data-layout="dock"]', 'width'), '100%', 'a strip’s library is as wide as its sheet');
   assert.match(decl('.pu-curves__mode', 'min-width') ?? '', /var\(--pu-target\)/);
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });

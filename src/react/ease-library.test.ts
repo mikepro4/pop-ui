@@ -351,5 +351,5 @@ test('a contrast theme: every tile keeps an edge, the tile shown has the stronge
   assert.match(rule('.pu-easelibrary__keep'), /border: 1px solid ButtonText/);
   assert.match(rule('.pu-easelibrary__keep:disabled'), /GrayText/);
   assert.match(rule('.pu-easelibrary__find'), /border: 1px solid CanvasText/);
-  assert.match(rule('.pu-easelibrary__chip'), /border: 1px solid ButtonText/);
+  for (const well of ['.pu-easelibrary__chip', '.pu-easelibrary__pick', '.pu-easelibrary__all']) assert.match(rule(well), /border: 1px solid ButtonText/, well);
 });
