@@ -615,6 +615,11 @@
     inline-size: var(--pu-rail);
   }
 
+  /* Under a dock's own button: its tools follow that one at the rail's own 4 px, as one column. */
+  .pu-dock__rail-body > .pu-layersrail {
+    padding-block-start: 0;
+  }
+
   .pu-layersrail__tools {
     --pu-iconbutton: var(--pu-layersrail-tile);
 

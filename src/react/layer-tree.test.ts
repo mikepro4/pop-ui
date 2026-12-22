@@ -565,6 +565,33 @@ test('a consumer that keeps the rename open after its end: the field can be type
   assert.deepEqual(names(got), ['b: Bravo → One', 'b: Bravo → Two']);
 });
 
+test('a rename left for another control keeps the name and leaves the keyboard there: a field elsewhere, the find opened from outside; left for nothing, the row has it', async () => {
+  layout();
+  const got = heard();
+  function Page() {
+    const [finding, setFinding] = useState(false);
+    return h('div', null, h('input', { id: 'elsewhere' }), h('button', { id: 'open', onClick: () => setFinding(true) }), h(Renames, { got, told: [], more: { finding, onFindingChange: setFinding } }));
+  }
+  const m = mount(h(Page));
+  const rename = async (id: string, name: string) => {
+    await act(async () => ask(id));
+    act(() => void (fieldNow()!.value = name));
+  };
+  await rename('a', 'Apple');
+  act(() => byId('elsewhere').focus());
+  same(dom.document.activeElement, byId('elsewhere'));
+  await rename('b', 'Berry');
+  click(byId('open'));
+  same(dom.document.activeElement, m.find('.pu-layers__input'));
+  await rename('f', 'Fig');
+  act(() => fieldNow()!.blur());
+  assert.equal(active(), 'f');
+  await rename('d', 'Dune');
+  press(fieldNow()!, 'Enter');
+  assert.equal(active(), 'd');
+  assert.deepEqual(names(got), ['a: Alpha → Apple', 'b: Bravo → Berry', 'f: Foxtrot → Fig', 'd: Delta → Dune']);
+});
+
 test('the registry’s own Rename line puts its row into renaming, and the menu closing does not end it', async () => {
   layout();
   const got = heard();
@@ -1113,6 +1140,26 @@ test('find: a consumer that does not apply the change keeps it closed; left out,
   same(dom.document.activeElement, n.find('.pu-layers__input'), 'open already: ⌘ F goes back to it');
   press(n.find('.pu-layers__input')!, 'Escape');
   assert.deepEqual(own, [true, false]);
+});
+
+test('find asked from outside where the box round the tree scrolls it (a sheet): the field is brought back into view', () => {
+  // The tree as tall as its rows in a box scrolled by 300 px; the find stands at the tree's top.
+  const m = mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Asked, { got: heard(), told: [] })));
+  const box = byId('box');
+  let top = 300;
+  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+  const rect = dom.HTMLElement.prototype.getBoundingClientRect;
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const y = this === box ? 50 : 50 - top;
+    return { left: 0, x: 0, top: y, y, width: 200, height: 40, right: 200, bottom: y + 40, toJSON() {} } as DOMRect;
+  };
+  try {
+    click(byId('open'));
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = rect;
+  }
+  same(dom.document.activeElement, m.find('.pu-layers__input'));
+  assert.equal(top, 0);
 });
 
 test('a docked rail’s Find opens the panel with its find: the field has the keyboard, not the panel’s fold button', () => {

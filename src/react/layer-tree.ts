@@ -276,6 +276,10 @@ export function Layers(props: LayersProps): JSX.Element {
     }
     const field = findField.current;
     field?.focus({ preventScroll: true });
+    // In a sheet the find scrolls away with the rows: brought back under the sheet's head.
+    const box = scroller.current;
+    const above = field && box?.contains(field) ? box.getBoundingClientRect().top - field.closest('.pu-layers__find')!.getBoundingClientRect().top : 0;
+    if (box && above > 0) box.scrollTop -= above;
     if (!field || field.ownerDocument.activeElement === field) return;
     const again = requestAnimationFrame(() => field.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(again);
@@ -449,6 +453,8 @@ export function Layers(props: LayersProps): JSX.Element {
     const next = stepLayers(nodes, ordered, by, (id) => (found ? found.keep.has(id) : openSet.has(id)));
     if (commitMove(next, ordered, nextGesture('key'), true) && focusedId !== null) walkedFrom.current = { id: focusedId, at: focusIndex };
   };
+  /** While the keyboard leaves something in the tree: what it goes to, if anything. */
+  const wentTo = useRef<EventTarget | null>(null);
   const renameEnd = (id: string, name: string | null): void => {
     // The nodes as they are now: a field that went with its row ends after the tree has drawn again.
     const node = indexNow.current.get(id)?.node;
@@ -459,7 +465,8 @@ export function Layers(props: LayersProps): JSX.Element {
     // Another row is being renamed already: this one only gives up its name.
     if (askedNow.current !== id) return;
     setRenaming(null);
-    wantFocus.current = true;
+    // Left for another control (a field elsewhere, the find): the keyboard stays where it went.
+    if (!wentTo.current) wantFocus.current = true;
   };
   const startRename = (id: string): void => {
     if (!latest.current.onRename || index.get(id) === undefined) return;
@@ -931,6 +938,8 @@ export function Layers(props: LayersProps): JSX.Element {
               onClick,
               onDoubleClick,
               onFocus,
+              onBlurCapture: (event: ReactFocusEvent) => void (wentTo.current = event.relatedTarget),
+              onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
               onPointerOver: (event: ReactPointerEvent) => hover(rowOf(event.target)),
               onPointerLeave: () => hover(null),
