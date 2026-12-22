@@ -229,6 +229,28 @@ test('a finger reaches a flag from under the ruler too, over a lane with nothing
   assert.ok(!chosen(p).includes('k'));
 });
 
+test('a finger that came to nothing, taken back or landed at the edge of the screen, keeps the page from no other finger', async () => {
+  const p = await phone({ markers: [mark('a', 2.5)] });
+  const kept = (el: Element): boolean => {
+    const event = new dom.Event('touchstart', { bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await tap(p.tab('a'), xAt(2.5) + 6, touch);
+  p.set({ time: 0 });
+  await wait(520);
+  await down(lane(p), xAt(2.5) + 6, UNDER);
+  assert.ok(kept(lane(p)));
+  await act(async () => pointer(dom, 'pointercancel', xAt(2.5) + 6, UNDER));
+  assert.ok(!kept(p.root()), 'a control of the timeline is pressed as any other');
+  const width = Object.getOwnPropertyDescriptor(dom, 'innerWidth')!;
+  Object.defineProperty(dom, 'innerWidth', { configurable: true, value: xAt(2.5) + 12 });
+  await down(lane(p), xAt(2.5) + 6, UNDER);
+  Object.defineProperty(dom, 'innerWidth', width);
+  assert.ok(!kept(lane(p)), 'nor there, where the system’s swipe begins');
+  await up(xAt(2.5) + 6, UNDER);
+});
+
 test('a second finger gives a drag up: one cancel, and nothing kept of it', async () => {
   const p = await phone({ markers: [mark('a', 2)], area: { from: 1, to: 1.5 }, time: 0, props: { snap: false } });
   await drag(p.loop('to'), xAt(1.5) + 3, xAt(1.5) + 3);

@@ -4,7 +4,8 @@ import { dom, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount, rightClick, wait } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState } from 'react';
+import { act, createElement as h, useState, type ReactNode } from 'react';
+import { Beats } from './beats.ts';
 import type { TimelineRow } from './timeline-context.ts';
 import { Timeline, type TimelineProps } from './timeline.ts';
 
@@ -19,7 +20,7 @@ const ROWS: TimelineRow[] = [
 ];
 const touch = { pointerType: 'touch' };
 
-function editor(selected: string[], extra: Partial<TimelineProps> = {}) {
+function editor(selected: string[], extra: Partial<TimelineProps> = {}, beside: ReactNode = null) {
   const told: string[] = [];
   const Editor = () => {
     const [chosen, setChosen] = useState(selected);
@@ -45,6 +46,7 @@ function editor(selected: string[], extra: Partial<TimelineProps> = {}) {
       },
       h(Timeline.Ruler),
       h(Timeline.Playhead),
+      beside,
       h('button', { type: 'button', 'data-away': '', onClick: () => setTime(3) }, 'to 3'),
     );
   };
@@ -168,6 +170,50 @@ test('a second finger landing on a scrub that has not moved ends it, and the pla
   assert.equal(flag(m), '0.50');
   act(() => m.find('[data-away]')!.click());
   assert.equal(flag(m), '3.00');
+});
+
+test('a press on the ruler that comes to nothing leaves nothing of itself: neither the playhead, nor the line it held to, nor a deaf ear', async () => {
+  const mouse = {};
+  const ways: [string, object, () => void][] = [
+    ['the pointer taken back', touch, () => pointer(dom, 'pointercancel', xAt(2), touch)],
+    ['a finger elsewhere on the page', touch, () => pointer(dom.document.body, 'pointerdown', 20, { ...touch, pointerId: 2 })],
+    ['the window left', mouse, () => void dom.dispatchEvent(new dom.Event('blur'))],
+  ];
+  for (const [what, how, goes] of ways) {
+    const { m, told } = editor([], {}, h(Beats, { tempo: { bpm: 60 } }));
+    const root = m.find('.pu-timeline')!;
+    const held = (): string => root.style.getPropertyValue('--pu-timeline-guide-on');
+    await act(async () => pointer(m.find('.pu-timeline__ruler')!, 'pointerdown', xAt(2) + 2, how));
+    assert.deepEqual([flag(m), held()], ['2.00', '1'], 'the press scrubs, and holds to the beat');
+    await act(async () => goes());
+    assert.deepEqual([flag(m), held(), root.hasAttribute('data-scrub')], ['0.50', '0', false], what);
+    await act(async () => pointer(dom, 'pointerup', xAt(2) + 2, how));
+    await act(async () => pointer(dom, 'pointerup', 20, { ...touch, pointerId: 2 }));
+    assert.deepEqual(told, []);
+    act(() => m.find('[data-away]')!.click());
+    assert.equal(flag(m), '3.00', 'it follows the time given again');
+    m.unmount();
+  }
+});
+
+test('a drag that something refuses is over with its press: the peek line comes back to the mouse', async () => {
+  const locked: TimelineRow[] = [{ kind: 'bar', id: 'title', name: 'Title', from: 0.5, to: 1.5, locked: true }, ROWS[1]!];
+  const { m, told } = editor([], { rows: locked });
+  const root = m.find('.pu-timeline')!;
+  const over = async (x: number, buttons: number): Promise<void> =>
+    act(async () => {
+      pointer(m.find('[data-pu-lane="opacity"]')!, 'pointermove', x, { buttons });
+      await frame();
+    });
+  await over(xAt(2), 0);
+  assert.ok(root.hasAttribute('data-peek'));
+  await act(async () => pointer(m.find('[data-pu-bar="title"]')!, 'pointerdown', xAt(1)));
+  await over(xAt(1) + 20, 1);
+  await act(async () => pointer(dom, 'pointerup', xAt(1) + 20));
+  await act(async () => pointer(root, 'pointerleave', 0));
+  await over(xAt(2), 0);
+  assert.ok(root.hasAttribute('data-peek'));
+  assert.deepEqual(told, []);
 });
 
 test('a second finger landing on a drag that goes on takes it back by that gesture’s own cancel, once', async () => {

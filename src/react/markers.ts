@@ -63,7 +63,7 @@ import { clamp, INSET, seconds } from './timeline-math.ts';
 import { at } from './timeline-rows.ts';
 import type { Commit, GestureKind } from './types.ts';
 import { keepTyped } from './typing.ts';
-import { createPointerDrag, useLatest, type PointerDragOptions } from './use-pointer-drag.ts';
+import { createPointerDrag, useLatest, type DragEngineOptions } from './use-pointer-drag.ts';
 import { useKept } from './use-kept.ts';
 
 export type { Marker, WorkArea } from './markers-model.ts';
@@ -474,7 +474,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     if (opens && editable && spot.id !== null) openAt(spot.id);
     else tl.goTo(t ?? take(spot)?.from ?? bus.now(), t === undefined ? 'jump' : 'scrub');
   };
-  const options: PointerDragOptions = {
+  const options: DragEngineOptions = {
     // The box the drag is measured in takes no press of its own, and leaves the lanes under it to the browser's scroll:
     // a finger's drag that begins there is kept from it as it lands.
     touchAction: 'auto',
@@ -482,7 +482,6 @@ function Owner(props: MarkersProps): JSX.Element | null {
     accept() {
       const press = pressed.current;
       if (press?.takes && take(press.takes)) return true;
-      pressed.current = null;
       if (press && !press.lane) tl.scrub(press.event);
       return false;
     },
@@ -491,10 +490,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
       const spot = pressed.current?.takes;
       // What was typed has been kept since: it is taken as it now stands, if it is still there.
       const taken = spot && take(spot);
-      if (!el || !spot || !taken) {
-        pressed.current = null;
-        return false;
-      }
+      if (!el || !spot || !taken) return false;
       steps.settle();
       pulling.current = { taken, gesture: at.gesture, pull: tl.pull(spot.id === null ? 'work-area' : 'marker', new Set([spot.id === null ? SPAN : `marker:${spot.id}`]), el) };
       root()?.setAttribute('data-dragging', DRAGGED[spot.piece]);
@@ -551,6 +547,9 @@ function Owner(props: MarkersProps): JSX.Element | null {
     },
     onCancel(gesture) {
       drop()?.back(gesture);
+    },
+    onLapse() {
+      pressed.current = null;
     },
   };
   /** Whether a finger's drag moves it: a grip of the span, and of anything else only what is chosen, as in the lanes. */
@@ -720,10 +719,6 @@ function Owner(props: MarkersProps): JSX.Element | null {
       if (on) return words.atMarker(on.name);
       return !area || loop.hand() ? null : near(area.from) ? words.atLoopStart : near(area.to) ? words.atLoopEnd : null;
     },
-    giveUp(): void {
-      drag.cancel();
-      pressed.current = null;
-    },
     target(el: Element): TimelineTarget | null {
       const spot = pressed.current?.event.target === el ? pressed.current.spot : spotOf(el);
       const marker = editable && spot && spot.id !== null ? markerOf(shown, spot.id) : undefined;
@@ -778,7 +773,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
         press: (event) => latest.current.press(event),
         targets: () => latest.current.targets(),
         says: (t) => latest.current.says(t),
-        giveUp: () => latest.current.giveUp(),
+        giveUp: drag.cancel,
         target: (el) => latest.current.target(el),
         lines: (target) => latest.current.lines(target),
         title: (target) => latest.current.title(target),

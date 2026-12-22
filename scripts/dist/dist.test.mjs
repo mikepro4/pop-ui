@@ -385,7 +385,8 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
     // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before. The sheet is fitted to its lines as it
-    // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before.
+    // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before. What it carries has
+    // grown since, and what drags it can tell of a press that came to nothing: 22259 measured.
     Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that. What it carries has grown since, to 27254; and
@@ -435,7 +436,8 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
     // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before; with what a modal popover does at a press
-    // beside it: 40520, 40211 before. Its ceiling is held close over that, not a tenth.
+    // beside it: 40520, 40211 before. A drag tells of a press that came to nothing: SIZE. Its ceiling is held close over
+    // that, not a tenth.
     'react/index.js': { EaseLibrary: 40800 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
