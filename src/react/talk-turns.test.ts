@@ -1,7 +1,7 @@
 // The turns of a talk: each kind and state as it is drawn, every press told once with the turn's id, no control with
 // nobody to tell, and what a page may give that is not quite a turn.
 import { dom, key } from './dom.test-helper.ts';
-import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
+import { cleanup, mount, moveOnto, press, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type JSX } from 'react';
@@ -198,7 +198,7 @@ test('choices, jobs and steps are told with their turn’s id', () => {
   assert.equal(t.find('.pu-restoptions')!.getAttribute('aria-label'), 'Two grounds.');
   assert.equal(t.find('.pu-jobs')!.getAttribute('aria-label'), 'Two cuts.');
   const option = t.find('[data-option="p2"]')!;
-  act(() => void option.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  moveOnto(option);
   press(option, { clientX: 10, clientY: 10 });
   press(t.button('Stop Square cut'), { clientX: 90, clientY: 90 });
   press(t.button('Try again, Tall cut'), { clientX: 90, clientY: 140 });
@@ -208,7 +208,7 @@ test('choices, jobs and steps are told with their turn’s id', () => {
 
 test('a preview is taken back when its turn is taken away', () => {
   const t = talk([said(), { kind: 'choices', id: 'x1', by: 'Ada', text: 'Two grounds.', options: PICTURES }]);
-  act(() => void t.find('[data-option="p1"]')!.dispatchEvent(new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  moveOnto(t.find('[data-option="p1"]')!);
   assert.deepEqual(t.taken(), ['onPreview x1 p1']);
   t.give([said()]);
   assert.deepEqual(t.taken(), ['onPreview x1 null']);

@@ -46,8 +46,12 @@ const option = (id: string) => dom.document.querySelector<HTMLButtonElement>(`[d
 const list = () => dom.document.querySelector<HTMLElement>('.pu-restoptions__list')!;
 function move(from: Element | null, to: Element | null, pointerType = 'mouse'): void {
   if (from) fire(from, new dom.PointerEvent('pointerout', { bubbles: true, pointerType, pointerId: 1, relatedTarget: to ?? dom.document.body }));
-  if (to) fire(to, new dom.PointerEvent('pointerover', { bubbles: true, pointerType, pointerId: 1, relatedTarget: from }));
+  if (!to) return;
+  come(to, pointerType, from);
+  fire(to, new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, movementX: 3 }));
 }
+/** All that a browser says as something comes under a pointer that has not moved. */
+const come = (to: Element, pointerType = 'mouse', from: Element | null = null): void => fire(to, new dom.PointerEvent('pointerover', { bubbles: true, pointerType, pointerId: 1, relatedTarget: from }));
 
 test('a group named by its label, of toggle buttons: each its name, why as its description and always drawn', () => {
   mount(h(Others, { heard: heard() }));
@@ -72,6 +76,44 @@ test('rest shows it; moving to the next shows that with no null between; leaving
   fire(list(), new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
   move(option('four'), null);
   assert.deepEqual(h1.previews, ['one', 'two', 'four', null], 'one null');
+});
+
+test('one that comes under a pointer that has not moved is not rested on; the pointer’s first move there is, and one move is one rest', () => {
+  const h1 = heard();
+  mount(h(Others, { heard: h1 }));
+  come(option('one'));
+  assert.deepEqual(h1.previews, [], 'the list scrolled under it');
+  // Safari says a move of no distance then.
+  const still = new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 });
+  Object.defineProperty(still, 'isTrusted', { value: true });
+  fire(option('one'), still);
+  assert.deepEqual(h1.previews, []);
+  const moved = (): void => fire(option('one'), new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, movementX: 1 }));
+  moved();
+  assert.deepEqual(h1.previews, ['one']);
+  // Another comes under it: what is shown stays, until the pointer goes there or out of the set.
+  come(option('two'), 'mouse', option('one'));
+  assert.deepEqual(h1.previews, ['one']);
+  move(option('two'), option('one'));
+  // Esc takes it back, and it is not shown again by the next pixel.
+  typeKey(option('one'), 'Escape');
+  moved();
+  assert.deepEqual(h1.previews, ['one', null]);
+});
+
+test('focus that leaves gives the picture back while the pointer only lies on the list, and not while it rests on one', () => {
+  const h1 = heard();
+  mount(h(Others, { heard: h1 }));
+  come(option('two'));
+  focusByKeys(option('one'));
+  act(() => option('one').blur());
+  assert.deepEqual(h1.previews, ['one', null]);
+  move(null, option('two'));
+  act(() => {
+    option('two').focus();
+    option('two').blur();
+  });
+  assert.deepEqual(h1.previews, ['one', null, 'two']);
 });
 
 test('a press keeps (onKeep with its index, once); the kept one pressed again keeps nothing; Undo this takes it back', () => {

@@ -344,6 +344,27 @@ test('what stands above the reader and changes its height: left to a browser tha
   assert.deepEqual(bare.written(), []);
 });
 
+test('where a browser scrolls by whole pixels the fractions do not add up: what is read stays within one, however often what is above it changes', () => {
+  const s = stage([300, 300, 300, 300, 300], { anchors: false, whole: true });
+  s.scroll(-500);
+  s.frame();
+  const read = s.content.children[2]!;
+  const place = read.getBoundingClientRect().top;
+  for (let i = 0; i < 20; i += 1) {
+    s.grow(s.content.children[0] as HTMLElement, 18.4);
+    s.frame();
+    const off = Math.abs(read.getBoundingClientRect().top - place);
+    assert.ok(off <= 0.5, `after ${i + 1} changes it stands ${off} px off`);
+  }
+  // Scrolled by the person it is another thing that is read, and that is held from there.
+  s.scroll(-30);
+  s.frame();
+  const next = read.getBoundingClientRect().top;
+  s.grow(s.content.children[0] as HTMLElement, 50);
+  s.frame();
+  assert.ok(Math.abs(read.getBoundingClientRect().top - next) <= 0.5);
+});
+
 test('something opened by the reader does not pull the end into view; the end at hand still is the end', () => {
   const s = stage();
   s.talk.letGo();

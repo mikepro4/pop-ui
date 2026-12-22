@@ -7,6 +7,8 @@
 // Moving from one option to the next shows the next at once, with no return to the original between them; leaving the
 // whole set (the pointer, focus, Esc) says null once. Nothing moves under the pointer: the name and why are always
 // drawn, the kept tick hangs over the picture's corner out of the flow, and the foot changes its words in place.
+// An option that comes under a pointer that has not moved (the list it stands in scrolls, a window over it closes) is
+// not rested on: nobody went to it. It is as soon as the pointer moves there.
 // Under a finger, which has no rest, the first tap shows an option and a second tap on it keeps it.
 import {
   createElement,
@@ -86,6 +88,9 @@ function byKeys(el: Element): boolean {
 
 const isOff = (option: RestOption): boolean => option.disabled !== undefined && option.disabled !== false;
 
+/** Whether the pointer itself has gone somewhere: Safari also tells a move of no distance, as things move under it. */
+const hasMoved = ({ movementX, movementY, isTrusted }: PointerEvent): boolean => Boolean(movementX || movementY) || !isTrusted;
+
 let unrested = false;
 /** Gives an option the focus without resting on it: focus that comes back to it as something that stood over it closes. */
 export function withoutRest(give: () => void): void {
@@ -107,7 +112,7 @@ type OptionProps = {
   keepWord: string;
   checksWord: (checks: string) => string;
   touch: boolean;
-  onRest(option: RestOption): void;
+  onRest(option: RestOption, pointer?: boolean): void;
   onPress(option: RestOption, index: number, touch: boolean): void;
 };
 
@@ -117,6 +122,8 @@ function Option(props: OptionProps): JSX.Element {
   const id = useId();
   const element = useRef<HTMLButtonElement | null>(null);
   const lastPointer = useRef('mouse');
+  /** The pointer is on it, and has not moved there yet. */
+  const came = useRef(false);
   const off = isOff(option);
   const reason = typeof option.disabled === 'string' ? option.disabled : undefined;
   // The option at rest is live; once left it is a still again (it does not stay among the recently asked).
@@ -143,7 +150,13 @@ function Option(props: OptionProps): JSX.Element {
         owned.handlers.onPointerDown(event);
       },
       onPointerEnter: (event: ReactPointerEvent<HTMLButtonElement>) => {
-        if (event.pointerType !== 'touch' && !off) onRest(option);
+        came.current = event.pointerType !== 'touch';
+      },
+      onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => {
+        owned.handlers.onPointerMove(event);
+        if (!came.current || !hasMoved(event.nativeEvent)) return;
+        came.current = false;
+        if (!off) onRest(option, true);
       },
       onFocus: () => {
         if (!off && !unrested && lastPointer.current !== 'touch') onRest(option);
@@ -194,6 +207,7 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
   const touch = useTouchScope(() => root.current);
   const [shown, setShown] = useState<string | null>(null);
   const shownRef = useRef<string | null>(null);
+  /** The pointer has rested on one, and has not left the set since. */
   const pointerIn = useRef(false);
   const latest = useRef(props);
   latest.current = props;
@@ -205,7 +219,10 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
     setShown(next);
     latest.current.onPreview?.(option);
   };
-  const onRest = (option: RestOption): void => show(option);
+  const onRest = (option: RestOption, pointer = false): void => {
+    if (pointer) pointerIn.current = true;
+    show(option);
+  };
   const leave = (): void => show(null);
   const onPress = (option: RestOption, index: number, byFinger: boolean): void => {
     // A finger has no rest: its first tap shows an option, a second tap on the same one keeps it.
@@ -350,9 +367,6 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
         // React's tree, and its keys (its Esc, its arrows) are the menu's.
         ...ownEvents({
         onKeyDown,
-        onPointerEnter: () => {
-          pointerIn.current = true;
-        },
         onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
           pointerIn.current = false;
           if (event.pointerType === 'touch') return;

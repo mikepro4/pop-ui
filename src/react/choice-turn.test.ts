@@ -1,7 +1,7 @@
 // ChoiceTurn: the options of RestOptions with their sentence; two a row in a column, one row where there is room; and
 // Full screen, where the same options speak in the place of those under it: a preview told once and taken back once.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, focusByKeys, hover, mount, moveOnto, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type JSX } from 'react';
@@ -67,7 +67,7 @@ const option = (id: string, inside: Element = turn()): HTMLButtonElement => insi
 const fullscreen = (): HTMLButtonElement => turn().querySelector<HTMLButtonElement>('.pu-choice__fullscreen')!;
 const on = (): Element => doc.activeElement!;
 /** The pointer over an option, or away from it. */
-const rest = (id: string, inside?: Element): void => fire(option(id, inside), new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+const rest = (id: string, inside?: Element): void => moveOnto(option(id, inside));
 const away = (id: string, inside?: Element): void => fire(option(id, inside), new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: doc.body }));
 const lines = (): (string | null)[] => Array.from(doc.querySelectorAll('.pu-menu__word')).map((el) => el.textContent);
 const choose = (word: string): void => press(Array.from(doc.querySelectorAll('.pu-menu__line')).find((el) => el.querySelector('.pu-menu__word')!.textContent === word)!);
@@ -215,6 +215,9 @@ test('opened by a press it shows nothing until one is rested on, and a double pr
   assert.ok(over());
   assert.ok(on() === option('a', over()!), 'the arrows begin at the first');
   assert.deepEqual(heard, []);
+  // The window has come under a pointer that stays where it pressed.
+  hover(option('b', over()!));
+  assert.deepEqual(heard, []);
   press(option('b', over()!), { clientX: 202, clientY: 201 });
   assert.deepEqual(heard, [], 'the second press of a double press');
   assert.ok(over());
@@ -224,6 +227,21 @@ test('opened by a press it shows nothing until one is rested on, and a double pr
   press(doc.querySelector('.pu-choice__close')!, { clientX: 700, clientY: 30 });
   assert.equal(over(), null);
   assert.ok(on() === button);
+});
+
+test('kept in the window, the picture is the one that was kept: not the option of the turn that lies under the pointer then', () => {
+  mount(h(Grounds, {}));
+  press(fullscreen(), { clientX: 200, clientY: 200 });
+  heard = [];
+  rest('b', over()!);
+  press(option('b', over()!), { clientX: 400, clientY: 300 });
+  assert.equal(over(), null);
+  assert.deepEqual(heard, ['show b', 'keep b', 'back to b']);
+  hover(option('c'));
+  assert.equal(heard.length, 3);
+  // They go to it themselves: that is a rest.
+  rest('c');
+  assert.equal(heard.at(-1), 'show c');
 });
 
 test('while it is open the options under it say nothing', () => {

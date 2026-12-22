@@ -17,6 +17,8 @@ export type ScrollerOptions = {
   anchors?: boolean;
   /** Whether it says when a scroll has ended (scrollend). Default false. */
   saysEnd?: boolean;
+  /** Whether it scrolls by whole pixels only, as Safari does. Default false. */
+  whole?: boolean;
   /** Whether less motion is asked for. */
   less?: boolean;
 };
@@ -105,7 +107,7 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
       Object.defineProperty(element, name, { configurable: true, get, ...(set ? { set } : {}) });
     };
     define(scroller, 'scrollTop', () => top, (next: number) => {
-      to(clamp(next));
+      to(clamp(options.whole ? Math.round(next) : next));
       writes.push(top);
       // A scroll by a script: the browser anchors anew, by the page as it is now.
       stood = places();

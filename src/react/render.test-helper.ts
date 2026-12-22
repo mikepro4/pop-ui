@@ -137,6 +137,13 @@ export function hover(element: Element, pointerType = 'mouse'): void {
   fire(element, new dom.PointerEvent('pointerover', { bubbles: true, pointerType, pointerId: 1 }));
 }
 
+/** The pointer moves onto it and there, as a hand's does. `hover` alone is all a browser says as something comes under a
+ *  pointer that stays where it is. */
+export function moveOnto(element: Element, pointerType = 'mouse'): void {
+  hover(element, pointerType);
+  fire(element, new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, movementX: 3 }));
+}
+
 export function leave(element: Element, pointerType = 'mouse'): void {
   fire(element, new dom.PointerEvent('pointerout', { bubbles: true, pointerType, pointerId: 1, relatedTarget: dom.document.body }));
 }

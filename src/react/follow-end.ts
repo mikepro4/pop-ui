@@ -7,7 +7,8 @@
 //
 // Who holds what:
 //   the end      no browser keeps it in view as something grows below the view. That is done here, in every browser,
-//                after the layout and before the paint (a ResizeObserver), so no frame shows it left behind.
+//                after the layout and before the paint (a ResizeObserver): a line of new words rises into view, in a
+//                glide that is never farther behind than counts as the end, and all else stands there in that frame.
 //   the middle   a thing above the view that changes its height would push what is read. Chrome, Edge and Firefox hold
 //                it themselves (scroll anchoring) and are left to it; for a browser that says it does not (Safari) the
 //                same is done here, by the first thing in view.
@@ -161,9 +162,11 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   };
 
   // --------------------------------------------------------------------------------------- what is being read
-  const remember = (): void => {
+  /** Notes what is read now. What has just been put back is not sought again: a browser rounds how far a thing is
+   *  scrolled, and the fractions would add up. */
+  const remember = (back = false): void => {
     gap = following ? 0 : away();
-    if (anchors) return;
+    if (anchors || (back && mark?.element.isConnected)) return;
     if (following) mark = null;
     else {
       const top = scroller.getBoundingClientRect().top;
@@ -292,7 +295,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
       missed = false;
       owed = false;
     }
-    remember();
+    remember(!following);
     tell();
   };
   const sizes = view.ResizeObserver ? new view.ResizeObserver(resized) : undefined;
