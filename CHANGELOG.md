@@ -4,7 +4,7 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 
 ## Unreleased
 
-A prerelease of everything below is tagged `v0.2.0-rc.1`, its package attached to the GitHub prerelease of that tag, for trying what 0.2 holds so far over 0.1.0: the hook for long lists, `useVirtualRows`, and the layers' three draft parts (`Layers`, `LayerRow`, `LayersRail`); the four draft parts for choosing by looking (`Tiles`, `Card`, `LibraryBrowser`, `RestOptions`) with the budget of live pictures (`LiveLimit`, `useLive`). 0.2 itself is not released; all of this may still change.
+A prerelease of everything below is tagged `v0.2.0-rc.2`, its package attached to the GitHub prerelease of that tag, for trying what 0.2 holds so far over 0.1.0. `v0.2.0-rc.1` held the hook for long lists, `useVirtualRows`, and the first form of the layers' three draft parts (`Layers`, `LayerRow`, `LayersRail`) and of the four for choosing by looking (`Tiles`, `Card`, `LibraryBrowser`, `RestOptions`) with the budget of live pictures (`LiveLimit`, `useLive`). `v0.2.0-rc.2` adds the draft controls of an inspector's rows (`Segmented`, `Select`, `Switch`, `Checkbox`, `TextField`, `Textarea`, `Angle`, `Pair`, `ValueRange`, `Chips`, `ListItem`) and what a first consumer of the layers found missing; under Changed, what the layers' ⌥ arrows and a drop do has changed since `v0.2.0-rc.1`. 0.2 itself is not released; all of this may still change.
 
 ### Added
 
