@@ -369,8 +369,12 @@ test('Undo undoes its act once and closes the line, however it is pressed; an ac
   const button = undoOf('Glow deleted');
   assert.equal(button.textContent, 'Undo');
   assert.equal(dom.document.getElementById(button.getAttribute('aria-describedby')!)!.textContent, 'Glow deleted', 'it says of what');
+  let under = 0;
+  q('#one').addEventListener('click', () => void (under += 1));
   press(button, { clientX: 700, clientY: 850 });
   press(button, { clientX: 700, clientY: 850 });
+  press(q('#one'), { clientX: 700, clientY: 850 });
+  assert.equal(under, 0, 'the second press of a double press is not one of what lay under it');
   act(() => button.click());
   assert.deepEqual([log, lines()], [['undo'], []], 'nor by a script, as it goes');
   await pass(500);
@@ -379,6 +383,12 @@ test('Undo undoes its act once and closes the line, however it is pressed; an ac
   await pass(400);
   press(undoOf('Exported'));
   assert.deepEqual([log, lines()], [['undo', 'show'], []]);
+  await pass(500);
+  t.show('Copied');
+  await pass(400);
+  press(closeOf('Copied'), { clientX: 720, clientY: 850 });
+  press(q('#one'), { clientX: 720, clientY: 850 });
+  assert.equal(under, 0, 'nor after its close button');
 });
 
 test('an undo that throws closes its line all the same, and is not run again', async () => {
@@ -720,6 +730,7 @@ test('a finger pulls a line down and away; a short pull, one that goes up, and a
   drag('pointerdown', 700, li);
   drag('pointermove', 690, li);
   drag('pointermove', 600, li);
+  assert.equal(li.style.getPropertyValue('--pu-toast-pull'), '0px');
   drag('pointerup', 600, li);
   assert.deepEqual(lines(), ['A'], 'up is not away');
   await pass(400);

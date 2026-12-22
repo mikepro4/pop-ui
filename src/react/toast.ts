@@ -409,13 +409,13 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
     return () => clearTimeout(timer);
   }, [whole]);
 
-  // Under a finger a swipe down puts it away; up, it stays.
+  // Under a finger a swipe down puts it away.
   const pointer = useRef(0);
   const pull = (px: number): void => item.current?.style.setProperty('--pu-toast-pull', `${px}px`);
   const drag = usePointerDrag<HTMLLIElement>({
     axis: 'y',
     onStart: (point) => {
-      if (point.pointerType === 'mouse' || point.dy <= 0) return false;
+      if (point.pointerType === 'mouse') return false;
       const view = item.current?.ownerDocument.defaultView;
       if (view) swallowNextClick(view, pointer.current);
       return true;
