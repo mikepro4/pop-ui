@@ -726,9 +726,9 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
   assert.ok(!html.includes('role="listbox"'), 'a closed list is not there');
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28112,
-  // 54206 and 40945. PictureField carries the button, the tooltip and the menu with its sheet of lines; Focus the Frame,
-  // the handles and Pair (47816 by themselves); FontPicker the popover, the chips and Select. Beside those parts they
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28185,
+  // 54289 and 41125. PictureField carries the button, the tooltip and the menu with its sheet of lines; Focus the Frame,
+  // the handles and Pair (47874 by themselves); FontPicker the popover, the chips and Select. Beside those parts they
   // add 4.1, 6.4 and 5.4 kB.
   const ceilings = { PictureField: 30900, Focus: 59600, FontPicker: 45000 };
   for (const [name, ceiling] of Object.entries(ceilings)) {

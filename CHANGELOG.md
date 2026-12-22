@@ -125,7 +125,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - A `ColourPicker`'s value is sRGB as hex: no Display P3, and CSS's colour names are not read as a code or in a palette (a named colour that cannot be read is left out, with a warning in development).
 - With the parts it holds, `ColourPicker` measures 56.5 kB gzip and `ColourValue` 60.9; of it 10.8 and 12.5 are over a `ValueRow` and a `TextField`. Their spec aimed at 4 and 0.8 over the parts they stand on.
 - In a right-to-left page a number's unit in the picker stands against its field's edge, as in every `Value`.
-- `PictureField`, `Focus` and `FontPicker` measure 28.1, 54.2 and 40.9 kB gzip alone, for each carries the parts it is built on (the menu with its sheet of lines; the `Frame`, its handles and `Pair` with the `Dial`; the popover, the chips and `Select`); beside those they add 4.1, 6.4 and 5.4 kB.
+- `PictureField`, `Focus` and `FontPicker` measure 28.2, 54.3 and 41.1 kB gzip alone, for each carries the parts it is built on (the menu with its sheet of lines; the `Frame`, its handles and `Pair` with the `Dial`; the popover, the chips and `Select`); beside those they add 4.1, 6.4 and 5.4 kB.
 - `PictureField` offers no strip of your recent pictures: a line of its `menu` can open one.
 - `Focus` does not turn a crop, and a value changed from outside during a drag is drawn when the drag ends, as a `Value`'s is.
 - `FontPicker` names a family, not its weight or its style: those are a `Select` beside it. Its preview is hidden by its own sheet on a phone held upright.
