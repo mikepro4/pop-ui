@@ -34,7 +34,7 @@ function part(kind: Kind): ReactNode {
   if (kind === 'menu')
     return h(Menu, { label: 'Layer', open: true, onOpenChange() {}, items: [{ id: 'one', label: 'Duplicate', onSelect() {} }], trigger: h('button', { type: 'button' }, 'More') });
   const items: LibraryItem[] = [{ id: 'one', kind: 'boxes', name: 'One' }];
-  return h(LibraryBrowser<LibraryItem>, { open: true, onOpenChange() {}, kinds: [{ id: 'boxes', label: 'Boxes', count: 1 }], kind: 'boxes', items, renderPicture: () => h('i'), onAdd() {} });
+  return h(LibraryBrowser<LibraryItem>, { open: true, onOpenChange() {}, kinds: [{ id: 'boxes', label: 'Boxes', count: 1 }], kind: 'boxes', onKind() {}, items, renderPicture: () => h('i'), onAdd() {} });
 }
 
 /** Menus of ours drawn now (the Menu's own sheet of lines is one), and sheets. */
