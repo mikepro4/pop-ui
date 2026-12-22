@@ -11,7 +11,7 @@ import type { Ease } from '../time/types.ts';
 import { drag, press } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, fire, rightClick } from './render.test-helper.ts';
-import { mountStagger, readBars, readTicks } from './motion.test-helper.ts';
+import { holdsWait, mountStagger, readBars, readTicks } from './motion.test-helper.ts';
 
 useTestClock();
 afterEach(() => {
@@ -666,7 +666,8 @@ test('a bar rested on says its piece and its start after 350 ms, not at a finger
   }
 });
 
-test('past forty pieces the tick nearest across is the one, if it is near: pressed, dragged and walked as a bar is', async () => {
+test('past forty pieces the tick nearest across is the one, if it is near: pressed, dragged and walked as a bar is', async (t) => {
+  holdsWait(t);
   const stagger: Stagger = { gap: 0.02, order: 'forward', pace: 'linear' };
   const s = mountStagger('C', stagger, { count: 61, each: 0.3 });
   // 1.2 s of spread over 1.5 s of 300 px: 4 px a piece.

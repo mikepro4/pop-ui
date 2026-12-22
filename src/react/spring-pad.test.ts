@@ -13,7 +13,7 @@ import { drag, escape, press, twice } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, mountTree, rightClick } from './render.test-helper.ts';
 import { MessagesProvider } from './messages-provider.ts';
-import { between, lessMotion, mountSpring, readDot, readPicture, scroll, watchAnimations } from './motion.test-helper.ts';
+import { between, holdsWait, lessMotion, mountSpring, readDot, readPicture, scroll, watchAnimations } from './motion.test-helper.ts';
 import { SpringPad, type SpringPadProps } from './spring-pad.ts';
 
 useTestClock();
@@ -199,7 +199,8 @@ test('the picture’s drag ends at the limits, rounded inward, and never leaves 
   assert.equal(s.probe.commits.length, 1);
 });
 
-test('Esc, a second finger and the part going away each end the picture’s drag with one cancel, back to where it began', async () => {
+test('Esc, a second finger and the part going away each end the picture’s drag with one cancel, back to where it began', async (t) => {
+  holdsWait(t);
   for (const how of ['Esc', 'a second finger', 'unmount'] as const) {
     const s = mountSpring('E', HALF);
     const more = how === 'a second finger' ? { pointerType: 'touch' } : {};
@@ -693,7 +694,8 @@ test('under a finger the two numbers are dials: a flick runs on and commits once
   for (const input of s.probe.inputs) assert.ok(near(feltOf(springOf(input)!), FELT, 1e-4), input);
 });
 
-test('a press on the picture, or on the other dial, stops a flick still running where it is: it commits there, as its own', async () => {
+test('a press on the picture, or on the other dial, stops a flick still running where it is: it commits there, as its own', async (t) => {
+  holdsWait(t);
   for (const on of ['the picture', 'the other dial'] as const) {
     const s = mountSpring('C', HALF, { touch: true });
     const [feels, bounce] = rulers(s);

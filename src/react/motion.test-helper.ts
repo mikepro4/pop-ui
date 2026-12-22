@@ -4,6 +4,7 @@
 // has not.
 import { dom, drawAt } from './dom.test-helper.ts';
 import { mountTree, sizeAll } from './render.test-helper.ts';
+import type { TestContext } from 'node:test';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import type { Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
@@ -12,6 +13,10 @@ import { SpringPad, type SpringPadProps } from './spring-pad.ts';
 import { StaggerPad, type StaggerPadProps } from './stagger-pad.ts';
 
 export type Tree = ReturnType<typeof mountTree>;
+
+/** For a test whose finger drags or taps: a press held still for 450 ms opens a menu, and those are the machine's own, so
+ *  a slow one would hold it. No time passes in the test it is called in; the runner gives the timers back after it. */
+export const holdsWait = (t: TestContext): void => t.mock.timers.enable({ apis: ['setTimeout'] });
 
 /** SpringPad under a consumer, its picture `width` by `height`, its tracks 200 px long. */
 export function mountSpring(consumer: Consumer, start: Ease, more: Partial<SpringPadProps> & { touch?: boolean; width?: number; height?: number; round?: (page: ReactNode) => ReactNode } = {}) {
