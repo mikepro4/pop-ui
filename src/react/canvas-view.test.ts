@@ -7,15 +7,16 @@ import { attachedListeners } from './listeners.test-helper.ts';
 import { cleanup, mount, rightClick } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type ReactNode } from 'react';
+import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { AREA, areaOf, click, down, drag, drawnAt, fingers, FITTED, FRAME, layArea, lookFor, move, press, said, turnWheel, up } from './canvas.test-helper.ts';
+import { AREA, areaOf, click, composed, down, drag, drawnAt, fingers, FITTED, FRAME, layArea, lookFor, move, press, said, turnWheel, up } from './canvas.test-helper.ts';
 import { CanvasView, CanvasViewProvider, useCanvasView, type CanvasViewNow, type CanvasViewProps, type HowSeen } from './canvas-view.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { HoldCommits } from './commit-hold.ts';
 import { FIT, type View } from './frame-view.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { Popover } from './popover.ts';
 
 useTestClock();
 let laid: ReturnType<typeof layArea>;
@@ -79,10 +80,39 @@ test('a frame is fitted with air round it, never past its own pixels', () => {
   stage();
   isDrawn(FIT, 'fitted');
   assert.ok(near(drawnAt().scale, (1000 - 48) / 1920, 1e-6), 'the widest that leaves 24 px at each side');
+  assert.equal(areaOf().querySelector<HTMLElement>('.pu-canvas__frame')!.style.transform, 'translate(var(--pu-view-x), var(--pu-view-y)) scale(var(--pu-view-zoom))');
   assert.ok(areaOf().hasAttribute('data-fitted') && areaOf().hasAttribute('data-placed') && !areaOf().hasAttribute('data-viewing'));
   cleanup();
   stage({ frame: { width: 400, height: 300 } });
   assert.deepEqual(drawnAt(), { scale: 1, x: 300, y: 150 }, 'a small frame at 100%, in the middle');
+});
+
+test('at rest the frame stands on whole pixels of the screen, wherever the area is; under a hand it goes where the hand does', async () => {
+  const screen = dom as unknown as { devicePixelRatio: number };
+  const before = screen.devicePixelRatio;
+  try {
+    for (const [density, top] of [[1, 20], [1, 20.4], [2, 20], [2, 20.25]] as const) {
+      screen.devicePixelRatio = density;
+      laid.now.top = top;
+      stage();
+      const { x, y } = drawnAt();
+      const onScreen = [(AREA.left + x) * density, (top + y) * density];
+      assert.ok(onScreen.every((n) => near(n, Math.round(n), 1e-6)), `${density}×, at ${top}: ${onScreen.join(', ')}`);
+      isDrawn(FIT, 'and no more than half a pixel away', FRAME, { ...AREA, top });
+      cleanup();
+    }
+    screen.devicePixelRatio = 1;
+    laid.now.top = AREA.top;
+    stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
+    const from = drawnAt();
+    turnWheel({ deltaX: 0.4, deltaY: 1.3 });
+    await frame();
+    assert.ok(near(drawnAt().x, from.x - 0.4, 1e-3) && near(drawnAt().y, from.y - 1.3, 1e-3));
+    await wait(200);
+  } finally {
+    if (before === undefined) delete (screen as { devicePixelRatio?: number }).devicePixelRatio;
+    else screen.devicePixelRatio = before;
+  }
 });
 
 test('what stands on the picture is told its places in the page, at the moment it asks', async () => {
@@ -286,7 +316,7 @@ test('Space tapped is the application’s, held with a drag it pans, and it choo
   await act(async () => key(area, 'keyup', ' '));
   await frame();
   assert.equal(played, 1, 'a hold that has panned is not a tap');
-  assert.ok(!area.hasAttribute('data-pu-cursor'));
+  assert.equal(area.getAttribute('data-pu-cursor'), 'arrow');
 });
 
 test('Esc in a pan gives the view back, and tells nothing', async () => {
@@ -340,6 +370,28 @@ test('the keys answer inside the view, in the whole window, or nowhere; never wh
   assert.equal(told.views.length, 2);
 });
 
+test('an input method keeps its keys, a layer over the picture has the window\'s, and a drag is not zoomed away', async () => {
+  const told = stage({ keys: 'window', beside: h(Popover, { key: 'p', defaultOpen: true, label: 'More', trigger: h('button', {}, 'More'), children: 'Words' }) });
+  await press(dom.document.body, '0', { metaKey: true });
+  assert.equal(told.views.length, 0, 'under a layer');
+  await press(dom.document.body, 'Escape');
+  await wait(200);
+  assert.ok(composed(dom.document.body, '0', { metaKey: true }) && composed(dom.document.body, ' '));
+  assert.equal(told.views.length, 0);
+  await press(dom.document.body, '0', { metaKey: true });
+  await wait(300);
+  assert.equal(told.views.length, 1);
+  // Its own while the hand pans, or the browser would zoom the page: and it does nothing.
+  await act(async () => key(areaOf(), 'keydown', ' '));
+  await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
+  const [from, event] = [drawnAt(), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '-', metaKey: true })];
+  act(() => void areaOf().dispatchEvent(event));
+  await frame();
+  assert.deepEqual([event.defaultPrevented, told.views.length, drawnAt()], [true, 1, from]);
+  await up({ x: 360, y: 300 });
+  await act(async () => key(areaOf(), 'keyup', ' '));
+});
+
 test('two fingers zoom and pan at once; what is under each stays under it', async () => {
   const told = stage();
   const a = told.now().toFrame({ x: 400, y: 300 });
@@ -349,6 +401,53 @@ test('two fingers zoom and pan at once; what is under each stays under it', asyn
   assert.ok(Math.hypot(nowA.x - 300, nowA.y - 350) < 1 && Math.hypot(nowB.x - 800, nowB.y - 350) < 1, `${JSON.stringify([nowA, nowB])}`);
   assert.deepEqual(told.views.map(([, how]) => how), ['pinch'], 'told once, as they lift');
   assert.ok(near(told.now().scale, 2.5 * FITTED, 1e-6));
+});
+
+test('fingers that go past what the view allows find the picture under them again on their way back', async () => {
+  const told = stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
+  const from = drawnAt();
+  const [a, b] = [{ x: 400, y: 300 }, { x: 600, y: 300 }];
+  const by = (dx: number, dy: number): [typeof a, typeof b] => [{ x: a.x + dx, y: a.y + dy }, { x: b.x + dx, y: b.y + dy }];
+  await fingers([[a, b], by(2000, 1500)], { lift: false });
+  assert.ok(near(drawnAt().x, 1000 - 48) && near(drawnAt().y, 600 - 48), 'held at its limit');
+  await act(async () => {
+    for (const [i, one] of by(-100, 40).entries()) pointer(areaOf(), 'pointermove', one.x, { y: one.y, pointerId: 11 + i, pointerType: 'touch' });
+  });
+  await frame();
+  assert.ok(near(drawnAt().x, from.x - 100) && near(drawnAt().y, from.y + 40), JSON.stringify([from, drawnAt()]));
+  // Closer than it goes, and apart again.
+  await act(async () => {
+    for (const [i, x] of [495, 505].entries()) pointer(areaOf(), 'pointermove', x, { y: 300, pointerId: 11 + i, pointerType: 'touch' });
+  });
+  await frame();
+  assert.ok(near(drawnAt().scale, 0.1, 1e-6));
+  await act(async () => {
+    for (const [i, one] of [a, b].entries()) pointer(areaOf(), 'pointermove', one.x, { y: one.y, pointerId: 11 + i, pointerType: 'touch' });
+  });
+  await frame();
+  assert.ok(near(drawnAt().scale, from.scale, 1e-6) && near(drawnAt().x, from.x) && near(drawnAt().y, from.y));
+  for (const [i, one] of [a, b].entries()) await up(one, { pointerId: 11 + i, pointerType: 'touch' });
+  assert.equal(told.views.length, 0, 'and there it is where it was');
+});
+
+test('two fingers that rest on the picture and lift tell nothing, though its corner stands between two pixels', async () => {
+  const told = stage({ view: { zoom: 0.7305 / FITTED, x: 0.5, y: 0.5 } });
+  const from = drawnAt();
+  assert.ok(Math.abs(lookFor({ zoom: 0.7305 / FITTED, x: 0.5, y: 0.5 }).x - from.x) > 0.1, 'it is drawn a part of a pixel away');
+  await fingers([[{ x: 400, y: 300 }, { x: 600, y: 300 }]]);
+  assert.deepEqual([told.views.length, drawnAt()], [0, from]);
+});
+
+test('its place in the page is measured once a frame, however often it is asked', async () => {
+  const told = stage();
+  await frame();
+  const before = laid.asked;
+  for (let i = 0; i < 5; i += 1) told.now().toFrame({ x: 100 + i, y: 100 });
+  assert.equal(laid.asked - before, 1);
+  laid.now.left += 100;
+  await frame();
+  assert.ok(near(told.now().toFrame({ x: AREA.left + 100 + 500, y: 320 }).x, 960, 1.1), 'and anew in the next');
+  assert.equal(laid.asked - before, 2);
 });
 
 test('a double tap on the ground fits; one tap does not, nor two taps of a finger that has pinched', async () => {
@@ -376,6 +475,13 @@ test('resized, a fitted view stays fitted and any other keeps its scale and its 
   await wait(200);
   assert.equal(told.views.length, 0, 'the view is what it was');
   assert.ok(near(told.now().scale, 752 / 1920, 1e-9), 'and its scale is known');
+  // It read 50% before, and 39% since: 50% is news.
+  await press(areaOf(), '=', { metaKey: true });
+  await wait(300);
+  assert.equal(said(), '50%');
+  await press(areaOf(), '1', { shiftKey: true });
+  await wait(300);
+  assert.equal(said(), '39%');
 
   Object.assign(laid.now, { width: 1000 });
   resize.fire(areaOf());
@@ -457,11 +563,23 @@ const registry = defineMenus({ commands: { a: { label: 'Paste here', run: () => 
 test('a right click on the ground opens the picture’s menu, never the browser’s', () => {
   stage();
   assert.ok(rightClick(areaOf(), 300, 300).defaultPrevented, 'without a registry nothing opens');
-  assert.equal(dom.document.querySelector('[role="menu"]'), null);
+  assert.ok(dom.document.querySelector('[role="menu"]') === null);
   cleanup();
   stage({ label: 'Stage', wrap: (node) => h(ContextMenuProvider, { registry, children: node }) });
   assert.ok(rightClick(areaOf(), 300, 300).defaultPrevented);
   assert.match(dom.document.querySelector('[role="menu"]')?.textContent ?? '', /Stage.*Paste here/);
+});
+
+test('while the hand has the picture, a right click opens nothing', async () => {
+  stage({ view: { zoom: 3, x: 0.5, y: 0.5 }, wrap: (node) => h(ContextMenuProvider, { registry, children: node }) });
+  await act(async () => key(areaOf(), 'keydown', ' '));
+  await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
+  assert.ok(rightClick(areaOf(), 360, 300).defaultPrevented);
+  assert.ok(dom.document.querySelector('[role="menu"]') === null);
+  await up({ x: 360, y: 300 });
+  await act(async () => key(areaOf(), 'keyup', ' '));
+  rightClick(areaOf(), 360, 300);
+  assert.ok(dom.document.querySelector('[role="menu"]') !== null);
 });
 
 test('a finger held on the ground opens it too', async () => {
@@ -530,6 +648,22 @@ test('a read-out stands outside the view, in a bar, through a provider round bot
   assert.equal(button.textContent, 'Scale, 100%');
 });
 
+test('a provider goes round one view: with two in it, it is said while developing', () => {
+  const warned: string[] = [];
+  const before = console.warn;
+  console.warn = (...words: unknown[]) => void warned.push(words.join(' '));
+  const view = (key: string): ReactNode => h(CanvasView, { frame: FRAME, key });
+  try {
+    const m = mount(h(StrictMode, null, h(CanvasViewProvider, null, view('a'))));
+    m.render(h(StrictMode, null, h(CanvasViewProvider, null, view('b'))));
+    assert.deepEqual(warned, [], 'one, and one after another');
+    m.render(h(StrictMode, null, h(CanvasViewProvider, null, view('b'), view('c'))));
+    assert.match(warned.join(), /goes round one view/);
+  } finally {
+    console.warn = before;
+  }
+});
+
 test('its words are the application’s', () => {
   stage({ beside: h(CanvasView.Zoom, { key: 'z' }), wrap: (node) => h(MessagesProvider, { messages: { canvas: { canvas: 'Bild', zoom: 'Zoom', zoomOf: (n) => `${n} %` } }, children: node }) });
   assert.equal(areaOf().getAttribute('aria-label'), 'Bild');
@@ -559,6 +693,7 @@ test('drawn on a server it says what it is, and a browser takes it as it is', as
   const html = renderToString(tree);
   assert.match(html, /role="region"/);
   assert.match(html, /aria-label="Stage"/);
+  assert.match(html, /data-pu-cursor="arrow"/);
   assert.match(html, /<i>picture<\/i>/);
   const host = dom.document.createElement('div');
   host.innerHTML = html;

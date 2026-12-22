@@ -4,7 +4,7 @@
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
+import { cleanup, mount, rightClick } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useContext, useState, type ReactNode } from 'react';
@@ -13,8 +13,12 @@ import { AREA, areaOf, click, down, drag, drawnAt, FITTED, FRAME, layArea, move,
 import { CanvasContext, type CanvasKit } from './canvas-context.ts';
 import { ORDER, type Grab, type Spot, type Taker } from './canvas-press.ts';
 import { CanvasView, type HowSeen } from './canvas-view.ts';
+import { typeInto } from './consumers.test-helper.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import type { View } from './frame-view.ts';
 import { Popover } from './popover.ts';
+import { TextField } from './text-field.ts';
+import { useLongPress } from './use-long-press.ts';
 
 useTestClock();
 let laid: ReturnType<typeof layArea>;
@@ -35,7 +39,7 @@ const PEN = { pointerType: 'pen', pointerId: 9 };
 
 type Stage = { kit: CanvasKit; heard: string[]; spots: Spot[]; views: [View, HowSeen][]; take(taker: Partial<Taker>): () => void; show(view: View): void };
 /** A view, and a way to add takers to it. */
-function stage(more: { view?: View; children?: ReactNode } = {}): Stage {
+function stage(more: { view?: View; children?: ReactNode; wrap?: (node: ReactNode) => ReactNode } = {}): Stage {
   const out: Stage = { kit: null as unknown as CanvasKit, heard: [], spots: [], views: [], take: (taker) => out.kit.presses.take({ order: ORDER.things, ...taker }), show: () => {} };
   function Inside(): null {
     out.kit = useContext(CanvasContext)!;
@@ -46,7 +50,7 @@ function stage(more: { view?: View; children?: ReactNode } = {}): Stage {
     out.show = (next) => flushSync(() => setView(next));
     return h(CanvasView, { frame: FRAME, view, onView: (next, how) => (out.views.push([next, how]), setView(next)), children: [h(Inside, { key: 'i' }), more.children] });
   }
-  mount(h(Stage));
+  mount((more.wrap ?? ((node) => node))(h(Stage)));
   return out;
 }
 /** A grab that writes down its life. */
@@ -225,8 +229,9 @@ test('Esc, a lost pointer and a window that is left cancel; what is left of the 
     s.heard.length = 0;
     await down({ x: 300, y: 300 });
     await act(async () => end());
-    await up({ x: 300, y: 300 });
     assert.deepEqual(s.heard, ['thing done'], `${what}, before it travelled`);
+    await up({ x: 300, y: 300 });
+    assert.deepEqual(s.heard, ['thing done']);
   }
 });
 
@@ -238,6 +243,25 @@ test('a drag that a part refuses is nobody’s, and leaves no cursor', async () 
   assert.equal(gestureNow(), null);
   await click({ x: 300, y: 300 });
   assert.deepEqual(s.heard.slice(2), ['thing tap', 'thing done'], 'and the next press is whole');
+});
+
+test('a release nobody hears: a press that drags nothing is over as the pointer comes back, or as another begins', async () => {
+  const s = stage();
+  s.take({ press: () => noted(s, 'thing', { start: null }), over: (spot) => (spot ? 'grab' : undefined) });
+  const watch = attachedListeners();
+  try {
+    for (const next of [rest, down]) {
+      s.heard.length = 0;
+      await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+      await next({ x: 400, y: 300 });
+      assert.deepEqual(s.heard, ['thing done']);
+      if (next === rest) assert.equal(areaOf().getAttribute('data-pu-cursor'), 'grab', 'and the picture answers the pointer again');
+    }
+    await up({ x: 400, y: 300 });
+    assert.deepEqual(watch.byType(), { 'window keydown': 1 }, 'only what waits for a key, to bring the ring');
+  } finally {
+    watch.stop();
+  }
 });
 
 test('a second finger gives back what the first had, and the view goes with the two from where it stands', async () => {
@@ -302,6 +326,27 @@ test('a pen draws beside a resting palm: the palm chooses nothing, moves nothing
   assert.equal(s.views.length, 0);
 });
 
+test('a third finger beside the two does nothing, nor does a palm while the pen that gave up its drag is still down', async () => {
+  const s = stage();
+  s.take({ press: () => noted(s, 'thing') });
+  await down({ x: 300, y: 300 }, FINGER);
+  await down({ x: 500, y: 300 }, OTHER);
+  const third = { pointerType: 'touch', pointerId: 7 };
+  await drag([{ x: 400, y: 200 }, { x: 440, y: 200 }], third);
+  await click({ x: 400, y: 200 }, third);
+  await up({ x: 300, y: 300 }, FINGER);
+  await up({ x: 500, y: 300 }, OTHER);
+  assert.deepEqual(s.heard, ['thing done'], 'the first finger’s, as the second came');
+  s.heard.length = 0;
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], PEN, false);
+  await act(async () => key(areaOf(), 'keydown', 'Escape'));
+  await click({ x: 600, y: 500 }, FINGER);
+  await up({ x: 340, y: 300 }, PEN);
+  assert.deepEqual(s.heard, ['thing start', 'thing move', 'thing cancel', 'thing done']);
+  await click({ x: 600, y: 500 }, FINGER);
+  assert.deepEqual(s.heard.slice(4), ['thing tap', 'thing done']);
+});
+
 test('a pen that lands while two fingers hold the view ends their hold where it is', async () => {
   const s = stage();
   s.take({ press: () => noted(s, 'thing') });
@@ -325,7 +370,7 @@ test('the cursor is the first part’s that is under the pointer, asked once a f
   s.take({ order: ORDER.handles, over: (spot) => (spot && spot.at.x > 900 ? 'resize-ew' : undefined) });
   s.take({ order: ORDER.things, over: (spot) => void asked.push(spot && 'here') });
   await rest(onPage({ x: 800, y: 500 }));
-  assert.equal(areaOf().getAttribute('data-pu-cursor'), null);
+  assert.equal(areaOf().getAttribute('data-pu-cursor'), 'arrow');
   asked.length = 0;
   await act(async () => {
     for (let i = 0; i < 5; i += 1) pointer(areaOf(), 'pointermove', onPage({ x: 901 + i, y: 500 }).x, { y: 300, buttons: 0 });
@@ -336,16 +381,40 @@ test('the cursor is the first part’s that is under the pointer, asked once a f
   assert.equal(areaOf().getAttribute('data-pu-cursor'), 'resize-ew');
   turnWheel({ deltaX: -100, deltaY: 0 });
   await frame();
-  assert.equal(areaOf().getAttribute('data-pu-cursor'), null, 'the picture has gone from under it');
+  assert.equal(areaOf().getAttribute('data-pu-cursor'), 'arrow', 'the picture has gone from under it');
   await act(async () => pointer(areaOf(), 'pointerleave', 0, { y: 0, buttons: 0 }));
   await frame();
   assert.equal(asked.at(-1), null);
   await wait(200);
 });
 
+test('what has the keyboard by a press has no ring, until a key is used, wherever it is', async () => {
+  const s = stage();
+  const ringless = (): boolean => areaOf().hasAttribute('data-by-press');
+  const typed = (target: Element, name: string): Promise<void> => act(async () => key(target, 'keydown', name));
+  assert.ok(!ringless(), 'nobody has pressed yet');
+  for (const more of [{}, FINGER, PEN]) {
+    await click({ x: 300, y: 300 }, more);
+    assert.ok(ringless());
+    for (const name of ['Shift', 'Alt', 'Control', 'Meta']) await typed(areaOf(), name);
+    assert.ok(ringless(), 'a key that is held with a press is none');
+    await typed(more === FINGER ? areaOf() : dom.document.body, 'Tab');
+    assert.ok(!ringless());
+  }
+  // A menu gives the keyboard back when it closes: to a hand, or to the keys.
+  for (const [how, mark] of [['pointer', true], ['hold', true], ['keyboard', false]] as const) {
+    await act(async () => void s.kit.presses.menu({ x: 300, y: 300, how }));
+    assert.equal(ringless(), mark, how);
+    await typed(areaOf(), 'Escape');
+    assert.ok(!ringless());
+  }
+});
+
+/** As a browser tells it, after the release of the second press. */
+const twice = (at: { x: number; y: number }, more: object = {}): void => act(() => void areaOf().dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, clientX: at.x, clientY: at.y, ...more })));
+
 test('a double press is offered in order; under a finger one that is nobody’s fits the picture', async () => {
   const s = stage();
-  const twice = (at: { x: number; y: number }, more: object = {}): void => act(() => void areaOf().dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true, clientX: at.x, clientY: at.y, ...more })));
   s.take({ press: () => noted(s, 'thing'), double: (spot) => spot.at.x < 960 && Boolean(s.heard.push('double')) });
   await click({ x: 300, y: 300 });
   await click({ x: 300, y: 300 });
@@ -364,6 +433,189 @@ test('a double press is offered in order; under a finger one that is nobody’s 
   await click({ x: 700, y: 300 }, FINGER);
   assert.deepEqual(s.views.map(([, how]) => how), ['fit']);
   await wait(300);
+});
+
+test('a drag that comes quickly after a click is no double press, though a browser says so as it ends', async () => {
+  const s = stage();
+  let more: Partial<Grab> = {};
+  s.take({ press: () => noted(s, 'thing', more), double: () => Boolean(s.heard.push('double')) });
+  // One that drags something, one that drags nothing, and one that is given up.
+  for (const [start, esc] of [[undefined, false], [null, false], [undefined, true]] as const) {
+    more = start === null ? { start } : {};
+    await click({ x: 300, y: 300 });
+    await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+    if (esc) await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+    await up({ x: 340, y: 300 });
+    twice({ x: 340, y: 300 });
+    assert.ok(!s.heard.includes('double'), `${start} ${esc}`);
+  }
+  await click({ x: 300, y: 300 });
+  await click({ x: 300, y: 300 });
+  twice({ x: 300, y: 300 });
+  assert.equal(s.heard.at(-1), 'double');
+});
+
+test('a hold that has opened a menu drags nothing as the finger goes on', async () => {
+  const registry = defineMenus({ commands: { a: { label: 'Paste here', run: () => {} } }, menus: { canvas: ['a'], window: ['a'] }, window: 'window' });
+  const s = stage({ wrap: (node) => h(ContextMenuProvider, { registry, children: node }) });
+  s.take({ press: () => noted(s, 'thing'), double: () => Boolean(s.heard.push('double')), menu: () => Boolean(s.heard.push('menu')) });
+  await down({ x: 300, y: 300 }, FINGER);
+  await wait(480);
+  assert.deepEqual(s.heard, ['menu']);
+  await move({ x: 340, y: 300 }, FINGER);
+  await up({ x: 340, y: 300 }, FINGER);
+  assert.deepEqual(s.heard, ['menu', 'thing done']);
+  // Nor does a mouse whose other button has opened one, moved or not; and it is no half of a double press.
+  s.heard.length = 0;
+  for (const to of [340, 300]) {
+    await down({ x: 300, y: 300 });
+    rightClick(areaOf(), 300, 300);
+    await move({ x: to, y: 300 });
+    await up({ x: to, y: 300 });
+    twice({ x: to, y: 300 });
+  }
+  assert.deepEqual(s.heard, ['menu', 'thing done', 'menu', 'thing done']);
+});
+
+test('a hold that what is round the picture answers is no press on it: nothing is chosen as it lifts, nor dragged as it goes on', async () => {
+  const answered: string[] = [];
+  /** A row with a menu of its own, whose hold is no provider's. */
+  function Row(props: { answers: boolean; children: ReactNode }): ReactNode {
+    const { handlers } = useLongPress(() => void answered.push('menu'), { accept: () => props.answers });
+    return h('div', { style: { userSelect: 'none' }, ...handlers }, props.children);
+  }
+  for (const answers of [true, false]) {
+    const s = stage({ wrap: (node) => h(Row, { answers, children: node }) });
+    s.take({ press: () => noted(s, 'thing') });
+    for (const to of [300, 340]) {
+      await down({ x: 300, y: 300 }, FINGER);
+      await wait(480);
+      await move({ x: to, y: 300 }, FINGER);
+      await up({ x: to, y: 300 }, FINGER);
+    }
+    // One that nobody answers is a press as ever, however long it was held.
+    assert.deepEqual(s.heard, answers ? ['thing done', 'thing done'] : ['thing tap', 'thing done', 'thing start', 'thing move', 'thing end', 'thing done']);
+    cleanup();
+  }
+  assert.deepEqual(answered, ['menu', 'menu']);
+});
+
+test('a travel that drags nothing is refused before anything is done for it: what is typed elsewhere stays as it is', async () => {
+  const kept: string[] = [];
+  const s = stage({ wrap: (node) => h('div', null, node, h(TextField, { label: 'Name', defaultValue: 'Title', onCommit: (c) => void kept.push(c.value) })) });
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-textfield__input')!;
+  const type = async (words: string): Promise<void> => {
+    await act(async () => field.focus());
+    await typeInto(field, words);
+  };
+  // `null`: the press is this part's, and whoever is asked after it hears nothing of it.
+  const leave = s.take({ press: () => noted(s, 'thing', { start: null }) });
+  s.take({ order: ORDER.ground, press: () => noted(s, 'ground') });
+  await type('Titles');
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], FINGER, false);
+  assert.deepEqual([s.heard, kept], [[], []]);
+  assert.ok(dom.document.activeElement === field);
+  // As it lifts, too: a browser that has no scroll to make of it cancels no pointer.
+  await up({ x: 340, y: 300 }, FINGER);
+  assert.deepEqual([s.heard, kept], [['thing done'], []]);
+  // One that does brings the keyboard, and the field has kept its words before the thing is taken hold of.
+  leave();
+  s.take({ press: () => noted(s, 'thing', { start: () => void s.heard.push(`with ${kept.at(-1)}`) }) });
+  await type('Titles 2');
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], FINGER);
+  assert.equal(s.heard[1], 'with Titles 2');
+});
+
+/** A view beside a field; `kept` is what the application does as the field keeps what was typed in it. */
+async function beside(kept: (s: Stage) => void): Promise<Stage> {
+  const s = stage({ wrap: (node) => h('div', null, node, h(TextField, { label: 'Name', defaultValue: 'Title', onCommit: () => (s.heard.push('kept'), kept(s)) })) });
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-textfield__input')!;
+  await act(async () => field.focus());
+  await typeInto(field, 'Titles');
+  return s;
+}
+const WAYS = { 'a mouse, pressed': [{}, 0], 'a mouse, dragged': [{}, 60], 'a finger, pressed': [FINGER, 0], 'a finger, dragged': [FINGER, 60] } as const;
+
+test('a press is on what was seen there; it acts when what was typed is kept, on a picture that stands still', async () => {
+  for (const [name, [how, by]] of Object.entries(WAYS)) {
+    const s = await beside(() => s.kit.surface.zoomTo(2));
+    const asked: Spot[] = [];
+    s.take({ press: (spot) => (s.heard.push('asked'), asked.push(spot), noted(s, 'thing', { begin: () => void s.heard.push(`begins at ${drawnAt().scale}`) })) });
+    const [seen, to] = [onPage({ x: 700, y: 400 }), { x: onPage({ x: 700, y: 400 }).x + by, y: 300 }];
+    await (by ? drag([seen, to], how) : click(seen, how));
+    assert.deepEqual(s.heard.slice(0, 4), ['asked', 'kept', 'begins at 2', by ? 'thing start' : 'thing tap'], name);
+    assert.ok(asked.length === 1 && near(asked[0]!.at.x, 700) && near(asked[0]!.at.y, 400), name);
+    // What is dragged stays under the pointer, wherever the zoom has taken it.
+    if (by) assert.ok(near(onPage(s.spots.at(-1)!.at).x, to.x) && near(onPage(s.spots.at(-1)!.at).y, to.y), name);
+    cleanup();
+  }
+});
+
+test('a part that goes as what was typed is kept does nothing more with the press', async () => {
+  for (const [name, [how, by]] of Object.entries(WAYS)) {
+    const s = await beside(() => leave());
+    const leave = s.take({ press: () => noted(s, 'thing', { begin: () => void s.heard.push('begins') }) });
+    s.take({ order: ORDER.handles, press: () => ({ begin: () => void s.heard.push('box begins'), tap: () => void s.heard.push('box tap') }) });
+    await (by ? drag([{ x: 300, y: 300 }, { x: 300 + by, y: 300 }], how) : click({ x: 300, y: 300 }, how));
+    assert.deepEqual(s.heard, ['kept', 'thing done'], name);
+    cleanup();
+  }
+});
+
+/** `under` is what the page has at any place; the end of a finger's touch, which comes after its pointer's, on what was
+ *  pressed: true where the browser is kept from making a click of it. */
+async function overPicture(play: (over: { under: Element | null; asked: number[][]; isStopped(on?: Element): boolean }) => Promise<void>): Promise<void> {
+  const over = {
+    under: areaOf() as Element | null,
+    asked: [] as number[][],
+    isStopped(on: Element = areaOf()): boolean {
+      const event = new dom.Event('touchend', { bubbles: true, cancelable: true });
+      act(() => void on.dispatchEvent(event));
+      return event.defaultPrevented;
+    },
+  };
+  // Those of the tests before, which had no such end.
+  over.isStopped();
+  Object.defineProperty(dom.document, 'elementFromPoint', { configurable: true, value: (...at: number[]) => (over.asked.push(at), over.under) });
+  try {
+    await play(over);
+  } finally {
+    delete (dom.document as unknown as Record<string, unknown>).elementFromPoint;
+  }
+}
+
+test('what a finger’s tap brings under it is not pressed by that same tap', async () => {
+  const s = stage();
+  await overPicture(async (over) => {
+    const leave = s.take({ press: () => ({ tap: () => void (over.under = dom.document.body), start: null }) });
+    await click({ x: 300, y: 320 }, FINGER);
+    assert.deepEqual([over.isStopped(), over.asked], [true, [[300, 320]]]);
+    // A mouse's click is made of its own press and release: nothing waits for it.
+    await click({ x: 300, y: 320 });
+    assert.equal(over.isStopped(), false);
+    leave();
+    // Where nothing new is, the browser makes its click as ever.
+    over.under = areaOf();
+    await click({ x: 500, y: 320 }, FINGER);
+    assert.equal(over.isStopped(), false);
+    // The view itself goes: the end of the touch comes to what was pressed alone.
+    const area = areaOf();
+    s.take({ press: () => ({ tap: () => (cleanup(), void (over.under = dom.document.body)) }) });
+    await click({ x: 700, y: 320 }, FINGER);
+    assert.deepEqual([area.isConnected, over.isStopped(area)], [false, true]);
+  });
+});
+
+test('what the second tap of two opens under the finger has its click: a field takes the keyboard by it', async () => {
+  const s = stage();
+  await overPicture(async (over) => {
+    s.take({ press: () => noted(s, 'thing'), double: () => ((over.under = dom.document.body), true) });
+    for (const _ of [1, 2]) {
+      await click({ x: 300, y: 320 }, FINGER);
+      assert.equal(over.isStopped(), false);
+    }
+    assert.ok(over.under === dom.document.body, 'it was opened');
+  });
 });
 
 test('a press that closes something over the picture does nothing on it', async () => {
@@ -385,9 +637,15 @@ test('⌃ with a press on a Mac is a right click, and nobody’s drag; the other
   try {
     s.take({ press: () => noted(s, 'thing') });
     await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], { ctrlKey: true });
-    await down({ x: 300, y: 300 }, { button: 2, buttons: 2 });
-    await up({ x: 300, y: 300 }, { button: 2 });
+    await act(async () => s.kit.surface.zoomTo(2));
+    await frame();
+    for (const [button, buttons] of [[2, 2], [1, 4]] as const) {
+      await down({ x: 300, y: 300 }, { button, buttons });
+      await up({ x: 300, y: 300 }, { button });
+    }
     assert.deepEqual(s.heard, []);
+    assert.ok(drawnAt().scale < 2, 'and what eases goes on');
+    await wait(300);
   } finally {
     if (platform) Object.defineProperty(dom.navigator, 'platform', platform);
     else delete (dom.navigator as unknown as Record<string, unknown>).platform;
@@ -404,13 +662,14 @@ test('a part that goes gives back what it has in hand; the view that goes, all o
     assert.deepEqual(s.heard, ['thing start', 'thing move', 'thing cancel', 'thing done']);
     assert.equal(gestureNow(), null);
     await up({ x: 340, y: 300 });
-    assert.deepEqual(watch.byType(), {});
+    assert.deepEqual(watch.byType(), { 'window keydown': 1 }, 'only what waits for a key, to bring the ring');
     s.heard.length = 0;
     s.take({ press: () => noted(s, 'thing') });
     await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+    const area = areaOf();
     cleanup();
     assert.deepEqual(s.heard, ['thing start', 'thing move', 'thing cancel', 'thing done']);
-    assert.deepEqual(watch.byType(), {});
+    assert.deepEqual([watch.byType(), area.hasAttribute('data-by-press')], [{}, false]);
   } finally {
     watch.stop();
   }

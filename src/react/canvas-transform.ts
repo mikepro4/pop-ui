@@ -61,6 +61,9 @@ const settleSide = (next: number, was: number): number => (was > 0 ? Math.max(0.
 
 /** Whether a transform changes nothing: a gesture that ends where it began. */
 export const isStill = (t: Transform): boolean => !t.dx && !t.dy && t.sx === 1 && t.sy === 1 && !t.turn;
+/** Whether two of one gesture say the same. */
+export const sameTransform = (a: Transform, b: Transform): boolean =>
+  a.dx === b.dx && a.dy === b.dy && a.sx === b.sx && a.sy === b.sy && a.turn === b.turn && a.pivot.x === b.pivot.x && a.pivot.y === b.pivot.y;
 
 /**
  * A box as a transform leaves it, by the arithmetic alone: for a thing `boxes` does not name. A box pulled off its own
@@ -95,7 +98,9 @@ export function invertTransform(t: Transform): Transform {
   const along = t.along ?? 0;
   const back = turnArrow({ x: -t.dx, y: -t.dy }, -t.turn - along);
   const { x, y } = turnArrow({ x: back.x / t.sx, y: back.y / t.sy }, along);
-  const undone: Transform = { ...t, dx: clean(x), dy: clean(y), sx: 1 / t.sx, sy: 1 / t.sy, turn: 0 - t.turn };
+  // What was scaled and then turned is scaled back along the axes the turn has left it with.
+  const leant = t.turn && t.sx !== t.sy ? { along: along + t.turn } : {};
+  const undone: Transform = { ...t, dx: clean(x), dy: clean(y), sx: 1 / t.sx, sy: 1 / t.sy, turn: 0 - t.turn, ...leant };
   return t.boxes ? told(undone, { ids: t.ids, box: { x: 0, y: 0, w: 0, h: 0 }, boxes: t.boxes }) : undone;
 }
 

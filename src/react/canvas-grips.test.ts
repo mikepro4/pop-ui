@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { intoBox, middleOf, turnPoint, type Box, type Point } from './canvas-math.ts';
-import { cursorOf, DESK_SIZES, gripAt, isSmall, knobOf, standsAt, TOUCH_SIZES, type Grip, type Gripped } from './canvas-grips.ts';
+import { cursorOf, DESK_SIZES, gripAt, gripSizes, isSmall, knobOf, standsAt, TOUCH_SIZES, type Grip, type Gripped } from './canvas-grips.ts';
 import { HANDLES, isCorner, pullOf, type HandleAt } from './canvas-transform.ts';
 
 const CORNERS = HANDLES.filter(isCorner);
@@ -44,6 +44,11 @@ test('every handle that is drawn is taken where it is drawn; a small box has its
         else assert.deepEqual(grip, { kind: 'handle', at }, `${said(box)}, ${at}`);
       }
     }
+});
+
+test('a side of 24 px has its handles, by a hair of dust under it too', () => {
+  const wide = (h: number): boolean => isSmall({ x: 0, y: 0, w: 300, h }, DESK_SIZES);
+  assert.deepEqual([wide(24), wide(23.9999), wide(23.98), wide(6)], [false, false, true, true]);
 });
 
 test('a target is 44 px across under a finger, however small the box: it grows outwards', () => {
@@ -96,6 +101,7 @@ test('the zones: 20 px square, 15 px out of each corner, turned with the box; ne
   }
   assert.equal(gripAt({ x: 212, y: 112 }, { x: 0, y: 0, w: 200, h: 100 }, MOUSE), null, 'not where nothing turns');
   assert.equal(gripAt({ x: 212, y: 112 }, { x: 0, y: 0, w: 200, h: 100 }, { ...turning, finger: true })?.kind, 'handle', 'a finger finds the handle there, not a zone it cannot see');
+  for (const turns of ['zones', 'knob'] as const) assert.equal(gripAt({ x: 212, y: 112 }, { x: 0, y: 0, w: 200, h: 100 }, { ...FINGER, handles: ['e', 'w'], turns }), null, 'nor where a corner has no handle');
 });
 
 test('the knob: 24 px above the middle of the top, turned with the box; between it and a corner, the nearer', () => {
@@ -118,4 +124,12 @@ test('the cursor is the one of the way a handle pulls on the screen: turned with
   assert.deepEqual(at('handle', 20), at('handle', 0));
   assert.deepEqual(at('handle', -90), at('handle', 90));
   assert.deepEqual([cursorOf({ kind: 'zone', at: 'ne' }), cursorOf({ kind: 'zone', at: 'ne' }, 45), cursorOf({ kind: 'zone', at: 'ne' }, -400), cursorOf({ kind: 'knob', at: 'n' }, 180)], ['turn-ne', 'turn-e', 'turn-n', 'turn-s']);
+});
+
+test('the sizes are the stylesheet’s where it says one: a page may have its own; else those it would have said', () => {
+  const said: Record<string, string> = { '--pu-selection-handle': ' 10px', '--pu-turn-stalk': '0px', '--pu-turn-zone': 'none' };
+  const of = (token: string): string => said[token] ?? '';
+  assert.deepEqual(gripSizes(false, of), { ...DESK_SIZES, mark: 10, stalk: 0 });
+  assert.deepEqual(gripSizes(true, of), { ...TOUCH_SIZES, mark: 10, stalk: 0 });
+  assert.deepEqual([gripSizes(false, () => ''), gripSizes(true, () => '')], [DESK_SIZES, TOUCH_SIZES]);
 });

@@ -32,7 +32,13 @@ export type CanvasMessages = {
   placeOf: (name: string, x: number, y: number) => string;
   sizeOf: (w: number, h: number) => string;
   turnedTo: (degrees: number) => string;
+  /** The read-out's: the size at rest and while it changes, the angle while a thing is turned ("−8°"). */
+  size: (w: number, h: number) => string;
+  angle: (degrees: number) => string;
 };
+
+/** A number as it is read: with a minus that is seen and said as one. */
+const read = (n: number): string => (n < 0 ? `−${-n}` : String(n));
 
 export const CANVAS_MESSAGES: CanvasMessages = {
   canvas: 'Picture',
@@ -51,9 +57,11 @@ export const CANVAS_MESSAGES: CanvasMessages = {
   things: (count) => `${count} things`,
   locked: 'Locked',
   isLocked: 'It is locked.',
-  placeOf: (name, x, y) => `${name}, ${x}, ${y}`,
+  placeOf: (name, x, y) => `${name}, ${read(x)}, ${read(y)}`,
   sizeOf: (w, h) => `${w} by ${h}`,
-  turnedTo: (degrees) => `Turned to ${degrees} ${Math.abs(degrees) === 1 ? 'degree' : 'degrees'}`,
+  turnedTo: (degrees) => `Turned to ${read(degrees)} ${Math.abs(degrees) === 1 ? 'degree' : 'degrees'}`,
+  size: (w, h) => `${w} × ${h}`,
+  angle: (degrees) => `${read(degrees)}°`,
 };
 
 /** The words in force where a part is drawn: POP UI's, with the consumer's `canvas` over them. */

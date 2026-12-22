@@ -1,7 +1,7 @@
 /*
  * CanvasView: the area a picture is looked at through, and the picture in it. The area is the window's ground, as large as
  * its place; it cuts what is in it and never scrolls. The frame is as large as its own units and stands where the view has
- * it, by three variables the view writes on the area: one change of style a frame, however much the picture holds.
+ * it, by a transform the part writes: three variables on the area, one change of style a frame, however much it holds.
  *
  *   rest       the frame where the view has it, its corner on a whole pixel of the screen
  *   viewing    data-viewing: a hand or a wheel moves it
@@ -9,9 +9,10 @@
  *   loading    a still well in the frame's box, where the picture will be
  *
  * Over the frame lies a layer in the area's own pixels, for what stands on the picture at one size at every zoom. Neither
- * takes a press: the area hears them all and says whose each is. What takes its own (a field on the picture, a button over
- * it) is given pointer-events: auto. Under a finger everything on it is the picture's (touch-action: none), and nothing of
- * the browser's own answers: no words selected, no callout.
+ * takes a press: the area hears them all and says whose each is, and marks the cursor on itself (data-pu-cursor, whose
+ * looks are the base's). What takes its own presses (a field on the picture, a button over it) is given pointer-events:
+ * auto. Under a finger everything on it is the picture's (touch-action: none), and nothing of the browser's own answers:
+ * no words selected, no callout.
  *
  * The zoom read-out is a quiet button of the scope's middle size (28 px at a desk). In a bar it is like any other there;
  * over the picture, in its bottom corner, it has the ground that everything over a picture has.
@@ -36,12 +37,17 @@
     /* It takes the keyboard from a press and shows nothing of it: what is chosen on the picture has a ring of its own. */
     outline: none;
     box-shadow: none;
-    cursor: var(--pu-cursor-arrow);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* But for what is typed in on the picture: where no words can be selected, Safari takes no key either. */
+  .pu-canvas :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .pu-canvas__frame {
@@ -50,7 +56,6 @@
     left: 0;
     overflow: hidden;
     overflow: clip;
-    transform: translate(var(--pu-view-x), var(--pu-view-y)) scale(var(--pu-view-zoom));
     transform-origin: 0 0;
     pointer-events: none;
   }
