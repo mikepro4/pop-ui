@@ -1076,6 +1076,50 @@ test('in a loop a change of either end changes both, and the bar’s foot says s
   assert.deepEqual([to.commits.length, value[0], value[2]], [1, [0, '#ff6f4e', 'coral'], [1, '#ff6f4e', 'coral']]);
 });
 
+test('a loop that came open is not said to be one; its first change closes it, whatever it is, and one undo gives it back as it came', async () => {
+  const OPEN: Sequence = [[0, '#d2467a', 'rose'], [0.4, '#2a6fd6'], [1, '#101418']];
+  const told = (): string[] => [at('.pu-stops__lane').getAttribute('aria-describedby') ?? '', find('.pu-stops__note')?.textContent ?? ''];
+  const ways: Record<string, () => Promise<unknown> | void> = {
+    'a stop moved': () => drag('.pu-stops__lane', [[0.4], [0.6]]),
+    'a stop moved by the keys': async () => {
+      await focus(stop(1));
+      tapKey('ArrowRight', { altKey: true });
+    },
+    'a stop added': () => drag('.pu-stops__bar', [[0.7]]),
+    'a stop recoloured': async () => {
+      await focus(stop(1));
+      press(at('.pu-colourvalue__field'));
+      press(at('.pu-colourpicker__swatches [aria-label="Coral"]'));
+    },
+    'spread evenly': () => {
+      rightClick(stop(1));
+      act(() => line('Spread evenly').click());
+    },
+  };
+  for (const [way, change] of Object.entries(ways)) {
+    show({ closes: true, start: OPEN });
+    assert.deepEqual(told(), ['', ''], 'its ends are not one yet');
+    await change();
+    assert.equal(to.commits.length, 1, way);
+    assert.deepEqual([value[0], value.at(-1), to.commits[0]!.from], [[0, '#d2467a', 'rose'], [1, '#d2467a', 'rose'], OPEN], way);
+    for (const list of to.inputs) assert.deepEqual(list.at(-1), [1, '#d2467a', 'rose'], `${way}: and so it is seen as it goes`);
+    assert.deepEqual([told()[0]!.endsWith('-loop'), told()[1]], [true, 'The first colour and the last are one'], way);
+    await act(async () => history.undo());
+    assert.ok(value === OPEN);
+    assert.deepEqual(told(), ['', '']);
+    cleanup();
+  }
+  // Its last recoloured, both take that; a gesture that comes back, or is given back, leaves it as it came.
+  show({ closes: true, start: OPEN });
+  await drag('.pu-stops__lane', [[0.4], [0.6], [0.4]]);
+  await drag('.pu-stops__lane', [[0.4], [0.6]], 'esc');
+  assert.deepEqual([to.commits.length, to.cancels.every((list) => list === OPEN), to.cancels.length, value === OPEN], [0, true, 2, true]);
+  await focus(stop(2));
+  press(at('.pu-colourvalue__field'));
+  press(at('.pu-colourpicker__swatches [aria-label="Coral"]'));
+  assert.deepEqual([value[0], value[2]], [[0, '#ff6f4e', 'coral'], [1, '#ff6f4e', 'coral']]);
+});
+
 test('several that differ: an empty bar and no stops; any change sets them all', async () => {
   show({ mixed: true });
   assert.deepEqual([at('.pu-stops__mixed').textContent, names().length, at('.pu-stops__edit').childElementCount, find('[role="listbox"]') === null], ['Mixed', 0, 0, true], 'its row keeps its room, empty');

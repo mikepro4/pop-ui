@@ -69,7 +69,8 @@ export type StopsProps = Controlled<readonly ColourStop[]> &
     label: string;
     /** Most stops. Default 128. */
     max?: number;
-    /** The sequence is read round a loop: its first and last are one colour, and a change of either changes both. */
+    /** The sequence is read round a loop: its first and last are one colour, and a change of either changes both. One given
+     *  with two that differ is closed by the first change of it. */
     closes?: boolean;
     /** Reads count colours of the sequence evenly, as the consumer's renderer does: the bar is painted with them (33; 1,001
      *  where a stop stands between those or two stand near one another), and "Copy as CSS" copies what it then shows.
@@ -116,6 +117,8 @@ const noWatch = (): (() => void) => () => {};
 const languageHere = (): string => document.documentElement.lang || 'en';
 const colourOf = (stop: ColourStop): LinkedColour => (stop[2] === undefined ? { value: stop[1] } : { value: stop[1], link: stop[2] });
 const share = (at: number): number => Math.min(1, Math.max(0, at));
+/** A loop closed: its last stop takes the first's colour, and what that follows. One closed already is handed back. */
+const closed = (list: Sequence): Sequence => recolourStop(list, 0, list[0]![1], list[0]![2], true);
 /** A place as the field writes it: in percent, to a tenth. */
 const percentOf = (at: number): number => Number((at * 100).toFixed(1));
 
@@ -356,6 +359,8 @@ export function Stops(props: StopsProps): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the gesture
 
+  /** What a gesture leaves of `base`: in a loop, one that is closed, though it came open; the very same when it came back. */
+  const mended = (next: Sequence, base: Sequence): Sequence => (latest.current.props.closes && !sameData(next, base) ? closed(next) : next);
   /** The list a commit of ours was made from, until the application gives another: what it still gives is not a change. */
   const sent = useRef<Sequence | null>(null);
   const commit = (value: Sequence, from: Sequence, gesture: string, called: string): unknown => {
@@ -399,9 +404,10 @@ export function Stops(props: StopsProps): JSX.Element {
         live.current = next;
         return next;
       },
-      tell(next, gesture, away = null) {
+      tell(to, gesture, away = null) {
         const l = live.current;
         if (l?.gesture !== gesture) return;
+        const next = mended(to, l.base);
         const changed = !sameData(next, l.now);
         l.now = next;
         l.off = away;
@@ -414,7 +420,7 @@ export function Stops(props: StopsProps): JSX.Element {
       end(gesture, last, called) {
         const l = live.current;
         if (l?.gesture !== gesture) return false;
-        const next = last ?? l.now;
+        const next = mended(last ?? l.now, l.base);
         close(gesture);
         if (sameData(next, l.base)) {
           unchoose(l);
@@ -482,8 +488,9 @@ export function Stops(props: StopsProps): JSX.Element {
     if (latest.current.off || !here.current) return false;
     const from = standing();
     const base = orderStops(from);
-    const next = change(base);
-    if (sameData(next, base) && !latest.current.props.mixed) return false;
+    const made = change(base);
+    if (sameData(made, base) && !latest.current.props.mixed) return false;
+    const next = latest.current.props.closes ? closed(made) : made;
     if (commit(next, from, nextGesture(kind), called) === false) return false;
     if (to !== undefined) chooseInstead(to);
     say(said ?? latest.current.words.stopsSaid(called, next.length));
@@ -656,7 +663,7 @@ export function Stops(props: StopsProps): JSX.Element {
     }
     const fit = fewerStops(p.alpha === false ? read.map(([at, hex]): ColourStop => [at, hex.slice(0, 7)]) : read, p.max ?? 128);
     settle(true);
-    act(() => (p.closes ? recolourStop(fit, 0, fit[0]![1], undefined, true) : fit), 'menu', w.pasteStops, 0);
+    act(() => fit, 'menu', w.pasteStops, 0);
   };
   const lines: MenuEntry[] = [
     { id: 'add', label: words.addStop, disabled: off || (count >= max ? words.stopsFull(max) : !putStop(ordered, widestPlace(ordered), max)), onSelect: () => void addAt(widestPlace(orderStops(standing())), 'menu') },
@@ -831,6 +838,8 @@ export function Stops(props: StopsProps): JSX.Element {
     else options.delete(index);
   });
   const shown = seen(held);
+  /** In a loop: the ends are one, as they are drawn and in what they follow. */
+  const tied = closes && !empty && !loading && lookOf(shown[0]![1]).paint === lookOf(shown[total - 1]![1]).paint && held[0]![2] === held[total - 1]![2];
   const written = off ? undefined : STOP_KEYS.map((one) => ariaKeys(one, platform)).join(' ');
   const stops = empty
     ? null
@@ -902,7 +911,7 @@ export function Stops(props: StopsProps): JSX.Element {
             {
               ref: laneRef,
               className: 'pu-stops__lane',
-              ...(empty ? {} : { role: 'listbox', ...named, 'aria-orientation': 'horizontal', 'aria-disabled': barred || undefined, 'aria-describedby': describedBy(reason && `${id}-why`, closes && `${id}-loop`) }),
+              ...(empty ? {} : { role: 'listbox', ...named, 'aria-orientation': 'horizontal', 'aria-disabled': barred || undefined, 'aria-describedby': describedBy(reason && `${id}-why`, tied && `${id}-loop`) }),
               onKeyDown,
               onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
                 steps.heed(event);
@@ -987,7 +996,7 @@ export function Stops(props: StopsProps): JSX.Element {
       ),
       // Its room is kept while there is no stop to show in it, so that nothing under it moves as one comes.
       at === null ? null : empty || loading ? h('div', { className: 'pu-stops__edit' }) : editRow(held[at]!, at),
-      closes && !loading ? h('p', { id: `${id}-loop`, className: 'pu-stops__note' }, words.loopCloses) : null,
+      tied ? h('p', { id: `${id}-loop`, className: 'pu-stops__note' }, words.loopCloses) : null,
       caption(reason, `${id}-why`),
       hosted.menu,
     ),
