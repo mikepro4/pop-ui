@@ -270,6 +270,16 @@ test('a finger that lands on a pick and slides away (a scroll) wears nothing; a 
   t.unmount();
 });
 
+test('the whole library opens from the strip with its find field in hand, also inside a part that keeps a ref on it', () => {
+  for (const ref of [undefined, () => {}]) {
+    const t = library({ layout: 'strip', ...(ref ? { ref } : {}) });
+    act(() => t.q('.pu-easelibrary__all').click());
+    const find = dom.document.querySelector('.pu-popover .pu-easelibrary__find');
+    assert.ok(find !== null && dom.document.activeElement === find, 'typed in at once');
+    t.unmount();
+  }
+});
+
 test('openAll opens a strip’s whole library as its last button does, once; where there is no strip it says so', () => {
   const t = library({ layout: 'strip' });
   let opened = false;

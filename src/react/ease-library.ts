@@ -113,6 +113,9 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const presets = props.presets ?? PRESETS;
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
+  // One ref callback for its life: React would let go of the element at every drawing, also while the strip's popover
+  // looks for its find field as it opens.
+  const rootRef = useMemo(() => joinRefs(root, props.ref), [props.ref]);
   const find = useRef<HTMLInputElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const [shelf, setShelf] = useState<Shelf>('all');
@@ -467,7 +470,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   );
 
   const rootProps = {
-    ref: joinRefs(root, props.ref),
+    ref: rootRef,
     'data-layout': layout,
     'data-shelf': shelf,
     onPointerLeave: (event: ReactPointerEvent) => {
