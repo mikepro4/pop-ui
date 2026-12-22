@@ -2,13 +2,14 @@
 // form; a search of every kind or inside the open one; the popover's title and foot; the thing that is on now, where the
 // browser opens; where the grid starts when the kind, the group or the view changes, and the tile in hand; heads of
 // unequal height, dense and compact groups; a hundred thousand items. What is pressed: library-presses.test.ts.
-import { turkishBrowser } from './dom.test-helper.ts';
+import { dom, turkishBrowser } from './dom.test-helper.ts';
 import { BOXES, KINDS, Page, RINGS, active, all, chips, chosen, field, got, heights, inView, item, key, q, room, scrollTo, scroller, tile, type, watchedSizes, type Props } from './library-page.test-helper.ts';
 import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type ReactNode } from 'react';
+import { act, createElement as h, Fragment, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { byWords, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem } from './library-browser.ts';
 import { learn, NO_HEIGHTS, placesOf, type Heights } from './library-window.ts';
 
@@ -232,6 +233,13 @@ test('another kind or group starts at the top; with a tile in hand, on its first
   m.render(h(Page, { got: g, more: { group: 'soft', items: BOXES.slice(0, 100) } }));
   same(tile('boxes-6'), sixth, 'the tile in hand is there still, the same element');
   same(active(), tile('boxes-1'), 'and the keyboard on the first');
+  // Another view keeps the tile in hand in view, though not into another place.
+  for (let i = 0; i < 12; i += 1) typeKey(active()!, 'ArrowDown');
+  key(active()!, '3', { metaKey: true });
+  assert.ok(scroller().scrollTop > 0);
+  m.render(h(Page, { got: g, more: { group: 'all' } }));
+  assert.equal(scroller().scrollTop, 0);
+  same(active(), tile('boxes-1'));
 });
 
 test('the same search of every kind, where it was inside one, is another place: it starts at the top, and closes the details', () => {
@@ -436,11 +444,18 @@ test('the tile in hand gone: its neighbour is in hand, the next one or the last 
   same(active(), q('[role="grid"]'));
 });
 
-test('a field that takes the keyboard as the tile goes keeps it', () => {
-  const m = mount(h(Page, { got: got(), more: { foot: h('i') } }));
-  typeKey(field(), 'ArrowDown');
-  m.render(h(Page, { got: got(), more: { items: BOXES.slice(1), foot: h('input', { id: 'late', autoFocus: true }) } }));
-  same(active(), q('#late'));
+test('a field that takes the keyboard as the tile goes keeps it: in the browser’s foot, or in what the consumer opens over it', () => {
+  const late = h('input', { id: 'late', autoFocus: true });
+  for (const where of ['foot', 'over'] as const) {
+    const page = (then: boolean): ReactNode =>
+      h(Fragment, null, then && where === 'over' ? createPortal(late, dom.document.body as unknown as Element) : null, h(Page, { got: got(), more: { ...(then ? { items: BOXES.slice(1) } : {}), foot: then && where === 'foot' ? late : h('i') } }));
+    const m = mount(page(false));
+    typeKey(field(), 'ArrowDown');
+    same(active(), tile('boxes-1'));
+    m.render(page(true));
+    same(active(), q('#late'), where);
+    cleanup();
+  }
 });
 
 test('the details are read from their top; back from them the grid is where it was, and in another view the thing is in view', () => {
