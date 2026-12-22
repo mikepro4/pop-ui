@@ -372,15 +372,15 @@ export function plainStops(stops: readonly ColourStop[], most = 128): readonly C
 const LONGEST = 40_000;
 const READ_MOST = 2_000;
 
-/** A text without CSS's comments. One left open runs to its end, as in CSS. */
-function uncommented(text: string): string {
+/** A text without its comments, CSS's or an SVG's. One left open runs to its end, as it does in both. */
+function uncommented(text: string, open = '/*', close = '*/'): string {
   let out = '';
   let from = 0;
-  for (let at = text.indexOf('/*'); at >= 0; at = text.indexOf('/*', from)) {
+  for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, from)) {
     out += `${text.slice(from, at)} `;
-    const end = text.indexOf('*/', at + 2);
+    const end = text.indexOf(close, at + open.length);
     if (end < 0) return out;
-    from = end + 2;
+    from = end + close.length;
   }
   return out + text.slice(from);
 }
@@ -420,6 +420,30 @@ function cssColour(text: string): string | null {
   return read && toHex(read);
 }
 
+/** An SVG gradient's stop, and what it tells: in its style, which a browser takes first, or as attributes, JSX's too. */
+const SVG_STOP = /<(?:\w+:)?stop\b([^>]*)/gi;
+const SVG_OFFSET = [/\soffset\s*=\s*["'{]?([^"'}]*)/i];
+const SVG_COLOUR = [/[\s"';]stop-?color\s*:([^;"']*)/i, /\sstop-?color\s*=\s*["'{]?([^"'}]*)/i];
+const SVG_OPACITY = [/[\s"';]stop-?opacity\s*:([^;"']*)/i, /\sstop-?opacity\s*=\s*["'{]?([^"'}]*)/i];
+
+/** What would stand in the brackets for a text's first SVG gradient, its stops written as CSS writes them: empty when one of
+ *  them is not told whole (its colour is a class's, or a variable's), null when the text has none. */
+function insideSvg(text: string): string | null {
+  const plain = uncommented(text, '<!--', '-->');
+  const from = plain.search(SVG_STOP);
+  if (from < 0) return null;
+  const [first = ''] = plain.slice(from).split(/<\/?(?:\w+:)?(?:linear|radial)gradient\b/i, 1);
+  const stops = Array.from(first.matchAll(SVG_STOP), ([, tag = '']): string | null => {
+    const told = (where: readonly RegExp[], none: string): string => where.map((one) => one.exec(tag)?.[1]!.trim()).find((words) => words !== undefined) ?? none;
+    const share = (words: string): number => Math.min(1, Math.max(0, Number(words.replace(/%$/, '')) / (words.endsWith('%') ? 100 : 1)));
+    const [at, colour, seen] = [share(told(SVG_OFFSET, '0')), told(SVG_COLOUR, ''), share(told(SVG_OPACITY, '1'))];
+    const read = parseColour(cssColour(colour) ?? '');
+    const shown = read ? toHex({ ...read, a: read.a * seen }) : colour.toLowerCase() === 'transparent' ? colour : null;
+    return shown && `${shown} ${tidy(at * 100)}%`;
+  });
+  return stops.includes(null) ? '' : stops.join();
+}
+
 /** What may stand before a gradient's stops: where it runs or begins, its shape, the space it is mixed in. (Or a number: an
  *  angle, a size.) */
 const PRELUDE = /^(?:to|from|at|in|circle|ellipse|closest|farthest|contain|cover|left|right|top|bottom|center)\b/i;
@@ -446,8 +470,8 @@ function placeOf(text = ''): Written {
 /**
  * The stops of a gradient's text, each at its place or, with none written, evenly between those that have one. Lengths are
  * shares of the last stop's when every place is one; else, how long the whole is not being told, a length is as none.
- * Empty when a colour of it cannot be read (a variable's), or anything else that is not known: the rest would be another
- * gradient.
+ * Empty when it has no two, and when a colour of it cannot be read (a variable's), or anything else that is not known: the
+ * rest would be another gradient.
  */
 function fromGradient(inside: string): ColourStop[] {
   const parts = partsOf(inside, /,/).map((part) => partsOf(part, /\s/));
@@ -464,7 +488,7 @@ function fromGradient(inside: string): ColourStop[] {
       read.push({ at: place && place.at, unit: place?.unit ?? '', hex });
     }
   }
-  if (!read.length) return [];
+  if (read.length < 2) return [];
   const final = read[read.length - 1]!;
   const units = new Set(read.flatMap(({ at, unit }) => (at === null || at === 0 ? [] : [unit])));
   const whole = units.size === 1 && final.unit ? read.reduce((most, { at }) => Math.max(most, at ?? 0), 0) : 0;
@@ -517,17 +541,19 @@ function fromList(text: string): ColourStop[] {
   return codes.map((colour, i) => [i / Math.max(1, codes.length - 1), toHex(colour)]);
 }
 
-/** The stops a text tells: a CSS gradient's, or a list of codes; null when it holds no two colours, or a gradient that
- *  cannot be read whole. No more than READ_MOST colours of it are read. Of a finely sampled gradient (this module's own
- *  CSS), only the stops that tell it, and no more than `most`. */
+/** The stops a text tells: a CSS gradient's, an SVG one's, or a list of codes; null when it holds no two colours, or a
+ *  gradient that cannot be read whole. No more than READ_MOST colours of it are read. Of a finely sampled gradient (this
+ *  module's own CSS), only the stops that tell it, and no more than `most`. */
 export function stopsFrom(text: string, most = 128): readonly ColourStop[] | null {
   if (typeof text !== 'string' || text.length > LONGEST) return null;
   const plain = uncommented(text);
-  const inside = insideGradient(plain);
-  const all = inside === null ? fromList(plain) : fromGradient(inside);
+  const inside = insideGradient(plain) ?? insideSvg(plain);
+  // Stops with their places, and nothing round them, are a gradient's too: a list of codes has no places.
+  const told = fromGradient(inside ?? (plain.includes('%') ? plain.replace(/[\n;]/g, ',') : ''));
+  const all = inside === null && !told.length ? fromList(plain) : told;
   if (all.length < 2) return null;
   const every = Math.max(1, (all.length - 1) / (READ_MOST - 1));
   const read = every === 1 ? all : Array.from({ length: READ_MOST }, (_, i) => all[Math.round(i * every)]!);
   const list = orderStops(read);
-  return inside !== null && list.length >= PAINTED ? plainStops(list, most) : list;
+  return all === told && list.length >= PAINTED ? plainStops(list, most) : list;
 }

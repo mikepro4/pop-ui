@@ -333,6 +333,32 @@ test('a gradient as tools write it: a radial’s size and place, a prefix, comme
   assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 0%, #0f0 60%, #00f 30%, #fff 100%)'), [[0, '#ff0000'], [0.6, '#00ff00'], [0.601, '#0000ff'], [1, '#ffffff']]);
 });
 
+test('an SVG’s gradient is read as it stands there, its places and opacities with it, or not at all', () => {
+  const stops: ColourStop[] = [[0, '#d9d9d9'], [0.2, '#ff0000'], [1, '#73737300']];
+  for (const svg of [
+    '<svg width="9"><path fill="url(#a)"/><defs><linearGradient id="a" x1="0" x2="9" gradientUnits="userSpaceOnUse">\n<stop stop-color="#D9D9D9"/>\n<stop offset="0.2" stop-color="#FF0000"/>\n<stop offset="1" stop-color="#737373" stop-opacity="0"/>\n</linearGradient></defs></svg>',
+    `<stop offset="0%" style="stop-color:rgb(217,217,217);stop-opacity:1" /><stop offset='20%' stop-color='blue' style='stop-opacity: 100%; stop-color: red'></stop><stop offset="100%" style="stop-color:#737373;stop-opacity:0"/>`,
+    '<stop stopColor="#d9d9d9" /><stop offset={0.2} stopColor="red" stopOpacity={1} /><stop offset="1" stopColor="#737373" stopOpacity="0" />',
+    '<radialGradient><stop stop-color="#d9d9d9"/><!-- <stop offset=".1" stop-color="lime"/> --><stop offset=".2" stop-color="red"/><stop offset="1" stop-color="#73737300"/></radialGradient><linearGradient><stop stop-color="lime"/><stop offset="1" stop-color="navy"/></linearGradient>',
+    '<svg:stop stop-color="#d9d9d9"/><svg:stop offset="20%" stop-color="red"/><svg:stop offset="1" stop-color="#737373" stop-opacity="0"/>',
+  ])
+    assert.deepEqual(stopsFrom(svg), stops, svg);
+  // Kept between 0 and 1, and none before the one written before it; an opacity is of the colour's own.
+  assert.deepEqual(stopsFrom('<stop offset="-20%" stop-color="#f00"/><stop offset="0.6" stop-color="#0f0"/><stop offset="0.3" stop-color="#00f"/><stop offset="140%" stop-color="#ffffff80" stop-opacity="50%"/>'), [[0, '#ff0000'], [0.6, '#00ff00'], [0.601, '#0000ff'], [1, '#ffffff40']]);
+  assert.deepEqual(stopsFrom('<stop offset="0.1" stop-color="red"/><stop offset="0.7" stop-color="transparent"/>'), [[0, '#ff0000'], [0.1, '#ff0000'], [0.7, '#ff000000'], [1, '#ff000000']]);
+  // One that is not told whole, among others that are; and one alone, though codes stand beside it.
+  const more = '<stop offset="0.4" stop-color="#0f0"/><stop offset="1" stop-color="#fff"/>';
+  for (const no of [`<stop class="a"/>${more}`, `<stop stop-color="var(--a, #f00)"/>${more}`, `<stop style={{ stopColor: '#f00' }}/>${more}`, `<stop offset="{at}" stop-color="#f00"/>${more}`, `<stop offset=0.2 stop-color=#f00>${more}`, `<stop stop-color="#f00" stop-opacity="var(--o)"/>${more}`, '<stop stop-color="#f00"/><path fill="#0f0"/><path fill="#00f"/>'])
+    assert.equal(stopsFrom(no), null, no);
+});
+
+test('stops with their places and nothing round them are a gradient’s; one code with a share is none', () => {
+  for (const text of ['#101418 0%, #3cb4c8 30%, #f0c04a 100%', '90deg, #101418, rgb(60 180 200) 30%, #f0c04a', '#101418 0%;\n#3cb4c8 30%;\n#f0c04a 100%;'])
+    assert.deepEqual(stopsFrom(text), [[0, '#101418'], [0.3, '#3cb4c8'], [1, '#f0c04a']], text);
+  assert.deepEqual([stopsFrom('#ff0000 40%'), stopsFrom('linear-gradient(#ff0000 40%)')], [null, null]);
+  assert.deepEqual(stopsFrom('Rust #ff0000 60%, moss #00ff00 30%, sky #0000ff 10%'), [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']], 'shares of something else');
+});
+
 test('its own CSS reads back as the stops it was written from', () => {
   for (const list of [THREE, [[0, '#ff0000'], [1, '#0000ff']], [[0, '#d2467a'], [0.41, '#2a6fd600'], [0.411, '#f0c04a'], [1, '#101418']]] as ColourStop[][])
     assert.deepEqual(stopsFrom(stopsToCSS(list)), list.map(([at, hex]) => [at, hex]));
@@ -359,6 +385,15 @@ test('no text holds the page: thousands of colours are read, and thinned, in the
     `#${'a'.repeat(39_000)} #fff`,
     `rgb(${'1 '.repeat(19_000)})`,
     `${'fff '.repeat(9_900)}zz`,
+    '<stop stop-color="red"/><stop stop-color="#0f0"/>'.repeat(810),
+    `<stop stop-color="red"/>${'<stop '.repeat(6_600)}`,
+    `<stop${' stop-color'.repeat(3_600)}>`,
+    `<stop stop-color${' '.repeat(39_900)}>`,
+    `<stop stop-color=${' '.repeat(39_900)}>`,
+    '<a'.repeat(19_990),
+    `<${'a'.repeat(39_900)}`,
+    '<!--->'.repeat(6_600),
+    `#fff 1%${'\n#000 2%,'.repeat(4_400)}#fff 3%`,
   ];
   for (const text of texts) {
     const began = process.hrtime.bigint();
