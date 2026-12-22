@@ -17,6 +17,8 @@ import { ColourPicker } from './colour-picker.ts';
 import { Dial, TYPE_WAIT_MS } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
 import { EditorShell, useEditorShell } from './editor-shell.ts';
+import { Focus } from './focus-point.ts';
+import { FontPicker } from './font-picker.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
 import { Inspector } from './inspector.ts';
@@ -25,6 +27,7 @@ import { LayerRow } from './layer-row.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Pair } from './pair.ts';
 import { Panel } from './panel.ts';
+import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
 import { Section } from './section.ts';
 import { Select } from './select.ts';
@@ -75,6 +78,8 @@ type Part = {
   /** Before it can be typed in. */
   open?(): void;
 };
+/** A point of a picture, in the middle of it down. */
+const at = (x: number) => ({ x, y: 0.5, crop: null });
 const NUMBER = { label: 'Width', step: 1, resetValue: 0, min: 0, max: 999 } as const;
 const KINDS = { text: { name: 'Text', icon: () => h('svg'), hue: 1 } } as unknown as LayersProps['kinds'];
 /** The tree of one layer, whose name is the consumer's value. */
@@ -107,6 +112,7 @@ const PARTS = {
       if (ours) mock.timers.reset();
     },
   },
+  'a number of a Focus': { start: at(0.5), typed: '70', end: at(0.7), more: '71', then: at(0.71), draw: (e) => h(Focus, { picture: null, ratio: 1.6, ...e } as never), field: () => $('.pu-value__input') },
   TextField: { start: 'Title', typed: 'Titles', end: 'Titles', more: 'Titles 2', then: 'Titles 2', draw: (e) => h(TextField, { label: 'Name', ...e } as never), field: () => $('.pu-textfield__input') },
   'TextField in a row': { start: 'Title', typed: 'Titles', end: 'Titles', more: 'Titles 2', then: 'Titles 2', draw: (e) => h(ValueRow.Custom, { label: 'Name', children: h(TextField, { label: 'Name', ...e } as never) }), field: () => $('.pu-textfield__input') },
   Textarea: { start: 'Title', typed: 'Titles\n2', end: 'Titles\n2', more: 'Titles\n3', then: 'Titles\n3', draw: (e) => h(Textarea, { label: 'Name', ...e } as never), field: () => $('.pu-textarea__input') },
@@ -284,8 +290,59 @@ test('typed on after it: another typing, begun from what was kept, and Esc takes
   }
 });
 
+for (const held of [false, true])
+  test(`typed on, or stepped on, after what was kept: a new gesture from it, or from what the application still has once it answered false${held ? ', inside <HoldCommits>' : ''}`, async () => {
+    for (const kind of KINDS_OF_FIELD)
+      for (const consumer of [...CONSUMERS, 'R0', 'R='] as const)
+        for (const more of ['typed', 'stepped'] as const) {
+          const what = `${kind}, ${consumer}, ${more}`;
+          const { probe, part } = await type(kind, consumer);
+          const steps = typeof part.end !== 'string' && kind !== 'a colour’s code';
+          if (more === 'stepped' && !steps) {
+            cleanup();
+            continue;
+          }
+          await press($('#export'), { by: 'finger' });
+          // An application that gives nothing new and says nothing may only be late. Inside the hold the next typing
+          // begins from what was kept (the layers do not read the hold). Outside it a text and a pair begin from what
+          // they are given, and a number by itself goes on from what it kept, as after ↵. `false` is an answer.
+          const silent = consumer === 'N' || consumer === 'R=';
+          const follows = silent && (held ? kind === 'a layer’s name' : typeof part.end !== 'number');
+          const kept = consumer === 'R0' ? part.start : part.end;
+          if (more === 'typed') await typeInto(part.field(), part.more);
+          else typeKey(part.field(), 'ArrowUp');
+          await act(async () => probe.tick());
+          await press($('#export'), { by: 'finger' });
+          const [one, two] = probe.commits as Commit<unknown>[];
+          assert.deepEqual([probe.commits.length, one!.from, two!.from], [2, part.start, follows ? part.start : kept], what);
+          const number = (v: unknown): number => (Array.isArray(v) ? (v[0] as number) : typeof v === 'object' ? Math.round((v as { x: number }).x * 1e4) / 100 : (v as number));
+          if (more === 'stepped') assert.equal(number(two!.value), number(kept) + 1, what);
+          cleanup();
+          heard = [];
+        }
+  });
+
+test('a number the part keeps itself has moved, whatever the application answers: the next goes on from it', async () => {
+  for (const kind of KINDS_OF_FIELD) {
+    const part = partOf(kind);
+    if (typeof part.end !== 'number' && !Array.isArray(part.end)) continue;
+    const commits: Commit<unknown>[] = [];
+    mount(h('div', null, part.draw({ defaultValue: part.start, onInput() {}, onCancel() {}, onCommit: (c: Commit<unknown>) => (commits.push(c), false) } as never), X()));
+    part.open?.();
+    act(() => part.field().focus());
+    await typeInto(part.field(), part.typed);
+    await press($('#x'), { by: 'finger' });
+    typeKey(part.field(), 'ArrowUp');
+    await press($('#x'), { by: 'finger' });
+    assert.deepEqual(commits.map((c) => c.from), [part.start, part.end], kind);
+    cleanup();
+  }
+});
+
 // ---------------------------------------------------------------------------------------------- each thing pressed
 
+/** Of several, the one after the field (a Focus has a picture and handles of its own). */
+const last = (selector: string): Element => [...doc.querySelectorAll(selector)].at(-1)!;
 /** Things beside the field, each telling of its press; what is pressed on it, and what it tells. */
 const THINGS: Record<string, { draw(): ReactNode; on(): Element; tells?: string }> = {
   'a button': { draw: () => h('button', { type: 'button', id: 'x', onClick: () => heard.push('pressed') }), on: () => $('#x'), tells: 'pressed' },
@@ -295,8 +352,11 @@ const THINGS: Record<string, { draw(): ReactNode; on(): Element; tells?: string 
   'the page itself': { draw: () => null, on: () => doc.body },
   'another field': { draw: () => h(TextField, { label: 'Other', id: 'x', defaultValue: '', onCommit() {} }), on: () => $('#x') },
   'a layer beside it': { draw: () => h(Popover, { label: 'Beside', open: true, trigger: h('button', { type: 'button' }), children: h('button', { type: 'button', id: 'x', onClick: () => heard.push('pressed') }) }), on: () => $('#x'), tells: 'pressed' },
-  'the picture': { draw: () => h(Frame, { title: 'Picture', onPicture: () => void heard.push('pressed') } as never), on: () => $('.pu-frame__picture'), tells: 'pressed' },
-  'a handle on it': { draw: () => h(Frame, { title: 'Picture', children: h(Handle, { kind: 'point', x: 0.5, y: 0.5, label: 'Glow', onPress: () => heard.push('pressed'), onInput() {}, onCommit() {} }) } as never), on: () => $('.pu-handle'), tells: 'pressed' },
+  'the picture': { draw: () => h(Frame, { title: 'Picture', onPicture: () => void heard.push('pressed') } as never), on: () => last('.pu-frame__picture'), tells: 'pressed' },
+  'a picture’s point': { draw: () => h(Focus, { picture: null, ratio: 1.6, value: at(0.5), onInput() {}, onCommit() {} }), on: () => last('.pu-handle') },
+  'a picture field': { draw: () => h(PictureField, { label: 'Fill', value: null, onChoose() {} }), on: () => $('.pu-picturefield__press') },
+  'a font': { draw: () => h(FontPicker, { label: 'Font', defaultValue: null, families: [], onCommit() {} } as never), on: () => $('.pu-select__field') },
+  'a handle on it': { draw: () => h(Frame, { title: 'Picture', children: h(Handle, { kind: 'point', x: 0.5, y: 0.5, label: 'Glow', onPress: () => heard.push('pressed'), onInput() {}, onCommit() {} }) } as never), on: () => last('.pu-handle'), tells: 'pressed' },
 };
 
 for (const [thing, { draw, on, tells }] of Object.entries(THINGS))

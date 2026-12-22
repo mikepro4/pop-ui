@@ -390,7 +390,10 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
           if (begun) latest.current.onCancel?.(begun.back(), c.gesture);
         } else {
           kept.keep({ value, from });
-          kept.answer(latest.current.onCommit({ value, from, gesture: c.gesture, label }));
+          const answer = latest.current.onCommit({ value, from, gesture: c.gesture, label });
+          kept.answer(answer);
+          // The number's own field hears the answer too.
+          return answer;
         }
       },
       onCancel: (_from, gesture) => {

@@ -90,8 +90,8 @@ type Control = {
   step(value: FocusValue, spot: Spot, gesture: string): void;
   end(gesture: string): void;
   cancel(gesture: string): void;
-  /** The numbers under the picture; with `commit` (its label), the gesture's end. */
-  numbers(which: Numbers, two: Two, gesture: string, commit?: string): void;
+  /** The numbers under the picture; with `commit` (its label), the gesture's end, and what the application answers. */
+  numbers(which: Numbers, two: Two, gesture: string, commit?: string): unknown;
   /** One commit of its own (a double press, a line of the menu). */
   set(make: (now: FocusValue) => FocusValue, kind: GestureKind, spot: Spot, label: string): void;
   /** Whether something is dragged now, over the picture or in a number. */
@@ -423,11 +423,8 @@ function Foot(props: FootProps): JSX.Element {
       sides,
       disabled,
       onInput: (two, gesture) => control.numbers(which, two, gesture),
-      onCommit: (c) => {
-        control.numbers(which, c.value, c.gesture, c.label === label ? '' : c.label);
-        // Held as a whole for a late store, not by the numbers too.
-        return false as unknown as void;
-      },
+      // A refusal is the numbers' too: they go on from what the application has.
+      onCommit: (c) => control.numbers(which, c.value, c.gesture, c.label === label ? '' : c.label) as void,
       onCancel: (_from, gesture) => control.cancel(gesture),
     });
   const { x, y, crop: c } = now;
@@ -562,7 +559,7 @@ export function Focus(props: FocusProps): JSX.Element {
         else finish(gesture);
       },
       numbers(which, two, gesture, label) {
-        if (!heard(gesture)) return;
+        if (!heard(gesture)) return undefined;
         const { words: w, least: room } = latest.current;
         const edges = which === 'across' ? (['left', 'right'] as const) : (['top', 'bottom'] as const);
         const [a, b] = [two[0] / 100, two[1] / 100];
@@ -571,13 +568,14 @@ export function Focus(props: FocusProps): JSX.Element {
           which === 'point' ? { label: label || w.focus, says: (value) => whereIs(value, 'point', room, w) } : { label: label || w.crop, says: (value) => edgesAre(standing(value, room).crop, edges, w) };
         if (label === undefined) {
           input(gesture, name, make);
-          return;
+          return undefined;
         }
         const from = begin(gesture);
         const value = make(from);
         next.current = name;
-        if (!sameFocus(value, from)) ends.commit({ value, from, gesture, label: name.label });
-        else if (live.current) ends.cancel(latest.current.given, gesture);
+        if (!sameFocus(value, from)) return ends.commit({ value, from, gesture, label: name.label });
+        if (live.current) ends.cancel(latest.current.given, gesture);
+        return undefined;
       },
       set(make, kind, spot, label) {
         const gesture = nextGesture(kind);

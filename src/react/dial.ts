@@ -192,7 +192,10 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
     kept.keep(c);
-    kept.answer(latest.current.props.onCommit(c));
+    const answer = latest.current.props.onCommit(c);
+    kept.answer(answer);
+    // Its figure's field hears the answer too.
+    return answer;
   };
   /** Where a gesture begins: read when it begins, through the hold. */
   const startValue = (): number => kept.read(latest.current.given);

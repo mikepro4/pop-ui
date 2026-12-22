@@ -178,11 +178,13 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       run.sent = true;
       if (first || changed) now().onInput?.(value, run.gesture);
     };
-    const commit = (value: number, from: number, gesture: string, label?: string): boolean => {
-      if (!Number.isFinite(value) || value === from) return false;
+    /** Where the commit leaves the value: where it was, when the application answers `false`. Undefined with nothing to commit. */
+    const commit = (value: number, from: number, gesture: string, label?: string): number | undefined => {
+      if (!Number.isFinite(value) || value === from) return undefined;
       hold.keep({ value, from });
-      hold.answer(now().onCommit({ value, from, gesture, label: label ?? now().label }));
-      return true;
+      const answer: unknown = now().onCommit({ value, from, gesture, label: label ?? now().label });
+      hold.answer(answer);
+      return answer === false ? from : value;
     };
     return { now, held, precision, settle, write, show, sendInput, commit };
   }, [latest, hold]);
@@ -215,7 +217,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
     const end = (run: Running) => {
       pointer.current = null;
-      if (!commit(run.current, run.from, run.gesture) && run.sent) now().onCancel?.(run.back(), run.gesture);
+      if (commit(run.current, run.from, run.gesture) === undefined && run.sent) now().onCancel?.(run.back(), run.gesture);
     };
     const cancelled = (gesture: string) => {
       const run = pointer.current;
@@ -357,7 +359,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       const o = now();
       if (o.disabled) return;
       const words = latest.current.messages.reset(o.label);
-      if (commit(settle(o.resetValue), held(), nextGesture('reset'), words)) announce(words, where ?? home());
+      if (commit(settle(o.resetValue), held(), nextGesture('reset'), words) !== undefined) announce(words, where ?? home());
     },
     [tools, latest, home],
   );
@@ -408,17 +410,20 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     [tools],
   );
 
+  /** Ends the held keys' gesture, and says where that leaves the value. */
   const endKey = useCallback(
-    (cancelled = false) => {
+    (cancelled = false): number | undefined => {
       const run = keyRun.current;
-      if (!run) return;
+      if (!run) return undefined;
       keyRun.current = null;
       run.detach();
       if (cancelled) {
         escaped.escaped();
         tools.show(run.from);
-        tools.now().onCancel?.(run.back(), run.gesture);
-      } else if (!tools.commit(run.current, run.from, run.gesture) && run.sent) tools.now().onCancel?.(run.back(), run.gesture);
+      }
+      const left = cancelled ? undefined : tools.commit(run.current, run.from, run.gesture);
+      if (left === undefined && (cancelled || run.sent)) tools.now().onCancel?.(run.back(), run.gesture);
+      return left ?? run.from;
     },
     [tools, escaped],
   );
@@ -562,8 +567,10 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       }
       setDraftText(null);
       setTyped(null);
-      if (!tools.commit(value, session.entry, session.gesture) && session.sent) tools.now().onCancel?.(session.back(), session.gesture);
-      typing.current = stay ? { gesture: nextGesture('type'), entry: value, back: hold.start(value), current: value, sent: false } : null;
+      const left = tools.commit(value, session.entry, session.gesture);
+      if (left === undefined && session.sent) tools.now().onCancel?.(session.back(), session.gesture);
+      const at = left ?? session.entry;
+      typing.current = stay ? { gesture: nextGesture('type'), entry: at, back: hold.start(at), current: at, sent: false } : null;
     },
     [tools, latest, setDraftText, listed],
   );
@@ -611,11 +618,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
   // Read by a drag at its start (above): a held key ends as its own commit, and so does a typing session that has
   // sent input; the drag starts from the value either left.
   settleOthers.current = () => {
-    const run = keyRun.current;
-    if (run) {
-      endKey();
-      return run.current;
-    }
+    if (keyRun.current) return endKey();
     const session = typing.current;
     if (session && (session.sent || draftRef.current !== null)) {
       keepTyped(true);

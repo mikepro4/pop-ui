@@ -165,7 +165,9 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const baseNow = (): readonly CurveTrack[] => kept.read(latest.current.tracks);
   const sendCommit = (base: readonly CurveTrack[], c: Commit<readonly KeyMove[]>): void => {
     kept.keep({ value: applyMoves(base, c.value), from: base });
-    kept.answer(latest.current.onCommit(c));
+    const answer = latest.current.onCommit(c);
+    kept.answer(answer);
+    return answer;
   };
   const hatch = `${useId().replace(/[^a-zA-Z0-9_-]/g, '')}-hatch`;
   const snapAsk = props.snap === false ? null : { frames: true, keys: true, level: true, ...(props.snap ?? {}) };
@@ -894,9 +896,11 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         const moves = movesFor(base, (hh, s) => p.make(hh, c.value, s), p.moved);
         const done = commitMoves(base, moves);
         if (done.value.length) {
-          sendCommit(base, { value: done.value, from: done.from, gesture: c.gesture, label: words.easing });
+          const answer = sendCommit(base, { value: done.value, from: done.from, gesture: c.gesture, label: words.easing });
           say(words.easing);
-        } else if (begun) latest.current.onCancel?.(commitMoves(begun.back(), moves).from, c.gesture);
+          return answer;
+        }
+        if (begun) latest.current.onCancel?.(commitMoves(begun.back(), moves).from, c.gesture);
       },
       onCancel: (_v, gesture) => {
         const begun = numberBase.current?.gesture === gesture ? numberBase.current : null;
