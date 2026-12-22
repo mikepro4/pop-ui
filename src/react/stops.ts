@@ -100,6 +100,8 @@ const REACH = { touch: 22, mouse: 12 } as const;
 const TWICE_MS = 320;
 /** The system's own swipes begin this near a side of the screen (px). */
 const SCREEN_EDGE = 16;
+/** A stop pulled down follows the pointer this far under the lane's middle (px), and no further. */
+const FOLLOWS = 72;
 /** The keys of a stop that has the keyboard, as a reader is told them. (⇧ with ⌥ and an arrow is the longer step.) */
 const STOP_KEYS = ['⌥ ←', '⌥ →', '⌫', '↵', 'I'] as const;
 
@@ -330,6 +332,9 @@ export function Stops(props: StopsProps): JSX.Element {
   // The picker's gestures ended from outside it: what stands in it begins anew with each, so that a dial still running or a
   // finger still down there shows nothing more either.
   const ended = useRef(0);
+  /** The press on the bar that did something last: where (px along the lane), and when; null once what it added is given
+   *  back. */
+  const onBar = useRef<{ x: number; at: number } | null>(null);
   const run = useMemo<Run>(() => {
     // The gestures ended last. What still speaks of one of them is not heard.
     let over: string[] = [];
@@ -340,7 +345,9 @@ export function Stops(props: StopsProps): JSX.Element {
     };
     /** Nothing came of it: the stop its press added is gone, and the one chosen before is chosen again. */
     const unchoose = (l: Live): void => {
-      if (l.drag?.added) chooseInstead(l.drag.added.was, true);
+      if (!l.drag?.added) return;
+      onBar.current = null;
+      chooseInstead(l.drag.added.was, true);
     };
     const run: Run = {
       begin(gesture, called, index, drag) {
@@ -468,6 +475,33 @@ export function Stops(props: StopsProps): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the pointer
 
+  /** The stop nearest a place, of those it stands within `reach` of (px); -1 for none. Of two as near, the one chosen. */
+  const nearestTo = (place: number, reach: (index: number) => number): number => {
+    const list = orderStops(standing());
+    const wide = lane.current?.offsetWidth ?? 0;
+    const chosen = chosenNow();
+    const away = (i: number): number => Math.abs(list[i]![0] * wide - place * wide);
+    return list.reduce((best, _, i) => (away(i) > reach(i) || (best >= 0 && (away(i) > away(best) || (away(i) === away(best) && i !== chosen))) ? best : i), -1);
+  };
+  /** Half of a stop's swatch as it is drawn (px): a tick's too, where there are many. */
+  const halfOf = (index: number): number => ((options.get(index)?.firstElementChild as HTMLElement | null | undefined)?.offsetWidth || 12) / 2;
+
+  /** The press that began last on the stage: by what, and when. */
+  const pressed = useRef({ by: '', at: 0 });
+  /** Whether a press on the bar adds a stop there. One over a stop chooses that stop; the second of a double press does
+   *  nothing: the first has done it. */
+  const mayAdd = (place: number, by: 'touch' | 'mouse', time: number): boolean => {
+    const last = onBar.current;
+    const x = place * (lane.current?.offsetWidth ?? 0);
+    onBar.current = { x, at: time };
+    if (last && time - last.at < TWICE_MS && Math.abs(x - last.x) < REACH[by]) return false;
+    const over = latest.current.props.mixed ? -1 : nearestTo(place, halfOf);
+    if (over < 0) return true;
+    choose(over);
+    focusStop(over, true);
+    return false;
+  };
+
   /** The stop a drag has hold of, its place as it was taken, and how far off the lane it is let go to be taken away. */
   const grip = useRef<{ index: number; at: number; far: number } | null>(null);
   const farOff = (track: HTMLElement): number => parseFloat(getComputedStyle(track).getPropertyValue('--pu-stops-off')) || 32;
@@ -479,10 +513,10 @@ export function Stops(props: StopsProps): JSX.Element {
     if (l?.gesture !== at.gesture || !track || !hold) return;
     const along = hold.at + at.dx / (track.offsetWidth || 1);
     const held = moveStop(l.work, l.index, along);
-    // Off the lane under it, or off the bar over it; a finger's by how far it has pulled.
-    const past = at.pointerType === 'touch' ? Math.abs(at.dy) : Math.max(y - track.offsetHeight, -track.offsetTop - y);
+    // Off the lane under it, or off the bar over it; a finger's by how far down it has pulled, and never up.
+    const past = at.pointerType === 'touch' ? at.dy : Math.max(y - track.offsetHeight, -track.offsetTop - y);
     if (past < hold.far || l.work.length < 3) run.tell(held, at.gesture);
-    else run.tell(removeStop(held, l.index, closes), at.gesture, { held, at: share(along), under: Math.round(y - track.offsetHeight / 2) });
+    else run.tell(removeStop(held, l.index, closes), at.gesture, { held, at: share(along), under: Math.min(FOLLOWS, Math.round(y - track.offsetHeight / 2)) });
   };
 
   const barDrag = usePointerDrag<HTMLDivElement>({
@@ -495,7 +529,7 @@ export function Stops(props: StopsProps): JSX.Element {
       if (at.pointerType === 'touch' || !track) return false;
       settle();
       const place = share((at.x - track.offsetLeft) / (track.offsetWidth || 1));
-      const made = added(place);
+      const made = mayAdd(place, 'mouse', pressed.current.at) ? added(place) : null;
       if (!made || !run.begin(at.gesture, words.addStop, made.index, { letGo: barDrag.cancel, added: { stops: made.stops, was: chosenNow() } })) return false;
       grip.current = { index: made.index, at: place, far: farOff(track) };
       run.tell(made.stops, at.gesture);
@@ -519,16 +553,17 @@ export function Stops(props: StopsProps): JSX.Element {
       // What is typed, a key held, and the picker of a stop still dragged by another finger end here.
       settle();
       if (latest.current.props.mixed) return;
-      const list = orderStops(standing());
-      const chosen = chosenNow();
-      const away = (i: number): number => Math.abs(list[i]![0] * track.offsetWidth - at.x);
-      const near = list.reduce((best, _, i) => (away(i) < away(best) || (away(i) === away(best) && i === chosen) ? i : best), 0);
-      if (away(near) > REACH[at.pointerType === 'touch' ? 'touch' : 'mouse']) return;
-      grip.current = { index: near, at: list[near]![0], far: farOff(track) };
+      const near = nearestTo(share(at.x / (track.offsetWidth || 1)), () => REACH[at.pointerType === 'touch' ? 'touch' : 'mouse']);
+      if (near < 0) return;
+      grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track) };
       choose(near);
       focusStop(near, true);
     },
-    onStart: (at): boolean => grip.current !== null && run.begin(at.gesture, words.moveStop, grip.current.index, { letGo: laneDrag.cancel }) !== null,
+    onStart: (at): boolean => {
+      // A finger's swipe up scrolls the page, and where the browser cannot be told so it is nothing: no drag begins so.
+      if (!grip.current || (at.pointerType === 'touch' && -at.dy > Math.abs(at.dx))) return false;
+      return run.begin(at.gesture, words.moveStop, grip.current.index, { letGo: laneDrag.cancel }) !== null;
+    },
     onMove: (at) => carry(at, at.y),
     onEnd: (at, moved) => {
       if (moved) run.end(at.gesture);
@@ -538,20 +573,17 @@ export function Stops(props: StopsProps): JSX.Element {
   // Bound once: a ref made anew each drawing would listen again each time.
   const laneRef = useMemo(() => joinRefs<HTMLDivElement | null>(lane, laneDrag.ref), [laneDrag.ref]);
 
-  const pressedBy = useRef('');
-  const tapped = useRef<{ x: number; at: number } | null>(null);
-  /** A finger's tap on the bar adds; the second of a double tap adds nothing more. */
+  /** A finger's tap on the bar: its press, which may be a swipe's, does nothing yet. */
   const onBarClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const track = lane.current;
     const view = track?.ownerDocument.defaultView;
-    if (off || pressedBy.current !== 'touch' || !track || !view) return;
+    if (off || pressed.current.by !== 'touch' || !track || !view) return;
     const x = event.clientX;
     if (x < SCREEN_EDGE || x > view.innerWidth - SCREEN_EDGE) return;
-    const last = tapped.current;
-    tapped.current = { x, at: event.timeStamp };
-    if (last && event.timeStamp - last.at < TWICE_MS && Math.abs(x - last.x) < REACH.touch) return;
+    settle();
     const box = track.getBoundingClientRect();
-    const index = addAt((x - box.left) / (box.width || 1), 'set');
+    const place = share((x - box.left) / (box.width || 1));
+    const index = mayAdd(place, 'touch', event.timeStamp) ? addAt(place, 'set') : null;
     if (index !== null) focusStop(index, true);
   };
 
@@ -785,7 +817,7 @@ export function Stops(props: StopsProps): JSX.Element {
             'data-pu-own-menu': hasMenu ? '' : undefined,
             ...hosted.attributes,
             onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
-              pressedBy.current = event.pointerType;
+              pressed.current = { by: event.pointerType, at: event.timeStamp };
               byButton.current = false;
               // A right press on a stop chooses it: the menu that follows is asked of it.
               const index = event.button === 2 || event.ctrlKey ? indexIn(event.target) : -1;

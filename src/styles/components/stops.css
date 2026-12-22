@@ -150,8 +150,9 @@
     width: max(var(--pu-stops-stop), var(--pu-stops-hit, 0px));
     height: 100%;
     translate: -50%;
-    /* A finger holds it: only what is beside it scrolls. */
+    /* A finger holds it. Its swipe up is the page's still, in a browser that can be told one way alone (to scroll down). */
     touch-action: none;
+    touch-action: pan-down;
     cursor: var(--pu-cursor-grab);
 
     &:focus,
@@ -178,6 +179,12 @@
 
   .pu-stops__lane[data-dragging] > .pu-stops__stop {
     cursor: inherit;
+  }
+
+  /* A stop pulled off is drawn over what is under the lane, and what the part stands in does not grow by it. */
+  .pu-stops[data-state="dragging"] .pu-stops__lane {
+    z-index: 1;
+    contain: layout;
   }
 
   .pu-stops[data-touch] .pu-stops__stop {

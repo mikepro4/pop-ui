@@ -120,6 +120,10 @@ async function drag(where: '.pu-stops__bar' | '.pu-stops__lane', points: readonl
 async function lift(where: '.pu-stops__bar' | '.pu-stops__lane', [share, y = 9]: Point, more = {}): Promise<void> {
   await act(async () => pointer(at(where), 'pointerup', 100 + share * 200, { y: where === '.pu-stops__bar' && y === 9 ? 110 : 120 + y, ...more }));
 }
+/** Longer than a double press takes, on the file's clock. */
+const later = async (): Promise<void> => {
+  for (let i = 0; i < 25; i += 1) await frame();
+};
 /** A tap of a finger on the bar. */
 const tap = (share: number, where = '.pu-stops__bar'): void => press(at(where), { pointerType: 'touch', clientX: 100 + share * 200, clientY: 110 });
 const menuLines = (): HTMLElement[] => [...dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
@@ -286,7 +290,8 @@ test('full, or with no room there, nothing is added and the reason is said', asy
   assert.deepEqual([to.inputs.length, to.commits.length, said()], [0, 0, 'It holds 3 colours at most']);
   assert.ok(at('.pu-stops__bar').hasAttribute('data-full'));
   cleanup();
-  show({ start: Array.from({ length: 80 }, (_, i) => [i === 0 ? 0 : i === 79 ? 1 : 0.4 + i / 1000, '#808080'] as const) });
+  // Where nothing shows that a colour stands there already.
+  show({ mixed: true, start: Array.from({ length: 80 }, (_, i) => [i === 0 ? 0 : i === 79 ? 1 : 0.4 + i / 1000, '#808080'] as const) });
   await drag('.pu-stops__bar', [[0.44]]);
   assert.deepEqual([to.inputs.length, said()], [0, 'No room for a colour here']);
 });
@@ -295,6 +300,52 @@ test('a mouse’s click, which follows its press, adds nothing more', () => {
   show();
   press(at('.pu-stops__bar'), { clientX: 150, clientY: 110 });
   assert.deepEqual([to.commits.length, places()], [1, [0, 0.25, 0.5, 1]]);
+});
+
+test('a press on the bar over a stop chooses it and adds nothing; beside its swatch it adds', async () => {
+  for (const by of ['mouse', 'pen', 'touch']) {
+    show();
+    const one = (share: number): Promise<void> | void => (by === 'touch' ? tap(share) : drag('.pu-stops__bar', [[share]], 'up', { pointerType: by }));
+    await one(0.5);
+    assert.deepEqual([to.inputs.length, to.commits.length, chosen(), to.chosen], [0, 0, 1, [1]], by);
+    same(dom.document.activeElement, stop(1), 'and it has the keyboard');
+    await later();
+    // Half a swatch is 6 px, and the bar runs on past the lane's ends.
+    await one(0.53);
+    await later();
+    await one(-0.04);
+    assert.deepEqual([to.commits.length, chosen()], [0, 0], `${by}, on its edge, and past the end`);
+    await later();
+    await one(0.535);
+    assert.deepEqual([to.commits.length, places()], [1, [0, 0.5, 0.535, 1]], `${by}, beside it`);
+    cleanup();
+  }
+  // Among many a stop is a tick: over it, and beside it.
+  show({ start: Array.from({ length: 21 }, (_, i) => [i / 20, '#808080'] as const) });
+  for (let i = 1; i < 21; i += 1) Object.defineProperty(stop(i).firstElementChild, 'offsetWidth', { configurable: true, value: 4 });
+  await drag('.pu-stops__bar', [[0.51]]);
+  assert.deepEqual([to.commits.length, chosen()], [0, 10]);
+  await later();
+  await drag('.pu-stops__bar', [[0.525]]);
+  assert.deepEqual([to.commits.length, places()[11]], [1, 0.525]);
+});
+
+test('two presses in one place at once are one, whatever makes them: a second adds nothing; far apart, or later, it adds', async () => {
+  for (const [first, second] of [['mouse', 'mouse'], ['pen', 'pen'], ['touch', 'mouse'], ['mouse', 'touch'], ['touch', 'touch']] as const) {
+    show();
+    const one = (by: string, share: number): Promise<void> | void => (by === 'touch' ? tap(share) : drag('.pu-stops__bar', [[share]], 'up', { pointerType: by }));
+    await one(first, 0.25);
+    // Out of the swatch of the one just added (6 px), within the reach of a double press (12 px).
+    await one(second, 0.29);
+    await one(second, 0.25);
+    assert.deepEqual([to.commits.length, places(), chosen()], [1, [0, 0.25, 0.5, 1], 1], `${first}, then ${second}`);
+    await one(second, 0.8);
+    assert.deepEqual([to.commits.length, places()], [2, [0, 0.25, 0.5, 0.8, 1]], 'far apart');
+    await later();
+    await one(second, 0.29);
+    assert.equal(to.commits.length, 3, 'and later');
+    cleanup();
+  }
 });
 
 test('its element listens once, however often it is drawn', () => {
@@ -963,6 +1014,21 @@ test('a finger drags a stop through the capture’s hand-over, and pulls it 60 p
   assert.equal(value.length, 3, '59 px');
   await drag('.pu-stops__lane', [[0.7], [0.7, 69]], 'up', touch);
   assert.equal(value.length, 2);
+});
+
+test('a finger’s swipe up from a stop is the page’s: nothing moves, nothing is taken away; nor by going up in a drag', async () => {
+  finger();
+  implicitCapture(at('.pu-stops__lane'), stop(1));
+  at('.pu-stops__lane').style.setProperty('--pu-stops-off', '60px');
+  for (const [dx, dy] of [[0, -99], [0.04, -99], [-0.04, -40], [0, -200]] as const) {
+    await drag('.pu-stops__lane', [[0.5, 22], [0.5 + dx / 4, 22 + dy / 8], [0.5 + dx / 2, 22 + dy / 2], [0.5 + dx, 22 + dy]], 'up', touch);
+    assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, value === THREE], [0, 0, 0, true], `${dy} px`);
+  }
+  // Begun along the lane it is a drag, and however far up it goes the stop is only moved.
+  await drag('.pu-stops__lane', [[0.5, 22], [0.6, 22], [0.6, -200]], 'none', touch);
+  assert.ok(!stop(1).hasAttribute('data-off'));
+  await lift('.pu-stops__lane', [0.6, -200], touch);
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.6, 1]]);
 });
 
 test('a second finger is a cancel, and a hold opens the menu and adds nothing as it lifts', async () => {
