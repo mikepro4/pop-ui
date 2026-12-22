@@ -82,6 +82,9 @@ export type MomentsPart = {
  * to know, outside React, and each answers with what is so at that moment.
  */
 export type TimelineAddition = {
+  /** A press on the ruler or the lanes, with any button, heard before the Timeline looks at it: true when it was the
+   *  part's, and the Timeline then leaves it alone. */
+  press?(event: PointerEvent): boolean;
   /** Moments a drag may hold to near `t`, besides the Timeline's own; the scrubbed playhead holds to these alone. Which
    *  of them all holds is the one rule's to say (snap.ts). */
   targets?(t: number): readonly SnapTarget[];
@@ -181,6 +184,9 @@ export type TimelineShared = {
   pull(what: Dragged, moving: ReadonlySet<string>, within: HTMLElement): TimelinePull;
   /** Hands a press to the scrub: a finger that travels from something of the part's that it does not move. */
   scrub(press: PointerEvent): void;
+  /** Says a commit of the part's own aloud as the Timeline says its own: its label, the moment it came to, and what
+   *  there is to say of that moment ("Move marker, 2.50 seconds, on the beat"). */
+  say(label: string, t: number): void;
 };
 
 export const TimelineContext = createContext<TimelineShared | null>(null);

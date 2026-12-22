@@ -445,6 +445,61 @@ test('a part hears the Timeline’s keys before the Timeline; its thing says its
   assert.ok(e.m.find('.pu-tooltip') === null);
 });
 
+test('a part hears every press before the Timeline, and what it takes is left alone; it speaks as the Timeline does', async () => {
+  const heard: string[] = [];
+  let tl: ReturnType<typeof useTimeline> = null;
+  const Taker = Object.assign(
+    () => {
+      tl = useTimeline();
+      const place = useContext(PlaceContext);
+      useLayoutEffect(
+        () =>
+          place === 'ruler'
+            ? tl!.add({
+                press: (event) => {
+                  const on = (event.target as Element).closest('[data-pu-key], [data-pu-bar], [data-pu-ruler]');
+                  heard.push(`${on?.className.split(' ')[0]} ${event.button}`);
+                  return event.button === 0 && event.clientX > xAt(2);
+                },
+                says: (t) => (t === 3 ? 'on the three' : null),
+              })
+            : undefined,
+        [],
+      );
+      return null;
+    },
+    { timelinePlace: 'moments' as const },
+  );
+  const e = editor(h(Taker));
+  const ruler = e.m.find('.pu-timeline__ruler')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(3)));
+  assert.equal(e.m.find('.pu-timeline')!.hasAttribute('data-scrub'), false, 'taken: no scrub');
+  await act(async () => pointer(dom, 'pointerup', xAt(3)));
+  assert.deepEqual(e.told.times, []);
+  await act(async () => pointer(ruler, 'pointerdown', xAt(1)));
+  await act(async () => pointer(dom, 'pointerup', xAt(1)));
+  assert.deepEqual(e.told.times, [[1, 'scrub']], 'not taken: the Timeline’s, as ever');
+  await act(async () => pointer(e.m.find('[data-pu-key="a"]')!, 'pointerdown', xAt(1), { button: 2 }));
+  assert.deepEqual(heard, ['pu-timeline__ruler 0', 'pu-timeline__ruler 0', 'pu-timeline__key 2']);
+  tl!.say('Move marker', 1.375);
+  assert.equal(said(), 'Move marker, 1.38 seconds');
+  tl!.say('Move marker', 3);
+  assert.equal(said(), 'Move marker, 3.00 seconds, on the three');
+  e.m.unmount();
+
+  // Two quick taps on what the part takes are the part's.
+  const zooms: number[] = [];
+  const z = editor(h(Taker), { defaultZoom: 4, onZoom: (to) => void zooms.push(to) });
+  for (const x of [xAt(3), xAt(1)]) {
+    for (let i = 0; i < 2; i += 1) {
+      act(() => pointer(z.m.find('.pu-timeline__ruler')!, 'pointerdown', x, { pointerType: 'touch' }));
+      act(() => pointer(dom, 'pointerup', x, { pointerType: 'touch' }));
+    }
+    assert.deepEqual(zooms, x === xAt(1) ? [1] : []);
+    await wait(320);
+  }
+});
+
 test('two quick taps on a key or a control are that thing’s, and zoom nothing; on a bare lane they fit', async () => {
   for (const [on, x, fits] of [['[data-pu-key="a"]', xAt(1), false], ['[data-mine]', xAt(2), false], ['[data-pu-lane="opacity"]', xAt(3), true]] as const) {
     const zooms: number[] = [];

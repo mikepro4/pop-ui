@@ -904,7 +904,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       end: pinchEnd,
       // A double tap on the lanes fits; on a key or a control the second tap is that thing's own (a sheet it opens).
       doubleTap: (at) => {
-        if (at.x > live.current.names && !pressedOn.current?.closest('[data-pu-key], button')) fit();
+        if (at.x > live.current.names && !ownTap.current) fit();
       },
     },
     // The lanes keep pan-x pan-y: one finger scrolls them, and their two fingers are kept from the page below.
@@ -1046,7 +1046,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   /** What there is to say of a moment after its time: in the tag of what is dragged to it (after a dot), or aloud. */
   const sayings = (t: number): string[] => [...additions.current].flatMap((a) => a.says?.(t) ?? []);
   const tagSays = (t: number): string => sayings(t).map((said) => ` · ${said}`).join('');
-  const aloud = (label$: string, t: number): string => [`${label$}, ${seconds(t)} ${messages.units.s ?? ''}`.trim(), ...sayings(t)].join(', ');
+  /** A commit said aloud with where it came to. */
+  const say = (label$: string, t: number): void => announce([`${label$}, ${seconds(t)} ${messages.units.s ?? ''}`.trim(), ...sayings(t)].join(', '), root.current?.ownerDocument);
   const snapRef = useRef(snapping);
   snapRef.current = snapping;
 
@@ -1299,7 +1300,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             const label$ = g.stretch ? words.stretchKeys : words.moveKeys;
             commitKeys(moves, label$, 'drag', undefined, at.gesture, g.start ?? undefined);
             const held$ = moves.find((m) => m.key === g.grab.id);
-            if (held$) announce(aloud(label$, held$.t), root.current?.ownerDocument);
+            if (held$) say(label$, held$.t);
             return;
           }
           if (g.kind === 'bar') {
@@ -1410,14 +1411,18 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     }
     return best;
   };
+  /** Whether the last press landed on a thing with a second tap of its own: a key, a control, something of a part's. */
+  const ownTap = useRef(false);
   // The press: what it landed on decides the gesture; the engine measures it in the sheet's own pixels.
   const handlers = useRef({
     down: (_event: PointerEvent): void => undefined,
   });
   handlers.current.down = (event: PointerEvent): void => {
     const el = sheet.current;
-    if (!el || event.button !== 0) return;
     const target = event.target as Element;
+    const taken = fromParts((a) => a.press?.(event) || null) !== null;
+    ownTap.current = taken || target.closest('[data-pu-key], button') !== null;
+    if (!el || taken || event.button !== 0) return;
     const touch = event.pointerType === 'touch';
     const adding = event.shiftKey || event.metaKey || (event.ctrlKey && !hasCommand(el.ownerDocument));
     RULER_H$.current = el.querySelector<HTMLElement>('.pu-timeline__ruler-row')?.offsetHeight ?? 0;
@@ -1514,7 +1519,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!el) return;
     const down = (event: PointerEvent): void => {
       rest(null);
-      pressedOn.current = event.target as Element;
       handlers.current.down(event);
     };
     const lost = (event: PointerEvent): void => drag.lost(event);
@@ -1996,7 +2000,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (keys.length && commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture, n.start)) {
       // Where the key under the keyboard has come to is said when there is something to say of it.
       const { t } = keys.find((m) => m.key === lastFocus.current?.key) ?? keys[0]!;
-      if (sayings(t).length) announce(aloud(words.moveKeys, t), root.current?.ownerDocument);
+      if (sayings(t).length) say(words.moveKeys, t);
     }
     const bar = n.bar && rowIndex.has(n.bar.value.row) && n.bar.value.from !== n.bar.from.from ? n.bar : null;
     if (bar) {
@@ -2218,8 +2222,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
-  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub });
-  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub };
+  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say });
+  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say };
   const stable = useMemo(
     () => ({
       rowOf: (id: string) => calls.current.rowIndex.get(id),
@@ -2244,6 +2248,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       },
       pull: (what: Dragged, moving: ReadonlySet<string>, within: HTMLElement) => calls.current.pull(what, moving, within),
       scrub: (press: PointerEvent) => calls.current.scrub(press),
+      say: (label$: string, t: number) => calls.current.say(label$, t),
     }),
     [],
   );
