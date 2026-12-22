@@ -5,15 +5,18 @@
 // drawn in part; the menu by a right click (the row chosen first), by ⇧ F10, and inside a registry's provider.
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
-import { frame, useTestClock, wait } from './clock.test-helper.ts';
+import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState } from 'react';
+import { act, createElement as h, StrictMode, useState } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
 import { LayerRow } from './layer-row.ts';
+import { LayersRail } from './layers-rail.ts';
+import { PanelGroup } from './panel-group.ts';
+import { Panel } from './panel.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
-import { middleCut, moveLayers, nudgeLayers, flattenTree, indexTree, placesOf, type LayerFlag, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
+import { middleCut, moveLayers, stepLayers, flattenTree, indexTree, placesOf, type LayerFlag, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useHistory, type History } from './use-history.ts';
 import { TextIcon, ImageIcon, GroupIcon } from '../icons/icons.ts';
 import type { Commit } from './types.ts';
@@ -80,6 +83,7 @@ function layout(row = 28, view = 540): void {
       const sc = this.closest('.pu-layers__scroller') as HTMLElement;
       return box(-(tops.get(sc) ?? 0), treeHeight(this));
     }
+    if (isRow(this) && this.dataset.index !== undefined) return box(Number(this.dataset.index) * row - (tops.get(this.closest('.pu-layers__scroller') as HTMLElement) ?? 0), row);
     return rect.call(this);
   };
   undoLayout = () => {
@@ -145,12 +149,69 @@ test('the model: rows of open groups with their level, size and place; a move re
   assert.deepEqual(placesOf(indexTree(out), ['e']), [{ id: 'e', parent: null, index: 4 }]);
 });
 
-test('the model: ⌥ ↑ ↓ moves each run of chosen layers one place among its own group, and nothing at the edge', () => {
-  const up = nudgeLayers(TREE, ['b', 'G'], -1)!;
-  assert.deepEqual(up.map((n) => n.id), ['b', 'G', 'a', 'f']);
-  assert.equal(nudgeLayers(TREE, ['a'], -1), null, 'the first cannot go up');
-  const down = nudgeLayers(TREE, ['c'], 1)!;
-  assert.deepEqual(down[2]!.children!.map((n) => n.id), ['d', 'c', 'H']);
+/** A tree as text: "a b G(c d)". */
+const drawn = (nodes: readonly LayerNode[]): string => nodes.map((n) => (n.children ? `${n.id}(${drawn(n.children)})` : n.id)).join(' ');
+
+test('the model: ⌥ ↓ walks a layer through the open groups to the foot, ⌥ ↑ back up the same way, one place a press', () => {
+  const walk = (start: readonly LayerNode[], by: -1 | 1): string[] => {
+    const seen = [drawn(start)];
+    for (let now: readonly LayerNode[] | null = start; (now = stepLayers(now, ['a'], by, () => true)); ) seen.push(drawn(now));
+    return seen;
+  };
+  const down = walk(TREE, 1);
+  assert.deepEqual(down, [
+    'a b G(c d H(e)) f',
+    'b a G(c d H(e)) f',
+    'b G(a c d H(e)) f',
+    'b G(c a d H(e)) f',
+    'b G(c d a H(e)) f',
+    'b G(c d H(a e)) f',
+    'b G(c d H(e a)) f',
+    'b G(c d H(e) a) f',
+    'b G(c d H(e)) a f',
+    'b G(c d H(e)) f a',
+  ]);
+  const foot = moveLayers(TREE, ['a'], { target: 'f', where: 'after' })!;
+  assert.deepEqual(walk(foot, -1), [...down].reverse());
+});
+
+test('the model: a folded group is stepped over whole; each run moves as a block in its own group; a group never enters itself; the ends hold', () => {
+  const step = (ids: string[], by: -1 | 1, open: string[] = []) => {
+    const next = stepLayers(TREE, ids, by, (id) => open.includes(id));
+    return next && drawn(next);
+  };
+  assert.equal(step(['b'], 1), 'a G(c d H(e)) b f', 'over a folded group');
+  assert.equal(step(['f'], -1), 'a b f G(c d H(e))');
+  assert.equal(step(['b', 'G'], -1, ['G', 'H']), 'b G(c d H(e)) a f', 'a run with an open group in it');
+  assert.equal(step(['a', 'b'], 1, ['G', 'H']), 'G(a b c d H(e)) f', 'a run enters in its order');
+  assert.equal(step(['f'], -1, ['G']), 'a b G(c d H(e) f)', 'up into its last place, not into the folded group there');
+  assert.equal(step(['d', 'H'], 1, ['G', 'H']), 'a b G(c) d H(e) f', 'a run leaves in its order');
+  assert.equal(step(['c'], -1, ['G', 'H']), 'a b c G(d H(e)) f');
+  assert.equal(step(['a', 'c', 'f'], 1, ['G', 'H']), 'b a G(d c H(e)) f', 'runs of different groups, each its own; the last stays');
+  assert.equal(step(['e'], 1, ['G', 'H']), 'a b G(c d H() e) f', 'the last of a group leaves it empty');
+  assert.equal(step(['G', 'c', 'H'], 1, ['G', 'H']), 'a b f G(c d H(e))', 'what a chosen group holds moves with it');
+  // Each run meets the tree as it was drawn: an open group whose one layer leaves it by the same press is still entered.
+  const small: LayerNode[] = [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c')] }, leaf('f')];
+  assert.equal(drawn(stepLayers(small, ['a', 'c'], 1, () => true)!), 'G(a) c f');
+  assert.equal(drawn(stepLayers(small, ['c', 'f'], -1, () => true)!), 'a c G(f)');
+  assert.equal(step(['a'], -1), null);
+  assert.equal(step(['a', 'b'], -1), null);
+  assert.equal(step(['f'], 1), null);
+  assert.equal(step(['gone'], 1), null);
+});
+
+test('the model: a group of one is left and entered again by the keys, from both sides; emptied and folded, or never open, it is stepped over', () => {
+  const one: LayerNode[] = [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c')] }, leaf('f')];
+  const walk = (start: readonly LayerNode[], steps: (-1 | 1)[], open = true): string[] => {
+    const seen: string[] = [];
+    let now = start;
+    for (const by of steps) seen.push(drawn((now = stepLayers(now, ['c'], by, () => open) ?? now)));
+    return seen;
+  };
+  assert.deepEqual(walk(one, [1, -1, -1, 1]), ['a G() c f', 'a G(c) f', 'a c G() f', 'a G(c) f']);
+  assert.deepEqual(walk(one, [1, 1, 1, -1, -1, -1, -1, -1]), ['a G() c f', 'a G() f c', 'a G() f c', 'a G() c f', 'a G(c) f', 'a c G() f', 'c a G() f', 'c a G() f']);
+  const emptied = [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [] }, leaf('c')];
+  assert.deepEqual(walk(emptied, [-1, 1], false), ['a c G()', 'a G() c']);
 });
 
 test('the model: a long name cut in the middle keeps its last 11 letters, or from a word near there; 16 letters stand whole', () => {
@@ -338,6 +399,303 @@ test('rename: Esc, an empty name and the same name put it back with no commit; l
   assert.deepEqual(got.rename.map(([, c]) => c.value), ['Kept']);
 });
 
+test('emptyName="commit": an emptied name is one commit of "", by ↵ and by leaving; the row shows what it is given next; Esc still puts it back', () => {
+  layout();
+  const got = heard();
+  const more = { emptyName: 'commit' as const };
+  const m = mount(h(Host, { got, more }));
+  focusRow('b');
+  const empty = (): HTMLInputElement => {
+    press(rowEl('b')!, 'F2');
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+    act(() => void (field.value = '  '));
+    return field;
+  };
+  press(empty(), 'Escape');
+  assert.equal(got.rename.length, 0, 'Esc: put back');
+  press(empty(), 'Enter');
+  const field = empty();
+  act(() => field.blur());
+  assert.deepEqual(got.rename.map(([id, c]) => [id, c.value, c.from]), [['b', '', 'Bravo'], ['b', '', 'Bravo']]);
+  // Named by itself again: the consumer gives the automatic name, and a name already empty is no change.
+  const named = (name: string) => TREE.map((n) => (n.id === 'b' ? { ...n, name } : n));
+  m.render(h(Host, { got, more, nodes: named('Picture 2') }));
+  assert.equal(rowEl('b')!.querySelector('.pu-layerrow__name')!.textContent, 'Picture 2');
+  m.render(h(Host, { got, more, nodes: named('') }));
+  press(empty(), 'Enter');
+  assert.equal(got.rename.length, 2);
+});
+
+test('LayerRow alone: an emptied name ends as put back (null), and as "" only when an empty name is one', () => {
+  for (const emptyName of [undefined, 'cancel', 'commit'] as const) {
+    const ends: (string | null)[] = [];
+    const m = mount(h(LayerRow, { node: leaf('x', 'Title'), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1, renaming: true, ...(emptyName ? { emptyName } : {}), onRenameEnd: (name) => void ends.push(name) }));
+    const field = m.find<HTMLInputElement>('.pu-layerrow__field')!;
+    act(() => void (field.value = ''));
+    press(field, 'Enter');
+    assert.deepEqual(ends, [emptyName === 'commit' ? '' : null]);
+    m.unmount();
+  }
+});
+
+const fieldNow = () => dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field');
+const renamedRow = () => fieldNow()?.closest<HTMLElement>('.pu-layerrow')?.dataset.id ?? null;
+/** A consumer that keeps the row being renamed and asks for one with `ask`. */
+let ask: (id: string | null) => void = () => undefined;
+function Renames(props: { got: Heard; told: (string | null)[]; nodes?: LayerNode[]; deaf?: boolean; more?: Partial<LayersProps> }) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  ask = setRenaming;
+  const more: Partial<LayersProps> = { renaming, onRenamingChange: (id) => { props.told.push(id); if (!props.deaf) setRenaming(id); }, ...props.more };
+  return h(Host, { got: props.got, more, ...(props.nodes ? { nodes: props.nodes } : {}) });
+}
+const names = (got: Heard) => got.rename.map(([id, c]) => `${id}: ${c.from} → ${c.value}`);
+
+test('a rename asked from outside: the field on that row with its name chosen; ↵ commits, tells null, and the keyboard is on the row', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(Renames, { got, told }));
+  await act(async () => ask('d'));
+  assert.equal(renamedRow(), 'd');
+  same(dom.document.activeElement, fieldNow());
+  assert.deepEqual([fieldNow()!.selectionStart, fieldNow()!.selectionEnd], [0, 5], 'the name chosen');
+  assert.deepEqual(told, [], 'the consumer’s own asking is not told to it');
+  act(() => void (fieldNow()!.value = 'Dune'));
+  press(fieldNow()!, 'Enter');
+  assert.deepEqual(names(got), ['d: Delta → Dune']);
+  assert.deepEqual(told, [null]);
+  assert.equal(active(), 'd');
+  // The tree's own ways are told too, and a row the tree is not given is not renamed until it is there.
+  press(rowEl('d')!, 'F2');
+  press(fieldNow()!, 'Escape');
+  assert.deepEqual(told, [null, 'd', null]);
+  await act(async () => ask('gone'));
+  assert.ok(fieldNow() === null);
+});
+
+/** A key pressed in a field while an input method's composition is open: by its own flag, or by the old key code. */
+const composing = (field: HTMLElement, name: string, by: 'flag' | '229') => {
+  const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, isComposing: by === 'flag' });
+  if (by === '229') Object.defineProperty(event, 'keyCode', { value: 229 });
+  fire(field, event);
+  return event;
+};
+
+test('↵ while a composition is open is the input method’s: the rename goes on, and the ↵ after it commits', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  focusRow('b');
+  press(rowEl('b')!, 'F2');
+  act(() => void (fieldNow()!.value = 'にほん'));
+  for (const by of ['flag', '229'] as const) {
+    const event = composing(fieldNow()!, 'Enter', by);
+    assert.ok(fieldNow(), `${by}: still open`);
+    assert.equal(event.defaultPrevented, false, `${by}: left to it`);
+  }
+  assert.equal(got.rename.length, 0);
+  press(fieldNow()!, 'Enter');
+  assert.deepEqual(names(got), ['b: Bravo → にほん']);
+});
+
+test('Esc while a composition is open is the input method’s: the name typed stays, in a rename and in the find', () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got }));
+  focusRow('b');
+  press(rowEl('b')!, 'F2');
+  act(() => void (fieldNow()!.value = 'にほん'));
+  for (const by of ['flag', '229'] as const) composing(fieldNow()!, 'Escape', by);
+  assert.equal(fieldNow()?.value, 'にほん');
+  press(fieldNow()!, 'Escape');
+  assert.ok(fieldNow() === null);
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  typeFind('ec');
+  for (const by of ['flag', '229'] as const) assert.ok(composing(m.find('.pu-layers__input')!, 'Escape', by).defaultPrevented, 'a search field empties itself at Esc');
+  assert.equal(m.find<HTMLInputElement>('.pu-layers__input')?.value, 'ec', 'the find is open, with its words');
+  press(m.find('.pu-layers__input')!, 'Escape');
+  assert.ok(m.find('.pu-layers__find') === null);
+});
+
+test('LayerRow alone: its field taken away while a name is typed tells the name, once; Esc before it, none', async () => {
+  const ends: (string | null)[] = [];
+  const row = (renaming: boolean) => h(LayerRow, { node: leaf('x', 'Title'), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1, renaming, onRenameEnd: (name) => void ends.push(name) });
+  const m = mount(row(true));
+  act(() => void (fieldNow()!.value = 'Typed'));
+  await act(async () => m.render(row(false)));
+  assert.deepEqual(ends, ['Typed'], 'renaming set to false');
+  await act(async () => m.render(row(true)));
+  act(() => void (fieldNow()!.value = 'Again'));
+  await act(async () => m.unmount());
+  assert.deepEqual(ends, ['Typed', 'Again'], 'the row unmounted');
+  const n = mount(row(true));
+  act(() => void (fieldNow()!.value = 'Not this'));
+  press(fieldNow()!, 'Escape');
+  await act(async () => n.render(row(false)));
+  assert.deepEqual(ends, ['Typed', 'Again', null]);
+});
+
+test('one rename at a time: another one asked for keeps the name typed in the first, and so does null', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(Renames, { got, told }));
+  await act(async () => ask('a'));
+  act(() => void (fieldNow()!.value = 'Apple'));
+  await act(async () => ask('f'));
+  assert.deepEqual(names(got), ['a: Alpha → Apple']);
+  assert.equal(renamedRow(), 'f');
+  same(dom.document.activeElement, fieldNow());
+  assert.deepEqual(told, [], 'the second goes on');
+  act(() => void (fieldNow()!.value = 'Fig'));
+  await act(async () => ask(null));
+  assert.deepEqual(names(got), ['a: Alpha → Apple', 'f: Foxtrot → Fig']);
+  assert.ok(fieldNow() === null);
+  assert.equal(active(), 'f', 'the keyboard back on its row');
+  assert.deepEqual(told, []);
+});
+
+test('a rename asked for a row in a folded group opens the groups round it; one far down a long list is scrolled to; one a find leaves out closes the find', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  const m = mount(h(Renames, { got, told, more: { defaultOpen: [] } }));
+  await act(async () => ask('e'));
+  assert.deepEqual(got.open.map((open) => [...open].sort()), [['G', 'H']], 'its groups, told once');
+  assert.equal(renamedRow(), 'e');
+  same(dom.document.activeElement, fieldNow());
+  await act(async () => ask(null));
+  press(rowEl('e')!, 'f', { metaKey: true }, 'KeyF');
+  typeFind('alph');
+  assert.deepEqual(ids(), ['a']);
+  await act(async () => ask('d'));
+  assert.ok(m.find('.pu-layers__find') === null, 'the find that left it out is closed');
+  assert.equal(renamedRow(), 'd');
+  same(dom.document.activeElement, fieldNow(), 'the keyboard in the name');
+  m.unmount();
+  undoLayout?.();
+
+  layout(28, 280);
+  const nodes = Array.from({ length: 200 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+  const n = mount(h(Renames, { got, told, nodes }));
+  await frame();
+  await act(async () => ask('n150'));
+  await frame();
+  same(dom.document.activeElement, fieldNow());
+  assert.equal(renamedRow(), 'n150');
+  const sc = n.find('.pu-layers__scroller')!;
+  const y = 150 * 28 - sc.scrollTop;
+  assert.ok(y >= 0 && y + 28 <= 280, `in view: ${y}`);
+  // A row in view is renamed where it stands: nothing scrolls under the pointer.
+  const was = sc.scrollTop;
+  const last = Math.floor((was + 280) / 28) - 1;
+  await act(async () => ask(`n${last}`));
+  assert.equal(renamedRow(), `n${last}`);
+  assert.equal(sc.scrollTop, was);
+});
+
+test('a rename whose row goes, or whose tree goes, keeps nothing of a layer that is gone and what was typed of one that is not', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  const m = mount(h(Renames, { got, told }));
+  await act(async () => ask('f'));
+  act(() => void (fieldNow()!.value = 'Fig'));
+  await act(async () => m.render(h(Renames, { got, told, nodes: TREE.slice(0, 3) })));
+  assert.deepEqual(got.rename, []);
+  assert.deepEqual(told, [null]);
+  await act(async () => ask('b'));
+  act(() => void (fieldNow()!.value = 'Berry'));
+  await act(async () => m.unmount());
+  assert.deepEqual(names(got), ['b: Bravo → Berry']);
+});
+
+test('in React’s strict mode a rename asked from outside stays open, and ends once', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(StrictMode, null, h(Renames, { got, told })));
+  await act(async () => ask('b'));
+  assert.equal(renamedRow(), 'b');
+  assert.deepEqual(told, []);
+  act(() => void (fieldNow()!.value = 'Berry'));
+  await act(async () => press(fieldNow()!, 'Enter'));
+  assert.deepEqual(names(got), ['b: Bravo → Berry']);
+  assert.deepEqual(told, [null]);
+});
+
+test('a consumer that keeps the rename open after its end: the field can be typed in and ended again', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(Renames, { got, told, deaf: true }));
+  await act(async () => ask('b'));
+  act(() => void (fieldNow()!.value = 'One'));
+  press(fieldNow()!, 'Enter');
+  assert.equal(renamedRow(), 'b', 'it is the consumer’s to close');
+  act(() => {
+    fieldNow()!.value = 'Two';
+    fieldNow()!.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  press(fieldNow()!, 'Enter');
+  assert.deepEqual(names(got), ['b: Bravo → One', 'b: Bravo → Two']);
+});
+
+test('a rename left for another control keeps the name and leaves the keyboard there: a field elsewhere, the find opened from outside; left for nothing, the row has it', async () => {
+  layout();
+  const got = heard();
+  function Page() {
+    const [finding, setFinding] = useState(false);
+    return h('div', null, h('input', { id: 'elsewhere' }), h('button', { id: 'open', onClick: () => setFinding(true) }), h(Renames, { got, told: [], more: { finding, onFindingChange: setFinding } }));
+  }
+  const m = mount(h(Page));
+  const rename = async (id: string, name: string) => {
+    await act(async () => ask(id));
+    act(() => void (fieldNow()!.value = name));
+  };
+  await rename('a', 'Apple');
+  act(() => byId('elsewhere').focus());
+  same(dom.document.activeElement, byId('elsewhere'));
+  // As a browser does it: while the field is being left nothing has the keyboard yet, and a row that took it then would
+  // keep it from what was pressed.
+  await rename('a', 'Apricot');
+  let taken = 0;
+  rowEl('a')!.focus = () => void (taken += 1);
+  Object.defineProperty(dom.document, 'activeElement', { configurable: true, get: () => dom.document.body });
+  try {
+    fire(fieldNow()!, new dom.FocusEvent('focusout', { bubbles: true, relatedTarget: byId('elsewhere') }));
+  } finally {
+    delete (dom.document as { activeElement?: unknown }).activeElement;
+  }
+  assert.ok(fieldNow() === null, 'ended');
+  assert.equal(taken, 0);
+  await rename('b', 'Berry');
+  click(byId('open'));
+  same(dom.document.activeElement, m.find('.pu-layers__input'));
+  await rename('f', 'Fig');
+  act(() => fieldNow()!.blur());
+  assert.equal(active(), 'f');
+  await rename('d', 'Dune');
+  press(fieldNow()!, 'Enter');
+  assert.equal(active(), 'd');
+  assert.deepEqual(names(got), ['a: Alpha → Apple', 'a: Alpha → Apricot', 'b: Bravo → Berry', 'f: Foxtrot → Fig', 'd: Delta → Dune']);
+});
+
+test('the registry’s own Rename line puts its row into renaming, and the menu closing does not end it', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  const registry = defineMenus({ commands: { rename: { label: 'Rename', keys: 'F2', run: (t) => ask((t.element as HTMLElement).dataset.id!) } }, menus: { layer: ['rename'] }, window: 'layer' });
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Renames, { got, told, more: { menu: false } }) }));
+  rightClick(rowEl('c')!);
+  await act(async () => click(m.find('[role="menu"] [role^="menuitem"]')!));
+  await waitReal(5);
+  assert.ok(m.find('[role="menu"]') === null);
+  assert.equal(renamedRow(), 'c');
+  same(dom.document.activeElement, fieldNow());
+  assert.deepEqual(told, []);
+});
+
 // ------------------------------------------------------------------------------------------ hide, lock, solo
 
 test('the eye and the lock: one commit each, a list of one; ⌥ on the eye is solo (no commit); a press on them chooses nothing', () => {
@@ -353,6 +711,35 @@ test('the eye and the lock: one commit each, a list of one; ⌥ on the eye is so
   assert.deepEqual(got.select, [], 'a press on an action chooses nothing');
   m.render(h(Host, { got, more: { solo: 'c' } }));
   assert.equal(m.all('.pu-layerrow[data-dimmed]').length, 7, 'every other row dimmed');
+});
+
+test('a row in a hidden or a locked group says so, at any depth, and its own eye and lock still act on the row itself', () => {
+  layout();
+  const got = heard();
+  const nodes: LayerNode[] = [
+    leaf('a', 'Alpha'),
+    { id: 'G', kind: 'group', name: 'Group', hidden: true, children: [leaf('c', 'Charlie', 'text', { hidden: true }), { id: 'H', kind: 'group', name: 'Inner', locked: true, children: [leaf('e', 'Echo', 'text', { marks: { keyed: true } }), leaf('x', 'Xray', 'text', { locked: true })] }] },
+  ];
+  const m = mount(h(Host, { got, nodes }));
+  const about = (id: string) => {
+    const row = rowEl(id)!;
+    const said = row.getAttribute('aria-describedby');
+    const on = ['eye', 'lock'].filter((w) => row.querySelector(`[data-act="${w}"]`)!.hasAttribute('data-on'));
+    return [said ? dom.document.getElementById(said)!.textContent : '', ...['data-hidden', 'data-hidden-by-group', 'data-locked', 'data-locked-by-group'].filter((k) => row.hasAttribute(k)), ...on.map((w) => `${w} pressed`)];
+  };
+  assert.deepEqual(about('a'), ['']);
+  assert.deepEqual(about('G'), ['hidden', 'data-hidden', 'eye pressed']);
+  assert.deepEqual(about('c'), ['hidden', 'data-hidden', 'eye pressed'], 'hidden itself: its own state alone');
+  assert.deepEqual(about('H'), ['hidden by its group, locked', 'data-hidden-by-group', 'data-locked', 'lock pressed']);
+  assert.deepEqual(about('e'), ['keyed, hidden by its group, locked by its group', 'data-hidden-by-group', 'data-locked-by-group']);
+  assert.deepEqual(about('x'), ['hidden by its group, locked', 'data-hidden-by-group', 'data-locked', 'lock pressed']);
+  click(rowEl('e')!.querySelector('[data-act="eye"]')!);
+  click(rowEl('e')!.querySelector('[data-act="lock"]')!);
+  assert.deepEqual(got.hide[0]!.value, [{ id: 'e', on: true }]);
+  assert.deepEqual(got.lock[0]!.value, [{ id: 'e', on: true }]);
+  // Shown again, the group's rows are themselves again.
+  m.render(h(Host, { got, nodes: [nodes[0]!, { ...nodes[1]!, hidden: false }] }));
+  assert.deepEqual(about('e'), ['keyed, locked by its group', 'data-locked-by-group']);
 });
 
 test('⇧ ⌘ H and ⇧ ⌘ L on the chosen rows: ONE commit each, every row in it with its own state before; a mixed choice is hidden whole', () => {
@@ -466,6 +853,176 @@ test('⌥ ↑ moves the chosen rows one place, one commit with from; ⌫ is the 
   assert.deepEqual(got.remove, [['d']]);
 });
 
+/** The tree with layers put where a commit says they stand. */
+function placed(nodes: readonly LayerNode[], places: readonly LayerPlace[]): LayerNode[] {
+  const index = indexTree(nodes);
+  const moving = new Set(places.map((p) => p.id));
+  const build = (list: readonly LayerNode[], parent: string | null): LayerNode[] => {
+    const out = list.filter((n) => !moving.has(n.id));
+    for (const p of places.filter((x) => x.parent === parent).sort((x, y) => x.index - y.index)) out.splice(p.index, 0, index.get(p.id)!.node);
+    return out.map((n) => (n.children ? { ...n, children: build(n.children, n.id) } : n));
+  };
+  return build(nodes, null);
+}
+let treeNow: readonly LayerNode[] = [];
+let treeHistory: History | null = null;
+/** A host that applies every move and keeps it in the library's own history. */
+function Applied(props: { nodes?: LayerNode[]; selected: string[]; got: Heard; more?: Partial<LayersProps> }) {
+  const [nodes, setNodes] = useState<LayerNode[]>(props.nodes ?? TREE);
+  treeNow = nodes;
+  const history = useHistory();
+  treeHistory = history;
+  const apply = (places: readonly LayerPlace[]) => setNodes((now) => placed(now, places));
+  const onMove = (c: Commit<readonly LayerPlace[]>) => {
+    props.got.move.push(c);
+    apply(c.value);
+    history.record(c, apply);
+  };
+  return h(Host, { nodes, selected: props.selected, got: props.got, more: { onMove, ...props.more } });
+}
+const spoken = () => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+
+test('⌥ ↓ and ⌥ ↑ walk the chosen rows into an open group and out of it: one commit a press, undone exactly, said where they went', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, selected: ['a', 'b'] }));
+  focusRow('a');
+  const steps: string[] = [];
+  const said: string[] = [];
+  for (const name of ['ArrowDown', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
+    press(rowEl('a')!, name, { altKey: true });
+    steps.push(drawn(treeNow));
+    said.push(spoken());
+    same(dom.document.activeElement, rowEl('a'), 'the keyboard stays on the row');
+  }
+  assert.deepEqual(steps, [
+    'G(a b c d H(e)) f',
+    'a b G(c d H(e)) f',
+    'G(a b c d H(e)) f',
+    'G(c a b d H(e)) f',
+    'G(c d a b H(e)) f',
+    'G(c d H(a b e)) f',
+    'G(c d H(e a b)) f',
+    'G(c d H(e) a b) f',
+  ]);
+  assert.equal(got.move.length, 8, 'one commit a press');
+  assert.equal(new Set(got.move.map((c) => c.gesture)).size, 8);
+  assert.deepEqual([said[0], said[1], said[3], said[5], said[7]], [
+    'Alpha moved into Group, 1 of 5',
+    'Alpha moved out of Group, 1 of 4',
+    'Alpha moved to Group, 2 of 5',
+    'Alpha moved into Inner, 1 of 3',
+    'Alpha moved out of Inner, 4 of 5',
+  ]);
+  for (let i = steps.length - 2; i >= 0; i -= 1) {
+    act(() => void treeHistory!.undo());
+    assert.equal(drawn(treeNow), steps[i]);
+  }
+  act(() => void treeHistory!.undo());
+  assert.equal(drawn(treeNow), drawn(TREE));
+});
+
+test('⌥ ↓ steps over a folded group whole, and at the foot of the list commits nothing and says nothing', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, selected: ['b'], more: { defaultOpen: [] } }));
+  focusRow('b');
+  for (let i = 0; i < 4; i += 1) press(rowEl('b')!, 'ArrowDown', { altKey: true });
+  assert.equal(drawn(treeNow), 'a G(c d H(e)) f b');
+  assert.equal(got.move.length, 2);
+});
+
+test('a row the keys walk past the foot of a long list is followed by it', async () => {
+  layout(28, 280);
+  const got = heard();
+  const nodes = Array.from({ length: 60 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+  const m = mount(h(Applied, { got, nodes, selected: ['n0'] }));
+  await frame();
+  focusRow('n0');
+  const sc = m.find('.pu-layers__scroller')!;
+  for (let i = 0; i < 20; i += 1) press(rowEl('n0')!, 'ArrowDown', { altKey: true });
+  const y = Number(rowEl('n0')!.dataset.index) * 28 - sc.scrollTop;
+  assert.equal(rowEl('n0')!.dataset.index, '20');
+  assert.ok(y >= 0 && y + 28 <= 280, `in view: ${y}`);
+});
+
+const ONE: LayerNode[] = [leaf('a', 'Alpha'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c', 'Charlie')] }, leaf('f', 'Foxtrot')];
+
+test('a group whose one layer leaves it by the keys is still open: the next press the other way puts it back, from either side', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, nodes: ONE, selected: ['c'] }));
+  focusRow('c');
+  const steps: string[] = [];
+  for (const name of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowDown']) {
+    press(rowEl('c')!, name, { altKey: true });
+    steps.push(drawn(treeNow));
+  }
+  assert.deepEqual(steps, ['a G() c f', 'a G(c) f', 'a c G() f', 'a G(c) f']);
+  assert.equal(spoken(), 'Charlie moved into Group, 1 of 1');
+});
+
+test('a group that was never open and holds nothing is stepped over by the keys', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, nodes: [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [] }, leaf('f')], selected: ['a'] }));
+  focusRow('a');
+  press(rowEl('a')!, 'ArrowDown', { altKey: true });
+  assert.equal(drawn(treeNow), 'G() a f');
+});
+
+test('a move the consumer refuses is not followed later: a layer added from outside does not make the list jump', async () => {
+  for (const how of ['scrolled after the key', 'scrolled before the key']) {
+    layout(28, 280);
+    const got = heard();
+    const nodes = Array.from({ length: 60 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+    const m = mount(h(Host, { got, nodes, selected: ['n5'] }));
+    await frame();
+    focusRow('n5');
+    const sc = m.find('.pu-layers__scroller')!;
+    const away = async () => {
+      act(() => void (sc.scrollTop = 1000));
+      await frame();
+      await frame();
+    };
+    if (how === 'scrolled before the key') await away();
+    press(rowEl('n5')!, 'ArrowDown', { altKey: true });
+    if (how === 'scrolled after the key') await away();
+    m.render(h(Host, { got, nodes: [leaf('new'), ...nodes], selected: ['n5'] }));
+    await frame();
+    assert.equal(sc.scrollTop, 1000, how);
+    m.unmount();
+    undoLayout?.();
+    undoLayout = null;
+  }
+});
+
+test('a move that lands late is followed, unless the person has scrolled the list since', async () => {
+  for (const scrolled of [false, true]) {
+    layout(28, 280);
+    const got = heard();
+    const nodes = Array.from({ length: 60 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+    const m = mount(h(Host, { got, nodes, selected: ['n9'] }));
+    await frame();
+    focusRow('n9');
+    const sc = m.find('.pu-layers__scroller')!;
+    act(() => void (sc.scrollTop = 0));
+    await frame();
+    press(rowEl('n9')!, 'ArrowDown', { altKey: true });
+    assert.equal(sc.scrollTop, 0);
+    if (scrolled) act(() => void (sc.scrollTop = 1000));
+    await frame();
+    // Drawn again by something else first: still to come.
+    m.render(h(Host, { got, nodes, selected: ['n9'] }));
+    m.render(h(Host, { got, nodes: placed(nodes, got.move[0]!.value), selected: ['n9'] }));
+    if (scrolled) assert.equal(sc.scrollTop, 1000);
+    else assert.ok(sc.scrollTop > 0, 'brought into view');
+    m.unmount();
+    undoLayout?.();
+    undoLayout = null;
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------- drag
 
 /** A mouse drag on the tree from row `from` to the point `y` (in the tree's pixels), a frame between moves. */
@@ -549,6 +1106,114 @@ test('a drag that lands where the row already stands commits nothing', async () 
   assert.equal(got.move.length, 0);
 });
 
+test('a release far from the last move lands where the line showed, never where nothing was drawn; with nothing shown, nothing moves', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  const tree = dom.document.querySelector('.pu-layers__tree')!;
+  const line = dom.document.querySelector<HTMLElement>('.pu-layers__drop')!;
+  // The line stands after b; the release comes at the foot of the list, with no move between.
+  await drag('a', [20, 1 * 28 + 20], false);
+  assert.equal(line.hidden, false);
+  assert.equal(line.style.top, `${2 * 28}px`, 'the line, after b');
+  act(() => pointer(tree, 'pointerup', 20, { y: 7 * 28 + 24 }));
+  await frame();
+  assert.deepEqual(got.move.map((c) => c.value), [[{ id: 'a', parent: null, index: 1 }]], 'after b, not after f');
+  // A move whose frame never came was not drawn either.
+  await drag('a', [20, 1 * 28 + 20], false);
+  act(() => pointer(tree, 'pointermove', 20, { y: 7 * 28 + 24 }));
+  act(() => pointer(tree, 'pointerup', 20, { y: 7 * 28 + 24 }));
+  await frame();
+  assert.deepEqual(got.move[1]!.value, [{ id: 'a', parent: null, index: 1 }]);
+  // The ring round a group: into it, wherever the release is.
+  await drag('a', [20, 5 * 28 + 14], false);
+  assert.ok(rowEl('H')!.hasAttribute('data-into'));
+  act(() => pointer(tree, 'pointerup', 20, { y: 2 }));
+  await frame();
+  assert.deepEqual(got.move[2]!.value, [{ id: 'a', parent: 'H', index: 0 }]);
+  // Over its own children the line is hidden: nothing is shown, and a release elsewhere moves nothing.
+  await drag('G', [100, 5 * 28 + 14], false);
+  assert.equal(line.hidden, true);
+  act(() => pointer(tree, 'pointerup', 20, { y: 2 }));
+  // Pressed, moved and released inside one frame: nothing was ever shown.
+  await drag('a', [], false);
+  act(() => pointer(tree, 'pointermove', 20, { y: 100 }));
+  act(() => pointer(tree, 'pointerup', 20, { y: 7 * 28 + 24 }));
+  await frame();
+  assert.equal(got.move.length, 3, 'nothing more');
+  assert.equal(got.select.length, 0, 'and it chose nothing');
+});
+
+test('a drag onto the middle of an emptied group that is still open goes into it; onto one never open, before or after it', async () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Applied, { got, nodes: ONE, selected: ['c'] }));
+  focusRow('c');
+  press(rowEl('c')!, 'ArrowDown', { altKey: true });
+  assert.equal(drawn(treeNow), 'a G() c f');
+  await drag('c', [80, 1 * 28 + 14], false);
+  assert.ok(rowEl('G')!.hasAttribute('data-into'), 'the ring');
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 1 * 28 + 14 }));
+  await frame();
+  assert.equal(drawn(treeNow), 'a G(c) f');
+  m.unmount();
+  mount(h(Applied, { got, nodes: [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [] }, leaf('f')], selected: [] }));
+  await drag('f', [70, 1 * 28 + 12]);
+  assert.equal(drawn(treeNow), 'a f G()');
+});
+
+test('rows changed from outside under a drag: the line is drawn again where the drop lands; what it aimed at gone, or what is carried, no line and no move', async () => {
+  const line = () => dom.document.querySelector<HTMLElement>('.pu-layers__drop')!;
+  const release = async (y: number) => {
+    act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y }));
+    await frame();
+  };
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got }));
+  // The line after b; two layers come in above it.
+  await drag('a', [20, 1 * 28 + 20], false);
+  assert.equal(line().style.top, `${2 * 28}px`);
+  m.render(h(Host, { got, nodes: [TREE[0]!, leaf('new'), leaf('new2'), ...TREE.slice(1)] }));
+  assert.deepEqual([line().hidden, line().style.top], [false, `${2 * 28}px`], 'under new, the row there now');
+  await release(1 * 28 + 20);
+  assert.deepEqual(got.move.map((c) => c.value), [[{ id: 'a', parent: null, index: 1 }]], 'after new, where the line is');
+  // Aimed between two rows; one goes above them, and the pointer is over a group's middle now: its ring, no line.
+  m.render(h(Host, { got }));
+  await drag('f', [150, 1 * 28 + 12], false);
+  assert.equal(line().style.top, `${1 * 28}px`);
+  m.render(h(Host, { got, nodes: [TREE[1]!, TREE[2]!, TREE[3]!] }));
+  assert.deepEqual([line().hidden, rowEl('G')!.hasAttribute('data-into')], [true, true]);
+  await release(1 * 28 + 12);
+  assert.deepEqual(got.move.at(-1)!.value, [{ id: 'f', parent: 'G', index: 0 }]);
+  for (const gone of ['b', 'a']) {
+    m.render(h(Host, { got }));
+    const sent = got.move.length;
+    await drag('a', [20, 1 * 28 + 20], false);
+    m.render(h(Host, { got, nodes: TREE.filter((n) => n.id !== gone) }));
+    assert.equal(line().hidden, true, `${gone} gone: no line`);
+    assert.ok(dom.document.querySelector('.pu-layerrow[data-into]') === null, `${gone} gone: no ring`);
+    await release(1 * 28 + 20);
+    assert.equal(got.move.length, sent, `${gone} gone: nothing moves`);
+  }
+});
+
+test('the ring round a group is drawn in the frame that takes the line away, never a frame after it', async () => {
+  layout();
+  mount(h(Host, { got: heard() }));
+  await drag('a', [20], false);
+  const line = dom.document.querySelector<HTMLElement>('.pu-layers__drop')!;
+  const seen: boolean[] = [];
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointermove', 20, { y: 5 * 28 + 14 }));
+  await act(async () => {
+    // The frame itself: read before React's own queue has a turn.
+    runFrame();
+    seen.push(Boolean(line.hidden), rowEl('H')!.hasAttribute('data-into'));
+  });
+  assert.deepEqual(seen, [true, true]);
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 5 * 28 + 14 }));
+});
+
 test('a drag resting 600 ms over a folded group opens it', async () => {
   // The 600 ms run on the test's own timers, never on the machine's speed.
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -620,6 +1285,125 @@ test('find: ⌘ F opens the field; a name holding the words is kept with its gro
   click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Picture')!);
   assert.deepEqual(ids(), ['b']);
   assert.equal(m.find('.pu-layers__count')!.textContent, '1 found');
+});
+
+/** The keyboard of a consumer: a button that opens and closes the tree's find from outside. */
+function Asked(props: { got: Heard; told: boolean[]; deaf?: boolean; more?: Partial<LayersProps> }) {
+  const [finding, setFinding] = useState(false);
+  return h(
+    'div',
+    null,
+    h('button', { id: 'open', onClick: () => setFinding(true) }),
+    h('button', { id: 'close', onClick: () => setFinding(false) }),
+    h(Host, { got: props.got, more: { defaultOpen: [], finding, onFindingChange: (next) => { props.told.push(next); if (!props.deaf) setFinding(next); }, ...props.more } }),
+  );
+}
+const typeFind = (words: string) => {
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-layers__input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(field, words);
+    field.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+};
+const byId = (id: string) => dom.document.getElementById(id)!;
+
+test('find asked from outside: the field opens with the keyboard in it; closed from outside it clears; ⌘ F and Esc are told', () => {
+  layout();
+  const got = heard();
+  const told: boolean[] = [];
+  const find: string[] = [];
+  const m = mount(h(Asked, { got, told, more: { onFind: (q) => void find.push(q) } }));
+  act(() => byId('open').focus());
+  click(byId('open'));
+  same(dom.document.activeElement, m.find('.pu-layers__input'), 'the field has the keyboard');
+  typeFind('ech');
+  assert.deepEqual(ids(), ['G', 'H', 'e']);
+  // Closed by the consumer while the keyboard is in the field: cleared, and the keyboard on a row.
+  click(byId('close'));
+  assert.ok(m.find('.pu-layers__find') === null);
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f'], 'nothing is looked for any more');
+  assert.deepEqual(find, ['ech', '']);
+  assert.equal(active(), 'a');
+  assert.deepEqual(told, [], 'the consumer’s own changes are not told to it');
+  // Closed with the keyboard elsewhere: it stays there. The kind chips are cleared too.
+  click(byId('open'));
+  click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Picture')!);
+  assert.deepEqual(ids(), ['b']);
+  act(() => byId('close').focus());
+  click(byId('close'));
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
+  same(dom.document.activeElement, byId('close'));
+  // The tree's own ways.
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  press(m.find('.pu-layers__input')!, 'Escape');
+  assert.deepEqual(told, [true, false]);
+  assert.equal(active(), 'b');
+});
+
+test('find: a consumer that does not apply the change keeps it closed; left out, the tree keeps it and still tells it', () => {
+  layout();
+  const told: boolean[] = [];
+  const m = mount(h(Asked, { got: heard(), told, deaf: true }));
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  assert.deepEqual(told, [true]);
+  assert.ok(m.find('.pu-layers__find') === null);
+  m.unmount();
+  const own: boolean[] = [];
+  const n = mount(h(Host, { got: heard(), more: { onFindingChange: (next) => void own.push(next) } }));
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  same(dom.document.activeElement, n.find('.pu-layers__input'));
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  same(dom.document.activeElement, n.find('.pu-layers__input'), 'open already: ⌘ F goes back to it');
+  press(n.find('.pu-layers__input')!, 'Escape');
+  assert.deepEqual(own, [true, false]);
+});
+
+test('find asked from outside where the box round the tree scrolls it (a sheet): the field is brought back into view', () => {
+  // The tree as tall as its rows in a box scrolled by 300 px; the find stands at the tree's top.
+  const m = mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(Asked, { got: heard(), told: [] })));
+  const box = byId('box');
+  let top = 300;
+  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+  const rect = dom.HTMLElement.prototype.getBoundingClientRect;
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const y = this === box ? 50 : 50 - top;
+    return { left: 0, x: 0, top: y, y, width: 200, height: 40, right: 200, bottom: y + 40, toJSON() {} } as DOMRect;
+  };
+  try {
+    click(byId('open'));
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = rect;
+  }
+  same(dom.document.activeElement, m.find('.pu-layers__input'));
+  assert.equal(top, 0);
+});
+
+test('a docked rail’s Find opens the panel with its find: the field has the keyboard, not the panel’s fold button', () => {
+  layout();
+  function Docked() {
+    const [folded, setFolded] = useState(true);
+    const [finding, setFinding] = useState(false);
+    const nodes = TREE;
+    const common = { nodes, kinds: KINDS, selected: [], onSelect: () => undefined };
+    const rail = h(LayersRail, { ...common, onOpen: () => setFolded(false), onFind: () => { setFolded(false); setFinding(true); } });
+    return h(PanelGroup, {
+      auto: false,
+      children: [
+        h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240, folded, onFold: setFolded, rail }, children: h(Layers, { ...common, finding, onFindingChange: setFinding }) }),
+        h(PanelGroup.Fill, { key: 'f', children: 'picture' }),
+      ],
+    });
+  }
+  const m = mount(h(Docked));
+  const find = m.all('.pu-layersrail__tools button').find((b) => b.getAttribute('aria-label') === 'Find a layer')!;
+  act(() => find.focus());
+  click(find);
+  assert.equal(m.find('.pu-dock__body')!.hasAttribute('inert'), false, 'open');
+  same(dom.document.activeElement, m.find('.pu-layers__input'));
 });
 
 // ----------------------------------------------------------------------------------------------- long lists
@@ -755,6 +1539,66 @@ test('inside a context-menu provider the row’s menu is the provider’s: the t
   await waitReal(5);
   assert.deepEqual(words(n), ['Duplicate'], 'the registry’s menu for a layer');
   assert.ok(n.all('[role="menu"] *').some((e) => e.textContent === 'Layer · Bravo'), 'its caption');
+});
+
+/** A provider whose registry has a menu for a layer that says which rows were chosen when it opened. */
+function InRegistry(props: { got: Heard; selected?: string[]; opened: string[] }) {
+  const registry = defineMenus({ commands: { dup: { label: 'Duplicate', run: () => undefined } }, menus: { layer: ['dup'], window: [] }, window: 'window' });
+  const beforeOpen = () => props.opened.push(props.got.select.map(([chosen]) => chosen.join('+')).join(' '));
+  return h(ContextMenuProvider, { registry, beforeOpen, children: h(Host, { got: props.got, selected: props.selected ?? [], more: { menu: false } }) });
+}
+/** A finger held still on a row for 450 ms of the test's own timers, then lifted. */
+const holdRow = (id: string, pointerId: number) => {
+  const el = rowEl(id)!.querySelector('.pu-layerrow__name')!;
+  act(() => pointer(el, 'pointerdown', 20, { y: 14, pointerType: 'touch', pointerId }));
+  act(() => mock.timers.tick(450));
+  act(() => pointer(el, 'pointerup', 20, { y: 14, pointerType: 'touch', pointerId }));
+};
+
+test('menu={false} in a provider: a right click, ⇧ F10 and a hold choose the row alone before the registry’s menu opens, once; on one of several chosen the choice stays', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const how of ['right', 'key', 'hold']) {
+      layout();
+      const ask = (id: string) => {
+        if (how === 'right') rightClick(rowEl(id)!);
+        else if (how === 'key') {
+          focusRow(id);
+          press(rowEl(id)!, 'F10', { shiftKey: true });
+        } else holdRow(id, 70);
+      };
+      const got = heard();
+      const opened: string[] = [];
+      const m = mount(h(InRegistry, { got, opened, selected: ['a'] }));
+      ask('c');
+      assert.deepEqual(got.select, [[['c'], 'replace']], `${how}: chosen alone, once`);
+      assert.deepEqual(opened, ['c'], `${how}: before the menu`);
+      assert.deepEqual(words(m), ['Duplicate'], `${how}: the registry’s menu`);
+      m.unmount();
+      undoLayout?.();
+      layout();
+      const kept = heard();
+      const n = mount(h(InRegistry, { got: kept, opened, selected: ['c', 'd'] }));
+      ask('d');
+      assert.deepEqual(kept.select, [], `${how}: one of several chosen: the choice stays`);
+      assert.deepEqual(words(n), ['Duplicate']);
+      n.unmount();
+      undoLayout?.();
+    }
+  } finally {
+    undoLayout = null;
+    mock.timers.reset();
+  }
+});
+
+test('menu={false} and a registry with no menu for a layer: the row pressed is still chosen before the menu round it opens', () => {
+  layout();
+  const got = heard();
+  const registry = defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined } }, menus: { window: ['paste'] }, window: 'window' });
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Host, { got, more: { menu: false } }) }));
+  rightClick(rowEl('c')!.querySelector('.pu-layerrow__name')!);
+  assert.deepEqual(got.select, [[['c'], 'replace']]);
+  assert.deepEqual(words(m), ['Paste']);
 });
 
 test('LayerRow alone with no menu and no provider: a right click opens nothing and never the browser’s', () => {

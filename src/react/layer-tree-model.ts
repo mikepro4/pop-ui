@@ -67,6 +67,9 @@ export type TreeRow = {
   open: boolean;
   /** Its place among neighbours of the same name, when the name repeats. */
   ordinal?: number;
+  /** A group it stands in, at any depth, is hidden or locked: so is what it holds, whatever its own switch says. */
+  hiddenAbove?: boolean;
+  lockedAbove?: boolean;
 };
 
 /** Where each layer is: its node, its group and its place there. */
@@ -131,7 +134,7 @@ export function nameHolds(name: string, words: readonly string[]): boolean {
  */
 export function flattenTree(nodes: readonly LayerNode[], isOpen: (id: string) => boolean, keep?: ReadonlySet<string>): TreeRow[] {
   const rows: TreeRow[] = [];
-  const visit = (list: readonly LayerNode[], parent: string | null, depth: number): void => {
+  const visit = (list: readonly LayerNode[], parent: string | null, depth: number, hidden: boolean, locked: boolean): void => {
     const seen = new Map<string, number>();
     const twice = new Set<string>();
     for (const node of list) {
@@ -148,11 +151,13 @@ export function flattenTree(nodes: readonly LayerNode[], isOpen: (id: string) =>
       const open = hasChildren && (keep ? true : isOpen(node.id));
       const row: TreeRow = { node, depth, parent, level: depth + 1, setSize: list.length, posInSet: i + 1, hasChildren, open };
       if (twice.has(node.name)) row.ordinal = ordinal;
+      if (hidden) row.hiddenAbove = true;
+      if (locked) row.lockedAbove = true;
       rows.push(row);
-      if (open) visit(node.children!, node.id, depth + 1);
+      if (open) visit(node.children!, node.id, depth + 1, hidden || Boolean(node.hidden), locked || Boolean(node.locked));
     });
   };
-  visit(nodes, null, 0);
+  visit(nodes, null, 0, false, false);
   return rows;
 }
 
@@ -182,6 +187,16 @@ export function placesOf(index: TreeIndex, ids: readonly string[]): LayerPlace[]
     if (at) out.push({ id, parent: at.parent, index: at.index });
   }
   return out;
+}
+
+/** Where a layer stands, by what stands round it: its group and its neighbours there. The same place in two trees reads
+ *  the same; a layer put in or taken out above it, which moves its index alone, does not read as a move. */
+export function standing(nodes: readonly LayerNode[], id: string): string {
+  const index = indexTree(nodes);
+  const at = index.get(id);
+  if (!at) return '';
+  const among = at.parent === null ? nodes : index.get(at.parent)!.node.children!;
+  return JSON.stringify([at.parent, among[at.index - 1]?.id ?? null, among[at.index + 1]?.id ?? null]);
 }
 
 /** `ids` in the order they stand in the tree, top to bottom, leaving out any held inside another of them. */
@@ -241,35 +256,52 @@ export function moveLayers(nodes: readonly LayerNode[], ids: readonly string[], 
 }
 
 /**
- * The tree after the chosen layers move one place up (-1) or down (+1) among their group's children, each group's
- * chosen ones as one block; null when none can move.
+ * The tree after the chosen layers move one place up (-1) or down (+1), as it is drawn; null when none can move. Each
+ * run of chosen neighbours moves as one block, past the one layer beside it: a layer or a folded group is stepped over
+ * whole, an open group is entered at the end it is met by (going down as its first children, going up as its last),
+ * one that has been emptied and is still open too;
+ * with nothing beside it in its group, the block leaves the group, to just after it or just before it. At the end of
+ * the top level a block stays.
  */
-export function nudgeLayers(nodes: readonly LayerNode[], ids: readonly string[], by: -1 | 1): LayerNode[] | null {
-  const chosen = new Set(ids);
-  let moved = false;
-  // One group's children: each run of chosen layers trades places with the one unchosen layer beside it.
-  const shift = (list: LayerNode[]): LayerNode[] => {
-    const out = by < 0 ? [...list] : [...list].reverse();
-    let i = 0;
-    while (i < out.length) {
-      if (!chosen.has(out[i]!.id)) {
-        i += 1;
+export function stepLayers(nodes: readonly LayerNode[], ids: readonly string[], by: -1 | 1, isOpen: (id: string) => boolean): LayerNode[] | null {
+  const chosen = new Set(inTreeOrder(nodes, ids));
+  // The run furthest from the end the move goes to first: it meets the group beside it as it was drawn, with what a
+  // run inside is about to take out of it.
+  const runs: string[][] = [];
+  const collect = (list: readonly LayerNode[]): void => {
+    let run: string[] | null = null;
+    for (const node of list) {
+      if (chosen.has(node.id)) {
+        if (!run) runs.push((run = []));
+        run.push(node.id);
         continue;
       }
-      let end = i;
-      while (end + 1 < out.length && chosen.has(out[end + 1]!.id)) end += 1;
-      if (i > 0) {
-        const [neighbour] = out.splice(i - 1, 1);
-        out.splice(end, 0, neighbour!);
-        moved = true;
-      }
-      i = end + 1;
+      run = null;
+      if (node.children) collect(node.children);
     }
-    return by < 0 ? out : out.reverse();
   };
-  const visit = (list: readonly LayerNode[]): LayerNode[] => shift(list.map((node) => (node.children ? { ...node, children: visit(node.children) } : node)));
-  const next = visit(nodes);
-  return moved ? next : null;
+  collect(nodes);
+  if (by < 0) runs.reverse();
+  let now: readonly LayerNode[] = nodes;
+  for (const run of runs) {
+    const index = indexTree(now);
+    const edge = index.get(by > 0 ? run[run.length - 1]! : run[0]!)!;
+    const siblings = edge.parent === null ? now : index.get(edge.parent)!.node.children!;
+    const beside = siblings[edge.index + by];
+    const inside = beside?.children && isOpen(beside.id) ? beside.children : null;
+    const last = inside?.[inside.length - 1];
+    const drop: DropAt | null = inside
+      ? by > 0 || !last
+        ? { target: beside!.id, where: 'into' }
+        : { target: last.id, where: 'after' }
+      : beside
+        ? { target: beside.id, where: by > 0 ? 'after' : 'before' }
+        : edge.parent !== null
+          ? { target: edge.parent, where: by > 0 ? 'after' : 'before' }
+          : null;
+    now = (drop && moveLayers(now, run, drop)) ?? now;
+  }
+  return now === nodes ? null : [...now];
 }
 
 /**

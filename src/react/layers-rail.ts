@@ -8,11 +8,13 @@
 // Controlled as Layers is: the nodes and the selection come in, every change goes out, so the rail and the unfolded
 // panel always show one selection. The tiles are a listbox with one tab stop; past 40 tiles only those in view are
 // drawn (useVirtualRows), the focused and the carried one kept.
-import { createElement as h, Fragment, useCallback, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { LayersIcon, PanelLeftIcon, PlusIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { DockRailContext } from './dock-slot.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
+import { isDragging } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { countLayers, flagged, indexTree, inTreeOrder, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
@@ -31,10 +33,16 @@ export type LayersRailProps = {
   kinds: Readonly<Record<string, LayerKind>>;
   selected: readonly string[];
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle'): void;
-  /** Open the panel: the rail's first button. */
+  /** Open the panel: the rail's first button, ↵ on a tile, a double-click on the rail's ground. */
   onOpen(): void;
-  /** Add: the consumer's library beside the rail. */
-  onAdd?(): void;
+  /**
+   * Whether the rail draws its own button that opens the panel. Default: true, but false in a docked panel's rail
+   * (`dock.rail` in a PanelGroup), where the dock draws one already, on the spot of the panel's fold button. The other
+   * ways (↵, a double-click) call onOpen either way.
+   */
+  openButton?: boolean;
+  /** Add: the consumer's library beside the rail. Given the button itself, to open the library or a menu at it. */
+  onAdd?(button: HTMLElement): void;
   /** The library is open: Add shows pressed. */
   adding?: boolean;
   /** Find a layer: the consumer opens the panel with its find, or the palette on its layers. */
@@ -229,7 +237,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   };
 
   // A drag of a tile along the column; the line between tiles says where it lands.
-  const pressed = useRef<{ id: string | null; locked: boolean; clientY: number; top: number; to: number; pitch: number; scale: number } | null>(null);
+  const pressed = useRef<{ pointerId: number; id: string | null; locked: boolean; clientY: number; top: number; to: number; pitch: number; scale: number } | null>(null);
   const swallowClick = useRef(false);
   const placeTo = (): void => {
     const p = pressed.current;
@@ -257,7 +265,9 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     },
     onMove: (at) => {
       const p = pressed.current;
-      if (p) p.clientY = p.top + at.y * p.scale;
+      // The point of the release itself, or a move that never had its frame: no line was drawn there (as in Layers).
+      if (!p || !isDragging(p.pointerId)) return;
+      p.clientY = p.top + at.y * p.scale;
       placeTo();
     },
     onEnd: (at, moved) => {
@@ -357,6 +367,9 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
 
   const label = props.label ?? words.rail;
   const keys = props.keys ?? {};
+  const inDock = useContext(DockRailContext);
+  const openButton = props.openButton ?? !inDock;
+  const tools = openButton || Boolean(props.onAdd) || Boolean(props.onFind);
   return h(
     'div',
     {
@@ -370,14 +383,15 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         if (!(event.target as Element).closest('button, [role="option"], .pu-layersrail__foot')) latest.current.onOpen();
       },
     },
-    h(
+    tools ? h(
       'div',
       { className: 'pu-layersrail__tools', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': label },
-      h(IconButton, { icon: PanelLeftIcon, label: words.openLayers, side: 'right', ...(keys.open ? { keys: keys.open } : {}), onClick: () => latest.current.onOpen() }),
-      props.onAdd ? h(IconButton, { icon: PlusIcon, label: words.addLayer, side: 'right', pressed: Boolean(props.adding), ...(keys.add ? { keys: keys.add } : {}), onClick: () => latest.current.onAdd?.() }) : null,
+      openButton ? h(IconButton, { icon: PanelLeftIcon, label: words.openLayers, side: 'right', ...(keys.open ? { keys: keys.open } : {}), onClick: () => latest.current.onOpen() }) : null,
+      props.onAdd ? h(IconButton, { icon: PlusIcon, label: words.addLayer, side: 'right', pressed: Boolean(props.adding), ...(keys.add ? { keys: keys.add } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => latest.current.onAdd?.(event.currentTarget) }) : null,
       props.onFind ? h(IconButton, { icon: SearchIcon, label: words.find, side: 'right', ...(keys.find ? { keys: keys.find } : {}), onClick: () => latest.current.onFind?.() }) : null,
-    ),
-    h('i', { className: 'pu-layersrail__rule', 'aria-hidden': true }),
+    ) : null,
+    // Between the tools (the dock's button is one) and the tiles.
+    tools || inDock ? h('i', { className: 'pu-layersrail__rule', 'aria-hidden': true }) : null,
     h(
       'div',
       { ref: scroller, className: 'pu-layersrail__scroller' },
@@ -397,12 +411,13 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
             const id = tileOf(event.target);
             if (id !== null && id !== focusedOwn) setFocused(id);
           },
-          onPointerDownCapture: (event: { target: EventTarget; clientY: number; button: number }) => {
+          onPointerDownCapture: (event: { target: EventTarget; clientY: number; button: number; pointerId: number }) => {
             const el = list.current;
             if (!el || event.button !== 0) return;
             const box = el.getBoundingClientRect();
             const id = tileOf(event.target);
             pressed.current = {
+              pointerId: event.pointerId,
               id,
               locked: Boolean(id !== null && index.get(id)?.node.locked),
               clientY: event.clientY,

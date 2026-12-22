@@ -82,8 +82,9 @@ export type TopBarProps = {
   status?: ReactNode;
   /** Opened from somebody's link: Not saved instead of status, and Save to my project at the end. */
   visiting?: { from?: string; onSave(): void };
-  /** Add…, the middle's one filled button. Left out: no middle. */
-  add?: { onAdd(): void; open?: boolean; keys?: string; label?: string };
+  /** Add…, the middle's one filled button. Left out: no middle. `onAdd` is given the button itself, to open a library
+   *  or a menu at it. */
+  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string };
   adds?: readonly TopBarAdd[];
   /** The consumer's choice of mode (a Segmented): it stands at the end and never moves. */
   mode?: ReactNode;
@@ -488,7 +489,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
             'aria-label': addWord ? undefined : (add.label ?? words.add),
             'data-word': addWord || undefined,
             'data-pu-focus': 'on-accent',
-            onClick: add.onAdd,
+            onClick: (event: ReactMouseEvent<HTMLButtonElement>) => add.onAdd(event.currentTarget),
           },
           h('span', { className: 'pu-topbar__plus', 'aria-hidden': true }, h(PlusIcon, {})),
           addWord ? h('span', { className: 'pu-topbar__word' }, add.label ? `${add.label}…` : words.addMore) : null,

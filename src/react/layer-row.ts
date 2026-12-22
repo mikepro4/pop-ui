@@ -15,7 +15,7 @@ import { findWords, middleCut, type LayerKind, type LayerNode } from './layer-tr
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
-import { cx, drawIcon, joinRefs } from './parts.ts';
+import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -33,11 +33,20 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   /** A group holding the selection: a quieter fill. */
   holdsSelected?: boolean;
   focused?: boolean;
+  /** Its name is a field. Set to false, or the row taken away, while a name is being typed: what was typed is kept, as
+   *  leaving the field keeps it, and onRenameEnd is told. Only Esc puts the name back. */
   renaming?: boolean;
+  /** What a name emptied in the field is: put back (default), or the name "" (onRenameEnd('')). */
+  emptyName?: 'cancel' | 'commit';
   lifted?: boolean;
   dropInto?: boolean;
   /** Another layer is solo: this one dimmed. */
   dimmed?: boolean;
+  /** A group it stands in is hidden: drawn dimmed as a hidden row, its eye shown faint and not pressed. The eye still
+   *  acts on the layer itself. */
+  hiddenByGroup?: boolean;
+  /** A group it stands in is locked: its lock shown faint and not pressed. */
+  lockedByGroup?: boolean;
   solo?: boolean;
   /** Words of a find to mark in the name. */
   query?: string;
@@ -45,7 +54,8 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   ordinal?: number;
   nameCut?: 'middle' | 'end';
   onToggle?(all: boolean): void;
-  /** The typed name, or null when put back. */
+  /** The typed name, or null when put back ("" only with emptyName="commit"): at ↵, at Esc, on leaving the field, and
+   *  when the field is taken away while a name is typed (`renaming` set to false, the row unmounted). */
   onRenameEnd?(name: string | null): void;
   onEye?(solo: boolean): void;
   onLock?(): void;
@@ -59,8 +69,9 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   ref?: Ref<HTMLDivElement>;
 };
 
-/** The marks as a reader hears them, in their fixed order: keyed, moves, loading, failed, hidden, locked, the tags. */
-export function marksSaid(node: LayerNode, words: LayersMessages): string {
+/** The marks as a reader hears them, in their fixed order: keyed, moves, loading, failed, hidden, locked (each its own,
+ *  or by its group), the tags. */
+export function marksSaid(node: LayerNode, words: LayersMessages, hiddenByGroup = false, lockedByGroup = false): string {
   const m = node.marks ?? {};
   const said: string[] = [];
   if (m.keyed) said.push(words.marks.keyed);
@@ -69,7 +80,9 @@ export function marksSaid(node: LayerNode, words: LayersMessages): string {
   else if (m.loading !== undefined) said.push(words.loadingShare(m.loading));
   if (m.failed !== undefined) said.push(words.couldNotDraw(m.failed));
   if (node.hidden) said.push(words.marks.hidden);
+  else if (hiddenByGroup) said.push(words.hiddenByGroup);
   if (node.locked) said.push(words.marks.locked);
+  else if (lockedByGroup) said.push(words.lockedByGroup);
   for (const tag of m.tags ?? []) said.push(tag.count !== undefined ? `${tag.label} ${tag.count}` : tag.label);
   return said.join(', ');
 }
@@ -103,8 +116,9 @@ function Ring(props: { share: number }): JSX.Element {
   return h('span', { className: 'pu-layerrow__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': share } as CSSProperties });
 }
 
-/** The rename field: the name in place, chosen whole; ↵ or leaving keeps it, Esc or an empty name puts it back. */
-function RenameField(props: { name: string; label: string; onEnd(name: string | null): void }): JSX.Element {
+/** The rename field: the name in place, chosen whole; ↵ or leaving keeps it, Esc puts it back, and so does an empty
+ *  name unless an empty one is a name too. */
+function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null): void }): JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const ended = useRef(false);
   const end = (name: string | null): void => {
@@ -112,12 +126,29 @@ function RenameField(props: { name: string; label: string; onEnd(name: string | 
     ended.current = true;
     props.onEnd(name);
   };
+  const keep = (el: HTMLInputElement): void => {
+    const typed = el.value.trim();
+    end(typed || (props.empty === 'commit' ? '' : null));
+  };
   useEffect(() => {
     const el = input.current;
     if (!el) return;
     el.focus({ preventScroll: true });
     el.select();
   }, []);
+  // Taken away while its name is being typed (another row is renamed, the panel closes): as leaving it does, once the
+  // element is really gone (React's strict mode runs this with the field still in the page).
+  const keepNow = useRef(keep);
+  keepNow.current = keep;
+  useBrowserLayoutEffect(
+    () => {
+      const el = input.current;
+      return () => {
+        if (el && !ended.current) queueMicrotask(() => el.isConnected || keepNow.current(el));
+      };
+    },
+    [],
+  );
   return h('input', {
     ref: input,
     className: 'pu-layerrow__field',
@@ -126,18 +157,22 @@ function RenameField(props: { name: string; label: string; onEnd(name: string | 
     'aria-label': props.label,
     spellCheck: false,
     autoComplete: 'off',
+    // Still here after its end (whoever asked for the rename has not let it go): typed in again, it can end again.
+    onInput: () => void (ended.current = false),
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
       // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types.
       event.stopPropagation();
+      // While a composition is open (Japanese, Chinese, Korean input), ↵ and Esc are the input method's.
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === 'Enter') {
         event.preventDefault();
-        end(event.currentTarget.value.trim() || null);
+        keep(event.currentTarget);
       } else if (event.key === 'Escape') {
         event.preventDefault();
         end(null);
       }
     },
-    onBlur: (event: { currentTarget: HTMLInputElement }) => end(event.currentTarget.value.trim() || null),
+    onBlur: (event: { currentTarget: HTMLInputElement }) => keep(event.currentTarget),
     onClick: (event: ReactMouseEvent) => event.stopPropagation(),
     onDoubleClick: (event: ReactMouseEvent) => event.stopPropagation(),
   });
@@ -157,9 +192,12 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     holdsSelected = false,
     focused = false,
     renaming = false,
+    emptyName = 'cancel',
     lifted = false,
     dropInto = false,
     dimmed = false,
+    hiddenByGroup = false,
+    lockedByGroup = false,
     solo = false,
     query,
     ordinal,
@@ -192,11 +230,11 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   });
 
   const m = node.marks ?? {};
-  const said = marksSaid(node, words);
+  const said = marksSaid(node, words, hiddenByGroup, lockedByGroup);
   const cut = nameCut === 'middle' && !findWords(query ?? '').length ? middleCut(node.name) : null;
   const long = [...node.name].length > 16;
   const nameEl = renaming
-    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, onEnd: (name) => latest.current.onRenameEnd?.(name) })
+    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name) => latest.current.onRenameEnd?.(name) })
     : h(
         'span',
         // Its own direction from its words: a Latin name reads left to right in a right-to-left page, its two halves too.
@@ -280,6 +318,8 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       'data-holds': holdsSelected && !selected ? '' : undefined,
       'data-hidden': node.hidden || undefined,
       'data-locked': node.locked || undefined,
+      'data-hidden-by-group': (hiddenByGroup && !node.hidden) || undefined,
+      'data-locked-by-group': (lockedByGroup && !node.locked) || undefined,
       'data-away': m.away || undefined,
       'data-lifted': lifted || undefined,
       'data-into': dropInto || undefined,

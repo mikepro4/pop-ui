@@ -4,6 +4,7 @@
 import { dom } from './dom.test-helper.ts';
 import { cleanup, mount, rightClick, typeKey } from './render.test-helper.ts';
 import { fakeResize, measure } from './frame.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, type ReactNode } from 'react';
@@ -123,6 +124,15 @@ test('the middle only adds: Add… opens the consumer’s library, a kind adds b
   assert.equal(dom.document.querySelector('.pu-topbar__adding')?.getAttribute('aria-label'), 'Add');
   assert.equal(dom.document.querySelector('.pu-topbar__add')?.getAttribute('data-pu-focus'), 'on-accent');
   assert.ok(!/play/i.test(dom.document.querySelector('.pu-topbar')?.textContent ?? ''));
+});
+
+test('Add… hands the consumer the button it was pressed on, by its word or its plus', () => {
+  const at: HTMLElement[] = [];
+  bar(1440, { add: { onAdd: (button) => void at.push(button) } });
+  const add = dom.document.querySelector<HTMLElement>('.pu-topbar__add')!;
+  for (const inside of ['.pu-topbar__plus', '.pu-topbar__word']) act(() => dom.document.querySelector<HTMLElement>(inside)!.click());
+  assert.equal(at.length, 2);
+  for (const button of at) same(button, add);
 });
 
 test('renaming in place: a press, words, ↵ is one commit; Esc puts it back with none', () => {

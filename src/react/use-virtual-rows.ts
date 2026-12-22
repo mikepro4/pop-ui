@@ -186,7 +186,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
   // them as soon as one is measured, before the browser paints.
   const first = placed ? Math.min(span.first, Math.max(0, count - 1)) : 0;
   const last = placed ? Math.min(span.last < 0 ? Math.min(count - 1, overscan * 2) : span.last, count - 1) : virtual ? Math.min(count - 1, overscan * 2) : count - 1;
-  const pinKey = placed && pinned ? pinned.filter((i) => i >= 0 && i < count && (i < first || i > last)).sort((a, b) => a - b).join(' ') : '';
+  const pinKey = placed && pinned ? [...new Set(pinned)].filter((i) => i >= 0 && i < count && (i < first || i > last)).sort((a, b) => a - b).join(' ') : '';
   const indices = useMemo(() => {
     const out: number[] = [];
     const extra = pinKey ? pinKey.split(' ').map(Number) : [];

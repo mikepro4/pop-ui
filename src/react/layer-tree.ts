@@ -4,7 +4,8 @@
 // and out of groups with a line that says where it lands; find by name and by kind; the path of the selection; past
 // `foldPast` rows the list is drawn in part (useVirtualRows) and its groups start folded but the way to the selection.
 //
-// Controlled: the nodes, the selection and (when given) the open groups come in; every change goes out. The tree never
+// Controlled: the nodes, the selection and (when given) the open groups, the row being renamed and whether the find is
+// open come in; every change goes out. The tree never
 // keeps a copy of the nodes, so a host that ignores a move sees the rows go back. A move, a rename, a hide and a lock
 // are each one commit; choosing is never a step of history. A drag sends nothing until it ends (its line and the lifted
 // rows are drawn as it goes): React hears its start, each change of the row it would land on, and its end.
@@ -13,9 +14,11 @@
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
 // list drawn in part is counted whole.
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { nextGesture } from './gesture.ts';
+import { isDragging } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { LayerRow, type LayerRowProps } from './layer-row.ts';
 import {
@@ -28,9 +31,10 @@ import {
   indexTree,
   inTreeOrder,
   moveLayers,
-  nudgeLayers,
   placesOf,
   flagged,
+  standing,
+  stepLayers,
   within,
   type DropAt,
   type LayerFlag,
@@ -59,7 +63,28 @@ export type LayersProps = {
   defaultOpen?: readonly string[];
   onOpenChange?(open: string[]): void;
   onRename?(id: string, commit: Commit<string>): void;
-  /** value: where the moved layers stand now; from: where they stood. */
+  /**
+   * The row being renamed, by id, or null. Left out, the tree keeps it (F2, ↵, a double-click, the menu's Rename).
+   * Given, it is yours, so a menu line, a key or a button of your own renames a row by setting its id: the row is
+   * brought into view first (a find that leaves it out is closed, the groups round it opened, the list scrolled).
+   * Another id, or null, while a name is being typed keeps what was typed, as leaving the field does, and so does the
+   * tree being taken away; only Esc puts the name back. Needs onRename.
+   */
+  renaming?: string | null;
+  /** A rename begun by the tree's own ways, or ended (null): told, or asked for when `renaming` is given. */
+  onRenamingChange?(id: string | null): void;
+  /**
+   * What an emptied name is. 'cancel' (default): the name is put back, nothing is told. 'commit': a rename to nothing,
+   * onRename(id, { value: '', from, … }), for layers that are named by themselves until a person names them: the row
+   * then shows whatever name you give it next.
+   */
+  emptyName?: 'cancel' | 'commit';
+  /**
+   * A drop, or a press of ⌥ ↑ ↓: value, where the moved layers stand now; from, where they stood. A drop lands where its
+   * line (or the ring round a group) last showed. The keys walk the tree as it is drawn: down from just above an open
+   * group the rows become its first, down from a group's last place they leave it, and up the other way round; a folded
+   * group is stepped over whole.
+   */
   onMove?(commit: Commit<readonly LayerPlace[]>): void;
   /**
    * Hidden or shown: one commit for each act, however many layers it changes (the eye: its row; ⇧ ⌘ H or the menu:
@@ -76,8 +101,18 @@ export type LayersProps = {
   onDelete?(ids: readonly string[]): void;
   /** The row under the pointer or the keyboard: outline it on the picture. */
   onHover?(id: string | null): void;
+  /** The words looked for: a name is kept when it holds them. */
   find?: string;
   onFind?(query: string): void;
+  /**
+   * Whether the find's field is open. Left out, the tree keeps it (⌘ F opens it, Esc clears and closes). Given, it is
+   * yours, so a button of your own or a LayersRail's Find opens it by setting true: the field takes the keyboard as it
+   * opens. Set to false, it closes with what it looked for cleared, and the keyboard goes back to the row if it was in
+   * the find.
+   */
+  finding?: boolean;
+  /** The find's field opened or closed, or asked to when `finding` is given. */
+  onFindingChange?(finding: boolean): void;
   /** The path of the selection in the foot. Default: once past foldPast. */
   path?: boolean;
   /** Default 40. */
@@ -122,7 +157,7 @@ const SCROLL_MOST = 12;
 type Drag = { ids: string[]; into: string | null };
 
 export function Layers(props: LayersProps): JSX.Element {
-  const { nodes, kinds, selected, foldPast = 40, nameCut = 'middle', solo = null } = props;
+  const { nodes, kinds, selected, foldPast = 40, nameCut = 'middle', emptyName = 'cancel', solo = null } = props;
   const words = useLayersMessages();
   const latest = useRef(props);
   latest.current = props;
@@ -141,7 +176,12 @@ export function Layers(props: LayersProps): JSX.Element {
   }, []);
 
   // ------------------------------------------------------------------------------------------------- find
-  const [finding, setFinding] = useState(false);
+  const [findingOwn, setFindingOwn] = useState(false);
+  const finding = props.finding ?? findingOwn;
+  const setFinding = (next: boolean): void => {
+    if (props.finding === undefined) setFindingOwn(next);
+    if (next !== finding) latest.current.onFindingChange?.(next);
+  };
   const [queryOwn, setQueryOwn] = useState('');
   const query = props.find ?? queryOwn;
   const [kindsOn, setKindsOn] = useState<ReadonlySet<string>>(() => new Set());
@@ -164,7 +204,15 @@ export function Layers(props: LayersProps): JSX.Element {
   const focusedId = focusedOwn !== null && rowAt.has(focusedOwn) ? focusedOwn : (ordered.find((id) => rowAt.has(id)) ?? rows[0]?.node.id ?? null);
   const focusIndex = focusedId === null ? -1 : (rowAt.get(focusedId) ?? -1);
   const anchor = useRef<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renamingOwn, setRenamingOwn] = useState<string | null>(null);
+  const renamingAsked = props.renaming === undefined ? renamingOwn : props.renaming;
+  const askedNow = useRef(renamingAsked);
+  askedNow.current = renamingAsked;
+  const renaming = renamingAsked !== null && props.onRename && index.has(renamingAsked) ? renamingAsked : null;
+  const setRenaming = (next: string | null): void => {
+    if (latest.current.renaming === undefined) setRenamingOwn(next);
+    if (next !== askedNow.current) latest.current.onRenamingChange?.(next);
+  };
   const [drag, setDrag] = useState<Drag | null>(null);
   const [lifting, setLifting] = useState<string | null>(null);
 
@@ -179,12 +227,12 @@ export function Layers(props: LayersProps): JSX.Element {
 
   const pinned = useMemo(() => {
     const out = focusIndex >= 0 ? [focusIndex] : [];
-    for (const id of drag?.ids ?? []) {
+    for (const id of [...(renaming === null ? [] : [renaming]), ...(drag?.ids ?? [])]) {
       const i = rowAt.get(id);
       if (i !== undefined) out.push(i);
     }
     return out;
-  }, [focusIndex, drag, rowAt]);
+  }, [focusIndex, renaming, drag, rowAt]);
   const stickyFor = useCallback(
     (first: number): number | null => {
       const parent = rows[first]?.parent ?? null;
@@ -210,9 +258,81 @@ export function Layers(props: LayersProps): JSX.Element {
     if (at !== undefined && at > 0) vr.scrollToIndex(at, 'third');
   });
 
-  // Focus asked for by a key (or given back after a rename): put on the row once it is drawn, and the row brought in.
+  // The find opened, by whatever opened it: its field takes the keyboard (a frame later too, for a panel that is only
+  // being shown by the same act). Closed, by whatever closed it: nothing is looked for any more, and the keyboard goes
+  // back to the row if it was in the find.
   const wantFocus = useRef(false);
+  const inFind = useRef(false);
+  const wasFinding = useRef(false);
+  /** The rows drawn now are still the find's: the keyboard goes to a row of the next ones. */
+  const rowsToCome = useRef(false);
   useBrowserLayoutEffect(() => {
+    if (wasFinding.current === finding) return;
+    wasFinding.current = finding;
+    if (!finding) {
+      if (query) setQuery('');
+      if (kindsOn.size) setKindsOn(new Set());
+      rowsToCome.current = Boolean(query || kindsOn.size);
+      if (inFind.current) wantFocus.current = true;
+      inFind.current = false;
+      return;
+    }
+    const field = findField.current;
+    field?.focus({ preventScroll: true });
+    // In a sheet the find scrolls away with the rows: brought back under the sheet's head.
+    const box = scroller.current;
+    const above = field && box?.contains(field) ? box.getBoundingClientRect().top - field.closest('.pu-layers__find')!.getBoundingClientRect().top : 0;
+    if (box && above > 0) box.scrollTop -= above;
+    if (!field || field.ownerDocument.activeElement === field) return;
+    const again = requestAnimationFrame(() => field.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(again);
+  }, [finding]);
+
+  const closeFind = (): void => {
+    setQuery('');
+    setKindsOn(new Set());
+    setFinding(false);
+  };
+
+  // A row asked to be renamed is brought into view, once: the find that leaves it out closed, then the groups round it
+  // opened, then the list scrolled to it. (Its field is drawn with it, and takes the keyboard.)
+  const broughtIn = useRef<{ id: string; how: 'find' | 'groups' | 'seen' } | null>(null);
+  useBrowserLayoutEffect(() => {
+    if (renaming === null) {
+      // Ended from outside with the keyboard in its field, which is gone: it goes back to the row, as at any end.
+      const doc = tree.current?.ownerDocument;
+      if (broughtIn.current && doc && doc.activeElement === doc.body) wantFocus.current = true;
+      broughtIn.current = null;
+      return;
+    }
+    const was = broughtIn.current?.id === renaming ? broughtIn.current.how : null;
+    if (was === 'seen') return;
+    const i = rowAt.get(renaming);
+    if (i !== undefined) {
+      broughtIn.current = { id: renaming, how: 'seen' };
+      setFocused(renaming);
+      wantFocus.current = false;
+      const row = rowElement(renaming)?.getBoundingClientRect();
+      const view = scroller.current?.getBoundingClientRect();
+      // Under the sticky head is not in view.
+      if (row && view && (row.top < view.top + (vr.sticky === null ? 0 : row.height) || row.bottom > view.bottom)) vr.scrollToIndex(i, 'nearest');
+    } else if (found && !found.keep.has(renaming)) {
+      if (was === null) {
+        broughtIn.current = { id: renaming, how: 'find' };
+        closeFind();
+      }
+    } else if (was !== 'groups') {
+      broughtIn.current = { id: renaming, how: 'groups' };
+      setOpen([...new Set([...openSet, ...groupsHolding(index, [renaming])])]);
+    }
+  });
+
+  // Focus asked for by a key (or given back after a rename): put on the row once it is drawn, and the row brought in.
+  useBrowserLayoutEffect(() => {
+    if (rowsToCome.current) {
+      rowsToCome.current = false;
+      return;
+    }
     if (!wantFocus.current || focusedId === null) return;
     wantFocus.current = false;
     const i = rowAt.get(focusedId);
@@ -295,31 +415,67 @@ export function Layers(props: LayersProps): JSX.Element {
     const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node.locked));
     onLock({ value, from, gesture: nextGesture('set'), label: on ? words.lock : words.unlock });
   };
-  const saidMove = (next: readonly LayerNode[], id: string): void => {
-    const after = indexTree(next).get(id);
-    const node = index.get(id)?.node;
-    if (!after || !node) return;
-    const parent = after.parent === null ? null : (index.get(after.parent)?.node ?? null);
-    const size = parent ? (parent.children?.length ?? 0) + (index.get(id)?.parent === parent.id ? 0 : 1) : next.length;
-    announce(words.movedTo(node.name, parent ? parent.name : words.topLevel, after.index + 1, size), root.current?.ownerDocument);
+  /** Says where a layer stands now; `walked` (by the keys): into the group it entered, or out of the one it left. */
+  const saidMove = (next: readonly LayerNode[], id: string, walked: boolean): void => {
+    const nextIndex = indexTree(next);
+    const before = index.get(id);
+    const after = nextIndex.get(id);
+    if (!before || !after) return;
+    const nameOf = (group: string | null): string => (group === null ? words.topLevel : (nextIndex.get(group)?.node.name ?? ''));
+    const size = after.parent === null ? next.length : (nextIndex.get(after.parent)?.node.children?.length ?? 0);
+    const parentOf = (group: string | null): string | null | undefined => (group === null ? undefined : nextIndex.get(group)?.parent);
+    const say =
+      walked && parentOf(after.parent) === before.parent
+        ? words.movedInto(before.node.name, nameOf(after.parent), after.index + 1, size)
+        : walked && parentOf(before.parent) === after.parent
+          ? words.movedOutOf(before.node.name, nameOf(before.parent), after.index + 1, size)
+          : words.movedTo(before.node.name, nameOf(after.parent), after.index + 1, size);
+    announce(say, root.current?.ownerDocument);
   };
-  const commitMove = (next: LayerNode[] | null, ids: readonly string[], gesture: string): void => {
+  /** Sends a move, and says whether there was one. */
+  const commitMove = (next: LayerNode[] | null, ids: readonly string[], gesture: string, walked = false): boolean => {
     const onMove = latest.current.onMove;
-    if (!next || !onMove) return;
+    if (!next || !onMove) return false;
     const from = placesOf(index, ids);
     const value = placesOf(indexTree(next), ids);
-    if (from.every((p, i) => p.parent === value[i]?.parent && p.index === value[i]?.index)) return;
+    if (from.every((p, i) => p.parent === value[i]?.parent && p.index === value[i]?.index)) return false;
     onMove({ value, from, gesture, label: words.move });
-    if (ids[0] !== undefined) saidMove(next, ids[0]);
+    if (ids[0] !== undefined) saidMove(next, ids[0], walked);
+    return true;
   };
-  const nudge = (by: -1 | 1): void => commitMove(nudgeLayers(nodes, ordered, by), ordered, nextGesture('key'));
+  // Rows moved by the keys are followed: once the first of them stands where the move put it, the row that has the
+  // keyboard is brought into view. Not when the nodes come without it (a move refused), nor once the list has been
+  // scrolled since.
+  const follow = useRef<{ id: string; at: string; nodes: readonly LayerNode[]; top: number } | null>(null);
+  useBrowserLayoutEffect(() => {
+    const f = follow.current;
+    if (!f || f.nodes === nodes) return;
+    follow.current = null;
+    if (standing(nodes, f.id) === f.at && (scroller.current?.scrollTop ?? 0) === f.top && focusIndex >= 0) vr.scrollToIndex(focusIndex, 'nearest');
+  });
+  /** Whether a group is open; one emptied while it was open still is, though it draws nothing that says so. */
+  const isOpen = (node: LayerNode): boolean => (found && node.children?.length ? found.keep.has(node.id) : openSet.has(node.id));
+  /** ⌥ ↑ ↓: the chosen rows one place along the tree as it is drawn, into an open group they meet and out of their own. */
+  const nudge = (by: -1 | 1): void => {
+    const next = stepLayers(nodes, ordered, by, (id) => isOpen(index.get(id)!.node));
+    const id = ordered[0];
+    if (commitMove(next, ordered, nextGesture('key'), true) && id !== undefined) follow.current = { id, at: standing(next!, id), nodes, top: scroller.current?.scrollTop ?? 0 };
+  };
+  /** While the keyboard leaves something in the tree: what it goes to, if anything. */
+  const wentTo = useRef<EventTarget | null>(null);
   const renameEnd = (id: string, name: string | null): void => {
+    // The nodes as they are now: a field that went with its row ends after the tree has drawn again.
+    const node = indexNow.current.get(id)?.node;
+    if (name !== null && node && name !== node.name && (name !== '' || emptyName === 'commit')) {
+      latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
+      announce(name, root.current?.ownerDocument);
+    }
+    // Another row is being renamed already: this one only gives up its name.
+    if (askedNow.current !== id) return;
+    broughtIn.current = null;
     setRenaming(null);
-    wantFocus.current = true;
-    const node = index.get(id)?.node;
-    if (name === null || !node || name === node.name) return;
-    latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
-    announce(name, root.current?.ownerDocument);
+    // Left for another control (a field elsewhere, the find): the keyboard stays where it went.
+    if (!wentTo.current) wantFocus.current = true;
   };
   const startRename = (id: string): void => {
     if (!latest.current.onRename || index.get(id) === undefined) return;
@@ -345,7 +501,7 @@ export function Layers(props: LayersProps): JSX.Element {
   };
 
   // ----------------------------------------------------------------------------------------------- the drag
-  const pressed = useRef<{ id: string | null; refused: boolean; top: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
+  const pressed = useRef<{ pointerId: number; id: string | null; refused: boolean; top: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
   const swallowClick = useRef(false);
   const lastPointer = useRef<string>('mouse');
   const placeLine = (drop: DropAt | null, at: number, depth: number): void => {
@@ -359,8 +515,9 @@ export function Layers(props: LayersProps): JSX.Element {
     el.style.top = `${at}px`;
     el.style.setProperty('--pu-layers-drop-depth', String(depth));
   };
-  /** The row the pointer is over, from where it stands now: where the rows would land, drawn by style. */
-  const retarget = (): void => {
+  /** The row the pointer is over, from where it stands now: where the rows would land, drawn by style.
+   *  `drawing`: asked from a layout effect, whose own redraw is in the same frame already. */
+  const retarget = (drawing = false): void => {
     const p = pressed.current;
     const el = tree.current;
     const d = dragNow.current;
@@ -374,7 +531,9 @@ export function Layers(props: LayersProps): JSX.Element {
     let drop: DropAt;
     let at = i * p.pitch;
     let depth = row.depth;
-    if (row.hasChildren && share > 0.25 && share < 0.75) drop = { target: row.node.id, where: 'into' };
+    // An emptied group that is still open takes a drop, as it takes a step of the keys.
+    const takes = row.hasChildren || Boolean(row.node.children && openNow.current.has(row.node.id));
+    if (takes && share > 0.25 && share < 0.75) drop = { target: row.node.id, where: 'into' };
     else if (share < 0.5 || y < 0) drop = { target: row.node.id, where: 'before' };
     else if (row.open && row.node.children?.length) {
       drop = { target: row.node.children[0]!.id, where: 'before' };
@@ -390,7 +549,13 @@ export function Layers(props: LayersProps): JSX.Element {
     const was = p.drop;
     p.drop = next;
     const into = next?.where === 'into' ? next.target : null;
-    if ((was?.where === 'into' ? was.target : null) !== into) setDrag((now) => (now ? { ...now, into } : now));
+    // The ring round a group is drawn at once, in the frame that hides the line: what a release commits (p.drop) is
+    // what the page shows.
+    if ((was?.where === 'into' ? was.target : null) !== into) {
+      const ring = (): void => setDrag((now) => (now ? { ...now, into } : now));
+      if (drawing) ring();
+      else flushSync(ring);
+    }
     // Resting over a folded group opens it.
     if (was?.target !== next?.target || was?.where !== next?.where) {
       clearTimeout(p.timer);
@@ -411,6 +576,21 @@ export function Layers(props: LayersProps): JSX.Element {
   indexNow.current = index;
   const openNow = useRef(openSet);
   openNow.current = openSet;
+
+  // Rows changed from outside under a drag: aimed again at what is under the pointer now, the line drawn there in the
+  // same frame, so it still says where the drop lands. What it aimed at gone, or what is carried: the line goes.
+  useBrowserLayoutEffect(() => {
+    const p = pressed.current;
+    if (!p?.drop || !dragNow.current) return;
+    if (index.has(p.drop.target) && dragNow.current.ids.some((id) => index.has(id))) {
+      retarget(true);
+      return;
+    }
+    clearTimeout(p.timer);
+    p.drop = null;
+    placeLine(null, 0, 0);
+    setDrag((now) => (now?.into ? { ...now, into: null } : now));
+  }, [rows]);
 
   const endDrag = (): void => {
     const p = pressed.current;
@@ -464,7 +644,10 @@ export function Layers(props: LayersProps): JSX.Element {
       // Where the pointer is on the screen, from the drag's own point (the tree's box at the press, in its pixels): a
       // sheet round the tree may keep the moves themselves from reaching the page.
       const p = pressed.current;
-      if (p) p.clientY = p.top + at.y * p.scale;
+      // The point of the release itself (the pointer's drag is over by then), or a move that never had its frame: no
+      // line was drawn there, so it aims at nothing new. The drop lands where the line last showed.
+      if (!p || !isDragging(p.pointerId)) return;
+      p.clientY = p.top + at.y * p.scale;
       retarget();
     },
     onEnd: (at, moved) => {
@@ -499,6 +682,7 @@ export function Layers(props: LayersProps): JSX.Element {
     const old = pressed.current;
     if (old) clearTimeout(old.timer);
     pressed.current = {
+      pointerId: event.pointerId,
       id: row?.dataset.id ?? null,
       refused: Boolean(target.closest('.pu-layerrow__twist, .pu-layerrow__act, input')),
       top: box.top,
@@ -529,8 +713,9 @@ export function Layers(props: LayersProps): JSX.Element {
     };
     if (meta && code === 'KeyF' && !event.shiftKey && !event.altKey) {
       stop();
-      setFinding(true);
-      requestAnimationFrame(() => findField.current?.focus());
+      // Open already: only the keyboard goes to it. Opening, it takes the keyboard by itself (above).
+      if (finding) findField.current?.focus();
+      else setFinding(true);
       return;
     }
     if (meta && code === 'KeyA' && !event.shiftKey && !event.altKey) {
@@ -710,6 +895,7 @@ export function Layers(props: LayersProps): JSX.Element {
       holdsSelected: holds.has(id),
       focused: id === focusedId,
       renaming: renaming === id,
+      emptyName,
       lifted: Boolean(drag?.ids.includes(id)) || lifting === id,
       dropInto: drag?.into === id,
       dimmed: solo !== null && solo !== id,
@@ -739,6 +925,8 @@ export function Layers(props: LayersProps): JSX.Element {
     };
     if (query) rowProps.query = query;
     if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
+    if (r.hiddenAbove) rowProps.hiddenByGroup = true;
+    if (r.lockedAbove) rowProps.lockedByGroup = true;
     const own = props.renderRow?.(node, rowProps);
     return own === undefined ? h(LayerRow, { key: id, ...rowProps }) : h('div', { key: id, style: { display: 'contents' } }, own);
   };
@@ -755,12 +943,7 @@ export function Layers(props: LayersProps): JSX.Element {
       'data-finding': words$.length || kindsOn.size ? '' : undefined,
       'data-dragging': drag ? '' : undefined,
     },
-    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onSelect: (ids) => select(ids, 'replace'), close: () => {
-      setQuery('');
-      setKindsOn(new Set());
-      setFinding(false);
-      wantFocus.current = true;
-    } }) : null,
+    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onSelect: (ids) => select(ids, 'replace'), close: closeFind, onHeld: (held) => (inFind.current = held) }) : null,
     h(
       'div',
       { key: 'scroll', ref: ownScroller, className: 'pu-layers__scroller' },
@@ -786,6 +969,8 @@ export function Layers(props: LayersProps): JSX.Element {
               onClick,
               onDoubleClick,
               onFocus,
+              onBlurCapture: (event: ReactFocusEvent) => void (wentTo.current = event.relatedTarget),
+              onBlur: () => void (wentTo.current = null),
               onPointerDownCapture,
               onPointerOver: (event: ReactPointerEvent) => hover(rowOf(event.target)),
               onPointerLeave: () => hover(null),
@@ -830,6 +1015,8 @@ type FindBarProps = {
   hits: readonly string[] | null;
   onSelect(ids: string[]): void;
   close(): void;
+  /** Whether the keyboard is in the bar. */
+  onHeld(held: boolean): void;
 };
 
 /** ⌘ F: the field across the head, "N found" at its end, a chip per kind present (⇧ adds), and Select all found. */
@@ -848,7 +1035,11 @@ function FindBar(props: FindBarProps): JSX.Element {
   }, [props.nodes]);
   return h(
     'div',
-    { className: 'pu-layers__find' },
+    {
+      className: 'pu-layers__find',
+      onFocus: () => props.onHeld(true),
+      onBlur: (event: ReactFocusEvent<HTMLElement>) => props.onHeld(event.currentTarget.contains(event.relatedTarget as Node | null)),
+    },
     h(
       'label',
       { className: 'pu-layers__field' },
@@ -864,7 +1055,10 @@ function FindBar(props: FindBarProps): JSX.Element {
         onChange: (event: { currentTarget: HTMLInputElement }) => props.setQuery(event.currentTarget.value),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
           if (event.key !== 'Escape') return;
+          // Prevented either way: a browser empties a search field by itself at Esc, also during a composition, whose
+          // Esc is the input method's.
           event.preventDefault();
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.stopPropagation();
           props.close();
         },

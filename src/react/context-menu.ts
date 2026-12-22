@@ -496,7 +496,17 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       let target: MenuTarget = { ...found, at: place, how };
       const { props: now, words: w, menuWords: mw } = latest.current;
       // The part first (a hold ends the scrub under it), then the consumer (the thing becomes the selection).
+      // A part that only names its kind (menu={false}) is heard too, whether its own menu answers or, where the
+      // registry has none of that name, the menu of what is round it; not when a thing inside it does.
       if (target.tier === 'own') own.get(target.element)?.before?.(how);
+      else if (target.tier !== 'field') {
+        for (let at: Element | null = element; at; at = at === target.element ? null : at.parentElement) {
+          const part = own.get(at);
+          if (!part?.named || part.accepts?.(element, how) === false) continue;
+          part.before?.(how);
+          break;
+        }
+      }
       if (now.beforeOpen) {
         now.beforeOpen(target);
         // What it chose (the thing made the selection) is read again: its name and how many it stands for now.

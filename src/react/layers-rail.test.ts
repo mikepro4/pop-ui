@@ -10,6 +10,9 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { LayersRail, type LayersRailProps } from './layers-rail.ts';
+import { PanelGroup } from './panel-group.ts';
+import { Panel } from './panel.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { holdAt } from './hold.ts';
 import type { LayerFlag, LayerNode, LayerPlace } from './layer-tree-model.ts';
 import type { Commit } from './types.ts';
@@ -130,6 +133,60 @@ test('a region named “Layers, folded”: its tools first (Open the layers), th
   assert.equal(tile('G').getAttribute('aria-posinset'), '2');
 });
 
+test('Add hands the consumer the button it was pressed on', () => {
+  layout();
+  const at: HTMLElement[] = [];
+  const m = mount(h(Rail, { got: got(), more: { onAdd: (button) => void at.push(button) } }));
+  const add = m.all('.pu-layersrail__tools button').find((b) => b.getAttribute('aria-label') === 'Add')!;
+  click(add.querySelector('svg')!);
+  assert.equal(at.length, 1);
+  same(at[0], add, 'the button, not what was pressed inside it');
+});
+
+test('menu={false} in a provider: a right click on a tile chooses it alone before the registry’s menu opens', () => {
+  layout();
+  const g = got();
+  const registry = defineMenus({ commands: { dup: { label: 'Duplicate', run: () => undefined } }, menus: { layer: ['dup'] }, window: 'layer' });
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Rail, { got: g, selected: ['a'], more: { menu: false } }) }));
+  rightClick(tile('b'));
+  assert.deepEqual(g.select, [[['b'], 'replace']]);
+  assert.deepEqual(m.all('[role="menu"] .pu-menu__word').map((w) => w.textContent), ['Duplicate']);
+});
+
+const toolNames = () => Array.from(dom.document.querySelectorAll('.pu-dock__rail button, .pu-layersrail__tools button')).map((b) => b.getAttribute('aria-label'));
+const docked = (more: Partial<LayersRailProps> = {}) =>
+  h(PanelGroup, {
+    label: 'Workspace',
+    auto: false,
+    defaultLayout: { layers: { size: 240, folded: true } },
+    children: [
+      h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240, rail: h(Rail, { got: got(), more }) }, children: 'rows' }),
+      h(PanelGroup.Fill, { key: 'f', children: 'picture' }),
+    ],
+  });
+
+test('in a docked panel’s rail one button opens the layers, the dock’s own; the rail draws its own elsewhere, or as openButton says', () => {
+  layout();
+  const m = mount(docked());
+  assert.deepEqual(toolNames(), ['Open the layers', 'Add', 'Find a layer']);
+  assert.ok(m.find('.pu-dock__rail > .pu-dock__toggle'), 'the one left is the dock’s');
+  m.unmount();
+  const n = mount(docked({ openButton: true }));
+  assert.deepEqual(toolNames(), ['Open the layers', 'Open the layers', 'Add', 'Find a layer'], 'asked for: drawn');
+  n.unmount();
+  const alone = mount(h(Rail, { got: got(), more: { openButton: false } }));
+  assert.deepEqual(toolNames(), ['Add', 'Find a layer']);
+  alone.unmount();
+  // With no tool of its own: no empty toolbar; the rule stays under the dock's button, and goes where there is none.
+  const bare = { onAdd: undefined as never, onFind: undefined as never };
+  const inside = mount(docked(bare));
+  assert.equal(inside.all('.pu-layersrail__tools').length, 0);
+  assert.equal(inside.all('.pu-layersrail__rule').length, 1);
+  inside.unmount();
+  const outside = mount(h(Rail, { got: got(), more: { ...bare, openButton: false } }));
+  assert.equal(outside.all('.pu-layersrail__tools, .pu-layersrail__rule').length, 0);
+});
+
 test('a press chooses (replace), ⇧ adds, the command key toggles; a group is chosen when a layer inside it is, and says its count', () => {
   layout();
   const g = got();
@@ -187,6 +244,24 @@ test('a drag two places down commits once with from; Esc puts it back; a locked 
   assert.equal(g.move.length, 1, 'Esc: none');
   await drag('L', [3 * 28, 20]);
   assert.equal(g.move.length, 1, 'a locked tile drags nowhere');
+});
+
+test('a release far from the last move lands where the line showed; with no line shown, nothing moves', async () => {
+  layout();
+  const g = got();
+  mount(h(Rail, { got: g }));
+  const list = dom.document.querySelector('.pu-layersrail__tiles')!;
+  await drag('a', [20, 2 * 28 + 2], false);
+  assert.equal(dom.document.querySelector<HTMLElement>('.pu-layersrail__drop')!.style.top, `${2 * 28}px`);
+  act(() => pointer(list, 'pointerup', 20, { y: 5 * 28 }));
+  await frame();
+  assert.deepEqual(g.move.map((c) => c.value), [[{ id: 'a', parent: null, index: 1 }]], 'under the group, not at the foot');
+  await drag('a', [], false);
+  act(() => pointer(list, 'pointermove', 20, { y: 60 }));
+  act(() => pointer(list, 'pointerup', 20, { y: 5 * 28 }));
+  await frame();
+  assert.equal(g.move.length, 1);
+  assert.deepEqual(g.select, []);
 });
 
 test('the keys: ↑ ↓ choose, ⇧ adds, Home and End, ⌥ ↓ moves one place (one commit), ↵ chooses and opens the panel', () => {

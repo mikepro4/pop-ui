@@ -17,6 +17,9 @@ export type DockSlot = {
 
 export const DockSlotContext = createContext<DockSlot | null>(null);
 
+/** Whether a part stands in a docked panel's rail, under the dock's own button that opens the panel. */
+export const DockRailContext = createContext(false);
+
 /** What a docked panel is: its id, its dock, its name in words, its ground's menu. `read` gives its latest dock (its
  *  rail and callbacks) when the group draws. */
 export type DockInfo = { id: string; dock: PanelDock; title: string; menu?: readonly MenuEntry[] | false | undefined };

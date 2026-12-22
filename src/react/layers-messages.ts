@@ -29,6 +29,10 @@ export type LayersMessages = {
   kindLayer: (kind: string) => string;
   /** Said after a move: "Title moved to Group 2, 3 of 5". */
   movedTo: (name: string, group: string, place: number, of: number) => string;
+  /** Said when the keys walk a layer into a group, or out of one: "Title moved into Group 2, 1 of 4". The place is its
+   *  new one, among the layers it now stands with. */
+  movedInto: (name: string, group: string, place: number, of: number) => string;
+  movedOutOf: (name: string, group: string, place: number, of: number) => string;
   couldNotDraw: (reason: string) => string;
   /** LayersRail's words. */
   rail: string;
@@ -38,6 +42,9 @@ export type LayersMessages = {
   lockNamed: (name: string) => string;
   /** The marks as a reader hears them, in the row's description. */
   marks: Readonly<Record<'keyed' | 'moves' | 'loading' | 'hidden' | 'locked' | 'failed', string>>;
+  /** In the row's description, for a layer that is not hidden (or locked) itself, in a group that is. */
+  hiddenByGroup: string;
+  lockedByGroup: string;
   addLayer: string;
   /** The eye and the lock of a hidden or locked layer: "Show Title", "Unlock Title". */
   showNamed: (name: string) => string;
@@ -83,6 +90,8 @@ export const LAYERS_MESSAGES: LayersMessages = {
   openAll: 'Open every group',
   kindLayer: (kind) => `${lower(kind)} layer`,
   movedTo: (name, group, place, of) => `${name} moved to ${group}, ${place} of ${of}`,
+  movedInto: (name, group, place, of) => `${name} moved into ${group}, ${place} of ${of}`,
+  movedOutOf: (name, group, place, of) => `${name} moved out of ${group}, ${place} of ${of}`,
   couldNotDraw: (reason) => `could not be drawn: ${reason}`,
   rail: 'Layers, folded',
   openLayers: 'Open the layers',
@@ -90,6 +99,8 @@ export const LAYERS_MESSAGES: LayersMessages = {
   hideNamed: (name) => `Hide ${name}`,
   lockNamed: (name) => `Lock ${name}`,
   marks: { keyed: 'keyed', moves: 'moves', loading: 'loading', hidden: 'hidden', locked: 'locked', failed: 'could not be drawn' },
+  hiddenByGroup: 'hidden by its group',
+  lockedByGroup: 'locked by its group',
   addLayer: 'Add',
   showNamed: (name) => `Show ${name}`,
   unlockNamed: (name) => `Unlock ${name}`,

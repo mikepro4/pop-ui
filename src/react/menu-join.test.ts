@@ -879,6 +879,19 @@ test('inside a provider a hold on a row’s name ends its scrub before the menu:
   assert.ok(dom.document.activeElement !== dom.document.querySelector('.pu-value-row input'), 'the field is not focused');
 });
 
+test('with menu={false} too, a hold on a row’s name ends its scrub before the registry’s menu', async () => {
+  let commits = 0;
+  inProvider(row({ menu: false, onCommit: () => void (commits += 1) }));
+  const name = dom.document.querySelector('.pu-value-row__name')!;
+  await act(async () => pointer(name, 'pointerdown', 20, { pointerType: 'touch', pointerId: 402 }));
+  await act(async () => pointer(name, 'pointermove', 22, { pointerType: 'touch', pointerId: 402 }));
+  await act(async () => wait(520));
+  assert.deepEqual(words(), ['Glow', 'Value from the registry']);
+  await act(async () => pointer(name, 'pointermove', 60, { pointerType: 'touch', pointerId: 402 }));
+  await act(async () => pointer(name, 'pointerup', 60, { pointerType: 'touch', pointerId: 402 }));
+  assert.equal(commits, 0, 'the scrub ended with the hold');
+});
+
 test('inside a provider focus goes back to the part’s own place when its menu closes (a section’s toggle)', () => {
   inProvider(h(Section, { title: 'Colour', menu: [{ id: 'own', label: 'Fold all' }], children: 'rows' }));
   const toggle = dom.document.querySelector<HTMLElement>('.pu-section__toggle')!;

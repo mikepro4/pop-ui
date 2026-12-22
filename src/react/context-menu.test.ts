@@ -330,6 +330,38 @@ test('useOwnMenu: inside a provider the part’s own lines, then the registry’
   assert.ok(menu() === null);
 });
 
+/** A part with no lines of its own that names its kind, and what it is told before a menu opens. */
+function Named(props: { id: string; kind: string; told: string[]; accepts?: () => boolean; field?: boolean; children?: ReactNode }): ReactNode {
+  const ref = useRef<HTMLElement | null>(null);
+  const own = useOwnMenu(ref, false, props.kind, { name: props.id, before: () => void props.told.push(props.id), ...(props.accepts ? { accepts: props.accepts } : {}) });
+  return h(props.field ? 'input' : 'div', { ref, id: props.id, ...own.attributes }, ...(props.field ? [] : [props.children]));
+}
+
+test('a part with no lines is told before a menu opens for it, and only it: not one that does not take the press, not what is round it', () => {
+  const told: string[] = [];
+  const at = (id: string) => {
+    told.length = 0;
+    rightClick(dom.document.getElementById(id)!);
+    assert.ok(menu(), `${id}: a menu`);
+    return told.join(' ');
+  };
+  // No menu of these kinds in the registry: what is round the parts answers (the ground).
+  app(true, h(Named, { id: 'outer', kind: 'none', told, children: h(Named, { id: 'inner', kind: 'none', told, children: h('i', { id: 'spot' }) }) }));
+  assert.equal(at('spot'), 'inner', 'the one pressed, not the one round it');
+  cleanup();
+  app(true, h(Named, { id: 'outer', kind: 'none', told, children: h(Named, { id: 'inner', kind: 'none', told, accepts: () => false, children: h('i', { id: 'spot' }) }) }));
+  assert.equal(at('spot'), 'outer', 'the inner does not take the press');
+  cleanup();
+  // A thing inside a part answers with its own menu: the part is not told.
+  app(true, h(Named, { id: 'outer', kind: 'none', told, children: h('div', { id: 'thing', 'data-layer': '', 'data-name': 'Inner' }, h('i', { id: 'spot' })) }));
+  assert.equal(at('spot'), '');
+  cleanup();
+  // Text being typed in a part that is a field itself: the field's menu, not the part's.
+  app(true, h(Named, { id: 'typed', kind: 'none', told, field: true }));
+  act(() => dom.document.getElementById('typed')!.focus());
+  assert.equal(at('typed'), '');
+});
+
 // ------------------------------------------------------------------------------------------- the review's round
 
 test('every menu is named in words, never by a registry id: text, the window, a thing with no noun', () => {

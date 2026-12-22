@@ -206,11 +206,11 @@
     color: var(--pu-ink-1);
   }
 
-  .pu-layerrow[data-hidden] .pu-layerrow__name {
+  .pu-layerrow:is([data-hidden], [data-hidden-by-group]) .pu-layerrow__name {
     color: var(--pu-ink-off);
   }
 
-  .pu-layerrow[data-hidden] .pu-layerrow__kind {
+  .pu-layerrow:is([data-hidden], [data-hidden-by-group]) .pu-layerrow__kind {
     opacity: 0.4;
   }
 
@@ -376,6 +376,13 @@
 
   .pu-layerrow:hover .pu-layerrow__act,
   .pu-layerrow:focus-visible .pu-layerrow__act {
+    visibility: visible;
+  }
+
+  /* Hidden or locked by a group round it: the sign at rest, faint, as it is not the row's own switch. */
+  .pu-layerrow[data-hidden-by-group] .pu-layerrow__act[data-act="eye"]:not([data-on], :hover),
+  .pu-layerrow[data-locked-by-group] .pu-layerrow__act[data-act="lock"]:not([data-on], :hover) {
+    opacity: 0.4;
     visibility: visible;
   }
 
@@ -606,6 +613,11 @@
   /* In a panel group's rail slot: the group's rail width. */
   .pu-group .pu-layersrail {
     inline-size: var(--pu-rail);
+  }
+
+  /* Under a dock's own button: its tools follow that one at the rail's own 4 px, as one column. */
+  .pu-dock__rail-body > .pu-layersrail {
+    padding-block-start: 0;
   }
 
   .pu-layersrail__tools {
