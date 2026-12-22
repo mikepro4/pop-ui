@@ -191,7 +191,7 @@ export function walkOf(pace: Ease, share: number, unit: number): (steps: number)
   const here = startAt(pace, share);
   let at = 0;
   return (steps) => {
-    const to = at + steps === 0 ? here : Math.max(0, here + (at + steps) * unit);
+    const to = Math.max(0, here + (at + steps) * unit);
     const next = pull(to);
     const reached = startAt(next, share);
     at = Math.abs(reached - to) < REACHED ? at + steps : (reached - here) / unit;

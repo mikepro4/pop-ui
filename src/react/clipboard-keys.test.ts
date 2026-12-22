@@ -22,9 +22,15 @@ function tell(kind: 'copy' | 'paste', text = '', on: Element = doc.body): { even
 test('a paste is given once with its text, and the browser’s own part of it is not made', () => {
   const got: string[] = [];
   onClipboardKey(doc, 'paste', (clipboard) => void got.push(clipboard.getData('text/plain')));
+  // An application pastes things of its own by a listener of the page: what was taken here is not pasted there too.
+  const theirs: string[] = [];
+  const page = (): void => void theirs.push('heard');
+  doc.body.addEventListener('paste', page);
   assert.equal(tell('paste', 'one', field).event.defaultPrevented, true);
+  assert.deepEqual(theirs, []);
   assert.equal(tell('paste', 'two', field).event.defaultPrevented, false);
-  assert.deepEqual(got, ['one']);
+  assert.deepEqual([got, theirs], [['one'], ['heard']]);
+  doc.body.removeEventListener('paste', page);
 });
 
 test('a copy is given the clipboard to write; a paste told while a copy is waited for is not it', () => {

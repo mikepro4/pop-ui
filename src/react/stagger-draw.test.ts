@@ -7,6 +7,7 @@ import { feltOf } from '../time/felt.ts';
 import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
 import { staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
+import type { Ease } from '../time/types.ts';
 import { across, barsOf, eachOf, ORDERS, otherSeed, pieceNear, pullOf, readStagger, startAt, ticksOf, walkOf } from './stagger-draw.ts';
 
 const EASES = [...PRESETS.map((p) => p.ease), 'cubic-bezier(0.3333, 0.3333, 0.6667, 0.6667)', 'cubic-bezier(0.4, 0, 0.6, 1)', 'smooth'];
@@ -63,24 +64,39 @@ test('the pace follows the hand with no leap: a hundredth of the spread more nev
     }
 });
 
+/** The most any of nineteen pieces moves as one is pulled a hundredth of the spread farther, from the first start to the last. */
+function mostMoved(pace: Ease, share: number): number {
+  const pull = pullOf(pace, share);
+  const paces = Array.from({ length: 101 }, (_, i) => pull(i / 100));
+  const starts = paces.map((now) => placesOf(19).map((place) => startAt(now, place)));
+  return Math.max(...starts.slice(1).flatMap((now, i) => now.map((v, k) => Math.abs(v - starts[i]![k]!))));
+}
+
 test('nor does the pace leap: a hundredth of the spread moves no other piece more than a quarter, also of a bouncy spring', () => {
-  const all = placesOf(19);
   for (const pace of EASES) {
     // Hold and steps leap once, at their first move: into a curve.
     if (pace === 'hold' || pace.startsWith('steps')) continue;
     for (const share of placesOf(9)) {
-      const pull = pullOf(pace, share);
-      const first = pull(0);
-      let was = all.map((s) => startAt(first, s));
-      for (let to = 1; to <= 100; to++) {
-        const next = pull(to / 100);
-        const now = all.map((s) => startAt(next, s));
-        const most = Math.max(...now.map((v, i) => Math.abs(v - was[i]!)));
-        assert.ok(most <= 0.25, `${pace}: the piece at ${share} going to ${to / 100} moves another by ${most}`);
-        was = now;
-      }
+      const most = mostMoved(pace, share);
+      assert.ok(most <= 0.25, `${pace}: the piece at ${share} pulled a hundredth moves another by ${most}`);
     }
   }
+});
+
+test('a pace near the straight line goes through it to the other side as smoothly: its own shape has faded by then', () => {
+  for (const [pace, share] of [['cubic-bezier(0.2, 0.15, 0.53, 0.57)', 0.5], ['cubic-bezier(0.17, 0.06, 0.47, 0.55)', 0.5], ['cubic-bezier(0.42, 0.34, 0.8, 0.86)', 0.7]] as const) {
+    const most = mostMoved(pace, share);
+    assert.ok(most <= 0.02, `${pace}: the piece at ${share} pulled a hundredth moves another by ${most}`);
+  }
+});
+
+test('a pace that winds up starts its pieces with the first, and a pull begins from there, not from below it', () => {
+  const pace = 'cubic-bezier(0.36, 0, 0.66, -0.56)';
+  assert.ok(easeAt(pace, 0.3) < -0.02);
+  assert.equal(startAt(pace, 0.3), 0);
+  const next = pullOf(pace, 0.3)(0.1);
+  assert.ok(Math.abs(startAt(next, 0.3) - 0.1) <= 0.001, next);
+  assert.ok(Math.abs(startAt(walkOf(pace, 0.3, 0.05)(1), 0.3) - 0.05) <= 0.001, 'nor by the keys');
 });
 
 test('where the piece already stands the pace is what it was, to the letter', () => {
