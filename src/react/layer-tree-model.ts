@@ -249,7 +249,8 @@ export function moveLayers(nodes: readonly LayerNode[], ids: readonly string[], 
  */
 export function stepLayers(nodes: readonly LayerNode[], ids: readonly string[], by: -1 | 1, isOpen: (id: string) => boolean): LayerNode[] | null {
   const chosen = new Set(inTreeOrder(nodes, ids));
-  // The run nearest the end the move goes to first, so none meets one that has yet to move.
+  // The run furthest from the end the move goes to first: it meets the group beside it as it was drawn, with what a
+  // run inside is about to take out of it.
   const runs: string[][] = [];
   const collect = (list: readonly LayerNode[]): void => {
     let run: string[] | null = null;
@@ -264,7 +265,7 @@ export function stepLayers(nodes: readonly LayerNode[], ids: readonly string[], 
     }
   };
   collect(nodes);
-  if (by > 0) runs.reverse();
+  if (by < 0) runs.reverse();
   let now: readonly LayerNode[] = nodes;
   for (const run of runs) {
     const index = indexTree(now);

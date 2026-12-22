@@ -186,6 +186,10 @@ test('the model: a folded group is stepped over whole; each run moves as a block
   assert.equal(step(['a', 'c', 'f'], 1, ['G', 'H']), 'b a G(d c H(e)) f', 'runs of different groups, each its own; the last stays');
   assert.equal(step(['e'], 1, ['G', 'H']), 'a b G(c d H() e) f', 'the last of a group leaves it empty');
   assert.equal(step(['G', 'c', 'H'], 1, ['G', 'H']), 'a b f G(c d H(e))', 'what a chosen group holds moves with it');
+  // Each run meets the tree as it was drawn: an open group whose one layer leaves it by the same press is still entered.
+  const small: LayerNode[] = [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c')] }, leaf('f')];
+  assert.equal(drawn(stepLayers(small, ['a', 'c'], 1, () => true)!), 'G(a) c f');
+  assert.equal(drawn(stepLayers(small, ['c', 'f'], -1, () => true)!), 'a c G(f)');
   assert.equal(step(['a'], -1), null);
   assert.equal(step(['a', 'b'], -1), null);
   assert.equal(step(['f'], 1), null);
