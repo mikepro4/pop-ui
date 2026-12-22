@@ -73,6 +73,15 @@ test('the words of the order: one width where there is room, never narrower than
   for (const b of blocks) for (const p of b.path) if (p.startsWith('@container')) assert.match(p, /^@container \(min-width: \d+em\)$/);
 });
 
+test('the curve’s numbers have the room of four decimals and a sign: two a row, four where they fit, in a column that grows with their letters', () => {
+  const numbers = '.pu-staggerpad__pace .pu-bezierpad__numbers';
+  assert.equal(decl(numbers, 'grid-template-columns'), 'repeat(2, minmax(0, 1fr))');
+  assert.equal(decl(numbers, 'grid-template-columns', '@container (min-width: 37em)'), 'repeat(4, minmax(0, 1fr))');
+  // The room of the rows they take is kept while a spring, or several staggers, has none to write.
+  assert.deepEqual([decl(numbers, 'min-height'), decl(numbers, 'min-height', '@container (min-width: 37em)')], ['calc(var(--pu-value-height) * 2 + 6px)', 'var(--pu-value-height)']);
+  assert.equal(decl('.pu-staggerpad__body', 'grid-template-columns', '@container (min-width: 47em)'), 'calc(200em / 11) minmax(0, 1fr)');
+});
+
 test('the gap’s row has no key’s slot at a desk nor under a finger, and its spread is said by the pad alone', () => {
   for (const row of ['.pu-staggerpad__spacing .pu-value-row__grid', '.pu-staggerpad__spacing .pu-value-row[data-dial] .pu-value-row__grid']) {
     assert.equal(decl(row, 'grid-template-areas'), '"head control"', row);

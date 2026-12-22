@@ -4,8 +4,8 @@
  * one width, and the gap with the spread it makes in 11 px (13) of ink 3. Each piece is a bar 4 px tall (6), 2 px from
  * the next, from its start for as long as a piece takes, at 55% of the ink, under a line of 1 px as long as the spread;
  * past forty pieces, a tick of 1 px each on one line of four bars' height, laid over one another so that more of them
- * read stronger. From 517 px of width (611 under a finger) the curve and its numbers stand at the left, 200 px wide and
- * as tall as the starts, the order and the gap at the right of them ask for.
+ * read stronger. From 517 px of width (611 under a finger) the curve and its numbers stand at the left, 200 px wide (236)
+ * and as tall as the starts, the order and the gap at the right of them ask for.
  *
  *   rest       the bars at their ink
  *   hover      a bar in ink 1, its piece's name and start over it after a moment
@@ -70,6 +70,19 @@
   .pu-staggerpad__pace .pu-bezierpad__pad {
     flex: 1 0 var(--pu-staggerpad-pad);
     aspect-ratio: auto;
+  }
+
+  /* A pulled bar gives the curve's four numbers four decimals each: two a row, or four where they have the room. */
+  .pu-staggerpad__pace .pu-bezierpad__numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: calc(var(--pu-value-height) * 2 + 6px);
+  }
+
+  @container (min-width: 37em) {
+    .pu-staggerpad__pace .pu-bezierpad__numbers {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      min-height: var(--pu-value-height);
+    }
   }
 
   /* Why it is off is said once, at its foot. */
@@ -295,8 +308,9 @@
   }
 
   @container (min-width: 47em) {
+    /* The curve's column, too, in the letters of the small words: 200 px at their 11. */
     .pu-staggerpad__body {
-      grid-template-columns: 200px minmax(0, 1fr);
+      grid-template-columns: calc(200em / 11) minmax(0, 1fr);
       grid-template-areas:
         "pace when"
         "paces paces";
