@@ -85,6 +85,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - A `Dial` with no `min` and `max` counts its ticks from the needle, so a value on a step stands on a tick at any width; they were counted from the ruler's edge. Its reset dot slides with them, so it is under the needle at the reset value and nowhere else.
 - `TopBar`'s `add.onAdd` is given the button that was pressed. What reached it at run time before, unsaid by its type, was the click's event: code that read it takes the button instead.
 - A value taken to a limit with more decimals than its `precision` keeps (a `max` of 12.0126 at a step of 0.1) is that limit exactly, by End or typed as by a drag.
+- A `Dial` with ends: the faint ticks past them stand in line with the strong ones between them at every width of the ruler; they were cut and begun again where a tile as wide as the ruler met the next, so beside most values they stood between the strong ones.
 
 ### Known issues
 

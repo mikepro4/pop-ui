@@ -139,12 +139,14 @@
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1px, transparent 1px var(--pu-dial-step)),
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     background-repeat: repeat-x;
+    /* The faint ticks past the ends go on where the scale's strong ones stop: a tile is one long tick's worth, and one
+       starts under the needle less the travel, where the scale's zero stands, whatever the ruler's width. */
     background-position:
-      calc(50% - var(--pu-dial-x)) 100%,
-      calc(50% - var(--pu-dial-x)) 100%;
+      calc(50% + var(--pu-dial-step) * var(--pu-dial-long) / 2 - var(--pu-dial-x) + var(--pu-dial-from)) 100%,
+      calc(50% + var(--pu-dial-step) * var(--pu-dial-long) / 2 - var(--pu-dial-x) + var(--pu-dial-from)) 100%;
     background-size:
-      100% 12px,
-      100% 20px;
+      calc(var(--pu-dial-step) * var(--pu-dial-long)) 12px,
+      calc(var(--pu-dial-step) * var(--pu-dial-long)) 20px;
     cursor: var(--pu-cursor-resize-ew);
     touch-action: none;
     user-select: none;
