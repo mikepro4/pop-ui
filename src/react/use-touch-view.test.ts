@@ -226,29 +226,60 @@ test('two taps within 300 ms call doubleTap; a single tap, or two with a long wa
   t.unmount();
 });
 
-test('a double tap counts from the first tap’s release to the second tap’s press', async () => {
-  const t = mount();
-  act(() => {
-    pointer(t.area, 'pointerdown', 300, finger(1));
-    pointer(t.area, 'pointerup', 300, finger(1));
-  });
-  await new Promise((done) => setTimeout(done, 200));
-  act(() => pointer(t.area, 'pointerdown', 302, finger(2)));
-  await new Promise((done) => setTimeout(done, 150));
-  act(() => pointer(t.area, 'pointerup', 302, finger(2)));
-  assert.equal(t.heard.double.length, 1, 'pressed 200 ms after the release, lifted 350 ms after it');
+test('a double tap counts from the first tap’s release to the second tap’s press', () => {
+  // The events' time is the test's own: each event is stamped with performance.now() as it is made, and the test
+  // moves that clock by exactly the time it names, however busy the machine is.
+  const real = performance.now;
+  let at = 1000;
+  performance.now = () => at;
+  try {
+    const t = mount();
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(1));
+      pointer(t.area, 'pointerup', 300, finger(1));
+    });
+    at += 200;
+    act(() => pointer(t.area, 'pointerdown', 302, finger(2)));
+    at += 150;
+    act(() => pointer(t.area, 'pointerup', 302, finger(2)));
+    assert.equal(t.heard.double.length, 1, 'pressed 200 ms after the release, lifted 350 ms after it');
 
-  act(() => {
-    pointer(t.area, 'pointerdown', 300, finger(3));
-    pointer(t.area, 'pointerup', 300, finger(3));
-  });
-  await new Promise((done) => setTimeout(done, 320));
-  act(() => {
-    pointer(t.area, 'pointerdown', 300, finger(4));
-    pointer(t.area, 'pointerup', 300, finger(4));
-  });
-  assert.equal(t.heard.double.length, 1, 'pressed 320 ms after the release');
-  t.unmount();
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(3));
+      pointer(t.area, 'pointerup', 300, finger(3));
+    });
+    at += 320;
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(4));
+      pointer(t.area, 'pointerup', 300, finger(4));
+    });
+    assert.equal(t.heard.double.length, 1, 'pressed 320 ms after the release');
+    // At the edge: pressed 299 ms after a release is the second of two; 300 ms after is not.
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(5));
+      pointer(t.area, 'pointerup', 300, finger(5));
+    });
+    at += 299;
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(6));
+      pointer(t.area, 'pointerup', 300, finger(6));
+    });
+    assert.equal(t.heard.double.length, 2, 'pressed 299 ms after the release');
+    at += 1000;
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(7));
+      pointer(t.area, 'pointerup', 300, finger(7));
+    });
+    at += 300;
+    act(() => {
+      pointer(t.area, 'pointerdown', 300, finger(8));
+      pointer(t.area, 'pointerup', 300, finger(8));
+    });
+    assert.equal(t.heard.double.length, 2, 'pressed 300 ms after the release');
+    t.unmount();
+  } finally {
+    performance.now = real;
+  }
 });
 
 test('a pen, even two of them, is ignored', () => {

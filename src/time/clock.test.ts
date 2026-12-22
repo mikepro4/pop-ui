@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { setTimeout as wait } from 'node:timers/promises';
+import { after, before, mock, test } from 'node:test';
 import { createClock } from './index.ts';
+
+// Time is the file's own: the clock plays by a 16 ms timer here (Node has no frames) and reads performance.now(), and
+// the test moves both on together, a millisecond at a time, so how far it plays in a wait is what the wait says,
+// however busy the machine is.
+let at = 1000;
+const realNow = performance.now;
+before(() => {
+  performance.now = () => at;
+  mock.timers.enable({ apis: ['setTimeout'] });
+});
+after(() => {
+  mock.timers.reset();
+  performance.now = realNow;
+});
+async function wait(ms: number): Promise<void> {
+  for (let i = 0; i < ms; i += 1) {
+    at += 1;
+    mock.timers.tick(1);
+  }
+}
 
 test('runs in Node with no DOM: plays by a timer, tells every frame, pauses on a frame', async () => {
   assert.equal(typeof (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame, 'undefined');

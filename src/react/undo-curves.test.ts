@@ -2,9 +2,10 @@
 // the page keeps tracks and applies moves to them, as an application does, and its history records each commit with
 // applyMoves. One commit, one step, the end the same as under a consumer of commits only, the commit's from putting the
 // start back exactly, undo and redo exact; Esc and a hover that leaves cancel.
-import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, hover, leave, mountTree } from './render.test-helper.ts';
-import { afterEach, test, beforeEach } from 'node:test';
+import { afterEach, test, beforeEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { applyMoves } from '../time/moves.ts';
@@ -21,6 +22,13 @@ beforeEach((t) => {
   within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
 });
 
+
+// Time is the file's own: frames and performance.now are the test clock's (a frame is 16 ms of it), and the timers
+// are mocked, so the 400 ms bound of a held commit (and any timer of a part) is what the test says, however busy the
+// machine is: a second gesture begun "at once" is begun at once.
+useTestClock();
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
 
 afterEach(cleanup);
 

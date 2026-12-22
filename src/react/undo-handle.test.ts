@@ -1,6 +1,7 @@
 // Handle's gestures under every kind of consumer (consumers.test-helper.ts): one commit, one step of history, the end
 // the same as under a consumer of commits only, undo back exactly to where it began; Esc cancels, the held arrow too.
-import { dom, frame, key, pointer } from './dom.test-helper.ts';
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
@@ -18,6 +19,11 @@ beforeEach((t) => {
 
 type Place = { x: number; y: number };
 let unsize: (() => void) | null = null;
+// The clock is the file's own: frames and performance.now are the test clock's (a frame is 16 ms of it), so the
+// 400 ms bound of a held commit is what the test says, however busy the machine is: a second gesture begun "at once"
+// is begun at once.
+useTestClock();
+
 afterEach(() => {
   cleanup();
   unsize?.();

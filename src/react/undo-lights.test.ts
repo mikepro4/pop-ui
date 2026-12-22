@@ -1,15 +1,16 @@
 // Lights' gestures under every kind of consumer (consumers.test-helper.ts): one commit, one step of history, the end
 // the same as under a consumer of commits only (the knob turns as far as the hand under one that applies inputs), undo
 // back exactly to where it began; Esc cancels, a held arrow on a body too.
-import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';
-import { afterEach, test, beforeEach } from 'node:test';
+import { dom, key, pointer, wheel } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { afterEach, test, beforeEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { Lights, type LightsProps } from './lights.ts';
 import type { LightsValue } from '../lights/field.ts';
 import { sameValue } from './lights-edit.ts';
 import type { Commit } from './types.ts';
-import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
+import { cleanup, fire, mountTree, sizeAll } from './render.test-helper.ts';
 import { within, inHold, CONSUMERS, equalData, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 
 // The tests of a late store's commits held (CL, a refusal, a false answer) stand inside <HoldCommits>, by their names;
@@ -18,6 +19,21 @@ beforeEach((t) => {
   within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
 });
 
+
+// Time is the file's own: frames and performance.now are the test clock's (a frame is 16 ms of it), and the timers
+// are mocked and moved on with it, so a pinch's rest, a hold's 400 ms bound and a store's delay are what the test
+// says, however busy the machine is.
+useTestClock();
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
+
+/** Time passing on the file's clock: a frame every 16 ms, and the timers due in that time. */
+async function wait(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 16) {
+    await frame();
+    await act(async () => mock.timers.tick(Math.min(16, left)));
+  }
+}
 
 let undo: (() => void)[] = [];
 afterEach(() => {
