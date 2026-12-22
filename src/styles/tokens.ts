@@ -425,6 +425,7 @@ export const TOKENS = [
   '--pu-card-selected',
   '--pu-card-near',
   '--pu-card-room',
+  '--pu-card-badge',
   '--pu-restoptions-gap',
   '--pu-restoptions-ratio',
   '--pu-restoptions-tray-picture',

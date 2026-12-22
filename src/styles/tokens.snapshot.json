@@ -15,6 +15,7 @@
     "--pu-canvas-handle",
     "--pu-canvas-select",
     "--pu-card-asset",
+    "--pu-card-badge",
     "--pu-card-inset",
     "--pu-card-name",
     "--pu-card-near",

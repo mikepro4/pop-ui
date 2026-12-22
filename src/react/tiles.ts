@@ -54,6 +54,11 @@ export type TileItem = {
   disabled?: boolean | string;
 };
 
+/**
+ * The value contract, as every value part keeps it. A store that applies a commit later than the next frame (a tick, a
+ * round trip) wraps Tiles in `<HoldCommits>`: then a second press or arrow begins where the first ended. Outside it,
+ * Tiles follows the value it is given, at once.
+ */
 export type TilesProps = Controlled<string> &
   ValueEvents<string> & {
     items: readonly TileItem[];

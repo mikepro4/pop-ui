@@ -484,16 +484,17 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // A radio group and its tooltips: 6784 measured.
-    Tiles: 7500,
+    // A radio group and its tooltips, the steps of its keys and the hold of a late store's commits: 8697 measured
+    // (6784 before the keys and the hold).
+    Tiles: 9600,
     // The budget of live pictures alone: 522 measured.
     LiveLimit: 600,
-    // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25616 measured.
-    Card: 28200,
-    // Each option's menu, and the quiet buttons of its foot: 26296 measured.
-    RestOptions: 29000,
-    // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 33898 measured.
-    LibraryBrowser: 37300,
+    // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured.
+    Card: 28300,
+    // Each option's menu, and the quiet buttons of its foot: 26475 measured.
+    RestOptions: 29100,
+    // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured.
+    LibraryBrowser: 37600,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
