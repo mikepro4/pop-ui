@@ -1042,3 +1042,33 @@ test('a chat says nothing of its own but its messages: no example of what to ask
   const rest = await without(`export * from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export { RestOptions, LibraryBrowser, ListItem, Inspector } from ${JSON.stringify(path.join(dist, 'draft/index.js'))};`);
   for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk']) assert.ok(!rest.includes(text), text);
 });
+
+test('a picture and what is chosen on it, from dist: drawn on a server, the arithmetic alone, and each within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['CanvasView', 'CanvasViewProvider', 'CanvasViewZoom', 'useCanvasView', 'SelectionBox', 'TurnHandle', 'createBoxHitTest', 'transformBox', 'boxFromShares']) assert.equal(typeof draft[name], 'function', name);
+  assert.ok(draft.CanvasView.Zoom === draft.CanvasViewZoom);
+  const hit = draft.createBoxHitTest([{ id: 'title', box: { x: 100, y: 100, w: 400, h: 80 } }]);
+  assert.equal(hit.at({ x: 120, y: 110 }, false, 0), 'title');
+  const box = h(draft.SelectionBox, { hit, selected: ['title'], onSelect() {}, onInput() {}, onCommit() {} });
+  const html = renderToString(h(draft.CanvasViewProvider, null, h(draft.CanvasViewZoom), h(draft.CanvasView, { frame: { width: 1920, height: 1080 }, label: 'Cover' }, h('i', null, 'drawn'), box)));
+  assert.match(html, /class="pu-canvas"[^>]*role="region"[^>]*aria-label="Cover"/);
+  assert.match(html, /<i>drawn<\/i>/);
+  assert.match(html, /class="pu-zoom__number">100%/);
+  assert.ok(!html.includes('pu-selection'), 'where a box stands is known once the page is measured');
+  for (const f of ['canvas-math', 'canvas-transform', 'canvas-held', 'hit-test', 'press-rules']) assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read(`react/${f}.js`).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `dist/react/${f}.js needs a page`);
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling under a tenth over: 37286,
+  // 37226, 11589 and 1466. The view carries the button, the menu with its sheet of lines, the wheel, the fingers and the
+  // hold (27.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view it adds 10.8 kB,
+  // and TurnHandle 1.0 to the two.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { CanvasView: 39900, SelectionBox: 40100, TurnHandle: 12700, createBoxHitTest: 1620 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
