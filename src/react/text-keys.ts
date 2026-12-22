@@ -1,7 +1,7 @@
 // Which keys a text being typed in keeps to itself, on a Mac and elsewhere: what writes, moves the caret, chooses or
 // takes text away. A field stops these on their way to the application; every other key and chord (⌘ S, ⌘ K, a function
 // key) goes on. One table for each kind of keyboard, by the keys held beside the one pressed.
-import type { Platform } from './match-keys.ts';
+import { withAltGr, type Platform } from './match-keys.ts';
 
 export type TextPress = {
   key: string;
@@ -53,8 +53,8 @@ function nameOf(press: TextPress): string {
 
 /** Whether the key is the text's. */
 export function keepsKey(press: TextPress, platform: Platform): boolean {
-  // The right-hand Alt of many keyboards writes a sign, and is told as Ctrl and Alt together.
-  if (press.getModifierState?.('AltGraph') && press.key.length === 1) return true;
+  // A sign written with AltGr is the text's, whatever is held to write it.
+  if (withAltGr(press, platform) && press.key.length === 1) return true;
   const held = `${press.ctrlKey ? '⌃' : ''}${press.altKey ? '⌥' : ''}${press.shiftKey ? '⇧' : ''}${press.metaKey ? '⌘' : ''}`;
   const row = (platform === 'mac' ? MAC : ELSEWHERE)[held];
   return row !== undefined && row.test(nameOf(press));

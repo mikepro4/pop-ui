@@ -4,7 +4,7 @@
 // ("Ctrl Shift Z"). KeyHint (key-tiles.ts) is the part that shows a key by itself.
 import { useSyncExternalStore } from 'react';
 import { ariaKeys, formatKeys, hasOtherForm } from './key-format.ts';
-import { platformOf as pageOf, type Platform } from './match-keys.ts';
+import { hasCommand, platformOf as pageOf, type Platform } from './match-keys.ts';
 
 export { ariaKeys };
 
@@ -22,13 +22,9 @@ export function writeKeys(keys: string, platform: KeyPlatform): string {
   return keyTiles(keys, platform).join(platform === 'mac' ? ' ' : '+');
 }
 
-/** The platform of a document: its <html data-os> when set, else what the browser says. */
+/** Which of the two a document's platform is written as; a Mac's before there is a document. */
 export function platformOf(doc: Document | undefined): KeyPlatform {
-  if (!doc) return 'mac';
-  const os = doc.documentElement.getAttribute('data-os');
-  if (os) return os === 'mac' || os === 'ios' ? 'mac' : 'other';
-  const nav = doc.defaultView?.navigator;
-  return /mac|iphone|ipad|ipod/i.test(nav?.platform || nav?.userAgent || '') ? 'mac' : 'other';
+  return !doc || hasCommand(doc) ? 'mac' : 'other';
 }
 
 const subscribe = (): (() => void) => () => {};
