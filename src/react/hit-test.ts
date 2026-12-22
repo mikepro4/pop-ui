@@ -1,7 +1,7 @@
 // What is where, on a picture POP UI does not draw. The application answers these questions from its own model (a canvas,
 // WebGL, SVG or plain elements); a selection asks them at a press, at the start of a drag and when it places its box, and
 // never for each move, so an answer may take real work. For things that are boxes the answers are ready made.
-import { boundsOf, distanceTo, holdsBox, overlap, type Box, type Point } from './canvas-math.ts';
+import { boundsOf, distanceTo, boxHolds, boxesOverlap, type Box, type Point } from './canvas-math.ts';
 
 export type { Box, Point } from './canvas-math.ts';
 
@@ -117,7 +117,7 @@ export function createBoxHitTest(things: readonly BoxThing[], options: BoxHitOpt
       }
       return box;
     },
-    within: (area, how) => pressed().filter(({ box }) => (how === 'contain' ? holdsBox(area, box) : overlap(area, box))).map(({ id }) => id).reverse(),
+    within: (area, how) => pressed().filter(({ box }) => (how === 'contain' ? boxHolds(area, box) : boxesOverlap(area, box))).map(({ id }) => id).reverse(),
     under: (point, slack = 0) => pressed().filter(({ box }) => on(point, box, slack)).map(({ id }) => id),
     parentOf(id) {
       const parent = known.get(id)?.parent;
