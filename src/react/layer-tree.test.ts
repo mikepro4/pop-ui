@@ -757,6 +757,66 @@ test('inside a context-menu provider the row’s menu is the provider’s: the t
   assert.ok(n.all('[role="menu"] *').some((e) => e.textContent === 'Layer · Bravo'), 'its caption');
 });
 
+/** A provider whose registry has a menu for a layer that says which rows were chosen when it opened. */
+function InRegistry(props: { got: Heard; selected?: string[]; opened: string[] }) {
+  const registry = defineMenus({ commands: { dup: { label: 'Duplicate', run: () => undefined } }, menus: { layer: ['dup'], window: [] }, window: 'window' });
+  const beforeOpen = () => props.opened.push(props.got.select.map(([chosen]) => chosen.join('+')).join(' '));
+  return h(ContextMenuProvider, { registry, beforeOpen, children: h(Host, { got: props.got, selected: props.selected ?? [], more: { menu: false } }) });
+}
+/** A finger held still on a row for 450 ms of the test's own timers, then lifted. */
+const holdRow = (id: string, pointerId: number) => {
+  const el = rowEl(id)!.querySelector('.pu-layerrow__name')!;
+  act(() => pointer(el, 'pointerdown', 20, { y: 14, pointerType: 'touch', pointerId }));
+  act(() => mock.timers.tick(450));
+  act(() => pointer(el, 'pointerup', 20, { y: 14, pointerType: 'touch', pointerId }));
+};
+
+test('menu={false} in a provider: a right click, ⇧ F10 and a hold choose the row alone before the registry’s menu opens, once; on one of several chosen the choice stays', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const how of ['right', 'key', 'hold']) {
+      layout();
+      const ask = (id: string) => {
+        if (how === 'right') rightClick(rowEl(id)!);
+        else if (how === 'key') {
+          focusRow(id);
+          press(rowEl(id)!, 'F10', { shiftKey: true });
+        } else holdRow(id, 70);
+      };
+      const got = heard();
+      const opened: string[] = [];
+      const m = mount(h(InRegistry, { got, opened, selected: ['a'] }));
+      ask('c');
+      assert.deepEqual(got.select, [[['c'], 'replace']], `${how}: chosen alone, once`);
+      assert.deepEqual(opened, ['c'], `${how}: before the menu`);
+      assert.deepEqual(words(m), ['Duplicate'], `${how}: the registry’s menu`);
+      m.unmount();
+      undoLayout?.();
+      layout();
+      const kept = heard();
+      const n = mount(h(InRegistry, { got: kept, opened, selected: ['c', 'd'] }));
+      ask('d');
+      assert.deepEqual(kept.select, [], `${how}: one of several chosen: the choice stays`);
+      assert.deepEqual(words(n), ['Duplicate']);
+      n.unmount();
+      undoLayout?.();
+    }
+  } finally {
+    undoLayout = null;
+    mock.timers.reset();
+  }
+});
+
+test('menu={false} and a registry with no menu for a layer: the row pressed is still chosen before the menu round it opens', () => {
+  layout();
+  const got = heard();
+  const registry = defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined } }, menus: { window: ['paste'] }, window: 'window' });
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Host, { got, more: { menu: false } }) }));
+  rightClick(rowEl('c')!.querySelector('.pu-layerrow__name')!);
+  assert.deepEqual(got.select, [[['c'], 'replace']]);
+  assert.deepEqual(words(m), ['Paste']);
+});
+
 test('LayerRow alone with no menu and no provider: a right click opens nothing and never the browser’s', () => {
   const m = mount(h(LayerRow, { node: leaf('x', 'Title'), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1 }));
   const event = rightClick(m.find('.pu-layerrow')!);
