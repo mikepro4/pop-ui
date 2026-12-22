@@ -3,26 +3,27 @@
 // cutting whatever group is chosen, in one row under a finger; the switch of view in one well, in the search's row under
 // a finger; and a low sheet, where all of it but the search scrolls away with the grid.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, sizeAll, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { GridIcon, ListIcon } from '../icons/icons.ts';
 import { LibraryBrowser, type LibraryBrowserProps, type LibraryFilter, type LibraryItem, type LibraryKind } from './library-browser.ts';
 import { LOOKING_MESSAGES } from './looking-messages.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { TextField } from './text-field.ts';
 
 // What this DOM does not lay out: chips 60 px wide and 4 apart, on a line of `line.room`; the grid's room and height.
-const line = { room: 1000, rtl: false };
+const line = { room: 1000, rtl: false, chip: 60 };
 const grid = { width: 1132, height: 600 };
 const proto = dom.HTMLElement.prototype;
 const placeOf = (el: Element): number => [...(el.parentElement?.children ?? [])].indexOf(el);
 for (const [name, read] of [
   ['clientWidth', (el: HTMLElement) => (el.classList.contains('pu-librarybrowser__scroll') ? grid.width : el.classList.contains('pu-librarybrowser__groups') ? line.room : undefined)],
   ['clientHeight', (el: HTMLElement) => (el.matches('.pu-librarybrowser__scroll, .pu-librarybrowser__main') ? grid.height : undefined)],
-  ['offsetWidth', (el: HTMLElement) => (el.classList.contains('pu-chips__chip') ? 60 : undefined)],
-  ['offsetLeft', (el: HTMLElement) => (el.classList.contains('pu-chips__chip') ? (line.rtl ? -64 : 64) * placeOf(el) + 16 : undefined)],
+  ['offsetWidth', (el: HTMLElement) => (el.classList.contains('pu-chips__chip') ? line.chip : undefined)],
+  ['offsetLeft', (el: HTMLElement) => (el.classList.contains('pu-chips__chip') ? (line.rtl ? -1 : 1) * (line.chip + 4) * placeOf(el) + 16 : undefined)],
 ] as const) {
   let owner: object | null = proto;
   while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
@@ -88,6 +89,7 @@ const chips = (row: Element) => all('.pu-chips__chip', row);
 const chosen = (row: Element) => q<HTMLElement>(`#${row.id || (row.id = `row-${Math.random().toString(36).slice(2)}`)} [aria-checked="true"] .pu-chips__word`)?.textContent;
 const every = () => q('.pu-librarybrowser__every [role="combobox"]');
 const field = () => q<HTMLInputElement>('.pu-librarybrowser__field')!;
+const tiles = () => all('[data-item]').length;
 const scroller = () => q('.pu-librarybrowser__scroll')!;
 
 // ------------------------------------------------------------------------------------------------------ the counts
@@ -189,6 +191,72 @@ test('where they all fit there is no list; it comes and goes with the room, and 
   }
 });
 
+test('groups that come or go while the browser is open, or are written in other words, bring the list or take it away', () => {
+  line.room = 5 * 64 - 4;
+  try {
+    // Each the same one from one drawing to the next, but for what changes.
+    const five = { kinds: kinds(5) };
+    const six = { kinds: kinds(6) };
+    const plain = {};
+    const wordy = { looking: { count: (n: number) => `${n} things` } };
+    const page = (more: Props, messages: object) => h(MessagesProvider, { messages, children: h(Page, { more }) });
+    const m = mount(page(five, plain));
+    assert.ok(every() === null, 'five fit');
+    m.render(page(six, plain));
+    assert.ok(every() !== null, 'a sixth does not');
+    m.render(page(five, plain));
+    assert.ok(every() === null);
+    // Each chip is wider for it.
+    line.chip = 90;
+    m.render(page(five, wordy));
+    assert.ok(every() !== null);
+  } finally {
+    line.room = 1000;
+    line.chip = 60;
+  }
+});
+
+test('what a group and a kind bring is drawn on the lines: an icon on a group’s chip and in the list of them all, a hue on a kind’s chip', () => {
+  line.room = 200;
+  try {
+    const drawn: LibraryKind[] = [
+      { id: 'boxes', label: 'Boxes', hue: 3, groups: groups(5).map((g, i) => ({ ...g, ...(i === 1 ? { icon: GridIcon } : i === 2 ? { icon: h('b', { className: 'own' }) } : {}) })) },
+      { id: 'rings', label: 'Rings', icon: ListIcon },
+    ];
+    mount(h(Page, { more: { kinds: drawn } }));
+    const icons = (list: readonly Element[], icon: string) => list.map((el) => el.querySelector(`${icon} > *`)?.className.toString().includes('own') ?? null);
+    const pictures = [null, false, true, null, null];
+    assert.deepEqual(icons(chips(q('.pu-librarybrowser__groups')!), '.pu-chips__icon'), pictures);
+    press(every()!);
+    assert.deepEqual(icons(all('[role="option"]'), '.pu-menu__icon'), pictures);
+    cleanup();
+    mount(h(Page, { touch: true, more: { kinds: drawn } }));
+    assert.deepEqual(chips(q('.pu-chips[aria-label="Kinds"]')!).map((c) => [c.getAttribute('data-pu-kind-hue'), c.querySelector('.pu-chips__icon') === null]), [['3', true], [null, true]], 'a word with its count: the icons are the rail’s');
+  } finally {
+    line.room = 1000;
+  }
+});
+
+test('the button at the end of the line says what it opens, and its list ends where it does', () => {
+  line.room = 200;
+  const undo = sizeAll('pu-select__list', 220, 200);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    mount(h(Page, {}));
+    const button = every()!;
+    fire(button, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+    act(() => mock.timers.tick(400));
+    assert.equal(q('.pu-tooltip')?.textContent, 'All groups');
+    placeAt(button, { left: 700, top: 100, width: 28, height: 28 });
+    press(button);
+    assert.equal(q('.pu-select__list')!.style.left, `${728 - 220}px`);
+  } finally {
+    mock.timers.reset();
+    undo();
+    line.room = 1000;
+  }
+});
+
 test('the list’s button has the keyboard, and all the chips fit now: the chip it had chosen takes it; an open list stays until it is closed', async () => {
   const told = new Set<() => void>();
   const view = dom as unknown as { ResizeObserver?: unknown };
@@ -268,15 +336,109 @@ test('another option is told with its filter, and the group stays; the browser s
   assert.ok(q('[role="region"]') === null && !q('[role="grid"]')!.hidden, 'the grid is seen');
 });
 
-test('left to itself the browser keeps what is chosen in the filters of the kind, one at a time', () => {
-  const g = got();
-  mount(h(Page, { got: g, keeps: true, more: { kinds: kinds(5, [MADE, LINE]) } }));
-  press(chips(rows()[0]!)[1]!);
-  press(chips(rows()[1]!)[1]!);
-  assert.deepEqual(rows().map(chosen), ['Words', 'Thin']);
-  assert.deepEqual(g.filters, [['made', 'words'], ['line', 'thin']]);
-  press(all('.pu-librarybrowser__kind')[1]!);
-  assert.deepEqual(rows().map(chosen), ['Any line'], 'another kind’s are its own');
+test('left to itself the browser keeps the group and what is chosen in the filters, one at a time, of each kind: while another is open, and while it is closed', () => {
+  for (const [touch, form] of [[false, 'window'], [true, 'window'], [false, 'popover']] as const) {
+    const g = got();
+    const where = `${form}${touch ? ', a finger' : ''}`;
+    // Under a finger one filter stands as its chips; a popover's are the consumer's to draw.
+    const [boxes, rings] = kinds(5, touch ? [MADE] : [MADE, LINE]) as [LibraryKind, LibraryKind];
+    const more = { form, group: undefined as never, kinds: [boxes, { ...rings, groups: groups(4) }] };
+    const kept = () => [chosen(q('.pu-librarybrowser__groups')!), ...rows().map(chosen)];
+    const kind = (i: number) => press(all(touch || form === 'popover' ? '.pu-chips[aria-label="Kinds"] .pu-chips__chip' : '.pu-librarybrowser__kind')[i]!);
+    const m = mount(h(Page, { got: g, keeps: true, touch, more }));
+    press(chips(q('.pu-librarybrowser__groups')!)[2]!);
+    if (form === 'window') press(chips(rows()[0]!)[1]!);
+    if (form === 'window' && !touch) press(chips(rows()[1]!)[1]!);
+    const inBoxes = form === 'popover' ? ['Group 2'] : touch ? ['Group 2', 'Words'] : ['Group 2', 'Words', 'Thin'];
+    assert.deepEqual(kept(), inBoxes, where);
+    assert.deepEqual([g.groups, g.filters], [['g2'], form === 'popover' ? [] : touch ? [['made', 'words']] : [['made', 'words'], ['line', 'thin']]], where);
+    kind(1);
+    assert.deepEqual(kept(), form === 'popover' ? ['All'] : ['All', 'Any line'], `${where}: another kind’s are its own`);
+    press(chips(q('.pu-librarybrowser__groups')!)[3]!);
+    if (form === 'window') press(chips(rows()[0]!)[1]!);
+    const inRings = form === 'popover' ? ['Group 3'] : ['Group 3', 'Thin'];
+    kind(0);
+    assert.deepEqual(kept(), inBoxes, `${where}: the first kind again`);
+    m.render(h(Page, { got: g, keeps: true, touch, more: { ...more, open: false } }));
+    assert.ok(q('.pu-librarybrowser__body') === null, where);
+    m.render(h(Page, { got: g, keeps: true, touch, more }));
+    assert.deepEqual(kept(), inBoxes, `${where}: opened again`);
+    kind(1);
+    assert.deepEqual(kept(), inRings, `${where}: and the other kind`);
+    cleanup();
+  }
+});
+
+test('nothing there with nothing typed: it says so, of the group and the options chosen, and one press lets them all go; the consumer’s own word is for a search', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const asked: string[] = [];
+    const told: string[] = [];
+    // A consumer that keeps all of it as one thing, and writes each change over what it last drew.
+    const Whole = (props: { more?: Props; touch?: boolean }): ReactNode => {
+      const [at, set] = useState<{ group: string; by: Readonly<Record<string, string>> }>({ group: 'g0', by: {} });
+      const left = at.group === 'g3' && at.by.made === 'words' ? [] : ITEMS;
+      return h('div', props.touch ? { 'data-density': 'touch' } : null, h(LibraryBrowser<LibraryItem>, {
+        open: true,
+        onOpenChange() {},
+        kinds: kinds(5, [MADE, LINE]),
+        kind: 'boxes',
+        onKind() {},
+        group: at.group,
+        onGroup: (group) => { told.push(group); set({ ...at, group }); },
+        filterBy: at.by,
+        onFilterBy: (filter, option) => { told.push(`${filter}: ${option}`); set({ ...at, by: { ...at.by, [filter]: option } }); },
+        items: left,
+        renderPicture: () => h('i'),
+        onAdd() {},
+        empty: (query) => { asked.push(query); return h('b', { id: 'make' }, 'Make it'); },
+        ...props.more,
+      }));
+    };
+    const nothing = () => q('.pu-librarybrowser__nothing')?.textContent;
+    const said = () => q('[data-pop-ui-announcer]')?.textContent;
+    const showAll = () => all('.pu-librarybrowser__empty button').find((b) => b.textContent === 'Show all');
+    mount(h(Whole));
+    press(chips(q('.pu-librarybrowser__groups')!)[3]!);
+    assert.equal(nothing(), undefined, 'its things are there');
+    act(() => chips(rows()[0]!)[1]!.focus());
+    press(chips(rows()[0]!)[1]!);
+    assert.equal(nothing(), 'Nothing here with “Group 3” and “Words” chosen.');
+    act(() => mock.timers.tick(499));
+    assert.notEqual(said(), nothing(), 'not said while a person goes on choosing');
+    act(() => mock.timers.tick(1));
+    assert.equal(said(), nothing());
+    assert.deepEqual([asked, q('#make') === null], [[], true]);
+    assert.ok(q('[role="grid"]') !== null, 'the grid is there for what may come');
+    act(() => showAll()!.focus());
+    told.length = 0;
+    press(showAll()!);
+    assert.deepEqual(told, ['g0', 'made: any'], 'what stands at the first of its line is not told');
+    assert.deepEqual([nothing(), chosen(q('.pu-librarybrowser__groups')!), ...rows().map(chosen)], [undefined, 'All', 'Anything', 'Any line']);
+    assert.ok(tiles() > 0);
+    same(dom.document.activeElement, field(), 'the button gone, the search has the keyboard');
+    cleanup();
+    // Nothing chosen: nothing to let go. More coming: nothing is said to be missing. Under a finger all of it too.
+    for (const touch of [false, true]) {
+      mount(h(Whole, { touch, more: { items: [] } }));
+      assert.deepEqual([nothing(), showAll() === undefined], ['Nothing here.', true]);
+      cleanup();
+      mount(h(Whole, { touch, more: { items: [], loading: true } }));
+      assert.equal(nothing(), undefined);
+      cleanup();
+      mount(h(Whole, { touch, more: { items: [], group: 'g1' } }));
+      assert.deepEqual([nothing(), showAll() !== undefined], ['Nothing here with “Group 1” chosen.', true]);
+      cleanup();
+      mount(h(Whole, { touch, more: { items: [], group: 'g1', filterBy: { made: 'words', line: 'thin' } } }));
+      assert.equal(nothing(), 'Nothing here with “Group 1”, “Words” and “Thin” chosen.');
+      cleanup();
+    }
+    assert.deepEqual(asked, []);
+    mount(h(Whole, { more: { items: [], group: 'g1', query: 'glow' } }));
+    assert.deepEqual([nothing(), q('#make') !== null, showAll() === undefined], ['Nothing is called “glow”.', true, true], 'a search’s are its own');
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('a search of every kind has no filters; inside the kind they stand; a kind with none has no row, and the popover leaves them to its foot', () => {
@@ -337,8 +499,16 @@ test('the one row of several filters says by its end’s fade that there is more
     return () => Object.defineProperty(proto, name, was);
   });
   try {
-    mount(h(Page, { touch: true, more: { kinds: kinds(5, [MADE, LINE, { ...MADE, id: 'third' }]) } }));
+    // One filter is its chips; the others come while the browser is open.
+    const page = (filters: LibraryFilter[]) => h(Page, { touch: true, more: { kinds: kinds(5, filters) } });
+    sizes.scrollWidth = 328;
+    const m = mount(page([MADE]));
+    m.render(page([MADE, LINE]));
     const row = q('.pu-librarybrowser__filters')!;
+    assert.ok(row.hasAttribute('data-end'), 'two fit');
+    sizes.scrollWidth = 474;
+    m.render(page([MADE, LINE, { ...MADE, id: 'third' }]));
+    same(q('.pu-librarybrowser__filters'), row);
     const swiped = (to: number) => act(() => {
       row.scrollLeft = to;
       row.dispatchEvent(new dom.Event('scroll'));
@@ -465,6 +635,43 @@ test('in a low sheet the title, the kinds and the lines are in what scrolls with
   });
 });
 
+test('a sheet is low by the room it has: under 480 px, with the safe top and the 12 px over it taken off; at a desk nothing is', () => {
+  const low = () => q('.pu-librarybrowser__body')!.hasAttribute('data-low');
+  const under = (px: number, props: Parameters<typeof Page>[0], safeTop = 0): boolean => {
+    let is = false;
+    const before = dom.getComputedStyle;
+    (dom as unknown as { getComputedStyle: typeof before }).getComputedStyle = ((el: Element) => (el.hasAttribute('data-pu-safe-probe') ? ({ paddingTop: `${safeTop}px`, paddingRight: '0px', paddingBottom: '0px', paddingLeft: '0px' } as CSSStyleDeclaration) : before.call(dom, el))) as typeof before;
+    try {
+      tall(px, () => {
+        mount(h(Page, props));
+        is = low();
+      });
+    } finally {
+      (dom as unknown as { getComputedStyle: typeof before }).getComputedStyle = before;
+    }
+    return is;
+  };
+  assert.deepEqual([under(491, { touch: true }), under(492, { touch: true })], [true, false]);
+  assert.deepEqual([under(530, { touch: true }, 47), under(539, { touch: true }, 47)], [true, false], 'under a phone’s 47 px of clock');
+  for (const form of ['window', 'popover'] as const) assert.equal(under(400, { more: { form, title: 'Pick a box' } }), false, `${form}, at a desk`);
+  tall(400, () => {
+    mount(h(Page, { more: { form: 'popover', title: 'Pick a box' } }));
+    assert.equal(q('.pu-popover__head')!.textContent, 'Pick a box', 'it keeps its head');
+  });
+});
+
+test('a sheet turned low by a phone’s keyboard leaves that keyboard in the search it was raised for', () => {
+  tall(844, (set) => {
+    mount(h(Page, { touch: true }));
+    act(() => field().focus());
+    set(390);
+    assert.ok(q('.pu-librarybrowser__titlerow') !== null);
+    same(dom.document.activeElement, field());
+    set(844);
+    same(dom.document.activeElement, field());
+  });
+});
+
 test('turned with the keyboard on its title, the sheet gives it to the title it has now', () => {
   for (const more of [{}, { form: 'popover', title: 'Pick a box' }, { form: 'popover' }] as const)
     tall(844, (set) => {
@@ -506,8 +713,9 @@ test('the Done of a low sheet keeps what is being typed in the foot, as the shee
   });
 });
 
-/** Lays out a low sheet: 250 px of title, kinds and lines stand over the grid; the search is 60 px of it, the foot 50. */
-function lowLayout(): () => void {
+/** Lays out a low sheet: 250 px of title, kinds and lines stand over the grid; the search is 60 px of it, the foot 50.
+ *  What is said of nothing there takes `emptyHeight`. */
+function lowLayout(emptyHeight = 137): () => void {
   const rect = proto.getBoundingClientRect;
   const heightOf = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')!;
   const isMain = (el: Element) => el.classList.contains('pu-librarybrowser__main');
@@ -524,6 +732,7 @@ function lowLayout(): () => void {
     get(this: HTMLElement) {
       if (this.classList.contains('pu-librarybrowser__head')) return 60;
       if (this.classList.contains('pu-librarybrowser__foot')) return 50;
+      if (this.classList.contains('pu-librarybrowser__empty')) return emptyHeight;
       if (this.dataset?.row) return this.dataset.row === 'head' ? 40 : 200;
       return heightOf.get!.call(this);
     },
@@ -533,6 +742,87 @@ function lowLayout(): () => void {
     Object.defineProperty(proto, 'offsetHeight', heightOf);
   };
 }
+
+test('in a low sheet the details open right under the search, from the very top too, and as a phone is turned with them open; back from them the sheet stands where it stood', () => {
+  const undo = lowLayout();
+  grid.height = 340;
+  try {
+    tall(390, (set) => {
+      mount(h(Page, { touch: true, more: { foot: 'Goes here' } }));
+      const main = q('.pu-librarybrowser__main')!;
+      const scrolled = (to: number) => act(() => {
+        main.scrollTop = to;
+        main.dispatchEvent(new dom.Event('scroll'));
+      });
+      const back = () => press(q('.pu-librarybrowser__detailshead button')!);
+      for (const at of [0, 100, 190, 700]) {
+        scrolled(at);
+        // Whatever is seen first of the grid there.
+        press(q(`[data-item="b${at > 190 ? 5 : 1}"]`)!);
+        assert.ok(q('.pu-librarybrowser__details') !== null);
+        // 250 px of title, kinds and lines are over the grid, 60 of them the search.
+        assert.equal(main.scrollTop, 190, `from ${at}`);
+        back();
+        assert.equal(main.scrollTop, at, `back at ${at}`);
+      }
+      scrolled(0);
+      press(q('[data-item="b1"]')!);
+      set(844);
+      assert.equal(scroller().scrollTop, 0, 'turned upright: from their top');
+      main.scrollTop = 0;
+      set(390);
+      assert.equal(main.scrollTop, 190, 'and turned back');
+    });
+  } finally {
+    undo();
+    grid.height = 600;
+  }
+});
+
+test('in a low sheet what is said of nothing there is seen whole as it comes: what stands over it goes as far as that takes, and a person may bring it back', () => {
+  grid.height = 340;
+  // 230 px are seen between the search and the foot: 93 of what stands over the grid stay, or none.
+  for (const [height, at] of [[137, 97], [231, 190]] as const) {
+    const undo = lowLayout(height);
+    try {
+      tall(390, (set) => {
+        const page = (more: Props) => h(Page, { touch: true, keeps: true, more: { foot: 'Goes here', ...more } });
+        const m = mount(page({}));
+        const main = q('.pu-librarybrowser__main')!;
+        const scrolled = (to: number) => act(() => {
+          main.scrollTop = to;
+          main.dispatchEvent(new dom.Event('scroll'));
+        });
+        const nothing = () => q('.pu-librarybrowser__nothing') !== null;
+        press(chips(q('.pu-librarybrowser__groups')!)[1]!);
+        assert.equal(main.scrollTop, 0);
+        m.render(page({ loading: true, items: [] }));
+        assert.deepEqual([nothing(), main.scrollTop], [false, 0], 'more is coming');
+        m.render(page({ items: [] }));
+        assert.deepEqual([nothing(), main.scrollTop], [true, at]);
+        scrolled(0);
+        m.render(page({ items: [] }));
+        assert.equal(main.scrollTop, 0, 'drawn again it does not move under the finger');
+        press(chips(q('.pu-librarybrowser__groups')!)[2]!);
+        assert.equal(main.scrollTop, at, 'another group that leaves nothing');
+        scrolled(180);
+        press(chips(q('.pu-librarybrowser__groups')!)[3]!);
+        assert.equal(main.scrollTop, Math.max(180, at), 'seen already');
+        set(844);
+        assert.equal(scroller().scrollTop, 0);
+        main.scrollTop = 0;
+        set(390);
+        assert.equal(main.scrollTop, at, 'a phone turned');
+        scrolled(0);
+        m.render(page({ items: ITEMS, query: 'glow' }));
+        assert.deepEqual([nothing(), main.scrollTop], [true, at], 'nothing found');
+      });
+    } finally {
+      undo();
+    }
+  }
+  grid.height = 600;
+});
 
 test('in a low sheet the grid is walked, drawn and shown under the search that stays over it', () => {
   const undo = lowLayout();

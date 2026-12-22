@@ -910,6 +910,11 @@
     overflow: visible;
   }
 
+  /* Whole between the search and the foot, with the lines that leave nothing over it. */
+  .pu-librarybrowser__body[data-low] .pu-librarybrowser__empty {
+    padding-block: 16px;
+  }
+
   .pu-librarybrowser__body[data-low] :is(.pu-librarybrowser__head, .pu-librarybrowser__foot) {
     position: sticky;
     z-index: var(--pu-z-raised);

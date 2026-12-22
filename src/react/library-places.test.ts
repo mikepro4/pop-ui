@@ -165,15 +165,23 @@ test('a place names the kind and the group of a thing not among the items yet', 
   assert.ok(inView('boxes-190'));
 });
 
-test('typing lets the thing that is on go: a search starts at its top, though the thing comes only then', () => {
-  for (const typed of [true, false]) {
-    const m = mount(h(Page, { got: got(), more: { current: 'boxes-150', items: BOXES.slice(0, 100) } }));
-    if (typed) {
+test('typing or choosing lets the thing that is on go: a search, a group, an option of a filter start at the top, though the thing comes only then', () => {
+  const filters = [{ id: 'made', label: 'Made of', options: [{ id: 'any', label: 'Anything' }, { id: 'words', label: 'Words' }] }];
+  const kinds = KINDS.map((kind) => (kind.id === 'boxes' ? { ...kind, filters } : kind));
+  const ways = {
+    typed: () => {
       act(() => field().focus());
       type(field(), 'item');
-    }
-    m.render(h(Page, { got: got(), more: { current: 'boxes-150', items: BOXES } }));
-    assert.equal(scroller().scrollTop === 0, typed, typed ? 'typed' : 'left alone, the browser still opens at it');
+    },
+    'a group': () => press(chips()[1]!),
+    'an option': () => press(all('.pu-librarybrowser__filters .pu-chips__chip')[1]!),
+    'left alone': () => {},
+  };
+  for (const [how, does] of Object.entries(ways)) {
+    const m = mount(h(Page, { got: got(), more: { kinds, current: 'boxes-150', items: BOXES.slice(0, 100) } }));
+    does();
+    m.render(h(Page, { got: got(), more: { kinds, current: 'boxes-150', items: BOXES } }));
+    assert.equal(scroller().scrollTop === 0, how !== 'left alone', `${how}: at ${scroller().scrollTop}`);
     cleanup();
   }
 });

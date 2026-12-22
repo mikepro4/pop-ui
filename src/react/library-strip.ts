@@ -119,7 +119,7 @@ export const Filters = memo(function Filters(props: { filters: readonly LibraryF
   useBrowserLayoutEffect(() => {
     const el = row.current;
     return el ? watchSize([el], () => markEnd(el)) : undefined;
-  }, [folded, filters]);
+  }, [folded]);
   return h(
     'div',
     { ref: folded ? row : null, className: 'pu-librarybrowser__filters', 'data-folded': folded || undefined },
