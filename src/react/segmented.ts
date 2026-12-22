@@ -19,7 +19,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { caption, neverTheBrowsers, useChoice, useStanding } from './choice.ts';
+import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
@@ -253,7 +253,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       'data-keyed': keyed,
       'data-fill': (props.fill ?? row !== null) || undefined,
     },
-    reason ? h(Tooltip, { label: reason, kind: 'label', children: track }) : track,
+    whyTip(reason, track),
     caption(reason, `${id}-why`),
     mixed ? h('span', { id: `${id}-mixed`, hidden: true }, messages.mixed) : null,
     name ? h('input', { type: 'hidden', name, value: mixed ? '' : given }) : null,

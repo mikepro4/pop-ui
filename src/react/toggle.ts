@@ -17,12 +17,11 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { caption, neverTheBrowsers, useChoice, useStanding } from './choice.ts';
+import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { nextGesture } from './gesture.ts';
 import { Glyph } from './glyphs.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, useBrowserLayoutEffect } from './parts.ts';
-import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import type { Controlled } from './value.ts';
 
@@ -146,7 +145,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
       'data-keyed': keyed,
       'data-label-first': labelFirst || undefined,
     },
-    reason ? h(Tooltip, { label: reason, kind: 'label', children: line }) : line,
+    whyTip(reason, line),
     !showLabel && hint !== undefined ? h('span', { id: `${own}-hint`, hidden: true }, hint) : null,
     kind === 'switch' && partly ? h('span', { id: `${own}-mixed`, hidden: true }, messages.mixed) : null,
     // What is wrong is written under it wherever there is room for a line of its own; in a row, under a finger.

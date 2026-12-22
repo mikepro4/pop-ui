@@ -30,7 +30,7 @@ import {
 import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from '../icons/icons.ts';
 import { useChoiceMessages } from './choice-messages.ts';
-import { caption, neverTheBrowsers, useChoice, useStanding } from './choice.ts';
+import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
 import { rememberOpener } from './focus.ts';
@@ -313,7 +313,7 @@ function SelectList(props: FormProps): JSX.Element | null {
     standBeside(el, edgesOf(from), { side: 'bottom', align, gap: 4 }, true);
     const line = lineAt(start);
     const centre = (): void => {
-      if (line) scroll.scrollTop += line.getBoundingClientRect().top - scroll.getBoundingClientRect().top - (scroll.clientHeight - line.offsetHeight) / 2;
+      if (line && scroll.scrollHeight > scroll.clientHeight) scroll.scrollTop += line.getBoundingClientRect().top - scroll.getBoundingClientRect().top - (scroll.clientHeight - line.offsetHeight) / 2;
     };
     // Beside the field it may be held to the room there; over it, it has the window's whole height.
     const held = el.style.maxHeight;
@@ -735,9 +735,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
       showLabel ? h('span', { className: 'pu-field__label', 'aria-hidden': true }, label) : null,
       still
         ? h('div', { className: 'pu-select__still', role: 'status', 'aria-busy': true, ...named, 'aria-description': messages.loading })
-        : why
-          ? h(Tooltip, { label: why, kind: 'label', ...(open ? { open: false } : {}), children: button })
-          : button,
+        : whyTip(why, button, open),
       caption(why, `${id}-why`, !!error),
       name ? h('input', { type: 'hidden', name, value: mixed ? '' : (value ?? '') }) : null,
     ),

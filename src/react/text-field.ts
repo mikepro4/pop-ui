@@ -27,7 +27,7 @@ import {
 import { CloseIcon, ExpandIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { useChoiceMessages } from './choice-messages.ts';
-import { caption, neverTheBrowsers, useStanding } from './choice.ts';
+import { caption, neverTheBrowsers, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
 import { fieldLines } from './field-commands.ts';
 import { useFrameMessages } from './frame-messages.ts';
@@ -40,7 +40,6 @@ import { drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './par
 import { Popover } from './popover.ts';
 import { RowContext } from './row-context.ts';
 import { useTextSession, type TextSession, type Typed } from './text-session.ts';
-import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
 import type { Controlled } from './value.ts';
 
@@ -497,7 +496,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
         'data-expanded': beside !== null || undefined,
       },
       around.above,
-      loading ? still('pu-textfield__well', around.named, messages.loading) : around.tip ? h(Tooltip, { label: around.tip, kind: 'label', children: field }) : field,
+      loading ? still('pu-textfield__well', around.named, messages.loading) : whyTip(around.tip, field),
       around.under,
     ),
     expands
@@ -599,7 +598,7 @@ export function Textarea(props: TextareaProps): JSX.Element {
       'div',
       { className: 'pu-field pu-textarea', 'data-state': around.state, 'data-keyed': around.keyed, style: { '--pu-textarea-rows': rows } as Record<string, number> },
       around.above,
-      loading ? still('pu-textarea__well', around.named, messages.loading) : around.tip ? h(Tooltip, { label: around.tip, kind: 'label', children: well }) : well,
+      loading ? still('pu-textarea__well', around.named, messages.loading) : whyTip(around.tip, well),
       around.under,
     ),
     writing.menu,

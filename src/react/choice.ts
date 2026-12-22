@@ -5,6 +5,7 @@
 import { createElement, useContext, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement, type RefObject } from 'react';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
 import { RowContext, type RowAround } from './row-context.ts';
+import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import type { Controlled } from './value.ts';
 
@@ -76,6 +77,14 @@ export function useStanding(label: string, disabled: boolean | string | undefine
     describedBy: (...ids) => [row?.saidId, ...ids].filter(Boolean).join(' ') || undefined,
     keyed: row && row.keyed !== 'none' ? row.keyed : undefined,
   };
+}
+
+/**
+ * A tooltip that says why a control is wrong or off, there whether it has something to say or not: a control wrapped
+ * only once it has would be drawn afresh as the reason comes, and lose the focus and what is typed in it.
+ */
+export function whyTip(words: string | undefined, control: ReactElement, quiet = false): ReactElement {
+  return createElement(Tooltip, { label: words ?? '', kind: 'label', ...(quiet || !words ? { open: false } : {}), children: control });
 }
 
 /** The reason a part is wrong or off, written under it where there is no pointer to rest (a finger). */
