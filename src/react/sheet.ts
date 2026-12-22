@@ -329,7 +329,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           if (!moved) {
             // A tap on the grabber goes up one detent, and from the top back to half. What is typed is kept first.
             if (!p.onBar) return;
-            keepTyped(sheet.current);
+            keepTyped(p.on);
             const i = l.places.indexOf(l.detent as Detent);
             const up = l.places[i + 1] ?? (l.places.includes('half') ? 'half' : l.places[0]);
             if (up) l.go(up);

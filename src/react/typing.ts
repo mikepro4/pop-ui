@@ -15,6 +15,7 @@
 // - a right click at its contextmenu, before any menu is made for it.
 // - whatever takes a press before that asks for it first (keepTyped): a drag of ours, a hold, a tap heard as it lifts. The
 //   text is kept and drawn, and what follows begins from it.
+// - a screen reader's click, which has no press, by where it lands. A script's is nobody's, and keeps nothing.
 //
 // The field goes on with the keyboard wherever the browser leaves it, and what is typed next is another typing. A word an
 // input method is building is never cut: a text asked for in the middle of one is kept as the word ends.
@@ -68,7 +69,11 @@ function landed(event: Event): Element | null {
 /** Whether a press is on a scrollbar, beside the content of what scrolls. */
 function onScrollbar(at: Element | null, event: MouseEvent): boolean {
   if (!at || (at.scrollHeight <= at.clientHeight && at.scrollWidth <= at.clientWidth)) return false;
-  const [x, y] = at === at.ownerDocument.documentElement ? [event.clientX, event.clientY] : [event.offsetX, event.offsetY];
+  const page = at === at.ownerDocument.documentElement;
+  // Content may be larger where nothing scrolls: a word cut short, a badge that hangs over, an inline element (0 by 0).
+  const style = at.ownerDocument.defaultView?.getComputedStyle(at);
+  if (!page && !/auto|scroll/.test(`${style?.overflowX} ${style?.overflowY}`)) return false;
+  const [x, y] = page ? [event.clientX, event.clientY] : [event.offsetX, event.offsetY];
   return x < 0 || y < 0 || x >= at.clientWidth || y >= at.clientHeight;
 }
 
@@ -136,8 +141,13 @@ function hear(view: Window): Page {
     contextmenu: finish,
     click(event: MouseEvent) {
       const at = landed(event);
+      // A script's own click is nobody's press, unless a page makes it of a tap whose click has not come.
+      if (!event.isTrusted) {
+        turned(at, settle);
+        return;
+      }
       // The press says what it left: a selection begun in the field and let go outside it makes a click there too. A
-      // click that no press made (a screen reader's, a script's) says it by where it lands.
+      // click that no press made (a screen reader's) says it by where it lands.
       turned(at, page.press && byPointer(event) ? finish : () => keep(page, outside(page, at)));
       page.press = null;
     },
@@ -199,7 +209,8 @@ export function dragHasPress(view: Window): void {
 
 /**
  * Something is about to act at `at` before the press on it has ended: what is typed anywhere else is kept, and drawn, by
- * the time this returns. Read what it may have changed (a value, a selection, a callback) after it.
+ * the time this returns. Read what it may have changed (a value, a selection, a callback) after it. `at` is what was
+ * pressed, never what holds it: a field may stand in there, and a press in that field goes on with its typing.
  */
 export function keepTyped(at: Element | null): void {
   const view = at?.ownerDocument.defaultView;

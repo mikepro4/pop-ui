@@ -94,8 +94,8 @@ export type ValueCore = {
 
 /** What a drag of a part's own is given of the value: its beginning, its moves and its ends are the value's. */
 export type DragKit = {
-  /** What comes before the drag begins: what is typed is kept. */
-  first(element: HTMLElement): void;
+  /** What comes before the drag begins: what is typed anywhere but in what was pressed is kept. */
+  first(pressed: Element): void;
   off(): boolean;
   step(): number;
   running(): Running | null;
@@ -197,9 +197,9 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
     // first, and the drag goes on from where that left it, whatever the store has made of it so far. Then what is typed
     // anywhere else is kept.
     let left: number | undefined;
-    const first = (element: HTMLElement): void => {
+    const first = (pressed: Element): void => {
       left = settleOthers.current() ?? latest.current.core.before?.();
-      keepTypedElsewhere(element);
+      keepTypedElsewhere(pressed);
     };
     const begin = (at: DragAt): Running => {
       const from = left ?? held();

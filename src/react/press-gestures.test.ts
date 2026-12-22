@@ -1,8 +1,8 @@
 // What is typed, and a press that takes hold of something before any click (typing.ts): a drag of a number's own letter
 // or dial, of another control, of a handle, a key, a bar, a sheet; a picture and a strip, which hear a press as it lifts.
-// The text is kept first, once, and drawn, so what begins begins from it: two steps, taken back one at a time. A
-// finger's scroll, which no drag takes, keeps nothing. (This DOM moves no focus by itself: the field has the keyboard all
-// along, as where a page holds it or under a finger.)
+// The text is kept first, once, and drawn, so what begins begins from it: two steps, taken back one at a time. A press in
+// the field itself, wherever it stands, keeps nothing, and neither does a finger's scroll, which no drag takes. (This DOM
+// moves no focus by itself: the field has the keyboard all along, as where a page holds it or under a finger.)
 import { dom, drawAt, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, mount, placeAt, sizeAll, typeKey } from './render.test-helper.ts';
@@ -25,10 +25,12 @@ import { EaseRow } from './ease-row.ts';
 import { FoldStrip } from './fold-strip.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
+import { Layers } from './layer-tree.ts';
 import { Lights } from './lights.ts';
+import { ListItem } from './list-item.ts';
 import { Pair } from './pair.ts';
 import { Sheet } from './sheet.ts';
-import { TextField } from './text-field.ts';
+import { TextField, Textarea } from './text-field.ts';
 import { Timeline, type TimelineRow } from './timeline.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -173,9 +175,9 @@ const LIGHTS = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 1.78, reading: '
 const lights = (more: Events = {}): ReactNode => (undo.push(sizeAll('pu-frame__picture', 400, 225)), h(Lights, { value: LIGHTS, onSelect: hears('select'), onInput: hears('lights'), onCommit: hears('lights commit'), ...more } as never));
 
 /** An element of the application's own, dragged by the public hook. */
-function Mine(props: PointerDragOptions): ReactNode {
+function Mine({ children, ...props }: PointerDragOptions & { children?: ReactNode }): ReactNode {
   const { ref } = usePointerDrag(props);
-  return h('div', { id: 'mine', ref, style: { touchAction: 'none' } });
+  return h('div', { id: 'mine', ref, style: { touchAction: 'none' } }, children);
 }
 
 type Thing = { draw(): ReactNode; on(): Element; way(): readonly Point[]; tells: string; by?: readonly ('mouse' | 'touch')[] };
@@ -220,6 +222,86 @@ for (const [what, { draw, on, way, tells, by = ['mouse', 'touch'] }] of Object.e
       heard = [];
     }
   });
+
+// ---------------------------------------------------------------------------------------- a press in the field itself
+
+const text = (part: typeof TextField | typeof Textarea = TextField): ReactNode => h(part as typeof TextField, { label: 'Name', defaultValue: 'Title', onCommit: hears('text') });
+type Inside = {
+  draw(): ReactNode;
+  field?(): HTMLInputElement;
+  /** Before it can be typed in. */
+  open?(): void;
+  /** What is pressed, when it is not the field but another part of the typing's own. */
+  on?(): Element;
+  way?: readonly Point[];
+  typed?: string;
+  /** What stands there once Esc has put it back. */
+  back?(): string | null;
+  was?: string;
+};
+/** The browser's own click after a press: trusted, as no event made here is by itself. */
+const click = (el: Element): Promise<void> =>
+  act(async () => {
+    const event = new dom.MouseEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1 });
+    Object.defineProperty(event, 'isTrusted', { value: true });
+    el.dispatchEvent(event);
+  });
+/** Fields in something that drags, or that hears a press as it lifts. */
+const INSIDE: Record<string, Inside> = {
+  'a layer’s name, in the layers': {
+    draw: () => h(Layers, { nodes: [{ id: 'a', kind: 'text', name: 'Title' }], kinds: { text: { name: 'Text', icon: () => h('svg'), hue: 1 } }, selected: [], onSelect() {}, onMove() {}, onRename: hears('text') } as never),
+    open: () => (act(() => $('[data-id="a"]').focus()), void typeKey($('[data-id="a"]'), 'F2')),
+    field: () => $('.pu-layerrow__field'),
+    back: () => $('.pu-layerrow__name').textContent,
+  },
+  'a field in an item of a list': { draw: () => h(ListItem.List, { label: 'Lights', order: ['a'], onMove() {}, children: h(ListItem, { id: 'a', label: 'Key', children: text() }) }) },
+  'a field in an element of the application’s that drags': { draw: () => h(Mine, { onMove() {}, children: text() }) },
+  'a field over a picture': { draw: () => h(Frame, { title: 'Picture', onPicture() {}, children: text() } as never) },
+  'a field in a lane of the application’s': { draw: () => timeline({ renderRow: (row: TimelineRow) => (row.kind === 'bar' ? text(Textarea) : null) }), field: () => $('.pu-textarea__input') },
+  'a number’s unit, in a sheet': {
+    draw: () => h(Sheet, { title: 'S', defaultDetent: 'half', children: h(Value, { ...NUMBER, unit: 'px', defaultValue: 4, onCommit: hears('text') } as never) }),
+    field: () => $('.pu-value__input'),
+    on: () => $('.pu-value__unit'),
+    way: from([40, 100], 0, 30),
+    typed: '55',
+    was: '4',
+  },
+};
+
+for (const [what, { draw, field = () => $<HTMLInputElement>('.pu-textfield__input'), open, on = field, way = from([40, 10], 30), typed = 'Titles', back = () => field().value, was = 'Title' }] of Object.entries(INSIDE))
+  test(`${what}: letters selected in it, or a press that only sets the caret, keep nothing, and Esc puts back what was there`, async () => {
+    for (const pointerType of ['mouse', 'touch'])
+      for (const points of [way, [way[0]!]]) {
+        const how = `${pointerType}, ${points.length > 1 ? 'dragged' : 'pressed'}`;
+        mount(draw());
+        open?.();
+        act(() => field().focus());
+        await typeInto(field(), typed);
+        await drag(on(), points, { pointerType });
+        await click(on());
+        assert.deepEqual([heard.includes('text'), field().value], [false, typed], how);
+        typeKey(field(), 'Escape');
+        assert.deepEqual([heard.includes('text'), back()], [false, was], how);
+        cleanup();
+        heard = [];
+      }
+  });
+
+test('a press begun in a field over a picture and let go beside it keeps nothing; one begun beside it and let go in the field does', async () => {
+  for (const begun of ['in', 'beside'] as const) {
+    mount(h(Frame, { title: 'Picture', onPicture() {}, children: text() } as never));
+    const [field, picture] = [$<HTMLInputElement>('.pu-textfield__input'), $('.pu-frame__picture')];
+    act(() => field.focus());
+    await typeInto(field, 'Titles');
+    const [first, last] = begun === 'in' ? [field, picture] : [picture, field];
+    await act(async () => pointer(first, 'pointerdown', 40));
+    await act(async () => pointer(last, 'pointerup', 41));
+    await click(picture);
+    assert.deepEqual(heard, begun === 'in' ? [] : ['text']);
+    cleanup();
+    heard = [];
+  }
+});
 
 // ---------------------------------------------------------------------------------- what a press was typed for
 

@@ -256,7 +256,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     const sy = el.offsetHeight ? r.height / el.offsetHeight : 1;
     return { x: (event.clientX - r.left) / sx, y: (event.clientY - r.top) / sy };
   };
-  const pressed = useRef<{ x: number; y: number; id: number; touch: boolean } | null>(null);
+  const pressed = useRef<{ x: number; y: number; id: number; touch: boolean; on: Element } | null>(null);
   const lastType = useRef('mouse');
   const empty = (target: EventTarget | null): boolean => !(target instanceof Element && target.closest('.pu-handle'));
 
@@ -270,7 +270,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     hold.handlers.onPointerDown(event);
     if (event.button !== 0 || !empty(event.target) || !event.isPrimary) return;
     const at = ownPixels(event);
-    pressed.current = { ...at, id: event.pointerId, touch: event.pointerType === 'touch' };
+    pressed.current = { ...at, id: event.pointerId, touch: event.pointerType === 'touch', on: event.target as Element };
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
     hold.handlers.onPointerUp(event);
@@ -279,8 +279,9 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     if (!p || p.id !== event.pointerId || hold.fired.current) return;
     const at = ownPixels(event);
     if (Math.hypot(at.x - p.x, at.y - p.y) > (p.touch ? 8 : PRESS_SLOP)) return;
-    // The picture hears its press as it lifts, before any click: what is typed is kept first.
-    keepTyped(box.current);
+    // The picture hears its press as it lifts, before any click: what is typed anywhere but where it was pressed (in a
+    // field laid over the picture) is kept first.
+    keepTyped(p.on);
     latest.current.props.onPicture?.(geometry.toShares(at), 'press', { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey });
   };
 

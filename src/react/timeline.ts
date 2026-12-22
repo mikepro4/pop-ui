@@ -909,6 +909,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------------- gestures
   const gesture = useRef<Gesture | null>(null);
+  /** What the press landed on: a lane of the application's own may hold a field. */
+  const pressedOn = useRef<Element | null>(null);
   const [held, setHeld] = useState<string | null>(null);
   const loupe = useRef<HTMLDivElement | null>(null);
 
@@ -1179,7 +1181,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           gesture.current = null;
           if (!g) return;
           // A tap acts as it lifts: what is typed is kept first.
-          if (!moved) keepTyped(sheet.current);
+          if (!moved) keepTyped(pressedOn.current);
           const p = latest.current;
           if (g.kind === 'scrub') {
             live.current.scrubbing = false;
@@ -1326,7 +1328,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
     // What is typed is kept before the press moves the playhead or chooses: it is of the moment and of the keys it was
     // typed for. (A finger's press on the lanes may be a scroll, and chooses as it lifts.)
-    if (!touch || target.closest('[data-pu-ruler]')) keepTyped(el);
+    pressedOn.current = target;
+    if (!touch || target.closest('[data-pu-ruler]')) keepTyped(target);
     if (target.closest('[data-pu-ruler]')) {
       gesture.current = { kind: 'scrub', from: live.current.t, t: live.current.t };
       drag.press(event, el);

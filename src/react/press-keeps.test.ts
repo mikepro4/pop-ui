@@ -182,7 +182,15 @@ type Way = {
 const send = (el: EventTarget, event: Event): Promise<void> => act(async () => void el.dispatchEvent(event));
 const pointerAt = (el: EventTarget, type: string, by: 'mouse' | 'finger', x = 40, y = 40, more: PointerEventInit = {}): Promise<void> =>
   send(el, new dom.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: by === 'mouse' ? 1 : 7, pointerType: by === 'mouse' ? 'mouse' : 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, ...more }));
-const mouseAt = (el: EventTarget, type: string): Promise<void> => send(el, new dom.MouseEvent(type, { bubbles: true, cancelable: true, composed: true, detail: 1 }));
+/** A mouse event of the browser's own: trusted, as no event made here is by itself. */
+const mouseAt = (el: EventTarget, type: string, detail = 1): Promise<void> => {
+  const event = new dom.MouseEvent(type, { bubbles: true, cancelable: true, composed: true, detail });
+  Object.defineProperty(event, 'isTrusted', { value: true });
+  return send(el, event);
+};
+/** The click a screen reader has the browser make: of no pointer. Some browsers count it. */
+const readerClicks = (el: EventTarget, detail = 0): Promise<void> => mouseAt(el, 'click', detail);
+const scriptClicks = (el: HTMLElement): Promise<void> => act(async () => el.click());
 /** What a browser that moves the focus does with it at a mousedown on `el`. */
 const moveFocus = (el: Element): Promise<void> =>
   act(async () => {
@@ -526,6 +534,23 @@ test('a finger’s tap that makes no click: kept after CLICK_WAIT, or at the nex
   }
 });
 
+test('another pointer cancelled while a finger’s tap waits for its click: the tap is still over as a tap, and the text kept, once', async () => {
+  useTimers();
+  const { probe } = await type('TextField');
+  await press($('#export'), { by: 'finger', click: false });
+  await pointerAt($('#export'), 'pointercancel', 'finger', 40, 40, { pointerId: 8 });
+  act(() => mock.timers.tick(CLICK_WAIT));
+  assert.deepEqual(probe.commits.map((c) => c.value), ['Titles']);
+});
+
+test('a press whose lift was never heard, typed on after it, then the mouse moved with no button down: nothing is kept', async () => {
+  const { probe, part } = await type('TextField');
+  await pointerAt($('#export'), 'pointerdown', 'mouse', 40);
+  await typeInto(part.field(), 'Titles too');
+  await pointerAt($('#export'), 'pointermove', 'mouse', 140, 40, { buttons: 0 });
+  assert.deepEqual([probe.commits.length, probe.cancels.length, part.field().value], [0, 0, 'Titles too']);
+});
+
 test('a finger that scrolls keeps nothing, and its typing goes on; pressed after it, one commit', async () => {
   useTimers();
   const { probe, part } = await type('TextField');
@@ -539,26 +564,46 @@ test('a finger that scrolls keeps nothing, and its typing goes on; pressed after
   assert.deepEqual(probe.commits.map((c) => [c.from, c.value]), [['Title', 'Titles too']]);
 });
 
+/** An element's own measures: what is seen of its content, and all of it. */
+const measures = (el: Element, [clientWidth, clientHeight, scrollWidth, scrollHeight]: readonly number[]): void => {
+  for (const [name, value] of Object.entries({ clientWidth, clientHeight, scrollWidth, scrollHeight })) Object.defineProperty(el, name, { configurable: true, value });
+};
+/** A mouse's press and lift at a point of an element, from its padding's own corner. */
+const pressAt = async (el: Element, x: number, y: number): Promise<void> => {
+  for (const type of ['pointerdown', 'pointerup']) {
+    const event = new dom.PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: x, clientY: y });
+    Object.defineProperties(event, { offsetX: { value: x }, offsetY: { value: el === doc.documentElement ? y + 5000 : y } });
+    await send(el, event);
+  }
+};
+
 test('a press on a scrollbar keeps nothing: at the side, at the foot, at the left of what reads right to left, and the page’s own', async () => {
-  const { probe } = await type('TextField', 'E', (field) => h('div', null, field, h('div', { id: 'scroller' })));
-  const box = $('#scroller');
-  for (const el of [box, doc.documentElement])
-    for (const [name, value] of Object.entries({ clientWidth: 180, clientHeight: 100, scrollWidth: 180, scrollHeight: 900 })) Object.defineProperty(el, name, { configurable: true, value });
-  const bar = async (el: Element, x: number, y: number): Promise<void> => {
-    for (const type of ['pointerdown', 'pointerup']) {
-      const event = new dom.PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: x, clientY: y });
-      Object.defineProperties(event, { offsetX: { value: x }, offsetY: { value: el === doc.documentElement ? y + 5000 : y } });
-      await send(el, event);
-    }
-  };
+  const { probe } = await type('TextField', 'E', (field) => h('div', null, field, h('div', { id: 'down', style: { overflowY: 'auto' } }), h('div', { id: 'across', style: { overflowX: 'scroll' } })));
+  for (const el of [$('#down'), $('#across'), doc.documentElement]) measures(el, [180, 100, 180, 900]);
   try {
-    for (const [x, y] of [[185, 40], [40, 105], [-8, 40]] as const) await bar(box, x, y);
-    await bar(doc.documentElement, 185, 40);
+    for (const el of ['#down', '#across']) for (const [x, y] of [[185, 40], [40, 105], [-8, 40]] as const) await pressAt($(el), x, y);
+    await pressAt(doc.documentElement, 185, 40);
     assert.equal(probe.commits.length, 0);
-    await bar(doc.documentElement, 40, 40);
+    await pressAt(doc.documentElement, 40, 40);
     assert.equal(probe.commits.length, 1, 'the page’s own ground, however far it is scrolled');
   } finally {
     for (const name of ['clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight']) delete (doc.documentElement as unknown as Record<string, unknown>)[name];
+  }
+});
+
+test('where nothing scrolls there is no scrollbar: the border of a button whose word is cut short, or that a badge hangs over, or of a box that has room for all of it, and an element in a line, which has no measures of its own', async () => {
+  const things: Record<string, [string, readonly number[], number]> = {
+    'a word cut short': ['hidden', [78, 26, 140, 26], -1],
+    'a badge over the corner': ['visible', [78, 26, 86, 26], 78],
+    'a box with room for all of it': ['auto', [180, 100, 180, 100], -1],
+    'an element in a line': ['visible', [0, 0, 41, 18], 20],
+  };
+  for (const [name, [overflow, sizes, x]] of Object.entries(things)) {
+    const { probe } = await type('TextField', 'E', (field) => h('div', null, field, h('button', { type: 'button', id: 'x', style: { overflowX: overflow, overflowY: overflow } })));
+    measures($('#x'), sizes);
+    await pressAt($('#x'), x, 10);
+    assert.equal(probe.commits.length, 1, name);
+    cleanup();
   }
 });
 
@@ -579,13 +624,20 @@ test('a checkbox and a radio, which the browser turns before their click is hear
     const [text, setText] = useState('Title');
     const [on, setOn] = useState(false);
     const [side, setSide] = useState('left');
+    // What is kept is a step of the application's: the page is drawn again in the middle of the click.
+    const [, step] = useState(0);
     const radio = (value: string): ReactNode => h('input', { type: 'radio', name: 'side', id: value, checked: side === value, onChange: () => (heard.push(value), setSide(value)) });
-    return h('div', null, h(TextField, { label: 'Name', value: text, onInput: setText, onCommit: (c) => (heard.push('commit'), setText(c.value)) }), h('input', { type: 'checkbox', id: 'box', checked: on, onChange: (event: { target: HTMLInputElement }) => (heard.push(`${event.target.checked} after ${text}`), setOn(event.target.checked)) }), radio('left'), radio('right'));
+    return h('div', null, h(TextField, { label: 'Name', value: text, onInput: setText, onCommit: (c) => (heard.push('commit'), setText(c.value), step((n) => n + 1)) }), h('input', { type: 'checkbox', id: 'box', checked: on, onChange: (event: { target: HTMLInputElement }) => (heard.push(`${event.target.checked} after ${text}`), setOn(event.target.checked)) }), radio('left'), radio('right'));
   };
-  for (const how of ['a script’s', 'a mouse’s', 'a finger’s, its mouse events prevented'] as const) {
+  const ways: Record<string, (el: HTMLElement) => Promise<void>> = {
+    'a screen reader’s': (el) => readerClicks(el),
+    'a mouse’s': (el) => press(el),
+    'a finger’s, its mouse events prevented': (el) => press(el, { by: 'finger', mouse: false }),
+    'a script’s, made of a finger’s tap': async (el) => (await press(el, { by: 'finger', click: false }), await scriptClicks(el)),
+  };
+  for (const [how, hit] of Object.entries(ways)) {
     mount(h(Page));
     const field = $<HTMLInputElement>('.pu-textfield__input');
-    const hit = async (el: HTMLElement): Promise<void> => (how === 'a script’s' ? act(async () => el.click()) : press(el, how === 'a mouse’s' ? {} : { by: 'finger', mouse: false }));
     act(() => field.focus());
     await typeInto(field, 'One');
     await hit($('#box'));
@@ -600,22 +652,60 @@ test('a checkbox and a radio, which the browser turns before their click is hear
   }
 });
 
-test('a click no pointer made (a script’s; a screen reader’s, which may count itself) keeps by where it lands, whatever was pressed before', async () => {
-  const click = (el: Element, detail: number): Promise<void> => send(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+test('a screen reader’s click, which has no pointer and may count itself, keeps by where it lands, whatever was pressed before', async () => {
   for (const [detail, over] of [[0, true], [0, false], [1, true]] as const) {
     const { probe, part } = await type('TextField');
-    // A press in the field, over with its click (and a script's click there too), or let go where none comes.
+    // A press in the field, over with its click (and a screen reader's there too), or let go where none comes.
     await pointerAt(part.field(), 'pointerdown', 'mouse');
     await pointerAt(part.field(), 'pointerup', 'mouse');
-    if (over) for (const own of [1, 0]) await click(part.field(), own);
+    if (over) {
+      await mouseAt(part.field(), 'click');
+      await readerClicks(part.field());
+    }
     assert.equal(probe.commits.length, 0);
-    await click($('#export'), detail);
+    await readerClicks($('#export'), detail);
     assert.deepEqual([heard.slice(-2), probe.commits.length], [['commit', 'export "Titles"'], 1], `${detail}, ${over}`);
     cleanup();
   }
-  // One a script gives to the document itself lands outside of everything.
+  // One given to the document itself lands outside of everything.
   const { probe } = await type('TextField');
-  await send(doc, new dom.MouseEvent('click', { bubbles: true }));
+  await readerClicks(doc);
+  assert.equal(probe.commits.length, 1);
+});
+
+test('a script’s click is nobody’s press: nothing is kept, letter by letter, with a button down or none, and Esc puts back what was there', async () => {
+  // As a switch does that tells the checkbox it stands for of its change, in an effect: here at each letter typed.
+  const Page = (): ReactNode => {
+    const [text, setText] = useState('Title');
+    const box = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+      if (text !== 'Title') box.current!.click();
+    }, [text]);
+    return h('div', null, h(TextField, { label: 'Name', value: text, onInput: setText, onCommit: () => heard.push('commit'), onCancel: setText }), h('input', { type: 'checkbox', ref: box, onClick: () => heard.push('click') }), X());
+  };
+  mount(h(Page));
+  const field = $<HTMLInputElement>('.pu-textfield__input');
+  act(() => field.focus());
+  for (const letters of ['T', 'Ti', 'Tit']) await typeInto(field, letters);
+  assert.deepEqual(heard, ['click', 'click', 'click']);
+  await pointerAt($('#x'), 'pointerdown', 'mouse');
+  await scriptClicks($('#x'));
+  await send($('#x'), new dom.MouseEvent('click', { bubbles: true, detail: 1 }));
+  assert.deepEqual(heard, ['click', 'click', 'click'], 'the button has not lifted yet');
+  await pointerAt($('#x'), 'pointercancel', 'mouse');
+  typeKey(field, 'Escape');
+  assert.deepEqual([field.value, heard.includes('commit')], ['Title', false]);
+});
+
+test('a click a page makes itself of a finger’s tap, as it lifts, is that tap’s: what is typed is kept before it is heard, once; of a tap in the field, nothing is', async () => {
+  const { probe, part } = await type('TextField');
+  await press(part.field(), { by: 'finger', click: false });
+  await scriptClicks($('#export'));
+  assert.equal(probe.commits.length, 0);
+  await press($('#export'), { by: 'finger', click: false });
+  await scriptClicks($('#export'));
+  assert.deepEqual(heard.slice(-2), ['commit', 'export "Titles"']);
+  await mouseAt($('#export'), 'click');
   assert.equal(probe.commits.length, 1);
 });
 
@@ -926,22 +1016,29 @@ test('nothing is listened to before a letter is typed, once it is kept or put ba
       await act(async () => undefined);
       assert.ok(at.live() <= after, `${kind}: gone`);
     }
-    // Taken away in the middle of a name that is no value of theirs: a bar, a library of easings.
+    // A name that is no value of theirs, in a bar and in a library of easings: taken away in the middle of it, or ended by a
+    // key (and the keyboard, which goes back to the title or the search, gone from there too: a title's tooltip listens).
     const names: Record<string, [ReactNode, () => Promise<HTMLInputElement>]> = {
       'a bar': [h(TopBar, { title: 'Untitled', onRename() {}, actions: [], menu: [] } as never), async () => (await act(async () => $('.pu-topbar__title').click()), $('.pu-topbar__field'))],
       'a library': [h(EaseLibrary, { value: 'cubic-bezier(0.2, 0, 0, 1)', own: [], onPick() {}, onSave() {} } as never), openNaming],
     };
-    for (const [name, [node, open]] of Object.entries(names)) {
-      const before = at.live();
-      const m = mount(node);
-      const field = await open();
-      const rest = at.live();
-      await typeInto(field, 'Soft');
-      assert.ok(at.live() > rest, name);
-      m.unmount();
-      await act(async () => undefined);
-      assert.ok(at.live() <= before, `${name}: gone`);
-    }
+    for (const [name, [node, open]] of Object.entries(names))
+      for (const end of ['gone', 'Enter', 'Escape']) {
+        const before = at.live();
+        const m = mount(node);
+        const field = await open();
+        const rest = at.live();
+        await typeInto(field, 'Soft');
+        assert.ok(at.live() > rest, name);
+        if (end !== 'gone') {
+          typeKey(field, end);
+          await act(async () => (doc.activeElement as HTMLElement).blur());
+          assert.ok(at.live() <= rest, `${name}: ${end}`);
+        }
+        m.unmount();
+        await act(async () => undefined);
+        assert.ok(at.live() <= before, `${name}: gone after ${end}`);
+      }
   } finally {
     at.stop();
   }

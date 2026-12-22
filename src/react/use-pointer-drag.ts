@@ -96,6 +96,8 @@ export type PointerDrag = {
 
 type Live = {
   element: HTMLElement;
+  /** What was pressed: the element, or something in it (a field that is being typed in). */
+  on: Element;
   view: Window;
   pointerId: number;
   pointerType: DragAt['pointerType'];
@@ -148,9 +150,10 @@ function warnTouchAction(element: HTMLElement, view: Window, options: PointerDra
 /**
  * Makes a drag engine. `read` gives the latest options on every event, so a component can pass new callbacks on
  * every render without making a new engine. `kind` names its gestures ("drag:7", "scrub:8"). `first` is done before a
- * drag begins: what is typed elsewhere is kept (typing.ts); a value with a field of its own settles that itself.
+ * drag begins, with what was pressed: what is typed anywhere else is kept (typing.ts); a value with a field of its own
+ * settles that itself.
  */
-export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag', first: (element: HTMLElement) => void = keepTyped): PointerDrag {
+export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag', first: (pressed: Element) => void = keepTyped): PointerDrag {
   let live: Live | null = null;
   // A second finger that cancelled a drag: its own press must not start one. Forgotten when that finger lifts,
   // wherever it lifts.
@@ -249,7 +252,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       finish(s);
       return false;
     }
-    first(s.element);
+    first(s.on);
     // What was kept may have taken the element away.
     if (live !== s) return false;
     if (read().onStart?.(at) === false) {
@@ -388,6 +391,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
 
     const s: Live = {
       element,
+      on: event.target as Element,
       view,
       pointerId: event.pointerId,
       pointerType,
