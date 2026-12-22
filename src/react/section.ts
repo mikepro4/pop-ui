@@ -247,7 +247,7 @@ function SectionBase(props: SectionProps): JSX.Element {
         createElement(
           'div',
           { key: 'b', id: bodyId, className: 'pu-section__body', inert: !open || undefined },
-          createElement('div', { className: 'pu-section__rows' }, loading ? createElement(SkeletonRows, { count: 2 }) : children),
+          createElement('div', { className: 'pu-section__rows' }, loading ? createElement(SkeletonRows, { count: 2, row: 'value' }) : children),
         ),
       ],
     },

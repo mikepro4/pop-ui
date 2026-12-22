@@ -16,11 +16,12 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
-import { describe, keepPressKeys, Spinner } from './button.ts';
+import { describe, keepPressKeys } from './button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import type { MenuEntry } from './menu.ts';
 import { useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, renderPart, type IconLike, type RenderProp, type Side } from './parts.ts';
+import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -167,7 +168,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
       onKeyUp?.(event);
       keepPressKeys(event);
     },
-    children: loading ? createElement(Spinner) : createElement('span', { className: 'pu-iconbutton__icon', 'aria-hidden': true }, drawIcon(icon)),
+    children: loading ? createElement(Spinner, { size: 'sm' }) : createElement('span', { className: 'pu-iconbutton__icon', 'aria-hidden': true }, drawIcon(icon)),
   };
   const button = renderPart(render, 'button', own, { pressed: pressed ?? false, disabled: off });
   const tip = createElement(Tooltip, {

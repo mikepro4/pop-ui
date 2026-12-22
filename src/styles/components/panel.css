@@ -166,18 +166,6 @@
     margin-inline-start: 0;
   }
 
-  .pu-skeleton-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .pu-skeleton-row {
-    display: flex;
-    align-items: center;
-    height: var(--pu-row);
-  }
-
   /* ------------------------------------------------------------------------------------------------- Section */
 
   .pu-section {

@@ -34,6 +34,19 @@ export { TopBar } from '../react/top-bar.ts';
 export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
 export { FRAME_MESSAGES } from '../react/frame-messages.ts';
 export type { FrameMessages } from '../react/frame-messages.ts';
+// What is still coming and what is being done, and a key as the platform writes it (its spoken names are KEYS_MESSAGES,
+// replaced through MessagesProvider's `keys`).
+export { Skeleton, SkeletonRows } from '../react/skeleton.ts';
+export type { SkeletonProps, SkeletonRowsProps } from '../react/skeleton.ts';
+export { Spinner } from '../react/spinner.ts';
+export type { SpinnerProps } from '../react/spinner.ts';
+export { KeyHint } from '../react/key-tiles.ts';
+export type { KeyHintProps } from '../react/key-tiles.ts';
+export { usePlatform } from '../react/key-hint.ts';
+export { formatKeys, saidKeys } from '../react/key-format.ts';
+export type { Platform } from '../react/key-format.ts';
+export { KEYS_MESSAGES } from '../react/keys-messages.ts';
+export type { KeyMessages } from '../react/keys-messages.ts';
 // The layers: the tree, its row, and the rail it folds to. Their words are LAYERS_MESSAGES, replaced through
 // MessagesProvider's `layers`.
 export { Layers } from '../react/layer-tree.ts';

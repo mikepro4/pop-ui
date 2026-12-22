@@ -224,12 +224,16 @@
     --pu-dial-step: 8px;
     --pu-dial-ruler: 52px;
     --pu-dial-long: 5;
+    /* What is still coming: how far a skeleton's breath fades, and the last of several lines. The spinner: how strong its
+       whole ring is, and how far round it the light grows. */
+    --pu-skeleton-dim: 0.45;
+    --pu-skeleton-last: 60%;
+    --pu-spinner-track: 25%;
+    --pu-spinner-sweep: 270deg;
     /* A button: the room between its icon and its word. */
     --pu-button-gap: 6px;
-    /* A tooltip's corner, and a key's tile: its height (and least width) and its letters. */
+    /* A tooltip's corner. (A key's tile changes with density: scopes.css.) */
     --pu-tooltip-radius: 6px;
-    --pu-key-tile: 15px;
-    --pu-key-tile-type: 10px;
     /* The easing parts: a glyph's box (36 by 22, which the place holding it sets), the library's dock, its rows and
        its tiles, and the curve editor's room at the ends of time and its list of values. The measures that change
        with density (the row's glyph, the pad's handle) are in scopes.css; the faint lines, in the rule that works

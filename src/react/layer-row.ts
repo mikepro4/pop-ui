@@ -10,12 +10,12 @@
 // `extend` lines; with none, the registry's menu answers (data-menu="layer", its name as data-menu-name).
 import { createElement as h, Fragment, useEffect, useId, useRef, type CSSProperties, type HTMLAttributes, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
-import { Spinner } from './button.ts';
 import { findWords, middleCut, type LayerKind, type LayerNode } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -258,7 +258,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     ...tags,
     m.keyed ? h('span', { className: 'pu-layerrow__keyed' }, h(DiamondFilledIcon, { size: 'sm' })) : null,
     m.moves && !m.keyed ? h('span', { className: 'pu-layerrow__moves', 'data-pu-round': '' }) : null,
-    m.loading === 'waiting' ? h('span', { className: 'pu-layerrow__waiting' }, h(Spinner)) : m.loading !== undefined ? h(Ring, { share: m.loading }) : null,
+    m.loading === 'waiting' ? h('span', { className: 'pu-layerrow__waiting' }, h(Spinner, { size: 'sm' })) : m.loading !== undefined ? h(Ring, { share: m.loading }) : null,
     m.failed !== undefined ? h(Tooltip, { label: words.couldNotDraw(m.failed), kind: 'label', children: h('span', { className: 'pu-layerrow__failed', 'data-pu-round': '' }) }) : null,
   );
 

@@ -157,7 +157,7 @@ export function Panel(props: PanelProps): JSX.Element {
     owned.show(placeAt(event.currentTarget), event.currentTarget);
   };
   const menu$ = owned.menu;
-  const content = loading ? createElement(SkeletonRows) : children;
+  const content = loading ? createElement(SkeletonRows, { count: 4, row: 'value' }) : children;
   const pressHandlers = ownEvents({
     onPointerDown: hold.onPointerDown,
     onPointerMove: hold.onPointerMove,

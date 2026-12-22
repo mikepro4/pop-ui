@@ -16,6 +16,7 @@ import {
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, drawIcon, renderPart, type IconLike, type RenderProp } from './parts.ts';
+import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 
 export type ButtonTone = 'plain' | 'chosen' | 'quiet' | 'danger';
@@ -44,10 +45,6 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
   ref?: Ref<HTMLButtonElement>;
 };
 
-/** The spinner a busy part shows inside itself: a whole circle, turning. */
-export function Spinner(): JSX.Element {
-  return createElement('span', { className: 'pu-spinner', 'data-pu-round': '', 'aria-hidden': true });
-}
 
 /** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. */
 export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
@@ -105,7 +102,7 @@ export function Button(props: ButtonProps): JSX.Element {
       icon ? createElement('span', { key: 'i', className: 'pu-button__icon', 'aria-hidden': true }, drawIcon(icon)) : null,
       createElement('span', { key: 'w', className: 'pu-button__word' }, children),
       iconEnd ? createElement('span', { key: 'e', className: 'pu-button__icon pu-button__icon--end', 'aria-hidden': true }, drawIcon(iconEnd)) : null,
-      loading ? createElement(Spinner, { key: 's' }) : null,
+      loading ? createElement(Spinner, { key: 's', size: 'sm' }) : null,
       loading ? createElement('span', { key: 'b', className: 'pu-button__busy' }, messages.loading) : null,
     ],
   };
