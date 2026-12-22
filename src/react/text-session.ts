@@ -28,15 +28,22 @@ type Session = {
   /** The text now, and the last one the application was told. */
   text: string;
   told: string | null;
+  /** Several things differed as it began: any text typed is new to some of them, an empty one too. */
+  mixed: boolean;
+  /** The browser's undo has brought it back to where it began. */
+  undone: boolean;
 };
+
+/** Whether there is something to keep or to put back. */
+const changed = (now: Session | null): now is Session => now !== null && (now.mixed ? now.told !== null && !now.undone : now.text !== now.began);
 
 export type TextSession = {
   /** The text to draw. */
   text: string;
   /** Something is typed that is neither kept nor put back. */
   open(): boolean;
-  /** The text changed to this. `composing`: it is an input method's, still being built. */
-  edit(text: string, composing?: boolean): void;
+  /** The text changed to this. `composing`: it is an input method's, still being built; `undo`: by the browser's undo. */
+  edit(text: string, composing?: boolean, undo?: boolean): void;
   composing(on: boolean): void;
   isComposing(): boolean;
   /** Ends it: one commit when the text differs, a cancel when it came back to what it was. */
@@ -65,11 +72,12 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
   };
   const own: TextSession = {
     text: session.current?.text ?? (props.mixed ? '' : given),
-    open: () => session.current !== null && session.current.text !== session.current.began,
-    edit(text, composing = false) {
+    open: () => changed(session.current),
+    edit(text, composing = false, undo = false) {
       const { props: p, given: from } = latest.current;
-      session.current ??= { gesture: nextGesture('type'), from, began: p.mixed ? '' : from, back: hold.start(from), text: '', told: null };
+      session.current ??= { gesture: nextGesture('type'), from, began: p.mixed ? '' : from, back: hold.start(from), text: '', told: null, mixed: !!p.mixed, undone: false };
       session.current.text = text;
+      session.current.undone = undo && text === session.current.began;
       redraw((n) => n + 1);
       if (!composing && !ime.current) tell();
     },
@@ -87,7 +95,7 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
       session.current = null;
       if (!now) return;
       redraw((n) => n + 1);
-      if (now.text !== now.began) commit(now.text, now.from, now.gesture);
+      if (changed(now)) commit(now.text, now.from, now.gesture);
       else if (now.told !== null) latest.current.props.onCancel?.(now.back(), now.gesture);
     },
     putBack() {
@@ -96,10 +104,10 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
       if (!now) return false;
       redraw((n) => n + 1);
       if (now.told !== null) latest.current.props.onCancel?.(now.back(), now.gesture);
-      return now.text !== now.began;
+      return changed(now);
     },
     register(element) {
-      if (element) registerField(element, () => session.current !== null && session.current.text !== session.current.began);
+      if (element) registerField(element, () => changed(session.current));
     },
   };
   // The field gone with something typed: taken back, never kept half-done.

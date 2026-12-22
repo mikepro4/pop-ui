@@ -171,16 +171,24 @@ test('Safari’s ↵ that ends a word, sent after the word has ended, is not a �
   assert.equal(to.commits.length, 0);
 });
 
-test('the keys a text needs never reach the application; ⌘ K and a function key do', async () => {
+/** The page's platform, for the keys, until the test ends. */
+const on = (os: string) => dom.document.documentElement.setAttribute('data-os', os);
+
+test('the keys and the editing chords a text needs never reach the application, on a Mac and elsewhere; its own do', async () => {
   mount(h(One, { heard: heard() }));
   focusByKeys(input());
-  const names = await appKeys(() => {
-    for (const name of ['a', 'K', ' ', '7', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowDown', 'Home', 'Enter', 'é']) key(name);
-    for (const name of ['a', 'c', 'x', 'v']) key(name, { metaKey: true });
-    key('k', { metaKey: true });
-    key('F5');
-  });
-  assert.deepEqual(names, ['k', 'F5']);
+  const plain = ['a', 'K', ' ', '7', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowDown', 'Home', 'Enter', 'é'];
+  for (const [os, command] of [['mac', { metaKey: true }], ['windows', { ctrlKey: true }]] as const) {
+    on(os);
+    const names = await appKeys(() => {
+      for (const name of plain) key(name);
+      for (const name of ['a', 'c', 'x', 'v', 'Backspace', 'ArrowLeft']) key(name, command);
+      key('ArrowUp', { ...command, shiftKey: true });
+      for (const name of ['s', 'k', 'd']) key(name, command);
+      key('F5');
+    });
+    assert.deepEqual(names, ['s', 'k', 'd', 'F5'], os);
+  }
 });
 
 test('⌘ Z is the field’s while something is typed, then the application’s history', async () => {
@@ -189,7 +197,8 @@ test('⌘ Z is the field’s while something is typed, then the application’s 
   mount(h(One, { heard: to, history: (now) => void (history = now) }));
   focusByKeys(input());
   await type(input(), 'a');
-  assert.deepEqual(await appKeys(() => void assert.equal(key('z', { metaKey: true, ctrlKey: true }).defaultPrevented, false)), []);
+  on('mac');
+  assert.deepEqual(await appKeys(() => void assert.equal(key('z', { metaKey: true }).defaultPrevented, false)), []);
   assert.equal(input().value, 'Frame 1a', 'left to the browser’s own undo');
   key('Enter');
   assert.equal(history!.steps.length, 1);
@@ -199,11 +208,7 @@ test('⌘ Z is the field’s while something is typed, then the application’s 
   key('Enter');
   assert.equal(to.commits.at(-1)!.from, 'Frame 1', 'the next typing begins from the text undone to');
   // Nothing typed: the undo key passes to the history, which takes it.
-  const platform = Object.getOwnPropertyDescriptor(dom.navigator, 'platform');
-  Object.defineProperty(dom.navigator, 'platform', { configurable: true, value: 'MacIntel' });
-  const passed = await appKeys(() => void key('z', { metaKey: true }));
-  if (platform) Object.defineProperty(dom.navigator, 'platform', platform);
-  assert.deepEqual(passed, ['z']);
+  assert.deepEqual(await appKeys(() => void key('z', { metaKey: true })), ['z']);
 });
 
 test('in a form ↵ keeps the text and sends the form; alone it goes no further', async () => {
@@ -236,7 +241,7 @@ test('the clear button empties the field as input; the commit comes with the ses
   assert.deepEqual(to.commits.map((c) => [c.from, c.value]), [['Frame 1', '']]);
 });
 
-test('mixed: Mixed as the placeholder until typed; the text it was given commits too; emptied again it is nothing', async () => {
+test('mixed: Mixed as the placeholder until typed; the text it was given commits too, and so does an empty one once typed', async () => {
   const to = heard();
   const props = { label: 'Name', value: 'abc', mixed: true, onInput: (v: string, g: string) => void to.inputs.push([v, g]), onCommit: (c: Commit<string>) => void to.commits.push(c), onCancel: (v: string, g: string) => void to.cancels.push([v, g]) };
   mount(h(TextField, props));
@@ -245,10 +250,24 @@ test('mixed: Mixed as the placeholder until typed; the text it was given commits
   await type(input(), 'abc');
   key('Enter');
   assert.deepEqual(to.commits.map((c) => [c.from, c.value]), [['abc', 'abc']]);
+  act(() => input().blur());
+  assert.equal(to.commits.length, 1, 'focused and left untouched, nothing');
+  focusByKeys(input());
   await type(input(), 'x');
   await typeInto(input(), '');
   act(() => input().blur());
-  assert.deepEqual([to.commits.length, to.cancels.length], [1, 1]);
+  assert.deepEqual([to.commits.map((c) => c.value), to.cancels.length], [['abc', ''], 0]);
+  // Emptied by the browser's undo it is back where it began: nothing was meant.
+  focusByKeys(input());
+  await type(input(), 'x');
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input()), 'value')!.set!.call(input(), '');
+    const event = new dom.Event('input', { bubbles: true });
+    Object.defineProperty(event, 'inputType', { value: 'historyUndo' });
+    input().dispatchEvent(event);
+  });
+  act(() => input().blur());
+  assert.deepEqual([to.commits.length, to.cancels.length], [2, 1]);
 });
 
 test('an error or a reason that comes while a person types takes neither the focus nor the text', async () => {
@@ -324,6 +343,38 @@ test('the row’s Reset over a text being typed: what was typed is kept first, t
   assert.deepEqual([to.commits.map((c) => c.value), input().value], [['Frame 1a'], 'Frame']);
   act(() => input().blur());
   assert.equal(to.commits.length, 1);
+});
+
+test('the row’s Reset over a text being typed begins from the text kept, for a store that applies only commits', async () => {
+  const steps: [string, string][] = [];
+  function Page() {
+    const [value, setValue] = useState('Frame 1');
+    const set = (to: string) => {
+      steps.push([value, to]);
+      setValue(to);
+    };
+    const menu = [{ id: 'more', label: 'More', items: [{ id: 'plain', label: 'Plain', onSelect: () => set('Plain') }] }];
+    return h(ValueRow.Custom, { label: 'Name', onReset: () => set('Frame'), ...(steps.length > 2 ? { menu } : {}), children: h(TextField, { label: 'Name', value, onCommit: (c: Commit<string>) => set(c.value) }) });
+  }
+  const m = mount(h(Page));
+  focusByKeys(input());
+  await type(input(), 'a');
+  act(() => void contextMenu(input()));
+  act(() => m.find('[data-pu-line="reset"]')!.click());
+  assert.deepEqual(steps, [['Frame 1', 'Frame 1a'], ['Frame 1a', 'Frame']]);
+  await type(input(), 'b');
+  key('Enter');
+  await type(input(), 'c');
+  act(() => void contextMenu(input()));
+  act(() => m.find('[data-pu-line="more"]')!.click());
+  act(() => m.find('[data-pu-line="plain"]')!.click());
+  assert.deepEqual(steps.slice(3), [['Frameb', 'Framebc'], ['Framebc', 'Plain']], 'a line of a submenu too');
+});
+
+test('menu={false}: the row’s lines are not in the text’s menu', () => {
+  const m = mount(h(One, { heard: heard(), row: { menu: false } }));
+  act(() => void contextMenu(input()));
+  assert.equal(m.all('[role="menuitem"]').length, 4);
 });
 
 test('a press elsewhere while the menu is open leaves the text: kept then', async () => {
@@ -420,6 +471,69 @@ test('the button of the larger field is there only where the text is cut; outsid
   focusByKeys(input());
   key('Enter', { shiftKey: true });
   assert.ok(large() === null);
+});
+
+test('the button of the larger field closes it as it opened it, and keeps the text', async () => {
+  const to = heard();
+  const m = mount(h(One, { heard: to, row: {} }));
+  Object.defineProperty(input(), 'scrollWidth', { configurable: true, value: 300 });
+  Object.defineProperty(input(), 'clientWidth', { configurable: true, value: 100 });
+  focusByKeys(input());
+  const button = () => m.find('.pu-textfield__end--expand button')!;
+  press(button());
+  await typeInto(large() as unknown as HTMLInputElement, 'One');
+  assert.equal(button().getAttribute('aria-expanded'), 'true');
+  press(button());
+  assert.ok(large() === null, 'the press closed it, and its click did not open it again');
+  assert.equal(button().getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(to.commits.map((c) => c.value), ['One']);
+  same(dom.document.activeElement, input());
+  press(button());
+  assert.ok(large() !== null);
+  await typeInto(large() as unknown as HTMLInputElement, 'Two');
+  act(() => button().click());
+  assert.ok(large() === null, 'pressed with no pointer, the same');
+  assert.deepEqual(to.commits.map((c) => c.value), ['One', 'Two']);
+});
+
+test('a password never opens in a larger field, and its text is nowhere on the page but in the field', async () => {
+  const secret = 'hunter-22-and-more';
+  const m = mount(h(One, { heard: heard(), row: { about: 'For the account' }, type: 'password', expand: true, start: secret, error: 'Too short' }));
+  Object.defineProperty(input(), 'scrollWidth', { configurable: true, value: 300 });
+  Object.defineProperty(input(), 'clientWidth', { configurable: true, value: 100 });
+  focusByKeys(input());
+  await type(input(), 'x');
+  assert.ok(m.find('.pu-textfield__end--expand') === null);
+  assert.equal(input().getAttribute('aria-keyshortcuts'), null);
+  key('Enter', { shiftKey: true });
+  assert.ok(large() === null);
+  fire(input(), new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  act(() => input().setSelectionRange(0, 6));
+  act(() => void contextMenu(input()));
+  const off = (id: string) => m.find(`[data-pu-line="field.${id}"]`)!.getAttribute('aria-disabled');
+  assert.deepEqual([off('cut'), off('copy'), off('paste')], ['true', 'true', null]);
+  // Every word and every attribute drawn, the menu and the live region with them, but the field's own value.
+  const page = dom.document.documentElement.cloneNode(true) as HTMLElement;
+  page.querySelector('.pu-textfield__input')!.removeAttribute('value');
+  assert.equal(page.outerHTML.includes('hunter'), false);
+});
+
+test('a text shown plainly in its larger field and made a password meanwhile is kept, and the larger field goes', async () => {
+  const to = heard();
+  const m = mount(h(One, { heard: to, row: {} }));
+  focusByKeys(input());
+  key('Enter', { shiftKey: true });
+  await typeInto(large() as unknown as HTMLInputElement, 'One');
+  m.render(h(One, { heard: to, row: {}, type: 'password' }));
+  assert.ok(large() === null);
+  assert.deepEqual([to.commits.map((c) => c.value), to.cancels.length], [['One'], 0]);
+  m.render(h(One, { heard: to, row: {} }));
+  focusByKeys(input());
+  key('Enter', { shiftKey: true });
+  await typeInto(large() as unknown as HTMLInputElement, 'Two');
+  m.render(h(One, { heard: to, row: {}, disabled: 'Locked' }));
+  assert.ok(large() === null);
+  assert.deepEqual([to.commits.length, to.cancels.length], [1, 1], 'turned off, it is put back');
 });
 
 test('under a finger the larger field is a modal sheet at full; Done keeps the text', async () => {

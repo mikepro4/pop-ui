@@ -33,12 +33,14 @@ import { fieldLines } from './field-commands.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
+import { matchKeys, platformOf } from './match-keys.ts';
 import { MenuHostContext } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
 import { Popover } from './popover.ts';
 import { RowContext } from './row-context.ts';
+import { keepsKey } from './text-keys.ts';
 import { useTextSession, type TextSession, type Typed } from './text-session.ts';
 import type { ValueEvents } from './types.ts';
 import type { Controlled } from './value.ts';
@@ -72,7 +74,11 @@ export type TextFieldProps = FieldBaseProps & {
   trailing?: ReactNode;
   /** A clear button at the end while there is text. */
   clearable?: boolean;
-  /** A long text opens beside the panel in a larger field. Default true inside a ValueRow.Custom, false elsewhere. */
+  /**
+   * A long text opens beside the panel in a larger field (its button, or ⇧ ↵). There ⌘ ↵, ⇥, a press outside and the
+   * sheet's Done keep the text, and Esc closes it with the typing still open; under a finger Esc keeps the text too.
+   * Default true inside a ValueRow.Custom, false elsewhere. Never for a password, whatever is given.
+   */
   expand?: boolean;
   ref?: Ref<HTMLInputElement>;
 };
@@ -93,11 +99,6 @@ const LINES = 12;
 /** Characters left from which they are said, and the pause in the typing after which they are. */
 const NEARLY = 20;
 const PAUSE_MS = 700;
-
-/** Keys a text being typed uses by themselves: letters, and what moves or takes away. */
-const TEXT_KEYS = /^(.|Backspace|Delete|Enter|Home|End|PageUp|PageDown|Arrow(Up|Down|Left|Right))$/u;
-/** With ⌘ (or Ctrl): select all, copy, cut, paste. */
-const TEXT_CHORDS = /^[acxv]$/i;
 
 // ------------------------------------------------------------------------------------------------- what they share
 
@@ -205,7 +206,6 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
       openMenu(placeAt(element), element);
       return;
     }
-    const chord = event.metaKey || event.ctrlKey;
     if (key === 'Enter' && latest.current.onEnter(event)) {
       event.stopPropagation();
       return;
@@ -220,12 +220,15 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
       else if (used) queueMicrotask(() => element.select());
       return;
     }
-    if (chord && key.toLowerCase() === 'z') {
+    const { nativeEvent: press } = event;
+    const os = platformOf(element.ownerDocument);
+    const redo = matchKeys(press, '⇧ ⌘ Z', os) || (os !== 'mac' && matchKeys(press, '⌘ Y', os));
+    if (redo || matchKeys(press, '⌘ Z', os)) {
       // The browser undoes the typing first; with nothing typed the key is the application's.
-      if (session.open() || (event.shiftKey && undone.current)) event.stopPropagation();
+      if (session.open() || (redo && undone.current)) event.stopPropagation();
       return;
     }
-    if (chord ? TEXT_CHORDS.test(key) : TEXT_KEYS.test(key)) event.stopPropagation();
+    if (keepsKey(press, os)) event.stopPropagation();
   };
 
   return {
@@ -236,7 +239,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
         const native = event.nativeEvent as InputEvent;
         undone.current = native.inputType === 'historyUndo';
         const element = event.currentTarget;
-        session.edit(latest.current.read?.(element) ?? element.value, native.isComposing);
+        session.edit(latest.current.read?.(element) ?? element.value, native.isComposing, undone.current);
         // Filled while nobody is in it (a browser's autofill): there is no leaving to wait for.
         if (element.ownerDocument.activeElement !== element && !waiting.current) session.keep();
       },
@@ -361,7 +364,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
   const large = useRef<HTMLTextAreaElement | null>(null);
   const around = useSurround(props, id, input);
   const { row, off, native } = around;
-  const expands = props.expand ?? row !== null;
+  // The larger field shows its text plainly: a password never has one.
+  const expands = type !== 'password' && (props.expand ?? row !== null);
   const touch = useTouchScope(() => input.current);
   // The larger field: where it stands, while it is open.
   const [beside, setBeside] = useState<{ x: number; y: number; side: 'left' | 'right'; from: Element; caret: [number, number] } | null>(null);
@@ -391,6 +395,16 @@ export function TextField(props: TextFieldProps): JSX.Element {
   };
   /** Closes the larger field, the keyboard going back to the row's. */
   const closeLarge = (): void => setBeside(null);
+  /** Closes it and ends the session with it. */
+  const keepLarge = (): void => {
+    isOpen.current = false;
+    writing.session.keep();
+    closeLarge();
+  };
+  // Its button, pressed while it is open, is outside it: the press has closed it by the time the button hears it, and
+  // the click that follows is that same press, not another.
+  const closedAt = useRef(Number.NEGATIVE_INFINITY);
+  const closedIt = useRef(false);
   useBrowserLayoutEffect(() => {
     if (beside) large.current?.setSelectionRange(...beside.caret);
   }, [beside]);
@@ -439,6 +453,14 @@ export function TextField(props: TextFieldProps): JSX.Element {
   const inputRef = useMemo(() => joinRefs<HTMLInputElement | null>(input, session.register, props.ref), [props.ref]);
   const largeRef = useMemo(() => joinRefs<HTMLTextAreaElement | null>(large, session.register), []);
 
+  // Turned off, or into a password, while it is open: it goes.
+  const mayStay = expands && !off && !loading;
+  useBrowserLayoutEffect(() => {
+    if (!beside || mayStay) return;
+    if (off || loading) session.putBack();
+    keepLarge();
+  }, [mayStay]);
+
   // Whether the text is longer than its field: read when the text changes, and as the pointer or the keyboard comes.
   const measure = (): void => {
     const field = input.current;
@@ -453,6 +475,18 @@ export function TextField(props: TextFieldProps): JSX.Element {
     field.select();
     // As if typed away, so the browser's own undo brings it back; where it cannot, the text is set empty.
     if (!field.ownerDocument.execCommand?.('delete')) session.edit('');
+  };
+  const pressLarge = {
+    onPointerDown: (event: { timeStamp: number }) => {
+      closedIt.current = event.timeStamp <= closedAt.current;
+    },
+    onClick: (event: { detail: number }) => {
+      const closed = closedIt.current && event.detail !== 0;
+      closedIt.current = false;
+      if (closed) input.current?.focus({ preventScroll: true });
+      else if (beside) keepLarge();
+      else openLarge();
+    },
   };
   const keepFocus = (event: ReactMouseEvent): void => event.preventDefault();
 
@@ -481,7 +515,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
     trailing === undefined ? null : h('span', { className: 'pu-textfield__trailing' }, trailing),
     clearable && text && !off ? h('span', { className: 'pu-textfield__end', onMouseDown: keepFocus }, h(IconButton, { icon: CloseIcon, label: words.clear, onClick: clear })) : null,
     expands && cut && !off
-      ? h('span', { className: 'pu-textfield__end pu-textfield__end--expand', onMouseDown: keepFocus }, h(IconButton, { ref: button, icon: ExpandIcon, label: words.expand, keys: '⇧ ↵', 'aria-haspopup': 'dialog', 'aria-expanded': beside !== null, onClick: openLarge }))
+      ? h('span', { className: 'pu-textfield__end pu-textfield__end--expand', onMouseDown: keepFocus }, h(IconButton, { ref: button, icon: ExpandIcon, label: words.expand, keys: '⇧ ↵', 'aria-haspopup': 'dialog', 'aria-expanded': beside !== null, ...pressLarge }))
       : null,
   );
   return h(
@@ -506,9 +540,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
           // Closed by a press outside, ⇥ or its Done: the session ends with it.
           onOpenChange: (open: boolean) => {
             if (open) return;
-            isOpen.current = false;
-            session.keep();
-            closeLarge();
+            closedAt.current = performance.now();
+            keepLarge();
           },
           ...(beside ? { anchor: beside, side: beside.side } : {}),
           offset: 8,

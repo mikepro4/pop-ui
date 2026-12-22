@@ -67,3 +67,17 @@ test('a contrast theme: what is chosen or on is Highlight, every control keeps a
   assert.equal(decl('.pu-segmented__segment[aria-disabled]', 'color', true), 'GrayText');
   assert.equal(decl('.pu-select__lines .pu-menu__line[aria-disabled]', 'color', true), 'GrayText');
 });
+
+test('a control that is wrong has the danger ring, a switch’s track too, and the focus ring still shows over it', () => {
+  const at = (selector: string): number => blocks.findIndex((b) => !forced(b) && selectors(b.prelude).includes(selector) && b.decls.some((d) => d.prop === 'box-shadow'));
+  for (const [wrong, focus] of [['.pu-switch[data-wrong] .pu-switch__track', '.pu-toggle__input:focus-visible + .pu-switch__track'], ['.pu-checkbox[data-wrong] .pu-checkbox__box', '.pu-toggle__input:focus-visible + .pu-checkbox__box']] as const) {
+    assert.equal(decl(wrong, 'box-shadow'), 'inset 0 0 0 1px var(--pu-danger)');
+    // As many classes in each, so the later wins.
+    assert.ok(at(wrong) >= 0 && at(focus) > at(wrong), focus);
+  }
+});
+
+test('a switch or a box with no words beside it is still a finger’s target', () => {
+  assert.equal(decl('.pu-toggle__end:only-child > .pu-toggle__target', 'min-width'), 'var(--pu-target)');
+  assert.equal(props(blockOf(sheets, PRELUDE.touch)).get('--pu-target'), '44px');
+});

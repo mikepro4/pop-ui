@@ -126,6 +126,8 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
     drawn,
   );
   const why = error ?? reason;
+  // An error has a line of its own under the control, but not in a row: there, as a reason, it is the tooltip's.
+  const tip = error && !row ? undefined : why;
   const text = showLabel
     ? h(
         'span',
@@ -134,7 +136,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
         hint === undefined ? null : h('span', { id: `${own}-hint`, className: 'pu-field__hint' }, hint),
       )
     : null;
-  const line = h('label', { className: 'pu-toggle__line', htmlFor: id, onContextMenu: neverTheBrowsers }, labelFirst ? [h('span', { key: 't', className: 'pu-toggle__lead' }, text), h('span', { key: 'c', className: 'pu-toggle__end' }, control)] : [h('span', { key: 'c', className: 'pu-toggle__end' }, control), text ? h('span', { key: 't', className: 'pu-toggle__lead' }, text) : null]);
+  const line = h('label', { className: 'pu-toggle__line', htmlFor: id, onContextMenu: neverTheBrowsers }, labelFirst ? [text ? h('span', { key: 't', className: 'pu-toggle__lead' }, text) : null, h('span', { key: 'c', className: 'pu-toggle__end' }, control)] : [h('span', { key: 'c', className: 'pu-toggle__end' }, control), text ? h('span', { key: 't', className: 'pu-toggle__lead' }, text) : null]);
   return h(
     'div',
     {
@@ -145,7 +147,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
       'data-keyed': keyed,
       'data-label-first': labelFirst || undefined,
     },
-    whyTip(reason, line),
+    whyTip(tip, line),
     !showLabel && hint !== undefined ? h('span', { id: `${own}-hint`, hidden: true }, hint) : null,
     kind === 'switch' && partly ? h('span', { id: `${own}-mixed`, hidden: true }, messages.mixed) : null,
     // What is wrong is written under it wherever there is room for a line of its own; in a row, under a finger.

@@ -488,6 +488,13 @@ test('under a finger: a sheet titled by the label, its lines a tap chooses, noth
   }
 });
 
+test('its visible label, pressed, gives the field the keyboard and opens nothing', () => {
+  const m = mount(h(Chooser, { heard: heard(), showLabel: true }));
+  press(m.find('.pu-field__label')!);
+  same(dom.document.activeElement, field());
+  assert.equal(isOpen(), false);
+});
+
 test('its words are the messages’, replaced through the provider', async () => {
   const { MessagesProvider } = await import('./messages-provider.ts');
   mount(h(MessagesProvider, { messages: { choices: { choose: 'Choisir' } }, children: h(Chooser, { heard: heard(), start: null }) }));

@@ -11,7 +11,7 @@
  *   focus      the ring inside the track's or the box's edge: the accent when off, white on the accent
  *   disabled   the control at 40%, the label in the disabled ink
  *   keyed      a switch that is on takes the key colour in place of the accent, its thumb dark
- *   error      the box's ring in the danger colour
+ *   error      an even 1 px ring of the danger colour inside the track or the box (the focus ring over it)
  *   loading    a still well of the track's or the box's size
  *
  * The track is a true pill and the thumb a true circle, whatever corner the theme draws.
@@ -48,6 +48,16 @@
     display: grid;
     place-items: center;
     min-height: var(--pu-value-height);
+  }
+
+  /* With no words beside it, the target is a finger's by itself, the control at its start. */
+  .pu-toggle__end:only-child > .pu-toggle__target {
+    justify-items: start;
+    min-width: var(--pu-target);
+  }
+
+  [data-label-first] > .pu-toggle__line > .pu-toggle__end:only-child {
+    margin-inline-start: auto;
   }
 
   .pu-toggle__input {
@@ -170,10 +180,6 @@
     color: var(--pu-on-accent);
   }
 
-  .pu-checkbox[data-wrong] .pu-toggle__input:not(:checked, :indeterminate) + .pu-checkbox__box {
-    box-shadow: inset 0 0 0 1px var(--pu-danger);
-  }
-
   .pu-toggle__line:hover .pu-toggle__input:not(:checked, :indeterminate, :disabled, [aria-disabled]) + .pu-checkbox__box {
     background: linear-gradient(var(--pu-well-hover), var(--pu-well-hover)), var(--pu-fill-3);
   }
@@ -215,6 +221,11 @@
   }
 
   /* --------------------------------------------------------------------------------------------------- focus */
+
+  .pu-switch[data-wrong] .pu-switch__track,
+  .pu-checkbox[data-wrong] .pu-checkbox__box {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
 
   /* The unseen checkbox has the focus; its track or box shows the ring inside its edge. */
   .pu-toggle__input:focus-visible + .pu-switch__track,
@@ -269,6 +280,7 @@
       background: Canvas;
     }
 
+    .pu-switch[data-wrong] .pu-switch__track,
     .pu-checkbox[data-wrong] .pu-checkbox__box {
       outline-width: 2px;
       outline-offset: -2px;

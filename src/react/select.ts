@@ -731,7 +731,8 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
         'data-state': still ? 'loading' : off ? 'disabled' : error ? 'error' : mixed ? 'mixed' : keyed ? 'keyed' : 'rest',
         'data-keyed': keyed,
       },
-      showLabel ? h('span', { className: 'pu-field__label', 'aria-hidden': true }, label) : null,
+      // Pressed, it gives the field the keyboard (a label of the browser's would press the field, and open its list).
+      showLabel ? h('span', { className: 'pu-field__label', 'aria-hidden': true, onClick: () => field.current?.focus() }, label) : null,
       still
         ? h('div', { className: 'pu-select__still', role: 'status', 'aria-busy': true, ...named, 'aria-description': messages.loading })
         : whyTip(why, button, open),

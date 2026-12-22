@@ -1,8 +1,8 @@
 // Switch and Checkbox: the browser's own checkbox under each. A press on the control or its label is one commit, Space
 // one of a key's; mixed and some turn everything on; off, wrong, loading; their place in a ValueRow.Custom.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, focusByKeys, mount } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { cleanup, fire, focusByKeys, hover, mount } from './render.test-helper.ts';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type FunctionComponent } from 'react';
 import { Checkbox, Switch, type CheckboxProps, type SwitchProps } from './toggle.ts';
@@ -110,6 +110,26 @@ for (const [name, part] of [['Switch', Switch], ['Checkbox', Checkbox]] as const
     assert.equal(m.find('[data-keyed="some"].pu-field') !== null, true);
   });
 }
+
+test('in a row at a desk the error is in the tooltip on rest, and its description; alone it has its line, and no tooltip', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const part of [Switch, Checkbox])
+      for (const row of [true, false]) {
+        const one = h(One, { part, error: 'It must be on' });
+        const m = mount(row ? h(ValueRow.Custom, { label: 'Loop', children: one }) : one);
+        hover(m.find('.pu-toggle__line')!);
+        await act(async () => mock.timers.tick(400));
+        assert.equal(m.find('.pu-tooltip')?.textContent ?? null, row ? 'It must be on' : null);
+        assert.ok(input().getAttribute('aria-describedby')!.split(' ').some((id) => dom.document.getElementById(id)?.textContent === 'It must be on'));
+        assert.equal(m.find('.pu-field')!.getAttribute('data-wrong'), 'true');
+        m.unmount();
+        await act(async () => mock.timers.tick(1000));
+      }
+  } finally {
+    mock.timers.reset();
+  }
+});
 
 test('a mixed Switch stands in the middle and says Mixed; a press turns everything on, from false', () => {
   const commits: Commit<boolean>[] = [];

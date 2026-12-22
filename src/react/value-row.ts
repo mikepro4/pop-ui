@@ -19,10 +19,11 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
-import type { MenuEntry } from './menu.ts';
+import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { RowContext, type RowAround } from './row-context.ts';
@@ -443,6 +444,16 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   });
 }
 
+/** The line of an id among a menu's lines and its submenus'. */
+function entryOf(entries: readonly MenuEntry[], id: string): MenuItem | undefined {
+  for (const entry of entries) {
+    if ('type' in entry) continue;
+    const found = entry.id === id ? entry : entry.items && entryOf(entry.items, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** The row's housing around a control of your own: the name resets it on a double-click and scrubs nothing. */
 function CustomRow(props: CustomRowProps): JSX.Element {
   const messages = useMessages();
@@ -460,16 +471,22 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     entries.map((entry) => {
       if ('type' in entry) return entry;
       const run = (): void => {
-        for (const keep of typing) keep();
-        entry.onSelect?.();
+        // The commit is drawn before the line runs, and the line that runs is the one drawn then: a callback made
+        // before it would still hold the value from before.
+        flushSync(() => {
+          for (const keep of typing) keep();
+        });
+        const now = entryOf(latestEntries.current, entry.id) ?? entry;
+        if (!isOff(now)) now.onSelect?.();
       };
       return { ...entry, ...(entry.onSelect ? { onSelect: run } : {}), ...(entry.items ? { items: settled(entry.items) } : {}) };
     });
-  const lines = settled(
-    Array.isArray(props.menu)
-      ? props.menu
-      : [{ id: 'reset', label: messages.resetToDefault, disabled: !!props.disabled || !props.onReset, onSelect: () => props.onReset?.() }, ...keyLine],
-  );
+  const entries: readonly MenuEntry[] = Array.isArray(props.menu)
+    ? props.menu
+    : [{ id: 'reset', label: messages.resetToDefault, disabled: !!props.disabled || !props.onReset, onSelect: () => props.onReset?.() }, ...keyLine];
+  const latestEntries = useRef(entries);
+  latestEntries.current = entries;
+  const lines = settled(entries);
   const off = !!props.disabled;
   let state: ValueState = off ? 'disabled' : props.keyed === 'here' ? 'keyed' : props.keyed === 'some' ? 'between' : 'rest';
   if (state === 'rest' && props.linked) state = 'linked';
