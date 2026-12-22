@@ -1,0 +1,215 @@
+/*
+ * ChoiceTurn: a sentence, a RestOptions (rest-options.css lays it out) and, over the page, the same set again, larger.
+ *
+ * In the talk (.pu-choice) the sentence is set as any answer's is, with the note after it small and faint. What stands
+ * in the foot of the options keeps to the far end, whether there are words before it or not.
+ *
+ * Over the page at a desk (.pu-choice__window) it is a panel with some of the scrim left round it, which opens from a
+ * little under its size. Below a head with the words and Close, all the rest is the room of the pictures. How large
+ * they can be is worked out from that room, across and down, with the words under each counted in: three in a row at
+ * the most, four as two and two, and in a narrow room one under another.
+ *
+ * Over the page under a finger (.pu-choice__sheet) it is a whole sheet. Its pictures are a strip in the middle that is
+ * moved sideways, and each is a little narrower than the sheet: the edge of the next one says that there is more.
+ */
+
+@layer pop-ui.components {
+  .pu-choice {
+    min-inline-size: 0;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-choice__set {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .pu-choice__text,
+  .pu-choice__note {
+    margin: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-choice__text {
+    color: var(--pu-talk-answer-ink);
+    font: var(--pu-weight-body) var(--pu-talk-type) / var(--pu-talk-leading) var(--pu-font-sans);
+  }
+
+  .pu-choice__note {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  .pu-choice__text + .pu-choice__note {
+    margin-block-start: -4px;
+  }
+
+  .pu-choice :is(.pu-restoptions__hint, .pu-restoptions__kept) {
+    margin-inline-end: auto;
+  }
+
+  /* Its word ends where the pictures do, and it stands no farther out than a talk's own edge. */
+  .pu-choice__fullscreen:last-child {
+    margin-inline-end: max(-12px, 2px - var(--pu-button-pad));
+  }
+
+  /* --------------------------------------------------------------------------------------------- Full screen */
+
+  .pu-choice__layer {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2 + 1);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    box-sizing: border-box;
+    padding: 20px 24px;
+    /* The page under it never scrolls with it: a wheel or a swipe over the dimmed page stays here. */
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .pu-choice__scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--pu-scrim);
+  }
+
+  .pu-choice__window {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: 0;
+    overflow: hidden;
+    border-radius: calc(16px * var(--pu-radius-scale));
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+
+    /* It takes the focus only to hold it. */
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-choice__head {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 16px 24px 8px;
+  }
+
+  .pu-choice__title {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+
+  .pu-choice__name {
+    margin: 0;
+    font: var(--pu-weight-title) var(--pu-talk-type) / 1.4 var(--pu-font-sans);
+    overflow-wrap: anywhere;
+  }
+
+  /* As far from the end as from the top. */
+  .pu-choice__close {
+    margin-block-start: -4px;
+    margin-inline-end: -12px;
+  }
+
+  .pu-choice__room {
+    min-block-size: 0;
+  }
+
+  .pu-choice__window > .pu-choice__room {
+    display: grid;
+    align-content: safe center;
+    padding: 8px 24px 24px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    container-type: size;
+  }
+
+  .pu-choice__window .pu-restoptions__list {
+    --pu-choice-columns: 3;
+    --pu-choice-rows: 1;
+
+    /* What is left of the room for a picture: across, its share of the width; down, its share of the height less the words
+       under it, by its ratio. The smaller of the two is as large as it can be. */
+    grid-template-columns: repeat(
+      var(--pu-choice-columns),
+      min(
+        (100cqw - (var(--pu-choice-columns) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-columns),
+        ((100cqh - (var(--pu-choice-rows) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-rows) - var(--pu-choice-words)) * var(--pu-restoptions-ratio)
+      )
+    );
+    gap: var(--pu-choice-full-gap);
+    justify-content: center;
+
+    &[data-count="1"] {
+      --pu-choice-columns: 1;
+    }
+
+    &[data-count="2"] {
+      --pu-choice-columns: 2;
+    }
+
+    &[data-count="4"] {
+      --pu-choice-columns: 2;
+      --pu-choice-rows: 2;
+    }
+
+    &:not([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) {
+      --pu-choice-rows: 2;
+    }
+  }
+
+  @container (width < 640px) {
+    .pu-choice__window .pu-restoptions__list[data-count] {
+      --pu-choice-columns: 1;
+      --pu-choice-rows: 1;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------ under a finger */
+
+  .pu-choice__sheet .pu-restoptions__list[data-count] {
+    grid-template-columns: none;
+    grid-auto-columns: min(100% - 40px, (var(--pu-viewport-h) - 220px) * var(--pu-restoptions-ratio));
+    grid-auto-flow: column;
+    gap: 12px;
+    /* To the sheet's own edges, and at rest in line with its words. */
+    margin-inline: calc(-1 * var(--pu-edge));
+    padding-inline: var(--pu-edge);
+    /* The ring of an option in hand stands past its picture. */
+    padding-block: 2px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--pu-edge);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    touch-action: pan-x pan-y;
+
+    &[data-count="1"] {
+      grid-auto-columns: min(100%, (var(--pu-viewport-h) - 220px) * var(--pu-restoptions-ratio));
+    }
+
+    & > * {
+      scroll-snap-align: start;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-choice__window {
+      border: 1px solid CanvasText;
+    }
+  }
+}

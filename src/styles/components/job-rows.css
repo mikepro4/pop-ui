@@ -1,0 +1,212 @@
+/*
+ * JobRows: jobs in one rounded group on the well, its rows square and ruled off from each other by a real border.
+ *
+ * Every row lies on the group's own three columns (a subgrid), so that signs, words and buttons stand in line:
+ *
+ *   __sign      how the job is, as a picture. The ring of one that is being made turns in the accent; done and failed
+ *               have the colours of success and danger; one that waits has a clock, and one that was stopped the
+ *               faintest sign
+ *   __words     its title, cut to a line, and below it how the job is, in a stronger ink than what the consumer adds to
+ *               that. The reason of a failure has all the width after the sign
+ *   __act       a single button, and nothing else ever stands there
+ *
+ *   __widths    lies in the column of the buttons and is never seen: every word that has been on one of them, so that
+ *               the column stays as it is while a job goes on.
+ *   __progress  how far a job is, along the foot of its words and out of the flow: it comes and goes without a step
+ *
+ * The pointer and the focus change the button and not the row. Where less motion is asked for the ring stands still;
+ * how the job is, is there in words anyway.
+ */
+
+@layer pop-ui.components {
+  .pu-jobs {
+    display: grid;
+    /* The first and the last are as wide as what stands in them, a row's own padding with it. */
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    column-gap: 10px;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    list-style: none;
+  }
+
+  .pu-jobs__row {
+    position: relative;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-content: center;
+    align-items: center;
+    box-sizing: border-box;
+    min-block-size: var(--pu-jobs-row);
+    padding: var(--pu-jobs-pad);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+
+    &:first-child {
+      border-width: 0;
+    }
+  }
+
+  .pu-jobs__sign {
+    display: grid;
+    place-items: center;
+    inline-size: var(--pu-jobs-sign);
+    block-size: var(--pu-jobs-sign);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-jobs__row[data-state="making"] > .pu-jobs__sign {
+    color: var(--pu-accent);
+  }
+
+  .pu-jobs__row[data-state="done"] > .pu-jobs__sign {
+    color: var(--pu-success);
+  }
+
+  .pu-jobs__row[data-state="failed"] > .pu-jobs__sign {
+    color: var(--pu-danger);
+  }
+
+  .pu-jobs__row[data-state="stopped"] > .pu-jobs__sign {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-jobs__words {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-inline-size: 0;
+  }
+
+  .pu-jobs__picture {
+    display: block;
+    flex: none;
+    inline-size: 24px;
+    block-size: 24px;
+    overflow: hidden;
+    border-radius: var(--pu-radius-md);
+
+    & > :where(img, video, canvas, svg) {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .pu-jobs__text {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    min-inline-size: 0;
+  }
+
+  /* As wide as its words, so that a title of the other direction still stands beside its sign. */
+  .pu-jobs__title {
+    display: block;
+    justify-self: start;
+    max-inline-size: 100%;
+    overflow: hidden;
+    font: var(--pu-weight-label) var(--pu-type) / 1.3 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-jobs__line {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-jobs__state {
+    color: var(--pu-ink-2);
+  }
+
+  .pu-jobs__why {
+    grid-column: 2 / -1;
+    margin: 2px 0 0;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-jobs__progress {
+    position: absolute;
+    grid-column: 2 / 3;
+    inset-block-end: 3px;
+    inset-inline: 0;
+    block-size: var(--pu-jobs-progress);
+    background: var(--pu-fill-track);
+
+    & > span {
+      display: block;
+      block-size: 100%;
+      background-color: var(--pu-accent);
+    }
+  }
+
+  .pu-jobs__act {
+    justify-self: stretch;
+  }
+
+  /* Every word that has stood in the column of the acts, one over another: the widest gives it its width. */
+  .pu-jobs__widths {
+    display: grid;
+    grid-column: 3;
+    box-sizing: border-box;
+    block-size: 0;
+    padding: var(--pu-jobs-pad);
+    padding-block: 0;
+    padding-inline-start: 0;
+    overflow: hidden;
+    visibility: hidden;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  .pu-jobs__row--coming > .pu-jobs__title {
+    justify-self: stretch;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-jobs .pu-spinner::before {
+      animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-jobs {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-jobs__row {
+      border-color: CanvasText;
+    }
+
+    .pu-jobs__progress {
+      background: Canvas;
+      outline: 1px solid CanvasText;
+
+      & > span {
+        background: Highlight;
+      }
+    }
+  }
+}

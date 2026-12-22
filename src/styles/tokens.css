@@ -365,6 +365,29 @@
     --pu-range-groove: 4px;
     --pu-range-ring: rgb(0 0 0 / 0.6);
     --pu-range-over: var(--pu-raw-white);
+    /* A talk: the leading of its words, the room between two turns and round them all, the most of its width that what
+       the person said takes, the lines a long answer is held at (written by the talk), and how near its end counts as
+       being at it. Its size, its lines and how its quiet buttons show change with density (scopes.css). */
+    --pu-talk-leading: 1.5;
+    --pu-talk-gap: 16px;
+    --pu-talk-pad: 14px 12px 12px;
+    --pu-talk-said-max: 86%;
+    --pu-talk-lines: 12;
+    --pu-talk-follow: 40px;
+    /* Work going on, step by step: round its box, between two steps, a step's mark and its ring. Jobs: a sign's box, round
+       a row, the line of how far one is. (A row's height is in scopes.css.) */
+    --pu-steps-pad: 10px 12px;
+    --pu-steps-gap: 5px;
+    --pu-steps-mark: 14px;
+    --pu-steps-ring: 1.5px;
+    --pu-jobs-sign: 20px;
+    --pu-jobs-pad: 8px 10px;
+    --pu-jobs-progress: 2px;
+    /* Options in an answer: how wide it is before they stand in one row; at the window's size, the room between two and
+       what is kept for the words under a picture. */
+    --pu-choice-wide: 560px;
+    --pu-choice-full-gap: 24px;
+    --pu-choice-words: 64px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

@@ -31,6 +31,7 @@ import { Button, type ButtonTone } from './button.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
 import { byPointer } from './lift-guard.ts';
+import { MayBeCut } from './may-be-cut.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
@@ -185,7 +186,7 @@ const Row = memo(function Row({ job, words, told, stops, acts, hasMenu }: RowPro
         ),
   );
   // Its menu beside it, not in it: what happens in the menu is no press on the row.
-  return h(Fragment, null, drawn, owned.menu);
+  return h(Fragment, null, h(MayBeCut, { label: job.title, at: '.pu-jobs__title', children: drawn }), owned.menu);
 });
 
 type RowsProps = Omit<RowProps, 'job'> & { jobs: readonly Job[]; label: string; loading: number; list: RefObject<HTMLUListElement | null> };

@@ -6,7 +6,6 @@
 // that changes with each drawing of the talk: whose handlers it calls, and how the consumer draws a text, it reads from
 // the talk as it was last given, when it needs them.
 import {
-  cloneElement,
   createElement as h,
   memo,
   useEffect,
@@ -16,9 +15,7 @@ import {
   type FunctionComponent,
   type JSX,
   type MouseEvent as ReactMouseEvent,
-  type ReactElement,
   type ReactNode,
-  type SyntheticEvent,
 } from 'react';
 import { CheckIcon, CopyIcon, RedoIcon, StopIcon, UndoIcon, WarningIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
@@ -28,6 +25,7 @@ import { ChoiceTurn } from './choice-turn.ts';
 import type { Follower } from './follow-end.ts';
 import { IconButton } from './icon-button.ts';
 import { JobRows } from './job-rows.ts';
+import { MayBeCut } from './may-be-cut.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import type { IconLike } from './parts.ts';
 import type { RestOption } from './rest-options.ts';
@@ -36,7 +34,6 @@ import { Steps } from './steps.ts';
 import { LongText } from './talk-fold.ts';
 import { keysOf, type Attachment, type ChangeLine, type TalkHandlers, type Turn, type TurnOf } from './talk-model.ts';
 import { PlainText } from './talk-text.ts';
-import { Tooltip } from './tooltip.ts';
 
 /** What a turn asks the consumer for, besides its handlers. */
 export type TalkWays = TalkHandlers & {
@@ -119,16 +116,6 @@ function stateOf(turn: Turn): string {
 /** A text of the answerer's, the consumer's way or as it was written. Drawn again only when the words are others. */
 function useText({ turn: { id }, given, talk }: Pick<ViewProps, 'turn' | 'given' | 'talk'>, text: string): ReactNode {
   return useMemo(() => (says(text) ? (given.has('renderText') ? talk.ways.renderText?.(text, id) : h(PlainText, { text })) : null), [text, id, given, talk]);
-}
-
-/** A line that says itself whole in a tooltip where its words are cut: found as the pointer or the keyboard comes to it. */
-function MayBeCut({ label, at, children }: { label: string; at: string; children: ReactElement }): JSX.Element {
-  const [cut, setCut] = useState(false);
-  const look = (event: SyntheticEvent<HTMLElement>): void => {
-    const words = event.currentTarget.querySelector(at);
-    setCut(Boolean(words && words.scrollWidth > words.clientWidth));
-  };
-  return h(Tooltip, { label, kind: 'label', ...(cut ? {} : { open: false }), children: cloneElement(children, { onPointerEnter: look, onFocus: look } as Record<string, unknown>) });
 }
 
 /** A button of a turn's: one press of a double press, and one of a key held down. */

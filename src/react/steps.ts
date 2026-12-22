@@ -55,7 +55,7 @@ function list(steps: readonly WorkStep[], over: StepsProps['over'], id: string, 
   const keys = keysOf(steps);
   return h(
     'ol',
-    { id, className: 'pu-steps__list' },
+    { id, className: 'pu-steps__list', role: 'list' },
     steps.map((step, i) => {
       const state = drawnAs(step.state, over);
       return h(

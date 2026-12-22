@@ -25,7 +25,7 @@ test('a value in backticks is a chip, on one line; a backtick alone is a backtic
     assert.deepEqual(chips(text).filter(Boolean), [], text);
     assert.equal(runsOf(text).join(''), text);
   }
-  assert.equal(drawn('Set `opacity` to 40.'), '<p dir="auto"><span>Set </span><code>opacity</code><span> to 40.</span></p>');
+  assert.equal(drawn('Set `opacity` to 40.'), '<p class="pu-talk__paragraph" dir="auto"><span>Set </span><code class="pu-talk__value">opacity</code><span> to 40.</span></p>');
 });
 
 test('nothing else is read into it: a link, markup and HTML stay text', () => {
@@ -58,7 +58,7 @@ test('words that arrive are added to the text that stands: no text node before t
     m.render(h(PlainText, { text: whole.slice(0, i) }));
     assert.ok(m.host.querySelector('span')!.firstChild === standing);
   }
-  assert.equal(m.host.innerHTML, '<p dir="auto"><span>The title eases in. Its </span><code>opacity</code><span> ends at 1.</span></p><p dir="auto"><span>The glow follows it.</span></p>');
+  assert.equal(m.host.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>The title eases in. Its </span><code class="pu-talk__value">opacity</code><span> ends at 1.</span></p><p class="pu-talk__paragraph" dir="auto"><span>The glow follows it.</span></p>');
   assert.deepEqual(wrote, []);
   assert.ok(added > 10);
 
@@ -70,7 +70,7 @@ test('words that arrive are added to the text that stands: no text node before t
   // Something of the browser's (a translation) put an element in place of the words: they are written again.
   m.host.querySelector('span')!.innerHTML = '<font>Otra</font>';
   m.render(h(PlainText, { text: 'Another one' }));
-  assert.equal(m.host.innerHTML, '<p dir="auto"><span>Another one</span></p>');
+  assert.equal(m.host.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>Another one</span></p>');
   m.render(h(PlainText, { text: '' }));
   assert.equal(m.host.innerHTML, '');
 });

@@ -261,7 +261,7 @@ test('the consumer’s way to draw a text is asked for an answerer’s words, wi
   const t = talk(turns, { renderText });
   assert.deepEqual(asked.splice(0), ['a1: The first scene now eases in over a second.', 'q: Which?']);
   assert.equal(t.all('.pu-talk__text li').length, 2);
-  assert.equal(t.find('.pu-talk__said')!.innerHTML, '<p dir="auto"><span>Make the opening calmer.</span></p>', 'what the person wrote stands as they wrote it');
+  assert.equal(t.find('.pu-talk__said')!.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>Make the opening calmer.</span></p>', 'what the person wrote stands as they wrote it');
   t.give([turns[0]!, { ...(turns[1] as TurnOf<'answer'>), undone: true }, turns[2]!]);
   assert.deepEqual(asked, []);
 });

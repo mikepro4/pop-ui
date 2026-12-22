@@ -1,0 +1,241 @@
+/*
+ * Steps: a card while work goes on, and a line when it is over.
+ *
+ * The card is a well with two parts:
+ *
+ *   __head    the name of the work in semibold, after a ring that turns in the column of the marks. At its far end the
+ *             seconds, in digits of one width, and Stop: a button as tall as any, which takes its extra height out of
+ *             the card's padding and adds none to the head
+ *   __list    a row to a step. Its mark keeps beside the first line of the words when they take several
+ *
+ * The mark of a step and the ink of its words say together how it is:
+ *
+ *   ink 1     where to look. Now: a ring of its own, a little smaller than the head's. Failed: the sign of a warning,
+ *             in the colour of danger. Stopped: the sign of a stop, itself as faint as ink 3
+ *   ink 2     done, and ticked in the colour of success
+ *   ink 3     still to come: a dot
+ *
+ * Over ([data-over]) there is no card. What is left is a small button that says how many steps there were, the time
+ * beside it, and the list below while it is open.
+ *
+ * Only the rings ever move. Where less motion is asked for they stand still, and nothing is lost: each step says in
+ * words how it is.
+ */
+
+@layer pop-ui.components {
+  .pu-steps {
+    /* The words only a reader hears stand inside it, or they would stretch the page round what scrolls it. */
+    position: relative;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding: var(--pu-steps-pad);
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / 1.35 var(--pu-font-sans);
+
+    &[data-over] {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+  }
+
+  .pu-steps__head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .pu-steps__ring,
+  .pu-steps__mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: max(var(--pu-steps-mark), var(--pu-icon-sm));
+    block-size: 1lh;
+  }
+
+  .pu-steps__ring,
+  .pu-steps__step[data-state="now"] > .pu-steps__mark {
+    color: var(--pu-accent);
+  }
+
+  .pu-steps .pu-spinner {
+    --pu-spinner-ring: var(--pu-steps-ring);
+
+    width: calc(var(--pu-icon-sm) - 3px);
+    height: calc(var(--pu-icon-sm) - 3px);
+  }
+
+  .pu-steps .pu-steps__ring > .pu-spinner {
+    width: calc(var(--pu-icon-sm) - 2px);
+    height: calc(var(--pu-icon-sm) - 2px);
+  }
+
+  .pu-steps__title {
+    min-inline-size: 0;
+    font-weight: var(--pu-weight-title);
+    overflow-wrap: anywhere;
+  }
+
+  .pu-steps__time {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-steps[data-over] > .pu-steps__time {
+    margin-inline-start: 2px;
+  }
+
+  /* As tall as any button, and none of it added to the head: it stands into the box's padding, as far from the box's
+     corner on both sides. */
+  .pu-steps__stop {
+    margin-block: -4px;
+    margin-inline-end: -6px;
+  }
+
+  .pu-steps__time + .pu-steps__stop {
+    margin-inline-start: -4px;
+  }
+
+  .pu-steps__title + .pu-steps__stop {
+    margin-inline-start: auto;
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the steps */
+
+  .pu-steps__list {
+    display: grid;
+    gap: var(--pu-steps-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pu-steps__head + .pu-steps__list {
+    margin-block-start: 8px;
+  }
+
+  .pu-steps[data-over] > .pu-steps__list {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    padding: 2px 6px 4px;
+  }
+
+  .pu-steps__step {
+    display: flex;
+    gap: 8px;
+    color: var(--pu-ink-3);
+
+    &[data-state="done"] {
+      color: var(--pu-ink-2);
+    }
+
+    &:is([data-state="now"], [data-state="failed"], [data-state="stopped"]) {
+      color: var(--pu-ink-1);
+    }
+
+    &[data-state="done"] > .pu-steps__mark {
+      color: var(--pu-success);
+    }
+
+    &[data-state="failed"] > .pu-steps__mark {
+      color: var(--pu-danger);
+    }
+
+    &[data-state="stopped"] > .pu-steps__mark {
+      color: var(--pu-ink-3);
+    }
+  }
+
+  .pu-steps__dot {
+    inline-size: 5px;
+    block-size: 5px;
+    background: var(--pu-fill-3);
+  }
+
+  .pu-steps__label {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-steps__heard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ----------------------------------------------------------------------------------- over: the line it folds to */
+
+  .pu-steps__fold {
+    display: inline-flex;
+    flex: none;
+    gap: 3px;
+    align-items: center;
+    box-sizing: border-box;
+    height: var(--pu-button-h);
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &:active {
+      background: var(--pu-press);
+    }
+
+    & > svg {
+      transition: rotate var(--pu-duration-fast) var(--pu-ease-out);
+    }
+
+    &[aria-expanded="true"] > svg {
+      rotate: 0.5turn;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-steps .pu-spinner::before {
+      animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-steps:not([data-over]) {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-steps__fold {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-steps__dot {
+      background: CanvasText;
+    }
+  }
+}

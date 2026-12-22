@@ -60,3 +60,7 @@
 @import "./components/picture-field.css";
 @import "./components/focus-point.css";
 @import "./components/font-picker.css";
+@import "./components/steps.css";
+@import "./components/job-rows.css";
+@import "./components/choice-turn.css";
+@import "./components/talk.css";

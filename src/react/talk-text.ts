@@ -48,8 +48,8 @@ function Words({ text }: { text: string }): JSX.Element {
 const Paragraph = memo(function Paragraph({ text }: { text: string }): JSX.Element {
   return h(
     'p',
-    { dir: 'auto' },
-    runsOf(text).map((run, i) => (run ? (i % 2 ? h('code', { key: i }, run) : h(Words, { key: i, text: run })) : null)),
+    { className: 'pu-talk__paragraph', dir: 'auto' },
+    runsOf(text).map((run, i) => (run ? (i % 2 ? h('code', { key: i, className: 'pu-talk__value' }, run) : h(Words, { key: i, text: run })) : null)),
   );
 });
 
