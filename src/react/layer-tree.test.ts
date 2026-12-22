@@ -12,6 +12,9 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
 import { LayerRow } from './layer-row.ts';
+import { LayersRail } from './layers-rail.ts';
+import { PanelGroup } from './panel-group.ts';
+import { Panel } from './panel.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { middleCut, moveLayers, stepLayers, flattenTree, indexTree, placesOf, type LayerFlag, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useHistory, type History } from './use-history.ts';
@@ -878,6 +881,105 @@ test('find: ⌘ F opens the field; a name holding the words is kept with its gro
   click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Picture')!);
   assert.deepEqual(ids(), ['b']);
   assert.equal(m.find('.pu-layers__count')!.textContent, '1 found');
+});
+
+/** The keyboard of a consumer: a button that opens and closes the tree's find from outside. */
+function Asked(props: { got: Heard; told: boolean[]; deaf?: boolean; more?: Partial<LayersProps> }) {
+  const [finding, setFinding] = useState(false);
+  return h(
+    'div',
+    null,
+    h('button', { id: 'open', onClick: () => setFinding(true) }),
+    h('button', { id: 'close', onClick: () => setFinding(false) }),
+    h(Host, { got: props.got, more: { defaultOpen: [], finding, onFindingChange: (next) => { props.told.push(next); if (!props.deaf) setFinding(next); }, ...props.more } }),
+  );
+}
+const typeFind = (words: string) => {
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-layers__input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(field, words);
+    field.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+};
+const byId = (id: string) => dom.document.getElementById(id)!;
+
+test('find asked from outside: the field opens with the keyboard in it; closed from outside it clears; ⌘ F and Esc are told', () => {
+  layout();
+  const got = heard();
+  const told: boolean[] = [];
+  const find: string[] = [];
+  const m = mount(h(Asked, { got, told, more: { onFind: (q) => void find.push(q) } }));
+  act(() => byId('open').focus());
+  click(byId('open'));
+  same(dom.document.activeElement, m.find('.pu-layers__input'), 'the field has the keyboard');
+  typeFind('ech');
+  assert.deepEqual(ids(), ['G', 'H', 'e']);
+  // Closed by the consumer while the keyboard is in the field: cleared, and the keyboard on a row.
+  click(byId('close'));
+  assert.ok(m.find('.pu-layers__find') === null);
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f'], 'nothing is looked for any more');
+  assert.deepEqual(find, ['ech', '']);
+  assert.equal(active(), 'a');
+  assert.deepEqual(told, [], 'the consumer’s own changes are not told to it');
+  // Closed with the keyboard elsewhere: it stays there. The kind chips are cleared too.
+  click(byId('open'));
+  click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Picture')!);
+  assert.deepEqual(ids(), ['b']);
+  act(() => byId('close').focus());
+  click(byId('close'));
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
+  same(dom.document.activeElement, byId('close'));
+  // The tree's own ways.
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  press(m.find('.pu-layers__input')!, 'Escape');
+  assert.deepEqual(told, [true, false]);
+  assert.equal(active(), 'b');
+});
+
+test('find: a consumer that does not apply the change keeps it closed; left out, the tree keeps it and still tells it', () => {
+  layout();
+  const told: boolean[] = [];
+  const m = mount(h(Asked, { got: heard(), told, deaf: true }));
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  assert.deepEqual(told, [true]);
+  assert.ok(m.find('.pu-layers__find') === null);
+  m.unmount();
+  const own: boolean[] = [];
+  const n = mount(h(Host, { got: heard(), more: { onFindingChange: (next) => void own.push(next) } }));
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  same(dom.document.activeElement, n.find('.pu-layers__input'));
+  focusRow('b');
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  same(dom.document.activeElement, n.find('.pu-layers__input'), 'open already: ⌘ F goes back to it');
+  press(n.find('.pu-layers__input')!, 'Escape');
+  assert.deepEqual(own, [true, false]);
+});
+
+test('a docked rail’s Find opens the panel with its find: the field has the keyboard, not the panel’s fold button', () => {
+  layout();
+  function Docked() {
+    const [folded, setFolded] = useState(true);
+    const [finding, setFinding] = useState(false);
+    const nodes = TREE;
+    const common = { nodes, kinds: KINDS, selected: [], onSelect: () => undefined };
+    const rail = h(LayersRail, { ...common, onOpen: () => setFolded(false), onFind: () => { setFolded(false); setFinding(true); } });
+    return h(PanelGroup, {
+      auto: false,
+      children: [
+        h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240, folded, onFold: setFolded, rail }, children: h(Layers, { ...common, finding, onFindingChange: setFinding }) }),
+        h(PanelGroup.Fill, { key: 'f', children: 'picture' }),
+      ],
+    });
+  }
+  const m = mount(h(Docked));
+  const find = m.all('.pu-layersrail__tools button').find((b) => b.getAttribute('aria-label') === 'Find a layer')!;
+  act(() => find.focus());
+  click(find);
+  assert.equal(m.find('.pu-dock__body')!.hasAttribute('inert'), false, 'open');
+  same(dom.document.activeElement, m.find('.pu-layers__input'));
 });
 
 // ----------------------------------------------------------------------------------------------- long lists

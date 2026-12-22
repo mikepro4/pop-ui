@@ -89,8 +89,18 @@ export type LayersProps = {
   onDelete?(ids: readonly string[]): void;
   /** The row under the pointer or the keyboard: outline it on the picture. */
   onHover?(id: string | null): void;
+  /** The words looked for: a name is kept when it holds them. */
   find?: string;
   onFind?(query: string): void;
+  /**
+   * Whether the find's field is open. Left out, the tree keeps it (⌘ F opens it, Esc clears and closes). Given, it is
+   * yours, so a button of your own or a LayersRail's Find opens it by setting true: the field takes the keyboard as it
+   * opens. Set to false, it closes with what it looked for cleared, and the keyboard goes back to the row if it was in
+   * the find.
+   */
+  finding?: boolean;
+  /** The find's field opened or closed, or asked to when `finding` is given. */
+  onFindingChange?(finding: boolean): void;
   /** The path of the selection in the foot. Default: once past foldPast. */
   path?: boolean;
   /** Default 40. */
@@ -154,7 +164,12 @@ export function Layers(props: LayersProps): JSX.Element {
   }, []);
 
   // ------------------------------------------------------------------------------------------------- find
-  const [finding, setFinding] = useState(false);
+  const [findingOwn, setFindingOwn] = useState(false);
+  const finding = props.finding ?? findingOwn;
+  const setFinding = (next: boolean): void => {
+    if (props.finding === undefined) setFindingOwn(next);
+    if (next !== finding) latest.current.onFindingChange?.(next);
+  };
   const [queryOwn, setQueryOwn] = useState('');
   const query = props.find ?? queryOwn;
   const [kindsOn, setKindsOn] = useState<ReadonlySet<string>>(() => new Set());
@@ -223,9 +238,38 @@ export function Layers(props: LayersProps): JSX.Element {
     if (at !== undefined && at > 0) vr.scrollToIndex(at, 'third');
   });
 
-  // Focus asked for by a key (or given back after a rename): put on the row once it is drawn, and the row brought in.
+  // The find opened, by whatever opened it: its field takes the keyboard (a frame later too, for a panel that is only
+  // being shown by the same act). Closed, by whatever closed it: nothing is looked for any more, and the keyboard goes
+  // back to the row if it was in the find.
   const wantFocus = useRef(false);
+  const inFind = useRef(false);
+  const wasFinding = useRef(false);
+  /** The rows drawn now are still the find's: the keyboard goes to a row of the next ones. */
+  const rowsToCome = useRef(false);
   useBrowserLayoutEffect(() => {
+    if (wasFinding.current === finding) return;
+    wasFinding.current = finding;
+    if (!finding) {
+      if (query) setQuery('');
+      if (kindsOn.size) setKindsOn(new Set());
+      rowsToCome.current = Boolean(query || kindsOn.size);
+      if (inFind.current) wantFocus.current = true;
+      inFind.current = false;
+      return;
+    }
+    const field = findField.current;
+    field?.focus({ preventScroll: true });
+    if (!field || field.ownerDocument.activeElement === field) return;
+    const again = requestAnimationFrame(() => field.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(again);
+  }, [finding]);
+
+  // Focus asked for by a key (or given back after a rename): put on the row once it is drawn, and the row brought in.
+  useBrowserLayoutEffect(() => {
+    if (rowsToCome.current) {
+      rowsToCome.current = false;
+      return;
+    }
     if (!wantFocus.current || focusedId === null) return;
     wantFocus.current = false;
     const i = rowAt.get(focusedId);
@@ -571,8 +615,9 @@ export function Layers(props: LayersProps): JSX.Element {
     };
     if (meta && code === 'KeyF' && !event.shiftKey && !event.altKey) {
       stop();
-      setFinding(true);
-      requestAnimationFrame(() => findField.current?.focus());
+      // Open already: only the keyboard goes to it. Opening, it takes the keyboard by itself (above).
+      if (finding) findField.current?.focus();
+      else setFinding(true);
       return;
     }
     if (meta && code === 'KeyA' && !event.shiftKey && !event.altKey) {
@@ -804,8 +849,7 @@ export function Layers(props: LayersProps): JSX.Element {
       setQuery('');
       setKindsOn(new Set());
       setFinding(false);
-      wantFocus.current = true;
-    } }) : null,
+    }, onHeld: (held) => (inFind.current = held) }) : null,
     h(
       'div',
       { key: 'scroll', ref: ownScroller, className: 'pu-layers__scroller' },
@@ -875,6 +919,8 @@ type FindBarProps = {
   hits: readonly string[] | null;
   onSelect(ids: string[]): void;
   close(): void;
+  /** Whether the keyboard is in the bar. */
+  onHeld(held: boolean): void;
 };
 
 /** ⌘ F: the field across the head, "N found" at its end, a chip per kind present (⇧ adds), and Select all found. */
@@ -893,7 +939,11 @@ function FindBar(props: FindBarProps): JSX.Element {
   }, [props.nodes]);
   return h(
     'div',
-    { className: 'pu-layers__find' },
+    {
+      className: 'pu-layers__find',
+      onFocus: () => props.onHeld(true),
+      onBlur: (event: ReactFocusEvent<HTMLElement>) => props.onHeld(event.currentTarget.contains(event.relatedTarget as Node | null)),
+    },
     h(
       'label',
       { className: 'pu-layers__field' },

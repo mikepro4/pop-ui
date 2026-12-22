@@ -485,9 +485,10 @@ function Dock(props: DockProps): JSX.Element {
     was.current = shape.folded;
     const el = slot.current;
     const at = el?.ownerDocument.activeElement;
-    // Only focus that was inside the panel or its rail: a fold by room with focus elsewhere (or nowhere) moves
-    // nothing, and the edge keeps the keyboard that folded the panel from it (the separator pattern).
-    if (!el || !at || !el.contains(at) || at.closest('.pu-dock__edge')) return;
+    // Only focus that was in what has just gone (the panel, or its rail): a fold by room with focus elsewhere (or
+    // nowhere) moves nothing, the edge keeps the keyboard that folded the panel from it (the separator pattern), and
+    // what has just come keeps the keyboard it took by the same act (a find opened with its panel, from the rail).
+    if (!el || !at || !el.contains(at) || at.closest('.pu-dock__edge') || !at.closest(shape.folded ? '.pu-dock__body' : '.pu-dock__rail')) return;
     const next = el.querySelector<HTMLElement>(shape.folded ? '.pu-dock__rail .pu-dock__toggle' : '.pu-panel__fold .pu-dock__toggle');
     next?.focus({ preventScroll: true });
   }, [shape.folded]);
