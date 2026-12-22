@@ -182,12 +182,19 @@
     font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
-    unicode-bidi: plaintext;
+
+    /* Its words take their own direction (dir="auto"); the name still stands at the row's start. */
+    text-align: match-parent;
 
     &:has(> .pu-layerrow__tail) {
       display: flex;
       text-overflow: clip;
     }
+  }
+
+  .pu-layerrow:dir(rtl) .pu-layerrow__name:dir(ltr):has(> .pu-layerrow__tail),
+  .pu-layerrow:dir(ltr) .pu-layerrow__name:dir(rtl):has(> .pu-layerrow__tail) {
+    justify-content: flex-end;
   }
 
   .pu-layerrow:hover .pu-layerrow__name,
@@ -776,13 +783,21 @@
   /* ------------------------------------------------------------------------------------- a contrast theme */
 
   @media (forced-colors: active) {
-    .pu-layerrow[data-chosen],
-    .pu-layersrail__tile[data-chosen] {
+    /* A chosen row is drawn in the system's own pair, and keeps it: the browser's backplate of Canvas behind its
+       words would hide HighlightText on Highlight. */
+    .pu-layerrow[data-chosen] {
+      forced-color-adjust: none;
       background: Highlight;
       color: HighlightText;
     }
 
-    .pu-layerrow[data-chosen] .pu-layerrow__name {
+    .pu-layerrow[data-chosen] :is(.pu-layerrow__name, .pu-layerrow__twist, .pu-layerrow__kind, .pu-layerrow__marks, .pu-layerrow__act) {
+      background: transparent;
+      color: HighlightText;
+    }
+
+    .pu-layersrail__tile[data-chosen] {
+      background: Highlight;
       color: HighlightText;
     }
 

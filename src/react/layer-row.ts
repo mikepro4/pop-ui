@@ -122,6 +122,7 @@ function RenameField(props: { name: string; label: string; onEnd(name: string | 
     ref: input,
     className: 'pu-layerrow__field',
     defaultValue: props.name,
+    dir: 'auto',
     'aria-label': props.label,
     spellCheck: false,
     autoComplete: 'off',
@@ -198,7 +199,8 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     ? h(RenameField, { key: 'field', name: node.name, label: words.rename, onEnd: (name) => latest.current.onRenameEnd?.(name) })
     : h(
         'span',
-        { key: 'name', className: 'pu-layerrow__name', 'data-cut': nameCut === 'end' ? 'end' : undefined },
+        // Its own direction from its words: a Latin name reads left to right in a right-to-left page, its two halves too.
+        { key: 'name', className: 'pu-layerrow__name', dir: 'auto', 'data-cut': nameCut === 'end' ? 'end' : undefined },
         cut ? [h('span', { key: 'a', className: 'pu-layerrow__head' }, cut.head), h('span', { key: 'b', className: 'pu-layerrow__tail' }, cut.tail)] : marked(node.name, query),
       );
   const name = !renaming && long ? h(Tooltip, { key: 'name', label: node.name, kind: 'label', side: 'top', children: nameEl }) : nameEl;
