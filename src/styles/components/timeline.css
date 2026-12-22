@@ -222,7 +222,7 @@
      it, it takes no room. */
   .pu-timeline__over {
     flex: none;
-    margin-left: var(--pu-timeline-names);
+    margin-left: calc(var(--pu-timeline-names) + var(--pu-timeline-dock));
     direction: ltr;
   }
 
@@ -256,11 +256,26 @@
     -webkit-user-select: none;
   }
 
+  /* A part in the rows' place is as tall as the room under the ruler: it scrolls along the lanes and never up or down. */
+  .pu-timeline__sheet[data-parted] {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* In a timeline as tall as what it holds, 240 px. */
+  .pu-timeline__part {
+    position: relative;
+    flex: 1 1 240px;
+    min-height: 0;
+  }
+
   .pu-timeline__ruler-row {
     position: sticky;
     top: 0;
     z-index: 5;
     display: flex;
+    flex: none;
     height: var(--pu-timeline-ruler);
     background:
       linear-gradient(var(--pu-line), var(--pu-line)) bottom / 100% 1px no-repeat,
@@ -275,8 +290,8 @@
     flex: none;
     align-items: center;
     gap: 6px;
-    width: var(--pu-timeline-names);
-    padding: 0 var(--pu-space-2) 0 var(--pu-space-3);
+    width: calc(var(--pu-timeline-names) + var(--pu-timeline-dock));
+    padding: 0 calc(var(--pu-space-2) + var(--pu-timeline-dock)) 0 var(--pu-space-3);
     background: var(--pu-ground-panel);
     font-size: var(--pu-type-sm);
     unicode-bidi: plaintext;
@@ -302,7 +317,7 @@
   .pu-timeline__ruler-lane {
     position: relative;
     flex: none;
-    width: calc(100% - var(--pu-timeline-names));
+    width: calc(100% - var(--pu-timeline-names) - var(--pu-timeline-dock));
   }
 
   /* --------------------------------------------------------------------------------------------------- ruler */
@@ -451,7 +466,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    left: var(--pu-timeline-names);
+    left: calc(var(--pu-timeline-names) + var(--pu-timeline-dock));
     overflow: hidden;
     pointer-events: none;
   }

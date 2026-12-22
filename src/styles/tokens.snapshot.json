@@ -625,6 +625,7 @@
     "--pu-timeline-circle",
     "--pu-timeline-count-type",
     "--pu-timeline-diamond",
+    "--pu-timeline-dock",
     "--pu-timeline-edge",
     "--pu-timeline-edge-place",
     "--pu-timeline-grip",

@@ -346,6 +346,11 @@ const NOTHING: ReadonlySet<string> = new Set();
 const placeOfChild = (child: ReactNode): TimelinePlace | undefined => (isValidElement(child) ? (child.type as MomentsPart).timelinePlace : undefined);
 const onMoments = (child: ReactNode): boolean => placeOfChild(child) === 'moments';
 const isView = (child: ReactNode): boolean => placeOfChild(child) === 'view';
+/** The sheet's width: the names, what a part has docked beside them, and the lanes. */
+const sheetWidth = (lanes: number): string => `calc(var(--pu-timeline-names) + var(--pu-timeline-dock) + ${lanes}px)`;
+const isInRows = (child: ReactNode): boolean => placeOfChild(child) === 'rows';
+/** Whether an element is a part's that stands in the rows' place: what happens to it is that part's to hear. */
+const ofPart = (el: Element): boolean => el.closest('.pu-timeline__part') !== null;
 
 type Clip = { from: number; rows: { row: string; keys: { dt: number; v: number; ease: Ease }[] }[] };
 
@@ -385,6 +390,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   /** Neither the ruler nor the lanes are drawn: what stands on the moments is not seen, and its keys and its lines would
    *  change what nobody sees. */
   const bare = folded || standing;
+  // A part in place of the rows alone, in the lanes: a child of the Timeline, or one that has asked for the place.
+  const inRowsGiven = useMemo(() => Children.toArray(props.children).some(isInRows), [props.children]);
+  const [asking, setAsking] = useState<{ give(place: HTMLElement | null): void } | null>(null);
 
   // ------------------------------------------------------------------------------------------------- measure
   const root = useRef<HTMLDivElement | null>(null);
@@ -419,6 +427,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     return () => watch.disconnect();
   }, [measure, bare, namesGiven]);
 
+  /** No rows are drawn: a part stands in their place. Under a finger they stay. */
+  const parted = !bare && !box.touch && (inRowsGiven || asking !== null);
   const laneW = laneWidth(box.room, zoom);
   const pps = pixelsPerSecond(laneW, length);
 
@@ -435,7 +445,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [tracks]);
 
   // ------------------------------------------------------------------------------------- the moment, outside React
-  const live = useRef({ t: props.time, pps, names: box.names, room: box.room, zoom, scrubbing: false });
+  const live = useRef({ t: props.time, pps, names: box.names, dock: 0, room: box.room, zoom, scrubbing: false });
+  /** Where the lanes begin in the scroller, in its own pixels: past the names and what a part has docked beside them. */
+  const lanesAt = (): number => live.current.names + live.current.dock;
   const busRef = useRef<ReturnType<typeof createBus> | null>(null);
   if (!busRef.current) busRef.current = createBus(() => live.current.t);
   const bus = busRef.current;
@@ -755,7 +767,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const el = event.target instanceof Element ? event.target : null;
     const keyEl = el?.closest<HTMLElement>('[data-pu-key]');
     const nameEl = el?.closest<HTMLElement>('[data-pu-name]');
-    const row = keyEl?.getAttribute('data-row') ?? nameEl?.getAttribute('data-pu-name') ?? null;
+    // A part in the rows' place says whose key it is by the key alone.
+    const own = keyEl && ofPart(keyEl) ? keyNow(keyEl.getAttribute('data-pu-key')!)?.row.id : null;
+    const row = own ?? keyEl?.getAttribute('data-row') ?? nameEl?.getAttribute('data-pu-name') ?? null;
     if (row === null) return;
     const index = shownRef.current.findIndex((x) => x.row.id === row);
     if (keyEl) {
@@ -818,6 +832,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     setFocusId(id);
     itemElement(id)?.focus({ preventScroll: true });
   };
+  /** Whether the element the keyboard was on in the timeline has gone, and nothing on the page has taken it since. */
+  const keyboardLost = (): boolean => {
+    const doc = root.current?.ownerDocument;
+    const active = doc?.activeElement;
+    return Boolean(doc && holding.current && (!active || active === doc.body || !active.isConnected));
+  };
   // When the rows, the zoom or what is shown change (a key deleted, joined into a run or parted from one by a zoom,
   // a track removed) …
   useBrowserLayoutEffect(regainFocus, [props.rows, pps, shown]);
@@ -863,7 +883,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (rest !== undefined) view.clearTimeout(rest);
       still();
     };
-  }, [bare]);
+  }, [bare, parted]);
 
   // ---------------------------------------------------------------------------------------------- zoom, live
   const commitZoom = (z: number): void => {
@@ -877,10 +897,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
    */
   const anchorAt = (x: number | null): ZoomAnchor => {
     const sc = scroller.current;
-    const { names, pps: p, t } = live.current;
+    const { pps: p, t } = live.current;
+    const from = lanesAt();
     const scroll = sc?.scrollLeft ?? 0;
-    if (x !== null && x > names) return { t: (scroll + x - names - INSET) / p, at: x };
-    return { t, at: names + xOf(t, p) - scroll };
+    if (x !== null && x > from) return { t: (scroll + x - from - INSET) / p, at: x };
+    return { t, at: from + xOf(t, p) - scroll };
   };
   /** Draws the lanes at a zoom with the anchor's moment at the anchor's place, without React. */
   const rescale = (z: number, anchor: ZoomAnchor): void => {
@@ -890,11 +911,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const zoom$ = clamp(z, ZOOM_MIN, ZOOM_MAX);
     const lanes = laneWidth(box.room, zoom$);
     const p = pixelsPerSecond(lanes, length);
-    const { names } = live.current;
+    const from = lanesAt();
     Object.assign(live.current, { zoom: zoom$, pps: p });
-    sh.style.width = `${names + lanes}px`;
+    sh.style.width = sheetWidth(lanes);
     sh.style.setProperty('--pu-timeline-pps', `${p}px`);
-    sc.scrollLeft = Math.max(0, names + INSET + anchor.t * p - anchor.at);
+    sc.scrollLeft = Math.max(0, from + INSET + anchor.t * p - anchor.at);
     show(live.current.t);
     bus.tellScale(p);
     tellLanes();
@@ -906,7 +927,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const travelled = useRef(0);
   const pinchStep = (factor: number, x: number | null): void => {
     const held = pinch.current ?? (pinch.current = anchorAt(x === null ? null : x - travelled.current));
-    rescale(live.current.zoom * factor, x !== null && x > live.current.names ? { t: held.t, at: x } : held);
+    rescale(live.current.zoom * factor, x !== null && x > lanesAt() ? { t: held.t, at: x } : held);
   };
   const pinchEnd = (): void => {
     pinch.current = null;
@@ -935,7 +956,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       end: pinchEnd,
       // A double tap on the lanes fits; on a key or a control the second tap is that thing's own (a sheet it opens).
       doubleTap: (at) => {
-        if (at.x > live.current.names && !ownTap.current) fit();
+        if (at.x > lanesAt() && !ownTap.current) fit();
       },
     },
     // The lanes keep pan-x pan-y: one finger scrolls them, and their two fingers are kept from the page below.
@@ -965,7 +986,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const moment = useRef<HTMLDivElement | null>(null);
 
   /** Where a point of the sheet stands in time. */
-  const timeAtSheetX = (x: number): number => (x - live.current.names - INSET) / live.current.pps;
+  const timeAtSheetX = (x: number): number => (x - lanesAt() - INSET) / live.current.pps;
   /**
    * The snap guide, from where a drag landed: its place along the lanes and whether it shows, as two custom properties
    * on the root (as the playhead is drawn), and what it holds to on the line itself.
@@ -1059,10 +1080,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     el.hidden = t === null;
     if (t === null) return;
     el.textContent = text;
-    const { names, pps: p } = live.current;
     const half = el.offsetWidth / 2 + 4;
     const room = (el.offsetParent as HTMLElement | null)?.clientWidth ?? 0;
-    const x = names + xOf(t, p) - (scroller.current?.scrollLeft ?? 0);
+    const x = lanesAt() + xOf(t, live.current.pps) - (scroller.current?.scrollLeft ?? 0);
     el.style.left = `${room > half * 2 ? clamp(x, half, room - half) : x}px`;
   };
   /** What a drag may hold to, as it stands when the drag begins: the playhead, the keys, the ends of the bars and of the
@@ -1472,7 +1492,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const touch = event.pointerType === 'touch';
     const adding = event.shiftKey || event.metaKey || (event.ctrlKey && !hasCommand(el.ownerDocument));
     RULER_H$.current = el.querySelector<HTMLElement>('.pu-timeline__ruler-row')?.offsetHeight ?? 0;
-    if (target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
+    if (ofPart(target) || target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
     if (target.closest('[data-pu-ruler]')) {
       scrub(event);
       return;
@@ -1568,16 +1588,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       handlers.current.down(event);
     };
     const lost = (event: PointerEvent): void => drag.lost(event);
-    // A mouse resting over the lanes: the moment under it (null over the names).
+    // A mouse resting over the lanes: the moment under it (null over the names, and over what is docked beside them).
     const momentUnder = (clientX: number): number | null => {
       const b = el.getBoundingClientRect();
-      const x = (clientX - b.left) / (el.offsetWidth ? b.width / el.offsetWidth : 1) - live.current.names;
-      return x < 0 ? null : clamp((x - INSET) / live.current.pps, 0, length);
+      const x = (clientX - b.left) / (el.offsetWidth ? b.width / el.offsetWidth : 1) - lanesAt();
+      return x < (scroller.current?.scrollLeft ?? 0) ? null : clamp((x - INSET) / live.current.pps, 0, length);
     };
     const move = (event: PointerEvent): void => {
-      if (event.pointerType !== 'mouse' || gesture.current || event.buttons) return;
-      // Over what says its own moment there is no peek: its time would lie over the name.
-      showPeek((event.target as Element).closest('[data-pu-tip]') ? null : momentUnder(event.clientX));
+      if (event.pointerType !== 'mouse' || gesture.current) return;
+      // Held (by a part in the rows' place), it says nothing of where it rested before. Over what says its own moment
+      // there is no peek either: its time would lie over the name.
+      showPeek(event.buttons || (event.target as Element).closest('[data-pu-tip]') ? null : momentUnder(event.clientX));
     };
     const leave = (): void => {
       showPeek(null);
@@ -1587,7 +1608,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const over = (event: PointerEvent): void => {
       if (event.pointerType !== 'mouse') return;
       const keyEl = (event.target as Element).closest<HTMLElement>('[data-pu-key], [data-pu-tip]');
-      rest(keyEl && !gesture.current ? keyEl : null);
+      rest(keyEl && !gesture.current && !ofPart(keyEl) ? keyEl : null);
     };
     el.addEventListener('pointerover', over);
     el.addEventListener('pointerdown', down);
@@ -1626,19 +1647,45 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const sc = scroller.current;
     if (!sc) return;
     if (was.back) {
+      const x = was.x + live.current.dock;
       sc.scrollTop = was.y;
-      sc.scrollLeft = was.x;
-      const at = xOf(live.current.t, live.current.pps) - was.x;
-      if (at < 0 || at > box.room) sc.scrollLeft = Math.max(0, was.x + at - box.room / 2);
+      sc.scrollLeft = x;
+      const at = xOf(live.current.t, live.current.pps) - x;
+      if (at < 0 || at > box.room) sc.scrollLeft = Math.max(0, x + at - box.room / 2);
       was.back = false;
     }
+    // Along the lanes themselves, whatever a part has docked at their start meanwhile.
     const note = (): void => {
-      was.x = sc.scrollLeft;
+      was.x = sc.scrollLeft - live.current.dock;
       was.y = sc.scrollTop;
     };
     sc.addEventListener('scroll', note, { passive: true });
     return () => sc.removeEventListener('scroll', note);
   }, [standing, folded]);
+  // A part mounted with the Timeline docks before the Timeline's own elements are known to it.
+  useBrowserLayoutEffect(() => {
+    if (live.current.dock) root.current?.style.setProperty('--pu-timeline-dock', `${live.current.dock}px`);
+  }, []);
+  // A part takes the rows' place in the lanes: a drag of theirs is over too (the playhead's goes on), and how far down
+  // they were waits for their return. The lanes themselves stand as they are.
+  const rowsAt = useRef<number | null>(null);
+  useBrowserLayoutEffect(() => {
+    if (parted) {
+      rowsAt.current = leftAt.current.y;
+      if (gesture.current?.kind !== 'scrub') drag.cancel();
+      endNudge();
+      return;
+    }
+    if (rowsAt.current === null) return;
+    // Also for a view that takes the place after the part: the rows return from that one as they went under this.
+    leftAt.current.y = rowsAt.current;
+    if (scroller.current) scroller.current.scrollTop = rowsAt.current;
+    rowsAt.current = null;
+    // The keyboard returns with them: to the key it was on in the part, else to the grid's one stop.
+    const key = lastFocus.current?.key;
+    const to = key && keyIndex.has(key) ? `key:${key}` : stop;
+    if (keyboardLost() && to) focusItem(to);
+  }, [parted]);
 
   // ------------------------------------------------------------------------------------------ the names' edge
   const namesDrag = useMemo(
@@ -1770,6 +1817,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   /** What of the Timeline's own an element is; a key among the chosen stands for them all. */
   const targetOf = (el: Element, clientX: number): TimelineTarget | null => {
+    if (ofPart(el)) return null;
     const sh = sheet.current;
     const keyEl = el.closest<HTMLElement>('[data-pu-key]');
     if (keyEl) {
@@ -1821,7 +1869,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
     },
     // A row's diamond has a menu of its own, and the corner, the playhead and the ground under the rows have none: such a
-    // hold is let go by, and one where the application gives no line.
+    // hold is let go by, and one where the application gives no line. So is one on a part in the rows' place.
     { yieldInside: true, accept: (at) => menuFrom(at.target, at.x) !== null },
   );
 
@@ -2125,6 +2173,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const native = event.nativeEvent as KeyboardEvent;
     const is = askKeys(native, el.ownerDocument);
     const onButton = target.closest('button, [role="button"], a[href]') !== null && target.closest('[data-pu-twist]') === null;
+    // What a part in the rows' place draws is no row of the Timeline's, even with a row's attributes.
+    const foreign = ofPart(target);
     const row = focusedRow(target) ?? pointerRow.current;
     const run = (fn: () => void): void => {
       event.preventDefault();
@@ -2143,12 +2193,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (onButton && (native.key === 'Enter' || native.key === ' ')) return;
     if (is('⇧ L')) return run(() => transport.current?.loop());
     if (is('⇧ F10') || native.key === 'ContextMenu') {
+      if (foreign) return;
       const b = (target as HTMLElement).getBoundingClientRect();
       if (target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-ruler], [data-pu-strip]') || fromParts((a) => a.target?.(target))) return run(() => void openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard'));
       return;
     }
     // On a row's name, the tree's keys: → opens a folded row, ← folds an open one, or goes to the row it sits under.
-    const nameEl = target.closest<HTMLElement>('[data-pu-name]');
+    const nameEl = foreign ? null : target.closest<HTMLElement>('[data-pu-name]');
     if (nameEl && (native.key === 'ArrowLeft' || native.key === 'ArrowRight') && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const id = nameEl.getAttribute('data-pu-name')!;
       const at = shown.findIndex((x) => x.row.id === id);
@@ -2165,7 +2216,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (spent.current && native.repeat) return run(() => undefined);
       spent.current = false;
-      if (target.closest('[data-pu-key], [data-pu-bar]') && nudge(by, target)) return run(() => undefined);
+      if (!foreign && target.closest('[data-pu-key], [data-pu-bar]') && nudge(by, target)) return run(() => undefined);
       return run(() => goTo(now + by, 'step'));
     }
     if (native.key === 'PageUp' || native.key === 'PageDown') return run(() => goTo(now + (native.key === 'PageUp' ? -1 : 1), 'step'));
@@ -2176,8 +2227,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (is('⌘ +') || is('+')) return run(() => lens.zoomBy(ZOOM_STEP));
       if (is('⌘ −') || is('−')) return run(() => lens.zoomBy(1 / ZOOM_STEP));
     };
-    // With a view in the rows' place, the rest would act on rows nobody sees.
-    if (standing) return zoomKeys();
+    // With a view or a part in the rows' place, the rest would act on rows nobody sees.
+    if (standing || parted) return zoomKeys();
     if (is(',')) return run(() => toKey(-1, row));
     if (is('.')) return run(() => toKey(1, row));
     if (native.key === 'ArrowUp' || native.key === 'ArrowDown') {
@@ -2229,6 +2280,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   // A double-click: a key's popover, or a key added on an empty stretch of a track's lane.
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
+    if (ofPart(target)) return;
     const keyEl = target.closest<HTMLElement>('[data-pu-key]');
     if (keyEl) {
       const rowId = keyEl.getAttribute('data-row')!;
@@ -2246,6 +2298,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   const onClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
+    if (ofPart(target)) return;
     const twist = target.closest<HTMLElement>('[data-pu-twist]');
     if (twist) {
       twistRow(twist.getAttribute('data-pu-twist')!, event.altKey);
@@ -2280,6 +2333,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     let playhead: ReactElement<PlayheadProps> | null = null;
     let transportEl: ReactElement<TransportProps> | null = null;
     const over: ReactNode[] = [];
+    const inRows: ReactNode[] = [];
     const rest: ReactNode[] = [];
     // Drawn in several places at once: with keys of their own, so each keeps its state while another comes and goes.
     const moments = Children.toArray(props.children).filter(onMoments);
@@ -2289,9 +2343,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       else if (isValidElement(child) && child.type === Playhead) playhead = child as ReactElement<PlayheadProps>;
       else if (isValidElement(child) && child.type === Transport) transportEl = child as ReactElement<TransportProps>;
       else if (placeOfChild(child) === 'over') over.push(child);
+      else if (isInRows(child)) inRows.push(child);
       else rest.push(child);
     });
-    return { ruler: ruler as ReactElement<RulerProps> | null, playhead: playhead as ReactElement<PlayheadProps> | null, transport: transportEl as ReactElement<TransportProps> | null, moments, over, rest };
+    return { ruler: ruler as ReactElement<RulerProps> | null, playhead: playhead as ReactElement<PlayheadProps> | null, transport: transportEl as ReactElement<TransportProps> | null, moments, over, inRows, rest };
   }, [props.children]);
   rulerElement.current = sorted.ruler;
   const format = sorted.ruler?.props.format ?? rulerFormat;
@@ -2305,10 +2360,15 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [sorted, props.tempo]);
   const beats = useMemo(() => brought, [brought?.bpm, brought?.first, brought?.perBar]);
 
+  const snapTo = (on: boolean): void => {
+    if (latest.current.snapping === undefined) setSnapOwn(on);
+    latest.current.onSnapping?.(on);
+  };
+
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
-  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt });
-  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt };
+  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt, fit, snapTo, keyboardLost });
+  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt, fit, snapTo, keyboardLost };
   const stable = useMemo(
     () => ({
       rowOf: (id: string) => calls.current.rowIndex.get(id),
@@ -2328,19 +2388,34 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       transport,
       lanes: {
         start: () => scroller.current?.scrollLeft ?? 0,
-        room: () => live.current.room,
+        room: () => live.current.room - live.current.dock,
         width: () => laneWidth(live.current.room, live.current.zoom),
         go: (start: number) => {
           if (scroller.current) scroller.current.scrollLeft = Math.max(0, start);
         },
         zoomBy: (factor: number, about: number) => {
-          const { pps: p, names, zoom: z } = live.current;
-          calls.current.rescale(z * factor, { t: tOf(about, p), at: names + about - (scroller.current?.scrollLeft ?? 0) });
+          const { pps: p, zoom: z } = live.current;
+          calls.current.rescale(z * factor, { t: tOf(about, p), at: lanesAt() + about - (scroller.current?.scrollLeft ?? 0) });
         },
         rest: () => calls.current.commitZoom(live.current.zoom),
+        fit: () => calls.current.fit(),
         listen: (heard: () => void) => {
           lanesHeard.add(heard);
           return () => void lanesHeard.delete(heard);
+        },
+        dock: (width: number) => {
+          const { dock: was, t, pps: p } = live.current;
+          const sc = scroller.current;
+          if (width === was) return;
+          live.current.dock = width;
+          root.current?.style.setProperty('--pu-timeline-dock', `${width}px`);
+          if (sc) {
+            const start = sc.scrollLeft;
+            const at = xOf(t, p);
+            const left = start + width - was;
+            sc.scrollLeft = Math.max(0, at >= start && at < left ? at - INSET : left);
+          }
+          tellLanes();
         },
       },
       root: () => root.current,
@@ -2366,6 +2441,16 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         setView(next);
         return () => setView((now) => (now === next ? null : now));
       },
+      takeRows: (give: (place: HTMLElement | null) => void) => {
+        const next = { give };
+        setAsking(next);
+        return () => setAsking((now) => (now === next ? null : now));
+      },
+      takeKeyboard: (to: (key: string | null) => HTMLElement | SVGElement | null | undefined) => {
+        if (calls.current.keyboardLost()) to(lastFocus.current?.key ?? null)?.focus({ preventScroll: true });
+      },
+      newKey: () => (latest.current.newId ?? defaultId)(),
+      setSnapping: (on: boolean) => calls.current.snapTo(on),
     }),
     [],
   );
@@ -2394,10 +2479,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       rulerFormat: format,
       onKeysCommit: props.onKeysCommit,
       newKeyEase,
+      snapping,
+      resizable: Boolean(props.resizable),
       rows: props.rows,
       folded,
     }),
-    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, zoom, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows, folded],
+    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, zoom, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, snapping, props.resizable, props.rows, folded],
   );
 
   // The rows drawn: all up to 40, else those in view and six either side, and the focused row wherever it is.
@@ -2410,7 +2497,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   });
 
   const sheetStyle = {
-    width: `calc(var(--pu-timeline-names) + ${laneW}px)`,
+    width: sheetWidth(laneW),
     '--pu-timeline-pps': `${pps}px`,
     // The tempo in seconds, for whatever draws it through the lanes: a beat's length, and the first bar's moment.
     ...(beats ? { '--pu-beats-step': 60 / beats.bpm, '--pu-beats-phase': phaseOf(beats.first, (beats.perBar * 60) / beats.bpm) } : {}),
@@ -2433,7 +2520,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       : []),
     ...(narrower
       ? [
-          ...(standing ? [] : [{ id: 'snap', label: words.snapping, checked: snapping, onSelect: () => toggleSnap() }]),
+          ...(standing ? [] : [{ id: 'snap', label: words.snapping, checked: snapping, onSelect: () => snapTo(!snapping) }]),
           { id: 'zoom-out', label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onSelect: () => lens.zoomBy(1 / ZOOM_STEP) },
           { id: 'zoom-in', label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onSelect: () => lens.zoomBy(ZOOM_STEP) },
         ]
@@ -2441,11 +2528,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     { id: 'fit', label: words.fit, keys: '⇧ 1', hint: zoomWords, onSelect: lens.fit },
     ...(tp?.onRate ? [{ id: 'speed', label: words.speed, hint: `${tp.rate ?? 1}×`, items: [0.25, 0.5, 1, 2].map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: (tp.rate ?? 1) === r, onSelect: () => tp.onRate?.(r) })) }] : []),
   ];
-  const toggleSnap = (): void => {
-    const next = !snapping;
-    if (latest.current.snapping === undefined) setSnapOwn(next);
-    latest.current.onSnapping?.(next);
-  };
   const foldTo = (next: boolean): void => {
     if (latest.current.folded === undefined) setFoldedOwn(next);
     latest.current.onFold?.(next);
@@ -2478,7 +2560,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       : h(
           'div',
           { className: 'pu-timeline__head' },
-          h('div', { className: 'pu-timeline__start' }, props.head?.start, standing ? null : tools),
+          h('div', { className: 'pu-timeline__start' }, props.head?.start, standing || parted ? null : tools),
           h('div', { className: 'pu-timeline__middle' }, sorted.transport),
           h(
             'div',
@@ -2493,7 +2575,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                   'div',
                   { className: 'pu-timeline__viewrow' },
                   // What snaps are the lanes' keys and bars.
-                  standing ? null : h(IconButton, { icon: glyph('snap'), label: snapping ? words.snappingOn : words.snappingOff, pressed: snapping, onClick: toggleSnap, className: 'pu-timeline__snap' }),
+                  standing ? null : h(IconButton, { icon: glyph('snap'), label: snapping ? words.snappingOn : words.snappingOff, pressed: snapping, onClick: () => snapTo(!snapping), className: 'pu-timeline__snap' }),
                   standing ? null : h('span', { className: 'pu-timeline__divider', 'data-wide': '', 'aria-hidden': true }),
                   h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onClick: () => lens.zoomBy(1 / ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   h(
@@ -2510,6 +2592,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         );
 
   const playheadEl = sorted.playhead;
+  /** Gives the place to the part that has asked for it, and takes it back when the lanes go. */
+  const placeRef = useMemo(() => asking?.give, [asking]);
   const body = bare
     ? null
     : h(
@@ -2525,6 +2609,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           'div',
           {
             className: 'pu-timeline__sheet',
+            'data-parted': parted || undefined,
             ref: sheet,
             style: sheetStyle,
             // A menu or a popover the timeline opened is drawn at the end of the page, but React carries its events up
@@ -2549,19 +2634,22 @@ function TimelineBase(props: TimelineProps): JSX.Element {
               )
             : null,
           sorted.moments.length ? h('div', { className: 'pu-timeline__under', 'aria-hidden': true }, h(PlaceContext.Provider, { value: 'under' }, sorted.moments)) : null,
-          h(
-            'div',
-            {
-              className: 'pu-timeline__rows',
-              role: 'treegrid',
-              'aria-label': label,
-              'aria-rowcount': shown.length,
-              'aria-multiselectable': true,
-              'aria-busy': props.loading || undefined,
-              style: { height: `${tops[tops.length - 1]}px` } as CSSProperties,
-            },
-            drawn,
-          ),
+          parted
+            ? h('div', { key: 'part', className: 'pu-timeline__part', ref: placeRef }, h(PlaceContext.Provider, { value: 'rows' }, sorted.inRows))
+            : h(
+                'div',
+                {
+                  key: 'rows',
+                  className: 'pu-timeline__rows',
+                  role: 'treegrid',
+                  'aria-label': label,
+                  'aria-rowcount': shown.length,
+                  'aria-multiselectable': true,
+                  'aria-busy': props.loading || undefined,
+                  style: { height: `${tops[tops.length - 1]}px` } as CSSProperties,
+                },
+                drawn,
+              ),
           h(
             'div',
             { className: 'pu-timeline__overlay', 'aria-hidden': true },

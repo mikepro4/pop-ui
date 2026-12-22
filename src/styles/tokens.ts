@@ -161,6 +161,7 @@ export const TOKENS = [
   '--pu-timeline-at',
   '--pu-timeline-peek',
   '--pu-timeline-guide',
+  '--pu-timeline-dock',
   '--pu-foldstrip-at',
   '--pu-timeline-guide-on',
   '--pu-timeline-bar-tint',
