@@ -4,7 +4,7 @@ import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, type JSX } from 'react';
+import { act, createElement as h, useLayoutEffect, useRef, type JSX } from 'react';
 import { rememberOpener, returnFocus } from './focus.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
 
@@ -43,6 +43,30 @@ test('what is left of the very thing, else the next that stays and can take it, 
   assert.equal(on(), 'x');
   m.render(h(List, { things: ['B'] }));
   assert.ok(dom.document.activeElement === dom.document.body);
+});
+
+test('the next is by the order the list had last, not by the one it had when the keyboard came', () => {
+  const m = mount(h(List, { things: ['a', 'b', 'c'] }));
+  act(() => button('b').focus());
+  m.render(h(List, { things: ['a', 'b', 'x', 'c'] }));
+  assert.equal(on(), 'b');
+  m.render(h(List, { things: ['a', 'x', 'c'] }));
+  assert.equal(on(), 'x');
+});
+
+test('a thing that leaves as something else is given the keyboard leaves it there', () => {
+  const Field = ({ take }: { take: boolean }): JSX.Element => {
+    const el = useRef<HTMLInputElement | null>(null);
+    useLayoutEffect(() => {
+      if (take) el.current!.focus();
+    }, [take]);
+    return h('input', { ref: el, id: 'field' });
+  };
+  const page = (things: readonly string[], take: boolean): JSX.Element => h('div', null, h(Field, { take }), h(List, { things }));
+  const m = mount(page(['a', 'b'], false));
+  act(() => button('a').focus());
+  m.render(page(['b'], true));
+  assert.ok(dom.document.activeElement === dom.document.getElementById('field'));
 });
 
 test('a keyboard that is elsewhere is left there, and one that left by itself is not fetched back', () => {
