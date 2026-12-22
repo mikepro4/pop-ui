@@ -18,6 +18,7 @@ A prerelease of everything below is tagged `v0.2.0-rc.1`, its package attached t
 
 - `useLongPress` forgets only a lift its own press made: letting go of a hold that is not its own, it no longer takes away the lift another element's long press made for the same pointer (a row lifted by its hold inside a `Panel`, whose own long press lets that hold go, could not then be carried).
 - A `Sheet` does not start its own drag while something inside it is carried: it does not move by its body when a drag inside it has already taken the pointer (a row carried after a hold), where both moved at once.
+- `LayersRail`'s menu hides, shows, locks and unlocks as the tree's does: on every chosen layer when the tile it was opened on is one of them (else on that tile alone), in one commit that lists each layer with its own state before, so one undo puts them all back; its lines say Show and Unlock only when every one of those layers is hidden or locked. It acted on the one tile alone.
 
 ### Known issues
 
