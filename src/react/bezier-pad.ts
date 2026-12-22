@@ -11,10 +11,12 @@ import type { Bezier, Ease } from '../time/types.ts';
 import { readerOf, extentOf, traceEase, watchBox } from './ease-draw.ts';
 import { easeLines, isKeys, EASE_KEYS, copyText, pasteEase } from './ease-menu.ts';
 import { keySteps } from './key-steps.ts';
+import type { MenuEntry } from './menu-lines.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
-import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { DialField } from './dial-field.ts';
+import { writeValue } from './sums.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
 import { keepTyped } from './typing.ts';
@@ -35,6 +37,10 @@ export type BezierPadProps = {
   snap?: boolean;
   /** The four numbers under the pad. Default true. */
   numbers?: boolean;
+  /** Several curves at once: the pad stands empty and says so. */
+  mixed?: boolean;
+  /** Its right-click menu; a default is given; false: none of its own. */
+  menu?: readonly MenuEntry[] | false;
   disabled?: boolean | string;
   ref?: Ref<HTMLDivElement>;
 };
@@ -90,8 +96,22 @@ export function moveHandle(curve: Bezier, which: Which, x: number, y: number): B
   return which === 0 ? [nx, ny, curve[2], curve[3]] : [curve[0], curve[1], nx, ny];
 }
 
+type Painter = (ease: Ease | null) => void;
+/** Each pad's painter, by its root: a part that holds one draws a drag made beside it into it without a render. */
+const painters = new WeakMap<Element, Painter>();
+
+/**
+ * Draws `ease` into the pad whose root is `root` now, outside React (every frame of a drag made beside the pad); null
+ * draws what its props say again. Handles it shows follow a curve that has them. The next render draws from the props.
+ */
+export function paintPad(root: Element | null | undefined, ease: Ease | null): void {
+  if (root) painters.get(root)?.(ease);
+}
+
+const NO_SNAP: Snapped = { x: null, y: null };
+
 export function BezierPad(props: BezierPadProps): JSX.Element {
-  const { snap = true, numbers = true, disabled = false } = props;
+  const { snap = true, numbers = true, mixed = false, disabled = false } = props;
   // Drawn, and begun from: the easing given, or a commit of the pad's the application has not applied yet.
   const kept = useCommitHold<Ease>(() => pad.current?.ownerDocument.defaultView);
   const ease = kept.read(props.ease);
@@ -101,10 +121,13 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const latest = useLatest(props);
   const reason = useId();
   const kind = kindOf(ease);
-  const handles = bezierOf(ease);
+  const handles = mixed ? null : bezierOf(ease);
   const off = Boolean(disabled);
 
+  const root = useRef<HTMLDivElement | null>(null);
   const pad = useRef<HTMLDivElement | null>(null);
+  const square = useRef<SVGRectElement | null>(null);
+  const thirds = useRef<(SVGLineElement | null)[]>([null, null]);
   const curvePath = useRef<SVGPathElement | null>(null);
   const arms = useRef<(SVGLineElement | null)[]>([null, null]);
   const knobs = useRef<(SVGGElement | null)[]>([null, null]);
@@ -120,11 +143,12 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const [held, setHeld] = useState<Which | null>(null);
   const menu = useMenuPlace();
 
-  const range = useMemo(() => rangeFor(ease, handles), [ease]);
+  const range = useMemo(() => rangeFor(mixed ? 'linear' : ease, handles), [ease, mixed]);
   // While a handle moves, the range stands still, so the handle stays under the pointer.
   const frozen = useRef<Range | null>(null);
   const frame: Frame = { w: box.w, h: box.h, range: frozen.current ?? range };
   const drawing = drawingOf(frame, ease, handles);
+  const curveDrawn = mixed ? '' : drawing.curve;
 
   useBrowserLayoutEffect(() => {
     const el = pad.current;
@@ -136,15 +160,25 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
 
   const doc = (): Document | undefined => pad.current?.ownerDocument;
 
-  /** Draws a curve by ref: the path, the arms, the handles, the snap line and the numbers. */
+  /** Draws the square and its thirds by ref: they stand where the range puts 0 and 1. */
+  const paintSquare = (f: Frame): void => {
+    const [top, foot] = [yOf(f, 1), yOf(f, 0)];
+    square.current?.setAttribute('y', String(top));
+    square.current?.setAttribute('height', String(Math.max(0, foot - top)));
+    for (const line of thirds.current) {
+      line?.setAttribute('y1', String(top));
+      line?.setAttribute('y2', String(foot));
+    }
+  };
+  /** Draws a curve by ref: the square it stands on, the path, the arms, the handles, the snap line and the numbers. */
   const paint = (curve: Bezier, f: Frame, snapped: Snapped, numbers = true): void => {
     const spelled = spell(curve);
     const d = drawingOf(f, spelled, curve);
+    paintSquare(f);
     curvePath.current?.setAttribute('d', d.curve);
     d.handles?.forEach((p, i) => {
       const arm = arms.current[i];
-      arm?.setAttribute('x2', String(p.x));
-      arm?.setAttribute('y2', String(p.y));
+      for (const [name, at] of [['x1', p.cx], ['y1', p.cy], ['x2', p.x], ['y2', p.y]] as const) arm?.setAttribute(name, String(at));
       knobs.current[i]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
     });
     const line = snapLine.current;
@@ -159,9 +193,11 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         line.removeAttribute('data-off');
       } else line.setAttribute('data-off', '');
     }
+    // Written as the fields write them at rest, so no figure changes its form as a gesture ends.
     const inputs = numbers ? numbersBox.current?.querySelectorAll('input') : undefined;
+    const locale = doc()?.documentElement.lang;
     inputs?.forEach((input, i) => {
-      input.value = String(curve[i]);
+      input.value = writeValue(curve[i]!, { locale, decimals: 2, precision: 4 });
     });
     knobs.current.forEach((knob, i) => knob?.setAttribute('aria-valuetext', words.handleAt(two(curve[i * 2]!), two(curve[i * 2 + 1]!))));
   };
@@ -243,7 +279,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     onCancel: (gesture) => {
       const d = drag.current;
       if (!d) return;
-      paint(d.start, d.frame, { x: null, y: null });
+      paint(d.start, d.frame, NO_SNAP);
       end();
       latest.current.onCancel?.(d.back(), gesture);
     },
@@ -252,9 +288,35 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   // (what the application gives, or inside <HoldCommits> a commit it has not applied yet), as Value, the Dial and Handle
   // do: React redraws only what its props change, so a commit refused by leaving the easing as it was, or not applied,
   // would leave the handle where the gesture left it. Every gesture's end renders once, so this runs after it.
+  const paintDrawn = (numbers: boolean): void => {
+    if (handles) paint(handles, frame, NO_SNAP, numbers);
+    else {
+      paintSquare(frame);
+      curvePath.current?.setAttribute('d', curveDrawn);
+    }
+  };
   useBrowserLayoutEffect(() => {
-    if (!drag.current && !steps.live() && handles) paint(handles, frame, { x: null, y: null }, false);
+    if (!drag.current && !steps.live()) paintDrawn(false);
   });
+  const painter = useLatest<Painter>((next) => {
+    if (next === null) {
+      paintDrawn(true);
+      return;
+    }
+    const own = bezierOf(next);
+    const f = { ...frame, range: rangeFor(next, own) };
+    if (own) paint(own, f, NO_SNAP);
+    else {
+      paintSquare(f);
+      curvePath.current?.setAttribute('d', drawingOf(f, next, null).curve);
+    }
+  });
+  useBrowserLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    painters.set(el, (next) => painter.current(next));
+    return () => void painters.delete(el);
+  }, []);
   const padRef = useMemo(
     () => (el: HTMLDivElement | null) => {
       pad.current = el;
@@ -269,7 +331,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       keySteps<Ease>(() => ({
         input: (value, gesture) => {
           const b = bezierOf(value);
-          if (b) paint(b, { ...boxNow.current, range: frozen.current ?? rangeFor(value, b) }, { x: null, y: null });
+          if (b) paint(b, { ...boxNow.current, range: frozen.current ?? rangeFor(value, b) }, NO_SNAP);
           latest.current.onInput?.(value, gesture);
         },
         commit: (c) => {
@@ -294,6 +356,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
     steps.heed(event);
     if (isMenuKey(event)) {
+      if (props.menu === false) return;
       event.preventDefault();
       openMenu(placeAt(event.currentTarget));
       return;
@@ -408,15 +471,15 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
 
   const handleNames = [words.handleLeaving, words.handleArriving];
   const svgChildren = [
-    h('rect', { key: 'box', className: 'pu-bezierpad__box', x: xOf(frame, 0), y: yOf(frame, 1), width: Math.max(0, xOf(frame, 1) - xOf(frame, 0)), height: Math.max(0, yOf(frame, 0) - yOf(frame, 1)) }),
-    ...[1 / 3, 2 / 3].map((t) => h('line', { key: `grid${t}`, className: 'pu-bezierpad__grid', x1: xOf(frame, t), x2: xOf(frame, t), y1: yOf(frame, 1), y2: yOf(frame, 0) })),
+    h('rect', { key: 'box', ref: square, className: 'pu-bezierpad__box', x: xOf(frame, 0), y: yOf(frame, 1), width: Math.max(0, xOf(frame, 1) - xOf(frame, 0)), height: Math.max(0, yOf(frame, 0) - yOf(frame, 1)) }),
+    ...[1 / 3, 2 / 3].map((t, i) => h('line', { key: `grid${t}`, ref: (el: SVGLineElement | null) => void (thirds.current[i] = el), className: 'pu-bezierpad__grid', x1: xOf(frame, t), x2: xOf(frame, t), y1: yOf(frame, 1), y2: yOf(frame, 0) })),
     h('line', { key: 'snap', ref: snapLine, className: 'pu-bezierpad__snap', 'data-off': '', x1: 0, x2: 0, y1: 0, y2: 0 }),
     ...(drawing.handles
       ? drawing.handles.map((p, i) =>
           h('line', { key: `arm${i}`, ref: (el: SVGLineElement | null) => void (arms.current[i] = el), className: 'pu-bezierpad__arm', x1: p.cx, y1: p.cy, x2: p.x, y2: p.y }),
         )
       : []),
-    h('path', { key: 'curve', ref: curvePath, className: 'pu-bezierpad__curve', d: drawing.curve }),
+    h('path', { key: 'curve', ref: curvePath, className: 'pu-bezierpad__curve', d: curveDrawn }),
     ...(drawing.handles && handles
       ? drawing.handles.map((p, i) => {
           const which = i as Which;
@@ -451,31 +514,33 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       : []),
   ];
 
-  const menuLines = easeLines({
+  const menuLines = props.menu || easeLines({
     ease,
     words,
     doc,
     disabled: off,
+    mixed,
     set: (e) => commitSet(e, 'menu'),
   });
 
-  const note = h('p', { className: 'pu-bezierpad__note' }, words.notACurve[kind as keyof typeof words.notACurve] ?? words.kindNames[kind]);
+  const note = h('p', { className: 'pu-bezierpad__note' }, mixed ? messages.mixed : (words.notACurve[kind as keyof typeof words.notACurve] ?? words.kindNames[kind]));
   return h(
     Fragment,
     null,
     h(
       'div',
       {
-        ref: props.ref,
+        ref: joinRefs<HTMLDivElement | null>(root, props.ref),
         className: 'pu-bezierpad',
         role: 'group',
         'aria-label': label,
         'aria-describedby': typeof disabled === 'string' ? reason : undefined,
-        'data-kind': kind,
+        'data-kind': mixed ? undefined : kind,
+        'data-mixed': mixed ? '' : undefined,
         'data-dragging': held !== null ? '' : undefined,
         'data-disabled': off ? '' : undefined,
         // Only its own: a press or a right click inside a number's dial (drawn elsewhere) is not the pad's.
-        ...(off ? {} : ownEvents(press)),
+        ...(off || props.menu === false ? {} : ownEvents(press)),
       },
       h(
         'div',
