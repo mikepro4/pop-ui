@@ -41,6 +41,7 @@ test('a count over ninety-nine says 99+, and a reader hears every figure of it',
 test('max is the application’s: nine for a small icon, a round thousand, or none at all', () => {
   assert.deepEqual(read(one({ count: 10, max: 9 })), { seen: '9+', heard: '10' });
   assert.deepEqual(read(one({ count: 9, max: 9 })), { seen: '9', heard: '9' });
+  assert.deepEqual(read(one({ count: 10, max: 9.5 })), { seen: '9+', heard: '10' }, 'over nine and a half is over nine: never more than there are');
   assert.deepEqual(read(one({ count: 2839, max: 999 })), { seen: '999+', heard: '2,839' });
   const all = [100, 2839, 133_417].map((count) => read(one({ count, max: Infinity })));
   assert.deepEqual(all, [{ seen: '100', heard: '100' }, { seen: '2,839', heard: '2,839' }, { seen: '133k', heard: '133,417' }], 'written short, said whole');
@@ -66,7 +67,7 @@ test('a dot of which nothing is said is hidden from a reader; one that stands fo
   const dot = one({ dot: true, tone: 'key' })!;
   assert.equal(dot.getAttribute('aria-hidden'), 'true');
   assert.ok(dot.querySelector('.pu-badge__dot[data-pu-round]') !== null && dot.querySelector('.pu-badge__word') === null);
-  assert.deepEqual(read(one({ dot: true, count: 2839 })), { seen: '', heard: '2,839' });
+  assert.deepEqual([3, 2839].map((count) => read(one({ dot: true, count }))), [{ seen: '', heard: '3' }, { seen: '', heard: '2,839' }]);
 });
 
 test('a tone or a kind, never both; words and counts are neutral unless they are told', () => {
