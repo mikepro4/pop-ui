@@ -40,6 +40,11 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   dropInto?: boolean;
   /** Another layer is solo: this one dimmed. */
   dimmed?: boolean;
+  /** A group it stands in is hidden: drawn dimmed as a hidden row, its eye shown faint and not pressed. The eye still
+   *  acts on the layer itself. */
+  hiddenByGroup?: boolean;
+  /** A group it stands in is locked: its lock shown faint and not pressed. */
+  lockedByGroup?: boolean;
   solo?: boolean;
   /** Words of a find to mark in the name. */
   query?: string;
@@ -61,8 +66,9 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   ref?: Ref<HTMLDivElement>;
 };
 
-/** The marks as a reader hears them, in their fixed order: keyed, moves, loading, failed, hidden, locked, the tags. */
-export function marksSaid(node: LayerNode, words: LayersMessages): string {
+/** The marks as a reader hears them, in their fixed order: keyed, moves, loading, failed, hidden, locked (each its own,
+ *  or by its group), the tags. */
+export function marksSaid(node: LayerNode, words: LayersMessages, hiddenByGroup = false, lockedByGroup = false): string {
   const m = node.marks ?? {};
   const said: string[] = [];
   if (m.keyed) said.push(words.marks.keyed);
@@ -71,7 +77,9 @@ export function marksSaid(node: LayerNode, words: LayersMessages): string {
   else if (m.loading !== undefined) said.push(words.loadingShare(m.loading));
   if (m.failed !== undefined) said.push(words.couldNotDraw(m.failed));
   if (node.hidden) said.push(words.marks.hidden);
+  else if (hiddenByGroup) said.push(words.hiddenByGroup);
   if (node.locked) said.push(words.marks.locked);
+  else if (lockedByGroup) said.push(words.lockedByGroup);
   for (const tag of m.tags ?? []) said.push(tag.count !== undefined ? `${tag.label} ${tag.count}` : tag.label);
   return said.join(', ');
 }
@@ -168,6 +176,8 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     lifted = false,
     dropInto = false,
     dimmed = false,
+    hiddenByGroup = false,
+    lockedByGroup = false,
     solo = false,
     query,
     ordinal,
@@ -200,7 +210,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   });
 
   const m = node.marks ?? {};
-  const said = marksSaid(node, words);
+  const said = marksSaid(node, words, hiddenByGroup, lockedByGroup);
   const cut = nameCut === 'middle' && !findWords(query ?? '').length ? middleCut(node.name) : null;
   const long = [...node.name].length > 16;
   const nameEl = renaming
@@ -288,6 +298,8 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
       'data-holds': holdsSelected && !selected ? '' : undefined,
       'data-hidden': node.hidden || undefined,
       'data-locked': node.locked || undefined,
+      'data-hidden-by-group': (hiddenByGroup && !node.hidden) || undefined,
+      'data-locked-by-group': (lockedByGroup && !node.locked) || undefined,
       'data-away': m.away || undefined,
       'data-lifted': lifted || undefined,
       'data-into': dropInto || undefined,

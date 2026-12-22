@@ -42,6 +42,9 @@ export type LayersMessages = {
   lockNamed: (name: string) => string;
   /** The marks as a reader hears them, in the row's description. */
   marks: Readonly<Record<'keyed' | 'moves' | 'loading' | 'hidden' | 'locked' | 'failed', string>>;
+  /** In the row's description, for a layer that is not hidden (or locked) itself, in a group that is. */
+  hiddenByGroup: string;
+  lockedByGroup: string;
   addLayer: string;
   /** The eye and the lock of a hidden or locked layer: "Show Title", "Unlock Title". */
   showNamed: (name: string) => string;
@@ -96,6 +99,8 @@ export const LAYERS_MESSAGES: LayersMessages = {
   hideNamed: (name) => `Hide ${name}`,
   lockNamed: (name) => `Lock ${name}`,
   marks: { keyed: 'keyed', moves: 'moves', loading: 'loading', hidden: 'hidden', locked: 'locked', failed: 'could not be drawn' },
+  hiddenByGroup: 'hidden by its group',
+  lockedByGroup: 'locked by its group',
   addLayer: 'Add',
   showNamed: (name) => `Show ${name}`,
   unlockNamed: (name) => `Unlock ${name}`,

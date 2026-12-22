@@ -67,6 +67,9 @@ export type TreeRow = {
   open: boolean;
   /** Its place among neighbours of the same name, when the name repeats. */
   ordinal?: number;
+  /** A group it stands in, at any depth, is hidden or locked: so is what it holds, whatever its own switch says. */
+  hiddenAbove?: boolean;
+  lockedAbove?: boolean;
 };
 
 /** Where each layer is: its node, its group and its place there. */
@@ -131,7 +134,7 @@ export function nameHolds(name: string, words: readonly string[]): boolean {
  */
 export function flattenTree(nodes: readonly LayerNode[], isOpen: (id: string) => boolean, keep?: ReadonlySet<string>): TreeRow[] {
   const rows: TreeRow[] = [];
-  const visit = (list: readonly LayerNode[], parent: string | null, depth: number): void => {
+  const visit = (list: readonly LayerNode[], parent: string | null, depth: number, hidden: boolean, locked: boolean): void => {
     const seen = new Map<string, number>();
     const twice = new Set<string>();
     for (const node of list) {
@@ -148,11 +151,13 @@ export function flattenTree(nodes: readonly LayerNode[], isOpen: (id: string) =>
       const open = hasChildren && (keep ? true : isOpen(node.id));
       const row: TreeRow = { node, depth, parent, level: depth + 1, setSize: list.length, posInSet: i + 1, hasChildren, open };
       if (twice.has(node.name)) row.ordinal = ordinal;
+      if (hidden) row.hiddenAbove = true;
+      if (locked) row.lockedAbove = true;
       rows.push(row);
-      if (open) visit(node.children!, node.id, depth + 1);
+      if (open) visit(node.children!, node.id, depth + 1, hidden || Boolean(node.hidden), locked || Boolean(node.locked));
     });
   };
-  visit(nodes, null, 0);
+  visit(nodes, null, 0, false, false);
   return rows;
 }
 

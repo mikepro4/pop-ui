@@ -782,6 +782,8 @@ export function Layers(props: LayersProps): JSX.Element {
     };
     if (query) rowProps.query = query;
     if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
+    if (r.hiddenAbove) rowProps.hiddenByGroup = true;
+    if (r.lockedAbove) rowProps.lockedByGroup = true;
     const own = props.renderRow?.(node, rowProps);
     return own === undefined ? h(LayerRow, { key: id, ...rowProps }) : h('div', { key: id, style: { display: 'contents' } }, own);
   };

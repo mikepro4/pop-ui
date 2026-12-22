@@ -437,6 +437,35 @@ test('the eye and the lock: one commit each, a list of one; ⌥ on the eye is so
   assert.equal(m.all('.pu-layerrow[data-dimmed]').length, 7, 'every other row dimmed');
 });
 
+test('a row in a hidden or a locked group says so, at any depth, and its own eye and lock still act on the row itself', () => {
+  layout();
+  const got = heard();
+  const nodes: LayerNode[] = [
+    leaf('a', 'Alpha'),
+    { id: 'G', kind: 'group', name: 'Group', hidden: true, children: [leaf('c', 'Charlie', 'text', { hidden: true }), { id: 'H', kind: 'group', name: 'Inner', locked: true, children: [leaf('e', 'Echo', 'text', { marks: { keyed: true } }), leaf('x', 'Xray', 'text', { locked: true })] }] },
+  ];
+  const m = mount(h(Host, { got, nodes }));
+  const about = (id: string) => {
+    const row = rowEl(id)!;
+    const said = row.getAttribute('aria-describedby');
+    const on = ['eye', 'lock'].filter((w) => row.querySelector(`[data-act="${w}"]`)!.hasAttribute('data-on'));
+    return [said ? dom.document.getElementById(said)!.textContent : '', ...['data-hidden', 'data-hidden-by-group', 'data-locked', 'data-locked-by-group'].filter((k) => row.hasAttribute(k)), ...on.map((w) => `${w} pressed`)];
+  };
+  assert.deepEqual(about('a'), ['']);
+  assert.deepEqual(about('G'), ['hidden', 'data-hidden', 'eye pressed']);
+  assert.deepEqual(about('c'), ['hidden', 'data-hidden', 'eye pressed'], 'hidden itself: its own state alone');
+  assert.deepEqual(about('H'), ['hidden by its group, locked', 'data-hidden-by-group', 'data-locked', 'lock pressed']);
+  assert.deepEqual(about('e'), ['keyed, hidden by its group, locked by its group', 'data-hidden-by-group', 'data-locked-by-group']);
+  assert.deepEqual(about('x'), ['hidden by its group, locked', 'data-hidden-by-group', 'data-locked', 'lock pressed']);
+  click(rowEl('e')!.querySelector('[data-act="eye"]')!);
+  click(rowEl('e')!.querySelector('[data-act="lock"]')!);
+  assert.deepEqual(got.hide[0]!.value, [{ id: 'e', on: true }]);
+  assert.deepEqual(got.lock[0]!.value, [{ id: 'e', on: true }]);
+  // Shown again, the group's rows are themselves again.
+  m.render(h(Host, { got, nodes: [nodes[0]!, { ...nodes[1]!, hidden: false }] }));
+  assert.deepEqual(about('e'), ['keyed, locked by its group', 'data-locked-by-group']);
+});
+
 test('⇧ ⌘ H and ⇧ ⌘ L on the chosen rows: ONE commit each, every row in it with its own state before; a mixed choice is hidden whole', () => {
   layout();
   const got = heard();
