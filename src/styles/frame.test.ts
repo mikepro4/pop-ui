@@ -36,7 +36,13 @@ test('the edge: a target in the gap, 12 px short of each end, 6 px (24 under tou
 });
 
 test('the phone bar’s title and its state are one 44 px target', () => {
-  assert.equal(decl('& > .pu-topbar__title', 'min-block-size'), 'var(--pu-target)');
+  assert.equal(decl('& .pu-topbar__title', 'min-block-size'), 'var(--pu-target)');
+  // The state lies over the name's button: a press goes through its words, and not through a control of its own there.
+  assert.equal(decl('.pu-topbar__under', 'pointer-events'), 'none');
+  assert.equal(decl('& :is(button, a[href], input, [role="button"])', 'pointer-events'), 'auto');
+  // Each leaves the other its line, in the same terms: the name's own size over, the state's under.
+  assert.equal(decl('.pu-topbar__under', 'margin-block-start'), 'calc(1.2 * var(--pu-type-title))');
+  assert.equal(decl('&[data-under] > .pu-topbar__title', 'padding-block-end'), 'calc(1.2 * var(--pu-type-sm))');
 });
 
 test('a contrast theme: the edge in hand, the chosen tab and the rails keep the system’s colours', () => {

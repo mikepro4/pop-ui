@@ -263,10 +263,10 @@
     border-radius: 0;
     box-shadow: none;
 
-    & > .pu-topbar__title {
+    & .pu-topbar__title {
       display: flex;
-      flex: 1 1 auto;
       flex-direction: column;
+      grid-area: 1 / 1;
       align-items: flex-start;
       justify-content: center;
       block-size: auto;
@@ -282,6 +282,20 @@
     }
   }
 
+  /* The name and its state under it lie one over the other in one cell, each leaving the other its line: the name's
+     button is as large as both, and a press on the state goes through to it, but for a control that stands there. */
+  .pu-topbar__named {
+    position: relative;
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+
+    &[data-under] > .pu-topbar__title {
+      padding-block-end: calc(1.2 * var(--pu-type-sm));
+    }
+  }
+
   .pu-topbar__line {
     max-inline-size: 100%;
     overflow: hidden;
@@ -290,12 +304,22 @@
   }
 
   .pu-topbar__under {
-    max-inline-size: 100%;
+    grid-area: 1 / 1;
+    align-self: center;
+    box-sizing: border-box;
+    min-block-size: calc(1.2 * var(--pu-type-sm));
+    margin-block-start: calc(1.2 * var(--pu-type-title));
+    padding-inline: 4px;
     overflow: hidden;
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
     text-overflow: ellipsis;
     white-space: nowrap;
+    pointer-events: none;
+
+    & :is(button, a[href], input, [role="button"]) {
+      pointer-events: auto;
+    }
   }
 
   /* A contrast theme: Add… and the bar keep a drawn edge. */
