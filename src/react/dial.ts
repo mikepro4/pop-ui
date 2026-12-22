@@ -18,12 +18,13 @@ import { Keyframe } from './keyframe.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
-import { decimalsOf, precisionOf, readTyped, roundTo, settleValue, stepFactor, writeValue } from './sums.ts';
+import { decimalsOf, goRound, nextMark, precisionOf, readTyped, roundTo, settleValue, stepFactor, writeValue } from './sums.ts';
+export { nextMark };
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
 import { placeOf as pressPlace, useOwnMenu } from './part-menu.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
-import { useValue } from './use-value.ts';
+import { useValueInside } from './use-value.ts';
 import type { Controlled, Keyed } from './value.ts';
 
 export type DialProps = Omit<ValueSpec, 'value'> &
@@ -79,35 +80,19 @@ export const SLOW = 0.25;
 export const SLOWER = 0.08;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const inPx = (x: number): string => `${Math.round(x * 100) / 100}px`;
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
 /** The length the whole range is drawn along: pixelsPerStep for each step, held between 480 and 2,400 px. */
-export function dialSpan(o: { min?: number | undefined; max?: number | undefined; step: number; pixelsPerStep: number }): number | null {
+export function dialSpan(o: { min?: number | undefined; max?: number | undefined; step: number; pixelsPerStep: number; most?: number | undefined }): number | null {
   if (o.min === undefined || o.max === undefined || !(o.max > o.min) || !(o.step > 0)) return null;
-  return clamp(((o.max - o.min) / o.step) * o.pixelsPerStep, 480, 2400);
+  return clamp(((o.max - o.min) / o.step) * o.pixelsPerStep, 480, o.most ?? 2400);
 }
 
 /** What minus and plus move: a step, or a hundredth of the range when it has more than 200 steps. */
 export function buttonStep(o: { min?: number | undefined; max?: number | undefined; step: number }): number {
   if (o.min === undefined || o.max === undefined) return o.step;
   return (o.max - o.min) / o.step > 200 ? (o.max - o.min) / 100 : o.step;
-}
-
-/** How close to a mark of the scale a value may be and still stand on it: a thousandth of the distance between marks. */
-const ON_MARK = 0.001;
-
-/**
- * The value a press of minus (−1) or plus (+1) gives: a neighbouring mark of the dial's scale, whose marks stand every
- * `spacing` from `firstMark`. Counted in marks: the mark at or just under the value, and the one over it. A value on a
- * mark goes to the next mark either way; a value between two goes to the mark on the side asked for.
- */
-export function nextMark(value: number, direction: 1 | -1, spacing: number, firstMark = 0): number {
-  if (!(spacing > 0)) return value;
-  const inMarks = (value - firstMark) / spacing;
-  const under = Math.floor(inMarks + ON_MARK);
-  const standsOnIt = inMarks - under <= ON_MARK;
-  const mark = direction > 0 ? under + 1 : standsOnIt ? under - 1 : under;
-  return firstMark + mark * spacing;
 }
 
 /** How fine a finger moves the scale at a speed (px per ms, smoothed): 1, a half, or a fifth. */
@@ -143,7 +128,21 @@ type Live = {
 type Run = { frame: number; detach: () => void };
 type StepRun = { gesture: string; from: number; back: () => number; current: number; timer: ReturnType<typeof setTimeout> };
 
-function DialBase(props: DialProps): JSX.Element {
+/** What a part of POP UI's that opens the Dial for a number of its own kind (degrees) asks beyond its props. */
+export type DialInside = {
+  /** What minus and plus move. */
+  by?: number;
+  /** The most the whole range is drawn along, in px. */
+  most?: number;
+  /** Steps from one long tick to the next. Default 5. */
+  long?: number;
+  /** Where the steps are counted from, when it is not the least the Dial may be. */
+  from?: number;
+  /** A range that closes on itself: brings a value past an end in at the other, however it got there. */
+  bring?: (value: number) => number;
+};
+
+export function DialBase(props: DialProps & DialInside): JSX.Element {
   const { label, step, resetValue, min, max, unit, units, precision: givenPrecision, format, keyed = 'none', onKey, pixelsPerStep = 8, about, compact = false, typing, onMenu, track, mixed = false, disabled = false, className } = props;
   const messages = useMessages();
   const reasonId = useId();
@@ -171,8 +170,12 @@ function DialBase(props: DialProps): JSX.Element {
   const touch = useTouchScope(() => root.current);
   const typingMode = typing ?? (touch ? 'pad' : 'keyboard');
   const precision = givenPrecision ?? precisionOf(step);
-  const span = dialSpan({ min, max, step, pixelsPerStep });
+  const span = dialSpan({ min, max, step, pixelsPerStep, most: props.most });
+  const pressBy = props.by ?? buttonStep({ min, max, step });
   const bounded = span !== null && min !== undefined && max !== undefined;
+  const { bring } = props;
+  // Its ticks are counted, as its steps are, from another place than its least.
+  const counted = bounded && props.from !== undefined && props.from !== min;
   // Pixels of the scale per unit of the value.
   const perUnit = bounded ? span / (max - min) : pixelsPerStep / step;
   const origin = bounded ? min : resetValue;
@@ -180,6 +183,8 @@ function DialBase(props: DialProps): JSX.Element {
   // Where the scale stands for a value: a missing one (not a finite number) leaves it at the middle of its range, or
   // at the reset value when it has none, with the needle over no number.
   const placeOf = (v: number): number => (Number.isFinite(v) ? xOf(v) : bounded ? span / 2 : 0);
+  // Where the reset value stands, with the scale at x: in a range that closes on itself, the nearer way round.
+  const resetFrom = (x: number): number => (bring && span !== null ? x + goRound(xOf(resetValue) - x, -span / 2, span / 2) : xOf(resetValue));
 
   const commitOut = (c: Commit<number>): void => {
     if (latest.current.props.value === undefined) setOwn(c.value);
@@ -201,7 +206,7 @@ function DialBase(props: DialProps): JSX.Element {
     latest.current.props.onCancel?.(b, gesture);
   };
 
-  const v = useValue({
+  const v = useValueInside({
     label,
     value,
     step,
@@ -218,9 +223,9 @@ function DialBase(props: DialProps): JSX.Element {
     onCommit: commitOut,
     onCancel: valueCancel,
     draw: (at) => draw(at),
-  });
+  }, bring ? { bring } : {});
 
-  const latest = useLatest({ props, value, given, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed });
+  const latest = useLatest({ bring, resetFrom, countFrom: props.from ?? min, props, value, given, min, max, step, resetValue, label, messages, unit, off, xOf, perUnit, origin, bounded, precision, format, mixed, pressBy });
 
   const write = (at: number): string => {
     const l = latest.current;
@@ -229,7 +234,7 @@ function DialBase(props: DialProps): JSX.Element {
     const locale = root.current?.ownerDocument.documentElement.lang || 'en';
     return writeValue(at, { locale, decimals: decimalsOf(l.step), precision: l.precision });
   };
-  const settle = (at: number): number => settleValue(at, { min: latest.current.min, max: latest.current.max, precision: latest.current.precision });
+  const settle = (at: number): number => settleValue(latest.current.bring?.(at) ?? at, { min: latest.current.min, max: latest.current.max, precision: latest.current.precision });
 
   /** The scale, the dot, the number and the slider's value, written to the elements: no render. */
   function draw(at: number, x?: number): void {
@@ -237,7 +242,9 @@ function DialBase(props: DialProps): JSX.Element {
     const el = root.current;
     if (!el) return;
     const busy = live.current !== null || run.current !== null || stepRun.current !== null;
-    el.style.setProperty('--pu-dial-x', `${Math.round((x ?? placeOf(at)) * 100) / 100}px`);
+    const stands = x ?? placeOf(at);
+    el.style.setProperty('--pu-dial-x', inPx(stands));
+    if (l.bring) el.style.setProperty('--pu-dial-reset', inPx(l.resetFrom(stands)));
     if (Math.abs(at - l.resetValue) < l.step / 2) el.setAttribute('data-at-reset', '');
     else el.removeAttribute('data-at-reset');
     const text = l.mixed && !busy ? l.messages.mixed : write(at);
@@ -282,6 +289,8 @@ function DialBase(props: DialProps): JSX.Element {
   const ticks = (before: number, after: number): void => {
     const l = latest.current;
     const r = l.resetValue;
+    // Past the seam of a scale that closes on itself, nothing was crossed on the way.
+    if (l.bring && l.min !== undefined && l.max !== undefined && Math.abs(after - before) > (l.max - l.min) / 2) return;
     if ((before < r && after >= r) || (before > r && after <= r) || (after !== before && (after === l.min || after === l.max))) tick(root.current?.ownerDocument.defaultView);
   };
   const setFine = (fine: number | null): void => {
@@ -299,11 +308,13 @@ function DialBase(props: DialProps): JSX.Element {
     const l = latest.current;
     const raw = l.origin + x / l.perUnit;
     const grid = l.step * Math.min(1, fine);
-    const base = l.bounded ? (l.min as number) : l.resetValue;
+    const base = l.bounded ? (l.countFrom as number) : l.resetValue;
     return settle(grid > 0 ? base + Math.round((raw - base) / grid) * grid : raw);
   };
   const limitX = (x: number): number => {
     const l = latest.current;
+    // A scale that closes on itself goes on from its other end.
+    if (l.bring && l.min !== undefined && l.max !== undefined) return goRound(x, l.xOf(l.min), l.xOf(l.max));
     return clamp(x, l.min === undefined ? -Infinity : l.xOf(l.min), l.max === undefined ? Infinity : l.xOf(l.max));
   };
 
@@ -340,8 +351,9 @@ function DialBase(props: DialProps): JSX.Element {
       last = t;
       velocity *= FRICTION ** (dt / (1000 / 60));
       const before = s.current;
-      const x = limitX(s.x - velocity * dt);
-      const atEnd = x !== s.x - velocity * dt;
+      const to = s.x - velocity * dt;
+      const x = limitX(to);
+      const atEnd = x !== to && !latest.current.bring;
       s.x = x;
       const next = valueAt(x, 1);
       s.current = next;
@@ -383,7 +395,7 @@ function DialBase(props: DialProps): JSX.Element {
     }
     clearTimeout(r.timer);
     const before = r.current;
-    r.current = settle(nextMark(before, sign, buttonStep({ min: l.min, max: l.max, step: l.step }), l.min ?? 0));
+    r.current = settle(nextMark(before, sign, l.pressBy, l.countFrom ?? 0));
     input(r.current, r.gesture);
     ticks(before, r.current);
     r.timer = setTimeout(endSteps, STEP_RUN_MS);
@@ -548,7 +560,7 @@ function DialBase(props: DialProps): JSX.Element {
   }, [typingNow]);
   const fieldKeys = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
     const l = latest.current;
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !bring) {
       const typed = readTyped(event.currentTarget.value, { current: l.value, unit: l.unit, units, min: l.min, max: l.max });
       if (typed !== null && l.min !== undefined && l.max !== undefined && (typed < l.min || typed > l.max)) {
         announce(l.messages.outOfRange(l.min, l.max, settle(typed)), root.current?.ownerDocument);
@@ -580,7 +592,7 @@ function DialBase(props: DialProps): JSX.Element {
     : {};
 
   const shown = mixed ? messages.mixed : v.shown || '–';
-  const byWords = write(buttonStep({ min, max, step }));
+  const byWords = write(pressBy);
   const said = mixed ? messages.mixed : v.said;
   const head = createElement(
     'div',
@@ -639,7 +651,9 @@ function DialBase(props: DialProps): JSX.Element {
       'aria-orientation': 'horizontal',
       'aria-disabled': off || undefined,
       'aria-describedby': [about !== undefined ? aboutId : '', reason ? reasonId : ''].filter(Boolean).join(' ') || undefined,
-      'data-bounded': bounded || undefined,
+      // With no end to its scale the ticks run the whole ruler.
+      'data-bounded': (bounded && !bring) || undefined,
+      'data-counted': counted || undefined,
       'data-pu-no-drag': '',
       ...ownEvents({ onKeyDown: onRulerKey, onKeyUp: v.trackProps.onKeyUp }),
       onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -648,7 +662,7 @@ function DialBase(props: DialProps): JSX.Element {
     },
     createElement(
       'div',
-      { className: 'pu-dial__scale', style: span !== null ? { width: `${span}px` } : undefined },
+      { className: 'pu-dial__scale', style: span !== null && !bring ? { width: `${span}px` } : undefined },
       track ? createElement('div', { className: 'pu-dial__paint', style: { background: track } }) : null,
       createElement('span', { className: 'pu-dial__dot', 'aria-hidden': true }),
     ),
@@ -684,6 +698,7 @@ function DialBase(props: DialProps): JSX.Element {
     ...(unit !== undefined ? { unit } : {}),
     ...(units !== undefined ? { units } : {}),
     resetValue,
+    ...(bring ? { bring } : {}),
     onDone: (at: number) => {
       setTypingNow(null);
       v.set(at, undefined, 'pad');
@@ -699,7 +714,7 @@ function DialBase(props: DialProps): JSX.Element {
       {
         ref: joinRefs<HTMLDivElement | null>(root, props.ref),
         className: cx('pu-dial', className),
-        style: { '--pu-dial-x': `${Math.round(placeOf(value) * 100) / 100}px`, '--pu-dial-reset': `${Math.round(xOf(resetValue) * 100) / 100}px` } as Record<string, string>,
+        style: { '--pu-dial-x': inPx(placeOf(value)), '--pu-dial-reset': inPx(resetFrom(placeOf(value))), ...(props.long ? { '--pu-dial-long': String(props.long) } : {}), ...(counted ? { '--pu-dial-from': inPx(xOf(props.from as number)) } : {}) } as Record<string, string>,
         'data-keyed': keyed === 'none' ? undefined : keyed,
         'data-mixed': mixed || undefined,
         'data-disabled': off || undefined,
@@ -747,8 +762,8 @@ export function typedOn(figure: Figure, key: PadKey, resetValue?: number): Figur
 }
 
 /** POP UI's own number pad (a phone's decimal pad has no minus): a modal sheet fitted to its keys. */
-function NumberPad(props: NumberPadProps): JSX.Element {
-  const { open, label, value, step, min, max, unit, units, resetValue, onDone, onClose } = props;
+function NumberPad(props: NumberPadProps & Pick<DialInside, 'bring'>): JSX.Element {
+  const { bring, open, label, value, step, min, max, unit, units, resetValue, onDone, onClose } = props;
   const messages = useMessages();
   const [figure, setFigure] = useState<Figure>(BLANK);
   const home = useRef<HTMLDivElement | null>(null);
@@ -761,8 +776,8 @@ function NumberPad(props: NumberPadProps): JSX.Element {
   const write = (at: number): string => writeValue(at, { locale: locale(), decimals: decimalsOf(step), precision });
   const typed = figure.digits === '' ? null : `${figure.negative ? '-' : ''}${figure.digits}`;
   const read = typed === null ? null : readTyped(typed, { current: value, unit, units, min, max });
-  const kept = read === null ? null : settleValue(read, { min, max, precision });
-  const outside = read !== null && kept !== null && kept !== read && min !== undefined && max !== undefined;
+  const kept = read === null ? null : settleValue(bring?.(read) ?? read, { min, max, precision });
+  const outside = !bring && read !== null && kept !== null && kept !== read && min !== undefined && max !== undefined;
   const note = outside && kept !== null ? messages.outOfRange(min as number, max as number, kept) : undefined;
 
   const finish = (): void => {

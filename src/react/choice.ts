@@ -2,9 +2,9 @@
 // What the parts for choosing and typing share: the value in force (given, a commit held for a late store, or the
 // part's own when uncontrolled) with the one way it is committed; how a part stands in a row (its name, what the row
 // says of it, whether it is off, whether it is keyed); and its caption under a finger.
-import { createElement, useContext, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement, type RefObject } from 'react';
+import { createElement, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement, type RefObject } from 'react';
 import { useCommitHold, type CommitHold } from './commit-hold.ts';
-import { RowContext, type RowAround } from './row-context.ts';
+import { useRow, type RowAround } from './row-context.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import type { Controlled } from './value.ts';
@@ -63,9 +63,9 @@ export type Standing = {
   keyed: 'some' | 'here' | undefined;
 };
 
-/** How a part stands where it is drawn: alone, or as the control of a ValueRow.Custom. */
-export function useStanding(label: string, disabled: boolean | string | undefined): Standing {
-  const row = useContext(RowContext);
+/** How a part stands where it is drawn (`home` finds its element): alone, or as the control of a ValueRow.Custom. */
+export function useStanding(label: string, disabled: boolean | string | undefined, home: RefObject<Element | null>): Standing {
+  const row = useRow(home);
   const given = disabled || row?.disabled || false;
   const reason = typeof given === 'string' ? given : undefined;
   return {

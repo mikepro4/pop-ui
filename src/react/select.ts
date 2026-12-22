@@ -443,7 +443,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   // the sheet closes and gives it the focus back.
   const fieldRef = useMemo(() => joinRefs<HTMLButtonElement | null>(field, props.ref), [props.ref]);
   const { value: given, hold, commit } = useChoice<T | null>(props, field);
-  const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled);
+  const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled, field);
   const touch = useTouchScope(() => field.current);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

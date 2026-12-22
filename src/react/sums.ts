@@ -188,11 +188,12 @@ export function roundTo(value: number, decimals: number): number {
   return rounded === 0 ? 0 : rounded;
 }
 
-/** A value rounded to its precision, then held inside its limits. A missing limit does not bound it. */
+/** A value rounded to its precision and held inside its limits; at a limit or past it, that limit exactly, however many
+ *  decimals it has. A missing limit does not bound it. */
 export function settleValue(value: number, limits: { min?: number | undefined; max?: number | undefined; precision: number }): number {
-  const rounded = roundTo(value, limits.precision);
   const low = limits.min ?? -Infinity;
   const high = limits.max ?? Infinity;
+  const rounded = value >= high || value <= low ? value : roundTo(value, limits.precision);
   return Math.min(high, Math.max(low, rounded));
 }
 
@@ -223,4 +224,38 @@ export function writeValue(value: number, options: { locale?: string | undefined
   }
   const shown = roundTo(value, most);
   return writer.format(shown === 0 ? 0 : shown);
+}
+
+/** How close to a mark of the scale a value may be and still stand on it: a thousandth of the distance between marks. */
+const ON_MARK = 0.001;
+
+/**
+ * The value a press of minus (−1) or plus (+1) gives: a neighbouring mark of the dial's scale, whose marks stand every
+ * `spacing` from `firstMark`. Counted in marks: the mark at or just under the value, and the one over it. A value on a
+ * mark goes to the next mark either way; a value between two goes to the mark on the side asked for.
+ */
+export function nextMark(value: number, direction: 1 | -1, spacing: number, firstMark = 0): number {
+  if (!(spacing > 0)) return value;
+  const inMarks = (value - firstMark) / spacing;
+  const under = Math.floor(inMarks + ON_MARK);
+  const standsOnIt = inMarks - under <= ON_MARK;
+  const mark = direction > 0 ? under + 1 : standsOnIt ? under - 1 : under;
+  return firstMark + mark * spacing;
+}
+
+/**
+ * A value brought into one round of a scale that closes on itself (degrees): a value already between `low` and `high`
+ * (both ends included) is left as it is, any other goes round by whole rounds until it is. Past 180 in −180 to 180
+ * comes −180; 370 in 0 to 360 is 10.
+ */
+export function goRound(value: number, low: number, high: number): number {
+  const round = high - low;
+  if (!Number.isFinite(value) || !(round > 0) || (value >= low && value <= high)) return value;
+  return value - Math.floor((value - low) / round) * round;
+}
+
+/** A sum or a difference of values without the dust of binary fractions (0.3 − 0.1 is 0.2), and nothing else rounded:
+ *  for a limit worked out from another number, which must be exactly where that number leaves it. */
+export function tidy(value: number): number {
+  return roundTo(value, 12);
 }

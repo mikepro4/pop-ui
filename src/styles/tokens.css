@@ -223,6 +223,7 @@
     --pu-sheet-grab: 16px;
     --pu-dial-step: 8px;
     --pu-dial-ruler: 52px;
+    --pu-dial-long: 5;
     /* A button: the room between its icon and its word. */
     --pu-button-gap: 6px;
     /* A tooltip's corner, and a key's tile: its height (and least width) and its letters. */
@@ -345,6 +346,12 @@
     --pu-chips-hue: 18%;
     --pu-chips-fade: 16px;
     --pu-chips-some: 4px;
+    /* A range's groove, the dark ring that parts its ends from any paint under them, and an end on a paint, which
+       stands on the work and so is the same in both themes. An angle's dial, a pair's link and a range's ends change
+       with density (scopes.css). */
+    --pu-range-groove: 4px;
+    --pu-range-ring: rgb(0 0 0 / 0.6);
+    --pu-range-over: var(--pu-raw-white);
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

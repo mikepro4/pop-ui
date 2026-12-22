@@ -10,6 +10,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState } from 'react';
 import { buttonStep, Dial, dialSpan, fineFor, STEP_RUN_MS, TYPE_WAIT_MS, type DialProps } from './dial.ts';
+import { dotFrom } from './numbers.test-helper.ts';
 import type { Commit } from './types.ts';
 import { ValueRow } from './value-row.ts';
 
@@ -597,4 +598,25 @@ test('the ruler is handed to its drag once: drawing the Dial again adds no liste
   for (const value of [0.13, 0.27, 0.46, 0.58, 0.71]) m.render(h(Dial, { ...props, value } as DialProps));
   assert.equal(root().querySelector('.pu-dial__number')?.textContent, '0.71', 'it drew again');
   assert.equal(added, 0, 'no listener added to the ruler');
+});
+
+test('the reset dot stands where the reset value is on the scale: under the needle there, and nowhere else', async () => {
+  for (const [value, more, px] of [
+    [7, {}, 0],
+    [10, {}, -24],
+    [4, {}, 24],
+    [7, { min: 0, max: 100 }, 0],
+    [10, { min: 0, max: 100 }, -24],
+  ] as const) {
+    const m = dial(newLog(), { value, defaultValue: undefined, min: undefined, max: undefined, step: 1, resetValue: 7, ...more } as unknown as Partial<DialProps>);
+    assert.equal(dotFrom(root()), px, `at ${value}, ${JSON.stringify(more)}`);
+    m.unmount();
+  }
+  const m = dial(newLog(), { value: 7, defaultValue: undefined, min: undefined, max: undefined, step: 1, resetValue: 7 } as unknown as Partial<DialProps>);
+  placeAt(ruler(), { left: 0, top: 0, width: 340, height: 52 });
+  await act(async () => pointer(ruler(), 'pointerdown', 200));
+  await move(ruler(), [192, 176]);
+  assert.equal(dotFrom(root()), -24, 'and it moves with the scale while it is dragged');
+  await act(async () => pointer(ruler(), 'pointerup', 176));
+  m.unmount();
 });

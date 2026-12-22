@@ -70,7 +70,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
   const segments = useRef(new Map<T, HTMLButtonElement>()).current;
   const options = props.options.map((o): SegmentedOption<T> => (typeof o === 'string' ? { value: o, label: o } : o));
   const { value: given, hold, commit, apply } = useChoice<T>(props, root);
-  const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled);
+  const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled, root);
   // Where arrows still held have got to: drawn chosen, committed at their release.
   const [stepAt, setStepAt] = useState<{ value: T } | null>(null);
   const reached = useRef<T | null>(null);

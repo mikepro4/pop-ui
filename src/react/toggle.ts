@@ -65,7 +65,7 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
   const id = props.id ?? own;
   const input = useRef<HTMLInputElement | null>(null);
   const { value, commit } = useChoice<boolean>(props, input);
-  const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled);
+  const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled, input);
   const showLabel = props.showLabel ?? row === null;
   const on = value && !partly;
   const locked = off || loading;
