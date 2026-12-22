@@ -783,3 +783,33 @@ test('a gradient’s stops, from dist: the part renders on a server, its sums ar
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('the surfaces that answer, from dist: the parts render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Dialog', 'Confirm', 'useConfirm', 'Toaster', 'useToast', 'Badge', 'EmptyState']) assert.equal(typeof draft[name], 'function', name);
+  const html = renderToString(
+    h(draft.Toaster, null,
+      h('span', null, 'Chat', h(draft.Badge, { on: true, count: 120, label: '120 unread' })),
+      h(draft.EmptyState, { title: 'No keys yet', text: 'Add a motion.' }),
+      h(draft.Confirm, { open: true, title: 'Delete 3 layers?', confirm: 'Delete', onAnswer() {} }),
+    ),
+  );
+  assert.match(html, /<span class="pu-badge" data-form="count"[^>]*><span class="pu-badge__word"[^>]*aria-hidden="true">99\+<\/span><span class="pu-badge__said">120 unread<\/span>/);
+  assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
+  assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
+  assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 27743,
+  // 28803, 29193, 31325, 1321 and 599. The first four carry Sheet, Button, the tooltip and the menu they join (27568 by
+  // themselves); beside those Dialog adds 3.4 kB, Confirm with useConfirm 1 more, and the Toaster 5.4.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { Dialog: 30500, Confirm: 31700, useConfirm: 32100, Toaster: 34500, Badge: 1450, EmptyState: 660 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
