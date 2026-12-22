@@ -20,6 +20,8 @@ import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
 import { ariaKeys } from './key-format.ts';
 import { US_SIGNS } from './key-names.ts';
+import { defineKeys } from './key-table.ts';
+import { KeysSheet } from './keys-sheet.ts';
 import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
@@ -98,6 +100,7 @@ const STAGES: Stage[] = [
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
+  { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
   { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
@@ -115,6 +118,7 @@ const ELSEWHERE: Record<string, string> = {
   'top-bar.ts': '⌘ S is the application’s save',
   'text-field.ts': '⇧ ↵: walked below, in the field',
   'editor-shell.ts': 'its keys are matched from the same string they are written from',
+  'keys-sheet-messages.ts': 'no key: the sheet’s name, “Keys”',
 };
 
 /** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. A list says once the keys

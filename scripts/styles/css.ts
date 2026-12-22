@@ -80,6 +80,7 @@ export const SHEETS = [
   'components/badge.css',
   'components/empty-state.css',
   'components/palette.css',
+  'components/keys-sheet.css',
 ] as const;
 
 export function stripComments(text: string): string {

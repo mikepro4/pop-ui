@@ -1,0 +1,453 @@
+/*
+ * KeysSheet: every key of an application over the foot of its editor.
+ *
+ *   sheet      8 px from the window's sides and foot, 392 px tall and never more than the window less 120; the panel's
+ *              ground, radius 12, the floating shadow. Under every floating part: a menu or a popover opens over it
+ *   head       44 px over a hairline: its name, the search (a well of 24 px, 240 wide), the places as chips on one line
+ *              that scrolls under a fade, Close
+ *   columns    each as wide as its longest row and at least 248 px, 18 apart; a group is never parted. As many as fit, and
+ *              together as wide as the room: worked out by the script, which writes their height and their least width
+ *   group      its name at 11 px in ink 3, its rows, 12 px under them
+ *   row        24 px, straight, a hairline along the top of every one but the first; the words on one line in ink 2, the
+ *              key's tiles at the end, 10 px after them
+ *   side       470 px on a darker ground of its own after a hairline: the keyboard, then what the row does and where it
+ *              works, on a fixed three lines, so that the keyboard stands still
+ *
+ *   hover      the row takes the well's fill and ink 1, and its keys light in 140 ms; it keeps them until another does.
+ *              The row the arrows moved to looks the same
+ *   at rest    the first row's keys are lit, and no row is filled
+ *   off        a row whose key is a single letter, while those are turned off: struck through, in the disabled ink
+ *   loading    three columns of rows still to come
+ *
+ * Under a finger, where it is asked for: a full Sheet, one column of rows of 52 px, no keyboard.
+ *
+ * The keyboard: keys of 26 px (the top row 14) 3 px apart, from edge to edge 30 px on a Mac's and 27 on a PC's, whole
+ * numbers both, so that no gap is drawn wider than the next. It reads left to right in any page.
+ */
+
+@layer pop-ui.components {
+  .pu-keyssheet {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+    /* A press held on a row opens the sheet's menu: it selects no words. */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-keyssheet[data-form="foot"] {
+    position: fixed;
+    inset-inline: 8px;
+    bottom: max(8px, var(--pu-safe-bottom));
+    z-index: calc(var(--pu-z-modal) - 1);
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: min(var(--pu-keyssheet-h), calc(var(--pu-viewport-h) - 120px));
+    overflow: hidden;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    transform-origin: bottom center;
+    animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-keyssheet__main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the head */
+
+  .pu-keyssheet__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-2);
+    height: 44px;
+    padding-inline: 14px var(--pu-space-2);
+    box-shadow: 0 var(--pu-hairline) 0 var(--pu-line);
+  }
+
+  .pu-keyssheet__title {
+    flex: none;
+    margin: 0;
+    font: var(--pu-weight-title) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-keyssheet__find {
+    --pu-iconbutton: calc(max(24px, var(--pu-control-sm)) - 4px);
+
+    display: flex;
+    flex: 0 1 240px;
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    min-width: 120px;
+    height: max(24px, var(--pu-control-sm));
+    padding-inline: var(--pu-space-2) var(--pu-space-0-5);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-3);
+
+    &:focus-within {
+      box-shadow: var(--pu-focus-ring);
+    }
+  }
+
+  .pu-keyssheet__field {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+    outline: none;
+    appearance: none;
+    user-select: text;
+    -webkit-user-select: text;
+
+    &:focus {
+      box-shadow: none;
+    }
+
+    &::placeholder {
+      color: var(--pu-ink-3);
+    }
+  }
+
+  .pu-keyssheet__places {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .pu-keyssheet__close {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  /* -------------------------------------------------------------------------------------------- the columns */
+
+  .pu-keyssheet__letters {
+    flex: none;
+    margin: 0;
+    padding: 10px 20px 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type) / 1.35 var(--pu-font-sans);
+  }
+
+  .pu-keyssheet__body {
+    flex: 1;
+    min-height: 0;
+    padding: 10px 14px 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Where a bar takes room it is kept, so that a search that finds little moves nothing sideways. */
+    scrollbar-gutter: stable;
+  }
+
+  /* The script writes its height, and a least width for each group, so that the columns fill the room. */
+  .pu-keyssheet__columns {
+    display: flex;
+    flex-flow: column wrap;
+    align-content: flex-start;
+    column-gap: var(--pu-keyssheet-gap);
+  }
+
+  .pu-keyssheet__group {
+    flex: none;
+    min-width: min(100%, var(--pu-keyssheet-column));
+    padding-bottom: 12px;
+  }
+
+  /* While the script measures them: each as wide as its longest row. */
+  .pu-keyssheet__columns[data-measure] {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+
+    & > .pu-keyssheet__group {
+      min-width: var(--pu-keyssheet-column);
+      width: max-content;
+    }
+  }
+
+  .pu-keyssheet__name {
+    margin: 0;
+    padding: 2px 6px 4px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 14px var(--pu-font-sans);
+  }
+
+  .pu-keyssheet__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pu-keyssheet__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: var(--pu-keyssheet-row);
+    padding: 2px 6px;
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    color: var(--pu-ink-2);
+
+    &:first-child {
+      border-width: 0;
+    }
+
+    /* A KeyHint's two elements in one, drawn under a finger too. */
+    & > .pu-keyhint {
+      display: flex;
+      flex: none;
+    }
+
+    &[data-marked] {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-off] {
+      color: var(--pu-ink-off);
+
+      & .pu-key-tile {
+        color: inherit;
+      }
+    }
+  }
+
+  .pu-keyssheet__does {
+    font: var(--pu-weight-body) var(--pu-type) / 1.35 var(--pu-font-sans);
+    white-space: nowrap;
+
+    .pu-keyssheet__row[data-off] > & {
+      text-decoration: line-through;
+    }
+  }
+
+  /* A row longer than the whole sheet, and a row under a finger, goes on to a second line rather than be cut. */
+  :is(.pu-keyssheet__columns[data-long], .pu-keyssheet[data-form="sheet"]) .pu-keyssheet__does {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-keyssheet__columns[data-long],
+  .pu-keyssheet[data-form="sheet"] .pu-keyssheet__columns {
+    flex-wrap: nowrap;
+  }
+
+  .pu-keyssheet__none {
+    margin: 0;
+    padding: 2px 6px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type) / 1.35 var(--pu-font-sans);
+    overflow-wrap: anywhere;
+  }
+
+  .pu-keyssheet__columns[data-coming] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--pu-keyssheet-column)), 1fr));
+    height: 100%;
+    overflow: hidden;
+
+    & .pu-keyssheet__name {
+      width: 84px;
+      height: 20px;
+      padding-block: 5px;
+    }
+
+    & .pu-keyssheet__row:nth-child(3n + 2) > .pu-skeleton {
+      width: 44%;
+    }
+
+    & .pu-keyssheet__row:nth-child(4n) > .pu-skeleton {
+      width: 72%;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------- the keyboard */
+
+  .pu-keyssheet__side {
+    position: relative;
+    display: grid;
+    align-content: center;
+    gap: 12px;
+    width: var(--pu-keyssheet-keyboard);
+    padding: 16px 19px;
+    overflow: hidden;
+    background: var(--pu-keyssheet-ground);
+
+    /* A PC's keyboard is 4 px wider. */
+    &:has(> .pu-keyboard[data-of="pc"]) {
+      padding-inline: 17px;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: var(--pu-hairline);
+      background: var(--pu-line);
+    }
+  }
+
+  .pu-keyssheet__about {
+    height: calc(3 * 1.4em);
+    margin: 0;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type) / 1.4 var(--pu-font-sans);
+  }
+
+  .pu-keyssheet__what {
+    display: block;
+    color: var(--pu-ink-1);
+    font-weight: var(--pu-weight-label);
+  }
+
+  /* The part writes how wide each key is (drawn-keyboard.ts). */
+  .pu-keyboard {
+    display: grid;
+    justify-content: start;
+    gap: 3px;
+    direction: ltr;
+  }
+
+  .pu-keyboard__row {
+    display: flex;
+    gap: 3px;
+  }
+
+  .pu-keyboard__key {
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: 26px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-fill-1);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) 9.5px / 1 var(--pu-font-sans);
+    transition-property: background-color, box-shadow, color;
+    transition-duration: var(--pu-duration-fast);
+    transition-timing-function: var(--pu-ease-colour);
+
+    /* A word is written smaller than a sign, as it is on a real one. */
+    &[data-word] {
+      font-size: 8px;
+    }
+
+    .pu-keyboard__row:first-child > & {
+      height: 14px;
+    }
+
+    /* The line is what a person who sees little finds it by: the fill alone is close to the other keys'. */
+    &[data-lit] {
+      background: var(--pu-accent-soft);
+      box-shadow: inset 0 0 0 1px var(--pu-accent-line);
+      color: var(--pu-ink-1);
+    }
+  }
+
+  /* A Mac's arrows: ↑ and ↓ share the room of one key, and ← and → stand as low as ↓. */
+  .pu-keyboard__pair {
+    display: grid;
+    gap: 2px;
+  }
+
+  .pu-keyboard__pair > .pu-keyboard__key,
+  .pu-keyboard[data-of="mac"] .pu-keyboard__row:last-child > .pu-keyboard__key:nth-last-child(-n + 3) {
+    align-self: end;
+    height: 12px;
+  }
+
+  /* ------------------------------------------------------------------------------------------ under a finger */
+
+  .pu-keyssheet[data-form="sheet"] {
+    --pu-keyssheet-row: 52px;
+
+    /* Over the rows as they scroll, up to the foot of the sheet's own head. */
+    & .pu-keyssheet__head {
+      position: sticky;
+      top: calc(-1 * var(--pu-space-2));
+      z-index: var(--pu-z-raised);
+      flex-direction: column;
+      align-items: stretch;
+      height: auto;
+      margin-top: calc(-1 * var(--pu-space-2));
+      padding: var(--pu-space-2) 0;
+      background: var(--pu-ground-sheet);
+    }
+
+    & .pu-keyssheet__find {
+      --pu-iconbutton: calc(var(--pu-control-md) - 4px);
+
+      flex: none;
+      height: var(--pu-control-md);
+    }
+
+    & .pu-keyssheet__body {
+      padding: var(--pu-space-2) 0 0;
+      overflow: visible;
+    }
+
+    & .pu-keyssheet__letters {
+      padding: var(--pu-space-2) 6px 0;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-keyssheet[data-form="foot"] {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-keyssheet__find {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+
+      &:focus-within {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+      }
+    }
+
+    .pu-keyssheet__row[data-marked] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-keyssheet__row[data-off] {
+      color: GrayText;
+    }
+
+    .pu-keyboard__key {
+      outline: 1px solid GrayText;
+      outline-offset: -1px;
+
+      &[data-lit] {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+        outline-color: Highlight;
+      }
+    }
+  }
+}
