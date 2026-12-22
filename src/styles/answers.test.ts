@@ -83,6 +83,8 @@ test('one dialog gives way to another: the scrim that comes begins where the pag
     const first = blocks.filter((b) => b.path.some((p) => p === '@starting-style' || p === '@keyframes pu-sheet-fade') && b.decls.some((d) => d.value === `var(${name})` && d.prop === 'opacity'));
     assert.equal(first.length, 1, file);
     assert.deepEqual([decl(closed, 'opacity'), decl(`${closed}[data-stays]`, 'opacity'), decl(`${closed}[data-given]`, 'visibility')], ['0', '1', 'hidden'], file);
+    // Whatever becomes of its inert mark, what goes takes no press from the page.
+    assert.equal(decl(file === 'dialog' ? '.pu-dialog-layer[data-state="closed"]' : closed, 'pointer-events'), 'none', file);
   }
 });
 

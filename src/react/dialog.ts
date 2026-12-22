@@ -110,7 +110,7 @@ const BESIDE = /^(Shift|Control|Alt|Meta)$/;
 const endHere = (event: SyntheticEvent): void => void (event.isPropagationStopped = () => true);
 /** What is pressed, turned, typed, copied or sent in it. */
 const ITS_OWN = Object.fromEntries(
-  ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'Wheel', 'KeyUp', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'].map((name) => [`on${name}`, endHere]),
+  ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'Wheel', 'KeyUp', 'Input', 'Change', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'].map((name) => [`on${name}`, endHere]),
 );
 
 /** What scrolls when it is taller than its room: the window's body, or the sheet's. */
@@ -290,7 +290,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       const said = el.querySelector<HTMLElement>('.pu-dialog__error');
       // To the part of a pixel: rounded, the buttons would move by it.
       const room = said ? parseFloat(el.ownerDocument.defaultView?.getComputedStyle(said).height ?? '') || said.offsetHeight : 0;
-      if (form === 'window') el.parentElement?.style.setProperty('--pu-dialog-why', `${room}px`);
+      el.parentElement?.style.setProperty('--pu-dialog-why', `${room}px`);
       const covered = buttons?.offsetHeight ?? 0;
       const more = box.scrollHeight - box.clientHeight;
       const short = form === 'sheet' && more > 1 && box.clientHeight < covered * 2;
@@ -408,7 +408,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
         )
       : null,
   ];
-  const scrim = { dim: dim.current, stays: !open && Boolean(props.next) };
+  const scrim = { dim: dim.current, stays: Boolean(props.next) };
   // Under the touch scope: a sheet as tall as what it holds, up to a full one.
   const steer: SheetSteer = {
     land: () => null,

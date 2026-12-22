@@ -346,8 +346,13 @@ test('why a try failed comes over buttons that stand still: the window is told h
     tall = 51;
     page.changed();
     assert.equal(room(), '51px', 'in a narrower window it takes another line');
+    q('.pu-dialog__error').style.height = '50.5px';
+    page.changed();
+    assert.equal(room(), '50.5px', 'to the part of a pixel: rounded, the buttons would move by it');
     m.render(h(Page, { start: true }));
     assert.equal(room(), '0px');
+    m.render(h(Page, { start: true, dialog: { error: 'It could not be saved.', footer: undefined } }));
+    assert.equal(q('.pu-dialog__foot').textContent, 'It could not be saved.', 'said also where there are no buttons');
   } finally {
     page.stop();
   }
@@ -540,6 +545,9 @@ for (const density of ['compact', 'touch'] as const)
     m.render(two(false, true));
     assert.equal(began('B'), 1);
     assert.deepEqual([scrim('A').hasAttribute('data-given'), scrim('B').hasAttribute('data-given')], [true, false], 'one scrim, not two');
+    m.render(two(true, false));
+    assert.equal(scrim('B').hasAttribute('data-given'), false, 'opened again on its way out, its own scrim comes from where it is: the other’s is seen as it goes');
+    m.render(two(false, true));
     await pass(CLOSE_MS);
     m.render(two(false, false));
     scrim('B').style.opacity = '0.4';
@@ -561,6 +569,13 @@ for (const density of ['compact', 'touch'] as const)
     await pass(100);
     m.render(one('D'));
     assert.equal(began('D'), 0);
+    // Taken off the page once it has closed, it leaves the page as it is.
+    m.render(two(true, false));
+    await pass(CLOSE_MS);
+    m.render(two(false, false));
+    await pass(CLOSE_MS);
+    m.render(one('E'));
+    assert.equal(began('E'), 0);
   });
 
 test('a press beside something opened from it closes that and does nothing more: not to the dialog, nor to what it lands on in it; the keyboard is back where it was', async () => {
@@ -611,19 +626,21 @@ for (const density of ['compact', 'touch'] as const)
     const row: string[] = [];
     const page: string[] = [];
     const told = (event: { type: string }) => void row.push(event.type);
-    const names = ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'ContextMenu', 'Wheel', 'KeyDown', 'KeyUp', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'];
+    const names = ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'ContextMenu', 'Wheel', 'KeyDown', 'KeyUp', 'Input', 'Change', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'];
     const hears = Object.fromEntries(names.map((name) => [`on${name}`, told]));
     const footer = h('button', { type: 'button', id: 'verb' }, 'Delete');
-    mount(h('ul', { 'data-density': density }, h('li', hears, 'Fill', h(Dialog, { open: true, title: 'Delete Fill?', onClose() {}, footer, children: h('form', { id: 'form' }) }))));
+    mount(h('ul', { 'data-density': density }, h('li', hears, 'Fill', h(Dialog, { open: true, title: 'Delete Fill?', onClose() {}, footer, children: h('form', { id: 'form' }, h('input', { id: 'words' })) }))));
     const mouse = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel'];
-    const more = ['copy', 'cut', 'paste', 'submit', 'reset'];
+    const more = ['input', 'change', 'copy', 'cut', 'paste', 'submit', 'reset'];
     const all = [...mouse, ...more, 'keyup'];
     const hear = (event: Event) => void page.push(event.type);
     for (const type of all) dom.addEventListener(type, hear);
     for (const on of ['#verb', '.pu-dialog__title', '.pu-dialog__close', density === 'touch' ? '.pu-sheet__scrim' : '.pu-dialog__scrim']) {
       for (const type of mouse) fire(q(on), new dom.MouseEvent(type, { bubbles: true, cancelable: true }));
     }
-    for (const type of more) fire(q('#form'), new dom.Event(type, { bubbles: true, cancelable: true }));
+    // (React knows that something was typed by the value.)
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(q('#words'), 'typed');
+    for (const type of more) fire(q(/input|change/.test(type) ? '#words' : '#form'), new dom.Event(type, { bubbles: true, cancelable: true }));
     assert.deepEqual(row, []);
     assert.deepEqual(page, [...mouse, ...mouse, ...mouse, ...mouse, ...more], 'a drag that ends on the window ends, a list that closes at a press beside it closes');
     page.length = 0;
@@ -875,6 +892,7 @@ test('under a finger the sheet takes its new height at once as what it holds cha
   const high = () => q('.pu-sheet').style.getPropertyValue('--pu-sheet-h');
   try {
     opened({ density: 'touch' });
+    assert.ok(laid.every(([, held]) => !held), 'it comes up from the foot, as any sheet does');
     const rest = parseFloat(high());
     laid.length = 0;
     tall = 344;
@@ -888,6 +906,16 @@ test('under a finger the sheet takes its new height at once as what it holds cha
     page.changed();
     assert.equal(high(), `${rest + 44}px`);
     act(() => void q('.pu-sheet').removeAttribute('data-dragging'));
+    // Longer than its room, it is as tall as that; and on its way out it goes on.
+    laid.length = 0;
+    tall = 5000;
+    page.changed();
+    assert.ok(laid.length === 1 && parseFloat(laid[0]![0]) < dom.innerHeight, String(laid));
+    typeKey(active(), 'Escape');
+    laid.length = 0;
+    tall = 300;
+    page.changed();
+    assert.deepEqual(laid, []);
     cleanup();
     mount(h(Sheet, { modal: true, detents: ['fit'], detent: 'fit', onDetent() {}, children: 'Presets' }));
     laid.length = 0;
