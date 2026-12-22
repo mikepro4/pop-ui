@@ -250,6 +250,13 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
   // Under a finger the system's Back closes the details first (the sheet keeps its step of history for the next one).
   const backRef = useRef<() => boolean>(() => false);
   const steer = useMemo<SheetSteer>(() => ({ back: () => backRef.current() }), []);
+  // Under a finger the sheet's resting height is the browser's to keep (full as it opens; half when dragged there).
+  const [detent, setDetent] = useState<'half' | 'full'>('full');
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDetent('full');
+  }
 
   if (form === 'popover') {
     return createElement(
@@ -275,9 +282,10 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
       null,
       createElement('span', { ref: home, hidden: true, 'data-pu-library-home': '' }),
       createElement(SheetSteerContext.Provider, { value: steer }, createElement(Sheet, {
-        detent: open ? 'full' : 'closed',
-        onDetent: (detent) => {
-          if (detent === 'closed') close();
+        detent: open ? detent : 'closed',
+        onDetent: (next) => {
+          if (next === 'closed') close();
+          else if (next === 'half' || next === 'full') setDetent(next);
         },
         detents: ['half', 'full'],
         closable: true,

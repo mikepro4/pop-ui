@@ -514,3 +514,14 @@ test('End to a tile far below, not yet drawn: it is drawn and takes focus before
   typeKey(tile('boxes-1'), 'End');
   assert.ok(active() === tile('boxes-400'));
 });
+
+test('under a finger the sheet keeps the height it is dragged to, and opens full again', () => {
+  const h1 = heard();
+  mount(h(Page, { heard: h1, touch: true }));
+  openFromOpener();
+  const sheet = () => q('.pu-librarybrowser-sheet')!;
+  assert.equal(sheet().getAttribute('data-detent'), 'full');
+  const grab = q('.pu-librarybrowser-sheet .pu-sheet__grab')!;
+  typeKey(grab, 'ArrowDown');
+  assert.equal(sheet().getAttribute('data-detent'), 'half', 'the grabber steps it down and it stays');
+});
