@@ -1,5 +1,6 @@
 // The sums of the font picker's list, with no page: which families answer a search and pass the filters, best first;
 // the rows they make, with the pinned groups under their headings; and where a key goes from row to row.
+import { foldWords } from './fold-words.ts';
 
 /** A family as the list shows it: what choosing it gives, what the row says, and what it has. */
 export type FontFamily = {
@@ -28,7 +29,7 @@ const WIDTH = 'wdth';
 export const shownName = (font: FontFamily): string => font.label ?? font.family;
 
 /** Words as they are compared: no case, no accents, one space between. */
-const plain = (words: string): string => words.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim().split(/\s+/).join(' ');
+const plain = (words: string): string => foldWords(words).trim().split(/\s+/).join(' ');
 const names = new WeakMap<FontFamily, string>();
 function plainName(font: FontFamily): string {
   let name = names.get(font);

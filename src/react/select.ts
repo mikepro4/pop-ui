@@ -34,6 +34,7 @@ import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './cho
 import { useTouchScope } from './density.ts';
 import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchViewport } from './float.ts';
 import { rememberOpener } from './focus.ts';
+import { foldWords } from './fold-words.ts';
 import { nextGesture } from './gesture.ts';
 import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
@@ -89,8 +90,6 @@ const SEARCH_PAST = 12;
 const COMING = 5;
 
 const isOption = <T extends string>(entry: SelectEntry<T>): entry is SelectOption<T> => !('type' in entry);
-/** Words compared without case or accents. */
-const plain = (words: string): string => words.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 // ------------------------------------------------------------------------------------------------------ the lines
 
@@ -165,8 +164,8 @@ const lineId = (listId: string, index: number): string => `${listId}-${index}`;
 
 /** The options a query leaves, by their places in the entries; every option for an empty one. */
 function found(entries: readonly SelectEntry[], query: string): number[] {
-  const q = plain(query.trim());
-  return entries.flatMap((entry, i) => (isOption(entry) && (!q || plain(entry.label).includes(q)) ? [i] : []));
+  const q = foldWords(query.trim());
+  return entries.flatMap((entry, i) => (isOption(entry) && (!q || foldWords(entry.label).includes(q)) ? [i] : []));
 }
 
 /** The listbox: options, under the label of their group where there is one, parted by lines. */

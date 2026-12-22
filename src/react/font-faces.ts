@@ -64,5 +64,6 @@ export function FaceName(props: { family: string; name: string; near: boolean; l
       stop();
     };
   }, [family, wants, settle]);
-  return h('span', { id: props.id, className: props.className, 'data-face': face === undefined ? undefined : '', style: face === undefined ? undefined : { fontFamily: `${quoted(face)}, var(--pu-font-sans)` } }, name);
+  // By its own direction: a Latin name in a right-to-left page is cut at its end, and begins with its number if it does.
+  return h('span', { id: props.id, className: props.className, dir: 'auto', 'data-face': face === undefined ? undefined : '', style: face === undefined ? undefined : { fontFamily: `${quoted(face)}, var(--pu-font-sans)` } }, name);
 }

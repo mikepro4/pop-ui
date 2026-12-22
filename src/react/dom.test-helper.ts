@@ -145,3 +145,41 @@ export function contextMenu(target: Element, x = 10, y = 10): MouseEvent {
   target.dispatchEvent(event);
   return event;
 }
+
+/**
+ * Models what Chrome does with `hidden`, which this DOM does not: written on the element that has the focus, it takes the
+ * focus away there and then, before anything that comes after it; and a hidden element takes no focus. Returns the way
+ * back.
+ */
+export function hidingTakesFocus(): () => void {
+  const element = dom.Element.prototype;
+  const html = dom.HTMLElement.prototype;
+  const { setAttribute } = element;
+  const { focus } = html;
+  element.setAttribute = function (this: Element, name: string, value: string) {
+    setAttribute.call(this, name, value);
+    if (name === 'hidden' && this.ownerDocument.activeElement === this) (this as HTMLElement).blur();
+  };
+  html.focus = function (this: HTMLElement, options?: FocusOptions) {
+    if (!this.closest('[hidden]')) focus.call(this, options);
+  };
+  return () => {
+    element.setAttribute = setAttribute;
+    html.focus = focus;
+  };
+}
+
+/**
+ * A browser whose own language is Turkish: with no language named, a capital I is made an ı (and an İ an i). Chrome does
+ * so for a text with a letter outside Latin-1 in it, and leaves the others to English; here it is every text, as the
+ * standard has it. Returns the way back.
+ */
+export function turkishBrowser(): () => void {
+  const { toLocaleLowerCase } = String.prototype;
+  String.prototype.toLocaleLowerCase = function (this: string, locales?: string | string[]) {
+    return toLocaleLowerCase.call(this, locales ?? 'tr');
+  };
+  return () => {
+    String.prototype.toLocaleLowerCase = toLocaleLowerCase;
+  };
+}

@@ -294,7 +294,9 @@ function FontList(props: ListProps): JSX.Element {
 
   const said = families === null ? words.fetchingFonts : words.fonts(found);
   const rowId = (index: number): string => `${listId}-${index}`;
-  const count = h('div', { className: 'pu-fontpicker__count', role: 'status', 'aria-live': 'polite' }, said);
+  // Words that begin with a number ("2,000 fonts", "2 axes") are read by their own direction: in a right-to-left page the
+  // number would otherwise stand after its word.
+  const count = h('div', { className: 'pu-fontpicker__count', role: 'status', 'aria-live': 'polite' }, h('span', { dir: 'auto' }, said));
   return h(
     'div',
     // The keyboard stays in the search: a press on the rows moves no focus.
@@ -405,12 +407,12 @@ function FontList(props: ListProps): JSX.Element {
                   'data-first': index === 0 || rows[index - 1]?.heading !== undefined || undefined,
                 },
                 h(FaceName, { family: font.family, name, near: index >= vr.first && index <= vr.last, loadFace, settle: settle.current, className: 'pu-fontpicker__name' }),
-                hint ? h('span', { className: 'pu-fontpicker__hint' }, hint) : null,
+                hint ? h('span', { className: 'pu-fontpicker__hint', dir: 'auto' }, hint) : null,
                 h('span', { className: 'pu-fontpicker__tick', 'aria-hidden': true }, ticked ? h(Glyph, { name: 'check' }) : null),
               );
             }),
       ),
-      families !== null && found === 0 ? h('div', { className: 'pu-fontpicker__none' }, words.noFont(query.trim())) : null,
+      families !== null && found === 0 ? h('div', { className: 'pu-fontpicker__none' }, h('span', { dir: 'auto' }, words.noFont(query.trim()))) : null,
     ),
     onUpload
       ? h(

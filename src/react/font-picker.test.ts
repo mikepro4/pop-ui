@@ -327,6 +327,21 @@ test('a rest is one input for each change of what is shown, its commit the same 
   assert.match(probe.commits[1]!.gesture, /^set:/, 'pressed with nothing shown first');
 });
 
+test('the pointer leaving the rows takes back what it rested on, never what the arrows have reached since', async () => {
+  const s = setup('C', LIST);
+  press(field());
+  await restOn(row(N(2)));
+  await keyOn(search(), 'ArrowDown');
+  await keyOn(search(), 'ArrowDown');
+  assert.deepEqual(s.probe.inputs, [N(2), N(3), N(4)]);
+  await leaveRows();
+  assert.deepEqual(ends(s), [3, 0, 0], 'still shown');
+  assert.equal(active(), N(4), 'and in hand');
+  await keyOn(search(), 'Enter');
+  assert.deepEqual(ends(s), [3, 1, 0]);
+  assert.equal(s.probe.commits[0]!.value, N(4));
+});
+
 test('the family already chosen, kept again, commits nothing; several in different families, it sets them all', async () => {
   const a = setup('C', LIST);
   press(field());
@@ -504,6 +519,16 @@ test('its names: a combobox by its label and family, a dialog, a listbox; why it
   s.set({ error: 'The list could not come.' });
   assert.equal(one('.pu-field__hint').textContent, 'The list could not come.');
   assert.equal(field().getAttribute('aria-describedby'), one('.pu-field__hint').id);
+});
+
+test('in a page read from the right, what begins with a number is read by its own direction, and so is a name', () => {
+  setup('C', [{ family: '42dot Sans', axes: ['wght', 'wdth'] }, { family: 'Other' }], {}, '42dot Sans');
+  press(field());
+  for (const [part, text] of [['.pu-fontpicker__count > span', '2 fonts'], ['.pu-fontpicker__hint', '2 axes'], ['.pu-fontpicker__name', '42dot Sans'], ['.pu-fontpicker__own', '42dot Sans']] as const) {
+    assert.deepEqual([one(part).textContent, one(part).getAttribute('dir')], [text, 'auto'], part);
+  }
+  // What stands round it keeps the page's direction, so that it stands at the page's start.
+  assert.equal(one('.pu-fontpicker__count').getAttribute('dir'), null);
 });
 
 test('off it does not open, by a press, a key or a letter; with a reason it can be reached and says it', async () => {

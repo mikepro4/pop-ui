@@ -6,6 +6,7 @@ import { feltOf } from '../time/felt.ts';
 import { springOf } from '../time/spring.ts';
 import type { Ease, EasePreset } from '../time/types.ts';
 import type { EaseMessages } from './ease-messages.ts';
+import { foldWords } from './fold-words.ts';
 
 /** The preset an easing is, by its spelling, or undefined. */
 export function presetOf(ease: Ease, presets: readonly EasePreset[]): EasePreset | undefined {
@@ -52,25 +53,14 @@ export function easeFigures(ease: Ease, words: EaseMessages): string {
   return '';
 }
 
-/** Text compared without case or accents, in the document's language: what find matches on. */
-export function folded(text: string, lang?: string): string {
-  let lower: string;
-  try {
-    lower = text.toLocaleLowerCase(lang || undefined);
-  } catch {
-    lower = text.toLowerCase();
-  }
-  return lower.normalize('NFD').replace(/\p{M}/gu, '');
-}
-
 /**
  * Whether `query` finds `text`: from the start of the text, or (three letters or more) from the start of any word
  * inside it. Every word of the query must be found.
  */
-export function finds(text: string, query: string, lang?: string): boolean {
-  const q = folded(query, lang).trim();
+export function finds(text: string, query: string): boolean {
+  const q = foldWords(query).trim();
   if (!q) return true;
-  const t = folded(text, lang);
+  const t = foldWords(text);
   const words = t.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   return q.split(/\s+/).every((part) => {
     const bare = part.replace(/[^\p{L}\p{N}]+/gu, '');
