@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
@@ -72,6 +73,8 @@ type Stage = {
   within?: string;
   /** After it is mounted, each time. */
   ready?: () => void;
+  /** Opens its menu, where a press does and no right click. */
+  open?: () => void;
 };
 const STAGES: Stage[] = [
   { part: 'EaseRow', files: ['ease-menu.ts'], at: '.pu-easerow__glyph', tree: () => h(EaseRow, { ease: 'out', onCommit: noop }) },
@@ -103,6 +106,7 @@ const STAGES: Stage[] = [
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },
+  { part: 'CanvasView, its zoom', files: ['canvas-zoom.ts'], at: '.pu-canvas', open: () => act(() => dom.document.querySelector<HTMLElement>('.pu-zoom')!.click()), tree: () => h(CanvasView, { frame: { width: 100, height: 100 }, selection: { x: 0, y: 0, w: 10, h: 10 }, children: h(CanvasView.Zoom) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
   { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
@@ -136,7 +140,8 @@ function read(stage: Stage): Written[] {
   }
   if (stage.menu === 'none') return out;
   const on = dom.document.querySelector<HTMLElement>(stage.menu ?? stage.at)!;
-  if (stage.keyboard) {
+  if (stage.open) stage.open();
+  else if (stage.keyboard) {
     act(() => on.focus());
     answered(on, 'Shift+F10');
   } else act(() => void contextMenu(on));
