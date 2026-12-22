@@ -145,15 +145,22 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
     },
     [],
   );
+  // The scroller as drawn now: read after every commit, so a part that draws another element (a panel that became a
+  // sheet) is heard on the new one.
+  const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
+  useBrowserLayoutEffect(() => {
+    const el = latest.current.scroller.current;
+    if (el !== scrollEl) setScrollEl(el);
+  });
   // After a commit that drew rows: the measured row's height (a read of layout, never once a frame), then the window.
   useBrowserLayoutEffect(() => {
     measure();
   });
-  useBrowserLayoutEffect(read, [read, pitch, pad, overscan, count, virtual]);
+  useBrowserLayoutEffect(read, [read, pitch, pad, overscan, count, virtual, scrollEl]);
 
   // The scroller's scroll, joined to a frame, and its size.
   useEffect(() => {
-    const sc = options.scroller.current;
+    const sc = scrollEl;
     const view = sc?.ownerDocument.defaultView;
     if (!sc || !view || !virtual) return;
     let frame = 0;
@@ -172,7 +179,7 @@ export function useVirtualRows(options: VirtualRowsOptions): VirtualRows {
       sc.removeEventListener('scroll', scrolled);
       sized?.disconnect();
     };
-  }, [options.scroller, virtual, read]);
+  }, [scrollEl, virtual, read]);
 
   const placed = virtual && pitch > 0;
   // Before a row has been measured, a long list draws its first rows in the flow (a server's page too), and places

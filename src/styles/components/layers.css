@@ -33,8 +33,10 @@
     overscroll-behavior: contain;
   }
 
+  /* A swipe before a hold scrolls the list; a hold then lifts the row and its carry is a drag. */
   .pu-layers__tree {
     position: relative;
+    touch-action: pan-y;
   }
 
   .pu-layers__none {
@@ -119,7 +121,10 @@
     }
   }
 
+  /* The twist: its room in the row, and a target as wide as the scope asks (44 px under a finger) reaching past that
+     room over the row's inset and the kind's tile, which take no press of their own. */
   .pu-layerrow__twist {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
@@ -127,6 +132,13 @@
     block-size: 100%;
     margin-inline: -2px;
     color: var(--pu-ink-3);
+
+    &::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc((var(--pu-layerrow-twist) - var(--pu-layerrow-twist-hit)) / 2);
+      content: "";
+    }
   }
 
   .pu-layerrow:hover .pu-layerrow__twist {
@@ -197,12 +209,13 @@
   }
 
   /* A long name cut in the middle: the start gives way with an ellipsis, the end stays whole. */
+  /* Both keep their spaces (pre): the space between the two halves is the start's last letter. */
   .pu-layerrow__head {
     flex: 0 1 auto;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: pre;
   }
 
   .pu-layerrow__tail {
@@ -294,6 +307,10 @@
   .pu-layersrail__waiting {
     display: grid;
     color: var(--pu-ink-2);
+  }
+
+  .pu-layerrow__tag:not([data-pu-kind-hue]) {
+    --pu-kind: var(--pu-ink-2);
   }
 
   .pu-layerrow__tag {
@@ -611,6 +628,7 @@
     row-gap: var(--pu-layersrail-gap);
     inline-size: var(--pu-layersrail-tile);
     margin-inline: auto;
+    touch-action: pan-y;
   }
 
   .pu-layersrail__tile {

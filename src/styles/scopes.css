@@ -121,13 +121,14 @@
     --pu-easerow-glyph-h: 28px;
     --pu-bezierpad-handle: 10px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
-       rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+       rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 28px;
     --pu-layerrow-kind: 20px;
     --pu-layerrow-act: 20px;
     --pu-layerrow-act-gap: 2px;
     --pu-layerrow-acts: hidden;
     --pu-layerrow-twist: 20px;
+    --pu-layerrow-twist-hit: 20px;
     --pu-layersrail-w: 40px;
     --pu-layersrail-tile: 28px;
     --pu-layersrail-gap: 1px;
@@ -225,13 +226,14 @@
     --pu-easerow-glyph-h: 32px;
     --pu-bezierpad-handle: 10px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
-       rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+       rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 32px;
     --pu-layerrow-kind: 20px;
     --pu-layerrow-act: 20px;
     --pu-layerrow-act-gap: 2px;
     --pu-layerrow-acts: hidden;
     --pu-layerrow-twist: 20px;
+    --pu-layerrow-twist-hit: 20px;
     --pu-layersrail-w: 40px;
     --pu-layersrail-tile: 28px;
     --pu-layersrail-gap: 1px;
@@ -330,13 +332,14 @@
     --pu-easerow-glyph-h: 44px;
     --pu-bezierpad-handle: 16px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
-       rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+       rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 52px;
     --pu-layerrow-kind: 28px;
     --pu-layerrow-act: 44px;
     --pu-layerrow-act-gap: 8px;
     --pu-layerrow-acts: visible;
-    --pu-layerrow-twist: 44px;
+    --pu-layerrow-twist: 28px;
+    --pu-layerrow-twist-hit: 44px;
     --pu-layersrail-w: 52px;
     --pu-layersrail-tile: 44px;
     --pu-layersrail-gap: 8px;
@@ -433,13 +436,14 @@
       --pu-easerow-glyph-h: 44px;
       --pu-bezierpad-handle: 16px;
       /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
-         rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+         rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
       --pu-layerrow-h: 52px;
       --pu-layerrow-kind: 28px;
       --pu-layerrow-act: 44px;
       --pu-layerrow-act-gap: 8px;
       --pu-layerrow-acts: visible;
-      --pu-layerrow-twist: 44px;
+      --pu-layerrow-twist: 28px;
+      --pu-layerrow-twist-hit: 44px;
       --pu-layersrail-w: 52px;
       --pu-layersrail-tile: 44px;
       --pu-layersrail-gap: 8px;

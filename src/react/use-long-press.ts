@@ -55,6 +55,9 @@ type Press = {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** After a lift: the window listeners that hear the carry or the release, wherever the pointer goes. */
   detach: (() => void) | null;
+  /** This press lifted its thing: only then is the lift its own to forget (another element's hold on the same pointer,
+   *  a panel's round a row, must not take the row's lift away when it lets the hold go). */
+  lifted: boolean;
 };
 
 const kindOf = (type: string): Kind => (type === 'touch' || type === 'pen' ? type : 'mouse');
@@ -97,7 +100,7 @@ export function useLongPress(
       if (!p) return;
       clearTimeout(p.timer);
       p.detach?.();
-      forgetLift(p.pointerId);
+      if (p.lifted) forgetLift(p.pointerId);
       press.current = null;
     };
 
@@ -127,6 +130,7 @@ export function useLongPress(
         return;
       }
       markLifted(p.pointerId, p.last.x, p.last.y, (o.slop ?? 8) * p.scale);
+      p.lifted = true;
       // The carry or the release may happen anywhere, and a drag may capture the pointer: heard on the window. A
       // drag that has started, by the hold's carry or by a pen's own slop, makes the hold a carry: no menu after it.
       let dragged = false;
@@ -198,6 +202,7 @@ export function useLongPress(
           scale,
           timer: undefined,
           detach: null,
+          lifted: false,
         };
         p.timer = setTimeout(() => fire(p), o.ms ?? 450);
         press.current = p;
@@ -258,7 +263,7 @@ export function useLongPress(
       if (p) {
         clearTimeout(p.timer);
         p.detach?.();
-        forgetLift(p.pointerId);
+        if (p.lifted) forgetLift(p.pointerId);
         press.current = null;
       }
       swallowing.current?.off();

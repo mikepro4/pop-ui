@@ -8,7 +8,7 @@
 // Controlled as Layers is: the nodes and the selection come in, every change goes out, so the rail and the unfolded
 // panel always show one selection. The tiles are a listbox with one tab stop; past 40 tiles only those in view are
 // drawn (useVirtualRows), the focused and the carried one kept.
-import { createElement as h, Fragment, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, Fragment, useCallback, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { LayersIcon, PanelLeftIcon, PlusIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Spinner } from './button.ts';
@@ -227,7 +227,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   };
 
   // A drag of a tile along the column; the line between tiles says where it lands.
-  const pressed = useRef<{ id: string | null; locked: boolean; clientY: number; to: number; pitch: number; scale: number } | null>(null);
+  const pressed = useRef<{ id: string | null; locked: boolean; clientY: number; top: number; to: number; pitch: number; scale: number } | null>(null);
   const swallowClick = useRef(false);
   const placeTo = (): void => {
     const p = pressed.current;
@@ -253,7 +253,11 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
       setCarried(p.id);
       return true;
     },
-    onMove: () => placeTo(),
+    onMove: (at) => {
+      const p = pressed.current;
+      if (p) p.clientY = p.top + at.y * p.scale;
+      placeTo();
+    },
     onEnd: (at, moved) => {
       const p = pressed.current;
       if (moved && p && p.id !== null) {
@@ -266,6 +270,14 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     },
     onCancel: () => endCarry(),
   });
+  const bindDrag = dragging.ref;
+  const listRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      list.current = el;
+      bindDrag(el);
+    },
+    [bindDrag],
+  );
   const endCarry = (): void => {
     pressed.current = null;
     if (line.current) line.current.hidden = true;
@@ -359,10 +371,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
       h(
         'div',
         {
-          ref: (el: HTMLDivElement | null) => {
-            list.current = el;
-            dragging.ref(el);
-          },
+          ref: listRef,
           role: 'listbox',
           'aria-label': words.layers,
           'aria-multiselectable': true,
@@ -384,13 +393,11 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
               id,
               locked: Boolean(id !== null && index.get(id)?.node.locked),
               clientY: event.clientY,
+              top: box.top,
               to: -1,
               pitch: 0,
               scale: el.offsetHeight > 0 && box.height > 0 ? box.height / el.offsetHeight : 1,
             };
-          },
-          onPointerMoveCapture: (event: { clientY: number }) => {
-            if (pressed.current) pressed.current.clientY = event.clientY;
           },
           onPointerOver: (event: { target: EventTarget }) => latest.current.onHover?.(tileOf(event.target)),
           onPointerLeave: () => latest.current.onHover?.(null),

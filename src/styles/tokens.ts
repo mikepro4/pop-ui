@@ -327,6 +327,7 @@ export const TOKENS = [
   '--pu-layerrow-act-gap',
   '--pu-layerrow-acts',
   '--pu-layerrow-twist',
+  '--pu-layerrow-twist-hit',
   '--pu-layersrail-w',
   '--pu-layersrail-tile',
   '--pu-layersrail-gap',

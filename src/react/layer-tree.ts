@@ -89,6 +89,18 @@ export type LayersProps = {
   ref?: Ref<HTMLDivElement>;
 };
 
+/** The box that scrolls an element's rows: itself when its content overflows it, else the nearest box round it that
+ *  clips its height, else itself. */
+function scrollingBox(own: HTMLElement | null): HTMLElement | null {
+  if (!own || own.scrollHeight > own.clientHeight + 1) return own;
+  const view = own.ownerDocument.defaultView;
+  for (let at = own.parentElement; at && view; at = at.parentElement) {
+    const y = view.getComputedStyle(at).overflowY;
+    if (y === 'auto' || y === 'scroll' || y === 'hidden') return at;
+  }
+  return own;
+}
+
 /** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
 const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
 
@@ -147,7 +159,10 @@ export function Layers(props: LayersProps): JSX.Element {
   const [lifting, setLifting] = useState<string | null>(null);
 
   const root = useRef<HTMLDivElement | null>(null);
-  const scroller = useRef<HTMLDivElement | null>(null);
+  const ownScroller = useRef<HTMLDivElement | null>(null);
+  // What scrolls the rows: the tree's own scroller when its height is held (a panel's body), else the nearest box
+  // round it that clips its height (a sheet's body, where the tree grows as tall as its rows).
+  const scroller = useMemo(() => ({ get current(): HTMLElement | null { return scrollingBox(ownScroller.current); } }), []);
   const tree = useRef<HTMLDivElement | null>(null);
   const line = useRef<HTMLElement | null>(null);
   const findField = useRef<HTMLInputElement | null>(null);
@@ -436,7 +451,13 @@ export function Layers(props: LayersProps): JSX.Element {
       p.frame = requestAnimationFrame(autoscroll);
       return true;
     },
-    onMove: () => retarget(),
+    onMove: (at) => {
+      // Where the pointer is on the screen, from the drag's own point (the tree's box at the press, in its pixels): a
+      // sheet round the tree may keep the moves themselves from reaching the page.
+      const p = pressed.current;
+      if (p) p.clientY = p.top + at.y * p.scale;
+      retarget();
+    },
     onEnd: (at, moved) => {
       const p = pressed.current;
       const d = dragNow.current;
@@ -448,6 +469,15 @@ export function Layers(props: LayersProps): JSX.Element {
     },
     onCancel: () => endDrag(),
   });
+  // The tree's element, and the drag's listeners on it: bound once (a new callback each render would bind them again).
+  const bindDrag = dragging.ref;
+  const treeRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      tree.current = el;
+      bindDrag(el);
+    },
+    [bindDrag],
+  );
   // Where the press began, and on what: a press on the twist, an action or the name being typed never drags.
   const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
     lastPointer.current = event.pointerType;
@@ -471,9 +501,6 @@ export function Layers(props: LayersProps): JSX.Element {
       frame: 0,
       edge: 24,
     };
-  };
-  const onPointerMoveCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (pressed.current) pressed.current.clientY = event.clientY;
   };
   const renamingNow = useRef<string | null>(renaming);
   renamingNow.current = renaming;
@@ -710,7 +737,7 @@ export function Layers(props: LayersProps): JSX.Element {
     } }) : null,
     h(
       'div',
-      { key: 'scroll', ref: scroller, className: 'pu-layers__scroller' },
+      { key: 'scroll', ref: ownScroller, className: 'pu-layers__scroller' },
       sticky
         ? h(StickyHead, {
             row: sticky,
@@ -723,10 +750,7 @@ export function Layers(props: LayersProps): JSX.Element {
         : h(
             'div',
             {
-              ref: (el: HTMLDivElement | null) => {
-                tree.current = el;
-                dragging.ref(el);
-              },
+              ref: treeRef,
               role: 'tree',
               className: 'pu-layers__tree',
               'aria-label': label,
@@ -737,7 +761,6 @@ export function Layers(props: LayersProps): JSX.Element {
               onDoubleClick,
               onFocus,
               onPointerDownCapture,
-              onPointerMoveCapture,
               onPointerOver: (event: ReactPointerEvent) => hover(rowOf(event.target)),
               onPointerLeave: () => hover(null),
             },

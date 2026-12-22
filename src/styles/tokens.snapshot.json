@@ -160,6 +160,7 @@
     "--pu-layerrow-kind",
     "--pu-layerrow-tint",
     "--pu-layerrow-twist",
+    "--pu-layerrow-twist-hit",
     "--pu-layers-drop",
     "--pu-layers-drop-depth",
     "--pu-layers-find",
