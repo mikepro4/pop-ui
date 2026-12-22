@@ -10,6 +10,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { LayersRail, type LayersRailProps } from './layers-rail.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { holdAt } from './hold.ts';
 import type { LayerFlag, LayerNode, LayerPlace } from './layer-tree-model.ts';
 import type { Commit } from './types.ts';
@@ -128,6 +129,26 @@ test('a region named “Layers, folded”: its tools first (Open the layers), th
   assert.equal(m.all('[role="listbox"] [tabindex="0"]').length, 1);
   assert.equal(tile('G').getAttribute('aria-setsize'), '5');
   assert.equal(tile('G').getAttribute('aria-posinset'), '2');
+});
+
+test('Add hands the consumer the button it was pressed on', () => {
+  layout();
+  const at: HTMLElement[] = [];
+  const m = mount(h(Rail, { got: got(), more: { onAdd: (button) => void at.push(button) } }));
+  const add = m.all('.pu-layersrail__tools button').find((b) => b.getAttribute('aria-label') === 'Add')!;
+  click(add.querySelector('svg')!);
+  assert.equal(at.length, 1);
+  same(at[0], add, 'the button, not what was pressed inside it');
+});
+
+test('menu={false} in a provider: a right click on a tile chooses it alone before the registry’s menu opens', () => {
+  layout();
+  const g = got();
+  const registry = defineMenus({ commands: { dup: { label: 'Duplicate', run: () => undefined } }, menus: { layer: ['dup'] }, window: 'layer' });
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Rail, { got: g, selected: ['a'], more: { menu: false } }) }));
+  rightClick(tile('b'));
+  assert.deepEqual(g.select, [[['b'], 'replace']]);
+  assert.deepEqual(m.all('[role="menu"] .pu-menu__word').map((w) => w.textContent), ['Duplicate']);
 });
 
 test('a press chooses (replace), ⇧ adds, the command key toggles; a group is chosen when a layer inside it is, and says its count', () => {

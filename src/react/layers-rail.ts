@@ -33,8 +33,8 @@ export type LayersRailProps = {
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle'): void;
   /** Open the panel: the rail's first button. */
   onOpen(): void;
-  /** Add: the consumer's library beside the rail. */
-  onAdd?(): void;
+  /** Add: the consumer's library beside the rail. Given the button itself, to open the library or a menu at it. */
+  onAdd?(button: HTMLElement): void;
   /** The library is open: Add shows pressed. */
   adding?: boolean;
   /** Find a layer: the consumer opens the panel with its find, or the palette on its layers. */
@@ -374,7 +374,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
       'div',
       { className: 'pu-layersrail__tools', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': label },
       h(IconButton, { icon: PanelLeftIcon, label: words.openLayers, side: 'right', ...(keys.open ? { keys: keys.open } : {}), onClick: () => latest.current.onOpen() }),
-      props.onAdd ? h(IconButton, { icon: PlusIcon, label: words.addLayer, side: 'right', pressed: Boolean(props.adding), ...(keys.add ? { keys: keys.add } : {}), onClick: () => latest.current.onAdd?.() }) : null,
+      props.onAdd ? h(IconButton, { icon: PlusIcon, label: words.addLayer, side: 'right', pressed: Boolean(props.adding), ...(keys.add ? { keys: keys.add } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => latest.current.onAdd?.(event.currentTarget) }) : null,
       props.onFind ? h(IconButton, { icon: SearchIcon, label: words.find, side: 'right', ...(keys.find ? { keys: keys.find } : {}), onClick: () => latest.current.onFind?.() }) : null,
     ),
     h('i', { className: 'pu-layersrail__rule', 'aria-hidden': true }),
