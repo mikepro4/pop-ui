@@ -3,15 +3,16 @@
 // flyout beside the rail (toward the picture) without unfolding the panel, then the consumer's few quick controls. In a
 // docked panel's rail the dock draws the first button, which opens the panel, where its fold button stood; elsewhere the
 // rail draws its own.
-import { createElement as h, useContext, useEffect, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
+import { createElement as h, useContext, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { PanelRightIcon } from '../icons/icons.ts';
 import { DockRailContext, DockSlotContext } from './dock-slot.ts';
 import { isRtl } from './float.ts';
+import { leaveFocus } from './focus.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { useInspectorMessages } from './inspector-messages.ts';
 import { Letter, SubjectTile, subjectWords, tabsFor, type InspectorSubject } from './inspector-subject.ts';
-import { cx, joinRefs, type Side } from './parts.ts';
+import { cx, joinRefs, useBrowserLayoutEffect, type Side } from './parts.ts';
 import { Popover } from './popover.ts';
 import { saidTab, tabMarks, type Tab } from './tabs.ts';
 import { Tooltip } from './tooltip.ts';
@@ -56,8 +57,19 @@ export function InspectorRail<T extends string = string>(props: InspectorRailPro
   const [fly, setFly] = useState<{ tab: T; side: Side; offset: number } | null>(null);
   // Unfolded by a key while a flyout is open: the rail is gone from under it, and so is the flyout.
   const away = slot !== null && !slot.folded;
-  useEffect(() => {
-    if (away) setFly(null);
+  const flyout = useRef<HTMLDivElement | null>(null);
+  // Before the page is painted, with the flyout still there: what was typed in it is kept, as by any leaving, and the
+  // keyboard goes to the same tab in the panel.
+  useBrowserLayoutEffect(() => {
+    const el = root.current;
+    if (!away || !fly) return;
+    const held = flyout.current?.contains(flyout.current.ownerDocument.activeElement) ?? false;
+    if (held) {
+      const tabs = Array.from(el?.closest('.pu-dock')?.querySelectorAll<HTMLElement>('.pu-dock__body [role="tab"]') ?? []);
+      tabs.find((t) => t.dataset.tab === fly.tab)?.focus({ preventScroll: true });
+      leaveFocus(flyout.current);
+    }
+    setFly(null);
   }, [away]);
 
   const toward = (): { side: Side; offset: number } => {
@@ -98,7 +110,8 @@ export function InspectorRail<T extends string = string>(props: InspectorRailPro
         h(Popover, {
           label: tab.label,
           title: tab.label,
-          open: fly?.tab === tab.id && !off && !away,
+          open: fly?.tab === tab.id && !off,
+          ref: flyout,
           onOpenChange: (open: boolean) => setFly((now) => (open ? { tab: tab.id, ...toward() } : now?.tab === tab.id ? null : now)),
           side: fly?.side ?? 'left',
           align: 'start',

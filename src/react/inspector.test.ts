@@ -3,19 +3,20 @@
 // back at the same key, its count shown and said once, a store that answers late; each view's scroll kept; the status;
 // the rail and its flyouts. Its look is in src/styles/inspector.test.ts.
 import { dom, contextMenu, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, placeAt, press, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, sizeAll, typeKey, watchListeners } from './render.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
-import { Inspector, SAY_AFTER, type InspectorProps, type InspectorRailProps, type InspectorSubject } from './inspector.ts';
+import { Inspector, LATE_MOST, SAY_AFTER, type InspectorProps, type InspectorRailProps, type InspectorSubject } from './inspector.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { PanelGroup } from './panel-group.ts';
 import { Popover } from './popover.ts';
 import { Section } from './section.ts';
 import type { Tab } from './tabs.ts';
+import { TextField } from './text-field.ts';
 
 afterEach(() => {
   cleanup();
@@ -33,8 +34,9 @@ const ONE: InspectorSubject = { kind: 'one', name: 'Title', what: 'Text', icon: 
 const SEVERAL: InspectorSubject = { kind: 'several', count: 3, what: '2 words, 1 picture' };
 const NONE: InspectorSubject = { kind: 'none', name: 'Frame 1', icon: Icon };
 
+const MENU = [{ id: 'rename', label: 'Rename', onSelect() {} }];
 type Heard = { tabs: string[]; queries: string[] };
-type Props = Partial<Omit<InspectorProps<View>, 'search' | 'children'>> & { heard?: Heard; find?: boolean; start?: string; late?: boolean; rows?: (view: View, query: string) => ReactNode; found?: (query: string) => number };
+type Props = Partial<Omit<InspectorProps<View>, 'search' | 'children'>> & { heard?: Heard; find?: boolean; start?: string; late?: boolean | 'debounced'; rows?: (view: View, query: string) => ReactNode; found?: (query: string) => number };
 /** What a late store has been told and has not answered yet. */
 const waiting: (() => void)[] = [];
 let setSubject: (subject: InspectorSubject) => void = () => {};
@@ -65,6 +67,7 @@ function Page(props: Props): ReactNode {
             query,
             onQuery: (q: string) => {
               heard?.queries.push(q);
+              if (late === 'debounced') waiting.length = 0;
               if (late) waiting.push(() => setQuery(q));
               else setQuery(q);
             },
@@ -308,6 +311,61 @@ test('a store that answers late: closed by Esc, the letters still on their way d
   assert.equal(field()!.value, 'size');
 });
 
+const answerAll = (): void => {
+  for (const answer of waiting.splice(0)) act(answer);
+};
+
+test('the page clears the query itself: the same letter typed again is a query, for a store that answers at once, late, or only the last', async () => {
+  for (const late of [false, true, 'debounced'] as const) {
+    const to = heard();
+    waiting.length = 0;
+    mount(h(Page, { heard: to, late, menu: MENU }));
+    press(findButton());
+    await typeInto(field()!, 'g');
+    answerAll();
+    act(() => more()!.focus());
+    act(() => setQueryFrom(''));
+    assert.ok(finding(), 'the search stays open');
+    assert.equal(field()!.value, '');
+    act(() => field()!.focus());
+    await typeInto(field()!, 'g');
+    answerAll();
+    assert.deepEqual(to.queries, ['g', 'g'], String(late));
+    assert.ok(doc.getElementById('hit'), 'and its results are there');
+    act(() => more()!.focus());
+    act(() => setQueryFrom(''));
+    typeKey(field()!, 'Escape');
+    assert.deepEqual(to.queries, ['g', 'g'], 'nothing to clear: nothing sent');
+    cleanup();
+  }
+});
+
+test('Esc before a letter has landed: a query of the page’s own opens the search after it, one of the letters sent a moment later', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  waiting.length = 0;
+  mount(h(Page, { late: 'debounced' }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  typeKey(field()!, 'Escape');
+  answerAll();
+  assert.ok(!finding(), 'the letter never landed');
+  act(() => setQueryFrom('size'));
+  assert.ok(finding());
+  assert.equal(field()!.value, 'size');
+  cleanup();
+
+  mount(h(Page, { late: 'debounced' }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  typeKey(field()!, 'Escape');
+  answerAll();
+  act(() => setQueryFrom('g'));
+  act(() => mock.timers.tick(LATE_MOST - 1));
+  assert.ok(!finding(), 'taken for the letter on its way');
+  act(() => mock.timers.tick(1));
+  assert.ok(finding(), 'still there: it is the page’s');
+});
+
 test('a query given at the start stands in the field; the inspector going away sends nothing', async () => {
   const to = heard();
   const m = mount(h(Page, { heard: to, start: 'glow' }));
@@ -406,6 +464,32 @@ test('rows that come after their view get its place once there is room; a person
   assert.equal(body.scrollTop, 20);
 });
 
+test('a panel that becomes a sheet: the body it scrolled hears nothing more, and the sheet’s keeps the places', () => {
+  let touch: (on: boolean) => void = () => {};
+  const Scope = (): ReactNode => {
+    const [on, set] = useState(false);
+    touch = set;
+    return h('div', { 'data-density': on ? 'touch' : 'compact' }, h(Page));
+  };
+  mount(h(Scope));
+  const old = doc.querySelector<HTMLElement>('.pu-panel__body')!;
+  let live = 1;
+  const remove = old.removeEventListener.bind(old);
+  old.removeEventListener = ((type: string, ...rest: [never]) => {
+    if (type === 'scroll') live -= 1;
+    remove(type, ...rest);
+  }) as typeof old.removeEventListener;
+  act(() => touch(true));
+  assert.ok(doc.querySelector('.pu-sheet__body'));
+  assert.equal(live, 0);
+  const sheet = doc.querySelector<HTMLElement>('.pu-sheet__body')!;
+  sheet.scrollTop = 40;
+  fire(sheet, new dom.Event('scroll'));
+  press(tabs()[1]!);
+  press(tabs()[0]!);
+  assert.equal(sheet.scrollTop, 40, 'the sheet’s own place, though nothing but the panel had drawn again');
+});
+
 // ---------------------------------------------------------------------------------------------------- the status
 
 test('the status: what loads and how far, said as it appears and not at each step; failed, why and what can be done', () => {
@@ -422,6 +506,7 @@ test('the status: what loads and how far, said as it appears and not at each ste
   assert.ok(line().querySelector('.pu-spinner'), 'no share: a spinner');
   m.render(h(Page, { status: { failed: 'no such file', onRetry: () => did.push('retry'), onReplace: () => did.push('replace') } }));
   assert.equal(said(), 'Could not load: no such file');
+  assert.equal(line().querySelector('.pu-inspector__why')!.textContent, 'Could not load: no such file', 'the reason whole, on the page itself');
   const buttons = Array.from(line().querySelectorAll('button'));
   assert.deepEqual(buttons.map((b) => b.textContent), ['Try again', 'Replace…']);
   for (const b of buttons) press(b);
@@ -434,7 +519,44 @@ test('the status: what loads and how far, said as it appears and not at each ste
 
 // ------------------------------------------------------------------------------------------------------ the menus
 
-const MENU = [{ id: 'rename', label: 'Rename', onSelect() {} }];
+test('the ⋯ of an open menu closes it, and does not open it again', () => {
+  mount(h(Page, { menu: MENU }));
+  press(more()!);
+  assert.deepEqual(lines(), ['Rename']);
+  press(more()!);
+  assert.deepEqual(lines(), []);
+  press(more()!);
+  assert.deepEqual(lines(), ['Rename'], 'and the next press opens it');
+});
+
+test('inside a provider, a finger held on the subject’s buttons is not the subject’s', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const registry = defineMenus({ commands: { undo: { label: 'Undo', run() {} } }, menus: { window: ['undo'] }, window: 'window' });
+  mount(h(ContextMenuProvider, { registry, children: h(Page, { menu: MENU }) }));
+  const held: string[][] = [];
+  for (const el of [findButton(), doc.querySelector('.pu-inspector__word')!]) {
+    act(() => pointer(el, 'pointerdown', 40, { pointerType: 'touch', pointerId: 5 }));
+    act(() => mock.timers.tick(460));
+    act(() => pointer(el, 'pointerup', 40, { pointerType: 'touch', pointerId: 5, buttons: 0 }));
+    held.push(lines() as string[]);
+    const menu = doc.querySelector('[role="menu"]');
+    if (menu) typeKey(menu, 'Escape');
+  }
+  assert.ok(!held[0]!.includes('Rename'), 'on Find');
+  assert.ok(held[1]!.includes('Rename'), 'on the name');
+});
+
+test('a system whose hold is shorter sends the finger’s own contextmenu first: inside a provider the same rule', () => {
+  const registry = defineMenus({ commands: { undo: { label: 'Undo', run() {} } }, menus: { window: ['undo'] }, window: 'window' });
+  for (const [where, want] of [['.pu-inspector__acts button', false], ['.pu-inspector__word', true]] as const) {
+    mount(h(ContextMenuProvider, { registry, children: h(Page, { menu: MENU }) }));
+    const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 10, clientY: 10 });
+    Object.defineProperty(event, 'pointerType', { value: 'touch' });
+    fire(doc.querySelector(where)!, event);
+    assert.equal(lines().includes('Rename'), want, where);
+    cleanup();
+  }
+});
 
 test('the subject’s menu: its ⋯, a right click on the line, ⇧ F10 on its buttons; the keyboard goes back to the ⋯', () => {
   mount(h(Page, { menu: MENU, panelMenu: [{ id: 'fold', label: 'Fold', onSelect() {} }] }));
@@ -541,6 +663,47 @@ test('the rail’s flyout opens toward the picture: by the dock’s side, right 
   placeAt(doc.querySelector('.pu-inspectorrail')!, { left: 900, top: 0, width: 40, height: 700 });
   placeAt(railTabs()[0]!, { left: 906, top: 100, width: 28, height: 28 });
   assert.equal(side(), 'left');
+});
+
+test('a flyout stands 8 px from the rail itself, not from the tab’s button in it', () => {
+  const undo = sizeAll('pu-popover', 264, 300);
+  try {
+    mount(h(Rail));
+    placeAt(doc.querySelector('.pu-inspectorrail')!, { left: 900, top: 0, width: 40, height: 700 });
+    placeAt(doc.querySelector('.pu-inspectorrail__tab')!, { left: 906, top: 100, width: 28, height: 28 });
+    placeAt(railTabs()[0]!, { left: 906, top: 100, width: 28, height: 28 });
+    press(railTabs()[0]!);
+    assert.equal(parseFloat(flyout()!.style.left) + 264, 900 - 8);
+  } finally {
+    undo();
+  }
+});
+
+test('the panel opened while a flyout has the keyboard: what was typed is kept, and the keyboard goes to the same tab in the panel', async () => {
+  const kept: string[] = [];
+  let fold: (folded: boolean) => void = () => {};
+  const Docked = (): ReactNode => {
+    const [folded, set] = useState(true);
+    fold = set;
+    const rail = h(Rail, { renderTab: () => h(TextField, { label: 'Name', value: 'Title', onCommit: (c: { value: string }) => void kept.push(c.value) }) });
+    const dock = { side: 'end' as const, min: 240, max: 400, rest: 264, folded, onFold: set, rail };
+    return h('div', null, h('button', { type: 'button', id: 'away' }), h(PanelGroup, { children: [h(PanelGroup.Fill, { key: 'f', children: 'x' }), h(Inspector<View>, { key: 'i', id: 'inspector', dock, subject: ONE, tabs: TABS, tab: 'design', onTab() {}, children: 'rows' })] }));
+  };
+  mount(h(Docked));
+  press(railTabs()[1]!);
+  same(active(), flyout()!.querySelector('input'));
+  await typeInto(flyout()!.querySelector('input')!, 'Titles');
+  act(() => fold(false));
+  assert.ok(flyout() === null);
+  assert.deepEqual(kept, ['Titles']);
+  assert.equal(active()!.getAttribute('data-tab'), 'motion');
+  assert.ok(active()!.closest('.pu-panel__head'));
+  // The keyboard elsewhere: it stays there.
+  act(() => fold(true));
+  press(railTabs()[0]!);
+  act(() => doc.getElementById('away')!.focus());
+  act(() => fold(false));
+  assert.equal(active()!.id, 'away');
 });
 
 test('in a dock the dock’s button opens the panel, on its spot; alone the rail draws its own. A flyout goes with the rail', () => {

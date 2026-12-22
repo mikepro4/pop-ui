@@ -47,9 +47,10 @@ test('the subject’s line holds a long press: no selection, no callout; what is
   assert.equal(decl('panel', '.pu-panel__under[data-in-sheet]', 'top'), '-8px', 'over the sheet’s own 8 px, where a row would show');
 });
 
-test('under a finger the reason of a failure is whole: it has no tooltip to be read in', () => {
-  for (const where of ['[data-density="touch"] .pu-inspector__status[data-failed] .pu-inspector__words']) assert.equal(decl('inspector', where, 'white-space'), 'normal');
-  assert.equal(decl('inspector', ':root:not([data-density]) .pu-inspector__status[data-failed] .pu-inspector__words', 'white-space', 'pointer: coarse'), 'normal');
+test('the reason of a failure is whole wherever it stands: it wraps, and the buttons go under it when there is no room beside', () => {
+  assert.equal(decl('inspector', '.pu-inspector__status[data-failed]', 'flex-wrap'), 'wrap');
+  assert.equal(decl('inspector', '.pu-inspector__why > .pu-inspector__words', 'white-space'), 'normal');
+  assert.equal(decl('inspector', '.pu-inspector__why > .pu-inspector__words', 'overflow'), 'visible');
 });
 
 test('a skeleton is as tall as what it stands for, by the scope’s own measures, and as far apart', () => {
@@ -80,6 +81,10 @@ test('a key hint: the Mac’s spelling unless <html> names another system; none 
   assert.equal(decl('key-hint', `${others} .pu-keyhint .pu-keyhint__keys[data-for="mac"]`, 'display'), 'none');
   assert.equal(decl('key-hint', `${others} .pu-keyhint .pu-keyhint__keys[data-for="other"]`, 'display'), 'var(--pu-desk-only)');
   assert.equal(decl('key-hint', '.pu-keyhint__keys', 'display'), 'var(--pu-desk-only)');
+  const linux = ':root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux]';
+  assert.equal(decl('key-hint', `${linux} .pu-keyhint__keys[data-for="linux"]`, 'display'), 'var(--pu-desk-only)');
+  assert.equal(decl('key-hint', `${linux} .pu-keyhint__keys[data-for="other"]:not([data-for="linux"])`, 'display'), 'none');
+  assert.equal(decl('key-hint', '.pu-keyhint .pu-keyhint__keys[data-for="linux"]', 'display'), 'none');
   assert.equal(decl('key-hint', '.pu-keyhint[data-on-touch] .pu-keyhint__keys', 'display'), 'block');
   for (const [scope, tile, type] of [['compact', '15px', '10px'], ['comfortable', '18px', '11px'], ['touch', '18px', '11px']] as const) {
     const map = props(blockOf(sheets, PRELUDE[scope]));

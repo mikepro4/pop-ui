@@ -148,7 +148,8 @@ for (const os of ['mac', 'windows'] as const)
         const said = `${what}: ${tiles.join(' ') || aria}`;
         if (os === 'mac' && aria) for (const f of stage.files) seen.set(f, (seen.get(f) ?? new Set()).add(aria));
         if (aria === null) {
-          assert.ok(os !== 'mac' && tiles.includes('⌃') && tiles.includes('⌘'), `${said}: only a key with no form off a Mac says nothing`);
+          // The Timeline's two for an easing: its Ctrl C and Ctrl V are its keys'.
+          assert.ok(os !== 'mac' && stage.part === 'Timeline, a key' && tiles.includes('⌃') && tiles.includes('⌘'), `${said}: only a key with no form off a Mac says nothing`);
           continue;
         }
         if (os === 'windows') assert.ok(!/[⌃⌘⌥⇧]/.test(tiles.join('')), `${said}: written as this platform writes it`);

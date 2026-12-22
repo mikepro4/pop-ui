@@ -26,6 +26,7 @@ import { flushSync } from 'react-dom';
 import { CloseIcon, MoreIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
+import { HOLD_MOST } from './commit-hold.ts';
 import { PANEL_MENU } from './dock-slot.ts';
 import { IconButton } from './icon-button.ts';
 import { useInspectorMessages, type InspectorMessages } from './inspector-messages.ts';
@@ -97,12 +98,11 @@ export function InspectorHousing<T extends string = string>(props: InspectorProp
   const made = `pu-inspector${useId().replace(/:/g, '')}`;
   const id = props.id ?? made;
   const label = props.label ?? words.inspector;
-  const view = useRef<HTMLDivElement | null>(null);
   const tabs = tabsFor(props.tabs, props.applies);
 
   const find = useFind(search, words);
   const { finding } = find;
-  const keepScroll = useScrollOf(view, finding ? null : tab, search?.query ?? '');
+  const { view, keep: keepScroll } = useScrollOf(finding ? null : tab, search?.query ?? '');
 
   const choose = (next: T): void => {
     keepScroll();
@@ -191,9 +191,13 @@ type Find = {
   tell(query: string): void;
 };
 
+/** How long a letter that lands after the search was closed is taken for one still on its way (ms), as HoldCommits is. */
+export const LATE_MOST = HOLD_MOST;
+
 /**
  * The search's field, open or not, over the consumer's own query. A query given from outside opens it. Closing sends an
- * empty query, and until a store that answers late has taken it, the letters still on their way do not open it again.
+ * empty query; a store that answers late may still answer the letters sent before it, and those do not open it again:
+ * a query that lands and is one of them opens it only if it is still there a moment later.
  */
 function useFind(search: InspectorSearch | undefined, words: InspectorMessages): Find {
   const query = search?.query ?? '';
@@ -203,32 +207,37 @@ function useFind(search: InspectorSearch | undefined, words: InspectorMessages):
   const button = useRef<HTMLButtonElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const slash = useRef(false);
-  const sent = useRef(query);
-  const [clearing, setClearing] = useState(false);
+  /** What was sent and has not been answered; and, once closed, which of it may still land. */
+  const sent = useRef<string[]>([]);
+  const [late, setLate] = useState<readonly string[]>([]);
   if (query !== seen) {
     setSeen(query);
-    if (query === '') setClearing(false);
-    else if (!opened && !clearing) setOpened(true);
+    if (query !== '' && !opened && !late.includes(query)) setOpened(true);
   }
+  // Answered: that one and those sent before it are settled. An answer to none of them is the page's own query.
+  useBrowserLayoutEffect(() => {
+    sent.current = sent.current.includes(query) ? sent.current.slice(sent.current.indexOf(query) + 1) : [];
+  }, [query]);
+  useEffect(() => {
+    if (opened || query === '') return;
+    const timer = setTimeout(() => setOpened(true), LATE_MOST);
+    return () => clearTimeout(timer);
+  }, [opened, query]);
   const finding = search !== undefined && opened;
   const latest = useRef(search);
   latest.current = search;
 
+  // Each change of the field is told, whatever was told last: the page may have changed the query since.
   const tell = (next: string): void => {
-    if (next === sent.current) return;
-    sent.current = next;
+    sent.current.push(next);
     latest.current?.onQuery(next);
   };
   const close = (to: 'opener' | 'button' | null): void => {
-    const left = sent.current !== '' || query !== '';
     // Drawn at once, so that what takes the keyboard back is there, and is given it by this same key.
     flushSync(() => {
       setOpened(false);
-      if (left) {
-        setClearing(true);
-        sent.current = '';
-        latest.current?.onQuery('');
-      }
+      setLate(sent.current.filter((q) => q !== ''));
+      if ((sent.current.at(-1) ?? query) !== '') tell('');
     });
     const back = to === 'opener' ? opener.current : null;
     opener.current = null;
@@ -242,11 +251,7 @@ function useFind(search: InspectorSearch | undefined, words: InspectorMessages):
   const open = (from: HTMLElement): void => {
     if (!finding) {
       opener.current = from;
-      sent.current = query;
-      flushSync(() => {
-        setClearing(false);
-        setOpened(true);
-      });
+      flushSync(() => setOpened(true));
     }
     field.current?.focus({ preventScroll: true });
     field.current?.select();
@@ -413,7 +418,8 @@ function FindField(props: { find: Find; query: string; words: InspectorMessages 
       autoComplete: 'off',
       spellCheck: false,
       onInput: find.tell,
-      onCommit: (commit) => find.tell(commit.value),
+      // Its last input was the same text: there is nothing more to tell.
+      onCommit: () => undefined,
     }),
   );
 }
@@ -427,14 +433,20 @@ function StatusLine(props: { status: InspectorStatus; words: InspectorMessages }
   const said = failed ? words.couldNotLoad(status.failed) : words.coming(status.loading);
   // Said as it appears and as its words change; not at each step of its share.
   useEffect(() => announce(said, line.current?.ownerDocument), [said]);
+  // The reason whole, on as many lines as it takes, and what can be done after it where there is room, else under it.
   if (failed)
     return h(
       'div',
       { ref: line, className: 'pu-inspector__status', 'data-failed': '' },
-      h('i', { className: 'pu-inspector__dot', 'data-pu-round': '', 'aria-hidden': true }),
-      h(Tooltip, { label: said, kind: 'label', side: 'bottom', align: 'start', children: h('span', { className: 'pu-inspector__words', dir: 'auto' }, said) }),
-      status.onRetry ? h(Button, { tone: 'quiet', onClick: () => status.onRetry?.(), children: words.tryAgain }) : null,
-      status.onReplace ? h(Button, { onClick: () => status.onReplace?.(), children: words.replace }) : null,
+      h('span', { className: 'pu-inspector__why' }, h('i', { className: 'pu-inspector__dot', 'data-pu-round': '', 'aria-hidden': true }), h('span', { className: 'pu-inspector__words', dir: 'auto' }, said)),
+      status.onRetry || status.onReplace
+        ? h(
+            'span',
+            { className: 'pu-inspector__ways' },
+            status.onRetry ? h(Button, { tone: 'quiet', onClick: () => status.onRetry?.(), children: words.tryAgain }) : null,
+            status.onReplace ? h(Button, { onClick: () => status.onReplace?.(), children: words.replace }) : null,
+          )
+        : null,
     );
   return h(
     'div',
@@ -453,9 +465,10 @@ function StatusLine(props: { status: InspectorStatus; words: InspectorMessages }
  * Keeps each view's place in the panel's scroll: read as it scrolls, put back when the view is shown again. `shown` is
  * the view's name, null while the results of a search are; a new query begins at their top. Rows that come later than
  * their view (a store that answers late) get the place once there is room for it, unless the person has scrolled since.
- * Gives a way to read the place now, as a view is left.
+ * Gives the view's ref (the panel may change its form without this drawing again, and what scrolls it with it), and a way
+ * to read the place now, as a view is left.
  */
-function useScrollOf(view: { current: HTMLElement | null }, shown: string | null, query: string): () => void {
+function useScrollOf(shown: string | null, query: string): { view(el: HTMLElement | null): void; keep(): void } {
   const places = useRef(new Map<string, number>()).current;
   const now = useRef(shown);
   const wanted = useRef<number | null>(null);
@@ -489,15 +502,14 @@ function useScrollOf(view: { current: HTMLElement | null }, shown: string | null
   }, [shown, query]);
   // After every drawing, until the place asked for can be had.
   useBrowserLayoutEffect(() => {
-    listen(view.current?.closest<HTMLElement>('.pu-panel__body, .pu-sheet__body') ?? null);
     const el = box.current;
     const to = wanted.current;
     if (!el || to === null) return;
     if (Math.abs(el.scrollTop - to) > 0.5) el.scrollTop = to;
     if (el.scrollTop >= to - 1) wanted.current = null;
   });
-  useEffect(() => () => listen(null), [listen]);
-  return read;
+  const view = useCallback((el: HTMLElement | null): void => listen(el?.closest<HTMLElement>('.pu-panel__body, .pu-sheet__body') ?? null), [listen]);
+  return { view, keep: read };
 }
 
 // -------------------------------------------------------------------------------------------------------- the results

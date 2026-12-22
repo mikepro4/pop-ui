@@ -151,19 +151,38 @@
     white-space: nowrap;
   }
 
-  .pu-inspector__status[data-failed] .pu-inspector__words {
+  /* Failed: the dot and the reason are one, as wide as their words up to the whole line; the buttons after them where
+     there is room, else on the next line. Every word of the reason is there to read. */
+  .pu-inspector__status[data-failed] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .pu-inspector__why {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
     color: var(--pu-danger);
-  }
 
-  /* A finger has no tooltip to read the rest of the reason in: it is whole, on as many lines as it takes. */
-  [data-density="touch"] .pu-inspector__status[data-failed] .pu-inspector__words {
-    white-space: normal;
-  }
+    & > .pu-inspector__dot {
+      translate: 0 -1px;
+    }
 
-  @media (pointer: coarse) {
-    :root:not([data-density]) .pu-inspector__status[data-failed] .pu-inspector__words {
+    & > .pu-inspector__words {
+      overflow: visible;
+      overflow-wrap: anywhere;
       white-space: normal;
     }
+  }
+
+  /* What can be done: together on one line, at its end. */
+  .pu-inspector__ways {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    margin-inline-start: auto;
   }
 
   .pu-inspector__share {

@@ -493,11 +493,11 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 3.9 kB: 40691 measured.
+    // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.0 kB: 40985 measured.
     Inspector: 44600,
-    // The popover of its flyouts, the icon buttons and their tooltips: 29166 measured.
+    // The popover of its flyouts, the icon buttons and their tooltips: 29374 measured.
     InspectorRail: 32000,
-    // 579, 215 and 2184 measured (a key hint carries the page's words, for the names a consumer replaces).
+    // 579, 215 and 2284 measured (a key hint carries the page's words, for the names a consumer replaces).
     Skeleton: 640,
     Spinner: 240,
     KeyHint: 2400,
