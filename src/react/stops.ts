@@ -623,13 +623,15 @@ export function Stops(props: StopsProps): JSX.Element {
   };
 
   const barDrag = usePointerDrag<HTMLDivElement>({
-    // A press is the whole of it: the stop is there at once. A finger's is a tap (onBarClick), so that a swipe goes by.
+    // A press is the whole of it: the stop is there at once. A finger's is a tap (onBarClick), so that a swipe goes by, and
+    // what is being typed anywhere with it.
     fromPress: true,
     touchAction: 'pan-y',
     disabled: off,
+    accept: (at) => at.pointerType !== 'touch',
     onStart: (at): boolean => {
       const track = lane.current;
-      if (at.pointerType === 'touch' || !track) return false;
+      if (!track) return false;
       settle();
       const place = share((at.x - track.offsetLeft) / (track.offsetWidth || 1));
       const made = mayAdd(place, 'mouse', pressed.current.at) ? added(place) : null;

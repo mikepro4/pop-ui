@@ -8,7 +8,7 @@ import { typeInto } from './consumers.test-helper.ts';
 import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useState } from 'react';
+import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { orderStops, sampleStops, stopsToCSS, type ColourStop } from '../colour/stops.ts';
 import { fieldAt, lightsToFrame, type LightsValue } from '../lights/field.ts';
@@ -20,6 +20,7 @@ import { same } from './safe-assert.test-helper.ts';
 import { Stops, type StopsProps } from './stops.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
+import { Value } from './value.ts';
 import { ValueRow } from './value-row.ts';
 
 useTestClock();
@@ -88,11 +89,11 @@ const lay = (): void => {
   placeAt(lane, { left: 100, top: 120, width: 200, height: 18 });
   for (const [prop, n] of [['offsetLeft', 10], ['offsetTop', 20]] as const) Object.defineProperty(lane, prop, { configurable: true, value: n });
 };
-const show = (props: Props = {}, wrap?: (host: HTMLElement) => void): Mounted => {
+const show = (props: Props = {}, wrap?: (host: HTMLElement) => void, beside: ReactNode = null): Mounted => {
   to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
   answer = undefined;
   silent = false;
-  const m = mount(h(One, props), wrap);
+  const m = mount(beside ? h('div', null, beside, h(One, props)) : h(One, props), wrap);
   lay();
   return m;
 };
@@ -1390,7 +1391,24 @@ test('its words are the consumer’s to replace, and its numbers are written in 
 // ------------------------------------------------------------------------------------------------ under a finger
 
 const touch = { pointerType: 'touch' };
-const finger = (props: Props = {}): Mounted => show(props, (host) => host.setAttribute('data-density', 'touch'));
+const finger = (props: Props = {}, beside?: ReactNode): Mounted => show(props, (host) => host.setAttribute('data-density', 'touch'), beside);
+/** The part with its second stop chosen, a number of the application's beside it, and `typed` in the place's field or in that
+ *  number's; what the number was told is `kept`. */
+async function halfTyped(where: 'here' | 'elsewhere', typed = '20', props: Props = {}): Promise<{ field: HTMLInputElement; kept: number[] }> {
+  const kept: number[] = [];
+  finger({ start: THREE, ...props }, h('div', { id: 'beside' }, h(Value, { label: 'Width', value: 4, step: 1, resetValue: 0, onCommit: (c: Commit<number>) => void kept.push(c.value) })));
+  await focus(stop(1));
+  to.chosen.length = 0;
+  const field = at(where === 'here' ? '.pu-stops__edit .pu-value input' : '#beside input') as HTMLInputElement;
+  await focus(field);
+  await typeInto(field, typed);
+  return { field, kept };
+}
+/** A finger that comes down at a share of the lane and swipes, until the browser takes it for a scroll. */
+async function scroll(where: '.pu-stops__bar' | '.pu-stops__lane', share: number, by = -40): Promise<void> {
+  await drag(where, [[share, 22], [share, 22 + by / 4], [share, 22 + by]], 'none', touch);
+  await act(async () => pointer(at(where), 'pointercancel', 100 + share * 200, { y: 142 + by, ...touch }));
+}
 
 test('a finger’s tap on the bar adds; a double tap adds one; a swipe over it adds none', async () => {
   finger();
@@ -1404,6 +1422,18 @@ test('a finger’s tap on the bar adds; a double tap adds one; a swipe over it a
   const swipe = to.inputs.length;
   await drag('.pu-stops__bar', [[0.1], [0.3], [0.4]], 'up', touch);
   assert.deepEqual([to.inputs.length, to.commits.length], [swipe, 2]);
+});
+
+test('a page’s swipe that begins on the bar leaves a number half typed as it is, here or elsewhere; a tap there keeps it, and then adds', async () => {
+  for (const where of ['here', 'elsewhere'] as const) {
+    const { field, kept } = await halfTyped(where);
+    await scroll('.pu-stops__bar', 0.75);
+    assert.deepEqual([to.commits.length, kept, field.value], [0, [], '20'], where);
+    same(dom.document.activeElement, field);
+    tap(0.75);
+    assert.deepEqual([kept, to.commits.map((c) => places(c.value))], where === 'here' ? [[], [[0, 0.2, 1], [0, 0.2, 0.75, 1]]] : [[20], [[0, 0.5, 0.75, 1]]]);
+    cleanup();
+  }
 });
 
 test('a finger’s tap by a side of the screen, where the system’s own swipes begin, adds nothing', async () => {
