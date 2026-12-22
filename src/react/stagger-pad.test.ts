@@ -18,6 +18,9 @@ afterEach(() => {
   cleanup();
   dom.document.documentElement.removeAttribute('data-density');
 });
+/** What the page's clipboard holds, as the menu's lines and a handle's own keys read and write it. */
+const clip = { text: '' };
+Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: async () => clip.text, writeText: async (t: string) => void (clip.text = t) } });
 
 const START: Stagger = { gap: 0.05, order: 'forward', pace: 'in' };
 type Pad = ReturnType<typeof mountStagger>;
@@ -246,6 +249,20 @@ test('the pace on its square: a handle dragged moves every bar at once, and is o
   drawnIs(s, s.probe.commits[1]!.value, 5);
 });
 
+test('the square draws its own gesture: the handle stays under the hand past its top, and the line it snaps to shows', async () => {
+  const s = mountStagger('C', { ...START, pace: 'cubic-bezier(0.4, 0.1, 0.6, 0.9)' });
+  const [x, y] = [12 + 0.4 * 176, 150 - 12 - ((0.1 + 0.35) / 1.7) * 126];
+  // To a third of the way across, and up past the most the square shows at rest.
+  await drag(s.square(), [[x, y], [x - 5, y - 60], [73, 4]], { release: false });
+  const [, across1, down] = s.handle(0).getAttribute('transform')!.match(/translate\((-?[\d.]+) (-?[\d.]+)\)/)!.map(Number);
+  near(across1!, 12 + 176 / 3, 0.01);
+  near(down!, 4, 0.01);
+  assert.equal(s.t.q('.pu-bezierpad__snap').hasAttribute('data-off'), false);
+  await act(async () => pointer(s.square(), 'pointerup', 73, { y: 4 }));
+  assert.ok(s.t.q('.pu-bezierpad__snap').hasAttribute('data-off'));
+  assert.equal(s.probe.commits.length, 1);
+});
+
 test('a bar dragged draws the curve on the square and its four numbers as it goes', async () => {
   const s = mountStagger('C', { ...START, pace: 'linear', gap: 0.1 });
   const curve = s.curve();
@@ -315,9 +332,17 @@ test('the gap: scrubbed, the bars and the words beside it follow at once; its re
   await act(async () => void s.gapName().dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
   assert.deepEqual([s.probe.commits[1]!.value, s.probe.commits[1]!.label], [{ ...START, gap: 0.04 }, 'Gap reset']);
   assert.equal(s.read(), 'Spread 0.16 s · 5 pieces');
-  // A gap past the row's own end is shown as it is, and held there.
+  // A gap past the row's own end is shown as it is, goes down from there by its steps, and back up to it.
   await act(async () => s.probe.set({ ...START, gap: 0.8 }));
   assert.equal(Number(s.gap().value), 0.8);
+  const cancels = s.probe.cancels.length;
+  await drag(s.gapName(), [[60, 10], [50, 10], [40, 10], [80, 10]]);
+  assert.ok(s.probe.inputs.some((v) => v.gap < 0.79 && v.gap > 0.5));
+  assert.deepEqual([s.probe.value().gap, s.probe.commits.length, s.probe.cancels.length], [0.8, 2, cancels + 1]);
+  await act(async () => s.gap().focus());
+  await press(s.gap(), 'ArrowDown');
+  await act(async () => key(s.gap(), 'keydown', 'Enter'));
+  assert.equal(s.probe.value().gap, 0.795);
 });
 
 test('the strip leads with Even, Slowing and Quickening; resting on one draws it, leaving puts it back, a press keeps it: one gesture', async () => {
@@ -359,6 +384,33 @@ test('a spring worn from the library is said on the square, whose handles come b
   assert.equal(s.picks()[3]!.getAttribute('aria-label'), 'Spring, bouncy');
 });
 
+test('a curve of the library the application does not take is not one of those kept last', async () => {
+  const s = mountStagger('C', START, { onCommit: () => false as unknown as void });
+  await act(async () => s.t.q<HTMLButtonElement>('.pu-easelibrary__all').click());
+  const row = [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')].find((el) => el.textContent!.includes('Spring, bouncy'))!;
+  await act(async () => row.click());
+  assert.equal(s.picks().length, 3);
+});
+
+test('a curve tried on with the pointer is put back by Esc, wherever the keyboard is, and is not what ⌘ C copies', async () => {
+  for (const consumer of ['C', 'E'] as const) {
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+    const s = mountStagger(consumer, START);
+    fire(s.picks()[2]!, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+    assert.equal(s.probe.inputs.at(-1)!.pace, 'out');
+    await act(async () => key(s.bars(), 'keydown', 'c', { metaKey: true }));
+    assert.equal(JSON.parse(clipboardEvent('copy').copied()).pace, 'in');
+    const heard: boolean[] = [];
+    const page = (event: Event): void => void heard.push(event.defaultPrevented);
+    dom.document.addEventListener('keydown', page);
+    await press(s.bars(), 'Escape');
+    dom.document.removeEventListener('keydown', page);
+    assert.deepEqual([s.probe.commits.length, s.probe.cancels.length, s.probe.value().pace, heard], [0, 1, 'in', [true]]);
+    drawnIs(s, START, 5);
+    cleanup();
+  }
+});
+
 test('its menu, by a right click on the bars or on the square and by ⇧ F10: the three paces, the library, the order, copy and paste', async () => {
   const s = mountStagger('C', { ...START, pace: 'out' });
   const names = (): string[] => [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((el) => el.querySelector('.pu-menu__word')!.textContent!);
@@ -386,6 +438,8 @@ test('E opens the whole library, from the bars and from a handle, but not from t
   const open = (): boolean => dom.document.querySelector('.pu-popover .pu-easelibrary__find') !== null;
   await act(async () => key(s.gap(), 'keydown', 'e'));
   assert.equal(open(), false);
+  await act(async () => key(s.bars(), 'keydown', 'e', { repeat: true }));
+  assert.equal(open(), false, 'nor by one still held');
   await act(async () => key(s.bars(), 'keydown', 'e'));
   assert.equal(open(), true);
 });
@@ -426,6 +480,70 @@ test('⌘ C and ⌘ V copy and paste the whole stagger, from the bars and from a
   assert.equal(s.probe.commits.length, 2);
 });
 
+test('off a Mac the keys are Ctrl C and Ctrl V: from a handle they are the stagger’s, not its curve’s; under a finger the gap’s row has them too', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'windows');
+  const s = mountStagger('C', START);
+  clip.text = '';
+  await act(async () => key(s.handle(0), 'keydown', 'c', { ctrlKey: true }));
+  assert.deepEqual(JSON.parse(clipboardEvent('copy').copied()), START);
+  assert.equal(clip.text, '');
+  cleanup();
+  const touched = mountStagger('C', START, { touch: true });
+  await act(async () => key(touched.t.q('.pu-value-row button'), 'keydown', 'c', { ctrlKey: true }));
+  assert.deepEqual(JSON.parse(clipboardEvent('copy').copied()), START);
+});
+
+test('the menu copies the stagger as text, and pastes one or an easing for its pace; a clipboard with neither changes nothing', async () => {
+  const s = mountStagger('C', { ...START, order: 'middle', most: 0.3 });
+  const choose = async (name: string): Promise<void> => {
+    rightClick(s.bars());
+    await act(async () => line(name).click());
+  };
+  await choose('Copy the stagger');
+  assert.deepEqual(JSON.parse(clip.text), { ...START, order: 'middle', most: 0.3 });
+  assert.equal(said(), 'Copied');
+  clip.text = '{"gap":0.02,"order":"ends","pace":"out"}';
+  await choose('Paste the stagger');
+  assert.deepEqual(s.probe.commits.map((c) => c.value), [{ gap: 0.02, order: 'ends', pace: 'out' }]);
+  assert.match(s.probe.commits[0]!.gesture, /^menu:/);
+  clip.text = 'linear';
+  await choose('Paste the stagger');
+  assert.equal(s.probe.value().pace, 'linear');
+  clip.text = '{"gap":"a word"}';
+  await choose('Paste the stagger');
+  assert.deepEqual([s.probe.commits.length, said()], [2, 'No stagger to paste']);
+});
+
+test('a finger held on a control is that control’s: one menu on the square, on the bars and on the gap, none on the strip, the order and the button', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const s = mountStagger('C', { ...START, order: 'random' }, { touch: true });
+    const menus = (): string[] => [...dom.document.querySelectorAll('[role="menu"]')].map((el) => el.getAttribute('aria-label')!);
+    const held: [Element, string[]][] = [
+      [s.bars(), ['Stagger menu']],
+      [s.square(), ['Start over the pieces menu']],
+      [s.t.q('.pu-value-row__name'), ['Gap menu']],
+      [s.picks()[1]!, []],
+      [s.t.q('.pu-easelibrary__all'), []],
+      [s.order('Ends'), []],
+      [s.again()!, []],
+      [s.t.q('.pu-staggerpad__read'), ['Stagger menu']],
+    ];
+    for (const [el, names] of held) {
+      await act(async () => pointer(el, 'pointerdown', 60, { y: 60, pointerType: 'touch' }));
+      await act(async () => mock.timers.tick(600));
+      assert.deepEqual(menus(), names, el.className as string);
+      await act(async () => pointer(el, 'pointerup', 60, { y: 60, pointerType: 'touch' }));
+      if (names.length) await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+      await act(async () => mock.timers.tick(600));
+      assert.deepEqual(menus(), []);
+    }
+    assert.equal(s.probe.inputs.length + s.probe.commits.length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('several staggers at once: nothing of the one given is drawn, the order and the gap say so, and a change sets them all', async () => {
   const s = mountStagger('C', { ...START, order: 'random', seed: 2 }, { mixed: true, count: 12 });
   assert.equal(s.options().length, 0);
@@ -435,7 +553,23 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   assert.ok(s.again() === null);
   assert.deepEqual([s.gap().value, s.gap().placeholder], ['', 'Mixed']);
   assert.equal(s.t.host.querySelectorAll('.pu-segmented__segment[aria-checked="true"], .pu-easelibrary__pick[aria-pressed="true"]').length, 0);
-  assert.ok(s.root().hasAttribute('data-mixed'));
+  assert.deepEqual([s.root().hasAttribute('data-mixed'), s.root().hasAttribute('data-order')], [true, false]);
+  // A curve tried on is the application's to draw: which of them would it begin from?
+  fire(s.picks()[1]!, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  assert.equal(s.probe.inputs.length, 1);
+  assert.deepEqual([s.curve(), s.root().hasAttribute('data-order'), s.read()], ['', false, '12 pieces']);
+  fire(s.picks()[1]!, new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
+  // Its menu ticks none, says so beside Order, and has nothing to copy; nor have the keys.
+  rightClick(s.bars());
+  assert.ok(line('Order').textContent!.includes('Mixed'));
+  assert.equal(line('Copy the stagger').getAttribute('aria-disabled'), 'true');
+  await act(async () => line('Order').click());
+  assert.equal(dom.document.querySelectorAll('[role="menuitemcheckbox"][aria-checked="true"]').length, 0);
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  await act(async () => key(s.order('Random'), 'keydown', 'c', { metaKey: true }));
+  assert.equal(clipboardEvent('copy').copied(), '');
   // Also to the order the one given has already.
   await act(async () => s.order('Random').click());
   assert.deepEqual(s.probe.commits.map((c) => c.value), [{ ...START, order: 'random', seed: 2 }]);
@@ -453,6 +587,7 @@ test('disabled: no gesture anywhere, and why is said of the whole and shown once
   await press(s.bars(), 'ArrowRight');
   await drag(s.square(), [[86, 100], [120, 60]]);
   await act(async () => s.order('Ends').click());
+  assert.ok(s.again()!.disabled || s.again()!.getAttribute('aria-disabled') === 'true');
   await act(async () => s.again()!.click());
   await drag(s.gapName(), [[10, 10], [60, 10]]);
   assert.ok(s.t.q('.pu-staggerpad__paces').hasAttribute('inert'));
@@ -577,6 +712,16 @@ test('every number is written in the page’s own figures: the line of words, ea
   }
 });
 
+test('a ref given is called as the pad comes and as it goes, not at its drawings', async () => {
+  const calls: boolean[] = [];
+  const s = mountStagger('C', START, { ref: (el: HTMLDivElement | null) => void calls.push(el !== null) });
+  await act(async () => s.order('Ends').click());
+  s.set({ count: 7 });
+  assert.deepEqual(calls, [true]);
+  s.t.unmount();
+  assert.deepEqual(calls, [true, false]);
+});
+
 test('no pieces, one piece, no gap, and a count that is no number: drawn, and nothing to drag', async () => {
   for (const [count, words] of [[0, '0 pieces'], [1, '1 piece'], [Number.NaN, '0 pieces'], [2.9, '2 pieces']] as const) {
     const s = mountStagger('C', START, { count });
@@ -648,6 +793,11 @@ test('a bar’s commit the application refuses is not said, nor its piece with t
   takes = true;
   await act(async () => s.order('Ends').click());
   assert.equal(said(), 'Stagger, 5 pieces over 0.10 seconds, from the ends, even');
+  // A piece is said with its own commit, and with that one only.
+  await drag(s.bars(), [[100, 9], [106, 9]]);
+  assert.match(said(), /^Piece 2, starts at/);
+  await act(async () => s.order('Backwards').click());
+  assert.match(said(), /^Stagger, 5 pieces/);
 });
 
 test('a held arrow is one commit as soon as another piece is chosen, or the focus goes; the keys begin from what was left', async () => {

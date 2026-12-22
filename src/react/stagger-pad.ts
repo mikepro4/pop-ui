@@ -132,7 +132,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   const drawn = reached.current ?? value;
   // What a gesture drew by ref is written again after every render; the pad, the bars and the gap do the same for theirs.
   useBrowserLayoutEffect(() => {
-    root.current?.setAttribute('data-order', drawn.order);
+    if (!mixed) root.current?.setAttribute('data-order', drawn.order);
     if (read.current) read.current.textContent = readOf(drawn);
   });
   /** The events of the control that holds one part of the stagger: it changes that part of the one its gesture began from. */
@@ -212,7 +212,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
     name: label,
     // The curve's square opens these lines itself; a hold on any other control is that control's. (The gap takes a right
     // click on its number before the pad hears it.)
-    accepts: (target, how) => how !== 'touch' || target.closest('.pu-bezierpad, .pu-easelibrary, .pu-segmented, .pu-value-row, button') === null,
+    accepts: (target, how) => how !== 'touch' || target.closest('.pu-bezierpad, .pu-value-row, button') === null,
     before: (how) => {
       if (how === 'touch') letBarsGo.current();
     },
@@ -229,8 +229,8 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
       wear(null);
     } else if (!event.repeat && isKeys(event, EASE_KEYS.library, doc()) && openAll(root.current)) event.preventDefault();
   };
-  /** Before the controls hear a key: the whole stagger is copied and pasted from any of them but the gap, a number of
-   *  its own; and while a pointer has hold of the stagger, the keys that would step a control are left alone. */
+  /** Before the controls hear a key: the whole stagger is copied and pasted from any of them, but not from a number
+   *  being typed; and while a pointer has hold of the stagger, the keys that would step a control are left alone. */
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const target = event.target as Element;
     const page = doc();
@@ -241,7 +241,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
       return;
     }
     const copies = isKeys(event, KEYS.copy, page);
-    if (off || !(copies || isKeys(event, KEYS.paste, page)) || typedFieldAt(target) || target.closest('.pu-value-row')) return;
+    if (off || !(copies || isKeys(event, KEYS.paste, page)) || typedFieldAt(target)) return;
     event.stopPropagation();
     if (!copies) onClipboardKey(page, 'paste', (clipboard) => paste(clipboard.getData('text/plain'), 'key'));
     else if (!mixed)
@@ -260,7 +260,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
       role: 'group',
       'aria-label': label,
       'aria-describedby': describedBy,
-      'data-order': drawn.order,
+      'data-order': mixed ? undefined : drawn.order,
       'data-mixed': mixed ? '' : undefined,
       'data-disabled': off ? '' : undefined,
       ...menu.attributes,
