@@ -100,6 +100,20 @@ test('a held arrow is one gesture that stops at the end, one commit on key up; E
   assert.equal(to.commits.length, 1, 'its release commits nothing');
 });
 
+test('arrows held together that come back where they began are a cancel; mixed, a commit: it is new to some of them', () => {
+  for (const mixed of [false, true]) {
+    const to = heard();
+    const m = mount(h(Chooser, { heard: to, mixed }));
+    focusByKeys(segments()[0]!);
+    key('ArrowRight');
+    key('ArrowLeft');
+    up('ArrowLeft');
+    up('ArrowRight');
+    assert.deepEqual([to.commits.map((c) => c.value), to.cancels.length], mixed ? [['fill'], 0] : [[], 1]);
+    m.unmount();
+  }
+});
+
 test('in a right-to-left page ← goes on and → goes back; ↓ goes on in both', () => {
   const to = heard();
   mount(h(Chooser, { heard: to }), (host) => host.setAttribute('dir', 'rtl'));

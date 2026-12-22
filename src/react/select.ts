@@ -509,7 +509,6 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const choose = (index: number): void => {
     const option = options[index];
     if (!option || !isOption(option) || option.disabled) return;
-    stopWaiting();
     const now = run.current;
     if (option.value !== value || mixed) {
       run.current = null;

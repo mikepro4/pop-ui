@@ -135,6 +135,12 @@ test('the pointer’s previews are at most one a frame, the last line it was on;
   press(line('Light'));
   await frame();
   assert.deepEqual([to.inputs.length, to.commits.map((c) => c.value)], [1, ['300']]);
+  // Closed before its frame, a rest sends nothing after.
+  press(field());
+  await rest(line('Bold'), false);
+  key('Escape');
+  await frame();
+  assert.deepEqual([to.inputs.length, to.cancels.length], [1, 0]);
 });
 
 test('leaving the list goes back to what was chosen: that gesture’s cancel; coming back begins another', async () => {

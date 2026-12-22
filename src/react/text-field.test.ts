@@ -437,6 +437,11 @@ test('under a finger the larger field is a modal sheet at full; Done keeps the t
   press(m.find('.pu-sheet__done')!, { pointerType: 'touch' });
   assert.deepEqual(to.commits.map((c) => [c.from, c.value]), [['Long', 'Longer']]);
   same(dom.document.activeElement, m.find('.pu-textfield__end--expand button'), 'not the field: no keyboard comes up again');
+  // Esc from a keyboard beside the phone: the field's leaving will not come, so the text is kept as it closes.
+  press(m.find('.pu-textfield__end--expand button')!, { pointerType: 'touch' });
+  await typeInto(large() as unknown as HTMLInputElement, 'Longest');
+  key('Escape');
+  assert.deepEqual(to.commits.map((c) => c.value), ['Longer', 'Longest']);
 });
 
 test('an edit of the one line keeps the breaks it did not reach', () => {
