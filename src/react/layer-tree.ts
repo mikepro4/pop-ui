@@ -4,7 +4,8 @@
 // and out of groups with a line that says where it lands; find by name and by kind; the path of the selection; past
 // `foldPast` rows the list is drawn in part (useVirtualRows) and its groups start folded but the way to the selection.
 //
-// Controlled: the nodes, the selection and (when given) the open groups come in; every change goes out. The tree never
+// Controlled: the nodes, the selection and (when given) the open groups, the row being renamed and whether the find is
+// open come in; every change goes out. The tree never
 // keeps a copy of the nodes, so a host that ignores a move sees the rows go back. A move, a rename, a hide and a lock
 // are each one commit; choosing is never a step of history. A drag sends nothing until it ends (its line and the lifted
 // rows are drawn as it goes): React hears its start, each change of the row it would land on, and its end.
