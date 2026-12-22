@@ -378,7 +378,7 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
       giveBack: () => (pressedOutside.current ? null : latest.current.opener()),
       holds: (node) => latest.current.holds(node),
       ...(props.stays
-        ? {}
+        ? { takesBack: true }
         : {
             outside: () => {
               pressedOutside.current = true;

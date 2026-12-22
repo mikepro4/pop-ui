@@ -33,7 +33,7 @@ A prerelease of what is below, but for the colour parts, is tagged `v0.2.0-rc.2`
 - `PaletteProvider`, `usePalette` and `resolveColour` (draft): your named colours given once to every colour part inside. Values follow a colour by its id and are drawn with its colour of the moment, so a named colour changed moves them all with no commit of theirs.
 - Colour's arithmetic (draft), which needs neither React nor a page: `parseColour`, `toHex`, `toOklab`, `fromOklab`, `toOklch`, `fromOklch`, `inGamut`, `toGamut`, `mostChroma`, `toHsv`, `fromHsv` and WCAG `contrast`.
 - Their words, `ColourMessages` (`COLOUR_MESSAGES`), replaced through `MessagesProvider`'s new `colour`; `describe` says a colour in plain words ("dark greyish blue").
-- `Popover` takes `stays`: as a sheet that is not modal, a press outside leaves it open. A popover too short for its content scrolls to the control its focus goes to as it opens.
+- `Popover` takes `stays`: as a sheet that is not modal, a press outside leaves it open, and the system's Back closes it, as it does a modal one. A popover too short for its content scrolls to the control its focus goes to as it opens.
 - `usePointerDrag` takes `fromPress`: the press itself starts the drag, with no slop, and a press let go where it was is a whole drag.
 - New tokens: `--pu-swatch-size`, `--pu-colourvalue-swatch`, `--pu-colourpicker-field` and `--pu-colourpicker-strip`, set by each density scope; `--pu-swatch-edge`, `--pu-swatch-check-a`, `--pu-swatch-check-b`, `--pu-colourpicker-ring` and `--pu-colourpicker-ring-out`, by the theme; and each part's own `--pu-swatch-*`, `--pu-colourpicker-*` and `--pu-colourvalue-pad`.
 
