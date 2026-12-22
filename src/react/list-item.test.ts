@@ -5,7 +5,8 @@
 // to the consumer; an item that is off; the controls of the other items out of the tab order.
 import { dom, implicitCapture, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
+import { HOLD_MOST } from './commit-hold.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -320,6 +321,38 @@ test('⌫ takes the chosen out in one act; the keyboard goes at once to the item
   press('Delete');
   assert.deepEqual(g.removes[1], ['e']);
   same(dom.document.activeElement, row('d'));
+});
+
+test('a removal the application refuses can be asked for again: at once when it answers false, else after the 400 ms a commit is held', async () => {
+  const g = got();
+  const refuse: { answer: unknown } = { answer: undefined };
+  mount(h(List, { got: g, selected: ['b'], list: { onRemove: (ids) => (g.removes.push(ids), refuse.answer) as void } }));
+  act(() => row('b').focus());
+  press('Backspace');
+  same(dom.document.activeElement, row('c'), 'asked: the keyboard goes to what takes its place');
+  press('Backspace');
+  assert.equal(g.removes.length, 1, 'a store that has not answered yet is not asked twice');
+  await wait(HOLD_MOST - 20);
+  press('Backspace');
+  assert.equal(g.removes.length, 1);
+  await wait(40);
+  press('Backspace');
+  assert.equal(g.removes.length, 2, 'kept past the hold: asked again, with the item not reached anew');
+  await wait(HOLD_MOST + 10);
+  refuse.answer = false;
+  act(() => row('b').focus());
+  press('Backspace');
+  same(dom.document.activeElement, row('b'), 'refused outright: the keyboard is where it was');
+  press('Backspace');
+  assert.equal(g.removes.length, 4);
+});
+
+test('an item’s own onRemove that answers false keeps its place, and can be asked again at once', () => {
+  const g = got();
+  mount(h(ListItem.List, { label: 'Lights', order: IDS, selected: ['a', 'b'] }, IDS.map((id) => h(ListItem, { key: id, id, label: NAMES[id]!, onRemove: () => (g.ones.push(id), id !== 'a') as unknown as void }))));
+  press('Backspace', {}, row('c'));
+  press('Backspace', {}, row('c'));
+  assert.deepEqual(g.ones, ['a', 'b', 'a'], 'a, refused, is asked again; b, not answered yet, is not');
 });
 
 test('with no onRemove of the list’s, one call of onRemove for each chosen item that has one', () => {

@@ -31,7 +31,7 @@ import {
 import { GripIcon, MoreIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { keepPressKeys } from './button.ts';
-import { useCommitHold } from './commit-hold.ts';
+import { HOLD_MOST, useCommitHold } from './commit-hold.ts';
 import { scrollByEdge, scrollerRound, showRow } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
 import { isDragging, onceLifted } from './hold.ts';
@@ -99,7 +99,9 @@ export type ListItemsProps = {
   multiple?: boolean;
   /**
    * One act of removing, however many items it takes out: every id in one call, so that it can be one step of history.
-   * Given, it is called in place of the items' own onRemove, which each hear one call.
+   * Given, it is called in place of the items' own onRemove, which each hear one call. While the items asked for are
+   * still here they are not asked for again for 400 ms (a store that applies it late); answer `false` for a removal
+   * refused, and they can be asked for at once.
    */
   onRemove?(ids: readonly string[]): void;
   /** Items still coming: drawn as that many still rows. */
@@ -279,9 +281,11 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   };
 
   // --------------------------------------------------------------------------------------------- removing
-  /** Asked to be taken out, and still here: a store that has not answered yet is not asked again. Until the item is
-   *  pressed, reached or its menu opened anew (the application kept it), or it has left (and may come back by an undo). */
-  const asked = useRef(new Set<string>()).current;
+  /** Asked to be taken out, and still here, each with when: a store that has not answered yet is not asked again. Until
+   *  the application answers `false`, or has kept the item as long as a commit is held; until the item is pressed,
+   *  reached or its menu opened anew; or it has left (and may come back by an undo). */
+  const asked = useRef(new Map<string, number>()).current;
+  const waiting = (id: string): boolean => performance.now() < (asked.get(id) ?? -Infinity) + HOLD_MOST;
   const askAnew = (id: string): void => {
     if (asked.has(id)) asked.clear();
   };
@@ -292,17 +296,23 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   /** One act: the keyboard, if one of them has it, goes to the item that takes their place, then they are taken out. */
   const remove = (ids: readonly string[]): void => {
     const all = latest.current.order;
-    const going = all.filter((id) => ids.includes(id) && removes(id) && !asked.has(id));
+    const going = all.filter((id) => ids.includes(id) && removes(id) && !waiting(id));
     if (!going.length) return;
     const active = root.current?.ownerDocument.activeElement ?? null;
-    if (going.some((id) => entries.get(id)?.row?.contains(active))) {
+    const was = going.find((id) => entries.get(id)?.row?.contains(active));
+    if (was !== undefined) {
       const stays = (id: string): boolean => !going.includes(id) && entries.get(id)?.disabled !== true;
       const after = all.slice(all.indexOf(going[going.length - 1]!)).find(stays) ?? all.slice(0, all.indexOf(going[0]!)).findLast(stays);
       if (after !== undefined) focusRow(after);
     }
-    for (const id of going) asked.add(id);
-    if (latest.current.onRemove) latest.current.onRemove(going);
-    else for (const act of going.map((id) => entries.get(id)?.remove)) act?.();
+    for (const id of going) asked.set(id, performance.now());
+    const ask = latest.current.onRemove;
+    const acts = going.map((id) => [id, entries.get(id)?.remove] as const);
+    const refused = (answer: unknown): boolean => answer === false;
+    const kept = ask ? (refused(ask(going)) ? going : []) : acts.flatMap(([id, act]) => (refused(act?.()) ? [id] : []));
+    for (const id of kept) asked.delete(id);
+    // Refused outright: nothing has left, so the keyboard is where it was.
+    if (kept.length === going.length && was !== undefined) focusRow(was);
   };
 
   // --------------------------------------------------------------------------------------------- the drag
@@ -345,7 +355,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   // Items changed from outside under a drag: aimed again at what is under the pointer now, the line drawn there in the
   // same frame, so it still says where the drop lands. What it aimed at gone, or what is carried: the line goes.
   useBrowserLayoutEffect(() => {
-    for (const id of asked) if (!order.includes(id)) asked.delete(id);
+    for (const id of asked.keys()) if (!order.includes(id)) asked.delete(id);
     const p = pressed.current;
     if (!p) return;
     p.ids = p.ids.filter((id) => order.includes(id));
