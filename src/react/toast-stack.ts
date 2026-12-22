@@ -51,8 +51,6 @@ export type ToastLine = {
   said: number;
   /** When it is taken away, once it has closed. */
   gone: number | null;
-  /** What is on it has been pressed. */
-  spent: boolean;
   /** The modal surfaces open as it was shown: over a newer one, ⌘ Z is not its own. */
   under: readonly unknown[];
 };
@@ -184,7 +182,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
 
   /** The hold is over: every line has time to be read, and what was said meanwhile comes in. */
   const release = (): void => {
-    if (holds.size === 0) for (const line of open()) line.left = Math.max(line.left, LEAST_MS);
+    for (const line of open()) line.left = Math.max(line.left, LEAST_MS);
     if (held()) return;
     const next = waiting;
     waiting = [];
@@ -193,16 +191,14 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
 
   const press = (line: ToastLine): boolean => {
     const { options } = line;
-    if (line.spent || line.gone !== null) return true;
-    line.spent = true;
+    if (line.gone !== null) return true;
     let refused = false;
     try {
       if (options.undo) refused = (options.undo as () => unknown)() === false;
       else options.action?.run();
     } finally {
-      if (refused) line.spent = false;
       // What it ran may have written the answer over it ("The layer is back"): that stays.
-      else if (line.options === options) close(line);
+      if (!refused && line.options === options) close(line);
     }
     return !refused;
   };
@@ -215,11 +211,11 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
       count();
       if (line) {
         if (line.options.title !== options.title || options.undo || options.action) moved = Date.now();
-        Object.assign(line, { options, said: line.said + 1, spent: false, under: modals() });
+        Object.assign(line, { options, said: line.said + 1, under: modals() });
         forget(line);
       } else {
         made += 1;
-        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, said: 1, gone: null, spent: false, under: modals() };
+        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, said: 1, gone: null, under: modals() };
         if (held()) {
           waiting.push(line);
           if (waiting.length > MOST) close(eldest(waiting.slice(0, MOST)));
@@ -254,7 +250,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     held,
     close,
     press,
-    undoable: () => [...open(), ...waiting].findLast((line) => line.options.undo && !line.spent),
+    undoable: () => [...open(), ...waiting].findLast((line) => line.options.undo),
     movedAt: () => moved,
     moved: () => void (moved = Date.now()),
     run() {

@@ -21,6 +21,7 @@ import { TextField } from './text-field.ts';
 import { TIP_CLEARS } from './tooltip.ts';
 import { Toaster, useToast, type ToastOptions, type Toasts } from './toast.ts';
 import { liftOver } from './toast-place.ts';
+import { toastStack } from './toast-stack.ts';
 import { useHistory, type History } from './use-history.ts';
 
 useTestClock();
@@ -305,9 +306,9 @@ test('one act, one line: the same id, the same words with nothing to press, the 
   t.show({ title: 'Layer deleted', undo() {} });
   t.show({ title: 'Layer deleted', undo() {} });
   assert.deepEqual(lines(), ['Size 25', 'Layer deleted', 'Layer deleted'], 'two layers deleted are two acts');
-  t.show({ title: 'Layer deleted', tone: 'success' });
+  t.show('Layer deleted');
   assert.equal(lines().length, 3);
-  assert.equal(all('.pu-toast[data-state="open"][data-tone="success"]').length, 1, 'and none of them is written over');
+  assert.equal(all('.pu-toast[data-state="open"] .pu-toast__act').length, 2, 'and the same words with no undo are written over neither');
 });
 
 test('nothing comes in, nor moves, while the stack is held: what is said meanwhile comes after, the last three of it', async () => {
@@ -320,6 +321,7 @@ test('nothing comes in, nor moves, while the stack is held: what is said meanwhi
   t.dismiss('nothing of that id');
   leave(line('Held'));
   assert.deepEqual(lines(), ['Later 3', 'Later 4', 'Later 5']);
+  assert.deepEqual(going(), ['Held'], 'what is seen to leave had been there');
   await pass(7999);
   assert.equal(lines().length, 3, 'each with its whole time');
   await pass(1);
@@ -339,6 +341,22 @@ test('a line closed under a pointer lets the others go on: what was under it is 
   assert.deepEqual(lines(), ['One', 'Three'], 'the press has ended, and the pointer rests on nothing it pointed at');
   await pass(5000);
   assert.deepEqual(lines(), []);
+});
+
+test('the clock turns for what comes next and no more: not under a hold, nor once the Toaster has gone', () => {
+  const stack = toastStack(() => 100, () => []);
+  const stop = stack.run();
+  stack.show('A');
+  stack.hold('keyboard', true);
+  const held = stack.version();
+  mock.timers.tick(60_000);
+  assert.equal(stack.version(), held, 'nothing is drawn anew');
+  stack.hold('keyboard', false);
+  stop();
+  const gone = stack.version();
+  mock.timers.tick(60_000);
+  assert.equal(stack.version(), gone);
+  assert.equal(stack.lines().length, 1);
 });
 
 // -------------------------------------------------------------------------------------------------------------- undo
@@ -481,6 +499,14 @@ test('a line whose act was undone some other way goes with it; one that can no l
   t.show({ title: 'A done', undo: undos[0]! });
   act(() => void t.history.undo());
   assert.deepEqual(lines(), [], 'the application’s own Undo');
+  await pass(100);
+  let undoB!: () => boolean;
+  act(() => void (undoB = t.history.record({ value: 1, from: 0, gesture: 'b', label: 'B' }, () => {})));
+  t.show({ id: 'b', title: 'B done', undo: undoB });
+  t.show({ id: 'b', title: 'B sent' });
+  act(() => void t.history.undo());
+  assert.deepEqual(lines(), ['B sent'], 'what was written over it is another matter');
+  t.dismiss();
   await pass(100);
   t.show({ title: 'Sent', undo: () => false as unknown as void });
   await pass(400);
