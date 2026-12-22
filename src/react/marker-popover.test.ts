@@ -7,7 +7,7 @@ import { typeInto } from './consumers.test-helper.ts';
 import { cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, StrictMode } from 'react';
 import { focused, FPS, mark, open, said, tap, xAt, type Page } from './markers.test-helper.ts';
 import { MOMENTS_MESSAGES } from './moments-messages.ts';
 
@@ -221,6 +221,18 @@ test('its moment and its length are typed and stepped on frames, inside the time
   assert.equal(p.m.all('.pu-markerpopover__hues [role="radio"]').length, 8);
   assert.ok(there(p), 'it stays for the next');
   assert.equal(p.told.times.length, 0);
+});
+
+test('opened at a field, what is typed there is heard at once, in React’s StrictMode too', async () => {
+  const p = open({ markers: [mark('a', 2)], wrap: (page) => h(StrictMode, null, page) });
+  for (const [of, text] of [['long', '0.5'], ['time', '1'], ['name', 'Lands']] as const) {
+    await act(async () => p.acts.edit('a', of));
+    assert.ok(dom.document.activeElement === field(p, of), of);
+    await typeInto(field(p, of), text);
+    await press(field(p, of), 'Enter');
+  }
+  assert.deepEqual(p.told.markers.map((c) => c.label), ['Change marker length', 'Move marker', 'Rename marker']);
+  assert.deepEqual(last(p.told.markers).value, [{ id: 'a', t: 1, name: 'Lands', long: 0.5 }]);
 });
 
 test('its moment stepped by the arrows in its field: the flag goes with each, and ↵ makes one commit of them, Esc none', async () => {
