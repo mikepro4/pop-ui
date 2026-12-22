@@ -133,6 +133,15 @@ type WritingOptions = {
   stays(to: EventTarget | null): boolean;
 };
 
+/** Whether the keyboard has gone from a text into a menu over it: a list of lines, or the sheet that holds them under a
+ *  finger. Any other sheet is elsewhere, the one the text stands in and one beside it or under it alike. */
+function overIt(to: Element | null, text: Element): boolean {
+  if (!to || typeof to.closest !== 'function') return false;
+  const sheet = to.closest('.pu-sheet-layer');
+  const over = to.closest('[data-pu-menu]') ?? (sheet?.querySelector('[data-pu-menu]') ? sheet : null);
+  return Boolean(over && !over.contains(text));
+}
+
 /** A text's session with its keys, its menu and the ways it is left. */
 function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
   const { field, row } = options;
@@ -155,7 +164,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
     const heard = (event: Event): void => {
       const to = event.target as Element | null;
       if (event.type === 'pointerdown' && to === element) return;
-      if (to?.closest?.('[data-pu-menu], .pu-sheet-layer')) return;
+      if (overIt(to, element)) return;
       waiting.current?.();
       if (to !== element && !latest.current.stays(to)) session.keep();
     };
@@ -250,7 +259,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
       onBlur(event) {
         const to = event.relatedTarget as Element | null;
         if (latest.current.stays(to)) return;
-        if (to?.closest?.('[data-pu-menu], .pu-sheet-layer')) wait(event.currentTarget);
+        if (overIt(to, event.currentTarget)) wait(event.currentTarget);
         else session.keep();
       },
     },
@@ -389,9 +398,10 @@ export function TextField(props: TextFieldProps): JSX.Element {
     } catch {
       // An address field has no selection to read.
     }
-    // Focus goes back to where it is as it opens: the field; under a finger its button, which raises no keyboard.
-    (touch && button.current ? button.current : field).focus({ preventScroll: true });
+    // Focus goes back to where it is as it opens: the field; under a finger its button, which raises no keyboard. Said
+    // first: the field left for the button is this session's own, not the end of it.
     isOpen.current = true;
+    (touch && button.current ? button.current : field).focus({ preventScroll: true });
     setBeside({ x: panel[side], y: at.top, side, from: field, caret });
   };
   /** Closes the larger field, the keyboard going back to the row's. */

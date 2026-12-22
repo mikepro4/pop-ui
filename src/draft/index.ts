@@ -34,6 +34,25 @@ export { TopBar } from '../react/top-bar.ts';
 export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
 export { FRAME_MESSAGES } from '../react/frame-messages.ts';
 export type { FrameMessages } from '../react/frame-messages.ts';
+// The inspector's housing (what is chosen: its tabs, its subject, its search, its status) and the rail it folds to. Its
+// words are INSPECTOR_MESSAGES, replaced through MessagesProvider's `inspector`. Then what is still coming and what is
+// being done, and a key as the platform writes it (its spoken names are KEYS_MESSAGES, through `keys`).
+export { Inspector, InspectorFound } from '../react/inspector.ts';
+export { InspectorRail } from '../react/inspector-rail.ts';
+export type { InspectorProps, InspectorRailProps, InspectorSearch, InspectorStatus, InspectorSubject } from '../react/inspector.ts';
+export { INSPECTOR_MESSAGES } from '../react/inspector-messages.ts';
+export type { InspectorMessages } from '../react/inspector-messages.ts';
+export { Skeleton, SkeletonRows } from '../react/skeleton.ts';
+export type { SkeletonProps, SkeletonRowsProps } from '../react/skeleton.ts';
+export { Spinner } from '../react/spinner.ts';
+export type { SpinnerProps } from '../react/spinner.ts';
+export { KeyHint } from '../react/key-tiles.ts';
+export type { KeyHintProps } from '../react/key-tiles.ts';
+export { usePlatform } from '../react/key-hint.ts';
+export { formatKeys, saidKeys } from '../react/key-format.ts';
+export type { Platform } from '../react/key-format.ts';
+export { KEYS_MESSAGES } from '../react/keys-messages.ts';
+export type { KeyMessages } from '../react/keys-messages.ts';
 // The layers: the tree, its row, and the rail it folds to. Their words are LAYERS_MESSAGES, replaced through
 // MessagesProvider's `layers`.
 export { Layers } from '../react/layer-tree.ts';

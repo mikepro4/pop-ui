@@ -54,6 +54,8 @@ export type Command = {
   label: string | ((target: MenuTarget) => string);
   /** As the key table writes it: "⌘ D". Shown only where the key works. */
   keys?: string;
+  /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
+  otherKeys?: string;
   icon?: IconLike;
   danger?: boolean;
   /** A dialog or a sheet follows: the label ends with an ellipsis. */
@@ -222,6 +224,7 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
         const on = command.enabled ? command.enabled(target) : true;
         const item: MenuItem = { id: line, label, onSelect: () => command.run(target) };
         if (command.keys) item.keys = command.keys;
+        if (command.otherKeys) item.otherKeys = command.otherKeys;
         if (command.icon !== undefined) item.icon = drawIcon(command.icon);
         if (command.danger) item.danger = true;
         if (on !== true) item.disabled = typeof on === 'string' ? on : true;

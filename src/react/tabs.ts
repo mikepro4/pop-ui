@@ -62,6 +62,15 @@ export const viewId = (base: string, id: string): string => `${base}-view-${id}`
 
 const isOff = (tab: Tab): boolean => tab.disabled !== undefined && tab.disabled !== false;
 
+/** A tab's name as a reader hears it: the word, then its count and whether it holds keys ("Effects, 1"; "Motion, keyed"). */
+export const saidTab = (tab: Tab, keyed: string): string => [tab.label, tab.count !== undefined ? String(tab.count) : '', tab.dot === 'key' ? keyed : ''].filter(Boolean).join(', ');
+
+/** What hangs off a tab's word at its top end: its count and its dot. */
+export const tabMarks = (tab: Tab): ReactNode[] => [
+  tab.count !== undefined ? h('span', { key: 'count', className: 'pu-tabs__count', 'aria-hidden': true }, tab.count) : null,
+  tab.dot ? h('span', { key: 'dot', className: 'pu-tabs__dot', 'data-tone': tab.dot, 'data-pu-round': '', 'aria-hidden': true }) : null,
+];
+
 function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
   const { label, tabs, onChange, icons = 'auto', className } = props;
   const words = useFrameMessages();
@@ -160,8 +169,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
   const drawn = tabs.map((tab) => {
     const off = isOff(tab);
     const reason = typeof tab.disabled === 'string' ? tab.disabled : undefined;
-    // Its name: the word, then its count and whether it holds keys ("Effects, 1"; "Motion, keyed").
-    const said = [tab.label, tab.count !== undefined ? String(tab.count) : '', tab.dot === 'key' ? words.keyedTab : ''].filter(Boolean).join(', ');
+    const said = saidTab(tab, words.keyedTab);
     const button = h(
       'button',
       {
@@ -177,6 +185,8 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
         'aria-selected': tab.id === chosen,
         'aria-controls': viewId(base, tab.id),
         'aria-disabled': off || undefined,
+        // Why it is off, heard with its name: its tooltip is for the eye alone.
+        'aria-description': reason,
         'aria-label': said !== tab.label || iconForm ? said : undefined,
         'data-chosen': tab.id === chosen || undefined,
         'data-tab': tab.id,
@@ -189,8 +199,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
       },
       tab.icon !== undefined ? h('span', { className: 'pu-tabs__icon', 'aria-hidden': true }, drawIcon(tab.icon)) : null,
       h('span', { className: 'pu-tabs__word' }, tab.label),
-      tab.count !== undefined ? h('span', { className: 'pu-tabs__count', 'aria-hidden': true }, tab.count) : null,
-      tab.dot ? h('span', { className: 'pu-tabs__dot', 'data-tone': tab.dot, 'data-pu-round': '', 'aria-hidden': true }) : null,
+      ...tabMarks(tab),
     );
     // Its tooltip: always in the icon form, in the word form only when it has a key (or a reason it is off).
     const tip = iconForm || tab.keys !== undefined || reason !== undefined;
@@ -235,15 +244,17 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
   );
 }
 
-/** The view of one tab, wherever it is drawn (a panel's body). `of` is the Tabs' id, `id` the tab's. */
-export function TabsPanel(props: { of: string; id: string; children: ReactNode; className?: string }): JSX.Element {
+/** The view of one tab, wherever it is drawn (a panel's body). `of` is the Tabs' id, `id` the tab's. It is a stop of ⇥,
+ *  so that a view of words alone can be reached; `stop={false}` for one whose controls are the stops. */
+export function TabsPanel(props: { of: string; id: string; children: ReactNode; className?: string; stop?: boolean; ref?: Ref<HTMLDivElement> }): JSX.Element {
   return h(
     'div',
     {
+      ref: props.ref,
       role: 'tabpanel',
       id: viewId(props.of, props.id),
       'aria-labelledby': tabId(props.of, props.id),
-      tabIndex: 0,
+      tabIndex: props.stop === false ? undefined : 0,
       className: cx('pu-tabs__view', props.className),
     },
     props.children,

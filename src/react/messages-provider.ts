@@ -6,6 +6,13 @@ import { MESSAGES, type Messages } from './messages.ts';
 
 const MessagesContext = createContext<Messages>(MESSAGES);
 
+/** A platform's names are joined, not replaced as a whole: a consumer renames one key and keeps the rest. */
+function joinKeys(above: Messages['keys'], given: Messages['keys']): NonNullable<Messages['keys']> {
+  const out: { [platform in keyof NonNullable<Messages['keys']>]: Record<string, string> } = {};
+  for (const platform of ['mac', 'windows', 'linux'] as const) out[platform] = { ...above?.[platform], ...given?.[platform] };
+  return out;
+}
+
 export function MessagesProvider(props: { messages: Partial<Messages>; children: ReactNode }): JSX.Element {
   const above = useContext(MessagesContext);
   const { messages, children } = props;
@@ -16,6 +23,8 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.timeline || messages.timeline) joined.timeline = { ...above.timeline, ...messages.timeline };
       if (above.picture || messages.picture) joined.picture = { ...above.picture, ...messages.picture };
       if (above.frame || messages.frame) joined.frame = { ...above.frame, ...messages.frame };
+      if (above.inspector || messages.inspector) joined.inspector = { ...above.inspector, ...messages.inspector };
+      if (above.keys || messages.keys) joined.keys = joinKeys(above.keys, messages.keys);
       if (above.layers || messages.layers) joined.layers = { ...above.layers, ...messages.layers };
       if (above.looking || messages.looking) joined.looking = { ...above.looking, ...messages.looking };
       if (above.choices || messages.choices) joined.choices = { ...above.choices, ...messages.choices };

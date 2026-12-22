@@ -166,16 +166,19 @@
     margin-inline-start: 0;
   }
 
-  .pu-skeleton-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
+  /* What stands under the head and does not scroll with the body; in the sheet, which is one scroller, it holds to the
+     top as the rest goes under it. */
+  .pu-panel__under {
+    flex: none;
+    min-width: 0;
 
-  .pu-skeleton-row {
-    display: flex;
-    align-items: center;
-    height: var(--pu-row);
+    &[data-in-sheet] {
+      position: sticky;
+      z-index: var(--pu-z-raised);
+      /* Over the sheet's own room above its first line, where a row would show as it goes under. */
+      top: -8px;
+      background: var(--pu-ground-sheet);
+    }
   }
 
   /* ------------------------------------------------------------------------------------------------- Section */

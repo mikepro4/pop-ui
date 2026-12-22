@@ -464,6 +464,29 @@ test('a press elsewhere while the menu is open leaves the text: kept then', asyn
   assert.deepEqual(to.commits.map((c) => c.value), ['Frame 1a']);
 });
 
+test('under a finger its menu is a sheet: the keyboard on the sheet’s own grabber or button is in the menu still, and the typing goes on', async () => {
+  const to = heard();
+  const m = mount(h(One, { heard: to, start: 'Long' }), (host) => host.setAttribute('data-density', 'touch'));
+  focusByKeys(input());
+  await typeInto(input(), 'Longer');
+  act(() => void contextMenu(input()));
+  const menu = m.find('[data-pu-menu]')!;
+  const sheet = menu.closest('.pu-sheet-layer')!;
+  const beside = Array.from(sheet.querySelectorAll<HTMLElement>('button, [tabindex]')).filter((el) => !menu.contains(el) && !el.contains(menu));
+  assert.ok(beside.length > 0, 'the sheet has something of its own');
+  for (const el of beside) {
+    act(() => el.focus());
+    if (dom.document.activeElement !== el) continue;
+    assert.deepEqual([to.commits.length, to.cancels.length], [0, 0], el.className);
+  }
+  assert.ok(beside.includes(dom.document.activeElement as HTMLElement));
+  key('Escape');
+  await typeInto(input(), 'Longest');
+  focusByKeys(input());
+  key('Enter');
+  assert.deepEqual([to.commits.map((c) => [c.from, c.value]), to.cancels.length], [[['Long', 'Longest']], 0]);
+});
+
 test('inside a context-menu provider its menu is the provider’s, and the typing goes on under it', async () => {
   const to = heard();
   const registry = defineMenus({ commands: { a: { label: 'Window line', run() {} } }, menus: { w: ['a'] }, window: 'w' });
@@ -638,6 +661,21 @@ test('under a finger the larger field is a modal sheet at full; Done keeps the t
   await typeInto(large() as unknown as HTMLInputElement, 'Longest');
   key('Escape');
   assert.deepEqual(to.commits.map((c) => c.value), ['Longer', 'Longest']);
+});
+
+test('under a finger, typed in the row and then on in the larger field: one session, one commit', async () => {
+  const to = heard();
+  const m = mount(h(One, { heard: to, row: {}, start: 'Long' }), (host) => host.setAttribute('data-density', 'touch'));
+  Object.defineProperty(input(), 'scrollWidth', { configurable: true, value: 300 });
+  Object.defineProperty(input(), 'clientWidth', { configurable: true, value: 100 });
+  focusByKeys(input());
+  await typeInto(input(), 'Longer');
+  act(() => m.find('.pu-textfield__end--expand button')!.click());
+  same(dom.document.activeElement, large());
+  assert.equal(to.commits.length, 0, 'the field was left for its own larger one');
+  await typeInto(large() as unknown as HTMLInputElement, 'Longest');
+  press(m.find('.pu-sheet__done')!, { pointerType: 'touch' });
+  assert.deepEqual([to.commits.map((c) => [c.from, c.value]), to.cancels.length], [[['Long', 'Longest']], 0]);
 });
 
 test('an edit of the one line keeps the breaks it did not reach', () => {

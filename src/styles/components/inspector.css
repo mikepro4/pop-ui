@@ -1,0 +1,356 @@
+/*
+ * Inspector: the housing for what is chosen, in a Panel. Its head is the tabs, 2 px apart, each as wide as its word.
+ * Under it, not scrolled: the subject's line (its kind's tile, 20 px in its hue; its name; Find and ⋯, or the search's
+ * field across the line) and one line of status. Then the consumer's sections, or a search's results under heads that
+ * say where they are.
+ *
+ * The names' column follows the inspector's own width, never the window's: --pu-inspector-name-least (64 px) under 252,
+ * the row's own (76) up to 319, --pu-row-name-wide (96) from 320. The container is the panel's own box, with no padding.
+ *
+ *   rest       the tabs, the subject, the sections
+ *   finding    the field in the name's place, the count over the results
+ *   loading    a ring and what loads; how far, when it is known
+ *   failed     a dot of the danger colour, the reason and what can be done
+ *
+ * Its rail: 40 px (52 under a finger): the subject's tile, the tabs as 28 px squares, the quick controls, parted by
+ * hairlines. A tab's flyout is a popover 264 px wide.
+ */
+
+@layer pop-ui.components {
+  .pu-inspector {
+    container: pu-inspector / inline-size;
+    /* Its own width is what it is given; where nothing gives one, its width at rest. */
+    contain-intrinsic-inline-size: var(--pu-inspector-flyout);
+  }
+
+  :where(.pu-inspector) .pu-tabs {
+    gap: 2px;
+  }
+
+  @container pu-inspector (width < 252px) {
+    .pu-inspector__view {
+      --pu-row-name: var(--pu-inspector-name-least);
+    }
+  }
+
+  @container pu-inspector (width >= 320px) {
+    .pu-inspector__view {
+      --pu-row-name: var(--pu-row-name-wide);
+    }
+  }
+
+  /* ---------------------------------------------------------------------------------------- the subject's line */
+
+  .pu-inspector__subject {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    min-height: max(var(--pu-iconbutton), var(--pu-target));
+    padding-block: 8px 4px;
+    padding-inline: 12px 8px;
+    /* It holds the long press that opens its menu. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-inspector__tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--pu-layersrail-inner);
+    height: var(--pu-layersrail-inner);
+    border-radius: var(--pu-radius-md);
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) var(--pu-inspector-tint), transparent);
+    color: var(--pu-kind, var(--pu-ink-2));
+
+    & > svg {
+      width: var(--pu-icon-md);
+      height: var(--pu-icon-md);
+    }
+  }
+
+  .pu-inspector__letter {
+    font: var(--pu-weight-title) var(--pu-type) / 1 var(--pu-font-sans);
+  }
+
+  .pu-inspector__name {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-inspector__word,
+  .pu-inspector__what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-inspector__word {
+    flex: 0 1 auto;
+    font: var(--pu-weight-title) var(--pu-type) / 1.35 var(--pu-font-sans);
+  }
+
+  /* Where there is no room for both, what it is gives way first. */
+  .pu-inspector__what {
+    flex: 0 4 auto;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-inspector__acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+  }
+
+  [data-density="touch"] .pu-inspector__acts {
+    gap: 8px;
+  }
+
+  @media (pointer: coarse) {
+    :root:not([data-density]) .pu-inspector__acts {
+      gap: 8px;
+    }
+  }
+
+  .pu-inspector__find {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* -------------------------------------------------------------------------------------------------- the status */
+
+  .pu-inspector__status {
+    --pu-button-h: max(20px, var(--pu-target));
+    --pu-button-pad: 6px;
+
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: max(20px, var(--pu-target));
+    padding-block: 0 4px;
+    padding-inline: 12px 8px;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  .pu-inspector__words {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-inline-end: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Failed: the dot and the reason are one, as wide as their words up to the whole line; the buttons after them where
+     there is room, else on the next line. Every word of the reason is there to read. */
+  .pu-inspector__status[data-failed] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .pu-inspector__why {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    color: var(--pu-danger);
+
+    & > .pu-inspector__dot {
+      translate: 0 -1px;
+    }
+
+    & > .pu-inspector__words {
+      overflow: visible;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+
+  /* What can be done: together on one line, at its end. */
+  .pu-inspector__ways {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    margin-inline-start: auto;
+  }
+
+  .pu-inspector__share {
+    flex: none;
+    color: var(--pu-ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A whole ring, filled clockwise from its top by the share. */
+  .pu-inspector__ring {
+    --pu-inspector-share: 0;
+
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: conic-gradient(currentColor calc(var(--pu-inspector-share) * 1turn), var(--pu-fill-chosen) 0);
+    mask: radial-gradient(farthest-side, transparent calc(100% - var(--pu-icon-stroke) - 0.25px), #000 calc(100% - var(--pu-icon-stroke) + 0.25px));
+  }
+
+  .pu-inspector__dot {
+    display: block;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-danger);
+  }
+
+  /* ---------------------------------------------------------------------------------------------------- the view */
+
+  .pu-inspector__arrange {
+    padding: 8px;
+  }
+
+  .pu-inspector__count {
+    margin: 0;
+    padding: 8px 12px 4px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-inspector__found {
+    padding: 4px 8px;
+  }
+
+  .pu-inspector__where {
+    margin: 0;
+    padding: 6px 4px;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-inspector__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  /* ---------------------------------------------------------------------------------------------------- the rail */
+
+  .pu-inspectorrail {
+    --pu-iconbutton: var(--pu-layersrail-tile);
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* 4 px between squares at a desk; under a finger the scope's own 8. */
+    gap: max(4px, var(--pu-layersrail-gap));
+    inline-size: var(--pu-layersrail-w);
+    block-size: 100%;
+    min-block-size: 0;
+    padding-block: var(--pu-space-1-5);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    color: var(--pu-ink-2);
+    font-family: var(--pu-font-sans);
+
+    & > * {
+      flex: none;
+    }
+  }
+
+  /* Under a dock's own button, which it follows as one column. */
+  .pu-dock__rail-body > .pu-inspectorrail {
+    inline-size: var(--pu-rail);
+    padding-block-start: 0;
+  }
+
+  .pu-inspectorrail__rule {
+    inline-size: 20px;
+    block-size: 1px;
+    margin-block: var(--pu-space-1);
+    background: var(--pu-line);
+  }
+
+  .pu-inspectorrail__subject,
+  .pu-inspectorrail__tab {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .pu-inspectorrail__subject {
+    inline-size: var(--pu-layersrail-tile);
+    block-size: var(--pu-layersrail-tile);
+  }
+
+  /* The tab whose flyout is open, as the chosen tab is: one step of fill. */
+  .pu-inspectorrail__tab > .pu-iconbutton[aria-expanded="true"] {
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-inspectorrail__tab > .pu-tabs__count,
+  .pu-inspectorrail__tab > .pu-tabs__dot {
+    --pu-tabs-count: 9px;
+    --pu-tabs-dot: 5px;
+
+    pointer-events: none;
+  }
+
+  .pu-inspectorrail__quick {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: inherit;
+  }
+
+  /* The popover's width less its padding: the sections inside keep their own. */
+  .pu-inspectorrail__fly {
+    inline-size: calc(var(--pu-inspector-flyout) - 2 * var(--pu-panel-pad));
+    max-inline-size: 100%;
+  }
+
+  /* A contrast theme: the panel's edge drawn inside it, so that its width stays what the names are measured by. */
+  @media (forced-colors: active) {
+    .pu-inspector {
+      border: 0;
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-inspector__dot,
+    .pu-inspectorrail__rule {
+      background: CanvasText;
+    }
+
+    .pu-inspector__ring {
+      forced-color-adjust: none;
+      background: conic-gradient(CanvasText calc(var(--pu-inspector-share) * 1turn), GrayText 0);
+    }
+
+    .pu-inspectorrail__tab > .pu-iconbutton[aria-expanded="true"] {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}

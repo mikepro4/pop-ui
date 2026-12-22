@@ -99,7 +99,9 @@ test('a toggle that is on keeps its fill: no hover or press fill of a button rea
 });
 
 test('measures a part shares come from tokens: the spinner’s ring, a key’s tile, a line still coming, danger’s hover', () => {
-  assert.match(decl('.pu-spinner', 'border') ?? '', /^var\(--pu-icon-stroke\) solid/);
+  // The ring is a mask, never a border: a border of 1.5 px is 1 on a plain screen.
+  assert.ok(!rule('.pu-spinner').some((b) => b.decls.some((d) => /^border(-width|-style|-color)?$/.test(d.prop))));
+  assert.equal(decl('.pu-spinner', '--pu-spinner-ring'), 'var(--pu-icon-stroke)');
   assert.equal(decl('.pu-key-tile', 'height'), 'var(--pu-key-tile)');
   assert.equal(decl('.pu-key-tile', 'min-width'), 'var(--pu-key-tile)');
   assert.match(decl('.pu-key-tile', 'font') ?? '', /var\(--pu-key-tile-type\)/);

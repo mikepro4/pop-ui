@@ -228,7 +228,7 @@ function Lines(props: { path: readonly number[]; title: string }): JSX.Element {
         'aria-haspopup': entry.items ? 'menu' : undefined,
         'aria-disabled': off || undefined,
         'aria-describedby': reasonId,
-        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform) : undefined,
+        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform, entry.otherKeys) : undefined,
         'data-danger': entry.danger || undefined,
         'data-active': active === index || undefined,
         'data-pu-line': entry.id,

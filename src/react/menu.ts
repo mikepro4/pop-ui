@@ -33,7 +33,7 @@ import { createPortal } from 'react-dom';
 import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
 import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
-import { ariaKeys, useKeyPlatform } from './key-hint.ts';
+import { ariaKeys, keyTiles, useKeyPlatform } from './key-hint.ts';
 import { useTouchScope } from './density.ts';
 import { useLayer } from './layers.ts';
 import { isItem, isOff, useTypeahead, type MenuEntry, type MenuItem } from './menu-lines.ts';
@@ -100,6 +100,8 @@ type ListProps = {
   anchor: () => Edges | null;
   /** Changes when the anchor moves (a point opened again elsewhere): the level is placed again. */
   anchorKey: string;
+  /** What had the focus as it opened, or opened it. */
+  opener: () => Element | null;
   /** The element whose scope the level takes. */
   scopeFrom: () => Element | null;
   side: Side;
@@ -167,6 +169,7 @@ function MenuList(props: ListProps): JSX.Element {
   useLayer(true, {
     holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),
     surface: () => panel.current,
+    opener: () => props.opener(),
     escape: () => back(),
     outside: () => dismiss(),
   });
@@ -288,7 +291,7 @@ function MenuList(props: ListProps): JSX.Element {
         'aria-expanded': entry.items ? sub?.index === index : undefined,
         'aria-disabled': off || undefined,
         'aria-describedby': reasonId,
-        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform) : undefined,
+        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform, entry.otherKeys) : undefined,
         'data-danger': entry.danger || undefined,
         'data-active': active === index || undefined,
         'data-pu-line': entry.id,
@@ -312,8 +315,9 @@ function MenuList(props: ListProps): JSX.Element {
       },
       icons ? createElement('span', { className: 'pu-menu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,
       createElement('span', { className: 'pu-menu__word' }, entry.label),
-      entry.keys
-        ? createElement(KeyTiles, { keys: entry.keys, className: 'pu-menu__keys' })
+      // A key this platform has no form of is not written: the line has its hint's place free.
+      entry.keys && keyTiles(entry.keys, platform, entry.otherKeys).length > 0
+        ? createElement(KeyTiles, { keys: entry.keys, other: entry.otherKeys, className: 'pu-menu__keys' })
         : entry.hint !== undefined
           ? createElement('span', { className: 'pu-menu__hint' }, entry.hint)
           : null,
@@ -351,6 +355,7 @@ function MenuList(props: ListProps): JSX.Element {
             return { left, right: left + box.offsetWidth, top: lineTop - INSET, bottom: lineTop + line.offsetHeight + INSET };
           },
           anchorKey: String(sub.index),
+          opener: () => lines.current.get(sub.index) ?? panel.current,
           scopeFrom: () => lines.current.get(sub.index) ?? panel.current,
           side: isRtl(panel.current) ? 'left' : 'right',
           align: 'start',
@@ -541,6 +546,7 @@ export function Menu(props: MenuProps): JSX.Element {
         level: 0,
         anchor: anchorEdges,
         anchorKey: anchor && !('current' in anchor) ? `${anchor.x},${anchor.y}` : '',
+        opener: () => triggerEl.current ?? opener.current.element ?? scopeFrom(),
         scopeFrom,
         side,
         align,

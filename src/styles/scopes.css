@@ -55,6 +55,9 @@
     --pu-button-h: 24px;
     --pu-button-pad: 10px;
     --pu-iconbutton: 24px;
+    /* A key's tile: its height (and least width) and its letters. */
+    --pu-key-tile: 15px;
+    --pu-key-tile-type: 10px;
 
     --pu-type: 12px;
     --pu-type-sm: 11px;
@@ -187,6 +190,9 @@
     --pu-button-h: 32px;
     --pu-button-pad: 16px;
     --pu-iconbutton: 32px;
+    /* A key's tile: its height (and least width) and its letters. */
+    --pu-key-tile: 18px;
+    --pu-key-tile-type: 11px;
 
     --pu-type: 13px;
     --pu-type-sm: 11px;
@@ -324,6 +330,9 @@
     --pu-button-h: 44px;
     --pu-button-pad: 16px;
     --pu-iconbutton: 44px;
+    /* A key's tile: its height (and least width) and its letters. */
+    --pu-key-tile: 18px;
+    --pu-key-tile-type: 11px;
 
     --pu-type: 15px;
     --pu-type-sm: 13px;
@@ -457,6 +466,9 @@
       --pu-button-h: 44px;
       --pu-button-pad: 16px;
       --pu-iconbutton: 44px;
+      /* A key's tile: its height (and least width) and its letters. */
+      --pu-key-tile: 18px;
+      --pu-key-tile-type: 11px;
 
       --pu-type: 15px;
       --pu-type-sm: 13px;

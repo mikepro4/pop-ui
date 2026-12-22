@@ -17,6 +17,8 @@ export type TooltipProps = {
   label: string;
   /** As the key table writes them: "⇧ ⌘ Z". Shown as the platform writes them. */
   keys?: string;
+  /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
+  otherKeys?: string;
   /**
    * One sentence of what it does. Or lines under the name, each with its keys if it has them: what a part says about
    * itself in several lines (a row's name: "Add a keyframe" with K, then its sentence, then why it is disabled).
@@ -44,7 +46,7 @@ export type TooltipProps = {
 };
 
 /** A line under a tooltip's name: words, or words with the keys that do them. */
-export type TooltipLine = string | { words: string; keys?: string };
+export type TooltipLine = string | { words: string; keys?: string; otherKeys?: string };
 
 /** Along a row: how long after the last tooltip went the next one still shows without a wait. */
 const WARM_MS = 400;
@@ -53,13 +55,14 @@ const row = { showing: 0, wentAt: Number.NEGATIVE_INFINITY };
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 const warm = (): boolean => row.showing > 0 || clock() - row.wentAt < WARM_MS;
 
-/** The key tiles a tooltip or a menu line shows. */
-export function KeyTiles(props: { keys: string; className: string }): JSX.Element {
-  const platform = useKeyPlatform();
+/** The key tiles a tooltip or a menu line shows; nothing for a key this platform has no form of. */
+export function KeyTiles(props: { keys: string; other?: string | undefined; className: string }): JSX.Element | null {
+  const tiles = keyTiles(props.keys, useKeyPlatform(), props.other);
+  if (!tiles.length) return null;
   return createElement(
     'span',
     { className: props.className, 'aria-hidden': true },
-    keyTiles(props.keys, platform).map((tile, index) => createElement('kbd', { key: index, className: 'pu-key-tile' }, tile)),
+    tiles.map((tile, index) => createElement('kbd', { key: index, className: 'pu-key-tile' }, tile)),
   );
 }
 
@@ -79,7 +82,7 @@ function byKeyboard(el: Element): boolean {
 }
 
 export function Tooltip(props: TooltipProps): JSX.Element {
-  const { label, keys, more, side = 'top', align = 'center', fallback, delay = 350, kind = 'description', disabled = false, open, children } = props;
+  const { label, keys, otherKeys, more, side = 'top', align = 'center', fallback, delay = 350, kind = 'description', disabled = false, open, children } = props;
   const id = useId();
   // Whether the pointer or the keyboard asks for it; `open` overrides either way.
   const [asked, setAsked] = useState(false);
@@ -186,7 +189,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const stop = followScope(() => control.current, el);
     standBeside(el, edgesOf(at), { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
     return stop;
-  }, [shown, label, keys, words, side, align, fallback]);
+  }, [shown, label, keys, otherKeys, words, side, align, fallback]);
 
   const theirs = (children.props ?? {}) as { ref?: Ref<HTMLElement>; 'aria-describedby'?: string };
   const ref = useMemo(() => joinRefs(control, theirs.ref), [theirs.ref]);
@@ -201,7 +204,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       'span',
       { className: 'pu-tooltip__line' },
       createElement('span', { className: 'pu-tooltip__name' }, label),
-      keys ? createElement(KeyTiles, { keys, className: 'pu-tooltip__keys' }) : null,
+      keys ? createElement(KeyTiles, { keys, other: otherKeys, className: 'pu-tooltip__keys' }) : null,
     ),
     ...(typeof more === 'string' ? [more] : (more ?? [])).map((line, index) =>
       typeof line === 'string'
@@ -210,7 +213,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
             'span',
             { key: index, className: 'pu-tooltip__more pu-tooltip__more--keyed' },
             line.words,
-            line.keys ? createElement(KeyTiles, { keys: line.keys, className: 'pu-tooltip__keys' }) : null,
+            line.keys ? createElement(KeyTiles, { keys: line.keys, other: line.otherKeys, className: 'pu-tooltip__keys' }) : null,
           ),
     ),
   );

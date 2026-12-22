@@ -1,0 +1,163 @@
+/*
+ * Skeleton: the shape of what is coming, at its size, in the fill 3, so that nothing moves when it arrives. A line is
+ * 0.7 em tall in the room of a line of the text it stands in; a control is a well of the scope's own height; a block a
+ * picture's box, flat; a round a true circle. The rows are a part's own: a value's (its name's column, then its well), a
+ * layer's (square, with the straight line between), a menu's lines, lines of text.
+ *
+ * Its only state is loading: it breathes to --pu-skeleton-dim and back in 1.6 s each way (parts.css), in step with every
+ * other; still under less motion. It takes no press.
+ */
+
+@layer pop-ui.components {
+  .pu-skeleton-shape {
+    display: block;
+    width: 100%;
+    pointer-events: none;
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+
+    &[data-shape="control"] {
+      height: var(--pu-value-height);
+      border-radius: var(--pu-radius-control);
+      background: var(--pu-fill-3);
+    }
+
+    &[data-shape="block"] {
+      min-height: 1lh;
+      border-radius: var(--pu-radius-asset);
+      background: var(--pu-fill-3);
+    }
+
+    &[data-shape="round"] {
+      width: var(--pu-control-md);
+      aspect-ratio: 1;
+      border-radius: var(--pu-radius-round);
+      corner-shape: round;
+      background: var(--pu-fill-3);
+    }
+  }
+
+  .pu-skeleton-line {
+    display: block;
+    height: 0.7em;
+    margin-block: calc((1lh - 0.7em) / 2);
+    border-radius: var(--pu-radius-xs);
+    background: var(--pu-fill-3);
+
+    &:last-child:not(:first-child) {
+      width: var(--pu-skeleton-last);
+    }
+  }
+
+  .pu-skeleton-rows {
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+
+    &[data-row="value"] {
+      gap: 4px;
+    }
+
+    /* In a section its rows stand 8 px apart, as the values themselves do there. */
+    .pu-section__rows > &[data-row="value"],
+    .pu-inspector__rows > &[data-row="value"] {
+      gap: 8px;
+    }
+
+    &[data-row="menu"] {
+      min-width: calc(var(--pu-menu-min) - 2 * var(--pu-space-1));
+    }
+  }
+
+  .pu-skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-2);
+    height: 1lh;
+  }
+
+  .pu-skeleton-rows[data-row="value"] > .pu-skeleton-row {
+    display: grid;
+    grid-template-columns: var(--pu-row-name) minmax(0, 1fr) var(--pu-row-key);
+    gap: var(--pu-row-gap);
+    height: var(--pu-row);
+    padding-inline: var(--pu-row-inset);
+  }
+
+  .pu-skeleton-rows[data-row="layer"] > .pu-skeleton-row {
+    height: var(--pu-layerrow-h);
+    padding-inline: var(--pu-space-1);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-layers-row-line);
+    border-radius: 0;
+
+    &:first-child {
+      border-color: transparent;
+    }
+  }
+
+  .pu-skeleton-rows[data-row="menu"] > .pu-skeleton-row {
+    height: var(--pu-menu-row);
+    padding-inline: var(--pu-space-2);
+  }
+
+  .pu-skeleton-bar {
+    display: block;
+    flex: 0 1 auto;
+    width: 62%;
+    height: var(--pu-space-2);
+    border-radius: var(--pu-radius-xs);
+    background: var(--pu-fill-3);
+  }
+
+  /* Names are not all as long. */
+  .pu-skeleton-row:nth-child(4n + 2) > .pu-skeleton-bar {
+    width: 80%;
+  }
+
+  .pu-skeleton-row:nth-child(4n + 3) > .pu-skeleton-bar {
+    width: 40%;
+  }
+
+  .pu-skeleton-row:nth-child(4n) > .pu-skeleton-bar {
+    width: 70%;
+  }
+
+  /* A value's row: the names' column whole. */
+  .pu-skeleton-rows[data-row="value"] .pu-skeleton-bar {
+    width: 100%;
+  }
+
+  .pu-skeleton-kind {
+    display: block;
+    flex: none;
+    width: var(--pu-layerrow-kind);
+    height: var(--pu-layerrow-kind);
+    border-radius: var(--pu-radius-md);
+    background: var(--pu-fill-3);
+  }
+
+  .pu-skeleton-well {
+    display: block;
+    height: var(--pu-value-height);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-3);
+  }
+
+  /* A contrast theme has no fills: the shapes keep an edge. */
+  @media (forced-colors: active) {
+    .pu-skeleton-shape:not([data-shape="line"]),
+    .pu-skeleton-line,
+    .pu-skeleton-bar,
+    .pu-skeleton-kind,
+    .pu-skeleton-well {
+      outline: 1px solid GrayText;
+      outline-offset: -1px;
+    }
+
+    .pu-skeleton-rows[data-row="layer"] > .pu-skeleton-row:first-child {
+      border-color: Canvas;
+    }
+  }
+}

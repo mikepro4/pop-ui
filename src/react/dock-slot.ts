@@ -24,6 +24,10 @@ export const DockRailContext = createContext(false);
  *  rail and callbacks) when the group draws. */
 export type DockInfo = { id: string; dock: PanelDock; title: string; menu?: readonly MenuEntry[] | false | undefined };
 
+/** On a component that draws a Panel and whose own `menu` is another thing's (the inspector's is its subject's): the name
+ *  of its prop that holds the panel's, for a group that reads the dock from its props. */
+export const PANEL_MENU = Symbol('pop-ui.panel-menu');
+
 /** Given by a group's region: a Panel with a dock inside it, at any depth, says so (null when it goes). */
 export const DockRegisterContext = createContext<((info: DockInfo | null) => void) | null>(null);
 

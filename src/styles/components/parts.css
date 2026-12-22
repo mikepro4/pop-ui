@@ -11,17 +11,64 @@
     overflow: visible;
   }
 
-  /* A whole circle that turns: a faint ring and a quarter of it in the full ink. */
+  /* A whole ring, even all round and inside its box, at a quarter of the text's colour, and on it a light that grows to
+     the full colour along three quarters of the circle. Both are one drawing cut to the ring, never a border: a browser
+     rounds a border of 1.5 px to 1 on a plain screen, and the light would not lie on it. It turns whole, so the ring
+     stands still and only the light goes round. */
   .pu-spinner {
-    display: block;
+    --pu-spinner-ring: var(--pu-icon-stroke);
+
+    position: relative;
+    display: inline-block;
     flex: none;
-    width: var(--pu-icon-sm);
-    height: var(--pu-icon-sm);
-    border: var(--pu-icon-stroke) solid color-mix(in srgb, currentColor 24%, transparent);
-    border-top-color: currentColor;
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
     border-radius: var(--pu-radius-round);
     corner-shape: round;
-    animation: pu-turn var(--pu-duration-spin) linear infinite;
+    /* In a line of text it stands on the letters' middle, as an icon does. */
+    vertical-align: -0.15em;
+
+    &[data-size="sm"] {
+      width: var(--pu-icon-sm);
+      height: var(--pu-icon-sm);
+    }
+
+    &[data-size="lg"] {
+      --pu-spinner-ring: 2px;
+
+      width: var(--pu-icon-lg);
+      height: var(--pu-icon-lg);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: var(--pu-radius-round);
+      corner-shape: round;
+      background: conic-gradient(transparent, currentColor var(--pu-spinner-sweep), transparent 0) color-mix(in srgb, currentColor var(--pu-spinner-track), transparent);
+      mask: radial-gradient(farthest-side, transparent calc(100% - var(--pu-spinner-ring) - 0.25px), #000 calc(100% - var(--pu-spinner-ring) + 0.25px));
+      animation: pu-turn var(--pu-duration-spin) linear infinite;
+    }
+  }
+
+  /* A contrast theme takes a ground's own colour away, and the ring is one: it is drawn in the theme's text. */
+  @media (forced-colors: active) {
+    .pu-spinner::before {
+      forced-color-adjust: none;
+      color: CanvasText;
+    }
+  }
+
+  /* Its label, and a key's spoken name: heard, not seen. */
+  .pu-spinner__said,
+  .pu-keyhint__said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   @keyframes pu-turn {
@@ -36,7 +83,7 @@
     width: 60%;
     height: var(--pu-space-2);
     border-radius: var(--pu-radius-xs);
-    background: var(--pu-fill-2);
+    background: var(--pu-fill-3);
     animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
   }
 
@@ -46,11 +93,11 @@
     }
 
     to {
-      opacity: 0.5;
+      opacity: var(--pu-skeleton-dim);
     }
   }
 
-  /* A key, as a tile in a tooltip. */
+  /* A key, as a tile: in a tooltip, and in a KeyHint. */
   .pu-key-tile {
     display: inline-grid;
     place-items: center;

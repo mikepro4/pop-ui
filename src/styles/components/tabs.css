@@ -188,6 +188,8 @@
   /* A contrast theme: the chosen tab is the system's highlight. */
   @media (forced-colors: active) {
     .pu-tabs__tab[data-chosen] {
+      /* Kept as it is, or the browser lays a plate of the ground's colour under the word, and the word is that colour. */
+      forced-color-adjust: none;
       background: Highlight;
       color: HighlightText;
     }

@@ -1,0 +1,76 @@
+/*
+ * KeyHint: a key as the platform writes it, in tiles (parts.css) 2 px apart, or as quiet letters (data-look="text"). The
+ * markup holds a Mac's spelling and the others'; the one for <html data-os> is shown, so nothing changes as the page
+ * loads. Written left to right in any page. Not drawn under a finger, unless asked for (data-on-touch).
+ */
+
+@layer pop-ui.components {
+  .pu-keyhint {
+    position: relative;
+    display: inline-flex;
+    direction: ltr;
+    unicode-bidi: isolate;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .pu-keyhint__keys {
+    display: var(--pu-desk-only);
+  }
+
+  .pu-keyhint[data-on-touch] .pu-keyhint__keys {
+    display: block;
+  }
+
+  .pu-keyhint .pu-keyhint__keys[data-for="other"],
+  :root[data-os]:not([data-os="mac"], [data-os="ios"]) .pu-keyhint .pu-keyhint__keys[data-for="mac"] {
+    display: none;
+  }
+
+  :root[data-os]:not([data-os="mac"], [data-os="ios"]) .pu-keyhint .pu-keyhint__keys[data-for="other"] {
+    display: var(--pu-desk-only);
+  }
+
+  :root[data-os]:not([data-os="mac"], [data-os="ios"]) .pu-keyhint[data-on-touch] .pu-keyhint__keys[data-for="other"] {
+    display: block;
+  }
+
+  /* Linux by its own names, where a consumer has made them differ. */
+  .pu-keyhint .pu-keyhint__keys[data-for="linux"],
+  :root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux] .pu-keyhint__keys[data-for="other"]:not([data-for="linux"]) {
+    display: none;
+  }
+
+  :root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux] .pu-keyhint__keys[data-for="linux"] {
+    display: var(--pu-desk-only);
+  }
+
+  :root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux][data-on-touch] .pu-keyhint__keys[data-for="linux"] {
+    display: block;
+  }
+
+  .pu-keyhint .pu-key-tile + .pu-key-tile {
+    margin-inline-start: 2px;
+  }
+
+  .pu-keyhint[data-look="text"] {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+
+    & .pu-key-tile {
+      min-width: 0;
+      height: auto;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-keyhint:not([data-look="text"]) .pu-key-tile {
+      outline: 1px solid GrayText;
+      outline-offset: -1px;
+    }
+  }
+}

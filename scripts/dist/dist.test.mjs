@@ -462,6 +462,54 @@ test('the layers and the hook under them, bundled and minified (React outside): 
   }
 });
 
+test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered on a server, each part a named export, within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const react = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  // A server component reaches a client component's parts only by their own names.
+  assert.ok(draft.Inspector.Rail === draft.InspectorRail && draft.Inspector.Found === draft.InspectorFound && draft.Skeleton.Rows === draft.SkeletonRows);
+  const tabs = [{ id: 'design', label: 'Design' }, { id: 'motion', label: 'Motion', dot: 'key' }];
+  const subject = { kind: 'one', name: 'Title', what: 'Text' };
+  const html = renderToString(
+    h('div', null,
+      h(draft.Inspector, { subject, tabs, tab: 'design', onTab() {}, applies: (/** @type {string} */ t) => t === 'design' || 'Nothing moves', search: { query: '', onQuery() {} } }, h(react.Section, { title: 'Layer' }, 'rows')),
+      h(draft.InspectorRail, { subject, tabs, renderTab: () => null, onOpen() {} }),
+      h(draft.Skeleton.Rows, { count: 2, row: 'value' }),
+      h(draft.Spinner, { label: 'Loading' }),
+      h(draft.KeyHint, { keys: '⌥ ⌘ 1' }),
+    ),
+  );
+  assert.match(html, /<section[^>]*data-subject="one"[^>]*class="pu-panel pu-inspector"/);
+  assert.match(html, /role="tab"[^>]*aria-disabled="true" aria-description="Nothing moves"/);
+  assert.match(html, /<h2[^>]*aria-label="Title, Text"/);
+  assert.match(html, /role="region" aria-label="Inspector, folded"/);
+  assert.match(html, /role="status" aria-label="Loading"/);
+  assert.match(html, /data-for="mac".*Option Command 1.*data-for="other".*Control Alt 1/);
+  // The formatter and the names are plain functions and data: a server may call them.
+  assert.ok(!startsClient(read('react/key-format.js')));
+  assert.deepEqual(draft.formatKeys('⌥ ⌘ 1', 'windows'), ['Ctrl', 'Alt', '1']);
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured.
+    Inspector: 44600,
+    // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured.
+    InspectorRail: 32000,
+    // 579, 215 and 2284 measured (a key hint carries the page's words, for the names a consumer replaces).
+    Skeleton: 640,
+    Spinner: 240,
+    KeyHint: 2400,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('choosing by looking, from dist: the parts render on a server, and each is within its ceiling (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');

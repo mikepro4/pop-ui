@@ -16,6 +16,7 @@ import {
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, drawIcon, renderPart, type IconLike, type RenderProp } from './parts.ts';
+import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 
 export type ButtonTone = 'plain' | 'chosen' | 'quiet' | 'danger';
@@ -30,6 +31,8 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
   iconEnd?: IconLike;
   /** Its key and one sentence, shown in its tooltip after 350 ms. */
   keys?: string;
+  /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
+  otherKeys?: string;
   more?: string;
   /** A toggle: aria-pressed, the chosen fill while on. */
   pressed?: boolean;
@@ -44,10 +47,6 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
   ref?: Ref<HTMLButtonElement>;
 };
 
-/** The spinner a busy part shows inside itself: a whole circle, turning. */
-export function Spinner(): JSX.Element {
-  return createElement('span', { className: 'pu-spinner', 'data-pu-round': '', 'aria-hidden': true });
-}
 
 /** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. */
 export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
@@ -62,7 +61,7 @@ export function describe(id: string, more: string | undefined, reason: string | 
 }
 
 export function Button(props: ButtonProps): JSX.Element {
-  const { children, tone = 'plain', icon, iconEnd, keys, more, pressed, loading = false, disabled = false, wide = false, render, className, onClick, onKeyDown, onKeyUp, ref, type, ...rest } = props;
+  const { children, tone = 'plain', icon, iconEnd, keys, otherKeys, more, pressed, loading = false, disabled = false, wide = false, render, className, onClick, onKeyDown, onKeyUp, ref, type, ...rest } = props;
   const messages = useMessages();
   const platform = useKeyPlatform();
   const id = useId();
@@ -83,7 +82,7 @@ export function Button(props: ButtonProps): JSX.Element {
     'aria-busy': loading || undefined,
     'aria-disabled': off && !native ? true : undefined,
     'aria-describedby': [rest['aria-describedby'], about.describedBy].filter(Boolean).join(' ') || undefined,
-    'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,
+    'aria-keyshortcuts': keys ? ariaKeys(keys, platform, otherKeys) : undefined,
     disabled: native || undefined,
     type: render ? undefined : (type ?? 'button'),
     onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -105,12 +104,12 @@ export function Button(props: ButtonProps): JSX.Element {
       icon ? createElement('span', { key: 'i', className: 'pu-button__icon', 'aria-hidden': true }, drawIcon(icon)) : null,
       createElement('span', { key: 'w', className: 'pu-button__word' }, children),
       iconEnd ? createElement('span', { key: 'e', className: 'pu-button__icon pu-button__icon--end', 'aria-hidden': true }, drawIcon(iconEnd)) : null,
-      loading ? createElement(Spinner, { key: 's' }) : null,
+      loading ? createElement(Spinner, { key: 's', size: 'sm' }) : null,
       loading ? createElement('span', { key: 'b', className: 'pu-button__busy' }, messages.loading) : null,
     ],
   };
   const element = renderPart(render, 'button', own, { tone, loading, disabled: off });
   const word = typeof children === 'string' ? children : '';
-  const tip = keys || more || reason ? createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys } : {}), ...(more && !reason ? { more } : {}), kind: 'label', children: element }) : element;
+  const tip = keys || more || reason ? createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}), ...(more && !reason ? { more } : {}), kind: 'label', children: element }) : element;
   return createElement(Fragment, null, tip, about.node);
 }

@@ -16,11 +16,12 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
-import { describe, keepPressKeys, Spinner } from './button.ts';
+import { describe, keepPressKeys } from './button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import type { MenuEntry } from './menu.ts';
 import { useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, renderPart, type IconLike, type RenderProp, type Side } from './parts.ts';
+import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -30,6 +31,8 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
   label: string;
   /** As the key table writes it: "⇧ ⌘ Z". */
   keys?: string;
+  /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
+  otherKeys?: string;
   /** One sentence in the tooltip. */
   more?: string;
   /** The tooltip's side. Default top. */
@@ -55,6 +58,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     icon,
     label,
     keys,
+    otherKeys,
     more,
     side = 'top',
     pressed,
@@ -131,7 +135,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     'aria-busy': loading || undefined,
     'aria-disabled': off && !native ? true : undefined,
     'aria-describedby': [rest['aria-describedby'], about.describedBy].filter(Boolean).join(' ') || undefined,
-    'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,
+    'aria-keyshortcuts': keys ? ariaKeys(keys, platform, otherKeys) : undefined,
     'data-tone': tone,
     'data-pressed': pressed || undefined,
     'data-loading': loading || undefined,
@@ -167,12 +171,12 @@ export function IconButton(props: IconButtonProps): JSX.Element {
       onKeyUp?.(event);
       keepPressKeys(event);
     },
-    children: loading ? createElement(Spinner) : createElement('span', { className: 'pu-iconbutton__icon', 'aria-hidden': true }, drawIcon(icon)),
+    children: loading ? createElement(Spinner, { size: 'sm' }) : createElement('span', { className: 'pu-iconbutton__icon', 'aria-hidden': true }, drawIcon(icon)),
   };
   const button = renderPart(render, 'button', own, { pressed: pressed ?? false, disabled: off });
   const tip = createElement(Tooltip, {
     label: reason ?? label,
-    ...(keys && !reason ? { keys } : {}),
+    ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}),
     ...(more && !reason ? { more } : {}),
     side,
     kind: 'label',
