@@ -1,0 +1,293 @@
+/*
+ * PictureField: one picture as a value. A row of at least 48 px (64 under a finger): the tile, 8 px, the words, 8 px,
+ * the button. Where the row is narrow its buttons stand under the words. Large, the picture is as wide as its place in
+ * its own shape, its buttons over its top end.
+ *
+ *   empty      the picture icon (16 px) in the well, "No picture" in ink 3, Choose
+ *   filled     the still in its own shape, as large as the tile allows, flat (never a shadow); its name, its facts
+ *   hover      the row one step of fill; large, the buttons shown over the picture
+ *   focus      the ring on the button; large, round the picture
+ *   over       a file held over it: the accent at 18%, an even 1.5 px ring of it, the words in the middle
+ *   loading    the well breathing; with a known share a 16 px ring, whole at every share
+ *   failed     a 6 px danger dot at the tile's top start; the reason in the danger colour under the name
+ *   disabled   at 40%, the reason in the button's tooltip
+ */
+
+@layer pop-ui.components {
+  .pu-picturefield {
+    position: relative;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    min-height: var(--pu-picturefield-row);
+    border-radius: var(--pu-radius-lg);
+    font-family: var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    color: var(--pu-ink-1);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-picturefield[data-layout="row"]:hover:not([data-disabled]) {
+    background: var(--pu-well);
+  }
+
+  .pu-picturefield[data-layout="large"] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    border-radius: var(--pu-radius-xl);
+  }
+
+  .pu-picturefield__tile,
+  .pu-picturefield__stage {
+    position: relative;
+    flex: none;
+    box-sizing: border-box;
+    background: var(--pu-well);
+  }
+
+  .pu-picturefield__tile {
+    width: var(--pu-picturefield-tile);
+    height: var(--pu-picturefield-tile);
+    border-radius: var(--pu-radius-lg);
+  }
+
+  .pu-picturefield__stage {
+    width: 100%;
+    border-radius: var(--pu-radius-xl);
+  }
+
+  .pu-picturefield[data-disabled] :is(.pu-picturefield__still, .pu-picturefield__words) {
+    opacity: 0.4;
+  }
+
+  /* The well breathes, and what stands on it (the ring of the share) does not. */
+  .pu-picturefield [data-coming]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--pu-well-hover);
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+  }
+
+  .pu-picturefield__still {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: inherit;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-picturefield__still > :where(img, video, canvas, svg, picture) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
+    box-shadow: none;
+  }
+
+  .pu-picturefield__icon,
+  .pu-picturefield__icon > svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+
+  .pu-picturefield__still > .pu-picturefield__ring {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke-width: 2px;
+  }
+
+  .pu-picturefield__whole {
+    stroke: var(--pu-fill-track);
+  }
+
+  .pu-picturefield__part {
+    stroke: var(--pu-ink-1);
+  }
+
+  .pu-picturefield__dot {
+    position: absolute;
+    top: 4px;
+    inset-inline-start: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-danger);
+  }
+
+  .pu-picturefield__side {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    align-items: center;
+    min-width: 0;
+    padding-block: 2px;
+  }
+
+  .pu-picturefield__words {
+    display: flex;
+    flex: 1 1 88px;
+    flex-direction: column;
+    gap: 2px;
+    /* At the start of the page's own direction, whichever way a file's name is read. */
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  .pu-picturefield[data-layout="large"] > .pu-picturefield__words {
+    flex: none;
+  }
+
+  .pu-picturefield__name,
+  .pu-picturefield__facts {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Cut to its line's width, not to its height: what hangs under the line is seen. */
+  .pu-picturefield__name {
+    margin-block: -4px;
+    padding-block: 4px;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-label);
+  }
+
+  .pu-picturefield:is([data-state="empty"], [data-state="loading"]) .pu-picturefield__name {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-picturefield__facts {
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-picturefield__why {
+    color: var(--pu-danger);
+    font: var(--pu-font-caption);
+    overflow-wrap: anywhere;
+  }
+
+  .pu-picturefield__acts {
+    display: flex;
+    flex: none;
+    gap: var(--pu-tool-gap);
+    align-items: center;
+  }
+
+  /* Wrapped under the words, they begin where the words do. */
+  .pu-picturefield__side > .pu-picturefield__acts {
+    margin-inline-start: auto;
+  }
+
+  .pu-picturefield__stage > .pu-picturefield__acts {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: 8px;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-picturefield[data-state="filled"] .pu-picturefield__stage > .pu-picturefield__acts {
+    opacity: var(--pu-picturefield-acts);
+  }
+
+  .pu-picturefield[data-state="filled"]:is(:hover, :focus-within) .pu-picturefield__stage > .pu-picturefield__acts {
+    opacity: 1;
+  }
+
+  /* Over a picture their ground is the dark one that reads on any. */
+  .pu-picturefield__stage > .pu-picturefield__acts > :is(.pu-button, .pu-iconbutton):is(*, :hover, :active, [data-tone]) {
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+  }
+
+  .pu-picturefield:has(.pu-picturefield__press:focus-visible) > .pu-picturefield__stage {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: var(--pu-focus-gap);
+  }
+
+  .pu-picturefield__stage .pu-picturefield__press:focus-visible {
+    box-shadow: none;
+  }
+
+  /* Large, the picture says what it is; its words are for a reader, but for what went wrong. */
+  .pu-picturefield[data-layout="large"]:not([data-state="empty"], [data-state="loading"]) .pu-picturefield__name,
+  .pu-picturefield[data-layout="large"] .pu-picturefield__facts {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .pu-picturefield__drop {
+    position: absolute;
+    inset: 0;
+    z-index: var(--pu-z-raised);
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+    background: linear-gradient(var(--pu-accent-soft) 0 0), var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 1.5px var(--pu-accent);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-label);
+    pointer-events: none;
+  }
+
+  /* While a file is held over it the field is one place: nothing inside it is entered or left. */
+  .pu-picturefield[data-over] > * {
+    pointer-events: none;
+  }
+
+  @media (forced-colors: active) {
+    .pu-picturefield__tile,
+    .pu-picturefield__stage {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-picturefield__drop {
+      border: 2px solid Highlight;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .pu-picturefield__dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-picturefield__whole {
+      stroke: GrayText;
+    }
+
+    .pu-picturefield__part {
+      stroke: CanvasText;
+    }
+
+    .pu-picturefield__stage > .pu-picturefield__acts > :is(.pu-button, .pu-iconbutton):is(*, :hover, :active, [data-tone]) {
+      background: ButtonFace;
+      color: ButtonText;
+    }
+
+    .pu-picturefield:has(.pu-picturefield__press:focus-visible) > .pu-picturefield__stage {
+      outline-color: Highlight;
+    }
+  }
+}

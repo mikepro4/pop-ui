@@ -1,0 +1,296 @@
+/*
+ * FontPicker: a Select's field, the family in its own face, and its list in a popover 320 px wide and at most 512 tall:
+ * the search, the kinds on one row that scrolls sideways, the filters and the script, the count, then the rows, which
+ * alone scroll, and a line at the foot to upload one. The rows are square and parted by a straight line along the top
+ * of every one but the first of its group, a real top border under which their fills lie.
+ *
+ *   rest       a row's name at 14 px in its own face (the interface's until that has come), a hint in ink 3
+ *   in hand    one step of fill (the pointer's, or the arrows')
+ *   chosen     the accent's soft fill, and a tick
+ *   loading    twelve still rows
+ *   empty      the words that say so
+ *
+ * Under a finger it is a full sheet: rows of 52 px, the search held at the top and the foot's line at the bottom.
+ */
+
+@layer pop-ui.components {
+  .pu-fontpicker {
+    --pu-fontpicker-width: 320px;
+    --pu-fontpicker-most: 512px;
+  }
+
+  .pu-popover:has(> .pu-popover__body > .pu-fontpicker__panel) {
+    --pu-fontpicker-width: 320px;
+    --pu-fontpicker-most: 512px;
+
+    width: min(var(--pu-fontpicker-width), calc(100vw - 16px));
+    max-width: none;
+    max-height: min(var(--pu-fontpicker-most), calc(100vh - 16px));
+  }
+
+  .pu-popover__body:has(> .pu-fontpicker__panel) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .pu-fontpicker__panel {
+    --pu-fontpicker-settle: 90ms;
+
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    max-height: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-fontpicker__panel > * {
+    flex: none;
+  }
+
+  .pu-fontpicker__search {
+    position: relative;
+  }
+
+  .pu-fontpicker__glass {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 8px;
+    display: grid;
+    place-items: center;
+    width: var(--pu-icon-sm);
+    color: var(--pu-ink-3);
+    pointer-events: none;
+  }
+
+  .pu-fontpicker__glass > svg,
+  .pu-fontpicker__plus > svg {
+    display: block;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-fontpicker__query {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: var(--pu-value-height);
+    margin: 0;
+    padding: 0 8px;
+    padding-inline-start: calc(14px + var(--pu-icon-sm));
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+    font-stretch: inherit;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-fontpicker__query::placeholder {
+    color: var(--pu-ink-3);
+    opacity: 1;
+  }
+
+  .pu-fontpicker__kinds {
+    margin-top: 8px;
+  }
+
+  .pu-fontpicker__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pu-chips-gap);
+    align-items: center;
+    margin-top: var(--pu-chips-gap);
+  }
+
+  .pu-fontpicker__script {
+    flex: 1 1 96px;
+    min-width: 0;
+  }
+
+  .pu-fontpicker__count {
+    padding: 8px 8px 4px;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-fontpicker__panel > .pu-fontpicker__scroll {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline: none;
+  }
+
+  .pu-fontpicker__rows:focus-visible,
+  .pu-fontpicker__scroll:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-fontpicker__row,
+  .pu-fontpicker__heading {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--pu-fontpicker-row);
+    padding: 0 8px;
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    color: var(--pu-ink-1);
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-fontpicker__row[data-first],
+  .pu-fontpicker__heading {
+    border-color: transparent;
+  }
+
+  .pu-fontpicker__row {
+    background-clip: border-box;
+  }
+
+  .pu-fontpicker__row[aria-selected="true"] {
+    background-color: var(--pu-accent-soft);
+  }
+
+  .pu-fontpicker__row[data-active] {
+    background-color: var(--pu-well-hover);
+  }
+
+  .pu-fontpicker__row[data-active][aria-selected="true"] {
+    background-color: var(--pu-accent-soft);
+    background-image: linear-gradient(var(--pu-well-hover) 0 0);
+  }
+
+  .pu-fontpicker__heading {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+  }
+
+  /* The line a face draws may be taller than the interface's: it is cut to the row, not to its own line. Its words take
+     their own direction (dir="auto") and it is cut at their end, but it stands at the row's start: at the right in a
+     right-to-left page. Chrome knows the value by its prefix alone. */
+  .pu-fontpicker__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: calc(var(--pu-fontpicker-row) - 2px);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-fontpicker__own {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
+    line-height: normal;
+    text-overflow: ellipsis;
+  }
+
+  .pu-fontpicker__hint {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+  }
+
+  .pu-fontpicker__tick {
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-fontpicker__none {
+    padding: 8px;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    overflow-wrap: anywhere;
+  }
+
+  .pu-fontpicker__upload {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--pu-fontpicker-row);
+    margin: 0;
+    padding: 0 8px;
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-label);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-fontpicker__upload:hover {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-fontpicker__plus {
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  /* In the sheet, whose body scrolls: the search stays over the rows, up to the head's foot, and the last line under
+     them, down to the sheet's own. */
+  .pu-fontpicker__panel[data-touch] {
+    max-height: none;
+  }
+
+  .pu-fontpicker__panel[data-touch] > .pu-fontpicker__scroll {
+    overflow: visible;
+  }
+
+  .pu-fontpicker__panel[data-touch] > .pu-fontpicker__search {
+    position: sticky;
+    top: calc(-1 * var(--pu-space-2));
+    z-index: var(--pu-z-raised);
+    margin-top: calc(-1 * var(--pu-space-2));
+    padding-block: var(--pu-space-2);
+    background: var(--pu-ground-sheet);
+  }
+
+  .pu-fontpicker__panel[data-touch] > .pu-fontpicker__upload {
+    position: sticky;
+    bottom: calc(-1 * var(--pu-space-2) - var(--pu-safe-bottom));
+    z-index: var(--pu-z-raised);
+    background: var(--pu-ground-sheet);
+  }
+
+  @media (forced-colors: active) {
+    .pu-fontpicker__query {
+      border: 1px solid ButtonText;
+    }
+
+    .pu-fontpicker__row[data-active] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-fontpicker__row[data-active] .pu-fontpicker__hint {
+      color: HighlightText;
+    }
+  }
+}

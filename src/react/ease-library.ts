@@ -131,12 +131,11 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   const told = useRef(props);
   told.current = props;
 
-  const lang = (): string | undefined => root.current?.closest('[lang]')?.getAttribute('lang') ?? undefined;
   const doc = (): Document | undefined => root.current?.ownerDocument;
   const groupName = (g: EaseGroup): string => words.groupNames[g] ?? EASE_GROUPS.find((x) => x.id === g)?.name ?? g;
 
   const sections = useMemo<Section[]>(() => {
-    const hit = (item: Item, extra = ''): boolean => finds(item.name, query, lang()) || (extra !== '' && finds(extra, query, lang()));
+    const hit = (item: Item, extra = ''): boolean => finds(item.name, query) || (extra !== '' && finds(extra, query));
     const ofPreset = (p: EasePreset): Item => ({ id: `p-${p.id}`, ease: p.ease, name: presetName(p, words), preset: p });
     const ofEase = (ease: Ease, i: number): Item => {
       const preset = presets.find((p) => p.ease === ease);

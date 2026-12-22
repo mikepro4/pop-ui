@@ -1,7 +1,7 @@
 // Select: a combobox and its listbox. Resting on lines is input under one gesture, at most one a frame; choosing is its
 // one commit; leaving the list, Esc, ⇥, a press outside and the part going away its one cancel. The keys, type to find,
 // the search past 12 options, groups, what is off, wrong or loading; the list's place; the sheet under a finger.
-import { dom } from './dom.test-helper.ts';
+import { dom, turkishBrowser } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, placeAt, press, rightClick, sizeAll } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
@@ -353,6 +353,20 @@ test('a search field past 12 options, not at 12; it takes the keyboard, filters 
   key('Enter');
   assert.deepEqual(to.commits.map((c) => c.value), ['o0']);
   same(dom.document.activeElement, field(), 'and the keyboard is back on the field');
+});
+
+test('the search finds a name with a capital I in a browser whose language is Turkish too', (t) => {
+  t.after(turkishBrowser());
+  const m = mount(h(Chooser, { heard: heard(), options: [...many(12), { value: 'i', label: 'Inter' }, { value: 'l', label: 'Işık' }], start: 'o3' }));
+  press(field());
+  const query = m.find<HTMLInputElement>('.pu-select__query')!;
+  for (const [asked, name] of [['inter', 'Inter'], ['ışık', 'Işık']] as const) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(query), 'value')!.set!.call(query, asked);
+      query.dispatchEvent(new dom.Event('input', { bubbles: true }));
+    });
+    assert.deepEqual(lines().map((l) => l.textContent), [name]);
+  }
 });
 
 test('typing in the search takes back what the arrows tried; the arrows move among what is left', () => {

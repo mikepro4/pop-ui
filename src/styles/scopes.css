@@ -165,6 +165,14 @@
     --pu-colourvalue-swatch: 16px;
     --pu-colourpicker-field: 132px;
     --pu-colourpicker-strip: 12px;
+    /* A picture field: its tile, its least height, and how much its buttons show over a large picture at rest. */
+    --pu-picturefield-tile: 48px;
+    --pu-picturefield-row: 48px;
+    --pu-picturefield-acts: 0;
+    /* A row of the font picker's list. */
+    --pu-fontpicker-row: 32px;
+    /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+    --pu-focuspoint-held: 0;
   }
 
   [data-density="comfortable"] {
@@ -302,6 +310,14 @@
     --pu-colourvalue-swatch: 20px;
     --pu-colourpicker-field: 132px;
     --pu-colourpicker-strip: 12px;
+    /* A picture field: its tile, its least height, and how much its buttons show over a large picture at rest. */
+    --pu-picturefield-tile: 48px;
+    --pu-picturefield-row: 48px;
+    --pu-picturefield-acts: 0;
+    /* A row of the font picker's list. */
+    --pu-fontpicker-row: 32px;
+    /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+    --pu-focuspoint-held: 0;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -440,6 +456,14 @@
     --pu-colourvalue-swatch: 24px;
     --pu-colourpicker-field: 180px;
     --pu-colourpicker-strip: 44px;
+    /* A picture field: its tile, its least height, and how much its buttons show over a large picture at rest. */
+    --pu-picturefield-tile: 56px;
+    --pu-picturefield-row: 64px;
+    --pu-picturefield-acts: 1;
+    /* A row of the font picker's list. */
+    --pu-fontpicker-row: 52px;
+    /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+    --pu-focuspoint-held: 1;
   }
 
   @media (pointer: coarse) {
@@ -576,6 +600,14 @@
       --pu-colourvalue-swatch: 24px;
       --pu-colourpicker-field: 180px;
       --pu-colourpicker-strip: 44px;
+      /* A picture field: its tile, its least height, and how much its buttons show over a large picture at rest. */
+      --pu-picturefield-tile: 56px;
+      --pu-picturefield-row: 64px;
+      --pu-picturefield-acts: 1;
+      /* A row of the font picker's list. */
+      --pu-fontpicker-row: 52px;
+      /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+      --pu-focuspoint-held: 1;
     }
   }
 
