@@ -178,6 +178,21 @@ test('every way up lets the end go at once, in the middle of a glide: the wheel,
   }
 });
 
+test('what only looks like a way up is none: a pinch, a wheel that goes sideways, Space, a key that something in the talk has taken', () => {
+  const s = stage();
+  const last = s.content.lastElementChild!;
+  wheel(last, { deltaY: -4, ctrlKey: true });
+  wheel(last, { deltaY: -4, shiftKey: true });
+  key(s.scroller, 'keydown', ' ');
+  last.addEventListener('keydown', (event) => event.preventDefault());
+  key(last, 'keydown', 'ArrowUp');
+  assert.equal(s.talk.now().following, true);
+  assert.deepEqual(s.told, []);
+  word(s);
+  s.frame(20);
+  assert.equal(s.left(), 0);
+});
+
 test('up by less than 40 px while words arrive stays theirs; at rest it is the end still, once the hand has rested', () => {
   const s = stage();
   s.scroll(-20);
@@ -191,6 +206,23 @@ test('up by less than 40 px while words arrive stays theirs; at rest it is the e
   }
   assert.equal(s.top(), top);
   assert.deepEqual(s.talk.now(), { following: false, missed: true });
+
+  // So it does while the end is still in reach, after the hand has rested.
+  const near = stage();
+  near.scroll(-8);
+  for (const by of [10, 10, 10]) {
+    word(near, by);
+    near.frame();
+    mock.timers.tick(200);
+  }
+  assert.deepEqual([near.left(), near.talk.now().following], [38, false]);
+
+  // A word on a line that was there: it is new, and the end is in view.
+  const seen = stage();
+  seen.scroll(-20);
+  seen.frame();
+  seen.talk.came();
+  assert.deepEqual(seen.talk.now(), { following: false, missed: false });
 
   const quiet = stage();
   quiet.scroll(-30);
@@ -249,6 +281,15 @@ test('its own scroll is never taken for the person’s: words grow the page befo
   word(s, 19);
   s.frame();
   assert.equal(s.talk.now().following, true);
+  s.frame(20);
+  assert.equal(s.left(), 0);
+  // Shorter, and laid out by a script before the frame: the browser itself has held it inside its bounds, and says so
+  // before anything else is heard of it.
+  s.grow(s.content.lastElementChild as HTMLElement, -120);
+  s.scroll(0);
+  s.frame();
+  assert.equal(s.talk.now().following, true);
+  word(s);
   s.frame(20);
   assert.equal(s.left(), 0);
 });
@@ -320,28 +361,31 @@ test('what stands above the reader and changes its height: left to a browser tha
   assert.equal(third.getBoundingClientRect().top, stood);
   assert.deepEqual(anchored.written(), [], 'the browser’s own, and nothing written over it');
 
-  const bare = stage([300, 300, 300, 300, 300], { anchors: false });
-  bare.scroll(-500);
-  bare.frame();
-  const read = bare.content.children[2]!;
-  const place = read.getBoundingClientRect().top;
-  for (const by of [220, -80, 13]) {
-    bare.grow(bare.content.children[0] as HTMLElement, by);
+  // At its own size, and in something drawn at a scale.
+  for (const drawnAt of [1, 0.5, 2]) {
+    const bare = stage([300, 300, 300, 300, 300], { anchors: false, drawnAt });
+    bare.scroll(-500);
     bare.frame();
-    assert.equal(read.getBoundingClientRect().top, place, `${by} px above`);
+    const read = bare.content.children[2]!;
+    const place = read.getBoundingClientRect().top;
+    for (const by of [220, -80, 13]) {
+      bare.grow(bare.content.children[0] as HTMLElement, by);
+      bare.frame();
+      assert.equal(read.getBoundingClientRect().top, place, `${by} px above, at ${drawnAt}`);
+    }
+    // What grows below it moves nothing, and neither does what is taken away below.
+    bare.written();
+    word(bare, 90);
+    bare.frame();
+    bare.content.lastElementChild!.remove();
+    bare.frame(2);
+    assert.equal(read.getBoundingClientRect().top, place);
+    assert.deepEqual(bare.written(), []);
+    // The very thing it held by is taken away: nothing is written blindly.
+    bare.content.children[1]!.remove();
+    bare.frame();
+    assert.deepEqual(bare.written(), []);
   }
-  // What grows below it moves nothing, and neither does what is taken away below.
-  bare.written();
-  word(bare, 90);
-  bare.frame();
-  bare.content.lastElementChild!.remove();
-  bare.frame(2);
-  assert.equal(read.getBoundingClientRect().top, place);
-  assert.deepEqual(bare.written(), []);
-  // The very thing it held by is taken away: nothing is written blindly.
-  bare.content.children[1]!.remove();
-  bare.frame();
-  assert.deepEqual(bare.written(), []);
 });
 
 test('where a browser scrolls by whole pixels the fractions do not add up: what is read stays within one, however often what is above it changes', () => {

@@ -21,6 +21,8 @@ export type ScrollerOptions = {
   whole?: boolean;
   /** Whether less motion is asked for. */
   less?: boolean;
+  /** The scale it is drawn at, by a transform of something round it. Default 1. */
+  drawnAt?: number;
 };
 
 export type Scroller = {
@@ -102,7 +104,12 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
       }
       return out;
     };
-    const rect = (y: number, height: number): DOMRect => ({ left: 0, right: 300, width: 300, x: 0, y, top: y, height, bottom: y + height, toJSON() {} }) as DOMRect;
+    const scale = options.drawnAt ?? 1;
+    /** What stands `below` px under the view's top, `tall` px of the scroller's own, as it is seen in the window. */
+    const rect = (below: number, tall: number): DOMRect => {
+      const [y, height] = [100 + below * scale, tall * scale];
+      return { left: 0, right: 300, width: 300, x: 0, y, top: y, height, bottom: y + height, toJSON() {} } as DOMRect;
+    };
     const define = (element: Element, name: string, get: () => unknown, set?: (value: never) => void): void => {
       Object.defineProperty(element, name, { configurable: true, get, ...(set ? { set } : {}) });
     };
@@ -115,13 +122,13 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
     define(scroller, 'scrollHeight', () => Math.max(page.view, tall()));
     define(scroller, 'clientHeight', () => page.view);
     define(scroller, 'offsetHeight', () => page.view);
-    scroller.getBoundingClientRect = () => rect(100, page.view);
-    content.getBoundingClientRect = () => rect(100 - top, tall());
+    scroller.getBoundingClientRect = () => rect(0, page.view);
+    content.getBoundingClientRect = () => rect(-top, tall());
     const proto = dom.Element.prototype as unknown as { getBoundingClientRect(this: Element): DOMRect };
     const before = proto.getBoundingClientRect;
     proto.getBoundingClientRect = function (this: Element) {
       if (this.parentElement !== content) return before.call(this);
-      return rect(100 - top + (places().get(this) ?? 0), options.heightOf(this));
+      return rect((places().get(this) ?? 0) - top, options.heightOf(this));
     };
 
     const lay = (): void => {
