@@ -3,7 +3,7 @@
 // by a double press, the tools and the keys, the list and the handles in step, lights named by id, the menus, a drag
 // drawn with no render of the control, the canvas drawn after mount and given back at unmount, and the layout's CSS.
 import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';
-import { test, afterEach } from 'node:test';
+import { test, afterEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
@@ -13,12 +13,27 @@ import { MessagesProvider } from './messages-provider.ts';
 import { wholeInLimits } from './lights-edit.ts';
 import type { Light, LightsValue } from '../lights/field.ts';
 import { PlainLights } from './plain-lights.ts';
-import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
+import { cleanup, fire, mountTree, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
 
 type Log = { inputs: LightsValue[]; commits: Commit<LightsValue>[]; cancels: LightsValue[]; renders: number; draws: number; chosen: string[][]; locks: [string, boolean][] };
+
+// The timers are the file's own (mocked): a pinch ends 180 ms after its last step, a hold after 450 ms, a timer of the
+// page every 50 ms, each only when the test moves time on, so how fast the machine runs cannot end a pinch between
+// two of its steps or open a menu early. Frames are the page's own (they come at once).
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
+/** Time passing: a frame and 16 ms of the timers, again and again, until `ms` have passed. */
+async function wait(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 16) {
+    await act(async () => {
+      await frame();
+      mock.timers.tick(Math.min(16, left));
+    });
+  }
+}
 
 let undo: (() => void)[] = [];
 afterEach(() => {

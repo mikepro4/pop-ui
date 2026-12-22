@@ -2,10 +2,10 @@
 // nothing else; placed and flipped by the window; label or description; the scope of where it was opened.
 import { dom, hearEsc } from './dom.test-helper.ts';
 import { fire, focusByKeys, hover, leave, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
-import { createElement as h } from 'react';
+import { act, createElement as h } from 'react';
 import { Tooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';
 
@@ -25,30 +25,41 @@ function row(props: Partial<Parameters<typeof Tooltip>[0]> = {}) {
 }
 
 test('opens after its rest, and not before; closes at once when the pointer leaves', async () => {
-  // A wide rest, so a busy machine's slow timers cannot open it before the check.
-  const m = row({ delay: 300 });
-  const one = m.find('#one')!;
-  hover(one);
-  same(tip(), null);
-  await wait(10);
-  same(tip(), null, 'not before the rest');
-  await wait(340);
-  assert.ok(tip(), 'open after the rest');
-  assert.equal(tip()!.textContent, 'Add a keyframeKKeeps this value at this moment.');
-  leave(one);
-  same(tip(), null);
-  m.unmount();
+  // The rest is the test's own timer (mocked), so a busy machine's slow loop cannot open it before the check.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const m = row({ delay: 300 });
+    const one = m.find('#one')!;
+    hover(one);
+    same(tip(), null);
+    act(() => mock.timers.tick(299));
+    same(tip(), null, 'not before the rest');
+    act(() => mock.timers.tick(1));
+    assert.ok(tip(), 'open after the rest');
+    assert.equal(tip()!.textContent, 'Add a keyframeKKeeps this value at this moment.');
+    leave(one);
+    same(tip(), null);
+    m.unmount();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('the default rest is 350 ms', async () => {
   await wait(450); // past the warm passage of the test before
-  const m = mount(h(Tooltip, { label: 'Snap', children: h('button', { type: 'button', id: 'b' }, 'S') }));
-  hover(m.find('#b')!);
-  await wait(300);
-  same(tip(), null);
-  await wait(80);
-  assert.ok(tip());
-  m.unmount();
+  // The rest is the test's own timer (mocked), so the "not yet" moment is exact however busy the machine is.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const m = mount(h(Tooltip, { label: 'Snap', children: h('button', { type: 'button', id: 'b' }, 'S') }));
+    hover(m.find('#b')!);
+    act(() => mock.timers.tick(349));
+    same(tip(), null, 'not before 350 ms');
+    act(() => mock.timers.tick(1));
+    assert.ok(tip(), 'at 350 ms');
+    m.unmount();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('never on a touch; at once on focus from the keyboard; a press on its control closes it', async () => {
