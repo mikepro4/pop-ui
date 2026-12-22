@@ -246,3 +246,16 @@ test('a number of the pad opens one menu, the number’s, by a right click and b
   assert.deepEqual(menus(), ['Curve menu'], 'its ground: its own');
   t.unmount();
 });
+
+test('the pad that holds the long press keeps a held finger from selecting its words or showing the callout; its numbers stay text', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../styles/components/bezier-pad.css', import.meta.url), 'utf8');
+  const rule = (selector: string) => new RegExp(`\\n  ${selector.replace(/[.[\]"():,]/g, '\\$&')} \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(css)?.[1] ?? '';
+  const root = rule('.pu-bezierpad');
+  assert.match(root, /^ {4}user-select: none;$/m);
+  assert.match(root, /^ {4}-webkit-user-select: none;$/m);
+  assert.match(root, /^ {4}-webkit-touch-callout: none;$/m);
+  const fields = rule('.pu-bezierpad :is(input, textarea, [contenteditable])');
+  assert.match(fields, /^ {4}user-select: text;$/m);
+  assert.match(fields, /^ {4}-webkit-user-select: text;$/m);
+});

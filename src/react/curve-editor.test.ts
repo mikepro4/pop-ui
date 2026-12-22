@@ -382,3 +382,16 @@ test('under a finger the foot’s numbers open the Dial; keys, a right click and
   assert.equal(commits.length, 1, 'the Dial’s own step: one commit');
   t.unmount();
 });
+
+test('the editor that holds the long press keeps a held finger from selecting its words or showing the callout; its numbers stay text', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../styles/components/curve-editor.css', import.meta.url), 'utf8');
+  const rule = (selector: string) => new RegExp(`\\n  ${selector.replace(/[.[\]"():,]/g, '\\$&')} \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(css)?.[1] ?? '';
+  const root = rule('.pu-curves');
+  assert.match(root, /^ {4}user-select: none;$/m);
+  assert.match(root, /^ {4}-webkit-user-select: none;$/m);
+  assert.match(root, /^ {4}-webkit-touch-callout: none;$/m);
+  const fields = rule('.pu-curves :is(input, textarea, [contenteditable])');
+  assert.match(fields, /^ {4}user-select: text;$/m);
+  assert.match(fields, /^ {4}-webkit-user-select: text;$/m);
+});
