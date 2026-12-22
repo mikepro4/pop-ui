@@ -197,7 +197,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - A sequence whose first stop is past 0, or whose last is before 1, is stretched to the whole way by `orderStops`, where CSS would leave its ends flat. Give your renderer `orderStops`' list (a warning says so in development).
 - `Lights` draws no opacity in its sequence: give `Stops` `alpha={false}` there.
 - `Stops`' bar and its lane read from left to right in every page.
-- `Stops` measures 71.4 kB gzip with the `ColourValue`, the picker and the `Value` it holds: 10.0 kB over a `ColourValue` alone, its sums and CSS's colour names among them (`Lights` has the names already). Its spec aimed at 3.
+- `Stops` measures 71.5 kB gzip with the `ColourValue`, the picker and the `Value` it holds: 10.1 kB over a `ColourValue` alone, its sums and CSS's colour names among them (`Lights` has the names already). Its spec aimed at 3.
 
 ## 0.1.0 (2026-12-22)
 

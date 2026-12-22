@@ -766,8 +766,8 @@ test('a gradient’s stops, from dist: the part renders on a server, its sums ar
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // With the ColourValue, its picker and the Value it stands on (61374), and CSS's colour names, for a
-    // gradient pasted: 71413 measured.
+    // With the ColourValue, its picker and the Value it stands on (61406), and CSS's colour names, for a
+    // gradient pasted: 71477 measured.
     Stops: 78500,
     // The sums that read, order and mix: 3170 measured; the CSS with them: 3336.
     sampleStops: 3480,
