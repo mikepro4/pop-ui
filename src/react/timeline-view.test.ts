@@ -198,3 +198,11 @@ test('what a view keeps is there on its return, and one that goes late does not 
   assert.equal(readout(), '600%');
   m.unmount();
 });
+
+test('a view that has just opened a longer scene can go to a moment past the length still given', async () => {
+  open(h(FilmView));
+  await act(async () => log.tl!.goTo(9, 'scrub'));
+  await act(async () => log.tl!.goTo(9, 'scrub', 12));
+  await act(async () => log.tl!.goTo(9, 'scrub', 2.01));
+  assert.deepEqual(log.times, [[4, 'scrub'], [9, 'scrub'], [2.01, 'scrub']]);
+});

@@ -164,8 +164,11 @@ export type TimelineShared = {
   toggleKeyHere(row: string): void;
   /** A twist pressed. `all`: ⌥ Click, every row at once. */
   twist(row: string, all: boolean): void;
-  /** The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. */
-  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
+  /**
+   * The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. A view that has just opened
+   * another scene says how long that one is (`within`): the length given is still the one before it.
+   */
+  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key', within?: number): void;
   /** A scrub's live moment: the playhead, the flag and the clock, outside React. */
   show(t: number): void;
   /** Keys before and after the playhead on any row (or a row), for the transport and the diamond's menu. */

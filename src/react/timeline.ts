@@ -632,8 +632,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
 
   const goTo = useCallback(
-    (t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void => {
-      const at = clamp(onFrame(t, fps), 0, length);
+    (t: number, how: 'scrub' | 'jump' | 'step' | 'key', within: number = length): void => {
+      const at = clamp(onFrame(t, fps), 0, within);
       show(at);
       latest.current.onTime(at, how);
     },
@@ -2296,7 +2296,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       rowOf: (id: string) => calls.current.rowIndex.get(id),
       toggleKeyHere: (row: string) => calls.current.keyAt(row, live.current.t, true),
       twist: (row: string, all: boolean) => calls.current.twistRow(row, all),
-      goTo: (t: number, how: 'scrub' | 'jump' | 'step' | 'key') => calls.current.goTo(t, how),
+      goTo: (t: number, how: 'scrub' | 'jump' | 'step' | 'key', within?: number) => calls.current.goTo(t, how, within),
       show: (t: number) => {
         calls.current.show(t);
         latest.current.onTimeInput?.(t);
