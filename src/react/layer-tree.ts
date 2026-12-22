@@ -17,8 +17,9 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, 
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { scrollByEdge } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
-import { isDragging } from './hold.ts';
+import { isDragging, onceLifted } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { LayerRow, type LayerRowProps } from './layer-row.ts';
 import {
@@ -151,8 +152,6 @@ const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue
 const DOUBLE_TAP = 350;
 /** How long a drag rests over a folded group before it opens. */
 const OPEN_AFTER = 600;
-/** The most a drag near the tree's top or foot scrolls it in a frame. */
-const SCROLL_MOST = 12;
 
 type Drag = { ids: string[]; into: string | null };
 
@@ -608,17 +607,7 @@ export function Layers(props: LayersProps): JSX.Element {
     const p = pressed.current;
     const sc = scroller.current;
     if (!p || !sc) return;
-    const box = sc.getBoundingClientRect();
-    const fromTop = p.clientY - box.top;
-    const fromFoot = box.bottom - p.clientY;
-    let by = 0;
-    if (fromTop < p.edge) by = -SCROLL_MOST * Math.min(1, (p.edge - fromTop) / p.edge);
-    else if (fromFoot < p.edge) by = SCROLL_MOST * Math.min(1, (p.edge - fromFoot) / p.edge);
-    if (by !== 0) {
-      const before = sc.scrollTop;
-      sc.scrollTop = before + by;
-      if (sc.scrollTop !== before) retarget();
-    }
+    if (scrollByEdge(sc, p.clientY, p.edge)) retarget();
     p.frame = requestAnimationFrame(autoscroll);
   };
   const dragging = usePointerDrag<HTMLDivElement>({
@@ -913,14 +902,9 @@ export function Layers(props: LayersProps): JSX.Element {
       onLift: () => {
         if (!latest.current.onMove) return;
         setLifting(id);
-        const view = root.current?.ownerDocument.defaultView;
-        const off = (): void => {
-          view?.removeEventListener('pointerup', off, true);
-          view?.removeEventListener('pointercancel', off, true);
+        onceLifted(root.current?.ownerDocument.defaultView, () => {
           if (!dragNow.current) setLifting(null);
-        };
-        view?.addEventListener('pointerup', off, true);
-        view?.addEventListener('pointercancel', off, true);
+        });
       },
     };
     if (query) rowProps.query = query;

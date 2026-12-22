@@ -51,6 +51,18 @@ export function forgetLift(pointerId: number): void {
   lifted.delete(pointerId);
 }
 
+/** Calls `done` once, when a pointer next lifts or is cancelled anywhere in the window: a row a hold has lifted is drawn
+ *  lifted until then. */
+export function onceLifted(view: Window | null | undefined, done: () => void): void {
+  const off = (): void => {
+    view?.removeEventListener('pointerup', off, true);
+    view?.removeEventListener('pointercancel', off, true);
+    done();
+  };
+  view?.addEventListener('pointerup', off, true);
+  view?.addEventListener('pointercancel', off, true);
+}
+
 /** A drag has started with this pointer: a long press of the same pointer must not fire. */
 export function markDragging(pointerId: number, on: boolean): void {
   if (on) dragging.add(pointerId);

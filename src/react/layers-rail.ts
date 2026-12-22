@@ -14,7 +14,7 @@ import { announce } from './announce.ts';
 import { DockRailContext } from './dock-slot.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
-import { isDragging } from './hold.ts';
+import { isDragging, onceLifted } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { countLayers, flagged, indexTree, inTreeOrder, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
@@ -180,14 +180,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const lift = (id: string): void => {
     if (!latest.current.onMove || index.get(id)?.node.locked) return;
     setLifting(id);
-    const view = scroller.current?.ownerDocument.defaultView;
-    const off = (): void => {
-      view?.removeEventListener('pointerup', off, true);
-      view?.removeEventListener('pointercancel', off, true);
-      setLifting(null);
-    };
-    view?.addEventListener('pointerup', off, true);
-    view?.addEventListener('pointercancel', off, true);
+    onceLifted(scroller.current?.ownerDocument.defaultView, () => setLifting(null));
   };
   const scroller = useRef<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
