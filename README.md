@@ -6,12 +6,13 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 ## Status
 
-**0.0.1**, the first release. What it holds:
+**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, a page of docs for each part, the audit and runs on real phones are still to come. What it holds:
 
-- **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
+- **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the type roles, the kind hues, motion's durations and curves, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
 - **The time model** (`/time`): keys on tracks, every kind of easing in one stored spelling, the value and the speed at a moment, 58 easing presets. No React, no dependency.
-- **The value contract and the hooks of the motion core** (`/react`): `useValue`, for a number that is scrubbed, dragged, stepped by keys and typed as a sum (every gesture is many inputs and exactly one commit; Esc commits nothing); `usePointerDrag`, a drag measured in the element's own pixels; `useTrackpad`, pinch and two-finger pan; `useTouchView`, two fingers for the view; `useLongPress`, a finger or a pen held still as the right click; `useHistory`, one undo step a gesture with the platform's keys; and `MessagesProvider` with `MESSAGES` for their words.
-- **The first parts, as drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond. They work and are tested, and may change in any release.
+- **The value contract and the hooks of the motion core** (`/react`): `useValue`, for a number that is scrubbed, dragged, stepped by keys and typed as a sum (every gesture is many inputs and exactly one commit; Esc commits nothing); `usePointerDrag`, a drag measured in the element's own pixels; `useTrackpad`, pinch and two-finger pan; `useTouchView`, two fingers for the view; `useLongPress`, a finger or a pen held still as the right click; `useHistory`, one undo step a gesture with the platform's keys; `HoldCommits`, for a store that applies a commit late; and `MessagesProvider` with `MESSAGES` for their words.
+- **The parts** (`/react`): `Button`, `IconButton`, `Tooltip`, `Menu` and `Popover` (a sheet under a finger); `Sheet` and `SafeArea`; `Panel` and `Section`; the `Dial`; the easing parts, `EaseGlyph`, `EaseRow`, `EaseLibrary`, `BezierPad` and `CurveEditor`; the controls on the picture, `Frame`, `Handle`, `Lights` and its renderer `PlainLights`. The lights' geometry and drawing also have an entry with no React (`/lights`), for a server, a worker or Node.
+- **Drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond; the timeline (`Timeline` and its pieces, `Transport`, `KeyPopover`, `FoldStrip`); the editor's frame (`EditorShell`, `PanelGroup`, `Tabs`, `TopBar`, and `ContextMenuProvider` with its registry of menus), whose phone form draws no docked panel, only the strips you give it. And 154 icons drawn for editors, with 30 shape glyphs (`/icons`, `/icons/paths`, `/icons/markup`, `/icons/shapes`). They work and are tested, and may change in any release.
 
 Try it: the first page, "One drag, one step", is at [ui.poppp.design](https://ui.poppp.design). To build it yourself:
 
@@ -24,7 +25,7 @@ npm start        # serves site/out on port 4391
 It is not on a registry yet. Each release's package is attached to its [GitHub release](https://github.com/mikepro4/pop-ui/releases), and installs from there:
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.0.1/mikepro4-pop-ui-0.0.1.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
 
 ```tsx
@@ -46,16 +47,15 @@ export function Glow() {
 }
 ```
 
-What is not there yet: the parts are not at the definition of done (no dial in a sheet under a finger, a small menu instead of the full one, no page of docs per part, no audit), and there are no screenshots in real browsers in the tests. [CHANGELOG.md](CHANGELOG.md) says it all.
+What is not there yet: the parts are not at the definition of done (no page of docs per part, no written spec of each in the repository, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
 
 ## What is coming
 
-- The parts above at their definition of done, with a dial and a sheet for phones, and a page of docs for each.
-- Time: a timeline with tracks, bars and keys, a curve editor and a library of easings, on the time model above.
-- Controls on the picture: selection, handles, and a control for combined gradients.
-- Structure: a layers tree, panels that fold and resize, and a right-click menu for everything.
-- Icons drawn for editors.
-- Demos, a written spec for every component, and materials that make the system easy for coding agents to use.
+- The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.
+- Time in full: scenes and markers, a minimap, a spring pad and a stagger pad.
+- The canvas: selection by a marquee, turning, snapping and guides, rulers.
+- Structure: a layers tree, dialogs, toasts with Undo, and the values still missing (angle, pair, range, switch, select and fields).
+- Demos, and materials that make the system easy for coding agents to use.
 
 ## What it is not
 
