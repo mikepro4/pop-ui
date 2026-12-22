@@ -7,6 +7,8 @@ export { useTrackpad } from './use-trackpad.ts';
 export { useTouchView } from './use-touch-view.ts';
 export { useLongPress } from './use-long-press.ts';
 export { useHistory } from './use-history.ts';
+export { useVirtualRows } from './use-virtual-rows.ts';
+export type { VirtualRows, VirtualRowsOptions } from './use-virtual-rows.ts';
 export { MessagesProvider } from './messages-provider.ts';
 export { MESSAGES } from './messages.ts';
 export type { Messages } from './messages.ts';
