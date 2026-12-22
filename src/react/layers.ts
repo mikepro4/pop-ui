@@ -39,9 +39,9 @@ export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
 type Entry = { read: () => LayerHandlers };
 
-/** What a press has met on its way down the stack: of each layer that heard it as outside it (a tooltip, which any press
- *  sends away, aside) whether it is open still, and the surface it landed in, if in one: what opened a layer is not. */
-type Way = { heard: (() => boolean)[]; landed: HTMLElement | null };
+/** What a press on a node has met on its way down the stack: the layers that heard it as outside them (a tooltip, which any
+ *  press sends away, aside), and the one that held it, if one did. */
+type Way = { stack: Stack; node: Node; heard: Entry[]; held?: Entry };
 const ways = new WeakMap<Event, Way>();
 
 /**
@@ -54,9 +54,11 @@ const ways = new WeakMap<Event, Way>();
  */
 export function pressedAway(press: Event, under?: Element | null): (() => boolean) | null {
   const way = ways.get(press);
-  if (!way?.heard.length || (under && way.landed && !way.landed.contains(under))) return null;
-  const heard = way.heard.slice();
-  return () => heard.some((isOpen) => !isOpen());
+  if (!way?.heard.length) return null;
+  // Landed in its surface, that is: what opened a layer holds a press too.
+  const over = way.held?.read().surface();
+  if (under && over?.contains(way.node) && !over.contains(under)) return null;
+  return () => way.heard.some((entry) => !way.stack.entries.includes(entry));
 }
 
 type Stack = {
@@ -108,17 +110,16 @@ function listen(doc: Document, stack: Stack): void {
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
-    const way: Way = { heard: [], landed: null };
+    const way: Way = { stack, node, heard: [] };
     ways.set(event, way);
     for (const entry of order) {
       const layer = entry.read();
-      const surface = layer.surface();
       if (!layer.passive && layer.holds(node)) {
-        if (surface?.contains(node)) way.landed = surface;
+        way.held = entry;
         break;
       }
       layer.outside?.(event);
-      if (layer.outside && !layer.passive) way.heard.push(() => stack.entries.includes(entry));
+      if (layer.outside && !layer.passive) way.heard.push(entry);
       if (layer.modal) break;
     }
   };

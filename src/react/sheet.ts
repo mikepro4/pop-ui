@@ -375,11 +375,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const onTouchMove = (event: TouchEvent): void => {
     const p = press.current;
     const el = sheet.current;
-    if (!p || !el || !event.cancelable) return;
     const at = event.touches[0];
-    const down = (at?.clientY ?? p.startY) - p.startY;
-    const across = Math.abs((at?.clientX ?? p.startX) - p.startX);
-    if (el.hasAttribute('data-dragging') || (p.onList && down > across && !scrolledUnder(p.on, body.current))) event.preventDefault();
+    if (!p || !el || !at || !event.cancelable) return;
+    const down = at.clientY - p.startY > Math.abs(at.clientX - p.startX);
+    if (el.hasAttribute('data-dragging') || (p.onList && down && !scrolledUnder(p.on, body.current))) event.preventDefault();
   };
   const handlers = useLatest({ onDown, onTouchMove });
   const sheetRef = useCallback(

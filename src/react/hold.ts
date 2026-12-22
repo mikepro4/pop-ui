@@ -82,6 +82,6 @@ export function isDragging(pointerId: number): boolean {
  * So too for a press that takes away what it landed on or over (a dimmed page, an overlay), whose lift would press what
  * that uncovers: `when` then says, at the lift, whether it has gone, and `on` is what it landed on.
  */
-export function swallowNextClick(view: Window, pointerId: number, more: Pick<LiftGuardOptions, 'when' | 'on'> = {}): LiftGuard {
+export function swallowNextClick(view: Window, pointerId: number, more?: Pick<LiftGuardOptions, 'when' | 'on'>): LiftGuard {
   return guardLift(view, { held: pointerId, ms: 80, ...more });
 }

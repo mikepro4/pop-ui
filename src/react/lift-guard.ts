@@ -68,12 +68,12 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
   let on = true;
   let lifted = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // What is listened to now, so each listener is taken off once, and only if it was put on.
+  // What is listened to now, so each listener is taken off once, and only if it was put on. One of a type at a time.
   const heard = new Map<string, EventListener>();
   const listen = (type: string, fn: EventListener): void => {
-    if (heard.has(type)) return;
+    forget(type);
     heard.set(type, fn);
-    view.addEventListener(type, fn, type === 'touchend' ? { capture: true, passive: false } : true);
+    view.addEventListener(type, fn, { capture: true, passive: false });
     if (type === 'touchend') pressed?.addEventListener(type, fn, { passive: false });
   };
   const forget = (type: string): void => {
@@ -81,7 +81,7 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     if (!fn) return;
     heard.delete(type);
     view.removeEventListener(type, fn, true);
-    if (type === 'touchend') pressed?.removeEventListener(type, fn);
+    pressed?.removeEventListener(type, fn);
   };
 
   const click = (event: MouseEvent): void => {
@@ -95,8 +95,8 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     off();
     regain?.();
   };
-  const press = (event: PointerEvent): void => {
-    if (lifted || event.pointerId === held) off();
+  const pressAgain = (event: PointerEvent): void => {
+    if (event.pointerId === held) off();
   };
   /** The lift has come and could not be stopped at its source: wait for its click. */
   const afterLift = (): void => {
@@ -105,7 +105,7 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     clearTimeout(timer);
     timer = setTimeout(off, ms);
     listen('click', click as EventListener);
-    listen('pointerdown', press as EventListener);
+    listen('pointerdown', () => off());
   };
   const touchEnd = (event: TouchEvent): void => {
     if (when && !when()) return off();
@@ -134,7 +134,7 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
   if (typeof held === 'number') {
     listen('pointerup', pointerUp as EventListener);
     listen('pointercancel', pointerUp as EventListener);
-    listen('pointerdown', press as EventListener);
+    listen('pointerdown', pressAgain as EventListener);
   }
   if (held === undefined) timer = setTimeout(off, ms);
   return { off, active: () => on };

@@ -224,7 +224,7 @@ test('a list with a scroll of its own in the body: scrolled, a pull down is its 
   /** The browser's own move of the finger from y = 300 to 330: whether the sheet took it. */
   const taken = (): boolean => {
     const move = new dom.Event('touchmove', { bubbles: true, cancelable: true });
-    Object.defineProperty(move, 'touches', { value: [{ clientY: 330 }] });
+    Object.defineProperty(move, 'touches', { value: [{ clientX: 200, clientY: 330 }] });
     act(() => void line.dispatchEvent(move));
     return move.defaultPrevented;
   };

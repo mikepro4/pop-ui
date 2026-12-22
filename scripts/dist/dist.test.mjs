@@ -549,11 +549,11 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured. With the line of
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
     // list of every group (Select), the filters and the views in one well (Segmented): 50817. With what it says and lets
-    // go where nothing is there: 51509.
+    // go where nothing is there: 51517.
     LibraryBrowser: 55900,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
     // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end
-    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3652.
+    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3624.
     useOverlay: 4000,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
