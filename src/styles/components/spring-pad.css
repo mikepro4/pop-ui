@@ -1,10 +1,11 @@
 /*
  * SpringPad: the picture of a spring over its two numbers and a line of what they make. The picture is as wide as its
- * place, 150 px tall at 320 (the ratio kept, and never over twice that), on the ground of BezierPad's square, with 14 px
- * of room inside: the lines of 0 and 1 (the 1 dashed), the curve 1.75 px in ink 1, a mark in the accent where it feels
- * done and one in the key colour where it settles, each with its word, and a dot of 7 px in the key colour that runs
- * along the curve. Under it Feels and Bounce as tracks (dials under a finger), and the line of 11 px (13) in ink 3 that
- * ends in the stored spelling.
+ * place, 150 px tall at 320 (the ratio kept, but never over twice that, nor over 60% of the window's height, so that on
+ * a phone turned there is page beside it to scroll by), on the ground of BezierPad's square, with 14 px of room inside:
+ * the lines of 0 and 1 (the 1 dashed), the curve 1.75 px in ink 1, a mark in the accent where it feels done and one in
+ * the key colour where it settles, each with its word, and a dot of 7 px in the key colour that runs along the curve.
+ * Under it Feels and Bounce as tracks (dials under a finger), and the line of 11 px (13) in ink 3 that ends in the
+ * stored spelling.
  *
  *   rest       the dot runs; the line without its copy button
  *   hover      a track one step of fill; the copy button shows
@@ -46,7 +47,7 @@
     direction: ltr;
     width: 100%;
     aspect-ratio: 320 / 150;
-    max-height: calc(var(--pu-springpad-graph) * 2);
+    max-height: min(calc(var(--pu-springpad-graph) * 2), var(--pu-springpad-graph-most));
     border-radius: var(--pu-radius-control);
     corner-shape: superellipse(2);
     background: var(--pu-bezierpad-box);

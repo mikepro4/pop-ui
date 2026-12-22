@@ -22,7 +22,9 @@ test('every scope sets the measures of the bars and of the pace’s square; the 
   const fixed = props(blockOf(sheets, PRELUDE.raw));
   assert.deepEqual(['--pu-staggerpad-bar-gap', '--pu-springpad-graph', '--pu-springpad-dot'].map((name) => fixed.get(name)), ['2px', '150px', '7px']);
   assert.equal(decl('.pu-springpad__graph', 'aspect-ratio'), '320 / 150');
-  assert.match(decl('.pu-springpad__graph', 'max-height') ?? '', /var\(--pu-springpad-graph\) \* 2/, 'a wide place gives it no more than twice its height');
+  // Twice its height in a wide place; and on a phone turned there is page beside it to scroll by, for it takes every touch.
+  assert.equal(decl('.pu-springpad__graph', 'max-height'), 'min(calc(var(--pu-springpad-graph) * 2), var(--pu-springpad-graph-most))');
+  assert.equal(fixed.get('--pu-springpad-graph-most'), '60svh', 'of the window at its smallest: a keyboard does not change it');
   assert.equal(decl('.pu-springpad__dot', 'corner-shape'), 'round', 'the dot is a true circle');
 });
 

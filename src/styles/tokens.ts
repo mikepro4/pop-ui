@@ -147,6 +147,7 @@ export const TOKENS = [
   '--pu-curves-pad',
   '--pu-curves-list',
   '--pu-springpad-graph',
+  '--pu-springpad-graph-most',
   '--pu-springpad-dot',
   '--pu-staggerpad-bar-gap',
   '--pu-timeline-head',

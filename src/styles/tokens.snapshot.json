@@ -459,6 +459,7 @@
     "--pu-springpad-dot",
     "--pu-springpad-ends",
     "--pu-springpad-graph",
+    "--pu-springpad-graph-most",
     "--pu-staggerpad-bar",
     "--pu-staggerpad-bar-gap",
     "--pu-staggerpad-bar-ink",
