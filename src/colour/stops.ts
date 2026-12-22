@@ -6,8 +6,8 @@
 // (nearer than an eye tells: a hard edge). orderStops makes one of any list; every sum here takes any list and reads it
 // through orderStops, and one that changes nothing hands back what it read.
 import { colourByName } from '../lights/colour-names.ts';
-import { mixColour } from '../time/colour.ts';
-import { parseColour, toHex, toOklab } from './colour.ts';
+import { byteOfLinear, linearOfLab, mixColour } from '../time/colour.ts';
+import { parseColour, toHex, toOklab, type Rgba } from './colour.ts';
 
 /** A stop: its place from 0 to 1, its colour (#rrggbb, or #rrggbbaa when not opaque), and the id of the named colour it
  *  follows. */
@@ -17,8 +17,10 @@ type Sequence = readonly ColourStop[];
 /** The least room between two stops, and the grain of a place set here. */
 export const STOP_GAP = 0.001;
 /** Colours a bar is painted with, evenly; more only where stops stand nearer than these can show. */
-export const PAINTED = 33;
-/** Four steps of that grid: a stretch shorter than this is painted in quarters of its own. */
+const PAINTED = 33;
+/** As many colours as there are places on the grain: one of them is a stop's own, wherever it was put. */
+export const FINELY = 1 / STOP_GAP + 1;
+/** Four steps of the even ones: a stretch shorter than this is painted in quarters of its own. */
 const SHORT = 4 / (PAINTED - 1);
 /** How far from where it was asked for a stop may be put, when just there is no room. */
 const NEAR = 0.01;
@@ -98,7 +100,11 @@ function colourAt(points: readonly Point[], at: number): string {
   return mixColour(from, to, (at - a) / (b - a));
 }
 
-/** So many colours of a sequence, evenly from its first stop to its last, mixed in OKLab. */
+/**
+ * So many colours of a sequence, evenly from its first stop to its last, mixed in OKLab, the opacity straight. The stops
+ * alone as a CSS gradient are another picture: a browser mixes them in sRGB, each colour weighed by its opacity. Paint with
+ * these, or with stopsToCSS.
+ */
 export function sampleStops(stops: readonly ColourStop[], count: number): string[] {
   const points = pointsOf(orderStops(stops));
   return Array.from({ length: count }, (_, i) => colourAt(points, count > 1 ? i / (count - 1) : 0));
@@ -107,15 +113,32 @@ export function sampleStops(stops: readonly ColourStop[], count: number): string
 /** The colour it shows at a place. */
 export const shownAt = (stops: readonly ColourStop[], at: number): string => colourAt(pointsOf(orderStops(stops)), at);
 
-/** Whether PAINTED colours, evenly, are too few to show it: two of its stops stand too near. */
-export const isFine = (list: readonly ColourStop[]): boolean => list.some((stop, i) => i > 0 && stop[0] - list[i - 1]![0] < SHORT);
+/** So many colours of a sequence, evenly, as a renderer reads them. */
+type Sample = (stops: readonly ColourStop[], count: number) => readonly string[];
+
+/** What a renderer of its own shows: its colours evenly, eight times as many where two stops stand too near for those, and
+ *  its colour at every stop's own place. It is asked once, and for no more colours than find them all. */
+function sampledStops(list: Sequence, sample: Sample): Point[] {
+  const near = list.some((stop, i) => i > 0 && stop[0] - list[i - 1]![0] < SHORT);
+  const evenly = (place: number): boolean => Math.abs(place * (PAINTED - 1) - Math.round(place * (PAINTED - 1))) < DUST;
+  const read = sample(list, near || !list.every(([place]) => evenly(place)) ? FINELY : PAINTED);
+  const last = Math.max(1, read.length - 1);
+  const steps = Math.min(last, near ? 8 * (PAINTED - 1) : PAINTED - 1);
+  const points = new Map<number, string>();
+  const take = (at: number, i: number): void => void points.set(at, read[i] ?? NOTHING);
+  for (let step = 0; step <= steps; step += 1) take(Math.round((step * last) / steps) / last, Math.round((step * last) / steps));
+  for (const [place] of list) take(place, Math.round(place * last));
+  return [...points].sort(([a], [b]) => a - b);
+}
 
 /**
  * What a bar of it is painted with: PAINTED colours, evenly, every stop's own at its own place, and quarters of a stretch
- * too short for the even ones. Between two so near, a browser's own mixing in sRGB is not seen.
+ * too short for the even ones. Between two so near, a browser's own mixing in sRGB is not seen. `sample`: a renderer that
+ * reads a sequence its own way, whose colours they are then.
  */
-export function paintedStops(stops: readonly ColourStop[]): Point[] {
+export function paintedStops(stops: readonly ColourStop[], sample?: Sample): Point[] {
   const list = orderStops(stops);
+  if (sample) return sampledStops(list, sample);
   const points = pointsOf(list);
   const at = new Set(Array.from({ length: PAINTED }, (_, i) => i / (PAINTED - 1)));
   list.forEach(([place], i) => {
@@ -126,11 +149,24 @@ export function paintedStops(stops: readonly ColourStop[]): Point[] {
   return [...at].sort((a, b) => a - b).map((place) => [place, colourAt(points, place)]);
 }
 
-/** The sequence as CSS, for any browser: a linear-gradient() to the right through the colours a bar of it is painted with. */
-export function stopsToCSS(stops: readonly ColourStop[]): string {
-  const painted = paintedStops(stops);
-  const even = painted.length === PAINTED;
-  return `linear-gradient(to right, ${painted.map(([at, hex]) => (even ? hex : `${hex} ${Number((at * 100).toFixed(3))}%`)).join(', ')})`;
+/** How far (in levels of 8 bits) the plain stops of a renderer's gradient may be from what it shows, and the most of them. */
+const PLAINLY = 2;
+const PLAIN_MOST = 64;
+
+/** As few of a bar's points as a browser, mixing in sRGB with each colour weighed by its opacity, shows the whole of it by. */
+const plainly = (points: readonly Point[]): readonly Point[] =>
+  tellingStops(points, ({ r, g, b, a }) => [r * a, g * a, b * a, a * 255], PLAIN_MOST, PLAINLY, stepsApart);
+
+/**
+ * The sequence as CSS, for any browser: a linear-gradient() to the right that shows what a bar of it shows. That is the mix
+ * in OKLab, as the many colours the bar is painted with (the stops alone would be mixed in sRGB, another picture). Given
+ * `sample`, as Stops is, it is what that renderer shows: as few plain stops as stay within two levels of it, 64 at most.
+ */
+export function stopsToCSS(stops: readonly ColourStop[], sample?: (stops: readonly ColourStop[], count: number) => readonly string[]): string {
+  const painted = paintedStops(stops, sample);
+  const told = sample ? plainly(painted) : painted;
+  const even = told === painted && painted.length === PAINTED;
+  return `linear-gradient(to right, ${told.map(([at, hex]) => (even ? hex : `${hex} ${Number((at * 100).toFixed(3))}%`)).join(', ')})`;
 }
 
 /** Each stop with the colour it is drawn with: its named colour's of the moment while the palette has it, else its own. */
@@ -221,19 +257,48 @@ export function reverseStops(stops: readonly ColourStop[]): readonly ColourStop[
     .reverse();
 }
 
-/** The stops it is best told by, the two ends first, then each time the one furthest from what those kept would show
- *  there: until `most` are kept, or none left is `off` by more than `enough`. */
-function tellingStops(list: Sequence, most: number, off: (stop: ColourStop, kept: readonly Point[]) => number, enough: number): Sequence {
-  const kept = new Set([0, list.length - 1]);
-  while (kept.size < Math.min(most, list.length)) {
-    const points = pointsOf([...kept].sort((a, b) => a - b).map((i) => list[i]!));
-    let [next, furthest] = [-1, enough];
-    list.forEach((stop, i) => {
-      const away = kept.has(i) ? -Infinity : off(stop, points);
-      if (away > furthest) [next, furthest] = [i, away];
-    });
-    if (next < 0) break;
+/** A colour as four numbers that are mixed evenly (and what else is to be told of it, after them). */
+type Mixable = readonly number[];
+const CLEAR: Mixable = [0, 0, 0, 0];
+
+/** The furthest two colours are apart in any of the four. */
+const stepsApart = (a: Mixable, b: Mixable): number => Math.max(Math.abs(a[0]! - b[0]!), Math.abs(a[1]! - b[1]!), Math.abs(a[2]! - b[2]!), Math.abs(a[3]! - b[3]!));
+
+const inOklab = (read: Rgba): Mixable => [...toOklab(read), read.a];
+
+/**
+ * The stops a list is best told by: its two ends, then each time the one furthest from what the two kept round it show
+ * there, until `most` are kept or none left is `off` by more than `enough`. One whose colour cannot be read shows nothing,
+ * and goes first. Only the stretch a stop is kept in is read again: thousands are thinned within a frame or two.
+ */
+function tellingStops<S extends ColourStop>(list: readonly S[], as: (read: Rgba) => Mixable, most: number, enough: number, off: (own: Mixable, there: Mixable) => number): readonly S[] {
+  const own = list.map(([, colour]) => {
+    const read = parseColour(colour);
+    return read && as(read);
+  });
+  const there = [0, 0, 0, 0];
+  const stretch = (from: number, to: number): { from: number; to: number; next: number; away: number } => {
+    const [a, b] = [own[from] ?? own[to] ?? CLEAR, own[to] ?? own[from] ?? CLEAR];
+    const start = list[from]![0];
+    const room = list[to]![0] - start;
+    let [next, away] = [-1, enough];
+    for (let i = from + 1; i < to; i += 1) {
+      const along = (list[i]![0] - start) / room;
+      for (let k = 0; k < 4; k += 1) there[k] = a[k]! + (b[k]! - a[k]!) * along;
+      const here = own[i] ? off(own[i]!, there) : -1;
+      if (here > away) [next, away] = [i, here];
+    }
+    return { from, to, next, away };
+  };
+  const last = list.length - 1;
+  const kept = new Set([0, last]);
+  const stretches = [stretch(0, last)];
+  while (kept.size < most) {
+    const widest = stretches.reduce((best, one, i) => (one.next >= 0 && (best < 0 || one.away > stretches[best]!.away) ? i : best), -1);
+    if (widest < 0) break;
+    const { from, next, to } = stretches[widest]!;
     kept.add(next);
+    stretches.splice(widest, 1, stretch(from, next), stretch(next, to));
   }
   return list.filter((_, i) => kept.has(i));
 }
@@ -241,35 +306,40 @@ function tellingStops(list: Sequence, most: number, off: (stop: ColourStop, kept
 /** Brought down to `most` stops, those that tell its shape best. */
 export function fewerStops(stops: readonly ColourStop[], most: number): readonly ColourStop[] {
   const list = orderStops(stops);
-  const away = ([at, colour]: ColourStop, kept: readonly Point[]): number => {
-    const own = parseColour(colour);
-    if (!own) return -1;
-    const there = parseColour(colourAt(kept, at))!;
-    const [a, b] = [toOklab(own), toOklab(there)];
-    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2], own.a - there.a);
-  };
-  return list.length <= Math.max(2, most) ? list : tellingStops(list, Math.max(2, most), away, -Infinity);
+  if (list.length <= Math.max(2, most)) return list;
+  return tellingStops(list, inOklab, most, -Infinity, (a, b) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!, a[3]! - b[3]!));
 }
 
-/** Without the stops that show nothing of their own: none left out is an 8-bit step away from what the rest show there. */
-export function plainStops(stops: readonly ColourStop[]): readonly ColourStop[] {
-  const steps = (hex: string): number[] => {
-    const { r, g, b, a } = parseColour(hex)!;
-    return [r, g, b, a * 255];
-  };
-  const away = ([at, colour]: ColourStop, kept: readonly Point[]): number => {
-    if (!parseColour(colour)) return 0;
-    const there = steps(colourAt(kept, at));
-    return Math.max(...steps(colour).map((level, i) => Math.abs(level - there[i]!)));
-  };
-  const list = orderStops(stops);
-  return tellingStops(list, list.length, away, 1.01);
+/** Without the stops that show nothing of their own: none left out is an 8-bit step away from what the rest show there,
+ *  unless `most` are kept already. */
+export function plainStops(stops: readonly ColourStop[], most = 128): readonly ColourStop[] {
+  const light = [0, 0, 0];
+  // Mixed in OKLab, and compared as a screen shows it: what each stop shows goes with it.
+  const as = (read: Rgba): Mixable => [...inOklab(read), read.r, read.g, read.b];
+  return tellingStops(orderStops(stops), as, most, 1.01, (own, there) => {
+    linearOfLab(there[0]!, there[1]!, there[2]!, light);
+    return stepsApart([own[4]!, own[5]!, own[6]!, own[3]! * 255], [byteOfLinear(light[0]!), byteOfLinear(light[1]!), byteOfLinear(light[2]!), there[3]! * 255]);
+  });
 }
 
 // ------------------------------------------------------------------------------------------------ read from text
 
-/** Past this many characters a text is not looked at. */
+/** Past this many characters a text is not looked at, and of more colours than this so many are read, evenly along it. */
 const LONGEST = 40_000;
+const READ_MOST = 2_000;
+
+/** A text without CSS's comments. One left open runs to its end, as in CSS. */
+function uncommented(text: string): string {
+  let out = '';
+  let from = 0;
+  for (let at = text.indexOf('/*'); at >= 0; at = text.indexOf('/*', from)) {
+    out += `${text.slice(from, at)} `;
+    const end = text.indexOf('*/', at + 2);
+    if (end < 0) return out;
+    from = end + 2;
+  }
+  return out + text.slice(from);
+}
 
 /** A text parted at what `mark` says, but never inside brackets. */
 function partsOf(text: string, mark: RegExp): string[] {
@@ -284,7 +354,7 @@ function partsOf(text: string, mark: RegExp): string[] {
   return out.map((part) => part.trim()).filter(Boolean);
 }
 
-/** What stands in the first gradient's brackets, or null when the text has none. */
+/** What stands in the first gradient's brackets (a prefixed one's too), or null when the text has none. */
 function insideGradient(text: string): string | null {
   const open = /(?:linear|radial|conic)-gradient\(/i.exec(text);
   if (!open) return null;
@@ -306,46 +376,73 @@ function cssColour(text: string): string | null {
   return read && toHex(read);
 }
 
-/** What may stand before a gradient's stops: where it runs, its shape, the space it is mixed in. */
-const PRELUDE = /^(?:to|from|at|in|circle|ellipse|closest|farthest)\b|^[+-]?[\d.]+(?:deg|grad|rad|turn)\b|^0$/i;
-/** A place along it: a share, or in a conic one an angle. */
-const PLACE = /^([+-]?[\d.]+)(%|deg|grad|rad|turn)$|^0$/i;
+/** What may stand before a gradient's stops: where it runs or begins, its shape, the space it is mixed in. (Or a number: an
+ *  angle, a size.) */
+const PRELUDE = /^(?:to|from|at|in|circle|ellipse|closest|farthest|contain|cover|left|right|top|bottom|center)\b/i;
+/** A place along it: a share, in a conic one an angle, or a length. */
+const PLACE = /^([+-]?[\d.]+)(%|[a-z]*)$/i;
+/** One that only a browser can work out; and what may be a place, a colour or anything. */
+const WORKED_OUT = /^(?:calc|min|max|clamp)\(/i;
+const ANYTHING = /^(?:var|env)\(/i;
 const ROUND: Readonly<Record<string, number>> = { '%': 100, deg: 360, grad: 400, rad: 2 * Math.PI, turn: 1 };
 
-/** The stops of a gradient's text, each at its place or, with none written, evenly between those that have one. Empty when
- *  any part of it cannot be read (a variable, a length): the rest would be another gradient. */
+/** A place as it is written: a share, or so many of a unit of length; null when it is not known here; undefined for what is
+ *  no place at all. */
+type Written = { at: number; unit: string } | null | undefined;
+function placeOf(text = ''): Written {
+  if (WORKED_OUT.test(text)) return null;
+  const [, number, unit = ''] = PLACE.exec(text) ?? [];
+  const at = Number(number);
+  if (!Number.isFinite(at)) return undefined;
+  if (at === 0) return { at, unit: '' };
+  const round = ROUND[unit.toLowerCase()];
+  return round !== undefined ? { at: tidy(at / round), unit: '' } : unit ? { at, unit: unit.toLowerCase() } : undefined;
+}
+
+/**
+ * The stops of a gradient's text, each at its place or, with none written, evenly between those that have one. Lengths are
+ * shares of the last stop's when every place is one; else, how long the whole is not being told, a length is as none.
+ * Empty when a colour of it cannot be read (a variable's), or anything else that is not known: the rest would be another
+ * gradient.
+ */
 function fromGradient(inside: string): ColourStop[] {
-  const parts = partsOf(inside, /,/);
-  if (PRELUDE.test(parts[0] ?? '')) parts.shift();
-  const read: { at: number | null; hex: string | null }[] = [];
-  for (const part of parts) {
-    const [colour = '', ...places] = partsOf(part, /\s/);
-    const at = (places.length ? places : PLACE.test(colour) ? [colour] : []).map((place) => {
-      const found = PLACE.exec(place);
-      return found ? tidy(Number(found[1] ?? 0) / (ROUND[(found[2] ?? '%').toLowerCase()] ?? 1)) : Number.NaN;
-    });
+  const parts = partsOf(inside, /,/).map((part) => partsOf(part, /\s/));
+  while (parts[0] && (PRELUDE.test(parts[0][0]!) || placeOf(parts[0][0]) !== undefined)) parts.shift();
+  const read: { at: number | null; unit: string; hex: string | null }[] = [];
+  for (const [colour = '', ...written] of parts) {
     // A place alone is a hint of where two mix, not a stop: the two are mixed evenly here.
-    if (!places.length && at.length) continue;
+    if (!written.length && placeOf(colour) !== undefined) continue;
     const hex = cssColour(colour);
-    if ((hex === null && colour.toLowerCase() !== 'transparent') || at.some(Number.isNaN)) return [];
-    for (const one of at.length ? at : [null]) read.push({ at: one, hex });
+    if (hex === null && colour.toLowerCase() !== 'transparent') return [];
+    for (const one of written.length ? written : [null]) {
+      const place = one === null || ANYTHING.test(one) ? null : placeOf(one);
+      if (place === undefined) return [];
+      read.push({ at: place && place.at, unit: place?.unit ?? '', hex });
+    }
   }
   if (!read.length) return [];
+  const final = read[read.length - 1]!;
+  const units = new Set(read.flatMap(({ at, unit }) => (at === null || at === 0 ? [] : [unit])));
+  const whole = units.size === 1 && final.unit ? read.reduce((most, { at }) => Math.max(most, at ?? 0), 0) : 0;
+  for (const stop of read) if (stop.unit) stop.at = whole > 0 ? tidy(stop.at! / whole) : null;
   read[0]!.at ??= 0;
-  read[read.length - 1]!.at ??= 1;
-  let before = -Infinity;
-  for (const stop of read) if (stop.at !== null) stop.at = before = Math.max(stop.at, before);
+  final.at ??= 1;
+  // None stands before the one written before it; and those with no place stand evenly between those that have one.
+  let from = 0;
   read.forEach((stop, i) => {
-    if (stop.at !== null) return;
-    const next = read.findIndex((other, k) => k > i && other.at !== null);
-    const from = read[i - 1]!.at!;
-    stop.at = from + (read[next]!.at! - from) / (next - i + 1);
+    if (stop.at === null) return;
+    const start = read[from]!.at!;
+    stop.at = Math.max(stop.at, start);
+    for (let k = from + 1; k < i; k += 1) read[k]!.at = start + ((stop.at - start) * (k - from)) / (i - from);
+    from = i;
   });
   // `transparent` is its neighbour's own colour gone, as a browser mixes it: between two colours, each side's.
+  const before = sideOf(read);
+  const after = sideOf([...read].reverse()).reverse();
   const points = read.flatMap(({ at, hex }, i): Point[] => {
     if (hex !== null) return [[at!, hex]];
-    const sides = [read.slice(0, i).findLast((stop) => stop.hex !== null), read.slice(i).find((stop) => stop.hex !== null)].filter((stop) => stop !== undefined);
-    return [...new Set(sides.length ? sides.map((stop) => `${stop.hex!.slice(0, 7)}00`) : [NOTHING])].map((clear) => [at!, clear]);
+    const sides = [before[i], after[i]].filter((side) => side !== undefined);
+    return [...new Set(sides.length ? sides.map((side) => `${side.slice(0, 7)}00`) : [NOTHING])].map((clear) => [at!, clear]);
   });
   // What stands before 0 or after 1 is not seen, and an end with no stop shows the nearest: cut and filled to the ends, so
   // that no stop is moved.
@@ -355,24 +452,38 @@ function fromGradient(inside: string): ColourStop[] {
   return seen.map(([at, hex]) => [at, hex]);
 }
 
+/** For each stop the last colour before it. */
+function sideOf(read: readonly { hex: string | null }[]): (string | undefined)[] {
+  let last: string | undefined;
+  return read.map(({ hex }) => {
+    const side = last;
+    last = hex ?? last;
+    return side;
+  });
+}
+
+/** Codes with no #: a text of nothing else, all of six digits or all of three, that are not all figures (which may be
+ *  anything's numbers). */
+const BARE = /^(?=.*[a-f])(?:[\da-f]{6}(?: [\da-f]{6})+|[\da-f]{3}(?: [\da-f]{3})+)$/i;
+
 /** A list of codes, apart by commas, blanks, lines, dashes or slashes, quoted or not: evenly along the way. */
 function fromList(text: string): ColourStop[] {
-  const codes = partsOf(text.replace(/["'`[\]{}]/g, ' '), /[\s,;/-]/)
-    // A word is not a code, though its letters may be a hexadecimal's: one with no # is six or eight long with a figure.
-    .filter((word) => /[#(]/.test(word) || (/^(?:.{6}|.{8})$/.test(word) && /\d/.test(word)))
-    .map(parseColour)
-    .filter((colour) => colour !== null);
+  const words = partsOf(text.replace(/["'`[\]{}]/g, ' '), /[\s,;/-]/);
+  const codes = (BARE.test(words.join(' ')) ? words : words.filter((word) => /[#(]/.test(word))).map(parseColour).filter((colour) => colour !== null);
   return codes.map((colour, i) => [i / Math.max(1, codes.length - 1), toHex(colour)]);
 }
 
 /** The stops a text tells: a CSS gradient's, or a list of codes; null when it holds no two colours, or a gradient that
- *  cannot be read whole. Of a finely sampled
- *  gradient (this module's own CSS), only the stops that tell it. */
-export function stopsFrom(text: string): readonly ColourStop[] | null {
+ *  cannot be read whole. No more than READ_MOST colours of it are read. Of a finely sampled gradient (this module's own
+ *  CSS), only the stops that tell it, and no more than `most`. */
+export function stopsFrom(text: string, most = 128): readonly ColourStop[] | null {
   if (typeof text !== 'string' || text.length > LONGEST) return null;
-  const inside = insideGradient(text);
-  const read = inside === null ? fromList(text) : fromGradient(inside);
-  if (read.length < 2) return null;
+  const plain = uncommented(text);
+  const inside = insideGradient(plain);
+  const all = inside === null ? fromList(plain) : fromGradient(inside);
+  if (all.length < 2) return null;
+  const every = Math.max(1, (all.length - 1) / (READ_MOST - 1));
+  const read = every === 1 ? all : Array.from({ length: READ_MOST }, (_, i) => all[Math.round(i * every)]!);
   const list = orderStops(read);
-  return inside !== null && list.length >= PAINTED ? plainStops(list) : list;
+  return inside !== null && list.length >= PAINTED ? plainStops(list, most) : list;
 }

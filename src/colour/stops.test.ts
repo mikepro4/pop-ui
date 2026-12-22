@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mixColour } from '../time/colour.ts';
 import { parseColour, toOklab } from './colour.ts';
-import { addStop, evenStops, fewerStops, isFine, moveStop, orderStops, paintedStops, plainStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, sampleStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from './stops.ts';
+import { addStop, evenStops, fewerStops, FINELY, moveStop, orderStops, paintedStops, plainStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, sampleStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from './stops.ts';
 
 const THREE: readonly ColourStop[] = [[0, '#101418'], [0.5, '#d2467a', 'rose'], [1, '#f0c04a']];
 const bytes = (hex: string): number[] => {
@@ -77,13 +77,73 @@ test('a bar is painted with 33 colours, every stop at its own place, and more wh
   const many = paintedStops(forty);
   for (const [at, hex] of forty) assert.ok(many.some(([p, c]) => p === at && c === hex));
   assert.ok(many.some(([p]) => Math.abs(p - 0.5 / 39) < 1e-9), 'the middle of a stretch shorter than the grid');
-  assert.deepEqual([isFine(THREE), isFine(edge), isFine(forty)], [false, true, true]);
   assert.deepEqual(painted.map(([p]) => p), painted.map(([p]) => p).sort((a, b) => a - b));
+});
+
+/** A renderer that mixes the levels as they are written, each colour weighed by its opacity: what a browser does with plain stops. */
+const plainly = (points: readonly (readonly [number, string])[], at: number): number[] => {
+  const next = Math.max(1, points.findIndex(([p]) => p >= at));
+  const [[from, a], [to, b]] = [points[next - 1]!, points[next]!];
+  const along = to === from ? 1 : (at - from) / (to - from);
+  const weigh = (hex: string): number[] => bytes(hex).map((n, i, all) => (i < 3 ? (n * all[3]!) / 255 : n));
+  return weigh(a).map((n, i) => n + (weigh(b)[i]! - n) * along);
+};
+const written = (levels: number[]): string => `#${levels.map((n, i) => Math.round(i < 3 && levels[3]! > 0 ? (n * 255) / levels[3]! : n).toString(16).padStart(2, '0')).join('')}`;
+const browser = (stops: readonly ColourStop[], count: number): string[] => Array.from({ length: count }, (_, i) => written(plainly(stops as never, i / (count - 1))));
+
+test('a renderer that reads a sequence its own way is asked once, and every stop’s own place is among what is painted', () => {
+  const asked: number[] = [];
+  const sample = (stops: readonly ColourStop[], count: number): string[] => {
+    asked.push(count);
+    return browser(stops, count);
+  };
+  // Its colours evenly are enough where each stop is at the place of one; else as many are asked for as find every place.
+  for (const [list, count, painted] of [
+    [[[0, '#000000'], [0.25, '#ffffff'], [1, '#000000']], 33, 33],
+    [[[0, '#000000'], [0.1406, '#ffffff'], [1, '#000000']], 1001, 34],
+    [[[0, '#000000'], [0.5, '#ffffff'], [0.507, '#ff0000'], [1, '#000000']], 1001, 258],
+  ] as [ColourStop[], number, number][]) {
+    asked.length = 0;
+    const points = paintedStops(list, sample);
+    assert.deepEqual([asked, points.length], [[count], painted]);
+    assert.deepEqual(points.map(([p]) => p), points.map(([p]) => p).sort((a, b) => a - b));
+    for (const [at, hex] of list) assert.ok(points.some(([p, c]) => p === at && apart(c, hex) <= 1), `${hex} at ${at}`);
+  }
+  assert.equal(FINELY, 1001);
+  assert.deepEqual(paintedStops(THREE, () => []).map(([, hex]) => hex), Array(3).fill('#00000000'), 'one that gives nothing shows nothing');
 });
 
 test('as CSS: 33 colours, with their places only where they are not even', () => {
   assert.equal(stopsToCSS([[0, '#ff0000'], [1, '#0000ff']]), `linear-gradient(to right, ${sampleStops([[0, '#ff0000'], [1, '#0000ff']], 33).join(', ')})`);
   assert.match(stopsToCSS([[0, '#ff0000'], [0.41, '#00ff00'], [1, '#0000ff']]), /#00ff00 41%/);
+});
+
+/** The stops of a CSS text of this module's, and how far a browser's gradient of them is from what was painted. */
+const readCSS = (css: string): [number, string][] => [...css.matchAll(/(#[0-9a-f]+) ([\d.]+)%/g)].map((m) => [Number(m[2]) / 100, m[1]!]);
+const missed = (css: string, painted: readonly (readonly [number, string])[]): number => {
+  const told = readCSS(css);
+  return Math.max(...Array.from({ length: 1000 }, (_, i) => Math.max(...plainly(told, i / 999).map((n, k) => Math.abs(n - plainly(painted, i / 999)[k]!)))));
+};
+
+test('as CSS with `sample`: what that renderer shows, by as few plain stops as stay within two levels, 64 at most', () => {
+  // One that mixes as a browser does needs no more than the stops themselves.
+  assert.equal(stopsToCSS(THREE, browser), 'linear-gradient(to right, #101418ff 0%, #d2467aff 50%, #f0c04aff 100%)');
+  // One that eases between them, over an opacity too.
+  const eased = (stops: readonly ColourStop[], count: number): string[] =>
+    Array.from({ length: count }, (_, i) => {
+      const at = i / (count - 1);
+      const next = Math.max(1, stops.findIndex(([p]) => p >= at));
+      const [[from, a], [to, b]] = [stops[next - 1]!, stops[next]!];
+      const along = (at - from) / (to - from);
+      return mixColour(a, b, along * along * (3 - 2 * along));
+    });
+  for (const list of [THREE, [[0, '#ff0000'], [0.37, '#00ff0000'], [0.9, '#0000ff'], [1, '#ffffff80']], [[0, '#000000'], [0.41, '#ffffff'], [0.415, '#ff0000'], [1, '#0000ff']]] as ColourStop[][]) {
+    const css = stopsToCSS(list, eased);
+    assert.ok(readCSS(css).length <= 64 && missed(css, paintedStops(list, eased)) <= 2.05, `${readCSS(css).length} stops, ${missed(css, paintedStops(list, eased))} levels`);
+    assert.ok(missed(stopsToCSS(list).replace(/(#\w+)(?=[,)])/g, '$1 0%'), paintedStops(list, eased)) > 20, 'the mix in OKLab is another picture');
+  }
+  const noise = (_: unknown, count: number): string[] => Array.from({ length: count }, (_, i) => ((i * 7919) % 1009 < 505 ? '#000000' : '#ffffff'));
+  assert.equal(readCSS(stopsToCSS([[0, '#000000'], [0.501, '#ffffff'], [0.51, '#000000'], [1, '#ffffff']], noise)).length, 64);
 });
 
 test('a stop added is of the colour shown there, so nothing it shows changes', () => {
@@ -181,11 +241,15 @@ test('text read as stops: a CSS gradient with or without places, or a list of co
   // What stands inside the ends stays where it stands; what stands outside is cut.
   assert.deepEqual(stopsFrom('linear-gradient(#f00 25%, #00f 75%)'), [[0, '#ff0000'], [0.25, '#ff0000'], [0.75, '#0000ff'], [1, '#0000ff']]);
   assert.deepEqual(stopsFrom('linear-gradient(#000000 -100%, #ffffff 100%)'), [[0, mixColour('#000000', '#ffffff', 0.5)], [1, '#ffffff']]);
-  for (const list of ['#ff0000 #00ff00\n#0000ff', '["#ff0000", "#00ff00", "#0000ff"]', '#ff0000; rgb(0, 255, 0); 0000ff'])
+  for (const list of ['#ff0000 #00ff00\n#0000ff', '["#ff0000", "#00ff00", "#0000ff"]', '#ff0000; rgb(0, 255, 0); #0000ff', 'Rust: #F00, moss: #0F0, and #00F (brand 123456)', 'ff0000 00ff00 0000ff', 'FF0000-00ff00-0000ff', '["ff0000","00ff00","0000ff"]', 'f00, 0f0, 00f'])
     assert.deepEqual(stopsFrom(list), [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']], list);
   for (const no of ['', 'add a bed, facade', '#ff0000', 'linear-gradient(#f00', 'linear-gradient(90deg)', `#f00 #0f0 ${' '.repeat(50_000)}`]) assert.equal(stopsFrom(no), null, no.slice(0, 40));
   assert.equal(stopsFrom(7 as unknown as string), null);
-  assert.deepEqual(stopsFrom('https://example.com/264653-2a9d8f-e9c46a'), [[0, '#264653'], [0.5, '#2a9d8f'], [1, '#e9c46a']], 'as an address writes them');
+});
+
+test('words without a # are colours only when the text is nothing else: ids, numbers and prose change nothing', () => {
+  for (const no of ['3f2a9c1d 8b04e7f2', '9b8a9b6 282e792', '555012 555019', '123 456', '5550123 5550199', 'fixed in 3f2a9c and 8b04e7', '264653 2a9d8', '264653 fff', '264653, 2a9d8f and e9c46a', 'ff0000', 'ff0000ff 00ff00ff', '12:30 14:45', '2026-12-22', 'https://example.com/264653-2a9d8f'])
+    assert.equal(stopsFrom(no), null, no);
 });
 
 test('a gradient is read whole or not at all: CSS’s names and `transparent` too, a variable or a length not', () => {
@@ -193,8 +257,36 @@ test('a gradient is read whole or not at all: CSS’s names and `transparent` to
   // Gone, a colour is still its neighbour's: no grey is mixed in on the way.
   assert.deepEqual(stopsFrom('linear-gradient(to top, #fff, transparent)'), [[0, '#ffffff'], [1, '#ffffff00']]);
   assert.deepEqual(stopsFrom('linear-gradient(red, transparent 40%, blue)'), [[0, '#ff0000'], [0.4, '#ff000000'], [0.401, '#0000ff00'], [1, '#0000ff']]);
-  for (const no of ['linear-gradient(90deg, #f00, var(--brand), #00f)', 'linear-gradient(var(--a), #0f0, #00f)', 'linear-gradient(#f00 10px, #00f 200px)', 'linear-gradient(#f00, currentcolor, #00f)', 'linear-gradient(#f00, color(display-p3 1 0 0), #00f)'])
+  assert.deepEqual(stopsFrom('linear-gradient(transparent, transparent 10%, red, transparent, transparent)'), [[0, '#ff000000'], [0.1, '#ff000000'], [0.4, '#ff0000'], [0.7, '#ff000000'], [1, '#ff000000']]);
+  for (const no of ['linear-gradient(90deg, #f00, var(--brand), #00f)', 'linear-gradient(var(--a), #0f0, #00f)', 'linear-gradient(#f00, currentcolor, #00f)', 'linear-gradient(#f00, color(display-p3 1 0 0), #00f)', 'linear-gradient(#f00 foo, #00f)', 'linear-gradient(#f00 12, #00f)', 'linear-gradient(brand 0%, #f00 50%, #00f)'])
     assert.equal(stopsFrom(no), null, no);
+});
+
+test('a gradient as tools write it: a radial’s size and place, a prefix, comments, lengths', () => {
+  const grey: ColourStop[] = [[0, '#d9d9d9'], [1, '#737373']];
+  for (const css of [
+    'background: radial-gradient(50% 50% at 50% 50%, #D9D9D9 0%, #737373 100%);',
+    'radial-gradient(120px at center, #D9D9D9, #737373)',
+    'radial-gradient(120px 80px, #D9D9D9, #737373)',
+    'radial-gradient(calc(50% - 1em) at 0 0, #D9D9D9, #737373)',
+    'radial-gradient(farthest-corner at top left in oklch longer hue, #D9D9D9, #737373)',
+    '-webkit-linear-gradient(left, #D9D9D9 0%, #737373 100%)',
+    '-webkit-radial-gradient(center, ellipse cover, #D9D9D9 0%, #737373 100%)',
+    'repeating-linear-gradient(-45deg, #D9D9D9, #737373)',
+    '/* a, b */ linear-gradient(/* to left */ to right, #D9D9D9 /* light, #fff */ 0%, #737373 100%) /* and on',
+    'linear-gradient(to right, #D9D9D9 0px, #737373 240px)',
+    'linear-gradient(to right, #D9D9D9, #737373 12.5rem)',
+    'linear-gradient(#D9D9D9 calc(0px + 1em), #737373 var(--end))',
+  ])
+    assert.deepEqual(stopsFrom(css), grey, css);
+  // Every place a length: shares of the furthest. One among shares is as if it had none.
+  assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 0, #0f0 60px, #00f 240px)'), [[0, '#ff0000'], [0.25, '#00ff00'], [1, '#0000ff']]);
+  assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 24px, #0f0, #00f 240px)'), [[0, '#ff0000'], [0.1, '#ff0000'], [0.55, '#00ff00'], [1, '#0000ff']]);
+  assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 0%, #0f0 60px, #00f 100%)'), [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']]);
+  assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 10px, #0f0 4em, #00f)'), [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']]);
+  assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 60px, #00f)'), [[0, '#ff0000'], [1, '#0000ff']], 'how long the whole is, is not told');
+  // Places that go back stand where the one before them does.
+  assert.deepEqual(stopsFrom('linear-gradient(90deg, #f00 0%, #0f0 60%, #00f 30%, #fff 100%)'), [[0, '#ff0000'], [0.6, '#00ff00'], [0.601, '#0000ff'], [1, '#ffffff']]);
 });
 
 test('its own CSS reads back as the stops it was written from', () => {
@@ -203,4 +295,38 @@ test('its own CSS reads back as the stops it was written from', () => {
   const curve = orderStops(Array.from({ length: 40 }, (_, i) => [i / 39, mixColour(i < 20 ? '#ff0000' : '#00ff00', '#0000ff', Math.abs(Math.sin(i / 5)))] as const));
   const plain = plainStops(curve);
   assert.ok(plain.length < 40 && furthest(sampleStops(plain, 200), sampleStops(curve, 200)) <= 2, `${plain.length}`);
+  assert.equal(plainStops(curve, 7).length, 7, 'no more than are asked for');
+});
+
+test('no text holds the page: thousands of colours are read, and thinned, in the time of a key', () => {
+  let seed = 7;
+  const chance = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const any = (): string => `#${Math.floor(chance() * 0xffffff).toString(16).padStart(6, '0')}`;
+  // Its colours less and less apart: the one furthest off is always the next, and a thinning can halve nothing.
+  const fading = Array.from({ length: 4400 }, (_, i) => `#${Math.round(128 + (i % 2 ? 127 : -127) * (1 - i / 4400)).toString(16).padStart(2, '0').repeat(3)}`);
+  const texts = [
+    `linear-gradient(${Array.from({ length: 4400 }, any).join(',')})`,
+    `linear-gradient(${fading.join(',')})`,
+    `linear-gradient(red,${'transparent,'.repeat(3300)}red)`,
+    `linear-gradient(${'#fff,#000,'.repeat(3990)}red)`,
+    Array.from({ length: 4900 }, any).join(' '),
+    '/*'.repeat(19_990),
+    `linear-gradient(${'('.repeat(39_000)}`,
+    `#${'a'.repeat(39_000)} #fff`,
+    `rgb(${'1 '.repeat(19_000)})`,
+    `${'fff '.repeat(9_900)}zz`,
+  ];
+  for (const text of texts) {
+    const began = process.hrtime.bigint();
+    const read = stopsFrom(text);
+    if (read) fewerStops(read, 128);
+    const ms = Number(process.hrtime.bigint() - began) / 1e6;
+    // Some tens of milliseconds; the first of these took half a minute.
+    assert.ok(text.length <= 40_000 && ms < 1500, `${text.slice(0, 30)}: ${ms} ms`);
+    if (read) assert.ok(read.length <= 2000, `${read.length}`);
+  }
+  assert.equal(stopsFrom(texts[0]!)!.length, 128);
+  assert.equal(stopsFrom(texts[4]!)!.length, 2000);
+  const every = Array.from({ length: 4900 }, any);
+  assert.deepEqual([stopsFrom(every.join(' '))![0]![1], stopsFrom(every.join(' '))!.at(-1)![1]], [every[0], every.at(-1)], 'from the first to the last');
 });

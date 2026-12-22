@@ -29,7 +29,7 @@ import {
   type Ref,
 } from 'react';
 import { parseColour, toHex } from '../colour/colour.ts';
-import { evenStops, fewerStops, isFine, moveStop, orderStops, PAINTED, paintedStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from '../colour/stops.ts';
+import { evenStops, fewerStops, FINELY, moveStop, orderStops, paintedStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from '../colour/stops.ts';
 import { MoreIcon, TrashIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { caption, useChoice, useStanding, whyTip } from './choice.ts';
@@ -67,12 +67,15 @@ export type StopsProps = Controlled<readonly ColourStop[]> &
     max?: number;
     /** The sequence is read round a loop: its first and last are one colour, and a change of either changes both. */
     closes?: boolean;
-    /** Reads count colours of the sequence evenly, as the consumer's renderer does: the bar is painted with them (33, or
-     *  257 where stops stand near one another). Default: mixed in OKLab, as sampleStops. */
+    /** Reads count colours of the sequence evenly, as the consumer's renderer does: the bar is painted with them (33; 1,001
+     *  where a stop stands between those or two stand near one another), and "Copy as CSS" copies what it then shows.
+     *  Default: mixed in OKLab, as sampleStops. */
     sample?(stops: readonly ColourStop[], count: number): readonly string[];
     /** The named colours a stop can follow; default the PaletteProvider's. */
     palette?: readonly PaletteColour[];
-    /** Whether a stop's colour keeps an opacity. Default true; false for a renderer that has none. */
+    /** Whether a stop's colour keeps an opacity. Default true; false for a renderer that has none. The bar mixes it as it
+     *  mixes the colours, straight; a renderer that paints the stops as plain CSS weighs each colour by its opacity, and
+     *  shows another picture where opacities differ: give it sampleStops' colours, or say `sample`. */
     alpha?: boolean;
     /** Marks of other things over the bar, at places from 0 to 1, each named to a reader. */
     ticks?: readonly { at: number; label: string; chosen?: boolean }[];
@@ -92,11 +95,9 @@ export type StopsProps = Controlled<readonly ColourStop[]> &
 /** Past this many stops the ones not chosen are drawn as ticks; past the next one the menu offers fewer. */
 const DENSE = 16;
 const MANY = 8;
-/** Colours a consumer's `sample` is asked for where PAINTED would pass over a stop. */
-const FINELY = 257;
 /** How near a stop a press takes hold of it (px): a finger's, a mouse's. */
 const REACH = { touch: 22, mouse: 12 } as const;
-/** Two taps this near in time (ms) are one: the second adds nothing. */
+/** Two presses on the bar this near in time (ms), and within REACH of each other, are one: the second adds nothing. */
 const TWICE_MS = 320;
 /** The system's own swipes begin this near a side of the screen (px). */
 const SCREEN_EDGE = 16;
@@ -304,9 +305,7 @@ export function Stops(props: StopsProps): JSX.Element {
     const of = [list, colours, p.sample, p.alpha];
     // Asked for by hand as a gesture moves, then again as React draws.
     if (painted.current?.of.every((one, i) => one === of[i])) return painted.current.paint;
-    const shown = seen(list);
-    const even = p.sample?.(shown, isFine(list) ? FINELY : PAINTED);
-    const points = even ? even.map((hex, i) => [even.length > 1 ? i / (even.length - 1) : 0, hex] as const) : paintedStops(shown);
+    const points = paintedStops(seen(list), p.sample);
     const css = `linear-gradient(to right, ${points.map(([at, hex]) => `${hex} calc(var(--pu-stops-inset) + var(--pu-stops-room) * ${Number(at.toFixed(5))})`).join(', ')})`;
     const made = { css, clear: points.some(([, hex]) => (parseColour(hex)?.a ?? 1) < 1) };
     painted.current = { of, paint: made };
@@ -316,8 +315,8 @@ export function Stops(props: StopsProps): JSX.Element {
   const colourAt = (list: Sequence, at: number): string => {
     const { props: p } = latest.current;
     const shown = seen(list);
-    const sampled = p.sample?.(shown, FINELY)[Math.round(at * (FINELY - 1))];
-    const read = sampled === undefined ? null : parseColour(sampled);
+    const all = p.sample?.(shown, FINELY);
+    const read = parseColour(all?.[Math.round(at * (all.length - 1))] ?? '');
     return read ? toHex(p.alpha === false ? { ...read, a: 1 } : read) : shownAt(shown, at);
   };
 
@@ -614,7 +613,7 @@ export function Stops(props: StopsProps): JSX.Element {
   };
   const pasted = (text: string): void => {
     const { props: p, words: w } = latest.current;
-    const read = stopsFrom(text);
+    const read = stopsFrom(text, p.max);
     if (!read) {
       say(w.noColours);
       return;
@@ -629,7 +628,7 @@ export function Stops(props: StopsProps): JSX.Element {
     { id: 'reverse', label: words.reverseStops, disabled: off || mixed, onSelect: byMenu(reverseStops, words.reverseStops, turned) },
     { id: 'fewer', label: words.fewerStops, ...(count > MANY ? { hint: words.fewerFromTo(count, half) } : {}), disabled: off || mixed || count <= MANY, onSelect: byMenu(thin, words.fewerStops, () => nearest(thin(ordered))) },
     { type: 'separator' },
-    { id: 'copy', label: words.copyStops, disabled: loading || mixed, onSelect: () => void clipboard()?.writeText(stopsToCSS(seen(orderStops(standing())))).catch(() => undefined) },
+    { id: 'copy', label: words.copyStops, disabled: loading || mixed, onSelect: () => void clipboard()?.writeText(stopsToCSS(seen(orderStops(standing())), latest.current.props.sample)).catch(() => undefined) },
     {
       id: 'paste',
       label: words.pasteStops,

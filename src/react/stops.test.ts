@@ -194,8 +194,10 @@ test('the bar shows the sequence as it is read, with its named colours of the mo
   await drag('.pu-stops__bar', [[0.25]]);
   assert.equal(to.commits[0]!.value[1]![1], '#222222');
   cleanup();
-  show({ sample: (_, count) => (asked.push([[], count]), sampleStops(THREE, count)), start: [[0, '#000000'], [0.5, '#ffffff'], [0.51, '#ff0000'], [1, '#000000']] });
-  assert.equal(asked.at(-1)![1], 257, 'finely where stops stand near');
+  // A stop off the even places is shown at its own, in the renderer's colour there.
+  show({ sample: (stops, count) => (asked.push([stops, count]), sampleStops(stops, count)), start: [[0, '#000000'], [0.1406, '#ffffff'], [1, '#000000']] });
+  assert.equal(asked.at(-1)![1], 1001);
+  assert.match(paint(), /#ff(ffff|fefe|fdfd) calc\(var\(--pu-stops-inset\) \+ var\(--pu-stops-room\) \* 0\.1406\)/);
 });
 
 test('an opacity lies over the checker; one a renderer has none of is not kept', async () => {
@@ -864,6 +866,7 @@ test('copied as CSS with its named colours of the moment; pasted from CSS or cod
   await choose('Copy');
   assert.equal(clip, stopsToCSS([[0, '#101418'], [1, '#3cb4c8']]));
   assert.equal(to.commits.length, 0);
+  const seen = clip;
   await choose('Paste');
   assert.deepEqual([to.commits.length, value], [1, [[0, '#101418'], [1, '#3cb4c8']]]);
   clip = 'a facade';
@@ -872,6 +875,12 @@ test('copied as CSS with its named colours of the moment; pasted from CSS or cod
   clip = '#111111 #ff0000 #222222 #333333';
   await choose('Paste');
   assert.deepEqual([value.length, value[1]![1]], [3, '#ff0000'], 'no more than it holds');
+  cleanup();
+  // A renderer that steps from one colour to the next: what is copied is that, and not the mix in OKLab.
+  const steps = (stops: Sequence, count: number): string[] => Array.from({ length: count }, (_, i) => stops.findLast(([p]) => p <= i / (count - 1))![1]);
+  show({ start: [[0, '#101418'], [1, '#000000', 'lagoon']], sample: steps });
+  await choose('Copy');
+  assert.deepEqual([clip, clip === seen], [stopsToCSS([[0, '#101418'], [1, '#3cb4c8']], steps), false]);
 });
 
 test('a pasted text that comes once it has gone is not taken', async () => {
