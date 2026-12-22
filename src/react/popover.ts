@@ -35,6 +35,7 @@ import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
+import { RowContext } from './row-context.ts';
 import { Sheet, SheetSteerContext, type Detent, type SheetProps, type SheetSteer } from './sheet.ts';
 
 export type PopoverProps = {
@@ -261,7 +262,8 @@ export function Popover(props: PopoverProps): JSX.Element {
           onKeyDown,
         },
         head,
-        createElement('div', { className: 'pu-popover__body' }, children),
+        // A control inside it is not the control of the row it was opened from.
+        createElement('div', { className: 'pu-popover__body' }, createElement(RowContext.Provider, { value: null }, children)),
       )
     : null;
   const host = typeof document === 'undefined' ? null : document.body;

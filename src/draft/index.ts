@@ -57,3 +57,15 @@ export { RestOptions } from '../react/rest-options.ts';
 export type { RestOption, RestOptionsProps } from '../react/rest-options.ts';
 export { LOOKING_MESSAGES } from '../react/looking-messages.ts';
 export type { LookingMessages } from '../react/looking-messages.ts';
+// Choosing and typing: one of a few words, one of many, on or off, and words themselves. Each stands alone or as the
+// control of a ValueRow.Custom, whose name, key state and menu it joins.
+export { Segmented } from '../react/segmented.ts';
+export type { SegmentedOption, SegmentedProps } from '../react/segmented.ts';
+export { Select } from '../react/select.ts';
+export type { SelectEntry, SelectOption, SelectProps } from '../react/select.ts';
+export { CHOICE_MESSAGES } from '../react/choice-messages.ts';
+export type { ChoiceMessages } from '../react/choice-messages.ts';
+export { Checkbox, Switch } from '../react/toggle.ts';
+export type { CheckboxProps, SwitchProps, ToggleBaseProps } from '../react/toggle.ts';
+export { TextField, Textarea } from '../react/text-field.ts';
+export type { FieldBaseProps, TextFieldProps, TextareaProps } from '../react/text-field.ts';

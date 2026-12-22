@@ -35,6 +35,7 @@ import { useMessages } from './messages-provider.ts';
 import { cx, ownEvents, setRefs, useBrowserLayoutEffect } from './parts.ts';
 import { holdBackStep } from './back-step.ts';
 import { isDragging } from './hold.ts';
+import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
@@ -633,7 +634,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     createElement(
       'div',
       { ref: body, className: 'pu-sheet__body' },
-      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(SheetSteerContext.Provider, { value: null }, createElement(HeadContext.Provider, { value: setStackHead }, children))),
+      createElement('div', { ref: inner, className: 'pu-sheet__inner' }, createElement(RowContext.Provider, { value: null }, createElement(SheetSteerContext.Provider, { value: null }, createElement(HeadContext.Provider, { value: setStackHead }, children)))),
     ),
   );
 

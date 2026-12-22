@@ -1,0 +1,144 @@
+/*
+ * Segmented: a track with segments of one width, 2 px inside it and 2 px apart, their corners concentric with its own.
+ * Alone it is the widest segment times the count; with data-fill, its place's width. The word keeps its weight chosen
+ * or not, stands in the middle, and is cut with an ellipsis rather than wrapped (the whole of it in its tooltip).
+ *
+ *   rest       the track at fill 2, words in ink 2, the chosen segment at the chosen fill with its word in ink 1
+ *   hover      the word under the pointer in ink 1
+ *   pressed    the segment takes the press fill at once; it does not scale (its neighbours would seem to move)
+ *   focus      the accent ring inside the segment
+ *   disabled   the whole at 40%, or one segment's word in the disabled ink
+ *   keyed      the chosen segment's fill tinted with the key colour
+ *   mixed      no segment chosen
+ *   loading    a still well of the same size
+ */
+
+@layer pop-ui.components {
+  .pu-segmented {
+    --pu-segmented-inset: 2px;
+    justify-content: start;
+  }
+
+  .pu-segmented[data-fill] {
+    justify-content: stretch;
+  }
+
+  .pu-segmented__track {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--pu-segmented-inset);
+    height: var(--pu-value-height);
+    min-width: 0;
+    padding: var(--pu-segmented-inset);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-2);
+  }
+
+  .pu-segmented__segment {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--pu-segmented-pad);
+    border: 0;
+    border-radius: calc(var(--pu-radius-control) - var(--pu-segmented-inset));
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-font-label);
+    font-stretch: inherit;
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-segmented__segment:hover:not([aria-disabled], :disabled) {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-segmented__segment[data-chosen] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-segmented[data-keyed] .pu-segmented__segment[data-chosen] {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-segmented__segment:active:not([aria-disabled], :disabled) {
+    background: var(--pu-press);
+  }
+
+  .pu-segmented__segment[aria-disabled] {
+    color: var(--pu-ink-off);
+  }
+
+  .pu-segmented[data-state="disabled"] .pu-segmented__track {
+    opacity: 0.4;
+  }
+
+  .pu-segmented[data-state="disabled"] .pu-segmented__segment:not([data-chosen]) {
+    color: var(--pu-ink-2);
+  }
+
+  .pu-segmented[data-state="disabled"] .pu-segmented__segment[data-chosen] {
+    color: var(--pu-ink-1);
+  }
+
+  /* Room for the ends of letters that hang past their line (g, y): the clip is for the width alone. */
+  .pu-segmented__word {
+    min-width: 0;
+    margin-block: -4px;
+    padding-block: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-segmented__icon {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-segmented__icon > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .pu-segmented[data-state="loading"] .pu-segmented__segment {
+    visibility: hidden;
+  }
+
+  /* A contrast theme takes the fills away: the track keeps an edge, the chosen segment is the system's highlight. */
+  @media (forced-colors: active) {
+    .pu-segmented__track {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+
+    .pu-segmented__segment {
+      color: ButtonText;
+    }
+
+    .pu-segmented[data-fill] .pu-segmented__segment[data-chosen],
+    .pu-segmented .pu-segmented__segment[data-chosen] {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+
+    .pu-segmented__segment[data-chosen]:focus-visible {
+      outline: 2px solid HighlightText;
+      outline-offset: -4px;
+    }
+
+    .pu-segmented__segment[aria-disabled],
+    .pu-segmented__segment:disabled {
+      color: GrayText;
+    }
+  }
+}

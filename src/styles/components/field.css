@@ -1,0 +1,49 @@
+/*
+ * What the parts for choosing and typing (Segmented, Select, Switch, Checkbox, TextField, Textarea) share round their
+ * control: a grid of the label, the control and what is under it, 4 px apart.
+ *
+ *   label     12 px, weight 500, ink 2, above the control (a form; in a row the row's name is the label)
+ *   hint      the small type in ink 3, under it; an error in its place in the danger colour
+ *   caption   why the control is wrong or off, under a finger only: at a desk it is a tooltip
+ *
+ * A right click on any of them is the row's or the surface's; under a finger none of them selects its words or shows
+ * the system's callout, since a hold there is the row's menu. A text field still selects.
+ */
+
+@layer pop-ui.components {
+  .pu-field {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-field__label {
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type) / 1.35 var(--pu-font-sans);
+  }
+
+  .pu-field__hint {
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+  }
+
+  .pu-field__hint[data-wrong] {
+    color: var(--pu-danger);
+  }
+
+  .pu-field__caption {
+    display: var(--pu-touch-only);
+    color: var(--pu-ink-2);
+    font: var(--pu-font-caption);
+  }
+
+  .pu-field__caption[data-wrong] {
+    color: var(--pu-danger);
+  }
+}

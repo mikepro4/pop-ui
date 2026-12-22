@@ -1,0 +1,236 @@
+/*
+ * TextField and Textarea: a well with its text, 7 px in at each side. A field is one line and never grows with its
+ * text; what does not fit it opens in a larger field beside the panel. A Textarea is --pu-textarea-rows lines tall and
+ * grows with its text to --pu-field-lines, then scrolls.
+ *
+ *   rest       the well, the text in ink 1, the placeholder (and Mixed) in ink 3
+ *   hover      the well one step up; the button of the larger field shows where the text is cut (its room is kept)
+ *   focus      the accent ring inside the well, however it was reached
+ *   disabled   at 40%, its text not selected (with a reason it can still be read)
+ *   keyed      the well tinted with the key colour
+ *   error      an even 1 px ring of the danger colour; the words under it in a form
+ *   loading    a still well of the same size
+ *
+ * Under a finger the text is 16 px, so that a phone does not zoom into it.
+ */
+
+@layer pop-ui.components {
+  .pu-textfield,
+  .pu-textarea {
+    --pu-field-pad: var(--pu-value-pad);
+  }
+
+  .pu-textfield__well,
+  .pu-textarea__well {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-textfield__well {
+    height: var(--pu-value-height);
+  }
+
+  .pu-field:not([data-state="disabled"], [data-state="loading"]) > :is(.pu-textfield__well, .pu-textarea__well):hover,
+  :is(.pu-textfield__well, .pu-textarea__well):focus-within {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-field[data-keyed] > :is(.pu-textfield__well, .pu-textarea__well) {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-field[data-state="error"] > :is(.pu-textfield__well, .pu-textarea__well) {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
+
+  /* The ring is the well's, all round, while its text has the keyboard (its buttons draw their own). */
+  .pu-textfield__well:has(> .pu-textfield__input:focus),
+  .pu-textarea__well:has(> .pu-textarea__input:focus),
+  .pu-field[data-state="error"] > :is(.pu-textfield__well:has(> .pu-textfield__input:focus), .pu-textarea__well:has(> .pu-textarea__input:focus)) {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-field[data-state="disabled"] > :is(.pu-textfield__well, .pu-textarea__well) {
+    opacity: 0.4;
+  }
+
+  .pu-textfield__input,
+  .pu-textarea__input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: var(--pu-weight-body) var(--pu-type-field) / 1.35 var(--pu-font-sans);
+    font-stretch: inherit;
+    text-align: start;
+    cursor: var(--pu-cursor-text);
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  .pu-textfield__input {
+    height: 100%;
+    padding: 0 var(--pu-field-pad);
+    text-overflow: ellipsis;
+    appearance: none;
+  }
+
+  /* A search field draws no cross of the browser's: `clearable` is ours. */
+  .pu-textfield__input::-webkit-search-cancel-button,
+  .pu-textfield__input::-webkit-search-decoration {
+    display: none;
+  }
+
+  .pu-textfield__input:is(:focus, :focus-visible),
+  .pu-textarea__input:is(:focus, :focus-visible) {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .pu-textfield__input::placeholder,
+  .pu-textarea__input::placeholder {
+    color: var(--pu-ink-3);
+    opacity: 1;
+  }
+
+  .pu-field[data-state="disabled"] :is(.pu-textfield__input, .pu-textarea__input):disabled {
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-textfield__icon {
+    display: block;
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    margin-inline: var(--pu-field-pad) 6px;
+    color: var(--pu-ink-3);
+    pointer-events: none;
+  }
+
+  .pu-textfield__icon > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .pu-textfield__icon + .pu-textfield__input {
+    padding-inline-start: 0;
+  }
+
+  .pu-textfield__trailing {
+    flex: none;
+    padding-inline-end: var(--pu-field-pad);
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-textfield__end {
+    --pu-iconbutton: var(--pu-target);
+    display: block;
+    flex: none;
+    margin-inline-end: 2px;
+  }
+
+  /* The larger field's button keeps its room and shows where there is something to open: under the pointer, with the
+     keyboard in the field, and always under a finger, which has no rest. */
+  .pu-textfield__end--expand {
+    opacity: var(--pu-row-key-idle);
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-textfield__well:is(:hover, :focus-within) > .pu-textfield__end--expand,
+  .pu-textfield[data-expanded] .pu-textfield__end--expand {
+    opacity: 1;
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the area */
+
+  .pu-textarea__input {
+    --pu-textarea-line: calc(var(--pu-type-field) * 1.5);
+    --pu-textarea-pad: var(--pu-field-pad, var(--pu-value-pad));
+    display: block;
+    height: calc(var(--pu-textarea-rows) * var(--pu-textarea-line) + 2 * var(--pu-textarea-pad));
+    min-height: max(calc(var(--pu-textarea-rows) * var(--pu-textarea-line) + 2 * var(--pu-textarea-pad)), var(--pu-textarea-least, 0px));
+    padding: var(--pu-textarea-pad);
+    overflow-y: auto;
+    line-height: var(--pu-textarea-line);
+    resize: vertical;
+  }
+
+  .pu-textarea__input[data-grow] {
+    height: auto;
+    max-height: calc(var(--pu-field-lines) * var(--pu-textarea-line) + 2 * var(--pu-textarea-pad));
+    resize: none;
+    field-sizing: content;
+  }
+
+  .pu-textarea[data-state="loading"] > .pu-textarea__well {
+    height: calc(var(--pu-textarea-rows) * var(--pu-type-field) * 1.5 + 2 * var(--pu-field-pad));
+  }
+
+  .pu-textarea__count {
+    position: absolute;
+    inset-block-end: 4px;
+    inset-inline-end: var(--pu-field-pad);
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  /* With a count, the last line of the text stays above it. */
+  .pu-textarea__well:has(> .pu-textarea__count) {
+    padding-block-end: calc(var(--pu-type-sm) * 1.35);
+  }
+
+  /* The larger field: as wide as the popover's most, or its sheet; the popover's body is its well's room. */
+  .pu-textfield__large {
+    --pu-field-beside: 320px;
+    width: min(calc(var(--pu-field-beside) - 2 * var(--pu-panel-pad)), 100vw - 16px - 2 * var(--pu-panel-pad));
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-popover-sheet > .pu-textfield__large {
+    width: auto;
+  }
+
+  @media (forced-colors: active) {
+    .pu-textfield__well,
+    .pu-textarea__well,
+    .pu-textfield__large {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+
+    .pu-textfield__well:has(> .pu-textfield__input:focus),
+    .pu-textarea__well:has(> .pu-textarea__input:focus) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-textfield__input:is(:focus, :focus-visible),
+    .pu-textarea__input:is(:focus, :focus-visible) {
+      outline: none;
+    }
+
+    .pu-field[data-state="disabled"] :is(.pu-textfield__input, .pu-textarea__input) {
+      color: GrayText;
+    }
+  }
+}
