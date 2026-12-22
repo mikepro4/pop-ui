@@ -73,6 +73,24 @@ test('there is one timer, however many count', () => {
   }
 });
 
+test('a timer that comes a little before its second is set again, and not over and over until it has passed', () => {
+  const asked: number[] = [];
+  let due = (): void => undefined;
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms: number) => ((due = fn), asked.push(ms), 0)) as unknown as typeof setTimeout;
+  try {
+    const a = count(NOW);
+    mock.timers.tick(999);
+    due();
+    assert.deepEqual([a, asked], [[0], [1000, 16]]);
+    mock.timers.tick(16);
+    due();
+    assert.deepEqual([a, asked], [[0, 1], [1000, 16, 985]]);
+  } finally {
+    globalThis.setTimeout = real;
+  }
+});
+
 test('hidden, nothing runs; shown again, it is right at once', () => {
   const a = count(NOW);
   pass(2000);

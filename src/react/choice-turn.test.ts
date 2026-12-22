@@ -4,7 +4,7 @@ import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, hover, mount, moveOnto, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type JSX } from 'react';
+import { act, createElement as h, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { ChoiceTurn, type ChoiceTurnProps } from './choice-turn.ts';
@@ -331,6 +331,27 @@ test('the turn taken away, or Full screen closed from outside, gives the picture
   m.render(h(Grounds, { full: false }));
   assert.ok(!over());
   assert.deepEqual(heard, ['back to null']);
+});
+
+test('closed, it takes no focus from what the consumer has given it to: the field where the next message is written', () => {
+  function Page(): JSX.Element {
+    const field = useRef<HTMLInputElement | null>(null);
+    const [full, setFull] = useState(false);
+    const was = useRef(full);
+    useLayoutEffect(() => {
+      if (was.current && !full) field.current!.focus();
+      was.current = full;
+    }, [full]);
+    return h('div', null, h('input', { ref: field, id: 'next' }), h(Grounds, { full, onFull: setFull, onRefer: () => undefined }));
+  }
+  mount(h(Page));
+  act(() => option('a').focus());
+  typeKey(on(), 'f');
+  assert.ok(over());
+  rightClick(option('b', over()!));
+  choose('Refer to this');
+  assert.ok(!over());
+  assert.ok(on() === doc.getElementById('next'));
 });
 
 test('⇥ goes round inside the window, from an option reached by the arrows too; its keys are not the page’s', () => {

@@ -218,7 +218,7 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
         foot: touch,
         onPreview: (option) => {
           over.current = option !== null;
-          if (isFull.current) tell(option);
+          tell(option);
         },
         onKeep: (option) => {
           keep(option);
