@@ -698,6 +698,18 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return true;
   };
 
+  // The editor going (another view chosen by a key while a drag or an arrow is held) ends what was going on in it: told
+  // as a cancel, as Esc would tell it, so an application that applies inputs is not left with half a gesture.
+  useEffect(
+    () => () => {
+      const going = live.current ?? keyRun.current;
+      live.current = null;
+      keyRun.current = null;
+      if (going?.moves.length) latest.current.onCancel?.(commitMoves(going.back?.() ?? going.base, going.moves).from, going.gesture);
+    },
+    [],
+  );
+
   /** A key the arrows' run cannot go on after (key-steps.ts, endsRun): it commits, and the keys still down then start
    *  nothing until freshly pressed. */
   const heedKeys = (event: { key: string; metaKey: boolean }): void => {

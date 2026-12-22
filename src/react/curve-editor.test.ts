@@ -313,6 +313,23 @@ test('no listener on the window or the document at rest, by type; none left afte
   scope.unmount();
 });
 
+test('an editor that goes in the middle of a drag, or of a held arrow, tells one cancel that puts the start back, and nothing after', async () => {
+  const dragged = editor();
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await drag(dragged.svg, b, [[b[0] + 10, b[1]], [b[0] + 40, b[1] + 10]], { release: false });
+  assert.ok(dragged.log.inputs.length > 0);
+  dragged.unmount();
+  assert.deepEqual([dragged.log.commits.length, dragged.log.cancels.length], [0, 1]);
+  assert.deepEqual(applyMoves(applyMoves(START, dragged.log.inputs.at(-1)!), dragged.log.cancels[0]!), START);
+  const stepped = editor();
+  await act(async () => key(dom.document.querySelector('.pu-curves__key[data-pu-key="b"]')!, 'keydown', 'ArrowRight'));
+  stepped.unmount();
+  assert.deepEqual([stepped.log.commits.length, stepped.log.cancels.length], [0, 1]);
+  const still = editor();
+  still.unmount();
+  assert.deepEqual([still.log.commits.length, still.log.cancels.length], [0, 0]);
+});
+
 test('⇧ F9 eases in (the arriving side only) and ⇧ ⌘ F9 eases out (the leaving side only)', async () => {
   const t = editor();
   const b = dom.document.querySelector<HTMLElement>('.pu-curves__key[data-pu-key="b"]')!;
