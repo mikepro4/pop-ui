@@ -78,8 +78,10 @@
     color: var(--pu-danger);
   }
 
+  /* In ink 3, the whole sign at once: in a translucent ink its line would be seen over its own fill. */
   .pu-jobs__row[data-state="stopped"] > .pu-jobs__sign {
-    color: var(--pu-ink-3);
+    color: var(--pu-ink-1);
+    opacity: calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift));
   }
 
   .pu-jobs__words {

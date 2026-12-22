@@ -45,11 +45,15 @@ function Words({ text }: { text: string }): JSX.Element {
   return h('span', { ref: el }, first);
 }
 
+/** A value up to this long has room on one line of the narrowest chat, and is never broken. */
+const WHOLE = 24;
+
+/** Each paragraph reads in its own direction, and so does each value in it: "0.4 s" is not turned round among Hebrew. */
 const Paragraph = memo(function Paragraph({ text }: { text: string }): JSX.Element {
   return h(
     'p',
     { className: 'pu-talk__paragraph', dir: 'auto' },
-    runsOf(text).map((run, i) => (run ? (i % 2 ? h('code', { key: i, className: 'pu-talk__value' }, run) : h(Words, { key: i, text: run })) : null)),
+    runsOf(text).map((run, i) => (run ? (i % 2 ? h('code', { key: i, className: 'pu-talk__value', dir: 'auto', 'data-long': run.length > WHOLE || undefined }, run) : h(Words, { key: i, text: run })) : null)),
   );
 });
 

@@ -48,6 +48,11 @@
     margin-block-start: -4px;
   }
 
+  /* On the words' own line or on the next one. */
+  .pu-choice .pu-restoptions__foot {
+    justify-content: flex-end;
+  }
+
   .pu-choice :is(.pu-restoptions__hint, .pu-restoptions__kept) {
     margin-inline-end: auto;
   }
@@ -142,18 +147,6 @@
     --pu-choice-columns: 3;
     --pu-choice-rows: 1;
 
-    /* What is left of the room for a picture: across, its share of the width; down, its share of the height less the words
-       under it, by its ratio. The smaller of the two is as large as it can be. */
-    grid-template-columns: repeat(
-      var(--pu-choice-columns),
-      min(
-        (100cqw - (var(--pu-choice-columns) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-columns),
-        ((100cqh - (var(--pu-choice-rows) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-rows) - var(--pu-choice-words)) * var(--pu-restoptions-ratio)
-      )
-    );
-    gap: var(--pu-choice-full-gap);
-    justify-content: center;
-
     &[data-count="1"] {
       --pu-choice-columns: 1;
     }
@@ -166,10 +159,21 @@
       --pu-choice-columns: 2;
       --pu-choice-rows: 2;
     }
+  }
 
-    &:not([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) {
-      --pu-choice-rows: 2;
-    }
+  /* What is left of the room for a picture: across, its share of the width; down, its share of the height less the words
+     under it, by its ratio. The smaller of the two is as large as it can be. (More particular than the set's own rules
+     for one, for two and for four.) */
+  .pu-choice__window .pu-restoptions[data-layout] > .pu-restoptions__list[data-count] {
+    grid-template-columns: repeat(
+      var(--pu-choice-columns),
+      min(
+        (100cqw - (var(--pu-choice-columns) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-columns),
+        ((100cqh - (var(--pu-choice-rows) - 1) * var(--pu-choice-full-gap)) / var(--pu-choice-rows) - var(--pu-choice-words)) * var(--pu-restoptions-ratio)
+      )
+    );
+    gap: var(--pu-choice-full-gap);
+    justify-content: center;
   }
 
   @container (width < 640px) {
@@ -181,7 +185,14 @@
 
   /* ------------------------------------------------------------------------------------------ under a finger */
 
-  .pu-choice__sheet .pu-restoptions__list[data-count] {
+  /* In the middle of the sheet, as in the middle of the window: a thumb is nearer to it there. */
+  .pu-choice__sheet > .pu-sheet__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: safe center;
+  }
+
+  .pu-choice__sheet .pu-restoptions[data-layout] > .pu-restoptions__list[data-count] {
     grid-template-columns: none;
     grid-auto-columns: min(100% - 40px, (var(--pu-viewport-h) - 220px) * var(--pu-restoptions-ratio));
     grid-auto-flow: column;

@@ -202,6 +202,20 @@ test('a list with a scroll of its own in the body: scrolled, a pull down is its 
   assert.equal(log.at(-1), 'half');
 });
 
+test('a swipe along a strip in the body goes down a little too, and is the strip’s; more down than sideways it is a pull', async () => {
+  mount(h(Sheet, { detent: 'full', onDetent: () => undefined, title: 'Glow', children: h('div', { id: 'strip' }, 'Pictures') }));
+  const strip = dom.document.getElementById('strip')!;
+  const taken = (x: number, y: number): boolean => {
+    const move = new dom.Event('touchmove', { bubbles: true, cancelable: true });
+    Object.defineProperty(move, 'touches', { value: [{ clientX: x, clientY: y }] });
+    act(() => void strip.dispatchEvent(move));
+    return move.defaultPrevented;
+  };
+  await act(async () => pointer(strip, 'pointerdown', 200, { y: 300, pointerType: 'touch', pointerId: 7 }));
+  assert.deepEqual([taken(184, 301), taken(216, 304), taken(198, 312)], [false, false, true]);
+  await act(async () => pointer(strip, 'pointercancel', 200, { pointerType: 'touch', pointerId: 7 }));
+});
+
 test('the grabber is a slider through the detents, said by name, stepped by ↑ and ↓', () => {
   mount(h(Sheet, { defaultDetent: 'half', closable: true, children: 'x' }));
   const g = grab()!;

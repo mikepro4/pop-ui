@@ -127,6 +127,7 @@
     white-space: pre-wrap;
   }
 
+  /* It goes to the next line whole, and with it the comma after it. */
   .pu-talk__value {
     padding: 1px 4px;
     border-radius: var(--pu-radius-sm);
@@ -134,8 +135,16 @@
     color: var(--pu-ink-1);
     font-family: var(--pu-font-mono);
     font-size: 0.9em;
+    /* A line with a value in it is as tall as any other. */
+    line-height: 1;
+    white-space: pre;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+
+    /* An address, a line of code: broken as words are. */
+    &[data-long] {
+      white-space: pre-wrap;
+    }
   }
 
   /* As many lines as it is held at, to the pixel: whether it is longer is measured by the same sum (talk-fold.ts). */
@@ -274,7 +283,8 @@
   }
 
   /* One line tall, at the foot of what was said, in the room that is left beside it. A button too wide for that room goes
-     to a second line, which stands under the first and out of the box: in the gap between two turns, over no word. */
+     to a second line, which stands under the first and out of the box: in the gap between two turns, over no word. Under
+     a finger it always shows, in a line of its own: then it covers nothing, and needs no ground. */
   .pu-talk__back {
     --pu-button-h: var(--pu-talk-back);
 
@@ -288,6 +298,7 @@
     align-content: flex-start;
     box-sizing: border-box;
     block-size: var(--pu-talk-back);
+    margin-block-end: calc(-8px * var(--pu-talk-acts));
     padding-inline-end: calc(6px * (1 - var(--pu-talk-acts)));
     opacity: var(--pu-talk-acts);
     pointer-events: none;
@@ -301,11 +312,11 @@
     }
 
     & > .pu-button {
-      --pu-button-pad: 8px;
+      --pu-button-pad: calc(8px + 2px * var(--pu-talk-acts));
 
       margin-inline-start: auto;
-      background: var(--pu-ground-raised);
-      box-shadow: 0 0 0 1px var(--pu-line);
+      background: color-mix(in srgb, var(--pu-ground-raised) calc(100% * (1 - var(--pu-talk-acts))), transparent);
+      box-shadow: 0 0 0 calc(1px * (1 - var(--pu-talk-acts))) var(--pu-line);
       color: var(--pu-ink-2);
       font-size: var(--pu-type-sm);
       pointer-events: var(--pu-talk-back-press);
@@ -371,7 +382,7 @@
   }
 
   .pu-talk__changes > li:first-child > .pu-talk__change {
-    border-color: transparent;
+    border-width: 0;
   }
 
   button.pu-talk__change {
@@ -456,7 +467,6 @@
     /* On the first line of its words. */
     & > svg {
       margin-block-start: calc((1lh - var(--pu-icon-sm)) / 2);
-      color: var(--pu-ink-3);
     }
 
     & > span {
@@ -466,6 +476,11 @@
 
   .pu-talk__turn[data-state="failed"] > .pu-talk__end > .pu-talk__reason > svg {
     color: var(--pu-danger);
+  }
+
+  /* In ink 3, the whole sign at once: in a translucent ink its line would be seen over its own fill. */
+  .pu-talk__turn[data-state="stopped"] > .pu-talk__end > .pu-talk__reason > svg {
+    opacity: calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift));
   }
 
   .pu-talk__acts {
@@ -669,6 +684,12 @@
         border-color: Highlight;
         background: Highlight;
         color: HighlightText;
+        forced-color-adjust: none;
+      }
+
+      &[data-given] > .pu-talk__number {
+        background: transparent;
+        color: inherit;
       }
     }
 

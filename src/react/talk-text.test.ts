@@ -25,7 +25,13 @@ test('a value in backticks is a chip, on one line; a backtick alone is a backtic
     assert.deepEqual(chips(text).filter(Boolean), [], text);
     assert.equal(runsOf(text).join(''), text);
   }
-  assert.equal(drawn('Set `opacity` to 40.'), '<p class="pu-talk__paragraph" dir="auto"><span>Set </span><code class="pu-talk__value">opacity</code><span> to 40.</span></p>');
+  assert.equal(drawn('Set `opacity` to 40.'), '<p class="pu-talk__paragraph" dir="auto"><span>Set </span><code class="pu-talk__value" dir="auto">opacity</code><span> to 40.</span></p>');
+});
+
+test('a value has a direction of its own, and only one longer than a line may be is broken', () => {
+  const m = mount(h(PlainText, { text: '`0.4 s` \u05d5\u05d0\u05d6 `opacity: from 0.4 to 1.0` \u05d5 `https://example.com/a/long/address`' }));
+  const values = Array.from(m.host.querySelectorAll('code'));
+  assert.deepEqual(values.map((one) => [one.getAttribute('dir'), one.hasAttribute('data-long')]), [['auto', false], ['auto', false], ['auto', true]]);
 });
 
 test('nothing else is read into it: a link, markup and HTML stay text', () => {
@@ -58,7 +64,7 @@ test('words that arrive are added to the text that stands: no text node before t
     m.render(h(PlainText, { text: whole.slice(0, i) }));
     assert.ok(m.host.querySelector('span')!.firstChild === standing);
   }
-  assert.equal(m.host.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>The title eases in. Its </span><code class="pu-talk__value">opacity</code><span> ends at 1.</span></p><p class="pu-talk__paragraph" dir="auto"><span>The glow follows it.</span></p>');
+  assert.equal(m.host.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>The title eases in. Its </span><code class="pu-talk__value" dir="auto">opacity</code><span> ends at 1.</span></p><p class="pu-talk__paragraph" dir="auto"><span>The glow follows it.</span></p>');
   assert.deepEqual(wrote, []);
   assert.ok(added > 10);
 

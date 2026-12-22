@@ -394,6 +394,49 @@ test('under a finger Full screen is a sheet: it opens on its name, a tap shows, 
   assert.deepEqual(heard, ['show b', 'back to b']);
 });
 
+test('a turn taken away while its sheet is open takes the sheet with it, and its preview', () => {
+  const m = mount(h('div', { 'data-density': 'touch' }, h('button', { type: 'button', id: 'before' }, 'Before'), h(Grounds, {})));
+  press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
+  mock.timers.tick(600);
+  press(option('b', doc.querySelector('.pu-choice__sheet')!), { pointerType: 'touch', clientX: 60, clientY: 300 });
+  assert.deepEqual(heard, ['show b']);
+  m.render(h('div', { 'data-density': 'touch' }, h('button', { type: 'button', id: 'before' }, 'Before')));
+  assert.deepEqual(heard, ['show b', 'back to null']);
+  assert.equal(doc.querySelector('.pu-choice__sheet'), null);
+  assert.ok(on() === null || on() === doc.body || on().isConnected);
+});
+
+test('the sheet opens with the one that is kept in view: its strip is moved, and not the page', () => {
+  const proto = dom.HTMLElement.prototype;
+  const at: Record<string, number> = { a: 18, b: 348, c: 678 };
+  const inStrip = (el: HTMLElement): HTMLElement | null => el.closest<HTMLElement>('.pu-choice__sheet .pu-restoptions__list');
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const id = this.getAttribute('data-option');
+    const left = id ? at[id]! - (inStrip(this)?.scrollLeft ?? 0) : 0;
+    const width = id ? 314 : 390;
+    return { left, top: 0, right: left + width, bottom: 100, width, height: 100, x: left, y: 0, toJSON() {} } as DOMRect;
+  };
+  Object.defineProperties(proto, {
+    clientWidth: { configurable: true, get: () => 390 },
+    scrollWidth: { configurable: true, get(this: HTMLElement) { return this === inStrip(this) ? 1010 : 390; } },
+  });
+  try {
+    for (const [kept, moved] of [['a', false], ['c', true]] as const) {
+      const m = mount(h('div', { 'data-density': 'touch' }, h(Grounds, { kept })));
+      press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
+      const strip = doc.querySelector<HTMLElement>('.pu-choice__sheet .pu-restoptions__list')!;
+      assert.equal(strip.scrollLeft > 0, moved, kept);
+      const { left, right } = option(kept, strip).getBoundingClientRect();
+      assert.ok(left >= 0 && right <= 390, kept);
+      assert.equal(on().className, 'pu-sheet__title');
+      m.unmount();
+      act(() => mock.timers.tick(600));
+    }
+  } finally {
+    for (const name of ['getBoundingClientRect', 'clientWidth', 'scrollWidth']) delete (proto as unknown as Record<string, unknown>)[name];
+  }
+});
+
 test('drawn on a server and taken over without a word; opened at first, the window comes with the page', async () => {
   const errors: unknown[] = [];
   const real = console.error;

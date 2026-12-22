@@ -266,7 +266,7 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
       ? h(
           'div',
           { key: 'end', className: 'pu-talk__end' },
-          h('p', { className: 'pu-talk__reason', dir: 'auto' }, h(state === 'failed' ? WarningIcon : StopIcon, { size: 'sm' }), h('span', null, turn.reason || words.ended[state])),
+          h('p', { className: 'pu-talk__reason' }, h(state === 'failed' ? WarningIcon : StopIcon, { size: 'sm' }), h('span', { dir: 'auto' }, turn.reason || words.ended[state])),
           on || undo(words.undoDone) ? h('div', { className: 'pu-talk__acts' }, on, undo(words.undoDone, 'quiet')) : null,
         )
       : null,

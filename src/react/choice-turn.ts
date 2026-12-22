@@ -39,6 +39,7 @@ import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { RestOptions, withoutRest, type RestOption } from './rest-options.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext } from './sheet.ts';
+import { showWhole } from './side-scroll.ts';
 import { ESC_WITH_PREVIEW } from './tiles.ts';
 
 export type ChoiceTurnProps = {
@@ -236,13 +237,25 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
       if (optionIn(event.currentTarget, kept)?.contains(event.target as Node)) turn(false);
     },
   };
-  /** The focus goes to the option in hand. Brought there by the keyboard it rests on it, as anywhere. */
+  /** The option in hand as it opens: the one shown, the one whose menu opened it, or the one that is kept. */
+  const inHand = (surface: HTMLElement): HTMLElement | undefined =>
+    optionIn(surface, told.current) ?? optionIn(surface, opener.current.element?.getAttribute('data-option')) ?? optionIn(surface, kept);
+  /** The focus goes to it. Brought there by the keyboard it rests on it, as anywhere. */
   const land = (surface: HTMLElement): void => {
-    const from = opener.current.element?.getAttribute('data-option');
-    const to = optionIn(surface, told.current) ?? optionIn(surface, from) ?? optionIn(surface, kept) ?? surface.querySelector<HTMLElement>('.pu-restoptions__option[tabindex="0"]') ?? surface;
+    const to = inHand(surface) ?? surface.querySelector<HTMLElement>('.pu-restoptions__option[tabindex="0"]') ?? surface;
     const give = (): void => to.focus({ preventScroll: true });
     if (byKeys.current) give();
     else withoutRest(give);
+  };
+  /** The sheet opens on its name (an option with the focus would be shown, and a first tap on it would keep it), with the
+   *  option in hand in view. */
+  const page = useRef<Document | null>(null);
+  const landSheet = (sheet: HTMLElement): HTMLElement => {
+    page.current = sheet.ownerDocument;
+    const option = inHand(sheet);
+    const strip = option?.closest<HTMLElement>('.pu-restoptions__list');
+    if (option && strip) showWhole(strip, option, '--pu-edge');
+    return sheet.querySelector<HTMLElement>('.pu-sheet__title') ?? sheet;
   };
 
   return h(
@@ -292,8 +305,7 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
     touch
       ? h(
           SheetSteerContext.Provider,
-          // It opens on its name: an option with the focus would be shown, and a first tap on it would keep it.
-          { value: { land: (sheet) => sheet.querySelector('.pu-sheet__title') ?? sheet, giveBack: () => (goBack(root.current!.ownerDocument), null) } },
+          { value: { land: landSheet, giveBack: () => (goBack(page.current!), null) } },
           h(Sheet, {
             detent: full ? 'full' : 'closed',
             detents: ['full'],

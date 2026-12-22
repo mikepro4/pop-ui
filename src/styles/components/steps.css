@@ -45,10 +45,15 @@
     }
   }
 
+  /* All of it on the first line of a title that takes several, and that line in the middle of a Stop that is taller. */
   .pu-steps__head {
     display: flex;
     gap: 8px;
-    align-items: center;
+    align-items: flex-start;
+
+    &:has(> .pu-steps__stop) > :not(.pu-steps__stop) {
+      margin-block: max(0px, (var(--pu-button-h) - 8px - 1.35 * var(--pu-type)) / 2);
+    }
   }
 
   .pu-steps__ring,
@@ -88,6 +93,7 @@
     margin-inline-start: auto;
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
+    line-height: 1lh;
     font-variant-numeric: tabular-nums;
   }
 
@@ -151,8 +157,10 @@
       color: var(--pu-danger);
     }
 
+    /* In ink 3, the whole sign at once: in a translucent ink its line would be seen over its own fill. */
     &[data-state="stopped"] > .pu-steps__mark {
-      color: var(--pu-ink-3);
+      color: var(--pu-ink-1);
+      opacity: calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift));
     }
   }
 
@@ -191,7 +199,7 @@
     border-radius: var(--pu-radius-control);
     background: transparent;
     color: var(--pu-ink-2);
-    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     cursor: var(--pu-cursor-arrow);
