@@ -1436,6 +1436,43 @@ test('a page’s swipe that begins on the bar leaves a number half typed as it i
   }
 });
 
+test('a stop pressed while its place is being typed is still the one pressed, though what is kept moves it from under the pointer', async () => {
+  for (const by of [{}, touch]) {
+    await halfTyped('here');
+    await drag('.pu-stops__lane', [[0.5]], 'up', by);
+    assert.deepEqual([to.commits.map((c) => places(c.value)), to.chosen], [[[0, 0.2, 1]], []]);
+    same(dom.document.activeElement, stop(1));
+    cleanup();
+    // Carried on, from where it then stands.
+    await halfTyped('here');
+    await drag('.pu-stops__lane', [[0.5], [0.6]], 'up', by);
+    assert.deepEqual(to.commits.map((c) => [c.label, places(c.value)]), [['Move colour', [0, 0.2, 1]], ['Move colour', [0, 0.3, 1]]]);
+    cleanup();
+    // On the bar right over it: no second colour there.
+    await halfTyped('here');
+    if (by === touch) tap(0.5);
+    else await drag('.pu-stops__bar', [[0.5]]);
+    assert.deepEqual([to.commits.map((c) => places(c.value)), chosen()], [[[0, 0.2, 1]], 1]);
+    same(dom.document.activeElement, stop(1));
+    cleanup();
+  }
+});
+
+test('a press is on what is drawn: on a stop where its field’s ↑ has brought it, and on the one meant though another, held off the lane, goes as it begins', async () => {
+  finger();
+  await focus(stop(1));
+  await focus(at('.pu-stops__edit .pu-value input'));
+  for (let i = 0; i < 2; i += 1) tapKey('ArrowUp', { shiftKey: true });
+  assert.deepEqual([places(), to.commits.length], [[0, 0.7, 1], 0]);
+  await drag('.pu-stops__lane', [[0.7], [0.8]]);
+  assert.deepEqual(to.commits.map((c) => places(c.value)), [[0, 0.7, 1], [0, 0.8, 1]]);
+  cleanup();
+  finger();
+  await drag('.pu-stops__bar', [[0.25], [0.25, 90]], 'none');
+  await drag('.pu-stops__lane', [[0.5], [0.6]], 'up', { ...touch, pointerId: 5 });
+  assert.deepEqual([to.commits.map((c) => [c.label, places(c.value)]), chosen()], [[['Move colour', [0, 0.6, 1]]], 1]);
+});
+
 test('a finger’s tap by a side of the screen, where the system’s own swipes begin, adds nothing', async () => {
   finger();
   const wide = dom.innerWidth;

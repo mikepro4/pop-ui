@@ -576,9 +576,11 @@ export function Stops(props: StopsProps): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the pointer
 
-  /** The stop nearest a place, of those it stands within `reach` of (px); -1 for none. Of two as near, the one chosen. */
+  /** The sequence as it is drawn: a gesture's, while there is one. */
+  const drawn = (): Sequence => live.current?.off?.held ?? live.current?.now ?? orderStops(standing());
+  /** The stop drawn nearest a place, of those it stands within `reach` of (px); -1 for none. Of two as near, the one chosen. */
   const nearestTo = (place: number, reach: (index: number) => number): number => {
-    const list = orderStops(standing());
+    const list = drawn();
     const wide = lane.current?.offsetWidth ?? 0;
     const chosen = chosenNow();
     const away = (i: number): number => Math.abs(list[i]![0] * wide - place * wide);
@@ -587,8 +589,21 @@ export function Stops(props: StopsProps): JSX.Element {
   /** Half of a stop's swatch as it is drawn (px): a tick's too, where there are many. */
   const halfOf = (index: number): number => ((options.get(index)?.firstElementChild as HTMLElement | null | undefined)?.offsetWidth || 12) / 2;
 
-  /** The press that began last on the stage: by what, and when. */
-  const pressed = useRef({ by: '', at: 0 });
+  /** The press that began last on the stage: by what, and when; and the stop it came down on (-1 for none), of those drawn then. */
+  const pressed = useRef<{ by: string; at: number; stop: number; of: Sequence }>({ by: '', at: 0, stop: -1, of: [] });
+  const readPress = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const track = lane.current;
+    const box = track?.getBoundingClientRect();
+    const place = box ? share((event.clientX - box.left) / (box.width || 1)) : 0;
+    const reach = track?.contains(event.target as Element) ? () => REACH[event.pointerType === 'touch' ? 'touch' : 'mouse'] : halfOf;
+    pressed.current = { by: event.pointerType, at: event.timeStamp, stop: latest.current.props.mixed ? -1 : nearestTo(place, reach), of: drawn() };
+  };
+  /** That stop, wherever it now stands: a place typed for it, kept as the press leaves its field, moves it from under the
+   *  pointer; what else a press ends may take it away. */
+  const stopPressed = (): number => {
+    const { stop, of } = pressed.current;
+    return stop < 0 ? -1 : sameStops(of, orderStops(standing())).indexOf(stop);
+  };
   /** Whether a press on the bar adds a stop there. One over a stop chooses that stop; the second of a double press does
    *  nothing: the first has done it. */
   const mayAdd = (place: number, by: 'touch' | 'mouse', time: number): boolean => {
@@ -596,7 +611,8 @@ export function Stops(props: StopsProps): JSX.Element {
     const x = place * (lane.current?.offsetWidth ?? 0);
     onBar.current = { x, at: time };
     if (last && time - last.at < TWICE_MS && Math.abs(x - last.x) < REACH[by]) return false;
-    const over = latest.current.props.mixed ? -1 : nearestTo(place, halfOf);
+    const under = stopPressed();
+    const over = under >= 0 || latest.current.props.mixed ? under : nearestTo(place, halfOf);
     if (over < 0) return true;
     choose(over);
     giveKeys(true);
@@ -657,8 +673,7 @@ export function Stops(props: StopsProps): JSX.Element {
       if (!track) return;
       // What is typed, a key held, and the picker of a stop still dragged by another finger end here.
       settle();
-      if (latest.current.props.mixed) return;
-      const near = nearestTo(share(at.x / (track.offsetWidth || 1)), () => REACH[at.pointerType === 'touch' ? 'touch' : 'mouse']);
+      const near = stopPressed();
       if (near < 0) return;
       grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track), aside: at.pointerType !== 'touch' };
       choose(near);
@@ -936,7 +951,7 @@ export function Stops(props: StopsProps): JSX.Element {
             className: 'pu-stops__stage',
             ...hosted.attributes,
             onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
-              pressed.current = { by: event.pointerType, at: event.timeStamp };
+              readPress(event);
               byButton.current = false;
               // A right press on a stop chooses it: the menu that follows is asked of it.
               const index = event.button === 2 || event.ctrlKey ? indexIn(event.target) : -1;
