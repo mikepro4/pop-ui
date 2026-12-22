@@ -182,7 +182,14 @@ const onClient = (): boolean => true;
 const onServer = (): boolean => false;
 
 /** A press that may become the sheet's drag: where it began, whether on its list (which scrolls) or on its bar. */
-type Press = { from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startY: number; pointerId: number };
+type Press = { on: Element; from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startY: number; pointerId: number };
+
+/** Whether what was pressed in the sheet's body is scrolled from its top, the body itself or a list with a scroll of its
+ *  own inside it: a pull down is then that list's scroll. */
+function scrolledUnder(pressed: Element, body: Element | null): boolean {
+  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement) if (el.scrollTop > 0) return true;
+  return false;
+}
 
 /** The theme, density, direction and language in force at `from`, as attributes for a part drawn elsewhere. */
 function scopeAt(from: Element | null): Record<string, string> {
@@ -299,7 +306,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           // sheet stays where it is.
           if (isDragging(p.pointerId)) return false;
           // At full or fit the body scrolls: a drag there moves the sheet only down, and only from the top of the list.
-          if (p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || (body.current?.scrollTop ?? 0) > 0)) return false;
+          if (p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || scrolledUnder(p.on, body.current))) return false;
           return true;
         },
         onMove: (at: DragAt) => {
@@ -357,7 +364,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const byTop = onBar || Boolean(target.closest('.pu-sheet__head'));
     const onList = !byTop && Boolean(target.closest('.pu-sheet__body'));
     if (!byTop && !onList) return;
-    press.current = { from: l.heightOf(l.detent), onList, onBar, samples: [], startY: event.clientY, pointerId: event.pointerId };
+    press.current = { on: target, from: l.heightOf(l.detent), onList, onBar, samples: [], startY: event.clientY, pointerId: event.pointerId };
     engine.press(event, el);
   };
   // Safari scrolls (and cancels the pointer) on a pull down at the top of a list that scrolls: while the sheet is
@@ -367,7 +374,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const el = sheet.current;
     if (!p || !el || !event.cancelable) return;
     const y = event.touches[0]?.clientY ?? p.startY;
-    if (el.hasAttribute('data-dragging') || (p.onList && (body.current?.scrollTop ?? 0) <= 0 && y > p.startY)) event.preventDefault();
+    if (el.hasAttribute('data-dragging') || (p.onList && y > p.startY && !scrolledUnder(p.on, body.current))) event.preventDefault();
   };
   const handlers = useLatest({ onDown, onTouchMove });
   const sheetRef = useCallback(

@@ -108,6 +108,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
   - With 130,000 items in 200 groups the browser opens in about 42 ms (197 before) and a letter typed is on the screen in about 21 ms (60 before): an item's words are folded once, while the item lives.
   - A complete `LookingMessages` of your own needs its new word, `groups`.
 - `Chips` with `scroll` and one choice brings the chosen chip into view as it is drawn, when another is chosen from outside, and when the row changes size; it did so only for a press and the keyboard.
+- A `Sheet` under a finger: a list with a scroll of its own inside the sheet, scrolled, is scrolled back by a pull down. The sheet looked at the scroll of its own body alone, took the pull for its own and went down with it, so `LibraryBrowser`'s grid on a phone could be scrolled one way only (as in 0.1.0 for any such list). From the top of that list the pull is the sheet's, as before.
 
 ### Known issues
 
