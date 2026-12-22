@@ -1,0 +1,222 @@
+// What the library browser shows, worked out with no DOM and no React: the search in memory, the sections of a grid, its
+// rows at each section's own columns, and where an arrow goes over them. Written for long lists (a hundred thousand
+// items): one pass over the items for the sections, the words of an item folded once, and a walk that reads the rows
+// round the tile in hand and no others.
+import type { ReactElement } from 'react';
+import type { IconComponent } from '../icons/icon.ts';
+
+/** One of a kind's groups, as a chip of the strip under the search. */
+export type LibraryKindGroup = {
+  id: string;
+  label: string;
+  /** How many things it holds. */
+  count?: number;
+  icon?: IconComponent | ReactElement;
+};
+
+export type LibraryKind = {
+  id: string;
+  label: string;
+  icon?: IconComponent | ReactElement;
+  count?: number;
+  /** One of the seven kind hues, for its icon tile when open. */
+  hue?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  about?: string;
+  /** Its groups, as chips in one line under the search, one of them chosen (`group`, `onGroup`). An "All" is a group of
+   *  yours like any other. The items of the group chosen are yours to give. */
+  groups?: readonly LibraryKindGroup[];
+};
+
+export type LibraryItem = {
+  id: string;
+  kind: string;
+  name: string;
+  about?: string;
+  group?: string;
+  facts?: string;
+  isNew?: boolean;
+  /** Its press opens something (a kind, a chooser) and adds nothing: its words say Open, and nothing is shown or said
+   *  as added. */
+  opens?: boolean;
+  /** Still coming, or not to be added yet: true, or why in words. Drawn as loading, and not pressed. */
+  coming?: boolean | string;
+};
+
+export type LibraryView = 'large' | 'dense' | 'list';
+
+/** A group of what is shown: its head over its items. */
+export type LibraryGroup = {
+  id: string;
+  label: string;
+  about?: string;
+  /** Drawn so whatever the view: `dense` cards, or `compact` ones (a small picture over its name: a row of starts). */
+  view?: 'dense' | 'compact';
+};
+
+/** Where a thing stands: its id, and the kind and the group whose chips are to be chosen to see it. */
+export type LibraryPlace = { id: string; kind?: string; group?: string };
+
+/** How a section's cards are drawn: a view, a compact group's, or the popover's own small cards. */
+export type Shape = LibraryView | 'compact' | 'small';
+
+/** The columns of a grid `width` px wide for cards at least `least` px wide, `gap` apart, never more than `most`. */
+export function columnsFor(width: number, least: number, gap: number, most: number): number {
+  if (!(width > 0)) return 1;
+  return Math.max(1, Math.min(most, Math.floor((width + gap) / (least + gap))));
+}
+
+// ------------------------------------------------------------------------------------------------- the search
+
+/** Folds case and accents away, for a search that reads "Écru" as "ecru". */
+export function folded(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
+/** An item's words folded, once for as long as the item lives: a letter typed reads them again for every item. */
+const foldedOf = new WeakMap<LibraryItem, { name: string; about: string | undefined; words: string; start: string }>();
+function wordsOf(item: LibraryItem): { words: string; start: string } {
+  let had = foldedOf.get(item);
+  // An item changed in place is read anew.
+  if (!had || had.name !== item.name || had.about !== item.about) {
+    const start = folded(item.name);
+    had = { name: item.name, about: item.about, start, words: item.about ? `${start} ${folded(item.about)}` : start };
+    foldedOf.set(item, had);
+  }
+  return had;
+}
+
+let lastQuery = '';
+let lastWords: readonly string[] = [];
+
+/** The default filter: the name and about hold every word typed, case and accents aside. */
+export function byWords(item: LibraryItem, query: string): boolean {
+  // Asked of every item with one query: its words are parted once.
+  if (query !== lastQuery) {
+    lastQuery = query;
+    lastWords = folded(query).split(/\s+/).filter(Boolean);
+  }
+  if (!lastWords.length) return true;
+  const { words } = wordsOf(item);
+  return lastWords.every((word) => words.includes(word));
+}
+
+// ----------------------------------------------------------------------------------------------- the sections
+
+export type Section<T> = { id: string; label?: string; about?: string; view?: 'dense' | 'compact'; items: T[] };
+
+/** Items by a key of theirs, each list in the order given. */
+function gather<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const list = out.get(key);
+    if (list) list.push(item);
+    else out.set(key, [item]);
+  }
+  return out;
+}
+
+/** The sections the grid shows: by kind while searching (the best match first), else by the consumer's groups. */
+export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: string, kinds: readonly LibraryKind[], groups: readonly LibraryGroup[] | undefined, filter: (item: T, query: string) => boolean): Section<T>[] {
+  const q = query.trim();
+  if (q) {
+    const start = folded(q);
+    const order = new Map(kinds.map((k, i) => [k.id, i]));
+    const label = new Map(kinds.map((k) => [k.id, k.label]));
+    // Names that begin with what was typed first, each part in the order given.
+    const best = (list: T[]): T[] => {
+      const begins = list.filter((item) => wordsOf(item).start.startsWith(start));
+      return begins.length && begins.length < list.length ? [...begins, ...list.filter((item) => !wordsOf(item).start.startsWith(start))] : list;
+    };
+    return [...gather(items.filter((item) => filter(item, q)), (item) => item.kind)]
+      .sort((a, b) => (order.get(a[0]) ?? 1e9) - (order.get(b[0]) ?? 1e9))
+      .map(([kind, list]) => ({ id: `kind:${kind}`, label: label.get(kind) ?? kind, items: best(list) }));
+  }
+  if (!groups?.length) return [{ id: 'all', items: [...items] }];
+  const known = new Set(groups.map((g) => g.id));
+  const by = gather(items, (item) => (item.group && known.has(item.group) ? `group:${item.group}` : 'loose'));
+  const loose = by.get('loose');
+  const out: Section<T>[] = loose ? [{ id: 'loose', items: loose }] : [];
+  for (const g of groups) {
+    const id = `group:${g.id}`;
+    const list = by.get(id);
+    if (!list) continue;
+    out.push({ id, label: g.label, ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: list });
+    // A group named twice is shown once.
+    by.delete(id);
+  }
+  return out;
+}
+
+// --------------------------------------------------------------------------------------------------- the rows
+
+/** `key` names the row whatever its place; `like` the rows it is likely as tall as, until it is measured itself. */
+export type Row<T> =
+  | { kind: 'head'; key: string; like: string; section: Section<T> }
+  | { kind: 'items'; key: string; like: string; items: T[]; index: number; cols: number; shape: Shape };
+
+/** Whether a tile of this shape draws its line of about. */
+export const showsAbout = (shape: Shape): boolean => shape !== 'dense' && shape !== 'compact';
+
+/** The grid as rows: a head for each named section, then its items, as many a row as its section has columns. */
+export function rowsOf<T extends LibraryItem>(sections: readonly Section<T>[], layout: number | ((section: Section<T>) => { cols: number; shape: Shape })): Row<T>[] {
+  const rows: Row<T>[] = [];
+  for (const section of sections) {
+    const { cols, shape } = typeof layout === 'number' ? { cols: layout, shape: 'large' as const } : layout(section);
+    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: section.about ? 'head, about' : 'head', section });
+    for (let i = 0; i < section.items.length; i += cols) {
+      const items = section.items.slice(i, i + cols);
+      const about = showsAbout(shape) && items.some((item) => item.about || typeof item.coming === 'string');
+      rows.push({ kind: 'items', key: `${section.id} ${items[0]!.id}`, like: about ? `${shape}, about` : shape, items, index: rows.length, cols, shape });
+    }
+  }
+  return rows;
+}
+
+/** The row an item stands in, or −1. */
+export function rowOf<T extends { id: string }>(rows: readonly Row<T>[], id: string): number {
+  for (let r = 0; r < rows.length; r += 1) {
+    const row = rows[r]!;
+    if (row.kind === 'items') for (const item of row.items) if (item.id === id) return r;
+  }
+  return -1;
+}
+
+/** The first item of the grid. */
+export function firstOf<T>(rows: readonly Row<T>[]): T | undefined {
+  // At most a section's head stands before it.
+  for (const row of rows) if (row.kind === 'items') return row.items[0];
+  return undefined;
+}
+
+/**
+ * Where an arrow goes from `id` over rows as they are laid out: ← → along the order (the line's direction read), ↑ ↓
+ * to the row above or below at the same column, or its last tile when that row is shorter (in a group with other
+ * columns, to the tile that stands there); Home and End the ends.
+ */
+export function walk<T extends { id: string }>(rows: readonly Row<T>[], id: string, key: string, rtl: boolean): string | undefined {
+  const line = (from: number, by: 1 | -1): Extract<Row<T>, { kind: 'items' }> | undefined => {
+    for (let r = from; r >= 0 && r < rows.length; r += by) {
+      const row = rows[r]!;
+      if (row.kind === 'items') return row;
+    }
+    return undefined;
+  };
+  const first = line(0, 1)?.items[0];
+  if (!first) return undefined;
+  if (key === 'Home') return first.id;
+  if (key === 'End') return line(rows.length - 1, -1)!.items.at(-1)!.id;
+  const at = rowOf(rows, id);
+  const row = rows[at];
+  if (row?.kind !== 'items') return first.id;
+  const col = row.items.findIndex((item) => item.id === id);
+  const next = rtl ? 'ArrowLeft' : 'ArrowRight';
+  const back = rtl ? 'ArrowRight' : 'ArrowLeft';
+  if (key === next) return (row.items[col + 1] ?? line(at + 1, 1)?.items[0])?.id ?? id;
+  if (key === back) return (row.items[col - 1] ?? line(at - 1, -1)?.items.at(-1))?.id ?? id;
+  if (key !== 'ArrowDown' && key !== 'ArrowUp') return undefined;
+  const to = key === 'ArrowDown' ? line(at + 1, 1) : line(at - 1, -1);
+  if (!to) return id;
+  const under = to.cols === row.cols ? col : Math.floor(((col + 0.5) / row.cols) * to.cols);
+  return to.items[Math.min(under, to.items.length - 1)]!.id;
+}

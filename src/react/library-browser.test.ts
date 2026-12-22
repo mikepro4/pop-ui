@@ -331,7 +331,7 @@ test('under a finger: a full sheet, the kinds a row of chips, two a row; a tap s
   openFromOpener();
   assert.ok(q('.pu-sheet.pu-librarybrowser-sheet'));
   assert.equal(q('[role="grid"]')?.getAttribute('aria-colcount'), '2');
-  assert.equal(dom.document.querySelectorAll('.pu-librarybrowser__chip').length, 2);
+  assert.equal(dom.document.querySelectorAll('.pu-chips__chip').length, 2);
   press(tile('boxes-3'), { pointerType: 'touch' });
   assert.deepEqual(h1.added, [], 'a tap does not add');
   assert.ok(q('[role="region"][aria-label="Item 3"]'));

@@ -514,7 +514,7 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
   const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
-  for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser']) assert.equal(typeof draft[name], 'function', name);
+  for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser', 'useOverlay']) assert.equal(typeof draft[name], 'function', name);
   const html = renderToString(
     h(draft.LiveLimit, null,
       h(draft.Tiles, { label: 'Colour', value: 'a', onCommit() {}, items: [{ id: 'a', name: 'Item 1' }, { id: 'b', name: 'Item 2' }] }),
@@ -544,8 +544,11 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     Card: 28300,
     // Each option's menu, and the quiet buttons of its foot: 26475 measured.
     RestOptions: 29100,
-    // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured.
-    LibraryBrowser: 37600,
+    // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured. With the line of
+    // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 42322.
+    LibraryBrowser: 46600,
+    // A place on the stack of floating parts, for an overlay of the application's own: 1681 measured.
+    useOverlay: 1850,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;

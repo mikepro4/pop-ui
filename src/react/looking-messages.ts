@@ -33,6 +33,8 @@ export type LookingMessages = {
   view: string;
   /** The rail of kinds. */
   kinds: string;
+  /** The chips of the open kind's groups. */
+  groups: string;
   /** In a card's or a tile's well when its picture could not be drawn. */
   notDrawn: string;
   /** RestOptions' foot while nothing is kept. */
@@ -77,6 +79,7 @@ export const LOOKING_MESSAGES: LookingMessages = {
   views: { large: 'Large', dense: 'Dense', list: 'A list' },
   view: 'View',
   kinds: 'Kinds',
+  groups: 'Groups',
   notDrawn: 'Not drawn on this device',
   restHint: 'Rest on one to see it. Press to keep it.',
   kept: (name) => `Kept ${name}`,
