@@ -17,14 +17,11 @@ import type { Ease } from '../time/types.ts';
 import { CopyIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
-import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { DialBase } from './dial.ts';
 import { watchBox } from './ease-draw.ts';
 import { copyText, easeLines, EASE_KEYS, EASE_KEYS_ELSEWHERE, isKeys, pasteEase } from './ease-menu.ts';
 import { easeFigures, easeTitle } from './ease-words.ts';
-import { useGestureEnds, type GestureEnds } from './gesture-ends.ts';
-import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { useLessMotion, watchNear } from './live-limit.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -34,10 +31,11 @@ import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { bentBy, BOUNCE, bouncing, FEELS, feeling, feltLimits, FIRST, isSqueezed, keyOf, pictureOf, runOf, standAt, standOn, type Marks, type Stand } from './spring-draw.ts';
 import { stepFactor, writeValue } from './sums.ts';
 import { Tooltip } from './tooltip.ts';
-import type { Commit, GestureKind } from './types.ts';
+import type { Commit } from './types.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useLatest, usePointerDrag } from './use-pointer-drag.ts';
 import { ValueRow } from './value-row.ts';
+import { useWhole, type Whole, type WholeValue } from './whole-value.ts';
 
 export type SpringPadProps = {
   /** A spring(settles, bounce). Any other easing is shown as a spring that lands where it does, and stays what it is
@@ -60,22 +58,6 @@ export type SpringPadProps = {
 /** Which number a control changes. */
 type Which = 'felt' | 'bounce';
 
-/** What the picture, a control and a dial tell the pad: one gesture in hand at a time, whichever of them it is made in. */
-type Run = {
-  /** What the gesture began from; ends the one in hand first when it is another's. `letGo` stops what makes it (a dial's
-   *  scale still running) when another gesture ends it. Null for a gesture that has had its end. */
-  take(gesture: string, letGo?: () => void): Stand | null;
-  input(next: Ease, gesture: string): void;
-  commit(next: Ease, gesture: string, label?: string): unknown;
-  cancel(gesture: string): void;
-  /** Ends what is in hand, as its own gesture. */
-  settle(): void;
-  /** One commit with no gesture before it (a line of the menu, the button); false when nothing came of it. */
-  set(next: Ease, kind: GestureKind): boolean;
-  /** Whether a pointer has hold of the spring. */
-  dragged(): boolean;
-};
-
 const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 export function SpringPad(props: SpringPadProps): JSX.Element {
@@ -87,28 +69,13 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const graph = useRef<HTMLDivElement | null>(null);
   const touch = useTouchScope(() => root.current);
   const [box, setBox] = useState(FIRST);
-  // Bumped at the end of every gesture: what was written by ref is drawn again, and the dot runs again.
-  const [settledAt, setSettled] = useState(0);
   const label = props.label ?? words.spring;
   const off = Boolean(disabled);
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const key = keyOf(props.span);
   const doc = (): Document | undefined => root.current?.ownerDocument;
 
-  // Drawn, and begun from: the easing given, or a commit of the pad's the application has not applied yet.
-  const hold = useCommitHold<Ease>(() => doc()?.defaultView);
-  const ease = hold.read(props.ease);
-  /** What a gesture has reached, drawn until the application gives something else; and the easing given then. */
-  const reached = useRef<Ease | null>(null);
-  const given = useRef(props.ease);
-  if (given.current !== props.ease) {
-    given.current = props.ease;
-    reached.current = null;
-  }
-  // The commit just made, until the next drawing: a gesture begun before it begins from there.
-  const fresh = useRef<Ease | null>(null);
-  fresh.current = null;
-  const latest = useLatest({ props, words, easeWords, hold, key, label, off });
+  const latest = useLatest({ props, words, easeWords, key, label, off });
 
   // ------------------------------------------------------------------------------------------- what is written
   const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale: doc()?.documentElement.lang || 'en', decimals, precision });
@@ -178,87 +145,20 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     const { felt, settles, bounce } = figures(stand);
     announce([w.springSaid(felt, settles, bounce), isSqueezed(stand.spring, k) ? squeezedWords(stand) : ''].filter(Boolean).join('. '), doc());
   };
-  const over = useRef<string[]>([]);
-  const close = (gesture: string): void => {
-    over.current = [...over.current.slice(-15), gesture];
-    reached.current = null;
-  };
-  const ends: GestureEnds<Ease> = useGestureEnds<Ease>({
+  const { run, value: ease, reached, ended } = useWhole<Ease>({
+    value: props.ease,
+    events: props,
     // The first change of an easing that is not a spring says what it did.
-    get label() {
-      return kindOf(ends.begun() ?? ease) === 'spring' ? label : words.becameSpring;
+    label: (from, next) => (kindOf(from) !== 'spring' && kindOf(next) === 'spring' ? words.becameSpring : label),
+    off,
+    paint: (next) => {
+      rest();
+      painter.current(next);
+      rowsHear.current();
     },
-    get value() {
-      return fresh.current ?? hold.read(latest.current.props.ease);
-    },
-    given: props.ease,
-    hold,
-    events: {
-      onInput: (next, gesture) => {
-        rest();
-        reached.current = next;
-        painter.current(next);
-        rowsHear.current();
-        latest.current.props.onInput?.(next, gesture);
-      },
-      onCommit: (c) => {
-        close(c.gesture);
-        const result = latest.current.props.onCommit(c) as unknown;
-        fresh.current = result === false ? null : c.value;
-        if (result !== false) say(c.value);
-        return result as void;
-      },
-      onCancel: (from, gesture) => {
-        close(gesture);
-        latest.current.props.onCancel?.(from, gesture);
-      },
-    },
-    ended: () => setSettled((n) => n + 1),
+    say,
+    view: () => doc()?.defaultView,
   });
-  const run = useMemo<Run>(() => {
-    let holder: { gesture: string; letGo: (() => void) | undefined } | null = null;
-    const now = (): Ease => fresh.current ?? latest.current.hold.read(latest.current.props.ease);
-    const standing = (): Stand => standOn(ends.begun() ?? now(), latest.current.key);
-    const labelled = (from: Ease): string => (kindOf(from) === 'spring' ? latest.current.label : latest.current.words.becameSpring);
-    const own: Run = {
-      take(gesture, letGo) {
-        if (over.current.includes(gesture)) return null;
-        if (holder?.gesture !== gesture) own.settle();
-        holder = { gesture, letGo: letGo ?? holder?.letGo };
-        return standing();
-      },
-      input: (next, gesture) => ends.input(next, gesture),
-      commit(next, gesture, named) {
-        const from = ends.begun() ?? now();
-        holder = null;
-        // One that came back where it began, or was held there by a limit, is told as a cancel, if it was told at all.
-        if (next === from) {
-          if (ends.begun() !== undefined) ends.cancel(from, gesture);
-          return false;
-        }
-        return ends.commit({ value: next, from, gesture, label: named ?? labelled(from) });
-      },
-      cancel(gesture) {
-        if (over.current.includes(gesture)) return;
-        holder = null;
-        ends.cancel(latest.current.props.ease, gesture);
-      },
-      settle() {
-        const last = holder;
-        holder = null;
-        ends.finish();
-        last?.letGo?.();
-      },
-      set(next, kind) {
-        own.settle();
-        const from = now();
-        if (latest.current.off || next === from) return false;
-        return ends.commit({ value: next, from, gesture: nextGesture(kind), label: kindOf(next) === 'spring' ? labelled(from) : latest.current.label }) !== false;
-      },
-      dragged: () => holder !== null && /^(drag|scrub|dial):/.test(holder.gesture) && ends.begun() !== undefined,
-    };
-    return own;
-  }, []);
 
   // --------------------------------------------------------------------------------------- the picture's own drag
   const grip = useRef<{ from: Stand; x: number; y: number; dx: number; dy: number; now: Ease } | null>(null);
@@ -268,13 +168,13 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     onPress: () => run.settle(),
     onStart: (at) => {
       const from = run.take(at.gesture);
-      if (!from) return false;
-      grip.current = { from, x: 0, y: 0, dx: 0, dy: 0, now: from.ease };
+      if (from === null) return false;
+      grip.current = { from: standOn(from, latest.current.key), x: 0, y: 0, dx: 0, dy: 0, now: from };
       return true;
     },
     onMove: (at) => {
       const g = grip.current;
-      if (!g || !run.take(at.gesture)) return;
+      if (!g) return;
       // ⌥ makes the travel and the marks ten times finer; ⇧ holds both to every tenth mark.
       const fine = stepFactor(at);
       g.x += (at.dx - g.dx) * Math.min(1, fine);
@@ -285,7 +185,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     onEnd: (at, moved) => {
       const g = grip.current;
       grip.current = null;
-      if (g && moved && run.take(at.gesture)) run.commit(g.now, at.gesture);
+      if (g && moved) run.commit(g.now, at.gesture);
     },
     onCancel: (gesture) => {
       grip.current = null;
@@ -321,7 +221,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     }
     return watchNear(el, 0, setNear);
   }, []);
-  const busy = ends.begun() !== undefined;
+  const busy = run.begun() !== undefined;
   const runs = near && !less && !off && !busy;
   useEffect(() => {
     const el = dot.current;
@@ -332,7 +232,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     animation.finished?.catch(() => undefined);
     running.current = animation;
     return rest;
-  }, [runs, ease, key, box.w, box.h, settledAt]);
+  }, [runs, ease, key, box.w, box.h, ended]);
 
   // --------------------------------------------------------------------------------------------- the keys, the menu
   const paste = (): void => pasteEase(doc(), easeWords, (next) => void run.set(next, 'menu'));
@@ -368,7 +268,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const says = factsOf(at);
   const kind = kindOf(ease);
   // The button stands as it did when the gesture in hand began, so nothing under the picture moves while a hand is on it.
-  const still = standOn(ends.begun() ?? ease, key);
+  const still = standOn(run.begun() ?? ease, key);
   const settled = key === null ? null : spellSpring({ duration: key, bounce: still.spring.bounce });
   const offers = settled !== null && isSqueezed(still.spring, key) && settled !== still.ease;
   const settleOnKey = (): void => {
@@ -449,9 +349,8 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
 }
 
 type ControlsProps = {
-  run: Run;
-  /** What a gesture in hand has reached; null once the application has answered it, or with none in hand. */
-  reached: { current: Ease | null };
+  run: Whole<Ease>;
+  reached: WholeValue<Ease>['reached'];
   /** Where the pad tells the controls that a gesture has moved: they alone are drawn again, once a frame. */
   hears: { current: () => void };
   ease: Ease;
@@ -495,12 +394,12 @@ function Controls(props: ControlsProps): JSX.Element {
       disabled,
       onInput: (n: number, gesture: string): void => {
         const from = run.take(gesture, stops);
-        if (from) run.input(made(from, n), gesture);
+        if (from !== null) run.input(made(standOn(from, props.keyAt), n), gesture);
       },
       // The spring is held as a whole for a store that is late, not one number of it: the number follows what is given.
       onCommit: (c: Commit<number>): void => {
         const from = run.take(c.gesture, stops);
-        if (from) run.commit(made(from, c.value), c.gesture, c.gesture.startsWith('reset:') && kindOf(from.ease) === 'spring' ? c.label : undefined);
+        if (from !== null) run.commit(made(standOn(from, props.keyAt), c.value), c.gesture, c.gesture.startsWith('reset:') && kindOf(from) === 'spring' ? c.label : undefined);
         return false as unknown as void;
       },
       onCancel: (_from: number, gesture: string): void => run.cancel(gesture),
