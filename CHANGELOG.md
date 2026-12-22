@@ -30,6 +30,7 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 - A `Card`'s and a library tile's press give by the scope's press token (0.97), and the browser opens from the open scale (0.97) in 200 ms: the spec writes 0.98, and 0.985 in 220 ms.
 - Unlike its spec, a `Card` is not renamed by a double-click on its name: the name is the most-pressed part of a card, and the wait a double-click needs before a click may open reads as lag there. A click on the name opens at once, as anywhere on the card; a double-click opens it once; rename is F2 and the menu's Rename line (under a finger, the menu).
 - A tooltip, popover or menu of your own that a picture inside `LibraryBrowser` draws at the end of the body is made inert by the open browser: draw it inside the picture, or open it from the browser's tile menu (`menu`).
+- Where the page is drawn without a GPU (software rendering), the open `LibraryBrowser`'s scroll runs at about 30 frames a second: the dim's 8 px blur behind the sheet is drawn again on every frame. Measured in headless Chrome at 1440 × 900 with 2,000 things: 60 to 83 of 222 frames over 17.5 ms for a wheel scroll with the GPU off, none with the blur taken away, none with the GPU on.
 - `--pu-card-live` is not a token: the budget of live pictures is `LiveLimit`'s `most`, which has no element to read a token from.
 
 ## 0.1.0 (2026-12-22)

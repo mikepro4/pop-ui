@@ -459,6 +459,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
       const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
       assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
     }
+  }
+});
+
 test('choosing by looking, from dist: the parts render on a server, and each is within its ceiling (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
