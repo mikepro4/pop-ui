@@ -11,7 +11,7 @@ import { announce } from './announce.ts';
 import { Button, keepPressKeys } from './button.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
-import { guardSecondPress, pressOnce } from './second-press.ts';
+import { guardSecondPress, pressOnce, quietAsItGoes } from './second-press.ts';
 import { Spinner } from './spinner.ts';
 import { keysOf } from './talk-model.ts';
 import { countSeconds } from './work-clock.ts';
@@ -145,6 +145,8 @@ export function Steps(props: StepsProps): JSX.Element {
           counts ? h('span', { ref: time, className: 'pu-steps__time', 'aria-hidden': true }) : null,
           onStop
             ? h(Button, {
+                // As the work ends by itself, a press on its way to Stop would land on what comes there: Undo this, for one.
+                ref: quietAsItGoes,
                 tone: 'quiet',
                 icon: StopIcon,
                 className: 'pu-steps__stop',

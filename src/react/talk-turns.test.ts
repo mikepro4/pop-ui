@@ -1,7 +1,7 @@
 // The turns of a talk: each kind and state as it is drawn, every press told once with the turn's id, no control with
 // nobody to tell, and what a page may give that is not quite a turn.
-import { dom, key } from './dom.test-helper.ts';
-import { cleanup, mount, moveOnto, press, typeKey } from './render.test-helper.ts';
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, moveOnto, placeAt, press, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type JSX } from 'react';
@@ -344,4 +344,74 @@ test('a talk taken away while the browser still thinks about a copy leaves no ti
   through();
   await act(async () => undefined);
   assert.equal(timers, 0);
+});
+
+test('Undo this in an application that is slow to follow: a second press that finds Redo this there does not put it back', () => {
+  const done = answer({ changes: CHANGES, undoable: true });
+  const t = talk([done]);
+  const button = t.button('Undo this');
+  placeAt(button, { left: 20, top: 30, width: 80, height: 24 });
+  press(button, { clientX: 40, clientY: 40 });
+  mock.timers.tick(740);
+  // Down on Undo this, up on Redo this.
+  act(() => pointer(button, 'pointerdown', 40, { y: 40 }));
+  t.give([{ ...done, undone: true }]);
+  act(() => pointer(button, 'pointerup', 40, { y: 40 }));
+  fire(button, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 40, clientY: 40 }));
+  assert.deepEqual(t.taken(), ['onUndo a1']);
+  // On its way as the word changed.
+  mock.timers.tick(300);
+  press(button, { clientX: 40, clientY: 40 });
+  assert.deepEqual(t.taken(), []);
+  mock.timers.tick(300);
+  press(button, { clientX: 40, clientY: 40 });
+  assert.deepEqual(t.taken(), ['onRedo a1']);
+});
+
+test('and by the keyboard: Space held over the change, or pressed a moment after it, does not put it back; a screen reader’s press counts for what it has read', () => {
+  const done = answer({ changes: CHANGES, undoable: true });
+  const t = talk([done]);
+  const button = t.button('Undo this');
+  placeAt(button, { left: 20, top: 30, width: 80, height: 24 });
+  const click = (): void => void fire(button, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+  act(() => button.focus());
+  // Down on Undo this, and held for longer than the place is quiet.
+  act(() => key(button, 'keydown', ' '));
+  t.give([{ ...done, undone: true }]);
+  mock.timers.tick(700);
+  act(() => key(button, 'keyup', ' '));
+  click();
+  assert.deepEqual(t.taken(), []);
+  // The next press is one on what it says now.
+  act(() => key(button, 'keydown', ' '));
+  act(() => key(button, 'keyup', ' '));
+  click();
+  assert.deepEqual(t.taken(), ['onRedo a1']);
+  // Pressed again while the page was slow: on its way as the word changed.
+  t.give([done]);
+  mock.timers.tick(300);
+  act(() => key(button, 'keydown', ' '));
+  act(() => key(button, 'keyup', ' '));
+  click();
+  assert.deepEqual(t.taken(), []);
+  // Nothing goes down before a screen reader's.
+  click();
+  assert.deepEqual(t.taken(), []);
+  mock.timers.tick(300);
+  click();
+  assert.deepEqual(t.taken(), ['onUndo a1']);
+});
+
+test('an answer begins again by itself: a press on its way to Try again is not one on what comes up there', () => {
+  const failed = answer({ state: 'failed', reason: 'The picture was too large.' });
+  const after = answer({ id: 'a2', changes: CHANGES, undoable: true });
+  const t = talk([failed, after]);
+  placeAt(t.host.querySelector('.pu-talk__end')!, { left: 12, top: 60, width: 336, height: 80 });
+  t.give([answer({ state: 'arriving', text: '' }), after]);
+  const undo = t.button('Undo this');
+  press(undo, { clientX: 60, clientY: 120 });
+  assert.deepEqual(t.taken(), []);
+  mock.timers.tick(600);
+  press(undo, { clientX: 60, clientY: 120 });
+  assert.deepEqual(t.taken(), ['onUndo a2']);
 });

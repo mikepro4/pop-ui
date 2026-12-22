@@ -29,11 +29,12 @@ import { MayBeCut } from './may-be-cut.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import type { IconLike } from './parts.ts';
 import type { RestOption } from './rest-options.ts';
-import { guardSecondPress, pressOnce } from './second-press.ts';
+import { guardSecondPress, pressOnce, quietAsItGoes } from './second-press.ts';
 import { Steps } from './steps.ts';
 import { LongText } from './talk-fold.ts';
 import { keysOf, type Attachment, type ChangeLine, type TalkHandlers, type Turn, type TurnOf } from './talk-model.ts';
 import { PlainText } from './talk-text.ts';
+import { useAim } from './use-aim.ts';
 
 /** What a turn asks the consumer for, besides its handlers. */
 export type TalkWays = TalkHandlers & {
@@ -118,18 +119,23 @@ function useText({ turn: { id }, given, talk }: Pick<ViewProps, 'turn' | 'given'
   return useMemo(() => (says(text) ? (given.has('renderText') ? talk.ways.renderText?.(text, id) : h(PlainText, { text })) : null), [text, id, given, talk]);
 }
 
-/** A button of a turn's: one press of a double press, and one of a key held down. */
-function act(label: string, run: () => void, look: { icon?: IconLike; tone?: 'quiet' } = {}): JSX.Element {
+type ActProps = { label: string; run(): void; icon?: IconLike; tone?: 'quiet' };
+/** A button of a turn's. A double press of it is one press, and so is a key held down; and a press meant for Undo this
+ *  is none on Redo this, which the same button says once an application that is slow has followed. */
+function Act({ label, run, ...look }: ActProps): JSX.Element {
+  const { hands, meant } = useAim(label);
   return h(Button, {
     ...look,
-    onKeyDownCapture: pressOnce,
+    ...hands,
     onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+      if (!meant(event.nativeEvent)) return;
       guardSecondPress(event.nativeEvent);
       run();
     },
     children: label,
   });
 }
+const act = (label: string, run: () => void, look: Pick<ActProps, 'icon' | 'tone'> = {}): JSX.Element => h(Act, { label, run, ...look });
 
 /** How long Copy says how it went (ms). What went wrong takes longer to read than a tick. */
 const TICK = 1400;
@@ -265,7 +271,8 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
     state === 'failed' || state === 'stopped'
       ? h(
           'div',
-          { key: 'end', className: 'pu-talk__end' },
+          // It goes as the answer begins again, and what stands under it comes up to where Try again was.
+          { key: 'end', ref: quietAsItGoes, className: 'pu-talk__end' },
           h('p', { className: 'pu-talk__reason' }, h(state === 'failed' ? WarningIcon : StopIcon, { size: 'sm' }), h('span', { dir: 'auto' }, turn.reason || words.ended[state])),
           on || undo(words.undoDone) ? h('div', { className: 'pu-talk__acts' }, on, undo(words.undoDone, 'quiet')) : null,
         )

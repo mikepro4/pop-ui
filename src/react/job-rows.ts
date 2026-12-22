@@ -8,8 +8,8 @@
 // a line under its words that takes no room. It can be told many times a second: then it is written by style, and React
 // draws nothing for it.
 //
-// Nothing is started, stopped or retried here. A press counts for the act the button had when it went down: a job that
-// finishes under the pointer does not turn a press on Stop into a press on what comes in its place.
+// Nothing is started, stopped or retried here. A press counts for the act the button had as the person went for it: a job
+// that fails, or is cleared away, under the pointer does not turn a press on Stop into one on what comes in its place.
 import {
   createElement as h,
   Fragment,
@@ -30,15 +30,15 @@ import { announce } from './announce.ts';
 import { Button, type ButtonTone } from './button.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
-import { byPointer } from './lift-guard.ts';
 import { MayBeCut } from './may-be-cut.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
-import { guardSecondPress, pressOnce } from './second-press.ts';
+import { guardPlace, guardSecondPress } from './second-press.ts';
 import { Skeleton } from './skeleton.ts';
 import { Spinner } from './spinner.ts';
 import { keysOf } from './talk-model.ts';
+import { useAim } from './use-aim.ts';
 
 export type JobState = 'waiting' | 'queued' | 'making' | 'done' | 'failed' | 'stopped';
 
@@ -113,9 +113,14 @@ const Row = memo(function Row({ job, words, told, stops, acts, hasMenu }: RowPro
   // With no lines of its own a right click is left to what the list stands in: a turn of a talk, a registry.
   const has = lines !== false || owned.joined;
 
-  /** What the button did as the press on it went down, by the pointer and by a key. */
-  const aimed = useRef<{ pointer?: string; key?: string }>({});
-  const doing = `${making} ${act}`;
+  const { hands, meant } = useAim(`${making} ${act}`);
+  // Its row goes, and the next one stands there with an act of its own.
+  useBrowserLayoutEffect(
+    () => () => {
+      if (hands.ref.current) guardPlace(hands.ref.current);
+    },
+    [hands.ref],
+  );
   const button =
     act === undefined
       ? null
@@ -124,16 +129,9 @@ const Row = memo(function Row({ job, words, told, stops, acts, hasMenu }: RowPro
           className: 'pu-jobs__act',
           'aria-label': making ? words.stopNamed(job.title) : words.actionNamed(act, job.title),
           ...(making ? { icon: StopIcon } : {}),
-          onPointerDown: () => void (aimed.current.pointer = doing),
-          onBlur: () => void (aimed.current = {}),
-          onKeyDownCapture: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-            if (!event.repeat) aimed.current.key = doing;
-            pressOnce(event);
-          },
+          ...hands,
           onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-            const at = aimed.current[byPointer(event.nativeEvent) ? 'pointer' : 'key'];
-            aimed.current = {};
-            if (at !== undefined && at !== doing) return;
+            if (!meant(event.nativeEvent)) return;
             // What comes in its place comes under the pointer at once: a double press is one press.
             guardSecondPress(event.nativeEvent);
             if (making) told.current.onStop?.(job.id);
