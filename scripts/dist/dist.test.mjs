@@ -866,3 +866,34 @@ test('how things move, from dist: the pads render on a server, what they are wor
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('the palette, from dist: it renders on a server inside its provider, its sums need no page, and it is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const colours = [{ id: 'a', name: 'Sky', value: '#3cb4c8', group: 'x' }, { id: 'b', name: 'Wheat', value: '#e8d5b0' }];
+  const groups = [{ id: 'x', name: 'Accents' }];
+  const palette = { value: colours, groups, editable: true, usedBy: (/** @type {string} */ id) => (id === 'a' ? 2839 : 0), onCommit() {} };
+  const html = renderToString(
+    h(draft.PaletteProvider, { colours, groups },
+      h(draft.Palette, { label: 'Brand', ...palette }),
+      h(draft.Palette, { ...palette, layout: 'compact' }),
+      h(draft.Palette, { value: [], onCommit() {} }),
+    ),
+  );
+  assert.match(html, /role="listbox" aria-label="Brand"[^>]*class="pu-palette__list"/);
+  assert.match(html, /role="group" aria-label="Accents"/);
+  assert.match(html, /role="option" aria-label="Sky, #3CB4C8, 2,839 uses" aria-selected="false" aria-setsize="2" aria-posinset="2" class="pu-palette__row"/);
+  assert.match(html, /aria-setsize="2" aria-posinset="1" class="pu-palette__swatch"/);
+  assert.match(html, />No colours yet</);
+  assert.ok(!/<input|role="(dialog|alertdialog|menu)"/.test(html), 'nothing stands open over it');
+  assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('react/palette-model.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/react/palette-model.js needs a page');
+  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file); the ceiling a tenth over: 69247. It opens
+  // ColourPicker and Confirm; beside those, ListItem, EmptyState and the provider (68659 by themselves) it adds 6.7 kB.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
+  const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+  const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+  assert.ok(bytes < 76100, `Palette: ${bytes} bytes gzip`);
+});
