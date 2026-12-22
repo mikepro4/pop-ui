@@ -4,6 +4,7 @@
 import { dom, key } from './dom.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { act } from 'react';
 import { CONSUMERS, holds, judge, judgeTwo, pageSets, typeInto, within, type Probe } from './consumers.test-helper.ts';
 import { drag, lay, mountFocus, press, START } from './focus.test-helper.ts';
@@ -112,4 +113,12 @@ test('Focus: an application that refuses a commit is drawn as it stands, at once
     if (drawn !== '50% 20% 50 20') throw new Error(`${consumer}: ${drawn}`);
     cleanup();
   }
+});
+
+test('Focus, inside <HoldCommits>: a drag answered false, then at once another: it begins where the point stands', async () => {
+  within.held = true;
+  const s = mountFocus('R0');
+  await drag(s.point(), [[10, 10], [30, 10], [50, 10]]);
+  await drag(s.point(), [[10, 10], [30, 10], [50, 10]]);
+  assert.deepEqual(s.probe.commits.map((c) => [c.from.x, c.value.x]), [[0.5, 0.6], [0.5, 0.6]]);
 });

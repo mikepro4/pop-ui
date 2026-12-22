@@ -291,6 +291,11 @@ test('its menu, on the picture, the crop and a handle: the point to the middle, 
 
 test('the crop taken away under the keyboard, by its menu or by an undo: the point has the keyboard', async () => {
   const s = mountFocus('E');
+  // A thing that is hidden takes no focus, in a browser.
+  const take = s.body().focus;
+  s.body().focus = function (this: HTMLElement) {
+    if (!this.hidden) take.call(this);
+  };
   act(() => s.body().focus());
   await act(async () => key(s.body(), 'keydown', 'F10', { shiftKey: true }));
   click(Array.from(dom.document.querySelectorAll('.pu-menu__line')).find((el) => el.textContent?.includes('whole'))!);
@@ -317,8 +322,11 @@ test('with no crop a corner pulled in makes one, drawn as it is made; crop={fals
 
 test('a pinch is the frame’s view, never the value; the body takes a press only where the picture is seen', async () => {
   const s = mountFocus('C');
-  await act(async () => void wheel(s.t.q('.pu-frame__picture'), { deltaY: -120, ctrlKey: true, x: 200, y: 125 }));
-  await move(s.t.q('.pu-frame__picture'), [1, 1]);
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => void wheel(s.t.q('.pu-frame__picture'), { deltaY: -120, ctrlKey: true, x: 200, y: 125 }));
+    await move(s.t.q('.pu-frame__picture'), [1, 1]);
+  }
+  assert.ok(parseFloat(s.t.q('.pu-focuspoint__crop').style.left) < 0, 'the crop goes past what is seen');
   assert.ok(s.t.q('.pu-frame').hasAttribute('data-zoomed'));
   assert.equal(s.probe.inputs.length, 0);
   const { left, width } = s.body().style;

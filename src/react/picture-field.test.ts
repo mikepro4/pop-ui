@@ -55,10 +55,12 @@ test('Choose opens the device’s chooser; a file chosen is handed on once, and 
   assert.equal(p.input().accept, 'image/png');
   assert.ok(p.input().hidden, 'the browser’s own input is never seen');
   const file = FILE();
+  const wrote: string[] = [];
+  Object.defineProperty(p.input(), 'value', { configurable: true, get: () => 'C:\\fakepath\\boat.png', set: (v: string) => void wrote.push(v) });
   p.pick([file]);
   assert.equal(p.got.length, 1);
   assert.ok(p.got[0] === file);
-  assert.equal(p.input().value, '', 'emptied, so the same file is a change again');
+  assert.deepEqual(wrote, [''], 'emptied, so the same file is a change again');
   p.pick([file]);
   assert.equal(p.got.length, 2);
   p.pick([]);
