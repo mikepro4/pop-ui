@@ -24,6 +24,7 @@ import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { Suggestions } from './suggestions.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { ValueRow } from './value-row.ts';
@@ -82,6 +83,7 @@ const STAGES: Stage[] = [
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'Composer', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { defaultValue: 'words', onSend: noop }) },
   { part: 'Composer, while an answer is made', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { working: true, onStop: noop, onSend: noop }) },
+  { part: 'Suggestions', files: ['suggestions.ts'], at: '.pu-suggestions__chip', tree: () => h(Suggestions, { items: [{ id: 'a', text: 'Do it' }], onPick: noop, onDraft: noop, onDismiss: noop }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'ChoiceTurn', files: ['choice-turn.ts'], at: '.pu-restoptions__option', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, onKeep: noop, onRefer: noop }) },
   { part: 'ChoiceTurn, Full screen', files: ['choice-turn.ts'], at: '.pu-choice__window .pu-restoptions__option', within: '.pu-choice__window', menu: 'none', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, full: true, onKeep: noop, onRefer: noop }) },

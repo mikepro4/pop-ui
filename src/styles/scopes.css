@@ -195,6 +195,9 @@
     --pu-composer-chip: 24px;
     --pu-composer-line: 32px;
     --pu-composer-folded: 40px;
+    /* Next steps over the field: the room between two pills, and either side of a pill's words. */
+    --pu-suggestions-gap: 4px;
+    --pu-suggestions-pad: 9px;
   }
 
   [data-density="comfortable"] {
@@ -362,6 +365,8 @@
     --pu-composer-chip: 32px;
     --pu-composer-line: 40px;
     --pu-composer-folded: 48px;
+    --pu-suggestions-gap: 4px;
+    --pu-suggestions-pad: 12px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -530,6 +535,8 @@
     --pu-composer-chip: 36px;
     --pu-composer-line: 44px;
     --pu-composer-folded: 56px;
+    --pu-suggestions-gap: 8px;
+    --pu-suggestions-pad: 16px;
   }
 
   @media (pointer: coarse) {
@@ -696,6 +703,8 @@
       --pu-composer-chip: 36px;
       --pu-composer-line: 44px;
       --pu-composer-folded: 56px;
+      --pu-suggestions-gap: 8px;
+      --pu-suggestions-pad: 16px;
     }
   }
 

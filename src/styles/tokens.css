@@ -394,6 +394,8 @@
     --pu-composer-chip-label: 168px;
     --pu-composer-menu: 272px;
     --pu-composer-menu-most: 420px;
+    /* The fade at the end of a row of next steps that scrolls. */
+    --pu-suggestions-fade: 16px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

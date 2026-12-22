@@ -1,0 +1,142 @@
+/*
+ * Suggestions: next steps over the field of a chat, as pills on the well, each as wide as its words, in ink 2. The row
+ * stands in the flow over what is under it and has no room of its own when it is not drawn: put after what takes the
+ * rest of a column (the talk), it grows upward, and the field and Send stay where they are.
+ *
+ *   hover      the ground a shade up and the words in ink 1; the same while its menu is open
+ *   pressed    gives, as every button
+ *   focus      the ring inside the pill
+ *   asked      sent (or refused), and still here because the application has yet to take it away: ink 3, no hover
+ *   at a desk  the pills take as many rows as they need; one wider than the row ends in dots, and is read in its tooltip
+ *   a finger   a single row that is pushed sideways, its pills 44 px tall with 8 px between them; none of them is cut, and
+ *              the row fades at an end that has more behind it
+ */
+
+@layer pop-ui.components {
+  .pu-suggestions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pu-suggestions-gap);
+    min-width: 0;
+    padding-block-start: 2px;
+  }
+
+  .pu-suggestions[data-scroll] {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  /* It fades where there is more of it: at its end until that is reached, and at its start once it has left it. */
+  .pu-suggestions[data-over] {
+    --pu-suggestions-before: 0px;
+    --pu-suggestions-after: var(--pu-suggestions-fade);
+    mask-image: linear-gradient(to right, transparent, #000 var(--pu-suggestions-before), #000 calc(100% - var(--pu-suggestions-after)), transparent);
+  }
+
+  .pu-suggestions[data-over]:dir(rtl) {
+    mask-image: linear-gradient(to left, transparent, #000 var(--pu-suggestions-before), #000 calc(100% - var(--pu-suggestions-after)), transparent);
+  }
+
+  .pu-suggestions[data-begun] {
+    --pu-suggestions-before: var(--pu-suggestions-fade);
+  }
+
+  .pu-suggestions[data-end] {
+    --pu-suggestions-after: 0px;
+  }
+
+  .pu-suggestions__chip,
+  .pu-suggestions__gone {
+    display: flex;
+    flex: none;
+    align-items: center;
+    max-width: 100%;
+    height: max(var(--pu-control-sm), var(--pu-target));
+    margin: 0;
+    padding: 0 var(--pu-suggestions-pad);
+    border: 0;
+    border-radius: calc(max(var(--pu-control-sm), var(--pu-target)) / 2);
+    corner-shape: round;
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    /* A whole number of pixels, with room for a letter's tail. */
+    font: var(--pu-weight-label) var(--pu-type) / calc(var(--pu-type) + 4px) var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-suggestions[data-scroll] > .pu-suggestions__chip {
+    max-width: none;
+  }
+
+  .pu-suggestions__chip {
+    animation: pu-suggestions-in var(--pu-duration-open) var(--pu-ease-out);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out),
+      translate var(--pu-duration-fast) var(--pu-ease-out);
+  }
+
+  @keyframes pu-suggestions-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+
+  .pu-suggestions__chip:is(:hover, [data-menu-open]):not([data-asked]) {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-suggestions__chip:active:not([data-asked]) {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-suggestions__chip[data-asked] {
+    color: var(--pu-ink-3);
+  }
+
+  /* One that was refused, where it stood, while the others close up. */
+  .pu-suggestions__gone {
+    position: absolute;
+    pointer-events: none;
+    animation: pu-suggestions-out var(--pu-duration-fast) var(--pu-ease-colour) forwards;
+  }
+
+  @keyframes pu-suggestions-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  .pu-suggestions__words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (forced-colors: active) {
+    .pu-suggestions__chip {
+      border: 1px solid ButtonText;
+      color: ButtonText;
+    }
+
+    .pu-suggestions__chip[data-asked] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+
+    .pu-suggestions__gone {
+      display: none;
+    }
+  }
+}

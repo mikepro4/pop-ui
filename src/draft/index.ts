@@ -153,3 +153,6 @@ export type { ChatMessages } from '../react/chat-messages.ts';
 // What is typed in it: the field a message is written in, with what goes with it.
 export { Composer } from '../react/composer.ts';
 export type { ComposerProps, ComposerSend } from '../react/composer.ts';
+// Over it, the next steps that came with an answer.
+export { Suggestions } from '../react/suggestions.ts';
+export type { SuggestionsProps } from '../react/suggestions.ts';
