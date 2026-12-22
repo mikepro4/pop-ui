@@ -21,7 +21,7 @@ From 0.1.0-rc.1:
 
 - Every gesture that sent an input ends in exactly one commit or one cancel: a gesture that came back where it began now calls `onCancel(from, gesture)` (it called nothing), in `useValue` (so `Value`, `ValueRow` and the `Dial`), `EaseRow`, `BezierPad`, `CurveEditor`, `Handle` and `Lights`.
 - Arrows held together are one gesture, committed once when the last of them is released, from where the first press began (a second arrow used to commit the first as a gesture of its own). After Esc, arrows still held do nothing until a key is freshly pressed.
-- New, and nothing changes until you use it: `HoldCommits` in the React entry, for a store that applies a commit later than the next frame. Inside it, `onCommit` may return `false` to say the commit was refused, and `UseValue` has `value`, the value to draw.
+- New, and nothing changes until you use it: `HoldCommits` in the React entry, for a store that applies a commit later than the next frame. Inside it, `onCommit` may return `false` to say the commit was refused. `UseValue` has a new field, `value`, the value to draw, always there: the value given, or inside `HoldCommits` for a moment the part's own commit; a part built on `useValue` draws it.
 - Inside a `ContextMenuProvider`, `ValueRow`, `Value`, `Keyframe`, `IconButton`, `Section`, `Panel` and the `Dial` open the provider's menu (their own lines, then the registry's `extend` lines for their kind), one menu, never one of their own; `menu={false}` gives them the registry's menu of their kind. The provider hears in the capture phase. Outside a provider each part draws its own menu as before.
 - A finger's hold on a control or on words opens that control's own menu or nothing (inside a provider it opened the surface's or the window's menu), and a hold that nothing takes neither ticks nor swallows the click after it.
 - A right click on a `Value`'s or a `ValueRow`'s number field while it is being typed in is the browser's outside a provider (it was the value's menu); the Menu key and ⇧ F10 there still open the value's menu. Under a finger, a long press on a field being typed in is the system's, and a tap on a value's number is for typing.
@@ -32,11 +32,11 @@ From 0.1.0-rc.1:
 From 0.0.1, all of the above, and:
 
 - New entries in `exports`: `./lights`, `./icons`, `./icons/paths`, `./icons/markup` and `./icons/shapes`. Nothing was taken out of the entries of 0.0.1.
-- The drafts' small menu and their tooltip in CSS are gone: `Value`, `ValueRow` and `Keyframe` open `Menu` and `Tooltip`. The stylesheet `tip.css` (`@mikepro4/pop-ui/styles/tip.css`) and the class `.pu-tip` are gone; a menu line is found by `data-pu-line` (it was `data-id`); a line's reason is its description (it was `aria-description`).
+- The drafts' small menu and their tooltip in CSS are gone: `Value`, `ValueRow` and `Keyframe` open `Menu` and `Tooltip`. The stylesheet `tip.css` (`@mikepro4/pop-ui/styles/components/tip.css`) and the class `.pu-tip` are gone; a menu line is found by `data-pu-line` (it was `data-id`); a line's reason is its description (it was `aria-description`).
 - `--pu-z-sheet`, `--pu-z-scrim` and `--pu-z-popover` are gone: layers stand in the order they opened, from `--pu-z-modal`; set it to move the whole stack.
 - Under the touch scope a `ValueRow` of a number is one 52 px line whose tap opens the Dial in a sheet; `dial={false}` keeps the stacked row of 0.0.1.
 - `Messages` has new words (`resetWord`, `close`, `resizeSheet`, `detents`, `less`, `more`, `dialFigure`, `fineChip`, `padRange`, `padDelete`, `padMinus`, `padPoint`): a whole set typed as `Messages` must add them.
-- `useTrackpad` reads a scroller that runs right to left (or `vertical-rl`) by its computed direction; left to right is unchanged.
+- `useTrackpad` reads where a scroller's sideways scroll starts by its computed writing mode and direction: at the right in `vertical-rl` and `sideways-rl`, and in a horizontal mode when it reads right to left. Left to right is unchanged.
 
 ### Added
 
@@ -120,6 +120,7 @@ From 0.0.1, all of the above, and:
 
 ### Known issues
 
+- In its phone form (under 640 px wide; under a finger also under 500 px tall) an `EditorShell` draws none of its docked panels (`start`, `end`, `bottom`): without a `phone` prop it is the bar and the picture alone, and with `phone` only the strips you pass (its bar, play strip, tool rail, tab bar and sheet) are drawn, so what the panels hold must be put in those strips or in a sheet of your own.
 - Inside a `ContextMenuProvider`, `Timeline`, `Lights`, `Frame`, `Handle`, `EaseRow`, `EaseLibrary`, `CurveEditor` and `BezierPad` still open menus of their own: the registry's `extend` lines do not reach them.
 - In development under a finger, `BezierPad` and `CurveEditor` give the long press's warning about `user-select`: their roots, which hold the long press, carry `-webkit-touch-callout: none` but not `user-select: none`.
 - Two development warnings keep their sentence in a production bundle, as bytes that never show: `Lights`' warning about a value that came back changed, and `Panel`'s about a `dock` outside a `PanelGroup`.

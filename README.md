@@ -6,13 +6,13 @@ POP UI is the interface of a professional motion tool, given away: the timeline,
 
 ## Status
 
-**0.1.0**, the motion core. What it holds:
+**0.1.0**, the motion core. It is not yet the launch the [roadmap](ROADMAP.md) names for 0.1: the demos, a page of docs for each part, the audit and runs on real phones are still to come. What it holds:
 
 - **The foundations**: tokens in three tiers, a dark theme and a light one, three densities (compact, comfortable, touch) chosen by an attribute, the type roles, the kind hues, motion's durations and curves, the base, scrollbars for Windows and Linux. Plain CSS in `@layer pop-ui`.
 - **The time model** (`/time`): keys on tracks, every kind of easing in one stored spelling, the value and the speed at a moment, 58 easing presets. No React, no dependency.
 - **The value contract and the hooks of the motion core** (`/react`): `useValue`, for a number that is scrubbed, dragged, stepped by keys and typed as a sum (every gesture is many inputs and exactly one commit; Esc commits nothing); `usePointerDrag`, a drag measured in the element's own pixels; `useTrackpad`, pinch and two-finger pan; `useTouchView`, two fingers for the view; `useLongPress`, a finger or a pen held still as the right click; `useHistory`, one undo step a gesture with the platform's keys; `HoldCommits`, for a store that applies a commit late; and `MessagesProvider` with `MESSAGES` for their words.
 - **The parts** (`/react`): `Button`, `IconButton`, `Tooltip`, `Menu` and `Popover` (a sheet under a finger); `Sheet` and `SafeArea`; `Panel` and `Section`; the `Dial`; the easing parts, `EaseGlyph`, `EaseRow`, `EaseLibrary`, `BezierPad` and `CurveEditor`; the controls on the picture, `Frame`, `Handle`, `Lights` and its renderer `PlainLights`. The lights' geometry and drawing also have an entry with no React (`/lights`), for a server, a worker or Node.
-- **Drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond; the timeline (`Timeline` and its pieces, `Transport`, `KeyPopover`, `FoldStrip`); the editor's frame (`EditorShell`, `PanelGroup`, `Tabs`, `TopBar`, and `ContextMenuProvider` with its registry of menus). And 154 icons drawn for editors, with 30 shape glyphs (`/icons`, `/icons/paths`, `/icons/markup`, `/icons/shapes`). They work and are tested, and may change in any release.
+- **Drafts** (`/draft`): `Value`, `ValueRow` and `Keyframe`, the diamond; the timeline (`Timeline` and its pieces, `Transport`, `KeyPopover`, `FoldStrip`); the editor's frame (`EditorShell`, `PanelGroup`, `Tabs`, `TopBar`, and `ContextMenuProvider` with its registry of menus), whose phone form draws no docked panel, only the strips you give it. And 154 icons drawn for editors, with 30 shape glyphs (`/icons`, `/icons/paths`, `/icons/markup`, `/icons/shapes`). They work and are tested, and may change in any release.
 
 Try it: the first page, "One drag, one step", is at [ui.poppp.design](https://ui.poppp.design). To build it yourself:
 
