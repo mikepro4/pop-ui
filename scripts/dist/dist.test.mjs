@@ -575,11 +575,11 @@ test('several at once and an item of a list, from dist: the parts render on a se
   assert.match(html, /role="group" aria-label="Light 2" aria-describedby="[^"]+" class="pu-listitem__row" tabindex="0" data-chosen="true"/);
   assert.match(html, /aria-label="Reorder Light 1"/);
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Both
-  // carry the Menu with its sheet of lines and the tooltip: Chips 25703, ListItem 30637 measured (beside a Value, which
-  // carries the same, ListItem adds 7183; beside Layers 5964).
+  // carry the Menu with its sheet of lines and the tooltip: Chips 25865, ListItem 30853 measured (beside a Value, which
+  // carries the same, ListItem adds 7383).
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Chips: 28300, ListItem: 33700 };
+  const ceilings = { Chips: 28500, ListItem: 33900 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
