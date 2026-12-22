@@ -19,6 +19,7 @@ export type Whole<T> = {
    *  scale still running) when another gesture ends it. Null for a gesture that has had its end. */
   take(gesture: string, letGo?: () => void): T | null;
   input(next: T, gesture: string): void;
+  /** What the application answered; `false` too when nothing came of it (it is where it began, or has had its end). */
   commit(next: T, gesture: string, label?: string): unknown;
   cancel(gesture: string): void;
   /** Ends what is in hand, as its own gesture. */
@@ -129,7 +130,7 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
       },
       commit(next, gesture, label) {
         const from = own.take(gesture);
-        if (from === null) return undefined;
+        if (from === null) return false;
         holder = null;
         // One that came back where it began, or was held there by a limit, is told as a cancel, if it was told at all.
         if (!latest.current.source.mixed && sameData(next, from)) {

@@ -90,12 +90,24 @@ test('a gesture that has had its end is not heard again: it neither moves the va
     assert.ok(w.run().dragged());
     w.run().cancel('drag:1');
     assert.ok(w.run().dragged(), 'the second is in hand all the while');
-    w.run().commit({ a: 9, b: 0 }, 'drag:1');
+    assert.equal(w.run().commit({ a: 9, b: 0 }, 'drag:1'), false, 'and what it says at its end came to nothing');
     w.run().input({ a: 5, b: 4 }, 'drag:2');
     w.run().commit({ a: 5, b: 4 }, 'drag:2');
   });
   assert.deepEqual(commits(w), [[START, { a: 5, b: 0 }, 'A'], [{ a: 5, b: 0 }, { a: 5, b: 4 }, 'B']]);
   assert.deepEqual([w.probe.cancels, w.painted.at(-1)], [[], { a: 5, b: 4 }]);
+});
+
+test('nor is it heard after many others have had theirs: a finger that has stayed down all the while', () => {
+  const w = mountWhole('C');
+  act(() => {
+    w.run().input({ a: 1, b: 0 }, 'drag:1');
+    for (let i = 2; i <= 9; i += 1) w.run().input({ a: i, b: 0 }, `drag:${i}`);
+    w.run().commit({ a: 9, b: 0 }, 'drag:9');
+    w.run().input({ a: 0, b: 7 }, 'drag:1');
+    w.run().commit({ a: 0, b: 7 }, 'drag:1');
+  });
+  assert.deepEqual([w.probe.commits.length, w.probe.commits.at(-1)!.value, w.painted.at(-1)], [9, { a: 9, b: 0 }, { a: 9, b: 0 }]);
 });
 
 test('a change with no gesture (a line of a menu, a button) ends what is in hand first, and is made to what that left', () => {

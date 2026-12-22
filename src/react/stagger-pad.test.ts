@@ -6,8 +6,10 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { easeAt } from '../time/ease.ts';
+import { PRESETS } from '../time/presets.ts';
 import { staggerPlan, staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
+import { within } from './consumers.test-helper.ts';
 import { drag, press } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, fire, rightClick } from './render.test-helper.ts';
@@ -144,6 +146,21 @@ test('the first and the last to start cannot be moved by the pace: nothing is to
   assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0);
 });
 
+test('a bar that no bend of its pace takes the way it is pulled stays, and nothing is told; pulled the other way it goes', async () => {
+  const bounce = PRESETS.find((p) => p.name === 'Bounce')!.ease;
+  const stagger: Stagger = { gap: 0.08, order: 'forward', pace: bounce };
+  const s = mountStagger('C', stagger, { count: 8 });
+  // The fourth of eight, three sevenths of the way: later than any plain curve starts it.
+  await drag(s.bars(), [[100, 21], [104, 21], [130, 21], [160, 21]], { release: false });
+  drawnIs(s, stagger, 8);
+  assert.equal(s.tag()!.style.left, s.bar(3).style.left);
+  await act(async () => pointer(s.bars(), 'pointerup', 160, { y: 21 }));
+  assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0);
+  await drag(s.bars(), [[100, 21], [90, 21], [60, 21]]);
+  assert.equal(s.probe.commits.length, 1);
+  assert.ok(staggerStarts(s.probe.value(), 8)[3]! < staggerStarts(stagger, 8)[3]!);
+});
+
 test('a bar brought back to where it was is one cancel, and the pace is what it was to the letter', async () => {
   const s = mountStagger('E', { ...START, pace: 'cubic-bezier(0.7, 0.1, 0.6, 0.9)', gap: 0.07 });
   await drag(s.bars(), [[100, 9], [110, 9], [121, 9], [100, 9]]);
@@ -167,7 +184,15 @@ test('the bar in hand is chosen, in ink 1, and carries its start on the accent; 
   assert.ok(s.bar(2).hasAttribute('data-chosen'));
   assert.equal(s.tag()!.textContent, `${staggerStarts(s.probe.inputs.at(-1)!, 5)[2]!.toFixed(2)} s`);
   assert.equal(s.tag()!.style.left, s.bar(2).style.left);
-  await act(async () => pointer(s.bars(), 'pointerup', 107, { y: 15 }));
+  const first = s.tag()!.style.left;
+  await act(async () => {
+    pointer(s.bars(), 'pointermove', 118, { y: 15 });
+    await frame();
+  });
+  assert.notEqual(s.tag()!.style.left, first, 'and goes with it as the hand goes on');
+  assert.equal(s.tag()!.style.left, s.bar(2).style.left);
+  assert.equal(s.tag()!.textContent, `${staggerStarts(s.probe.inputs.at(-1)!, 5)[2]!.toFixed(2)} s`);
+  await act(async () => pointer(s.bars(), 'pointerup', 118, { y: 15 }));
   assert.ok(s.tag() === null);
   assert.ok(s.bar(2).hasAttribute('data-chosen'), 'it stays the chosen one');
   await press(s.bars(), 'ArrowLeft', 0, {}, false);
@@ -382,6 +407,10 @@ test('a spring worn from the library is said on the square, whose handles come b
   // What was kept last stands in the strip after the three it leads with.
   assert.equal(s.picks().length, 4);
   assert.equal(s.picks()[3]!.getAttribute('aria-label'), 'Spring, bouncy');
+  // Two others kept by turns, four times each: every one is kept once, so the first is still among the last eight.
+  for (let i = 0; i < 4; i += 1) for (const name of ['Out, expo', 'Out, quint']) await act(async () => [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')].find((el) => el.textContent!.includes(name))!.click());
+  assert.equal(s.probe.commits.length, 9);
+  assert.deepEqual(s.picks().slice(3).map((el) => el.getAttribute('aria-label')), ['Out, quint', 'Out, expo', 'Spring, bouncy']);
 });
 
 test('a curve of the library the application does not take is not one of those kept last', async () => {
@@ -514,6 +543,20 @@ test('the menu copies the stagger as text, and pastes one or an easing for its p
   assert.deepEqual([s.probe.commits.length, said()], [2, 'No stagger to paste']);
 });
 
+test('copied right after a change the application has not applied yet, held for it, it is the change', async () => {
+  within.held = true;
+  try {
+    const s = mountStagger('CL', START);
+    await act(async () => s.order('Ends').click());
+    assert.equal(s.probe.value().order, 'forward', 'not applied');
+    rightClick(s.bars());
+    await act(async () => line('Copy the stagger').click());
+    assert.deepEqual(JSON.parse(clip.text), { ...START, order: 'ends' });
+  } finally {
+    within.held = false;
+  }
+});
+
 test('a finger held on a control is that control’s: one menu on the square, on the bars and on the gap, none on the strip, the order and the button', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
@@ -638,7 +681,7 @@ test('a bar rested on says its piece and its start after 350 ms, not at a finger
   try {
     const s = mountStagger('C', START);
     const tip = (): string | null => dom.document.querySelector('.pu-tooltip')?.textContent ?? null;
-    const move = (y: number, pointerType = 'mouse'): void => fire(s.bars(), new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, clientX: 60, clientY: y }));
+    const move = (y: number, pointerType = 'mouse', on = s): void => fire(on.bars(), new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, clientX: 60, clientY: y }));
     move(15);
     assert.ok(s.bar(2).hasAttribute('data-over'));
     act(() => mock.timers.tick(340));
@@ -661,6 +704,11 @@ test('a bar rested on says its piece and its start after 350 ms, not at a finger
     move(15);
     act(() => mock.timers.tick(400));
     assert.equal(tip(), 'Piece 3Starts at 0.06 s');
+    cleanup();
+    const off = mountStagger('C', START, { disabled: true });
+    move(15, 'mouse', off);
+    act(() => mock.timers.tick(400));
+    assert.deepEqual([tip(), off.t.host.querySelectorAll('[data-over]').length], [null, 0], 'and off, none is named');
   } finally {
     mock.timers.reset();
   }
@@ -694,6 +742,9 @@ test('past forty pieces the tick nearest across is the one, if it is near: press
   await drag(s.bars(), [[258, 8]], { pointerType: 'touch' });
   assert.ok(s.options()[0]!.getAttribute('aria-label')!.startsWith('Piece 61,'));
   assert.equal(chosen(), 1);
+  // Nor is it near enough for a finger at 44.
+  await drag(s.bars(), [[284, 8]], { pointerType: 'touch' });
+  assert.equal(chosen(), 0);
 });
 
 test('every number is written in the page’s own figures: the line of words, each piece’s start, and the tag on the one in hand', async () => {
@@ -798,6 +849,21 @@ test('a bar’s commit the application refuses is not said, nor its piece with t
   await drag(s.bars(), [[100, 9], [106, 9]]);
   assert.match(said(), /^Piece 2, starts at/);
   await act(async () => s.order('Backwards').click());
+  assert.match(said(), /^Stagger, 5 pieces/);
+});
+
+test('an arrow still held as a curve is tried on, and let go after: its piece is not said with the change that follows', async () => {
+  const s = mountStagger('C', { gap: 0.2, order: 'forward', pace: 'linear' });
+  const pick = (type: 'pointerover' | 'pointerout'): Promise<void> =>
+    act(async () => void s.picks()[1]!.dispatchEvent(new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body })));
+  await press(s.bars(), 'ArrowDown', 1);
+  await press(s.bars(), 'ArrowRight', 0, {}, false);
+  await pick('pointerover');
+  assert.equal(s.probe.commits.length, 1, 'the arrow’s own, ended by the curve');
+  await act(async () => key(s.bars(), 'keyup', 'ArrowRight'));
+  await pick('pointerout');
+  await act(async () => s.order('Middle').click());
+  assert.equal(s.probe.commits.length, 2);
   assert.match(said(), /^Stagger, 5 pieces/);
 });
 
