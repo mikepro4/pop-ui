@@ -57,6 +57,14 @@ test('the actions keep their room at every state: hidden by visibility, never ta
   assert.ok(blocks.some((b) => b.prelude.includes('.pu-layerrow:hover .pu-layerrow__act') && b.decls.some((d) => d.prop === 'visibility' && d.value === 'visible')));
 });
 
+test('hidden or locked by a group: the row drawn as a hidden one, the sign faint at rest and only while the row’s own switch is off', () => {
+  for (const part of ['__name', '__kind']) assert.ok(rule(`.pu-layerrow:is([data-hidden], [data-hidden-by-group]) .pu-layerrow${part}`).length, part);
+  for (const [group, act] of [['hidden', 'eye'], ['locked', 'lock']]) {
+    const at = `.pu-layerrow[data-${group}-by-group] .pu-layerrow__act[data-act="${act}"]:not([data-on], :hover)`;
+    assert.deepEqual([decl(at, 'opacity'), decl(at, 'visibility')], ['0.4', 'visible'], at);
+  }
+});
+
 test('a long press holds the row: no selection, no callout; a swipe before the hold scrolls the list', () => {
   for (const s of ['.pu-layerrow', '.pu-layersrail__tile']) {
     assert.equal(decl(s, 'user-select'), 'none', s);
