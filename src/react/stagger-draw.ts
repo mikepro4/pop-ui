@@ -183,10 +183,9 @@ export function pullOf(pace: Ease, share: number): Pull {
   const straight = curve && start.past === null && start.strength < STRAIGHT;
   const pull = straight ? side : pullAlong(start, share, pace, curve ? side : null);
   return (to) => {
-    if (to === here) return pace;
     const next = pull(to);
-    // Toward the hand or not at all: a bounce's piece may stand farther along than any plain curve takes it, and one
-    // that no strength takes farther is not a reason to spell the pace anew.
+    // Toward the hand or not at all, and back where it stood the pace is what it was: a bounce's piece may stand farther
+    // along than any plain curve takes it, and one that no strength takes farther is no reason to spell the pace anew.
     return (startAt(next, share) - here) * (to - here) <= 0 ? pace : next;
   };
 }

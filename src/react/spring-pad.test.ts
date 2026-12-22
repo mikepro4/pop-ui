@@ -743,8 +743,9 @@ test('a finger held on the picture opens the easing’s menu and lets the pictur
     await hold(s.graph());
     assert.equal(menus().length, 1);
     assert.ok(line('Copy easing'));
-    for (const y of [0, -30, -60]) await move(s.graph(), 200, y, FINGER);
-    await up(s.graph(), 200, -60, { ...FINGER, buttons: 0 });
+    // Sideways, the way a drag of the picture begins.
+    for (const x of [212, 240, 270]) await move(s.graph(), x, 0, FINGER);
+    await up(s.graph(), 270, 0, { ...FINGER, buttons: 0 });
     assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0, 'the finger that held it drags nothing');
     await escape();
     await hold(s.bounce());
@@ -867,6 +868,8 @@ test('the server’s markup is the browser’s first: free, squeezed, bounce 0 a
       const host = dom.document.createElement('div');
       host.innerHTML = renderToString(tree);
       assert.ok(host.querySelector('.pu-springpad__curve')!.getAttribute('d')!.length > 400, 'the curve is there before any script');
+      const [facts, note] = ['.pu-springpad__facts', '.pu-springpad__note'].map((part) => host.querySelector(part)!.hasAttribute('hidden'));
+      assert.deepEqual([facts, note], props.ease === CSS ? [true, false] : [false, true], 'and what is said of it is the one or the other');
       dom.document.body.append(host);
       const faults: string[] = [];
       const error = console.error;
