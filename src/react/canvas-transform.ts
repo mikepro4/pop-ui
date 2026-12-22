@@ -2,6 +2,7 @@
 // three, and carries where each thing is left, so that nobody works a number out twice: applied, a gesture's commit gives
 // those boxes; undone, the very numbers it began from. Whole units are kept here and nowhere else.
 import { clean, intoBox, middleOf, turnArrow, type Box, type Point } from './canvas-math.ts';
+import { goRound } from './sums.ts';
 
 /** A box's eight handles, clockwise from the middle of its top. */
 export const HANDLES = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
@@ -178,3 +179,24 @@ export const turnOf = (held: Held, turn: number, pivot: Point = middleOf(held.bo
 
 /** The angle of a point as seen from another, in degrees, clockwise from three o'clock. */
 export const angleFrom = (about: Point, at: Point): number => (Math.atan2(at.y - about.y, at.x - about.x) * 180) / Math.PI;
+
+/** The angle a hand goes round a point, added up from where it pressed: past half a turn, and past as many as it likes.
+ *  Nearer to the point than `near` it has no direction, and turns nothing. */
+export function sweepRound(about: Point, from: Point): (at: Point, near: number) => number {
+  let last: number | null = angleFrom(about, from);
+  let gone = 0;
+  return (at, near) => {
+    const angle = Math.hypot(at.x - about.x, at.y - about.y) < near ? null : angleFrom(about, at);
+    if (angle !== null && last !== null) gone += goRound(angle - last, -180, 180);
+    last = angle;
+    return gone;
+  };
+}
+
+/** Where a turn that has gone so far stands: on whole degrees (tenths of one when it is fine), or on the steps from
+ *  nothing that ⇧ keeps to. One that has gone less than half of one is where it began. */
+export function turnTo(from: number, gone: number, how: { step: number | null; fine: boolean }): number {
+  if (how.step) return Math.round((from + gone) / how.step) * how.step + 0;
+  const parts = how.fine ? 10 : 1;
+  return Math.abs(gone) < 0.5 / parts ? from : Math.round((from + gone) * parts) / parts + 0;
+}

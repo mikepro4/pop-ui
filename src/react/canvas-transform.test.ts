@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cornersOf, intoBox, middleOf, boundsOf, type Box, type Point } from './canvas-math.ts';
 import {
-  HANDLES, angleFrom, facing, invertTransform, isCorner, isStill, moveOf, pullOf, pulledBox, resizeOf, spotOf, transformBox, turnOf, undoing,
+  HANDLES, angleFrom, facing, invertTransform, isCorner, isStill, moveOf, pullOf, pulledBox, resizeOf, spotOf, sweepRound, transformBox, turnOf, turnTo, undoing,
   type HandleAt, type Held, type HowSized, type Transform,
 } from './canvas-transform.ts';
 
@@ -182,4 +182,23 @@ test('a hundred moves, resizes and turns undone one by one give back the first n
   assert.notDeepEqual(now, first);
   for (const back of steps.reverse()) now = { ...now, ...back.boxes };
   assert.deepEqual(now, first);
+});
+
+test('a hand round a point: added up past half a turn and past many, and back again; at the point itself it turns nothing', () => {
+  const about = { x: 100, y: 50 };
+  const from = { x: 180, y: 50 };
+  const at = (degrees: number, far = 80): Point => ({ x: about.x + far * Math.cos((degrees * Math.PI) / 180), y: about.y + far * Math.sin((degrees * Math.PI) / 180) });
+  const sweep = sweepRound(about, from);
+  for (let angle = 0; angle <= 1000; angle += 25) assert.ok(near(sweep(at(angle), 3), angle, 1e-6), `clockwise, ${angle}`);
+  for (let angle = 1000; angle >= -500; angle -= 25) assert.ok(near(sweep(at(angle, 20 + Math.abs(angle) / 9), 3), angle, 1e-6), `and back, ${angle}`);
+  // Across the middle, where a pixel is half a turn: what lies on the other side is where it goes on from.
+  assert.ok(near(sweep(at(-500, 1), 3), -500, 1e-6) && near(sweep(at(-320, 40), 3), -500, 1e-6) && near(sweep(at(-310, 40), 3), -490, 1e-6));
+});
+
+test('a turn stands on whole degrees, tenths when it is fine, the steps from nothing with ⇧; hardly turned, it is where it began', () => {
+  const plain = { step: null, fine: false };
+  assert.deepEqual([turnTo(0, 29.6, plain), turnTo(12.3, 0.4, plain), turnTo(12.3, 0.6, plain), turnTo(12.3, -0.6, plain), turnTo(350, 20, plain)], [30, 12.3, 13, 12, 370]);
+  assert.deepEqual([turnTo(0, 29.64, { step: null, fine: true }), turnTo(0.1, 0.2, { step: null, fine: true }), turnTo(7, 0.04, { step: null, fine: true })], [29.6, 0.3, 7]);
+  assert.deepEqual([turnTo(12, 0, { step: 15, fine: false }), turnTo(12, 12, { step: 15, fine: false }), turnTo(-4, -4, { step: 15, fine: true }), turnTo(0, -100, { step: 45, fine: false })], [15, 30, -15, -90]);
+  assert.ok(Object.is(turnTo(3, -3.2, plain), 0) && Object.is(turnTo(0, -4, { step: 15, fine: false }), 0), 'never minus nothing');
 });
