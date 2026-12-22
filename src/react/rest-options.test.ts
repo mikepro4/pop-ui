@@ -89,7 +89,7 @@ test('a press keeps (onKeep with its index, once); the kept one pressed again ke
   press(undo);
   assert.equal(h1.unkept, 1);
   assert.equal(option('two').getAttribute('aria-pressed'), 'false');
-  assert.ok(h1.previews.every((p) => p !== null) || h1.previews.at(-1) !== null, 'keeping never says null by itself');
+  assert.ok(!h1.previews.includes(null), 'keeping and undoing never say null by themselves');
 });
 
 test('keeping is said politely: messages.looking.kept(name)', () => {

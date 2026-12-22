@@ -92,6 +92,15 @@ test('near is true within the view’s margin and false beyond it; a far card is
   assert.equal(told.get('Near')?.live, true);
 });
 
+test('a far picture never takes a place in the budget: a near one stays live when a far one is hovered', () => {
+  mount(h(LiveLimit, { most: 1 }, h('div', { 'data-name': 'Near' }, h(Card, { name: 'Near', picture: picture('Near') })), h('div', { 'data-name': 'Far', 'data-far': '' }, h(Card, { name: 'Far', picture: picture('Far') }))));
+  hoverCard('Near', true);
+  hoverCard('Near', false);
+  assert.equal(told.get('Near')?.live, true);
+  hoverCard('Far', true);
+  assert.equal(told.get('Near')?.live, true, 'the far card asked for nothing');
+});
+
 test('under reduced motion nothing is live', () => {
   const had = dom.matchMedia;
   (dom as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} });
@@ -129,7 +138,7 @@ test('its menu by a right click and by ⇧ F10: its own lines (Open, Details, Re
   assert.deepEqual(lines(), ['Open', 'Details', 'Rename', 'Duplicate']);
   assert.equal(dom.document.querySelector('[role="menu"]')?.getAttribute('aria-label'), 'Item 2 menu');
   typeKey(dom.document.querySelector('[role="menu"]')!, 'Escape');
-  assert.equal(dom.document.querySelector('[role="menu"]'), null);
+  assert.ok(dom.document.querySelector('[role="menu"]') === null);
   const button = card('Item 2').querySelector<HTMLButtonElement>('.pu-card__press')!;
   typeKey(button, 'F10', { shiftKey: true });
   assert.equal(lines().length, 4);

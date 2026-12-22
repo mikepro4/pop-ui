@@ -126,6 +126,8 @@ test('arrows walk rows as laid out: across groups of unequal length, ↓ to the 
   assert.equal(walk(rows, 'boxes-2', 'ArrowUp', false), 'boxes-2', 'nothing above the first row');
   assert.equal(walk(rows, 'boxes-3', 'ArrowRight', false), 'boxes-4', '→ goes on into the next row');
   assert.equal(walk(rows, 'boxes-3', 'ArrowLeft', true), 'boxes-4', 'right to left: ← is forward');
+  const two = rowsOf(sectionsOf([item(1), item(2), item(3), item(4), item(5)], '', KINDS, undefined, byWords), 3);
+  assert.equal(walk(two, 'boxes-3', 'ArrowDown', false), 'boxes-5', 'a row of two under the third column: its last, not its first');
   assert.equal(walk(rows, 'boxes-5', 'Home', false), 'boxes-1');
   assert.equal(walk(rows, 'boxes-1', 'End', false), 'boxes-6');
 });
@@ -158,16 +160,16 @@ test('Esc: the details, then the search, then the browser, one at a time; focus 
   typeKey(tile('boxes-1'), ' ');
   assert.ok(q('[role="region"][aria-label="Item 1"]'), 'the details, a region named by the thing');
   typeKey(active()!, 'Escape');
-  assert.equal(q('[role="region"]'), null);
+  assert.ok(q('[role="region"]') === null);
   assert.ok(active() === tile('boxes-1'), 'back to its tile');
   typeKey(active()!, 'Escape');
   assert.equal(field().value, '', 'then the search is cleared');
   assert.deepEqual(h1.opens, []);
   typeKey(active()!, 'Escape');
   assert.deepEqual(h1.opens, [false]);
-  assert.equal(q('.pu-librarybrowser__sheet'), null);
+  assert.ok(q('.pu-librarybrowser__sheet') === null);
   assert.equal(active()?.id, 'opener', 'focus goes back to the opener');
-  assert.equal(q('#page')!.closest('[inert]'), null);
+  assert.ok(q('#page')!.closest('[inert]') === null);
 });
 
 test('a press adds and closes; ↵ adds, ⇧ ↵ adds and stays open, ⌘ ↵ asks for more like it, B bookmarks', () => {
@@ -189,7 +191,7 @@ test('a press adds and closes; ↵ adds, ⇧ ↵ adds and stays open, ⌘ ↵ as
   press(tile('boxes-3'));
   assert.deepEqual(h1.added.at(-1), ['boxes-3', false]);
   assert.deepEqual(h1.opens, [], 'a press adds; the consumer closes it (its onAdd)');
-  assert.equal(q('.pu-librarybrowser__sheet'), null);
+  assert.ok(q('.pu-librarybrowser__sheet') === null);
 });
 
 test('the arrows walk the laid-out columns: ↓ is four on at four across', () => {
@@ -261,6 +263,9 @@ test('a long list draws only the rows near the view, over a box as tall as all o
   const rows = Array.from(grid.querySelectorAll('[role="row"]')).map((r) => Number(r.getAttribute('aria-rowindex')));
   const seen = rows.filter((r) => r !== 1);
   assert.ok(rows.length < 30 && Math.min(...seen) > 200, `rows ${rows.join(' ')}`);
+  // What is seen (600 px) and 240 px either side, in rows of the measured height, and the row of the tab stop.
+  const most = Math.ceil((room.height + 2 * 240) / (height / 500)) + 1;
+  assert.ok(seen.length <= most, `${seen.length} rows near the view, at most ${most}`);
   assert.ok(grid.querySelector('[data-item="boxes-1"]'), 'the grid’s tab stop (the tile in hand) stays drawn far from the view');
 });
 
@@ -288,7 +293,7 @@ test('the details: the thing large and live, Add there; Space again goes back to
   const region = q('[role="region"]')!;
   assert.ok(active() === region);
   typeKey(region, ' ');
-  assert.equal(q('[role="region"]'), null);
+  assert.ok(q('[role="region"]') === null);
   assert.ok(active() === tile('boxes-1'));
   typeKey(tile('boxes-1'), ' ');
   const add = Array.from(dom.document.querySelectorAll<HTMLButtonElement>('.pu-librarybrowser__detailsfoot button')).find((b) => b.textContent?.startsWith('Add'))!;
@@ -306,7 +311,7 @@ test('as a popover: picks one thing and closes, focus back to what opened it', a
   typeKey(field(), 'ArrowDown');
   typeKey(active()!, 'Enter');
   assert.deepEqual(h1.added, [['boxes-1', false]]);
-  assert.equal(q('.pu-popover'), null);
+  assert.ok(q('.pu-popover') === null);
   assert.equal(active()?.id, 'opener');
 });
 
