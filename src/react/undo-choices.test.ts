@@ -12,6 +12,7 @@ import { holds, inHold, judge, judgeTwo, newProbe, PLAIN_CONSUMERS, settle, type
 import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
 import { TextField, Textarea } from './text-field.ts';
+import type { Commit } from './types.ts';
 import { Checkbox, Switch } from './toggle.ts';
 
 afterEach(cleanup);
@@ -20,7 +21,7 @@ beforeEach((t) => {
   within.held = /inside <HoldCommits>/.test(t.name);
 });
 
-type Events<T> = { value: T; onInput(v: T): void; onCommit(c: never): void | boolean; onCancel(v: T): void };
+type Events<T> = { value: T; onInput(v: T): void; onCommit(c: Commit<T>): void; onCancel(v: T): void };
 const at = (selector: string, n = 0) => dom.document.querySelectorAll<HTMLElement>(selector)[n]!;
 const key = (type: 'keydown' | 'keyup', name: string, more: KeyboardEventInit = {}) =>
   act(async () => void dom.document.activeElement!.dispatchEvent(new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: name, ...more })));
@@ -154,7 +155,7 @@ const CASES: Case[] = [
 for (const c of CASES)
   for (const consumer of PLAIN_CONSUMERS)
     test(`${c.part}: ${c.gesture}, under ${consumer}`, async () => {
-      const probe = mountPart(consumer, 'a', PARTS[c.part]);
+      const probe = mountPart<string>(consumer, 'a', PARTS[c.part]);
       await c.run(probe);
       await settle(probe);
       holds(await judge(probe, c.cancel ? { cancelled: true } : { reference: c.reference }), `${c.part}, ${c.gesture}, ${consumer}`);
@@ -204,7 +205,7 @@ const TWICE: Record<string, [keyof typeof PARTS, (p: Probe<string>) => Promise<v
 };
 for (const [gesture, [part, run]] of Object.entries(TWICE))
   test(`${part}: ${gesture} before a late store applies the first (CL), inside <HoldCommits>`, async () => {
-    const probe = mountPart('CL', 'a', PARTS[part]);
+    const probe = mountPart<string>('CL', 'a', PARTS[part]);
     await run(probe);
     holds(await judgeTwo(probe), `${part}, ${gesture}, CL`);
   });
@@ -218,7 +219,7 @@ test('Switch: two presses before a late store applies the first (CL), inside <Ho
 
 for (const consumer of ['R=', 'R0'] as const)
   test(`a choice the application refuses is drawn as it was, under ${consumer}, inside <HoldCommits>`, async () => {
-    const probe = mountPart(consumer, 'a', PARTS.Segmented);
+    const probe = mountPart<string>(consumer, 'a', PARTS.Segmented);
     press(at('[role="radio"]', 2));
     for (let i = 0; i < 40; i += 1) await frame();
     assert.equal(probe.commits.length, 1);

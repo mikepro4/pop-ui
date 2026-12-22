@@ -506,3 +506,49 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('choosing and typing, from dist: the parts render on a server, alone and in a row, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const onCommit = () => {};
+  const html = renderToString(
+    h('div', null,
+      h(draft.ValueRow.Custom, { label: 'Fit', keyed: 'here', onKey() {} }, h(draft.Segmented, { label: 'Fit', value: 'fill', options: ['fill', 'crop'], onCommit })),
+      h(draft.Select, { label: 'Weight', value: 'm', options: [{ value: 'm', label: 'Medium' }], onCommit }),
+      h(draft.Switch, { label: 'Loop', value: true, onCommit }),
+      h(draft.Checkbox.Group, { label: 'Export' }, h(draft.Checkbox, { label: 'Sound', defaultValue: false, name: 'sound', onCommit })),
+      h(draft.TextField, { label: 'Name', value: 'Frame 1', onCommit }),
+      h(draft.Textarea, { label: 'Caption', showLabel: true, defaultValue: 'Two\nlines', maxLength: 40, onCommit }),
+    ),
+  );
+  assert.match(html, /role="radiogroup"[^>]*aria-labelledby=/, 'named by its row');
+  assert.match(html, /role="radio"[^>]*aria-checked="true"/);
+  assert.match(html, /role="combobox"[^>]*aria-expanded="false"[^>]*aria-label="Weight, Medium"/);
+  assert.match(html, /type="checkbox" role="switch"/);
+  assert.match(html, /role="group"[^>]*aria-label="Export"/);
+  assert.match(html, /<input[^>]*value="Frame 1"/);
+  assert.match(html, /<textarea[^>]*>Two\nlines<\/textarea>/);
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured.
+    Segmented: 9000,
+    // Those, its list with the search, and the Sheet it is under a finger: 20228 measured.
+    Select: 22300,
+    // The tooltip and the hold: 7488 and 7456 measured.
+    Switch: 8300,
+    Checkbox: 8300,
+    // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
+    // larger field: 31539 and 25586 measured.
+    TextField: 34700,
+    Textarea: 28200,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
