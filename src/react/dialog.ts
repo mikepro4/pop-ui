@@ -116,8 +116,9 @@ const ITS_OWN = Object.fromEntries(
 /** What scrolls when it is taller than its room: the window's body, or the sheet's. */
 const scroller = (surface: Element): HTMLElement | null => surface.querySelector('.pu-sheet__body, .pu-dialog__body');
 
-/** The scrims of what is going. */
+/** The scrims of what is going, and of what is there. */
 const GOING = '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim, .pu-sheet-layer[data-closing] > .pu-sheet__scrim';
+const THERE = '.pu-dialog-layer[data-state="open"] > .pu-dialog__scrim, .pu-sheet-layer:not([data-closing]) > .pu-sheet__scrim';
 /** The pages a dialog has just left as dim as they were, for another that comes at once, and for how long (ms). */
 const leftDim = new WeakSet<Document>();
 const LEFT_MS = 50;
@@ -136,6 +137,16 @@ function takeDim(doc: Document): number {
     scrim.setAttribute('data-given', '');
   }
   return dim;
+}
+
+/** One that goes hands it over as well to what came a moment before (`if (await ask(…)) setOpen(true)`), whose scrim is
+ *  still on its way: that one is at its end at once. */
+function giveDim(el: Element): void {
+  for (const scrim of el.ownerDocument.querySelectorAll(THERE)) {
+    const coming = scrim.getAnimations?.() ?? [];
+    for (const move of coming) move.finish();
+    if (coming.length) el.parentElement?.querySelector('.pu-dialog__scrim, .pu-sheet__scrim')?.setAttribute('data-given', '');
+  }
 }
 
 /** One opening. */
@@ -232,6 +243,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     const el = surface.current;
     if (!form || !el) return;
     if (!open) {
+      giveDim(el);
       leave(el);
       return;
     }

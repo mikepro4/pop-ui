@@ -255,6 +255,47 @@ for (const density of ['compact', 'touch'] as const)
     assert.equal(count(scrims), 0);
   });
 
+for (const density of ['compact', 'touch'] as const)
+  test(`a yes that opens another dialog (${density}): that one comes a moment before the question goes, and takes over how dim the page is; over one that stays, a question goes as ever`, async () => {
+    const scrims = density === 'touch' ? '.pu-sheet__scrim' : '.pu-dialog__scrim';
+    const a = { ask: null as Ask | null };
+    let show!: (open: boolean) => void;
+    function Next() {
+      const [open, setOpen] = useState(false);
+      show = setOpen;
+      return h(Dialog, { open, title: 'Export', onClose() {} });
+    }
+    // Every scrim that comes is on its way until it is told to be there.
+    const proto = dom.Element.prototype as unknown as { getAnimations?: () => { finish(): void }[] };
+    const there: Element[] = [];
+    proto.getAnimations = function (this: Element) {
+      return there.includes(this) ? [] : [{ finish: () => void there.push(this) }];
+    };
+    try {
+      mount(h('div', { 'data-density': density }, h(Asker, { into: a }), h(Next)));
+      act(() => {
+        void a.ask!({ title: 'Leave it?', confirm: 'Leave' }).then((said) => said && show(true));
+      });
+      const first = q(scrims);
+      there.push(first);
+      await act(async () => press(yes()));
+      assert.equal(count(scrims), 2, 'the other is there before the question goes');
+      const second = [...dom.document.querySelectorAll(scrims)].find((el) => el !== first)!;
+      assert.deepEqual([there.includes(second), first.hasAttribute('data-given')], [false, false]);
+      await pass(1);
+      assert.deepEqual([there.includes(second), first.hasAttribute('data-given'), second.hasAttribute('data-given')], [true, true, false]);
+      await pass(CLOSE_MS);
+      // One that is asked over it goes by itself.
+      act(() => void a.ask!({ title: 'Now?', confirm: 'Now' }));
+      const third = [...dom.document.querySelectorAll(scrims)].at(-1)!;
+      await act(async () => press(no()));
+      await pass(1);
+      assert.equal(third.hasAttribute('data-given'), false);
+    } finally {
+      delete proto.getAnimations;
+    }
+  });
+
 test('what asked has gone: its question and those it has waiting are answered no, and the next one’s turn comes', async () => {
   const a = { ask: null as Ask | null };
   const b = { ask: null as Ask | null };
