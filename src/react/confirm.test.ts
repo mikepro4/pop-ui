@@ -1,0 +1,268 @@
+// The question with two answers: which one has the keyboard, what is a no and what is a yes, one answer for one press,
+// the wait and the failure of what was agreed to; and `useConfirm`: one answer for each question, one question at a
+// time in a page whoever asks, and a no when what asked has gone.
+import { dom, key } from './dom.test-helper.ts';
+import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { useTestClock } from './clock.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
+import { Confirm, useConfirm, type ConfirmOptions, type ConfirmProps } from './confirm.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { MessagesProvider } from './messages-provider.ts';
+
+useTestClock();
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'] }));
+afterEach(() => {
+  cleanup();
+  // The guards of a test's last press rest: a timer left over would be taken from the next test's clock.
+  mock.timers.tick(10_000);
+  mock.timers.reset();
+});
+
+const q = <E extends Element = HTMLElement>(selector: string) => dom.document.querySelector<E>(selector) as E;
+const count = (selector: string): number => dom.document.querySelectorAll(selector).length;
+const active = () => dom.document.activeElement as HTMLElement;
+const pass = (ms: number) => act(async () => mock.timers.tick(ms));
+const buttons = () => [...dom.document.querySelectorAll<HTMLButtonElement>('[data-pu-dialog] .pu-dialog__actions button')];
+const no = () => buttons()[0]!;
+const yes = () => buttons()[1]!;
+const title = () => dom.document.querySelector('[data-pu-dialog][data-state="open"] .pu-dialog__title')?.textContent ?? null;
+/** The question goes: a task after its answer it closes, and 100 ms later the next one's turn comes. */
+const gone = async () => {
+  await pass(1);
+  assert.equal(title(), null, 'not before this one has gone');
+  await pass(100);
+};
+
+function ask(props: Partial<ConfirmProps> & { log?: unknown[] } = {}) {
+  const { log = [], ...more } = props;
+  return h(Confirm, { open: true, title: 'Replace the picture?', text: 'The one there now is not kept.', confirm: 'Replace', onAnswer: (y: boolean) => void log.push(y), ...more });
+}
+
+test('a question named by its title and said by its sentence, as narrow as they come, its quiet answer first and no close button', () => {
+  mount(ask());
+  const el = q('[data-pu-dialog]');
+  assert.equal(el.getAttribute('role'), 'alertdialog');
+  assert.equal(el.getAttribute('data-width'), 'narrow');
+  assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).textContent, 'Replace the picture?');
+  assert.equal(q(`[id="${el.getAttribute('aria-describedby')}"]`).textContent, 'The one there now is not kept.');
+  assert.deepEqual(buttons().map((b) => b.textContent), ['Cancel', 'Replace']);
+  assert.equal(count('.pu-dialog__close'), 0);
+});
+
+test('the verb has the keyboard; where it takes something away the quiet answer has it, and the verb its danger', () => {
+  const m = mount(ask());
+  same(active(), yes());
+  assert.equal(yes().getAttribute('data-tone'), 'chosen');
+  m.unmount();
+  mount(ask({ danger: true }));
+  same(active(), no());
+  assert.equal(yes().getAttribute('data-tone'), 'danger');
+});
+
+test('Esc, a press on the scrim and the quiet answer are a no, the verb a yes', () => {
+  const log: unknown[] = [];
+  mount(ask({ log }));
+  typeKey(active(), 'Escape');
+  press(q('.pu-dialog__scrim'));
+  press(no());
+  press(yes());
+  assert.deepEqual(log, [false, false, false, true]);
+});
+
+test('⌘ ↵ says yes from anywhere in it (⌃ ↵ on another platform), never where it takes something away', () => {
+  for (const [os, more, spoken] of [['mac', { metaKey: true }, 'Meta+Enter'], ['windows', { ctrlKey: true }, 'Control+Enter']] as const) {
+    dom.document.documentElement.setAttribute('data-os', os);
+    const log: unknown[] = [];
+    const m = mount(ask({ log }));
+    assert.equal(yes().getAttribute('aria-keyshortcuts'), spoken);
+    act(() => no().focus());
+    const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', ...more });
+    fire(no(), event);
+    assert.ok(event.defaultPrevented, 'the button it is pressed on is not pressed');
+    act(() => key(q('[data-pu-dialog]'), 'keydown', 'Enter', { ...more, repeat: true }));
+    assert.deepEqual(log, [true], 'held, one yes');
+    m.unmount();
+    const danger = mount(ask({ log, danger: true }));
+    assert.equal(yes().getAttribute('aria-keyshortcuts'), null);
+    act(() => key(no(), 'keydown', 'Enter', more));
+    assert.deepEqual(log, [true]);
+    danger.unmount();
+  }
+});
+
+test('one press is one answer: ↵ and Space held press once, a double click is not two', () => {
+  const log: unknown[] = [];
+  mount(ask({ log }));
+  for (const name of ['Enter', ' ']) {
+    act(() => key(yes(), 'keydown', name));
+    const held = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, repeat: true });
+    fire(yes(), held);
+    assert.ok(held.defaultPrevented);
+    act(() => key(yes(), 'keyup', name));
+  }
+  const click = (detail: number) => fire(yes(), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: 5, clientY: 5 }));
+  click(1);
+  click(2);
+  assert.deepEqual(log, [true]);
+  click(0);
+  assert.deepEqual(log, [true, true], 'the keyboard’s press has no count');
+});
+
+test('while it runs the verb turns and no answer is taken; a failure is said over the buttons, taken down as it runs again, and said again', () => {
+  const log: unknown[] = [];
+  const m = mount(ask({ log, danger: true, busy: true, error: 'It could not be deleted.' }));
+  assert.equal(yes().getAttribute('aria-busy'), 'true');
+  assert.equal(no().getAttribute('aria-disabled') ?? String(no().disabled), 'true');
+  for (const el of buttons()) press(el);
+  typeKey(active(), 'Escape');
+  press(q('.pu-dialog__scrim'));
+  act(() => key(active(), 'keydown', 'Enter', { metaKey: true }));
+  assert.deepEqual(log, []);
+  assert.equal(count('[role="alert"]'), 0, 'what the last try said is old');
+  m.render(ask({ log, danger: true, error: 'It could not be deleted.' }));
+  const first = q('[role="alert"]');
+  assert.equal(first.textContent, 'It could not be deleted.');
+  m.render(ask({ log, danger: true, busy: true, error: 'It could not be deleted.' }));
+  m.render(ask({ log, danger: true, error: 'It could not be deleted.' }));
+  assert.ok(q('[role="alert"]') !== first, 'news again to a reader');
+  press(no());
+  assert.deepEqual(log, [false]);
+});
+
+test('its quiet word: its own, the words in force, and the line of its menu', () => {
+  const registry = defineMenus({ commands: { paste: { label: 'Paste', run() {} } }, menus: { window: ['paste'] }, window: 'window' });
+  const m = mount(h(ContextMenuProvider, { registry, children: ask({ cancel: 'Keep it' }) }));
+  assert.equal(no().textContent, 'Keep it');
+  rightClick(q('.pu-dialog__title'));
+  assert.equal(q('[role="menuitem"]').textContent, 'Keep itEsc');
+  m.unmount();
+  mount(h(MessagesProvider, { messages: { overlays: { cancel: 'Abbrechen' } }, children: ask() }));
+  assert.equal(no().textContent, 'Abbrechen');
+});
+
+test('under a finger its answers stand one under the other in a sheet, the verb the lowest', () => {
+  const log: unknown[] = [];
+  mount(h('div', { 'data-density': 'touch' }, ask({ log })));
+  const el = q('[data-pu-dialog]');
+  assert.ok(el.classList.contains('pu-sheet'));
+  assert.equal(el.getAttribute('role'), 'alertdialog');
+  same(active(), yes());
+  press(q('.pu-sheet__scrim'));
+  assert.deepEqual(log, [false]);
+});
+
+// ------------------------------------------------------------------------------------------------------ useConfirm
+
+type Ask = (options: ConfirmOptions) => Promise<boolean>;
+const Q = (name: string): ConfirmOptions => ({ title: `${name}?`, confirm: 'Yes' });
+
+/** A part that asks, and draws its questions unless told not to. */
+function Asker(props: { into: { ask: Ask | null }; draws?: boolean; children?: ReactNode }) {
+  const [askIt, question] = useConfirm();
+  props.into.ask = askIt;
+  return h('div', null, props.children, props.draws === false ? null : question);
+}
+/** Asks inside act, and writes the answer down. */
+const put = (from: { ask: Ask | null }, name: string, log: unknown[]) => act(async () => void from.ask!(Q(name)).then((y) => log.push(`${name} ${y}`)));
+
+test('it asks and waits: one answer for each question, and it is there only while it is asked', async () => {
+  const a = { ask: null as Ask | null };
+  const log: unknown[] = [];
+  mount(h(StrictMode, null, h(Asker, { into: a })));
+  await put(a, 'First', log);
+  assert.equal(title(), 'First?');
+  await act(async () => press(yes()));
+  assert.deepEqual(log, ['First true']);
+  await act(async () => press(yes()));
+  await gone();
+  assert.equal(count('[data-pu-dialog]'), 0);
+  await put(a, 'Second', log);
+  await act(async () => void typeKey(active(), 'Escape'));
+  await gone();
+  assert.deepEqual(log, ['First true', 'Second false']);
+});
+
+test('one question at a time in a page, whoever asks: the next comes when the one before has gone, in the order they were asked', async () => {
+  const a = { ask: null as Ask | null };
+  const b = { ask: null as Ask | null };
+  const log: unknown[] = [];
+  mount(h('div', null, h(Asker, { into: a }), h(Asker, { into: b })));
+  await put(a, 'One', log);
+  await put(b, 'Two', log);
+  await put(a, 'Three', log);
+  assert.equal(title(), 'One?');
+  assert.equal(count('[data-pu-dialog]'), 1);
+  await act(async () => press(yes()));
+  await gone();
+  assert.equal(title(), 'Two?');
+  await act(async () => press(no()));
+  await gone();
+  assert.equal(title(), 'Three?');
+  await act(async () => press(yes()));
+  await gone();
+  assert.deepEqual(log, ['One true', 'Two false', 'Three true']);
+  assert.equal(count('[data-pu-dialog]'), 0);
+});
+
+test('what asked has gone: its question and those it has waiting are answered no, and the next one’s turn comes', async () => {
+  const a = { ask: null as Ask | null };
+  const b = { ask: null as Ask | null };
+  const log: unknown[] = [];
+  const both = (one: boolean) => h('div', null, one ? h(Asker, { key: 'a', into: a }) : null, h(Asker, { key: 'b', into: b }));
+  const m = mount(both(true));
+  await put(a, 'One', log);
+  await put(b, 'Two', log);
+  await put(a, 'Three', log);
+  await act(async () => m.render(both(false)));
+  assert.deepEqual(log, ['One false', 'Three false']);
+  assert.equal(title(), 'Two?');
+  await put(a, 'Late', log);
+  assert.equal(log.at(-1), 'Late false', 'and asked after it has gone, at once');
+  await act(async () => press(yes()));
+  assert.equal(log.at(-1), 'Two true');
+});
+
+test('a question nobody draws is answered no, with a word to who wrote it, and keeps no other waiting', async () => {
+  const a = { ask: null as Ask | null };
+  const b = { ask: null as Ask | null };
+  const log: unknown[] = [];
+  const said: string[] = [];
+  const { warn } = console;
+  console.warn = (word: string) => void said.push(word);
+  mount(h('div', null, h(Asker, { into: a, draws: false }), h(Asker, { into: b })));
+  await put(a, 'Unseen', log);
+  await put(b, 'Seen', log);
+  await pass(1);
+  console.warn = warn;
+  assert.deepEqual(log, ['Unseen false']);
+  assert.match(said.join(), /useConfirm: draw/);
+  assert.equal(title(), 'Seen?');
+});
+
+test('its question is drawn where it stands: the words in force there are its words', async () => {
+  const a = { ask: null as Ask | null };
+  mount(h(MessagesProvider, { messages: { overlays: { cancel: 'Abbrechen' } }, children: h(Asker, { into: a }) }));
+  await put(a, 'One', []);
+  assert.equal(no().textContent, 'Abbrechen');
+});
+
+test('what asked goes on before the question goes: the row it deletes is gone when the keyboard looks for its place', async () => {
+  function Rows() {
+    const [rows, setRows] = useState(['a', 'b']);
+    const [askIt, question] = useConfirm();
+    const remove = async (id: string) => {
+      if (await askIt({ title: `Delete ${id}?`, confirm: 'Delete', danger: true })) setRows((all) => all.filter((x) => x !== id));
+    };
+    return h('ul', null, rows.map((id) => h('li', { key: id }, h('button', { type: 'button', id: `delete-${id}`, onClick: () => void remove(id) }))), question);
+  }
+  mount(h(Rows));
+  focusByKeys(q('#delete-a'));
+  await act(async () => press(q('#delete-a')));
+  await act(async () => press(yes()));
+  await pass(1);
+  assert.equal(count('#delete-a'), 0);
+  assert.equal(active().id, 'delete-b');
+});

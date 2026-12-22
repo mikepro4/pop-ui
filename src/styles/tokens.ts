@@ -223,6 +223,10 @@ export const TOKENS = [
   '--pu-range-groove',
   '--pu-range-ring',
   '--pu-range-over',
+  '--pu-dialog-narrow',
+  '--pu-dialog-medium',
+  '--pu-dialog-wide',
+  '--pu-dialog-pad',
   '--pu-ink-rgb',
   '--pu-ground',
   '--pu-ground-sunken',
@@ -562,6 +566,8 @@ export const TOKENS = [
   '--pu-stops-at',
   '--pu-stops-away',
   '--pu-stops-hit',
+  '--pu-dialog-away',
+  '--pu-dialog-foot',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

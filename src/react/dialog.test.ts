@@ -1,0 +1,646 @@
+// The dialog: what it says of itself, the page that waits under it and is given back, where the keyboard goes and comes
+// back to, its ways out and the reason each gives, what was under way as it opened or closed it and answers nothing,
+// keys that are not the page's too, its form under a finger, one over another, its words, and a server's markup.
+import { contextMenu, dom, hearEsc, key, pointer, wheel } from './dom.test-helper.ts';
+import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { runFrame, useTestClock } from './clock.test-helper.ts';
+import { attachedListeners } from './listeners.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { Button } from './button.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { Dialog, type DialogProps } from './dialog.ts';
+import { layersOpen } from './layers.ts';
+import { MessagesProvider } from './messages-provider.ts';
+import { Popover } from './popover.ts';
+import { SECOND_MS } from './second-press.ts';
+import { CLOSE_MS, Sheet } from './sheet.ts';
+import { TextField } from './text-field.ts';
+
+useTestClock();
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'] }));
+afterEach(() => {
+  cleanup();
+  // The guards of a test's last press rest: a timer left over would be taken from the next test's clock.
+  mock.timers.tick(10_000);
+  mock.timers.reset();
+});
+
+const q = <E extends Element = HTMLElement>(selector: string) => dom.document.querySelector<E>(selector) as E;
+const there = (selector: string): boolean => dom.document.querySelector(selector) !== null;
+const count = (selector: string): number => dom.document.querySelectorAll(selector).length;
+const dialog = () => q('[data-pu-dialog]');
+const active = () => dom.document.activeElement as HTMLElement;
+const pass = (ms: number) => act(async () => mock.timers.tick(ms));
+const WINDOW_MS = 100;
+
+type Api = { set(open: boolean): void; show(part: boolean): void };
+
+/** A page with what opens a dialog, and the dialog. It closes when it is told to, unless `keep`. */
+function Page(props: { log?: unknown[]; keep?: boolean; dialog?: Partial<DialogProps>; density?: string; api?: { current: Api | null }; start?: boolean; children?: ReactNode }) {
+  const { log = [], keep, density, api } = props;
+  const [open, setOpen] = useState(props.start ?? false);
+  const [shown, setShown] = useState(true);
+  if (api) api.current = { set: setOpen, show: setShown };
+  return h(
+    'main',
+    { id: 'page', 'data-density': density },
+    h('div', { id: 'near', tabIndex: -1 }, shown ? h('button', { type: 'button', id: 'opener', onClick: () => setOpen(true) }, 'Open') : null, h('button', { type: 'button', id: 'beside' }, 'Beside')),
+    h('button', { type: 'button', id: 'other', onClick: () => log.push('other') }, 'Other'),
+    props.children,
+    h(Dialog, {
+      open,
+      title: 'New preset',
+      description: 'It keeps the values.',
+      onClose: (why: string) => {
+        log.push(why);
+        if (!keep) setOpen(false);
+      },
+      footer: h(Button, { id: 'save', tone: 'chosen', onClick: () => (log.push('save'), setOpen(false)), children: 'Save' }),
+      children: h('input', { id: 'name' }),
+      ...props.dialog,
+    }),
+  );
+}
+
+/** Opened as a person opens it: what opens it has the keyboard, and is pressed. */
+function opened(props: Parameters<typeof Page>[0] = {}) {
+  const m = mount(h(Page, props));
+  focusByKeys(q('#opener'));
+  press(q('#opener'));
+  return m;
+}
+
+test('closed it is one hidden element; open, a modal dialog said by its title and its sentence over an inert page; closed again the page is live at once, and it is gone 100 ms later', async () => {
+  const m = mount(h(Page));
+  assert.equal(count('[data-pu-dialog]'), 0);
+  assert.equal(count('[data-pu-dialog-home]'), 1);
+  assert.ok(q('[data-pu-dialog-home]').hidden && q('[data-pu-dialog-home]').childNodes.length === 0);
+  press(q('#opener'));
+  const el = dialog();
+  assert.equal(el.getAttribute('role'), 'dialog');
+  assert.equal(el.getAttribute('aria-modal'), 'true');
+  assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).textContent, 'New preset');
+  assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).tagName, 'H2');
+  assert.equal(q(`[id="${el.getAttribute('aria-describedby')}"]`).textContent, 'It keeps the values.');
+  assert.equal(el.getAttribute('data-state'), 'open');
+  assert.equal(el.getAttribute('data-width'), 'medium');
+  same(el.closest('.pu-dialog-layer')?.parentNode ?? null, dom.document.body);
+  assert.ok(m.host.hasAttribute('inert'), 'the page waits');
+  assert.equal(layersOpen(dom.document), 1);
+  typeKey(active(), 'Escape');
+  assert.equal(m.host.hasAttribute('inert'), false, 'live from the first moment');
+  assert.equal(dialog().getAttribute('data-state'), 'closed');
+  assert.ok(q('.pu-dialog-layer').hasAttribute('inert'), 'and what closes is not');
+  await pass(WINDOW_MS - 1);
+  assert.ok(there('[data-pu-dialog]'), 'drawn while it closes');
+  await pass(1);
+  assert.equal(count('.pu-dialog-layer'), 0);
+  assert.equal(layersOpen(dom.document), 0);
+});
+
+test('its widths, a role of its own, and a dialog without a sentence, a foot or anything in it', () => {
+  const m = mount(h(Page, { start: true, dialog: { width: 'wide', role: 'alertdialog', description: undefined, footer: undefined, children: undefined } }));
+  assert.equal(dialog().getAttribute('data-width'), 'wide');
+  assert.equal(dialog().getAttribute('role'), 'alertdialog');
+  assert.equal(dialog().getAttribute('aria-describedby'), null);
+  assert.equal(count('.pu-dialog__foot'), 0);
+  m.render(h(Page, { start: true, dialog: { width: 'narrow', error: 'It could not be saved.' } }));
+  assert.equal(dialog().getAttribute('data-width'), 'narrow');
+  assert.equal(q('.pu-dialog__foot [role="alert"]').textContent, 'It could not be saved.');
+});
+
+test('the keyboard comes in: to the dialog itself, to what is named, or to what took it as it was drawn; and goes back to what opened it', async () => {
+  opened();
+  same(active(), dialog());
+  typeKey(active(), 'Escape');
+  same(active(), q('#opener'));
+  cleanup();
+  function Named() {
+    const first = useRef<HTMLInputElement | null>(null);
+    return h(Page, { dialog: { initialFocus: first, children: h('input', { ref: first, id: 'named' }) } });
+  }
+  mount(h(Named));
+  focusByKeys(q('#opener'));
+  press(q('#opener'));
+  assert.equal(active().id, 'named');
+  cleanup();
+  // What stays live over it, a region that tells of something, has the keyboard as it closes: it keeps it.
+  const region = dom.document.createElement('div');
+  region.setAttribute('aria-live', 'polite');
+  region.innerHTML = '<button type="button" id="undo"></button>';
+  dom.document.body.append(region);
+  opened({ dialog: { children: h('input', { id: 'takes', autoFocus: true }) } });
+  assert.equal(active().id, 'takes');
+  act(() => q('#undo').focus());
+  press(q('#save'));
+  assert.equal(active().id, 'undo');
+  region.remove();
+});
+
+test('what had the focus in it goes: the keyboard stays in it, and ⇥ goes on from there', () => {
+  function Steps() {
+    const [n, setN] = useState(1);
+    return h(Dialog, { open: true, title: 'Two steps', onClose() {}, footer: h('button', { key: n, type: 'button', id: `step${n}`, onClick: () => setN(2) }, 'Next') });
+  }
+  mount(h(Steps));
+  act(() => q('#step1').focus());
+  press(q('#step1'));
+  same(active(), dialog());
+  assert.equal(typeKey(active(), 'Tab').defaultPrevented, false, 'its first control, as the browser goes');
+  typeKey(active(), 'Tab', { shiftKey: true });
+  assert.equal(active().id, 'step2', 'back from the dialog itself: its last');
+  typeKey(active(), 'Tab');
+  assert.ok(active().classList.contains('pu-dialog__close'), 'round');
+  typeKey(active(), 'Tab', { shiftKey: true });
+  assert.equal(active().id, 'step2');
+});
+
+test('⇥ from what is no stop itself (a list’s option) goes on to the stop after it, and from the last such round', () => {
+  mount(h(Dialog, { open: true, title: 'Choose', dismissible: false, onClose() {}, children: [h('button', { key: 1, type: 'button', id: 'one' }), h('div', { key: 2, id: 'option', tabIndex: -1 }), h('button', { key: 3, type: 'button', id: 'two' }), h('div', { key: 4, id: 'end', tabIndex: -1 })] }));
+  const from = (id: string, shiftKey = false) => {
+    act(() => q(`#${id}`).focus());
+    return typeKey(active(), 'Tab', { shiftKey }).defaultPrevented ? active().id : 'the browser’s';
+  };
+  assert.deepEqual([from('option'), from('option', true), from('end'), from('end', true)], ['the browser’s', 'the browser’s', 'one', 'the browser’s']);
+});
+
+test('every way out gives its reason and closes nothing by itself: Esc, a press on the scrim, the close button', () => {
+  const log: unknown[] = [];
+  const esc = hearEsc();
+  opened({ log, keep: true });
+  typeKey(active(), 'Escape');
+  press(q('.pu-dialog__scrim'));
+  press(q('.pu-dialog__close'));
+  assert.deepEqual(log, ['esc', 'scrim', 'close']);
+  assert.equal(dialog().getAttribute('data-state'), 'open');
+  assert.equal(esc.count(), 0, 'its Esc is not the page’s too');
+  // Begun inside and ended on the scrim (a selection dragged out of a field), the click is what holds both.
+  fire(q('.pu-dialog-layer'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  press(dialog());
+  assert.equal(log.length, 3);
+  const down = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  fire(q('.pu-dialog__scrim'), down);
+  assert.ok(down.defaultPrevented, 'a press on the scrim takes no focus');
+  esc.stop();
+});
+
+test('one that cannot be left: no close button, and neither Esc nor the scrim is told, or reaches the page', () => {
+  const log: unknown[] = [];
+  const esc = hearEsc();
+  opened({ log, dialog: { dismissible: false } });
+  assert.equal(count('.pu-dialog__close'), 0);
+  typeKey(active(), 'Escape');
+  press(q('.pu-dialog__scrim'));
+  assert.deepEqual(log, []);
+  assert.equal(esc.count(), 0);
+  press(q('#save'));
+  assert.deepEqual(log, ['save']);
+  esc.stop();
+});
+
+test('a key held since before it opened answers nothing in it, and one pressed in it does; Esc held is one Esc', () => {
+  const log: unknown[] = [];
+  opened({ log, keep: true });
+  const send = (name: string, repeat: boolean) => {
+    const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, repeat });
+    fire(active(), event);
+    return event.defaultPrevented;
+  };
+  act(() => q('#save').focus());
+  assert.equal(send('Enter', true), true, '↵ of the press that opened it');
+  act(() => key(active(), 'keyup', 'Enter'));
+  assert.equal(send('Enter', false), false, 'a press of its own');
+  assert.equal(send('Enter', true), false, 'and that one held is the button’s own affair');
+  assert.equal(send('Escape', false), true);
+  assert.equal(send('Escape', true), true);
+  assert.deepEqual(log, ['esc']);
+});
+
+test('the second press of the double click that opened it does nothing in it, whatever it lands on; a press later does', () => {
+  const log: unknown[] = [];
+  const click = (selector: string, detail: number) => fire(q(selector), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: 20, clientY: 20 }));
+  opened({ log, keep: true });
+  click('.pu-dialog__scrim', 2);
+  click('#save', 2);
+  assert.deepEqual(log, []);
+  click('.pu-dialog__scrim', 1);
+  assert.deepEqual(log, ['scrim']);
+  click('.pu-dialog__scrim', 2);
+  assert.deepEqual(log, ['scrim', 'scrim'], 'a double press of its own is two');
+  // A key that presses a button is a click with no count.
+  click('#save', 0);
+  assert.equal(log.at(-1), 'save');
+});
+
+test('what closed it does not press what is under it: the second press of a double click, and ↵ held on', async () => {
+  const log: unknown[] = [];
+  opened({ log });
+  const at = { bubbles: true, cancelable: true, clientX: 300, clientY: 200 };
+  const click = (el: Element, detail: number) => fire(el, new dom.MouseEvent('click', { ...at, detail }));
+  click(q('#save'), 1);
+  click(q('#other'), 2);
+  assert.deepEqual(log, ['save']);
+  await pass(SECOND_MS);
+  click(q('#other'), 1);
+  assert.deepEqual(log, ['save', 'other']);
+  press(q('#opener'));
+  act(() => q('#save').focus());
+  act(() => key(active(), 'keydown', 'Enter'));
+  click(q('#save'), 0);
+  same(active(), q('#opener'));
+  const again = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', repeat: true });
+  fire(active(), again);
+  assert.ok(again.defaultPrevented, 'the press that answered goes no further');
+  act(() => key(active(), 'keyup', 'Enter'));
+  const own = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' });
+  fire(active(), own);
+  assert.equal(own.defaultPrevented, false);
+});
+
+test('a key pressed in it is not the page’s too, but for one held beside others and its release', () => {
+  opened();
+  const heard: string[] = [];
+  const listen = (event: Event) => heard.push(`${event.type === 'keyup' ? '-' : ''}${(event as KeyboardEvent).key}`);
+  dom.addEventListener('keydown', listen);
+  dom.addEventListener('keyup', listen);
+  for (const name of ['Backspace', 'z', 'ArrowDown', 'Shift', 'Meta']) act(() => key(q('#name'), 'keydown', name));
+  act(() => key(q('#name'), 'keyup', 'z'));
+  assert.deepEqual(heard, ['Shift', 'Meta', '-z']);
+  dom.removeEventListener('keydown', listen);
+  dom.removeEventListener('keyup', listen);
+});
+
+test('the page does not scroll under it: a wheel and a key with nowhere to go in it are stopped, and are the page’s again after it', () => {
+  opened({ dialog: { children: h('div', { id: 'list', style: { overflowY: 'auto' } }) } });
+  const list = q('#list');
+  for (const [name, value] of [['scrollHeight', 300], ['clientHeight', 100]] as const) Object.defineProperty(list, name, { configurable: true, value });
+  assert.equal(wheel(q('.pu-dialog__scrim'), { deltaY: 40 }).defaultPrevented, true);
+  assert.equal(wheel(list, { deltaY: 40 }).defaultPrevented, false, 'what scrolls in it scrolls');
+  assert.equal(wheel(list, { deltaY: -40 }).defaultPrevented, true, 'at its top');
+  const down = typeKey(dialog(), 'PageDown');
+  assert.ok(down.defaultPrevented);
+  typeKey(active(), 'Escape');
+  assert.equal(wheel(q('#other'), { deltaY: 40 }).defaultPrevented, false);
+});
+
+test('its body scrolls by the keys when it is longer than its room, and a line stands where there is more', () => {
+  opened();
+  const box = q('.pu-dialog__body');
+  assert.deepEqual([dialog().hasAttribute('data-scrolls'), dialog().hasAttribute('data-above'), dialog().hasAttribute('data-below')], [false, false, false]);
+  box.style.overflowY = 'auto';
+  for (const [name, value] of [['scrollHeight', 900], ['clientHeight', 400]] as const) Object.defineProperty(box, name, { configurable: true, value });
+  const more = () => {
+    fire(box, new dom.Event('scroll'));
+    return [dialog().hasAttribute('data-scrolls'), dialog().hasAttribute('data-above'), dialog().hasAttribute('data-below')];
+  };
+  assert.deepEqual(more(), [true, false, true]);
+  typeKey(dialog(), 'ArrowDown');
+  assert.equal(box.scrollTop, 40);
+  assert.deepEqual(more(), [true, true, true]);
+  box.scrollTop = 500;
+  assert.deepEqual(more(), [true, true, false]);
+});
+
+test('typed text is kept once, before the way out is told; Esc is the field’s first', () => {
+  const log: unknown[] = [];
+  opened({ log, dialog: { children: h(TextField, { label: 'Name', value: 'Glow', onCommit: (c: { value: string }) => void log.push(`kept ${c.value}`) }) } });
+  const field = q<HTMLInputElement>('.pu-textfield__input');
+  const write = (value: string) => {
+    act(() => field.focus());
+    act(() => {
+      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+      field.dispatchEvent(new dom.Event('input', { bubbles: true }));
+    });
+  };
+  write('Dust');
+  typeKey(field, 'Escape');
+  assert.deepEqual(log, [], 'Esc puts the field back, and leaves the dialog');
+  assert.equal(field.value, 'Glow');
+  write('Sand');
+  press(q('.pu-dialog__scrim'));
+  assert.deepEqual(log, ['kept Sand', 'scrim']);
+});
+
+test('what opened it has gone: the keyboard goes to what stands nearest', () => {
+  const api: { current: Api | null } = { current: null };
+  opened({ api });
+  act(() => api.current!.show(false));
+  typeKey(active(), 'Escape');
+  assert.equal(active().id, 'beside');
+});
+
+test('a row its question deleted: the keyboard goes to the same control of the next row, then of the one before; the list gone, to what is left near it', () => {
+  function Rows() {
+    const [rows, setRows] = useState(['a', 'b', 'c']);
+    const [asked, ask] = useState<string | null>(null);
+    return h(
+      'main',
+      null,
+      h('div', null, rows.length ? h('ul', null, rows.map((id) => h('li', { key: id }, h('input', { id: `name-${id}` }), h('button', { type: 'button', id: `show-${id}` }), h('button', { type: 'button', id: `delete-${id}`, onClick: () => ask(id) })))) : null),
+      h('p', null, 'Nothing here can take it'),
+      h('div', null, h('input', { id: 'typed' }), h('button', { type: 'button', id: 'add' })),
+      h(Dialog, { open: asked !== null, title: 'Delete it?', onClose: () => ask(null), footer: h('button', { type: 'button', id: 'yes', onClick: () => (setRows(rows.filter((id) => id !== asked)), ask(null)) }) }),
+    );
+  }
+  mount(h(Rows));
+  const remove = (id: string) => {
+    focusByKeys(q(`#delete-${id}`));
+    press(q(`#delete-${id}`));
+    act(() => q('#yes').focus());
+    press(q('#yes'));
+    return active().id;
+  };
+  assert.equal(remove('b'), 'delete-c');
+  assert.equal(remove('c'), 'delete-a');
+  assert.equal(remove('a'), 'add', 'never into a field that is typed in');
+});
+
+test('what opened it stood in a popover that closed with the press: the keyboard goes to the popover’s own button', async () => {
+  function Popped() {
+    const [pop, setPop] = useState(false);
+    const [open, setOpen] = useState(false);
+    return h(
+      'div',
+      null,
+      h(Popover, { label: 'Options', open: pop, onOpenChange: setPop, trigger: h('button', { type: 'button', id: 'options' }, 'Options'), children: h('button', { type: 'button', id: 'all', onClick: () => (setPop(false), setOpen(true)) }, 'Delete all') }),
+      h(Dialog, { open, title: 'Delete all?', onClose: () => setOpen(false) }),
+    );
+  }
+  mount(h(Popped));
+  focusByKeys(q('#options'));
+  press(q('#options'));
+  act(() => q('#all').focus());
+  press(q('#all'));
+  await pass(300);
+  same(active(), dialog());
+  typeKey(active(), 'Escape');
+  assert.equal(active().id, 'options');
+});
+
+test('opened from a sheet, and over a dialog, that go with the press: the keyboard goes back to what opened those', async () => {
+  function Sheeted() {
+    const [sheet, setSheet] = useState(false);
+    const [open, setOpen] = useState(false);
+    const [over, setOver] = useState(false);
+    return h(
+      'div',
+      { 'data-density': 'touch' },
+      h('button', { type: 'button', id: 'layer', onClick: () => setSheet(true) }, 'Layer'),
+      h(Sheet, { modal: true, closable: true, detents: ['fit'], detent: sheet ? 'fit' : 'closed', onDetent: (d) => setSheet(d !== 'closed'), children: h('button', { type: 'button', id: 'delete', onClick: () => (setSheet(false), setOpen(true)) }, 'Delete') }),
+      h(Dialog, { open, title: 'Delete it?', onClose: () => setOpen(false), children: h('button', { type: 'button', id: 'sure', onClick: () => (setOpen(false), setOver(true)) }, 'Yes') }),
+      h(Dialog, { open: over, title: 'It is gone', onClose: () => setOver(false) }),
+    );
+  }
+  mount(h(Sheeted));
+  focusByKeys(q('#layer'));
+  press(q('#layer'));
+  act(() => q('#delete').focus());
+  press(q('#delete'));
+  await pass(CLOSE_MS);
+  assert.equal(count('[data-pu-dialog][data-state="open"]'), 1);
+  act(() => q('#sure').focus());
+  press(q('#sure'));
+  await pass(CLOSE_MS);
+  assert.equal(q('.pu-dialog__title').textContent, 'It is gone');
+  typeKey(active(), 'Escape');
+  assert.equal(active().id, 'layer');
+});
+
+test('one over another: Esc closes the top one alone, and the keyboard goes back into the one under it', async () => {
+  const log: unknown[] = [];
+  function Two() {
+    const [over, setOver] = useState(false);
+    return h(Page, {
+      log,
+      keep: true,
+      dialog: { children: h('div', null, h('button', { type: 'button', id: 'ask', onClick: () => setOver(true) }, 'Ask'), h(Dialog, { open: over, title: 'Leave it?', onClose: (why) => (log.push(`over ${why}`), setOver(false)) })) },
+    });
+  }
+  mount(h(Two));
+  focusByKeys(q('#opener'));
+  press(q('#opener'));
+  act(() => q('#ask').focus());
+  press(q('#ask'));
+  const [under, top] = [...dom.document.querySelectorAll<HTMLElement>('[data-pu-dialog]')] as [HTMLElement, HTMLElement];
+  same(active(), top);
+  assert.ok(under.closest('[inert]'), 'the one under it waits');
+  press(q('.pu-dialog-layer[data-state="open"]:last-of-type .pu-dialog__scrim'));
+  assert.deepEqual(log, ['over scrim'], 'a press over the one on top is not the lower one’s');
+  await pass(WINDOW_MS);
+  assert.equal(active().id, 'ask');
+  press(q('#ask'));
+  typeKey(active(), 'Escape');
+  assert.deepEqual(log, ['over scrim', 'over esc']);
+  assert.equal(active().id, 'ask');
+  assert.equal(under.closest('[inert]') === null, true);
+  typeKey(active(), 'Escape');
+  assert.equal(log.at(-1), 'esc');
+});
+
+test('it goes on saying what it said while it closes, and opened again meanwhile it is the same dialog, live, with the keyboard', async () => {
+  function Told() {
+    const [about, setAbout] = useState<string | null>(null);
+    return h('div', null, h('button', { type: 'button', id: 'about', onClick: () => setAbout('Glow') }), h(Dialog, { open: about !== null, title: about === null ? '' : `The layer ${about}`, onClose: () => setAbout(null) }));
+  }
+  mount(h(Told));
+  press(q('#about'));
+  const first = dialog();
+  typeKey(first, 'Escape');
+  assert.equal(q('.pu-dialog__title').textContent, 'The layer Glow');
+  await pass(WINDOW_MS - 20);
+  press(q('#about'));
+  same(dialog(), first);
+  assert.equal(q('.pu-dialog-layer').hasAttribute('inert'), false);
+  same(active(), first);
+  await pass(WINDOW_MS * 3);
+  assert.ok(there('[data-pu-dialog]'), 'the close that was under way is not finished');
+});
+
+test('taken off the page while it is open: the page is live and the keyboard is back where it was', () => {
+  function Holder() {
+    const [on, setOn] = useState(false);
+    return h('div', null, h('button', { type: 'button', id: 'on', onClick: () => setOn(true) }), on ? h(Dialog, { open: true, title: 'Here', onClose() {}, footer: h('button', { type: 'button', id: 'off', onClick: () => setOn(false) }) }) : null);
+  }
+  const m = mount(h(StrictMode, null, h(Holder)));
+  focusByKeys(q('#on'));
+  press(q('#on'));
+  act(() => q('#off').focus());
+  press(q('#off'));
+  assert.equal(count('[data-pu-dialog]'), 0);
+  assert.equal(m.host.hasAttribute('inert'), false);
+  assert.equal(active().id, 'on');
+});
+
+test('nothing listens at rest, before it opened and once it has gone', async () => {
+  const heard = attachedListeners();
+  const m = mount(h(Page));
+  const rest = heard.byType();
+  assert.deepEqual(rest, {});
+  press(q('#opener'));
+  assert.ok(Object.keys(heard.byType()).length > 0);
+  typeKey(active(), 'Escape');
+  act(() => key(active(), 'keyup', 'Escape'));
+  await pass(WINDOW_MS);
+  assert.deepEqual(heard.byType(), {});
+  press(q('#opener'));
+  m.unmount();
+  assert.deepEqual(heard.byType(), {});
+  heard.stop();
+});
+
+test('the theme, the density, the direction and the language of its place go with it', () => {
+  mount(h('div', { 'data-theme': 'light', dir: 'rtl', lang: 'ar' }, h(Page, { start: true })));
+  const layer = q('.pu-dialog-layer');
+  assert.deepEqual(['data-theme', 'dir', 'lang'].map((name) => layer.getAttribute(name)), ['light', 'rtl', 'ar']);
+  assert.equal(dialog().getAttribute('data-density'), 'comfortable', 'a desk’s compact page has a dialog with room');
+});
+
+// ------------------------------------------------------------------------------------------------ its menu, its words
+
+const registry = defineMenus({ commands: { about: { label: 'About this', run: () => void told.push('about') }, paste: { label: 'Paste', run() {} } }, menus: { window: ['paste'] }, window: 'window', extend: { dialog: ['about'] } });
+const told: unknown[] = [];
+
+test('a right click on it opens its own menu, never the browser’s nor the window’s; its line is the way out', async () => {
+  const log: unknown[] = [];
+  mount(h(ContextMenuProvider, { registry, children: h(Page, { log }) }));
+  press(q('#opener'));
+  assert.ok(rightClick(q('.pu-dialog__title')).defaultPrevented);
+  const lines = () => [...dom.document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
+  assert.deepEqual(lines(), ['CloseEsc', 'About this']);
+  press(q('[role="menuitem"]'));
+  await pass(200);
+  assert.deepEqual(log, ['close']);
+  press(q('#opener'));
+  assert.ok(rightClick(q('.pu-dialog__scrim')).defaultPrevented);
+  assert.equal(count('[role="menu"]'), 0, 'nothing on the scrim');
+  rightClick(q('#name'));
+  assert.equal(lines().includes('CloseEsc'), false, 'a field’s own menu is the one for its text');
+});
+
+test('without a provider a right click opens nothing; in a field it is the browser’s', () => {
+  opened();
+  assert.ok(contextMenu(dialog()).defaultPrevented);
+  assert.equal(contextMenu(q('#name')).defaultPrevented, false);
+});
+
+test('the close button is named, with its key, by the words in force', () => {
+  mount(h(MessagesProvider, { messages: { close: 'Schließen' }, children: h(Page, { start: true }) }));
+  assert.equal(q('.pu-dialog__close').getAttribute('aria-label'), 'Schließen');
+  assert.equal(q('.pu-dialog__close').getAttribute('aria-keyshortcuts'), 'Escape');
+});
+
+// -------------------------------------------------------------------------------------------------- under a finger
+
+class Watcher {
+  static made: Watcher[] = [];
+  onclose: (() => void) | null = null;
+  destroyed = false;
+  constructor() {
+    Watcher.made.push(this);
+  }
+  destroy() {
+    this.destroyed = true;
+  }
+}
+const withBack = (run: () => Promise<void> | void) => async () => {
+  Watcher.made = [];
+  (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher = Watcher;
+  try {
+    await run();
+  } finally {
+    delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
+  }
+};
+const back = () => act(() => Watcher.made.findLast((w) => !w.destroyed)?.onclose?.());
+
+/** The sheet's grabber pulled down by `dy` and let go. */
+async function pull(dy: number) {
+  const on = q('.pu-sheet__grab');
+  const say = (type: string, y: number, buttons = 1) => act(async () => pointer(on, type, 100, { y, pointerType: 'touch', pointerId: 7, buttons }));
+  await say('pointerdown', 100);
+  for (let i = 1; i <= 5; i += 1) {
+    await say('pointermove', 100 + (dy * i) / 5);
+    await act(async () => runFrame());
+  }
+  await say('pointerup', 100 + dy, 0);
+}
+
+test('under a finger it is a sheet from the foot that says the same of itself, with the same ways out', withBack(async () => {
+  const log: unknown[] = [];
+  opened({ log, keep: true, density: 'touch' });
+  const el = dialog();
+  assert.ok(el.classList.contains('pu-sheet'));
+  assert.equal(el.getAttribute('role'), 'dialog');
+  assert.equal(el.getAttribute('aria-modal'), 'true');
+  assert.equal(q(`[id="${el.getAttribute('aria-labelledby')}"]`).textContent, 'New preset');
+  assert.equal(el.getAttribute('aria-label'), null);
+  assert.equal(q(`[id="${el.getAttribute('aria-describedby')}"]`).textContent, 'It keeps the values.');
+  same(active(), el);
+  assert.equal(count('.pu-sheet__done'), 0, 'no Done beside its own buttons');
+  typeKey(active(), 'Escape');
+  press(q('.pu-sheet__scrim'));
+  press(q('.pu-dialog__close'));
+  back();
+  await pull(500);
+  assert.deepEqual(log, ['esc', 'scrim', 'close', 'esc', 'close']);
+  assert.equal(dialog().getAttribute('data-detent'), 'fit', 'kept open, it stands up again');
+  assert.equal(dialog().hasAttribute('data-dragging'), false);
+}));
+
+test('under a finger one that cannot be left stays, whatever is tried; closed by the application it goes as a sheet does', withBack(async () => {
+  const log: unknown[] = [];
+  const api: { current: Api | null } = { current: null };
+  opened({ log, api, density: 'touch', dialog: { dismissible: false } });
+  assert.equal(count('.pu-dialog__close'), 0);
+  typeKey(active(), 'Escape');
+  press(q('.pu-sheet__scrim'));
+  back();
+  back();
+  await pull(500);
+  assert.deepEqual(log, []);
+  assert.equal(dialog().getAttribute('data-state'), 'open');
+  act(() => api.current!.set(false));
+  same(active(), q('#opener'));
+  await pass(CLOSE_MS);
+  assert.equal(count('.pu-sheet'), 0);
+}));
+
+test('its form is the one it opened in: a scope that changes under it changes nothing until it opens again', async () => {
+  const m = opened();
+  m.render(h(Page, { density: 'touch' }));
+  assert.ok(there('.pu-dialog-layer') && !there('.pu-sheet'));
+  typeKey(active(), 'Escape');
+  await pass(WINDOW_MS);
+  press(q('#opener'));
+  assert.ok(there('.pu-sheet') && !there('.pu-dialog-layer'));
+});
+
+// ------------------------------------------------------------------------------------------------------- a server
+
+test('a server writes its place and nothing of it, open or closed, and the browser takes it over without a word', () => {
+  for (const start of [false, true]) {
+    const tree = h(Page, { start });
+    const html = renderToString(tree);
+    assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/);
+    const host = dom.document.createElement('div');
+    host.innerHTML = html;
+    dom.document.body.append(host);
+    const wrong: unknown[] = [];
+    const { error } = console;
+    console.error = (...args: unknown[]) => wrong.push(args[0]);
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    act(() => {
+      root = hydrateRoot(host, tree, { onRecoverableError: (e) => wrong.push(e) });
+    });
+    console.error = error;
+    assert.equal(wrong.length, 0, String(wrong[0] ?? ''));
+    assert.equal(count('[data-pu-dialog]'), start ? 1 : 0);
+    act(() => root!.unmount());
+    host.remove();
+  }
+});

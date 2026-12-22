@@ -140,3 +140,11 @@ export { Stops } from '../react/stops.ts';
 export type { StopsProps } from '../react/stops.ts';
 export { addStop, evenStops, fewerStops, moveStop, orderStops, recolourStop, removeStop, resolveStops, sampleStops, stopsToCSS } from '../colour/stops.ts';
 export type { ColourStop } from '../colour/stops.ts';
+// The surfaces that answer: a question or a form over the page, and the question with two answers before what cannot be
+// taken back. Their words are OVERLAYS_MESSAGES, replaced through MessagesProvider's `overlays`.
+export { Dialog } from '../react/dialog.ts';
+export type { DialogProps } from '../react/dialog.ts';
+export { Confirm, useConfirm } from '../react/confirm.ts';
+export type { ConfirmOptions, ConfirmProps } from '../react/confirm.ts';
+export { OVERLAYS_MESSAGES } from '../react/overlays-messages.ts';
+export type { OverlaysMessages } from '../react/overlays-messages.ts';
