@@ -11,7 +11,6 @@
 import { createElement as h, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { kindOf } from '../time/ease.ts';
 import { springFacts } from '../time/felt.ts';
-import { PRESETS } from '../time/presets.ts';
 import { spellSpring } from '../time/spring.ts';
 import type { Ease } from '../time/types.ts';
 import { CopyIcon } from '../icons/icons.ts';
@@ -142,7 +141,8 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     const { words: w, easeWords: e, key: k } = latest.current;
     const stand = standOn(at, k);
     if (kindOf(at) !== 'spring') {
-      announce(e.easeSaid(easeTitle(at, e, PRESETS), easeFigures(at, e)), doc());
+      // By its kind and its numbers: the names of the library's curves would bring them all into this pad.
+      announce(e.easeSaid(easeTitle(at, e, []), easeFigures(at, e)), doc());
       return;
     }
     const { felt, settles, bounce } = figures(stand);

@@ -536,6 +536,11 @@ test('a commit is said once, whole: how long it feels, when it settles, its boun
   assert.equal(said(), `Spring, feels 0.36 seconds, settles ${duration.toFixed(2)} seconds, bounce 0.32. Squeezed to land on the key: it settles in ${duration.toFixed(2)} s, the key is at 0.30 s`);
   await act(async () => s.settle()!.click());
   assert.match(said(), /^Spring, feels 0\.18\d? seconds, settles 0\.30 seconds, bounce 0\.32$/);
+  // One that is no spring any more, by its kind and its numbers.
+  rightClick(s.graph());
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent!.startsWith('Linear'))!.click());
+  assert.equal(s.probe.commits.at(-1)!.value, 'linear');
+  assert.match(said(), /^Linear/);
 });
 
 test('the words are the page’s: a provider’s take the place of any of them, in the page’s own figures', async () => {
