@@ -340,7 +340,7 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
       },
     },
     h(Tooltip, { label: name, kind: 'label', ...(cut ? {} : { open: false }), children: nameEl }),
-    second ? h('span', { id: factsId, className: why ? 'pu-picturefield__why' : 'pu-picturefield__facts' }, second) : null,
+    second ? h('span', { id: factsId, className: why ? 'pu-picturefield__why' : 'pu-picturefield__facts', dir: 'auto' }, second) : null,
   );
   const does = value ? words.replacePicture : words.choosePicture;
   // It goes as the field reads again: the focus goes to the button that stays, before it can be lost.
