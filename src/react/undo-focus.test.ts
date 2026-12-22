@@ -1,15 +1,17 @@
 // Focus's gestures under every kind of consumer (consumers.test-helper.ts), outside and inside <HoldCommits>: the point,
 // a corner, the crop's body, the keys, the numbers under it. One commit of the whole value, one step of history, the end
 // the same as under a consumer of commits only, undo back exactly to where it began; Esc cancels.
-import { dom, key } from './dom.test-helper.ts';
-import { useTestClock } from './clock.test-helper.ts';
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act } from 'react';
-import { CONSUMERS, holds, judge, judgeTwo, pageSets, typeInto, within, type Probe } from './consumers.test-helper.ts';
-import { down, drag, lay, mountFocus, move, press, START, up } from './focus.test-helper.ts';
+import { act, createElement as h, type ReactNode } from 'react';
+import { CONSUMERS, holds, inHold, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, within, type Probe } from './consumers.test-helper.ts';
+import { down, drag, lay, mountFocus, move, press, RATIO, START, up } from './focus.test-helper.ts';
 import type { FocusValue } from './focus-point-math.ts';
-import { cleanup } from './render.test-helper.ts';
+import { Focus } from './focus-point.ts';
+import { Popover } from './popover.ts';
+import { cleanup, mount } from './render.test-helper.ts';
 
 useTestClock();
 let unlay = lay();
@@ -142,4 +144,27 @@ test('Focus, inside <HoldCommits> and outside: a gesture the application refused
       assert.deepEqual(second!.value, { ...from, crop: { ...C, left: 0.3 } }, what);
       cleanup();
     }
+});
+
+test('Focus in a popover, inside <HoldCommits> and outside: a number typed or stepped, then a press outside: one commit, as the field is left', async () => {
+  function InPopover({ probe }: { probe: Probe<FocusValue> }): ReactNode {
+    const c = useConsumer(probe);
+    return h(Popover, { label: 'Picture', defaultOpen: true, trigger: h('button', { type: 'button' }), children: h(Focus, { picture: null, ratio: RATIO, ...c }) });
+  }
+  for (const held of [false, true])
+    for (const how of ['typed', 'stepped'] as const)
+      for (const consumer of CONSUMERS) {
+        within.held = held;
+        const probe = newProbe<FocusValue>(consumer, START);
+        mount(inHold(h(InPopover, { probe })));
+        const field = dom.document.querySelectorAll<HTMLInputElement>('.pu-popover input')[2]!;
+        await act(async () => field.focus());
+        if (how === 'typed') await typeInto(field, '21');
+        else await press(field, 'ArrowUp');
+        await act(async () => pointer(dom.document.body, 'pointerdown', 5));
+        await frame();
+        assert.ok(dom.document.querySelector('.pu-popover') === null, 'it closes');
+        holds(await judge(probe, { reference: { ...START, crop: { ...C, left: 0.21 } } }), `${how}, ${consumer}${held ? ', held' : ''}`);
+        cleanup();
+      }
 });
