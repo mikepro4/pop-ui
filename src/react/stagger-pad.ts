@@ -169,13 +169,14 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
     // Drawn again: a spring worn on the pad is a line of words where a curve has its handles.
     setWorn(pace);
   };
-  const keep = (pace: Ease): void => {
-    setRecent((had) => [pace, ...had.filter((e) => e !== pace)].slice(0, RECENT_KEPT));
+  /** A curve kept: `false` when the application did not take it, and then it is not one of the recent. */
+  const keep = (pace: Ease): unknown => {
     const tried = rest.current;
     rest.current = null;
     const from = tried ? run.take(tried) : null;
-    if (tried && from) run.commit({ ...from, pace }, tried);
-    else run.set((now) => ({ ...now, pace }), 'set');
+    const taken = tried && from ? run.commit({ ...from, pace }, tried) : run.set((now) => ({ ...now, pace }), 'set');
+    if (taken !== false) setRecent((had) => [pace, ...had.filter((e) => e !== pace)].slice(0, RECENT_KEPT));
+    return taken;
   };
 
   // ------------------------------------------------------------------------------------------ the keys, the menu
