@@ -52,6 +52,10 @@ test('what marks the bar takes no press, and is a true circle', () => {
   for (const part of ['.pu-stops__tag', '.pu-stops__mixed']) assert.equal(decl(part, 'pointer-events'), 'none', part);
 });
 
+test('in Lights, with its tones marked on it, this bar is the sequence’s own: the one Lights draws is not shown', () => {
+  assert.equal(decl('.pu-lights__sequence:has(.pu-stops[data-ticks]) > .pu-lights__bar', 'display'), 'none');
+});
+
 test('chosen and focused are rings: neither changes a stop’s box', () => {
   for (const b of blocks.filter((x) => /\[data-chosen\]$|:focus-visible/.test(whole(x)) && !/not\(/.test(whole(x)))) for (const d of b.decls) assert.ok(!/^(width|height|min-|max-|margin|padding|border$|inset|top|left)/.test(d.prop), `${whole(b)}: ${d.prop}`);
   assert.match(decl('.pu-stops__stop:focus-visible > .pu-swatch > .pu-swatch__shape', 'outline') ?? '', /--pu-accent/);

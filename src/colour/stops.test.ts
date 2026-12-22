@@ -209,6 +209,9 @@ test('spread evenly, and read from the other end', () => {
   const list: ColourStop[] = [[0, '#a00000'], [0.1, '#00a000', 'green'], [1, '#ffffff']];
   assert.deepEqual(reverseStops(list), [[0, '#ffffff'], [0.9, '#00a000', 'green'], [1, '#a00000']]);
   assert.deepEqual(reverseStops(reverseStops(list)), list);
+  const fine: ColourStop[] = [[0, '#a00000'], [0.125, '#00a000'], [0.3337, '#0000a0'], [1, '#ffffff']];
+  assert.deepEqual(reverseStops(fine).map(([at]) => at), [0, 0.6663, 0.875, 1], 'to the last figure');
+  assert.deepEqual(reverseStops(reverseStops(fine)), fine);
   assert.equal(widestPlace(list), 0.55);
   assert.equal(widestPlace(evenStops([[0, '#a'], [0.4, '#b'], [1, '#c']])), 0.25);
 });
@@ -221,6 +224,9 @@ test('fewer: the ends and the stops that tell its shape best are kept, as they w
   for (const i of [0, 6, 7, 8, 10]) assert.ok(kept.includes(run[i]!), `${i}`);
   assert.ok(fewerStops(run, 11) === run && fewerStops(run, 50) === run);
   assert.deepEqual(fewerStops(run, 1).map((s) => s[2]), ['n0', 'n10']);
+  // One colour throughout, and only its opacity turns: twice, neither in the middle of what is left.
+  const veil: ColourStop[] = Array.from({ length: 11 }, (_, i) => [i / 10, i === 2 || i === 7 ? '#3366cc00' : '#3366cc']);
+  assert.deepEqual([5, 8].map((most) => [veil[2]!, veil[7]!].filter((stop) => fewerStops(veil, most).includes(stop)).length), [2, 2]);
   const odd = run.map((stop, i): ColourStop => (i === 5 ? [0.5, 'no colour'] : stop));
   assert.ok(!fewerStops(odd, 10).includes(odd[5]!), 'one that shows nothing goes first');
 });

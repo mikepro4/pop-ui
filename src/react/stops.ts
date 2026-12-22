@@ -695,18 +695,10 @@ export function Stops(props: StopsProps): JSX.Element {
     const kept = new Set(fewerStops(shown, half));
     return list.filter((_, i) => kept.has(shown[i]!));
   };
-  /** The stop to choose in a sequence thinned: the one nearest to where the chosen stood. */
-  const nearest = (left: Sequence): number | undefined => {
-    const chosen = chosenNow();
-    return chosen === null ? undefined : nearestStop(left, ordered[chosen]![0]);
-  };
-  const turned = (): number | undefined => {
-    const chosen = chosenNow();
-    return chosen === null ? undefined : count - 1 - chosen;
-  };
-  const byMenu = (change: (list: Sequence) => Sequence, called: string, to?: () => number | undefined) => (): void => {
+  /** The stop chosen is then found again as it is after a change made elsewhere: at its other place, or the nearest to it. */
+  const byMenu = (change: (list: Sequence) => Sequence, called: string) => (): void => {
     settle();
-    act(change, 'menu', called, to?.());
+    act(change, 'menu', called);
   };
   const pasted = (text: string): void => {
     const { props: p, words: w } = latest.current;
@@ -722,8 +714,8 @@ export function Stops(props: StopsProps): JSX.Element {
   const lines: MenuEntry[] = [
     { id: 'add', label: words.addStop, disabled: off || (count >= max ? words.stopsFull(max) : !putStop(ordered, widestPlace(ordered), max)), onSelect: () => void addAt(widestPlace(orderStops(standing())), 'menu') },
     { id: 'even', label: words.evenStops, disabled: off || mixed || evenStops(ordered) === ordered, onSelect: byMenu(evenStops, words.evenStops) },
-    { id: 'reverse', label: words.reverseStops, disabled: off || mixed, onSelect: byMenu(reverseStops, words.reverseStops, turned) },
-    { id: 'fewer', label: words.fewerStops, ...(count > MANY ? { hint: words.fewerFromTo(count, half) } : {}), disabled: off || mixed || count <= MANY, onSelect: byMenu(thin, words.fewerStops, () => nearest(thin(ordered))) },
+    { id: 'reverse', label: words.reverseStops, disabled: off || mixed, onSelect: byMenu(reverseStops, words.reverseStops) },
+    { id: 'fewer', label: words.fewerStops, ...(count > MANY ? { hint: words.fewerFromTo(count, half) } : {}), disabled: off || mixed || count <= MANY, onSelect: byMenu(thin, words.fewerStops) },
     { type: 'separator' },
     { id: 'copy', label: words.copyStops, disabled: loading || mixed, onSelect: () => void clipboard()?.writeText(stopsToCSS(seen(orderStops(standing())), latest.current.props.sample)).catch(() => undefined) },
     {

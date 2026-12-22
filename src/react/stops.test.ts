@@ -393,6 +393,12 @@ test('a press gives its stop the keyboard without the keyboard’s ring', async 
   await drag('.pu-stops__lane', [[0.5]]);
   tapKey('ArrowRight');
   assert.deepEqual(asked, [{ preventScroll: true, focusVisible: false }, { preventScroll: true }]);
+  // And the browser does not then give it to what is under the pointer.
+  for (const part of [at('.pu-stops__bar'), at('.pu-stops__lane'), stop(2)]) {
+    const event = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+    fire(part, event);
+    assert.ok(event.defaultPrevented, part.className);
+  }
 });
 
 test('uncontrolled, it keeps its own', async () => {
@@ -597,13 +603,26 @@ test('a stop is chosen on the press, and dragged between its neighbours past the
   assert.deepEqual([to.commits[0]!.label, said()], ['Move colour', 'Move colour, 2 of 3 at 99.9%']);
 });
 
-test('the ends stay; a press far from any stop takes hold of none; the nearest is taken', async () => {
-  show();
-  await drag('.pu-stops__lane', [[0], [0.3]]);
-  await drag('.pu-stops__lane', [[0.25], [0.6]]);
-  assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, chosen()], [0, 0, 0, 0]);
-  await drag('.pu-stops__lane', [[0.45], [0.55]]);
-  assert.deepEqual(places(), [0, 0.6, 1], 'by as much as the hand went');
+test('the ends stay; a press takes hold of the stop nearest to it within 12 px, a finger’s within 22, and past that of none', async () => {
+  for (const [by, far, near] of [['mouse', 13, 11], ['touch', 23, 21]] as const) {
+    show();
+    await drag('.pu-stops__lane', [[0], [0.3]], 'up', { pointerType: by });
+    for (const from of [0.3, 0.5 - far / 200, 0.5 + far / 200]) await drag('.pu-stops__lane', [[from], [from + 0.1], [from + 0.2]], 'up', { pointerType: by });
+    assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, to.chosen, chosen()], [0, 0, 0, [], 0], by);
+    await drag('.pu-stops__lane', [[0.5 + near / 200], [0.6 + near / 200]], 'up', { pointerType: by });
+    assert.deepEqual([chosen(), places()], [1, [0, 0.6, 1]], `${by}: by as much as the hand went`);
+    cleanup();
+  }
+});
+
+test('of two stops as near to a press, the one chosen is taken', async () => {
+  for (const one of [1, 2]) {
+    show({ start: [[0, '#101418'], [0.46875, '#d2467a'], [0.53125, '#3cb4c8'], [1, '#f0c04a']] });
+    await focus(stop(one));
+    await drag('.pu-stops__lane', [[0.5]]);
+    assert.equal(chosen(), one);
+    cleanup();
+  }
 });
 
 test('dragged off the lane it is taken away on release, the bar shown without it; back on the lane it stays', async () => {
@@ -791,16 +810,21 @@ test('I picks the chosen stop’s colour from the screen', async () => {
   }
 });
 
-test('the keys are the stop’s: an application’s own arrows and Delete hear none of them; ⌘ and an arrow is not its', async () => {
+test('the keys are the stop’s: an application’s own arrows and Delete hear none of them; with ⌘ or ⌃ an arrow, ⌫ and ⌦ are not its', async () => {
   show();
   const heard: string[] = [];
   const hear = (event: Event): void => void heard.push((event as KeyboardEvent).key);
   dom.addEventListener('keydown', hear);
   await focus(stop(1));
   for (const name of ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'Delete', 'Enter']) key(name);
-  key('ArrowRight', { metaKey: true });
+  assert.deepEqual([heard, to.commits.length, places()], [[], 1, [0, 1]]);
+  setValue(THREE);
+  await focus(stop(1));
+  const theirs = ['ArrowRight', 'Backspace', 'Delete'];
+  for (const held of [{ metaKey: true }, { ctrlKey: true }]) for (const name of theirs) assert.ok(!key(name, held).defaultPrevented, name);
+  for (const name of theirs.slice(1)) key(name, { altKey: true });
   dom.removeEventListener('keydown', hear);
-  assert.deepEqual(heard, ['ArrowRight']);
+  assert.deepEqual([heard, to.commits.length, places()], [[...theirs, ...theirs, 'Backspace', 'Delete'], 1, [0, 0.5, 1]]);
 });
 
 test('a drag owns the stop: keys pressed meanwhile do nothing', async () => {
@@ -1059,6 +1083,39 @@ test('from its button: spread evenly, and half as many past eight', async () => 
   assert.ok(value.some((s) => s[0] === 0.7 && s[1] === '#808080' && s[2] === 'coral'));
 });
 
+for (const kept of ['the part', 'the application'] as const)
+  test(`turned round, the stop chosen is still the one chosen, at its other place; of fewer, it is or the nearest to it; ${kept} keeps the choice`, async () => {
+    const picks = (one: number): Props => (kept === 'the part' ? {} : { picks: one });
+    // Two of one colour, so that only its place tells which it is.
+    const start: Sequence = [[0, '#101418'], [0.2, '#d2467a'], [0.4, '#d2467a'], [1, '#f0c04a']];
+    for (const one of [0, 1, 2]) {
+      show({ start, ...picks(0) });
+      await focus(stop(one));
+      const element = stop(one);
+      to.chosen = [];
+      key('F10', { shiftKey: true });
+      press(line('Reverse'));
+      await frame();
+      assert.deepEqual([chosen(), to.chosen, places()], [3 - one, [3 - one], [0, 0.6, 0.8, 1]], `${one}`);
+      same(stop(chosen()), element);
+      same(dom.document.activeElement, element);
+      cleanup();
+    }
+    // 11 to 6: one that is kept, and one that is not, which leaves the choice and the keyboard to the nearest.
+    const run: Sequence = Array.from({ length: 11 }, (_, i) => [i / 10, i === 7 ? '#ff0000' : `#${(16 + i * 8).toString(16).repeat(3)}`]);
+    for (const [one, place] of [[7, 0.7], [4, 0.3]] as const) {
+      show({ start: run, ...picks(0) });
+      await focus(stop(one));
+      to.chosen = [];
+      key('F10', { shiftKey: true });
+      press(line('Fewer'));
+      await frame();
+      assert.deepEqual([value.length, places().includes(one / 10), places()[chosen()], to.chosen.length], [6, one / 10 === place, place, 1], `${one}: ${places().join(' ')}`);
+      same(dom.document.activeElement, stop(chosen()));
+      cleanup();
+    }
+  });
+
 test('copied as CSS with its named colours of the moment; pasted from CSS or codes; what holds no colours changes nothing', async () => {
   let clip = '';
   Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void (clip = t), readText: async () => clip } });
@@ -1086,6 +1143,26 @@ test('copied as CSS with its named colours of the moment; pasted from CSS or cod
   show({ start: [[0, '#101418'], [1, '#000000', 'lagoon']], sample: steps });
   await choose('Copy');
   assert.deepEqual([clip, clip === seen], [stopsToCSS([[0, '#101418'], [1, '#3cb4c8']], steps), false]);
+});
+
+test('pasted into a loop, its last takes the first’s colour; pasted where no opacity is kept, none is', async () => {
+  let clip = '';
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: async () => clip } });
+  const paste = async (text: string): Promise<void> => {
+    clip = text;
+    press(at('.pu-stops__head .pu-iconbutton'));
+    await act(async () => press(line('Paste')));
+  };
+  show({ closes: true, start: [[0, '#d2467a'], [0.5, '#2a6fd6'], [1, '#d2467a']] });
+  await paste('linear-gradient(#111111, #222222 30%, #333333)');
+  assert.deepEqual([to.commits.length, value], [1, [[0, '#111111'], [0.3, '#222222'], [1, '#111111']]]);
+  cleanup();
+  for (const alpha of [true, false]) {
+    show({ alpha });
+    await paste('#11223380, #445566cc');
+    assert.deepEqual([to.commits.length, value], [1, alpha ? [[0, '#11223380'], [1, '#445566cc']] : [[0, '#112233'], [1, '#445566']]]);
+    cleanup();
+  }
 });
 
 test('a pasted text that comes once it has gone is not taken', async () => {
@@ -1169,6 +1246,9 @@ test('several that differ: an empty bar and no stops; any change sets them all',
   show({ mixed: true });
   assert.deepEqual([at('.pu-stops__mixed').textContent, names().length, room(), find('[role="listbox"]') === null], ['Mixed', 0, ['pu-stops__colour 0', 'pu-stops__rest 0'], true], 'its row keeps its room, empty');
   assert.equal(at('.pu-stops').getAttribute('aria-description'), 'Mixed');
+  // Its lane shows none, so a press where one of the list given would be takes hold of nothing.
+  await drag('.pu-stops__lane', [[0.5], [0.6]]);
+  assert.deepEqual([to.inputs.length, to.commits.length, to.chosen], [0, 0, []]);
   // A stop added and pulled off again: nothing is changed, so nothing is set.
   await drag('.pu-stops__bar', [[0.25], [0.3, 80]]);
   assert.deepEqual([to.commits.length, to.cancels.length], [0, 1]);
@@ -1260,6 +1340,20 @@ test('a finger’s tap on the bar adds; a double tap adds one; a swipe over it a
   assert.deepEqual([to.inputs.length, to.commits.length], [swipe, 2]);
 });
 
+test('a finger’s tap by a side of the screen, where the system’s own swipes begin, adds nothing', async () => {
+  finger();
+  const wide = dom.innerWidth;
+  // The lane against each side in turn, and no stop where it is tapped.
+  for (const [i, [left, edge, within]] of ([[0, 15, 17], [wide - 200, wide - 15, wide - 17]] as const).entries()) {
+    placeAt(at('.pu-stops__lane'), { left, top: 120, width: 200, height: 18 });
+    for (const [x, added] of [[edge, i], [within, i + 1]] as const) {
+      press(at('.pu-stops__bar'), { ...touch, clientX: x, clientY: 110 });
+      assert.equal(to.commits.length, added, `${x} of ${wide}`);
+      await wait(400);
+    }
+  }
+});
+
 test('a finger drags a stop through the capture’s hand-over, and pulls it 60 px off to take it away', async () => {
   finger();
   implicitCapture(at('.pu-stops__lane'), stop(1));
@@ -1303,6 +1397,20 @@ test('a second finger is a cancel, and a hold opens the menu and adds nothing as
   fire(bar, new dom.PointerEvent('pointerup', { bubbles: true, cancelable: true, ...touch, pointerId: 3, clientX: 150, clientY: 110 }));
   fire(bar, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 150, clientY: 110 }));
   assert.equal(to.commits.length, 0);
+});
+
+test('a finger that has held a stop, and so has its menu, carries it nowhere as it moves on', async () => {
+  finger();
+  implicitCapture(at('.pu-stops__lane'), stop(1));
+  await drag('.pu-stops__lane', [[0.5]], 'none', touch);
+  await wait(480);
+  assert.ok(menuLines().length > 0);
+  for (const x of [220, 240, 260]) {
+    await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', x, { y: 129, ...touch }));
+    await frame();
+  }
+  await lift('.pu-stops__lane', [0.8], touch);
+  assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, places(), chosen()], [0, 0, 0, [0, 0.5, 1], 1]);
 });
 
 test('with the picker’s sheet up, another stop tapped is the one in it, begun anew; each change is its own stop’s', async () => {
@@ -1450,6 +1558,7 @@ test('inside Lights: a stop dragged is one commit of the whole arrangement, and 
   mount(h(Lit));
   lay();
   assert.ok(Math.abs(Number(at('.pu-stops__tick').style.getPropertyValue('--pu-stops-at')) - 0.7) < 0.02);
+  assert.ok(find('.pu-lights__sequence > .pu-lights__bar') !== null && find('.pu-lights__sequence .pu-stops[data-ticks]') !== null, 'what its stylesheet hides, and by what');
   await drag('.pu-stops__lane', [[0.5], [0.7]], 'none');
   assert.deepEqual([now.sequence[1], commits.length], [[0.7, '#ff0000'], 0]);
   await lift('.pu-stops__lane', [0.7]);
