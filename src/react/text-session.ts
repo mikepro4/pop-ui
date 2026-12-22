@@ -35,7 +35,7 @@ type Session = {
 };
 
 /** Whether there is something to keep or to put back. */
-const changed = (now: Session | null): now is Session => now !== null && (now.mixed ? now.told !== null && !now.undone : now.text !== now.began);
+const changed = (now: Session | null): boolean => now !== null && (now.mixed ? now.told !== null && !now.undone : now.text !== now.began);
 
 export type TextSession = {
   /** The text to draw. */
