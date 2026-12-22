@@ -28,7 +28,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTouchScope } from './density.ts';
 import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchSize, watchViewport } from './float.ts';
-import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
 import { useLayer } from './layers.ts';
@@ -106,7 +106,10 @@ export function Popover(props: PopoverProps): JSX.Element {
     if (how === 'tab') {
       closing.current = 'returned';
       returnFocus(doc(), opener.current);
-    } else if (how === 'outside') closing.current = 'outside';
+    } else if (how === 'outside') {
+      closing.current = 'outside';
+      leaveFocus(surface.current);
+    }
     setOpen(false);
   };
 
@@ -353,6 +356,7 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
   const [at, setAt] = useState<Detent>(first);
   // A press outside put focus where it landed: closing gives nothing back. Forgotten when it opens again.
   const pressedOutside = useRef(false);
+  const sheetEl = useRef<HTMLDivElement | null>(null);
   useBrowserLayoutEffect(() => {
     if (open) pressedOutside.current = false;
   }, [open]);
@@ -382,6 +386,7 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
         : {
             outside: () => {
               pressedOutside.current = true;
+              leaveFocus(sheetEl.current);
               latest.current.close('outside');
             },
           }),
@@ -392,6 +397,7 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
   const theirRef = props.ref;
   const named = useCallback(
     (el: HTMLDivElement | null) => {
+      sheetEl.current = el;
       if (el && el.id !== props.id) el.id = props.id;
       setRefs(el, theirRef);
     },

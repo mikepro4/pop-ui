@@ -28,7 +28,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { followScope, watchSize } from './float.ts';
-import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
@@ -333,6 +333,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           const choices: (Detent | 'closed')[] = [...l.places, ...(l.closable ? (['closed'] as const) : [])];
           const landed = landing({ height: p.from - at.dy, speed, places: choices, heightOf: l.heightOf });
           l.write(l.heightOf(landed), false);
+          if (landed === 'closed') leaveFocus(sheet.current);
           l.go(landed);
         },
         onCancel: () => {
@@ -594,7 +595,11 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           ? createElement('span', { className: 'pu-sheet__spacer' })
           : createElement(
               'button',
-              { type: 'button', className: 'pu-sheet__done', onClick: () => (whenDone ? whenDone() : go(closable || modal ? 'closed' : lowest)) },
+              { type: 'button', className: 'pu-sheet__done', onClick: () => {
+                leaveFocus(sheet.current);
+                if (whenDone) whenDone();
+                else go(closable || modal ? 'closed' : lowest);
+              } },
               doneWord,
             ),
       )
@@ -657,7 +662,9 @@ function SheetBase(props: SheetProps): JSX.Element | null {
                   // A press on the scrim keeps focus where it is; its click (after the finger lifts) closes.
                   onMouseDown: (event: { preventDefault(): void }) => event.preventDefault(),
                   onClick: () => {
-                    if (latest.current.open) close();
+                    if (!latest.current.open) return;
+                    leaveFocus(sheet.current);
+                    close();
                   },
                   // The scrim stands for nothing: a finger's hold on it opens no menu, the phone's or ours.
                   onContextMenu: preventMenu,

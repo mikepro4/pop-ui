@@ -160,6 +160,19 @@ export function returnFocus(doc: Document, opener: Opener): void {
   if (below && (take(focusables(below)[0]) || take(below))) return;
 }
 
+/**
+ * Leaves what has the focus inside a surface, as a press elsewhere in a page does, before that press takes the surface
+ * away: a field hears that it is left while it is still there, and keeps what was typed. (Taken away with the focus in
+ * it, it would hear nothing, and typing cut short is taken back.) It is left for nothing, as such a press leaves it, and
+ * then the surface itself takes the focus, so that where it goes as the surface closes is decided as ever.
+ */
+export function leaveFocus(surface: HTMLElement | null | undefined): void {
+  const at = surface?.ownerDocument.activeElement as HTMLElement | null | undefined;
+  if (!surface || !at || at === surface || !surface.contains(at)) return;
+  at.blur();
+  surface.focus({ preventScroll: true });
+}
+
 /** Whether focus is in `el`, or was lost with it (on the body or nowhere). */
 export function focusIsIn(doc: Document, el: Element | null): boolean {
   const at = doc.activeElement;

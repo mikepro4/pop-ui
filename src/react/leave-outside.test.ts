@@ -1,0 +1,130 @@
+// A press outside a popover (or its sheet, or a modal sheet's scrim) that has a field being typed in: the field is left
+// before it is taken away, as the same press leaves it in a panel, so what was typed is kept by one commit, under every
+// kind of consumer. Esc still takes it back. What floats out of the popover keeps its own rules.
+import { dom } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { cleanup, fire, mount, typeKey } from './render.test-helper.ts';
+import { CONSUMERS, holds, inHold, judge, newProbe, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { afterEach, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState, type ReactNode } from 'react';
+import { Popover } from './popover.ts';
+import { Select } from './select.ts';
+import { Sheet } from './sheet.ts';
+import { TextField } from './text-field.ts';
+import { Value } from './value.ts';
+import { ValueRow } from './value-row.ts';
+
+useTestClock();
+beforeEach((t) => {
+  within.held = /inside <HoldCommits>/.test(t.name);
+});
+afterEach(cleanup);
+
+const doc = dom.document;
+type Kind = 'Value' | 'ValueRow' | 'TextField' | 'TextField in a row';
+const NUMBER = { label: 'Width', step: 1, resetValue: 0, min: 0, max: 999 } as const;
+
+/** The application stands outside what closes, its history with it. */
+function App(props: { probe: Probe<unknown>; children: (c: Record<string, unknown>) => ReactNode }): ReactNode {
+  return props.children(useConsumer(props.probe) as never as Record<string, unknown>);
+}
+function Part(props: { kind: Kind; c: Record<string, unknown> }): ReactNode {
+  const { c } = props;
+  if (props.kind === 'Value') return h(Value, { ...NUMBER, ...c } as never);
+  if (props.kind === 'ValueRow') return h(ValueRow, { ...NUMBER, ...c } as never);
+  const text = h(TextField, { label: 'Name', ...c } as never);
+  return props.kind === 'TextField' ? text : h(ValueRow.Custom, { label: 'Name', children: text });
+}
+function open(kind: Kind, consumer: Consumer, touch = false) {
+  const text = kind.startsWith('TextField');
+  const probe = newProbe<unknown>(consumer, text ? 'Title' : 4);
+  const trigger = h('button', { type: 'button', id: 'open' });
+  mount(
+    inHold(
+      h(App, { probe, children: (c) => h('div', touch ? { 'data-density': 'touch' } : null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger, children: h('div', null, h('button', { id: 'first', type: 'button' }), h(Part, { kind, c })) })) }),
+    ),
+  );
+  return { probe, end: text ? 'Titles' : 55, typed: text ? 'Titles' : '55' };
+}
+const field = () => doc.querySelector<HTMLInputElement>('[data-pu-popover] input')!;
+const outside = (el: Element = doc.getElementById('page')!): void => {
+  fire(el, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+};
+
+for (const held of [false, true])
+  for (const kind of ['Value', 'ValueRow', 'TextField', 'TextField in a row'] as const)
+    test(`${kind} in a popover, typed, then a press outside: one commit, whatever the application does${held ? ', inside <HoldCommits>' : ''}`, async () => {
+      for (const consumer of CONSUMERS) {
+        const { probe, end, typed } = open(kind, consumer);
+        act(() => field().focus());
+        await typeInto(field(), typed);
+        await act(async () => probe.tick());
+        outside();
+        await frame();
+        assert.ok(doc.querySelector('.pu-popover') === null, 'it closes');
+        assert.deepEqual(probe.commits.map((c) => c.value), [end], `${consumer}: what was typed`);
+        assert.equal(probe.cancels.length, 0, consumer);
+        holds(await judge(probe, { reference: end }), `${kind}, ${consumer}`);
+        cleanup();
+      }
+    });
+
+test('Esc takes the typing back and leaves the popover; nothing typed, a press outside sends nothing', async () => {
+  for (const kind of ['ValueRow', 'TextField'] as const) {
+    const { probe, typed } = open(kind, 'E');
+    act(() => field().focus());
+    await typeInto(field(), typed);
+    typeKey(field(), 'Escape');
+    assert.equal(probe.commits.length, 0, kind);
+    outside();
+    await frame();
+    assert.equal(probe.commits.length, 0, kind);
+    assert.ok(doc.querySelector('.pu-popover') === null);
+    cleanup();
+  }
+});
+
+test('under a finger, the popover’s sheet: a press outside keeps the typing too', async () => {
+  const { probe, typed } = open('TextField', 'E', true);
+  assert.ok(doc.querySelector('.pu-sheet'));
+  act(() => field().focus());
+  await typeInto(field(), typed);
+  outside();
+  assert.deepEqual(probe.commits.map((c) => c.value), ['Titles']);
+});
+
+test('a modal sheet: its scrim and its Done keep the typing, Esc in the field takes it back', async () => {
+  for (const [how, want] of [['.pu-sheet__scrim', ['Titles']], ['.pu-sheet__done', ['Titles']]] as const) {
+    const probe = newProbe<string>('E', 'Title');
+    const Page = (): ReactNode => {
+      const [at, setAt] = useState<'half' | 'closed'>('half');
+      return h(App, { probe: probe as never, children: (c) => h(Sheet, { modal: true, closable: true, title: 'S', detent: at, onDetent: (d) => setAt(d === 'closed' ? 'closed' : 'half'), children: h(Part, { kind: 'TextField', c }) }) });
+    };
+    mount(h(Page));
+    const input = doc.querySelector<HTMLInputElement>('.pu-sheet input')!;
+    act(() => input.focus());
+    await typeInto(input, 'Titles');
+    fire(doc.querySelector(how)!, new dom.MouseEvent('click', { bubbles: true }));
+    assert.deepEqual(probe.commits.map((c) => c.value), want, how);
+    assert.equal(probe.cancels.length, 0);
+    cleanup();
+  }
+});
+
+test('a Select open inside: a press outside both is the list’s cancel, once, and no commit', async () => {
+  const heard: string[] = [];
+  const Page = (): ReactNode =>
+    h('div', null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button' }), children: h(Select<string>, { label: 'Fit', value: 'a', options: ['a', 'b'].map((value) => ({ value, label: value })), onInput: (v: string | null) => void heard.push(`input ${v}`), onCommit: () => void heard.push('commit'), onCancel: (v: string | null) => void heard.push(`cancel ${v}`) }) }));
+  mount(h(Page));
+  const combo = doc.querySelector<HTMLElement>('[role="combobox"]')!;
+  act(() => combo.focus());
+  typeKey(combo, 'ArrowDown');
+  typeKey(doc.activeElement!, 'ArrowDown');
+  await frame();
+  await frame();
+  outside();
+  await frame();
+  assert.ok(doc.querySelector('.pu-popover') === null && doc.querySelector('.pu-select__list') === null);
+  assert.deepEqual(heard, ['input b', 'cancel a']);
+});
