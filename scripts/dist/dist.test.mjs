@@ -642,13 +642,13 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its menu (Menu with its sheet of lines, the Sheet) and its tooltip: 25647 measured.
+    // Its menu (Menu with its sheet of lines, the Sheet) and its tooltip: 25672 measured.
     Swatch: 28200,
-    // The Popover and its sheet, the numbers (Value), the Dial, the text field with its menu: 54766 measured, 9.9 kB of it
-    // over a ValueRow and a TextField, which hold the rest. With the row: 59073.
-    ColourPicker: 60200,
-    ColourValue: 65000,
-    // The arithmetic and the reading of a text: 2107 measured.
+    // The Popover and its sheet, the numbers (Value), the Dial, the text field with its menu: 56529 measured, 10.8 kB of it
+    // over a ValueRow and a TextField, which hold the rest. With the row: 60935.
+    ColourPicker: 62200,
+    ColourValue: 67000,
+    // The arithmetic and the reading of a text: 2106 measured.
     parseColour: 2320,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {

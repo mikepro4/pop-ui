@@ -712,6 +712,10 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
           const running = root.current?.querySelector('.pu-dial[data-running]');
           if (running && !running.contains(event.target as Node)) run.settle();
+          // What is typed is left, and kept, before the press on a slide or a dial begins from it: the browser would
+          // move the focus only after it.
+          const typed = typedFieldAt(home()?.activeElement ?? null);
+          if (typed && root.current?.contains(typed) && (event.target as Element).closest('[data-pu-no-drag]')) typed.blur();
         },
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {

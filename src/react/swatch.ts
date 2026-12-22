@@ -66,10 +66,10 @@ function oneStop(group: Element): void {
 
 /** A colour as it is drawn: one POP UI reads, as it would be kept (brought in to what a screen shows, where a browser
  *  would clip it to another colour); any other as it is given. With whether what is under it shows, and its opaque self. */
-function readClear(value: string): { drawn: string; clear: boolean; whole: string } {
+function lookOf(value: string): { paint: string; clear: boolean; whole: string } {
   const read = parseColour(value);
-  if (read) return { drawn: toHex(read), clear: read.a < 1, whole: toHex({ ...read, a: 1 }) };
-  return { drawn: value, clear: value.trim().toLowerCase() === 'transparent', whole: value };
+  if (read) return { paint: toHex(read), clear: read.a < 1, whole: toHex({ ...read, a: 1 }) };
+  return { paint: value, clear: value.trim().toLowerCase() === 'transparent', whole: value };
 }
 
 export function Swatch(props: SwatchProps): JSX.Element {
@@ -79,7 +79,7 @@ export function Swatch(props: SwatchProps): JSX.Element {
   const id = useId();
   const element = useRef<HTMLElement | null>(null);
   const label = mixed ? messages.mixed : props.label;
-  const { drawn: colour, clear, whole } = readClear(value);
+  const { paint, clear, whole } = lookOf(value);
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const off = disabled !== false;
   const native = disabled === true && !render;
@@ -106,9 +106,9 @@ export function Swatch(props: SwatchProps): JSX.Element {
     className: 'pu-swatch__shape',
     'aria-hidden': true,
     style: {
-      '--pu-swatch-colour': colour,
+      '--pu-swatch-colour': paint,
       ...(clear ? { '--pu-swatch-whole': whole } : {}),
-      ...(typeof mixed === 'string' ? { '--pu-swatch-other': readClear(mixed).drawn } : {}),
+      ...(typeof mixed === 'string' ? { '--pu-swatch-other': lookOf(mixed).paint } : {}),
     } as Record<string, string>,
   });
   const state = { chosen, linked };

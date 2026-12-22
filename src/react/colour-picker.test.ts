@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { fromOklch, mostChroma, parseColour, toHex, toOklch } from '../colour/colour.ts';
+import { announce } from './announce.ts';
 import { BROUGHT_MS } from './colour-panel.ts';
 import { scaleOf, readingIn } from './colour-reading.ts';
 import { ColourPicker, recentColours, type ColourPickerProps } from './colour-picker.ts';
@@ -662,8 +663,16 @@ test('two fingers on the field and the hues: the first is taken back, the second
 
 test('an arrow or I in the middle of a drag is left alone; a pick that lands in one ends it', async () => {
   let give: (text: string) => void = () => {};
-  show({ start: START, pickFromScreen: () => new Promise((done) => (give = done)) });
+  let asked = 0;
+  show({ start: START, pickFromScreen: () => new Promise((done) => ((asked += 1), (give = done))) });
   await focus(part('field'));
+  await send(part('field'), 'pointerdown', 316, 108);
+  await frame();
+  await tap('i');
+  await key('keydown', 'Escape');
+  await send(part('field'), 'pointerup', 316, 108);
+  assert.deepEqual([asked, to.cancels.length], [0, 1], 'I in a drag asks for nothing, and the Esc is the drag’s');
+  to.cancels.length = 0;
   await tap('i');
   await send(part('field'), 'pointerdown', 120, 120);
   await frame();
@@ -739,13 +748,14 @@ test('a value that cannot be read is no colour a gesture could come back to: bla
 
 test('a commit refused is not said, not brought in and not among the recent', async () => {
   show({ refuse: true });
-  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  // Said last before it, so nothing of an earlier test is still to be said.
+  announce('Before', dom.document);
   press(swatch('Coral'));
   await focus(number(1));
   await typeInto(number(1), '0.4');
   await key('keydown', 'Enter');
   assert.equal(to.commits.length, 2);
-  assert.deepEqual([said(), recentColours.of(dom.document), part('note').hidden], ['', [], true]);
+  assert.deepEqual([said(), recentColours.of(dom.document), part('note').hidden], ['Before', [], true]);
 });
 
 test('a palette colour past what a screen shows is drawn as it is kept, and so is the value that follows it', () => {
@@ -836,4 +846,19 @@ test('under a finger the picture is touched and the picker stays; another picker
   assert.deepEqual([...dom.document.querySelectorAll('#own')].map((el) => el.getAttribute('data-state')), ['closed', 'open']);
   await key('keydown', 'Escape');
   assert.deepEqual([...dom.document.querySelectorAll('#own')].map((el) => el.getAttribute('data-state')), ['closed', 'closed']);
+});
+
+test('a code or a number typed, then a press on the field or a strip: the typing is kept first, and the press begins from it', async () => {
+  for (const [field, text, kept] of [[code, '#00aa00', '#00aa00'], [() => number(0), '30', null]] as const) {
+    show({ start: START });
+    await focus(field());
+    await typeInto(field(), text);
+    await send(part('hues'), 'pointerdown', 120, 260);
+    // As a browser does, after the press.
+    await act(async () => field().blur());
+    await send(part('hues'), 'pointerup', 120, 260);
+    await oneAfterAnother(['type', 'drag'], START);
+    if (kept) assert.equal(to.commits[0]!.value.value, kept);
+    cleanup();
+  }
 });
