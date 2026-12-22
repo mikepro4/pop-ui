@@ -326,10 +326,11 @@
     --pu-lights-amount-least: 48px;
     --pu-lights-bar: 8px;
     --pu-lights-tick: 6px;
-    --pu-lights-picture-most: calc(var(--pu-viewport-h) * 0.6);
-    /* Focus: the most its picture takes of the window's height under a finger, so that there is always page beside it
-       to scroll by. */
-    --pu-focuspoint-picture-most: calc(var(--pu-viewport-h) * 0.6);
+    /* The most a picture takes of the window's height under a finger: of the window at its smallest, so that neither the
+       browser's bars nor a keyboard (which --pu-viewport-h follows) make it another size under the hand. */
+    --pu-lights-picture-most: 60svh;
+    /* Focus: the same, so that there is always page beside it to scroll by. */
+    --pu-focuspoint-picture-most: 60svh;
     /* The layers: a level's indent, how strongly a kind's tile shows its hue, the drop line, the find's field and its
        chips, a path's button, how near a drag comes to the list's ends before it scrolls; the rail's count, its marks
        and its tiles' hue. The measures that change with density (a row, its kind, its actions, the rail) are in
