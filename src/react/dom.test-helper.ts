@@ -61,7 +61,17 @@ export function pointer(target: Element | Window, type: string, x: number, more:
   target.dispatchEvent(event);
 }
 
-export function key(target: Element, type: 'keydown' | 'keyup', name: string, more: Keys & { repeat?: boolean } = {}): void {
+// This DOM says that AltGraph is held whenever Alt is, which no browser does: a test that means AltGr says it of its event.
+{
+  const proto = dom.KeyboardEvent.prototype;
+  const says = proto.getModifierState;
+  proto.getModifierState = function (this: KeyboardEvent, name: string) {
+    return name !== 'AltGraph' && says.call(this, name);
+  };
+}
+
+/** A key event. `code`, the key's place, is said where a sign is typed with ⇧ or the keyboard is not a US one. */
+export function key(target: Element, type: 'keydown' | 'keyup', name: string, more: Keys & { repeat?: boolean; code?: string } = {}): void {
   const event = new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, composed: true, key: name, ...more });
   target.dispatchEvent(event);
 }

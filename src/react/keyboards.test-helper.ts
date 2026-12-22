@@ -359,6 +359,8 @@ export function toldBy([held, key, code, , keyCode]: Row): Required<KeyFacts> {
   const alone = held.replace('AltGr', '');
   const ctrl = has('⌃', 'Ctrl');
   const alt = alone.includes('⌥') || alone.includes('Alt');
-  const says = (name: string): boolean => (name === 'AltGraph' ? held.includes('AltGr') : name === 'CapsLock' ? has('⇪') : false);
-  return { key, code, altKey: alt, ctrlKey: ctrl, metaKey: has('⌘', 'Win'), shiftKey: has('⇧', 'Shift'), keyCode: keyCode ?? 0, isComposing: has('composing'), getModifierState: says };
+  const meta = has('⌘', 'Win');
+  const shift = has('⇧', 'Shift');
+  const on: Record<string, boolean> = { AltGraph: held.includes('AltGr'), CapsLock: has('⇪'), Alt: alt, Control: ctrl, Meta: meta, Shift: shift };
+  return { key, code, altKey: alt, ctrlKey: ctrl, metaKey: meta, shiftKey: shift, keyCode: keyCode ?? 0, isComposing: has('composing'), getModifierState: (name) => on[name] ?? false };
 }

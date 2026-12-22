@@ -50,13 +50,14 @@ import {
 import { watchBox } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import { EaseLibrary, focusFind, type OwnEase } from './ease-library.ts';
-import { EASE_KEYS, EASE_KEYS_ELSEWHERE, copyText, isKeys, isPlain, pasteEase } from './ease-menu.ts';
+import { EASE_KEYS, EASE_KEYS_ELSEWHERE, copyText, isKeys, pasteEase } from './ease-menu.ts';
 import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
 import { endsRun, escapedKey } from './key-steps.ts';
 import { IconButton } from './icon-button.ts';
+import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useMessages } from './messages-provider.ts';
@@ -732,7 +733,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const k = event.key;
     const target = event.target as Element;
     const onHandle = target.closest?.('[data-pu-handle]');
-    const plainish = !event.metaKey && !event.ctrlKey;
+    const is = askKeys(event.nativeEvent, doc());
     if (k === 'F9' && !event.altKey) {
       event.preventDefault();
       ease(event.shiftKey ? (event.metaKey || event.ctrlKey ? 'out' : 'in') : 'both');
@@ -748,34 +749,32 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       pasteOnto();
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && (k === 'a' || k === 'A')) {
+    if (is('⌘ A')) {
       event.preventDefault();
       choose(keys.map((x) => x.id));
       return;
     }
-    if (event.shiftKey && plainish && (event.code === 'Digit3' || k === '#' || k === '3')) {
+    if (is('⇧ 3')) {
       event.preventDefault();
       setMode(mode === 'value' ? 'speed' : 'value');
       return;
     }
-    if (event.shiftKey && plainish && (event.code === 'Digit1' || k === '!' || k === '1')) {
+    if (is('⇧ 1')) {
       event.preventDefault();
       fit();
       return;
     }
-    if (isPlain(event) && !event.shiftKey) {
-      if (k === 'h' || k === 'H') return void (event.preventDefault(), hold());
-      if (k === ']') return void (event.preventDefault(), doStronger(1));
-      if (k === '[') return void (event.preventDefault(), doStronger(-1));
-      if (k === 'e' || k === 'E') {
-        event.preventDefault();
-        findAfterOpen.current = !libOpen;
-        toggleLibrary();
-        return;
-      }
-      if (k === ',') return void (event.preventDefault(), stepKey(-1));
-      if (k === '.') return void (event.preventDefault(), stepKey(1));
+    if (is('H')) return void (event.preventDefault(), hold());
+    if (is(']')) return void (event.preventDefault(), doStronger(1));
+    if (is('[')) return void (event.preventDefault(), doStronger(-1));
+    if (is(EASE_KEYS.library)) {
+      event.preventDefault();
+      findAfterOpen.current = !libOpen;
+      toggleLibrary();
+      return;
     }
+    if (is(',')) return void (event.preventDefault(), stepKey(-1));
+    if (is('.')) return void (event.preventDefault(), stepKey(1));
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
     const dir = arrows[k];
     if (!dir || event.metaKey || event.ctrlKey || !track) return;

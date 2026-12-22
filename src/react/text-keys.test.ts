@@ -49,3 +49,9 @@ test('a chord is read by its place where the layout writes another letter; a sig
   assert.equal(keepsKey(euro, 'windows'), false);
   assert.equal(keepsKey({ ...euro, getModifierState: (name) => name === 'AltGraph' }, 'windows'), true);
 });
+
+test('Firefox says AltGraph of ⌥ on a Mac, where it is a key to hold: a chord with it is the application’s all the same', () => {
+  const says = { getModifierState: (name: string) => name === 'AltGraph' };
+  assert.equal(keepsKey({ ...pressOf('⌥ ⌘ 1'), key: '¡', ...says }, 'mac'), false);
+  assert.equal(keepsKey({ ...pressOf('⌥ e'), key: '€', ...says }, 'mac'), true, 'and what ⌥ writes is still the text’s');
+});

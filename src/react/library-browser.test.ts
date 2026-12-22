@@ -4,7 +4,7 @@
 // a long list draws only the rows near the view; at most three live pictures; the popover form; a finger's sheet.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
-import { afterEach, mock, test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,8 @@ import { focusables } from './focus.ts';
 import { LibraryBrowser, byWords, columnsFor, rowsOf, sectionsOf, walk, type LibraryItem, type LibraryKind } from './library-browser.ts';
 import type { PictureState } from './live-limit.ts';
 
+// ⌘ is pressed here: the page is a Mac's.
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => cleanup());
 
 // The grid's scroller has a size here (this DOM lays nothing out): its width decides the columns, its height the window.

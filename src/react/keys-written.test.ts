@@ -19,6 +19,7 @@ import { Dialog } from './dialog.ts';
 import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
 import { ariaKeys } from './key-format.ts';
+import { US_SIGNS } from './key-names.ts';
 import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
@@ -104,10 +105,8 @@ const STAGES: Stage[] = [
   { part: 'Palette', files: ['palette.ts'], at: '.pu-palette__list', menu: '.pu-palette__row', tree: () => h(Palette, { label: 'P', editable: true, value: ['a', 'b'].map((id) => ({ id, name: id, value: '#112233' })), onCommit: noop }) },
 ];
 
-/** Not a key a part answers, and why. */
-const APART: Record<string, string> = {
-  'Alt+Click': 'a press with ⌥, not a key',
-};
+/** What is written and is no key, a press with ⌥: nothing is told of it as of a key. */
+const GESTURES = ['⌥ Click', 'Alt Click'];
 /** Files whose keys belong to someone else, or are walked by a test of their own. */
 const ELSEWHERE: Record<string, string> = {
   'field-commands.ts': 'the browser’s own clipboard keys',
@@ -142,16 +141,17 @@ function read(stage: Stage): Written[] {
   return out;
 }
 
-const CODES: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight', '/': 'Slash', '-': 'Minus' };
-/** Presses a key as aria-keyshortcuts names it, and says whether it was answered. */
+/** Presses a key as aria-keyshortcuts names it, on a US keyboard, and says whether it was answered. */
 function answered(target: Element, aria: string): boolean {
-  const names = aria.split('+').filter(Boolean);
-  const name = aria.endsWith('++') || aria === '+' ? '+' : names.pop()!;
+  const names = aria.split('+');
+  const name = names.pop()!;
   const held = (m: string): boolean => names.includes(m);
-  const shift = held('Shift');
-  const typed = name === '−' ? '-' : name === 'Space' ? ' ' : name.length === 1 ? (shift ? name : name.toLowerCase()) : name;
-  const key = shift && name === '1' ? '!' : shift && name === '3' ? '#' : typed;
-  const code = /^[A-Z]$/.test(name) ? `Key${name}` : /^\d$/.test(name) ? `Digit${name}` : (CODES[typed] ?? name);
+  const typed = name === 'Plus' ? '+' : name === 'Space' ? ' ' : name;
+  // A digit or a sign is typed by its key, the second one of a key with ⇧.
+  const [place, signs] = Object.entries(US_SIGNS).find(([, two]) => two.includes(typed)) ?? [];
+  const shift = held('Shift') || signs?.[1] === typed;
+  const key = signs ? signs[shift ? 1 : 0]! : name.length === 1 && !shift ? name.toLowerCase() : typed;
+  const code = place ?? (/^[A-Z]$/.test(name) ? `Key${name}` : name);
   const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, code, altKey: held('Alt'), ctrlKey: held('Control'), metaKey: held('Meta'), shiftKey: shift });
   // A button's own keys press it: the browser does that, not a handler.
   if (target.localName === 'button' && names.length === 0 && (key === 'Enter' || key === ' ')) return true;
@@ -197,10 +197,13 @@ for (const os of ['mac', 'windows'] as const)
       }
       for (const { what, tiles, aria, own } of written) {
         const said = `${what}: ${tiles.join(' ') || aria}`;
+        if (GESTURES.includes(tiles.join(' '))) {
+          assert.ok(aria === null, `${said}: no key`);
+          continue;
+        }
         if (os === 'mac' && aria) for (const f of stage.files) seen.set(f, (seen.get(f) ?? new Set()).add(aria));
         assert.ok(aria, `${said}: what is written is said too`);
         if (os === 'windows') assert.ok(!/[⌃⌘⌥⇧]/.test(tiles.join('')), `${said}: written as this platform writes it`);
-        if (aria in APART) continue;
         // Anew for each: one key's act (a row renamed, a search opened) is not in the next one's way.
         cleanup();
         dom.document.documentElement.setAttribute('data-os', os);
@@ -236,8 +239,8 @@ test('no key is written in a source that these stages do not walk', () => {
     for (const m of text.matchAll(/'((?:[⌃⌥⇧⌘] )+(?:F\d+|[^\s'])|F9)'/g)) if (file === 'timeline-lines.ts' || file === 'layer-row.ts' || file === 'ease-menu.ts') keys.add(m[1]!);
     // A grip's ⌥ ↑ and ⌥ ↓ are written as one.
     for (const k of [...keys].flatMap((one) => (one === '⌥ ↑ ↓' ? ['⌥ ↑', '⌥ ↓'] : [one]))) {
-      const aria = ariaKeys(k, 'mac')!;
-      if (!(aria in APART) && !seen.get(file)?.has(aria)) missed.push(`${file}: ${k}`);
+      const aria = ariaKeys(k, 'mac');
+      if (!GESTURES.includes(k) && !(aria && seen.get(file)?.has(aria))) missed.push(`${file}: ${k}`);
     }
   }
   assert.deepEqual(missed, []);

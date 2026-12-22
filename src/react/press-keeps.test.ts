@@ -1159,6 +1159,7 @@ test('the application’s undo after it: ⌘ Z in the field is the application�
 });
 
 test('nothing is listened to before a letter is typed, once it is kept or put back, or once the field is gone', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
   const at = watchListeners();
   try {
     for (const kind of KINDS_OF_FIELD) {

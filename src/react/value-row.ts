@@ -23,6 +23,7 @@ import { flushSync } from 'react-dom';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
+import { askKeys } from './match-keys.ts';
 import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
@@ -144,8 +145,7 @@ function useKeyUnderPointer(onKey: (() => void) | undefined, off: boolean) {
       const window = event.currentTarget.ownerDocument.defaultView;
       if (!window) return;
       const listener = (key: KeyboardEvent) => {
-        if (key.key !== 'k' && key.key !== 'K') return;
-        if (key.metaKey || key.ctrlKey || key.altKey || key.repeat || key.defaultPrevented) return;
+        if (key.repeat || key.defaultPrevented || !askKeys(key, window.document)('K')) return;
         const target = key.target as HTMLElement | null;
         if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
         key.preventDefault();
@@ -161,7 +161,7 @@ function useKeyUnderPointer(onKey: (() => void) | undefined, off: boolean) {
 /** K with nothing held beside it, anywhere but in text being typed or a native list, which take the letter. */
 function isRowKey(event: ReactKeyboardEvent<HTMLElement>): boolean {
   const target = event.target as Element;
-  return (event.key === 'k' || event.key === 'K') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && target.localName !== 'select' && !typedFieldAt(target);
+  return !event.repeat && target.localName !== 'select' && !typedFieldAt(target) && askKeys(event.nativeEvent, target.ownerDocument)('K');
 }
 
 function drawRow(shell: Shell): JSX.Element {

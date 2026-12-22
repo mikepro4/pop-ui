@@ -1,0 +1,109 @@
+// The parts hear a key by the matcher and not by hand: a press on another keyboard than a US one is the key it types there,
+// and the key at the place of a US letter is not.
+import { dom } from './dom.test-helper.ts';
+import { cleanup, mount } from './render.test-helper.ts';
+import { type } from './typist.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, type ReactNode } from 'react';
+import { EaseRow } from './ease-row.ts';
+import { Frame } from './frame.ts';
+import { Inspector } from './inspector.ts';
+import { Layers } from './layer-tree.ts';
+import { LibraryBrowser } from './library-browser.ts';
+import { ValueRow } from './value-row.ts';
+
+afterEach(cleanup);
+const on = (os: string): void => dom.document.documentElement.setAttribute('data-os', os);
+const noop = (): void => {};
+const Icon = (): ReactNode => h('svg');
+const at = (selector: string): HTMLElement => {
+  const el = dom.document.querySelector<HTMLElement>(selector)!;
+  act(() => el.focus());
+  return el;
+};
+const layers = () => h(Layers, { nodes: [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 't', name: 'Title' }] }], kinds: { t: { name: 'Text', icon: Icon, hue: 1 } }, selected: ['g'], onSelect: noop } as never);
+const finding = (): boolean => dom.document.querySelector('.pu-layers input') !== null;
+
+test('a list of layers: ⌘ F is the key that types F (Dvorak), not the one where a US keyboard has it', () => {
+  on('mac');
+  mount(layers());
+  type(at('[role="treeitem"]'), ['⌘', 'u', 'KeyF', 85]);
+  assert.ok(!finding());
+  type(at('[role="treeitem"]'), ['⌘', 'f', 'KeyY', 70]);
+  assert.ok(finding());
+});
+
+test('a list of layers: ⌥ L where ⌥ writes another sign; Ctrl Alt L typed with AltGr (a Polish ł) folds nothing', () => {
+  const open = (): number => dom.document.querySelectorAll('[role="treeitem"]').length;
+  on('mac');
+  mount(layers());
+  const many = open();
+  type(at('[role="treeitem"]'), ['⌥', '¬', 'KeyL', 76]);
+  assert.notEqual(open(), many, 'folded, or opened');
+  cleanup();
+  on('windows');
+  mount(layers());
+  type(at('[role="treeitem"]'), ['AltGr', 'ł', 'KeyL', 76]);
+  assert.equal(open(), many);
+});
+
+test('a library: a French keyboard types its digits with ⇧; 2 is that key, with ⇧ and without', () => {
+  on('windows');
+  const kinds: string[] = [];
+  mount(h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'one', label: 'Boxes' }, { id: 'two', label: 'Rings' }], kind: 'one', onKind: (k: string) => kinds.push(k), items: [{ id: 'i', kind: 'one', name: 'Box' }], renderPicture: () => null, onAdd: noop } as never));
+  type(at('[data-item]'), ['', 'é', 'Digit2']);
+  type(at('[data-item]'), ['Shift', '2', 'Digit2']);
+  assert.deepEqual(kinds, ['two', 'two']);
+  type(at('[data-item]'), ['', 'à', 'Digit0']);
+  assert.equal(kinds.length, 2, 'there is no tenth kind');
+});
+
+test('an inspector: / is ⇧ and 7 on a German keyboard, and opens the search', () => {
+  on('windows');
+  mount(h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }));
+  assert.ok(type(at('#row'), ['Shift', '/', 'Digit7']).defaultPrevented);
+});
+
+test('a row: K is the letter K, also under Caps Lock, and where a Russian keyboard has л; ⇧ K is another key', () => {
+  on('mac');
+  let added = 0;
+  mount(h(ValueRow, { label: 'Glow', look: 'track', value: 1, min: 0, max: 2, step: 1, resetValue: 0, keyed: 'none', onKey: () => void (added += 1), onCommit: noop }));
+  const slider = at('[role="slider"]');
+  type(slider, ['⇪', 'K', 'KeyK', 75]);
+  type(slider, ['', 'л', 'KeyK', 75]);
+  assert.equal(added, 2);
+  type(slider, ['⇧', 'K', 'KeyK', 75]);
+  type(slider, ['', 'k', 'KeyV', 75], { repeat: true });
+  assert.equal(added, 2);
+});
+
+test('a frame: ⌘ + and ⌘ − with ⇧ or without, on the keyboard that types them, and Ctrl off a Mac', () => {
+  const zooms: string[] = [];
+  mount(h(Frame, { ratio: 2, label: 'Picture', onView: ({ zoom }: { zoom: number }) => void zooms.push(zoom.toFixed(2)) } as never));
+  const typed = (...presses: Parameters<typeof type>[1][]): string[] => {
+    for (const press of presses) type(at('.pu-frame__picture'), press);
+    return zooms.splice(0);
+  };
+  on('mac');
+  assert.deepEqual(typed(['⌘', '=', 'Equal'], ['⇧⌘', '+', 'Equal'], ['⇧⌘', '_', 'Minus'], ['⌘', '-', 'Minus']), ['1.25', '1.56', '1.25', '1.00']);
+  // German: + is a key of its own, and − is where a US keyboard has /.
+  assert.deepEqual(typed(['⌘', '+', 'BracketRight'], ['⌘', '-', 'Slash']), ['1.25', '1.00']);
+  assert.deepEqual(typed(['⌃', '=', 'Equal']), []);
+  on('windows');
+  assert.deepEqual(typed(['Ctrl', '=', 'Equal'], ['Ctrl Shift', '_', 'Minus'], ['Win', '=', 'Equal'], ['', '=', 'Equal']), ['1.25', '1.00']);
+});
+
+test('an easing: ⌃ ⌘ C on a Mac, Ctrl C off one, and not the other way round', async () => {
+  const copied: string[] = [];
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
+  for (const [os, held, heard] of [['mac', '⌃⌘', 1], ['mac', '⌃', 0], ['mac', '⌘', 0], ['windows', 'Ctrl', 1], ['windows', 'Ctrl Win', 0]] as const) {
+    on(os);
+    copied.length = 0;
+    mount(h(EaseRow, { ease: 'out', onCommit: noop }));
+    type(at('.pu-easerow__glyph'), [held, 'c', 'KeyC', 67]);
+    await act(async () => undefined);
+    assert.equal(copied.length, heard, `${os}: ${held} C`);
+    cleanup();
+  }
+});

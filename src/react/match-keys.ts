@@ -162,3 +162,11 @@ export function matchKeys(press: KeyFacts, keys: string, platform: Platform): bo
   const asked = namesAsked(keys, platform);
   return namesOf(press, platform).some((name) => asked.includes(name));
 }
+
+/** A press read once and asked for one key after another, on the system of its page: `const is = askKeys(event, doc)`,
+ *  then `is('⌘ A')`. A key with a spelling of its own off a Mac is asked with both: `is('⌃ ⌘ C', 'Ctrl C')`. */
+export function askKeys(press: KeyFacts, doc?: Document): (keys: string, other?: string) => boolean {
+  const platform = platformOf(doc);
+  const names = namesOf(press, platform);
+  return (keys, other) => namesAsked(keys, platform, other).some((name) => names.includes(name));
+}
