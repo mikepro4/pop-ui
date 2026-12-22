@@ -173,7 +173,9 @@ export function Swatch(props: SwatchProps): JSX.Element {
     },
     state,
   );
-  const code = parseColour(value) ? toHex(parseColour(value)!).toUpperCase() : value;
+  const read = parseColour(value);
+  // A token of the stylesheet's, and no colour at all, are no code to read out.
+  const code = read ? toHex(read).toUpperCase() : /var\(|^\s*transparent\s*$/i.test(value) ? undefined : value;
   const more = reason ?? (mixed || code === label.toUpperCase() ? undefined : code);
   return h(
     Fragment,
