@@ -7,7 +7,7 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
@@ -550,18 +550,24 @@ test('a drag that lands where the row already stands commits nothing', async () 
 });
 
 test('a drag resting 600 ms over a folded group opens it', async () => {
-  layout();
-  const got = heard();
-  mount(h(Host, { got, more: { defaultOpen: [] } }));
-  assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
-  await drag('a', [20, 2 * 28 + 14], false);
-  assert.ok(rowEl('G')!.hasAttribute('data-into'));
-  await wait(400);
-  assert.ok(rowEl('c') === null, 'not yet');
-  await wait(300);
-  assert.ok(rowEl('c'), 'open after a rest');
-  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 2 * 28 + 14 }));
-  await frame();
+  // The 600 ms run on the test's own timers, never on the machine's speed.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    layout();
+    const got = heard();
+    mount(h(Host, { got, more: { defaultOpen: [] } }));
+    assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
+    await drag('a', [20, 2 * 28 + 14], false);
+    assert.ok(rowEl('G')!.hasAttribute('data-into'));
+    act(() => mock.timers.tick(599));
+    assert.ok(rowEl('c') === null, 'not yet');
+    act(() => mock.timers.tick(1));
+    assert.ok(rowEl('c'), 'open after a rest');
+    act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 2 * 28 + 14 }));
+    await frame();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('a drag near the foot of the list scrolls it, up to 12 px a frame, and lands where the pointer is then', async () => {

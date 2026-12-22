@@ -3,8 +3,8 @@
 // columns from the grid's own room; the arrows by rows as laid out, groups of unequal length too; search in memory;
 // a long list draws only the rows near the view; at most three live pictures; the popover form; a finger's sheet.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press, rightClick, typeKey, wait } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
 import { readFileSync } from 'node:fs';
@@ -213,15 +213,23 @@ test('the arrows walk the laid-out columns: ↓ is four on at four across', () =
 });
 
 test('search: typing filters on each key; nothing found says so with the query and the consumer’s way to make it', async () => {
-  mount(h(Page, { heard: heard() }));
-  openFromOpener();
-  type('item 1');
-  assert.equal(q('[role="grid"]')!.querySelectorAll('[role="gridcell"]').length, 1);
-  type('zzz');
-  assert.equal(q('.pu-librarybrowser__nothing')?.textContent, 'Nothing is called “zzz”.');
-  type('item');
-  await wait(560);
-  assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, '9 found', 'the count is said once typing rests');
+  // The 500 ms the count waits for typing to rest run on the test's own timers.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    mount(h(Page, { heard: heard() }));
+    openFromOpener();
+    type('item 1');
+    assert.equal(q('[role="grid"]')!.querySelectorAll('[role="gridcell"]').length, 1);
+    type('zzz');
+    assert.equal(q('.pu-librarybrowser__nothing')?.textContent, 'Nothing is called “zzz”.');
+    type('item');
+    act(() => mock.timers.tick(499));
+    assert.notEqual(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, '9 found', 'not while typing may go on');
+    act(() => mock.timers.tick(1));
+    assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, '9 found', 'the count is said once typing rests');
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('keys 1 to 9 change the kind, ⌘ 1 to ⌘ 3 the view; the view switch is three radios', () => {
@@ -333,32 +341,38 @@ test('under a finger: a full sheet, the kinds a row of chips, two a row; a tap s
 });
 
 test('while the grid scrolls at a desk, and 120 ms after, it is marked: a tile under the pointer is not hovered, but a press still adds', async () => {
-  const h1 = heard();
-  mount(h(Page, { heard: h1, items: Array.from({ length: 200 }, (_, i) => item(i + 1)) }));
-  openFromOpener();
-  const scroller = q('.pu-librarybrowser__scroll')!;
-  assert.equal(scroller.hasAttribute('data-scrolling'), false);
-  act(() => {
-    scroller.scrollTop = 400;
-    scroller.dispatchEvent(new dom.Event('scroll'));
-  });
-  assert.equal(scroller.hasAttribute('data-scrolling'), true);
-  await wait(60);
-  assert.equal(scroller.hasAttribute('data-scrolling'), true, 'still within 120 ms of the scroll');
-  await wait(100);
-  assert.equal(scroller.hasAttribute('data-scrolling'), false);
-  act(() => {
-    scroller.scrollTop = 500;
-    scroller.dispatchEvent(new dom.Event('scroll'));
-  });
-  const under = tile('boxes-3');
-  fire(under, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: null }));
-  assert.ok(!under.hasAttribute('data-hot'), 'what passes under a resting pointer while it scrolls is not hovered');
-  press(under);
-  assert.deepEqual(h1.added, [['boxes-3', false]], 'a press during the scroll still lands');
-  const css = (await import('node:fs')).readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(!/data-scrolling\][^{]*\{[^}]*pointer-events:\s*none/.test(css), 'nothing takes the pointer away');
-  assert.ok(css.includes('.pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover'), 'the hover look waits for the scroll to end');
+  // The part's 120 ms run on the test's own timers, never on the machine's speed.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const h1 = heard();
+    mount(h(Page, { heard: h1, items: Array.from({ length: 200 }, (_, i) => item(i + 1)) }));
+    openFromOpener();
+    const scroller = q('.pu-librarybrowser__scroll')!;
+    assert.equal(scroller.hasAttribute('data-scrolling'), false);
+    act(() => {
+      scroller.scrollTop = 400;
+      scroller.dispatchEvent(new dom.Event('scroll'));
+    });
+    assert.equal(scroller.hasAttribute('data-scrolling'), true);
+    act(() => mock.timers.tick(119));
+    assert.equal(scroller.hasAttribute('data-scrolling'), true, 'still within 120 ms of the scroll');
+    act(() => mock.timers.tick(1));
+    assert.equal(scroller.hasAttribute('data-scrolling'), false, 'gone at 120 ms');
+    act(() => {
+      scroller.scrollTop = 500;
+      scroller.dispatchEvent(new dom.Event('scroll'));
+    });
+    const under = tile('boxes-3');
+    fire(under, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: null }));
+    assert.ok(!under.hasAttribute('data-hot'), 'what passes under a resting pointer while it scrolls is not hovered');
+    press(under);
+    assert.deepEqual(h1.added, [['boxes-3', false]], 'a press during the scroll still lands');
+    const css = (await import('node:fs')).readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.ok(!/data-scrolling\][^{]*\{[^}]*pointer-events:\s*none/.test(css), 'nothing takes the pointer away');
+    assert.ok(css.includes('.pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover'), 'the hover look waits for the scroll to end');
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('a press outside the sheet, on the dimmed page, closes the browser', () => {

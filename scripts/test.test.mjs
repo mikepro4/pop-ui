@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'no
 import { tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_FILES, PRELOAD, SENTINEL, capFrom, fileOf, nodeArgs, parsePs, totalFrom } from './test.mjs';
+import { DEFAULT_FILES, PRELOAD, REPORTERS, SENTINEL, capFrom, fileOf, nodeArgs, parsePs, totalFrom, wholeFile } from './test.mjs';
 
 const RUNNER = fileURLToPath(new URL('./test.mjs', import.meta.url));
 const watched = process.platform !== 'win32' && spawnSync('ps', ['-o', 'pid=', '-p', String(process.pid)]).status === 0;
@@ -263,16 +263,18 @@ test('the total cap is three times the cap of one process unless it is set, and 
   assert.equal(totalFrom({ POP_UI_TEST_MEMORY_MB: String(Math.floor(memory / 2)) }), memory);
 });
 
-test('the preload comes first, then the options, then the files given or the default files', () => {
+test('the preload comes first, then the reporters, then the options, then the files given or the default files', () => {
   const preload = `--import=${PRELOAD}`;
   assert.match(PRELOAD, /^file:.*\/scripts\/bounded-assert\.mjs$/);
-  assert.deepEqual(nodeArgs([]), ['--test', preload, ...DEFAULT_FILES]);
+  assert.deepEqual(nodeArgs([]), ['--test', preload, ...REPORTERS, ...DEFAULT_FILES]);
   // The default files are every test but the checks of dist/ (scripts/dist), which run after the build.
   assert.deepEqual(DEFAULT_FILES, ['scripts/*.test.mjs', 'src/**/*.test.ts', 'site/src/**/*.test.ts']);
-  assert.deepEqual(nodeArgs(['--test-name-pattern=letters']), ['--test', preload, '--test-name-pattern=letters', ...DEFAULT_FILES]);
-  assert.deepEqual(nodeArgs(['src/react/a.test.ts', '--test-name-pattern=letters']), ['--test', preload, '--test-name-pattern=letters', 'src/react/a.test.ts']);
+  assert.deepEqual(nodeArgs(['--test-name-pattern=letters']), ['--test', preload, ...REPORTERS, '--test-name-pattern=letters', ...DEFAULT_FILES]);
+  assert.deepEqual(nodeArgs(['src/react/a.test.ts', '--test-name-pattern=letters']), ['--test', preload, ...REPORTERS, '--test-name-pattern=letters', 'src/react/a.test.ts']);
   // An option's value written apart stays with it, before the files.
-  assert.deepEqual(nodeArgs(['src/a.test.ts', '--test-name-pattern', 'alpha', '--import', './x.mjs']), ['--test', preload, '--test-name-pattern', 'alpha', '--import', './x.mjs', 'src/a.test.ts']);
+  assert.deepEqual(nodeArgs(['src/a.test.ts', '--test-name-pattern', 'alpha', '--import', './x.mjs']), ['--test', preload, ...REPORTERS, '--test-name-pattern', 'alpha', '--import', './x.mjs', 'src/a.test.ts']);
+  // Reporters of one's own are used alone.
+  assert.deepEqual(nodeArgs(['--test-reporter=tap', 'src/a.test.ts']), ['--test', preload, '--test-reporter=tap', 'src/a.test.ts']);
   assert.throws(() => nodeArgs(['src/a.test.ts', '--import']), /--import needs a value: write it as --import=<value>/);
 });
 
@@ -281,4 +283,21 @@ test('ps is read one process a line, and the file is the last word after the opt
   assert.deepEqual(rows.map((row) => [row.pid, row.pgid, row.rssKb]), [[101, 100, 20480], [100, 100, 51200]]);
   assert.equal(fileOf(rows[0]?.command ?? ''), 'src/a b.test.ts');
   assert.equal(fileOf(rows[1]?.command ?? ''), undefined);
+});
+
+test('a test file that fails as a whole says its exit code or its signal; a failed test says nothing more', () => {
+  assert.equal(wholeFile({ nesting: 0, file: 'a.test.ts', details: { error: { failureType: 'testCodeFailure', exitCode: 7, signal: null } } }), 'POP UI tests: a.test.ts failed as a whole: its process ended with exit code 7.');
+  assert.equal(wholeFile({ nesting: 0, file: 'a.test.ts', details: { error: { failureType: 'testCodeFailure', exitCode: null, signal: 'SIGKILL' } } }), 'POP UI tests: a.test.ts failed as a whole: its process ended with signal SIGKILL.');
+  assert.equal(wholeFile({ nesting: 1, file: 'a.test.ts', details: { error: { failureType: 'testCodeFailure', exitCode: 1, signal: null } } }), undefined);
+  assert.equal(wholeFile({ nesting: 0, file: 'a.test.ts', details: { error: { failureType: 'subtestsFailed', exitCode: 1, signal: null } } }), undefined);
+  const out = runFixture({
+    'exits.test.mjs': "import { test } from 'node:test';\ntest('starts', () => {});\nsetTimeout(() => process.exit(7), 50);\n",
+    'killed.test.mjs': "import { test } from 'node:test';\ntest('starts', () => {});\nsetTimeout(() => process.kill(process.pid, 'SIGKILL'), 50);\n",
+    'fails.test.mjs': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('one', () => assert.equal(1, 2));\n",
+  });
+  assert.equal(out.code, 1);
+  assert.match(out.stdout, /exits\.test\.mjs failed as a whole: its process ended with exit code 7\./);
+  assert.match(out.stdout, /killed\.test\.mjs failed as a whole: its process ended with signal SIGKILL\./);
+  assert.ok(!/fails\.test\.mjs failed as a whole/.test(out.stdout), 'an ordinary failed test is not said so');
+  assert.match(out.stdout, /✖ one/, 'Node’s own report is still there');
 });

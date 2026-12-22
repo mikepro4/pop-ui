@@ -135,7 +135,41 @@ export function nodeArgs(/** @type {string[]} */ args) {
       i += 1;
     }
   }
-  return ['--test', `--import=${PRELOAD}`, ...options, ...(files.length > 0 ? files : DEFAULT_FILES)];
+  // Node's own report, and beside it this file's: when a test file fails as a whole (its process ended before it said
+  // why), which exit code and which signal ended it. Given reporters of one's own, those are used alone.
+  const reporters = options.some((o) => o.startsWith('--test-reporter')) ? [] : [...REPORTERS];
+  return ['--test', `--import=${PRELOAD}`, ...reporters, ...options, ...(files.length > 0 ? files : DEFAULT_FILES)];
+}
+
+/** Node's spec report, and this file's report of a test file that failed as a whole, both to the output. */
+export const REPORTERS = ['--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${import.meta.url}`, '--test-reporter-destination=stdout'];
+
+/**
+ * The words said of a test file that failed as a whole: its process ended (an exit code, or a signal from outside: the
+ * machine, a watcher) before reporting a failed test of its own. Undefined for any other failure.
+ * @param {{ nesting?: number, name?: string, file?: string, details?: { error?: { failureType?: string, exitCode?: number | null, signal?: string | null } } }} data
+ */
+export function wholeFile(data) {
+  const error = data.details?.error;
+  if (data.nesting !== 0 || error?.failureType !== 'testCodeFailure') return undefined;
+  const code = error.exitCode ?? null;
+  const signal = error.signal ?? null;
+  if (code === null && signal === null) return undefined;
+  const how = [code !== null ? `exit code ${code}` : '', signal !== null ? `signal ${signal}` : ''].filter(Boolean).join(', ');
+  return `${SAY} ${data.file ?? data.name} failed as a whole: its process ended with ${how}.`;
+}
+
+/**
+ * This file as a reporter of `node --test` (REPORTERS): it says, for each test file that failed as a whole, its exit
+ * code and signal, which Node's own report leaves out ("test failed" alone).
+ * @param {AsyncIterable<{ type: string, data: Parameters<typeof wholeFile>[0] }>} source
+ */
+export default async function* reporter(source) {
+  for await (const event of source) {
+    if (event.type !== 'test:fail') continue;
+    const words = wholeFile(event.data);
+    if (words) yield `${words}\n`;
+  }
 }
 
 /** The word that starts this file as the sentinel instead of the runner. */
