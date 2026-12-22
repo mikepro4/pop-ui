@@ -205,13 +205,20 @@ export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
 // A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
-// it, as the application answers; and the arithmetic of boxes, turned and in groups that are. Their words are
-// CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
+// it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
+// groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
 export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
 export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, HowSeen } from '../react/canvas-view.ts';
 export { createBoxHitTest, outermost } from '../react/hit-test.ts';
 export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
 export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
 export type { Area, Look, Size } from '../react/canvas-math.ts';
+export { SelectionBox } from '../react/selection-box.ts';
+export type { SelectionBoxProps } from '../react/selection-box.ts';
+export { TurnHandle } from '../react/turn-handle.ts';
+export type { TurnHandleProps } from '../react/turn-handle.ts';
+export { invertTransform, transformBox } from '../react/canvas-transform.ts';
+export type { HandleAt, Transform } from '../react/canvas-transform.ts';
+export type { HowChosen } from '../react/press-rules.ts';
 export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
 export type { CanvasMessages } from '../react/canvas-messages.ts';
