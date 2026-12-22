@@ -7,16 +7,18 @@ import { mount, press, typeKey, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef } from 'react';
-import { layersOpen, useLayer, type LayerHandlers } from './layers.ts';
+import { rememberOpener, returnFocus } from './focus.ts';
+import { layersIn, layersOpen, OVER_LAYERS, useLayer, watchLayers, type LayerHandlers } from './layers.ts';
 
 afterEach(cleanup);
 
-function Layer(props: { id: string; open: boolean; modal?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean }) {
+function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean }) {
   const surface = useRef<HTMLDivElement | null>(null);
   const handlers: LayerHandlers = {
     holds: (node) => Boolean(surface.current?.contains(node) || props.holds?.(node)),
     surface: () => surface.current,
     modal: props.modal ?? false,
+    passive: props.passive ?? false,
     outside: () => props.heard.push(`${props.id}:outside`),
     ...(props.escape === false ? {} : { escape: () => props.heard.push(`${props.id}:esc`) }),
   };
@@ -105,4 +107,39 @@ test('a press is read from its composed path: the first node in it, not its targ
   assert.deepEqual(heard, [], 'the node it holds was pressed: not outside');
   host.remove();
   m.unmount();
+});
+
+test('the keyboard comes back to the surface on top, never to a tooltip shown over it', () => {
+  const heard: string[] = [];
+  const m = mount(h('div', null, h(Layer, { id: 'below', open: true, heard }), h(Layer, { id: 'tip', open: true, passive: true, heard })));
+  act(() => returnFocus(dom.document, rememberOpener(null)));
+  assert.equal(dom.document.activeElement?.id, 'below-in');
+  m.unmount();
+});
+
+test('a press on what stands over every layer is outside none of them, but sends the tooltips away', () => {
+  const heard: string[] = [];
+  const m = mount(h('div', null, h('div', { [OVER_LAYERS]: '' }, h('button', { type: 'button', id: 'over' })), h('button', { type: 'button', id: 'page' }), h(Layer, { id: 'below', open: true, heard }), h(Layer, { id: 'tip', open: true, passive: true, heard })));
+  press(m.find('#over')!);
+  assert.deepEqual(heard, ['tip:outside']);
+  press(m.find('#page')!);
+  assert.deepEqual(heard, ['tip:outside', 'tip:outside', 'below:outside']);
+  m.unmount();
+});
+
+test('the open layers are read from the lowest, tooltips aside, and who watches hears each come and go', () => {
+  const heard: string[] = [];
+  let changes = 0;
+  const stop = watchLayers(dom.document, () => void (changes += 1));
+  const tree = (open: boolean) => h('div', null, h(Layer, { id: 'below', open: true, heard }), h(Layer, { id: 'tip', open: true, passive: true, heard }), h(Layer, { id: 'modal', open, modal: true, heard }));
+  const m = mount(tree(true));
+  assert.deepEqual(layersIn(dom.document).map(({ surface, modal, at }) => [surface.id, modal, at]), [['below', false, 0], ['modal', true, 2]]);
+  assert.equal(changes, 3);
+  m.render(tree(false));
+  assert.equal(changes, 4);
+  assert.deepEqual(layersIn(dom.document).map(({ surface }) => surface.id), ['below']);
+  stop();
+  m.unmount();
+  assert.equal(changes, 4);
+  assert.deepEqual(layersIn(dom.document), []);
 });

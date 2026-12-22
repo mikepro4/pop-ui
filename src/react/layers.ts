@@ -38,6 +38,9 @@ export type LayerHandlers = {
 /** Written on something inside a layer's surface: Esc is that layer's at once, not a tooltip's shown over it first. */
 export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
+/** Written on what stands over every layer and belongs to none (the toasts): a press in it is outside no layer. */
+export const OVER_LAYERS = 'data-pu-over-layers';
+
 type Entry = { read: () => LayerHandlers };
 
 /** What a press on a node has met on its way down the stack: whether a layer heard it as outside it (a tooltip, which any
@@ -112,8 +115,11 @@ function listen(doc: Document, stack: Stack): void {
     const order = stack.entries.slice().reverse();
     const way: Way = { node };
     ways.set(event, way);
+    const over = Boolean((node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest(`[${OVER_LAYERS}]`));
     for (const entry of order) {
       const layer = entry.read();
+      // Only the tooltips hear it: any press sends them away.
+      if (over && !layer.passive) continue;
       if (!layer.passive && layer.holds(node)) {
         way.held = entry;
         break;
@@ -187,6 +193,27 @@ function order(stack: Stack): void {
     const layer = entry.read();
     const el = layer.stack?.() ?? layer.surface();
     if (el && el.style.getPropertyValue('--pu-layer') !== String(index)) el.style.setProperty('--pu-layer', String(index));
+  });
+  for (const changed of [...(watchers.get(stack) ?? [])]) changed();
+}
+
+/** Who is told when a layer opens or closes. */
+const watchers = new WeakMap<Stack, Set<() => void>>();
+
+/** Calls `changed` whenever a layer opens or closes in `doc`. Returns the way to stop. */
+export function watchLayers(doc: Document, changed: () => void): () => void {
+  const stack = stackFor(doc);
+  const heard = watchers.get(stack) ?? new Set();
+  watchers.set(stack, heard.add(changed));
+  return () => void heard.delete(changed);
+}
+
+/** The layers open in `doc`, the lowest first, tooltips aside: the surface of each, and its place on the stack. */
+export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean; at: number }[] {
+  return (stacks.get(doc)?.entries ?? []).flatMap((entry, at) => {
+    const layer = entry.read();
+    const surface = layer.passive ? null : layer.surface();
+    return surface ? [{ surface, modal: layer.modal === true, at }] : [];
   });
 }
 

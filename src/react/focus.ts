@@ -2,7 +2,7 @@
 // Where focus goes when a floating part closes. To the element that opened it, when it can still take focus; when it
 // cannot (disabled, hidden, inert or gone), to the nearest focusable ancestor of where it was; else into the layer
 // that is now on top. Never to the body while a layer is open: a keyboard would lose its place.
-import { openedFrom, topSurface } from './layers.ts';
+import { layersIn, openedFrom } from './layers.ts';
 
 /** What a person can focus by its kind, in groups: links, buttons, fields, then the rest. */
 const NATIVE = [
@@ -159,7 +159,8 @@ export const inItsPlace = new WeakMap<Element, () => HTMLElement | null | undefi
 export function returnFocus(doc: Document, opener: Opener): void {
   if (take(opener.element)) return;
   for (const el of opener.around) if (el.isConnected && (take(inItsPlace.get(el)?.()) || (isFocusable(el) && take(el)))) return;
-  const below = topSurface(doc);
+  // The surface on top, under any tooltip: that is no place for a keyboard.
+  const below = layersIn(doc).findLast(({ surface }) => surface.isConnected)?.surface;
   if (below && (take(focusables(below)[0]) || take(below))) return;
 }
 
