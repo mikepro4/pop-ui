@@ -64,6 +64,7 @@ import type { KindSlot } from '../styles/kinds.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
 import type { Commit } from './types.ts';
+import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
@@ -476,16 +477,21 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       if (!track) return;
       unjoined.current = [];
       const hit = hitAt(at.x, at.y);
-      const key = hit.what === 'key' ? keys.find((k) => k.id === hit.id) : undefined;
-      const start = key ? { t: key.t, v: key.v } : { t: tOf(frame, at.x), v: vOf(frame, range, at.y) };
-      if (hit.what === 'handle' && seg) {
-        const hs = placeHandles(keys, segIndex, frame, range, mode);
-        const p = hs?.[hit.which];
-        if (p) Object.assign(start, { t: tOf(frame, p.x), v: vOf(frame, range, p.y) });
-      }
+      // What is typed is kept first: a number of its own is the key in hand's, and the press may take another in hand.
+      // What was pressed is then taken from where that leaves it.
+      keepTyped(svg.current);
       const base = baseNow();
-      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: { ...frame }, range, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
-      frozen.current = range;
+      const now = ordered(base.find((t) => t.id === track.id) ?? track);
+      const standing = base === tracks ? range : rangeOf(now, mode, props.model, wear);
+      const key = hit.what === 'key' ? now.find((k) => k.id === hit.id) : undefined;
+      const start = key ? { t: key.t, v: key.v } : { t: tOf(frame, at.x), v: vOf(frame, standing, at.y) };
+      if (hit.what === 'handle' && seg) {
+        const hs = placeHandles(now, segIndex, frame, standing, mode);
+        const p = hs?.[hit.which];
+        if (p) Object.assign(start, { t: tOf(frame, p.x), v: vOf(frame, standing, p.y) });
+      }
+      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: { ...frame }, range: standing, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
+      frozen.current = standing;
       if (hit.what === 'key') {
         setInHand(hit.id);
         if (at.altKey) return;

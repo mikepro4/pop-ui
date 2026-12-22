@@ -1,7 +1,8 @@
 'use client';
-// Typing as one gesture. From the first change of a text to ↵ (or ⌘ ↵), ⇥ or leaving its field, each change is an
-// input and the end one commit; Esc, or the field going away, is its cancel; a text typed back to what it was is told
-// as a cancel. Whatever elements the text is typed in (a row's field and the larger one beside it) share one session.
+// Typing as one gesture. From the first change of a text to ↵ (or ⌘ ↵), ⇥, leaving its field or a press on anything
+// that is not the typing's own (typing.ts), each change is an input and the end one commit; Esc, or the field going away,
+// is its cancel; a text typed back to what it was is told as a cancel. Whatever elements the text is typed in (a row's
+// field and the larger one beside it) share one session.
 //
 // What is typed is drawn from the session, not from what the application echoes of it: an echo that comes late, or
 // changed, would move the caret. The application's value is drawn again when the session ends.
@@ -13,6 +14,7 @@ import { useChoice } from './choice.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import type { ValueEvents } from './types.ts';
+import { useTyping } from './typing.ts';
 import type { Controlled } from './value.ts';
 
 export type Typed = HTMLInputElement | HTMLTextAreaElement;
@@ -54,7 +56,8 @@ export type TextSession = {
   register(element: Typed | null): void;
 };
 
-export function useTextSession(props: SessionProps, home: RefObject<Element | null>): TextSession {
+/** `holds`: the elements that are the typing's own, a press on any other keeping what is typed (typing.ts). */
+export function useTextSession(props: SessionProps, home: RefObject<Element | null>, holds: (at: Element) => boolean): TextSession {
   const { value: given, hold, commit } = useChoice<string>(props, home);
   const [, redraw] = useState(0);
   const session = useRef<Session | null>(null);
@@ -63,6 +66,7 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
   const keepAfter = useRef(false);
   const latest = useRef({ props, given });
   latest.current = { props, given };
+  const listed = useTyping({ keep: () => own.keep(), holds });
 
   const tell = (): void => {
     const now = session.current;
@@ -78,6 +82,7 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
       session.current ??= { gesture: nextGesture('type'), from, began: p.mixed ? '' : from, back: hold.start(from), text: '', told: null, mixed: !!p.mixed, undone: false };
       session.current.text = text;
       session.current.undone = undo && text === session.current.began;
+      listed.begin(home.current);
       redraw((n) => n + 1);
       if (!composing && !ime.current) tell();
     },
@@ -93,6 +98,7 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
       if (ime.current) return;
       const now = session.current;
       session.current = null;
+      listed.end();
       if (!now) return;
       redraw((n) => n + 1);
       if (changed(now)) commit(now.text, now.from, now.gesture);
@@ -101,6 +107,7 @@ export function useTextSession(props: SessionProps, home: RefObject<Element | nu
     putBack() {
       const now = session.current;
       session.current = null;
+      listed.end();
       if (!now) return false;
       redraw((n) => n + 1);
       if (now.told !== null) latest.current.props.onCancel?.(now.back(), now.gesture);

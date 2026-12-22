@@ -611,7 +611,7 @@ function Overlay(props: OverlayProps): JSX.Element {
 
   // Drag the empty picture with a pointer: shift the whole (under a finger two fingers do it, and one scrolls on).
   const shift = usePointerDrag<HTMLDivElement>({
-    onStart: (at) => at.pointerType !== 'touch' && latest.current.scene.geometry.width > 0 && !latest.current.scene.geometry.twoFingers(),
+    accept: (at) => at.pointerType !== 'touch' && latest.current.scene.geometry.width > 0 && !latest.current.scene.geometry.twoFingers(),
     onMove: (at) => {
       const { scene: sc } = latest.current;
       const s = control.session();

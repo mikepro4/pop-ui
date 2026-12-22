@@ -66,6 +66,7 @@ function createTurn(kit: DragKit, ways: TurnWays): PointerDrag {
       },
     }),
     'drag',
+    kit.first,
   );
   return {
     ...drag,

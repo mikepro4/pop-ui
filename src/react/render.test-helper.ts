@@ -148,7 +148,7 @@ export function press(element: Element, more: { pointerType?: string; clientX?: 
   fire(element, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
 }
 
-export function typeKey(target: Element, key: string, more: { shiftKey?: boolean; altKey?: boolean } = {}): KeyboardEvent {
+export function typeKey(target: Element, key: string, more: { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}): KeyboardEvent {
   const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...more });
   fire(target, event);
   return event;

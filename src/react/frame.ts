@@ -25,6 +25,7 @@ import { FIT, FrameContext, geometryOf, holdView, zoomAbout, type Mods, type Vie
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
@@ -278,7 +279,9 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     if (!p || p.id !== event.pointerId || hold.fired.current) return;
     const at = ownPixels(event);
     if (Math.hypot(at.x - p.x, at.y - p.y) > (p.touch ? 8 : PRESS_SLOP)) return;
-    props.onPicture?.(geometry.toShares(at), 'press', { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey });
+    // The picture hears its press as it lifts, before any click: what is typed is kept first.
+    keepTyped(box.current);
+    latest.current.props.onPicture?.(geometry.toShares(at), 'press', { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey });
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {

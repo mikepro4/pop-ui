@@ -17,6 +17,7 @@ import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { DialField } from './dial-field.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
+import { keepTyped } from './typing.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace, Value, type ValueProps } from './value.ts';
 import { nextGesture } from './gesture.ts';
@@ -197,9 +198,14 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     disabled: off || !handles,
     onPress: (at) => {
       const which = nearest(at);
-      if (which === null || !handles) return;
-      frozen.current = frame.range;
-      drag.current = { which, from: ease, back: kept.start(ease), start: handles, now: handles, frame: { ...frame, range: frame.range } };
+      // What is typed (a number of its own above all) is kept first: the handle pressed is taken from where that leaves it.
+      keepTyped(pad.current);
+      const from = kept.read(latest.current.ease);
+      const start = bezierOf(from);
+      if (which === null || !start) return;
+      const standing = from === ease ? frame.range : rangeFor(from, start);
+      frozen.current = standing;
+      drag.current = { which, from, back: kept.start(from), start, now: start, frame: { ...frame, range: standing } };
       setHeld(which);
     },
     onStart: () => drag.current !== null,

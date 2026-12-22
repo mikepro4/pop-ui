@@ -6,6 +6,7 @@
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
 import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
+import { typeInto } from './consumers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -1073,6 +1074,22 @@ test('a drag: before and after a row, into a group by its middle half; one commi
   await drag('f', [150, 3 * 28 + 3]);
   assert.deepEqual(got.move[2]!.value, [{ id: 'f', parent: 'G', index: 0 }]);
   assert.equal(got.select.length, 0, 'a drag chooses nothing');
+});
+
+test('a name typed, then another row dragged: the name is kept first, its field stays with the keyboard, and that row is carried; the one being renamed is not', async () => {
+  layout();
+  const got = heard();
+  const order: string[] = [];
+  mount(h(Host, { got, more: { onRename: (id, c) => void order.push(`${id} ${c.from} → ${c.value}`), onMove: (c) => void order.push(`${c.value[0]!.id} moved`) } }));
+  focusRow('b');
+  press(rowEl('b')!, 'F2');
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+  await typeInto(field, 'Bold');
+  await drag('a', [20, 60, 7 * 28 + 24]);
+  assert.deepEqual(order, ['b Bravo → Bold', 'a moved']);
+  same(dom.document.activeElement, field);
+  await drag('b', [60, 5 * 28 + 14]);
+  assert.equal(order.length, 2);
 });
 
 test('a drag of a chosen row carries every chosen row; into its own child is refused (no line, no commit)', async () => {

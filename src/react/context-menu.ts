@@ -32,6 +32,7 @@ import { controlAt, MenuHostContext, onWords, typedFieldAt, type HostEntry, type
 import { isRtl } from './float.ts';
 import { drawIcon, type IconLike } from './parts.ts';
 import { isMenuKey, nameOf } from './part-menu.ts';
+import { keepTyped } from './typing.ts';
 export { useOwnMenu, type OwnMenu, type OwnMenuOptions } from './part-menu.ts';
 
 /** What a right click, ⇧ F10 or a long press landed on, as the registry read it. */
@@ -562,7 +563,9 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
           view.navigator?.vibrate?.(10);
           h.stop();
           held = null;
-          open(target, { x: h.x, y: h.y }, 'touch');
+          // What is typed elsewhere is kept first: the menu is made of what is true as it opens, if its thing is still there.
+          keepTyped(target);
+          if (target.isConnected) open(target, { x: h.x, y: h.y }, 'touch');
         }, HOLD_MS),
         stop: () => {
           view.removeEventListener('pointermove', move, true);
