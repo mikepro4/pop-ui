@@ -189,6 +189,16 @@ export function placesOf(index: TreeIndex, ids: readonly string[]): LayerPlace[]
   return out;
 }
 
+/** Where a layer stands, by what stands round it: its group and its neighbours there. The same place in two trees reads
+ *  the same; a layer put in or taken out above it, which moves its index alone, does not read as a move. */
+export function standing(nodes: readonly LayerNode[], id: string): string {
+  const index = indexTree(nodes);
+  const at = index.get(id);
+  if (!at) return '';
+  const among = at.parent === null ? nodes : index.get(at.parent)!.node.children!;
+  return JSON.stringify([at.parent, among[at.index - 1]?.id ?? null, among[at.index + 1]?.id ?? null]);
+}
+
 /** `ids` in the order they stand in the tree, top to bottom, leaving out any held inside another of them. */
 export function inTreeOrder(nodes: readonly LayerNode[], ids: Iterable<string>): string[] {
   const wanted = new Set(ids);
@@ -248,7 +258,8 @@ export function moveLayers(nodes: readonly LayerNode[], ids: readonly string[], 
 /**
  * The tree after the chosen layers move one place up (-1) or down (+1), as it is drawn; null when none can move. Each
  * run of chosen neighbours moves as one block, past the one layer beside it: a layer or a folded group is stepped over
- * whole, an open group is entered at the end it is met by (going down as its first children, going up as its last);
+ * whole, an open group is entered at the end it is met by (going down as its first children, going up as its last),
+ * one that has been emptied and is still open too;
  * with nothing beside it in its group, the block leaves the group, to just after it or just before it. At the end of
  * the top level a block stays.
  */
@@ -277,11 +288,12 @@ export function stepLayers(nodes: readonly LayerNode[], ids: readonly string[], 
     const edge = index.get(by > 0 ? run[run.length - 1]! : run[0]!)!;
     const siblings = edge.parent === null ? now : index.get(edge.parent)!.node.children!;
     const beside = siblings[edge.index + by];
-    const inside = beside?.children?.length && isOpen(beside.id) ? beside.children : null;
+    const inside = beside?.children && isOpen(beside.id) ? beside.children : null;
+    const last = inside?.[inside.length - 1];
     const drop: DropAt | null = inside
-      ? by > 0
-        ? { target: inside[0]!.id, where: 'before' }
-        : { target: inside[inside.length - 1]!.id, where: 'after' }
+      ? by > 0 || !last
+        ? { target: beside!.id, where: 'into' }
+        : { target: last.id, where: 'after' }
       : beside
         ? { target: beside.id, where: by > 0 ? 'after' : 'before' }
         : edge.parent !== null

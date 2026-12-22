@@ -200,6 +200,20 @@ test('the model: a folded group is stepped over whole; each run moves as a block
   assert.equal(step(['gone'], 1), null);
 });
 
+test('the model: a group of one is left and entered again by the keys, from both sides; emptied and folded, or never open, it is stepped over', () => {
+  const one: LayerNode[] = [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c')] }, leaf('f')];
+  const walk = (start: readonly LayerNode[], steps: (-1 | 1)[], open = true): string[] => {
+    const seen: string[] = [];
+    let now = start;
+    for (const by of steps) seen.push(drawn((now = stepLayers(now, ['c'], by, () => open) ?? now)));
+    return seen;
+  };
+  assert.deepEqual(walk(one, [1, -1, -1, 1]), ['a G() c f', 'a G(c) f', 'a c G() f', 'a G(c) f']);
+  assert.deepEqual(walk(one, [1, 1, 1, -1, -1, -1, -1, -1]), ['a G() c f', 'a G() f c', 'a G() f c', 'a G() c f', 'a G(c) f', 'a c G() f', 'c a G() f', 'c a G() f']);
+  const emptied = [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [] }, leaf('c')];
+  assert.deepEqual(walk(emptied, [-1, 1], false), ['a c G()', 'a G() c']);
+});
+
 test('the model: a long name cut in the middle keeps its last 11 letters, or from a word near there; 16 letters stand whole', () => {
   assert.equal(middleCut('Sixteen letters!'), null);
   const cut = middleCut('A very long layer name, thirty')!;
@@ -457,6 +471,68 @@ test('a rename asked from outside: the field on that row with its name chosen; �
   assert.deepEqual(told, [null, 'd', null]);
   await act(async () => ask('gone'));
   assert.ok(fieldNow() === null);
+});
+
+/** A key pressed in a field while an input method's composition is open: by its own flag, or by the old key code. */
+const composing = (field: HTMLElement, name: string, by: 'flag' | '229') => {
+  const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, isComposing: by === 'flag' });
+  if (by === '229') Object.defineProperty(event, 'keyCode', { value: 229 });
+  fire(field, event);
+  return event;
+};
+
+test('↵ while a composition is open is the input method’s: the rename goes on, and the ↵ after it commits', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  focusRow('b');
+  press(rowEl('b')!, 'F2');
+  act(() => void (fieldNow()!.value = 'にほん'));
+  for (const by of ['flag', '229'] as const) {
+    const event = composing(fieldNow()!, 'Enter', by);
+    assert.ok(fieldNow(), `${by}: still open`);
+    assert.equal(event.defaultPrevented, false, `${by}: left to it`);
+  }
+  assert.equal(got.rename.length, 0);
+  press(fieldNow()!, 'Enter');
+  assert.deepEqual(names(got), ['b: Bravo → にほん']);
+});
+
+test('Esc while a composition is open is the input method’s: the name typed stays, in a rename and in the find', () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got }));
+  focusRow('b');
+  press(rowEl('b')!, 'F2');
+  act(() => void (fieldNow()!.value = 'にほん'));
+  for (const by of ['flag', '229'] as const) composing(fieldNow()!, 'Escape', by);
+  assert.equal(fieldNow()?.value, 'にほん');
+  press(fieldNow()!, 'Escape');
+  assert.ok(fieldNow() === null);
+  press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
+  typeFind('ec');
+  for (const by of ['flag', '229'] as const) composing(m.find('.pu-layers__input')!, 'Escape', by);
+  assert.equal(m.find<HTMLInputElement>('.pu-layers__input')?.value, 'ec', 'the find is open, with its words');
+  press(m.find('.pu-layers__input')!, 'Escape');
+  assert.ok(m.find('.pu-layers__find') === null);
+});
+
+test('LayerRow alone: its field taken away while a name is typed tells the name, once; Esc before it, none', async () => {
+  const ends: (string | null)[] = [];
+  const row = (renaming: boolean) => h(LayerRow, { node: leaf('x', 'Title'), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1, renaming, onRenameEnd: (name) => void ends.push(name) });
+  const m = mount(row(true));
+  act(() => void (fieldNow()!.value = 'Typed'));
+  await act(async () => m.render(row(false)));
+  assert.deepEqual(ends, ['Typed'], 'renaming set to false');
+  await act(async () => m.render(row(true)));
+  act(() => void (fieldNow()!.value = 'Again'));
+  await act(async () => m.unmount());
+  assert.deepEqual(ends, ['Typed', 'Again'], 'the row unmounted');
+  const n = mount(row(true));
+  act(() => void (fieldNow()!.value = 'Not this'));
+  press(fieldNow()!, 'Escape');
+  await act(async () => n.render(row(false)));
+  assert.deepEqual(ends, ['Typed', 'Again', null]);
 });
 
 test('one rename at a time: another one asked for keeps the name typed in the first, and so does null', async () => {
@@ -870,6 +946,83 @@ test('a row the keys walk past the foot of a long list is followed by it', async
   assert.ok(y >= 0 && y + 28 <= 280, `in view: ${y}`);
 });
 
+const ONE: LayerNode[] = [leaf('a', 'Alpha'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c', 'Charlie')] }, leaf('f', 'Foxtrot')];
+
+test('a group whose one layer leaves it by the keys is still open: the next press the other way puts it back, from either side', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, nodes: ONE, selected: ['c'] }));
+  focusRow('c');
+  const steps: string[] = [];
+  for (const name of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowDown']) {
+    press(rowEl('c')!, name, { altKey: true });
+    steps.push(drawn(treeNow));
+  }
+  assert.deepEqual(steps, ['a G() c f', 'a G(c) f', 'a c G() f', 'a G(c) f']);
+  assert.equal(spoken(), 'Charlie moved into Group, 1 of 1');
+});
+
+test('a group that was never open and holds nothing is stepped over by the keys', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, nodes: [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [] }, leaf('f')], selected: ['a'] }));
+  focusRow('a');
+  press(rowEl('a')!, 'ArrowDown', { altKey: true });
+  assert.equal(drawn(treeNow), 'G() a f');
+});
+
+test('a move the consumer refuses is not followed later: a layer added from outside does not make the list jump', async () => {
+  for (const how of ['scrolled after the key', 'scrolled before the key']) {
+    layout(28, 280);
+    const got = heard();
+    const nodes = Array.from({ length: 60 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+    const m = mount(h(Host, { got, nodes, selected: ['n5'] }));
+    await frame();
+    focusRow('n5');
+    const sc = m.find('.pu-layers__scroller')!;
+    const away = async () => {
+      act(() => void (sc.scrollTop = 1000));
+      await frame();
+      await frame();
+    };
+    if (how === 'scrolled before the key') await away();
+    press(rowEl('n5')!, 'ArrowDown', { altKey: true });
+    if (how === 'scrolled after the key') await away();
+    m.render(h(Host, { got, nodes: [leaf('new'), ...nodes], selected: ['n5'] }));
+    await frame();
+    assert.equal(sc.scrollTop, 1000, how);
+    m.unmount();
+    undoLayout?.();
+    undoLayout = null;
+  }
+});
+
+test('a move that lands late is followed, unless the person has scrolled the list since', async () => {
+  for (const scrolled of [false, true]) {
+    layout(28, 280);
+    const got = heard();
+    const nodes = Array.from({ length: 60 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+    const m = mount(h(Host, { got, nodes, selected: ['n9'] }));
+    await frame();
+    focusRow('n9');
+    const sc = m.find('.pu-layers__scroller')!;
+    act(() => void (sc.scrollTop = 0));
+    await frame();
+    press(rowEl('n9')!, 'ArrowDown', { altKey: true });
+    assert.equal(sc.scrollTop, 0);
+    if (scrolled) act(() => void (sc.scrollTop = 1000));
+    await frame();
+    // Drawn again by something else first: still to come.
+    m.render(h(Host, { got, nodes, selected: ['n9'] }));
+    m.render(h(Host, { got, nodes: placed(nodes, got.move[0]!.value), selected: ['n9'] }));
+    if (scrolled) assert.equal(sc.scrollTop, 1000);
+    else assert.ok(sc.scrollTop > 0, 'brought into view');
+    m.unmount();
+    undoLayout?.();
+    undoLayout = null;
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------- drag
 
 /** A mouse drag on the tree from row `from` to the point `y` (in the tree's pixels), a frame between moves. */
@@ -989,6 +1142,59 @@ test('a release far from the last move lands where the line showed, never where 
   await frame();
   assert.equal(got.move.length, 3, 'nothing more');
   assert.equal(got.select.length, 0, 'and it chose nothing');
+});
+
+test('a drag onto the middle of an emptied group that is still open goes into it; onto one never open, before or after it', async () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Applied, { got, nodes: ONE, selected: ['c'] }));
+  focusRow('c');
+  press(rowEl('c')!, 'ArrowDown', { altKey: true });
+  assert.equal(drawn(treeNow), 'a G() c f');
+  await drag('c', [80, 1 * 28 + 14], false);
+  assert.ok(rowEl('G')!.hasAttribute('data-into'), 'the ring');
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 1 * 28 + 14 }));
+  await frame();
+  assert.equal(drawn(treeNow), 'a G(c) f');
+  m.unmount();
+  mount(h(Applied, { got, nodes: [leaf('a'), { id: 'G', kind: 'group', name: 'Group', children: [] }, leaf('f')], selected: [] }));
+  await drag('f', [70, 1 * 28 + 12]);
+  assert.equal(drawn(treeNow), 'a f G()');
+});
+
+test('rows changed from outside under a drag: the line is drawn again where the drop lands; what it aimed at gone, or what is carried, no line and no move', async () => {
+  const line = () => dom.document.querySelector<HTMLElement>('.pu-layers__drop')!;
+  const release = async (y: number) => {
+    act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y }));
+    await frame();
+  };
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got }));
+  // The line after b; two layers come in above it.
+  await drag('a', [20, 1 * 28 + 20], false);
+  assert.equal(line().style.top, `${2 * 28}px`);
+  m.render(h(Host, { got, nodes: [TREE[0]!, leaf('new'), leaf('new2'), ...TREE.slice(1)] }));
+  assert.deepEqual([line().hidden, line().style.top], [false, `${2 * 28}px`], 'under new, the row there now');
+  await release(1 * 28 + 20);
+  assert.deepEqual(got.move.map((c) => c.value), [[{ id: 'a', parent: null, index: 1 }]], 'after new, where the line is');
+  // Aimed between two rows; one goes above them, and the pointer is over a group's middle now: its ring, no line.
+  m.render(h(Host, { got }));
+  await drag('f', [150, 1 * 28 + 12], false);
+  assert.equal(line().style.top, `${1 * 28}px`);
+  m.render(h(Host, { got, nodes: [TREE[1]!, TREE[2]!, TREE[3]!] }));
+  assert.deepEqual([line().hidden, rowEl('G')!.hasAttribute('data-into')], [true, true]);
+  await release(1 * 28 + 12);
+  assert.deepEqual(got.move.at(-1)!.value, [{ id: 'f', parent: 'G', index: 0 }]);
+  for (const gone of ['b', 'a']) {
+    m.render(h(Host, { got }));
+    const sent = got.move.length;
+    await drag('a', [20, 1 * 28 + 20], false);
+    m.render(h(Host, { got, nodes: TREE.filter((n) => n.id !== gone) }));
+    assert.equal(line().hidden, true, `${gone} gone: no line`);
+    await release(1 * 28 + 20);
+    assert.equal(got.move.length, sent, `${gone} gone: nothing moves`);
+  }
 });
 
 test('the ring round a group is drawn in the frame that takes the line away, never a frame after it', async () => {

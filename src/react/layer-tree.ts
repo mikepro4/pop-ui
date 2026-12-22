@@ -33,6 +33,7 @@ import {
   moveLayers,
   placesOf,
   flagged,
+  standing,
   stepLayers,
   within,
   type DropAt,
@@ -430,6 +431,7 @@ export function Layers(props: LayersProps): JSX.Element {
           : words.movedTo(before.node.name, nameOf(after.parent), after.index + 1, size);
     announce(say, root.current?.ownerDocument);
   };
+  /** Sends a move, and says whether there was one. */
   const commitMove = (next: LayerNode[] | null, ids: readonly string[], gesture: string, walked = false): boolean => {
     const onMove = latest.current.onMove;
     if (!next || !onMove) return false;
@@ -440,19 +442,23 @@ export function Layers(props: LayersProps): JSX.Element {
     if (ids[0] !== undefined) saidMove(next, ids[0], walked);
     return true;
   };
-  // The row that has the keyboard as it was moved by the keys: once it is drawn at its new place it is brought into view.
-  const walkedFrom = useRef<{ id: string; at: number } | null>(null);
+  // Rows moved by the keys are followed: once the first of them stands where the move put it, the row that has the
+  // keyboard is brought into view. Not when the nodes come without it (a move refused), nor once the list has been
+  // scrolled since.
+  const follow = useRef<{ id: string; at: string; nodes: readonly LayerNode[]; top: number } | null>(null);
   useBrowserLayoutEffect(() => {
-    const w = walkedFrom.current;
-    const i = w ? rowAt.get(w.id) : undefined;
-    if (!w || i === undefined || i === w.at) return;
-    walkedFrom.current = null;
-    vr.scrollToIndex(i, 'nearest');
+    const f = follow.current;
+    if (!f || f.nodes === nodes) return;
+    follow.current = null;
+    if (standing(nodes, f.id) === f.at && (scroller.current?.scrollTop ?? 0) === f.top && focusIndex >= 0) vr.scrollToIndex(focusIndex, 'nearest');
   });
+  /** Whether a group is open; one emptied while it was open still is, though it draws nothing that says so. */
+  const isOpen = (node: LayerNode): boolean => (found && node.children?.length ? found.keep.has(node.id) : openSet.has(node.id));
   /** ⌥ ↑ ↓: the chosen rows one place along the tree as it is drawn, into an open group they meet and out of their own. */
   const nudge = (by: -1 | 1): void => {
-    const next = stepLayers(nodes, ordered, by, (id) => (found ? found.keep.has(id) : openSet.has(id)));
-    if (commitMove(next, ordered, nextGesture('key'), true) && focusedId !== null) walkedFrom.current = { id: focusedId, at: focusIndex };
+    const next = stepLayers(nodes, ordered, by, (id) => isOpen(index.get(id)!.node));
+    const id = ordered[0];
+    if (commitMove(next, ordered, nextGesture('key'), true) && id !== undefined) follow.current = { id, at: standing(next!, id), nodes, top: scroller.current?.scrollTop ?? 0 };
   };
   /** While the keyboard leaves something in the tree: what it goes to, if anything. */
   const wentTo = useRef<EventTarget | null>(null);
@@ -508,8 +514,9 @@ export function Layers(props: LayersProps): JSX.Element {
     el.style.top = `${at}px`;
     el.style.setProperty('--pu-layers-drop-depth', String(depth));
   };
-  /** The row the pointer is over, from where it stands now: where the rows would land, drawn by style. */
-  const retarget = (): void => {
+  /** The row the pointer is over, from where it stands now: where the rows would land, drawn by style.
+   *  `drawing`: asked from a layout effect, whose own redraw is in the same frame already. */
+  const retarget = (drawing = false): void => {
     const p = pressed.current;
     const el = tree.current;
     const d = dragNow.current;
@@ -523,7 +530,9 @@ export function Layers(props: LayersProps): JSX.Element {
     let drop: DropAt;
     let at = i * p.pitch;
     let depth = row.depth;
-    if (row.hasChildren && share > 0.25 && share < 0.75) drop = { target: row.node.id, where: 'into' };
+    // An emptied group that is still open takes a drop, as it takes a step of the keys.
+    const takes = row.hasChildren || Boolean(row.node.children && openNow.current.has(row.node.id));
+    if (takes && share > 0.25 && share < 0.75) drop = { target: row.node.id, where: 'into' };
     else if (share < 0.5 || y < 0) drop = { target: row.node.id, where: 'before' };
     else if (row.open && row.node.children?.length) {
       drop = { target: row.node.children[0]!.id, where: 'before' };
@@ -541,7 +550,11 @@ export function Layers(props: LayersProps): JSX.Element {
     const into = next?.where === 'into' ? next.target : null;
     // The ring round a group is drawn at once, in the frame that hides the line: what a release commits (p.drop) is
     // what the page shows.
-    if ((was?.where === 'into' ? was.target : null) !== into) flushSync(() => setDrag((now) => (now ? { ...now, into } : now)));
+    if ((was?.where === 'into' ? was.target : null) !== into) {
+      const ring = (): void => setDrag((now) => (now ? { ...now, into } : now));
+      if (drawing) ring();
+      else flushSync(ring);
+    }
     // Resting over a folded group opens it.
     if (was?.target !== next?.target || was?.where !== next?.where) {
       clearTimeout(p.timer);
@@ -562,6 +575,21 @@ export function Layers(props: LayersProps): JSX.Element {
   indexNow.current = index;
   const openNow = useRef(openSet);
   openNow.current = openSet;
+
+  // Rows changed from outside under a drag: aimed again at what is under the pointer now, the line drawn there in the
+  // same frame, so it still says where the drop lands. What it aimed at gone, or what is carried: the line goes.
+  useBrowserLayoutEffect(() => {
+    const p = pressed.current;
+    if (!p?.drop || !dragNow.current) return;
+    if (index.has(p.drop.target) && dragNow.current.ids.some((id) => index.has(id))) {
+      retarget(true);
+      return;
+    }
+    clearTimeout(p.timer);
+    p.drop = null;
+    placeLine(null, 0, 0);
+    setDrag((now) => (now?.into ? { ...now, into: null } : now));
+  }, [rows]);
 
   const endDrag = (): void => {
     const p = pressed.current;
@@ -1025,7 +1053,8 @@ function FindBar(props: FindBarProps): JSX.Element {
         spellCheck: false,
         onChange: (event: { currentTarget: HTMLInputElement }) => props.setQuery(event.currentTarget.value),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-          if (event.key !== 'Escape') return;
+          // Esc while a composition is open is the input method's.
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.preventDefault();
           event.stopPropagation();
           props.close();

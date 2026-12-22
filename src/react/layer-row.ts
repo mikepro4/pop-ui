@@ -33,6 +33,8 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   /** A group holding the selection: a quieter fill. */
   holdsSelected?: boolean;
   focused?: boolean;
+  /** Its name is a field. Set to false, or the row taken away, while a name is being typed: what was typed is kept, as
+   *  leaving the field keeps it, and onRenameEnd is told. Only Esc puts the name back. */
   renaming?: boolean;
   /** What a name emptied in the field is: put back (default), or the name "" (onRenameEnd('')). */
   emptyName?: 'cancel' | 'commit';
@@ -52,7 +54,8 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   ordinal?: number;
   nameCut?: 'middle' | 'end';
   onToggle?(all: boolean): void;
-  /** The typed name, or null when put back ("" only with emptyName="commit"). */
+  /** The typed name, or null when put back ("" only with emptyName="commit"): at ↵, at Esc, on leaving the field, and
+   *  when the field is taken away while a name is typed (`renaming` set to false, the row unmounted). */
   onRenameEnd?(name: string | null): void;
   onEye?(solo: boolean): void;
   onLock?(): void;
@@ -159,6 +162,8 @@ function RenameField(props: { name: string; label: string; empty: 'cancel' | 'co
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
       // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types.
       event.stopPropagation();
+      // While a composition is open (Japanese, Chinese, Korean input), ↵ and Esc are the input method's.
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         keep(event.currentTarget);
