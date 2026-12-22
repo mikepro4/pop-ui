@@ -10,8 +10,8 @@ export type Beat = { t: number; n: number; bar: boolean };
 /** Two moments nearer than this are one: a beat on the very end of a span is in it, whatever the sum left over. */
 const SAME = 1e-6;
 
-/** The tempo as it is reckoned with: seconds a beat, or null for one that has no beats (no rate, or no number). */
-function readTempo(tempo: Tempo): { bpm: number; first: number; perBar: number } | null {
+/** A tempo as it is reckoned with, every number of it there; null for one that has no beats (no rate, or no number). */
+export function readTempo(tempo: Tempo): { bpm: number; first: number; perBar: number } | null {
   const { bpm, first = 0, perBar = 4 } = tempo;
   if (!(bpm > 0 && bpm < Infinity) || !Number.isFinite(first)) return null;
   return { bpm, first, perBar: perBar >= 1 && perBar < Infinity ? Math.round(perBar) : 4 };
@@ -24,7 +24,7 @@ export function beatsIn(from: number, to: number, tempo: Tempo): Beat[] {
   const { bpm, first, perBar } = read;
   const out: Beat[] = [];
   const last = Math.floor(((to + SAME - first) * bpm) / 60);
-  for (let k = Math.ceil(((from - SAME - first) * bpm) / 60); k <= last; k += 1) out.push({ t: first + (k * 60) / bpm + 0, n: k + 1, bar: k % perBar === 0 });
+  for (let k = Math.ceil(((from - SAME - first) * bpm) / 60); k <= last; k += 1) out.push({ t: first + (k * 60) / bpm, n: k + 1, bar: k % perBar === 0 });
   return out;
 }
 
@@ -32,7 +32,7 @@ export function beatsIn(from: number, to: number, tempo: Tempo): Beat[] {
 export function nearestBeat(t: number, tempo: Tempo): number {
   const read = readTempo(tempo);
   if (!read) return NaN;
-  return read.first + (Math.round(((t - read.first) * read.bpm) / 60) * 60) / read.bpm + 0;
+  return read.first + (Math.round(((t - read.first) * read.bpm) / 60) * 60) / read.bpm;
 }
 
 /**

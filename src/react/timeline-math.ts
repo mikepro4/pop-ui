@@ -107,21 +107,27 @@ export function rulerLabel(frame: number, fps: number, format: 'seconds' | 'time
 }
 
 /** Beats are drawn while one is at least this wide, in pixels: nearer, their lines are a wash. */
-export const BEATS_LEAST = 6;
+const BEAT_LEAST = 6;
+/** With the beats gone, the bars' lines stand at least this far apart: as four beats to a bar did just before. */
+const BARS_LEAST = 24;
 
 /**
- * What is drawn of a tempo whose beat is `beatPx` wide: its beats while there is room for them, and its bars, every
- * one, or every second, fourth, eighth …, the first that leaves twice that room between two lines. So the grid thins as
- * music counts, and at no scale does it fill the lanes.
+ * What is drawn of a tempo whose beat is `beatPx` wide: every beat and every bar while there is room for the beats, and
+ * past that the bars alone, each, or every second, fourth, eighth …, the first that leaves room between two lines. So
+ * the grid thins as music counts, and at no scale does it fill the lanes.
  */
 export function beatLines(beatPx: number, perBar: number): { beats: boolean; bars: number } {
+  const beats = beatPx >= BEAT_LEAST;
   let bars = 1;
-  if (beatPx > 0) while (beatPx * perBar * bars < BEATS_LEAST * 2) bars *= 2;
-  return { beats: beatPx >= BEATS_LEAST, bars };
+  if (!beats && beatPx > 0) while (beatPx * perBar * bars < BARS_LEAST) bars *= 2;
+  return { beats, bars };
 }
 
 /** The first moment at or after 0 of something that comes back every `period` seconds and was at `first`. */
-export const phaseOf = (first: number, period: number): number => ((first % period) + period) % period;
+export function phaseOf(first: number, period: number): number {
+  const over = first % period;
+  return over < 0 ? over + period : over + 0;
+}
 
 /** A key's shape, from the kind of the easing it arrives with: the value jumps (square), runs straight (circle) or eases (diamond). */
 export type KeyShape = 'diamond' | 'circle' | 'square';

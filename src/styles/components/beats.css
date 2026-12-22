@@ -1,0 +1,92 @@
+/* Beats: a tempo's faint lines through a timeline's lanes, and each cut set against the beat on its ruler. (The ruler's
+ * ticks and the numbers of its bars are the ruler's own: timeline.css.)
+ */
+@layer pop-ui.components {
+  /* One paint for every beat there is, however many: a line where a bar begins, and a fainter one at each beat, the bar's
+     over it. The step and the phase are seconds, so a pinch, which writes the pixels a second, draws them anew without
+     React; the part writes how many beats apart the bars' lines are and where the first of them falls. */
+  .pu-beats__grid {
+    position: absolute;
+    top: 0;
+    right: calc(var(--pu-timeline-inset) - 1px);
+    bottom: 0;
+    left: var(--pu-timeline-inset);
+    background-image:
+      repeating-linear-gradient(
+        to right,
+        var(--pu-beats-bar) calc(var(--pu-timeline-pps) * var(--pu-beats-phase)) calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px),
+        transparent calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px) calc(var(--pu-timeline-pps) * (var(--pu-beats-phase) + var(--pu-beats-step) * var(--pu-beats-bars)))
+      ),
+      repeating-linear-gradient(
+        to right,
+        var(--pu-beats-line) calc(var(--pu-timeline-pps) * var(--pu-beats-phase)) calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px),
+        transparent calc(var(--pu-timeline-pps) * var(--pu-beats-phase) + 1px) calc(var(--pu-timeline-pps) * (var(--pu-beats-phase) + var(--pu-beats-step)))
+      );
+  }
+
+  /* No room for the beats: the bars alone. */
+  .pu-beats__grid[data-thin] {
+    background-size:
+      100% 100%,
+      0 0;
+  }
+
+  /* A cut: green on the beat and amber off it, and its dot says the same by its shape, filled or hollow. The pointer
+     reaches it a little to either side; a press there is the ruler's. */
+  .pu-beats__cut {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--pu-warning);
+    cursor: var(--pu-cursor-resize-ew);
+    touch-action: none;
+  }
+
+  .pu-beats__cut::before {
+    position: absolute;
+    inset: -2px -4px;
+    content: "";
+  }
+
+  .pu-beats__cut::after {
+    position: absolute;
+    top: 0;
+    left: 4px;
+    box-sizing: border-box;
+    width: var(--pu-beats-dot);
+    height: var(--pu-beats-dot);
+    border: 1.5px solid var(--pu-warning);
+    border-radius: 50%;
+    corner-shape: round;
+    content: "";
+  }
+
+  .pu-beats__cut[data-on] {
+    background: var(--pu-success);
+  }
+
+  .pu-beats__cut[data-on]::after {
+    border-color: var(--pu-success);
+    background: var(--pu-success);
+  }
+
+  @media (forced-colors: active) {
+    .pu-beats__cut,
+    .pu-beats__cut[data-on] {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .pu-beats__cut::after,
+    .pu-beats__cut[data-on]::after {
+      border-color: CanvasText;
+    }
+
+    .pu-beats__cut[data-on]::after {
+      background: CanvasText;
+    }
+  }
+}

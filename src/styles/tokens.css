@@ -298,10 +298,14 @@
     --pu-timeline-height: 280px;
     --pu-timeline-height-least: 120px;
     --pu-timeline-height-most: 720px;
-    /* The beats a Beats part brings, in seconds, as the timeline writes them on its lanes: a beat's length, and the
-       first moment from 0 where a bar begins. */
+    /* The pixels a second the timeline writes on its lanes, by which everything in them is placed. The beats a Beats
+       part brings, in seconds, written there as well: a beat's length, and the first moment from 0 where a bar begins;
+       how many beats apart its bars' lines are drawn, and the dot of a cut. */
+    --pu-timeline-pps: 0px;
     --pu-beats-step: 0;
     --pu-beats-phase: 0;
+    --pu-beats-bars: 4;
+    --pu-beats-dot: 5px;
     /* The FoldStrip's playhead ring and its knob's shadow under a finger. */
     --pu-foldstrip-head-ring: rgb(0 0 0 / 0.5);
     --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);

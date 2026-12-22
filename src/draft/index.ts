@@ -20,6 +20,14 @@ export type { KeyEasingSlot, KeyPopoverProps } from '../react/key-popover.ts';
 export { FoldStrip } from '../react/fold-strip.ts';
 export type { FoldStripProps, StripSpan } from '../react/fold-strip.ts';
 export type { TimelineMessages } from '../react/timeline-messages.ts';
+// What stands on a timeline's moments: a tempo's beats, with their arithmetic, which needs neither React nor a page.
+// Their words are MOMENTS_MESSAGES, replaced through MessagesProvider's `moments`.
+export { Beats } from '../react/beats.ts';
+export type { BeatsProps } from '../react/beats.ts';
+export { beatsIn, nearestBeat, offBeat } from '../time/beats.ts';
+export type { Beat, Tempo } from '../time/beats.ts';
+export { MOMENTS_MESSAGES } from '../react/moments-messages.ts';
+export type { MomentsMessages } from '../react/moments-messages.ts';
 // The editor's frame: the shell, the panel group and its edges, tabs, the context menu and its registry, the bar.
 export { EditorShell, useEditorShell } from '../react/editor-shell.ts';
 export type { EditorShellProps, ShellForm, ShellKeys, ShellPhone } from '../react/editor-shell.ts';

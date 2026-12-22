@@ -191,21 +191,26 @@ test('ease in and ease out bend one side of a curve and keep the other', () => {
   assert.ok(outBent[1] === 0 && outBent[0] > 0);
 });
 
-test('the beats are drawn while there is room for them, and the bars thin as music counts, never nearer than 12 px', () => {
+test('the beats are drawn while there is room for them; past that the bars alone thin as music counts, never nearer than 24 px', () => {
   // A beat 6 px wide shows, a hair narrower does not.
   assert.deepEqual(beatLines(6, 4), { beats: true, bars: 1 });
-  assert.deepEqual(beatLines(5.99, 4), { beats: false, bars: 1 });
-  assert.deepEqual(beatLines(3, 4), { beats: false, bars: 1 });
-  assert.deepEqual(beatLines(2.9, 4), { beats: false, bars: 2 });
-  assert.deepEqual(beatLines(0.1, 4), { beats: false, bars: 32 });
+  assert.deepEqual(beatLines(5.99, 4), { beats: false, bars: 2 });
+  assert.deepEqual(beatLines(5.99, 7), { beats: false, bars: 1 });
+  assert.deepEqual(beatLines(3, 4), { beats: false, bars: 2 });
+  assert.deepEqual(beatLines(2.9, 4), { beats: false, bars: 4 });
+  assert.deepEqual(beatLines(0.1, 4), { beats: false, bars: 64 });
   for (const perBar of [1, 2, 3, 4, 5, 7, 12]) {
     for (let px = 0.01; px < 60; px *= 1.07) {
       const { beats, bars } = beatLines(px, perBar);
       const apart = px * perBar * bars;
-      assert.ok(Math.log2(bars) % 1 === 0, `${bars} bars: a power of two`);
-      assert.ok(apart >= 12, `${px} px a beat, ${perBar} to a bar: lines ${apart} px apart`);
-      assert.ok(bars === 1 || apart < 24, `${px} px a beat, ${perBar} to a bar: thinned to ${apart} px, more than it needs`);
+      const what = `${px} px a beat, ${perBar} to a bar: every ${bars} bars, ${apart} px apart`;
       assert.equal(beats, px >= 6);
+      if (beats) assert.equal(bars, 1, `${what}: no bar is left out where the beats between are drawn`);
+      else {
+        assert.ok(Math.log2(bars) % 1 === 0, `${what}: a power of two`);
+        assert.ok(apart >= 24, what);
+        assert.ok(bars === 1 || apart < 48, `${what}: more than it needs`);
+      }
     }
   }
   // No scale yet (nothing measured, no tempo): it ends, and draws no beat.
@@ -218,4 +223,5 @@ test('the phase of what comes back: its first moment from nought on, wherever it
     assert.ok(Math.abs(phaseOf(first, period) - want) < 1e-9, `${first} every ${period}`);
     assert.ok(!Object.is(phaseOf(first, period), -0));
   }
+  assert.equal(phaseOf(0.12, 1.875), 0.12, 'as it was given, with no dust');
 });

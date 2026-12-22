@@ -14,6 +14,7 @@ import type { KeyMessages } from './keys-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { ListsMessages } from './lists-messages.ts';
+import type { MomentsMessages } from './moments-messages.ts';
 import type { MotionMessages } from './motion-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
@@ -90,6 +91,8 @@ export type Messages = {
   choices?: Partial<ChoiceMessages>;
   /** The words of Chips and ListItem; theirs are in lists-messages.ts. */
   lists?: Partial<ListsMessages>;
+  /** The words of what stands on a timeline's moments (Markers, Beats); theirs are in moments-messages.ts. */
+  moments?: Partial<MomentsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
   /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
