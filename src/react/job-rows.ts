@@ -37,7 +37,7 @@ import { useBrowserLayoutEffect } from './parts.ts';
 import { guardPlace, guardSecondPress } from './second-press.ts';
 import { Skeleton } from './skeleton.ts';
 import { Spinner } from './spinner.ts';
-import { keysOf } from './talk-model.ts';
+import { keysOf, sentence } from './talk-model.ts';
 import { useAim } from './use-aim.ts';
 
 export type JobState = 'waiting' | 'queued' | 'making' | 'done' | 'failed' | 'stopped';
@@ -203,7 +203,7 @@ const Rows = memo(function Rows({ jobs, label, loading, list, ...row }: RowsProp
     before.current = new Map(jobs.map((job) => [job.id, job.state]));
     if (changed.length) {
       const said = changed.map((job) => words.jobSaid(job.title, words.jobState[job.state] ?? job.state, job.state === 'failed' ? job.why : undefined));
-      announce(said.map((one, i) => (i < said.length - 1 && !/[.!?…。]$/.test(one) ? `${one}.` : one)).join(' '), list.current?.ownerDocument);
+      announce([...said.slice(0, -1).map(sentence), said.at(-1)].join(' '), list.current?.ownerDocument);
     }
   }, [jobs, words]);
 

@@ -49,7 +49,8 @@ function stage(turns: readonly Turn[], more: Partial<TalkProps> = {}, browser: P
     give: (now: readonly Turn[], others: Partial<TalkProps> = more) => m.render(h(Talk, { ...others, turns: now })),
     run: (frames = 1) => act(() => scroller.frame(frames)),
     latest: () => m.host.querySelector<HTMLButtonElement>('.pu-talk__latest'),
-    heard: () => m.host.querySelector('.pu-talk__heard')!.textContent ?? '',
+    // The newest line: one said a moment ago may stand beside it still.
+    heard: () => m.host.querySelector('.pu-talk > .pu-talk__heard')!.lastElementChild?.textContent ?? '',
   });
   s.run();
   s.written();
@@ -111,6 +112,41 @@ test('away from the end with nothing new there is no Latest; it goes when the pe
   assert.ok(s.latest());
   act(() => s.scroll(400));
   s.run(2);
+  assert.ok(!s.latest());
+});
+
+test('the person writes on while an answer still arrives: its words glide in at the end, and away from it they are something new', () => {
+  const s = stage(HISTORY);
+  const going = (count: number): Turn[] => [...HISTORY, answer('a3', 'word '.repeat(count).trim(), { state: 'arriving' }), said('s3'), answer('a4', '', { state: 'arriving' })];
+  s.give(going(1));
+  s.run(60);
+  s.painted.length = 0;
+  for (let i = 2; i <= 40; i += 1) {
+    s.give(going(i));
+    s.run(3);
+  }
+  // A line is 20 px: it is never all there in the frame that it came in.
+  const steps = s.painted.map((p, i) => p.top - (s.painted[i - 1]?.top ?? p.top));
+  assert.ok(Math.max(...steps) < 15, `the farthest step is ${Math.max(...steps)} px`);
+  assert.ok(s.painted.every((p) => p.left <= 40));
+  s.run(30);
+  act(() => s.scroll(-300));
+  s.run(2);
+  const top = s.top();
+  assert.ok(!s.latest());
+  s.give(going(41));
+  s.run(2);
+  assert.ok(s.latest());
+  assert.equal(s.top(), top);
+});
+
+test('the last answer is taken away while the person is away from the end: nothing came, and there is no Latest', () => {
+  const s = stage([...HISTORY, said('s3', 'word '.repeat(150).trim()), answer('a3', 'word '.repeat(60).trim())]);
+  act(() => s.scroll(-700));
+  s.run(2);
+  s.give([...HISTORY, said('s3', 'word '.repeat(150).trim())]);
+  s.run(2);
+  assert.ok(s.left() > 40);
   assert.ok(!s.latest());
 });
 
@@ -209,7 +245,8 @@ test('another handler, given with every drawing, draws no turn again, and is the
 test('an answer is heard once, whole, when it is done, and nothing of it before', () => {
   const s = stage(HISTORY);
   const region = s.host.querySelector('.pu-talk__heard')!;
-  assert.deepEqual([region.getAttribute('role'), region.getAttribute('aria-live'), s.log.getAttribute('aria-live'), s.log.getAttribute('role')], ['status', 'polite', 'off', 'log']);
+  // (A status is read whole again at each change unless it says otherwise: with the line of a moment ago in it.)
+  assert.deepEqual([region.getAttribute('role'), region.getAttribute('aria-live'), region.getAttribute('aria-atomic'), s.log.getAttribute('aria-live'), s.log.getAttribute('role')], ['status', 'polite', 'false', 'off', 'log']);
   assert.ok(!s.log.contains(region));
   assert.equal(s.heard(), '', 'what was here before is not news');
   const heard: string[] = [];
@@ -238,10 +275,10 @@ test('an answer is heard once, whole, when it is done, and nothing of it before'
 test('each end is heard: failed and stopped with their reason, work that became an answer, an answer that came whole', () => {
   const s = stage([said('s1'), answer('a1', 'The title', { state: 'arriving' })]);
   s.give([said('s1'), answer('a1', 'The title', { state: 'failed', reason: 'The picture was too large.', changes: [{ id: 'c', label: 'Slower title' }] })]);
-  assert.equal(s.heard(), 'Ada said: The title The picture was too large.');
+  assert.equal(s.heard(), 'Ada said: The title. The picture was too large.', 'its words were cut short, and the reason is a sentence of its own');
   const one = [said('s1'), answer('a1', 'The title', { state: 'stopped' })];
   s.give(one);
-  assert.equal(s.heard(), 'Ada said: The title The picture was too large.', 'it had ended, and was heard');
+  assert.equal(s.heard(), 'Ada said: The title. The picture was too large.', 'it had ended, and was heard');
   s.give([...one, { kind: 'steps', id: 'w', steps: [{ id: '1', label: 'Reads', state: 'now' }] }]);
   s.give([...one, answer('w', 'Done.')]);
   assert.equal(s.heard(), 'Ada said: Done.');
@@ -249,6 +286,26 @@ test('each end is heard: failed and stopped with their reason, work that became 
   assert.equal(s.heard(), 'Ada said: Whole at once. Helper said: Which part? The title, The glow');
   s.give([...one, { kind: 'choices', id: 'x', by: 'Ada', text: 'Two grounds.', note: 'Six were thrown away.', options: [] }, { kind: 'custom', id: 'y', label: 'Palette', render: () => 'Five inks' }]);
   assert.equal(s.heard(), 'Ada said: Two grounds. Six were thrown away. Palette');
+});
+
+test('failed or stopped with no reason given, it says that much', () => {
+  const s = stage([said('s1'), answer('a1', 'The title', { state: 'arriving' }), answer('a2', '', { state: 'arriving' })]);
+  s.give([said('s1'), answer('a1', 'The title', { state: 'stopped' }), answer('a2', '', { state: 'arriving' })]);
+  assert.equal(s.heard(), 'Ada said: The title. Stopped before it was finished.');
+  s.give([said('s1'), answer('a1', 'The title', { state: 'stopped' }), answer('a2', '', { state: 'failed' })]);
+  assert.equal(s.heard(), 'Ada said: This answer could not be finished.');
+});
+
+test('the words of its blocks are heard apart, also of a consumer’s own drawing, and where the chat is folded away and the browser lays none of them out', () => {
+  const blocks = h('div', null, h('h3', null, 'The title'), h('ul', null, h('li', null, 'eases ', h('b', null, 'in')), h('li', null, 'glows')), h('span', { 'aria-hidden': true }, '•'), h('p', null, 'Then it rests'));
+  const s = stage([said('s1'), answer('a1', 'x', { state: 'arriving' })], { renderText: (text) => (text === 'x' ? 'x' : blocks) });
+  s.give([said('s1'), answer('a1', 'Done')]);
+  assert.equal(s.heard(), 'Ada said: The title eases in glows Then it rests');
+  const t = stage([said('s1'), answer('a1', 'x', { state: 'arriving' })]);
+  // As a browser has it for what is not drawn: the text of all of it, run together.
+  Object.defineProperty(t.turns()[1]!.querySelector('.pu-talk__text')!, 'innerText', { configurable: true, get(this: HTMLElement) { return this.textContent; } });
+  t.give([said('s1'), answer('a1', 'It eases in the title.\n\nThen it rests.')]);
+  assert.equal(t.heard(), 'Ada said: It eases in the title. Then it rests.');
 });
 
 test('a talk that is opened, or another in its place, says nothing', () => {
@@ -402,4 +459,51 @@ test('gone, it leaves nothing behind: no listener, no watcher', () => {
   assert.equal(s.watching(), 0);
   // What was still to be taken out of the page again is not asked for.
   assert.doesNotThrow(() => mock.timers.tick(10_000));
+});
+
+// ----------------------------------------------------------------------------------- heard, whatever comes after it
+const linesOf = (s: Stage): string[] => Array.from(s.host.querySelector('.pu-talk > .pu-talk__heard')!.children).map((line) => line.textContent ?? '');
+
+test('what ends together, or a moment apart, is heard line by line: none takes the place of another, and each leaves by itself', () => {
+  const going = (id: string): Turn => answer(id, 'One thing.', { state: 'arriving' });
+  const s = stage([...HISTORY, going('n1'), going('n2')]);
+  s.give([...HISTORY, answer('n1', 'One thing.'), going('n2')]);
+  s.give([...HISTORY, answer('n1', 'One thing.'), going('n2'), { kind: 'question', id: 'q', by: 'Helper', text: 'Which part?', replies: ['The title'] }]);
+  assert.deepEqual(linesOf(s), ['Ada said: One thing.', 'Helper said: Which part? The title']);
+  act(() => mock.timers.tick(5000));
+  s.give([...HISTORY, answer('n1', 'One thing.'), answer('n2', 'Another.'), { kind: 'question', id: 'q', by: 'Helper', text: 'Which part?', replies: ['The title'] }]);
+  act(() => mock.timers.tick(6000));
+  assert.deepEqual(linesOf(s), ['Ada said: Another.'], 'the timer of the first takes only the first');
+  act(() => mock.timers.tick(1100));
+  assert.deepEqual(linesOf(s), []);
+});
+
+test('turns taken away and brought back are not heard again; the id of one that left, used for other words, is', () => {
+  const s = stage([...HISTORY, answer('n1', 'One thing.'), said('n2'), answer('n3', 'Another.')]);
+  s.give(HISTORY);
+  s.give([...HISTORY, answer('n1', 'One thing.'), said('n2'), answer('n3', 'Another.')]);
+  assert.deepEqual(linesOf(s), []);
+  s.give(HISTORY);
+  s.give([...HISTORY, answer('n1', 'Something else.')]);
+  assert.deepEqual(linesOf(s), ['Ada said: Something else.']);
+});
+
+test('while a window over the page keeps the talk out of hearing, the page’s own line says it: what ends together, in one', () => {
+  for (const away of ['inert', 'aria-hidden']) {
+    const going = (id: string): Turn => answer(id, 'One thing.', { state: 'arriving' });
+    const s = stage([...HISTORY, going('n1'), going('n2')]);
+    s.host.setAttribute(away, away === 'inert' ? '' : 'true');
+    s.give([...HISTORY, answer('n1', 'One thing.'), going('n2')]);
+    act(() => mock.timers.tick(60));
+    s.give([...HISTORY, answer('n1', 'One thing.'), answer('n2', 'Another.')]);
+    act(() => mock.timers.tick(200));
+    assert.deepEqual(linesOf(s), []);
+    assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')!.textContent, 'Ada said: One thing. Ada said: Another.', away);
+    // Back in hearing, the talk says it itself.
+    s.host.removeAttribute(away);
+    s.give([...HISTORY, answer('n1', 'One thing.'), answer('n2', 'Another.'), answer('n3', 'A third.')]);
+    assert.deepEqual(linesOf(s), ['Ada said: A third.']);
+    cleanup();
+    dom.document.querySelector('[data-pop-ui-announcer]')!.remove();
+  }
 });

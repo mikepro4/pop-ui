@@ -78,6 +78,9 @@ export function keysOf(things: readonly { id: string }[]): string[] {
   });
 }
 
+/** Words that others follow in one breath, ended as a sentence is: they may have been cut short. */
+export const sentence = (words: string): string => (!words || /[\p{STerm}…]['"’”»)\]]*$/u.test(words) ? words : `${words}.`);
+
 const NOTHING: readonly Suggestion[] = [];
 
 /**
