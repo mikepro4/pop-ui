@@ -108,7 +108,7 @@ function Rail(props: { got: Got; nodes?: LayerNode[]; selected?: string[]; more?
 
 const tile = (id: string) => dom.document.querySelector<HTMLElement>(`.pu-layersrail__tile[data-id="${id}"]`)!;
 const click = (el: Element, more: { shiftKey?: boolean; metaKey?: boolean } = {}) => fire(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...more }));
-const press = (el: Element, key: string, more: { shiftKey?: boolean; altKey?: boolean } = {}) =>
+const press = (el: Element, key: string, more: { shiftKey?: boolean; altKey?: boolean; repeat?: boolean } = {}) =>
   act(() => {
     el.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...more }));
   });
@@ -301,6 +301,8 @@ test('the keys: ↑ ↓ choose, ⇧ adds, Home and End, ⌥ ↓ moves one place 
   assert.equal(g.move.length, 1);
   assert.deepEqual(g.move[0]!.value, [{ id: 'a', parent: null, index: 1 }]);
   assert.match(g.move[0]!.gesture, /^key:/);
+  press(tile('a'), 'ArrowDown', { altKey: true, repeat: true });
+  assert.equal(g.move.length, 1, 'held, it moves nothing more');
   press(tile('a'), 'Enter');
   assert.deepEqual(g.select.at(-1), [['a'], 'replace']);
   assert.equal(g.opened, 1);

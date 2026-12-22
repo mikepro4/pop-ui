@@ -87,6 +87,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - A value taken to a limit with more decimals than its `precision` keeps (a `max` of 12.0126 at a step of 0.1) is that limit exactly, by End or typed as by a drag.
 - A `Dial` with ends: the faint ticks past them stand in line with the strong ones between them at every width of the ruler; they were cut and begun again where a tile as wide as the ruler met the next, so beside most values they stood between the strong ones.
 - `ListItem.List`: a removal the application refuses can be asked for again with ⌫ at once when `onRemove` (the list's, or an item's own) answers `false`, the keyboard then where it was; and after 400 ms, as long as a commit is held, when it answers nothing and the item is still there. It was dead until the item was reached anew.
+- `Layers` and `LayersRail` (since `v0.2.0-rc.1`): ⌥ ↑ and ⌥ ↓ move one place a press, as in `ListItem.List`; held, they moved on with every repeat, each a commit of its own.
 
 ### Known issues
 

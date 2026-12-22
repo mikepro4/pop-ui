@@ -737,8 +737,9 @@ export function Layers(props: LayersProps): JSX.Element {
       case 'ArrowUp': {
         stop();
         const by = event.key === 'ArrowDown' ? 1 : -1;
-        if (event.altKey) nudge(by);
-        else moveFocus(at + by, event.shiftKey);
+        // One place, and one commit, a press: a held key's repeats move nothing more.
+        if (!event.altKey) moveFocus(at + by, event.shiftKey);
+        else if (!event.repeat) nudge(by);
         return;
       }
       case 'ArrowRight':
