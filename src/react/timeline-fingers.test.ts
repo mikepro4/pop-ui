@@ -127,6 +127,21 @@ test('a second finger landing on a drag that goes on takes it back by that gestu
   assert.deepEqual(told, []);
 });
 
+test('a hold on what is not chosen chooses it as its menu opens, told once; on what is chosen, and where there is no line to offer, nothing is told', async () => {
+  for (const [what, id, x] of [['[data-pu-key="a"]', 'a', xAt(1)], ['[data-pu-bar="title"]', 'title', xAt(0.75)]] as const)
+    for (const [already, menu] of [[[]], [[id]], [[], () => []]] as [string[], (() => [])?][]) {
+      // The application has not taken the first word of it when the menu opens.
+      const chosen: string[][] = [];
+      const { m } = editor(already, { onSelect: (ids) => void chosen.push([...ids]), ...(menu && { menu }) });
+      await act(async () => pointer(m.find(what)!, 'pointerdown', x, touch));
+      await wait(480);
+      assert.equal(lines() > 0, !menu, what);
+      assert.deepEqual(chosen, menu || already.length ? [] : [[id]], what);
+      await act(async () => pointer(dom, 'pointerup', x, touch));
+      m.unmount();
+    }
+});
+
 test('a hold where there is no line to offer opens nothing and ends nothing: the finger’s drag goes on', async () => {
   const { m, told } = editor(['a'], { menu: () => [] });
   await act(async () => pointer(m.find('[data-pu-key="a"]')!, 'pointerdown', xAt(1), touch));

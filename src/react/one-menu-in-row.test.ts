@@ -209,6 +209,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
         { kind: 'steps', id: 'w', startedAt: 1, steps: [{ id: '1', label: 'Read it', state: 'now' }] },
       ),
   },
+  { part: 'Timeline, a menu with no lines', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop, menu: () => [] } as never, h(Timeline.Ruler)) },
   { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
 ];
 

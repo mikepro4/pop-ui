@@ -1,8 +1,9 @@
 // What stands on the timeline's moments, apart from any part that does: where the Timeline draws a part that says so of
 // itself, on a server too, that one keeps its state while another comes and goes, and what a part may bring to the
 // Timeline's drags: moments to hold to, and words said of a moment.
-import { dom, frame, key, pointer } from './dom.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { runFrame, useTestClock, wait } from './clock.test-helper.ts';
+import { cleanup, hover, leave, mount, rightClick } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, isValidElement, useContext, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
@@ -12,6 +13,8 @@ import { Timeline, type TimelineProps } from './timeline.ts';
 import { createPointerDrag } from './use-pointer-drag.ts';
 
 afterEach(cleanup);
+// The page's time is the test's own: two taps are as near each other as the test makes them, however slow the machine.
+useTestClock();
 
 const LENGTH = 4;
 const FPS = 24;
@@ -105,7 +108,7 @@ const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')
 const move = (x: number, keys: { ctrlKey?: boolean } = {}): Promise<void> =>
   act(async () => {
     pointer(dom, 'pointermove', x, keys);
-    await frame();
+    runFrame();
   });
 
 test('the playhead scrubbed holds to what a part brings, and to nothing else; ⌃ and snapping off let it go', async () => {
@@ -325,7 +328,7 @@ test('a part’s own drag lands by the Timeline’s rule, and is drawn and said 
   const touch = (type: string, x: number, more: { pointerId?: number; shiftKey?: boolean } = {}): Promise<void> =>
     act(async () => {
       pointer(type === 'pointerdown' ? (more.pointerId === 2 ? m.find('[data-pu-lane]')! : button) : dom, type, x, { pointerType: 'touch', ...more });
-      await frame();
+      runFrame();
     });
   await touch('pointerdown', xAt(1));
   await touch('pointermove', xAt(1.5), { shiftKey: true });
@@ -346,4 +349,111 @@ test('a part’s own drag lands by the Timeline’s rule, and is drawn and said 
   await touch('pointerup', xAt(3));
   assert.deepEqual(heard.times, [[3, 'scrub']]);
   assert.deepEqual(told.ends, ['let go', 'given up'], 'its own drag never began');
+});
+
+/** A part with a flag of its own on the ruler, `there` while it says so. */
+const Flagged = Object.assign(
+  ({ there = true, heard }: { there?: boolean; heard: string[] }) => {
+    const tl = useTimeline()!;
+    const place = useContext(PlaceContext);
+    const now = useRef(there);
+    useLayoutEffect(() => {
+      now.current = there;
+    });
+    useLayoutEffect(() => {
+      if (place !== 'ruler') return;
+      return tl.add({
+        target: (el) => (el.closest('[data-mine]') ? { on: 'marker', marker: 'mine', t: 2 } : null),
+        lines: (target) =>
+          target.on === 'marker' && now.current
+            ? [{ id: 'rename', label: 'Rename', onSelect: () => void heard.push('rename') }]
+            : target.on === 'ruler'
+              ? [{ id: 'here', label: 'Add a marker here', onSelect: () => void heard.push(`add at ${target.t}`) }]
+              : [],
+        title: (target) => (target.on === 'marker' ? 'Lands' : null),
+        onKey: (event, is) => {
+          if (!is('M') && !is('K')) return false;
+          heard.push(event.key);
+          return true;
+        },
+      });
+    }, []);
+    return place === 'ruler' && there ? h('button', { type: 'button', id: 'mine', 'data-mine': '', 'data-pu-tip': 'Lands\nAt 2.00 s\nLong 0.50 s' }, 'Lands') : null;
+  },
+  { timelinePlace: 'moments' as const },
+);
+const words = (): string[] => [...dom.document.querySelectorAll('[role^="menuitem"]')].map((el) => el.querySelector('.pu-menu__label')?.textContent ?? el.textContent!);
+
+test('a part’s own thing has its menu, by the pointer, by ⇧ F10 and held; its lines stand over the ruler’s; the menu goes with the thing', async () => {
+  const heard: string[] = [];
+  const e = editor(h(Flagged, { heard }));
+  const mine = (): HTMLElement => e.m.find('[data-mine]')!;
+  rightClick(mine());
+  assert.deepEqual(words(), ['Rename']);
+  assert.equal(e.m.find('[role="menu"]')!.getAttribute('aria-label'), 'Lands');
+  await act(async () => e.m.find('[role="menuitem"]')!.click());
+  assert.deepEqual(heard, ['rename']);
+  act(() => mine().focus());
+  act(() => key(mine(), 'keydown', 'F10', { shiftKey: true }));
+  assert.deepEqual(words(), ['Rename']);
+  act(() => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  assert.deepEqual(words(), []);
+  // On the ruler: the part's lines, a line between, then the ruler's own.
+  rightClick(e.m.find('.pu-timeline__ruler')!, xAt(1.5));
+  assert.equal(words()[0], 'Add a marker here');
+  assert.ok(words().length > 2);
+  assert.ok(e.m.find('[role="menu"] [role="separator"]'));
+  await act(async () => e.m.find('[role="menuitem"]')!.click());
+  assert.equal(heard.at(-1), 'add at 1.5');
+  await act(async () => pointer(mine(), 'pointerdown', xAt(2), { pointerType: 'touch' }));
+  await wait(480);
+  assert.deepEqual(words(), ['Rename']);
+  await act(async () => pointer(dom, 'pointerup', xAt(2), { pointerType: 'touch' }));
+  e.m.unmount();
+
+  // Taken out while its menu is open: nothing is left to say of it, and the menu goes.
+  const m = mount(h(Timeline, GIVEN, h(Timeline.Ruler), h(Flagged, { heard })));
+  rightClick(m.find('[data-mine]')!);
+  assert.deepEqual(words(), ['Rename']);
+  m.render(h(Timeline, GIVEN, h(Timeline.Ruler), h(Flagged, { heard, there: false })));
+  assert.deepEqual(words(), []);
+});
+
+test('a part hears the Timeline’s keys before the Timeline; its thing says its lines when it is rested on', async () => {
+  const heard: string[] = [];
+  const e = editor(h(Flagged, { heard }));
+  const row = e.m.find('[data-pu-name="opacity"]')!;
+  act(() => row.focus());
+  let on = 0;
+  const count = (): void => void (on += 1);
+  dom.document.addEventListener('keydown', count);
+  act(() => key(row, 'keydown', 'm'));
+  act(() => key(row, 'keydown', 'k'));
+  assert.deepEqual(heard, ['m', 'k']);
+  assert.deepEqual(e.told.keys, [], 'K was the part’s: no key is made');
+  assert.equal(on, 0, 'and neither goes on to the page');
+  act(() => key(row, 'keydown', 'End'));
+  dom.document.removeEventListener('keydown', count);
+  assert.deepEqual(e.told.times, [[LENGTH, 'jump']], 'what it does not answer is the Timeline’s');
+
+  const mine = e.m.find('[data-mine]')!;
+  hover(mine);
+  await wait(380);
+  assert.deepEqual([...e.m.find('.pu-tooltip')!.querySelectorAll('.pu-tooltip__name, .pu-tooltip__more')].map((el) => el.textContent), ['Lands', 'At 2.00 s', 'Long 0.50 s']);
+  leave(mine);
+  hover(e.m.find('.pu-timeline__rows')!);
+  assert.ok(e.m.find('.pu-tooltip') === null);
+});
+
+test('two quick taps on a key or a control are that thing’s, and zoom nothing; on a bare lane they fit', async () => {
+  for (const [on, x, fits] of [['[data-pu-key="a"]', xAt(1), false], ['[data-mine]', xAt(2), false], ['[data-pu-lane="opacity"]', xAt(3), true]] as const) {
+    const zooms: number[] = [];
+    const e = editor(h(Flagged, { heard: [] }), { defaultZoom: 4, onZoom: (z) => void zooms.push(z) });
+    for (let i = 0; i < 2; i += 1) {
+      act(() => pointer(e.m.find(on)!, 'pointerdown', x, { pointerType: 'touch' }));
+      act(() => pointer(dom, 'pointerup', x, { pointerType: 'touch' }));
+    }
+    assert.deepEqual(zooms, fits ? [1] : [], on);
+    e.m.unmount();
+  }
 });

@@ -44,6 +44,9 @@ export function timelineLines(target: TimelineTarget, words: TimelineWords = TIM
       return [line('add-key', base.addKeyframe, 'K'), line('select-row', words.selectRowKeys), SEP, line('before', words.previousKey, ','), line('after', words.nextKey, '.')];
     case 'ruler':
       return [line('seconds', words.secondsAndFrames), line('timecode', words.timecode), SEP, line('fit', words.fit, '⇧ 1')];
+    // A marker's lines are the Markers' own.
+    case 'marker':
+      return [];
   }
 }
 

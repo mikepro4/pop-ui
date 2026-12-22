@@ -2,9 +2,10 @@
 // What the timeline's parts share: the rows' shapes, what a gesture leaves, what a menu landed on, and the context
 // the Timeline gives the parts drawn inside it (its scale, its words, the chosen keys and a bus that carries the
 // moment outside React).
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
+import type { MenuEntry } from './menu.ts';
 import type { Messages } from './messages.ts';
 import type { Dragged, Landing, SnapTarget } from './snap.ts';
 import type { TimelineWords } from './timeline-messages.ts';
@@ -44,7 +45,9 @@ export type TimelineTarget =
   | { on: 'bar'; row: string }
   | { on: 'lane'; row: string; t: number }
   | { on: 'name'; row: string }
-  | { on: 'ruler'; t: number };
+  | { on: 'ruler'; t: number }
+  /** A marker's flag (Markers), and its moment. */
+  | { on: 'marker'; marker: string; t: number };
 
 /** Hears the moment as it moves (a scrub, a key step, the clock), outside React. */
 export type TimeBus = {
@@ -86,6 +89,14 @@ export type TimelineAddition = {
   says?(t: number): string | null;
   /** What it has in hand is given up: a second finger has landed, or a hold has opened a menu. */
   giveUp?(): void;
+  /** What of its own an element is, for the menu of a right click, ⇧ F10 or a hold; asked before the Timeline looks. */
+  target?(el: Element): TimelineTarget | null;
+  /** Its lines in the menu of what was landed on: above the Timeline's own, with a line between them. */
+  lines?(target: TimelineTarget): readonly MenuEntry[];
+  /** The name of the menu of something of its own (its sheet's title, under a finger). */
+  title?(target: TimelineTarget): string | null;
+  /** A key pressed in the Timeline, heard before the Timeline's own table (as `is` reads it); true when it was the part's. */
+  onKey?(event: ReactKeyboardEvent<HTMLElement>, is: (keys: string) => boolean): boolean;
 };
 
 /** A drag of a part's own (a marker, an end of the loop), kept to the Timeline's rules and drawn as its own drags are. */

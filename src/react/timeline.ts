@@ -902,9 +902,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         giveUp();
       },
       end: pinchEnd,
-      // A double tap on the lanes fits.
+      // A double tap on the lanes fits; on a key or a control the second tap is that thing's own (a sheet it opens).
       doubleTap: (at) => {
-        if (at.x > live.current.names) fit();
+        if (at.x > live.current.names && !pressedOn.current?.closest('[data-pu-key], button')) fit();
       },
     },
     // The lanes keep pan-x pan-y: one finger scrolls them, and their two fingers are kept from the page below.
@@ -1482,7 +1482,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       drag.press(event, el);
     }
   };
-  const [tip, setTip] = useState<{ id: string; label: string; more: string | undefined; box: { left: number; top: number; width: number; height: number } } | null>(null);
+  const [tip, setTip] = useState<{ id: string; label: string; more: string[]; box: { left: number; top: number; width: number; height: number } } | null>(null);
   const tipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const restOn = useRef<HTMLElement | null>(null);
   const rest = (keyEl: HTMLElement | null): void => {
@@ -1494,9 +1494,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     tipTimer.current = setTimeout(() => {
       if (restOn.current !== keyEl || !keyEl.isConnected || gesture.current) return;
       const b = keyEl.getBoundingClientRect();
+      const box = { left: b.left, top: b.top, width: b.width, height: b.height };
+      // What a part on the moments says of a thing of its own, a line to each line.
+      const own = keyEl.getAttribute('data-pu-tip');
+      if (own !== null) {
+        const [label = '', ...more] = own.split('\n');
+        setTip({ id: keyEl.id || own, label, more, box });
+        return;
+      }
       const cannot = keyEl.hasAttribute('data-cannot');
       const label = keyEl.getAttribute('aria-label') ?? '';
-      setTip({ id: keyEl.getAttribute('data-pu-key')!, label: cannot ? label.slice(0, label.length - words.cannotFollow.length - 2) : label, more: cannot ? words.cannotFollow : undefined, box: { left: b.left, top: b.top, width: b.width, height: b.height } });
+      setTip({ id: keyEl.getAttribute('data-pu-key')!, label: cannot ? label.slice(0, label.length - words.cannotFollow.length - 2) : label, more: cannot ? [words.cannotFollow] : [], box });
     }, 350);
   };
   useEffect(() => () => clearTimeout(tipTimer.current), []);
@@ -1506,6 +1514,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!el) return;
     const down = (event: PointerEvent): void => {
       rest(null);
+      pressedOn.current = event.target as Element;
       handlers.current.down(event);
     };
     const lost = (event: PointerEvent): void => drag.lost(event);
@@ -1525,7 +1534,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     // A key rested on with a mouse: its name (row, moment, value, how it arrives) after 350 ms, from one tooltip.
     const over = (event: PointerEvent): void => {
       if (event.pointerType !== 'mouse') return;
-      const keyEl = (event.target as Element).closest<HTMLElement>('[data-pu-key]');
+      const keyEl = (event.target as Element).closest<HTMLElement>('[data-pu-key], [data-pu-tip]');
       rest(keyEl && !gesture.current ? keyEl : null);
     };
     el.addEventListener('pointerover', over);
@@ -1679,6 +1688,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const easeClip = useRef<Ease | null>(null);
   const heldBefore = useRef(new Map<string, Ease>());
 
+  /** What of the Timeline's own an element is; a key among the chosen stands for them all. */
   const targetOf = (el: Element, clientX: number): TimelineTarget | null => {
     const sh = sheet.current;
     const keyEl = el.closest<HTMLElement>('[data-pu-key]');
@@ -1686,16 +1696,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       const run = keyEl.getAttribute('data-pu-run');
       const own = run ? run.split(' ') : [keyEl.getAttribute('data-pu-key')!];
       const row = keyEl.getAttribute('data-row')!;
-      const keys = own.every((k) => chosenRef.current.has(k)) ? [...chosenRef.current].filter((k) => keyIndex.has(k)) : own;
-      if (!own.every((k) => chosenRef.current.has(k))) choose(own);
-      return { on: 'key', row, keys };
+      return { on: 'key', row, keys: own.every((k) => chosenRef.current.has(k)) ? [...chosenRef.current].filter((k) => keyIndex.has(k)) : own };
     }
     const barEl = el.closest<HTMLElement>('[data-pu-bar]');
-    if (barEl) {
-      const row = barEl.getAttribute('data-pu-bar')!;
-      if (!chosenRef.current.has(row)) choose([row]);
-      return { on: 'bar', row };
-    }
+    if (barEl) return { on: 'bar', row: barEl.getAttribute('data-pu-bar')! };
     const nameEl = el.closest<HTMLElement>('[data-pu-name]');
     if (nameEl) return { on: 'name', row: nameEl.getAttribute('data-pu-name')! };
     const at = (): number => {
@@ -1709,10 +1713,26 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (el.closest('[data-pu-ruler], [data-pu-transport], [data-pu-strip]')) return { on: 'ruler', t: el.closest('[data-pu-ruler]') ? at() : live.current.t };
     return null;
   };
+  /** What of its own a part on the moments says of something: the first of them that has a word for it. */
+  const fromParts = <T>(ask: (a: TimelineAddition) => T | null | undefined): T | null => {
+    for (const a of additions.current) {
+      const answer = ask(a);
+      if (answer !== null && answer !== undefined) return answer;
+    }
+    return null;
+  };
+  /** What a menu opened from here is of; null where there is none, or no line to put in it. */
+  const menuFrom = (el: Element, x: number): TimelineTarget | null => {
+    const target = fromParts((a) => a.target?.(el)) ?? targetOf(el, x);
+    return target && linesFor(target).length ? target : null;
+  };
   const openMenuAt = (el: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold'): boolean => {
-    const target = targetOf(el, x);
+    const target = menuFrom(el, x);
     if (!target) return false;
     giveUp();
+    // A key or a bar that is not chosen is, as its menu opens.
+    const of = target.on === 'key' ? target.keys : target.on === 'bar' ? [target.row] : [];
+    if (of.some((id) => !chosenRef.current.has(id))) choose(of);
     setMenu({ target, x, y, how, from: (el.closest('[tabindex], button') as HTMLElement | null) ?? root.current });
     return true;
   };
@@ -1721,8 +1741,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
     },
     // A row's diamond has a menu of its own, and the corner, the playhead and the ground under the rows have none: such a
-    // hold is let go by.
-    { yieldInside: true, accept: (at) => at.target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-lane], [data-pu-ruler]') !== null },
+    // hold is let go by, and one where the application gives no line.
+    { yieldInside: true, accept: (at) => menuFrom(at.target, at.x) !== null },
   );
 
   // ---------------------------------------------------------------------------------------- what the keys do
@@ -1889,8 +1909,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       checked.timecode = rulerFormat === 'timecode';
     }
     const reasons: Record<string, string> = target.on === 'key' ? { 'paste-easing': words.noEasingCopied } : {};
+    const own = [...additions.current].flatMap((a) => a.lines?.(target) ?? []);
     const bound = bindLines(timelineLines(target, words, messages), act, editable, checked, reasons);
-    return [...(latest.current.menu?.(target, bound) ?? bound)];
+    const lines: MenuEntry[] = own.length && bound.length ? [...own, { type: 'separator' }, ...bound] : [...own, ...bound];
+    return [...(latest.current.menu?.(target, lines) ?? lines)];
   };
   const rulerElement = useRef<ReactElement<RulerProps> | null>(null);
   const setFormat = (format: 'seconds' | 'timecode'): void => {
@@ -2027,6 +2049,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       event.stopPropagation();
       fn();
     };
+    if (fromParts((a) => a.onKey?.(event, is) || null)) return run(() => undefined);
     const now = live.current.t;
     const step = (event.shiftKey ? 10 : 1) / fps;
     // Space plays from anywhere in the timeline; a focused button keeps its own key.
@@ -2039,7 +2062,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (is('⇧ L')) return run(() => transport.current?.loop());
     if (is('⇧ F10') || native.key === 'ContextMenu') {
       const b = (target as HTMLElement).getBoundingClientRect();
-      if (target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-ruler]')) return run(() => void openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard'));
+      if (target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-ruler]') || fromParts((a) => a.target?.(target))) return run(() => void openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard'));
       return;
     }
     // On a row's name, the tree's keys: → opens a folded row, ← folds an open one, or goes to the row it sits under.
@@ -2427,12 +2450,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   /** A menu's name, its sheet's title under a finger: a key's menu is named as its key's sheet is (its track and its
    *  time, or how many keys of which track), anything else's as the timeline's. */
   const menuName = (target: TimelineTarget): string => {
+    const own = fromParts((a) => a.title?.(target));
+    if (own !== null) return own;
     if (target.on !== 'key') return messages.menuOf(label);
     const found = target.keys.map((id) => keyIndex.get(id)).filter((k) => k !== undefined && k.row.id === target.row);
     const first = found[0];
     if (!first) return messages.menuOf(label);
     return found.length > 1 ? `${words.keyframes(found.length)} · ${first.row.name}` : `${first.row.name} · ${seconds(first.key.t)} ${words.secondsShort}`;
   };
+  // What it was opened on may go (a marker taken out from outside), and leave nothing to say of it: the menu goes then.
+  // Asked once the parts have drawn: they answer by what they last drew.
+  useBrowserLayoutEffect(() => {
+    if (menu && !linesFor(menu.target).length) setMenu(null);
+  });
   const menuEl = menu
     ? h(Menu, {
         items: linesFor(menu.target),
@@ -2530,7 +2560,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         ? h(Tooltip, {
             key: tip.id,
             label: tip.label,
-            ...(tip.more ? { more: tip.more } : {}),
+            more: tip.more,
             open: true,
             children: h('span', { className: 'pu-timeline__tipat', 'aria-hidden': true, style: { left: `${tip.box.left}px`, top: `${tip.box.top}px`, width: `${tip.box.width}px`, height: `${tip.box.height}px` } as CSSProperties }),
           })
