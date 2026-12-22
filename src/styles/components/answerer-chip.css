@@ -1,0 +1,151 @@
+/*
+ * AnswererChip: who answers, as a pill on the well: a sign of its state in a box of one size, the name, what follows it
+ * after a middle dot, and a chevron where a press opens something. The name begins at one place in every state and is
+ * read whole; what follows it is cut first, down to nothing. A detail is held to the chip's most. A state's word is not,
+ * as it says what is to be done: it is cut only where the place itself has no room.
+ *
+ *   connected       a dot in the colour of what went well
+ *   working         a whole ring in the accent, its light going round: the Spinner
+ *   connecting      a dot that breathes, in the colour of a warning; under less motion it is still, as the ring is
+ *   update          the same dot, still
+ *   not connected   a hollow ring in ink 3; offline too
+ *   hover, open     the ground a shade up and the words in ink 1, which is theirs at rest too where something can be done
+ */
+
+@layer pop-ui.components {
+  .pu-answerer {
+    display: inline-grid;
+    grid-template-columns: calc(var(--pu-answerer-ring) + 6px) max-content minmax(0, auto) auto;
+    align-items: center;
+    min-width: min-content;
+    max-width: 100%;
+    height: max(var(--pu-control-sm), var(--pu-target));
+    margin: 0;
+    padding-block: 0;
+    padding-inline: var(--pu-answerer-pad);
+    border: 0;
+    border-radius: calc(max(var(--pu-control-sm), var(--pu-target)) / 2);
+    corner-shape: round;
+    background: var(--pu-well);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / calc(var(--pu-type-sm) + 5px) var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-answerer:is([data-state="connected"], [data-state="working"]) {
+    max-width: var(--pu-answerer-max);
+  }
+
+  .pu-answerer:is([data-state="not-connected"], [data-state="update"]) {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-answerer:is([aria-haspopup]:hover, [aria-expanded="true"]) {
+    background: var(--pu-well-hover);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-answerer[aria-haspopup]:active {
+    scale: var(--pu-press-scale);
+  }
+
+  /* One box for every sign: the dot stands in its middle, and the ring fills it. */
+  .pu-answerer__sign {
+    display: grid;
+    place-items: center;
+    width: var(--pu-answerer-ring);
+    height: var(--pu-answerer-ring);
+    color: var(--pu-accent);
+  }
+
+  .pu-answerer__sign:empty::before {
+    content: "";
+    width: var(--pu-answerer-dot);
+    height: var(--pu-answerer-dot);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-success);
+  }
+
+  .pu-answerer:is([data-state="connecting"], [data-state="update"]) > .pu-answerer__sign::before {
+    background: var(--pu-warning);
+  }
+
+  .pu-answerer[data-state="connecting"] > .pu-answerer__sign::before {
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) infinite alternate;
+  }
+
+  .pu-answerer:is([data-state="not-connected"], [data-state="offline"]) > .pu-answerer__sign::before {
+    background: none;
+    box-shadow: inset 0 0 0 var(--pu-icon-stroke) var(--pu-ink-3);
+  }
+
+  .pu-answerer__sign > .pu-spinner {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* (One so long that Send would have no room is cut in the end. It has no margin of its own: a name read the other way
+     than the page would have it on its other side.) */
+  .pu-answerer__name {
+    max-width: var(--pu-answerer-name);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-answerer__after {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-answerer__between {
+    margin-inline: 4px;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-answerer__opens {
+    grid-column: 4;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    margin-inline: 4px -3px;
+    color: var(--pu-ink-3);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-answerer__sign > .pu-spinner::before {
+      animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-answerer {
+      border: 1px solid ButtonText;
+      color: ButtonText;
+    }
+
+    /* (An icon with a colour of its own keeps it there.) */
+    .pu-answerer__opens {
+      color: ButtonText;
+    }
+
+    .pu-answerer > .pu-answerer__sign:empty::before {
+      forced-color-adjust: none;
+      background: ButtonText;
+    }
+
+    .pu-answerer:is([data-state="not-connected"], [data-state="offline"]) > .pu-answerer__sign::before {
+      background: none;
+      box-shadow: inset 0 0 0 var(--pu-icon-stroke) ButtonText;
+    }
+  }
+}

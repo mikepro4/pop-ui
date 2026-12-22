@@ -78,6 +78,7 @@ export const SHEETS = [
   'components/talk.css',
   'components/composer.css',
   'components/suggestions.css',
+  'components/answerer-chip.css',
 ] as const;
 
 export function stripComments(text: string): string {

@@ -198,6 +198,8 @@
     /* Next steps over the field: the room between two pills, and either side of a pill's words. */
     --pu-suggestions-gap: 4px;
     --pu-suggestions-pad: 9px;
+    /* Who answers: the room before its sign and after what follows its name. */
+    --pu-answerer-pad: 7px 8px;
   }
 
   [data-density="comfortable"] {
@@ -367,6 +369,7 @@
     --pu-composer-folded: 48px;
     --pu-suggestions-gap: 4px;
     --pu-suggestions-pad: 12px;
+    --pu-answerer-pad: 10px 11px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -537,6 +540,7 @@
     --pu-composer-folded: 56px;
     --pu-suggestions-gap: 8px;
     --pu-suggestions-pad: 16px;
+    --pu-answerer-pad: 13px 14px;
   }
 
   @media (pointer: coarse) {
@@ -705,6 +709,7 @@
       --pu-composer-folded: 56px;
       --pu-suggestions-gap: 8px;
       --pu-suggestions-pad: 16px;
+      --pu-answerer-pad: 13px 14px;
     }
   }
 

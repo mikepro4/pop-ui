@@ -396,6 +396,12 @@
     --pu-composer-menu-most: 420px;
     /* The fade at the end of a row of next steps that scrolls. */
     --pu-suggestions-fade: 16px;
+    /* Who answers: the most of its width, the most of a name in it, the box every sign of a state stands in and a dot in
+       it. */
+    --pu-answerer-max: 150px;
+    --pu-answerer-name: 160px;
+    --pu-answerer-ring: 9px;
+    --pu-answerer-dot: 6px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

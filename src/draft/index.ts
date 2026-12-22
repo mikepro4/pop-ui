@@ -156,3 +156,6 @@ export type { ComposerProps, ComposerSend } from '../react/composer.ts';
 // Over it, the next steps that came with an answer.
 export { Suggestions } from '../react/suggestions.ts';
 export type { SuggestionsProps } from '../react/suggestions.ts';
+// Beside Send, or in a head: who answers.
+export { AnswererChip } from '../react/answerer-chip.ts';
+export type { AnswererChipProps, AnswererState } from '../react/answerer-chip.ts';
