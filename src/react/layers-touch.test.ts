@@ -2,8 +2,8 @@
 // lets the same hold go keeps the row's lift, and a sheet round it leaves alone a pointer that a drag inside has taken.
 import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
-import { frame, useTestClock, wait } from './clock.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { forgetLift, holdAt, markDragging } from './hold.ts';
@@ -21,16 +21,22 @@ function Nested(props: { lifted: string[] }) {
 }
 
 test('a long press round a lifted row that lets the same hold go does not take the row’s lift away', async () => {
-  const lifted: string[] = [];
-  mount(h(Nested, { lifted }));
-  const row = dom.document.getElementById('inner')!;
-  act(() => pointer(row, 'pointerdown', 40, { y: 40, pointerType: 'touch', pointerId: 3 }));
-  await wait(500);
-  assert.deepEqual(lifted, ['lift']);
-  assert.equal(holdAt(3, 40, 40), 'lifted', 'still lifted after the one round it let the hold go');
-  assert.equal(holdAt(3, 40, 60), 'carried', 'so a carry is a carry');
-  act(() => pointer(dom, 'pointerup', 40, { y: 60, pointerType: 'touch', pointerId: 3 }));
-  forgetLift(3);
+  // A hold's 450 ms run on the test's own timers, never on the machine's speed.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const lifted: string[] = [];
+    mount(h(Nested, { lifted }));
+    const row = dom.document.getElementById('inner')!;
+    act(() => pointer(row, 'pointerdown', 40, { y: 40, pointerType: 'touch', pointerId: 3 }));
+    act(() => mock.timers.tick(450));
+    assert.deepEqual(lifted, ['lift']);
+    assert.equal(holdAt(3, 40, 40), 'lifted', 'still lifted after the one round it let the hold go');
+    assert.equal(holdAt(3, 40, 60), 'carried', 'so a carry is a carry');
+    act(() => pointer(dom, 'pointerup', 40, { y: 60, pointerType: 'touch', pointerId: 3 }));
+    forgetLift(3);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 let outerHandlers: ReturnType<typeof useLongPress>['handlers'] | null = null;
@@ -46,20 +52,26 @@ function Pair(props: { outer: boolean }) {
 }
 
 test('a long press unmounted while it times a hold does not take away the lift another made for the same pointer', async () => {
-  const m = mount(h(Pair, { outer: true }));
-  const row = dom.document.getElementById('lifter')!;
-  const slow = dom.document.getElementById('slow')!;
-  act(() => pointer(row, 'pointerdown', 40, { y: 40, pointerType: 'touch', pointerId: 4 }));
-  // The same press heard by the slow one too.
-  act(() =>
-    outerHandlers!.onPointerDown({ pointerId: 4, isPrimary: true, button: 0, pointerType: 'touch', clientX: 40, clientY: 40, currentTarget: slow, target: slow } as never),
-  );
-  await wait(500);
-  assert.equal(holdAt(4, 40, 40), 'lifted');
-  m.render(h(Pair, { outer: false }));
-  assert.equal(holdAt(4, 40, 40), 'lifted', 'still lifted after the slow one went');
-  act(() => pointer(dom, 'pointerup', 40, { y: 40, pointerType: 'touch', pointerId: 4 }));
-  forgetLift(4);
+  // A hold's 450 ms run on the test's own timers, never on the machine's speed.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const m = mount(h(Pair, { outer: true }));
+    const row = dom.document.getElementById('lifter')!;
+    const slow = dom.document.getElementById('slow')!;
+    act(() => pointer(row, 'pointerdown', 40, { y: 40, pointerType: 'touch', pointerId: 4 }));
+    // The same press heard by the slow one too.
+    act(() =>
+      outerHandlers!.onPointerDown({ pointerId: 4, isPrimary: true, button: 0, pointerType: 'touch', clientX: 40, clientY: 40, currentTarget: slow, target: slow } as never),
+    );
+    act(() => mock.timers.tick(450));
+    assert.equal(holdAt(4, 40, 40), 'lifted');
+    m.render(h(Pair, { outer: false }));
+    assert.equal(holdAt(4, 40, 40), 'lifted', 'still lifted after the slow one went');
+    act(() => pointer(dom, 'pointerup', 40, { y: 40, pointerType: 'touch', pointerId: 4 }));
+    forgetLift(4);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 function Held() {

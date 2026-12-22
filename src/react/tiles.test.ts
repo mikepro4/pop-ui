@@ -2,8 +2,9 @@
 // is input under one gesture, a press commits under it, and leaving, Esc or the part going away is its cancel; a
 // finger's first tap shows and a second chooses; each picture is told whether it is seen and rested on.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, focusByKeys, mount, press, typeKey, wait } from './render.test-helper.ts';
-import { afterEach, beforeEach, test } from 'node:test';
+import { cleanup, fire, focusByKeys, mount, press, typeKey } from './render.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { inHold, holds, judge, judgeTwo, newProbe, PLAIN_CONSUMERS, settle, useConsumer, within, type Consumer } from './consumers.test-helper.ts';
@@ -13,6 +14,13 @@ import { Tiles, columnsOf, type TileItem, type TileState } from './tiles.ts';
 import type { Commit } from './types.ts';
 
 afterEach(() => cleanup());
+// Time is the file's own: performance.now (a late store's hold, a tooltip's warm row) moves only by the frames a test
+// runs, and the timers a test needs are mocked in it. Nothing here depends on the machine's speed.
+useTestClock();
+/** Lets `ms` of the file's clock pass, a frame at a time (a tooltip's warm row is read from it). */
+async function pass(ms: number): Promise<void> {
+  for (let t = 0; t < ms; t += 16) await frame();
+}
 // The tests of a late store's commits held stand inside <HoldCommits>, by their names; every other test is outside it,
 // as an application is by default.
 beforeEach((t) => {
@@ -414,19 +422,27 @@ test('As on main, outside <HoldCommits> under CL: the second press begins at the
 
 test('with the tile’s own tooltip showing, one Esc takes the preview back and closes the tooltip', async () => {
   const h1 = heard();
-  mount(h(Chooser, { heard: h1, preview: true }));
-  move(null, tile('b'));
-  await wait(420);
-  assert.ok(dom.document.querySelector('[role="tooltip"]'), 'the tooltip shows');
-  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
-  assert.equal(h1.cancels.length, 1);
-  assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
+  await pass(420);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    mount(h(Chooser, { heard: h1, preview: true }));
+    move(null, tile('b'));
+    act(() => mock.timers.tick(349));
+    assert.ok(dom.document.querySelector('[role="tooltip"]') === null, 'not before its 350 ms rest');
+    act(() => mock.timers.tick(1));
+    assert.ok(dom.document.querySelector('[role="tooltip"]'), 'the tooltip shows');
+    fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+    assert.equal(h1.cancels.length, 1);
+    assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('inside a modal popover a preview’s Esc is its own: the preview goes, the popover stays', async () => {
   const h1 = heard();
-  // No tooltip warm from an earlier one: the popover is the top layer.
-  await wait(450);
+  // No tooltip warm from an earlier one (400 ms of the file's clock since the last went): the popover is the top layer.
+  await pass(420);
   mount(h(Popover, { label: 'Pick', open: true, modal: true, initialFocus: 'none', onOpenChange: (open: boolean) => h1.cancels.push(['popover', String(open)]), children: h(Chooser, { heard: h1, preview: true }) }));
   move(null, tile('b'));
   assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
