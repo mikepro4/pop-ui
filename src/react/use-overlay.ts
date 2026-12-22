@@ -5,9 +5,11 @@
 // overlay takes a place on the same stack as the library's own floating parts:
 //
 // - it is live, over what opened it, and it is made inert in its turn by a modal surface opened after it;
-// - Esc closes it alone, first; a press outside it closes it, and is not a press outside what opened it. A press on its
-//   dimmed page, or beside a modal one, does nothing more: what that uncovers is not pressed. (A dimmed page is drawn
-//   round the overlay, or the overlay is modal: beside one that is not, over these surfaces, it is inert as the page is);
+// - Esc closes it alone, first; a press outside it closes it, and is not a press outside what opened it (one that such a
+//   press leaves open, as a palette, says `stays`). A press on its dimmed page, or beside a modal one, does nothing more:
+//   what that uncovers is not pressed. A dimmed page is drawn round the overlay, or the overlay is modal: beside one that
+//   is not, over these surfaces, it is inert as the page is. One that is the overlay itself is the application's to
+//   close: on the click, for closed on `pointerdown` a finger's lift still presses what is uncovered;
 // - as it closes with the focus in it, the focus goes back to what opened it (`opener`, or what had it then), once a
 //   modal one has made the page live again (in `onClose` it is inert still, and takes no focus); one the application has
 //   put elsewhere stays there. After a press outside it stays where the press puts it. Where that is nowhere it goes back
@@ -25,13 +27,17 @@ import { layersOpen, useLayer } from './layers.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
 export type OverlayOptions = {
-  /** Esc reached it, or a press landed outside it and its opener. Close it here. */
+  /** Esc reached it, or a press landed outside it and its opener. Close it here, at once or a moment later: that press is
+   *  the one that closes it, and does nothing more in a `LibraryBrowser` under it. If it is to stay open, say `stays`. */
   onClose(how: 'escape' | 'outside'): void;
   /** What opened it: a press there is not outside it, its scope is taken on, and the focus goes back to it (left out, to
    *  what had it as it opened). */
   opener?: RefObject<Element | null>;
   /** Makes the rest of the page inert while it is open, what opened it too. Default false. */
   modal?: boolean;
+  /** A press outside leaves it open (a palette beside what it works on): `onClose` is not told of it, and it is a press as
+   *  any other where it lands. Default false. */
+  stays?: boolean;
 };
 
 /** Puts an overlay of the application's own on the library's stack of floating parts while `open` is true. */
@@ -46,29 +52,30 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
   if (open !== wasOpen.current) had.current = open && typeof document !== 'undefined' ? document.activeElement : null;
   wasOpen.current = open;
   const opener = useRef<Opener>({ element: null, around: [] });
+  const outside = (event: PointerEvent): void => {
+    const el = surface.current;
+    const page = el?.ownerDocument;
+    const { modal } = latest.current;
+    // On its dimmed page, whether drawn round it or beside it, or on what holds a page made inert: with the overlay gone,
+    // the end of the press would land on what that uncovers.
+    const on = event.target as Node | null;
+    const round = Boolean(on?.contains(el ?? null));
+    if (page?.defaultView) swallowNextClick(page.defaultView, event.pointerId, { when: () => !isOpen.current && (round || !on?.isConnected), on });
+    // For as long as the press is heard: an application may close the overlay later, or another way.
+    pressedOutside.current = true;
+    setTimeout(() => {
+      pressedOutside.current = false;
+      if (page && !isOpen.current && (modal || !on?.isConnected || layersOpen(page) > 0) && focusIsIn(page, null)) returnFocus(page, opener.current);
+    }, 0);
+    latest.current.onClose('outside');
+  };
   useLayer(open, {
     modal: options.modal === true,
     holds: (node) => Boolean(surface.current?.contains(node) || latest.current.opener?.current?.contains(node)),
     surface: () => surface.current,
     opener: () => latest.current.opener?.current ?? null,
     escape: () => latest.current.onClose('escape'),
-    outside: (event) => {
-      const el = surface.current;
-      const page = el?.ownerDocument;
-      const { modal } = latest.current;
-      // On its dimmed page, whether drawn round it or beside it, or on what holds a page made inert: with the overlay gone,
-      // the end of the press would land on what that uncovers.
-      const on = event.target as Node | null;
-      const round = Boolean(on?.contains(el ?? null));
-      if (page?.defaultView) swallowNextClick(page.defaultView, event.pointerId, { when: () => !isOpen.current && (round || !on?.isConnected), on });
-      // For as long as the press is heard: an application may keep the overlay open, and close it another way later.
-      pressedOutside.current = true;
-      setTimeout(() => {
-        pressedOutside.current = false;
-        if (page && !isOpen.current && (modal || !on?.isConnected || layersOpen(page) > 0) && focusIsIn(page, null)) returnFocus(page, opener.current);
-      }, 0);
-      latest.current.onClose('outside');
-    },
+    ...(options.stays ? {} : { outside }),
   });
   useBrowserLayoutEffect(() => {
     const el = surface.current;

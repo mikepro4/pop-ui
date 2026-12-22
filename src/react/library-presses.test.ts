@@ -3,7 +3,7 @@
 // opened from its foot, modal or not, and the press that closes them.
 import { dom } from './dom.test-helper.ts';
 import { Page, active, all, chips, field, got, item, key, q, quiet, said, tile, type } from './library-page.test-helper.ts';
-import { pressWhere } from './press-where.test-helper.ts';
+import { pressDown, pressWhere } from './press-where.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
@@ -279,11 +279,11 @@ test('a list in the foot with no search: Esc is the list’s, and what is typed 
 });
 
 /** `dim`: the page dimmed by the application, beside the overlay or round it, as its parent. `unnamed`: its opener is not
- *  told. */
-type OwnProps = { modal?: boolean; dim?: 'beside' | 'round'; unnamed?: boolean; children?: ReactNode };
+ *  told. `stays`: a press beside it leaves it open, as a palette. */
+type OwnProps = { modal?: boolean; dim?: 'beside' | 'round'; unnamed?: boolean; stays?: boolean; children?: ReactNode };
 function Own(props: OwnProps & { onClose(how: string): void; opener: { current: HTMLElement | null } }): ReactNode {
   const ref = useRef<HTMLDivElement | null>(null);
-  useOverlay(true, ref, { onClose: props.onClose, ...(props.unnamed ? {} : { opener: props.opener }), modal: props.modal ?? false });
+  useOverlay(true, ref, { onClose: props.onClose, ...(props.unnamed ? {} : { opener: props.opener }), modal: props.modal ?? false, ...(props.stays ? { stays: true } : {}) });
   const own = h('div', { key: 'own', ref, id: 'own' }, h('input', { id: 'ownfield' }), props.children);
   const dim = { key: 'dim', id: 'dim' };
   return createPortal(!props.dim ? own : props.dim === 'round' ? h('div', dim, own) : h(Fragment, null, h('div', dim), own), dom.document.body as unknown as Element);
@@ -322,11 +322,20 @@ const OVER = {
   'a tile’s menu': { open: () => void rightClick(tile('boxes-2')), is: () => q('[role="menu"]') !== null },
   'an overlay of the consumer’s': { open: () => press(q('#names')!), is: () => q('#own') !== null },
 } as const;
-/** `keeps`: a press beside the overlay leaves it open, as a palette. */
-function OverFoot({ keeps, ...props }: OwnProps & { keeps?: boolean }): ReactNode {
+/** `late`: the application closes the overlay, and its own Popover, only so many ms after it is told to. */
+function OverFoot({ late, ...props }: OwnProps & { late?: number }): ReactNode {
   const [on, set] = useState(false);
+  const [more, setMore] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  return h('div', null, h(Select, { label: 'Brand', options: NAMES.slice(0, 3), defaultValue: 'n0', onCommit() {} }), h('button', { id: 'names', type: 'button', ref: opener, onClick: () => set((was) => !was) }, 'Names'), on ? h(Own, { opener, onClose: (how) => void (keeps && how === 'outside' ? null : set(false)), ...props }) : null);
+  const shut = (to: (next: boolean) => void) => void (late ? setTimeout(() => to(false), late) : to(false));
+  return h(
+    'div',
+    null,
+    h(Select, { label: 'Brand', options: NAMES.slice(0, 3), defaultValue: 'n0', onCommit() {} }),
+    h('button', { id: 'names', type: 'button', ref: opener, onClick: () => set((was) => !was) }, 'Names'),
+    on ? h(Own, { opener, onClose: () => shut(set), ...props }) : null,
+    late ? h(Popover, { label: 'More', open: more, onOpenChange: (next) => (next ? setMore(true) : shut(setMore)), trigger: h('button', { id: 'more', type: 'button' }, 'More'), children: h('button', { id: 'inmore', type: 'button' }, 'One') }) : null,
+  );
 }
 
 test('a press on the page beside the browser closes what stands over it and stops there, the keyboard back in the browser; the next one closes the window', () => {
@@ -394,6 +403,13 @@ test('under a finger too: a tap that closes the consumer’s overlay adds, opens
   assert.deepEqual(g.opens, [false]);
 });
 
+/** The end of a test's own clock: what a finger's sheet leaves for later comes now, and nothing is left to the next clock. */
+const clockOff = () => {
+  act(() => mock.timers.tick(1000));
+  mock.timers.reset();
+};
+/** What an overlay leaves for after the commit it closes in. */
+const settled = () => act(async () => void (await Promise.resolve()));
 const inBrowser = (): boolean => active()!.closest('.pu-librarybrowser, .pu-popover, .pu-sheet') !== null;
 
 test('an overlay of the consumer’s, modal or on a dimmed page of its own, round it or beside it: a press beside it closes it alone, by a mouse and by a finger, in every form, and what it uncovers is not pressed; the next press acts', () => {
@@ -420,11 +436,49 @@ test('an overlay of the consumer’s, modal or on a dimmed page of its own, roun
           cleanup();
         }
   } finally {
-    mock.timers.reset();
+    clockOff();
   }
 });
 
-test('an overlay that hears a press beside it and stays open, as a palette does, leaves the browser under it live: its tiles, chips, Close and the dimmed page act', () => {
+test('an overlay the application closes a moment after it is told, and a Popover it opens and closes itself, so too: the press that closes it does nothing more, on a tile or on the dimmed page, by a mouse and by a finger, lifted before that or after; the next one acts', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const [name, opener, inside, is] of [
+      ['an overlay', '#names', '#ownfield', () => q('#own') !== null],
+      ['a Popover', '#more', '#inmore', () => q('#more')!.getAttribute('aria-expanded') === 'true'],
+    ] as const)
+      for (const late of [1, 16, 150])
+        for (const by of ['mouse', 'touch'] as const)
+          for (const on of ['a tile', 'the dimmed page'] as const)
+            for (const held of [0, 70]) {
+              const g = got();
+              const where = `${name}, ${late} ms late, ${by}, on ${on}, held ${held} ms`;
+              mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { foot: h(OverFoot, { late }) } }));
+              act(() => q(opener)!.focus());
+              press(q(opener)!);
+              act(() => q(inside)!.focus());
+              const there = on === 'a tile' ? tile('boxes-3') : q(by === 'touch' ? '.pu-sheet__scrim' : '.pu-librarybrowser')!;
+              const acted = () => [g.added.length, all('.pu-librarybrowser__details').length, g.opens.length];
+              const down = pressDown(there, by);
+              act(() => mock.timers.tick(held));
+              assert.equal(is(), held < late, `${where}: open as it lifts`);
+              down.lift();
+              act(() => mock.timers.tick(200));
+              await settled();
+              assert.deepEqual([is(), acted()], [false, [0, 0, 0]], where);
+              // A mouse gives the keyboard to the tile it presses; where nothing takes it, it goes back to what opened this.
+              same(active(), on === 'a tile' && by === 'mouse' ? there : q(opener), `${where}: the keyboard`);
+              pressWhere(there, by);
+              assert.deepEqual(acted(), on === 'the dimmed page' ? [0, 0, 1] : by === 'mouse' ? [1, 0, 0] : [0, 1, 0], `${where}: the next press`);
+              act(() => mock.timers.tick(200));
+              cleanup();
+            }
+  } finally {
+    clockOff();
+  }
+});
+
+test('an overlay that says a press beside it leaves it open, as a palette does, leaves the browser under it live: its tiles, chips, Close and the dimmed page act', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     for (const form of ['window', 'popover'] as const)
@@ -436,7 +490,7 @@ test('an overlay that hears a press beside it and stays open, as a palette does,
           act(() => mock.timers.tick(1));
           assert.ok(q('#own') !== null, `${where}: it is open still`);
         };
-        mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, title: 'Pick', onOpenChange: (next) => void g.opens.push(next), foot: h(OverFoot, { keeps: true }) } }));
+        mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, title: 'Pick', onOpenChange: (next) => void g.opens.push(next), foot: h(OverFoot, { stays: true }) } }));
         press(q('#names')!);
         once(tile('boxes-3'));
         if (by === 'mouse') assert.equal(g.added.length, 1, `${where}: a tile`);
@@ -467,7 +521,7 @@ test('an overlay that hears a press beside it and stays open, as a palette does,
         cleanup();
       }
   } finally {
-    mock.timers.reset();
+    clockOff();
   }
 });
 
@@ -507,7 +561,7 @@ test('Esc on an overlay of the consumer’s, modal or not, gives the keyboard ba
         press(q('#names')!);
         act(() => q('#ownfield')!.focus());
         typeKey(q('#ownfield')!, 'Escape');
-        await act(async () => void (await Promise.resolve()));
+        await settled();
         assert.deepEqual([q('#own') === null, g.opens], [true, []], where);
         if (held || !unnamed) same(active(), q('#names'), where);
         else assert.ok(inBrowser(), `${where}: ${active()!.tagName}`);
@@ -569,6 +623,59 @@ test('a press that closes what stands over the browser acts on what is live besi
   } finally {
     mock.timers.reset();
     said.remove();
+  }
+});
+
+test('a message with a button, live beside the window, is pressed as on any page: it acts, and the window closes, told once, as the press goes down; so too with a palette over the window', () => {
+  const said = dom.document.createElement('div');
+  said.setAttribute('aria-live', 'polite');
+  const undo = dom.document.createElement('button');
+  let undone = 0;
+  undo.addEventListener('click', () => (undone += 1));
+  said.append(undo);
+  dom.document.body.append(said);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const by of ['mouse', 'touch'] as const)
+      for (const palette of [false, true])
+        for (const beside of [undo, null]) {
+          const g = got();
+          const where = `${by}, ${palette ? 'a palette over it' : 'the window alone'}, ${beside ? 'the message' : 'the dimmed page'}`;
+          undone = 0;
+          mount(h(Page, { got: g, more: { foot: h(OverFoot, { stays: true }) } }));
+          if (palette) {
+            press(q('#names')!);
+            assert.ok(q('#own') !== null, where);
+          }
+          // Where the message stands, or, with the window gone, what lay under its dim: the page's own button.
+          const down = pressDown(beside ?? q('#opener')!, by, beside ? undefined : q('.pu-librarybrowser')!);
+          assert.deepEqual([q('.pu-librarybrowser') === null, g.opens], [true, [false]], `${where}: at the press`);
+          act(() => mock.timers.tick(70));
+          down.lift();
+          act(() => mock.timers.tick(100));
+          assert.deepEqual([undone, g.pressed, g.opens], [beside ? 1 : 0, 0, [false]], where);
+          cleanup();
+        }
+  } finally {
+    mock.timers.reset();
+    said.remove();
+  }
+});
+
+test('a window its application keeps open at a press beside it: that press ends as any other, also where it put away the message it landed on', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const g = got();
+    const undo = dom.document.createElement('button');
+    undo.setAttribute('aria-live', 'polite');
+    undo.addEventListener('pointerdown', () => undo.remove());
+    dom.document.body.append(undo);
+    mount(h(Page, { got: g, stays: true, more: { onOpenChange: (next) => void g.opens.push(next) } }));
+    pressWhere(tile('boxes-3'), 'touch', undo);
+    assert.deepEqual([undo.isConnected, g.opens, g.added.length + all('.pu-librarybrowser__details').length], [false, [false], 1]);
+    act(() => mock.timers.tick(100));
+  } finally {
+    clockOff();
   }
 });
 

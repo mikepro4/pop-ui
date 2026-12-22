@@ -27,6 +27,8 @@ type PageProps = {
   dim?: 'beside' | 'round';
   /** Answers false to keep it open. */
   heard?: (how: How) => boolean | void;
+  /** It says that a press outside leaves it open. */
+  says?: 'stays';
   then?: () => void;
   /** Its opener is not named, or it is gone, or off, by now. */
   opener?: 'unnamed' | 'gone' | 'off';
@@ -43,6 +45,7 @@ function Page(props: PageProps): ReactNode {
   useOverlay(open, surface, {
     ...(props.opener === 'unnamed' ? {} : { opener }),
     ...(props.modal ? { modal: true } : {}),
+    ...(props.says ? { stays: true } : {}),
     onClose: (how) => {
       if (props.heard?.(how) !== false) setOpen(false);
     },
@@ -59,7 +62,7 @@ function Page(props: PageProps): ReactNode {
     'main',
     null,
     h('section', { id: 'place', tabIndex: -1 }, props.opener === 'gone' ? null : h('button', { id: 'opener', type: 'button', ref: opener, disabled: props.opener === 'off', onClick: () => setOpen(true) }, 'Names')),
-    h('input', { id: 'other' }),
+    h('input', { id: 'other', onKeyDown: (event) => event.key === 'ArrowDown' && setOpen(true) }),
     h('button', { id: 'under', type: 'button', onClick: () => props.clicked?.('under') }, 'Under'),
     createPortal(open || props.stays ? drawn : null, dom.document.body as unknown as Element),
   );
@@ -174,6 +177,25 @@ test('no opener named: the keyboard goes back to what had it as the overlay open
   }
 });
 
+test('no opener named, opened from one control and then from another: the keyboard goes back to the one it was opened from this time', async () => {
+  for (const modal of [false, true]) {
+    mount(h(Page, { modal, opener: 'unnamed' }));
+    for (const from of ['#opener', '#other', '#opener']) {
+      if (from === '#opener') await open();
+      else {
+        act(() => q(from)!.focus());
+        typeKey(q(from)!, 'ArrowDown');
+        await settled();
+      }
+      same(active(), q('#field'));
+      typeKey(q('#field')!, 'Escape');
+      await settled();
+      same(active(), q(from), `${modal ? 'modal' : 'not modal'}, from ${from}`);
+    }
+    cleanup();
+  }
+});
+
 test('closed with what opened it gone, or off: the keyboard goes to what that stood in', async () => {
   for (const by of ['named', 'unnamed'] as const)
     for (const opener of ['gone', 'off'] as const) {
@@ -254,21 +276,28 @@ test('over a surface that stays, a press beside an overlay that is not modal giv
   }
 });
 
-test('an overlay the application keeps open: a press on its dimmed page is that page’s, its click too, and what opened it is not given the keyboard', () => {
+test('an overlay the application keeps open: a press on its dimmed page is that page’s, its click too, and what opened it is not given the keyboard. One that says it stays is not told of the press', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const clicked: string[] = [];
-    for (const by of ['mouse', 'touch'] as const) {
-      mount(h(Page, { dim: 'round', heard: () => false, clicked: (on) => void clicked.push(on) }));
-      act(() => q('#opener')!.focus());
-      press(q('#opener')!);
-      pressWhere(q('#under')!, by, q('#dim')!);
-      act(() => mock.timers.tick(100));
-      assert.ok(q('#own') !== null);
-      same(active(), dom.document.body, by);
-      cleanup();
+    for (const says of [undefined, 'stays'] as const) {
+      const clicked: string[] = [];
+      const how: How[] = [];
+      for (const by of ['mouse', 'touch'] as const) {
+        mount(h(Page, { dim: 'round', ...(says ? { says } : {}), heard: (x) => Boolean(how.push(x)) && says !== undefined, clicked: (on) => void clicked.push(on) }));
+        act(() => q('#opener')!.focus());
+        press(q('#opener')!);
+        pressWhere(q('#under')!, by, q('#dim')!);
+        act(() => mock.timers.tick(100));
+        assert.ok(q('#own') !== null);
+        same(active(), dom.document.body, by);
+        if (says) {
+          typeKey(q('#field')!, 'Escape');
+          assert.ok(q('#own') === null, 'Esc closes it');
+        }
+        cleanup();
+      }
+      assert.deepEqual([clicked, how], [['dim', 'dim'], says ? ['escape', 'escape'] : ['outside', 'outside']]);
     }
-    assert.deepEqual(clicked, ['dim', 'dim']);
   } finally {
     mock.timers.reset();
   }
