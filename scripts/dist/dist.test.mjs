@@ -461,3 +461,48 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     }
   }
 });
+
+test('choosing by looking, from dist: the parts render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser']) assert.equal(typeof draft[name], 'function', name);
+  const html = renderToString(
+    h(draft.LiveLimit, null,
+      h(draft.Tiles, { label: 'Colour', value: 'a', onCommit() {}, items: [{ id: 'a', name: 'Item 1' }, { id: 'b', name: 'Item 2' }] }),
+      h(draft.Card, { name: 'Item 1', facts: 'Box · 2 h', picture: (/** @type {{ live: boolean, near: boolean }} */ s) => h('i', { 'data-near': String(s.near) }) }),
+      h(draft.RestOptions, { label: 'Others', options: [{ id: 'o', name: 'Item 1', why: 'Softer', picture: h('i') }], onKeep() {} }),
+      h(draft.LibraryBrowser, { open: false, onOpenChange() {}, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind() {}, items: [], renderPicture: () => null, onAdd() {} }),
+    ),
+  );
+  assert.match(html, /role="radiogroup" aria-label="Colour"/);
+  assert.match(html, /role="radio"[^>]*aria-checked="true"/);
+  assert.match(html, /<article class="pu-card"/);
+  assert.match(html, /data-near="false"/, 'nothing is near on a server');
+  assert.match(html, /role="group" aria-label="Others"/);
+  assert.match(html, /<span hidden="" data-pu-library-home=""><\/span>/, 'a closed browser is only its place');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Card,
+  // RestOptions and LibraryBrowser open menus that join the registry and take their sheet form under a finger, so they
+  // carry Menu with its sheet of lines and the Sheet, as IconButton does.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // A radio group and its tooltips, the steps of its keys and the hold of a late store's commits: 8697 measured
+    // (6784 before the keys and the hold).
+    Tiles: 9600,
+    // The budget of live pictures alone: 522 measured.
+    LiveLimit: 600,
+    // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured.
+    Card: 28300,
+    // Each option's menu, and the quiet buttons of its foot: 26475 measured.
+    RestOptions: 29100,
+    // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured.
+    LibraryBrowser: 37600,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});

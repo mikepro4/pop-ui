@@ -7,6 +7,7 @@ import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
+import type { LookingMessages } from './looking-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -67,6 +68,8 @@ export type Messages = {
   frame?: Partial<FrameMessages>;
   /** The layers' words to replace (Layers, LayerRow, LayersRail); theirs are in layers-messages.ts, read by those parts alone. */
   layers?: Partial<LayersMessages>;
+  /** The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions); theirs are in looking-messages.ts. */
+  looking?: Partial<LookingMessages>;
 };
 
 export const MESSAGES: Messages = {

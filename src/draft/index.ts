@@ -44,3 +44,16 @@ export { LayersRail } from '../react/layers-rail.ts';
 export type { LayersRailProps } from '../react/layers-rail.ts';
 export { LAYERS_MESSAGES } from '../react/layers-messages.ts';
 export type { LayersMessages } from '../react/layers-messages.ts';
+// Choosing by looking: tiles, a card and its budget of live pictures, the library browser, options offered at rest.
+export { Tiles } from '../react/tiles.ts';
+export type { TileItem, TileState, TilesProps } from '../react/tiles.ts';
+export { Card } from '../react/card.ts';
+export type { CardProps } from '../react/card.ts';
+export { LiveLimit, useLive } from '../react/live-limit.ts';
+export type { PictureSlot, PictureState } from '../react/live-limit.ts';
+export { LibraryBrowser } from '../react/library-browser.ts';
+export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryView } from '../react/library-browser.ts';
+export { RestOptions } from '../react/rest-options.ts';
+export type { RestOption, RestOptionsProps } from '../react/rest-options.ts';
+export { LOOKING_MESSAGES } from '../react/looking-messages.ts';
+export type { LookingMessages } from '../react/looking-messages.ts';
