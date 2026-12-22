@@ -123,9 +123,13 @@ export { contrast, fromHsv, fromOklab, fromOklch, inGamut, mostChroma, parseColo
 export type { Hsv, Oklab, Oklch, Rgba } from '../colour/colour.ts';
 // Pictures: one picture as a value. Its words are PICTURES_MESSAGES, replaced through MessagesProvider's `pictures`.
 // Pictures: one picture as a value; the point of it kept in view, and its crop. Their words are PICTURES_MESSAGES, replaced through MessagesProvider's `pictures`.
+// Pictures and type: one picture as a value; the point of it kept in view, and its crop; a font chosen from the
+// application's list, each family in its own face. Their words are PICTURES_MESSAGES, replaced through MessagesProvider's `pictures`.
 export { PictureField } from '../react/picture-field.ts';
 export type { PictureFieldProps, PictureInfo } from '../react/picture-field.ts';
 export { Focus, keptBox } from '../react/focus-point.ts';
 export type { Crop, FocusProps, FocusValue } from '../react/focus-point.ts';
+export { FontPicker, searchFonts } from '../react/font-picker.ts';
+export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } from '../react/font-picker.ts';
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';

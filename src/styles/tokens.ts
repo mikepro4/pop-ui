@@ -380,6 +380,7 @@ export const TOKENS = [
   '--pu-picturefield-tile',
   '--pu-picturefield-row',
   '--pu-picturefield-acts',
+  '--pu-fontpicker-row',
   '--pu-ink-3',
   '--pu-well',
   '--pu-well-hover',
@@ -540,6 +541,9 @@ export const TOKENS = [
   '--pu-focuspoint-crop-line',
   '--pu-focuspoint-kept',
   '--pu-focuspoint-kept-under',
+  '--pu-fontpicker-width',
+  '--pu-fontpicker-most',
+  '--pu-fontpicker-settle',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

@@ -62,6 +62,34 @@ export type PicturesMessages = {
   keptFor: (ratio: string) => string;
   /** Said after a commit: "Crop, left 8%, top 6%". */
   nowAt: (what: string, where: string) => string;
+  // -------------------------------------------------------------------------------------------------- FontPicker
+  /** In the field while no family is chosen. */
+  chooseFont: string;
+  searchFonts: string;
+  /** The count while the families are still coming, and once they are here. */
+  fetchingFonts: string;
+  fonts: (count: number) => string;
+  noFont: (query: string) => string;
+  /** The heading over the whole list, under the pinned groups. */
+  allFonts: string;
+  /** The names of the two lines of filters, for a reader. */
+  kindsOfFont: string;
+  onlyFonts: string;
+  /** The kinds offered when none are given, by category, in this order. */
+  kinds: Readonly<Record<string, string>>;
+  /** A filter, and a row's hint. */
+  variable: string;
+  axes: (count: number) => string;
+  widthAxis: string;
+  italics: string;
+  script: string;
+  anyScript: string;
+  /** A script's name in words, for one given by a code: { latin: 'Latin' }. Left out, it is shown as given. */
+  scripts: Readonly<Record<string, string>>;
+  uploadFont: string;
+  copyFamilyName: string;
+  /** Said after a commit: "Font: Space Grotesk". */
+  fontIs: (label: string, family: string) => string;
 };
 
 export const PICTURES_MESSAGES: PicturesMessages = {
@@ -97,6 +125,25 @@ export const PICTURES_MESSAGES: PicturesMessages = {
   pointToMiddle: 'Reset the point to the middle',
   keptFor: (ratio) => `Kept for ${ratio}`,
   nowAt: (what, where) => `${what}, ${where}`,
+  chooseFont: 'Choose a font',
+  searchFonts: 'Search fonts',
+  fetchingFonts: 'Fetching the fonts',
+  fonts: (count) => (count === 1 ? '1 font' : `${count.toLocaleString('en')} fonts`),
+  noFont: (query) => (query ? `No font called “${query}”` : 'No font has all of these'),
+  allFonts: 'All fonts',
+  kindsOfFont: 'Kind of font',
+  onlyFonts: 'Only fonts with',
+  kinds: { 'sans-serif': 'Sans', serif: 'Serif', display: 'Display', handwriting: 'Handwriting', monospace: 'Mono' },
+  variable: 'Variable',
+  axes: (count) => `${count} axes`,
+  widthAxis: 'Width axis',
+  italics: 'Italics',
+  script: 'Script',
+  anyScript: 'Any script',
+  scripts: {},
+  uploadFont: 'Upload a font',
+  copyFamilyName: 'Copy the family’s name',
+  fontIs: (label, family) => `${label}: ${family}`,
 };
 
 /** The words in force where a part is drawn: POP UI's, with the consumer's `pictures` over them. */

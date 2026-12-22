@@ -169,6 +169,8 @@
     --pu-picturefield-tile: 48px;
     --pu-picturefield-row: 48px;
     --pu-picturefield-acts: 0;
+    /* A row of the font picker's list. */
+    --pu-fontpicker-row: 32px;
   }
 
   [data-density="comfortable"] {
@@ -310,6 +312,8 @@
     --pu-picturefield-tile: 48px;
     --pu-picturefield-row: 48px;
     --pu-picturefield-acts: 0;
+    /* A row of the font picker's list. */
+    --pu-fontpicker-row: 32px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -452,6 +456,8 @@
     --pu-picturefield-tile: 56px;
     --pu-picturefield-row: 64px;
     --pu-picturefield-acts: 1;
+    /* A row of the font picker's list. */
+    --pu-fontpicker-row: 52px;
   }
 
   @media (pointer: coarse) {
@@ -592,6 +598,8 @@
       --pu-picturefield-tile: 56px;
       --pu-picturefield-row: 64px;
       --pu-picturefield-acts: 1;
+      /* A row of the font picker's list. */
+      --pu-fontpicker-row: 52px;
     }
   }
 
