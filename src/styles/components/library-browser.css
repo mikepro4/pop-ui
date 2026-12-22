@@ -379,7 +379,7 @@
   .pu-librarybrowser__fold {
     display: flex;
     flex: 1 0 130px;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
     min-width: 0;
   }
@@ -394,6 +394,7 @@
   }
 
   .pu-librarybrowser__fold > .pu-select {
+    --pu-select-pad: 10px;
     flex: 1 1 0;
     min-width: 0;
   }
