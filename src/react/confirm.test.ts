@@ -266,8 +266,10 @@ test('what asked goes on before the question goes: the row it deletes is gone wh
   function Rows() {
     const [rows, setRows] = useState(['a', 'b']);
     const [askIt, question] = useConfirm();
+    // A step of the application's own between the answer and what it does.
+    const sure = async (id: string) => await askIt({ title: `Delete ${id}?`, confirm: 'Delete', danger: true });
     const remove = async (id: string) => {
-      if (await askIt({ title: `Delete ${id}?`, confirm: 'Delete', danger: true })) setRows((all) => all.filter((x) => x !== id));
+      if (await sure(id)) setRows((all) => all.filter((x) => x !== id));
     };
     return h('ul', null, rows.map((id) => h('li', { key: id }, h('button', { type: 'button', id: `delete-${id}`, onClick: () => void remove(id) }))), question);
   }
