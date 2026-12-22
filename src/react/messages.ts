@@ -14,6 +14,7 @@ import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { ListsMessages } from './lists-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
+import type { PicturesMessages } from './pictures-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -88,6 +89,8 @@ export type Messages = {
   numbers?: Partial<NumbersMessages>;
   /** The colour parts' words (Swatch, ColourPicker, ColourValue); theirs are in colour-messages.ts. */
   colour?: Partial<ColourMessages>;
+  /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
+  pictures?: Partial<PicturesMessages>;
 };
 
 export const MESSAGES: Messages = {
