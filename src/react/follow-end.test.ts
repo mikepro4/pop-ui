@@ -1,0 +1,467 @@
+// Following the end: at it, it stays in view; away from it, nothing is written. In a browser's own order of a frame
+// (scroller.test-helper.ts), on the file's clock.
+import { dom, key, pointer, wheel } from './dom.test-helper.ts';
+import { useTestClock } from './clock.test-helper.ts';
+import { attachedListeners } from './listeners.test-helper.ts';
+import { scrollerPage, type Scroller, type ScrollerOptions } from './scroller.test-helper.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { followEnd, type Followed, type Follower } from './follow-end.ts';
+
+useTestClock();
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
+const undo: (() => void)[] = [];
+afterEach(() => {
+  for (const fn of undo.splice(0).reverse()) fn();
+  mock.timers.reset();
+});
+
+type Stage = Scroller & { scroller: HTMLElement; content: HTMLElement; talk: Follower; told: Followed[]; turn(tall: number): HTMLElement; grow(turn: HTMLElement, by: number): void };
+
+/** A view of 500 px on turns: as tall as each says. */
+function stage(turns: readonly number[] = [300, 300, 300, 300], more: Partial<ScrollerOptions> = {}): Stage {
+  const browser = scrollerPage({ view: 500, heightOf: (el) => Number(el.getAttribute('data-tall')), ...more });
+  const scroller = dom.document.createElement('div');
+  const content = dom.document.createElement('div');
+  const turn = (tall: number): HTMLElement => {
+    const el = dom.document.createElement('article');
+    el.setAttribute('data-tall', String(tall));
+    content.append(el);
+    return el;
+  };
+  turns.forEach(turn);
+  scroller.append(content);
+  dom.document.body.append(scroller);
+  const page = browser.use(scroller, content);
+  const told: Followed[] = [];
+  const talk = followEnd({ scroller, content, near: () => 40, onChange: (now) => told.push(now) });
+  undo.push(() => {
+    talk.stop();
+    page.stop();
+    scroller.remove();
+  });
+  page.frame();
+  page.written();
+  return Object.assign(page, { scroller, content, talk, told, turn, grow: (el: HTMLElement, by: number) => el.setAttribute('data-tall', String(Number(el.getAttribute('data-tall')) + by)) });
+}
+/** Words that make the last turn a line taller, drawn and then laid out. */
+const word = (s: Stage, by = 19): void => {
+  s.grow(s.content.lastElementChild as HTMLElement, by);
+  s.talk.came();
+};
+
+test('it opens at the end, at once', () => {
+  const s = stage();
+  assert.equal(s.left(), 0);
+  assert.equal(s.top(), 700);
+  assert.deepEqual(s.talk.now(), { following: true, missed: false });
+});
+
+test('at the end, words that arrive keep it in view: never more than 40 px of it below, and all of it soon after', () => {
+  const s = stage();
+  s.painted.length = 0;
+  for (let i = 0; i < 50; i += 1) {
+    word(s);
+    s.frame(3);
+  }
+  assert.ok(s.painted.every((p) => p.left <= 40), `the farthest: ${Math.max(...s.painted.map((p) => p.left))}`);
+  // It glides: the view never goes back, and a line is not a jump.
+  for (let i = 1; i < s.painted.length; i += 1) assert.ok(s.painted[i]!.top >= s.painted[i - 1]!.top);
+  s.frame(20);
+  assert.equal(s.left(), 0);
+  // And once there, nothing more is written.
+  s.written();
+  s.frame(5);
+  assert.deepEqual(s.written(), []);
+});
+
+test('a line of words is a glide of about a fifth of a second; with less motion it is there at once', () => {
+  const s = stage();
+  word(s);
+  s.frame();
+  const first = s.left();
+  assert.ok(first > 0 && first <= 19, String(first));
+  s.frame(5);
+  assert.ok(s.left() > 0 && s.left() < first);
+  s.frame(9);
+  assert.equal(s.left(), 0);
+
+  const still = stage([300, 300, 300], { less: true });
+  word(still);
+  still.frame();
+  assert.equal(still.left(), 0);
+  still.turn(400);
+  still.talk.toEnd();
+  assert.equal(still.left(), 0);
+});
+
+test('a picture that loads, a turn that folds, a window made lower, taller or wider: the end is held to its edge exactly', () => {
+  const s = stage();
+  const each: [string, () => void][] = [
+    ['a picture above', () => s.grow(s.content.children[1] as HTMLElement, 240)],
+    ['a picture in the last', () => s.grow(s.content.lastElementChild as HTMLElement, 180)],
+    ['a fold', () => s.grow(s.content.lastElementChild as HTMLElement, -260)],
+    ['200 px lower', () => (s.view -= 200)],
+    ['taller', () => (s.view += 90)],
+    ['narrower: every turn taller', () => Array.from(s.content.children).forEach((el) => s.grow(el as HTMLElement, 33))],
+    ['wider', () => Array.from(s.content.children).forEach((el) => s.grow(el as HTMLElement, -21))],
+  ];
+  for (const [what, change] of each) {
+    change();
+    s.frame();
+    assert.equal(s.left(), 0, what);
+    s.frame(2);
+    assert.equal(s.left(), 0, what);
+    assert.equal(s.talk.now().following, true, what);
+  }
+});
+
+test('away from the end nothing is written, whatever comes, and what came is told once', () => {
+  const s = stage();
+  s.scroll(-200);
+  s.frame();
+  assert.deepEqual(s.talk.now(), { following: false, missed: false });
+  s.written();
+  s.told.length = 0;
+  for (let i = 0; i < 50; i += 1) {
+    word(s);
+    s.frame();
+  }
+  assert.deepEqual(s.written(), []);
+  assert.equal(s.top(), 500);
+  assert.deepEqual(s.told, [{ following: false, missed: true }]);
+  mock.timers.tick(5000);
+  s.frame(3);
+  assert.deepEqual(s.written(), []);
+});
+
+test('every way up lets the end go at once, in the middle of a glide: the wheel, a key, a finger, the bar', () => {
+  const ways: [string, (s: Stage) => void][] = [
+    ['the wheel', (s) => void wheel(s.content, { deltaY: -4 })],
+    ['ArrowUp', (s) => key(s.scroller, 'keydown', 'ArrowUp')],
+    ['PageUp', (s) => key(s.scroller, 'keydown', 'PageUp')],
+    ['Home', (s) => key(s.scroller, 'keydown', 'Home')],
+    ['⇧ Space', (s) => key(s.scroller, 'keydown', ' ', { shiftKey: true })],
+    [
+      'a finger',
+      (s) => {
+        pointer(s.content.lastElementChild!, 'pointerdown', 10, { pointerType: 'touch' });
+        pointer(s.content.lastElementChild!, 'pointercancel', 10, { pointerType: 'touch' });
+      },
+    ],
+    ['the bar', (s) => pointer(s.scroller, 'pointerdown', 295)],
+  ];
+  for (const [how, begin] of ways) {
+    const s = stage();
+    word(s);
+    s.frame();
+    assert.ok(s.left() > 0, how);
+    begin(s);
+    // The browser moves it a little in this frame and the next ones; words arrive meanwhile.
+    s.written();
+    for (const by of [-3, -8, -12, -10]) {
+      s.scroll(by);
+      word(s);
+      s.frame();
+    }
+    const written = s.written();
+    // The bar gives no sign before it moves: the glide may have written once, at most.
+    assert.ok(written.length <= (how === 'the bar' || how === 'a finger' ? 1 : 0), `${how}: ${written.join(', ')}`);
+    const top = s.top();
+    mock.timers.tick(1000);
+    for (let i = 0; i < 10; i += 1) {
+      word(s);
+      s.frame();
+    }
+    assert.equal(s.top(), top, how);
+    assert.equal(s.talk.now().following, false, how);
+  }
+});
+
+test('up by less than 40 px while words arrive stays theirs; at rest it is the end still, once the hand has rested', () => {
+  const s = stage();
+  s.scroll(-20);
+  word(s);
+  s.frame();
+  mock.timers.tick(200);
+  const top = s.top();
+  for (let i = 0; i < 6; i += 1) {
+    word(s);
+    s.frame();
+  }
+  assert.equal(s.top(), top);
+  assert.deepEqual(s.talk.now(), { following: false, missed: true });
+
+  const quiet = stage();
+  quiet.scroll(-30);
+  quiet.frame();
+  assert.equal(quiet.talk.now().following, false);
+  mock.timers.tick(200);
+  assert.equal(quiet.talk.now().following, true);
+  // Nothing came, so nothing moves; and what comes then is kept in view.
+  quiet.frame(3);
+  assert.equal(quiet.left(), 30);
+  word(quiet);
+  quiet.frame(20);
+  assert.equal(quiet.left(), 0);
+});
+
+test('coming down to within 40 px follows again, and only then; nothing is written unless something came', () => {
+  const s = stage();
+  s.scroll(-300);
+  s.frame();
+  s.written();
+  s.scroll(+255);
+  s.frame();
+  assert.equal(s.left(), 45);
+  assert.equal(s.talk.now().following, false);
+  s.scroll(+5);
+  s.frame(3);
+  assert.equal(s.talk.now().following, true);
+  assert.equal(s.left(), 40);
+  assert.deepEqual(s.written(), []);
+
+  const missed = stage();
+  missed.scroll(-300);
+  missed.frame();
+  word(missed);
+  missed.frame();
+  assert.equal(missed.talk.now().missed, true);
+  missed.scroll(+300);
+  missed.frame(20);
+  assert.deepEqual(missed.talk.now(), { following: true, missed: false });
+  assert.equal(missed.left(), 0);
+});
+
+test('its own scroll is never taken for the person’s: words grow the page before the event of it is heard', () => {
+  const s = stage();
+  for (let i = 0; i < 20; i += 1) {
+    word(s);
+    s.frame();
+    // Drawn between two frames, so the scroll event finds the end farther off again.
+    word(s, 38);
+    s.frame();
+  }
+  assert.equal(s.talk.now().following, true);
+  // Above it shorter and the last longer in the same frame.
+  s.grow(s.content.children[0] as HTMLElement, -120);
+  s.frame();
+  word(s, 19);
+  s.frame();
+  assert.equal(s.talk.now().following, true);
+  s.frame(20);
+  assert.equal(s.left(), 0);
+});
+
+test('nothing moves under a press held on what is said, and what came is caught up with after it; the bar holds nothing', () => {
+  const s = stage();
+  const last = s.content.lastElementChild!;
+  pointer(last, 'pointerdown', 10);
+  s.written();
+  for (let i = 0; i < 6; i += 1) {
+    word(s);
+    s.frame();
+  }
+  assert.deepEqual(s.written(), []);
+  // Focus that moves with the press is not the window losing it.
+  dom.document.body.dispatchEvent(new dom.FocusEvent('blur'));
+  s.frame();
+  assert.deepEqual(s.written(), []);
+  pointer(last, 'pointerup', 10);
+  // Not in the press itself: the click it makes is still to be told.
+  assert.deepEqual(s.written(), []);
+  s.frame();
+  assert.ok(s.left() <= 40);
+  s.frame(20);
+  assert.equal(s.left(), 0);
+  assert.equal(s.talk.now().following, true);
+
+  // The other button is a menu's; the bar is the scroller itself.
+  for (const begin of [() => pointer(last, 'pointerdown', 10, { button: 2, buttons: 2 }), () => pointer(s.scroller, 'pointerdown', 10)]) {
+    begin();
+    word(s);
+    s.frame(20);
+    assert.equal(s.left(), 0);
+  }
+  // A window left with the button down hears no release.
+  pointer(last, 'pointerdown', 10);
+  word(s);
+  s.frame();
+  dom.dispatchEvent(new dom.FocusEvent('blur'));
+  s.frame(20);
+  assert.equal(s.left(), 0);
+});
+
+test('a glide under way stops at a press and goes on after it', () => {
+  const s = stage();
+  s.turn(200);
+  s.talk.toEnd();
+  s.frame(2);
+  const left = s.left();
+  assert.ok(left > 1);
+  const last = s.content.lastElementChild!;
+  pointer(last, 'pointerdown', 10);
+  s.frame(4);
+  assert.equal(s.left(), left);
+  pointer(last, 'pointerup', 10);
+  s.frame(25);
+  assert.equal(s.left(), 0);
+});
+
+test('what stands above the reader and changes its height: left to a browser that holds it, held here for one that does not', () => {
+  const anchored = stage([300, 300, 300, 300, 300]);
+  anchored.scroll(-500);
+  anchored.frame();
+  const third = anchored.content.children[2]!;
+  const stood = third.getBoundingClientRect().top;
+  anchored.written();
+  anchored.grow(anchored.content.children[0] as HTMLElement, 220);
+  anchored.frame(3);
+  assert.equal(third.getBoundingClientRect().top, stood);
+  assert.deepEqual(anchored.written(), [], 'the browser’s own, and nothing written over it');
+
+  const bare = stage([300, 300, 300, 300, 300], { anchors: false });
+  bare.scroll(-500);
+  bare.frame();
+  const read = bare.content.children[2]!;
+  const place = read.getBoundingClientRect().top;
+  for (const by of [220, -80, 13]) {
+    bare.grow(bare.content.children[0] as HTMLElement, by);
+    bare.frame();
+    assert.equal(read.getBoundingClientRect().top, place, `${by} px above`);
+  }
+  // What grows below it moves nothing, and neither does what is taken away below.
+  bare.written();
+  word(bare, 90);
+  bare.frame();
+  bare.content.lastElementChild!.remove();
+  bare.frame(2);
+  assert.equal(read.getBoundingClientRect().top, place);
+  assert.deepEqual(bare.written(), []);
+  // The very thing it held by is taken away: nothing is written blindly.
+  bare.content.children[1]!.remove();
+  bare.frame();
+  assert.deepEqual(bare.written(), []);
+});
+
+test('something opened by the reader does not pull the end into view; the end at hand still is the end', () => {
+  const s = stage();
+  s.talk.letGo();
+  s.grow(s.content.lastElementChild as HTMLElement, 600);
+  s.written();
+  s.frame(3);
+  assert.equal(s.top(), 700);
+  assert.deepEqual(s.written(), []);
+  assert.deepEqual(s.talk.now(), { following: false, missed: false });
+
+  const little = stage();
+  little.talk.letGo();
+  little.grow(little.content.lastElementChild as HTMLElement, 25);
+  little.frame();
+  assert.equal(little.left(), 25);
+  assert.equal(little.talk.now().following, true);
+});
+
+test('a change can leave a thing where it stands in the window, whatever is taken from above it', () => {
+  const s = stage([300, 900, 60, 700]);
+  s.scroll(-500);
+  s.frame();
+  const button = s.content.children[2] as HTMLElement;
+  const stood = button.getBoundingClientRect().top;
+  s.talk.holding(button, () => s.grow(s.content.children[1] as HTMLElement, -640));
+  assert.equal(button.getBoundingClientRect().top, stood);
+  s.frame(3);
+  assert.equal(button.getBoundingClientRect().top, stood);
+  assert.equal(s.talk.now().following, false);
+});
+
+test('a fold below the reader that brings the end near makes it the end again, and moves nothing', () => {
+  const s = stage([300, 300, 300, 300]);
+  s.scroll(-200);
+  s.frame();
+  mock.timers.tick(200);
+  word(s);
+  s.frame();
+  assert.equal(s.talk.now().missed, true);
+  s.written();
+  s.grow(s.content.lastElementChild as HTMLElement, -190);
+  s.frame();
+  assert.equal(s.left(), 29);
+  assert.deepEqual(s.written(), []);
+  assert.deepEqual(s.talk.now(), { following: true, missed: false });
+});
+
+test('down to the end: at once to half a view from it, then a glide; or all at once', () => {
+  const s = stage([4000, 300]);
+  s.scroll(-3000);
+  s.frame();
+  s.talk.toEnd();
+  assert.equal(s.left(), 250);
+  assert.deepEqual(s.talk.now(), { following: true, missed: false });
+  s.frame(30);
+  assert.equal(s.left(), 0);
+
+  s.scroll(-3000);
+  s.frame();
+  s.talk.toEndNow();
+  assert.equal(s.left(), 0);
+
+  // A hand that goes up stops it.
+  s.scroll(-3000);
+  s.frame();
+  s.talk.toEnd();
+  s.frame(2);
+  wheel(s.scroller, { deltaY: -10 });
+  const top = s.top();
+  s.frame(5);
+  assert.equal(s.top(), top);
+});
+
+test('a hand that rests in the middle of a scroll has not ended it, where the browser says when it has', () => {
+  const s = stage(undefined, { saysEnd: true });
+  s.scroll(-25);
+  s.frame();
+  mock.timers.tick(1000);
+  assert.equal(s.talk.now().following, false);
+  s.scrollEnd();
+  assert.equal(s.talk.now().following, true);
+
+  // The end of a scroll written here, heard as the hand begins, ends nothing.
+  s.frame(3);
+  wheel(s.scroller, { deltaY: -10 });
+  s.scrollEnd();
+  assert.equal(s.talk.now().following, false);
+  mock.timers.tick(200);
+  assert.equal(s.talk.now().following, true);
+});
+
+test('folded away it is left alone, and shown again it stands at the end if it was there', () => {
+  const s = stage();
+  s.view = 0;
+  word(s);
+  s.written();
+  s.frame(2);
+  assert.deepEqual(s.written(), []);
+  s.view = 400;
+  s.frame();
+  assert.equal(s.left(), 0);
+});
+
+test('nothing listens to the window at rest, and nothing at all once it is stopped', () => {
+  const heard = attachedListeners();
+  const s = stage();
+  assert.deepEqual(heard.byType(), {});
+  pointer(s.content.lastElementChild!, 'pointerdown', 10);
+  assert.deepEqual(Object.values(heard.byType()), [1, 1, 1]);
+  s.talk.stop();
+  assert.deepEqual(heard.byType(), {});
+  assert.equal(s.watching(), 0);
+  heard.stop();
+  s.written();
+  word(s);
+  wheel(s.scroller, { deltaY: 10 });
+  s.scroll(-100);
+  s.frame(3);
+  mock.timers.tick(1000);
+  assert.deepEqual(s.written(), []);
+});
