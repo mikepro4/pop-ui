@@ -4,8 +4,8 @@
  * one width, and the gap with the spread it makes in 11 px (13) of ink 3. Each piece is a bar 4 px tall (6), 2 px from
  * the next, from its start for as long as a piece takes, at 55% of the ink, under a line of 1 px as long as the spread;
  * past forty pieces, a tick of 1 px each on one line of four bars' height, laid over one another so that more of them
- * read stronger. From 520 px of width the curve and its numbers stand at the left, 200 px wide, and the starts, the order
- * and the gap at the right of them.
+ * read stronger. From 520 px of width the curve and its numbers stand at the left, 200 px wide and as tall as the starts,
+ * the order and the gap at the right of them ask for.
  *
  *   rest       the bars at their ink
  *   hover      a bar in ink 1, its piece's name and start over it after a moment
@@ -61,9 +61,14 @@
     line-height: 16px;
   }
 
+  /* Beside many bars the curve takes the height they give the row: its numbers stay level with the order and the gap. */
+  .pu-staggerpad__pace > .pu-bezierpad {
+    flex: 1;
+  }
+
   .pu-staggerpad__pace .pu-bezierpad__pad {
+    flex: 1 0 var(--pu-staggerpad-pad);
     aspect-ratio: auto;
-    height: var(--pu-staggerpad-pad);
   }
 
   /* Why it is off is said once, at its foot. */
@@ -245,11 +250,25 @@
     background: var(--pu-line);
   }
 
-  /* The gap is a part of one value, which has one key: with no slot of its own its row ends where the bars do. */
+  /* The gap is a part of one value, which has one key: with no slot of its own its row ends where the bars do. It is as
+     tall as its field, the room round it being the pad's. */
   .pu-staggerpad__spacing .pu-value-row__grid {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "head control";
+    min-height: var(--pu-target);
     padding-inline: 0;
+  }
+
+  /* Under a finger its number stands at the end, as every row's there. */
+  .pu-staggerpad__spacing .pu-value-row[data-dial] .pu-value-row__grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "head control";
+    min-height: var(--pu-target);
+  }
+
+  /* What its Dial says under its name, the pad says beside it. */
+  .pu-staggerpad__spacing .pu-value-row__about {
+    display: none;
   }
 
   .pu-staggerpad__spacing .pu-value-row__key {
@@ -282,7 +301,7 @@
       grid-area: paces;
     }
 
-    /* The spread's line is level with the curve's name, the order and the gap with its two rows of numbers. */
+    /* The spread's line is level with the curve's name. */
     .pu-staggerpad__when {
       grid-area: when;
       padding-top: 8px;
