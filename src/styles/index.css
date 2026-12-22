@@ -43,6 +43,7 @@
 @import "./components/top-bar.css";
 @import "./components/skeleton.css";
 @import "./components/key-hint.css";
+@import "./components/inspector.css";
 @import "./components/layers.css";
 @import "./components/tiles.css";
 @import "./components/card.css";

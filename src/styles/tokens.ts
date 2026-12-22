@@ -134,6 +134,9 @@ export const TOKENS = [
   '--pu-skeleton-last',
   '--pu-spinner-track',
   '--pu-spinner-sweep',
+  '--pu-inspector-name-least',
+  '--pu-inspector-flyout',
+  '--pu-inspector-tint',
   '--pu-button-gap',
   '--pu-tooltip-radius',
   '--pu-easeglyph-w',
@@ -562,6 +565,7 @@ export const INTERNAL = [
   '--pu-scope-press',
   '--pu-scope-press-give',
   '--pu-cursor-now',
+  '--pu-inspector-share',
   '--pu-layerrow-share',
 ] as const;
 

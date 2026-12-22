@@ -59,7 +59,8 @@
     }
 
     /* In a section its rows stand 8 px apart, as the values themselves do there. */
-    .pu-section__rows > &[data-row="value"] {
+    .pu-section__rows > &[data-row="value"],
+    .pu-inspector__rows > &[data-row="value"] {
       gap: 8px;
     }
 

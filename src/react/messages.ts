@@ -8,6 +8,7 @@ import type { EaseMessages } from './ease-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
+import type { InspectorMessages } from './inspector-messages.ts';
 import type { KeyMessages } from './keys-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
@@ -71,6 +72,8 @@ export type Messages = {
   picture?: Partial<PictureMessages>;
   /** The editor frame's words to replace; theirs are in frame-messages.ts, read by those parts alone. */
   frame?: Partial<FrameMessages>;
+  /** The inspector's housing's words to replace; theirs are in inspector-messages.ts. */
+  inspector?: Partial<InspectorMessages>;
   /** The keys' spoken names to replace, by platform; theirs are in keys-messages.ts. */
   keys?: { [platform in keyof KeyMessages]?: KeyMessages[platform] };
   /** The layers' words to replace (Layers, LayerRow, LayersRail); theirs are in layers-messages.ts, read by those parts alone. */

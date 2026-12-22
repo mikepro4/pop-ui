@@ -55,6 +55,7 @@ export const SHEETS = [
   'components/top-bar.css',
   'components/skeleton.css',
   'components/key-hint.css',
+  'components/inspector.css',
   'components/layers.css',
   'components/tiles.css',
   'components/card.css',

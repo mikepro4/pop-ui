@@ -230,6 +230,11 @@
     --pu-skeleton-last: 60%;
     --pu-spinner-track: 25%;
     --pu-spinner-sweep: 270deg;
+    /* The inspector: the names' column under 252 px of its own width (from 320 it is --pu-row-name-wide), the width of a
+       flyout beside its rail, how strongly its subject's tile shows the kind's hue. */
+    --pu-inspector-name-least: 64px;
+    --pu-inspector-flyout: 264px;
+    --pu-inspector-tint: 14%;
     /* A button: the room between its icon and its word. */
     --pu-button-gap: 6px;
     /* A tooltip's corner. (A key's tile changes with density: scopes.css.) */

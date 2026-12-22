@@ -27,7 +27,7 @@ import {
 import { announce } from './announce.ts';
 import { densityAt } from './density.ts';
 import { heldTo, lastStep, shapeAt, stepFor, type DockShape, type RoomOf } from './dock-room.ts';
-import { DockRailContext, DockRegisterContext, DockSlotContext, type DockInfo, type DockSlot } from './dock-slot.ts';
+import { DockRailContext, DockRegisterContext, DockSlotContext, PANEL_MENU, type DockInfo, type DockSlot } from './dock-slot.ts';
 import { isRtl, watchSize } from './float.ts';
 import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
@@ -109,7 +109,8 @@ export function dockHint(node: ReactNode): DockInfo | null {
   const props = node.props as Partial<PanelProps> & { dock?: PanelDock; id?: string };
   if (!props.dock || typeof props.id !== 'string') return null;
   const title = typeof props.title === 'string' ? props.title : (props.label ?? props.id);
-  return { id: props.id, dock: props.dock, title, menu: props.menu };
+  const menuProp = (node.type as { [PANEL_MENU]?: string })[PANEL_MENU] ?? 'menu';
+  return { id: props.id, dock: props.dock, title, menu: (props as Record<string, unknown>)[menuProp] as DockInfo['menu'] };
 }
 
 /** The group's parts in order: the fill, and the regions. */
