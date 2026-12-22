@@ -150,3 +150,6 @@ export { JobRows } from '../react/job-rows.ts';
 export type { Job, JobRowsProps, JobState } from '../react/job-rows.ts';
 export { CHAT_MESSAGES } from '../react/chat-messages.ts';
 export type { ChatMessages } from '../react/chat-messages.ts';
+// What is typed in it: the field a message is written in, with what goes with it.
+export { Composer } from '../react/composer.ts';
+export type { ComposerProps, ComposerSend } from '../react/composer.ts';

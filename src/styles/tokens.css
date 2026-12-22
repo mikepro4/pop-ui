@@ -388,6 +388,12 @@
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
     --pu-choice-words: 64px;
+    /* What a message is written in: how many lines its field grows to, the most of a chip's label, and the list under a
+       slash (its width, and the most of its height). What changes with density is in scopes.css. */
+    --pu-composer-lines: 6;
+    --pu-composer-chip-label: 168px;
+    --pu-composer-menu: 272px;
+    --pu-composer-menu-most: 420px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
