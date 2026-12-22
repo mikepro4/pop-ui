@@ -505,3 +505,12 @@ test('under a finger the system’s Back closes the details only; the next Back 
     delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
   }
 });
+
+test('End to a tile far below, not yet drawn: it is drawn and takes focus before the key’s handler returns', () => {
+  mount(h(Page, { heard: heard(), items: Array.from({ length: 400 }, (_, i) => item(i + 1)) }));
+  openFromOpener();
+  typeKey(field(), 'ArrowDown');
+  assert.ok(!q('[data-item="boxes-400"]'), 'not drawn yet');
+  typeKey(tile('boxes-1'), 'End');
+  assert.ok(active() === tile('boxes-400'));
+});

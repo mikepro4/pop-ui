@@ -30,7 +30,7 @@ import { useLookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { useLayer } from './layers.ts';
+import { useEscWhileShown } from './tiles.ts';
 import { joinRefs, ownEvents } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 
@@ -208,9 +208,8 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
 
   // Going away while an option is shown gives the picture back, once.
   useEffect(() => () => leave(), []);
-  // While one is shown, Esc gives the picture back wherever focus is, unless a layer above (a menu, a tooltip, a
-  // dialog) answers Esc first: the preview is a layer of its own on the stack, holding no press.
-  useLayer(shown !== null, { holds: () => false, surface: () => null, passive: true, escape: () => leave() }, () => root.current?.ownerDocument);
+  // While one is shown, Esc gives the picture back wherever focus is, unless a layer above the set answers Esc.
+  useEscWhileShown(shown !== null, root, leave);
 
   // Under a finger a tap outside the set gives the picture back.
   useEffect(() => {

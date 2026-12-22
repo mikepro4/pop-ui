@@ -28,7 +28,7 @@ import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
-import { useLayer } from './layers.ts';
+import { topSurface } from './layers.ts';
 import { watchNear } from './live-limit.ts';
 import { joinRefs } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
@@ -73,6 +73,37 @@ export type TilesProps = Controlled<string> &
 type Showing = { gesture: string; from: string; back: () => string; shown: string };
 
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+
+/**
+ * While `active` (a preview shows), Esc anywhere in the document calls `leave`, heard as it comes in (before any
+ * part's own handler) and not stopped. It is left alone when a layer stands above the part (a menu, a popover, a
+ * dialog the part is not inside): that layer's Esc comes first. A tooltip is no such layer (it only names what the
+ * pointer rests on, and closes with the same Esc). Inside the top layer the Esc is the preview's alone.
+ */
+export function useEscWhileShown(active: boolean, root: { current: Element | null }, leave: () => void): void {
+  const latest = useRef(leave);
+  latest.current = leave;
+  useEffect(() => {
+    const doc = root.current?.ownerDocument;
+    if (!active || !doc) return;
+    const heard = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      const top = topSurface(doc);
+      const el = root.current;
+      // Inside the top layer (a popover, a sheet, the library browser), the preview is its innermost thing: this Esc
+      // is the preview's alone, and the layer stays open.
+      if (top && el && top.contains(el)) {
+        event.preventDefault();
+        latest.current();
+        return;
+      }
+      if (top && top.getAttribute('role') !== 'tooltip') return;
+      latest.current();
+    };
+    doc.addEventListener('keydown', heard, true);
+    return () => doc.removeEventListener('keydown', heard, true);
+  }, [active]);
+}
 
 const isOff = (item: TileItem): boolean => item.disabled !== undefined && item.disabled !== false;
 
@@ -207,9 +238,8 @@ export function Tiles(props: TilesProps): JSX.Element {
     },
     [],
   );
-  // While a preview shows, Esc takes it back wherever focus is, unless a layer above it (a menu, a tooltip, a
-  // dialog) answers Esc first: the preview is a layer of its own on the stack, holding no press.
-  useLayer(shown !== null, { holds: () => false, surface: () => null, passive: true, escape: () => leave() }, () => root.current?.ownerDocument);
+  // While a preview shows, Esc takes it back wherever focus is, unless a layer above the part answers Esc.
+  useEscWhileShown(shown !== null, root, leave);
   // A finger's preview ends with a tap outside the grid.
   useEffect(() => {
     if (shown === null) return;

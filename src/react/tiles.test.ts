@@ -2,13 +2,13 @@
 // is input under one gesture, a press commits under it, and leaving, Esc or the part going away is its cancel; a
 // finger's first tap shows and a second chooses; each picture is told whether it is seen and rested on.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, focusByKeys, mount, press, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, focusByKeys, mount, press, typeKey, wait } from './render.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { inHold, holds, judge, judgeTwo, newProbe, PLAIN_CONSUMERS, settle, useConsumer, within, type Consumer } from './consumers.test-helper.ts';
 import { Menu } from './menu.ts';
-import { topSurface } from './layers.ts';
+import { Popover } from './popover.ts';
 import { Tiles, columnsOf, type TileItem, type TileState } from './tiles.ts';
 import type { Commit } from './types.ts';
 
@@ -323,8 +323,6 @@ test('Esc takes a pointer’s preview back with focus elsewhere; a layer above i
   fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
   assert.equal(h1.cancels.length, 1, 'the menu above heard that Esc');
   m.unmount();
-  // A tile's tooltip showing above the preview is a layer too: it takes the first Esc, the preview the next.
-  if (topSurface(dom.document)?.classList.contains('pu-tooltip')) fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
   assert.equal(h1.cancels.length, 1);
   fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
   assert.equal(h1.cancels.length, 2);
@@ -412,4 +410,23 @@ test('As on main, outside <HoldCommits> under CL: the second press begins at the
   press(tile('d'));
   await settle(probe);
   assert.deepEqual(probe.commits.map((c) => c.from), ['a', 'a']);
+});
+
+test('with the tile’s own tooltip showing, one Esc takes the preview back and closes the tooltip', async () => {
+  const h1 = heard();
+  mount(h(Chooser, { heard: h1, preview: true }));
+  move(null, tile('b'));
+  await wait(420);
+  assert.ok(dom.document.querySelector('[role="tooltip"]'), 'the tooltip shows');
+  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.equal(h1.cancels.length, 1);
+  assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
+});
+
+test('inside a modal popover a preview’s Esc is its own: the preview goes, the popover stays', () => {
+  const h1 = heard();
+  mount(h(Popover, { label: 'Pick', open: true, modal: true, onOpenChange: (open: boolean) => h1.cancels.push(['popover', String(open)]), children: h(Chooser, { heard: h1, preview: true }) }));
+  move(null, tile('b'));
+  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.deepEqual(h1.cancels.map((c) => c[0]), ['a'], 'the preview went; the popover heard nothing');
 });

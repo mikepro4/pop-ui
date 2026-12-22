@@ -6,7 +6,6 @@ import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from '.
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
-import { topSurface } from './layers.ts';
 import { LiveLimit } from './live-limit.ts';
 import { readFileSync } from 'node:fs';
 import { RestOptions, type RestOption } from './rest-options.ts';
@@ -185,8 +184,6 @@ test('Esc gives the picture back wherever focus is; a menu open above takes Esc 
   act(() => dom.document.getElementById('elsewhere')!.focus());
   move(null, option('two'));
   const esc = () => fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
-  // A tooltip showing over the option is a layer above the preview: it takes one Esc.
-  if (topSurface(dom.document)?.classList.contains('pu-tooltip')) esc();
   esc();
   assert.deepEqual(h1.previews, ['two', null]);
   move(option('two'), option('four'));
