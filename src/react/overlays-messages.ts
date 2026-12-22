@@ -27,7 +27,7 @@ export const OVERLAYS_MESSAGES: OverlaysMessages = {
   notifications: 'Notifications',
   undo: 'Undo',
   dismiss: 'Dismiss',
-  undoLater: 'Undo what came after it first',
+  undoLater: 'Undo the later changes first',
   notUndone: 'It can no longer be undone',
 };
 

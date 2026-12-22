@@ -27,6 +27,16 @@ const seen = (surface: HTMLElement): HTMLElement => surface.querySelector<HTMLEl
 /** What an open layer draws, to be watched as it changes size. */
 export const layersSeen = (doc: Document): HTMLElement[] => layersIn(doc).map(({ surface }) => seen(surface));
 
+/** From where a point of a layer is drawn now to where it will be once that has come to rest: a sheet on its way up as
+ *  risen, a dialog still opening as grown. Its place in the layout knows nothing of either. */
+function restOf(surface: HTMLElement): (y: number) => number {
+  const { top, height } = surface.getBoundingClientRect();
+  let rests = 0;
+  for (let el: Element | null = surface; el; el = (el as HTMLElement).offsetParent) rests += (el as HTMLElement).offsetTop;
+  const grown = height / surface.offsetHeight || 1;
+  return (y) => rests + (y - top) / grown;
+}
+
 /** Raises `list`, the stack drawn in `region` at the window's foot, and says whether it moved. */
 export function standClear(region: HTMLElement, list: HTMLElement): boolean {
   const doc = region.ownerDocument;
@@ -35,17 +45,18 @@ export function standClear(region: HTMLElement, list: HTMLElement): boolean {
   if (!view || !lines.length) return false;
   const left = Math.min(...lines.map((line) => line.left));
   const right = Math.max(...lines.map((line) => line.right));
-  /** What `el` covers in the toasts' column, where it will rest: a sheet on its way up is read as risen. */
+  const open = layersSeen(doc);
+  /** What `el` covers in the toasts' column, once the surface it is on, or in, has come to rest. */
   const bandOf = (el: Element | null): Band[] => {
     const box = el?.getBoundingClientRect();
     if (!el || !box || box.height <= 0 || box.right <= left || box.left >= right) return [];
-    const away = parseFloat(view.getComputedStyle(el).translate?.split(' ')[1] ?? '') || 0;
-    return [{ top: box.top - away, bottom: box.bottom - away }];
+    const surface = open.findLast((layer) => layer.contains(el));
+    const rest = surface ? restOf(surface) : (y: number): number => y;
+    return [{ top: rest(box.top), bottom: rest(box.bottom) }];
   };
   const eye = view.visualViewport;
   const keyboard: Band[] = eye ? [{ top: eye.offsetTop + eye.height, bottom: Infinity }] : [];
   const typed = [...keyboard, ...bandOf(typedFieldAt(doc.activeElement))];
-  const open = layersSeen(doc);
   const foot = region.getBoundingClientRect().bottom;
   const top = (eye?.offsetTop ?? 0) + (parseFloat(view.getComputedStyle(region).scrollMarginTop) || 0) + CLEAR;
   const lift = (things: readonly Band[]): number | null => liftOver(foot, list.offsetHeight, top, things);

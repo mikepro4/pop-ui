@@ -18,6 +18,7 @@ import { Popover } from './popover.ts';
 import { Button } from './button.ts';
 import { Sheet } from './sheet.ts';
 import { TextField } from './text-field.ts';
+import { TIP_CLEARS } from './tooltip.ts';
 import { Toaster, useToast, type ToastOptions, type Toasts } from './toast.ts';
 import { liftOver } from './toast-place.ts';
 import { useHistory, type History } from './use-history.ts';
@@ -459,7 +460,7 @@ test('the Undo of a step in a history undoes that step alone, and says why when 
   await pass(400);
   press(undoOf('A done'));
   assert.deepEqual(applied, [], 'B is not undone in its place');
-  assert.deepEqual(lines(), ['Undo what came after it first']);
+  assert.deepEqual(lines(), ['Undo the later changes first']);
   assert.equal(q('.pu-toast').getAttribute('data-tone'), 'warning');
   assert.equal(all('.pu-toast__act').length, 0);
 
@@ -823,6 +824,7 @@ test('every tone has its picture and its role, and a line cut short is shown who
   hover(words);
   await pass(1000);
   assert.equal(q('[role="tooltip"]').textContent, long);
+  assert.ok(words.closest(`[${TIP_CLEARS}]`), 'over the whole line, not on its edge');
   leave(words);
   await pass(1000);
   assert.equal(all('[role="tooltip"]').length, 0);
@@ -847,29 +849,33 @@ test('a stack is raised to the lowest place that covers nothing, and not at all 
   assert.equal(liftOver(800, 48, 60, [{ top: 90, bottom: 900 }]), null, 'a thing as tall as the window');
 });
 
-/** Gives a place in the window to whatever matches each selector, now and later. */
-function placed(boxes: Record<string, readonly [left: number, top: number, width: number, height: number]>): () => void {
+type Box = readonly [left: number, top: number, width: number, height: number];
+/** Gives a place in the window to whatever matches each selector; `drawn` is where it is drawn meanwhile, on its way. */
+function placed(boxes: Record<string, Box>, drawn: Record<string, Box> = {}): () => void {
   const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
   const before = proto.getBoundingClientRect;
-  const boxOf = (el: Element) => Object.entries(boxes).find(([selector]) => el.matches(selector))?.[1];
+  const boxOf = (el: Element, from = boxes) => Object.entries(from).find(([selector]) => el.matches(selector))?.[1];
   proto.getBoundingClientRect = function (this: HTMLElement) {
-    const box = boxOf(this);
+    const box = boxOf(this, drawn) ?? boxOf(this);
     if (!box) return before.call(this);
     const [left, top, width, height] = box;
     return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height, toJSON() {} } as DOMRect;
   };
-  const had = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, 'offsetHeight');
-  Object.defineProperty(dom.HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return boxOf(this)?.[3] ?? 0; } });
+  const laid = { offsetTop: 1, offsetHeight: 3 } as const;
+  const had = Object.keys(laid).map((name) => [name, Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name)] as const);
+  for (const [name, at] of Object.entries(laid)) Object.defineProperty(dom.HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return boxOf(this)?.[at] ?? 0; } });
   return () => {
     proto.getBoundingClientRect = before;
-    if (had) Object.defineProperty(dom.HTMLElement.prototype, 'offsetHeight', had);
-    else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight;
+    for (const [name, was] of had) {
+      if (was) Object.defineProperty(dom.HTMLElement.prototype, name, was);
+      else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    }
   };
 }
 const lift = () => q('.pu-toasts').style.getPropertyValue('--pu-toast-lift');
 
 test('it stands over an open sheet, over the field that is typed in, and goes back down when they have gone', async () => {
-  const sheet: [number, number, number, number] = [0, 500, 400, 344];
+  const sheet: Box = [0, 500, 400, 344];
   const undo = placed({ '.pu-toasts': [0, 836, 400, 0], '.pu-toasts__list': [0, 788, 400, 48], '.pu-toast': [100, 788, 200, 48], '.pu-sheet': sheet, '#field': [20, 780, 360, 44], '#one': [20, 780, 360, 44] });
   function Page() {
     const [at, setAt] = useState<string>('closed');
@@ -894,9 +900,32 @@ test('it stands over an open sheet, over the field that is typed in, and goes ba
   undo();
 });
 
+test('a surface still on its way is read where it will rest: a sheet as risen, a dialog as grown, with what is typed in it', async () => {
+  const boxes: Record<string, Box> = { '.pu-toasts': [0, 876, 1000, 0], '.pu-toasts__list': [0, 840, 1000, 36], '.pu-toast': [400, 840, 200, 36], '.pu-sheet': [200, 500, 600, 400] };
+  const drawn: Record<string, Box> = { '.pu-sheet': [200, 844, 600, 400] };
+  const undo = placed(boxes, drawn);
+  const t = stage({ page: h(Sheet, { title: 'Glow', detents: ['fit'], detent: 'fit', onDetent() {}, children: h('input', { id: 'typed' }) }) });
+  t.show({ title: 'A', duration: 0 });
+  assert.equal(lift(), '384px', '8 px over 500, with 344 px of its way still to come');
+  t.dismiss();
+  await pass(100);
+  drawn['.pu-sheet'] = [260, 540, 480, 320];
+  t.show({ title: 'B', duration: 0 });
+  assert.equal(lift(), '384px', 'and drawn at 0.8 of its size, from its middle');
+  t.dismiss();
+  await pass(100);
+  // It fills the window, so its words are covered; the field typed in is not, and moves with it as it grows.
+  boxes['.pu-sheet'] = [200, -10, 600, 1000];
+  drawn['.pu-sheet'] = [260, 90, 480, 800];
+  drawn['#typed'] = [260, 750, 480, 24];
+  act(() => q('#typed').focus());
+  t.show({ title: 'C', duration: 0 });
+  assert.equal(lift(), '69px', '8 px over 815: (750 - 90) / 0.8 under a top that will be at -10');
+  undo();
+});
+
 test('it does not move under a pointer that rests on it', async () => {
-  const boxes: Record<string, [number, number, number, number]> = { '.pu-toasts': [0, 836, 400, 0], '.pu-toasts__list': [0, 788, 400, 48], '.pu-toast': [100, 788, 200, 48], '#field': [20, 780, 360, 44] };
-  const undo = placed(boxes);
+  const undo = placed({ '.pu-toasts': [0, 836, 400, 0], '.pu-toasts__list': [0, 788, 400, 48], '.pu-toast': [100, 788, 200, 48], '#field': [20, 780, 360, 44] });
   const t = stage();
   t.show({ title: 'A', duration: 0 });
   await pass(400);

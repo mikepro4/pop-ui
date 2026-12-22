@@ -53,7 +53,7 @@ import { lessMotion, scopeAt } from './sheet.ts';
 import { Spinner } from './spinner.ts';
 import { layersSeen, standClear } from './toast-place.ts';
 import { toastStack, type ToastLine, type Toasts, type ToastStack, type ToastTone } from './toast-stack.ts';
-import { Tooltip } from './tooltip.ts';
+import { TIP_CLEARS, Tooltip } from './tooltip.ts';
 import { newsOf } from './undo-step.ts';
 import { useLongPress } from './use-long-press.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
@@ -459,6 +459,7 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
       'data-tone': tone,
       'data-state': closed ? 'closed' : 'open',
       'data-loading': loading || undefined,
+      [TIP_CLEARS]: '',
       inert: closed || undefined,
       style: { '--pu-toast-place': place },
       onPointerDown: (event: ReactPointerEvent) => void (pointer.current = event.pointerId),

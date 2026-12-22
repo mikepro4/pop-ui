@@ -45,6 +45,10 @@ export type TooltipProps = {
   children: ReactElement;
 };
 
+/** Written on a bar not much taller than its controls (a toast): a tooltip over or under one of them clears the whole bar,
+ *  and does not end on its edge. */
+export const TIP_CLEARS = 'data-pu-tip-clears';
+
 /** A line under a tooltip's name: words, or words with the keys that do them. */
 export type TooltipLine = string | { words: string; keys?: string; otherKeys?: string };
 
@@ -187,7 +191,9 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const at = control.current;
     if (!shown || !el || !at) return;
     const stop = followScope(() => control.current, el);
-    standBeside(el, edgesOf(at), { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
+    const bar = side === 'top' || side === 'bottom' ? at.closest(`[${TIP_CLEARS}]`) : null;
+    const edges = bar ? { ...edgesOf(at), top: edgesOf(bar).top, bottom: edgesOf(bar).bottom } : edgesOf(at);
+    standBeside(el, edges, { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
     return stop;
   }, [shown, label, keys, otherKeys, words, side, align, fallback]);
 
