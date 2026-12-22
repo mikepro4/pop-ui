@@ -24,13 +24,17 @@
     }
   }
 
-  /* The one scroller: its scroll stays its own at either end (a long list never scrolls the page under it). */
+  /* The one scroller: when its height is held and it scrolls (data-scrolls), its scroll stays its own at either end, so
+     a long list never scrolls the page under it; grown as tall as its rows (in a sheet), what scrolls is round it. */
   .pu-layers__scroller {
     position: relative;
     flex: 1 1 auto;
     min-block-size: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
+
+    &[data-scrolls] {
+      overscroll-behavior: contain;
+    }
   }
 
   /* A swipe before a hold scrolls the list; a hold then lifts the row and its carry is a drag. */

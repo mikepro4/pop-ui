@@ -64,7 +64,9 @@ test('a long press holds the row: no selection, no callout; a swipe before the h
     assert.equal(decl(s, 'touch-action'), 'pan-y', s);
   }
   assert.equal(decl('.pu-layers__tree', 'touch-action'), 'pan-y');
-  assert.equal(decl('.pu-layers__scroller', 'overscroll-behavior'), 'contain', 'its scroll never carries on to the page');
+  const scrolls = blocks.find((b) => b.path.some((p) => p.includes('.pu-layers__scroller')) && b.path.some((p) => p.includes('[data-scrolls]')));
+  assert.equal(scrolls?.decls.find((d) => d.prop === 'overscroll-behavior')?.value, 'contain', 'its scroll never carries on to the page');
+  assert.equal(decl('.pu-layers__scroller', 'overscroll-behavior'), undefined, 'grown in a sheet, a swipe carries on to the sheet');
 });
 
 test('less motion: a lifted row does not move sideways; right to left it moves the other way', () => {

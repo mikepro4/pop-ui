@@ -184,6 +184,12 @@ export function Layers(props: LayersProps): JSX.Element {
     [rows, rowAt],
   );
   const vr = useVirtualRows({ count: rows.length, scroller, list: tree, threshold: foldPast, pinned, stickyFor });
+  // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
+  // sheet), a swipe it cannot take must carry on to the box round it.
+  useBrowserLayoutEffect(() => {
+    const own = ownScroller.current;
+    if (own) own.toggleAttribute('data-scrolls', scroller.current === own);
+  });
 
   // A long list opens with its first chosen row a third of the way down, once its rows are placed.
   const opened = useRef(false);
