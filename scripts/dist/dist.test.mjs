@@ -699,6 +699,30 @@ test('colour, from dist: the parts render on a server, the arithmetic is alone, 
     // The arithmetic and the reading of a text: 2106 measured.
     parseColour: 2320,
   };
+test('pictures and type, from dist: the parts render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['PictureField', 'Focus', 'FontPicker', 'keptBox', 'searchFonts']) assert.equal(typeof draft[name], 'function', name);
+  const html = renderToString(
+    h('div', null,
+      h(draft.PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose() {} }),
+      h(draft.Focus, { value: { x: 0.62, y: 0.38, crop: { left: 0.1, top: 0, right: 0.9, bottom: 1 } }, ratio: 1.5, picture: null, boxes: [1], onCommit() {} }),
+      h(draft.FontPicker, { label: 'Font', families: [{ family: 'Sans One' }], value: 'Sans One', onCommit() {} }),
+    ),
+  );
+  assert.match(html, /aria-label="Photo: replace the picture"/);
+  assert.match(html, /aria-label="The point kept in view, across 62%, down 38%"/);
+  assert.match(html, /aria-label="Kept for 1:1"/);
+  assert.match(html, /role="combobox"[^>]*aria-label="Font, Sans One"/);
+  assert.ok(!html.includes('role="listbox"'), 'a closed list is not there');
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28112,
+  // 54206 and 40945. PictureField carries the button, the tooltip and the menu with its sheet of lines; Focus the Frame,
+  // the handles and Pair (47816 by themselves); FontPicker the popover, the chips and Select. Beside those parts they
+  // add 4.1, 6.4 and 5.4 kB.
+  const ceilings = { PictureField: 30900, Focus: 59600, FontPicker: 45000 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
