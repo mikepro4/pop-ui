@@ -455,7 +455,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // The window of a long list: 1705 measured.
     'react/index.js': { useVirtualRows: 1900 },
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
-    'draft/index.js': { LayerRow: 28100, Layers: 38400, LayersRail: 32200 },
+    // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
+    // it. Its ceiling is held close over that, not a tenth.
+    'draft/index.js': { LayerRow: 28100, Layers: 38700, LayersRail: 32200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {

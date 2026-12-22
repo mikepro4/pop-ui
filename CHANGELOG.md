@@ -142,7 +142,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 
 ### Known issues
 
-- `Layers` and `LayersRail` measure 36.3 and 29.4 kB gzip with what they carry (the menu with its sheet of lines, the tooltip, the icon buttons); the spec's aim for the tree over its row and the hook was about 4 kB, and the tree adds 10.6 kB over `LayerRow`.
+- `Layers` and `LayersRail` measure 38.5 and 30.7 kB gzip with what they carry (the menu with its sheet of lines, the tooltip, the icon buttons, the rule that keeps what is being typed); the spec's aim for the tree over its row and the hook was about 4 kB, and the tree adds 10.8 kB over `LayerRow`.
 - Rows of different heights are not supported by `useVirtualRows`, as its spec says for this release; it draws nothing sideways.
 - The tree itself loading has no skeleton rows of its own (a `Panel`'s `loading` draws them), and neither has the rail.
 - `Layers` and `LayersRail` do not read `HoldCommits`: under a store that applies a commit late, a moved row stays at its old place until the store applies it, then jumps there.
