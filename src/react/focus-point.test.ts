@@ -6,6 +6,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import type { FocusValue } from './focus-point.ts';
+import { typeInto } from './consumers.test-helper.ts';
 import { drag, down, lay, mountFocus, move, press, START, up } from './focus.test-helper.ts';
 import { cleanup, press as click, rightClick } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
@@ -193,6 +194,24 @@ test('a number stepped in its field, pressed again, goes on in one gesture; a ha
   await up(s.corner(0), [10, 10]);
   assert.deepEqual(ends(s), [1, 0]);
   assert.equal(s.probe.commits[0]!.value.x, 0.52);
+});
+
+test('a number typed and not yet kept, then the point pressed and dragged: the typing is its own commit, the drag begins from it', async () => {
+  const s = mountFocus('C');
+  await act(async () => s.field(0).focus());
+  await typeInto(s.field(0), '70');
+  await down(s.point(), [10, 10]);
+  // The browser moves the focus only after the press.
+  await act(async () => s.point().focus());
+  await move(s.point(), [-30, 10]);
+  await up(s.point(), [-30, 10]);
+  assert.deepEqual(s.probe.commits.map((c) => [c.from.x, c.value.x]), [[0.5, 0.7], [0.7, 0.6]]);
+});
+
+test('a commit the application refused is not said', async () => {
+  const s = mountFocus('R0');
+  await press(s.corner(0), 'ArrowRight');
+  assert.ok(!said()?.includes('21%'), String(said()));
 });
 
 // ------------------------------------------------------------------------------------------------ what ends a gesture

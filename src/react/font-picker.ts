@@ -500,8 +500,8 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
     const now = run.current;
     if (family !== value || mixed) {
       run.current = null;
-      commit(family, value, now?.gesture ?? nextGesture('set'));
-      announce(words.fontIs(label, nameOf(family)), field.current?.ownerDocument);
+      // What the application refused is not said.
+      if (commit(family, value, now?.gesture ?? nextGesture('set')) !== false) announce(words.fontIs(label, nameOf(family)), field.current?.ownerDocument);
     }
     shut();
   };

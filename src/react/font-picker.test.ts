@@ -321,6 +321,14 @@ test('the family already chosen, kept again, commits nothing; several in differe
   assert.equal(b.probe.commits.length, 1);
 });
 
+test('a choice the application refused is not said, and the field stays as it was', () => {
+  setup('R0', LIST);
+  press(field());
+  press(row(N(8)));
+  assert.notEqual(one('[data-pop-ui-announcer]')?.textContent, `Font: ${N(8)}`);
+  assert.equal(field().getAttribute('aria-label'), `Font, ${N(0)}`);
+});
+
 test('gone, or turned off, with a family shown: it is taken back, once', async () => {
   for (const way of ['gone', 'off'] as const) {
     const s = setup('C', LIST);

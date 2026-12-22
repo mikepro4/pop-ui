@@ -469,8 +469,10 @@ export function Focus(props: FocusProps): JSX.Element {
     onCommit: (commit) => {
       const { says } = close(commit.gesture) ?? next.current;
       fresh.current = commit.value;
-      announce(latest.current.words.nowAt(commit.label, says(commit.value)), root.current?.ownerDocument);
-      return latest.current.props.onCommit(commit);
+      const answer: unknown = latest.current.props.onCommit(commit);
+      // What the application refused has not moved: it is not said.
+      if (answer !== false) announce(latest.current.words.nowAt(commit.label, says(commit.value)), root.current?.ownerDocument);
+      return answer as void;
     },
     onCancel: (from, gesture) => {
       close(gesture);

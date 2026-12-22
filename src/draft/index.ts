@@ -121,10 +121,9 @@ export { COLOUR_MESSAGES } from '../react/colour-messages.ts';
 export type { ColourMessages } from '../react/colour-messages.ts';
 export { contrast, fromHsv, fromOklab, fromOklch, inGamut, mostChroma, parseColour, toGamut, toHex, toHsv, toOklab, toOklch } from '../colour/colour.ts';
 export type { Hsv, Oklab, Oklch, Rgba } from '../colour/colour.ts';
-// Pictures: one picture as a value. Its words are PICTURES_MESSAGES, replaced through MessagesProvider's `pictures`.
-// Pictures: one picture as a value; the point of it kept in view, and its crop. Their words are PICTURES_MESSAGES, replaced through MessagesProvider's `pictures`.
 // Pictures and type: one picture as a value; the point of it kept in view, and its crop; a font chosen from the
-// application's list, each family in its own face. Their words are PICTURES_MESSAGES, replaced through MessagesProvider's `pictures`.
+// application's list, each family in its own face. Their words are PICTURES_MESSAGES, replaced through
+// MessagesProvider's `pictures`.
 export { PictureField } from '../react/picture-field.ts';
 export type { PictureFieldProps, PictureInfo } from '../react/picture-field.ts';
 export { Focus, keptBox } from '../react/focus-point.ts';
