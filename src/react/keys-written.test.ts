@@ -10,6 +10,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
+import { ColourPicker } from './colour-picker.ts';
+import { ColourValue } from './colour-value.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
@@ -70,6 +72,8 @@ const STAGES: Stage[] = [
   { part: 'ListItem', files: ['list-item.ts'], at: '.pu-listitem__row', tree: () => h(ListItem.List, { label: 'L', order: ['a', 'b'], onMove: noop, children: ['a', 'b'].map((id) => h(ListItem, { key: id, id, label: id, onRemove: noop })) }) },
   { part: 'ValueRow', files: ['value-row.ts', 'keyframe.ts'], at: '[role="slider"]', menu: '.pu-value-row__name', tree: () => h(ValueRow, { label: 'Glow', look: 'track', value: 1, min: 0, max: 2, step: 1, resetValue: 0, keyed: 'none', onKey: noop, onCommit: noop }) },
   { part: 'TextField', files: [], at: '.pu-textfield__input', menu: 'none', tree: () => h(TextField, { label: 'T', value: 'x', expand: true, onCommit: noop }) },
+  { part: 'ColourValue', files: ['colour-value.ts'], at: '.pu-colour-value [tabindex="0"], .pu-swatch', tree: () => h(ColourValue, { label: 'Fill', value: { value: '#112233' }, onCommit: noop, pickFromScreen: async () => false } as never) },
+  { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
 ];
@@ -124,8 +128,14 @@ function answered(target: Element, aria: string): boolean {
   const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, code, altKey: held('Alt'), ctrlKey: held('Control'), metaKey: held('Meta'), shiftKey: shift });
   // A button's own keys press it: the browser does that, not a handler.
   if (target.localName === 'button' && names.length === 0 && (key === 'Enter' || key === ' ')) return true;
+  // Copy and paste may be answered by the browser's own clipboard event, which the key must be left to make: then the
+  // part keeps the key from the application, and that is what is heard here.
+  let reached = false;
+  const heard = (): void => void (reached = true);
+  dom.addEventListener('keydown', heard);
   act(() => void target.dispatchEvent(event));
-  return event.defaultPrevented;
+  dom.removeEventListener('keydown', heard);
+  return event.defaultPrevented || (/^(Control|Meta)\+[CV]$/.test(aria) && !reached);
 }
 
 const seen = new Map<string, Set<string>>();

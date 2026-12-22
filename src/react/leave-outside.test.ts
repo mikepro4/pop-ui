@@ -7,7 +7,9 @@ import { cleanup, fire, mount, typeKey } from './render.test-helper.ts';
 import { CONSUMERS, holds, inHold, judge, newProbe, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type ReactNode } from 'react';
+import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { ColourPicker } from './colour-picker.ts';
+import type { LinkedColour } from './palette-context.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
@@ -92,6 +94,36 @@ test('under a finger, the popover’s sheet: a press outside keeps the typing to
   await typeInto(field(), typed);
   outside();
   assert.deepEqual(probe.commits.map((c) => c.value), ['Titles']);
+});
+
+test('a popover whose sheet stays while the page is touched: a press outside neither closes it nor takes the keyboard from its field', async () => {
+  const probe = newProbe<string>('E', 'Title');
+  mount(h(App, { probe: probe as never, children: (c) => h('div', { 'data-density': 'touch' }, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, stays: true, trigger: h('button', { type: 'button' }), children: h(Part, { kind: 'TextField', c }) })) }));
+  act(() => field().focus());
+  await typeInto(field(), 'Titles');
+  outside();
+  await frame();
+  assert.ok(doc.querySelector('.pu-sheet'));
+  assert.ok(doc.activeElement === field(), 'where it goes is the press’s own matter');
+  assert.deepEqual([probe.commits.length, probe.cancels.length], [0, 0]);
+});
+
+test('a ColourPicker: the code typed is kept once by a press outside, though the picker leaves its field too', async () => {
+  const kept: unknown[] = [];
+  const Page = (): ReactNode => {
+    const [open, setOpen] = useState(true);
+    const [value, setValue] = useState<LinkedColour>({ value: '#112233' });
+    const at = useRef<HTMLButtonElement | null>(null);
+    return h('div', null, h('p', { id: 'page' }), h('button', { type: 'button', ref: at }), h(ColourPicker, { value, open, onOpenChange: setOpen, anchor: at, onCommit: (c) => (kept.push(c.value), setValue(c.value)) }));
+  };
+  mount(h(Page));
+  const code = doc.querySelector<HTMLInputElement>('.pu-popover input[type="text"], .pu-popover input:not([type])')!;
+  act(() => code.focus());
+  await typeInto(code, '#ff0000');
+  outside();
+  await frame();
+  assert.ok(doc.querySelector('.pu-popover') === null);
+  assert.equal(kept.length, 1);
 });
 
 test('a modal sheet: its scrim, its Done and a pull that closes it keep the typing', async () => {
