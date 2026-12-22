@@ -26,7 +26,7 @@ type Heard = { inputs: [string, string][]; commits: Commit<string>[]; cancels: [
 function Chooser(props: { heard: Heard; preview?: boolean; columns?: number; start?: string; items?: TileItem[] }) {
   const [value, setValue] = useState(props.start ?? 'a');
   return h(Tiles, {
-    label: 'Look',
+    label: 'Colour',
     items: props.items ?? ITEMS,
     value,
     ...(props.preview ? { preview: true } : {}),
@@ -53,7 +53,7 @@ function move(from: Element | null, to: Element | null, pointerType = 'mouse'): 
 test('a radio group named by its label: each tile a radio with its name, its about as its description, one tab stop', () => {
   mount(h(Chooser, { heard: heard() }));
   const group = dom.document.querySelector('[role="radiogroup"]')!;
-  assert.equal(group.getAttribute('aria-label'), 'Look');
+  assert.equal(group.getAttribute('aria-label'), 'Colour');
   const radios = Array.from(dom.document.querySelectorAll('[role="radio"]'));
   assert.equal(radios.length, 7);
   assert.equal(tile('a').getAttribute('aria-checked'), 'true');
@@ -73,7 +73,7 @@ test('a press commits once with from and a "set:" gesture; a press on the chosen
   press(tile('b'));
   assert.equal(h1.commits.length, 1);
   const c = h1.commits[0]!;
-  assert.deepEqual([c.value, c.from, c.label], ['b', 'a', 'Look']);
+  assert.deepEqual([c.value, c.from, c.label], ['b', 'a', 'Colour']);
   assert.match(c.gesture, /^set:\d+$/);
   assert.equal(chosen(), 'b');
   press(tile('b'));
@@ -227,14 +227,14 @@ test('a tile without a picture shows its name in the well; loading draws skeleto
   mount(h(Chooser, { heard: heard() }));
   assert.equal(tile('a').querySelector('.pu-tiles__word')?.textContent, 'Item 1');
   cleanup();
-  mount(h(Tiles, { label: 'Look', items: [], value: '', loading: 3, onCommit: () => {} }));
+  mount(h(Tiles, { label: 'Colour', items: [], value: '', loading: 3, onCommit: () => {} }));
   assert.equal(dom.document.querySelectorAll('.pu-tiles__tile--coming').length, 3);
   assert.equal(dom.document.querySelector('[role="radiogroup"]')?.getAttribute('aria-busy'), 'true');
 });
 
 test('uncontrolled: defaultValue, and a press moves the choice itself', () => {
   const commits: string[] = [];
-  mount(h(Tiles, { label: 'Look', items: ITEMS, defaultValue: 'b', onCommit: (c: Commit<string>) => commits.push(c.value) }));
+  mount(h(Tiles, { label: 'Colour', items: ITEMS, defaultValue: 'b', onCommit: (c: Commit<string>) => commits.push(c.value) }));
   assert.equal(chosen(), 'b');
   press(tile('d'));
   assert.equal(chosen(), 'd');

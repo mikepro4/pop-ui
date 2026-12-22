@@ -466,13 +466,13 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser']) assert.equal(typeof draft[name], 'function', name);
   const html = renderToString(
     h(draft.LiveLimit, null,
-      h(draft.Tiles, { label: 'Look', value: 'a', onCommit() {}, items: [{ id: 'a', name: 'Item 1' }, { id: 'b', name: 'Item 2' }] }),
+      h(draft.Tiles, { label: 'Colour', value: 'a', onCommit() {}, items: [{ id: 'a', name: 'Item 1' }, { id: 'b', name: 'Item 2' }] }),
       h(draft.Card, { name: 'Item 1', facts: 'Box · 2 h', picture: (/** @type {{ live: boolean, near: boolean }} */ s) => h('i', { 'data-near': String(s.near) }) }),
       h(draft.RestOptions, { label: 'Others', options: [{ id: 'o', name: 'Item 1', why: 'Softer', picture: h('i') }], onKeep() {} }),
       h(draft.LibraryBrowser, { open: false, onOpenChange() {}, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind() {}, items: [], renderPicture: () => null, onAdd() {} }),
     ),
   );
-  assert.match(html, /role="radiogroup" aria-label="Look"/);
+  assert.match(html, /role="radiogroup" aria-label="Colour"/);
   assert.match(html, /role="radio"[^>]*aria-checked="true"/);
   assert.match(html, /<article class="pu-card"/);
   assert.match(html, /data-near="false"/, 'nothing is near on a server');
