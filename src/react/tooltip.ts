@@ -55,13 +55,14 @@ const row = { showing: 0, wentAt: Number.NEGATIVE_INFINITY };
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 const warm = (): boolean => row.showing > 0 || clock() - row.wentAt < WARM_MS;
 
-/** The key tiles a tooltip or a menu line shows. */
-export function KeyTiles(props: { keys: string; other?: string | undefined; className: string }): JSX.Element {
-  const platform = useKeyPlatform();
+/** The key tiles a tooltip or a menu line shows; nothing for a key this platform has no form of. */
+export function KeyTiles(props: { keys: string; other?: string | undefined; className: string }): JSX.Element | null {
+  const tiles = keyTiles(props.keys, useKeyPlatform(), props.other);
+  if (!tiles.length) return null;
   return createElement(
     'span',
     { className: props.className, 'aria-hidden': true },
-    keyTiles(props.keys, platform, props.other).map((tile, index) => createElement('kbd', { key: index, className: 'pu-key-tile' }, tile)),
+    tiles.map((tile, index) => createElement('kbd', { key: index, className: 'pu-key-tile' }, tile)),
   );
 }
 

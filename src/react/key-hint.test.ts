@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
 import { formatKeys, saidKeys, SPOKEN_KEYS } from './key-format.ts';
 import { ariaKeys, keyTiles, platformOf, usePlatform, writeKeys } from './key-hint.ts';
+import { IconButton } from './icon-button.ts';
 import { KeyHint } from './key-tiles.ts';
 import { Menu } from './menu.ts';
 import { MessagesProvider } from './messages-provider.ts';
@@ -23,8 +24,10 @@ test('elsewhere: Ctrl, Alt, Shift in that order, then the key, in words', () => 
   assert.deepEqual(keyTiles('⇧ ⌘ Z', 'other'), ['Ctrl', 'Shift', 'Z']);
   assert.deepEqual(keyTiles('⌥ ⌘ C', 'other'), ['Ctrl', 'Alt', 'C']);
   assert.deepEqual(keyTiles('⌥ ⌫', 'other'), ['Alt', 'Backspace']);
-  // Both would be Ctrl, and Ctrl F is another key: with no spelling of its own it stays as the Mac writes it.
-  assert.deepEqual(keyTiles('⌃ ⌘ F', 'other'), ['⌃', '⌘', 'F']);
+  // Both would be Ctrl, and Ctrl F is another key: with no spelling of its own there is nothing to press, or to write.
+  assert.deepEqual(keyTiles('⌃ ⌘ F', 'other'), []);
+  assert.deepEqual(keyTiles('⌃ ⌘ F', 'other', 'Ctrl Alt F'), ['Ctrl', 'Alt', 'F']);
+  assert.deepEqual(keyTiles('⌃ ⌘ F', 'mac'), ['⌃', '⌘', 'F']);
   assert.equal(writeKeys('⌘ ↵', 'other'), 'Ctrl+Enter');
   assert.deepEqual(keyTiles('K', 'other'), ['K']);
 });
@@ -161,4 +164,26 @@ test('a menu’s line, a tooltip and a KeyHint write one key the same; usePlatfo
   assert.deepEqual(tiles('.pu-tooltip'), tiles('.pu-keyhint'));
   assert.deepEqual(tiles('.pu-menu'), tiles('.pu-keyhint'));
   assert.equal(seen.at(-1), 'windows');
+});
+
+test('a key with no form off a Mac is written nowhere there: no tile, no room, nothing said, in a menu, a tooltip and its lines, an icon button', () => {
+  const keys = '⌃ ⌘ C';
+  const page = (): ReactNode =>
+    h('div', null,
+      h(Tooltip, { label: 'Copy', keys, more: [{ words: 'As it is', keys }, { words: 'As text', keys, otherKeys: 'Ctrl Alt C' }], open: true, children: h('button', { type: 'button' }) }),
+      h(IconButton, { icon: h('svg'), label: 'Copy', keys }),
+      h(Menu, { label: 'M', open: true, anchor: { x: 0, y: 0 }, items: [{ id: 'a', label: 'Copy', keys }, { id: 'b', label: 'Size', keys, hint: '12 px' }, { id: 'c', label: 'Other', keys, otherKeys: 'Ctrl Alt C' }] }),
+    );
+  const read = () => ({
+    tips: Array.from(dom.document.querySelectorAll('.pu-tooltip__keys')).map((t) => Array.from(t.children).map((k) => k.textContent).join(' ')),
+    button: dom.document.querySelector('.pu-iconbutton')!.getAttribute('aria-keyshortcuts'),
+    lines: Array.from(dom.document.querySelectorAll('.pu-menu__line')).map((l) => [l.querySelector('.pu-menu__keys')?.textContent ?? null, l.querySelector('.pu-menu__hint')?.textContent ?? null, l.getAttribute('aria-keyshortcuts')]),
+  });
+  dom.document.documentElement.setAttribute('data-os', 'windows');
+  mount(page());
+  assert.deepEqual(read(), { tips: ['Ctrl Alt C'], button: null, lines: [[null, null, null], [null, '12 px', null], ['CtrlAltC', null, 'Control+Alt+C']] });
+  cleanup();
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  mount(page());
+  assert.deepEqual(read(), { tips: ['⌃ ⌘ C', '⌃ ⌘ C', '⌃ ⌘ C'], button: 'Control+Meta+C', lines: [['⌃⌘C', null, 'Control+Meta+C'], ['⌃⌘C', null, 'Control+Meta+C'], ['⌃⌘C', null, 'Control+Meta+C']] });
 });

@@ -200,6 +200,23 @@ export function useLayer(active: boolean, handlers: LayerHandlers, doc?: () => D
   }, [active, modal]);
 }
 
+/**
+ * What inside `surface` the focus came from: what has it, when that is inside; else what the layer it is in was opened
+ * from, through however many layers stand between (a text's own menu, a list, a sheet, a popover in a popover). Walked by
+ * what opened each, since each is drawn at the end of the body. Null when the focus is elsewhere.
+ */
+export function openedFrom(surface: Element, focused: Element): HTMLElement | null {
+  const above = stacks.get(surface.ownerDocument)?.entries.map((entry) => entry.read()) ?? [];
+  let at: Element | null = focused;
+  while (at && !surface.contains(at)) {
+    const from: Element = at;
+    const i = above.findLastIndex((layer) => layer.surface()?.contains(from));
+    // Each layer is passed once, so a circle of openers ends.
+    at = i < 0 ? null : (above.splice(i, 1)[0]!.opener?.() ?? null);
+  }
+  return at as HTMLElement | null;
+}
+
 /** How many layers are open in `doc` (for tests, and for a part that defers to an open one). */
 export function layersOpen(doc: Document): number {
   return stacks.get(doc)?.entries.length ?? 0;

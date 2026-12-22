@@ -21,6 +21,7 @@ import { TextField } from './text-field.ts';
 afterEach(() => {
   cleanup();
   mock.timers.reset();
+  mock.restoreAll();
 });
 
 type View = 'design' | 'motion' | 'effects';
@@ -36,7 +37,7 @@ const NONE: InspectorSubject = { kind: 'none', name: 'Frame 1', icon: Icon };
 
 const MENU = [{ id: 'rename', label: 'Rename', onSelect() {} }];
 type Heard = { tabs: string[]; queries: string[] };
-type Props = Partial<Omit<InspectorProps<View>, 'search' | 'children'>> & { heard?: Heard; find?: boolean; start?: string; late?: boolean | 'debounced'; rows?: (view: View, query: string) => ReactNode; found?: (query: string) => number };
+type Props = Partial<Omit<InspectorProps<View>, 'search' | 'children'>> & { heard?: Heard; find?: boolean; start?: string; late?: boolean | 'debounced' | number; rows?: (view: View, query: string) => ReactNode; found?: (query: string) => number };
 /** What a late store has been told and has not answered yet. */
 const waiting: (() => void)[] = [];
 let setSubject: (subject: InspectorSubject) => void = () => {};
@@ -68,7 +69,8 @@ function Page(props: Props): ReactNode {
             onQuery: (q: string) => {
               heard?.queries.push(q);
               if (late === 'debounced') waiting.length = 0;
-              if (late) waiting.push(() => setQuery(q));
+              if (typeof late === 'number') setTimeout(() => setQuery(q), late);
+              else if (late) waiting.push(() => setQuery(q));
               else setQuery(q);
             },
             ...(query ? { found: found ? found(query) : 12, total: 142 } : {}),
@@ -340,8 +342,57 @@ test('the page clears the query itself: the same letter typed again is a query, 
   }
 });
 
-test('Esc before a letter has landed: a query of the page’s own opens the search after it, one of the letters sent a moment later', async () => {
+/** The page's timers and its clock, moved together. */
+function clock(): (ms: number) => void {
   mock.timers.enable({ apis: ['setTimeout'] });
+  let at = 0;
+  mock.method(performance, 'now', () => at);
+  return (ms) => {
+    for (let i = 0; i < ms; i += 50) {
+      at += 50;
+      act(() => mock.timers.tick(50));
+    }
+  };
+}
+
+test('a store 600 ms late: the query that stood at Esc never opens the search again, however long its clearing takes', async () => {
+  const pass = clock();
+  mount(h(Page, { late: 600 }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  pass(800);
+  assert.ok(doc.getElementById('hit'), 'it stands');
+  typeKey(field()!, 'Escape');
+  for (let i = 0; i < 24; i += 1) {
+    pass(50);
+    assert.ok(!finding(), `${(i + 1) * 50} ms after Esc`);
+  }
+  assert.ok(doc.getElementById('row-design'), 'cleared');
+  act(() => setQueryFrom('g'));
+  assert.ok(finding(), 'and then the same words, given by the page, open it at once');
+});
+
+test('a store 600 ms late: letters that land after Esc stand as long as they were typed apart, and do not open the search', async () => {
+  const pass = clock();
+  mount(h(Page, { late: 600 }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  pass(500);
+  await typeInto(field()!, 'gl');
+  pass(50);
+  typeKey(field()!, 'Escape');
+  for (let i = 0; i < 30; i += 1) {
+    pass(50);
+    assert.ok(!finding(), `${(i + 1) * 50} ms after Esc`);
+  }
+  assert.ok(doc.getElementById('row-design'));
+  // All of it has landed: one of those letters, from the page now, is the page's.
+  act(() => setQueryFrom('gl'));
+  assert.ok(finding());
+});
+
+test('Esc before a letter has landed: a query of the page’s own opens the search after it, one of the letters sent a moment later', async () => {
+  clock();
   waiting.length = 0;
   mount(h(Page, { late: 'debounced' }));
   press(findButton());
@@ -698,6 +749,15 @@ test('the panel opened while a flyout has the keyboard: what was typed is kept, 
   assert.deepEqual(kept, ['Titles']);
   assert.equal(active()!.getAttribute('data-tab'), 'motion');
   assert.ok(active()!.closest('.pu-panel__head'));
+  // The keyboard in the field's own menu, which stands outside the flyout: the same.
+  act(() => fold(true));
+  press(railTabs()[2]!);
+  await typeInto(flyout()!.querySelector('input')!, 'Titled');
+  rightClick(flyout()!.querySelector('input')!);
+  assert.ok(doc.querySelector('[role="menu"]')?.contains(active()));
+  act(() => fold(false));
+  assert.deepEqual(kept, ['Titles', 'Titled']);
+  assert.equal(active()!.getAttribute('data-tab'), 'effects');
   // The keyboard elsewhere: it stays there.
   act(() => fold(true));
   press(railTabs()[0]!);

@@ -191,13 +191,15 @@ type Find = {
   tell(query: string): void;
 };
 
-/** How long a letter that lands after the search was closed is taken for one still on its way (ms), as HoldCommits is. */
+/** How much longer than it should a letter that lands after the search was closed may stand (ms), before it is taken for a
+ *  query of the page's own: as long as HoldCommits waits. */
 export const LATE_MOST = HOLD_MOST;
+const NOTHING_LATE: { stood: string; late: ReadonlyMap<string, number> } = { stood: '', late: new Map() };
 
 /**
  * The search's field, open or not, over the consumer's own query. A query given from outside opens it. Closing sends an
- * empty query; a store that answers late may still answer the letters sent before it, and those do not open it again:
- * a query that lands and is one of them opens it only if it is still there a moment later.
+ * empty query. A store may answer that as late as it likes: the query that stood does not open the search again, and a
+ * letter sent before it, which lands after, does only if it is still there when the empty one should long have landed.
  */
 function useFind(search: InspectorSearch | undefined, words: InspectorMessages): Find {
   const query = search?.query ?? '';
@@ -207,37 +209,44 @@ function useFind(search: InspectorSearch | undefined, words: InspectorMessages):
   const button = useRef<HTMLButtonElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const slash = useRef(false);
-  /** What was sent and has not been answered; and, once closed, which of it may still land. */
-  const sent = useRef<string[]>([]);
-  const [late, setLate] = useState<readonly string[]>([]);
+  /** What was sent and has not been answered, and when. */
+  const sent = useRef<{ query: string; at: number }[]>([]);
+  // Closed by Esc: the query that stood then, whose clearing may be long in coming; and the letters that may still land,
+  // each with how long before the clearing it was sent, which is how long it will stand.
+  const [cleared, setCleared] = useState<{ stood: string; late: ReadonlyMap<string, number> }>(NOTHING_LATE);
   if (query !== seen) {
     setSeen(query);
-    if (query !== '' && !opened && !late.includes(query)) setOpened(true);
+    if (query === '') setCleared(NOTHING_LATE);
+    else if (!opened && !cleared.late.has(query)) setOpened(true);
   }
   // Answered: that one and those sent before it are settled. An answer to none of them is the page's own query.
   useBrowserLayoutEffect(() => {
-    sent.current = sent.current.includes(query) ? sent.current.slice(sent.current.indexOf(query) + 1) : [];
+    sent.current = sent.current.slice(sent.current.findIndex((s) => s.query === query) + 1 || sent.current.length);
   }, [query]);
   useEffect(() => {
-    if (opened || query === '') return;
-    const timer = setTimeout(() => setOpened(true), LATE_MOST);
+    const stands = cleared.late.get(query);
+    if (opened || stands === undefined || query === cleared.stood) return;
+    const timer = setTimeout(() => setOpened(true), stands + LATE_MOST);
     return () => clearTimeout(timer);
-  }, [opened, query]);
+  }, [opened, query, cleared]);
   const finding = search !== undefined && opened;
   const latest = useRef(search);
   latest.current = search;
 
   // Each change of the field is told, whatever was told last: the page may have changed the query since.
   const tell = (next: string): void => {
-    sent.current.push(next);
+    sent.current.push({ query: next, at: performance.now() });
     latest.current?.onQuery(next);
   };
   const close = (to: 'opener' | 'button' | null): void => {
     // Drawn at once, so that what takes the keyboard back is there, and is given it by this same key.
     flushSync(() => {
       setOpened(false);
-      setLate(sent.current.filter((q) => q !== ''));
-      if ((sent.current.at(-1) ?? query) !== '') tell('');
+      const now = performance.now();
+      const late = new Map<string, number>();
+      for (const one of sent.current) if (one.query !== '' && !late.has(one.query)) late.set(one.query, now - one.at);
+      setCleared({ stood: query, late });
+      if ((sent.current.at(-1)?.query ?? query) !== '') tell('');
     });
     const back = to === 'opener' ? opener.current : null;
     opener.current = null;

@@ -3,7 +3,7 @@
 // (key-format.ts): a Mac or an iPad shows a key's signs ("⇧ ⌘ Z"), every other system its own words in its own order
 // ("Ctrl Shift Z"). KeyHint (key-tiles.ts) is the part that shows a key by itself.
 import { useSyncExternalStore } from 'react';
-import { ariaKeys, formatKeys } from './key-format.ts';
+import { ariaKeys, formatKeys, hasOtherForm } from './key-format.ts';
 import { platformOf as pageOf, type Platform } from './match-keys.ts';
 
 export { ariaKeys };
@@ -11,9 +11,10 @@ export { ariaKeys };
 /** Whether keys are written with a Mac's signs. */
 export type KeyPlatform = 'mac' | 'other';
 
-/** The tiles of a key combination as `platform` writes them: ["⇧", "⌘", "Z"] or ["Ctrl", "Shift", "Z"]. */
+/** The tiles of a key combination as `platform` writes them: ["⇧", "⌘", "Z"] or ["Ctrl", "Shift", "Z"]. None for a key
+ *  with no form there: nobody can press it, so a menu and a tooltip do not write it. (KeyHint, asked for it, does.) */
 export function keyTiles(keys: string, platform: KeyPlatform, other?: string): readonly string[] {
-  return formatKeys(keys, platform, other);
+  return platform === 'mac' || other !== undefined || hasOtherForm(keys) ? formatKeys(keys, platform, other) : [];
 }
 
 /** The keys as one line of text: "⇧ ⌘ Z" or "Ctrl+Shift+Z". */

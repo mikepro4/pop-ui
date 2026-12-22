@@ -133,6 +133,13 @@ type WritingOptions = {
   stays(to: EventTarget | null): boolean;
 };
 
+/** Whether the keyboard has gone from a text into a menu over it (a list of lines, or a sheet of them): not into the
+ *  sheet the text itself stands in, whose other controls are elsewhere as any others are. */
+function overIt(to: Element | null, text: Element): boolean {
+  const layer = to?.closest?.('[data-pu-menu], .pu-sheet-layer');
+  return Boolean(layer && !layer.contains(text));
+}
+
 /** A text's session with its keys, its menu and the ways it is left. */
 function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
   const { field, row } = options;
@@ -155,7 +162,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
     const heard = (event: Event): void => {
       const to = event.target as Element | null;
       if (event.type === 'pointerdown' && to === element) return;
-      if (to?.closest?.('[data-pu-menu], .pu-sheet-layer')) return;
+      if (overIt(to, element)) return;
       waiting.current?.();
       if (to !== element && !latest.current.stays(to)) session.keep();
     };
@@ -250,7 +257,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
       onBlur(event) {
         const to = event.relatedTarget as Element | null;
         if (latest.current.stays(to)) return;
-        if (to?.closest?.('[data-pu-menu], .pu-sheet-layer')) wait(event.currentTarget);
+        if (overIt(to, event.currentTarget)) wait(event.currentTarget);
         else session.keep();
       },
     },

@@ -8,7 +8,8 @@ export type MenuItem = {
   id: string;
   label: string;
   icon?: ReactNode;
-  /** As the key table writes them, a Mac's order: "⌥ ⌘ C". Shown as the platform writes them. */
+  /** As the key table writes them, a Mac's order: "⌥ ⌘ C". Shown as the platform writes them; not at all where it has
+   *  no form of them (both ⌃ and ⌘, off a Mac) and `otherKeys` gives none. */
   keys?: string;
   /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
   otherKeys?: string;

@@ -2,7 +2,7 @@
 // Where focus goes when a floating part closes. To the element that opened it, when it can still take focus; when it
 // cannot (disabled, hidden, inert or gone), to the nearest focusable ancestor of where it was; else into the layer
 // that is now on top. Never to the body while a layer is open: a keyboard would lose its place.
-import { topSurface } from './layers.ts';
+import { openedFrom, topSurface } from './layers.ts';
 
 /** What a person can focus by its kind, in groups: links, buttons, fields, then the rest. */
 const NATIVE = [
@@ -163,13 +163,17 @@ export function returnFocus(doc: Document, opener: Opener): void {
 /**
  * Leaves what has the focus inside a surface, as a press elsewhere in a page does, before that press takes the surface
  * away: a field hears that it is left while it is still there, and keeps what was typed. (Taken away with the focus in
- * it, it would hear nothing, and typing cut short is taken back.) It is left for nothing, as such a press leaves it, and
- * then the surface itself takes the focus, so that where it goes as the surface closes is decided as ever.
+ * it, it would hear nothing, and typing cut short is taken back.) The focus may be in something opened from inside the
+ * surface, which goes with it: a sheet's field, or the menu of a text, which waits meanwhile and hears that the focus
+ * has gone elsewhere.
+ *
+ * It is left for nothing, as such a press leaves it, and then the surface itself takes the focus: where it goes as the
+ * surface closes is decided as ever, and an application that keeps the surface open keeps the keyboard in it.
  */
 export function leaveFocus(surface: HTMLElement | null | undefined): void {
-  const at = surface?.ownerDocument.activeElement as HTMLElement | null | undefined;
-  if (!surface || !at || at === surface || !surface.contains(at)) return;
-  at.blur();
+  const focused = surface?.ownerDocument.activeElement as HTMLElement | null | undefined;
+  if (!surface || !focused || focused === surface || !openedFrom(surface, focused)) return;
+  focused.blur();
   surface.focus({ preventScroll: true });
 }
 

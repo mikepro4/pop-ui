@@ -12,6 +12,7 @@ import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { useInspectorMessages } from './inspector-messages.ts';
 import { Letter, SubjectTile, subjectWords, tabsFor, type InspectorSubject } from './inspector-subject.ts';
+import { openedFrom } from './layers.ts';
 import { cx, joinRefs, useBrowserLayoutEffect, type Side } from './parts.ts';
 import { Popover } from './popover.ts';
 import { saidTab, tabMarks, type Tab } from './tabs.ts';
@@ -61,13 +62,14 @@ export function InspectorRail<T extends string = string>(props: InspectorRailPro
   // Before the page is painted, with the flyout still there: what was typed in it is kept, as by any leaving, and the
   // keyboard goes to the same tab in the panel.
   useBrowserLayoutEffect(() => {
-    const el = root.current;
     if (!away || !fly) return;
-    const held = flyout.current?.contains(flyout.current.ownerDocument.activeElement) ?? false;
-    if (held) {
-      const tabs = Array.from(el?.closest('.pu-dock')?.querySelectorAll<HTMLElement>('.pu-dock__body [role="tab"]') ?? []);
+    const el = flyout.current;
+    const focused = el?.ownerDocument.activeElement;
+    // In the flyout, or in something opened from inside it (a field's own menu).
+    if (el && focused && openedFrom(el, focused)) {
+      leaveFocus(el);
+      const tabs = Array.from(root.current?.closest('.pu-dock')?.querySelectorAll<HTMLElement>('.pu-dock__body [role="tab"]') ?? []);
       tabs.find((t) => t.dataset.tab === fly.tab)?.focus({ preventScroll: true });
-      leaveFocus(flyout.current);
     }
     setFly(null);
   }, [away]);

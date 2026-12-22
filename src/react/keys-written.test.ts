@@ -1,7 +1,7 @@
 // Every key the package's own menus and buttons write is a key the part answers, on a Mac and off one. Each part is
 // mounted, its written keys are read (a menu's lines, and aria-keyshortcuts on its buttons), and each is pressed as that
-// platform writes it. A key with no form off a Mac is written as the Mac writes it there, and says nothing to
-// assistive technology. The last test reads the sources, so that a key written later is walked too.
+// platform writes it. A key with no form off a Mac is not written there. The last test reads the sources, so that a key
+// written later is walked too.
 import { dom, contextMenu } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, before, test } from 'node:test';
@@ -139,6 +139,9 @@ function answered(target: Element, aria: string): boolean {
 }
 
 const seen = new Map<string, Set<string>>();
+/** What each part writes a key beside on a Mac: off one it writes a key there too, but for these. */
+const onMac = new Map<string, string[]>();
+const NO_FORM: Record<string, string[]> = { 'Timeline, a key': ['Copy easing', 'Paste easing'] };
 before(() => {
   Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined, readText: async () => 'linear' } });
 });
@@ -154,14 +157,21 @@ for (const os of ['mac', 'windows'] as const)
       show();
       const written = read(stage);
       assert.ok(written.length > 0, 'it writes some');
+      if (os === 'mac') onMac.set(stage.part, written.map((w) => w.what));
+      else {
+        const here = written.map((w) => w.what);
+        // One for one: a button and a line of one name each keep theirs.
+        const lost = (onMac.get(stage.part) ?? []).filter((what) => {
+          const i = here.indexOf(what);
+          if (i >= 0) here.splice(i, 1);
+          return i < 0;
+        });
+        assert.deepEqual(lost, NO_FORM[stage.part] ?? [], 'what it writes no key beside here');
+      }
       for (const { what, tiles, aria, own } of written) {
         const said = `${what}: ${tiles.join(' ') || aria}`;
         if (os === 'mac' && aria) for (const f of stage.files) seen.set(f, (seen.get(f) ?? new Set()).add(aria));
-        if (aria === null) {
-          // The Timeline's two for an easing: its Ctrl C and Ctrl V are its keys'.
-          assert.ok(os !== 'mac' && stage.part === 'Timeline, a key' && tiles.includes('⌃') && tiles.includes('⌘'), `${said}: only a key with no form off a Mac says nothing`);
-          continue;
-        }
+        assert.ok(aria, `${said}: what is written is said too`);
         if (os === 'windows') assert.ok(!/[⌃⌘⌥⇧]/.test(tiles.join('')), `${said}: written as this platform writes it`);
         if (aria in APART) continue;
         // Anew for each: one key's act (a row renamed, a search opened) is not in the next one's way.
@@ -175,15 +185,16 @@ for (const os of ['mac', 'windows'] as const)
       }
     });
 
-test('⌃ ⌘ C off a Mac: the easing parts say Ctrl C, which they answer; the Timeline, whose Ctrl C copies the keys, keeps the Mac’s signs', () => {
-  dom.document.documentElement.setAttribute('data-os', 'windows');
-  for (const [part, want] of [['EaseRow', 'Ctrl C'], ['BezierPad', 'Ctrl C'], ['CurveEditor', 'Ctrl C'], ['Timeline, a key', '⌃ ⌘ C']] as const) {
+test('⌃ ⌘ C off a Mac: the easing parts say Ctrl C, which they answer; the Timeline, whose Ctrl C copies the keys, writes no key', () => {
+  for (const [part, want] of [['EaseRow', 'Ctrl C'], ['BezierPad', 'Ctrl C'], ['CurveEditor', 'Ctrl C'], ['Timeline, a key', '']] as const) {
+    dom.document.documentElement.setAttribute('data-os', 'windows');
     const stage = STAGES.find((s) => s.part === part)!;
     mount(stage.tree());
-    const line = read(stage).find((w) => /^Copy (the )?easing$/i.test(w.what))!;
-    assert.deepEqual([line.tiles.join(' '), line.aria], [want, want === 'Ctrl C' ? 'Control+C' : null], part);
+    read(stage);
+    const line = Array.from(dom.document.querySelectorAll('.pu-menu__line')).find((l) => l.querySelector('.pu-menu__word')!.textContent === 'Copy easing')!;
+    assert.deepEqual([Array.from(line.querySelectorAll('.pu-key-tile')).map((t) => t.textContent).join(' '), line.getAttribute('aria-keyshortcuts')], [want, want ? 'Control+C' : null], part);
+    assert.ok(want || line.querySelector('.pu-menu__keys') === null, 'nor the room of one');
     cleanup();
-    dom.document.documentElement.setAttribute('data-os', 'windows');
   }
 });
 

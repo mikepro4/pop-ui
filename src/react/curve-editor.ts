@@ -1070,8 +1070,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       button('flatten', 'flatten', words.flatten, undefined, () => doFlatten()),
       h('span', { className: 'pu-curves__divider', 'aria-hidden': true }),
       button('joined', 'joined', words.joined, '⌥ Click', () => toggleJoin(), { pressed: Boolean(inHandKey?.tie), disabled: !inHandKey }),
-      button('copy', 'copy', words.copyEasing, EASE_KEYS.copy, copyEase, { disabled: !seg }),
-      button('paste', 'paste', words.pasteEasing, EASE_KEYS.paste, () => pasteOnto()),
+      button('copy', 'copy', words.copyEasing, EASE_KEYS.copy, copyEase, { otherKeys: EASE_KEYS_ELSEWHERE.copy, disabled: !seg }),
+      button('paste', 'paste', words.pasteEasing, EASE_KEYS.paste, () => pasteOnto(), { otherKeys: EASE_KEYS_ELSEWHERE.paste }),
     ),
     h('span', { className: 'pu-curves__note', 'aria-hidden': true }, note),
     h(

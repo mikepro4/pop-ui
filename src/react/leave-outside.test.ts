@@ -3,13 +3,15 @@
 // kind of consumer. Esc still takes it back. What floats out of the popover keeps its own rules.
 import { dom, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
-import { cleanup, fire, mount, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, mount, rightClick, typeKey } from './render.test-helper.ts';
 import { CONSUMERS, holds, inHold, judge, newProbe, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
-import { afterEach, beforeEach, test } from 'node:test';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { ColourPicker } from './colour-picker.ts';
 import type { LinkedColour } from './palette-context.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
@@ -24,6 +26,30 @@ beforeEach((t) => {
 afterEach(cleanup);
 
 const doc = dom.document;
+
+// Between two listeners of one real event a browser runs the microtasks, and React draws there what the first of them
+// asked for: a popover, and the field in it, may be gone by the time the field's own listener hears the same press. An
+// event that a script sends has no such pause, so each of the document's listeners for a press is followed by one here.
+const own = { add: doc.addEventListener, remove: doc.removeEventListener };
+const paused = new Map<unknown, EventListener>();
+before(() => {
+  doc.addEventListener = function (this: Document, type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) {
+    if (type !== 'pointerdown') return own.add.call(doc, type, listener, options);
+    const withPause = (event: Event): void => {
+      listener.call(doc, event);
+      flushSync(() => undefined);
+    };
+    paused.set(listener, withPause);
+    own.add.call(doc, type, withPause, options);
+  } as typeof doc.addEventListener;
+  doc.removeEventListener = function (this: Document, type: string, listener: EventListener, options?: boolean | EventListenerOptions) {
+    own.remove.call(doc, type, (type === 'pointerdown' && paused.get(listener)) || listener, options);
+  } as typeof doc.removeEventListener;
+});
+after(() => {
+  doc.addEventListener = own.add;
+  doc.removeEventListener = own.remove;
+});
 type Kind = 'Value' | 'ValueRow' | 'TextField' | 'TextField in a row';
 const NUMBER = { label: 'Width', step: 1, resetValue: 0, min: 0, max: 999 } as const;
 
@@ -38,20 +64,24 @@ function Part(props: { kind: Kind; c: Record<string, unknown> }): ReactNode {
   const text = h(TextField, { label: 'Name', ...c } as never);
   return props.kind === 'TextField' ? text : h(ValueRow.Custom, { label: 'Name', children: text });
 }
-function open(kind: Kind, consumer: Consumer, touch = false) {
+function open(kind: Kind, consumer: Consumer, touch = false, around: (page: ReactNode) => ReactNode = (page) => page) {
   const text = kind.startsWith('TextField');
   const probe = newProbe<unknown>(consumer, text ? 'Title' : 4);
   const trigger = h('button', { type: 'button', id: 'open' });
   mount(
     inHold(
-      h(App, { probe, children: (c) => h('div', touch ? { 'data-density': 'touch' } : null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger, children: h('div', null, h('button', { id: 'first', type: 'button' }), h(Part, { kind, c })) })) }),
+      around(h(App, { probe, children: (c) => h('div', touch ? { 'data-density': 'touch' } : null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger, children: h('div', null, h('button', { id: 'first', type: 'button' }), h(Part, { kind, c })) })) })),
     ),
   );
   return { probe, end: text ? 'Titles' : 55, typed: text ? 'Titles' : '55' };
 }
 const field = () => doc.querySelector<HTMLInputElement>('[data-pu-popover] input')!;
 const outside = (el: Element = doc.getElementById('page')!): void => {
-  fire(el, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+  const event = new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 });
+  // The event under way, by which React knows a press from a change that can wait.
+  Object.defineProperty(dom, 'event', { configurable: true, value: event });
+  fire(el, event);
+  Object.defineProperty(dom, 'event', { configurable: true, value: undefined });
 };
 
 for (const held of [false, true])
@@ -71,6 +101,129 @@ for (const held of [false, true])
         cleanup();
       }
     });
+
+test('a number typed, a provider’s menu open over it, then a press outside both: one commit, though its field was left as the menu opened', async () => {
+  const registry = defineMenus({ commands: { undo: { label: 'Undo', run() {} } }, menus: { window: ['undo'] }, window: 'window' });
+  for (const kind of ['Value', 'ValueRow'] as const)
+    for (const consumer of CONSUMERS) {
+      const { probe, end, typed } = open(kind, consumer, false, (page) => h(ContextMenuProvider, { registry, children: page }));
+      act(() => field().focus());
+      await typeInto(field(), typed);
+      await act(async () => probe.tick());
+      rightClick(field());
+      assert.ok(doc.querySelector('[role="menu"]')?.contains(doc.activeElement), 'the menu has the keyboard');
+      outside();
+      await frame();
+      assert.ok(doc.querySelector('.pu-popover') === null);
+      assert.equal(probe.cancels.length, 0, `${kind}, ${consumer}`);
+      holds(await judge(probe, { reference: end }), `${kind}, ${consumer}`);
+      cleanup();
+    }
+});
+
+test('a text’s larger field open in a popover, typed, its menu open or not: a press outside them all is one commit', async () => {
+  for (const menu of [false, true]) {
+    const { probe } = open('TextField in a row', 'E');
+    act(() => field().focus());
+    typeKey(field(), 'Enter', { shiftKey: true });
+    const large = doc.querySelector<HTMLTextAreaElement>('.pu-textfield__large textarea')!;
+    act(() => large.focus());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(large), 'value')!.set!.call(large, 'Titles');
+      large.dispatchEvent(new dom.Event('input', { bubbles: true }));
+    });
+    if (menu) {
+      rightClick(large);
+      assert.ok(doc.querySelector('[role="menu"]')?.contains(doc.activeElement));
+    }
+    outside();
+    await frame();
+    assert.ok(doc.querySelector('.pu-popover') === null);
+    assert.equal(probe.cancels.length, 0);
+    holds(await judge(probe, { reference: 'Titles' }), menu ? 'its menu open' : 'alone');
+    cleanup();
+  }
+});
+
+for (const held of [false, true])
+  for (const kind of ['TextField', 'TextField in a row'] as const)
+    test(`${kind} in a popover, typed, its own menu open, then a press outside both: one commit${held ? ', inside <HoldCommits>' : ''}`, async () => {
+      for (const consumer of CONSUMERS) {
+        const { probe, end, typed } = open(kind, consumer);
+        act(() => field().focus());
+        await typeInto(field(), typed);
+        await act(async () => probe.tick());
+        rightClick(field());
+        assert.ok(doc.querySelector('[role="menu"]')?.contains(doc.activeElement), 'the menu has the keyboard');
+        assert.equal(probe.commits.length, 0, 'and the typing goes on under it');
+        outside();
+        await frame();
+        assert.ok(doc.querySelector('.pu-popover') === null && doc.querySelector('[role="menu"]') === null);
+        assert.equal(probe.cancels.length, 0, consumer);
+        holds(await judge(probe, { reference: end }), `${kind}, ${consumer}`);
+        cleanup();
+      }
+    });
+
+test('the same with a provider’s menu, and through a popover in a popover', async () => {
+  const registry = defineMenus({ commands: { undo: { label: 'Undo', run() {} } }, menus: { window: ['undo'] }, window: 'window' });
+  for (const nested of [false, true]) {
+    const probe = newProbe<string>('E', 'Title');
+    const Page = (): ReactNode =>
+      h(App, {
+        probe: probe as never,
+        children: (c) => {
+          const text = h(Part, { kind: 'TextField', c });
+          const inner = nested ? h(Popover, { label: 'Q', defaultOpen: true, trigger: h('button', { type: 'button' }), children: text }) : text;
+          return h('div', null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button' }), children: inner }));
+        },
+      });
+    mount(h(ContextMenuProvider, { registry, children: h(Page) }));
+    act(() => field().focus());
+    await typeInto(field(), 'Titles');
+    rightClick(field());
+    assert.ok(doc.querySelector('[role="menu"]')?.contains(doc.activeElement));
+    outside();
+    await frame();
+    assert.ok(doc.querySelector('.pu-popover') === null);
+    holds(await judge(probe, { reference: 'Titles' }), nested ? 'nested' : 'a provider');
+    cleanup();
+  }
+});
+
+test('what was opened from inside the popover and goes with it: the field of a sheet that no press outside closes by itself, its menu open or not', async () => {
+  for (const menu of [false, true]) {
+    const probe = newProbe<string>('E', 'Title');
+    mount(h(App, { probe: probe as never, children: (c) => h('div', null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button' }), children: h('div', null, h('button', { type: 'button' }), h(Sheet, { title: 'S', defaultDetent: 'half', children: h(Part, { kind: 'TextField', c }) })) })) }));
+    const input = doc.querySelector<HTMLInputElement>('.pu-sheet input')!;
+    act(() => input.focus());
+    await typeInto(input, 'Titles');
+    if (menu) rightClick(input);
+    outside();
+    await frame();
+    assert.ok(doc.querySelector('.pu-popover') === null && doc.querySelector('.pu-sheet') === null);
+    assert.equal(probe.cancels.length, 0);
+    holds(await judge(probe, { reference: 'Titles' }), menu ? 'its menu open' : 'alone');
+    cleanup();
+  }
+});
+
+test('a field of the consumer’s own hears that it is left for nothing, as a press outside leaves it', () => {
+  const heard: unknown[] = [];
+  mount(h('div', null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button' }), children: h('input', { id: 'in', onBlur: (event: { relatedTarget: unknown }) => void heard.push(event.relatedTarget === null) }) })));
+  act(() => doc.getElementById('in')!.focus());
+  outside();
+  assert.deepEqual(heard, [true]);
+});
+
+test('a menu opened from outside the popover is not its own: closing takes no focus into it', () => {
+  const heard: string[] = [];
+  mount(h('div', null, h('p', { id: 'page' }), h('input', { id: 'out', onBlur: () => void heard.push('out left') }), h(Popover, { label: 'P', defaultOpen: true, initialFocus: 'none', trigger: h('button', { type: 'button' }), children: h('input', { id: 'in', onFocus: () => void heard.push('in'), onBlur: () => void heard.push('in left') }) })));
+  act(() => doc.getElementById('out')!.focus());
+  outside();
+  assert.deepEqual(heard, []);
+  assert.equal(doc.activeElement!.id, 'out');
+});
 
 test('Esc takes the typing back and leaves the popover; nothing typed, a press outside sends nothing', async () => {
   for (const kind of ['ValueRow', 'TextField'] as const) {
@@ -133,6 +286,9 @@ test('a modal sheet: its scrim, its Done and a pull that closes it keep the typi
       const [at, setAt] = useState<'half' | 'closed'>('half');
       return h(App, { probe: probe as never, children: (c) => h(Sheet, { modal: true, closable: true, title: 'S', detent: at, onDetent: (d) => setAt(d === 'closed' ? 'closed' : 'half'), children: h(Part, { kind: 'TextField', c }) }) });
     };
+    const opener = doc.createElement('button');
+    doc.body.append(opener);
+    opener.focus();
     mount(h(Page));
     const input = doc.querySelector<HTMLInputElement>('.pu-sheet input')!;
     act(() => input.focus());
@@ -148,8 +304,41 @@ test('a modal sheet: its scrim, its Done and a pull that closes it keep the typi
     } else fire(on, new dom.MouseEvent('click', { bubbles: true }));
     assert.deepEqual(probe.commits.map((c) => c.value), want, how);
     assert.equal(probe.cancels.length, 0);
+    assert.ok(doc.activeElement === opener, `${how}: the keyboard goes back to what opened it, though the field was left first`);
+    cleanup();
+    opener.remove();
+  }
+});
+
+test('two texts in one sheet: going from one to the other keeps the first, and so does pressing the scrim under its open menu', async () => {
+  for (const [how, modal] of [['the other field', true], ['the other field', false], ['the scrim, its menu open', true]] as const) {
+    const probe = newProbe<string>('E', 'Title');
+    mount(h(App, { probe: probe as never, children: (c) => h(Sheet, { modal, closable: true, title: 'S', defaultDetent: 'half', children: h('div', null, h(Part, { kind: 'TextField', c }), h(TextField, { label: 'Other', defaultValue: '', onCommit: () => undefined })) }) }));
+    const [first, other] = Array.from(doc.querySelectorAll<HTMLInputElement>('.pu-sheet input'));
+    act(() => first!.focus());
+    await typeInto(first!, 'Titles');
+    if (how === 'the other field') act(() => other!.focus());
+    else {
+      rightClick(first!);
+      assert.ok(doc.querySelector('[role="menu"]')?.contains(doc.activeElement));
+      const scrim = doc.querySelector('.pu-sheet__scrim')!;
+      outside(scrim);
+      fire(scrim, new dom.MouseEvent('click', { bubbles: true }));
+    }
+    assert.deepEqual([probe.commits.map((c) => c.value), probe.cancels.length], [['Titles'], 0], `${how}, modal ${modal}`);
     cleanup();
   }
+});
+
+test('an application that keeps a sheet open though its scrim was pressed keeps the keyboard in it, the typing kept', async () => {
+  const probe = newProbe<string>('E', 'Title');
+  mount(h(App, { probe: probe as never, children: (c) => h(Sheet, { modal: true, closable: true, title: 'S', detent: 'half', onDetent: () => undefined, children: h(Part, { kind: 'TextField', c }) }) }));
+  const input = doc.querySelector<HTMLInputElement>('.pu-sheet input')!;
+  act(() => input.focus());
+  await typeInto(input, 'Titles');
+  fire(doc.querySelector('.pu-sheet__scrim')!, new dom.MouseEvent('click', { bubbles: true }));
+  assert.deepEqual(probe.commits.map((c) => c.value), ['Titles']);
+  assert.ok(doc.querySelector('.pu-sheet')!.contains(doc.activeElement), 'the page round it is inert: the keyboard is not left on nothing');
 });
 
 test('a Select open inside: a press outside both is the list’s cancel, once, and no commit', async () => {
