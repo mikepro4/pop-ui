@@ -165,6 +165,19 @@ test('a place names the kind and the group of a thing not among the items yet', 
   assert.ok(inView('boxes-190'));
 });
 
+test('typing lets the thing that is on go: a search starts at its top, though the thing comes only then', () => {
+  for (const typed of [true, false]) {
+    const m = mount(h(Page, { got: got(), more: { current: 'boxes-150', items: BOXES.slice(0, 100) } }));
+    if (typed) {
+      act(() => field().focus());
+      type(field(), 'item');
+    }
+    m.render(h(Page, { got: got(), more: { current: 'boxes-150', items: BOXES } }));
+    assert.equal(scroller().scrollTop === 0, typed, typed ? 'typed' : 'left alone, the browser still opens at it');
+    cleanup();
+  }
+});
+
 test('a group the open kind does not have is not asked for', () => {
   const g = got();
   mount(h(Page, { got: g, more: { current: { id: 'boxes-3', group: 'nowhere' } } }));
@@ -211,6 +224,20 @@ test('another kind or group starts at the top; with a tile in hand, on its first
   m.render(h(Page, { got: g, more: { group: 'soft', items: BOXES.slice(0, 100) } }));
   same(tile('boxes-6'), sixth, 'the tile in hand is there still, the same element');
   same(active(), tile('boxes-1'), 'and the keyboard on the first');
+});
+
+test('the same search of every kind, where it was inside one, is another place: it starts at the top, and closes the details', () => {
+  const at = (searchIn: 'all' | 'kind') => h(Page, { got: got(), more: { searchIn, query: 'item' } });
+  const m = mount(at('kind'));
+  scrollTo(3000);
+  assert.ok(scroller().scrollTop > 0);
+  m.render(at('all'));
+  assert.equal(scroller().scrollTop, 0);
+  typeKey(field(), 'ArrowDown');
+  typeKey(active()!, ' ');
+  assert.ok(q('[role="region"]') !== null);
+  m.render(at('kind'));
+  assert.ok(q('[role="region"]') === null);
 });
 
 test('a kind with nothing there yet: the grid keeps the keys, and gives them to the first tile as it comes', () => {
@@ -342,6 +369,17 @@ test('the details closed by another kind, another group or their thing gone: the
       same(active(), tile('boxes-12'), `${form}, ${from}: a search of the application’s`);
       cleanup();
     }
+});
+
+test('the details whose thing went stay closed when it comes back', () => {
+  const m = mount(h(Page, { got: got() }));
+  typeKey(field(), 'ArrowDown');
+  typeKey(active()!, ' ');
+  assert.ok(q('[role="region"]') !== null);
+  m.render(h(Page, { got: got(), more: { items: BOXES.slice(1) } }));
+  gridAgain('gone');
+  m.render(h(Page, { got: got() }));
+  gridAgain('back again');
 });
 
 test('the details closed by a person’s own press or typing: the grid is seen, and the keyboard is where they put it', () => {

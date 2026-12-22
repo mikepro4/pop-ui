@@ -185,9 +185,11 @@ const onServer = (): boolean => false;
 type Press = { on: Element; from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startY: number; pointerId: number };
 
 /** Whether what was pressed in the sheet's body is scrolled from its top, the body itself or a list with a scroll of its
- *  own inside it: a pull down is then that list's scroll. */
+ *  own inside it: a pull down is then that list's scroll. (Not a box that hides what does not fit it: a script may have
+ *  moved that, a finger cannot.) */
 function scrolledUnder(pressed: Element, body: Element | null): boolean {
-  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement) if (el.scrollTop > 0) return true;
+  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement)
+    if (el.scrollTop > 0 && el.ownerDocument.defaultView?.getComputedStyle(el).overflowY !== 'hidden') return true;
   return false;
 }
 

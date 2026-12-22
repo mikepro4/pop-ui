@@ -143,7 +143,7 @@ test('the chips that do not all fit have the list of every group at the end of t
   line.room = 1000;
 });
 
-test('where they all fit there is no list; it comes and goes with the room, and has a search past twelve groups', () => {
+test('where they all fit there is no list; it comes and goes with the room, and has a search past twelve groups', async () => {
   const told = new Set<() => void>();
   const view = dom as unknown as { ResizeObserver?: unknown };
   const had = view.ResizeObserver;
@@ -172,6 +172,8 @@ test('where they all fit there is no list; it comes and goes with the room, and 
     press(every()!);
     assert.ok(q('[data-pu-select] input') !== null, 'thirteen: with a search');
     typeKey(dom.document.activeElement!, 'Escape');
+    // The list is heard to close once the key has been heard.
+    await act(async () => void (await Promise.resolve()));
     room(828);
     assert.ok(every() === null, 'the room it had itself is not asked for');
     // A line that reads right to left: its last chip stands at the left.
@@ -365,6 +367,17 @@ test('a chip that goes with its kind leaves the keyboard on the first tile of th
     typeKey(chip, '2');
     assert.ok(!chip.isConnected);
     assert.equal(dom.document.activeElement?.getAttribute('data-item'), 'b1', name);
+    cleanup();
+  }
+  // Though the next kind's have the same ids: each kind's lines are its own.
+  const alike = (id: string, label: string) => ({ id, label, groups: groups(5), filters: [MADE] });
+  for (const place of ['.pu-librarybrowser__groups', '.pu-librarybrowser__filters']) {
+    mount(h(Page, { more: { kinds: [alike('boxes', 'Boxes'), alike('rings', 'Rings')] } }));
+    const chip = chips(q(place)!)[0]!;
+    act(() => chip.focus());
+    typeKey(chip, '2');
+    assert.ok(!chip.isConnected && q(place) !== null, place);
+    assert.equal(dom.document.activeElement?.getAttribute('data-item'), 'b1', place);
     cleanup();
   }
   mount(h(Page, { more: { defaultQuery: 'item' } }));

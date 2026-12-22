@@ -173,6 +173,20 @@ test('a drag in the body: below full it moves the sheet; at full a scrolled list
   assert.equal(said(log).at(-1), 'half', 'at the top of the list a pull down moves the sheet');
 });
 
+test('a pull down in a list inside a scrolled one is still a scroll; in a box that only a script can move it is the sheet’s', async () => {
+  const log: string[] = [];
+  mount(h(Sheet, { detent: 'full', onDetent: (d) => void log.push(d), title: 'Glow', children: h('div', { id: 'outer' }, h('div', { id: 'inner' }, h('p', { id: 'line' }, 'A line of it'))) }));
+  const [outer, inner, line] = ['outer', 'inner', 'line'].map((id) => dom.document.getElementById(id)!) as [HTMLElement, HTMLElement, HTMLElement];
+  outer.scrollTop = 40;
+  await drag(line, 300, [320, 500]);
+  assert.deepEqual(log, [], 'the outer list’s');
+  outer.scrollTop = 0;
+  inner.scrollTop = 40;
+  inner.style.overflowY = 'hidden';
+  await drag(line, 300, [320, 500]);
+  assert.equal(log.length, 1);
+});
+
 test('a list with a scroll of its own in the body: scrolled, a pull down is its scroll, and its touch is not taken; from its top the pull is the sheet’s', async () => {
   const log: string[] = [];
   mount(h(Sheet, { detent: 'full', onDetent: (d) => void log.push(d), title: 'Glow', children: h('div', { id: 'list' }, h('p', { id: 'line' }, 'A line of it')) }));
