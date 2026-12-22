@@ -106,6 +106,23 @@ export function rulerLabel(frame: number, fps: number, format: 'seconds' | 'time
   return within * 2 === rate ? `${n(second + 0.5, 1)}${words.s}` : `${within}${words.f}`;
 }
 
+/** Beats are drawn while one is at least this wide, in pixels: nearer, their lines are a wash. */
+export const BEATS_LEAST = 6;
+
+/**
+ * What is drawn of a tempo whose beat is `beatPx` wide: its beats while there is room for them, and its bars, every
+ * one, or every second, fourth, eighth …, the first that leaves twice that room between two lines. So the grid thins as
+ * music counts, and at no scale does it fill the lanes.
+ */
+export function beatLines(beatPx: number, perBar: number): { beats: boolean; bars: number } {
+  let bars = 1;
+  if (beatPx > 0) while (beatPx * perBar * bars < BEATS_LEAST * 2) bars *= 2;
+  return { beats: beatPx >= BEATS_LEAST, bars };
+}
+
+/** The first moment at or after 0 of something that comes back every `period` seconds and was at `first`. */
+export const phaseOf = (first: number, period: number): number => ((first % period) + period) % period;
+
 /** A key's shape, from the kind of the easing it arrives with: the value jumps (square), runs straight (circle) or eases (diamond). */
 export type KeyShape = 'diamond' | 'circle' | 'square';
 

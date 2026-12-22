@@ -7,6 +7,7 @@ import { valueAt } from '../time/track.ts';
 import type { Track } from '../time/types.ts';
 import {
   arriveSlowly,
+  beatLines,
   canFollow,
   leaveSlowly,
   onFrame,
@@ -18,6 +19,7 @@ import {
   shapeOf,
   nominal,
   onFrame as frameOf,
+  phaseOf,
   stretchAnchor,
   stretchFactor,
   timecode,
@@ -187,4 +189,33 @@ test('ease in and ease out bend one side of a curve and keep the other', () => {
   const outBent = bezierOf(leaveSlowly('linear'))!;
   assert.deepEqual([outBent[2], outBent[3]], [1, 1]);
   assert.ok(outBent[1] === 0 && outBent[0] > 0);
+});
+
+test('the beats are drawn while there is room for them, and the bars thin as music counts, never nearer than 12 px', () => {
+  // A beat 6 px wide shows, a hair narrower does not.
+  assert.deepEqual(beatLines(6, 4), { beats: true, bars: 1 });
+  assert.deepEqual(beatLines(5.99, 4), { beats: false, bars: 1 });
+  assert.deepEqual(beatLines(3, 4), { beats: false, bars: 1 });
+  assert.deepEqual(beatLines(2.9, 4), { beats: false, bars: 2 });
+  assert.deepEqual(beatLines(0.1, 4), { beats: false, bars: 32 });
+  for (const perBar of [1, 2, 3, 4, 5, 7, 12]) {
+    for (let px = 0.01; px < 60; px *= 1.07) {
+      const { beats, bars } = beatLines(px, perBar);
+      const apart = px * perBar * bars;
+      assert.ok(Math.log2(bars) % 1 === 0, `${bars} bars: a power of two`);
+      assert.ok(apart >= 12, `${px} px a beat, ${perBar} to a bar: lines ${apart} px apart`);
+      assert.ok(bars === 1 || apart < 24, `${px} px a beat, ${perBar} to a bar: thinned to ${apart} px, more than it needs`);
+      assert.equal(beats, px >= 6);
+    }
+  }
+  // No scale yet (nothing measured, no tempo): it ends, and draws no beat.
+  assert.deepEqual(beatLines(0, 4), { beats: false, bars: 1 });
+  assert.deepEqual(beatLines(NaN, 4), { beats: false, bars: 1 });
+});
+
+test('the phase of what comes back: its first moment from nought on, wherever it was first', () => {
+  for (const [first, period, want] of [[0.12, 2, 0.12], [-0.5, 2, 1.5], [7, 2, 1], [-4, 2, 0], [0, 2, 0], [-10.25, 0.5, 0.25]] as const) {
+    assert.ok(Math.abs(phaseOf(first, period) - want) < 1e-9, `${first} every ${period}`);
+    assert.ok(!Object.is(phaseOf(first, period), -0));
+  }
 });

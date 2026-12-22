@@ -7,7 +7,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useContext, useLayoutEffect, useState } from 'react';
 import { applyMoves } from '../time/moves.ts';
-import { PlaceContext, useTimeline, type TimelineAddition, type TimelineRow } from './timeline-context.ts';
+import { PlaceContext, useTimeline, type TimelineAddition, type TimelineBeats, type TimelineRow } from './timeline-context.ts';
 import { Timeline, type TimelineProps } from './timeline.ts';
 
 afterEach(cleanup);
@@ -189,4 +189,53 @@ test('a key and a bar hold to what a part brings beside their own; what it says 
   assert.equal(m.find('[data-held] [data-pu-tag]')!.textContent, '1.00 s · on the half');
   await act(async () => pointer(dom, 'pointerup', xAt(0.75) + 0.5 * PPS + 4));
   assert.deepEqual(told.bars, [1]);
+});
+
+test('a part brings the ruler its beats: its first beat, its bars, the numbers the music gives them; without one the tempo’s own, as ever', () => {
+  const heard: (TimelineBeats | null)[] = [];
+  const Tempo = Object.assign(
+    (_props: { from: number }) => {
+      heard.push(useTimeline()!.beats);
+      return null;
+    },
+    { timelinePlace: 'moments' as const, timelineBeats: (props: { from: number }, bpm: number | undefined) => (bpm ? { bpm, first: props.from, perBar: 3 } : null) },
+  );
+  const bars = (m: ReturnType<typeof mount>): [string, string, boolean][] => m.all('.pu-timeline__measure').map((el) => [el.textContent!, /\* ([-\d.e]+)\)/.exec(el.style.left)![1]!, el.hasAttribute('data-before')]);
+  const paint = (m: ReturnType<typeof mount>): string => m.find<HTMLElement>('.pu-timeline__ruler')!.style.backgroundImage;
+  const tree = (props: Partial<TimelineProps>, from: number | null) => h(Timeline, { ...GIVEN, ...props }, h(Timeline.Ruler), from !== null && h(Tempo, { from }));
+
+  // 120 a minute, three to a bar, the first beat 1 s before this timeline's 0: bars at -1, 0.5, 2 and 3.5.
+  const m = mount(tree({ tempo: 120 }, -1));
+  assert.ok(m.find('.pu-timeline')!.hasAttribute('data-beats'));
+  const sheet = m.find<HTMLElement>('.pu-timeline__sheet')!;
+  assert.equal(sheet.style.getPropertyValue('--pu-beats-step'), '0.5');
+  assert.equal(sheet.style.getPropertyValue('--pu-beats-phase'), '0.5');
+  assert.deepEqual(bars(m), [['bar 2', '0.5', true], ['bar 3', '2', true], ['bar 4', '3.5', true]]);
+  assert.equal(paint(m), [
+    `repeating-linear-gradient(to right, var(--pu-ink-off) 0 1px, transparent 1px ${PPS / FPS}px)`,
+    `repeating-linear-gradient(to right, var(--pu-beats-tick) 0 1px, transparent 1px ${0.5 * PPS}px)`,
+    `repeating-linear-gradient(to right, var(--pu-beats-tick-bar) ${0.5 * PPS}px ${0.5 * PPS + 1}px, transparent ${0.5 * PPS + 1}px ${2 * PPS}px)`,
+  ].join(', '));
+  // The numbers the same, the object is the same: nothing inside draws again for it.
+  const was = heard.at(-1);
+  m.render(tree({ tempo: 120, length: LENGTH }, -1));
+  assert.ok(heard.length > 1 && heard.at(-1) === was);
+  // The first beat after nought: no bar is counted before it, and the first of them has no room before its tick.
+  m.render(tree({ tempo: 120 }, 0.1));
+  assert.deepEqual(bars(m), [['bar 1', '0.1', false], ['bar 2', '1.6', true], ['bar 3', '3.1', true]]);
+  // No tempo, no beats of its own to give.
+  m.render(tree({}, 0.1));
+  assert.ok(!m.find('.pu-timeline')!.hasAttribute('data-beats'));
+  assert.equal(sheet.style.getPropertyValue('--pu-beats-step'), '');
+  assert.deepEqual(bars(m), []);
+
+  // The part gone, the ruler draws the tempo as it did before there was one.
+  m.render(tree({ tempo: 120 }, null));
+  assert.ok(!m.find('.pu-timeline')!.hasAttribute('data-beats'));
+  assert.deepEqual(bars(m), [['bar 1', '0', false], ['bar 2', '2', false], ['bar 3', '4', false]]);
+  assert.equal(paint(m), [
+    `repeating-linear-gradient(to right, var(--pu-ink-off) 0 1px, transparent 1px ${PPS / FPS}px)`,
+    `repeating-linear-gradient(to right, var(--pu-timeline-beat) 0 1px, transparent 1px ${0.5 * PPS}px)`,
+    `repeating-linear-gradient(to right, var(--pu-timeline-beat) 0 1px, transparent 1px ${2 * PPS}px)`,
+  ].join(', '));
 });

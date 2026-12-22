@@ -831,6 +831,11 @@
     --pu-foldstrip-span: rgb(var(--pu-ink-rgb) / 0.08);
     --pu-foldstrip-span-hover: rgb(var(--pu-ink-rgb) / 0.11);
     --pu-timeline-grip: rgb(var(--pu-ink-rgb) / 0.85);
+    /* A Beats part: a beat's and a bar's tick on the ruler, and their lines through the lanes. */
+    --pu-beats-tick: rgb(var(--pu-ink-rgb) / 0.16);
+    --pu-beats-tick-bar: rgb(var(--pu-ink-rgb) / 0.4);
+    --pu-beats-line: rgb(var(--pu-ink-rgb) / 0.04);
+    --pu-beats-bar: rgb(var(--pu-ink-rgb) / 0.09);
     /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
     --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
     --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);

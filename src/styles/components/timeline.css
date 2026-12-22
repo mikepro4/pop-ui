@@ -356,6 +356,12 @@
     color: var(--pu-ink-3);
   }
 
+  /* A Beats part's bars are numbered before their ticks, clear of the second's own number, which stands after its. */
+  .pu-timeline__measure[data-before] {
+    padding: 0 4px 0 0;
+    translate: -100% 0;
+  }
+
   .pu-timeline__length-mark {
     position: absolute;
     top: 6px;

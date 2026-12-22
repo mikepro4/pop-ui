@@ -48,6 +48,7 @@ import {
   laneWidth,
   leaveSlowly,
   onFrame,
+  phaseOf,
   pixelsPerSecond,
   rowsInView,
   seconds,
@@ -61,7 +62,7 @@ import {
   ZOOM_STEP,
 } from './timeline-math.ts';
 import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
-import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelineAddition, type TimelinePlace, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
+import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
 import { at, BarPart, KeyPart, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
@@ -336,7 +337,7 @@ const NO_TARGETS: readonly SnapTarget[] = [];
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** Whether a child says of itself (`timelinePlace` on its component) that it stands on the moments. */
-const onMoments = (child: ReactNode): boolean => isValidElement(child) && (child.type as { timelinePlace?: TimelinePlace }).timelinePlace === 'moments';
+const onMoments = (child: ReactNode): boolean => isValidElement(child) && (child.type as MomentsPart).timelinePlace === 'moments';
 
 type Clip = { from: number; rows: { row: string; keys: { dt: number; v: number; ease: Ease }[] }[] };
 
@@ -2133,6 +2134,15 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [props.children]);
   rulerElement.current = sorted.ruler;
   const format = sorted.ruler?.props.format ?? rulerFormat;
+  // The beats one of them brings, the same object while its numbers are the same.
+  const brought = useMemo(() => {
+    for (const el of sorted.moments as ReactElement[]) {
+      const beatsOf = (el.type as MomentsPart).timelineBeats;
+      if (beatsOf) return beatsOf(el.props as never, props.tempo);
+    }
+    return null;
+  }, [sorted, props.tempo]);
+  const beats = useMemo(() => brought, [brought?.bpm, brought?.first, brought?.perBar]);
 
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
@@ -2172,6 +2182,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       length,
       fps,
       tempo: props.tempo,
+      beats,
       model,
       pps,
       look,
@@ -2188,7 +2199,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       newKeyEase,
       rows: props.rows,
     }),
-    [stable, messages, words, props.time, length, fps, props.tempo, model, pps, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows],
+    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows],
   );
 
   // The rows drawn: all up to 40, else those in view and six either side, and the focused row wherever it is.
@@ -2200,7 +2211,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     drawn.push(h(RowView, { key: s.row.id, row: s.row, index: i, top: tops[i]!, height: heights[i]!, begins: s.begins && i > 0, open: s.open, below: s.below, hue: s.hue, custom }));
   });
 
-  const sheetStyle = { width: `calc(var(--pu-timeline-names) + ${laneW}px)`, '--pu-timeline-pps': `${pps}px` } as CSSProperties;
+  const sheetStyle = {
+    width: `calc(var(--pu-timeline-names) + ${laneW}px)`,
+    '--pu-timeline-pps': `${pps}px`,
+    // The tempo in seconds, for whatever draws it through the lanes: a beat's length, and the first bar's moment.
+    ...(beats ? { '--pu-beats-step': 60 / beats.bpm, '--pu-beats-phase': phaseOf(beats.first, (beats.perBar * 60) / beats.bpm) } : {}),
+  } as CSSProperties;
   const glyph = timeGlyph;
   const narrow = box.width < 780;
   const narrower = box.width < 700;
@@ -2396,6 +2412,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         'data-flush': props.flush || undefined,
         'data-loading': props.loading || undefined,
         'data-empty': empty || undefined,
+        'data-beats': beats ? '' : undefined,
         'data-pu-timeline': '',
         ...ownEvents({
           onKeyDown,

@@ -63,6 +63,16 @@ export type TimeBus = {
  */
 export type TimelinePlace = 'moments';
 
+/** A tempo as the ruler draws it: beats a minute, where beat 1 falls in the timeline's own seconds, beats to a bar. */
+export type TimelineBeats = { bpm: number; first: number; perBar: number };
+
+/** What a component on the moments says of itself, read before anything is drawn (on a server too). */
+export type MomentsPart = {
+  timelinePlace?: TimelinePlace;
+  /** The beats it brings the ruler, from its own props and the Timeline's tempo; null for none. */
+  timelineBeats?(props: never, bpm: number | undefined): TimelineBeats | null;
+};
+
 /**
  * What a part on the moments brings to the Timeline for as long as it is there (`add`). The Timeline asks when it needs
  * to know, outside React, and each answers with what is so at that moment.
@@ -83,6 +93,8 @@ export type TimelineShared = {
   length: number;
   fps: number;
   tempo: number | undefined;
+  /** The beats a part on the moments brings, drawn on the ruler in place of the tempo's own. */
+  beats: TimelineBeats | null;
   model: TimeModel;
   /** Pixels a second at rest (React's), for what is worked out once per render. */
   pps: number;
