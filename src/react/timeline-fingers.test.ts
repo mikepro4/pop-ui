@@ -1,7 +1,7 @@
-// Fingers on the timeline that are no drag of a thing: one held still until its menu opens, and a second one landing.
-// What the first had begun is over then, with nothing told of it and nothing left of it.
-import { dom, frame, pointer } from './dom.test-helper.ts';
-import { cleanup, mount, wait } from './render.test-helper.ts';
+// Fingers on the timeline that are no drag of a thing: one held until its menu opens, and a second one landing; and a
+// mouse's other button. What the first had begun is over then, with nothing told of it and nothing left of it.
+import { dom, frame, key, pointer } from './dom.test-helper.ts';
+import { cleanup, mount, rightClick, wait } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
@@ -53,6 +53,11 @@ function editor(selected: string[], extra: Partial<TimelineProps> = {}) {
 const sheets = (): number => dom.document.querySelectorAll('[data-pu-keypopover]').length;
 const lines = (): number => dom.document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]').length;
 const flag = (m: ReturnType<typeof mount>): string | null => m.find('[data-pu-flag]')!.textContent;
+const move = (x: number): Promise<void> =>
+  act(async () => {
+    pointer(dom, 'pointermove', x, touch);
+    await frame();
+  });
 
 test('a finger held on what is chosen opens its menu and nothing else: not its sheet as it lifts, nor a drag beneath the menu', async () => {
   for (const [what, x] of [['[data-pu-key="a"]', xAt(1)], ['[data-pu-bar="title"]', xAt(0.75)]] as const) {
@@ -89,6 +94,68 @@ test('a finger held on the ruler opens its menu as a right click does: the playh
   assert.equal(m.find('.pu-timeline')!.hasAttribute('data-scrub'), false);
 });
 
+test('a finger held on the ruler wavers by a pixel or two and still opens its menu; past four it is a scrub; a mouse’s begins with its first', async (t) => {
+  // The hold is timed by the test, not by how late the machine is.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const held = (): Promise<void> => act(async () => t.mock.timers.tick(480));
+  const inputs: number[] = [];
+  const { m, told } = editor([], { onTimeInput: (t) => void inputs.push(Math.round(t * 1000) / 1000) });
+  const ruler = m.find('.pu-timeline__ruler')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(2), touch));
+  await move(xAt(2) + 1);
+  await move(xAt(2) + 3);
+  assert.deepEqual(inputs, [2], 'under the finger from the press on, and still there');
+  await held();
+  assert.ok(lines() > 0);
+  assert.equal(flag(m), '0.50');
+  await move(xAt(2) + 40);
+  await act(async () => pointer(dom, 'pointerup', xAt(2) + 40, touch));
+  assert.deepEqual(told, []);
+  assert.equal(flag(m), '0.50');
+  await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+
+  inputs.length = 0;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(1), touch));
+  await move(xAt(1) + 4);
+  await held();
+  await move(xAt(1.5));
+  await act(async () => pointer(dom, 'pointerup', xAt(1.5), touch));
+  assert.deepEqual(inputs.slice(0, 2), [1, Math.round((1 + 4 / PPS) * 1000) / 1000]);
+  assert.equal(told.at(-1), 'time 1.5 scrub');
+
+  inputs.length = 0;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(1)));
+  await act(async () => {
+    pointer(dom, 'pointermove', xAt(1) + 1);
+    await frame();
+  });
+  assert.equal(inputs.length, 2);
+  await act(async () => pointer(dom, 'pointerup', xAt(1) + 1));
+});
+
+test('a mouse’s other button in the middle of a drag opens the menu, and the drag is taken back by its own cancel', async () => {
+  const heard: string[] = [];
+  const { m, told } = editor(['a'], { onKeysInput: (_moves, gesture) => void heard.push(`input ${gesture}`), onKeysCancel: (_from, gesture) => void heard.push(`cancel ${gesture}`) });
+  const a = m.find('[data-pu-key="a"]')!;
+  const to = (x: number): Promise<void> =>
+    act(async () => {
+      pointer(dom, 'pointermove', x);
+      await frame();
+    });
+  await act(async () => pointer(a, 'pointerdown', xAt(1)));
+  await to(xAt(1) + 20);
+  await to(xAt(1) + 40);
+  const name = heard.at(-1)!.replace('input ', '');
+  assert.match(name, /^drag:/);
+  rightClick(a, xAt(1) + 40);
+  assert.ok(lines() > 0);
+  await to(xAt(1) + 60);
+  await act(async () => pointer(dom, 'pointerup', xAt(1) + 60));
+  assert.deepEqual(heard.slice(-2), [`input ${name}`, `cancel ${name}`]);
+  assert.equal(m.all('[data-dragging]').length, 0);
+  assert.deepEqual(told, []);
+});
+
 test('a second finger landing on a scrub that has not moved ends it, and the playhead follows the time given again', async () => {
   const { m, told } = editor([]);
   const ruler = m.find('.pu-timeline__ruler')!;
@@ -102,12 +169,6 @@ test('a second finger landing on a scrub that has not moved ends it, and the pla
   act(() => m.find('[data-away]')!.click());
   assert.equal(flag(m), '3.00');
 });
-
-const move = (x: number): Promise<void> =>
-  act(async () => {
-    pointer(dom, 'pointermove', x, touch);
-    await frame();
-  });
 
 test('a second finger landing on a drag that goes on takes it back by that gesture’s own cancel, once', async () => {
   const gestures: string[] = [];

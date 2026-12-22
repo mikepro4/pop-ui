@@ -191,12 +191,17 @@ const SCROLL_REST = 120;
 const SETTLE_MOST = 400;
 /** Times are stored to a millionth of a second: nearer than that, a key stands where it is drawn. */
 const STORED = 1e-6;
+/**
+ * How far a finger on the ruler wavers, in pixels, and is still held there. The playhead goes under it at the press and
+ * follows it from here on: a scrub that began with the first pixel would leave the ruler's own menu out of its reach.
+ */
+const WAVER = 4;
 
 type Moving = { row: string; id: string; t0: number; el: HTMLElement | null };
 /** A zoom's anchor: a moment and the place in the scroller it stays at. */
 type ZoomAnchor = { t: number; at: number };
 type Gesture =
-  | { kind: 'scrub'; from: number; t: number }
+  | { kind: 'scrub'; from: number; t: number; finger: boolean }
   | {
       kind: 'keys';
       grab: { row: string; id: string; t0: number };
@@ -1112,7 +1117,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     pressedOn.current = press.target as Element;
     keepTyped(pressedOn.current);
     if (!sheet.current) return;
-    gesture.current = { kind: 'scrub', from: live.current.t, t: live.current.t };
+    gesture.current = { kind: 'scrub', from: live.current.t, t: live.current.t, finger: press.pointerType === 'touch' };
     drag.press(press, sheet.current);
   };
 
@@ -1369,7 +1374,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   const dragRef = useRef(dragOptions);
   dragRef.current = dragOptions;
-  const drag = useMemo(() => createPointerDrag(() => ({ ...dragRef.current, ...(gesture.current?.kind === 'scrub' ? { slop: 0 } : {}) })), []);
+  const drag = useMemo(() => createPointerDrag(() => ({ ...dragRef.current, ...(gesture.current?.kind === 'scrub' ? { slop: gesture.current.finger ? WAVER : 0 } : {}) })), []);
   /**
    * What is in hand is given up: a second finger has made the gesture the view's, or a hold has opened a menu while the
    * finger is still down. A drag that had started is told by its cancel. A press that had not is dropped by the engine
