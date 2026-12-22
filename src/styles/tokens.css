@@ -374,6 +374,11 @@
        window's foot it stands are the scope's (scopes.css). */
     --pu-toast-most: 480px;
     --pu-toast-gap: 8px;
+    /* How far past its parent's edges a hung badge reaches. */
+    --pu-badge-over: 4px;
+    /* An empty place's sentence and its picture, at their widest. */
+    --pu-empty-text: 44ch;
+    --pu-empty-picture: 560px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

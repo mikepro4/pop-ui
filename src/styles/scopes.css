@@ -186,6 +186,16 @@
     --pu-toast-act: 24px;
     --pu-toast-act-gap: 4px;
     --pu-toast-above: 24px;
+    /* A badge: its height, alone and hung off something; the room at each side of a word; its words, its figures, its dot. */
+    --pu-badge-h: 16px;
+    --pu-badge-on-h: 14px;
+    --pu-badge-pad: 6px;
+    --pu-badge-type: 11px;
+    --pu-badge-count: 10px;
+    --pu-badge-dot: 6px;
+    /* An empty place: the tile behind its icon, and the room at its sides where it is a window's. */
+    --pu-empty-icon: 24px;
+    --pu-empty-side: 24px;
   }
 
   [data-density="comfortable"] {
@@ -344,6 +354,14 @@
     --pu-toast-act: 24px;
     --pu-toast-act-gap: 4px;
     --pu-toast-above: 24px;
+    --pu-badge-h: 20px;
+    --pu-badge-on-h: 14px;
+    --pu-badge-pad: 8px;
+    --pu-badge-type: 12px;
+    --pu-badge-count: 10px;
+    --pu-badge-dot: 6px;
+    --pu-empty-icon: 24px;
+    --pu-empty-side: 24px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -503,6 +521,14 @@
     --pu-toast-act: 44px;
     --pu-toast-act-gap: 8px;
     --pu-toast-above: 8px;
+    --pu-badge-h: 22px;
+    --pu-badge-on-h: 20px;
+    --pu-badge-pad: 8px;
+    --pu-badge-type: 13px;
+    --pu-badge-count: 12px;
+    --pu-badge-dot: 8px;
+    --pu-empty-icon: 44px;
+    --pu-empty-side: 16px;
   }
 
   @media (pointer: coarse) {
@@ -660,6 +686,14 @@
       --pu-toast-act: 44px;
       --pu-toast-act-gap: 8px;
       --pu-toast-above: 8px;
+      --pu-badge-h: 22px;
+      --pu-badge-on-h: 20px;
+      --pu-badge-pad: 8px;
+      --pu-badge-type: 13px;
+      --pu-badge-count: 12px;
+      --pu-badge-dot: 8px;
+      --pu-empty-icon: 44px;
+      --pu-empty-side: 16px;
     }
   }
 
