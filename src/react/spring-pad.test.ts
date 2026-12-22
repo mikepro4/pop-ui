@@ -527,6 +527,7 @@ test('the words are the page’s: a provider’s take the place of any of them, 
     assert.equal(t.q('.pu-springpad').getAttribute('aria-label'), 'Feder');
     assert.equal(t.q('.pu-springpad__settle').textContent, 'Auf den Key');
     assert.equal(t.q('.pu-springpad__fact').textContent, 'Gefühlt 0,36 s');
+    assert.equal(t.q('.pu-springpad__graph').getAttribute('aria-label'), 'Spring: feels 0,36 seconds, bounce 0,3');
     assert.equal(t.q('.pu-value-row__word').textContent, 'Gefühlt');
     assert.equal(t.q('.pu-springpad__spelling').textContent, HALF, 'the stored spelling is nobody’s language');
   } finally {

@@ -7,7 +7,7 @@
 // inputs, and one commit or one cancel of the whole. What it reaches is drawn outside React in the others: the curve,
 // the bars and the line of words follow at once. The pad draws the starts only: what the pieces do, and when they do it,
 // is the application's, which reads staggerStarts.
-import { createElement as h, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
+import { createElement as h, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { PRESETS } from '../time/presets.ts';
 import type { Stagger, StaggerOrder } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
@@ -21,6 +21,7 @@ import { copyText, EASE_KEYS, isKeys } from './ease-menu.ts';
 import { easeTitle } from './ease-words.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
+import { useLanguage } from './language.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
@@ -70,7 +71,9 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   const easeWords = useEaseWords();
   const messages = useMessages();
   const reasonId = useId();
+  const locale = useLanguage();
   const root = useRef<HTMLDivElement | null>(null);
+  const rootRef = useMemo(() => joinRefs<HTMLDivElement | null>(root, props.ref), [props.ref]);
   const pad = useRef<HTMLDivElement | null>(null);
   const read = useRef<HTMLSpanElement | null>(null);
   const touch = useTouchScope(() => root.current);
@@ -82,7 +85,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   const doc = (): Document | undefined => root.current?.ownerDocument;
 
   // ------------------------------------------------------------------------------------------- what is written
-  const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale: doc()?.documentElement.lang || 'en', decimals, precision });
+  const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale, decimals, precision });
   const start = (seconds: number): string => written(seconds, 2, 2);
   const nameOf = (piece: number): string => props.pieceName?.(piece) ?? words.piece(written(piece + 1, 0, 0));
   const spreadOf = (at: Stagger): string => written(barsOf(at, count, each).spread, 2, 3);
@@ -252,7 +255,7 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   return h(
     'div',
     {
-      ref: joinRefs<HTMLDivElement | null>(root, props.ref),
+      ref: rootRef,
       className: 'pu-staggerpad',
       role: 'group',
       'aria-label': label,

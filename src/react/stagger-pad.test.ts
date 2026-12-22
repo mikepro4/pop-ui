@@ -543,6 +543,23 @@ test('past forty pieces the tick nearest across is the one, if it is near: press
   assert.equal(s.probe.commits.length, 1);
 });
 
+test('every number is written in the page’s own figures: the line of words, each piece’s start, and the tag on the one in hand', async () => {
+  dom.document.documentElement.setAttribute('lang', 'de');
+  try {
+    const s = mountStagger('C', { ...START, pace: 'linear' });
+    assert.equal(s.read(), 'Spread 0,20 s · 5 pieces');
+    assert.equal(s.options()[1]!.getAttribute('aria-label'), 'Piece 2, starts at 0,05 seconds');
+    await press(s.bars(), 'ArrowDown', 1);
+    await act(async () => key(s.bars(), 'keydown', 'ArrowRight'));
+    assert.equal(s.t.q('.pu-staggerpad__tag').textContent, '0,08 s');
+    await act(async () => key(s.bars(), 'keyup', 'ArrowRight'));
+    assert.match(said(), /^Piece 2, starts at 0,08 seconds\. Stagger, 5 pieces over 0,20 seconds/);
+  } finally {
+    cleanup();
+    dom.document.documentElement.removeAttribute('lang');
+  }
+});
+
 test('no pieces, one piece, no gap, and a count that is no number: drawn, and nothing to drag', async () => {
   for (const [count, words] of [[0, '0 pieces'], [1, '1 piece'], [Number.NaN, '0 pieces'], [2.9, '2 pieces']] as const) {
     const s = mountStagger('C', START, { count });

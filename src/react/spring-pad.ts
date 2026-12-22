@@ -23,6 +23,7 @@ import { watchBox } from './ease-draw.ts';
 import { copyText, easeLines, EASE_KEYS, EASE_KEYS_ELSEWHERE, isKeys, pasteEase } from './ease-menu.ts';
 import { easeFigures, easeTitle } from './ease-words.ts';
 import { IconButton } from './icon-button.ts';
+import { useLanguage } from './language.ts';
 import { useLessMotion, watchNear } from './live-limit.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useMotionMessages } from './motion-messages.ts';
@@ -65,7 +66,9 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const words = useMotionMessages();
   const easeWords = useEaseWords();
   const reasonId = useId();
+  const locale = useLanguage();
   const root = useRef<HTMLDivElement | null>(null);
+  const rootRef = useMemo(() => joinRefs<HTMLDivElement | null>(root, props.ref), [props.ref]);
   const graph = useRef<HTMLDivElement | null>(null);
   const touch = useTouchScope(() => root.current);
   const [box, setBox] = useState(FIRST);
@@ -78,7 +81,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const latest = useLatest({ props, words, easeWords, key, label, off });
 
   // ------------------------------------------------------------------------------------------- what is written
-  const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale: doc()?.documentElement.lang || 'en', decimals, precision });
+  const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale, decimals, precision });
   /** A spring's numbers in the page's figures. */
   const figures = (at: Stand) => ({
     felt: written(at.felt, 2, 3),
@@ -282,7 +285,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   return h(
     'div',
     {
-      ref: joinRefs<HTMLDivElement | null>(root, props.ref),
+      ref: rootRef,
       className: 'pu-springpad',
       role: 'group',
       'aria-label': label,
