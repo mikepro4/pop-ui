@@ -21,6 +21,8 @@ export type MotionMessages = {
   shownAsSpring: string;
   /** The picture in words: "Spring: feels 0.36 seconds, bounce 0.3". */
   springPicture: (felt: string, bounce: string) => string;
+  /** In the picture's tooltip: what a drag of it does. */
+  dragHow: string;
   /** Said after a commit: "Spring, feels 0.36 seconds, settles 0.60 seconds, bounce 0.3". */
   springSaid: (felt: string, settles: string, bounce: string) => string;
   /** The commit that turned another easing into a spring. */
@@ -40,6 +42,7 @@ export const MOTION_MESSAGES: MotionMessages = {
   goesPast: (percent) => `Past ${percent}%`,
   shownAsSpring: 'Shown as a spring. A change makes it one.',
   springPicture: (felt, bounce) => `Spring: feels ${felt} seconds, bounce ${bounce}`,
+  dragHow: 'Drag it: up bouncier, down calmer, right longer, left shorter.',
   springSaid: (felt, settles, bounce) => `Spring, feels ${felt} seconds, settles ${settles} seconds, bounce ${bounce}`,
   becameSpring: 'Changed to a spring',
   settleOnKey: 'Settle on the key',

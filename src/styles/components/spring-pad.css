@@ -172,6 +172,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    margin-inline-end: 8px;
   }
 
   .pu-springpad__line {

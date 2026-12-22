@@ -33,6 +33,7 @@ import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { bentBy, BOUNCE, bouncing, FEELS, feeling, feltLimits, FIRST, isSqueezed, keyOf, pictureOf, runOf, standAt, standOn, type Marks, type Stand } from './spring-draw.ts';
 import { stepFactor, writeValue } from './sums.ts';
+import { Tooltip } from './tooltip.ts';
 import type { Commit, GestureKind } from './types.ts';
 import { useEaseWords } from './use-ease-words.ts';
 import { useLatest, usePointerDrag } from './use-pointer-drag.ts';
@@ -398,22 +399,28 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
         event.stopPropagation();
       },
     },
-    h(
-      'div',
-      { ref: graphRef, className: 'pu-springpad__graph', role: 'img', 'aria-label': nameOf(at) },
-      h(
-        'svg',
-        { className: 'pu-springpad__svg', viewBox: `0 0 ${box.w} ${box.h}`, 'aria-hidden': true, focusable: 'false' },
-        h('line', { ref: mark('zero'), className: 'pu-springpad__zero', ...picture.marks.zero }),
-        h('line', { ref: mark('one'), className: 'pu-springpad__one', ...picture.marks.one }),
-        h('line', { ref: mark('feels'), className: 'pu-springpad__feels', ...picture.marks.feels }),
-        h('line', { ref: mark('settles'), className: 'pu-springpad__settles', ...picture.marks.settles }),
-        h('path', { ref: mark('curve'), className: 'pu-springpad__curve', ...picture.marks.curve }),
-        h('text', { ref: mark('feelsWord'), className: 'pu-springpad__word', ...picture.marks.feelsWord }, words.marks.feels),
-        h('text', { ref: mark('settlesWord'), className: 'pu-springpad__word', ...picture.marks.settlesWord }, picture.squeezed ? words.marks.key : words.marks.settles),
+    h(Tooltip, {
+      label,
+      more: words.dragHow,
+      kind: 'label',
+      disabled: off || busy,
+      children: h(
+        'div',
+        { ref: graphRef, className: 'pu-springpad__graph', role: 'img', 'aria-label': nameOf(at), 'data-pu-cursor': off ? undefined : 'arrow' },
+        h(
+          'svg',
+          { className: 'pu-springpad__svg', viewBox: `0 0 ${box.w} ${box.h}`, 'aria-hidden': true, focusable: 'false' },
+          h('line', { ref: mark('zero'), className: 'pu-springpad__zero', ...picture.marks.zero }),
+          h('line', { ref: mark('one'), className: 'pu-springpad__one', ...picture.marks.one }),
+          h('line', { ref: mark('feels'), className: 'pu-springpad__feels', ...picture.marks.feels }),
+          h('line', { ref: mark('settles'), className: 'pu-springpad__settles', ...picture.marks.settles }),
+          h('path', { ref: mark('curve'), className: 'pu-springpad__curve', ...picture.marks.curve }),
+          h('text', { ref: mark('feelsWord'), className: 'pu-springpad__word', ...picture.marks.feelsWord }, words.marks.feels),
+          h('text', { ref: mark('settlesWord'), className: 'pu-springpad__word', ...picture.marks.settlesWord }, picture.squeezed ? words.marks.key : words.marks.settles),
+        ),
+        h('span', { ref: dot, className: 'pu-springpad__dot', style: standAt(picture, box) }),
       ),
-      h('span', { ref: dot, className: 'pu-springpad__dot', style: standAt(picture, box) }),
-    ),
+    }),
     h(Controls, { run, reached, hears: rowsHear, ease, base: still, keyAt: key, touch, disabled, openMenu: (from) => menu.show({ ...placeAt(from), how: 'hold' }, from) }),
     h(
       'div',
