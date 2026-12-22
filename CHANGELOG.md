@@ -84,6 +84,8 @@ A prerelease of everything below is tagged `v0.1.0-rc.1`, for trying 0.1 before 
 - ⇧ F10 or the Menu key stopped by `stopImmediatePropagation` before the provider hears it at the end of its walk is answered a task later (nothing of the browser's follows a key). A right click stopped so is left to the browser: its own menu has opened by then and cannot be prevented.
 - `BezierPad`: a right click or a hold on one of its numbers opens one menu, the number's (it opened the pad's as well).
 - A panel's sheet, and a panel, a value row and a value at touch density, carry `user-select: none` and `-webkit-touch-callout: none`, as the long press they hold asks; what they hold stays text a finger selects (a panel's body, every input, textarea and contenteditable). `useLongPress`'s development warning reads `process.env.NODE_ENV` at the call, so a bundle for the browser shows it.
+- Inside a provider, the lines that follow a number's field being typed in (the value's own and the registry's `extend` lines for a value) run on the `Value` or the `ValueRow`, as from a right click on it at rest: the same element, tier (`own`), name and count, by the Menu key, ⇧ F10 and a right click alike. They were given the field (tier `field`, no name), so a command that read its target's name or element acted on the input.
+- Inside a provider, a `ValueRow` (or `ValueRow.Custom`) with `menu={false}` whose field is being typed in opens the field's lines, then the registry's menu its kind names, with its caption, run on the row as a right click on it at rest runs them, by the Menu key, ⇧ F10 and a right click. Before, the field's lines alone: the row's menu could not be reached by the keyboard at all.
 
 ## 0.0.1 (2026-12-21)
 
