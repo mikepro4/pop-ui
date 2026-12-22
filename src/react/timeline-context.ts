@@ -6,10 +6,11 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import type { Messages } from './messages.ts';
-import type { SnapTarget } from './snap.ts';
+import type { Dragged, Landing, SnapTarget } from './snap.ts';
 import type { TimelineWords } from './timeline-messages.ts';
 import type { TransportControl } from './transport.ts';
 import type { Commit } from './types.ts';
+import type { DragAt } from './use-pointer-drag.ts';
 import type { KeyMove } from '../time/types.ts';
 
 /** A row's kind hue: one of the foundations' slots (styles/kinds.ts), as its attribute value or as a number. */
@@ -83,6 +84,20 @@ export type TimelineAddition = {
   targets?(t: number): readonly SnapTarget[];
   /** What there is to say of a moment after its time ("on the beat"), in the tag of a drag and once it has landed. */
   says?(t: number): string | null;
+  /** What it has in hand is given up: a second finger has landed, or a hold has opened a menu. */
+  giveUp?(): void;
+};
+
+/** A drag of a part's own (a marker, an end of the loop), kept to the Timeline's rules and drawn as its own drags are. */
+export type TimelinePull = {
+  /** Seconds the pointer has travelled since the press, at the zoom of now. */
+  by(at: DragAt): number;
+  /** Where a moment brought to `t` lands: by the one rule (snap.ts), beside every key, bar and part there is. */
+  land(t: number, at: DragAt): Landing;
+  /** Draws it at `t`: the guide while something holds it, and the time in a tag over it (under a finger, in the loupe). */
+  show(t: number, landing: Landing, at: DragAt): void;
+  /** Let go or given up: the guide and the tag go. */
+  end(): void;
 };
 
 /** What the Timeline gives every part inside it. */
@@ -151,6 +166,10 @@ export type TimelineShared = {
   root(): HTMLElement | null;
   /** A part on the moments joins the Timeline, in a layout effect; the function given back takes it out again. */
   add(addition: TimelineAddition): () => void;
+  /** A part's own drag has begun: what is dragged, the ids that move with it, and the element its points are measured in. */
+  pull(what: Dragged, moving: ReadonlySet<string>, within: HTMLElement): TimelinePull;
+  /** Hands a press to the scrub: a finger that travels from something of the part's that it does not move. */
+  scrub(press: PointerEvent): void;
 };
 
 export const TimelineContext = createContext<TimelineShared | null>(null);

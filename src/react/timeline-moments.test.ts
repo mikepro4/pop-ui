@@ -5,10 +5,11 @@ import { dom, frame, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useContext, useLayoutEffect, useState } from 'react';
+import { act, createElement as h, isValidElement, useContext, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { applyMoves } from '../time/moves.ts';
-import { PlaceContext, useTimeline, type TimelineAddition, type TimelineBeats, type TimelineRow } from './timeline-context.ts';
+import { PlaceContext, useTimeline, type TimelineAddition, type TimelineBeats, type TimelinePull, type TimelineRow } from './timeline-context.ts';
 import { Timeline, type TimelineProps } from './timeline.ts';
+import { createPointerDrag } from './use-pointer-drag.ts';
 
 afterEach(cleanup);
 
@@ -65,8 +66,8 @@ const Brings = Object.assign(
   { timelinePlace: 'moments' as const },
 );
 
-/** An editor of one key and one bar, and everything it was told. */
-function editor(brought: TimelineAddition | null, extra: Partial<TimelineProps> = {}) {
+/** An editor of one key and one bar with a part on its moments, and everything it was told. */
+function editor(brought: TimelineAddition | ReactElement | null, extra: Partial<TimelineProps> = {}) {
   const told: { times: [number, string][]; inputs: number[]; keys: number[]; bars: number[]; renders: number } = { times: [], inputs: [], keys: [], bars: [], renders: 0 };
   const Editor = () => {
     const [rows, setRows] = useState(ROWS);
@@ -93,7 +94,7 @@ function editor(brought: TimelineAddition | null, extra: Partial<TimelineProps> 
       },
       h(Timeline.Ruler),
       h(Timeline.Playhead),
-      brought && h(Brings, brought),
+      brought && (isValidElement(brought) ? brought : h(Brings, brought)),
     );
   };
   const m = mount(h(Editor));
@@ -238,4 +239,111 @@ test('a part brings the ruler its beats: its first beat, its bars, the numbers t
     `repeating-linear-gradient(to right, var(--pu-timeline-beat) 0 1px, transparent 1px ${0.5 * PPS}px)`,
     `repeating-linear-gradient(to right, var(--pu-timeline-beat) 0 1px, transparent 1px ${2 * PPS}px)`,
   ].join(', '));
+});
+
+/** A part with a thing of its own at 1 s, 'own', beside another at 2.2 s that stays: a mouse drags it, a finger scrubs. */
+const Own = Object.assign(
+  ({ told }: { told: { lands: number[]; ends: string[] } }) => {
+    const tl = useTimeline()!;
+    const place = useContext(PlaceContext);
+    const el = useRef<HTMLDivElement | null>(null);
+    useLayoutEffect(() => {
+      const box = el.current;
+      if (!box) return;
+      let pull: TimelinePull | null = null;
+      let pressed: PointerEvent | null = null;
+      const over = (how: string): void => {
+        pull?.end();
+        pull = null;
+        told.ends.push(how);
+      };
+      const drag = createPointerDrag(() => ({
+        touchAction: 'auto',
+        onStart(at) {
+          if (at.pointerType === 'touch' && !at.shiftKey) {
+            tl.scrub(pressed!);
+            return false;
+          }
+          pull = tl.pull('marker', new Set(['own']), box);
+          return;
+        },
+        onMove(at) {
+          const landing = pull!.land(1 + pull!.by(at), at);
+          told.lands.push(landing.t);
+          pull!.show(landing.t, landing, at);
+        },
+        onEnd: (_at, moved) => over(moved ? 'let go' : 'pressed'),
+        onCancel: () => over('given up'),
+      }));
+      const press = (event: PointerEvent): void => {
+        pressed = event;
+        drag.press(event, box);
+      };
+      box.addEventListener('pointerdown', press);
+      const off = tl.add({ targets: () => [{ kind: 'marker', t: 1, id: 'own' }, { kind: 'marker', t: 2.2, id: 'other' }], says: (t) => (t === 2.2 ? 'on the other' : null), giveUp: () => drag.cancel() });
+      return () => {
+        off();
+        drag.dispose();
+        box.removeEventListener('pointerdown', press);
+      };
+    }, []);
+    return place === 'ruler' ? h('div', { ref: el, className: 'own' }, h('button', { type: 'button' })) : null;
+  },
+  { timelinePlace: 'moments' as const },
+);
+
+test('a part’s own drag lands by the Timeline’s rule, and is drawn and said as its drags are', async () => {
+  const told = { lands: [] as number[], ends: [] as string[] };
+  const { m, guide, told: heard } = editor(h(Own, { told }));
+  const root = m.find('.pu-timeline')!;
+  const tag = m.find('.pu-timeline__moment')!;
+  const button = m.find('.own button')!;
+  assert.ok(tag.hidden);
+  await act(async () => pointer(button, 'pointerdown', xAt(1)));
+  assert.equal(heard.inputs.length, 0, 'a control’s press moves no playhead');
+  await move(xAt(1) + 2);
+  assert.ok(!root.hasAttribute('data-drag'));
+  // Held to the bar's end, with its guide and its time over the ruler.
+  await move(xAt(1.5) + 5);
+  assert.equal(told.lands.at(-1), 1.5);
+  assert.equal(guide(), 'edge');
+  assert.equal(root.getAttribute('data-drag'), 'marker');
+  assert.ok(!tag.hidden);
+  assert.equal(tag.textContent, '1.50 s');
+  assert.equal(tag.style.left, `${xAt(1.5)}px`);
+  // To the other of its kind, never to itself; what is said of the moment stands after its time.
+  await move(xAt(2.2) - 4);
+  assert.equal(told.lands.at(-1), 2.2);
+  assert.equal(tag.textContent, '2.20 s · on the other');
+  await move(xAt(2.2) - 4, { ctrlKey: true });
+  assert.equal(guide(), 'none');
+  await act(async () => pointer(dom, 'pointerup', xAt(2.2) - 4));
+  assert.deepEqual(told.ends, ['let go']);
+  assert.ok(tag.hidden && !root.hasAttribute('data-drag'));
+  assert.equal(guide(), 'none');
+  // Under a finger the time is in the loupe; a second finger gives the drag up.
+  const touch = (type: string, x: number, more: { pointerId?: number; shiftKey?: boolean } = {}): Promise<void> =>
+    act(async () => {
+      pointer(type === 'pointerdown' ? (more.pointerId === 2 ? m.find('[data-pu-lane]')! : button) : dom, type, x, { pointerType: 'touch', ...more });
+      await frame();
+    });
+  await touch('pointerdown', xAt(1));
+  await touch('pointermove', xAt(1.5), { shiftKey: true });
+  assert.ok(tag.hidden);
+  assert.ok(!m.find('.pu-timeline__loupe')!.hidden);
+  assert.match(m.find('.pu-timeline__loupe')!.textContent!, /^1\.\d\d s$/);
+  await touch('pointerdown', xAt(3), { pointerId: 2 });
+  assert.deepEqual(told.ends, ['let go', 'given up']);
+  assert.ok(m.find('.pu-timeline__loupe')!.hidden && !root.hasAttribute('data-drag'));
+  await touch('pointerup', xAt(3), { pointerId: 2 });
+  await touch('pointerup', xAt(1.5));
+  // And its travel can be handed on: the playhead goes with the finger from where it was put down.
+  await touch('pointerdown', xAt(1));
+  assert.equal(heard.inputs.length, 0);
+  await touch('pointermove', xAt(3) + 9);
+  await touch('pointermove', xAt(3));
+  assert.ok(Math.abs(heard.inputs.at(-1)! - 3) < 1e-9);
+  await touch('pointerup', xAt(3));
+  assert.deepEqual(heard.times, [[3, 'scrub']]);
+  assert.deepEqual(told.ends, ['let go', 'given up'], 'its own drag never began');
 });

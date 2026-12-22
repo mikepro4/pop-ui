@@ -1040,8 +1040,34 @@
     translate: 0 -50%;
   }
 
-  .pu-timeline__loupe[hidden] {
+  .pu-timeline__loupe[hidden],
+  .pu-timeline__moment[hidden] {
     display: none;
+  }
+
+  /* The time of what a part drags along the ruler (a marker, an end of the loop): over the ruler, on the head's foot;
+     where the timeline has no head, under the ruler. */
+  .pu-timeline__moment {
+    position: absolute;
+    top: var(--pu-timeline-ruler);
+    left: 0;
+    z-index: 7;
+    margin-top: 4px;
+    padding: 2px 5px;
+    border-radius: calc(var(--pu-timeline-pill) / 2);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: 600 var(--pu-timeline-count-type) / 12px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+
+  .pu-timeline__head + .pu-timeline__frame > .pu-timeline__moment {
+    top: 0;
+    margin-top: 0;
+    translate: -50% calc(-100% - 2px);
   }
 
   /* -------------------------------------------------------------------------------------------- the FoldStrip */

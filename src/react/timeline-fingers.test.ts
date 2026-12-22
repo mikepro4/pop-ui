@@ -6,7 +6,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import type { TimelineRow } from './timeline-context.ts';
-import { Timeline } from './timeline.ts';
+import { Timeline, type TimelineProps } from './timeline.ts';
 
 afterEach(cleanup);
 
@@ -19,7 +19,7 @@ const ROWS: TimelineRow[] = [
 ];
 const touch = { pointerType: 'touch' };
 
-function editor(selected: string[]) {
+function editor(selected: string[], extra: Partial<TimelineProps> = {}) {
   const told: string[] = [];
   const Editor = () => {
     const [chosen, setChosen] = useState(selected);
@@ -41,10 +41,11 @@ function editor(selected: string[]) {
         onKeysCommit: () => void told.push('keys'),
         onBarInput: () => void told.push('bar input'),
         onBarCommit: () => void told.push('bar'),
+        ...extra,
       },
       h(Timeline.Ruler),
       h(Timeline.Playhead),
-      h('button', { type: 'button', 'data-to': '', onClick: () => setTime(3) }, 'to 3'),
+      h('button', { type: 'button', 'data-away': '', onClick: () => setTime(3) }, 'to 3'),
     );
   };
   return { m: mount(h(Editor)), told };
@@ -98,6 +99,42 @@ test('a second finger landing on a scrub that has not moved ends it, and the pla
   await act(async () => pointer(dom, 'pointerup', xAt(2), touch));
   assert.deepEqual(told, []);
   assert.equal(flag(m), '0.50');
-  act(() => m.find('[data-to]')!.click());
+  act(() => m.find('[data-away]')!.click());
   assert.equal(flag(m), '3.00');
+});
+
+const move = (x: number): Promise<void> =>
+  act(async () => {
+    pointer(dom, 'pointermove', x, touch);
+    await frame();
+  });
+
+test('a second finger landing on a drag that goes on takes it back by that gesture’s own cancel, once', async () => {
+  const gestures: string[] = [];
+  const { m, told } = editor(['a'], { onKeysInput: (_moves, gesture) => void gestures.push(`input ${gesture}`), onKeysCancel: (_from, gesture) => void gestures.push(`cancel ${gesture}`) });
+  await act(async () => pointer(m.find('[data-pu-key="a"]')!, 'pointerdown', xAt(1), touch));
+  await move(xAt(1) + 20);
+  await move(xAt(1) + 40);
+  const name = gestures.at(-1)!.replace('input ', '');
+  assert.match(name, /^drag:/);
+  await act(async () => pointer(m.find('[data-pu-lane="opacity"]')!, 'pointerdown', xAt(3), { ...touch, pointerId: 2 }));
+  assert.equal(gestures.at(-1), `cancel ${name}`);
+  await move(xAt(1) + 60);
+  await act(async () => pointer(dom, 'pointerup', xAt(3), { ...touch, pointerId: 2 }));
+  await act(async () => pointer(dom, 'pointerup', xAt(1) + 60, touch));
+  assert.equal(gestures.filter((g) => g.startsWith('cancel')).length, 1);
+  assert.equal(gestures.at(-1), `cancel ${name}`, 'and nothing is heard of it after');
+  assert.deepEqual(told, []);
+});
+
+test('a hold where there is no line to offer opens nothing and ends nothing: the finger’s drag goes on', async () => {
+  const { m, told } = editor(['a'], { menu: () => [] });
+  await act(async () => pointer(m.find('[data-pu-key="a"]')!, 'pointerdown', xAt(1), touch));
+  await wait(480);
+  assert.equal(lines(), 0);
+  assert.equal(dom.document.querySelectorAll('.pu-sheet').length, 0);
+  await move(xAt(1) + 20);
+  await move(xAt(1.5));
+  await act(async () => pointer(dom, 'pointerup', xAt(1.5), touch));
+  assert.equal(told.at(-1), 'keys');
 });
