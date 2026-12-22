@@ -1,0 +1,839 @@
+/*
+ * The layers tree (Layers), its rows (LayerRow) and the folded rail (LayersRail).
+ *
+ * A row is square, with a straight line of --pu-layers-row-line along its top: a real top border, the same at every
+ * state (written with the border shorthands, the other three sides 0), so that every two rows are parted by a line
+ * that never bends at a corner, chosen rows included. Set --pu-layers-row-line to the panel's ground for no line. The
+ * fills of hover, chosen and "into" lie under the line as plain rectangles. The row's height is the scope's
+ * (--pu-layerrow-h); the list measures it, so nothing in the script knows it.
+ */
+@layer pop-ui.components {
+  /* ----------------------------------------------------------------------------------------------- the tree */
+
+  .pu-layers {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    block-size: 100%;
+    min-block-size: 0;
+    color: var(--pu-ink-2);
+    font-family: var(--pu-font-sans);
+
+    &[data-dragging] {
+      cursor: var(--pu-cursor-arrow);
+    }
+  }
+
+  /* The one scroller: when its height is held and it scrolls (data-scrolls), its scroll stays its own at either end, so
+     a long list never scrolls the page under it; grown as tall as its rows (in a sheet), what scrolls is round it. */
+  .pu-layers__scroller {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+
+    &[data-scrolls] {
+      overscroll-behavior: contain;
+    }
+  }
+
+  /* A swipe before a hold scrolls the list; a hold then lifts the row and its carry is a drag. */
+  .pu-layers__tree {
+    position: relative;
+    touch-action: pan-y;
+  }
+
+  .pu-layers__none {
+    margin: 0;
+    padding: var(--pu-space-3) var(--pu-space-2);
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+  }
+
+  /* -------------------------------------------------------------------------------------------------- a row */
+
+  .pu-layerrow {
+    --pu-layerrow-depth: 0;
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    block-size: var(--pu-layerrow-h);
+    padding-inline: calc(var(--pu-space-1) + min(var(--pu-layerrow-depth), 6) * var(--pu-layerrow-indent) + max(var(--pu-layerrow-depth) - 6, 0) * var(--pu-layerrow-indent) / 2) var(--pu-space-1);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-layers-row-line);
+    border-radius: 0;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+    line-height: 1;
+    cursor: var(--pu-cursor-arrow);
+    /* A hold lifts the row or opens its menu: never the system's selection or its callout; a swipe before the hold
+       scrolls the list. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-y;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover {
+      background: var(--pu-well);
+      color: var(--pu-ink-1);
+    }
+
+    &:active {
+      background: var(--pu-press);
+    }
+
+    &[data-holds] {
+      background: color-mix(in srgb, var(--pu-accent) 7%, transparent);
+    }
+
+    &[data-chosen] {
+      background: var(--pu-accent-soft);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-into] {
+      background: var(--pu-accent-soft);
+      box-shadow: inset 0 0 0 1.5px var(--pu-accent);
+    }
+
+    &[data-lifted] {
+      z-index: var(--pu-z-raised);
+      background: var(--pu-ground-raised);
+      box-shadow: var(--pu-shadow-float);
+      color: var(--pu-ink-1);
+      translate: var(--pu-space-1) 0;
+    }
+
+    &[data-lifted]:dir(rtl) {
+      translate: calc(var(--pu-space-1) * -1) 0;
+    }
+
+    &[data-dimmed] {
+      opacity: 0.38;
+    }
+
+    /* The first row of the tree has no line above it; the room is kept, so every row is as tall. */
+    &[aria-level="1"][aria-posinset="1"],
+    &[data-sticky] {
+      border-color: transparent;
+    }
+  }
+
+  /* The twist: its room in the row, and a target as wide as the scope asks (44 px under a finger) reaching past that
+     room over the row's inset and the kind's tile, which take no press of their own. */
+  .pu-layerrow__twist {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--pu-layerrow-twist);
+    block-size: 100%;
+    margin-inline: -2px;
+    color: var(--pu-ink-3);
+
+    &::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc((var(--pu-layerrow-twist) - var(--pu-layerrow-twist-hit)) / 2);
+      content: "";
+    }
+  }
+
+  .pu-layerrow:hover .pu-layerrow__twist {
+    color: var(--pu-ink-2);
+  }
+
+  .pu-layerrow__chevron {
+    transition: rotate var(--pu-duration-open) var(--pu-ease-out);
+
+    &:dir(rtl) {
+      rotate: 180deg;
+    }
+  }
+
+  .pu-layerrow__twist[data-open] .pu-layerrow__chevron {
+    rotate: 90deg;
+  }
+
+  .pu-layerrow__kind {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--pu-layerrow-kind);
+    block-size: var(--pu-layerrow-kind);
+    margin-inline: 2px var(--pu-space-1-5);
+    border-radius: var(--pu-radius-md);
+    corner-shape: var(--pu-corner-shape);
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-layerrow-tint), transparent);
+    color: var(--pu-kind, var(--pu-kind-group));
+
+    & > svg {
+      width: var(--pu-icon-md);
+      height: var(--pu-icon-md);
+    }
+  }
+
+  .pu-layerrow__name {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    font-weight: var(--pu-weight-name);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    /* Its words take their own direction (dir="auto"); the name still stands at the row's start. */
+    text-align: match-parent;
+
+    &:has(> .pu-layerrow__tail) {
+      display: flex;
+      text-overflow: clip;
+    }
+  }
+
+  .pu-layerrow:dir(rtl) .pu-layerrow__name:dir(ltr):has(> .pu-layerrow__tail),
+  .pu-layerrow:dir(ltr) .pu-layerrow__name:dir(rtl):has(> .pu-layerrow__tail) {
+    justify-content: flex-end;
+  }
+
+  .pu-layerrow:hover .pu-layerrow__name,
+  .pu-layerrow[data-chosen] .pu-layerrow__name {
+    color: var(--pu-ink-1);
+  }
+
+  .pu-layerrow[data-hidden] .pu-layerrow__name {
+    color: var(--pu-ink-off);
+  }
+
+  .pu-layerrow[data-hidden] .pu-layerrow__kind {
+    opacity: 0.4;
+  }
+
+  .pu-layerrow[data-away] .pu-layerrow__name {
+    color: var(--pu-ink-3);
+    font-style: italic;
+  }
+
+  /* A long name cut in the middle: the start gives way with an ellipsis, the end stays whole. */
+  /* Both keep their spaces (pre): the space between the two halves is the start's last letter. */
+  .pu-layerrow__head {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+
+  .pu-layerrow__tail {
+    flex: none;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  .pu-layerrow__found {
+    border-radius: var(--pu-radius-xs);
+    background: var(--pu-fill-3);
+    color: var(--pu-ink-1);
+  }
+
+  /* Rename in place: the field stands where the name was, its words on the name's first letter. */
+  .pu-layerrow__field {
+    flex: 1 1 auto;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    inline-size: 0;
+    block-size: calc(var(--pu-layerrow-h) - var(--pu-space-1-5));
+    margin-inline-start: calc(var(--pu-space-1) * -1);
+    padding: 0 var(--pu-space-1);
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-ground-sunken);
+    color: var(--pu-ink-1);
+    font: inherit;
+    font-weight: var(--pu-weight-name);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-layerrow__marks {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    padding-inline: var(--pu-space-1) var(--pu-space-1-5);
+
+    &:empty {
+      padding: 0;
+    }
+  }
+
+  .pu-layerrow__ordinal {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-layerrow__keyed {
+    display: grid;
+    color: var(--pu-key-mark);
+  }
+
+  .pu-layerrow__moves {
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    corner-shape: round;
+    box-shadow: inset 0 0 0 1.5px var(--pu-ink-3);
+  }
+
+  .pu-layerrow__failed {
+    display: block;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-danger);
+  }
+
+  .pu-layerrow__ring,
+  .pu-layersrail__ring {
+    --pu-layerrow-share: 0;
+
+    display: block;
+    inline-size: 12px;
+    block-size: 12px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: conic-gradient(var(--pu-ink-2) calc(var(--pu-layerrow-share) * 1turn), var(--pu-fill-3) 0);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
+  }
+
+  .pu-layerrow__waiting,
+  .pu-layersrail__waiting {
+    display: grid;
+    color: var(--pu-ink-2);
+  }
+
+  .pu-layerrow__tag:not([data-pu-kind-hue]) {
+    --pu-kind: var(--pu-ink-2);
+  }
+
+  .pu-layerrow__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--pu-kind, var(--pu-ink-2));
+    font: 600 10px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-layerrow__tag-icon {
+    display: grid;
+
+    & > svg {
+      width: var(--pu-icon-sm);
+      height: var(--pu-icon-sm);
+    }
+  }
+
+  .pu-layerrow__count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The lock and the eye: their room kept at every state (so the name never moves), shown on hover and focus, at
+     rest when on, and always under a finger. */
+  .pu-layerrow__acts {
+    display: flex;
+    flex: none;
+    gap: var(--pu-layerrow-act-gap);
+  }
+
+  .pu-layerrow__act {
+    display: grid;
+    place-items: center;
+    inline-size: var(--pu-layerrow-act);
+    block-size: var(--pu-layerrow-act);
+    border-radius: var(--pu-radius-sm);
+    color: var(--pu-ink-3);
+    visibility: var(--pu-layerrow-acts);
+
+    &:hover {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-on] {
+      color: var(--pu-ink-2);
+      visibility: visible;
+    }
+  }
+
+  .pu-layerrow:hover .pu-layerrow__act,
+  .pu-layerrow:focus-visible .pu-layerrow__act {
+    visibility: visible;
+  }
+
+  .pu-layerrow[data-solo] .pu-layerrow__act[data-act="eye"] {
+    color: var(--pu-accent);
+  }
+
+  /* --------------------------------------------------------------------------------------- the drop line */
+
+  .pu-layers__drop {
+    --pu-layers-drop-depth: 0;
+
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset-inline: calc(var(--pu-space-1) + var(--pu-layerrow-twist) + min(var(--pu-layers-drop-depth), 6) * var(--pu-layerrow-indent) + max(var(--pu-layers-drop-depth) - 6, 0) * var(--pu-layerrow-indent) / 2) 0;
+    block-size: var(--pu-layers-drop);
+    margin-block-start: calc(var(--pu-layers-drop) / -2);
+    /* Filled by its shadow: the plain accent is never a ground. */
+    box-shadow: inset 0 0 0 calc(var(--pu-layers-drop) / 2) var(--pu-accent);
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+
+    /* A true circle at its start. */
+    &::before {
+      position: absolute;
+      inset-block-start: calc(3px - var(--pu-layers-drop));
+      inset-inline-start: -6px;
+      inline-size: 6px;
+      block-size: 6px;
+      box-sizing: border-box;
+      border-radius: 50%;
+      corner-shape: round;
+      box-shadow: inset 0 0 0 var(--pu-layers-drop) var(--pu-accent);
+      content: "";
+    }
+  }
+
+  /* The group of the first row in view, stuck at the top; a press scrolls back to it. */
+  .pu-layers__sticky {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: calc(var(--pu-z-raised) + 1);
+    block-size: var(--pu-layerrow-h);
+    margin-block-end: calc(var(--pu-layerrow-h) * -1);
+    background: var(--pu-ground-panel);
+    box-shadow: 0 var(--pu-hairline) 0 var(--pu-line);
+
+    & .pu-layerrow {
+      color: var(--pu-ink-1);
+    }
+  }
+
+  /* -------------------------------------------------------------------------------------------------- find */
+
+  .pu-layers__find {
+    display: grid;
+    flex: none;
+    gap: var(--pu-space-1-5);
+    padding: var(--pu-space-1-5) var(--pu-space-1-5) var(--pu-space-1);
+  }
+
+  .pu-layers__field {
+    display: flex;
+    align-items: center;
+    gap: var(--pu-space-1-5);
+    block-size: var(--pu-layers-find);
+    padding-inline: var(--pu-space-2);
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-layers__input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    block-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  .pu-layers__count {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-layers__chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .pu-layers__chip {
+    --pu-iconbutton: var(--pu-layers-find);
+
+    color: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 70%, transparent);
+
+    &[data-pressed] {
+      background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 18%, transparent);
+      box-shadow: inset 0 0 0 var(--pu-hairline) var(--pu-kind, var(--pu-kind-group));
+      color: var(--pu-kind, var(--pu-kind-group));
+    }
+  }
+
+  .pu-layers__all {
+    margin-inline-start: auto;
+    padding: 0 var(--pu-space-1-5);
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    block-size: var(--pu-layers-find);
+    background: none;
+    color: var(--pu-ink-2);
+    font: var(--pu-font-caption);
+
+    &:not(:disabled):hover {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &:disabled {
+      color: var(--pu-ink-off);
+    }
+  }
+
+  /* -------------------------------------------------------------------------------------------------- foot */
+
+  .pu-layers__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: var(--pu-space-1) var(--pu-space-1-5);
+    box-shadow: 0 calc(var(--pu-hairline) * -1) 0 var(--pu-line);
+  }
+
+  .pu-layers__path {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-layers__part {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-inline-size: 0;
+
+    &:last-child {
+      flex: none;
+      max-inline-size: 60%;
+    }
+  }
+
+  .pu-layers__sep {
+    flex: none;
+    color: var(--pu-ink-3);
+
+    &:dir(rtl) {
+      rotate: 180deg;
+    }
+  }
+
+  .pu-layers__crumb {
+    max-inline-size: 100%;
+    block-size: var(--pu-layers-path);
+    padding: 0 var(--pu-space-1);
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: none;
+    color: var(--pu-ink-2);
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-last] {
+      color: var(--pu-ink-1);
+      font-weight: var(--pu-weight-label);
+    }
+  }
+
+  .pu-layers__many {
+    padding-inline: var(--pu-space-1-5);
+    overflow: hidden;
+    color: var(--pu-ink-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the rail */
+
+  .pu-layersrail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: var(--pu-layersrail-w);
+    block-size: 100%;
+    min-block-size: 0;
+    padding-block: var(--pu-space-1-5);
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-panel);
+    color: var(--pu-ink-2);
+    font-family: var(--pu-font-sans);
+  }
+
+  /* In a panel group's rail slot: the group's rail width. */
+  .pu-group .pu-layersrail {
+    inline-size: var(--pu-rail);
+  }
+
+  .pu-layersrail__tools {
+    --pu-iconbutton: var(--pu-layersrail-tile);
+
+    display: grid;
+    flex: none;
+    gap: 2px;
+  }
+
+  .pu-layersrail__rule {
+    flex: none;
+    inline-size: 20px;
+    block-size: 1px;
+    margin-block: var(--pu-space-2);
+    background: var(--pu-line);
+  }
+
+  .pu-layersrail__scroller {
+    flex: 1 1 auto;
+    inline-size: 100%;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .pu-layersrail__tiles {
+    position: relative;
+    display: grid;
+    row-gap: var(--pu-layersrail-gap);
+    inline-size: var(--pu-layersrail-tile);
+    margin-inline: auto;
+    touch-action: pan-y;
+  }
+
+  .pu-layersrail__tile {
+    position: relative;
+    display: grid;
+    box-sizing: border-box;
+    place-items: center;
+    inline-size: var(--pu-layersrail-tile);
+    block-size: var(--pu-layersrail-tile);
+    border-radius: var(--pu-radius-control);
+    color: var(--pu-kind, var(--pu-kind-group));
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-y;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+
+    &:hover {
+      background: var(--pu-well);
+    }
+
+    &:active {
+      scale: var(--pu-press-scale);
+    }
+
+    &[data-hidden] {
+      opacity: 0.4;
+    }
+
+    &[data-lifted] {
+      z-index: var(--pu-z-raised);
+      background: var(--pu-ground-raised);
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-layersrail__inner {
+    display: grid;
+    place-items: center;
+    inline-size: var(--pu-layersrail-inner);
+    block-size: var(--pu-layersrail-inner);
+    border-radius: var(--pu-radius-md);
+    corner-shape: var(--pu-corner-shape);
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-layersrail-tint), transparent);
+
+    & > svg {
+      width: var(--pu-icon-md);
+      height: var(--pu-icon-md);
+    }
+  }
+
+  .pu-layersrail__tile[data-chosen] .pu-layersrail__inner {
+    box-shadow: 0 0 0 1.5px var(--pu-accent);
+  }
+
+  /* A group's count: a true pill at the tile's foot end. */
+  .pu-layersrail__count {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: 0;
+    box-sizing: border-box;
+    min-inline-size: var(--pu-layersrail-count);
+    block-size: var(--pu-layersrail-count);
+    padding-inline: 3px;
+    border-radius: calc(var(--pu-layersrail-count) / 2);
+    corner-shape: round;
+    background: var(--pu-ground-panel);
+    box-shadow: inset 0 0 0 var(--pu-hairline) var(--pu-line-strong);
+    color: var(--pu-ink-2);
+    font: 600 9px / var(--pu-layersrail-count) var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  /* Keyed (a diamond of the key colour) or failed (a dot of danger) at the tile's top end. */
+  .pu-layersrail__mark {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+    inline-size: var(--pu-layersrail-mark);
+    block-size: var(--pu-layersrail-mark);
+
+    &[data-mark="keyed"] {
+      background: var(--pu-key-mark);
+      clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    }
+
+    &[data-mark="failed"] {
+      border-radius: 50%;
+      corner-shape: round;
+      background: var(--pu-danger);
+    }
+  }
+
+  .pu-layersrail__ring,
+  .pu-layersrail__waiting {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+  }
+
+  .pu-layersrail__ring {
+    inline-size: calc(var(--pu-layersrail-inner) + 4px);
+    block-size: calc(var(--pu-layersrail-inner) + 4px);
+  }
+
+  .pu-layersrail__waiting {
+    place-items: center;
+  }
+
+  .pu-layersrail__drop {
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset-inline: 0;
+    block-size: var(--pu-layers-drop);
+    margin-block-start: calc(var(--pu-layers-drop) / -2);
+    /* Filled by its shadow: the plain accent is never a ground. */
+    box-shadow: inset 0 0 0 calc(var(--pu-layers-drop) / 2) var(--pu-accent);
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .pu-layersrail__foot {
+    display: grid;
+    flex: none;
+    gap: 2px;
+    padding-block-start: var(--pu-space-1-5);
+  }
+
+  /* ---------------------------------------------------------------------------------------- less motion */
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-layerrow[data-lifted],
+    .pu-layerrow[data-lifted]:dir(rtl) {
+      translate: none;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    /* A chosen row is drawn in the system's own pair, and keeps it: the browser's backplate of Canvas behind its
+       words would hide HighlightText on Highlight. */
+    .pu-layerrow[data-chosen] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-layerrow[data-chosen] :is(.pu-layerrow__name, .pu-layerrow__twist, .pu-layerrow__kind, .pu-layerrow__marks, .pu-layerrow__act) {
+      background: transparent;
+      color: HighlightText;
+    }
+
+    .pu-layersrail__tile[data-chosen] {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-layerrow[data-into],
+    .pu-layerrow[data-lifted],
+    .pu-layersrail__tile[data-lifted] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-layers__drop,
+    .pu-layersrail__drop {
+      background: Highlight;
+    }
+
+    .pu-layers__drop::before {
+      border: var(--pu-layers-drop) solid Highlight;
+    }
+
+    .pu-layersrail__tile[data-chosen] .pu-layersrail__inner {
+      outline: 2px solid HighlightText;
+    }
+
+    .pu-layerrow__failed,
+    .pu-layerrow__moves,
+    .pu-layersrail__mark {
+      background: CanvasText;
+    }
+
+    .pu-layers__chip[data-pressed] {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}

@@ -1,0 +1,955 @@
+'use client';
+// The layers tree: what a picture is made of, as rows. Groups that open and fold; one or many chosen (a press, ⇧, the
+// command key, the arrows, typing a name); a row renamed in place; hide and lock; a drag that reorders and moves into
+// and out of groups with a line that says where it lands; find by name and by kind; the path of the selection; past
+// `foldPast` rows the list is drawn in part (useVirtualRows) and its groups start folded but the way to the selection.
+//
+// Controlled: the nodes, the selection and (when given) the open groups come in; every change goes out. The tree never
+// keeps a copy of the nodes, so a host that ignores a move sees the rows go back. A move, a rename, a hide and a lock
+// are each one commit; choosing is never a step of history. A drag sends nothing until it ends (its line and the lifted
+// rows are drawn as it goes): React hears its start, each change of the row it would land on, and its end.
+//
+// The tree is one tab stop (the focused row, which is kept in the page wherever the list is scrolled); a row's actions
+// are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
+// list drawn in part is counted whole.
+import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
+import { announce } from './announce.ts';
+import { nextGesture } from './gesture.ts';
+import { IconButton } from './icon-button.ts';
+import { LayerRow, type LayerRowProps } from './layer-row.ts';
+import {
+  allGroups,
+  countLayers,
+  findKeep,
+  findWords,
+  flattenTree,
+  groupsHolding,
+  indexTree,
+  inTreeOrder,
+  moveLayers,
+  nudgeLayers,
+  placesOf,
+  flagged,
+  within,
+  type DropAt,
+  type LayerFlag,
+  type LayerKind,
+  type LayerNode,
+  type LayerPlace,
+  type TreeRow,
+} from './layer-tree-model.ts';
+import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
+import type { MenuEntry } from './menu.ts';
+import { useTypeahead } from './menu-lines.ts';
+import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import type { Commit } from './types.ts';
+import { usePointerDrag } from './use-pointer-drag.ts';
+import { useVirtualRows } from './use-virtual-rows.ts';
+
+export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag } from './layer-tree-model.ts';
+
+export type LayersProps = {
+  nodes: readonly LayerNode[];
+  kinds: Readonly<Record<string, LayerKind>>;
+  selected: readonly string[];
+  onSelect(ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void;
+  /** Open groups, by id. Past foldPast rows, the default is the way to the selection only. */
+  open?: readonly string[];
+  defaultOpen?: readonly string[];
+  onOpenChange?(open: string[]): void;
+  onRename?(id: string, commit: Commit<string>): void;
+  /** value: where the moved layers stand now; from: where they stood. */
+  onMove?(commit: Commit<readonly LayerPlace[]>): void;
+  /**
+   * Hidden or shown: one commit for each act, however many layers it changes (the eye: its row; ⇧ ⌘ H or the menu:
+   * every chosen row). `value` lists each layer with its state after, `from` with its own state before, in one order: a
+   * list of one for one row. Every one is hidden unless every one is hidden already, then every one is shown.
+   */
+  onHide?(commit: Commit<readonly LayerFlag[]>): void;
+  /** Locked or unlocked, as onHide: one commit for each act, a list of every layer it changes. */
+  onLock?(commit: Commit<readonly LayerFlag[]>): void;
+  /** Solo is a way of looking, not a change: not a commit. */
+  solo?: string | null;
+  onSolo?(id: string | null): void;
+  /** ⌫ on chosen rows: the consumer's delete. */
+  onDelete?(ids: readonly string[]): void;
+  /** The row under the pointer or the keyboard: outline it on the picture. */
+  onHover?(id: string | null): void;
+  find?: string;
+  onFind?(query: string): void;
+  /** The path of the selection in the foot. Default: once past foldPast. */
+  path?: boolean;
+  /** Default 40. */
+  foldPast?: number;
+  nameCut?: 'middle' | 'end';
+  /**
+   * The rows' menu. Left out: the tree's own lines (rename, hide, lock, solo, delete, as you handle them), and inside a
+   * context-menu provider the registry's `extend` lines for a layer after them. false: no lines of the tree's own; inside
+   * a provider the registry's menu for a layer answers (each row writes data-menu="layer", and data-layer-kind for a
+   * rule by kind).
+   */
+  menu?: false;
+  /** Draw a row of your own (it must keep LayerRow's props and roles). */
+  renderRow?(node: LayerNode, props: LayerRowProps): ReactNode;
+  label?: string;
+  className?: string;
+  ref?: Ref<HTMLDivElement>;
+};
+
+/** The box that scrolls an element's rows: itself when its content overflows it, else the nearest box round it that
+ *  clips its height, else itself. */
+function scrollingBox(own: HTMLElement | null): HTMLElement | null {
+  if (!own || own.scrollHeight > own.clientHeight + 1) return own;
+  const view = own.ownerDocument.defaultView;
+  for (let at = own.parentElement; at && view; at = at.parentElement) {
+    const y = view.getComputedStyle(at).overflowY;
+    if (y === 'auto' || y === 'scroll' || y === 'hidden') return at;
+  }
+  return own;
+}
+
+/** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
+const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
+
+/** Two taps on a name this close (ms) are a double tap: under a finger, a rename. */
+const DOUBLE_TAP = 350;
+/** How long a drag rests over a folded group before it opens. */
+const OPEN_AFTER = 600;
+/** The most a drag near the tree's top or foot scrolls it in a frame. */
+const SCROLL_MOST = 12;
+
+type Drag = { ids: string[]; into: string | null };
+
+export function Layers(props: LayersProps): JSX.Element {
+  const { nodes, kinds, selected, foldPast = 40, nameCut = 'middle', solo = null } = props;
+  const words = useLayersMessages();
+  const latest = useRef(props);
+  latest.current = props;
+
+  const index = useMemo(() => indexTree(nodes), [nodes]);
+  const total = useMemo(() => countLayers(nodes), [nodes]);
+  const long = total > foldPast;
+
+  // ------------------------------------------------------------------------------------------- open groups
+  const [openOwn, setOpenOwn] = useState<readonly string[]>(() => props.defaultOpen ?? (long ? [...groupsHolding(index, selected)] : allGroups(nodes)));
+  const open = props.open ?? openOwn;
+  const openSet = useMemo(() => new Set(open), [open]);
+  const setOpen = useCallback((next: string[]): void => {
+    if (latest.current.open === undefined) setOpenOwn(next);
+    latest.current.onOpenChange?.(next);
+  }, []);
+
+  // ------------------------------------------------------------------------------------------------- find
+  const [finding, setFinding] = useState(false);
+  const [queryOwn, setQueryOwn] = useState('');
+  const query = props.find ?? queryOwn;
+  const [kindsOn, setKindsOn] = useState<ReadonlySet<string>>(() => new Set());
+  const words$ = useMemo(() => findWords(query), [query]);
+  const found = useMemo(() => (words$.length || kindsOn.size ? findKeep(nodes, words$, kindsOn) : null), [nodes, words$, kindsOn]);
+  const setQuery = (next: string): void => {
+    if (latest.current.find === undefined) setQueryOwn(next);
+    latest.current.onFind?.(next);
+  };
+
+  // --------------------------------------------------------------------------------------------- the rows
+  const rows = useMemo(() => flattenTree(nodes, (id) => openSet.has(id), found?.keep), [nodes, openSet, found]);
+  const rowAt = useMemo(() => new Map(rows.map((r, i) => [r.node.id, i])), [rows]);
+  const chosen = useMemo(() => new Set(selected), [selected]);
+  const holds = useMemo(() => groupsHolding(index, selected), [index, selected]);
+  const ordered = useMemo(() => inTreeOrder(nodes, selected), [nodes, selected]);
+
+  const [focusedOwn, setFocused] = useState<string | null>(null);
+  // The tab stop: the row last focused if it is still shown, else the first chosen row shown, else the first row.
+  const focusedId = focusedOwn !== null && rowAt.has(focusedOwn) ? focusedOwn : (ordered.find((id) => rowAt.has(id)) ?? rows[0]?.node.id ?? null);
+  const focusIndex = focusedId === null ? -1 : (rowAt.get(focusedId) ?? -1);
+  const anchor = useRef<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [lifting, setLifting] = useState<string | null>(null);
+
+  const root = useRef<HTMLDivElement | null>(null);
+  const ownScroller = useRef<HTMLDivElement | null>(null);
+  // What scrolls the rows: the tree's own scroller when its height is held (a panel's body), else the nearest box
+  // round it that clips its height (a sheet's body, where the tree grows as tall as its rows).
+  const scroller = useMemo(() => ({ get current(): HTMLElement | null { return scrollingBox(ownScroller.current); } }), []);
+  const tree = useRef<HTMLDivElement | null>(null);
+  const line = useRef<HTMLElement | null>(null);
+  const findField = useRef<HTMLInputElement | null>(null);
+
+  const pinned = useMemo(() => {
+    const out = focusIndex >= 0 ? [focusIndex] : [];
+    for (const id of drag?.ids ?? []) {
+      const i = rowAt.get(id);
+      if (i !== undefined) out.push(i);
+    }
+    return out;
+  }, [focusIndex, drag, rowAt]);
+  const stickyFor = useCallback(
+    (first: number): number | null => {
+      const parent = rows[first]?.parent ?? null;
+      const at = parent === null ? undefined : rowAt.get(parent);
+      return at !== undefined && at < first ? at : null;
+    },
+    [rows, rowAt],
+  );
+  const vr = useVirtualRows({ count: rows.length, scroller, list: tree, threshold: foldPast, pinned, stickyFor });
+  // Its own scroller keeps its scroll to itself only when it is the one that scrolls: grown as tall as its rows (in a
+  // sheet), a swipe it cannot take must carry on to the box round it.
+  useBrowserLayoutEffect(() => {
+    const own = ownScroller.current;
+    if (own) own.toggleAttribute('data-scrolls', scroller.current === own);
+  });
+
+  // A long list opens with its first chosen row a third of the way down, once its rows are placed.
+  const opened = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (opened.current || !vr.virtual || vr.listProps.style.height === undefined) return;
+    opened.current = true;
+    const at = ordered.map((id) => rowAt.get(id)).find((i) => i !== undefined);
+    if (at !== undefined && at > 0) vr.scrollToIndex(at, 'third');
+  });
+
+  // Focus asked for by a key (or given back after a rename): put on the row once it is drawn, and the row brought in.
+  const wantFocus = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (!wantFocus.current || focusedId === null) return;
+    wantFocus.current = false;
+    const i = rowAt.get(focusedId);
+    if (i !== undefined) vr.scrollToIndex(i, 'nearest');
+    rowElement(focusedId)?.focus({ preventScroll: true });
+  });
+  const rowElement = (id: string): HTMLElement | null => {
+    for (const el of Array.from(tree.current?.querySelectorAll<HTMLElement>('.pu-layerrow[role="treeitem"]') ?? [])) if (el.dataset.id === id) return el;
+    return null;
+  };
+
+  // -------------------------------------------------------------------------------------------- choosing
+  const select = (ids: string[], how: 'replace' | 'add' | 'toggle' | 'range'): void => latest.current.onSelect(ids, how);
+  const rangeTo = (id: string): string[] => {
+    const a = rowAt.get(anchor.current ?? id) ?? rowAt.get(id)!;
+    const b = rowAt.get(id)!;
+    return rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((r) => r.node.id);
+  };
+  const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): void => {
+    if (event.shiftKey && anchor.current !== null && rowAt.has(anchor.current)) select(rangeTo(id), 'range');
+    else if (event.metaKey || event.ctrlKey) {
+      anchor.current = id;
+      select(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id], 'toggle');
+    } else {
+      anchor.current = id;
+      select([id], 'replace');
+    }
+  };
+  const moveFocus = (to: number, range: boolean): void => {
+    const row = rows[Math.max(0, Math.min(rows.length - 1, to))];
+    if (!row) return;
+    const id = row.node.id;
+    wantFocus.current = true;
+    setFocused(id);
+    latest.current.onHover?.(id);
+    if (range) {
+      if (anchor.current === null || !rowAt.has(anchor.current)) anchor.current = focusedId ?? id;
+      select(rangeTo(id), 'range');
+    } else {
+      anchor.current = id;
+      select([id], 'replace');
+    }
+  };
+
+  // ------------------------------------------------------------------------------------------------ groups
+  const toggle = (id: string, all: boolean): void => {
+    const to = !openSet.has(id);
+    const next = new Set(openSet);
+    const node = index.get(id)?.node;
+    const ids = all && node ? [id, ...allGroups(node.children ?? [])] : [id];
+    for (const g of ids) {
+      if (to) next.add(g);
+      else next.delete(g);
+    }
+    setOpen([...next]);
+  };
+  const anyOpen = rows.some((r) => r.open);
+  const foldEvery = (): void => setOpen(anyOpen ? [] : allGroups(nodes));
+  const openToSelection = (ids: readonly string[] = ordered): void => {
+    setOpen([...groupsHolding(index, ids)]);
+    const first = ids[0];
+    if (first === undefined) return;
+    // Once the rows are drawn anew: the first chosen a third of the way down.
+    const after = flattenTree(nodes, (id) => groupsHolding(index, ids).has(id));
+    const at = after.findIndex((r) => r.node.id === first);
+    if (at >= 0) requestAnimationFrame(() => vr.scrollToIndex(at, 'third'));
+  };
+
+  // ------------------------------------------------------------------------------------------- the changes
+  // One act, one commit, every layer it changes in it (each with its own state before), so one undo puts all back.
+  const hideAll = (ids: readonly string[]): void => {
+    const onHide = latest.current.onHide;
+    if (!onHide || !ids.length) return;
+    const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node.hidden));
+    onHide({ value, from, gesture: nextGesture('set'), label: on ? words.hide : words.show });
+  };
+  const lockAll = (ids: readonly string[]): void => {
+    const onLock = latest.current.onLock;
+    if (!onLock || !ids.length) return;
+    const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node.locked));
+    onLock({ value, from, gesture: nextGesture('set'), label: on ? words.lock : words.unlock });
+  };
+  const saidMove = (next: readonly LayerNode[], id: string): void => {
+    const after = indexTree(next).get(id);
+    const node = index.get(id)?.node;
+    if (!after || !node) return;
+    const parent = after.parent === null ? null : (index.get(after.parent)?.node ?? null);
+    const size = parent ? (parent.children?.length ?? 0) + (index.get(id)?.parent === parent.id ? 0 : 1) : next.length;
+    announce(words.movedTo(node.name, parent ? parent.name : words.topLevel, after.index + 1, size), root.current?.ownerDocument);
+  };
+  const commitMove = (next: LayerNode[] | null, ids: readonly string[], gesture: string): void => {
+    const onMove = latest.current.onMove;
+    if (!next || !onMove) return;
+    const from = placesOf(index, ids);
+    const value = placesOf(indexTree(next), ids);
+    if (from.every((p, i) => p.parent === value[i]?.parent && p.index === value[i]?.index)) return;
+    onMove({ value, from, gesture, label: words.move });
+    if (ids[0] !== undefined) saidMove(next, ids[0]);
+  };
+  const nudge = (by: -1 | 1): void => commitMove(nudgeLayers(nodes, ordered, by), ordered, nextGesture('key'));
+  const renameEnd = (id: string, name: string | null): void => {
+    setRenaming(null);
+    wantFocus.current = true;
+    const node = index.get(id)?.node;
+    if (name === null || !node || name === node.name) return;
+    latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
+    announce(name, root.current?.ownerDocument);
+  };
+  const startRename = (id: string): void => {
+    if (!latest.current.onRename || index.get(id) === undefined) return;
+    setFocused(id);
+    setRenaming(id);
+  };
+
+  /** The tree's own lines for a row's menu: for the chosen rows when the row is one of them, else for it alone. */
+  const linesFor = (id: string): readonly MenuEntry[] | false => {
+    if (props.menu === false) return false;
+    const ids = chosen.has(id) ? ordered : [id];
+    const one = ids.length === 1;
+    const first = index.get(ids[0] ?? id)?.node;
+    const out: MenuEntry[] = [];
+    if (props.onRename && one) out.push({ id: 'rename', label: words.rename, keys: 'F2', onSelect: () => startRename(id) });
+    if (props.onHide || props.onLock || (props.onSolo && one)) out.push({ type: 'separator' });
+    if (props.onHide) out.push({ id: 'hide', label: ids.every((x) => index.get(x)?.node.hidden) ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => hideAll(ids) });
+    if (props.onLock) out.push({ id: 'lock', label: ids.every((x) => index.get(x)?.node.locked) ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => lockAll(ids) });
+    if (props.onSolo && one) out.push({ id: 'solo', label: words.solo, checked: solo === id, onSelect: () => latest.current.onSolo?.(solo === id ? null : id) });
+    if (props.onDelete) out.push({ type: 'separator' }, { id: 'delete', label: words.delete, keys: '⌫', danger: true, onSelect: () => latest.current.onDelete?.(ids) });
+    while (out.length && 'type' in out[0]!) out.shift();
+    return first ? out : [];
+  };
+
+  // ----------------------------------------------------------------------------------------------- the drag
+  const pressed = useRef<{ id: string | null; refused: boolean; top: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
+  const swallowClick = useRef(false);
+  const lastPointer = useRef<string>('mouse');
+  const placeLine = (drop: DropAt | null, at: number, depth: number): void => {
+    const el = line.current;
+    if (!el) return;
+    if (!drop || drop.where === 'into') {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    el.style.top = `${at}px`;
+    el.style.setProperty('--pu-layers-drop-depth', String(depth));
+  };
+  /** The row the pointer is over, from where it stands now: where the rows would land, drawn by style. */
+  const retarget = (): void => {
+    const p = pressed.current;
+    const el = tree.current;
+    const d = dragNow.current;
+    if (!p || !el || !d || p.pitch <= 0 || !rowsNow.current.length) return;
+    const all = rowsNow.current;
+    const box = el.getBoundingClientRect();
+    const y = (p.clientY - box.top) / p.scale;
+    const i = Math.max(0, Math.min(all.length - 1, Math.floor(y / p.pitch)));
+    const row = all[i]!;
+    const share = (y - i * p.pitch) / p.pitch;
+    let drop: DropAt;
+    let at = i * p.pitch;
+    let depth = row.depth;
+    if (row.hasChildren && share > 0.25 && share < 0.75) drop = { target: row.node.id, where: 'into' };
+    else if (share < 0.5 || y < 0) drop = { target: row.node.id, where: 'before' };
+    else if (row.open && row.node.children?.length) {
+      drop = { target: row.node.children[0]!.id, where: 'before' };
+      at = (i + 1) * p.pitch;
+      depth = row.depth + 1;
+    } else {
+      drop = { target: row.node.id, where: 'after' };
+      at = (i + 1) * p.pitch;
+    }
+    const refused = within(indexNow.current, drop.target, new Set(d.ids));
+    const next = refused ? null : drop;
+    placeLine(next, at, depth);
+    const was = p.drop;
+    p.drop = next;
+    const into = next?.where === 'into' ? next.target : null;
+    if ((was?.where === 'into' ? was.target : null) !== into) setDrag((now) => (now ? { ...now, into } : now));
+    // Resting over a folded group opens it.
+    if (was?.target !== next?.target || was?.where !== next?.where) {
+      clearTimeout(p.timer);
+      p.timer = undefined;
+      if (into !== null && !openNow.current.has(into)) {
+        p.timer = setTimeout(() => {
+          if (pressed.current === p && p.drop?.target === into) setOpen([...openNow.current, into]);
+        }, OPEN_AFTER);
+      }
+    }
+  };
+  // What the drag reads between renders.
+  const dragNow = useRef<Drag | null>(null);
+  dragNow.current = drag;
+  const rowsNow = useRef<TreeRow[]>(rows);
+  rowsNow.current = rows;
+  const indexNow = useRef(index);
+  indexNow.current = index;
+  const openNow = useRef(openSet);
+  openNow.current = openSet;
+
+  const endDrag = (): void => {
+    const p = pressed.current;
+    if (p) {
+      clearTimeout(p.timer);
+      if (p.frame) cancelAnimationFrame(p.frame);
+    }
+    pressed.current = null;
+    placeLine(null, 0, 0);
+    setDrag(null);
+    setLifting(null);
+  };
+  // Near the top or the foot of the scroller, the list scrolls under a held row, by up to 12 px a frame.
+  const autoscroll = (): void => {
+    const p = pressed.current;
+    const sc = scroller.current;
+    if (!p || !sc) return;
+    const box = sc.getBoundingClientRect();
+    const fromTop = p.clientY - box.top;
+    const fromFoot = box.bottom - p.clientY;
+    let by = 0;
+    if (fromTop < p.edge) by = -SCROLL_MOST * Math.min(1, (p.edge - fromTop) / p.edge);
+    else if (fromFoot < p.edge) by = SCROLL_MOST * Math.min(1, (p.edge - fromFoot) / p.edge);
+    if (by !== 0) {
+      const before = sc.scrollTop;
+      sc.scrollTop = before + by;
+      if (sc.scrollTop !== before) retarget();
+    }
+    p.frame = requestAnimationFrame(autoscroll);
+  };
+  const dragging = usePointerDrag<HTMLDivElement>({
+    afterHold: true,
+    onPress: () => {
+      swallowClick.current = false;
+    },
+    onStart: () => {
+      const p = pressed.current;
+      if (!p || p.refused || p.id === null || !latest.current.onMove || renamingNow.current !== null) return false;
+      const ids = chosen.has(p.id) ? inTreeOrder(nodes, selected) : [p.id];
+      const first = tree.current?.querySelector<HTMLElement>('.pu-layerrow[role="treeitem"]');
+      p.pitch = first?.offsetHeight ?? 0;
+      const style = root.current ? getComputedStyle(root.current) : null;
+      p.edge = parseFloat(style?.getPropertyValue('--pu-layers-scroll-edge') ?? '') || 24;
+      dragNow.current = { ids, into: null };
+      setDrag({ ids, into: null });
+      setLifting(null);
+      p.frame = requestAnimationFrame(autoscroll);
+      return true;
+    },
+    onMove: (at) => {
+      // Where the pointer is on the screen, from the drag's own point (the tree's box at the press, in its pixels): a
+      // sheet round the tree may keep the moves themselves from reaching the page.
+      const p = pressed.current;
+      if (p) p.clientY = p.top + at.y * p.scale;
+      retarget();
+    },
+    onEnd: (at, moved) => {
+      const p = pressed.current;
+      const d = dragNow.current;
+      if (moved && p && d) {
+        swallowClick.current = true;
+        if (p.drop) commitMove(moveLayers(nodes, d.ids, p.drop), d.ids, at.gesture);
+      }
+      endDrag();
+    },
+    onCancel: () => endDrag(),
+  });
+  // The tree's element, and the drag's listeners on it: bound once (a new callback each render would bind them again).
+  const bindDrag = dragging.ref;
+  const treeRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      tree.current = el;
+      bindDrag(el);
+    },
+    [bindDrag],
+  );
+  // Where the press began, and on what: a press on the twist, an action or the name being typed never drags.
+  const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    lastPointer.current = event.pointerType;
+    const target = event.target as Element;
+    const row = target.closest<HTMLElement>('.pu-layerrow[role="treeitem"]');
+    const el = tree.current;
+    if (!el || event.button !== 0) return;
+    const box = el.getBoundingClientRect();
+    const scale = el.offsetHeight > 0 && box.height > 0 ? box.height / el.offsetHeight : 1;
+    const old = pressed.current;
+    if (old) clearTimeout(old.timer);
+    pressed.current = {
+      id: row?.dataset.id ?? null,
+      refused: Boolean(target.closest('.pu-layerrow__twist, .pu-layerrow__act, input')),
+      top: box.top,
+      scale,
+      pitch: 0,
+      clientY: event.clientY,
+      drop: null,
+      timer: undefined,
+      frame: 0,
+      edge: 24,
+    };
+  };
+  const renamingNow = useRef<string | null>(renaming);
+  renamingNow.current = renaming;
+
+  // ------------------------------------------------------------------------------------------------ the keys
+  const typeahead = useTypeahead();
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const target = event.target as Element;
+    if (event.defaultPrevented || target.closest('input') || !target.closest('.pu-layerrow[role="treeitem"]')) return;
+    const at = focusIndex;
+    const row = rows[at];
+    const meta = event.metaKey || event.ctrlKey;
+    const code = event.code;
+    const stop = (): void => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    if (meta && code === 'KeyF' && !event.shiftKey && !event.altKey) {
+      stop();
+      setFinding(true);
+      requestAnimationFrame(() => findField.current?.focus());
+      return;
+    }
+    if (meta && code === 'KeyA' && !event.shiftKey && !event.altKey) {
+      stop();
+      select(rows.map((r) => r.node.id), 'replace');
+      return;
+    }
+    if (meta && event.shiftKey && code === 'KeyH') {
+      stop();
+      hideAll(ordered);
+      return;
+    }
+    if (meta && event.shiftKey && code === 'KeyL') {
+      stop();
+      lockAll(ordered);
+      return;
+    }
+    if (event.altKey && !meta && code === 'KeyL') {
+      stop();
+      if (event.shiftKey) openToSelection();
+      else foldEvery();
+      return;
+    }
+    if (!row) return;
+    const id = row.node.id;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        stop();
+        const by = event.key === 'ArrowDown' ? 1 : -1;
+        if (event.altKey) nudge(by);
+        else moveFocus(at + by, event.shiftKey);
+        return;
+      }
+      case 'ArrowRight':
+      case 'ArrowLeft': {
+        stop();
+        const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+        const inward = (event.key === 'ArrowRight') !== rtl;
+        if (inward) {
+          if (!row.hasChildren) return;
+          if (!row.open) toggle(id, event.altKey);
+          else moveFocus(at + 1, false);
+        } else if (row.open) toggle(id, false);
+        else if (row.parent !== null && rowAt.has(row.parent)) moveFocus(rowAt.get(row.parent)!, false);
+        return;
+      }
+      case 'Home':
+        stop();
+        moveFocus(0, event.shiftKey);
+        return;
+      case 'End':
+        stop();
+        moveFocus(rows.length - 1, event.shiftKey);
+        return;
+      case 'PageUp':
+      case 'PageDown': {
+        stop();
+        const sc = scroller.current;
+        const pitch = (rowElement(id)?.offsetHeight ?? 0) || 1;
+        const page = Math.max(1, Math.floor((sc?.clientHeight ?? pitch * 10) / pitch) - 1);
+        moveFocus(at + (event.key === 'PageDown' ? page : -page), event.shiftKey);
+        return;
+      }
+      case 'Enter':
+      case 'F2':
+        if (event.shiftKey || meta || event.altKey) return;
+        stop();
+        startRename(id);
+        return;
+      case 'Backspace':
+      case 'Delete':
+        if (!latest.current.onDelete || !ordered.length) return;
+        stop();
+        latest.current.onDelete(ordered);
+        return;
+      case 'Escape': {
+        if (!selected.length) return;
+        stop();
+        const up = index.get(ordered[0] ?? '')?.parent ?? null;
+        if (up !== null && ordered.length === 1) {
+          const i = rowAt.get(up);
+          if (i !== undefined) moveFocus(i, false);
+          else select([up], 'replace');
+        } else select([], 'replace');
+        return;
+      }
+    }
+    // Typing a name: the next row whose name starts with the letters typed.
+    if (event.key.length === 1 && event.key !== ' ' && !meta && !event.altKey) {
+      const found = typeahead(event.key, rows.map((r) => r.node.name), at);
+      if (found >= 0) {
+        stop();
+        moveFocus(found, false);
+      }
+    }
+  };
+
+  // -------------------------------------------------------------------------------------- presses and hover
+  const rowOf = (target: EventTarget | null): string | null => {
+    const el = (target as Element | null)?.closest?.<HTMLElement>('.pu-layerrow[role="treeitem"]');
+    return el && tree.current?.contains(el) ? (el.dataset.id ?? null) : null;
+  };
+  // Under a finger a rename is a double tap on the name (two taps on one row's name within DOUBLE_TAP ms); a second
+  // single tap does nothing, so a tap to check a row or the start of a scroll never raises the keyboard.
+  const lastTap = useRef<{ id: string; at: number } | null>(null);
+  const onClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    if (swallowClick.current) {
+      swallowClick.current = false;
+      return;
+    }
+    const id = rowOf(event.target);
+    if (id === null || renaming === id) return;
+    const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey;
+    if (lastPointer.current === 'touch') {
+      const onName = Boolean((event.target as Element).closest('.pu-layerrow__name'));
+      const was = lastTap.current;
+      const now = performance.now();
+      lastTap.current = onName ? { id, at: now } : null;
+      if (plain && onName && was && was.id === id && now - was.at <= DOUBLE_TAP) {
+        lastTap.current = null;
+        startRename(id);
+        return;
+      }
+    }
+    setFocused(id);
+    // A press on the one chosen row changes nothing: no choice is sent again.
+    if (plain && selected.length === 1 && selected[0] === id) {
+      anchor.current = id;
+      return;
+    }
+    choose(id, event);
+  };
+  const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    // A finger's double tap is heard by its taps, on the name only (above).
+    if (lastPointer.current === 'touch') return;
+    const id = rowOf(event.target);
+    if (id !== null && !(event.target as Element).closest('.pu-layerrow__twist, .pu-layerrow__act')) startRename(id);
+  };
+  const hovered = useRef<string | null>(null);
+  const hover = (id: string | null): void => {
+    if (hovered.current === id) return;
+    hovered.current = id;
+    latest.current.onHover?.(id);
+  };
+  const onFocus = (event: ReactFocusEvent<HTMLDivElement>): void => {
+    const id = rowOf(event.target);
+    if (id !== null && id !== focusedOwn) setFocused(id);
+  };
+
+  // --------------------------------------------------------------------------------------------- the menu
+  const rowMenuOpens = (id: string): void => {
+    setLifting(null);
+    if (!chosen.has(id)) {
+      anchor.current = id;
+      select([id], 'replace');
+    }
+    setFocused(id);
+  };
+
+  // ------------------------------------------------------------------------------------------------ drawing
+  const draw = (i: number): ReactNode => {
+    const r = rows[i]!;
+    const node = r.node;
+    const id = node.id;
+    const rowProps: LayerRowProps = {
+      ...vr.rowProps(i),
+      node,
+      kind: kinds[node.kind] ?? unmapped(node.kind),
+      depth: r.depth,
+      level: r.level,
+      setSize: r.setSize,
+      posInSet: r.posInSet,
+      hasChildren: r.hasChildren,
+      open: r.open,
+      selected: chosen.has(id),
+      holdsSelected: holds.has(id),
+      focused: id === focusedId,
+      renaming: renaming === id,
+      lifted: Boolean(drag?.ids.includes(id)) || lifting === id,
+      dropInto: drag?.into === id,
+      dimmed: solo !== null && solo !== id,
+      solo: solo === id,
+      nameCut,
+      onToggle: (all) => toggle(id, all),
+      onRenameEnd: (name) => renameEnd(id, name),
+      onEye: (alt) => {
+        if (alt) latest.current.onSolo?.(solo === id ? null : id);
+        else hideAll([id]);
+      },
+      onLock: () => lockAll([id]),
+      menu: linesFor(id),
+      onMenu: () => rowMenuOpens(id),
+      onLift: () => {
+        if (!latest.current.onMove) return;
+        setLifting(id);
+        const view = root.current?.ownerDocument.defaultView;
+        const off = (): void => {
+          view?.removeEventListener('pointerup', off, true);
+          view?.removeEventListener('pointercancel', off, true);
+          if (!dragNow.current) setLifting(null);
+        };
+        view?.addEventListener('pointerup', off, true);
+        view?.addEventListener('pointercancel', off, true);
+      },
+    };
+    if (query) rowProps.query = query;
+    if (r.ordinal !== undefined) rowProps.ordinal = r.ordinal;
+    const own = props.renderRow?.(node, rowProps);
+    return own === undefined ? h(LayerRow, { key: id, ...rowProps }) : h('div', { key: id, style: { display: 'contents' } }, own);
+  };
+
+  const label = props.label ?? words.layers;
+  const showPath = props.path ?? long;
+  const sticky = vr.sticky === null ? null : rows[vr.sticky];
+
+  return h(
+    'div',
+    {
+      ref: joinRefs<HTMLDivElement | null>(root, props.ref),
+      className: cx('pu-layers', props.className),
+      'data-finding': words$.length || kindsOn.size ? '' : undefined,
+      'data-dragging': drag ? '' : undefined,
+    },
+    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onSelect: (ids) => select(ids, 'replace'), close: () => {
+      setQuery('');
+      setKindsOn(new Set());
+      setFinding(false);
+      wantFocus.current = true;
+    } }) : null,
+    h(
+      'div',
+      { key: 'scroll', ref: ownScroller, className: 'pu-layers__scroller' },
+      sticky
+        ? h(StickyHead, {
+            row: sticky,
+            kind: kinds[sticky.node.kind] ?? unmapped(sticky.node.kind),
+            onPress: () => vr.scrollToIndex(vr.sticky ?? 0, 'nearest'),
+          })
+        : null,
+      rows.length === 0 && (words$.length || kindsOn.size)
+        ? h('p', { className: 'pu-layers__none' }, words.noneFound(query))
+        : h(
+            'div',
+            {
+              ref: treeRef,
+              role: 'tree',
+              className: 'pu-layers__tree',
+              'aria-label': label,
+              'aria-multiselectable': true,
+              ...vr.listProps,
+              onKeyDown,
+              onClick,
+              onDoubleClick,
+              onFocus,
+              onPointerDownCapture,
+              onPointerOver: (event: ReactPointerEvent) => hover(rowOf(event.target)),
+              onPointerLeave: () => hover(null),
+            },
+            vr.indices.map(draw),
+            h('i', { key: 'drop', ref: line, className: 'pu-layers__drop', hidden: true, 'aria-hidden': true }),
+          ),
+    ),
+    showPath ? h(PathFoot, { key: 'path', words, ordered, index, kinds, anyOpen, onCrumb: (id: string) => {
+      anchor.current = id;
+      select([id], 'replace');
+      openToSelection([id]);
+    }, onOpenTo: () => openToSelection(), onFoldEvery: foldEvery }) : null,
+  );
+}
+
+/** The group of the first row in view, drawn at the tree's top; a press scrolls to it. A copy for the eye alone. */
+function StickyHead(props: { row: TreeRow; kind: LayerKind; onPress(): void }): JSX.Element {
+  const { row, kind } = props;
+  return h(
+    'div',
+    { className: 'pu-layers__sticky', 'aria-hidden': true, onClick: props.onPress },
+    h(
+      'div',
+      { className: 'pu-layerrow', 'data-sticky': '', 'data-pu-kind-hue': String(kind.hue), style: { '--pu-layerrow-depth': row.depth } as CSSProperties },
+      h('span', { className: 'pu-layerrow__twist', 'data-open': '' }, h(ChevronRightIcon, { size: 'sm', className: 'pu-layerrow__chevron' })),
+      h('span', { className: 'pu-layerrow__kind' }, drawIcon(kind.icon)),
+      h('span', { className: 'pu-layerrow__name', dir: 'auto' }, row.node.name),
+    ),
+  );
+}
+
+type FindBarProps = {
+  words: LayersMessages;
+  query: string;
+  setQuery(q: string): void;
+  field: { current: HTMLInputElement | null };
+  nodes: readonly LayerNode[];
+  kinds: Readonly<Record<string, LayerKind>>;
+  kindsOn: ReadonlySet<string>;
+  setKindsOn(next: ReadonlySet<string>): void;
+  hits: readonly string[] | null;
+  onSelect(ids: string[]): void;
+  close(): void;
+};
+
+/** ⌘ F: the field across the head, "N found" at its end, a chip per kind present (⇧ adds), and Select all found. */
+function FindBar(props: FindBarProps): JSX.Element {
+  const { words, query, kinds, kindsOn, hits } = props;
+  const present = useMemo(() => {
+    const seen = new Set<string>();
+    const visit = (list: readonly LayerNode[]): void => {
+      for (const n of list) {
+        seen.add(n.kind);
+        if (n.children) visit(n.children);
+      }
+    };
+    visit(props.nodes);
+    return [...seen];
+  }, [props.nodes]);
+  return h(
+    'div',
+    { className: 'pu-layers__find' },
+    h(
+      'label',
+      { className: 'pu-layers__field' },
+      h(SearchIcon, { size: 'sm' }),
+      h('input', {
+        ref: props.field,
+        type: 'search',
+        className: 'pu-layers__input',
+        value: query,
+        'aria-label': words.find,
+        placeholder: words.find,
+        spellCheck: false,
+        onChange: (event: { currentTarget: HTMLInputElement }) => props.setQuery(event.currentTarget.value),
+        onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          props.close();
+        },
+      }),
+      hits ? h('span', { className: 'pu-layers__count', 'aria-live': 'polite' }, words.found(hits.length)) : null,
+    ),
+    h(
+      'div',
+      { className: 'pu-layers__chips', role: 'group', 'aria-label': words.kinds },
+      present.map((key) => {
+        const kind = kinds[key] ?? unmapped(key);
+        const on = kindsOn.has(key);
+        return h(IconButton, {
+          key,
+          icon: kind.icon,
+          label: kind.name,
+          pressed: on,
+          className: 'pu-layers__chip',
+          'data-pu-kind-hue': String(kind.hue),
+          onClick: (event: ReactMouseEvent) => {
+            const next = new Set(event.shiftKey ? kindsOn : []);
+            if (on) next.delete(key);
+            else next.add(key);
+            props.setKindsOn(next);
+          },
+        } as Parameters<typeof IconButton>[0]);
+      }),
+      h(
+        'button',
+        { type: 'button', className: 'pu-layers__all', disabled: !hits || hits.length === 0, onClick: () => props.onSelect([...(hits ?? [])]) },
+        words.selectFound,
+      ),
+    ),
+  );
+}
+
+type PathFootProps = {
+  words: LayersMessages;
+  ordered: readonly string[];
+  index: ReturnType<typeof indexTree>;
+  kinds: Readonly<Record<string, LayerKind>>;
+  anyOpen: boolean;
+  onCrumb(id: string): void;
+  onOpenTo(): void;
+  onFoldEvery(): void;
+};
+
+/** The foot: the selection's groups as buttons (past three, "…" and the last two), then two tools. */
+function PathFoot(props: PathFootProps): JSX.Element {
+  const { words, ordered, index, kinds } = props;
+  let body: ReactNode;
+  if (ordered.length === 1) {
+    const chain: string[] = [];
+    for (let at: string | null = ordered[0]!; at !== null; at = index.get(at)?.parent ?? null) chain.unshift(at);
+    const shown: (string | null)[] = chain.length > 3 ? [null, ...chain.slice(-2)] : chain;
+    const nameOf = (id: string): string => index.get(id)?.node.name ?? id;
+    body = shown.map((id, i) =>
+      h(
+        'span',
+        { key: id ?? '…', className: 'pu-layers__part' },
+        i ? h(ChevronRightIcon, { size: 'sm', className: 'pu-layers__sep' }) : null,
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'pu-layers__crumb',
+            'data-last': i === shown.length - 1 || undefined,
+            'aria-current': i === shown.length - 1 ? 'location' : undefined,
+            'aria-label': id === null ? chain.slice(0, -2).map(nameOf).join(', ') : undefined,
+            onClick: () => props.onCrumb(id ?? chain[0]!),
+          },
+          id === null ? '…' : nameOf(id),
+        ),
+      ),
+    );
+  } else if (ordered.length > 1) {
+    const kindKeys = [...new Set(ordered.map((id) => index.get(id)?.node.kind ?? ''))];
+    const said = kindKeys.length === 1 ? words.allKind((kinds[kindKeys[0]!] ?? unmapped(kindKeys[0]!)).name) : words.kindsCount(kindKeys.length);
+    body = h('span', { className: 'pu-layers__many' }, words.selectedCount(ordered.length, said));
+  } else body = h('span', { className: 'pu-layers__many' }, words.nothingSelected);
+  return h(
+    'div',
+    { className: 'pu-layers__foot' },
+    h('nav', { className: 'pu-layers__path', 'aria-label': words.path }, body),
+    h(IconButton, { icon: TargetIcon, label: words.openToSelection, keys: '⌥ ⇧ L', onClick: props.onOpenTo }),
+    h(IconButton, { icon: CollapseIcon, label: props.anyOpen ? words.foldAll : words.openAll, keys: '⌥ L', onClick: props.onFoldEvery }),
+  );
+}

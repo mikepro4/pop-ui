@@ -1,0 +1,791 @@
+// Layers: the tree pattern counted whole, one tab stop; choosing by a press, ⇧, the command key, the arrows and a
+// typed name; groups by the arrows across a fold; rename in place (one commit, Esc and an empty name put it back,
+// focus back on the row); hide, lock and solo; a drag that moves before, after and into, refuses its own children,
+// opens a folded group after a rest, scrolls near the ends and is one commit (Esc: none); ⌥ ↑ ↓; find; a long list
+// drawn in part; the menu by a right click (the row chosen first), by ⇧ F10, and inside a registry's provider.
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState } from 'react';
+import { Layers, type LayersProps } from './layer-tree.ts';
+import { LayerRow } from './layer-row.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { middleCut, moveLayers, nudgeLayers, flattenTree, indexTree, placesOf, type LayerFlag, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
+import { useHistory, type History } from './use-history.ts';
+import { TextIcon, ImageIcon, GroupIcon } from '../icons/icons.ts';
+import type { Commit } from './types.ts';
+
+useTestClock();
+let undoLayout: (() => void) | null = null;
+afterEach(() => {
+  cleanup();
+  undoLayout?.();
+  undoLayout = null;
+});
+
+const KINDS = {
+  text: { name: 'Text', icon: TextIcon, hue: 1 as const },
+  picture: { name: 'Picture', icon: ImageIcon, hue: 4 as const },
+  group: { name: 'Group', icon: GroupIcon, hue: 'group' as const },
+};
+
+/** Rows of `row` px, a scroller `view` px tall at the window's top; the tree starts at the scroller's top. */
+function layout(row = 28, view = 540): void {
+  const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
+  const kept = new Map<string, PropertyDescriptor | undefined>();
+  const tops = new WeakMap<HTMLElement, number>();
+  const find = (name: string): PropertyDescriptor | undefined => {
+    let owner: object | null = dom.HTMLElement.prototype;
+    while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+    return owner ? Object.getOwnPropertyDescriptor(owner, name) : undefined;
+  };
+  const isScroller = (el: HTMLElement) => el.classList?.contains('pu-layers__scroller');
+  const isRow = (el: HTMLElement) => el.classList?.contains('pu-layerrow');
+  const isTree = (el: HTMLElement) => el.classList?.contains('pu-layers__tree');
+  const treeHeight = (el: HTMLElement) => parseFloat(el.style.height) || el.querySelectorAll('.pu-layerrow[role="treeitem"]').length * row;
+  const own = (name: string, get: (el: HTMLElement) => number | undefined, set?: (el: HTMLElement, v: number) => boolean) => {
+    const had = find(name);
+    kept.set(name, Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name));
+    Object.defineProperty(dom.HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return get(this) ?? (had?.get ? had.get.call(this) : had?.value);
+      },
+      set(this: HTMLElement, v: number) {
+        if (!set?.(this, v)) had?.set?.call(this, v);
+      },
+    });
+  };
+  own('offsetHeight', (el) => (isRow(el) ? row : isScroller(el) ? view : isTree(el) ? treeHeight(el) : undefined));
+  own('clientHeight', (el) => (isScroller(el) ? view : undefined));
+  own('clientTop', (el) => (isScroller(el) ? 0 : undefined));
+  own('scrollHeight', (el) => (isScroller(el) ? Math.max(view, treeHeight(el.querySelector('.pu-layers__tree') as HTMLElement)) : undefined));
+  own('scrollTop', (el) => (isScroller(el) ? (tops.get(el) ?? 0) : undefined), (el, v) => {
+    if (!isScroller(el)) return false;
+    const max = Math.max(0, treeHeight(el.querySelector('.pu-layers__tree') as HTMLElement) - view);
+    const was = tops.get(el) ?? 0;
+    tops.set(el, Math.min(max, Math.max(0, v)));
+    // A browser tells a scroll by a scroll event, at the next frame.
+    if (tops.get(el) !== was) dom.requestAnimationFrame(() => el.dispatchEvent(new dom.Event('scroll')));
+    return true;
+  });
+  const rect = proto.getBoundingClientRect as () => DOMRect;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const box = (top: number, height: number) => ({ left: 0, x: 0, top, y: top, width: 240, height, right: 240, bottom: top + height, toJSON() {} }) as DOMRect;
+    if (isScroller(this)) return box(0, view);
+    if (isTree(this)) {
+      const sc = this.closest('.pu-layers__scroller') as HTMLElement;
+      return box(-(tops.get(sc) ?? 0), treeHeight(this));
+    }
+    return rect.call(this);
+  };
+  undoLayout = () => {
+    proto.getBoundingClientRect = rect;
+    for (const [name, had] of kept) {
+      if (had) Object.defineProperty(dom.HTMLElement.prototype, name, had);
+      else delete proto[name];
+    }
+  };
+}
+
+const leaf = (id: string, name = id, kind = 'text', more: Partial<LayerNode> = {}): LayerNode => ({ id, kind, name, ...more });
+/** a, b, G (c, d, H (e)), f */
+const TREE: LayerNode[] = [leaf('a', 'Alpha'), leaf('b', 'Bravo', 'picture'), { id: 'G', kind: 'group', name: 'Group', children: [leaf('c', 'Charlie'), leaf('d', 'Delta'), { id: 'H', kind: 'group', name: 'Inner', children: [leaf('e', 'Echo')] }] }, leaf('f', 'Foxtrot')];
+
+type Heard = { select: [string[], string][]; move: Commit<readonly LayerPlace[]>[]; rename: [string, Commit<string>][]; hide: Commit<readonly LayerFlag[]>[]; lock: Commit<readonly LayerFlag[]>[]; solo: (string | null)[]; remove: (readonly string[])[]; open: string[][]; hover: (string | null)[]; renders: number };
+const heard = (): Heard => ({ select: [], move: [], rename: [], hide: [], lock: [], solo: [], remove: [], open: [], hover: [], renders: 0 });
+
+/** A host that keeps the selection and applies nothing else (unless `apply`), so what Layers sends is what we read. */
+function Host(props: { nodes?: LayerNode[]; selected?: string[]; got: Heard; more?: Partial<LayersProps> }) {
+  const [selected, setSelected] = useState<string[]>(props.selected ?? []);
+  props.got.renders += 1;
+  return h(Layers, {
+    nodes: props.nodes ?? TREE,
+    kinds: KINDS,
+    selected,
+    onSelect: (ids, how) => {
+      props.got.select.push([ids, how]);
+      setSelected(ids);
+    },
+    onOpenChange: (open) => props.got.open.push(open),
+    onMove: (c) => props.got.move.push(c),
+    onRename: (id, c) => props.got.rename.push([id, c]),
+    onHide: (c) => props.got.hide.push(c),
+    onLock: (c) => props.got.lock.push(c),
+    onSolo: (id) => props.got.solo.push(id),
+    onDelete: (ids) => props.got.remove.push(ids),
+    onHover: (id) => props.got.hover.push(id),
+    ...props.more,
+  });
+}
+
+const rowEl = (id: string) => dom.document.querySelector<HTMLElement>(`.pu-layerrow[role="treeitem"][data-id="${id}"]`);
+const ids = () => Array.from(dom.document.querySelectorAll<HTMLElement>('.pu-layerrow[role="treeitem"]')).map((r) => r.dataset.id);
+const click = (el: Element, more: { shiftKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}) => fire(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...more }));
+const press = (el: Element, name: string, more: { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}, code?: string) =>
+  act(() => {
+    el.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, ...(code ? { code } : {}), ...more }));
+  });
+const focusRow = (id: string) => act(() => rowEl(id)!.focus());
+const active = () => (dom.document.activeElement as HTMLElement | null)?.dataset?.id ?? dom.document.activeElement?.className ?? null;
+
+// ------------------------------------------------------------------------------------------------- the model
+
+test('the model: rows of open groups with their level, size and place; a move refused into its own children', () => {
+  const rows = flattenTree(TREE, (id) => id === 'G');
+  assert.deepEqual(rows.map((r) => `${r.node.id}:${r.level}:${r.posInSet}/${r.setSize}`), ['a:1:1/4', 'b:1:2/4', 'G:1:3/4', 'c:2:1/3', 'd:2:2/3', 'H:2:3/3', 'f:1:4/4']);
+  assert.equal(moveLayers(TREE, ['G'], { target: 'e', where: 'before' }), null, 'a group into its own child');
+  assert.equal(moveLayers(TREE, ['G'], { target: 'H', where: 'into' }), null);
+  const moved = moveLayers(TREE, ['a'], { target: 'H', where: 'into' })!;
+  assert.deepEqual(placesOf(indexTree(moved), ['a']), [{ id: 'a', parent: 'H', index: 0 }]);
+  const out = moveLayers(TREE, ['e'], { target: 'f', where: 'after' })!;
+  assert.deepEqual(placesOf(indexTree(out), ['e']), [{ id: 'e', parent: null, index: 4 }]);
+});
+
+test('the model: ⌥ ↑ ↓ moves each run of chosen layers one place among its own group, and nothing at the edge', () => {
+  const up = nudgeLayers(TREE, ['b', 'G'], -1)!;
+  assert.deepEqual(up.map((n) => n.id), ['b', 'G', 'a', 'f']);
+  assert.equal(nudgeLayers(TREE, ['a'], -1), null, 'the first cannot go up');
+  const down = nudgeLayers(TREE, ['c'], 1)!;
+  assert.deepEqual(down[2]!.children!.map((n) => n.id), ['d', 'c', 'H']);
+});
+
+test('the model: a long name cut in the middle keeps its last 11 letters, or from a word near there; 16 letters stand whole', () => {
+  assert.equal(middleCut('Sixteen letters!'), null);
+  const cut = middleCut('A very long layer name, thirty')!;
+  assert.equal(cut.head + cut.tail, 'A very long layer name, thirty');
+  assert.ok(cut.tail.length >= 8 && cut.tail.length <= 14, cut.tail);
+  assert.equal(middleCut('Price line of the year 2024')!.tail.endsWith('2024'), true);
+  assert.equal(middleCut('abcdefghijklmnopqrstuvwxyz')!.tail, 'pqrstuvwxyz', 'no space: the last 11');
+});
+
+// --------------------------------------------------------------------------------------------- the pattern
+
+test('a tree of treeitems, each with its level, its group’s size, its place and its kind in its name; one tab stop', () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got }));
+  const tree = m.find('[role="tree"]')!;
+  assert.equal(tree.getAttribute('aria-label'), 'Layers');
+  assert.equal(tree.getAttribute('aria-multiselectable'), 'true');
+  const c = rowEl('c')!;
+  assert.equal(c.getAttribute('aria-label'), 'Charlie, text layer');
+  assert.equal(c.getAttribute('aria-level'), '2');
+  assert.equal(c.getAttribute('aria-setsize'), '3');
+  assert.equal(c.getAttribute('aria-posinset'), '1');
+  assert.equal(c.getAttribute('aria-selected'), 'false');
+  assert.equal(rowEl('G')!.getAttribute('aria-expanded'), 'true');
+  assert.ok(rowEl('a')!.getAttribute('aria-expanded') === null);
+  assert.equal(m.all('.pu-layers [tabindex="0"]').length, 1, 'one tab stop');
+  assert.equal(m.all('.pu-layerrow__act[tabindex], .pu-layerrow button').length, 0, 'the actions are not tab stops');
+  assert.ok(m.all('.pu-layerrow__act').every((a) => a.getAttribute('aria-hidden') === 'true'), 'hidden from readers');
+});
+
+test('a row’s description says its marks in their order: keyed, moves, loading, failed with its reason, hidden, locked, its tags', () => {
+  layout();
+  const node = leaf('x', 'Title', 'text', { hidden: true, locked: true, marks: { tags: [{ label: 'effects', count: 2 }], failed: 'gone', loading: 0.5, moves: true, keyed: true } });
+  const m = mount(h(LayerRow, { node, kind: KINDS.text, depth: 0, level: 1, setSize: 9, posInSet: 2 }));
+  const row = m.find('.pu-layerrow')!;
+  const said = dom.document.getElementById(row.getAttribute('aria-describedby')!)!.textContent;
+  assert.equal(said, 'keyed, moves, loading, 50%, could not be drawn: gone, hidden, locked, effects 2');
+  assert.equal(row.getAttribute('aria-label'), 'Title, text layer');
+});
+
+// ------------------------------------------------------------------------------------------------- choosing
+
+test('a press chooses one; ⇧ a range from the anchor; the command key toggles one', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('b')!);
+  click(rowEl('d')!, { shiftKey: true });
+  click(rowEl('f')!, { metaKey: true });
+  click(rowEl('c')!, { metaKey: true });
+  assert.deepEqual(got.select, [
+    [['b'], 'replace'],
+    [['b', 'G', 'c', 'd'], 'range'],
+    [['b', 'G', 'c', 'd', 'f'], 'toggle'],
+    [['b', 'G', 'd', 'f'], 'toggle'],
+  ]);
+});
+
+test('⇧ ↓ three times from the anchor chooses four rows; ⇧ ↑ shrinks them one at a time; focus follows', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('a')!);
+  focusRow('a');
+  for (let i = 0; i < 3; i += 1) press(dom.document.activeElement!, 'ArrowDown', { shiftKey: true });
+  assert.deepEqual(got.select.at(-1), [['a', 'b', 'G', 'c'], 'range']);
+  assert.equal(active(), 'c');
+  press(dom.document.activeElement!, 'ArrowUp', { shiftKey: true });
+  assert.deepEqual(got.select.at(-1), [['a', 'b', 'G'], 'range']);
+  press(dom.document.activeElement!, 'ArrowDown');
+  assert.deepEqual(got.select.at(-1), [['c'], 'replace'], 'a plain arrow chooses one');
+});
+
+test('the arrows across a fold: ← folds an open group, ↓ passes over what it holds, → opens it, → again its first row, ← its group', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('G')!);
+  focusRow('G');
+  press(rowEl('G')!, 'ArrowLeft');
+  assert.equal(rowEl('G')!.getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
+  press(rowEl('G')!, 'ArrowDown');
+  assert.deepEqual(got.select.at(-1), [['f'], 'replace']);
+  press(rowEl('f')!, 'ArrowUp');
+  press(rowEl('G')!, 'ArrowRight');
+  assert.equal(rowEl('G')!.getAttribute('aria-expanded'), 'true');
+  press(rowEl('G')!, 'ArrowRight');
+  assert.deepEqual(got.select.at(-1), [['c'], 'replace']);
+  assert.equal(active(), 'c');
+  press(rowEl('c')!, 'ArrowLeft');
+  assert.deepEqual(got.select.at(-1), [['G'], 'replace']);
+  // ⌥ → opens every group inside.
+  press(rowEl('G')!, 'ArrowLeft');
+  act(() => rowEl('G')!.focus());
+  press(rowEl('G')!, 'ArrowRight', { altKey: true });
+  assert.ok(rowEl('e'), 'the inner group opened too');
+});
+
+test('Home, End and typing a name move the choice; ⌘ A chooses every row in view; Esc goes up a group, then to nothing', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('c')!);
+  focusRow('c');
+  press(rowEl('c')!, 'End');
+  assert.deepEqual(got.select.at(-1), [['f'], 'replace']);
+  press(rowEl('f')!, 'Home');
+  assert.deepEqual(got.select.at(-1), [['a'], 'replace']);
+  press(rowEl('a')!, 'd');
+  assert.deepEqual(got.select.at(-1), [['d'], 'replace'], 'typed “d”: Delta');
+  press(rowEl('d')!, 'Escape');
+  assert.deepEqual(got.select.at(-1), [['G'], 'replace'], 'up one group');
+  press(rowEl('G')!, 'Escape');
+  assert.deepEqual(got.select.at(-1), [[], 'replace'], 'then nothing');
+  press(rowEl('G')!, 'a', { metaKey: true }, 'KeyA');
+  assert.deepEqual(got.select.at(-1), [['a', 'b', 'G', 'c', 'd', 'H', 'e', 'f'], 'replace']);
+});
+
+test('controlled: a host that ignores a move keeps the rows where they were; the tree keeps no copy', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('a')!);
+  focusRow('a');
+  press(rowEl('a')!, 'ArrowDown', { altKey: true });
+  assert.equal(got.move.length, 1);
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'c', 'd', 'H', 'e', 'f'], 'not moved: the host did not apply it');
+});
+
+// --------------------------------------------------------------------------------------------------- rename
+
+test('rename: F2, ↵ and a double-click open the field on the name; ↵ keeps it trimmed, one commit; focus back on the row', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('b')!);
+  focusRow('b');
+  for (const how of ['F2', 'Enter', 'double']) {
+    if (how === 'double') fire(rowEl('b')!.querySelector('.pu-layerrow__name')!, new dom.MouseEvent('dblclick', { bubbles: true }));
+    else press(rowEl('b')!, how);
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+    assert.ok(field, how);
+    same(dom.document.activeElement, field, `${how}: the field has the keyboard`);
+    act(() => {
+      field.value = `  New ${how}  `;
+    });
+    press(field, 'Enter');
+    assert.ok(dom.document.querySelector('.pu-layerrow__field') === null);
+    same(dom.document.activeElement, rowEl('b'), `${how}: focus back on the row`);
+  }
+  assert.deepEqual(got.rename.map(([id, c]) => [id, c.value, c.from, c.label, c.gesture.split(':')[0]]), [
+    ['b', 'New F2', 'Bravo', 'Rename', 'type'],
+    ['b', 'New Enter', 'Bravo', 'Rename', 'type'],
+    ['b', 'New double', 'Bravo', 'Rename', 'type'],
+  ]);
+});
+
+test('rename: Esc, an empty name and the same name put it back with no commit; leaving the field keeps it', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  click(rowEl('b')!);
+  focusRow('b');
+  const open = () => {
+    press(rowEl('b')!, 'F2');
+    return dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+  };
+  let field = open();
+  act(() => void (field.value = 'Gone'));
+  press(field, 'Escape');
+  field = open();
+  act(() => void (field.value = '   '));
+  press(field, 'Enter');
+  field = open();
+  press(field, 'Enter');
+  assert.equal(got.rename.length, 0);
+  same(dom.document.activeElement, rowEl('b'));
+  field = open();
+  act(() => void (field.value = 'Kept'));
+  act(() => field.blur());
+  assert.deepEqual(got.rename.map(([, c]) => c.value), ['Kept']);
+});
+
+// ------------------------------------------------------------------------------------------ hide, lock, solo
+
+test('the eye and the lock: one commit each, a list of one; ⌥ on the eye is solo (no commit); a press on them chooses nothing', () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got, selected: ['a', 'b'] }));
+  click(rowEl('c')!.querySelector('[data-act="eye"]')!);
+  click(rowEl('c')!.querySelector('[data-act="lock"]')!);
+  click(rowEl('c')!.querySelector('[data-act="eye"]')!, { altKey: true });
+  assert.deepEqual(got.hide.map((c) => [c.value, c.from, c.label]), [[[{ id: 'c', on: true }], [{ id: 'c', on: false }], 'Hide']]);
+  assert.deepEqual(got.lock.map((c) => [c.value, c.from, c.label]), [[[{ id: 'c', on: true }], [{ id: 'c', on: false }], 'Lock']]);
+  assert.deepEqual(got.solo, ['c']);
+  assert.deepEqual(got.select, [], 'a press on an action chooses nothing');
+  m.render(h(Host, { got, more: { solo: 'c' } }));
+  assert.equal(m.all('.pu-layerrow[data-dimmed]').length, 7, 'every other row dimmed');
+});
+
+test('⇧ ⌘ H and ⇧ ⌘ L on the chosen rows: ONE commit each, every row in it with its own state before; a mixed choice is hidden whole', () => {
+  layout();
+  const got = heard();
+  const nodes = [leaf('a', 'Alpha'), leaf('b', 'Bravo', 'text', { hidden: true }), leaf('c', 'Charlie')];
+  mount(h(Host, { got, nodes, selected: ['a', 'b', 'c'] }));
+  focusRow('a');
+  press(rowEl('a')!, 'h', { metaKey: true, shiftKey: true }, 'KeyH');
+  press(rowEl('a')!, 'l', { metaKey: true, shiftKey: true }, 'KeyL');
+  assert.equal(got.hide.length, 1, 'one commit for three rows');
+  assert.deepEqual(got.hide[0]!.value, [{ id: 'a', on: true }, { id: 'b', on: true }, { id: 'c', on: true }], 'not all hidden: all hidden');
+  assert.deepEqual(got.hide[0]!.from, [{ id: 'a', on: false }, { id: 'b', on: true }, { id: 'c', on: false }], 'each its own before');
+  assert.equal(got.hide[0]!.label, 'Hide');
+  assert.equal(got.lock.length, 1);
+  assert.deepEqual(got.lock[0]!.value.map((f) => f.id), ['a', 'b', 'c']);
+});
+
+/** A host that applies every commit and records it with the library's own history. */
+let hist: History | null = null;
+let nodesNow: readonly LayerNode[] = [];
+function Recorded(props: { start: LayerNode[]; selected: string[] }) {
+  const [nodes, setNodes] = useState<readonly LayerNode[]>(props.start);
+  const [solo, setSolo] = useState<string | null>(null);
+  nodesNow = nodes;
+  const history = useHistory();
+  hist = history;
+  const apply = (key: 'hidden' | 'locked') => (flags: readonly LayerFlag[]) =>
+    setNodes((now) => now.map((n) => {
+      const f = flags.find((x) => x.id === n.id);
+      return f ? { ...n, [key]: f.on } : n;
+    }));
+  return h(Layers, {
+    nodes,
+    kinds: KINDS,
+    selected: props.selected,
+    onSelect: () => undefined,
+    solo,
+    onSolo: setSolo,
+    onHide: (c) => {
+      apply('hidden')(c.value);
+      history.record(c, apply('hidden'));
+    },
+    onLock: (c) => {
+      apply('locked')(c.value);
+      history.record(c, apply('locked'));
+    },
+  });
+}
+const state = () => nodesNow.map((n) => `${n.id}:${n.hidden ? 'H' : '-'}${n.locked ? 'L' : '-'}`).join(' ');
+
+test('with useHistory: hide many and lock many by the keys, a solo between; each undo puts every row back exactly, each redo forward', async () => {
+  layout();
+  const start = [leaf('a', 'Alpha'), leaf('b', 'Bravo', 'text', { hidden: true }), leaf('c', 'Charlie')];
+  mount(h(Recorded, { start, selected: ['a', 'b', 'c'] }));
+  focusRow('a');
+  press(rowEl('a')!, 'h', { metaKey: true, shiftKey: true }, 'KeyH');
+  assert.equal(state(), 'a:H- b:H- c:H-');
+  click(rowEl('a')!.querySelector('[data-act="eye"]')!, { altKey: true });
+  press(rowEl('a')!, 'l', { metaKey: true, shiftKey: true }, 'KeyL');
+  assert.equal(state(), 'a:HL b:HL c:HL');
+  assert.equal(hist!.steps.length, 2, 'two steps: the solo is a way of looking, not one');
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:H- b:H- c:H-');
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:-- b:H- c:--', 'b was hidden before: it stays hidden');
+  act(() => void hist!.redo());
+  assert.equal(state(), 'a:H- b:H- c:H-');
+  act(() => void hist!.redo());
+  assert.equal(state(), 'a:HL b:HL c:HL');
+  // Again: every one is hidden now, so ⇧ ⌘ H shows every one; one undo hides them again.
+  press(rowEl('a')!, 'h', { metaKey: true, shiftKey: true }, 'KeyH');
+  assert.equal(state(), 'a:-L b:-L c:-L');
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:HL b:HL c:HL');
+});
+
+test('with useHistory: the menu’s Hide and Lock lines on the chosen rows are one step each, undone and redone exactly', async () => {
+  layout();
+  const start = [leaf('a', 'Alpha', 'text', { locked: true }), leaf('b', 'Bravo'), leaf('c', 'Charlie')];
+  const m = mount(h(Recorded, { start, selected: ['a', 'b'] }));
+  const line = (word: string) => m.all('[role="menu"] [role^="menuitem"]').find((l) => l.querySelector('.pu-menu__word')?.textContent === word)!;
+  rightClick(rowEl('a')!);
+  click(line('Hide'));
+  await waitReal(5);
+  rightClick(rowEl('b')!);
+  click(line('Lock'));
+  await waitReal(5);
+  assert.equal(state(), 'a:HL b:HL c:--');
+  assert.equal(hist!.steps.length, 2);
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:HL b:H- c:--', 'a was locked before: it stays locked');
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:-L b:-- c:--');
+  act(() => void hist!.redo());
+  act(() => void hist!.redo());
+  assert.equal(state(), 'a:HL b:HL c:--');
+});
+
+test('⌥ ↑ moves the chosen rows one place, one commit with from; ⌫ is the consumer’s delete', () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got, selected: ['d'] }));
+  focusRow('d');
+  press(rowEl('d')!, 'ArrowUp', { altKey: true });
+  assert.equal(got.move.length, 1);
+  assert.deepEqual(got.move[0]!.value, [{ id: 'd', parent: 'G', index: 0 }]);
+  assert.deepEqual(got.move[0]!.from, [{ id: 'd', parent: 'G', index: 1 }]);
+  assert.match(got.move[0]!.gesture, /^key:/);
+  press(rowEl('d')!, 'Backspace');
+  assert.deepEqual(got.remove, [['d']]);
+});
+
+// ---------------------------------------------------------------------------------------------------- drag
+
+/** A mouse drag on the tree from row `from` to the point `y` (in the tree's pixels), a frame between moves. */
+async function drag(from: string, ys: number[], end = true): Promise<void> {
+  const tree = dom.document.querySelector('.pu-layers__tree')!;
+  const row = rowEl(from)!;
+  const y0 = Number(row.dataset.index) * 28 + 14;
+  act(() => pointer(row, 'pointerdown', 20, { y: y0 }));
+  for (const y of ys) {
+    act(() => pointer(tree, 'pointermove', 20, { y }));
+    await frame();
+  }
+  if (end) {
+    act(() => pointer(tree, 'pointerup', 20, { y: ys[ys.length - 1]! }));
+    await frame();
+  }
+}
+
+test('a drag: before and after a row, into a group by its middle half; one commit with from, its gesture a drag', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  // a (row 0) to the foot of f (row 7): after f.
+  await drag('a', [20, 60, 7 * 28 + 24]);
+  assert.equal(got.move.length, 1);
+  assert.deepEqual(got.move[0]!.value, [{ id: 'a', parent: null, index: 3 }]);
+  assert.deepEqual(got.move[0]!.from, [{ id: 'a', parent: null, index: 0 }]);
+  assert.match(got.move[0]!.gesture, /^drag:/);
+  // b into H (row 5): its middle.
+  await drag('b', [60, 5 * 28 + 14]);
+  assert.deepEqual(got.move[1]!.value, [{ id: 'b', parent: 'H', index: 0 }]);
+  // f before c (row 3): the top quarter of c.
+  await drag('f', [150, 3 * 28 + 3]);
+  assert.deepEqual(got.move[2]!.value, [{ id: 'f', parent: 'G', index: 0 }]);
+  assert.equal(got.select.length, 0, 'a drag chooses nothing');
+});
+
+test('a drag of a chosen row carries every chosen row; into its own child is refused (no line, no commit)', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got, selected: ['a', 'f'] }));
+  await drag('a', [20, 2 * 28 + 2], false);
+  assert.equal(dom.document.querySelectorAll('.pu-layerrow[data-lifted]').length, 2, 'both chosen rows lifted');
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 2 * 28 + 2 }));
+  await frame();
+  assert.deepEqual(got.move.at(-1)!.value, [{ id: 'a', parent: null, index: 1 }, { id: 'f', parent: null, index: 2 }]);
+  // G into H, its own child.
+  await drag('G', [100, 5 * 28 + 14], false);
+  assert.equal(dom.document.querySelector<HTMLElement>('.pu-layers__drop')!.hidden, true, 'no line');
+  assert.equal(rowEl('H')!.hasAttribute('data-into'), false, 'no ring');
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 5 * 28 + 14 }));
+  await frame();
+  assert.equal(got.move.length, 1, 'nothing more committed');
+});
+
+test('a drag: Esc puts the rows back with no commit; React draws its start, a change of target and its end, never each move', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  const before = got.renders;
+  await drag('a', [10, 40, 41, 42, 43, 44, 45, 46, 47, 48], false);
+  const during = got.renders - before;
+  assert.ok(during <= 1, `the host drew ${during} times for ten moves`);
+  act(() => {
+    dom.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await frame();
+  assert.equal(dom.document.querySelectorAll('.pu-layerrow[data-lifted]').length, 0);
+  assert.equal(dom.document.querySelector<HTMLElement>('.pu-layers__drop')!.hidden, true);
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 48 }));
+  await frame();
+  assert.equal(got.move.length, 0);
+});
+
+test('a drag that lands where the row already stands commits nothing', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  // b (row 1) to the lower half of a (row 0): after a, which is where b is.
+  await drag('b', [40, 20]);
+  assert.equal(got.move.length, 0);
+});
+
+test('a drag resting 600 ms over a folded group opens it', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got, more: { defaultOpen: [] } }));
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
+  await drag('a', [20, 2 * 28 + 14], false);
+  assert.ok(rowEl('G')!.hasAttribute('data-into'));
+  await wait(400);
+  assert.ok(rowEl('c') === null, 'not yet');
+  await wait(300);
+  assert.ok(rowEl('c'), 'open after a rest');
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 2 * 28 + 14 }));
+  await frame();
+});
+
+test('a drag near the foot of the list scrolls it, up to 12 px a frame, and lands where the pointer is then', async () => {
+  layout(28, 280);
+  const many = Array.from({ length: 30 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+  const got = heard();
+  mount(h(Host, { got, nodes: many }));
+  const sc = dom.document.querySelector<HTMLElement>('.pu-layers__scroller')!;
+  await drag('n0', [30, 279], false);
+  for (let i = 0; i < 10; i += 1) await frame();
+  assert.ok(sc.scrollTop > 0 && sc.scrollTop <= 12 * 12, String(sc.scrollTop));
+  const scrolled = sc.scrollTop;
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 279 }));
+  await frame();
+  // The row under the pointer then, in the list's own pixels: before it in its top half (it was below n0: one less).
+  const y = 279 + scrolled;
+  const at = Math.floor(y / 28);
+  const expected = y - at * 28 < 14 ? at - 1 : at;
+  assert.equal(got.move.length, 1);
+  assert.equal(got.move[0]!.value[0]!.index, expected, `landed at ${got.move[0]!.value[0]!.index} for ${scrolled} px scrolled`);
+});
+
+// ---------------------------------------------------------------------------------------------------- find
+
+test('find: ⌘ F opens the field; a name holding the words is kept with its groups open, the words marked; kind chips; Esc clears', () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got, more: { defaultOpen: [] } }));
+  click(rowEl('a')!);
+  focusRow('a');
+  press(rowEl('a')!, 'f', { metaKey: true }, 'KeyF');
+  const field = m.find<HTMLInputElement>('.pu-layers__input')!;
+  assert.ok(field);
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!;
+    set.call(field, 'ECH');
+    field.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  assert.deepEqual(ids(), ['G', 'H', 'e'], 'kept with the groups on its way, open');
+  assert.equal(m.find('.pu-layers__count')!.textContent, '1 found');
+  assert.equal(m.find('.pu-layerrow__found')!.textContent, 'Ech');
+  assert.equal(m.find('.pu-layers')!.hasAttribute('data-finding'), true);
+  click(m.find('.pu-layers__all')!);
+  assert.deepEqual(got.select.at(-1), [['e'], 'replace']);
+  press(field, 'Escape');
+  assert.ok(m.find('.pu-layers__find') === null);
+  assert.deepEqual(ids(), ['a', 'b', 'G', 'f']);
+  // Kind chips: only pictures.
+  press(rowEl('a')!, 'f', { metaKey: true }, 'KeyF');
+  click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Picture')!);
+  assert.deepEqual(ids(), ['b']);
+  assert.equal(m.find('.pu-layers__count')!.textContent, '1 found');
+});
+
+// ----------------------------------------------------------------------------------------------- long lists
+
+function scene(n: number): LayerNode[] {
+  // Groups of 10 at the top level: n layers in all.
+  const out: LayerNode[] = [];
+  let made = 0;
+  while (made < n) {
+    const g = `g${made}`;
+    made += 1;
+    const children: LayerNode[] = [];
+    for (let i = 0; i < 9 && made < n; i += 1) children.push(leaf(`x${made++}`, `Layer ${made}`));
+    out.push({ id: g, kind: 'group', name: `Group ${out.length + 1}`, children });
+  }
+  return out;
+}
+
+test('past 40 rows: drawn in part, its groups folded but the way to the selection, the first chosen a third of the way down', async () => {
+  layout(28, 540);
+  const got = heard();
+  const nodes = scene(1200);
+  const m = mount(h(Host, { got, nodes, selected: ['x605'] }));
+  await frame();
+  await frame();
+  assert.ok(m.find('.pu-layers__tree')!.hasAttribute('data-virtual'));
+  const open = m.all('.pu-layerrow[aria-expanded="true"]').map((r) => r.dataset.id);
+  assert.deepEqual(open, ['g600'], 'only the way to the selection');
+  const sc = m.find('.pu-layers__scroller')!;
+  const at = Number(rowEl('x605')!.dataset.index);
+  assert.equal(sc.scrollTop, Math.round(at * 28 - 180));
+  assert.ok(ids().length <= 33, String(ids().length));
+  same(m.find('.pu-layers__path'), m.find('.pu-layers__foot nav'), 'the path in the foot');
+  assert.deepEqual(m.all('.pu-layers__crumb').map((b) => b.textContent), ['Group 61', 'Layer 606']);
+});
+
+test('the 133 layers of a scene: about 27 rows in the page, each counting the whole group (aria-setsize 133)', () => {
+  layout(28, 540);
+  const got = heard();
+  const nodes = Array.from({ length: 133 }, (_, i) => leaf(`s${i}`, `Layer ${i}`));
+  mount(h(Host, { got, nodes }));
+  assert.ok(ids().length >= 25 && ids().length <= 29, String(ids().length));
+  assert.equal(rowEl('s3')!.getAttribute('aria-setsize'), '133');
+  assert.equal(rowEl('s3')!.getAttribute('aria-posinset'), '4');
+});
+
+test('the focused row survives scrolling far away, and an arrow brings the list back to it', async () => {
+  layout(28, 540);
+  const got = heard();
+  const nodes = Array.from({ length: 500 }, (_, i) => leaf(`s${i}`, `Layer ${i}`));
+  const m = mount(h(Host, { got, nodes }));
+  click(rowEl('s2')!);
+  focusRow('s2');
+  const sc = m.find('.pu-layers__scroller')!;
+  act(() => {
+    sc.scrollTop = 400 * 28;
+    sc.dispatchEvent(new dom.Event('scroll'));
+  });
+  await frame();
+  same(dom.document.activeElement, rowEl('s2'), 'still in the page, still focused');
+  assert.ok(ids().includes('s400'));
+  press(rowEl('s2')!, 'ArrowDown');
+  assert.equal(active(), 's3');
+  assert.ok(sc.scrollTop <= 3 * 28, `scrolled back to it: ${sc.scrollTop}`);
+});
+
+test('scrolling a long list draws the tree only when the rows drawn change, never the host', async () => {
+  layout(28, 540);
+  const got = heard();
+  const nodes = Array.from({ length: 500 }, (_, i) => leaf(`s${i}`, `Layer ${i}`));
+  const m = mount(h(Host, { got, nodes }));
+  const sc = m.find('.pu-layers__scroller')!;
+  const before = got.renders;
+  for (const px of [5, 10, 15, 20, 200, 400]) {
+    act(() => {
+      sc.scrollTop = px;
+      sc.dispatchEvent(new dom.Event('scroll'));
+    });
+    await frame();
+  }
+  assert.equal(got.renders, before, 'the host never');
+  assert.ok(ids().includes('s20'));
+});
+
+// ---------------------------------------------------------------------------------------------------- menus
+
+const words = (m: { all(s: string): HTMLElement[] }) => m.all('[role="menu"] [role^="menuitem"] .pu-menu__word').map((w) => w.textContent);
+
+test('a right click chooses the row first, then opens its menu of the tree’s lines; ⇧ F10 on the focused row opens it too', async () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got, selected: ['a'] }));
+  rightClick(rowEl('c')!);
+  assert.deepEqual(got.select.at(-1), [['c'], 'replace'], 'chosen first');
+  const menu = m.find('[role="menu"]')!;
+  assert.ok(menu);
+  assert.equal(menu.getAttribute('aria-label'), 'Charlie menu');
+  assert.deepEqual(words(m), ['Rename', 'Hide', 'Lock', 'Solo', 'Delete']);
+  press(dom.document.activeElement!, 'Escape');
+  await waitReal(10);
+  focusRow('c');
+  press(rowEl('c')!, 'F10', { shiftKey: true });
+  assert.ok(m.find('[role="menu"]'), 'by the keyboard');
+  // A right click on a chosen row keeps the selection and speaks for all of it.
+  press(dom.document.activeElement!, 'Escape');
+  m.render(h(Host, { got, selected: ['c', 'd'] }));
+});
+
+test('inside a context-menu provider the row’s menu is the provider’s: the tree’s lines, then the registry’s for a layer; menu={false} gives the registry’s menu', async () => {
+  layout();
+  const ran: string[] = [];
+  const registry = defineMenus({
+    commands: { dup: { label: 'Duplicate', run: (t) => ran.push(`dup:${t.name}:${t.tier}`) }, paste: { label: 'Paste', run: () => ran.push('paste') } },
+    menus: { layer: ['dup'], window: ['paste'] },
+    window: 'window',
+    extend: { layer: ['dup'] },
+    nouns: { layer: 'Layer' },
+  });
+  const got = heard();
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Host, { got }) }));
+  rightClick(rowEl('b')!);
+  await waitReal(5);
+  assert.deepEqual(words(m), ['Rename', 'Hide', 'Lock', 'Solo', 'Delete', 'Duplicate'], 'one menu: its own, then extend');
+  assert.equal(m.all('[role="menu"]').length, 1);
+  press(dom.document.activeElement!, 'Escape');
+  await waitReal(5);
+  m.unmount();
+  const n = mount(h(ContextMenuProvider, { registry, children: h(Host, { got, more: { menu: false } }) }));
+  assert.equal(rowEl('b')!.getAttribute('data-menu'), 'layer');
+  assert.equal(rowEl('b')!.getAttribute('data-menu-name'), 'Bravo');
+  assert.equal(rowEl('b')!.getAttribute('data-layer-kind'), 'picture');
+  rightClick(rowEl('b')!);
+  await waitReal(5);
+  assert.deepEqual(words(n), ['Duplicate'], 'the registry’s menu for a layer');
+  assert.ok(n.all('[role="menu"] *').some((e) => e.textContent === 'Layer · Bravo'), 'its caption');
+});
+
+test('LayerRow alone with no menu and no provider: a right click opens nothing and never the browser’s', () => {
+  const m = mount(h(LayerRow, { node: leaf('x', 'Title'), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1 }));
+  const event = rightClick(m.find('.pu-layerrow')!);
+  assert.equal(event.defaultPrevented, true);
+  assert.ok(m.find('[role="menu"]') === null);
+});
+
+// ------------------------------------------------------------------------------------------- under a finger
+
+test('under a finger a tap chooses; a second tap on the chosen row does nothing; a double tap on its name renames', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  const tap = (el: Element) => {
+    act(() => pointer(el, 'pointerdown', 20, { y: 14, pointerType: 'touch' }));
+    act(() => pointer(el, 'pointerup', 20, { y: 14, pointerType: 'touch' }));
+    click(el);
+  };
+  const name = () => rowEl('b')!.querySelector('.pu-layerrow__name')!;
+  tap(name());
+  assert.deepEqual(got.select, [[['b'], 'replace']]);
+  assert.ok(dom.document.querySelector('.pu-layerrow__field') === null);
+  await wait(400);
+  tap(name());
+  assert.ok(dom.document.querySelector('.pu-layerrow__field') === null, 'a second single tap opens no field (no keyboard)');
+  assert.equal(got.select.length, 1, 'and sends nothing');
+  // A double tap off the name (its kind tile) renames nothing either.
+  await wait(400);
+  tap(rowEl('b')!.querySelector('.pu-layerrow__kind')!);
+  tap(rowEl('b')!.querySelector('.pu-layerrow__kind')!);
+  assert.ok(dom.document.querySelector('.pu-layerrow__field') === null);
+  await wait(400);
+  tap(name());
+  tap(name());
+  const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field');
+  assert.ok(field, 'a double tap on the name renames');
+  same(dom.document.activeElement, field);
+});

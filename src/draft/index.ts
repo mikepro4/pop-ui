@@ -34,3 +34,13 @@ export { TopBar } from '../react/top-bar.ts';
 export type { TopBarAction, TopBarAdd, TopBarProps, TopBarShed } from '../react/top-bar.ts';
 export { FRAME_MESSAGES } from '../react/frame-messages.ts';
 export type { FrameMessages } from '../react/frame-messages.ts';
+// The layers: the tree, its row, and the rail it folds to. Their words are LAYERS_MESSAGES, replaced through
+// MessagesProvider's `layers`.
+export { Layers } from '../react/layer-tree.ts';
+export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag, LayersProps } from '../react/layer-tree.ts';
+export { LayerRow } from '../react/layer-row.ts';
+export type { LayerRowProps } from '../react/layer-row.ts';
+export { LayersRail } from '../react/layers-rail.ts';
+export type { LayersRailProps } from '../react/layers-rail.ts';
+export { LAYERS_MESSAGES } from '../react/layers-messages.ts';
+export type { LayersMessages } from '../react/layers-messages.ts';

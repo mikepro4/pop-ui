@@ -6,6 +6,7 @@ import type { EaseMessages } from './ease-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
+import type { LayersMessages } from './layers-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -64,6 +65,8 @@ export type Messages = {
   picture?: Partial<PictureMessages>;
   /** The editor frame's words to replace; theirs are in frame-messages.ts, read by those parts alone. */
   frame?: Partial<FrameMessages>;
+  /** The layers' words to replace (Layers, LayerRow, LayersRail); theirs are in layers-messages.ts, read by those parts alone. */
+  layers?: Partial<LayersMessages>;
 };
 
 export const MESSAGES: Messages = {
