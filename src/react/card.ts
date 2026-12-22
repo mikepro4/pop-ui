@@ -11,7 +11,6 @@
 import {
   createElement,
   Fragment,
-  useEffect,
   useId,
   useRef,
   useState,
@@ -35,8 +34,6 @@ import { Tooltip } from './tooltip.ts';
 
 export type { PictureSlot, PictureState } from './live-limit.ts';
 
-/** How long a click on a card's name waits for a second click (a double-click renames) before it opens. */
-export const DOUBLE_CLICK_MS = 400;
 
 export type CardProps = {
   name: string;
@@ -52,7 +49,7 @@ export type CardProps = {
   onOpen?(): void;
   /** Its details or a large look: a line of its menu. */
   onDetails?(): void;
-  /** F2, or a double-click on the name. */
+  /** F2, and the menu's Rename line (a double-click on the name opens the card once; it does not rename). */
   onRename?(): void;
   /** Its menu after its own lines (Open, Details, Rename); false for none of its own (a provider's registry answers). */
   menu?: readonly MenuEntry[] | false;
@@ -96,16 +93,6 @@ export function Card(props: CardProps): JSX.Element {
     owned.show({ x: box.left, y: box.bottom + 4, how }, article.current);
   };
 
-  // A click on the name waits out a double-click before it opens.
-  const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const latestOpen = useRef(onOpen);
-  latestOpen.current = onOpen;
-  useEffect(() => () => clearTimeout(opening.current), []);
-  const onName = (event: { clientX: number; clientY: number }): boolean => {
-    const box = nameEl.current?.getBoundingClientRect();
-    return Boolean(box && box.width > 0 && event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom);
-  };
-
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if (off || loading) return;
     if (isMenuKey(event)) {
@@ -136,19 +123,10 @@ export function Card(props: CardProps): JSX.Element {
           event.preventDefault();
           return;
         }
-        clearTimeout(opening.current);
-        // On the name, where a double-click renames, a click opens once a double-click can no longer follow; its
-        // second click opens nothing. Anywhere else on the card, and from the keys, it opens at once.
-        if (onRename && event.detail > 0 && onName(event)) {
-          if (event.detail === 1) opening.current = setTimeout(() => latestOpen.current?.(), DOUBLE_CLICK_MS);
-          return;
-        }
+        // A click opens at once, on the name as anywhere on the card. The second click of a double-click (and the
+        // third of a triple) opens nothing: a double-click is one press. Renaming is F2 and the menu's line.
+        if (event.detail > 1) return;
         onOpen?.();
-      },
-      onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => {
-        if (!onRename || off || loading || !onName(event)) return;
-        clearTimeout(opening.current);
-        onRename();
       },
       onKeyDown,
       onFocus: () => setOn((now) => ({ ...now, focus: true })),

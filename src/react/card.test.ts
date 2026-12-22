@@ -2,12 +2,12 @@
 // under reduced motion, near within 240 px; the whole card one target (a press opens, F2 renames), its menu by a right
 // click or ⇧ F10, joining a provider's registry; the states drawn; the picture flat and the name's room kept.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, mount, placeAt, press, rightClick, typeKey, wait } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
-import { Card, DOUBLE_CLICK_MS } from './card.ts';
+import { Card } from './card.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { LiveLimit, liveBudget, type PictureState } from './live-limit.ts';
 
@@ -231,25 +231,22 @@ test('the moment less motion is asked for, no picture is told it is live, not fo
   }
 });
 
-test('a double-click on the name renames and opens nothing; a click on the name opens once a double-click cannot follow; elsewhere at once', async () => {
+test('a click on the name opens at once; a double-click there opens once and renames nothing; F2 still renames', () => {
   const log: string[] = [];
   mount(h('div', { 'data-name': 'Item 9' }, h(Card, { name: 'Item 9', picture: h('i'), onOpen: () => log.push('open'), onRename: () => log.push('rename') })));
   const name = card('Item 9').querySelector('.pu-card__name')!;
   placeAt(name, { left: 10, top: 200, width: 80, height: 16 });
   const press$ = card('Item 9').querySelector('.pu-card__press')!;
-  const click = (detail: number, x: number, y: number) => fire(press$, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: y }));
-  click(1, 20, 205);
-  click(2, 20, 205);
+  const click = (detail: number) => fire(press$, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: 20, clientY: 205 }));
+  click(1);
+  assert.deepEqual(log, ['open'], 'at once, on the name');
+  log.length = 0;
+  click(1);
+  click(2);
   fire(press$, new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2, clientX: 20, clientY: 205 }));
-  await wait(DOUBLE_CLICK_MS + 50);
-  assert.deepEqual(log, ['rename']);
-  click(1, 20, 205);
-  assert.deepEqual(log, ['rename'], 'not yet');
-  await wait(DOUBLE_CLICK_MS + 50);
-  assert.deepEqual(log, ['rename', 'open']);
-  click(1, 300, 40);
-  assert.deepEqual(log, ['rename', 'open', 'open'], 'off the name: at once');
-  click(0, 20, 205);
-  assert.deepEqual(log.at(-1), 'open', 'from the keys: at once');
-  assert.equal(log.length, 4);
+  assert.deepEqual(log, ['open'], 'a double-click is one press, and renames nothing');
+  click(0);
+  assert.deepEqual(log, ['open', 'open'], 'from the keys');
+  typeKey(press$, 'F2');
+  assert.deepEqual(log.at(-1), 'rename');
 });
