@@ -444,6 +444,8 @@ test('Ctrl Z on Windows, where ⌘ Z is nothing', () => {
   assert.equal(undone, 0);
   typed(dom.document.body, 'z', { ctrlKey: true, shiftKey: true });
   assert.equal(undone, 0, 'nor is redo');
+  typed(dom.document.body, 'z', { ctrlKey: true, repeat: true });
+  assert.equal(undone, 0, 'nor a key held since before the line came');
   typed(dom.document.body, 'z', { ctrlKey: true });
   assert.equal(undone, 1);
 });
@@ -568,15 +570,20 @@ test('F6 goes to the newest line from anywhere and back again; whatever closes i
   typed(active(), 'F6');
   same(active(), undoOf('A'), 'its Undo first');
   await pass(400);
-  press(active());
-  same(active(), q('#two'), 'Undo');
+  // At once, in the press itself: what comes next (a key, a surface that opens) finds it there.
+  act(() => {
+    active().click();
+    same(active(), q('#two'), 'Undo');
+  });
   await pass(600);
   t.show('C');
   typed(active(), 'F6');
   await pass(400);
-  press(active());
+  act(() => {
+    active().click();
+    same(active(), q('#two'), 'its close button');
+  });
   assert.deepEqual(lines(), []);
-  same(active(), q('#two'), 'its close button');
 });
 
 test('Tab goes from one control to the next, and past the last, or before the first, back to where the keyboard was', async () => {
@@ -629,8 +636,13 @@ test('Esc in it is its own: nothing under it hears it; Esc elsewhere is not the 
   dom.addEventListener('keydown', listener);
   t.show('A');
   typed(dom.document.body, 'F6');
+  // Its button's tooltip, which would hear the Esc too, is gone.
+  fire(dom, new dom.Event('resize'));
+  assert.equal(all('[role="tooltip"]').length, 0);
   typed(active(), 'Escape');
   assert.deepEqual([lines(), closed, windowHeard], [[], 0, 0]);
+  for (let i = 0; i < 3; i += 1) typed(active(), 'Escape', { repeat: true });
+  assert.deepEqual([closed, windowHeard], [0, 0], 'nor the same key, held');
   fire(active(), new dom.KeyboardEvent('keyup', { bubbles: true, key: 'Escape' }));
   t.show('B');
   // The first is the tooltip's of the button the popover gave the keyboard to.
@@ -679,14 +691,18 @@ test('a press on its way as a line came, or as the lines moved, was meant for so
   assert.equal(undone, 1);
 });
 
-test('a key pressed on it at once does what it says: that hand went there', () => {
+test('a key pressed on it at once does what it says, that hand went there; held, it presses nothing after it', () => {
   const t = stage();
   let undone = 0;
+  focusByKeys(q('#one'));
   t.show({ title: 'A', undo: () => void (undone += 1) });
-  typed(dom.document.body, 'F6');
-  // A browser's click from ↵ has no pointer in it.
+  typed(active(), 'F6');
+  assert.equal(typed(active(), 'Enter').defaultPrevented, false);
+  // The browser's click from ↵ has no pointer in it.
   fire(active(), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
   assert.equal(undone, 1);
+  same(active(), q('#one'));
+  assert.equal(typed(active(), 'Enter', { repeat: true }).defaultPrevented, true, 'the key held is not a press of what the keyboard came back to');
 });
 
 test('a finger pulls a line down and away; a short pull, one that goes up, and a mouse leave it', async () => {
@@ -990,9 +1006,18 @@ test('it is drawn over a modal surface and its scrim and is live in it, and unde
   assert.equal(q('.pu-popover').style.getPropertyValue('--pu-layer'), '1');
 });
 
-test('it clears what the application keeps at the foot, in the scope it was put in', () => {
+test('it clears what the application keeps at the foot, in the scope it was put in from the first moment it is measured', () => {
+  const proto = dom.HTMLElement.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+  const before = proto.getBoundingClientRect;
+  const measured: (string | null)[] = [];
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.matches('.pu-toast')) measured.push(this.closest('[data-density]')?.getAttribute('data-density') ?? null);
+    return before.call(this);
+  };
   const t = stage({ bottom: 180, wrap: (node) => h('div', { 'data-theme': 'light', 'data-density': 'touch', dir: 'rtl' }, node) });
   t.show('A');
+  proto.getBoundingClientRect = before;
+  assert.equal(measured[0], 'touch');
   const region = q('.pu-toasts');
   assert.equal(region.style.getPropertyValue('--pu-toast-foot'), '180px');
   assert.deepEqual([region.getAttribute('data-theme'), region.getAttribute('data-density'), region.getAttribute('dir')], ['light', 'touch', 'rtl']);
