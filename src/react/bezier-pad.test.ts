@@ -79,6 +79,13 @@ test('a group with two sliders, each saying both its values; four numbers under 
   t.unmount();
 });
 
+test('the row of its numbers reads left to right in any page by the page’s own attribute, which the fields in it go by', () => {
+  // A field asks :dir() where its letter and its room go: a direction set by a style alone is not told to it.
+  const t = pad('cubic-bezier(0.16, 1, 0.3, 1)');
+  assert.equal(t.q('.pu-bezierpad__numbers').getAttribute('dir'), 'ltr');
+  t.unmount();
+});
+
 test('a handle dragged 40 px commits once a curve spelled to four decimals; Esc cancels', async () => {
   const t = pad('cubic-bezier(0.25, 0.25, 0.75, 0.75)');
   const start = where(handles()[0]!);

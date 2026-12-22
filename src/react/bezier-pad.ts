@@ -556,7 +556,8 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       numbers
         ? h(
             'div',
-            { ref: numbersBox, className: 'pu-bezierpad__numbers', 'data-note': handles ? undefined : '' },
+            // Left to right in any page, and told so: its fields put their letters and their room where the page's direction says.
+            { ref: numbersBox, className: 'pu-bezierpad__numbers', dir: 'ltr', 'data-note': handles ? undefined : '' },
             handles ? [value4(0, 'x1', 0, 1), value4(1, 'y1', -Y_REACH, Y_REACH), value4(2, 'x2', 0, 1), value4(3, 'y2', -Y_REACH, Y_REACH)] : note,
           )
         : null,
