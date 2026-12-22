@@ -46,7 +46,7 @@ export type ToastLine = {
   readonly key: number;
   readonly id: string;
   options: ToastOptions;
-  /** ms left; Infinity for one that stays until it is closed. */
+  /** ms left; Infinity for one that stays until it is closed, or while its undo is waited for. */
   left: number;
   /** How many lines stand under it, nearer the edge. */
   place: number;
@@ -121,8 +121,6 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   let clock: ReturnType<typeof setTimeout> | undefined;
 
   const open = (): ToastLine[] => drawn.filter((line) => line.gone === null);
-  /** Its time does not pass: it stays until it is closed, or until its undo has answered. */
-  const stays = (line: ToastLine): boolean => line.left === Infinity || line.answer === 'waited';
   const held = (): boolean => holds.size > (holds.has('away') ? 1 : 0);
 
   const changed = (): void => {
@@ -137,7 +135,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   /** Takes what has passed off the time of every line. */
   const count = (): void => {
     const at = Date.now();
-    if (holds.size === 0) for (const line of open()) if (!stays(line)) line.left -= at - since;
+    if (holds.size === 0) for (const line of open()) line.left -= at - since;
     since = at;
   };
 
@@ -146,7 +144,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     clearTimeout(clock);
     if (!running) return;
     const at = Date.now();
-    const next = Math.min(...drawn.map((line) => (line.gone !== null ? line.gone - at : holds.size || stays(line) ? Infinity : line.left)));
+    const next = Math.min(...drawn.map((line) => (line.gone !== null ? line.gone - at : holds.size ? Infinity : line.left)));
     if (next < Infinity) clock = setTimeout(turn, Math.min(Math.max(next, 0), TIMER_MOST));
   };
   const turn = (): void => {
@@ -179,7 +177,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   };
 
   /** Which of these gives way to one more: the oldest, those that stay last. */
-  const eldest = (lines: readonly ToastLine[]): ToastLine => lines.find((line) => !stays(line)) ?? lines[0]!;
+  const eldest = (lines: readonly ToastLine[]): ToastLine => lines.find((line) => line.left < Infinity) ?? lines[0]!;
 
   const add = (line: ToastLine): void => {
     const up = open();
@@ -234,7 +232,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     if (!isPromise(answer)) return answer !== false;
     if (mine()) {
       count();
-      line.answer = 'waited';
+      Object.assign(line, { answer: 'waited', left: Infinity });
       changed();
     }
     answer.then(

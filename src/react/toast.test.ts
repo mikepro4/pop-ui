@@ -354,6 +354,21 @@ test('nothing comes in, nor moves, while the stack is held: what is said meanwhi
   assert.deepEqual(lines(), []);
 });
 
+test('an act whose line still waits for its turn to be shown is the last one all the same: ⌘ Z is its own', () => {
+  const t = stage();
+  const log: string[] = [];
+  t.show({ title: 'A', undo: () => void log.push('A') });
+  focusByKeys(q('#one'));
+  typed(active(), 'F6');
+  t.show({ title: 'B', undo: () => void log.push('B') });
+  assert.deepEqual(lines(), ['A']);
+  undoKey(active());
+  letGo();
+  assert.deepEqual([log, lines()], [['B'], ['A']]);
+  undoKey(active());
+  assert.deepEqual([log, lines()], [['B', 'A'], []], 'and the line of what is undone never comes');
+});
+
 test('a line closed under a pointer lets the others go on: what was under it is not there now', async () => {
   const t = stage();
   t.show('One');
@@ -418,9 +433,15 @@ test('Undo undoes its act once and closes the line, however it is pressed; an ac
   assert.equal(under, 0, 'the second press of a double press is not one of what lay under it');
   act(() => button.click());
   assert.deepEqual([log, lines()], [['undo'], []], 'nor by a script, as it goes');
+  const stack = toastStack(() => 100, () => []);
+  stack.show({ title: 'A', undo: () => void log.push('A') });
+  const [first] = stack.lines();
+  assert.deepEqual([stack.press(first!), stack.press(first!)], [true, true]);
+  assert.deepEqual(log.splice(1), ['A'], 'nor by anything else once it has closed');
   await pass(500);
   t.show({ title: 'Exported', action: { label: 'Show', run: () => void log.push('show') } });
   assert.equal(undoOf('Exported').textContent, 'Show');
+  assert.equal(dom.document.getElementById(undoOf('Exported').getAttribute('aria-describedby')!)!.textContent, 'Exported');
   await pass(400);
   press(undoOf('Exported'));
   assert.deepEqual([log, lines()], [['undo', 'show'], []]);
@@ -526,14 +547,18 @@ test('an undo that answers later with false, or fails, has undone nothing: the l
   let fails!: (error: Error) => void;
   // A promise as it is read, whose failure the test hears itself.
   const undo = () => ({ then: (yes: typeof done, no: typeof fails) => void ((done = yes), (fails = no)) });
-  const begin = async (title: string, id = title) => {
-    t.show({ id, title, undo });
-    await pass(600);
+  const begin = async (title: string) => {
+    t.show({ id: title, title, undo });
+    // (The press before holds the stack for 300 ms, and the line comes then.)
+    await pass(700);
     press(undoOf(title));
+    assert.equal(undoOf(title).getAttribute('aria-busy'), 'true');
   };
   await begin('A');
   act(() => done(false));
   assert.deepEqual([lines(), all('.pu-toast__act').length], [['It can no longer be undone'], 0]);
+  press(closeOf('It can no longer be undone'));
+  assert.equal(lines().length, 1, 'a press on its way as it came was for what stood there');
   await pass(5000 + 300);
   assert.deepEqual(lines(), []);
   await begin('B');
@@ -544,12 +569,29 @@ test('an undo that answers later with false, or fails, has undone nothing: the l
   await pass(600);
   press(closeOf('C'));
   act(() => done(false));
-  assert.deepEqual(lines(), []);
+  assert.deepEqual([lines(), going()], [[], ['C']]);
   await pass(600);
   await begin('D');
   t.show({ id: 'D', title: 'D is back' });
   act(() => done(false));
   assert.deepEqual(lines(), ['D is back']);
+});
+
+test('what an undo came to is said on its own line alone: the time of the others passes as it did', async () => {
+  const t = stage();
+  t.show({ id: 'sent', title: 'Sent', undo: () => false });
+  t.show('Words');
+  await pass(4000);
+  undoKey();
+  letGo();
+  assert.deepEqual(lines(), ['It can no longer be undone', 'Words']);
+  await pass(999);
+  assert.equal(lines().length, 2);
+  await pass(1);
+  assert.deepEqual(lines(), ['It can no longer be undone']);
+  // Another act under the same id says its own words, and can be undone.
+  t.show({ id: 'sent', title: 'Sent to Ada', undo() {} });
+  assert.deepEqual([lines(), undoOf('Sent to Ada').textContent, q('.pu-toast').getAttribute('data-tone')], [['Sent to Ada'], 'Undo', 'neutral']);
 });
 
 test('⌘ Z is the newest act’s Undo while its line shows, once a press, and not the history’s step too; then it is the history’s again', async () => {
@@ -579,6 +621,19 @@ test('⌘ Z is the newest act’s Undo while its line shows, once a press, and n
   letGo();
   undoKey();
   assert.deepEqual(log, ['undo B', 'undo A', 'size 1'], 'a line with nothing to undo leaves it to the application');
+});
+
+test('resting on an Undo tells its key where that is its own, and nothing where it is another act’s', async () => {
+  const t = stage();
+  for (const title of ['A', 'B']) t.show({ title, undo() {} });
+  await pass(400);
+  hover(undoOf('A'));
+  await pass(1000);
+  assert.equal(all('[role="tooltip"]').length, 0);
+  leave(undoOf('A'));
+  hover(undoOf('B'));
+  await pass(1000);
+  assert.equal(q('[role="tooltip"]').textContent, 'Undo⌘Z');
 });
 
 test('the last act is the last one said, wherever its line stands: ⌘ Z is the Undo of one written over in its place', () => {
@@ -683,6 +738,26 @@ test('three acts undone the oldest first: each that has later ones over it says 
   assert.deepEqual([lines(), applied], [[], ['C off', 'B off', 'A off']]);
 });
 
+test('a line that has to wait for the later ones stays 8 s from then, or its own time where that is longer', async () => {
+  const t = stage();
+  const record = (label: string) => t.history.record({ value: 1, from: 0, gesture: label, label }, () => {});
+  for (const [duration, ms] of [[2000, 8000], [20_000, 20_000]] as const) {
+    act(() => {
+      t.toasts.show({ title: 'A done', undo: record(`A ${ms}`), duration });
+      record(`B ${ms}`);
+    });
+    await pass(400);
+    press(undoOf('A done'));
+    // It is held by the press until 300 ms after it.
+    await pass(300);
+    await pass(ms - 1);
+    assert.deepEqual(lines(), ['Undo the later changes first']);
+    await pass(1);
+    assert.deepEqual(lines(), []);
+    await pass(100);
+  }
+});
+
 test('a line whose act was undone some other way goes with it; one that can no longer be undone says so', async () => {
   const t = stage();
   const undos: (() => boolean)[] = [];
@@ -690,6 +765,14 @@ test('a line whose act was undone some other way goes with it; one that can no l
   t.show({ title: 'A done', undo: undos[0]! });
   act(() => void t.history.undo());
   assert.deepEqual(lines(), [], 'the application’s own Undo');
+  await pass(100);
+  act(() => {
+    for (const label of ['Under', 'Over']) t.toasts.show({ title: label, undo: t.history.record({ value: 1, from: 0, gesture: label, label }, () => {}) });
+  });
+  await pass(500);
+  act(() => void t.history.undo());
+  assert.deepEqual([lines(), heard().includes('Under')], [['Under'], true], 'and the one under it, that never had to wait, is not said again');
+  t.dismiss();
   await pass(100);
   let undoB!: () => boolean;
   act(() => void (undoB = t.history.record({ value: 1, from: 0, gesture: 'b', label: 'B' }, () => {})));
@@ -714,6 +797,14 @@ test('an undo that writes its answer under the same id keeps the line it wrote',
   press(undoOf('Glow deleted'));
   assert.deepEqual(lines(), ['Glow is back']);
   await pass(300 + 5000);
+  assert.deepEqual(lines(), []);
+  await pass(100);
+  // One that takes its time, and says so itself: that line is not the one that is waited for.
+  t.show({ id: 'x', title: 'Dust deleted', undo: () => (t.toasts.show({ id: 'x', title: 'Dust comes back', undo() {} }), new Promise(() => {})) });
+  await pass(400);
+  press(undoOf('Dust deleted'));
+  assert.deepEqual([lines(), undoOf('Dust comes back').getAttribute('aria-busy')], [['Dust comes back'], null]);
+  await pass(300 + 8000);
   assert.deepEqual(lines(), []);
 });
 
@@ -927,8 +1018,17 @@ test('a finger already down as a line comes under it presses nothing there as it
   assert.equal(undone, 1);
   await pass(700);
   t.show({ title: 'C', undo });
-  fire(undoOf('C'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  const reader = (on: Element) => fire(on, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  reader(undoOf('C'));
   assert.equal(undone, 2);
+  // A press that slid off them and ended elsewhere is over, and says nothing of the next one.
+  t.show({ title: 'D', undo });
+  goesDown(undoOf('D'));
+  fire(q('#one'), new dom.PointerEvent('pointerup', finger));
+  await pass(300);
+  t.show('E');
+  reader(undoOf('D'));
+  assert.equal(undone, 3);
 });
 
 test('a key pressed on it at once does what it says, that hand went there; held, it presses nothing after it', () => {

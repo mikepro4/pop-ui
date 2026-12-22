@@ -46,7 +46,6 @@ import { markAnswered, onceLifted, swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { layersIn, OVER_LAYERS, watchLayers } from './layers.ts';
-import { byPointer } from './lift-guard.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { useOverlaysMessages, type OverlaysMessages } from './overlays-messages.ts';
 import { developing, useBrowserLayoutEffect, warnOnce } from './parts.ts';
@@ -284,7 +283,10 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
       clearTimeout(lifted.current);
       stack.hold('press', true);
       onceLifted(event.currentTarget.ownerDocument.defaultView, () => {
-        lifted.current = setTimeout(() => stack.hold('press', false), LIFTED_MS);
+        lifted.current = setTimeout(() => {
+          pressed.current = null;
+          stack.hold('press', false);
+        }, LIFTED_MS);
       });
       // A finger held on it is no hold of the ground under it.
       if (event.pointerType !== 'mouse') markAnswered(event.pointerId);
@@ -298,10 +300,8 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
     onTouchStart: (event: ReactTouchEvent): void => event.stopPropagation(),
     onClickCapture: (event: ReactMouseEvent): void => {
       const began = pressed.current;
-      pressed.current = null;
-      if (!byPointer(event.nativeEvent)) return;
       // A finger's click lands on what is there as it lifts. With no press here it was meant for what stood there before,
-      // as it was where they moved under it or a moment before. (A reader's click names no pointer.)
+      // as it was where they moved under it or a moment before. (A reader's click names no pointer, nor does a key's.)
       if (began === null ? !(event.nativeEvent as PointerEvent).pointerType : stack.movedAt() <= began - IN_FLIGHT_MS) return;
       event.preventDefault();
       event.stopPropagation();
