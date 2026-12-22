@@ -135,3 +135,6 @@ export { FontPicker, searchFonts } from '../react/font-picker.ts';
 export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } from '../react/font-picker.ts';
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';
+// A chat beside an editor. Its words are CHAT_MESSAGES, replaced through MessagesProvider's `chat`.
+export { CHAT_MESSAGES } from '../react/chat-messages.ts';
+export type { ChatMessages } from '../react/chat-messages.ts';
