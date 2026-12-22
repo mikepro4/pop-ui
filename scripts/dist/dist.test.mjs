@@ -743,3 +743,81 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('what is said, from dist: a talk with every kind of turn, its steps, its jobs and its choices render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Talk', 'nextOf', 'Steps', 'JobRows', 'ChoiceTurn']) assert.equal(typeof draft[name], 'function', name);
+  const steps = [{ id: '1', label: 'Read it', state: 'done' }, { id: '2', label: 'Eased it', state: 'now' }];
+  const options = [{ id: 'o', name: 'One', picture: () => h('i') }, { id: 'p', name: 'Two', picture: h('i') }];
+  const html = renderToString(
+    h(draft.Talk, {
+      onUndo() {},
+      onReply() {},
+      turns: [
+        { kind: 'said', id: 's', text: 'Slower, please.', attached: [{ id: 't', kind: 'k', label: 'Title' }] },
+        { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It takes `0.8 s` now.', changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }], undoable: true, took: '4 s' },
+        { kind: 'question', id: 'q', by: 'Ada', text: 'Which?', replies: ['One', 'Two'] },
+        { kind: 'choices', id: 'c', by: 'Ada', text: 'Two of them.', options },
+        { kind: 'jobs', id: 'j', by: 'Ada', text: 'On their way.', jobs: [{ id: 'j', title: 'Square film', state: 'making', progress: 0.4 }] },
+        { kind: 'steps', id: 'w', startedAt: 1, steps },
+      ],
+    }),
+  );
+  assert.match(html, /role="log" aria-live="off" aria-label="Chat"/);
+  for (const [kind, name] of [['said', 'You said'], ['answer', 'Ada said'], ['question', 'Ada said'], ['choices', 'Ada said'], ['jobs', 'Ada said'], ['steps', 'Working']]) assert.match(html, new RegExp(`<article class="pu-talk__turn"[^>]*aria-label="${name}" data-kind="${kind}"`), kind);
+  assert.match(html, /<code class="pu-talk__value" dir="auto">0\.8 s<\/code>/);
+  assert.match(html, /<span class="pu-button__word">Undo this<\/span>/);
+  assert.match(html, /role="progressbar"[^>]*aria-valuenow="40"/);
+  assert.match(html, /role="group" aria-label="Two of them\."/);
+  // The seconds are the page's own: a server that wrote them would write others than the page that takes them over.
+  assert.match(html, /<span class="pu-steps__time" aria-hidden="true"><\/span>/);
+  assert.ok(!renderToString(h(draft.ChoiceTurn, { text: 'Two of them.', options, full: true, onKeep() {} })).includes('role="dialog"'), 'a window stands over a page, which a server has not');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // Its button and its tooltip, the spinner, the family's words: 9897 measured, 1.6 kB of it Steps alone.
+    Steps: 10900,
+    // Its button; the tooltip of a title that is cut, and its menu: 28762 measured, 2.6 kB of it JobRows alone.
+    JobRows: 31600,
+    // RestOptions (27617), and over it the window, the strip under a finger and the words: 32873 measured.
+    ChoiceTurn: 36200,
+    // The three above are kinds of its turns, and it carries them: 43320 measured, 7.2 kB of it the talk alone.
+    Talk: 47600,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
+test('a chat says nothing of its own but its messages: no example of what to ask is built into any part, and a page without a chat carries none of its words', async () => {
+  const { build, transform } = await import('esbuild');
+  /** Every text written in a built file, comments taken out. @param {string} f */
+  const written = async (f) => {
+    const { code } = await transform(read(f), { minify: true, format: 'esm' });
+    return [...code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2] ?? '');
+  };
+  // Words for a person begin with a capital or are two at least. A key's name does too, and a list of classes.
+  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|F)$/.test(text);
+  const words = await written('react/chat-messages.js');
+  assert.ok(words.filter(forReading).length > 60, 'they are found where they are');
+  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && f !== 'react/chat-messages.js' && (/\/(talk|work-clock)/.test(f) || read(f).includes("'./chat-messages.js'")));
+  for (const part of ['talk', 'talk-turns', 'talk-text', 'work-clock', 'steps', 'job-rows', 'choice-turn']) assert.ok(parts.includes(`react/${part}.js`), part);
+  for (const f of parts) assert.deepEqual((await written(f)).filter(forReading), [], `dist/${f}`);
+  // And of its messages none is a question or a list to choose from.
+  const { CHAT_MESSAGES } = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  assert.deepEqual(words.filter((text) => forReading(text) && text.endsWith('?')), []);
+  for (const [name, message] of Object.entries(CHAT_MESSAGES)) assert.ok(!Array.isArray(message), name);
+
+  const without = async (/** @type {string} */ contents) => {
+    const out = await build({ stdin: { contents, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    return out.outputFiles[0]?.text ?? '';
+  };
+  const rest = await without(`export * from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export { RestOptions, LibraryBrowser, ListItem, Inspector } from ${JSON.stringify(path.join(dist, 'draft/index.js'))};`);
+  for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk']) assert.ok(!rest.includes(text), text);
+});

@@ -23,8 +23,8 @@ function everyWord(words: ChatMessages): Map<string, string> {
     steps: [[1], [4]],
     stepOf: [[2, 3, 'now']],
     spoken: [['Ada said', 'It is slower now.'], ['Ada said', 'It is slower now.', '1 change.']],
-    jobSaid: [['Square cut', 'Done'], ['Tall cut', 'Failed', 'The font could not be loaded.']],
-    actionNamed: [['Try again', 'Tall cut']],
+    jobSaid: [['Square film', 'Done'], ['Tall film', 'Failed', 'The picture was too large.']],
+    actionNamed: [['Try again', 'Tall film']],
     attachedCount: [[1], [2]],
     answererNamed: [['Ada', undefined, 'Connected'], ['Ada', 'careful', 'Connected']],
     answererSaid: [['Ada', 'Not connected']],
@@ -69,12 +69,12 @@ test('what is said aloud joins a name, its words and its state, and leaves nothi
   assert.equal(W.spoken(W.said('Ada'), 'The title is slower now.', W.changesSaid(1)), 'Ada said: The title is slower now. 1 change.');
   assert.equal(W.spoken(W.said('Ada'), '', W.ended.stopped), 'Ada said: Stopped before it was finished.');
   assert.equal(W.spoken(W.said('Ada'), 'Done.'), 'Ada said: Done.');
-  assert.equal(W.jobSaid('Tall cut', W.jobState.failed, 'The font could not be loaded.'), 'Tall cut failed: The font could not be loaded.');
-  assert.equal(W.jobSaid('Square cut', W.jobState.done), 'Square cut: Done');
+  assert.equal(W.jobSaid('Tall film', W.jobState.failed, 'The picture was too large.'), 'Tall film failed: The picture was too large.');
+  assert.equal(W.jobSaid('Square film', W.jobState.done), 'Square film: Done');
   assert.equal(W.answererNamed('Ada', 'careful', W.answerer.connected), 'Ada, careful: Connected');
   assert.equal(W.answererNamed('Ada', undefined, W.answerer.offline), 'Ada: Offline');
   assert.equal(W.answererSaid('Ada', W.answerer.update), 'Ada, update needed');
-  assert.equal(`Eased its entrance, ${W.stepOf(2, 3, W.stepStates.now)}`, 'Eased its entrance, step 2 of 3, now');
+  assert.equal(`Slowed its entry, ${W.stepOf(2, 3, W.stepStates.now)}`, 'Slowed its entry, step 2 of 3, now');
 });
 
 test('a consumer replaces a word and keeps the rest; one state of a record too; a provider inside another adds to it', () => {

@@ -26,7 +26,7 @@ const pass = (ms: number): void => {
 const STEPS: readonly WorkStep[] = [
   { id: 'read', label: 'Read the page', state: 'done' },
   { id: 'ease', label: 'Slowed the title', state: 'now' },
-  { id: 'play', label: 'Played it through', state: 'next' },
+  { id: 'play', label: 'Watched it twice', state: 'next' },
 ];
 const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 const states = (host: Element): (string | null)[] => Array.from(host.querySelectorAll('li')).map((li) => li.getAttribute('data-state'));
@@ -37,7 +37,7 @@ test('each step is drawn as it is given, and says where it stands and how it is'
   assert.deepEqual(Array.from(m.host.querySelectorAll('li')).map((li) => li.textContent), [
     'Read the page, step 1 of 4, done',
     'Slowed the title, step 2 of 4, now',
-    'Played it through, step 3 of 4, next',
+    'Watched it twice, step 3 of 4, next',
     'Checked the ending, step 4 of 4, failed',
   ]);
   const marks = Array.from(m.host.querySelectorAll('.pu-steps__mark'));
@@ -130,7 +130,7 @@ test('a step is said once as it begins, whatever else is told of it', () => {
   assert.equal(said(), '');
   const next: readonly WorkStep[] = STEPS.map((s) => ({ ...s, state: s.id === 'play' ? 'now' : 'done' }));
   m.render(h(Steps, { steps: next }));
-  assert.equal(said(), 'Played it through');
+  assert.equal(said(), 'Watched it twice');
   // It begins again, after another: that is a step beginning.
   m.render(h(Steps, { steps: STEPS }));
   assert.equal(said(), 'Slowed the title');

@@ -72,7 +72,7 @@ export type ChatMessages = {
   working: string;
   stop: string;
   stopNamed: (name: string) => string;
-  /** The one action of a job, by the job's name: "Try again, Tall cut". */
+  /** The one action of a job, by the job's name: "Try again, Tall film". */
   actionNamed: (action: string, name: string) => string;
   /** The seconds of work, written once a second: "38 s", "2 min 5 s". */
   seconds: (count: number) => string;
@@ -84,7 +84,7 @@ export type ChatMessages = {
   stepStates: Readonly<Record<'done' | 'now' | 'next' | 'failed' | 'stopped' | 'to-come', string>>;
   /** A job's state in a word: it waits for something, it waits its turn, it is being made, and its three ends. */
   jobState: Readonly<Record<'waiting' | 'queued' | 'making' | 'done' | 'failed' | 'stopped', string>>;
-  /** Said once as a job's state changes: "Square cut: Done", "Tall cut failed: The font could not be loaded." */
+  /** Said once as a job's state changes: "Square film: Done", "Tall film failed: The picture was too large." */
   jobSaid: (title: string, state: string, why?: string) => string;
 
   // ------------------------------------------------------------------------------------ options as pictures

@@ -22,10 +22,10 @@ afterEach(() => {
 });
 
 const TURNS: readonly Turn[] = [
-  { kind: 'said', id: 's1', text: 'Make the opening calmer.' },
+  { kind: 'said', id: 's1', text: 'Let the start breathe.' },
   { kind: 'answer', id: 'a1', by: 'Ada', state: 'done', text: 'It eases in now.', changes: [{ id: 'c1', label: 'Slower title', where: 'Scene 1' }, { id: 'c2', label: 'Softer glow' }], undoable: true },
   { kind: 'question', id: 'q1', by: 'Ada', text: 'Which part next?', replies: ['The title', 'The glow'] },
-  { kind: 'jobs', id: 'j1', by: 'Ada', text: 'A cut.', jobs: [{ id: 'j', title: 'Square cut', state: 'making' }] },
+  { kind: 'jobs', id: 'j1', by: 'Ada', text: 'A cut.', jobs: [{ id: 'j', title: 'Square film', state: 'making' }] },
   { kind: 'steps', id: 'w1', steps: [{ id: '1', label: 'Reads the scene', state: 'now' }] },
   { kind: 'custom', id: 'x1', label: 'Palette', render: () => h('input', { type: 'text' }) },
 ];
@@ -161,7 +161,7 @@ test('Copy takes the words a person had selected; a word the browser selects by 
   const [mine, answer] = [t.at('.pu-talk__said span'), t.turn(1).querySelector('.pu-talk__text span')!];
   select(mine, answer);
   const all = doc.getSelection()!.toString();
-  assert.ok(all.includes('calmer.') && all.includes('eases'));
+  assert.ok(all.includes('breathe.') && all.includes('eases'));
   rightPress(answer);
   await choose('Copy');
   assert.deepEqual(kept.splice(0), [all]);

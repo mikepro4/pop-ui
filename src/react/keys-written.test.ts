@@ -10,6 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
+import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
 import { CurveEditor } from './curve-editor.ts';
@@ -33,6 +34,7 @@ const Icon = (): ReactNode => h('svg');
 const TRACKS = [{ id: 'o', name: 'Opacity', unit: '%', keys: [{ id: 'a', t: 0, v: 0, ease: 'linear' as const }, { id: 'b', t: 1, v: 50, ease: 'cubic-bezier(0.3, 0, 0.7, 1)' as const }, { id: 'c', t: 2, v: 100, ease: 'out' as const }] }];
 const BAR = { kind: 'bar', id: 'bar', name: 'Title', hue: 1, from: 0, to: 2 };
 const NODES = [{ id: 'a', kind: 't', name: 'Title' }, { id: 'g', kind: 't', name: 'Group', children: [{ id: 'b', kind: 't', name: 'Glow' }] }];
+const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture: () => null }));
 const LIGHT = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 16 / 9, reading: 'sequence' as const, sequence: [[0, '#000000'], [1, '#ffffff']] as [number, string][], lights: ['a', 'b'].map((id, i) => ({ id, x: 0.3 + i * 0.3, y: 0.5, rx: 0.2, ry: 0.2, angle: 0, strength: 0.8 })) };
 
 type Stage = {
@@ -78,6 +80,8 @@ const STAGES: Stage[] = [
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
+  { part: 'ChoiceTurn', files: ['choice-turn.ts'], at: '.pu-restoptions__option', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, onKeep: noop, onRefer: noop }) },
+  { part: 'ChoiceTurn, Full screen', files: ['choice-turn.ts'], at: '.pu-choice__window .pu-restoptions__option', within: '.pu-choice__window', menu: 'none', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, full: true, onKeep: noop, onRefer: noop }) },
 ];
 
 /** Not a key a part answers, and why. */

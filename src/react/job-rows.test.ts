@@ -20,8 +20,8 @@ afterEach(() => {
 });
 
 const JOBS: readonly Job[] = [
-  { id: 'a', title: 'Square cut', state: 'making', line: 'half a minute in', progress: 0.4 },
-  { id: 'b', title: 'Tall cut', state: 'failed', why: 'The font could not be loaded.', action: 'Try again' },
+  { id: 'a', title: 'Square film', state: 'making', line: 'half a minute in', progress: 0.4 },
+  { id: 'b', title: 'Tall film', state: 'failed', why: 'The picture was too large.', action: 'Try again' },
   { id: 'c', title: 'Wide cut', state: 'done', action: 'Show' },
 ];
 const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
@@ -57,8 +57,8 @@ test('one act a row, named with its job: Stop while it is made, else its own; ea
   const m = mount(h(JobRows, { jobs: JOBS, label: 'Renders', onStop: (id: string) => heard.push(`stop ${id}`), onAction: (id: string) => heard.push(`do ${id}`) }));
   assert.equal(m.find('.pu-jobs')!.getAttribute('aria-label'), 'Renders');
   assert.deepEqual(acts(m.host).map((b) => [b.textContent, b.getAttribute('aria-label')]), [
-    ['Stop', 'Stop Square cut'],
-    ['Try again', 'Try again, Tall cut'],
+    ['Stop', 'Stop Square film'],
+    ['Try again', 'Try again, Tall film'],
     ['Show', 'Show, Wide cut'],
   ]);
   for (const [i, b] of acts(m.host).entries()) press(b, { clientX: 300, clientY: 20 + i * 48 });
@@ -82,7 +82,7 @@ test('a progress told 20 times a second draws nothing in React: it is written by
   const m = mount(at(0));
   const bar = m.find('.pu-jobs__progress')!;
   assert.equal(bar.getAttribute('role'), 'progressbar');
-  assert.equal(bar.getAttribute('aria-label'), 'Square cut');
+  assert.equal(bar.getAttribute('aria-label'), 'Square film');
   const before = m.host.innerHTML.replace(/aria-valuenow="[^"]*"|style="[^"]*"/g, '');
   const counts = [drawn, asked];
   for (let i = 1; i <= 100; i += 1) {
@@ -119,7 +119,7 @@ test('the column of the acts holds the widest word that has stood in it, in any 
   const m = mount(h(JobRows, { jobs: [JOBS[2]!], onStop: noop, onAction: noop }));
   assert.deepEqual(widths(), ['Stop', 'Show']);
   m.render(h(JobRows, { jobs: [JOBS[1]!], onStop: noop, onAction: noop }));
-  m.render(h(JobRows, { jobs: [{ id: 'b', title: 'Tall cut', state: 'failed' }], onStop: noop, onAction: noop }));
+  m.render(h(JobRows, { jobs: [{ id: 'b', title: 'Tall film', state: 'failed' }], onStop: noop, onAction: noop }));
   assert.deepEqual(widths(), ['Stop', 'Show', 'Try again']);
   assert.equal(m.find('.pu-jobs__widths')!.getAttribute('aria-hidden'), 'true');
   m.render(h(MessagesProvider, { messages: { chat: { stop: 'Unterbrechen' } }, children: h(JobRows, { jobs: [JOBS[0]!], onStop: noop }) }));
@@ -192,10 +192,10 @@ test('a job that goes on to another state is heard of once; a new one, and how f
   m.render(h(JobRows, { jobs: [...JOBS, { id: 'd', title: 'Round cut', state: 'queued' }] }));
   assert.equal(said(), '');
   m.render(h(JobRows, { jobs: [{ ...JOBS[0]!, state: 'done' }, ...JOBS.slice(1)] }));
-  assert.equal(said(), 'Square cut: Done');
+  assert.equal(said(), 'Square film: Done');
   // Several at once are one saying, each a sentence.
   m.render(h(JobRows, { jobs: [{ ...JOBS[0]!, state: 'stopped' }, { ...JOBS[1]!, state: 'queued' }, { ...JOBS[2]!, state: 'failed', why: 'No room left.' }] }));
-  assert.equal(said(), 'Square cut: Stopped. Tall cut: Queued. Wide cut failed: No room left.');
+  assert.equal(said(), 'Square film: Stopped. Tall film: Queued. Wide cut failed: No room left.');
   // By its id, wherever it stands.
   dom.document.querySelector('[data-pop-ui-announcer]')!.textContent = '';
   m.render(h(JobRows, { jobs: [{ ...JOBS[2]!, state: 'failed', why: 'No room left.' }, { ...JOBS[0]!, state: 'stopped' }] }));
@@ -208,16 +208,16 @@ test('the keyboard goes on to the next act when the one it was on is gone, or to
   const on = (): string | null => dom.document.activeElement!.getAttribute('aria-label');
   // Its job is done, and has no act.
   act(() => acts(m.host)[0]!.focus());
-  m.render(tree([{ id: 'a', title: 'Square cut', state: 'done' }, ...JOBS.slice(1)]));
-  assert.equal(on(), 'Try again, Tall cut');
+  m.render(tree([{ id: 'a', title: 'Square film', state: 'done' }, ...JOBS.slice(1)]));
+  assert.equal(on(), 'Try again, Tall film');
   // Its row is taken out.
-  m.render(tree([{ id: 'a', title: 'Square cut', state: 'done' }, JOBS[2]!]));
+  m.render(tree([{ id: 'a', title: 'Square film', state: 'done' }, JOBS[2]!]));
   assert.equal(on(), 'Show, Wide cut');
   // The last one goes: the one before it.
   m.render(tree(JOBS));
   act(() => acts(m.host)[2]!.focus());
   m.render(tree(JOBS.slice(0, 2)));
-  assert.equal(on(), 'Try again, Tall cut');
+  assert.equal(on(), 'Try again, Tall film');
   // A keyboard that is elsewhere stays there.
   const field = dom.document.createElement('input');
   m.host.after(field);
@@ -238,14 +238,14 @@ test('a right click on a row, and ⇧ F10 on its act, open that job’s menu, as
   now = 'last';
   assert.equal(rightClick(rows(m.host)[0]!.querySelector('.pu-jobs__title')!).defaultPrevented, true);
   const line = m.find('.pu-menu__line')!;
-  assert.equal(line.querySelector('.pu-menu__word')!.textContent, 'Forget Square cut');
+  assert.equal(line.querySelector('.pu-menu__word')!.textContent, 'Forget Square film');
   press(line);
   assert.deepEqual(heard, ['a last']);
   assert.equal(m.find('.pu-menu__line'), null);
 
   act(() => acts(m.host)[1]!.focus());
   typeKey(acts(m.host)[1]!, 'F10', { shiftKey: true });
-  assert.equal(m.find('.pu-menu__word')!.textContent, 'Forget Tall cut');
+  assert.equal(m.find('.pu-menu__word')!.textContent, 'Forget Tall film');
   typeKey(m.find('.pu-menu__line')!, 'Escape');
 
   // No lines: nothing opens, and not the browser's either.
@@ -273,7 +273,7 @@ test('a job cleared from its own menu, by a key or by a press, gives the keyboar
   rightClick(words);
   press(m.find('.pu-menu__line')!);
   assert.equal(rows(m.host).length, 1);
-  assert.equal(on(), 'Stop Square cut');
+  assert.equal(on(), 'Stop Square film');
 });
 
 test('while the jobs are not known it draws as many still rows, and says it is busy', () => {

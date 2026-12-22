@@ -26,7 +26,7 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-const said = (id: string, text = 'Make the opening calmer.'): Turn => ({ kind: 'said', id, text });
+const said = (id: string, text = 'Let the start breathe.'): Turn => ({ kind: 'said', id, text });
 const answer = (id: string, text = 'The start is slower now.', more: Partial<TurnOf<'answer'>> = {}): TurnOf<'answer'> => ({ kind: 'answer', id, by: 'Ada', state: 'done', text, ...more });
 const long = (id: string, state: TurnOf<'answer'>['state'] = 'done'): TurnOf<'answer'> => answer(id, 'word '.repeat(200).trim(), { state });
 /** A few turns, taller together than the window onto them. */
@@ -237,11 +237,11 @@ test('an answer is heard once, whole, when it is done, and nothing of it before'
 
 test('each end is heard: failed and stopped with their reason, work that became an answer, an answer that came whole', () => {
   const s = stage([said('s1'), answer('a1', 'The title', { state: 'arriving' })]);
-  s.give([said('s1'), answer('a1', 'The title', { state: 'failed', reason: 'The font could not be loaded.', changes: [{ id: 'c', label: 'Slower title' }] })]);
-  assert.equal(s.heard(), 'Ada said: The title The font could not be loaded.');
+  s.give([said('s1'), answer('a1', 'The title', { state: 'failed', reason: 'The picture was too large.', changes: [{ id: 'c', label: 'Slower title' }] })]);
+  assert.equal(s.heard(), 'Ada said: The title The picture was too large.');
   const one = [said('s1'), answer('a1', 'The title', { state: 'stopped' })];
   s.give(one);
-  assert.equal(s.heard(), 'Ada said: The title The font could not be loaded.', 'it had ended, and was heard');
+  assert.equal(s.heard(), 'Ada said: The title The picture was too large.', 'it had ended, and was heard');
   s.give([...one, { kind: 'steps', id: 'w', steps: [{ id: '1', label: 'Reads', state: 'now' }] }]);
   s.give([...one, answer('w', 'Done.')]);
   assert.equal(s.heard(), 'Ada said: Done.');
@@ -361,7 +361,7 @@ test('a server draws all of it, and the page takes it up as it stands', async ()
     answer('a1', 'Its `glow` follows.', { changes: [{ id: 'c', label: 'Slower title' }], undoable: true, took: '4 s', steps: [{ id: '1', label: 'Reads', state: 'done' }] }),
     { kind: 'question', id: 'q', by: 'Ada', text: 'Which?', replies: ['One', 'Two'] },
     { kind: 'choices', id: 'x', by: 'Ada', text: 'Two grounds.', options: [{ id: 'p', name: 'Warm', why: 'Closest to the title.', picture: null }] },
-    { kind: 'jobs', id: 'j', by: 'Ada', text: 'A cut.', jobs: [{ id: 'j1', title: 'Square cut', state: 'making', progress: 0.4 }] },
+    { kind: 'jobs', id: 'j', by: 'Ada', text: 'A cut.', jobs: [{ id: 'j1', title: 'Square film', state: 'making', progress: 0.4 }] },
     { kind: 'steps', id: 'w', steps: [{ id: '1', label: 'Reads', state: 'now' }], startedAt: 0 },
     answer('a2', 'And', { state: 'arriving' }),
   ];

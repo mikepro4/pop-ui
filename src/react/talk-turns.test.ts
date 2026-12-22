@@ -18,8 +18,8 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-const said = (more: Partial<TurnOf<'said'>> = {}): Turn => ({ kind: 'said', id: 's1', text: 'Make the opening calmer.', ...more });
-const answer = (more: Partial<TurnOf<'answer'>> = {}): TurnOf<'answer'> => ({ kind: 'answer', id: 'a1', by: 'Ada', state: 'done', text: 'The first scene now eases in over a second.', ...more });
+const said = (more: Partial<TurnOf<'said'>> = {}): Turn => ({ kind: 'said', id: 's1', text: 'Let the start breathe.', ...more });
+const answer = (more: Partial<TurnOf<'answer'>> = {}): TurnOf<'answer'> => ({ kind: 'answer', id: 'a1', by: 'Ada', state: 'done', text: 'The first cut lasts a second longer now.', ...more });
 const CHANGES = [
   { id: 'c1', label: 'Slower title', where: 'Scene 1' },
   { id: 'c2', label: 'Softer glow' },
@@ -58,7 +58,7 @@ test('every turn is an article with its kind, its state, and whose it is', () =>
     { kind: 'steps', id: 't2', steps: [{ id: '1', label: 'Reads the scene', state: 'now' }], title: 'Looking' },
     { kind: 'question', id: 't3', by: 'Ada', text: 'Which one?', replies: ['The first', 'The second'] },
     { kind: 'choices', id: 't4', by: 'Ada', text: 'Two grounds.', options: PICTURES, kept: 'p1' },
-    { kind: 'jobs', id: 't5', by: 'Ada', text: 'Two cuts.', jobs: [{ id: 'j', title: 'Square cut', state: 'done' }] },
+    { kind: 'jobs', id: 't5', by: 'Ada', text: 'Two cuts.', jobs: [{ id: 'j', title: 'Square film', state: 'done' }] },
     { kind: 'custom', id: 't6', label: 'Palette', render: () => h('b', null, 'Five inks') },
     answer({ id: 't7', by: 'Helper', state: 'failed', text: '' }),
     answer({ id: 't8', state: 'arriving', text: 'The' }),
@@ -86,7 +86,7 @@ test('every turn is an article with its kind, its state, and whose it is', () =>
 test('what the person said, with what went with it, and the way back to it', () => {
   const t = talk([said({ attachments: [{ id: '1', label: 'Still.png', thumb: h('i') }, { id: '2', label: 'Title', icon: h('b') }, { id: '3', label: 'Plain' }] })]);
   const [turn] = t.articles();
-  assert.equal(turn!.querySelector('.pu-talk__said')!.textContent, 'Make the opening calmer.');
+  assert.equal(turn!.querySelector('.pu-talk__said')!.textContent, 'Let the start breathe.');
   const list = turn!.querySelector('.pu-talk__went')!;
   assert.equal(list.getAttribute('aria-label'), 'Attached');
   assert.deepEqual(Array.from(list.children).map((thing) => thing.textContent), ['Still.png', 'Title', 'Plain']);
@@ -143,12 +143,12 @@ test('↵ held on a button of a turn presses it once', () => {
 
 test('failed or stopped, an answer ends in its place: why, the way on, and what was done taken back', () => {
   const t = talk([
-    answer({ state: 'failed', reason: 'The font could not be loaded. What was done stays.', undoable: true, changes: CHANGES }),
+    answer({ state: 'failed', reason: 'The picture was too large. What was done stays.', undoable: true, changes: CHANGES }),
     answer({ id: 'a2', state: 'stopped', undoable: true, undone: true }),
     answer({ id: 'a3', state: 'failed', text: '' }),
   ]);
   const ends = t.all('.pu-talk__end');
-  assert.deepEqual(ends.map((end) => end.querySelector('.pu-talk__reason')!.textContent), ['The font could not be loaded. What was done stays.', CHAT_MESSAGES.ended.stopped, CHAT_MESSAGES.ended.failed]);
+  assert.deepEqual(ends.map((end) => end.querySelector('.pu-talk__reason')!.textContent), ['The picture was too large. What was done stays.', CHAT_MESSAGES.ended.stopped, CHAT_MESSAGES.ended.failed]);
   assert.deepEqual(ends.map((end) => Array.from(end.querySelectorAll('button')).map((b) => b.textContent)), [['Try again', 'Undo what was done'], ['Go on', 'Redo this'], ['Try again']]);
   ends.forEach((end, i) => end.querySelectorAll('button').forEach((b, n) => press(b, { clientX: 100 * i + 30 * n + 20, clientY: 9 })));
   assert.deepEqual(t.taken(), ['onRetry a1', 'onUndo a1', 'onGoOn a2', 'onRedo a2', 'onRetry a3']);
@@ -188,7 +188,7 @@ test('a question: a press or ↵ gives a reply once; answered, the one that was 
 test('choices, jobs and steps are told with their turn’s id', () => {
   const t = talk([
     { kind: 'choices', id: 'x1', by: 'Ada', text: 'Two grounds.', note: 'Six more were thrown away.', options: PICTURES },
-    { kind: 'jobs', id: 'x2', by: 'Ada', text: 'Two cuts.', jobs: [{ id: 'j1', title: 'Square cut', state: 'making' }, { id: 'j2', title: 'Tall cut', state: 'failed', action: 'Try again' }] },
+    { kind: 'jobs', id: 'x2', by: 'Ada', text: 'Two cuts.', jobs: [{ id: 'j1', title: 'Square film', state: 'making' }, { id: 'j2', title: 'Tall film', state: 'failed', action: 'Try again' }] },
     { kind: 'steps', id: 'x3', steps: [{ id: '1', label: 'Reads', state: 'now' }] },
   ]);
   // The words are the talk's, the options' group is named by them, and they are read once.
@@ -200,8 +200,8 @@ test('choices, jobs and steps are told with their turn’s id', () => {
   const option = t.find('[data-option="p2"]')!;
   moveOnto(option);
   press(option, { clientX: 10, clientY: 10 });
-  press(t.button('Stop Square cut'), { clientX: 90, clientY: 90 });
-  press(t.button('Try again, Tall cut'), { clientX: 90, clientY: 140 });
+  press(t.button('Stop Square film'), { clientX: 90, clientY: 90 });
+  press(t.button('Try again, Tall film'), { clientX: 90, clientY: 140 });
   press(t.button('Stop'), { clientX: 90, clientY: 190 });
   assert.deepEqual(t.taken(), ['onPreview x1 p2', 'onKeep x1 p2', 'onJobStop x2 j1', 'onJobAction x2 j2', 'onStop x3']);
 });
@@ -259,9 +259,9 @@ test('the consumer’s way to draw a text is asked for an answerer’s words, wi
   const renderText = (text: string, turn: string): JSX.Element => (asked.push(`${turn}: ${text}`), h('ul', null, h('li', null, text)));
   const turns: Turn[] = [said(), answer(), { kind: 'question', id: 'q', by: 'Ada', text: 'Which?', replies: ['One'] }];
   const t = talk(turns, { renderText });
-  assert.deepEqual(asked.splice(0), ['a1: The first scene now eases in over a second.', 'q: Which?']);
+  assert.deepEqual(asked.splice(0), ['a1: The first cut lasts a second longer now.', 'q: Which?']);
   assert.equal(t.all('.pu-talk__text li').length, 2);
-  assert.equal(t.find('.pu-talk__said')!.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>Make the opening calmer.</span></p>', 'what the person wrote stands as they wrote it');
+  assert.equal(t.find('.pu-talk__said')!.innerHTML, '<p class="pu-talk__paragraph" dir="auto"><span>Let the start breathe.</span></p>', 'what the person wrote stands as they wrote it');
   t.give([turns[0]!, { ...(turns[1] as TurnOf<'answer'>), undone: true }, turns[2]!]);
   assert.deepEqual(asked, []);
 });
