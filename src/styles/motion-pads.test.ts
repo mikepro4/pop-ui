@@ -1,0 +1,85 @@
+// The look of SpringPad and StaggerPad, read from their stylesheets: their measures in each scope, marks that can be
+// seen on every ground, nothing eased or scaled that follows the hand, time that runs left to right in every language,
+// one look at a desk and under a finger, and a contrast theme.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { contrast, over } from '../../scripts/styles/colour.ts';
+import { PRELUDE, SCOPES, THEMES, blockOf, colourOf, context } from '../../scripts/styles/contrast.ts';
+import { loadSheets, props, selectors } from '../../scripts/styles/css.ts';
+
+const sheets = loadSheets();
+const blocks = sheets.filter((s) => s.file === 'components/spring-pad.css' || s.file === 'components/stagger-pad.css').flatMap((s) => s.blocks);
+const FORCED = '@media (forced-colors: active)';
+/** What a rule of theirs says, outside any at-rule but `under`. */
+const decl = (selector: string, prop: string, under: string | null = null): string | undefined =>
+  blocks.find((b) => b.path.filter((p) => /^@(media|container)/.test(p)).join() === (under ?? '') && selectors(b.prelude).includes(selector) && b.decls.some((d) => d.prop === prop))?.decls.find((d) => d.prop === prop)?.value;
+
+test('every scope sets the measures of the bars and of the pace’s square; the picture of a spring keeps 320 by 150', () => {
+  for (const [scope, bar, pad] of [['compact', '4px', '150px'], ['comfortable', '4px', '150px'], ['touch', '6px', '200px']] as const) {
+    const map = props(blockOf(sheets, PRELUDE[scope]));
+    assert.deepEqual([map.get('--pu-staggerpad-bar'), map.get('--pu-staggerpad-pad')], [bar, pad], scope);
+  }
+  const fixed = props(blockOf(sheets, PRELUDE.raw));
+  assert.deepEqual(['--pu-staggerpad-bar-gap', '--pu-springpad-graph', '--pu-springpad-dot'].map((name) => fixed.get(name)), ['2px', '150px', '7px']);
+  assert.equal(decl('.pu-springpad__graph', 'aspect-ratio'), '320 / 150');
+  assert.match(decl('.pu-springpad__graph', 'max-height') ?? '', /var\(--pu-springpad-graph\) \* 2/, 'a wide place gives it no more than twice its height');
+  assert.equal(decl('.pu-springpad__dot', 'corner-shape'), 'round', 'the dot is a true circle');
+});
+
+test('a spring’s curve, its marks and a stagger’s bars are seen on every ground they stand on: 3 to 1 and more', () => {
+  for (const theme of THEMES)
+    for (const scope of SCOPES) {
+      const map = context(sheets, theme, scope);
+      for (const ground of ['--pu-ground-panel', '--pu-ground-sheet', '--pu-ground-raised']) {
+        const floor = colourOf(map, ground);
+        const box = over(colourOf(map, '--pu-bezierpad-box'), floor);
+        const seen = (name: string, on = floor): number => contrast(over(colourOf(map, name), on), on);
+        for (const ink of ['--pu-staggerpad-bar-ink', '--pu-ink-3']) assert.ok(seen(ink) >= 3, `${ink} on ${ground}, ${theme}: ${seen(ink)}`);
+        for (const ink of ['--pu-ink-1', '--pu-key', '--pu-accent']) assert.ok(seen(ink, box) >= 3, `${ink} on the picture on ${ground}, ${theme}: ${seen(ink, box)}`);
+        // The key colour as it is read, not as a diamond held by its edge: these have none.
+        for (const [part, prop] of [['.pu-springpad__settles', 'stroke'], ['.pu-springpad__dot', 'background']] as const) assert.equal(decl(part, prop), 'var(--pu-key)', part);
+        assert.ok(contrast(over(colourOf(map, '--pu-ink-1'), floor), over(colourOf(map, '--pu-staggerpad-bar-ink'), floor)) > 1.5, 'the bar in hand stands out of the others');
+      }
+    }
+});
+
+test('nothing that follows the hand eases or scales', () => {
+  for (const part of ['.pu-springpad__curve', '.pu-springpad__dot', '.pu-springpad__feels', '.pu-springpad__settles', '.pu-staggerpad__bar', '.pu-staggerpad__spread', '.pu-staggerpad__tag', '.pu-staggerpad__ticks']) assert.equal(decl(part, 'transition'), undefined, part);
+  assert.ok(blocks.every((b) => b.decls.every((d) => d.prop !== 'scale' && d.prop !== 'transform' && d.prop !== 'animation')));
+});
+
+test('time runs left to right in every language; a finger’s up and down over the bars is the page’s', () => {
+  assert.equal(decl('.pu-springpad__graph', 'direction'), 'ltr');
+  assert.equal(decl('.pu-staggerpad__starts', 'direction'), 'ltr');
+  assert.equal(decl('.pu-springpad__graph', 'touch-action'), 'none', 'the picture takes every direction');
+  assert.equal(decl('.pu-staggerpad__bars', 'touch-action'), 'pan-y');
+  assert.equal(decl('.pu-staggerpad__bars', 'min-height'), 'var(--pu-target)', 'two pieces still have a finger’s height');
+});
+
+test('the words of the order: one width where there is room, never narrower than a word; cut only where they do not all fit', () => {
+  assert.equal(decl('.pu-staggerpad .pu-segmented__track', 'grid-auto-columns'), 'auto');
+  assert.equal(decl('.pu-staggerpad .pu-segmented__track', 'grid-auto-columns', '@container (min-width: 30em)'), 'minmax(max-content, 1fr)');
+  // What stands beside what is counted in the letters of the small words, so a finger's larger ones need more room.
+  assert.equal(decl('.pu-staggerpad', 'font-size'), 'var(--pu-type-sm)');
+  for (const b of blocks) for (const p of b.path) if (p.startsWith('@container')) assert.match(p, /^@container \(min-width: \d+em\)$/);
+});
+
+test('the gap’s row has no key’s slot at a desk nor under a finger, and its spread is said by the pad alone', () => {
+  for (const row of ['.pu-staggerpad__spacing .pu-value-row__grid', '.pu-staggerpad__spacing .pu-value-row[data-dial] .pu-value-row__grid']) {
+    assert.equal(decl(row, 'grid-template-areas'), '"head control"', row);
+    assert.equal(decl(row, 'min-height'), 'var(--pu-target)', `${row}: as tall as the numbers beside it`);
+  }
+  assert.equal(decl('.pu-staggerpad__spacing .pu-value-row__about', 'display'), 'none');
+});
+
+test('a contrast theme: the curve, the marks, the bars and the tag are drawn in the system’s colours', () => {
+  assert.equal(decl('.pu-springpad__curve', 'stroke', FORCED), 'CanvasText');
+  assert.equal(decl('.pu-springpad__feels', 'stroke', FORCED), 'Highlight');
+  assert.equal(decl('.pu-springpad__settles', 'stroke', FORCED), 'CanvasText');
+  assert.equal(decl('.pu-springpad__dot', 'background', FORCED), 'Highlight');
+  assert.equal(decl('.pu-staggerpad__bar', 'background', FORCED), 'CanvasText', 'a piece is not off');
+  assert.equal(decl('.pu-staggerpad__bar:is([data-over], [data-chosen])', 'background', FORCED), 'Highlight');
+  assert.equal(decl('.pu-staggerpad__bars:not([aria-disabled]):focus-visible .pu-staggerpad__bar[data-chosen]', 'outline-color', FORCED), 'Highlight');
+  assert.equal(decl('.pu-staggerpad__ticks', 'stroke', FORCED), 'CanvasText');
+  assert.deepEqual([decl('.pu-staggerpad__tag', 'background', FORCED), decl('.pu-staggerpad__tag', 'color', FORCED)], ['Highlight', 'HighlightText']);
+});

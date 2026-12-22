@@ -439,6 +439,7 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   await drag(s.bars(), [[100, 20], [130, 20]]);
   await press(s.bars(), 'ArrowRight');
   assert.equal(s.probe.commits.length, 1);
+  assert.equal(s.bars().tabIndex, -1, 'with nothing to choose in them the bars are no stop of the keyboard’s');
 });
 
 test('disabled: no gesture anywhere, and why is said of the whole and shown once', async () => {
@@ -456,6 +457,9 @@ test('disabled: no gesture anywhere, and why is said of the whole and shown once
   assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0);
   assert.equal(told(), 0);
   drawnIs(s, { ...START, order: 'random' }, 5);
+  assert.deepEqual([s.bars().tabIndex, s.bars().getAttribute('aria-disabled'), s.bars().getAttribute('aria-describedby')], [0, 'true', s.root().getAttribute('aria-describedby')], 'reached, to hear why');
+  cleanup();
+  assert.equal(mountStagger('C', START, { disabled: true }).bars().tabIndex, -1, 'with no reason to hear, passed over');
 });
 
 test('two gestures at once: another control’s ends the one in hand as its own commit, and a curve only tried on is put back', async () => {

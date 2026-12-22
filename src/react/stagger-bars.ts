@@ -307,7 +307,8 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
         ),
         className: 'pu-staggerpad__bars',
         role: 'listbox',
-        tabIndex: off && !props.describedBy ? -1 : 0,
+        // With nothing to choose in it no stop of the keyboard's, unless it is off and says why.
+        tabIndex: off ? (props.describedBy ? 0 : -1) : still ? -1 : 0,
         'aria-label': words.starts,
         'aria-describedby': props.describedBy,
         'aria-disabled': off || undefined,

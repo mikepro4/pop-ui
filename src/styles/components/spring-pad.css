@@ -79,7 +79,7 @@
   }
 
   .pu-springpad__settles {
-    stroke: var(--pu-key-mark);
+    stroke: var(--pu-key);
     stroke-width: 1px;
   }
 
@@ -107,7 +107,7 @@
     margin: calc(var(--pu-springpad-dot) / -2) 0 0 calc(var(--pu-springpad-dot) / -2);
     border-radius: var(--pu-radius-round);
     corner-shape: round;
-    background: var(--pu-key-mark);
+    background: var(--pu-key);
     pointer-events: none;
   }
 

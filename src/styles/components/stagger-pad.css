@@ -4,8 +4,8 @@
  * one width, and the gap with the spread it makes in 11 px (13) of ink 3. Each piece is a bar 4 px tall (6), 2 px from
  * the next, from its start for as long as a piece takes, at 55% of the ink, under a line of 1 px as long as the spread;
  * past forty pieces, a tick of 1 px each on one line of four bars' height, laid over one another so that more of them
- * read stronger. From 520 px of width the curve and its numbers stand at the left, 200 px wide and as tall as the starts,
- * the order and the gap at the right of them ask for.
+ * read stronger. From 517 px of width (611 under a finger) the curve and its numbers stand at the left, 200 px wide and
+ * as tall as the starts, the order and the gap at the right of them ask for.
  *
  *   rest       the bars at their ink
  *   hover      a bar in ink 1, its piece's name and start over it after a moment
@@ -17,11 +17,13 @@
  */
 
 @layer pop-ui.components {
+  /* What stands beside what is counted in the letters of its small words, which are larger under a finger. */
   .pu-staggerpad {
     container-type: inline-size;
     min-width: 0;
     color: var(--pu-ink-1);
     font-family: var(--pu-font-sans);
+    font-size: var(--pu-type-sm);
     /* It holds the long press that opens its menu: a held finger selects no words and shows no callout. */
     -webkit-touch-callout: none;
     user-select: none;
@@ -57,7 +59,6 @@
   .pu-staggerpad__read,
   .pu-staggerpad__reason {
     color: var(--pu-ink-3);
-    font-size: var(--pu-type-sm);
     line-height: 16px;
   }
 
@@ -110,11 +111,12 @@
     display: flex;
     align-items: center;
     min-height: var(--pu-target);
-    outline: none;
     touch-action: pan-y;
   }
 
-  .pu-staggerpad__bars:focus-visible {
+  /* The ring is the chosen bar's; off, there is none to choose, and it is the whole list's, as every control's. */
+  .pu-staggerpad__bars:not([aria-disabled]):focus-visible {
+    outline: none;
     box-shadow: none;
   }
 
@@ -142,7 +144,7 @@
     background: var(--pu-ink-1);
   }
 
-  .pu-staggerpad__bars:focus-visible .pu-staggerpad__bar[data-chosen] {
+  .pu-staggerpad__bars:not([aria-disabled]):focus-visible .pu-staggerpad__bar[data-chosen] {
     z-index: 1;
     outline: var(--pu-focus-width) solid var(--pu-accent);
     outline-offset: 1px;
@@ -211,9 +213,16 @@
 
   /* ------------------------------------------------------------------------------------------ the order, the gap */
 
-  /* Five of one width, but never narrower than its word. */
+  /* Five of one width where their words leave the room, and none narrower than its word; where they do not all fit the
+     longest is cut first. */
   .pu-staggerpad .pu-segmented__track {
-    grid-auto-columns: minmax(max-content, 1fr);
+    grid-auto-columns: auto;
+  }
+
+  @container (min-width: 30em) {
+    .pu-staggerpad .pu-segmented__track {
+      grid-auto-columns: minmax(max-content, 1fr);
+    }
   }
 
   /* The button for another random order comes and goes in room kept for it, under the last of the orders. */
@@ -225,7 +234,7 @@
       "gap gap"
       "read again";
     align-items: center;
-    gap: 4px 12px;
+    gap: 6px 12px;
   }
 
   .pu-staggerpad__spacing > .pu-value-row {
@@ -277,7 +286,7 @@
 
   /* ------------------------------------------------------------------------------------------ where there is room */
 
-  @container (min-width: 320px) {
+  @container (min-width: 33em) {
     .pu-staggerpad__spacing {
       grid-template-columns: 140px minmax(0, 1fr) auto;
       grid-template-rows: minmax(var(--pu-iconbutton), auto);
@@ -285,7 +294,7 @@
     }
   }
 
-  @container (min-width: 520px) {
+  @container (min-width: 47em) {
     .pu-staggerpad__body {
       grid-template-columns: 200px minmax(0, 1fr);
       grid-template-areas:
@@ -308,7 +317,7 @@
     }
   }
 
-  /* A spread and a rail are drawn by the system's inks in a contrast theme, which takes grounds away. */
+  /* What is drawn as a ground is drawn in the system's inks in a contrast theme, which takes grounds away. */
   @media (forced-colors: active) {
     .pu-staggerpad__spread,
     .pu-staggerpad__divider {
@@ -316,13 +325,16 @@
     }
 
     .pu-staggerpad__bar {
-      background: GrayText;
-      forced-color-adjust: none;
+      background: CanvasText;
     }
 
     .pu-staggerpad__bar:is([data-over], [data-chosen]),
     .pu-staggerpad__piece:active .pu-staggerpad__bar {
       background: Highlight;
+    }
+
+    .pu-staggerpad__bars:not([aria-disabled]):focus-visible .pu-staggerpad__bar[data-chosen] {
+      outline-color: Highlight;
     }
 
     .pu-staggerpad__ticks {
