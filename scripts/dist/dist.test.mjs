@@ -803,12 +803,12 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
   assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
   assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28428,
-  // 29540, 29944, 31725, 1324 and 601. The first four carry Sheet, Button, the tooltip and the menu they join (27666 by
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28457,
+  // 29569, 29970, 31725, 1324 and 601. The first four carry Sheet, Button, the tooltip and the menu they join (27666 by
   // themselves); beside those Dialog adds 4.0 kB, Confirm with useConfirm 1.1 more, and the Toaster 5.6.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 31300, Confirm: 32500, useConfirm: 32900, Toaster: 34900, Badge: 1450, EmptyState: 660 };
+  const ceilings = { Dialog: 31300, Confirm: 32500, useConfirm: 33000, Toaster: 34900, Badge: 1450, EmptyState: 660 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
