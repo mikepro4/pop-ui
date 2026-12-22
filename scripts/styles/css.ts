@@ -63,6 +63,7 @@ export const SHEETS = [
   'components/select.css',
   'components/toggle.css',
   'components/text-field.css',
+  'components/lists.css',
 ] as const;
 
 export function stripComments(text: string): string {

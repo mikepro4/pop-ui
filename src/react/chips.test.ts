@@ -1,0 +1,397 @@
+// Chips: one choice a radio group whose arrows choose, a press, a held arrow or arrows held together one commit; several
+// a group of toggle buttons whose arrows move focus alone; clearable; a press that changes nothing; one tab stop; the
+// count in the name; some, off with its reason, loading; the row that scrolls; the form's inputs; the menus round it.
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
+import { useTestClock } from './clock.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { afterEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState } from 'react';
+import { Chips, type ChipOption, type ChipsProps } from './chips.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { MessagesProvider } from './messages-provider.ts';
+import type { Commit } from './types.ts';
+import { HeartIcon } from '../icons/icons.ts';
+
+useTestClock();
+afterEach(cleanup);
+
+const KINDS: ChipOption[] = [
+  { value: 'text', label: 'Text', count: 12, hue: 1 },
+  { value: 'shape', label: 'Shapes', count: 3, hue: 5 },
+  { value: 'heart', icon: HeartIcon, name: 'Favourites' },
+  { value: 'sound', label: 'Sounds', disabled: 'No sound here' },
+  { value: 'film', label: 'Films' },
+  { value: 'old', label: 'Old', disabled: true },
+];
+type Got = { commits: Commit<unknown>[]; inputs: unknown[]; cancels: unknown[] };
+const got = (): Got => ({ commits: [], inputs: [], cancels: [] });
+
+function One(props: { got: Got; start?: string | null; more?: Partial<ChipsProps> }) {
+  const [value, setValue] = useState<string | null>(props.start === undefined ? 'text' : props.start);
+  return h(Chips, {
+    label: 'Kinds',
+    options: KINDS,
+    value,
+    onInput: (v: string | null) => props.got.inputs.push(v),
+    onCancel: (v: string | null) => props.got.cancels.push(v),
+    onCommit: (c: Commit<string | null>) => {
+      props.got.commits.push(c);
+      setValue(c.value);
+    },
+    ...props.more,
+  } as ChipsProps);
+}
+function Many(props: { got: Got; start?: string[]; more?: Partial<ChipsProps> }) {
+  const [value, setValue] = useState<readonly string[]>(props.start ?? []);
+  return h(Chips, {
+    label: 'Kinds',
+    multiple: true,
+    options: KINDS,
+    value,
+    onCommit: (c: Commit<readonly string[]>) => {
+      props.got.commits.push(c);
+      setValue(c.value);
+    },
+    ...props.more,
+  } as ChipsProps);
+}
+
+const chip = (n: number) => dom.document.querySelectorAll<HTMLElement>('.pu-chips__chip')[n]!;
+const click = (el: Element) => fire(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+const down = (el: Element, name: string, repeat = false) => act(() => key(el, 'keydown', name, { repeat }));
+const up = (el: Element, name: string) => act(() => key(el, 'keyup', name));
+const tap = (name: string) => {
+  down(dom.document.activeElement!, name);
+  up(dom.document.activeElement!, name);
+};
+const at = () => dom.document.activeElement?.getAttribute('aria-label') ?? dom.document.activeElement?.textContent;
+const on = () => [...dom.document.querySelectorAll('.pu-chips__chip[data-on]')].map((c) => c.querySelector('.pu-chips__word')?.textContent);
+const stops = () => [...dom.document.querySelectorAll<HTMLElement>('.pu-chips__chip')].filter((c) => c.tabIndex === 0).map((c) => c.textContent);
+const values = (g: Got) => g.commits.map((c) => [c.value, c.from]);
+
+test('one choice: a radio group named by its label; a press commits the new value with the one before, once', () => {
+  const g = got();
+  const m = mount(h(One, { got: g }));
+  assert.equal(m.find('[role="radiogroup"]')!.getAttribute('aria-label'), 'Kinds');
+  assert.deepEqual([...m.all('[role="radio"]')].map((c) => c.getAttribute('aria-checked')), ['true', 'false', 'false', 'false', 'false', 'false']);
+  click(chip(1));
+  assert.deepEqual(values(g), [['shape', 'text']]);
+  assert.match(g.commits[0]!.gesture, /^set:\d+$/);
+  assert.equal(g.commits[0]!.label, 'Kinds');
+  assert.deepEqual(on(), ['Shapes']);
+  click(chip(1));
+  assert.equal(g.commits.length, 1, 'a press on the chosen chip changes nothing');
+  click(chip(3));
+  click(chip(5));
+  assert.equal(g.commits.length, 1, 'nor does one on a chip that is off');
+});
+
+test('clearable: a press on the chosen chip gives null', () => {
+  const g = got();
+  mount(h(One, { got: g, more: { clearable: true } as Partial<ChipsProps> }));
+  click(chip(0));
+  assert.deepEqual(values(g), [[null, 'text']]);
+  assert.deepEqual(on(), []);
+  click(chip(0));
+  assert.deepEqual(values(g)[1], ['text', null]);
+});
+
+test('several: toggle buttons; a press adds a chip or takes it out, one commit each', () => {
+  const g = got();
+  const m = mount(h(Many, { got: g, start: ['shape'] }));
+  assert.ok(m.find('[role="group"][aria-label="Kinds"]') !== null);
+  assert.deepEqual(m.all('.pu-chips__chip').map((c) => c.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false', 'false']);
+  click(chip(0));
+  click(chip(1));
+  assert.deepEqual(values(g), [
+    [['shape', 'text'], ['shape']],
+    [['text'], ['shape', 'text']],
+  ]);
+  assert.notEqual(g.commits[0]!.gesture, g.commits[1]!.gesture);
+});
+
+test('one choice: an arrow moves the choice and the focus, one commit a press, past what is off, round the end', () => {
+  const g = got();
+  mount(h(One, { got: g }));
+  act(() => chip(0).focus());
+  tap('ArrowRight');
+  tap('ArrowDown');
+  tap('ArrowRight');
+  tap('ArrowRight');
+  assert.deepEqual(values(g), [['shape', 'text'], ['heart', 'shape'], ['film', 'heart'], ['text', 'film']]);
+  assert.equal(at(), 'Text, 12');
+  tap('ArrowLeft');
+  assert.deepEqual(values(g).at(-1), ['film', 'text']);
+  tap('Home');
+  tap('End');
+  assert.deepEqual(values(g).slice(-2), [['text', 'film'], ['film', 'text']]);
+  tap('End');
+  assert.equal(g.commits.length, 7, 'End on the last changes nothing');
+});
+
+test('one choice: a held arrow is one gesture: each step an input, one commit at the release; it stops at the end', () => {
+  const g = got();
+  mount(h(One, { got: g }));
+  act(() => chip(0).focus());
+  down(chip(0), 'ArrowRight');
+  for (let i = 0; i < 6; i += 1) down(dom.document.activeElement!, 'ArrowRight', true);
+  assert.equal(g.commits.length, 0);
+  assert.deepEqual(g.inputs.slice(0, 3), ['shape', 'heart', 'film']);
+  assert.ok(g.inputs.slice(3).every((v) => v === 'film'), 'held at the end');
+  assert.deepEqual(on(), ['Films'], 'drawn chosen as it goes');
+  up(dom.document.activeElement!, 'ArrowRight');
+  assert.deepEqual(values(g), [['film', 'text']]);
+});
+
+test('Esc takes a held arrow back: nothing committed, one cancel, the focus where it began', () => {
+  const g = got();
+  mount(h(One, { got: g }));
+  act(() => chip(0).focus());
+  down(chip(0), 'ArrowRight');
+  down(dom.document.activeElement!, 'Escape');
+  up(dom.document.activeElement!, 'ArrowRight');
+  assert.deepEqual([g.commits.length, g.cancels], [0, ['text']]);
+  same(dom.document.activeElement, chip(0));
+  assert.deepEqual(on(), ['Text']);
+});
+
+test('taken away under a held arrow: one cancel, no commit; the focus leaving under one: its commit', () => {
+  const g = got();
+  const m = mount(h(One, { got: g }));
+  act(() => chip(0).focus());
+  down(chip(0), 'ArrowRight');
+  m.unmount();
+  assert.deepEqual([g.commits.length, g.cancels], [0, ['text']]);
+  const b = got();
+  mount(h(One, { got: b }));
+  act(() => chip(0).focus());
+  down(chip(0), 'ArrowRight');
+  act(() => (dom.document.activeElement as HTMLElement).blur());
+  assert.deepEqual([values(b), b.cancels], [[['shape', 'text']], []]);
+});
+
+test('several: the arrows move the focus alone, onto a chip that says why it is off too; its reason is its description', () => {
+  const g = got();
+  mount(h(Many, { got: g }));
+  act(() => chip(0).focus());
+  const seen: (string | null | undefined)[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    tap('ArrowRight');
+    seen.push(at());
+  }
+  assert.deepEqual(seen, ['Shapes, 3', 'Favourites', 'SoundsNo sound here', 'Films', 'Text, 12'], 'past the one off with no reason');
+  assert.equal(g.commits.length, 0);
+  const why = chip(3).getAttribute('aria-describedby')!;
+  assert.equal(dom.document.getElementById(why)!.textContent, 'No sound here');
+  assert.equal(chip(3).getAttribute('aria-disabled'), 'true');
+  assert.ok(chip(5).hasAttribute('disabled') && !chip(3).hasAttribute('disabled'));
+});
+
+test('↑ and ↓ go across the rows the chips have wrapped onto, to the nearest; past the last row nowhere', () => {
+  const g = got();
+  mount(h(Many, { got: g }));
+  // Three to a row, 50 px each.
+  [...dom.document.querySelectorAll<HTMLElement>('.pu-chips__chip')].forEach((c, i) => {
+    const box = { left: (i % 3) * 54, top: Math.floor(i / 3) * 28, width: 50, height: 24 };
+    c.getBoundingClientRect = () => ({ ...box, x: box.left, y: box.top, right: box.left + 50, bottom: box.top + 24, toJSON() {} }) as DOMRect;
+  });
+  act(() => chip(1).focus());
+  tap('ArrowDown');
+  assert.equal(at(), 'Films');
+  tap('ArrowDown');
+  assert.equal(at(), 'Films');
+  tap('ArrowUp');
+  assert.equal(at(), 'Shapes, 3');
+});
+
+test('right to left, → goes to the chip before', () => {
+  const g = got();
+  mount(h('div', { dir: 'rtl' }, h(One, { got: g, start: 'shape' })));
+  act(() => chip(1).focus());
+  tap('ArrowRight');
+  tap('ArrowLeft');
+  assert.deepEqual(values(g), [['text', 'shape'], ['shape', 'text']]);
+});
+
+test('one tab stop: the chosen chip, or the first; while the keyboard is in the group, the chip it is on', () => {
+  const m = mount(h(Many, { got: got(), start: ['shape', 'film'] }));
+  assert.deepEqual(stops(), ['Shapes3']);
+  act(() => chip(1).focus());
+  tap('ArrowRight');
+  assert.deepEqual(stops(), [''], 'the icon’s');
+  act(() => (dom.document.activeElement as HTMLElement).blur());
+  assert.deepEqual(stops(), ['Shapes3']);
+  m.unmount();
+  mount(h(Many, { got: got() }));
+  assert.deepEqual(stops(), ['Text12']);
+});
+
+test('↵ held presses once; ↵ and Space go no further than the chip', () => {
+  let heard = 0;
+  mount(h('div', { onKeyDown: () => void (heard += 1) }, h(Many, { got: got() })));
+  const enter = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' });
+  fire(chip(0), enter);
+  assert.equal(enter.defaultPrevented, false, 'the browser presses the button by it');
+  const held = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', repeat: true });
+  fire(chip(0), held);
+  assert.equal(held.defaultPrevented, true, 'and not again while it is held');
+  down(chip(0), ' ');
+  assert.equal(heard, 0);
+});
+
+test('a count is said after the name and hidden from readers where it hangs; some is said, and a press adds it', () => {
+  const g = got();
+  mount(h(Many, { got: g, more: { options: [{ value: 'a', label: 'Text', count: 12, mixed: true }] } }));
+  assert.equal(chip(0).getAttribute('aria-label'), 'Text, 12');
+  assert.equal(chip(0).querySelector('.pu-chips__count')!.getAttribute('aria-hidden'), 'true');
+  assert.equal(chip(0).getAttribute('aria-pressed'), 'mixed');
+  assert.equal(dom.document.getElementById(chip(0).getAttribute('aria-describedby')!)!.textContent, 'some');
+  click(chip(0));
+  assert.deepEqual(values(g), [[['a'], []]]);
+  assert.equal(chip(0).getAttribute('aria-pressed'), 'true', 'chosen, whatever `mixed` still says');
+});
+
+test('its words are the messages’', () => {
+  mount(h(MessagesProvider, { messages: { lists: { counted: (name, n) => `${name} (${n})`, some: 'einige' } }, children: h(Many, { got: got(), more: { options: [{ value: 'a', label: 'Text', count: 2, mixed: true }] } }) }));
+  assert.equal(chip(0).getAttribute('aria-label'), 'Text (2)');
+  assert.equal(dom.document.getElementById(chip(0).getAttribute('aria-describedby')!)!.textContent, 'einige');
+});
+
+test('the whole group off: with a reason it keeps its tab stop and commits nothing; with none it has no stop', () => {
+  const g = got();
+  const m = mount(h(One, { got: g, more: { disabled: 'Choose a layer first' } }));
+  assert.deepEqual(stops(), ['Text12Choose a layer first']);
+  click(chip(1));
+  act(() => chip(0).focus());
+  tap('ArrowRight');
+  assert.deepEqual([g.commits.length, g.inputs.length], [0, 0]);
+  m.unmount();
+  mount(h(One, { got: g, more: { disabled: true } }));
+  assert.ok([...dom.document.querySelectorAll('.pu-chips__chip')].every((c) => c.hasAttribute('disabled')));
+});
+
+test('turned off under a held arrow: what it reached is taken back', () => {
+  const g = got();
+  const m = mount(h(One, { got: g }));
+  act(() => chip(0).focus());
+  down(chip(0), 'ArrowRight');
+  m.render(h(One, { got: g, more: { disabled: true } }));
+  assert.deepEqual([g.commits.length, g.cancels], [0, ['text']]);
+});
+
+test('still coming: that many still wells, no chip, and the group says it is busy', () => {
+  const m = mount(h(Many, { got: got(), more: { loading: 3 } }));
+  assert.equal(m.all('.pu-chips__coming').length, 3);
+  assert.equal(m.all('button').length, 0);
+  assert.equal(m.find('.pu-chips')!.getAttribute('aria-busy'), 'true');
+});
+
+test('uncontrolled it keeps its own choice; in a form it is one input for each chosen value', () => {
+  const commits: unknown[] = [];
+  const m = mount(h(Chips, { label: 'Kinds', multiple: true, defaultValue: ['text'], options: KINDS, name: 'kind', onCommit: (c) => void commits.push(c.value) }));
+  click(chip(1));
+  assert.deepEqual(commits, [['text', 'shape']]);
+  assert.deepEqual(m.all<HTMLInputElement>('input[type="hidden"][name="kind"]').map((i) => i.value), ['text', 'shape']);
+});
+
+test('an application that keeps its value as it was: the chip pressed is not drawn chosen', () => {
+  let commits = 0;
+  mount(h(Chips, { label: 'Kinds', value: 'text', options: KINDS, onCommit: () => void (commits += 1) }));
+  click(chip(1));
+  assert.deepEqual([commits, on()], [1, ['Text']]);
+});
+
+test('one row that scrolls: marked over its room and at its end; the chip focused is brought in, clear of the fade; ⇧ or Windows turns the wheel', () => {
+  const g = got();
+  const m = mount(h(Many, { got: g, more: { scroll: true } }));
+  const box = m.find('.pu-chips')!;
+  assert.equal(box.getAttribute('data-scroll'), 'true');
+  let left = 0;
+  Object.defineProperties(box, {
+    scrollWidth: { configurable: true, value: 400 },
+    clientWidth: { configurable: true, value: 200 },
+    scrollLeft: { configurable: true, get: () => left, set: (v: number) => void (left = Math.max(0, Math.min(200, v))) },
+  });
+  box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24, x: 0, y: 0, toJSON() {} }) as DOMRect;
+  box.style.setProperty('--pu-chips-fade', '16px');
+  m.render(h(Many, { got: g, more: { scroll: true, options: [...KINDS] } }));
+  assert.ok(box.hasAttribute('data-over') && !box.hasAttribute('data-end'));
+  chip(4).getBoundingClientRect = () => ({ left: 190, top: 0, right: 240, bottom: 24, width: 50, height: 24, x: 190, y: 0, toJSON() {} }) as DOMRect;
+  act(() => chip(4).focus());
+  assert.equal(left, 56, 'its end 16 px inside the row’s');
+  const turn = (more: { shiftKey?: boolean } = {}): boolean => {
+    const event = new dom.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    Object.defineProperty(event, 'shiftKey', { value: Boolean(more.shiftKey) });
+    fire(box, event);
+    return event.defaultPrevented;
+  };
+  assert.deepEqual([turn(), left], [false, 56], 'a Mac’s wheel is the page’s');
+  assert.deepEqual([turn({ shiftKey: true }), left], [true, 156]);
+  dom.document.documentElement.setAttribute('data-os', 'windows');
+  assert.deepEqual([turn(), left], [true, 200]);
+  assert.deepEqual([turn(), left], [false, 200], 'at its end the page scrolls');
+  fire(box, new dom.Event('scroll'));
+  assert.ok(box.hasAttribute('data-end'));
+});
+
+test('a right click opens nothing of the browser’s; inside a provider the surface’s menu, or the registry’s for a chip', () => {
+  const m = mount(h(Many, { got: got() }));
+  assert.equal(rightClick(chip(0)).defaultPrevented, true);
+  assert.equal(rightClick(chip(3)).defaultPrevented, true, 'the reason is a hold’s, not a right click’s');
+  assert.equal(m.all('[role="menu"]').length, 0);
+  m.unmount();
+  const registry = (menus: Record<string, string[]>) => defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined }, all: { label: 'Every kind', run: () => undefined } }, menus, window: 'page' } as never);
+  const lines = () => [...dom.document.querySelectorAll('[role="menu"] .pu-menu__word')].map((w) => w.textContent);
+  const n = mount(h(ContextMenuProvider, { registry: registry({ page: ['paste'] }), children: h(Many, { got: got() }) }));
+  rightClick(chip(0));
+  assert.deepEqual(lines(), ['Paste']);
+  n.unmount();
+  mount(h(ContextMenuProvider, { registry: registry({ page: ['paste'], chip: ['all'] }), children: h(Many, { got: got() }) }));
+  rightClick(chip(3));
+  assert.deepEqual(lines(), ['Every kind']);
+});
+
+for (const provided of [false, true]) {
+  test(`a finger’s hold on a chip that is off shows why, and chooses nothing; on any other it is a press${provided ? ' (inside a provider)' : ''}`, () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const g = got();
+      const chips = h('div', { 'data-density': 'touch' }, h(Many, { got: g }));
+      const registry = defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined } }, menus: { page: ['paste'] }, window: 'page' });
+      const m = mount(provided ? h(ContextMenuProvider, { registry, children: chips }) : chips);
+      const hold = (el: Element): void => {
+        act(() => pointer(el, 'pointerdown', 40, { pointerType: 'touch', pointerId: 3 }));
+        act(() => mock.timers.tick(460));
+        act(() => pointer(el, 'pointerup', 40, { pointerType: 'touch', pointerId: 3 }));
+      };
+      hold(chip(0));
+      act(() => mock.timers.tick(200));
+      assert.equal(m.all('.pu-sheetmenu__line').length, 0);
+      click(chip(0));
+      assert.equal(g.commits.length, 1, 'the release after it presses');
+      hold(chip(3));
+      assert.deepEqual(m.all('.pu-sheetmenu__line').map((l) => l.textContent), ['SoundsNo sound here']);
+      act(() => mock.timers.tick(1000));
+      assert.equal(g.commits.length, 1);
+    } finally {
+      cleanup();
+      mock.timers.reset();
+    }
+  });
+}
+
+test('more than eight options are said once while developing', () => {
+  const warned: string[] = [];
+  const keep = console.warn;
+  console.warn = (...words: unknown[]) => void warned.push(words.join(' '));
+  try {
+    const options = Array.from({ length: 9 }, (_, i) => ({ value: `v${i}`, label: `V${i}` }));
+    const m = mount(h(Many, { got: got(), more: { label: 'Nine', options } }));
+    m.render(h(Many, { got: got(), more: { label: 'Nine', options } }));
+  } finally {
+    console.warn = keep;
+  }
+  assert.equal(warned.filter((w) => /Chips "Nine" has 9 options/.test(w)).length, 1);
+});

@@ -21,11 +21,14 @@ export function scrollByEdge(box: HTMLElement, clientY: number, edge: number): b
   return box.scrollTop !== before;
 }
 
-/** The nearest box round an element that a person can scroll up and down now; null when only the page does. */
+/** The nearest box round an element that holds more than it shows, from top to foot, and can be scrolled by script (a
+ *  sheet at half, whose own pull raises it, hides what is past its foot rather than scroll it). Null when only the page
+ *  does: the page is never moved for a row. */
 export function scrollerRound(element: HTMLElement | null): HTMLElement | null {
-  const view = element?.ownerDocument.defaultView;
-  for (let at = element?.parentElement ?? null; at && view; at = at.parentElement) {
-    if (at.scrollHeight > at.clientHeight + 1 && /^(auto|scroll)$/.test(view.getComputedStyle(at).overflowY)) return at;
+  const doc = element?.ownerDocument;
+  const view = doc?.defaultView;
+  for (let at = element?.parentElement ?? null; at && view && at !== doc.body && at !== doc.documentElement; at = at.parentElement) {
+    if (at.scrollHeight > at.clientHeight + 1 && /^(auto|scroll|hidden)$/.test(view.getComputedStyle(at).overflowY)) return at;
   }
   return null;
 }

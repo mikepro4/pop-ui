@@ -1,0 +1,475 @@
+/*
+ * Chips and ListItem.
+ *
+ * Chips: pills of the scope's small control (24, 32, 44) with equal room either side of the word, 4 px apart (8 under
+ * a finger), wrapping, or on one row that scrolls sideways with a fade at its end. The word is as heavy chosen or not,
+ * and what hangs off a chip (its count, the dot of one that only some have) is out of the flow, so nothing moves.
+ *
+ *   rest       the fill 1, the word in ink 2
+ *   hover      one step of fill, the word in ink 1
+ *   pressed    gives by the scope's press scale
+ *   chosen     the fill chosen, the word in ink 1; a kind's chip in its hue at 18% with an even ring of it
+ *   disabled   one chip in the disabled ink; the whole group at 40%
+ *   loading    still wells of three widths
+ *
+ * ListItem: a square row of the scope's height (28, 32, 52) with a straight line along the top of every one but the
+ * first, a real top border under which its fills lie as plain rectangles. The grip and the actions keep their room at
+ * every state, so the name never moves; they show on hover, focus and under a finger, and an action that is on always.
+ */
+@layer pop-ui.components {
+  /* --------------------------------------------------------------------------------------------------- chips */
+
+  .pu-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pu-chips-gap);
+    min-inline-size: 0;
+
+    &[data-scroll] {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+
+    &[data-over]:not([data-end]) {
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--pu-chips-fade)), transparent);
+    }
+
+    &[data-over]:not([data-end]):dir(rtl) {
+      mask-image: linear-gradient(to left, #000 calc(100% - var(--pu-chips-fade)), transparent);
+    }
+
+    &[data-disabled] {
+      opacity: 0.4;
+    }
+  }
+
+  .pu-chips__chip {
+    --pu-chips-digits: 0;
+
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    block-size: max(var(--pu-control-sm), var(--pu-target));
+    margin: 0;
+    /* Equal either side. A count of one digit stands in that room; a longer one is given its own on both sides, so it
+       never lies on the word and the word is still in the middle. */
+    padding: 0 max(var(--pu-chips-pad), var(--pu-chips-digits) * var(--pu-chips-count) * 0.65 + 2px);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-1);
+    color: var(--pu-ink-2);
+    font: var(--pu-font-label);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+
+    &:hover:not([data-off]) {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &:active:not([data-off]) {
+      scale: var(--pu-press-scale);
+    }
+
+    &[data-on],
+    &[data-on]:hover:not([data-off]) {
+      background: var(--pu-fill-chosen);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-on][data-pu-kind-hue],
+    &[data-on][data-pu-kind-hue]:hover:not([data-off]) {
+      background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-chips-hue), transparent);
+      box-shadow: inset 0 0 0 var(--pu-hairline) var(--pu-kind, var(--pu-kind-group));
+    }
+
+    /* The ring over a hue's own, which would otherwise hide it. */
+    &[data-on][data-pu-kind-hue]:focus-visible {
+      box-shadow: var(--pu-focus-ring);
+    }
+  }
+
+  .pu-chips:not([data-disabled]) .pu-chips__chip[data-off] {
+    color: var(--pu-ink-off);
+  }
+
+  /* In a row that scrolls a chip is as wide as its word: the row, not the chip, is cut. */
+  .pu-chips[data-scroll] .pu-chips__chip {
+    max-inline-size: none;
+  }
+
+  .pu-chips__word {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    /* The room of a letter's tail, which a line of 1 would cut. */
+    padding-block: 2px;
+    text-overflow: ellipsis;
+  }
+
+  .pu-chips__icon {
+    display: grid;
+    flex: none;
+
+    & > svg {
+      width: var(--pu-icon-sm);
+      height: var(--pu-icon-sm);
+    }
+  }
+
+  .pu-chips__chip[data-pu-kind-hue]:not([data-off]) .pu-chips__icon {
+    color: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 70%, transparent);
+  }
+
+  .pu-chips__chip[data-on][data-pu-kind-hue]:not([data-off]) .pu-chips__icon {
+    color: var(--pu-kind, var(--pu-kind-group));
+  }
+
+  .pu-chips__count {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-end: 2px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-title) var(--pu-chips-count) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Some of the things chosen have it: a dot in the room before the word, which stays where it was. */
+  .pu-chips__some {
+    position: absolute;
+    inset-block-start: calc(50% - var(--pu-chips-some) / 2);
+    inset-inline-start: calc((var(--pu-chips-pad) - var(--pu-chips-some)) / 2);
+    inline-size: var(--pu-chips-some);
+    block-size: var(--pu-chips-some);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--pu-ink-1);
+  }
+
+  .pu-chips__coming {
+    flex: none;
+    inline-size: 48px;
+    block-size: max(var(--pu-control-sm), var(--pu-target));
+    border-radius: var(--pu-radius-control);
+
+    &[data-width="1"] {
+      inline-size: 64px;
+    }
+
+    &[data-width="2"] {
+      inline-size: 80px;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------- an item of a list */
+
+  /* A swipe before a hold scrolls what the list stands in; a hold then lifts the item and its carry is a drag. */
+  .pu-listitems {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    font-family: var(--pu-font-sans);
+    touch-action: pan-y;
+  }
+
+  .pu-listitem {
+    min-inline-size: 0;
+  }
+
+  .pu-listitem__row {
+    --pu-iconbutton: var(--pu-listitem-act);
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    block-size: var(--pu-listitem-h);
+    padding-inline: 0 var(--pu-space-1);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    color: var(--pu-ink-2);
+    font-size: var(--pu-type);
+    line-height: 1;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-y;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:hover:not([data-disabled]) {
+      background: var(--pu-well);
+      color: var(--pu-ink-1);
+    }
+
+    &:active:not([data-disabled]) {
+      background: var(--pu-press);
+    }
+
+    &[data-chosen],
+    &[data-chosen]:is(:hover, :active) {
+      background: var(--pu-accent-soft);
+      color: var(--pu-ink-1);
+    }
+
+    &[data-off],
+    &[data-off]:hover:not([data-disabled]) {
+      color: var(--pu-ink-off);
+    }
+
+    &[data-disabled] > * {
+      opacity: 0.4;
+    }
+
+    &[data-dragging],
+    &[data-dragging]:is(:hover, :active) {
+      z-index: var(--pu-z-raised);
+      background: var(--pu-ground-raised);
+      box-shadow: var(--pu-shadow-float);
+      color: var(--pu-ink-1);
+    }
+
+    /* 4 px toward its end, by its insets: the row itself moved would pass the edge of a list as wide as the screen,
+       and the page would scroll sideways. */
+    &[data-dragging] {
+      padding-inline: var(--pu-space-1) 0;
+    }
+
+    & input,
+    & textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  }
+
+  /* The first has no line above it; its room is kept, so every one is as tall. */
+  .pu-listitem:first-child > .pu-listitem__row {
+    border-color: transparent;
+  }
+
+  /* Its room is its dots' and its target the scope's: under a finger the target reaches over the lead, which takes no
+     press of its own, so the name keeps the room of a phone. */
+  .pu-listitem__grip {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    align-self: stretch;
+    box-sizing: border-box;
+    inline-size: min(var(--pu-listitem-grip), 24px);
+    margin-inline: 0 var(--pu-space-1);
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: none;
+    color: var(--pu-ink-3);
+    cursor: var(--pu-cursor-grab);
+    opacity: var(--pu-listitem-acts);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: var(--pu-listitem-grip);
+      content: "";
+    }
+  }
+
+  /* Without a grip the row keeps its inset. */
+  .pu-listitem__row > :first-child:not(.pu-listitem__grip) {
+    margin-inline-start: var(--pu-space-2);
+  }
+
+  .pu-listitem__lead {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-inline-size: var(--pu-listitem-lead);
+    margin-inline-end: var(--pu-space-2);
+  }
+
+  /* All the room that is left. Where there is none for all, the name (which asks for a short word's room, whatever its
+     own length, so the controls of a list stay in one column) and the control give way together, each to its least. */
+  .pu-listitem__name {
+    flex: 1 1 calc(var(--pu-listitem-name) * 1.4);
+    min-inline-size: var(--pu-listitem-name);
+    overflow: hidden;
+    /* The room of a letter's tail, which a line of 1 would cut. */
+    padding-block: 2px;
+    font-weight: var(--pu-weight-name);
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-listitem__keyed {
+    display: grid;
+    flex: none;
+    margin-inline-start: var(--pu-space-1-5);
+    color: var(--pu-key-mark);
+
+    &[data-state="here"] .pu-keyframe__shape {
+      fill: currentColor;
+    }
+  }
+
+  .pu-listitem__control {
+    /* A value in it is shorter than the row, so that two under each other never touch. */
+    --pu-value-height: calc(var(--pu-listitem-h) - max(var(--pu-space-1), var(--pu-listitem-act-gap)));
+
+    flex: 0 1 var(--pu-listitem-control);
+    box-sizing: border-box;
+    min-inline-size: min(var(--pu-listitem-control), var(--pu-listitem-control-least));
+    margin-inline-start: var(--pu-space-2);
+  }
+
+  .pu-listitem__acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-listitem-act-gap);
+    margin-inline-start: max(var(--pu-listitem-act-gap), var(--pu-space-1));
+
+  }
+
+  .pu-listitem__row .pu-listitem__acts > * {
+    opacity: var(--pu-listitem-acts);
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-listitem__row .pu-listitem__acts > :is([data-pressed], [aria-expanded="true"]) {
+    opacity: 1;
+  }
+
+  .pu-listitem__row:not([data-disabled]):is(:hover, :focus-visible, :has(:focus-visible), [data-dragging]) :is(.pu-listitem__grip, .pu-listitem__acts > *) {
+    opacity: 1;
+  }
+
+  .pu-listitem__row--coming {
+    padding-inline: var(--pu-space-2);
+
+    & > .pu-skeleton {
+      inline-size: 40%;
+    }
+  }
+
+  /* Where a drop lands: a straight line with square ends. Filled by its shadow: the plain accent is never a ground. */
+  .pu-listitems__drop {
+    position: absolute;
+    z-index: calc(var(--pu-z-raised) + 1);
+    inset-inline: 0;
+    block-size: var(--pu-listitem-drop);
+    margin-block-start: calc(var(--pu-listitem-drop) / -2);
+    border-radius: 0;
+    box-shadow: inset 0 0 0 calc(var(--pu-listitem-drop) / 2) var(--pu-accent);
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------- less motion */
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-listitem__row[data-dragging] {
+      padding-inline: 0 var(--pu-space-1);
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    /* Fills are taken away: each chip keeps an edge, a chosen one is the system's own pair. */
+    .pu-chips__chip {
+      border: 1px solid ButtonText;
+      color: ButtonText;
+    }
+
+    .pu-chips__chip[data-off] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+
+    .pu-chips__chip[data-on],
+    .pu-chips__chip[data-on][data-pu-kind-hue],
+    .pu-chips__chip[data-on]:hover:not([data-off]) {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-chips__chip[data-on]:focus-visible {
+      outline-color: HighlightText;
+    }
+
+    .pu-chips__chip[data-on] :is(.pu-chips__icon, .pu-chips__count),
+    .pu-chips__chip[data-on][data-pu-kind-hue]:not([data-off]) .pu-chips__icon {
+      color: HighlightText;
+    }
+
+    .pu-chips__some {
+      background: CanvasText;
+    }
+
+    .pu-listitem:first-child > .pu-listitem__row {
+      border-color: Canvas;
+    }
+
+    .pu-listitem__row[data-chosen] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-listitem__row[data-chosen]:focus-visible {
+      outline-width: 4px;
+      outline-offset: -4px;
+    }
+
+    .pu-listitem__row[data-off] .pu-listitem__name,
+    .pu-listitem__row[data-disabled] {
+      color: GrayText;
+    }
+
+    .pu-listitem__row[data-dragging] {
+      outline: 2px dashed Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-listitems__drop {
+      background: Highlight;
+    }
+
+    .pu-listitem__keyed[data-state="here"] .pu-keyframe__shape {
+      fill: CanvasText;
+    }
+  }
+}
