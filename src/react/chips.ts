@@ -19,24 +19,25 @@ import {
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
 } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
 import { keepPressKeys } from './button.ts';
-import { useCommitHold } from './commit-hold.ts';
+import { neverTheBrowsers, useChoice, useStanding } from './choice.ts';
 import { isRtl, watchSize } from './float.ts';
 import { nextGesture } from './gesture.ts';
 import { keySteps } from './key-steps.ts';
 import type { KindHue } from './layer-tree-model.ts';
 import { useListsMessages } from './lists-messages.ts';
-import type { MenuEntry } from './menu.ts';
-import { useOwnMenu } from './part-menu.ts';
+import { partMenu, placeOf, type MenuPlace } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { overflows, showWhole, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
+import { useLongPress } from './use-long-press.ts';
 import type { Controlled } from './value.ts';
 
 export type ChipOption<T extends string = string> = {
@@ -57,7 +58,8 @@ export type ChipOption<T extends string = string> = {
 };
 
 export type ChipsBaseProps<T extends string = string> = {
-  /** Names the group for readers and is the commit's label: "Kinds". Not shown. */
+  /** Names the group for readers and is the commit's label: "Kinds". Not shown. In a ValueRow.Custom the row's name is
+   *  what a reader hears. */
   label: string;
   /** Up to about eight: a Select suits more. */
   options: readonly ChipOption<T>[];
@@ -107,29 +109,17 @@ function wheelTurns(event: WheelEvent, box: HTMLElement): 'within' | false {
 }
 
 export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Element {
-  const { label, options, scroll = false, disabled = false, loading = 0 } = props;
+  const { label, options, scroll = false, loading = 0 } = props;
   const many = props.multiple === true;
   const words = useListsMessages();
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const chips = useRef(new Map<T, HTMLElement>()).current;
-  const off = disabled !== false;
-  const reason = typeof disabled === 'string' ? disabled : undefined;
-
-  // The value in force: the one given, or inside <HoldCommits> a commit of ours the application has not applied yet.
-  const [own, setOwn] = useState<Any<T>>(() => props.defaultValue ?? (many ? [] : null));
-  const [, redraw] = useState(0);
-  const hold = useCommitHold<Any<T>>(() => root.current?.ownerDocument.defaultView);
-  const given = props.value === undefined ? own : hold.read(props.value);
+  // The value in force and its one way out, and how it stands: alone, or as the control of a row (choice.ts).
+  const { value: given, hold, commit, apply } = useChoice<Any<T>>(props as unknown as Controlled<Any<T>> & { label: string; onCommit(commit: Commit<Any<T>>): void }, root);
+  const { off, reason, native, named, describedBy } = useStanding(label, props.disabled);
   const latest = useRef({ props, given, hold });
   latest.current = { props, given, hold };
-  const apply = (commit: { value: Any<T>; from: Any<T>; gesture: string }): unknown => {
-    const p = latest.current.props;
-    if (p.value === undefined) setOwn(() => commit.value);
-    // Drawn again after it, so what is chosen is what the application holds, also when it kept its value as it was.
-    redraw((n) => n + 1);
-    return (p.onCommit as (c: Commit<Any<T>>) => unknown)({ ...commit, label: p.label });
-  };
 
   // Where arrows still held have got to: drawn chosen, committed at their release.
   const [stepAt, setStepAt] = useState<{ value: T | null } | null>(null);
@@ -186,8 +176,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
     } else if (from !== option.value) value = option.value;
     else if ((props as { clearable?: boolean }).clearable) value = null;
     else return;
-    hold.keep({ value, from });
-    hold.answer(apply({ value, from, gesture: nextGesture('set') }));
+    commit(value, from, nextGesture('set'));
   };
 
   // ------------------------------------------------------------------------------------------------ the keys
@@ -254,10 +243,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
       if (!many && !isOn(option.value)) {
         const from = steps.live() ? reached.current.value : given;
         steps.settle();
-        if (from !== option.value) {
-          hold.keep({ value: option.value, from });
-          hold.answer(apply({ value: option.value, from, gesture: nextGesture('key') }));
-        }
+        if (from !== option.value) commit(option.value, from, nextGesture('key'));
       }
       chips.get(option.value)?.focus();
       return;
@@ -316,7 +302,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
             some: many && Boolean(option.mixed) && !isOn(option.value),
             stop: option === stop,
             off: off || isOff(option),
-            native: disabled === true || (!off && option.disabled === true),
+            native: native || (!off && option.disabled === true),
             reason: reason ?? (typeof option.disabled === 'string' ? option.disabled : undefined),
             says: option.count !== undefined && nameOf(option) !== undefined ? words.counted(nameOf(option)!, option.count) : option.name,
             someWord: words.some,
@@ -338,12 +324,15 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
       {
         ref: joinRefs<HTMLDivElement | null>(root, props.ref),
         role: many ? 'group' : 'radiogroup',
-        'aria-label': label,
+        ...named,
+        'aria-describedby': describedBy(),
         'aria-disabled': off || undefined,
         'aria-busy': loading > 0 || undefined,
         className: cx('pu-chips', props.className),
         'data-scroll': scroll || undefined,
         'data-disabled': off || undefined,
+        // Its row's, or the surface's: a chip has no menu.
+        onContextMenu: neverTheBrowsers,
         onKeyDown,
         onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
           steps.heed(event);
@@ -387,11 +376,10 @@ function Chip(props: ChipProps): JSX.Element {
   // The chip whose word is cut (it is longer than its group), found as the pointer or the keyboard comes to it.
   const [cut, setCut] = useState(false);
   const name = nameOf(option) ?? option.value;
-  // Its reason under a finger's hold: the sheet a long press opens, with the chip's one line and why it cannot act. A
-  // hold on any other chip is a press. A right click is the surface's: inside a context-menu provider its registry
-  // answers, and the browser's menu never shows.
-  const why: readonly MenuEntry[] | false = reason ? [{ id: 'why', label: name, disabled: reason }] : false;
-  const owned = useOwnMenu(self, why, 'chip', { name, label: name, accepts: (_target, how) => (how === 'touch') === (why !== false) });
+  // Its reason under a finger's hold: the sheet a long press opens, with the chip's one line and why it cannot act. The
+  // press is kept from what is round it (a row, whose own hold opens its menu). A hold on any other chip is a press.
+  const [shown, setShown] = useState<MenuPlace | null>(null);
+  const { handlers: hold } = useLongPress((at) => setShown(placeOf(at)), { accept: () => reason !== undefined });
   const look = (): void => {
     const word = self.current?.querySelector<HTMLElement>('.pu-chips__word');
     setCut(Boolean(word && word.scrollWidth > word.clientWidth));
@@ -416,18 +404,20 @@ function Chip(props: ChipProps): JSX.Element {
       disabled: props.native,
       style: option.count === undefined ? undefined : ({ '--pu-chips-digits': String(option.count).length } as CSSProperties),
       tabIndex: props.stop ? 0 : -1,
-      // Whether or not it says why, what the registry has for a chip is its menu.
-      ...(owned.joined ? { 'data-menu': 'chip', 'data-menu-name': name } : {}),
-      ...owned.handlers,
-      onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => {
-        const kind = (event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType;
-        // The line that says why is a hold's: a right click there is left to the provider, or opens nothing at all.
-        if (!why || kind === 'touch' || kind === 'pen') owned.handlers.onContextMenu(event);
-        else if (!owned.joined) event.preventDefault();
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+        if (reason !== undefined && event.pointerType !== 'mouse') event.stopPropagation();
+        hold.onPointerDown(event);
       },
-      onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-        // And so are the menu keys; its reason is its description.
-        if (!why) owned.handlers.onKeyDown(event);
+      onPointerMove: hold.onPointerMove,
+      onPointerUp: hold.onPointerUp,
+      onPointerCancel: hold.onPointerCancel,
+      onPointerLeave: hold.onPointerLeave,
+      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+        // A phone's own, that comes with its hold: the same press. A right click goes on to what is round it.
+        const kind = (event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType;
+        if (reason === undefined || (kind !== 'touch' && kind !== 'pen')) return;
+        event.stopPropagation();
+        hold.onContextMenu(event);
       },
       onPointerEnter: look,
       onFocus: (event: { currentTarget: HTMLElement }) => {
@@ -450,7 +440,7 @@ function Chip(props: ChipProps): JSX.Element {
   return h(
     Fragment,
     null,
-    h(Tooltip, { label: name, ...(reason ? { more: reason } : {}), kind: 'label', ...(tip && !owned.open ? {} : { open: false }), children: button }),
-    owned.menu,
+    h(Tooltip, { label: name, ...(reason ? { more: reason } : {}), kind: 'label', ...(tip && !shown ? {} : { open: false }), children: button }),
+    shown && reason !== undefined ? partMenu([{ id: 'why', label: name, disabled: reason }], shown, name, self.current, () => setShown(null)) : null,
   );
 }

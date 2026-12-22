@@ -11,6 +11,7 @@ import { act, createElement as h, useState } from 'react';
 import { Chips, type ChipOption, type ChipsProps } from './chips.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { ValueRow, type CustomRowProps } from './value-row.ts';
 import type { Commit } from './types.ts';
 import { HeartIcon } from '../icons/icons.ts';
 
@@ -336,21 +337,55 @@ test('one row that scrolls: marked over its room and at its end; the chip focuse
   assert.ok(box.hasAttribute('data-end'));
 });
 
-test('a right click opens nothing of the browser’s; inside a provider the surface’s menu, or the registry’s for a chip', () => {
+test('a right click opens nothing of the browser’s; inside a provider the surface’s menu, on a chip that is off too', () => {
   const m = mount(h(Many, { got: got() }));
   assert.equal(rightClick(chip(0)).defaultPrevented, true);
   assert.equal(rightClick(chip(3)).defaultPrevented, true, 'the reason is a hold’s, not a right click’s');
   assert.equal(m.all('[role="menu"]').length, 0);
   m.unmount();
-  const registry = (menus: Record<string, string[]>) => defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined }, all: { label: 'Every kind', run: () => undefined } }, menus, window: 'page' } as never);
-  const lines = () => [...dom.document.querySelectorAll('[role="menu"] .pu-menu__word')].map((w) => w.textContent);
-  const n = mount(h(ContextMenuProvider, { registry: registry({ page: ['paste'] }), children: h(Many, { got: got() }) }));
+  const registry = defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined } }, menus: { page: ['paste'] }, window: 'page' });
+  for (const n of [0, 3]) {
+    const p = mount(h(ContextMenuProvider, { registry, children: h(Many, { got: got() }) }));
+    rightClick(chip(n));
+    assert.deepEqual(menuWords(), ['Paste']);
+    p.unmount();
+  }
+});
+
+const menuWords = () => [...dom.document.querySelectorAll('[role="menu"] .pu-menu__word, .pu-sheetmenu__word')].map((w) => w.textContent);
+
+test('in a row: named by the row, its reason and its key state heard of the group; off with the row; its right click and the row’s K are the row’s', () => {
+  const g = got();
+  let keyed = 0;
+  const inRow = (more: Partial<CustomRowProps> = {}) => h(ValueRow.Custom, { label: 'Features', keyed: 'here', onKey: () => void (keyed += 1), onReset: () => undefined, ...more } as CustomRowProps, h(Many, { got: g }));
+  const m = mount(inRow());
+  const group = m.find('.pu-chips')!;
+  assert.equal(group.getAttribute('aria-label'), null);
+  assert.equal(dom.document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent, 'Features');
+  act(() => chip(0).focus());
+  down(chip(0), 'k');
+  assert.equal(keyed, 1);
   rightClick(chip(0));
-  assert.deepEqual(lines(), ['Paste']);
-  n.unmount();
-  mount(h(ContextMenuProvider, { registry: registry({ page: ['paste'], chip: ['all'] }), children: h(Many, { got: got() }) }));
-  rightClick(chip(3));
-  assert.deepEqual(lines(), ['Every kind']);
+  assert.deepEqual(menuWords(), ['Reset to default', 'Delete the keyframe']);
+  m.unmount();
+  mount(inRow({ disabled: 'Choose a layer first' }));
+  click(chip(0));
+  assert.equal(g.commits.length, 0);
+  assert.equal(chip(0).getAttribute('aria-disabled'), 'true');
+});
+
+test('in a row under a finger: a hold on a chip that is off says why, and the row’s own hold leaves it alone', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    mount(h('div', { 'data-density': 'touch' }, h(ValueRow.Custom, { label: 'Features', onReset: () => undefined } as CustomRowProps, h(Many, { got: got() }))));
+    act(() => pointer(chip(3), 'pointerdown', 40, { pointerType: 'touch', pointerId: 3 }));
+    act(() => mock.timers.tick(460));
+    act(() => pointer(chip(3), 'pointerup', 40, { pointerType: 'touch', pointerId: 3 }));
+    assert.deepEqual(menuWords(), ['Sounds']);
+  } finally {
+    cleanup();
+    mock.timers.reset();
+  }
 });
 
 for (const provided of [false, true]) {
