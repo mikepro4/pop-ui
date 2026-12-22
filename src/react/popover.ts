@@ -108,6 +108,10 @@ export function Popover(props: PopoverProps): JSX.Element {
       returnFocus(doc(), opener.current);
     } else if (how === 'outside') {
       closing.current = 'outside';
+      // For as long as the press is heard: closed later by its owner, it gives back a keyboard the press has left in it.
+      setTimeout(() => {
+        closing.current = null;
+      }, 0);
       leaveFocus(surface.current);
     }
     setOpen(false);
@@ -354,7 +358,8 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
   const allowed = sheet.detents ?? ['fit'];
   const first: Detent = sheet.defaultDetent && sheet.defaultDetent !== 'closed' ? sheet.defaultDetent : allowed.includes('fit') ? 'fit' : (allowed[0] ?? 'fit');
   const [at, setAt] = useState<Detent>(first);
-  // A press outside put focus where it landed: closing gives nothing back. Forgotten when it opens again.
+  // A press outside puts focus where it lands: closing gives nothing back. Forgotten once the press has been heard (its
+  // owner may close it later, with the focus in it still), and when it opens again.
   const pressedOutside = useRef(false);
   const sheetEl = useRef<HTMLDivElement | null>(null);
   useBrowserLayoutEffect(() => {
@@ -386,6 +391,9 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
         : {
             outside: () => {
               pressedOutside.current = true;
+              setTimeout(() => {
+                pressedOutside.current = false;
+              }, 0);
               leaveFocus(sheetEl.current);
               latest.current.close('outside');
             },

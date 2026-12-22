@@ -1,5 +1,5 @@
-// The popover: focus moved in and given back (also when its owner closes it, and where focus can go when its opener
-// cannot take it); ⇥ past the last closes it (non-modal); held inside when modal with the rest inert; Esc after a
+// The popover: focus moved in and given back (also when its owner closes it, at once or after a press outside, and where
+// focus can go when its opener cannot take it); ⇥ past the last closes it (non-modal); held inside when modal with the rest inert; Esc after a
 // field used its own; a press outside, also on a control whose tooltip shows; placement, kept beside its anchor while
 // the page scrolls; the scope it was opened in; its trigger's states.
 import { dom, hearEsc } from './dom.test-helper.ts';
@@ -228,6 +228,35 @@ test('closed by its owner while focus is inside: focus goes back to the trigger,
     same(active(), m.find('#trigger'), modal ? 'modal' : 'non-modal');
     m.unmount();
   }
+});
+
+test('closed by its owner a moment after a press outside: a keyboard the press left in it goes back to the trigger, one it put elsewhere stays', async () => {
+  let owner = (_open: boolean): void => {};
+  function Late() {
+    const [open, setOpen] = useState(false);
+    owner = setOpen;
+    // It opens at once; it is closed when its owner is ready.
+    return h(
+      'div',
+      null,
+      h(Popover, { label: 'Key', open, onOpenChange: (o) => o && setOpen(o), trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('input', { id: 'in' }) }),
+      h('button', { type: 'button', id: 'after' }, 'after'),
+    );
+  }
+  const m = mount(h(Late));
+  for (const [how, elsewhere] of [['later', false], ['later', true], ['by Esc, kept open at the press', false]] as const) {
+    press(m.find('#trigger')!);
+    same(active(), m.find('#in'));
+    press(m.find('#after')!);
+    if (elsewhere) act(() => m.find('#after')!.focus());
+    await wait(0);
+    assert.ok(surface(), 'its owner has not closed it yet');
+    if (how !== 'later') typeKey(surface()!, 'Escape');
+    act(() => owner(false));
+    same(surface(), null);
+    same(active(), m.find(elsewhere ? '#after' : '#trigger'), how);
+  }
+  m.unmount();
 });
 
 test('when its opener cannot take focus: the nearest focusable place round it, else the layer below, never the body', () => {

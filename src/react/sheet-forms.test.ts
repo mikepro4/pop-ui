@@ -681,6 +681,30 @@ test('not modal: a press outside on what takes no focus closes it and gives focu
   assert.ok(active() !== m.find('#trigger'), 'not put back on the trigger');
 });
 
+test('not modal, closed by its owner a moment after a press outside: a keyboard the press left in it goes back to the trigger, one it put elsewhere stays', async () => {
+  let owner = (_open: boolean): void => {};
+  function Late() {
+    const [open, setOpen] = useState(false);
+    owner = setOpen;
+    return touch(
+      h(Popover, { label: 'Key', open, onOpenChange: (o) => o && setOpen(o), trigger: h('button', { type: 'button', id: 'trigger' }, 'Key'), children: h('button', { type: 'button', id: 'ok' }, 'OK') }),
+      h('button', { type: 'button', id: 'after' }, 'after'),
+    );
+  }
+  const m = mount(h(Late));
+  for (const elsewhere of [false, true]) {
+    tap(m.find('#trigger')!);
+    same(active(), m.find('#ok'));
+    tap(m.find('#after')!);
+    if (elsewhere) act(() => m.find('#after')!.focus());
+    await wait(0);
+    assert.ok(sheet(), 'its owner has not closed it yet');
+    act(() => owner(false));
+    assert.ok(sheet() === null);
+    same(active(), m.find(elsewhere ? '#after' : '#trigger'));
+  }
+});
+
 test('a sheet opened inside a popover’s sheet keeps its own rules: the dial gives focus back to its row inside the popover', () => {
   const m = mount(touch(h(Popover, { label: 'Light', trigger: h('button', { type: 'button', id: 'trigger' }, 'Light'), children: glow() })));
   tap(m.find('#trigger')!);
