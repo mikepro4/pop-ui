@@ -383,6 +383,20 @@ test('paintPad draws an easing into the pad with no render, as the pad given it 
   paintPad(null, 'linear');
 });
 
+test('the numbers keep the page’s own figures while a handle is dragged, as they are written at rest', async () => {
+  dom.document.documentElement.setAttribute('lang', 'de');
+  try {
+    const t = mountTree(h(BezierPad, { ease: 'cubic-bezier(0.4, 0.2, 0.3, 1)', onCommit: () => {} }));
+    const numbers = (): string => [...t.host.querySelectorAll('input')].map((el) => el.value).join(' ');
+    assert.equal(numbers(), '0,40 0,20 0,30 1,00');
+    act(() => paintPad(t.q('.pu-bezierpad'), 'cubic-bezier(0.55, 0.2, 0.3, 1)'));
+    assert.equal(numbers(), '0,55 0,20 0,30 1,00');
+    t.unmount();
+  } finally {
+    dom.document.documentElement.removeAttribute('lang');
+  }
+});
+
 test('a key held that takes a handle past the pad: the square, the arms and the curve stay on one scale', async () => {
   const t = pad('cubic-bezier(0.3, 1.3, 0.7, 1)', {}, 1, false);
   await act(async () => {

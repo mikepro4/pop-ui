@@ -541,9 +541,9 @@ test('a commit is said once, whole: how long it feels, when it settles, its boun
 test('the words are the page’s: a provider’s take the place of any of them, in the page’s own figures', async () => {
   dom.document.documentElement.setAttribute('lang', 'de');
   try {
-    const t = mountTree(
-      h(MessagesProvider, { messages: { motion: { spring: 'Feder', feels: 'Gefühlt', settleOnKey: 'Auf den Key', feelsFor: (n: string) => `Gefühlt ${n} s` } }, children: h(SpringPad, { ease: HALF, span: 0.3, onCommit: () => {} }) }),
-    );
+    // Two of them, one inside the other: the inner one leaves the outer one's words where it has none.
+    const inner = h(MessagesProvider, { messages: { motion: { settleOnKey: 'Auf den Key', feelsFor: (n: string) => `Gefühlt ${n} s` } }, children: h(SpringPad, { ease: HALF, span: 0.3, onCommit: () => {} }) });
+    const t = mountTree(h(MessagesProvider, { messages: { motion: { spring: 'Feder', feels: 'Gefühlt', settleOnKey: 'Auf dem Key' } }, children: inner }));
     assert.equal(t.q('.pu-springpad').getAttribute('aria-label'), 'Feder');
     assert.equal(t.q('.pu-springpad__settle').textContent, 'Auf den Key');
     assert.equal(t.q('.pu-springpad__fact').textContent, 'Gefühlt 0,36 s');
