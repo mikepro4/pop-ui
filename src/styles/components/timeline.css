@@ -218,6 +218,18 @@
 
   /* -------------------------------------------------------------------------------------------------- body */
 
+  /* A part over the lanes (a map of the whole of them): beside the names and as wide as they are. With nothing drawn in
+     it, it takes no room. */
+  .pu-timeline__over {
+    flex: none;
+    margin-left: var(--pu-timeline-names);
+    direction: ltr;
+  }
+
+  .pu-timeline__over:empty {
+    display: none;
+  }
+
   .pu-timeline__frame {
     position: relative;
     display: flex;

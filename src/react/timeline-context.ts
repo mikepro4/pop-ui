@@ -66,8 +66,9 @@ export type TimeBus = {
  * the span that loops, beats); one instance in each place (PlaceContext says which), and one that draws nothing while
  * there is no ruler to stand on, so its acts and its keys go on.
  * `view`: in place of the rows (the scenes of a film).
+ * `over`: over the ruler, beside the names and as wide as the lanes, while there are lanes (a map of the whole of them).
  */
-export type TimelinePlace = 'moments' | 'view';
+export type TimelinePlace = 'moments' | 'view' | 'over';
 
 /** A tempo as the ruler draws it: beats a minute, where beat 1 falls in the timeline's own seconds, beats to a bar. */
 export type TimelineBeats = { bpm: number; first: number; perBar: number };
@@ -134,6 +135,24 @@ export type TimelineView = {
   strip?: ReactNode;
 };
 
+/**
+ * The lanes as they stand in view, for a part that maps the whole of them: read and moved outside React, in the pixels
+ * of the lanes themselves (their two margins of 12 px among them).
+ */
+export type TimelineLanes = {
+  /** Where the view starts on the lanes, how much of them it shows, and how wide they are drawn. */
+  start(): number;
+  room(): number;
+  width(): number;
+  /** Moves the view to start there, as near as it goes. */
+  go(start: number): void;
+  /** Nearer or farther by a factor, a place of the lanes held where it is in the view; `rest`, once it is over. */
+  zoomBy(factor: number, about: number): void;
+  rest(): void;
+  /** Hears them each time they scroll, are drawn at another zoom or have another room. */
+  listen(heard: () => void): () => void;
+};
+
 /** What the Timeline gives every part inside it. */
 export type TimelineShared = {
   messages: Messages;
@@ -147,6 +166,9 @@ export type TimelineShared = {
   model: TimeModel;
   /** Pixels a second at rest (React's), for what is worked out once per render. */
   pps: number;
+  /** How near the lanes are drawn, at rest (1: the whole length in their room). */
+  zoom: number;
+  lanes: TimelineLanes;
   look: 'bars' | 'blocks' | 'dope';
   chosen: ReadonlySet<string>;
   /** Keys and bars can be moved, added and eased. */
