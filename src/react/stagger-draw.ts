@@ -6,7 +6,12 @@
 // A piece pulled sideways bends the pace until it runs through that piece's new start: the pace keeps its balance (a
 // spring its felt length) and gets the strength (a spring the bounce) that takes it there, found by halving; with none
 // left it is a straight line, and goes on to the other side. That line of strengths is read once, as the hand takes
-// hold, so a frame of the drag costs a few reads. Where nothing reaches the hand, the pace stays at the nearest it can be.
+// hold, so a frame of the drag costs a few reads. Where nothing reaches the hand, the pace stays at the nearest it can
+// be, and where all of it lies the other way, at what it was.
+//
+// A hold, steps and a curve of several pieces (a bounce) have no one strength: a bar of theirs is met by a plain curve,
+// so their first move changes the pace whole. So does the first move of some bars of a spring of half a bounce or more,
+// which passes a place many times, and of a pace that winds up, whose first pieces wait at the first start.
 import { parseEase } from '../time/ease.ts';
 import { staggerPlan, staggerRanks, staggerStarts, type Stagger, type StaggerOrder } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
@@ -107,7 +112,8 @@ type Pull = (to: number) => Ease;
  * least to the most, `now` being the pace's own. `past` goes on from the least, where the pace is straight.
  *
  * Later or earlier, a piece goes one way from the pace's own strength, up or down, and never from one to the other: the
- * way that takes it farther. So nothing leaps as the hand goes on, also where a bouncy spring passes a place many times.
+ * way that takes it farther. So after its first move nothing leaps as the hand goes on, also where a bouncy spring passes
+ * a place many times.
  */
 function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | null): Pull {
   const now = start.kind === 'spring' ? start.bounce : start.strength;
@@ -176,7 +182,13 @@ export function pullOf(pace: Ease, share: number): Pull {
   const curve = start.kind === 'curve';
   const straight = curve && start.past === null && start.strength < STRAIGHT;
   const pull = straight ? side : pullAlong(start, share, pace, curve ? side : null);
-  return (to) => (to === here ? pace : pull(to));
+  return (to) => {
+    if (to === here) return pace;
+    const next = pull(to);
+    // Toward the hand or not at all: a bounce's piece may stand farther along than any plain curve takes it, and one
+    // that no strength takes farther is not a reason to spell the pace anew.
+    return (startAt(next, share) - here) * (to - here) <= 0 ? pace : next;
+  };
 }
 
 /** Where in the spread a pace starts a piece: never before the first. */
@@ -184,17 +196,19 @@ export const startAt = (pace: Ease, share: number): number => Math.max(0, reader
 
 /**
  * A piece walked by the keys, `unit` of the spread a step: whole steps from where it stood, so as many back give the
- * pace it had. Where the pace can follow no farther it goes on from what it reached, not from where it was sent.
+ * pace it had. Where the pace can follow no farther it goes on from what it reached, not from where it was sent; one at
+ * the first start already is not sent before it.
  */
 export function walkOf(pace: Ease, share: number, unit: number): (steps: number) => Ease {
   const pull = pullOf(pace, share);
   const here = startAt(pace, share);
   let at = 0;
   return (steps) => {
-    const to = Math.max(0, here + (at + steps) * unit);
+    const sent = steps < 0 && here + at * unit <= 0 ? at : at + steps;
+    const to = Math.max(0, here + sent * unit);
     const next = pull(to);
     const reached = startAt(next, share);
-    at = Math.abs(reached - to) < REACHED ? at + steps : (reached - here) / unit;
+    at = Math.abs(reached - to) < REACHED ? sent : (reached - here) / unit;
     return next;
   };
 }
@@ -216,8 +230,8 @@ export function otherSeed(stagger: Stagger, count: number): number {
 const least = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
 /**
- * The stagger a text holds: one written by JSON, or an easing alone, which is a pace for the stagger there is. Null for
- * anything else.
+ * The stagger a text holds: one written by JSON, its gap no longer than the pad's own goes, or an easing alone, which is
+ * a pace for the stagger there is. Null for anything else.
  */
 export function readStagger(text: string, now: Stagger): Stagger | null {
   const alone = parseEase(text);
@@ -228,7 +242,7 @@ export function readStagger(text: string, now: Stagger): Stagger | null {
     const order = ORDERS.find((o) => o === read?.order);
     if (!read || pace === null || !order || !least(read.gap)) return null;
     return {
-      gap: read.gap,
+      gap: Math.min(read.gap, GAP.max),
       order,
       pace,
       ...(typeof read.seed === 'number' ? { seed: read.seed } : {}),
