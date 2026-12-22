@@ -444,14 +444,25 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   });
 }
 
-/** The line of an id among a menu's lines and its submenus'. */
-function entryOf(entries: readonly MenuEntry[], id: string): MenuItem | undefined {
-  for (const entry of entries) {
-    if ('type' in entry) continue;
-    const found = entry.id === id ? entry : entry.items && entryOf(entry.items, id);
-    if (found) return found;
+/** One step of the way to a line: its id, and which it is of the lines of its level that share that id. */
+type Step = { id: string; nth: number; of: number };
+
+const sharing = (entries: readonly MenuEntry[], id: string): MenuItem[] => entries.filter((entry): entry is MenuItem => !('type' in entry) && entry.id === id);
+
+/**
+ * The line at the end of a way through a menu and its submenus: ids are a level's own, so two submenus may each hold an
+ * "auto". Nothing when the way is not there any more, or as many lines no longer share an id as did.
+ */
+function lineAt(entries: readonly MenuEntry[], way: readonly Step[]): MenuItem | undefined {
+  let level: readonly MenuEntry[] = entries;
+  let found: MenuItem | undefined;
+  for (const { id, nth, of } of way) {
+    const same = sharing(level, id);
+    found = same.length === of ? same[nth] : undefined;
+    if (!found) return undefined;
+    level = found.items ?? [];
   }
-  return undefined;
+  return found;
 }
 
 /** The row's housing around a control of your own: the name resets it on a double-click and scrubs nothing. */
@@ -467,19 +478,21 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   // A text field of the row may be being typed in as the menu opens over it: a line of the row's begins from what was
   // typed, so that is committed first, as its own step.
   const [typing] = useState<RowAround['typing']>(() => new Set());
-  const settled = (entries: readonly MenuEntry[]): readonly MenuEntry[] =>
+  const settled = (entries: readonly MenuEntry[], above: readonly Step[] = []): readonly MenuEntry[] =>
     entries.map((entry) => {
       if ('type' in entry) return entry;
+      const same = sharing(entries, entry.id);
+      const way = [...above, { id: entry.id, nth: same.indexOf(entry), of: same.length }];
       const run = (): void => {
         // The commit is drawn before the line runs, and the line that runs is the one drawn then: a callback made
         // before it would still hold the value from before.
         flushSync(() => {
           for (const keep of typing) keep();
         });
-        const now = entryOf(latestEntries.current, entry.id) ?? entry;
+        const now = lineAt(latestEntries.current, way) ?? entry;
         if (!isOff(now)) now.onSelect?.();
       };
-      return { ...entry, ...(entry.onSelect ? { onSelect: run } : {}), ...(entry.items ? { items: settled(entry.items) } : {}) };
+      return { ...entry, ...(entry.onSelect ? { onSelect: run } : {}), ...(entry.items ? { items: settled(entry.items, way) } : {}) };
     });
   const entries: readonly MenuEntry[] = Array.isArray(props.menu)
     ? props.menu

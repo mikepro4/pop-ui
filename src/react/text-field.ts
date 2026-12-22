@@ -423,7 +423,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
         closeLarge();
         return true;
       }
-      if (event.shiftKey && expands) {
+      const chord = event.metaKey || event.ctrlKey;
+      if (event.shiftKey && expands && !chord) {
         event.preventDefault();
         openLarge();
         return true;
@@ -431,6 +432,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
       const field = event.currentTarget;
       writing.session.keep();
       queueMicrotask(() => field.select());
+      // With ⌘ (or Ctrl) it is the application's key as well: the text is kept, and the key goes on.
+      if (chord) return false;
       // In a form ↵ also sends it, as in any field; elsewhere it goes no further.
       if (!field.form) event.preventDefault();
       return true;

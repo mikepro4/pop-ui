@@ -208,7 +208,9 @@ test('⌘ Z is the field’s while something is typed, then the application’s 
   key('Enter');
   assert.equal(to.commits.at(-1)!.from, 'Frame 1', 'the next typing begins from the text undone to');
   // Nothing typed: the undo key passes to the history, which takes it.
+  assert.equal(input().value, 'Frame 1z');
   assert.deepEqual(await appKeys(() => void key('z', { metaKey: true })), ['z']);
+  assert.deepEqual([input().value, history!.index], ['Frame 1', 0], 'and the history went back');
 });
 
 test('in a form ↵ keeps the text and sends the form; alone it goes no further', async () => {
@@ -221,6 +223,26 @@ test('in a form ↵ keeps the text and sends the form; alone it goes no further'
   m.render(h(One, { heard: to }));
   focusByKeys(input());
   assert.equal(key('Enter').defaultPrevented, true);
+});
+
+test('⌘ ↵ (Ctrl ↵) in one line keeps the text and goes on to the application; in a Textarea it is the text’s alone', async () => {
+  for (const command of [{ metaKey: true }, { ctrlKey: true }]) {
+    const to = heard();
+    const m = mount(h(One, { heard: to, row: {} }));
+    focusByKeys(input());
+    await type(input(), 'a');
+    let prevented = true;
+    assert.deepEqual(await appKeys(() => void (prevented = key('Enter', command).defaultPrevented)), ['Enter']);
+    assert.deepEqual([to.commits.map((c) => c.value), prevented], [['Frame 1a'], false]);
+    same(dom.document.activeElement, input());
+    assert.deepEqual(await appKeys(() => void key('Enter', { ...command, shiftKey: true })), ['Enter']);
+    assert.ok(large() === null, '⇧ with it opens nothing');
+    m.unmount();
+    const n = mount(h(One, { heard: heard(), area: true }));
+    focusByKeys(input());
+    assert.deepEqual(await appKeys(() => void key('Enter', command)), []);
+    n.unmount();
+  }
 });
 
 test('filled while nobody is in it, a text is kept at once', async () => {
@@ -369,6 +391,60 @@ test('the row’s Reset over a text being typed begins from the text kept, for a
   act(() => m.find('[data-pu-line="more"]')!.click());
   act(() => m.find('[data-pu-line="plain"]')!.click());
   assert.deepEqual(steps.slice(3), [['Frameb', 'Framebc'], ['Framebc', 'Plain']], 'a line of a submenu too');
+});
+
+test('a line of the row’s menu is the one pressed, where two submenus, or two lines of one level, share an id', async () => {
+  const ran: string[] = [];
+  const line = (id: string, label: string) => ({ id, label, onSelect: () => void ran.push(label) });
+  const menu = [
+    { id: 'width', label: 'Width', items: [line('auto', 'Width auto')] },
+    { id: 'height', label: 'Height', items: [line('fill', 'Height fill'), line('auto', 'Height auto')] },
+    line('twin', 'First twin'),
+    { type: 'separator' as const },
+    line('twin', 'Second twin'),
+  ];
+  const m = mount(h(One, { heard: heard(), row: { menu } }));
+  const at = (label: string) => m.all('[role="menuitem"]').find((l) => l.querySelector('.pu-menu__word')!.textContent === label)!;
+  const open = () => act(() => void contextMenu(m.find('.pu-value-row__name')!));
+  for (const [parent, child] of [['Width', 'Width auto'], ['Height', 'Height auto'], ['', 'First twin'], ['', 'Second twin']] as const) {
+    open();
+    if (parent) act(() => at(parent).click());
+    act(() => at(child).click());
+    assert.equal(ran.at(-1), child, 'by a press');
+    open();
+    act(() => at(parent || child).focus());
+    fire(at(parent || child), new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+    if (parent) {
+      key('ArrowRight');
+      if (parent === 'Height') key('ArrowDown');
+    }
+    key('Enter');
+    assert.equal(ran.at(-1), child, 'by the keys');
+  }
+  assert.equal(ran.length, 8);
+});
+
+test('the newest line of the same place runs; one the commit turned off does not; one that is gone runs as it was pressed', async () => {
+  const ran: string[] = [];
+  function Page(props: { after: 'same' | 'off' | 'fewer' }) {
+    const [value, setValue] = useState('a');
+    const kept = value !== 'a';
+    const line = (label: string, more = {}) => ({ id: 'auto', label, onSelect: () => void ran.push(`${label}, ${value}`), ...more });
+    const lines = [line('One', kept && props.after === 'off' ? { disabled: true } : {}), line('Two')];
+    const menu = [{ id: 'size', label: 'Size', items: kept && props.after === 'fewer' ? lines.slice(1) : lines }];
+    return h(ValueRow.Custom, { label: 'Name', menu, children: h(TextField, { label: 'Name', value, onCommit: (c: Commit<string>) => setValue(c.value) }) });
+  }
+  for (const [after, line, expected] of [['same', 'Two', ['Two, ab']], ['off', 'One', []], ['fewer', 'One', ['One, a']]] as const) {
+    ran.length = 0;
+    const m = mount(h(Page, { after }));
+    focusByKeys(input());
+    await type(input(), 'b');
+    act(() => void contextMenu(input()));
+    act(() => m.find('[data-pu-line="size"]')!.click());
+    act(() => m.all('[data-pu-line="auto"]').find((l) => l.textContent!.startsWith(line))!.click());
+    assert.deepEqual([ran, input().value], [expected, 'ab'], after);
+    m.unmount();
+  }
 });
 
 test('menu={false}: the row’s lines are not in the text’s menu', () => {
