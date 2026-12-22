@@ -21,6 +21,7 @@ import type { PicturesMessages } from './pictures-messages.ts';
 import type { OverlaysMessages } from './overlays-messages.ts';
 import type { PaletteMessages } from './palette-messages.ts';
 import type { PlacesMessages } from './places-messages.ts';
+import type { CanvasMessages } from './canvas-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -109,6 +110,8 @@ export type Messages = {
   chat?: Partial<ChatMessages>;
   /** The words of SideNav, TabBar and ToolRail; theirs are in places-messages.ts. */
   places?: Partial<PlacesMessages>;
+  /** The words of the parts that stand on a picture (CanvasView, SelectionBox, TurnHandle); theirs are in canvas-messages.ts. */
+  canvas?: Partial<CanvasMessages>;
 };
 
 export const MESSAGES: Messages = {

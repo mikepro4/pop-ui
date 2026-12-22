@@ -45,7 +45,7 @@ export type Transform = {
   along?: number;
   /** The handle a resize is pulled by: words may take their size from a corner and their width from a side. */
   handle?: HandleAt;
-  /** Where this leaves each thing it changes, by id: the chosen ones, and what a chosen group holds (`HitTest.inside`). */
+  /** Where this leaves each thing it changes, by id: the chosen ones, and what a chosen group holds (`HitTest.membersOf`). */
   boxes?: Readonly<Record<string, Box>>;
 };
 
