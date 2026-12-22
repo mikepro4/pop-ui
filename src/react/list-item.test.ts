@@ -936,6 +936,8 @@ test('the browser’s own dialog that closes after the item has left: the keyboa
     ['left on nothing', () => act(() => named('Yes').blur()), () => row('c')],
     ['on another item', () => act(() => row('e').focus()), () => row('e')],
     ['in a field elsewhere', () => act(() => named('Elsewhere').focus()), () => named('Elsewhere')],
+    // One that is not modal: from there back to an item, and then the page pressed.
+    ['on an item, and then on nothing', () => (act(() => row('e').focus()), act(() => row('e').blur())), () => dom.document.body],
   ] as const) {
     const take = { out: (_: string[]): void => undefined };
     const m = mount(h('div', null, h(Taken, { take }), h('dialog', null, h('button', { type: 'button', 'aria-label': 'Yes' }))));
@@ -948,6 +950,127 @@ test('the browser’s own dialog that closes after the item has left: the keyboa
     same(dom.document.activeElement, stands(), what);
     m.unmount();
   }
+});
+
+/** A list the test draws as it likes: its order, the items drawn (all of them, unless said), and whether they are still coming. */
+type Drawing = { order?: readonly string[]; drawn?: readonly string[]; loading?: number; keys?: string };
+function Drawn({ now }: { now: { to: (next: Drawing) => void } }) {
+  const [{ order = IDS, drawn, loading = 0, keys = '' }, setNow] = useState<Drawing>({});
+  now.to = (next) => act(() => setNow(next));
+  return h('div', null, h(ListItem.List, { label: 'Lights', order, loading }, loading ? null : (drawn ?? order).map((id) => h(ListItem, { key: keys + id, id, label: NAMES[id]! }))));
+}
+const WITHOUT_B = ['a', 'c', 'd', 'e'];
+
+test('a keyboard that is on nothing by now is not the list’s to move, whatever took it off the item', () => {
+  const pressPage = (): void => act(() => (pointer(dom.document.body, 'pointerdown', 40, { y: 900, pointerType: 'mouse', pointerId: 1 }), (dom.document.activeElement as HTMLElement).blur()));
+  for (const [what, between] of [
+    ['still coming for a while, and the page pressed', (to: (next: Drawing) => void) => (to({ loading: 3 }), pressPage(), to({}))],
+    ['drawn anew by its key', (to: (next: Drawing) => void) => to({ keys: 'again ' })],
+    ['other items, and then these again', (to: (next: Drawing) => void) => (to({ order: ['f'] }), pressPage())],
+  ] as const) {
+    const now = { to: (_: Drawing): void => undefined };
+    const m = mount(h(Drawn, { now }));
+    act(() => row('b').focus());
+    between(now.to);
+    same(dom.document.activeElement, dom.document.body, `${what}: on nothing`);
+    now.to({ order: WITHOUT_B, keys: what.startsWith('drawn') ? 'again ' : '' });
+    same(dom.document.activeElement, dom.document.body, what);
+    m.unmount();
+  }
+});
+
+test('an item on its way out, drawn still, has the keyboard no more: it goes at once to the one in its place', () => {
+  const now = { to: (_: Drawing): void => undefined };
+  const m = mount(h(Drawn, { now }));
+  act(() => row('b').focus());
+  now.to({ order: WITHOUT_B, drawn: IDS });
+  same(dom.document.activeElement, row('c'), 'as it leaves the order');
+  // Nor is one that is leaving a place to go to.
+  now.to({ order: ['a', 'e'], drawn: IDS });
+  same(dom.document.activeElement, row('e'), 'over the one leaving beside it');
+  now.to({ order: ['a', 'e'] });
+  same(dom.document.activeElement, row('e'), 'and it stays there as they are drawn no more');
+  m.unmount();
+});
+
+test('an item that leaves by itself does not scroll the list back; one asked away by a key brings the next into view', () => {
+  // Scrolled down to the last two; Charlie stands 56 down as it is asked.
+  for (const [how, away, stands] of [['by itself', (now: { to: (next: Drawing) => void }) => now.to({ order: WITHOUT_B }), 84], ['by ⌫', () => void press('Backspace'), 56]] as const) {
+    const now = { to: (_: Drawing): void => undefined };
+    const g = got();
+    const list = how === 'by ⌫' ? h(List, { got: g, selected: ['b'] }) : h(Drawn, { now });
+    const m = mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, list));
+    const box = m.find('#box')!;
+    let top = 0;
+    Object.defineProperties(box, {
+      scrollHeight: { configurable: true, value: 140 },
+      clientHeight: { configurable: true, value: 56 },
+      scrollTop: { configurable: true, get: () => top, set: (v: number) => void (top = v) },
+    });
+    const at = dom.HTMLElement.prototype.getBoundingClientRect;
+    box.getBoundingClientRect = () => ({ left: 0, x: 0, top: 0, y: 0, width: 300, height: 56, right: 300, bottom: 56, toJSON() {} }) as DOMRect;
+    // Items stand where the box is scrolled to.
+    for (const id of IDS) row(id).getBoundingClientRect = () => {
+      const r = at.call(row(id));
+      return { ...r, top: r.top - top, bottom: r.bottom - top, y: r.top - top, height: 28, width: 300, left: 0, right: 300, x: 0, toJSON() {} } as DOMRect;
+    };
+    act(() => row('b').focus());
+    top = 84;
+    away(now);
+    assert.deepEqual([dom.document.activeElement?.getAttribute('aria-label'), top], ['Charlie', stands], how);
+    m.unmount();
+  }
+});
+
+test('the item gone first, its sheet closed in a later drawing: the one in its place is the tab stop, and is followed from there', () => {
+  let show: (next: { order?: string[]; asking?: boolean }) => void = () => undefined;
+  function App() {
+    const [{ order = IDS, asking = false }, setNow] = useState<{ order?: string[]; asking?: boolean }>({});
+    show = (next) => act(() => setNow(next));
+    return h(
+      'div',
+      null,
+      h(Sheet, { modal: true, label: 'Remove?', detent: asking ? 'half' : 'closed', onDetent() {}, children: h('button', { type: 'button' }, 'Remove') }),
+      h(ListItem.List, { label: 'Lights', order }, order.map((id) => h(ListItem, { key: id, id, label: NAMES[id]! }))),
+    );
+  }
+  const m = mount(h(App));
+  act(() => row('c').focus());
+  show({ asking: true });
+  assert.ok(dom.document.querySelector('.pu-sheet')?.contains(dom.document.activeElement), 'the keyboard is in the sheet');
+  show({ asking: true, order: ['a', 'b', 'd', 'e'] });
+  show({ order: ['a', 'b', 'd', 'e'] });
+  same(dom.document.activeElement, row('d'));
+  assert.deepEqual(m.all('[role="group"][tabindex="0"]').map((r) => r.getAttribute('aria-label')), ['Delta'], 'the list’s one tab stop');
+  show({ order: ['a', 'b', 'e'] });
+  same(dom.document.activeElement, row('e'), 'taken out next, by somebody else');
+});
+
+test('items keyed by their place: the element that had the keyboard draws the next one, which is the tab stop', () => {
+  let show: (order: string[]) => void = () => undefined;
+  function App() {
+    const [order, setOrder] = useState(IDS);
+    show = (next) => act(() => setOrder(next));
+    return h(ListItem.List, { label: 'Lights', order }, order.map((id, i) => h(ListItem, { key: i, id, label: NAMES[id]! })));
+  }
+  const m = mount(h(App));
+  act(() => row('b').focus());
+  show(WITHOUT_B);
+  same(dom.document.activeElement, row('c'));
+  assert.deepEqual(m.all('[role="group"][tabindex="0"]').map((r) => r.getAttribute('aria-label')), ['Charlie']);
+});
+
+test('a panel that stays, gone to from an item again and again, is given one function to call, not one each time', () => {
+  mount(h(Taken, { take: { out: () => undefined } }));
+  const stays = named('Stays');
+  const given = new Set<unknown>();
+  const add = stays.addEventListener.bind(stays);
+  stays.addEventListener = ((type: string, fn: EventListener, how?: AddEventListenerOptions) => (type === 'close' ? given.add(fn) : null, add(type, fn, how))) as typeof stays.addEventListener;
+  for (const id of ['a', 'b', 'c', 'd', 'e']) {
+    act(() => row(id).focus());
+    act(() => named('In what stays').focus());
+  }
+  assert.equal(given.size, 1);
 });
 
 test('an item drawn anew as its dialog closes has the keyboard back, not the one after it', () => {

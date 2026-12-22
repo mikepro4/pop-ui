@@ -224,25 +224,31 @@ export function ListItems(props: ListItemsProps): JSX.Element {
    *  heard by another item. */
   const keyboardOn = useRef<{ id: string; order: readonly string[]; over?: Element } | null>(null);
   // Whether that item, or what took it from there, has the keyboard still: read before the drawing changes the page. (A
-  // menu closed by a press on the page has given it to nothing, and the list has no more to say of it.)
+  // menu closed by a press on the page has given it to nothing, and an item taken away with the keyboard on it was never
+  // left: the list has no more to say of either.)
   const isOurs = (): boolean => {
     const { id, over } = keyboardOn.current ?? {};
-    return !over || [over, entries.get(id!)?.row].some((el) => el?.contains(over.ownerDocument.activeElement));
+    return [over, entries.get(id!)?.row].some((el) => el?.contains(el.ownerDocument.activeElement));
   };
   const ours = isOurs();
-  /** Gives an item the keyboard now, and brings it into view by scrolling the list alone. */
-  const focusRow = (id: string): void => {
-    const row = entries.get(id)?.row;
-    if (!row) return;
+  /** Takes note of the item that has the keyboard, the list's tab stop from now on; gives its row. */
+  const hasIt = (id: string): HTMLElement | null | undefined => {
     setFocused(id);
     keyboardOn.current = { id, order: latest.current.order };
+    return entries.get(id)?.row;
+  };
+  /** Gives an item the keyboard now; `show`, and brings it into view by scrolling the list alone. */
+  const focusRow = (id: string, show = true): void => {
+    if (!entries.get(id)?.row) return;
+    const row = hasIt(id)!;
     row.focus({ preventScroll: true });
-    showRow(scrollerRound(root.current), row);
+    if (show) showRow(scrollerRound(root.current), row);
   };
 
-  /** The item in the place of that one: itself if it stays, else the next after it that does, else the last before it. */
+  /** The item in the place of that one: itself if it stays, else the next after it that does, else the last before it.
+   *  (One still drawn, on its way out, stays no more.) */
   const inPlaceOf = (id: string, order: readonly string[]): string | undefined => {
-    const stays = (x: string): boolean => entries.has(x) && entries.get(x)!.disabled !== true && !isAsked(x);
+    const stays = (x: string): boolean => latest.current.order.includes(x) && entries.has(x) && entries.get(x)!.disabled !== true && !isAsked(x);
     const at = order.indexOf(id);
     return order.slice(at).find(stays) ?? order.slice(0, at).findLast(stays);
   };
@@ -381,11 +387,11 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const was = keyboardOn.current;
     if (was && order.includes(was.id)) was.order = order;
     else if (was) {
-      // Taken out with the keyboard on it, whoever did it; or a dialog that closed as it left has just given the keyboard
-      // to the one in its place, which the list, in the middle of a drawing, did not hear.
+      // Taken out with the keyboard on it, whoever did it; or the one in its place is drawn by the very element that has it
+      // (items keyed by their place), which nobody told the list. Nobody pressed a key: it stays where it is scrolled to.
       const doc = root.current!.ownerDocument;
       const next = inPlace();
-      if (next !== undefined && ((ours && focusIsIn(doc, null)) || entries.get(next)!.row === doc.activeElement)) focusRow(next);
+      if (next !== undefined && ((ours && focusIsIn(doc, entries.get(was.id)?.row ?? null)) || entries.get(next)!.row === doc.activeElement)) focusRow(next, false);
     }
     const p = pressed.current;
     if (!p) return;
@@ -461,8 +467,14 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     (el: HTMLDivElement | null) => {
       root.current = el;
       bindDrag(el);
-      // Asked by a menu or a dialog opened from an item, as it closes and finds that item gone.
-      if (el) inItsPlace.set(el, () => entries.get(inPlace() ?? '')?.row);
+      // Asked by a menu or a dialog opened from an item, as it closes and finds that item gone. It gives the keyboard in the
+      // middle of a drawing, when the list hears nothing: noted here.
+      if (el) {
+        inItsPlace.set(el, () => {
+          const next = inPlace();
+          return next === undefined ? null : hasIt(next);
+        });
+      }
     },
     [bindDrag],
   );
@@ -523,19 +535,21 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     if (hit.id !== focused) setFocused(hit.id);
     keyboardOn.current = hit.part === 'control' ? null : { id: hit.id, order: latest.current.order };
   };
+  /** The browser's own dialog has closed: it finds nobody to give the keyboard back to when the item it was opened from has
+   *  left meanwhile. (One function for good: an element is given it once, however often the keyboard goes there.) */
+  const dialogClosed = useRef((event: Event): void => {
+    const over = event.currentTarget as Element;
+    const next = inPlace();
+    if (next !== undefined && focusIsIn(over.ownerDocument, over)) focusRow(next);
+  }).current;
   const onBlur = (event: { target: EventTarget; relatedTarget: EventTarget | null }): void => {
     const was = keyboardOn.current;
     const over = (event.relatedTarget as Element | null)?.closest(OVER);
-    // To a dialog or a menu, which gives it back. The browser's own dialog says when it has closed: it finds nobody to
-    // give the keyboard back to when the item has left meanwhile.
+    // To a dialog or a menu, which gives it back.
     if (over && !over.contains(root.current)) {
       if (!was || was.over === over) return;
       keyboardOn.current = { ...was, over };
-      const back = (): void => {
-        const next = inPlace();
-        if (next !== undefined && focusIsIn(over.ownerDocument, over)) focusRow(next);
-      };
-      over.addEventListener('close', back, { once: true });
+      over.addEventListener('close', dialogClosed, { once: true });
       // To something else of the page, or to nothing by a press on it: no longer the list's to give on. (A window left for
       // another keeps it.)
     } else if (at(event.target) && root.current?.ownerDocument.activeElement === root.current?.ownerDocument.body) keyboardOn.current = null;
