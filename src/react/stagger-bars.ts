@@ -133,6 +133,8 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
     const reach = event.pointerType === 'touch' ? NEAR.finger : NEAR.mouse;
     return (Math.abs(bars.starts[near]! - seconds) / bars.total) * edge.width <= reach ? near : null;
   };
+  /** The piece under the last press, and the one of the press that is being followed: another pointer's is not. */
+  const under = useRef<number | null>(null);
   const pressed = useRef<number | null>(null);
   const grip = useRef<Grip | null>(null);
   const open = (): void => {
@@ -151,6 +153,9 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
   const drag = usePointerDrag<HTMLDivElement>({
     axis: 'x',
     disabled: still,
+    onPress: () => {
+      pressed.current = under.current;
+    },
     onStart: (at) => {
       const piece = pressed.current;
       const from = piece === null ? null : run.take(at.gesture);
@@ -186,6 +191,14 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
       run.cancel(gesture);
     },
   });
+  const boxRef = useMemo(
+    () => (el: HTMLDivElement | null) => {
+      box.current = el;
+      return drag.ref(el);
+    },
+    [drag.ref],
+  );
+
   // ------------------------------------------------------------------------------------------------- the keys
   const walk = useRef<{ from: Stagger; by: ((steps: number) => Ease) | null }>({ from: stagger, by: null });
   const steps = useMemo(
@@ -297,13 +310,7 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
     h(
       'div',
       {
-        ref: useMemo(
-          () => (el: HTMLDivElement | null) => {
-            box.current = el;
-            return drag.ref(el);
-          },
-          [drag.ref],
-        ),
+        ref: boxRef,
         className: 'pu-staggerpad__bars',
         role: 'listbox',
         // With nothing to choose in it no stop of the keyboard's, unless it is off and says why.
@@ -314,7 +321,7 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
         'aria-activedescendant': chosen === null || mixed ? undefined : optionId(chosen),
         'data-pu-cursor': still ? undefined : 'arrow',
         onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
-          pressed.current = pieceAt(event);
+          under.current = pieceAt(event);
           // Its name goes as it is pressed, and comes back once the pointer has left.
           clearTimeout(timer.current);
           setRested(false);

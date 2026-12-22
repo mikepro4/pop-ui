@@ -801,6 +801,31 @@ test('a bar’s commit the application refuses is not said, nor its piece with t
   assert.match(said(), /^Stagger, 5 pieces/);
 });
 
+test('a finger that lands on another bar changes nothing of the one a mouse has: that one is moved, chosen and said', async (t) => {
+  holdsWait(t);
+  const s = mountStagger('C', { ...START, pace: 'linear' });
+  const mouse = (type: string, x: number): Promise<void> =>
+    act(async () => {
+      pointer(s.bars(), type, x, { y: 9 });
+      await frame();
+    });
+  const tap = async (): Promise<void> => {
+    for (const type of ['pointerdown', 'pointerup']) await act(async () => pointer(s.bars(), type, 200, { y: 21, pointerType: 'touch', pointerId: 9 }));
+  };
+  // On the fourth piece, before the mouse has moved the second and while it does.
+  await mouse('pointerdown', 100);
+  await tap();
+  await mouse('pointermove', 106);
+  await tap();
+  await mouse('pointermove', 112);
+  const reached = s.probe.inputs.at(-1)!;
+  near(staggerStarts(reached, 5)[1]!, 0.05 + 12 * (0.8 / 300), 0.001);
+  await mouse('pointerup', 112);
+  assert.deepEqual([s.probe.commits.map((c) => c.value), s.probe.cancels.length], [[reached], 0]);
+  assert.match(said(), /^Piece 2, starts at 0.08 seconds/);
+  assert.deepEqual([s.bar(1).hasAttribute('data-chosen'), s.bar(3).hasAttribute('data-chosen')], [true, false]);
+});
+
 test('a held arrow is one commit as soon as another piece is chosen, or the focus goes; the keys begin from what was left', async () => {
   const s = mountStagger('C', { gap: 0.2, order: 'forward', pace: 'linear' });
   const start = (stagger: Stagger, piece: number): number => staggerStarts(stagger, 5)[piece]!;
