@@ -558,6 +558,7 @@
     "--pu-toast-most",
     "--pu-toast-place",
     "--pu-toast-pull",
+    "--pu-toast-y",
     "--pu-toasts",
     "--pu-tool-gap",
     "--pu-tooltip-delay",

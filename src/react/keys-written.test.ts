@@ -94,7 +94,7 @@ const STAGES: Stage[] = [
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
   { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
-  { part: 'Toaster', files: ['toast.ts'], at: '.pu-toast__close', menu: 'none', tree: () => h(Toaster, { children: h(Told) }) },
+  { part: 'Toaster', files: ['toast.ts'], at: '.pu-toast .pu-iconbutton', menu: 'none', tree: () => h(Toaster, { children: h(Told) }) },
 ];
 
 /** Not a key a part answers, and why. */

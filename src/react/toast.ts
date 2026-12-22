@@ -501,6 +501,6 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
       : action
         ? createElement(Button, { tone: 'quiet', className: 'pu-toast__act', 'aria-describedby': id, onClick: act, children: action.label })
         : null,
-    createElement(IconButton, { className: 'pu-toast__close', icon: createElement(Glyph, { name: 'cross' }), label: words.dismiss, keys: 'Esc', 'aria-describedby': id, onClick: shut }),
+    createElement(IconButton, { icon: createElement(Glyph, { name: 'cross' }), label: words.dismiss, keys: 'Esc', 'aria-describedby': id, onClick: shut }),
   );
 }

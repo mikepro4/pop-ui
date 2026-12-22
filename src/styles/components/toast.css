@@ -9,7 +9,7 @@
  *   loading    a whole ring in place of the icon
  *   touch      48 px tall, its buttons 44 and 8 px apart, 8 px over what stands at the foot
  *
- * Every one has the same height, so its place is a count of lines, and a move is a transform.
+ * Every one has the same height, so its place is a count of lines, and a move never lays the page out again.
  */
 
 @layer pop-ui.components {
@@ -40,14 +40,15 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    transform: translateY(calc(-1 * var(--pu-toast-lift)));
-    transition: transform var(--pu-duration-open) var(--pu-ease-out);
+    translate: 0 calc(-1 * var(--pu-toast-lift));
+    transition: translate var(--pu-duration-open) var(--pu-ease-out);
   }
 
   .pu-toast {
-    /* Written on it: how many stand under it, and how far a finger has pulled it. */
+    /* Written on it: how many stand under it, and how far a finger has pulled it. Where it stands is worked out of both. */
     --pu-toast-place: 0;
     --pu-toast-pull: 0px;
+    --pu-toast-y: calc(var(--pu-toast-pull) - var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap)));
     --pu-button-h: var(--pu-toast-act);
     --pu-iconbutton: var(--pu-toast-act);
 
@@ -74,16 +75,14 @@
     -webkit-touch-callout: none;
     pointer-events: auto;
     touch-action: none;
-    transform: translateY(calc(-1 * var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap))));
-    translate: 0 var(--pu-toast-pull);
+    translate: 0 var(--pu-toast-y);
     transition:
-      transform var(--pu-duration-open) var(--pu-ease-out),
       translate var(--pu-duration-open) var(--pu-ease-out),
       opacity var(--pu-duration-open) var(--pu-ease-out);
 
     @starting-style {
       opacity: 0;
-      translate: 0 8px;
+      translate: 0 calc(var(--pu-toast-y) + 8px);
     }
 
     &[data-dragging] {
@@ -92,8 +91,8 @@
 
     &[data-state="closed"] {
       opacity: 0;
-      translate: 0 calc(var(--pu-toast-pull) + 4px);
-      transition-duration: var(--pu-duration-open), var(--pu-duration-close), var(--pu-duration-close);
+      translate: 0 calc(var(--pu-toast-y) + 4px);
+      transition-duration: var(--pu-duration-close);
       pointer-events: none;
     }
 

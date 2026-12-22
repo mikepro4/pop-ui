@@ -49,7 +49,7 @@ const lines = (): string[] => all('.pu-toast[data-state="open"] .pu-toast__line'
 const going = (): string[] => all('.pu-toast[data-state="closed"] .pu-toast__line').map((el) => el.textContent!);
 const line = (title: string): HTMLElement => all('.pu-toast[data-state="open"]').find((el) => el.querySelector('.pu-toast__line')!.textContent === title)!;
 const undoOf = (title: string): HTMLElement => line(title).querySelector<HTMLElement>('.pu-toast__act')!;
-const closeOf = (title: string): HTMLElement => line(title).querySelector<HTMLElement>('.pu-toast__close')!;
+const closeOf = (title: string): HTMLElement => line(title).querySelector<HTMLElement>('.pu-iconbutton')!;
 /** What a reader finds in the lines. */
 const heard = (): string[] => all('.pu-toast__line').flatMap((el) => [...el.querySelectorAll('span:not([aria-hidden])')].map((words) => words.textContent!));
 

@@ -589,6 +589,7 @@ export const TOKENS = [
   '--pu-toasts',
   '--pu-toast-place',
   '--pu-toast-pull',
+  '--pu-toast-y',
   '--pu-badge-fill',
   '--pu-badge-ink',
   '--pu-badge-ground',
