@@ -13,7 +13,7 @@ import { act, createElement as h, useState } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
 import { LayerRow } from './layer-row.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
-import { middleCut, moveLayers, nudgeLayers, flattenTree, indexTree, placesOf, type LayerFlag, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
+import { middleCut, moveLayers, stepLayers, flattenTree, indexTree, placesOf, type LayerFlag, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useHistory, type History } from './use-history.ts';
 import { TextIcon, ImageIcon, GroupIcon } from '../icons/icons.ts';
 import type { Commit } from './types.ts';
@@ -145,12 +145,51 @@ test('the model: rows of open groups with their level, size and place; a move re
   assert.deepEqual(placesOf(indexTree(out), ['e']), [{ id: 'e', parent: null, index: 4 }]);
 });
 
-test('the model: ⌥ ↑ ↓ moves each run of chosen layers one place among its own group, and nothing at the edge', () => {
-  const up = nudgeLayers(TREE, ['b', 'G'], -1)!;
-  assert.deepEqual(up.map((n) => n.id), ['b', 'G', 'a', 'f']);
-  assert.equal(nudgeLayers(TREE, ['a'], -1), null, 'the first cannot go up');
-  const down = nudgeLayers(TREE, ['c'], 1)!;
-  assert.deepEqual(down[2]!.children!.map((n) => n.id), ['d', 'c', 'H']);
+/** A tree as text: "a b G(c d)". */
+const drawn = (nodes: readonly LayerNode[]): string => nodes.map((n) => (n.children ? `${n.id}(${drawn(n.children)})` : n.id)).join(' ');
+
+test('the model: ⌥ ↓ walks a layer through the open groups to the foot, ⌥ ↑ back up the same way, one place a press', () => {
+  const walk = (start: readonly LayerNode[], by: -1 | 1): string[] => {
+    const seen = [drawn(start)];
+    for (let now: readonly LayerNode[] | null = start; (now = stepLayers(now, ['a'], by, () => true)); ) seen.push(drawn(now));
+    return seen;
+  };
+  const down = walk(TREE, 1);
+  assert.deepEqual(down, [
+    'a b G(c d H(e)) f',
+    'b a G(c d H(e)) f',
+    'b G(a c d H(e)) f',
+    'b G(c a d H(e)) f',
+    'b G(c d a H(e)) f',
+    'b G(c d H(a e)) f',
+    'b G(c d H(e a)) f',
+    'b G(c d H(e) a) f',
+    'b G(c d H(e)) a f',
+    'b G(c d H(e)) f a',
+  ]);
+  const foot = moveLayers(TREE, ['a'], { target: 'f', where: 'after' })!;
+  assert.deepEqual(walk(foot, -1), [...down].reverse());
+});
+
+test('the model: a folded group is stepped over whole; each run moves as a block in its own group; a group never enters itself; the ends hold', () => {
+  const step = (ids: string[], by: -1 | 1, open: string[] = []) => {
+    const next = stepLayers(TREE, ids, by, (id) => open.includes(id));
+    return next && drawn(next);
+  };
+  assert.equal(step(['b'], 1), 'a G(c d H(e)) b f', 'over a folded group');
+  assert.equal(step(['f'], -1), 'a b f G(c d H(e))');
+  assert.equal(step(['b', 'G'], -1, ['G', 'H']), 'b G(c d H(e)) a f', 'a run with an open group in it');
+  assert.equal(step(['a', 'b'], 1, ['G', 'H']), 'G(a b c d H(e)) f', 'a run enters in its order');
+  assert.equal(step(['f'], -1, ['G']), 'a b G(c d H(e) f)', 'up into its last place, not into the folded group there');
+  assert.equal(step(['d', 'H'], 1, ['G', 'H']), 'a b G(c) d H(e) f', 'a run leaves in its order');
+  assert.equal(step(['c'], -1, ['G', 'H']), 'a b c G(d H(e)) f');
+  assert.equal(step(['a', 'c', 'f'], 1, ['G', 'H']), 'b a G(d c H(e)) f', 'runs of different groups, each its own; the last stays');
+  assert.equal(step(['e'], 1, ['G', 'H']), 'a b G(c d H() e) f', 'the last of a group leaves it empty');
+  assert.equal(step(['G', 'c', 'H'], 1, ['G', 'H']), 'a b f G(c d H(e))', 'what a chosen group holds moves with it');
+  assert.equal(step(['a'], -1), null);
+  assert.equal(step(['a', 'b'], -1), null);
+  assert.equal(step(['f'], 1), null);
+  assert.equal(step(['gone'], 1), null);
 });
 
 test('the model: a long name cut in the middle keeps its last 11 letters, or from a word near there; 16 letters stand whole', () => {
@@ -503,6 +542,99 @@ test('⌥ ↑ moves the chosen rows one place, one commit with from; ⌫ is the 
   assert.match(got.move[0]!.gesture, /^key:/);
   press(rowEl('d')!, 'Backspace');
   assert.deepEqual(got.remove, [['d']]);
+});
+
+/** The tree with layers put where a commit says they stand. */
+function placed(nodes: readonly LayerNode[], places: readonly LayerPlace[]): LayerNode[] {
+  const index = indexTree(nodes);
+  const moving = new Set(places.map((p) => p.id));
+  const build = (list: readonly LayerNode[], parent: string | null): LayerNode[] => {
+    const out = list.filter((n) => !moving.has(n.id));
+    for (const p of places.filter((x) => x.parent === parent).sort((x, y) => x.index - y.index)) out.splice(p.index, 0, index.get(p.id)!.node);
+    return out.map((n) => (n.children ? { ...n, children: build(n.children, n.id) } : n));
+  };
+  return build(nodes, null);
+}
+let treeNow: readonly LayerNode[] = [];
+let treeHistory: History | null = null;
+/** A host that applies every move and keeps it in the library's own history. */
+function Applied(props: { nodes?: LayerNode[]; selected: string[]; got: Heard; more?: Partial<LayersProps> }) {
+  const [nodes, setNodes] = useState<LayerNode[]>(props.nodes ?? TREE);
+  treeNow = nodes;
+  const history = useHistory();
+  treeHistory = history;
+  const apply = (places: readonly LayerPlace[]) => setNodes((now) => placed(now, places));
+  const onMove = (c: Commit<readonly LayerPlace[]>) => {
+    props.got.move.push(c);
+    apply(c.value);
+    history.record(c, apply);
+  };
+  return h(Host, { nodes, selected: props.selected, got: props.got, more: { onMove, ...props.more } });
+}
+const spoken = () => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+
+test('⌥ ↓ and ⌥ ↑ walk the chosen rows into an open group and out of it: one commit a press, undone exactly, said where they went', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, selected: ['a', 'b'] }));
+  focusRow('a');
+  const steps: string[] = [];
+  const said: string[] = [];
+  for (const name of ['ArrowDown', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
+    press(rowEl('a')!, name, { altKey: true });
+    steps.push(drawn(treeNow));
+    said.push(spoken());
+    same(dom.document.activeElement, rowEl('a'), 'the keyboard stays on the row');
+  }
+  assert.deepEqual(steps, [
+    'G(a b c d H(e)) f',
+    'a b G(c d H(e)) f',
+    'G(a b c d H(e)) f',
+    'G(c a b d H(e)) f',
+    'G(c d a b H(e)) f',
+    'G(c d H(a b e)) f',
+    'G(c d H(e a b)) f',
+    'G(c d H(e) a b) f',
+  ]);
+  assert.equal(got.move.length, 8, 'one commit a press');
+  assert.equal(new Set(got.move.map((c) => c.gesture)).size, 8);
+  assert.deepEqual([said[0], said[1], said[3], said[5], said[7]], [
+    'Alpha moved into Group, 1 of 5',
+    'Alpha moved out of Group, 1 of 4',
+    'Alpha moved to Group, 2 of 5',
+    'Alpha moved into Inner, 1 of 3',
+    'Alpha moved out of Inner, 4 of 5',
+  ]);
+  for (let i = steps.length - 2; i >= 0; i -= 1) {
+    act(() => void treeHistory!.undo());
+    assert.equal(drawn(treeNow), steps[i]);
+  }
+  act(() => void treeHistory!.undo());
+  assert.equal(drawn(treeNow), drawn(TREE));
+});
+
+test('⌥ ↓ steps over a folded group whole, and at the foot of the list commits nothing and says nothing', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, selected: ['b'], more: { defaultOpen: [] } }));
+  focusRow('b');
+  for (let i = 0; i < 4; i += 1) press(rowEl('b')!, 'ArrowDown', { altKey: true });
+  assert.equal(drawn(treeNow), 'a G(c d H(e)) f b');
+  assert.equal(got.move.length, 2);
+});
+
+test('a row the keys walk past the foot of a long list is followed by it', async () => {
+  layout(28, 280);
+  const got = heard();
+  const nodes = Array.from({ length: 60 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+  const m = mount(h(Applied, { got, nodes, selected: ['n0'] }));
+  await frame();
+  focusRow('n0');
+  const sc = m.find('.pu-layers__scroller')!;
+  for (let i = 0; i < 20; i += 1) press(rowEl('n0')!, 'ArrowDown', { altKey: true });
+  const y = Number(rowEl('n0')!.dataset.index) * 28 - sc.scrollTop;
+  assert.equal(rowEl('n0')!.dataset.index, '20');
+  assert.ok(y >= 0 && y + 28 <= 280, `in view: ${y}`);
 });
 
 // ---------------------------------------------------------------------------------------------------- drag

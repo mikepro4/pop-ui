@@ -241,35 +241,49 @@ export function moveLayers(nodes: readonly LayerNode[], ids: readonly string[], 
 }
 
 /**
- * The tree after the chosen layers move one place up (-1) or down (+1) among their group's children, each group's
- * chosen ones as one block; null when none can move.
+ * The tree after the chosen layers move one place up (-1) or down (+1), as it is drawn; null when none can move. Each
+ * run of chosen neighbours moves as one block, past the one layer beside it: a layer or a folded group is stepped over
+ * whole, an open group is entered at the end it is met by (going down as its first children, going up as its last);
+ * with nothing beside it in its group, the block leaves the group, to just after it or just before it. At the end of
+ * the top level a block stays.
  */
-export function nudgeLayers(nodes: readonly LayerNode[], ids: readonly string[], by: -1 | 1): LayerNode[] | null {
-  const chosen = new Set(ids);
-  let moved = false;
-  // One group's children: each run of chosen layers trades places with the one unchosen layer beside it.
-  const shift = (list: LayerNode[]): LayerNode[] => {
-    const out = by < 0 ? [...list] : [...list].reverse();
-    let i = 0;
-    while (i < out.length) {
-      if (!chosen.has(out[i]!.id)) {
-        i += 1;
+export function stepLayers(nodes: readonly LayerNode[], ids: readonly string[], by: -1 | 1, isOpen: (id: string) => boolean): LayerNode[] | null {
+  const chosen = new Set(inTreeOrder(nodes, ids));
+  // The run nearest the end the move goes to first, so none meets one that has yet to move.
+  const runs: string[][] = [];
+  const collect = (list: readonly LayerNode[]): void => {
+    let run: string[] | null = null;
+    for (const node of list) {
+      if (chosen.has(node.id)) {
+        if (!run) runs.push((run = []));
+        run.push(node.id);
         continue;
       }
-      let end = i;
-      while (end + 1 < out.length && chosen.has(out[end + 1]!.id)) end += 1;
-      if (i > 0) {
-        const [neighbour] = out.splice(i - 1, 1);
-        out.splice(end, 0, neighbour!);
-        moved = true;
-      }
-      i = end + 1;
+      run = null;
+      if (node.children) collect(node.children);
     }
-    return by < 0 ? out : out.reverse();
   };
-  const visit = (list: readonly LayerNode[]): LayerNode[] => shift(list.map((node) => (node.children ? { ...node, children: visit(node.children) } : node)));
-  const next = visit(nodes);
-  return moved ? next : null;
+  collect(nodes);
+  if (by > 0) runs.reverse();
+  let now: readonly LayerNode[] = nodes;
+  for (const run of runs) {
+    const index = indexTree(now);
+    const edge = index.get(by > 0 ? run[run.length - 1]! : run[0]!)!;
+    const siblings = edge.parent === null ? now : index.get(edge.parent)!.node.children!;
+    const beside = siblings[edge.index + by];
+    const inside = beside?.children?.length && isOpen(beside.id) ? beside.children : null;
+    const drop: DropAt | null = inside
+      ? by > 0
+        ? { target: inside[0]!.id, where: 'before' }
+        : { target: inside[inside.length - 1]!.id, where: 'after' }
+      : beside
+        ? { target: beside.id, where: by > 0 ? 'after' : 'before' }
+        : edge.parent !== null
+          ? { target: edge.parent, where: by > 0 ? 'after' : 'before' }
+          : null;
+    now = (drop && moveLayers(now, run, drop)) ?? now;
+  }
+  return now === nodes ? null : [...now];
 }
 
 /**

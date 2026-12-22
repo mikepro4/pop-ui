@@ -30,9 +30,9 @@ import {
   indexTree,
   inTreeOrder,
   moveLayers,
-  nudgeLayers,
   placesOf,
   flagged,
+  stepLayers,
   within,
   type DropAt,
   type LayerFlag,
@@ -67,7 +67,12 @@ export type LayersProps = {
    * then shows whatever name you give it next.
    */
   emptyName?: 'cancel' | 'commit';
-  /** value: where the moved layers stand now; from: where they stood. */
+  /**
+   * A drop, or a press of ⌥ ↑ ↓: value, where the moved layers stand now; from, where they stood. A drop lands where its
+   * line (or the ring round a group) last showed. The keys walk the tree as it is drawn: down from just above an open
+   * group the rows become its first, down from a group's last place they leave it, and up the other way round; a folded
+   * group is stepped over whole.
+   */
   onMove?(commit: Commit<readonly LayerPlace[]>): void;
   /**
    * Hidden or shown: one commit for each act, however many layers it changes (the eye: its row; ⇧ ⌘ H or the menu:
@@ -303,31 +308,54 @@ export function Layers(props: LayersProps): JSX.Element {
     const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node.locked));
     onLock({ value, from, gesture: nextGesture('set'), label: on ? words.lock : words.unlock });
   };
-  const saidMove = (next: readonly LayerNode[], id: string): void => {
-    const after = indexTree(next).get(id);
-    const node = index.get(id)?.node;
-    if (!after || !node) return;
-    const parent = after.parent === null ? null : (index.get(after.parent)?.node ?? null);
-    const size = parent ? (parent.children?.length ?? 0) + (index.get(id)?.parent === parent.id ? 0 : 1) : next.length;
-    announce(words.movedTo(node.name, parent ? parent.name : words.topLevel, after.index + 1, size), root.current?.ownerDocument);
+  /** Says where a layer stands now; `walked` (by the keys): into the group it entered, or out of the one it left. */
+  const saidMove = (next: readonly LayerNode[], id: string, walked: boolean): void => {
+    const nextIndex = indexTree(next);
+    const before = index.get(id);
+    const after = nextIndex.get(id);
+    if (!before || !after) return;
+    const nameOf = (group: string | null): string => (group === null ? words.topLevel : (nextIndex.get(group)?.node.name ?? ''));
+    const size = after.parent === null ? next.length : (nextIndex.get(after.parent)?.node.children?.length ?? 0);
+    const parentOf = (group: string | null): string | null | undefined => (group === null ? undefined : nextIndex.get(group)?.parent);
+    const say =
+      walked && parentOf(after.parent) === before.parent
+        ? words.movedInto(before.node.name, nameOf(after.parent), after.index + 1, size)
+        : walked && parentOf(before.parent) === after.parent
+          ? words.movedOutOf(before.node.name, nameOf(before.parent), after.index + 1, size)
+          : words.movedTo(before.node.name, nameOf(after.parent), after.index + 1, size);
+    announce(say, root.current?.ownerDocument);
   };
-  const commitMove = (next: LayerNode[] | null, ids: readonly string[], gesture: string): void => {
+  const commitMove = (next: LayerNode[] | null, ids: readonly string[], gesture: string, walked = false): boolean => {
     const onMove = latest.current.onMove;
-    if (!next || !onMove) return;
+    if (!next || !onMove) return false;
     const from = placesOf(index, ids);
     const value = placesOf(indexTree(next), ids);
-    if (from.every((p, i) => p.parent === value[i]?.parent && p.index === value[i]?.index)) return;
+    if (from.every((p, i) => p.parent === value[i]?.parent && p.index === value[i]?.index)) return false;
     onMove({ value, from, gesture, label: words.move });
-    if (ids[0] !== undefined) saidMove(next, ids[0]);
+    if (ids[0] !== undefined) saidMove(next, ids[0], walked);
+    return true;
   };
-  const nudge = (by: -1 | 1): void => commitMove(nudgeLayers(nodes, ordered, by), ordered, nextGesture('key'));
+  // The row that has the keyboard as it was moved by the keys: once it is drawn at its new place it is brought into view.
+  const walkedFrom = useRef<{ id: string; at: number } | null>(null);
+  useBrowserLayoutEffect(() => {
+    const w = walkedFrom.current;
+    const i = w ? rowAt.get(w.id) : undefined;
+    if (!w || i === undefined || i === w.at) return;
+    walkedFrom.current = null;
+    vr.scrollToIndex(i, 'nearest');
+  });
+  /** ⌥ ↑ ↓: the chosen rows one place along the tree as it is drawn, into an open group they meet and out of their own. */
+  const nudge = (by: -1 | 1): void => {
+    const next = stepLayers(nodes, ordered, by, (id) => (found ? found.keep.has(id) : openSet.has(id)));
+    if (commitMove(next, ordered, nextGesture('key'), true) && focusedId !== null) walkedFrom.current = { id: focusedId, at: focusIndex };
+  };
   const renameEnd = (id: string, name: string | null): void => {
     setRenaming(null);
     wantFocus.current = true;
     const node = index.get(id)?.node;
     if (name === null || !node || name === node.name || (name === '' && emptyName !== 'commit')) return;
     latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
-    if (name) announce(name, root.current?.ownerDocument);
+    announce(name, root.current?.ownerDocument);
   };
   const startRename = (id: string): void => {
     if (!latest.current.onRename || index.get(id) === undefined) return;

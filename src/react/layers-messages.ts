@@ -29,6 +29,10 @@ export type LayersMessages = {
   kindLayer: (kind: string) => string;
   /** Said after a move: "Title moved to Group 2, 3 of 5". */
   movedTo: (name: string, group: string, place: number, of: number) => string;
+  /** Said when the keys walk a layer into a group, or out of one: "Title moved into Group 2, 1 of 4". The place is its
+   *  new one, among the layers it now stands with. */
+  movedInto: (name: string, group: string, place: number, of: number) => string;
+  movedOutOf: (name: string, group: string, place: number, of: number) => string;
   couldNotDraw: (reason: string) => string;
   /** LayersRail's words. */
   rail: string;
@@ -83,6 +87,8 @@ export const LAYERS_MESSAGES: LayersMessages = {
   openAll: 'Open every group',
   kindLayer: (kind) => `${lower(kind)} layer`,
   movedTo: (name, group, place, of) => `${name} moved to ${group}, ${place} of ${of}`,
+  movedInto: (name, group, place, of) => `${name} moved into ${group}, ${place} of ${of}`,
+  movedOutOf: (name, group, place, of) => `${name} moved out of ${group}, ${place} of ${of}`,
   couldNotDraw: (reason) => `could not be drawn: ${reason}`,
   rail: 'Layers, folded',
   openLayers: 'Open the layers',

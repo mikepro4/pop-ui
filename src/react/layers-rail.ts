@@ -272,8 +272,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     },
     onEnd: (at, moved) => {
       const p = pressed.current;
-      if (moved && p && p.id !== null) swallowClick.current = true;
-      if (moved && p && p.id !== null && p.to >= 0) {
+      if (moved && p && p.id !== null) {
+        swallowClick.current = true;
         const from = nodes.findIndex((n) => n.id === p.id);
         const to = p.to > from ? p.to - 1 : p.to;
         if (to !== from) commitMove(p.id, p.to > from ? p.to - 1 : p.to, at.gesture);
