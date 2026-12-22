@@ -9,6 +9,7 @@ import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
+import type { ListsMessages } from './lists-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -73,6 +74,8 @@ export type Messages = {
   looking?: Partial<LookingMessages>;
   /** The words of choosing and typing (Segmented, Select, Switch, Checkbox, the text fields); theirs are in choice-messages.ts. */
   choices?: Partial<ChoiceMessages>;
+  /** The words of Chips and ListItem; theirs are in lists-messages.ts. */
+  lists?: Partial<ListsMessages>;
 };
 
 export const MESSAGES: Messages = {

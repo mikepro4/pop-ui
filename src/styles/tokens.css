@@ -330,6 +330,21 @@
     --pu-layersrail-count: 13px;
     --pu-layersrail-mark: 5px;
     --pu-layersrail-tint: 14%;
+    /* An item of a list: its lead's room, its name's least width, its one control's width and the least it gives way to
+       where there is no room for all, the line that says where a drop lands, how near a
+       carry comes to the scroller's ends before it scrolls. A chip: its count, how strongly a chosen kind's chip shows
+       its hue, the fade at a scrolling row's end, the dot of one that only some have. What changes with density is in
+       scopes.css. */
+    --pu-listitem-lead: 14px;
+    --pu-listitem-name: 40px;
+    --pu-listitem-control: 72px;
+    --pu-listitem-control-least: 48px;
+    --pu-listitem-drop: 2px;
+    --pu-listitem-scroll-edge: 24px;
+    --pu-chips-count: 9px;
+    --pu-chips-hue: 18%;
+    --pu-chips-fade: 16px;
+    --pu-chips-some: 4px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

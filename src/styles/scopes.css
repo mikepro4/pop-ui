@@ -139,6 +139,15 @@
     --pu-switch-h: 16px;
     --pu-checkbox-box: 14px;
     --pu-textarea-least: 0px;
+    /* An item of a list: its height, its grip, its actions, the room between them and how much they show at rest; a
+       chip's room either side of its word, and the room between two. */
+    --pu-listitem-h: 28px;
+    --pu-listitem-grip: 16px;
+    --pu-listitem-act: 20px;
+    --pu-listitem-act-gap: 2px;
+    --pu-listitem-acts: 0;
+    --pu-chips-pad: 8px;
+    --pu-chips-gap: 4px;
   }
 
   [data-density="comfortable"] {
@@ -250,6 +259,15 @@
     --pu-switch-h: 20px;
     --pu-checkbox-box: 18px;
     --pu-textarea-least: 0px;
+    /* An item of a list: its height, its grip, its actions, the room between them and how much they show at rest; a
+       chip's room either side of its word, and the room between two. */
+    --pu-listitem-h: 32px;
+    --pu-listitem-grip: 16px;
+    --pu-listitem-act: 20px;
+    --pu-listitem-act-gap: 2px;
+    --pu-listitem-acts: 0;
+    --pu-chips-pad: 12px;
+    --pu-chips-gap: 4px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -362,6 +380,15 @@
     --pu-switch-h: 26px;
     --pu-checkbox-box: 22px;
     --pu-textarea-least: 88px;
+    /* An item of a list: its height, its grip, its actions, the room between them and how much they show at rest; a
+       chip's room either side of its word, and the room between two. */
+    --pu-listitem-h: 52px;
+    --pu-listitem-grip: 44px;
+    --pu-listitem-act: 44px;
+    --pu-listitem-act-gap: 8px;
+    --pu-listitem-acts: 1;
+    --pu-chips-pad: 16px;
+    --pu-chips-gap: 8px;
   }
 
   @media (pointer: coarse) {
@@ -472,6 +499,15 @@
       --pu-switch-h: 26px;
       --pu-checkbox-box: 22px;
       --pu-textarea-least: 88px;
+      /* An item of a list: its height, its grip, its actions, the room between them and how much they show at rest; a
+         chip's room either side of its word, and the room between two. */
+      --pu-listitem-h: 52px;
+      --pu-listitem-grip: 44px;
+      --pu-listitem-act: 44px;
+      --pu-listitem-act-gap: 8px;
+      --pu-listitem-acts: 1;
+      --pu-chips-pad: 16px;
+      --pu-chips-gap: 8px;
     }
   }
 

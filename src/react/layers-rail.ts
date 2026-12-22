@@ -14,7 +14,7 @@ import { announce } from './announce.ts';
 import { DockRailContext } from './dock-slot.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
-import { isDragging } from './hold.ts';
+import { isDragging, onceLifted } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { countLayers, flagged, indexTree, inTreeOrder, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
@@ -180,14 +180,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const lift = (id: string): void => {
     if (!latest.current.onMove || index.get(id)?.node.locked) return;
     setLifting(id);
-    const view = scroller.current?.ownerDocument.defaultView;
-    const off = (): void => {
-      view?.removeEventListener('pointerup', off, true);
-      view?.removeEventListener('pointercancel', off, true);
-      setLifting(null);
-    };
-    view?.addEventListener('pointerup', off, true);
-    view?.addEventListener('pointercancel', off, true);
+    onceLifted(scroller.current?.ownerDocument.defaultView, () => setLifting(null));
   };
   const scroller = useRef<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -242,7 +235,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const placeTo = (): void => {
     const p = pressed.current;
     const el = list.current;
-    if (!p || !el || p.pitch <= 0) return;
+    // The tile carried has left the rail: no line comes back.
+    if (!p || !el || p.pitch <= 0 || !nodes.some((n) => n.id === p.id)) return;
     const box = el.getBoundingClientRect();
     const y = (p.clientY - box.top) / p.scale;
     p.to = Math.max(0, Math.min(nodes.length, Math.round(y / p.pitch)));
@@ -252,6 +246,9 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
       l.style.top = `${p.to * p.pitch - gap / 2}px`;
     }
   };
+  useBrowserLayoutEffect(() => {
+    if (carried !== null && !nodes.some((n) => n.id === carried) && line.current) line.current.hidden = true;
+  }, [nodes, carried]);
   const dragging = usePointerDrag<HTMLDivElement>({
     axis: 'y',
     afterHold: true,

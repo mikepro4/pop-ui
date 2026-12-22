@@ -188,6 +188,32 @@ test('End in a list that scrolls shows the last tab whole and clear of the fade,
   assert.equal(scroll, 66);
 });
 
+test('a press on a tab cut at the end chooses it before the list moves; focus from the keyboard after it brings a tab in at once', () => {
+  const heard: string[] = [];
+  mount(h(View, { onChange: (id) => heard.push(id) }));
+  const list = dom.document.querySelector<HTMLElement>('[role="tablist"]')!;
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 200 });
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 100 });
+  let scroll = 0;
+  Object.defineProperty(list, 'scrollLeft', { configurable: true, get: () => scroll, set: (v: number) => (scroll = v) });
+  const box = (left: number, width: number) => ({ left, right: left + width, top: 0, bottom: 24, width, height: 24, x: left, y: 0, toJSON() {} }) as DOMRect;
+  list.getBoundingClientRect = () => box(0, 100);
+  const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'));
+  tabs.forEach((t, i) => (t.getBoundingClientRect = () => box(i * 45 - scroll, 45)));
+  act(() => void tabs[2]!.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'mouse' })));
+  act(() => tabs[2]!.focus());
+  assert.equal(scroll, 0, 'still under the pointer');
+  act(() => void tabs[2]!.dispatchEvent(new dom.MouseEvent('click', { bubbles: true, detail: 1 })));
+  assert.deepEqual([heard, scroll], [['effects'], 35], 'then brought in');
+  // A press that ended as a swipe made no click: the next key ends it.
+  scroll = 0;
+  act(() => void list.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch' })));
+  act(() => tabs[0]!.focus());
+  act(() => void dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, key: 'Tab' })));
+  act(() => tabs[2]!.focus());
+  assert.equal(scroll, 35);
+});
+
 test('⇧ with a wheel turned down scrolls a list that scrolls toward its end, and changes no view', () => {
   const heard: string[] = [];
   mount(h(View, { onChange: (id) => heard.push(id) }));

@@ -18,6 +18,7 @@ import {
 import { isRtl, watchSize } from './float.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
+import { showWhole, useReveal, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -54,14 +55,6 @@ export type TabsProps<T extends string = string> = ({ value: T; defaultValue?: u
 const FIT_MARGIN = 2;
 /** How long a long press shows an icon tab's name. */
 const NAME_MS = 1400;
-
-/** Marks a scrolling list at its end (the fade then goes), in either direction. */
-function edges(box: HTMLElement): void {
-  const travel = box.scrollWidth - box.clientWidth;
-  const at = Math.abs(box.scrollLeft);
-  const end = travel <= 1 || at >= travel - 1;
-  if (end !== box.hasAttribute('data-end')) box.toggleAttribute('data-end', end);
-}
 
 /** The id of a tab's button, and of its view, from the list's base id. */
 export const tabId = (base: string, id: string): string => `${base}-tab-${id}`;
@@ -120,44 +113,17 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
     if (id !== chosen) onChange?.(id);
   };
 
-  /** The focused tab shown whole inside the list, clear of the fade, scrolling the list alone and never the page;
-   *  measured as drawn, so it holds in a right-to-left list and whatever margin the list stands at. */
+  /** The focused tab shown whole inside the list, clear of the fade, scrolling the list alone and never the page. */
   const reveal = (el: HTMLElement): void => {
-    const box = list.current;
-    if (!box || box.scrollWidth <= box.clientWidth + 1) return;
-    const view = box.getBoundingClientRect();
-    const tab = el.getBoundingClientRect();
-    const fade = parseFloat(box.ownerDocument.defaultView?.getComputedStyle(box).getPropertyValue('--pu-tabs-fade') ?? '') || 0;
-    const rtl = isRtl(box);
-    // The fade stands at the end the list scrolls toward: room is kept for it there.
-    const left = view.left + (rtl ? fade : 0);
-    const right = view.right - (rtl ? 0 : fade);
-    if (tab.left < left) box.scrollLeft -= left - tab.left;
-    else if (tab.right > right) box.scrollLeft += tab.right - right;
-    edges(box);
+    if (list.current) showWhole(list.current, el, '--pu-tabs-fade');
   };
 
-  // Whether the list is scrolled to its end: the fade goes there, so the last tab is not under it. Written on the list
-  // as it scrolls, outside React.
-  useBrowserLayoutEffect(() => {
-    const box = list.current;
-    if (!box) return;
-    edges(box);
-    const heard = (): void => edges(box);
-    // ⇧ with a wheel turned up or down scrolls a list that scrolls along its line (every system does not turn it
-    // sideways itself), toward its end with a turn down; it never changes the view.
-    const wheel = (event: WheelEvent): void => {
-      if (!event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || box.scrollWidth <= box.clientWidth + 1) return;
-      event.preventDefault();
-      box.scrollLeft += isRtl(box) ? -event.deltaY : event.deltaY;
-    };
-    box.addEventListener('scroll', heard, { passive: true });
-    box.addEventListener('wheel', wheel, { passive: false });
-    return () => {
-      box.removeEventListener('scroll', heard);
-      box.removeEventListener('wheel', wheel);
-    };
-  }, [fit.over, fit.form]);
+  // Focus brings a tab in when the keyboard gave it; a press, once its click has landed on the tab.
+  const shown = useReveal(list, '--pu-tabs-fade');
+
+  // ⇧ with a wheel turned up or down scrolls a list that scrolls along its line (every system does not turn it sideways
+  // itself), toward its end with a turn down; it never changes the view.
+  useSideScroll(list, (event) => event.shiftKey && 'always', [fit.over, fit.form]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -215,10 +181,11 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
         'data-chosen': tab.id === chosen || undefined,
         'data-tab': tab.id,
         tabIndex: tab.id === stop ? 0 : -1,
-        onClick: () => {
+        onClick: (event: { currentTarget: HTMLElement }) => {
           if (!off) choose(tab.id);
+          shown.clicked(event.currentTarget);
         },
-        onFocus: (event: { currentTarget: HTMLElement }) => reveal(event.currentTarget),
+        onFocus: (event: { currentTarget: HTMLElement }) => shown.focused(event.currentTarget),
       },
       tab.icon !== undefined ? h('span', { className: 'pu-tabs__icon', 'aria-hidden': true }, drawIcon(tab.icon)) : null,
       h('span', { className: 'pu-tabs__word' }, tab.label),
@@ -251,6 +218,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
       'data-form': fit.form,
       'data-over': fit.over || undefined,
       onKeyDown,
+      onPointerDownCapture: shown.press,
       onPointerDown: hold.onPointerDown,
       onPointerMove: hold.onPointerMove,
       onPointerUp: hold.onPointerUp,
