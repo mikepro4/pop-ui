@@ -198,6 +198,12 @@
     /* An empty place: the tile behind its icon, and the room at its sides where it is a window's. */
     --pu-empty-icon: 24px;
     --pu-empty-side: 24px;
+    /* A palette: its rows, the swatch in one, the letters of a name being typed there, and the room between two swatches
+       where it has no rows. */
+    --pu-palette-row: 28px;
+    --pu-palette-swatch: 16px;
+    --pu-palette-naming: 12px;
+    --pu-palette-compact-gap: 6px;
   }
 
   [data-density="comfortable"] {
@@ -366,6 +372,10 @@
     --pu-badge-dot: 6px;
     --pu-empty-icon: 24px;
     --pu-empty-side: 24px;
+    --pu-palette-row: 32px;
+    --pu-palette-swatch: 20px;
+    --pu-palette-naming: 13px;
+    --pu-palette-compact-gap: 6px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -535,6 +545,10 @@
     --pu-badge-dot: 8px;
     --pu-empty-icon: 44px;
     --pu-empty-side: 16px;
+    --pu-palette-row: 52px;
+    --pu-palette-swatch: 24px;
+    --pu-palette-naming: 16px;
+    --pu-palette-compact-gap: 8px;
   }
 
   @media (pointer: coarse) {
@@ -702,6 +716,10 @@
       --pu-badge-dot: 8px;
       --pu-empty-icon: 44px;
       --pu-empty-side: 16px;
+      --pu-palette-row: 52px;
+      --pu-palette-swatch: 24px;
+      --pu-palette-naming: 16px;
+      --pu-palette-compact-gap: 8px;
     }
   }
 
