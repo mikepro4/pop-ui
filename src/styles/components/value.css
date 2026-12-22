@@ -188,16 +188,13 @@
   /* ---------------------------------------------------------------------------------------------- the track */
 
   /* A track runs from left to right in any page, and its number, with the unit after it, stands at its right end. */
-  .pu-value[data-look="track"] > .pu-value__well {
-    direction: ltr;
-  }
-
   .pu-value[data-look="track"] .pu-value__unit:dir(rtl) {
     padding-right: var(--pu-value-pad);
     padding-left: 0;
   }
 
   .pu-value[data-look="track"] > .pu-value__well {
+    direction: ltr;
     overflow: hidden;
     touch-action: pan-y;
     user-select: none;
