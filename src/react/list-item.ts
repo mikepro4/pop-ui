@@ -77,7 +77,8 @@ export type ListItemProps = {
    * provider the registry's menu for a `listitem` answers. Either way the item is chosen first.
    */
   menu?: readonly MenuEntry[] | false;
-  /** Remove: the ⋯ menu's last line, in the danger ink, and ⌫. Left out, no Remove (unless the list's `onRemove` is given). */
+  /** Remove: the ⋯ menu's last line, in the danger ink, and ⌫. Left out, no Remove (unless the list's `onRemove` is
+   *  given). Return `false` when you keep it: the keyboard goes back to it, and it can be asked for again at once. */
   onRemove?(): void;
   /** true, or the reason, shown on rest: not choosable, carried or removed, its control and its actions still. */
   disabled?: boolean | string;
@@ -99,9 +100,9 @@ export type ListItemsProps = {
   multiple?: boolean;
   /**
    * One act of removing, however many items it takes out: every id in one call, so that it can be one step of history.
-   * Given, it is called in place of the items' own onRemove, which each hear one call. While the items asked for are
-   * still here they are not asked for again for 400 ms (a store that applies it late); answer `false` for a removal
-   * refused, and they can be asked for at once.
+   * Given, it is called in place of the items' own onRemove, which each hear one call. Items asked for and still here
+   * are not asked for again for 400 ms (a store that applies it late). Return `false` when you keep them: the keyboard
+   * goes back to the item it was on, and they can be asked for again at once.
    */
   onRemove?(ids: readonly string[]): void;
   /** Items still coming: drawn as that many still rows. */
@@ -112,7 +113,7 @@ export type ListItemsProps = {
 };
 
 /** What the list knows of an item, by its id: told by the item as it is drawn. */
-type Entry = { label: string; selected: boolean; disabled: boolean | string; remove: (() => void) | undefined; row: HTMLElement | null };
+type Entry = { label: string; selected: boolean; disabled: boolean | string; remove: (() => unknown) | undefined; row: HTMLElement | null };
 
 /** What an item reads of the list it stands in. */
 type InList = {
@@ -281,11 +282,11 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   };
 
   // --------------------------------------------------------------------------------------------- removing
-  /** Asked to be taken out, and still here, each with when: a store that has not answered yet is not asked again. Until
-   *  the application answers `false`, or has kept the item as long as a commit is held; until the item is pressed,
-   *  reached or its menu opened anew; or it has left (and may come back by an undo). */
+  /** Asked to be taken out, and when: a store that has not answered yet is not asked again. Until a slow one would have
+   *  answered, the application says it keeps the item, the item is pressed, reached or its menu opened anew, or it has
+   *  left (and may come back by an undo). */
   const asked = useRef(new Map<string, number>()).current;
-  const waiting = (id: string): boolean => performance.now() < (asked.get(id) ?? -Infinity) + HOLD_MOST;
+  const isAsked = (id: string): boolean => performance.now() - (asked.get(id) ?? -Infinity) < HOLD_MOST;
   const askAnew = (id: string): void => {
     if (asked.has(id)) asked.clear();
   };
@@ -296,23 +297,21 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   /** One act: the keyboard, if one of them has it, goes to the item that takes their place, then they are taken out. */
   const remove = (ids: readonly string[]): void => {
     const all = latest.current.order;
-    const going = all.filter((id) => ids.includes(id) && removes(id) && !waiting(id));
+    const going = all.filter((id) => ids.includes(id) && removes(id) && !isAsked(id));
     if (!going.length) return;
     const active = root.current?.ownerDocument.activeElement ?? null;
-    const was = going.find((id) => entries.get(id)?.row?.contains(active));
-    if (was !== undefined) {
+    const held = going.find((id) => entries.get(id)?.row?.contains(active));
+    if (held !== undefined) {
       const stays = (id: string): boolean => !going.includes(id) && entries.get(id)?.disabled !== true;
       const after = all.slice(all.indexOf(going[going.length - 1]!)).find(stays) ?? all.slice(0, all.indexOf(going[0]!)).findLast(stays);
       if (after !== undefined) focusRow(after);
     }
     for (const id of going) asked.set(id, performance.now());
-    const ask = latest.current.onRemove;
+    const asOne: ((ids: readonly string[]) => unknown) | undefined = latest.current.onRemove;
     const acts = going.map((id) => [id, entries.get(id)?.remove] as const);
-    const refused = (answer: unknown): boolean => answer === false;
-    const kept = ask ? (refused(ask(going)) ? going : []) : acts.flatMap(([id, act]) => (refused(act?.()) ? [id] : []));
+    const kept = asOne ? (asOne(going) === false ? going : []) : acts.filter(([, act]) => act?.() === false).map(([id]) => id);
     for (const id of kept) asked.delete(id);
-    // Refused outright: nothing has left, so the keyboard is where it was.
-    if (kept.length === going.length && was !== undefined) focusRow(was);
+    if (held !== undefined && kept.includes(held)) focusRow(held);
   };
 
   // --------------------------------------------------------------------------------------------- the drag

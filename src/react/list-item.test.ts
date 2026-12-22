@@ -698,6 +698,31 @@ test('⌫ again before a store has answered asks for nothing twice; pressed anew
   assert.deepEqual(removes, ['b', 'b', 'b'], 'gone and back');
 });
 
+test('a removal the application refuses with false: the keyboard goes back to the item, which can be asked for again at once', () => {
+  const g = got();
+  // The list's own act, of every item chosen; the one the keyboard is on is the last of them.
+  let m = mount(h(List, { got: g, selected: ['b', 'c'], list: { onRemove: (ids) => (g.removes.push(ids), false) as unknown as void } }));
+  act(() => row('c').focus());
+  press('Backspace');
+  same(dom.document.activeElement, row('c'), 'not left on the item after it, which nothing was chosen of');
+  press('Backspace');
+  assert.deepEqual(g.removes, [['b', 'c'], ['b', 'c']]);
+  assert.deepEqual([drawn(), chosen()], ['abcde', ['Bravo', 'Charlie']]);
+  m.unmount();
+  // Each item's own: the one it is on refuses, or another of them.
+  for (const [keeps, stands] of [['c', 'c'], ['b', 'd']] as const) {
+    g.ones.length = 0;
+    m = mount(h(ListItem.List, { label: 'Lights', order: IDS, selected: ['b', 'c'] }, IDS.map((id) => h(ListItem, { key: id, id, label: NAMES[id]!, onRemove: () => (g.ones.push(id), id === keeps ? false : undefined) as unknown as void }))));
+    act(() => row('c').focus());
+    press('Backspace');
+    assert.deepEqual(g.ones, ['b', 'c'], 'each is asked, whatever another answered');
+    same(dom.document.activeElement, row(stands), `${keeps} kept`);
+    press('Backspace');
+    assert.deepEqual(g.ones, ['b', 'c', keeps], 'it alone is asked again: the other may be on its way');
+    m.unmount();
+  }
+});
+
 test('↵ and Space on a grip go no further than it: an application’s Play on Space does not run', () => {
   let heard = 0;
   mount(h('div', { onKeyDown: () => void (heard += 1) }, h(List, { got: got() })));
