@@ -206,7 +206,7 @@ test('opened by a press it shows nothing until one is rested on, and a double pr
   const button = fullscreen();
   // As a browser has it after a press: the button has the focus and shows no ring, nor does what gets the focus next.
   const matches = dom.Element.prototype.matches;
-  dom.Element.prototype.matches = function (selector: string) {
+  dom.Element.prototype.matches = function (this: Element, selector: string) {
     return selector !== ':focus-visible' && matches.call(this, selector);
   } as typeof matches;
   t.after(() => void (dom.Element.prototype.matches = matches));

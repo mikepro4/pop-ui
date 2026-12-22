@@ -1,0 +1,405 @@
+// The talk as a whole: it keeps to its end only while the person is there, a turn is drawn again only when it is another,
+// each answer is heard once, and the keyboard keeps its place. The browser's side of a scroll is scroller.test-helper.ts.
+import { dom, wheel } from './dom.test-helper.ts';
+import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
+import { useTestClock } from './clock.test-helper.ts';
+import { attachedListeners, TouchProbe } from './listeners.test-helper.ts';
+import { scrollerPage, type Scroller, type ScrollerOptions } from './scroller.test-helper.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, createRef, type ReactNode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { MessagesProvider } from './messages-provider.ts';
+import type { Turn, TurnOf } from './talk-model.ts';
+import { Talk, type TalkProps } from './talk.ts';
+
+useTestClock();
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
+const undo: (() => void)[] = [];
+afterEach(() => {
+  cleanup();
+  for (const fn of undo.splice(0).reverse()) fn();
+  mock.timers.tick(10_000);
+  dom.document.querySelector('[data-pop-ui-announcer]')?.remove();
+  dom.document.getSelection()?.removeAllRanges();
+  mock.timers.reset();
+});
+
+const said = (id: string, text = 'Make the opening calmer.'): Turn => ({ kind: 'said', id, text });
+const answer = (id: string, text = 'The start is slower now.', more: Partial<TurnOf<'answer'>> = {}): TurnOf<'answer'> => ({ kind: 'answer', id, by: 'Ada', state: 'done', text, ...more });
+const long = (id: string, state: TurnOf<'answer'>['state'] = 'done'): TurnOf<'answer'> => answer(id, 'word '.repeat(200).trim(), { state });
+/** A few turns, taller together than the window onto them. */
+const HISTORY: readonly Turn[] = [said('s1'), long('a1'), said('s2'), long('a2')];
+
+type Stage = Scroller & { host: HTMLElement; log: HTMLElement; turns(): HTMLElement[]; give(turns: readonly Turn[], more?: Partial<TalkProps>): void; run(frames?: number): void; latest(): HTMLButtonElement | null; heard(): string };
+
+/** A talk in a window of 400 px, laid out: a line of 20 px to every 40 letters, and 20 px between two turns. */
+function stage(turns: readonly Turn[], more: Partial<TalkProps> = {}, browser: Partial<ScrollerOptions> = {}): Stage {
+  const heightOf = (el: Element): number => 20 + 20 * Math.ceil((el.querySelector('.pu-talk__text, .pu-talk__said')?.textContent ?? '').length / 40);
+  const page = scrollerPage({ view: 400, heightOf, ...browser });
+  const m = mount(h(Talk, { ...more, turns }));
+  const log = m.host.querySelector<HTMLElement>('.pu-talk__log')!;
+  const scroller = page.use(log, m.host.querySelector<HTMLElement>('.pu-talk__turns')!);
+  undo.push(() => scroller.stop());
+  const s = Object.assign(scroller, {
+    host: m.host,
+    log,
+    turns: () => Array.from(m.host.querySelectorAll<HTMLElement>('.pu-talk__turn')),
+    give: (now: readonly Turn[], others: Partial<TalkProps> = more) => m.render(h(Talk, { ...others, turns: now })),
+    run: (frames = 1) => act(() => scroller.frame(frames)),
+    latest: () => m.host.querySelector<HTMLButtonElement>('.pu-talk__latest'),
+    heard: () => m.host.querySelector('.pu-talk__heard')!.textContent ?? '',
+  });
+  s.run();
+  s.written();
+  s.painted.length = 0;
+  return s;
+}
+/** Words arriving in the last answer, one with every third frame: 50 of them a second is one with every 1.25. */
+function arrive(s: Stage, before: readonly Turn[], id: string, count: number, from = 0): void {
+  for (let i = from + 1; i <= from + count; i += 1) {
+    s.give([...before, answer(id, 'word '.repeat(i).trim(), { state: 'arriving' })]);
+    s.run(3);
+  }
+}
+
+test('it opens at its end, and keeps it in view while 50 words arrive', () => {
+  const s = stage(HISTORY);
+  assert.equal(s.left(), 0);
+  assert.ok(s.top() > 400);
+  arrive(s, HISTORY, 'a3', 50);
+  assert.ok(s.painted.every((p) => p.left <= 40), 'the end is never more than 40 px below the window');
+  s.run(20);
+  assert.equal(s.left(), 0);
+  assert.equal(s.latest(), null);
+});
+
+test('scrolled up, 50 words move nothing; Latest shows, goes down, and gives the keyboard to the list', () => {
+  const s = stage(HISTORY);
+  act(() => s.scroll(-200));
+  s.run(2);
+  const top = s.top();
+  arrive(s, HISTORY, 'a3', 50);
+  assert.equal(s.top(), top);
+  assert.deepEqual(s.written(), []);
+  const pill = s.latest()!;
+  assert.equal(pill.textContent, 'Latest');
+  act(() => pill.focus());
+  press(pill, { clientX: 200, clientY: 380 });
+  assert.ok(dom.document.activeElement === s.log);
+  assert.equal(s.latest(), null);
+  s.run(40);
+  assert.equal(s.left(), 0);
+  // And it follows again.
+  arrive(s, HISTORY, 'a3', 20, 50);
+  s.run(20);
+  assert.equal(s.left(), 0);
+});
+
+test('away from the end with nothing new there is no Latest; it goes when the person comes down by themselves', () => {
+  const s = stage(HISTORY);
+  act(() => s.scroll(-200));
+  s.run(2);
+  assert.equal(s.latest(), null);
+  // An older answer taken back and put back is nothing new at the end.
+  s.give([HISTORY[0]!, { ...(HISTORY[1] as TurnOf<'answer'>), undone: true }, ...HISTORY.slice(2)]);
+  s.run(2);
+  assert.equal(s.latest(), null);
+  s.give([...HISTORY, answer('a3')]);
+  s.run(2);
+  assert.ok(s.latest());
+  act(() => s.scroll(400));
+  s.run(2);
+  assert.equal(s.latest(), null);
+});
+
+test('a hand that goes up while words arrive is free at once, in the middle of them', () => {
+  const s = stage(HISTORY);
+  arrive(s, HISTORY, 'a3', 20);
+  act(() => void wheel(s.log, { deltaY: -120 }));
+  act(() => s.scroll(-120));
+  s.run();
+  const top = s.top();
+  arrive(s, HISTORY, 'a3', 30, 20);
+  assert.equal(s.top(), top);
+  assert.ok(s.latest());
+});
+
+test('what the person says brings the end into view, wherever they were', () => {
+  const s = stage(HISTORY);
+  act(() => s.scroll(-500));
+  s.run(2);
+  s.give([...HISTORY, said('s3'), answer('a3', '', { state: 'arriving' })]);
+  s.run(60);
+  assert.equal(s.left(), 0);
+  assert.equal(s.latest(), null);
+});
+
+test('a window that loses 200 px of its height keeps the end in view where it was, and moves nothing where it was not', () => {
+  const s = stage(HISTORY);
+  s.view = 200;
+  s.run();
+  assert.equal(s.painted.at(-1)!.left, 0);
+  act(() => s.scroll(-300));
+  s.run(2);
+  const top = s.top();
+  s.view = 120;
+  s.run(2);
+  assert.equal(s.top(), top);
+});
+
+test('another talk in its place opens at its end, at once', () => {
+  const s = stage(HISTORY);
+  act(() => s.scroll(-500));
+  s.run(2);
+  s.give([said('z1'), long('z2'), long('z3')]);
+  s.run();
+  assert.equal(s.painted.at(-1)!.left, 0);
+  assert.equal(s.latest(), null);
+});
+
+test('older turns read back above leave what is read where it is, and are not news', () => {
+  const s = stage(HISTORY);
+  act(() => s.scroll(-300));
+  s.run(2);
+  const top = s.top();
+  const turn = s.turns()[1]!;
+  s.give([said('o1'), long('o2'), ...HISTORY]);
+  s.run(2);
+  // The very element, and as far as it was: what came above it is 40 + 520 px.
+  assert.ok(s.turns()[3] === turn);
+  assert.equal(s.top() - top, 40 + 520);
+  assert.equal(s.latest(), null);
+  assert.equal(s.heard(), '');
+});
+
+test('a turn whose object is the same is not drawn again, however many words arrive beside it', () => {
+  let drawn = 0;
+  const custom = (id: string): Turn => ({ kind: 'custom', id, label: 'Palette', render: () => ((drawn += 1), 'Five inks') });
+  const before = [...Array.from({ length: 200 }, (_, i) => custom(`c${i}`)), answer('a1')];
+  const s = stage(before);
+  assert.equal(drawn, 200);
+  const elements = s.turns();
+  const wrote: MutationRecord[] = [];
+  const watch = new dom.MutationObserver((records) => void wrote.push(...records));
+  elements.forEach((turn) => watch.observe(turn, { childList: true, characterData: true, attributes: true, subtree: true }));
+  // The answer that is no longer the last one is told so, and nothing else is.
+  arrive(s, before, 'a2', 20);
+  wrote.push(...watch.takeRecords());
+  watch.disconnect();
+  assert.equal(drawn, 200);
+  assert.deepEqual(wrote.map((record) => [record.type, record.attributeName, (record.target as Element).getAttribute('data-kind')]), [['attributes', 'data-last', 'answer']]);
+  assert.ok(s.turns().slice(0, 201).every((turn, i) => turn === elements[i]));
+});
+
+test('another handler, given with every drawing, draws no turn again, and is the one that is called', () => {
+  let drawn = 0;
+  const heard: string[] = [];
+  const turns = [answer('a1', 'One', { undoable: true }), { kind: 'custom', id: 'c', label: 'Palette', render: () => ((drawn += 1), null) } as Turn];
+  const s = stage(turns, { onUndo: (id) => heard.push(`first ${id}`) });
+  s.give(turns, { onUndo: (id) => heard.push(`second ${id}`) });
+  assert.equal(drawn, 1);
+  press(Array.from(s.host.querySelectorAll('button')).find((b) => b.textContent === 'Undo this')!);
+  assert.deepEqual(heard, ['second a1']);
+});
+
+// --------------------------------------------------------------------------------------------------- what is heard
+
+test('an answer is heard once, whole, when it is done, and nothing of it before', () => {
+  const s = stage(HISTORY);
+  const region = s.host.querySelector('.pu-talk__heard')!;
+  assert.deepEqual([region.getAttribute('role'), region.getAttribute('aria-live'), s.log.getAttribute('aria-live'), s.log.getAttribute('role')], ['status', 'polite', 'off', 'log']);
+  assert.ok(!s.log.contains(region));
+  assert.equal(s.heard(), '', 'what was here before is not news');
+  const heard: string[] = [];
+  const watch = new dom.MutationObserver(() => void heard.push(s.heard()));
+  watch.observe(region, { childList: true, characterData: true, subtree: true });
+  const flush = (): string[] => {
+    const records = watch.takeRecords();
+    if (records.length) heard.push(s.heard());
+    return heard.splice(0);
+  };
+  for (let i = 1; i <= 50; i += 1) s.give([...HISTORY, answer('a3', 'word '.repeat(i).trim(), { state: 'arriving' })]);
+  assert.deepEqual(flush(), []);
+  assert.equal(s.log.getAttribute('aria-busy'), 'true');
+  assert.ok(s.log.hasAttribute('data-arriving'));
+  s.give([...HISTORY, answer('a3', 'It eases in.\n\nIts `glow` follows.', { changes: [{ id: 'c', label: 'Slower title' }] })]);
+  assert.deepEqual(flush(), ['Ada said: It eases in. Its glow follows. 1 change.']);
+  assert.equal(s.log.getAttribute('aria-busy'), null);
+  assert.ok(!s.log.hasAttribute('data-arriving'));
+  // Taken back later, it is not said again; and what was said is taken out of the page, or it would be read twice.
+  s.give([...HISTORY, answer('a3', 'It eases in.', { undone: true })]);
+  assert.deepEqual(flush(), []);
+  act(() => mock.timers.tick(7001));
+  assert.equal(s.heard(), '');
+});
+
+test('each end is heard: failed and stopped with their reason, work that became an answer, an answer that came whole', () => {
+  const s = stage([said('s1'), answer('a1', 'The title', { state: 'arriving' })]);
+  s.give([said('s1'), answer('a1', 'The title', { state: 'failed', reason: 'The font could not be loaded.', changes: [{ id: 'c', label: 'Slower title' }] })]);
+  assert.equal(s.heard(), 'Ada said: The title The font could not be loaded.');
+  const one = [said('s1'), answer('a1', 'The title', { state: 'stopped' })];
+  s.give(one);
+  assert.equal(s.heard(), 'Ada said: The title The font could not be loaded.', 'it had ended, and was heard');
+  s.give([...one, { kind: 'steps', id: 'w', steps: [{ id: '1', label: 'Reads', state: 'now' }] }]);
+  s.give([...one, answer('w', 'Done.')]);
+  assert.equal(s.heard(), 'Ada said: Done.');
+  s.give([...one, answer('w', 'Done.'), said('s2'), answer('a4', 'Whole at once.'), { kind: 'question', id: 'q', by: 'Helper', text: 'Which part?', replies: ['The title', 'The glow'] }]);
+  assert.equal(s.heard(), 'Ada said: Whole at once. Helper said: Which part? The title, The glow');
+  s.give([...one, { kind: 'choices', id: 'x', by: 'Ada', text: 'Two grounds.', note: 'Six were thrown away.', options: [] }, { kind: 'custom', id: 'y', label: 'Palette', render: () => 'Five inks' }]);
+  assert.equal(s.heard(), 'Ada said: Two grounds. Six were thrown away. Palette');
+});
+
+test('a talk that is opened, or another in its place, says nothing', () => {
+  const s = stage([], { loading: true });
+  s.give(HISTORY, {});
+  assert.equal(s.heard(), '');
+  s.give([said('z1'), answer('z2', 'Another talk.')]);
+  assert.equal(s.heard(), '');
+});
+
+test('the words of the sentence are the consumer’s', () => {
+  const words = { chat: { said: (name: string) => `${name} hat gesagt`, chat: 'Gespräch' } };
+  const m = mount(h(MessagesProvider, { messages: words, children: h(Talk, { turns: [said('s1'), answer('a1', 'Ja', { state: 'arriving' })] }) }));
+  m.render(h(MessagesProvider, { messages: words, children: h(Talk, { turns: [said('s1'), answer('a1', 'Ja')] }) }));
+  assert.equal(m.find('.pu-talk__heard')!.textContent, 'Ada hat gesagt: Ja');
+  assert.equal(m.find('.pu-talk__log')!.getAttribute('aria-label'), 'Gespräch');
+});
+
+// ---------------------------------------------------------------------------------------------------- the keyboard
+
+test('the keys that scroll the list are not the page’s too; what is typed in a turn of the consumer’s is its own', () => {
+  const s = stage([...HISTORY, { kind: 'custom', id: 'c', label: 'Rename', render: () => h('input', { type: 'text' }) }]);
+  const heard: string[] = [];
+  const hear = (event: Event): void => void heard.push((event as KeyboardEvent).key);
+  dom.addEventListener('keydown', hear);
+  undo.push(() => dom.removeEventListener('keydown', hear));
+  for (const name of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home']) assert.equal(typeKey(s.log, name).defaultPrevented, false, 'the browser scrolls');
+  assert.deepEqual(heard, []);
+  // A key of the page's stays the page's, and so does one with a modifier.
+  typeKey(s.log, 'k');
+  typeKey(s.log, 'ArrowUp', { altKey: true });
+  assert.deepEqual(heard.splice(0), ['k', 'ArrowUp']);
+  const field = s.host.querySelector('input')!;
+  assert.equal(typeKey(field, 'End').defaultPrevented, false);
+  assert.deepEqual(heard.splice(0), ['End']);
+});
+
+test('End goes to the latest, and follows it', () => {
+  const s = stage(HISTORY);
+  act(() => s.scroll(-500));
+  s.run(2);
+  assert.equal(typeKey(s.log, 'End').defaultPrevented, true);
+  s.run(60);
+  assert.equal(s.left(), 0);
+  arrive(s, HISTORY, 'a3', 10);
+  s.run(20);
+  assert.equal(s.left(), 0);
+});
+
+test('what had the keyboard is gone: it goes to what is left of its turn, else to the turn in its place', () => {
+  const turns = [said('s1'), answer('a1', 'One', { state: 'failed' }), said('s2'), said('s3')];
+  const s = stage(turns, { onRetry: () => undefined, onBackTo: () => undefined });
+  const button = (turn: number): HTMLButtonElement => s.turns()[turn]!.querySelector('button')!;
+  const on = (): Element | null => dom.document.activeElement;
+  act(() => button(1).focus());
+  // Tried again: the answer arrives anew, and has nothing to press.
+  s.give([turns[0]!, answer('a1', '', { state: 'arriving' }), ...turns.slice(2)]);
+  assert.ok(on() === s.turns()[1]);
+  act(() => button(2).focus());
+  s.give([turns[0]!, turns[1]!, turns[3]!]);
+  assert.ok(on() === s.turns()[2]);
+  assert.equal(s.turns()[2]!.dataset['kind'], 'said');
+  act(() => button(2).focus());
+  s.give(turns.slice(0, 2));
+  assert.ok(on() === s.turns()[1], 'nothing stands after it: the last before');
+});
+
+// ------------------------------------------------------------------------------------------- drawing, all of it
+
+test('on its way it shows three still turns and says so; with turns here it keeps them', () => {
+  const s = stage([], { loading: true });
+  assert.equal(s.log.getAttribute('aria-busy'), 'true');
+  assert.equal(s.host.querySelectorAll('.pu-talk__coming').length, 3);
+  assert.deepEqual(Array.from(s.host.querySelectorAll('.pu-talk__coming')).map((turn) => turn.querySelectorAll('.pu-skeleton-line').length), [0, 2, 4]);
+  assert.ok(Array.from(s.host.querySelectorAll('.pu-talk__coming')).every((turn) => turn.getAttribute('aria-hidden') === 'true'));
+  s.give(HISTORY, { loading: true });
+  assert.equal(s.turns().length, 4);
+  assert.equal(s.host.querySelector('.pu-talk__coming'), null);
+  s.give(HISTORY, {});
+  assert.equal(s.log.getAttribute('aria-busy'), null);
+});
+
+test('with no turns it is the consumer’s start, or nothing', () => {
+  const m = mount(h(Talk, { turns: [], empty: h('p', { id: 'start' }, 'Nothing is said yet.') }));
+  assert.ok(m.find('#start'));
+  m.render(h(Talk, { turns: [said('s1')], empty: h('p', { id: 'start' }) }));
+  assert.equal(m.find('#start'), null);
+  m.render(h(Talk, { turns: [] }));
+  assert.equal(m.find('.pu-talk__turns')!.innerHTML, '');
+});
+
+test('the last answer is told from the others: its foot stands without a pointer', () => {
+  const s = stage([answer('a1'), said('s1'), answer('a2'), said('s2')]);
+  assert.deepEqual(s.turns().map((turn) => turn.hasAttribute('data-last')), [false, false, true, false]);
+});
+
+test('its list is the consumer’s to reach, its root theirs to draw, and its name theirs to give', () => {
+  const ref = createRef<HTMLDivElement>();
+  const m = mount(h(Talk, { turns: [answer('a1', 'One', { state: 'arriving' })], ref, label: 'About the opening', render: (props, { arriving }) => h('section', { ...props, 'data-busy': String(arriving) } as object) }));
+  const root = m.find('section.pu-talk')!;
+  assert.equal(root.getAttribute('data-busy'), 'true');
+  assert.ok(ref.current === root.querySelector('.pu-talk__log'));
+  assert.equal(ref.current!.getAttribute('aria-label'), 'About the opening');
+  assert.equal(ref.current!.tabIndex, 0);
+});
+
+test('a server draws all of it, and the page takes it up as it stands', async () => {
+  const turns: Turn[] = [
+    said('s1'),
+    answer('a1', 'Its `glow` follows.', { changes: [{ id: 'c', label: 'Slower title' }], undoable: true, took: '4 s', steps: [{ id: '1', label: 'Reads', state: 'done' }] }),
+    { kind: 'question', id: 'q', by: 'Ada', text: 'Which?', replies: ['One', 'Two'] },
+    { kind: 'choices', id: 'x', by: 'Ada', text: 'Two grounds.', options: [{ id: 'p', name: 'Warm', why: 'Closest to the title.', picture: null }] },
+    { kind: 'jobs', id: 'j', by: 'Ada', text: 'A cut.', jobs: [{ id: 'j1', title: 'Square cut', state: 'making', progress: 0.4 }] },
+    { kind: 'steps', id: 'w', steps: [{ id: '1', label: 'Reads', state: 'now' }], startedAt: 0 },
+    answer('a2', 'And', { state: 'arriving' }),
+  ];
+  const tree = (): ReactNode => h(Talk, { turns, onReply: () => undefined, onUndo: () => undefined, onBackTo: () => undefined });
+  const html = renderToString(tree());
+  assert.ok(html.includes('Its <!-- -->') || html.includes('Its </span>'));
+  assert.equal((html.match(/<article/g) ?? []).length, 7);
+  const host = dom.document.createElement('div');
+  host.innerHTML = html;
+  dom.document.body.append(host);
+  const problems: unknown[] = [];
+  const { error } = console;
+  console.error = (...args: unknown[]) => void problems.push(args);
+  const first = host.querySelector('article');
+  let root: ReturnType<typeof hydrateRoot>;
+  await act(async () => {
+    root = hydrateRoot(host, tree(), { onRecoverableError: (problem) => void problems.push(problem) });
+  });
+  console.error = error;
+  assert.deepEqual(problems.map(String), []);
+  assert.ok(host.querySelector('article') === first);
+  act(() => root.unmount());
+  host.remove();
+});
+
+test('gone, it leaves nothing behind: no listener, no watcher', () => {
+  mount(h(TouchProbe));
+  const listeners = attachedListeners();
+  undo.push(() => listeners.stop());
+  const s = stage([...HISTORY, answer('a3', 'One', { state: 'arriving' })]);
+  // At rest it listens to nothing of the page's, however many turns it has.
+  assert.deepEqual(listeners.byType(), {});
+  s.give([...HISTORY, answer('a3', 'One')]);
+  act(() => s.scroll(-200));
+  s.run(2);
+  cleanup();
+  assert.deepEqual(listeners.byType(), {});
+  assert.equal(s.watching(), 0);
+  // What was still to be taken out of the page again is not asked for.
+  assert.doesNotThrow(() => mock.timers.tick(10_000));
+});

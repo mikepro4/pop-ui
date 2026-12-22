@@ -77,13 +77,18 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
 
   const use = (scroller: HTMLElement, content: HTMLElement): Scroller => {
     let top = 0;
-    let heard = 0;
+    /** It has moved since that was last told: also when it is back where it was. */
+    let moved = false;
+    const to = (next: number): void => {
+      if (next !== top) moved = true;
+      top = next;
+    };
     let writes: number[] = [];
     const painted: { top: number; left: number }[] = [];
     const kids = (): Element[] => Array.from(content.children);
     const tall = (): number => kids().reduce((sum, kid) => sum + options.heightOf(kid), 0);
     const max = (): number => Math.max(0, tall() - page.view);
-    const clamp = (to: number): number => Math.min(max(), Math.max(0, to));
+    const clamp = (at: number): number => Math.min(max(), Math.max(0, at));
     /** Where things stood at the last layout: what the browser anchors by. */
     let stood = new Map<Element, number>();
     const places = (): Map<Element, number> => {
@@ -99,8 +104,8 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
     const define = (element: Element, name: string, get: () => unknown, set?: (value: never) => void): void => {
       Object.defineProperty(element, name, { configurable: true, get, ...(set ? { set } : {}) });
     };
-    define(scroller, 'scrollTop', () => top, (to: number) => {
-      top = clamp(to);
+    define(scroller, 'scrollTop', () => top, (next: number) => {
+      to(clamp(next));
       writes.push(top);
       // A scroll by a script: the browser anchors anew, by the page as it is now.
       stood = places();
@@ -123,11 +128,11 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
         // The first thing in view, as it was laid out last, stays where it is.
         for (const [kid, y] of stood) {
           if (!now.has(kid) || y < top) continue;
-          top += now.get(kid)! - y;
+          to(top + now.get(kid)! - y);
           break;
         }
       }
-      top = clamp(top);
+      to(clamp(top));
       stood = now;
       for (const { told, seen } of [...observers.values()]) {
         const entries: ResizeObserverEntry[] = [];
@@ -153,8 +158,8 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
       top: () => top,
       frame: (count = 1) => {
         for (let i = 0; i < count; i += 1) {
-          if (heard !== top) {
-            heard = top;
+          if (moved) {
+            moved = false;
             scroller.dispatchEvent(new dom.Event('scroll'));
           }
           runFrame();
@@ -162,9 +167,7 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
           painted.push({ top, left: max() - top });
         }
       },
-      scroll: (by) => {
-        top = clamp(top + by);
-      },
+      scroll: (by) => to(clamp(top + by)),
       scrollEnd: () => {
         scroller.dispatchEvent(new dom.Event('scrollend'));
       },

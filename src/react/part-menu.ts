@@ -8,6 +8,7 @@
 import {
   createElement as h,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -118,6 +119,11 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   const messages = useMessages();
   latest.current = { has, host, options };
   const [shown, setShown] = useState<{ place: MenuPlace; from: HTMLElement | null } | null>(null);
+  // Its lines gone while it was open (what it was opened on was taken away), it is closed: lines that come later are
+  // another menu's.
+  useEffect(() => {
+    if (!has) setShown(null);
+  }, [has]);
 
   const show = useCallback(
     (place: MenuPlace, target?: Element | null) => {
