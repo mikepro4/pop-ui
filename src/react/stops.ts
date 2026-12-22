@@ -111,6 +111,8 @@ const TWICE_MS = 320;
 const SCREEN_EDGE = 16;
 /** A stop pulled down follows the pointer this far under the lane's middle (px), and no further. */
 const FOLLOWS = 72;
+/** What is left between the lane and a picker's sheet under it (px). */
+const OVER_SHEET = 8;
 /** The keys of the stop that has the keyboard, as a reader is told them, once for all of them. (⇧ with ⌥ and an arrow is the
  *  longer step.) */
 const STOP_KEYS = ['⌥ ←', '⌥ →', '⌫', '↵', 'I'] as const;
@@ -172,6 +174,47 @@ type Run = {
   /** Ends whatever is in hand with its commit. */
   settle(): void;
 };
+
+/**
+ * Brings `element` over a sheet that has risen from the foot of the screen, once that is still: by scrolling what the
+ * element stands in, the innermost first, as far as each has the room and never past the element's head. Not when nothing
+ * of it would then be seen, when a hand has moved it meanwhile, nor over a sheet at the side (a phone turned), which no
+ * scroll uncovers it from. Returns the way to give it up.
+ */
+function bringOver(element: HTMLElement, sheet: HTMLElement): () => void {
+  let given = false;
+  const was = element.getBoundingClientRect().top;
+  void Promise.allSettled((sheet.getAnimations?.() ?? []).map((one) => one.finished)).then(() => {
+    const view = element.ownerDocument.defaultView;
+    const { top, bottom } = element.getBoundingClientRect();
+    if (given || !view || sheet.hasAttribute('data-side') || Math.abs(top - was) > 1) return;
+    const page = element.ownerDocument.scrollingElement;
+    const edge = sheet.getBoundingClientRect().top;
+    const steps: [box: Element, by: number][] = [];
+    let head = top;
+    let left = bottom + OVER_SHEET - edge;
+    for (let box = element.parentElement; box && left > 0; box = box.parentElement) {
+      const look = view.getComputedStyle(box);
+      if (box === page || /auto|scroll/.test(look.overflowY)) {
+        const start = (box === page ? 0 : box.getBoundingClientRect().top) + (parseFloat(look.scrollPaddingTop) || 0);
+        const by = Math.floor(Math.min(left, box.scrollHeight - box.clientHeight - box.scrollTop, head - start));
+        if (by > 0) {
+          steps.push([box, by]);
+          head -= by;
+          left -= by;
+        }
+      }
+      // What scrolls around it leaves it where it is.
+      if (look.position === 'fixed') break;
+    }
+    if (head >= edge) return;
+    const behavior = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    for (const [box, by] of steps) box.scrollBy({ top: by, behavior });
+  });
+  return () => {
+    given = true;
+  };
+}
 
 // ------------------------------------------------------------------------------------------------ one stop
 
@@ -1034,6 +1077,7 @@ export function Stops(props: StopsProps): JSX.Element {
           palette,
           alpha,
           disabled: off,
+          onSheet: (sheet: HTMLElement) => bringOver(stage.current!, sheet),
           onInput: (to: LinkedColour, gesture: string) => {
             const of = run.begin(gesture, words.changeStop, index);
             if (of) run.tell(recoloured(of, to), gesture);

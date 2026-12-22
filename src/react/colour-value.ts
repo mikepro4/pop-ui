@@ -182,8 +182,9 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
   return h(ColourValueBase, props);
 }
 
-/** ColourValue as a part that shows one colour of several in it holds it: a handle on it, and which one it is now. */
-export function ColourValueBase(props: ColourValueProps & { handle?: { current: ColourHandle | null }; subject?: string }): JSX.Element {
+/** ColourValue as a part that shows one colour of several in it holds it: a handle on it, which one it is now, and its picker's
+ *  sheet, told as it opens. */
+export function ColourValueBase(props: ColourValueProps & { handle?: { current: ColourHandle | null }; subject?: string; onSheet?: (sheet: HTMLElement) => () => void }): JSX.Element {
   const { label, alpha = false, bare = false, resetValue } = props;
   const words = useColourMessages();
   const messages = useMessages();
@@ -309,6 +310,7 @@ export function ColourValueBase(props: ColourValueProps & { handle?: { current: 
     choice,
     label,
     subject: props.subject,
+    onSheet: props.onSheet,
     open: open && !off,
     onOpenChange: (next) => {
       if (!next) closedAt.current = performance.now();

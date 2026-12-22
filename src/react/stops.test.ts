@@ -1323,6 +1323,73 @@ test('with the picker’s sheet up, another stop tapped is the one in it, begun 
   assert.deepEqual([to.commits.length, value.map(([, hex]) => hex)], [2, ['#101418', '#00aa00', '#0000aa']]);
 });
 
+/** The bar and its lane 300 px down, in a page with so much more to scroll and in what `box` says of a scroller of their own;
+ *  the colour's field pressed, and its sheet, 164 px from the top. What is then asked of each: how far, and how. */
+type Room = { page: number; box?: { room: number; top: number; style?: string }; sheet?: (sheet: HTMLElement) => void; after?: () => void };
+async function asked(room: Room): Promise<string[]> {
+  const heard: string[] = [];
+  const scroller = (el: HTMLElement, name: string, more: number, top: number): void => {
+    placeAt(el, { left: 0, top, width: 360, height: 740 });
+    for (const [prop, value] of [['clientHeight', 740], ['scrollHeight', 740 + more], ['scrollTop', 0]] as const) Object.defineProperty(el, prop, { configurable: true, writable: true, value });
+    el.scrollBy = ((to_: ScrollToOptions) => void heard.push(`${name} ${to_.top} ${to_.behavior}`)) as typeof el.scrollBy;
+  };
+  const page = dom.document.documentElement as unknown as HTMLElement;
+  const m = show({ selected: 1 }, (host) => {
+    host.setAttribute('data-density', 'touch');
+    if (room.box) host.setAttribute('style', room.box.style ?? 'overflow-y: auto');
+  });
+  scroller(page, 'page', room.page, 0);
+  if (room.box) scroller(m.host, 'box', room.box.room, room.box.top);
+  placeAt(at('.pu-stops__stage'), { left: 16, top: 314, width: 328, height: 76 });
+  press(at('.pu-colourvalue__field'));
+  const sheet = at('.pu-sheet');
+  placeAt(sheet, { left: 0, top: 164, width: 360, height: 576 });
+  room.sheet?.(sheet);
+  room.after?.();
+  await act(async () => undefined);
+  await frame();
+  cleanup();
+  for (const prop of ['clientHeight', 'scrollHeight', 'scrollTop', 'offsetWidth', 'offsetHeight', 'scrollBy', 'getBoundingClientRect']) delete (page as unknown as Record<string, unknown>)[prop];
+  return heard;
+}
+
+test('under a finger the picker’s sheet covers no bar it need not: what they stand in is scrolled, the innermost first, as far as it has the room', async () => {
+  assert.deepEqual(await asked({ page: 1000 }), ['page 234 smooth'], 'its lane 8 px over the sheet');
+  assert.deepEqual(await asked({ page: 200 }), ['page 200 smooth'], 'as far as there is');
+  assert.deepEqual(await asked({ page: 0 }), [], 'no room');
+  assert.deepEqual(await asked({ page: 1000, box: { room: 100, top: 40 } }), ['box 100 smooth', 'page 134 smooth']);
+  assert.deepEqual(await asked({ page: 1000, box: { room: 900, top: 250 } }), ['box 64 smooth', 'page 170 smooth'], 'not past its head');
+  assert.deepEqual(await asked({ page: 1000, box: { room: 900, top: 40, style: 'overflow-y: auto; scroll-padding-top: 50px' } }), ['box 224 smooth', 'page 10 smooth'], 'nor under what stands over the scroller’s head');
+  assert.deepEqual(await asked({ page: 1000, box: { room: 100, top: 40, style: 'overflow-y: hidden' } }), ['page 234 smooth']);
+  assert.deepEqual(await asked({ page: 1000, box: { room: 200, top: 40, style: 'overflow-y: auto; position: fixed' } }), ['box 200 smooth'], 'the page does not move what is held to the screen');
+  assert.deepEqual(await asked({ page: 1000, box: { room: 100, top: 40, style: 'overflow-y: auto; position: fixed' } }), [], 'nor is it moved when nothing of it would be seen for it');
+});
+
+test('and not before that sheet is still, over one at the side, once it is closed, nor when a hand has moved the page', async () => {
+  assert.deepEqual(await asked({ page: 1000, sheet: (el) => el.setAttribute('data-side', 'end') }), []);
+  assert.deepEqual(await asked({ page: 1000, after: () => placeAt(at('.pu-stops__stage'), { left: 16, top: 250, width: 328, height: 76 }) }), []);
+  assert.deepEqual(await asked({ page: 1000, after: () => key('Escape') }), []);
+  const was = dom.matchMedia;
+  dom.matchMedia = ((query: string) => ({ ...was.call(dom, query), matches: query.includes('reduced-motion') })) as typeof was;
+  try {
+    assert.deepEqual(await asked({ page: 1000 }), ['page 234 auto'], 'at once for one who asks for less motion');
+  } finally {
+    dom.matchMedia = was;
+  }
+  // Rising still: nothing is asked until it has come to rest.
+  let still = (): void => {};
+  const rising = new Promise<void>((done) => (still = done));
+  const proto = dom.HTMLElement.prototype as unknown as { getAnimations(): unknown[] };
+  const before = proto.getAnimations;
+  proto.getAnimations = () => [{ finished: rising }];
+  try {
+    assert.deepEqual(await asked({ page: 1000 }), []);
+    assert.deepEqual(await asked({ page: 1000, after: () => still() }), ['page 234 smooth']);
+  } finally {
+    proto.getAnimations = before;
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ in a row
 
 test('in a row of its own control it takes the row’s name and is off with it', () => {

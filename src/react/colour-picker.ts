@@ -78,6 +78,8 @@ type ViewProps = ColourOffers &
     /** What the colour is of, where the same field is given one thing's and then another's (a gradient's stops): what
      *  stands in the picker, the colour before with it, begins anew with each. */
     subject?: string | undefined;
+    /** Told the sheet it has become under a finger, once as it opens; what it answers is called as that closes. */
+    onSheet?: ((sheet: HTMLElement) => () => void) | undefined;
   };
 
 /** The picker over a value whose commits someone else holds (ColourPicker, ColourValue). */
@@ -97,7 +99,10 @@ export function PickerView(props: ViewProps): JSX.Element | null {
     const own = (): void => close.current(false);
     staying.get(doc)?.();
     staying.set(doc, own);
+    const sheet = root.current?.closest<HTMLElement>('.pu-sheet');
+    const over = sheet ? props.onSheet?.(sheet) : undefined;
     return () => {
+      over?.();
       if (staying.get(doc) === own) staying.delete(doc);
     };
   }, [stays]);
