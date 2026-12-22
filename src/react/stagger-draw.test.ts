@@ -11,6 +11,8 @@ import { across, barsOf, eachOf, ORDERS, otherSeed, pieceNear, pullOf, readStagg
 
 const EASES = [...PRESETS.map((p) => p.ease), 'cubic-bezier(0.3333, 0.3333, 0.6667, 0.6667)', 'cubic-bezier(0.4, 0, 0.6, 1)', 'smooth'];
 const SHARES = [0.1, 0.25, 0.5, 0.75, 0.9];
+/** As many places in the order, evenly apart, without its first and its last piece. */
+const placesOf = (count: number): number[] => Array.from({ length: count }, (_, i) => (i + 1) / (count + 1));
 /** Where a pull ends for a target every hundredth of the spread. */
 const reachOf = (pace: string, share: number): { to: number; at: number }[] => {
   const pull = pullOf(pace, share);
@@ -22,8 +24,12 @@ test('a bar dragged so that its piece starts at 0.3 of the spread, halfway throu
     const next = pullOf(pace, 0.5)(0.3);
     assert.ok(Math.abs(easeAt(next, 0.5) - 0.3) <= 0.001, `${pace} became ${next}`);
   }
-  // A pace that quickens keeps its balance: the least of it is a straight line, half the spread halfway.
-  for (const pace of ['out', 'cubic-bezier(0.16, 1, 0.3, 1)']) assert.ok(Math.abs(easeAt(pullOf(pace, 0.5)(0.3), 0.5) - 0.5) <= 0.001, pace);
+  // A pace that quickens keeps its balance down to a straight line, half the spread halfway, and goes on to the other side.
+  for (const pace of ['out', 'cubic-bezier(0.16, 1, 0.3, 1)', 'cubic-bezier(0.3, 0.36, 0.6, 0.7)']) {
+    const pull = pullOf(pace, 0.5);
+    assert.ok(Math.abs(easeAt(pull(0.5), 0.1) - 0.1) <= 0.003, `${pace} on its way is ${pull(0.5)}`);
+    assert.ok(Math.abs(easeAt(pull(0.3), 0.5) - 0.3) <= 0.001, `${pace} became ${pull(0.3)}`);
+  }
 });
 
 test('every easing, wherever the piece stands in the order: the pace runs through the hand to a thousandth, or stays at the nearest it can be', () => {
@@ -55,6 +61,26 @@ test('the pace follows the hand with no leap: a hundredth of the spread more nev
         assert.ok(step <= allowed, `${pace} at ${share} leaps ${step} as the hand goes to ${reads[i]!.to}`);
       }
     }
+});
+
+test('nor does the pace leap: a hundredth of the spread moves no other piece more than a quarter, also of a bouncy spring', () => {
+  const all = placesOf(19);
+  for (const pace of EASES) {
+    // Hold and steps leap once, at their first move: into a curve.
+    if (pace === 'hold' || pace.startsWith('steps')) continue;
+    for (const share of placesOf(9)) {
+      const pull = pullOf(pace, share);
+      const first = pull(0);
+      let was = all.map((s) => startAt(first, s));
+      for (let to = 1; to <= 100; to++) {
+        const next = pull(to / 100);
+        const now = all.map((s) => startAt(next, s));
+        const most = Math.max(...now.map((v, i) => Math.abs(v - was[i]!)));
+        assert.ok(most <= 0.25, `${pace}: the piece at ${share} going to ${to / 100} moves another by ${most}`);
+        was = now;
+      }
+    }
+  }
 });
 
 test('where the piece already stands the pace is what it was, to the letter', () => {

@@ -4,13 +4,13 @@
 // Every bar stands where staggerStarts says, so the picture and a film that reads the same function never differ.
 //
 // A piece pulled sideways bends the pace until it runs through that piece's new start: the pace keeps its balance (a
-// spring its felt length) and gets the strength (a spring the bounce) that takes it there, found by halving. That line
-// of strengths is read once, as the hand takes hold, so a frame of the drag costs a few reads. Where no strength
-// reaches the hand, the pace stays at the nearest it can be.
+// spring its felt length) and gets the strength (a spring the bounce) that takes it there, found by halving; with none
+// left it is a straight line, and goes on to the other side. That line of strengths is read once, as the hand takes
+// hold, so a frame of the drag costs a few reads. Where nothing reaches the hand, the pace stays at the nearest it can be.
 import { parseEase } from '../time/ease.ts';
 import { staggerPlan, staggerRanks, staggerStarts, type Stagger, type StaggerOrder } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
-import { bendStart, bent, STRENGTH_PX, type BendStart } from './ease-bend.ts';
+import { bendStart, bent, FADE_PX, STRENGTH_PX, type BendStart } from './ease-bend.ts';
 import { readerOf } from './ease-draw.ts';
 
 export const ORDERS: readonly StaggerOrder[] = ['forward', 'backward', 'middle', 'ends', 'random'];
@@ -88,65 +88,95 @@ const READS = 64;
 const HALVINGS = 14;
 /** How near a start comes to where it was sent for the pace to have reached it, as a share of the spread. */
 const REACHED = 0.002;
+/** How much strength a curve's own shape takes to fade into its feel's: read that far past the ends of the strengths, so
+ *  the least of them is a straight line however near it the pace began. */
+const FADES = FADE_PX / STRENGTH_PX;
+const LINE = bendStart(readerOf(), 'linear') as Extract<BendStart, { kind: 'curve' }>;
+
+/** How much farther a way of the strengths has to take a piece to be worth a leap of the pace. */
+const FARTHER = 0.1;
+/** A straight pace that starts the piece this near the farthest its own balance does is the end of its reach. */
+const LEVEL = 0.01;
 
 type Read = { n: number; v: number };
+/** What a hand on a piece gives: the pace that starts it `to` of the way through the spread, or as near as it can. */
+type Pull = (to: number) => Ease;
 
-/** The bends of a pace that keep its balance (or a spring's felt length): one for each strength (or bounce) from 0 to
- *  the most, `now` being the pace's own. */
-function pullAlong(start: BendStart, share: number, pace: Ease): (to: number) => Ease {
+/**
+ * The bends of a pace that keep its balance (or a spring's felt length): one for each strength (or bounce) from the
+ * least to the most, `now` being the pace's own. `past` goes on from the least, where the pace is straight.
+ *
+ * Later or earlier, a piece goes one way from the pace's own strength, up or down, and never from one to the other: the
+ * way that takes it farther. So nothing leaps as the hand goes on, also where a bouncy spring passes a place many times.
+ */
+function pullAlong(start: BendStart, share: number, pace: Ease, past: Pull | null): Pull {
   const now = start.kind === 'spring' ? start.bounce : start.strength;
-  const most = start.kind === 'spring' ? 0.9 : 1;
+  const [least, most] = start.kind === 'spring' ? [0, 0.9] : [Math.min(0, now - FADES), Math.max(1, now + FADES)];
   const at = (n: number): Ease => bent(start, 0, (now - n) * STRENGTH_PX);
   const read = readerOf();
   const value = (n: number): Read => ({ n, v: read(at(n), share) });
-  const reads = [value(now), ...Array.from({ length: READS + 1 }, (_, i) => value((most * i) / READS))].sort((a, b) => a.n - b.n);
+  const own = value(now);
+  const reads = Array.from({ length: READS + 1 }, (_, i) => value(least + ((most - least) * i) / READS));
   const heights = reads.map((r) => r.v);
   if (Math.max(...heights) - Math.min(...heights) < GIVES) return () => pace;
-  const away = (r: Read): number => Math.abs(r.n - now);
+
+  /** The way for a piece that goes later (1) or earlier (-1): its reads from the pace's own to the farthest of them, and
+   *  what goes on from there. */
+  const wayOf = (sign: 1 | -1): { way: readonly Read[]; on: Pull } => {
+    const by = (r: Read): number => (r.v - own.v) * sign;
+    const [down, up] = [reads.filter((r) => r.n < now).reverse(), reads.filter((r) => r.n > now)].map((rest) => {
+      const way = [own, ...rest];
+      // Past a place where it turns back only for a good deal more: there the pace has to leap.
+      let end = 0;
+      for (let i = 1; i < way.length; i++) if (by(way[i]!) > by(way[end]!) + (end === i - 1 ? 0 : FARTHER)) end = i;
+      const last = way.length - 1;
+      const straight = past !== null && way[last]!.n <= 0 && by(way[last]!) > Math.max(GIVES, by(way[end]!) - LEVEL);
+      const held = at(way[end]!.n);
+      return {
+        way: straight ? way : way.slice(0, end + 1),
+        on: straight ? past : () => held,
+        goes: (straight ? 1 : by(way[end]!)) + (last > 0 && by(way[1]!) > 0 ? FARTHER : 0),
+      };
+    });
+    return down!.goes > up!.goes ? down! : up!;
+  };
+  const ways = { later: wayOf(1), earlier: wayOf(-1) };
   return (to) => {
-    // The stretch nearest the pace's own strength in which it passes through `to`.
-    let from: Read | undefined;
-    let till: Read | undefined;
-    for (let i = 1; i < reads.length; i++) {
-      const [a, b] = [reads[i - 1]!, reads[i]!];
-      if ((a.v - to) * (b.v - to) > 0) continue;
-      if (!from || !till || Math.min(away(a), away(b)) < Math.min(away(from), away(till))) [from, till] = [a, b];
+    const { way, on } = to < own.v ? ways.earlier : ways.later;
+    // The first stretch of it in which the pace passes through `to`.
+    const i = way.findIndex((r, k) => k > 0 && (way[k - 1]!.v - to) * (r.v - to) <= 0);
+    if (i < 0) return on(to);
+    let [from, till] = [way[i - 1]!, way[i]!];
+    for (let k = 0; k < HALVINGS; k++) {
+      const middle = value((from.n + till.n) / 2);
+      if ((middle.v - to) * (from.v - to) <= 0) till = middle;
+      else from = middle;
     }
-    if (from && till) {
-      for (let i = 0; i < HALVINGS; i++) {
-        const middle = value((from.n + till.n) / 2);
-        if ((middle.v - to) * (from.v - to) <= 0) till = middle;
-        else from = middle;
-      }
-      return at((from.n + till.n) / 2);
-    }
-    let near = reads[0]!;
-    for (const r of reads) {
-      const nearer = Math.abs(near.v - to) - Math.abs(r.v - to);
-      if (nearer > 1e-6 || (nearer > -1e-6 && away(r) < away(near))) near = r;
-    }
-    return at(near.n);
+    return at((from.n + till.n) / 2);
   };
 }
 
 /**
  * A hand on a piece `share` of the way through the order: the pace that starts it `to` of the way through the spread.
- * Where the piece already stands, the pace is what it was, to the letter. A straight pace has no side: it bends to the
- * one the piece is pulled to.
+ * Where the piece already stands, the pace is what it was, to the letter. The pace keeps its balance down to no strength
+ * at all, a straight line; that one has no side, and goes to the one the piece is pulled to. So a bar taken past even by
+ * one drag comes back through it by the next.
  */
-export function pullOf(pace: Ease, share: number): (to: number) => Ease {
+export function pullOf(pace: Ease, share: number): Pull {
   const read = readerOf();
   const here = startAt(pace, share);
   const start = bendStart(read, pace);
-  const straight = start.kind === 'curve' && start.past === null && start.strength < STRAIGHT;
-  const along = straight ? null : pullAlong(start, share, pace);
-  const sides = new Map<-1 | 1, (to: number) => Ease>();
-  const side = (balance: -1 | 1): ((to: number) => Ease) => {
-    const known = sides.get(balance) ?? pullAlong({ ...(start as Extract<BendStart, { kind: 'curve' }>), balance, strength: 0 }, share, pace);
+  const sides = new Map<-1 | 1, Pull>();
+  const side: Pull = (to) => {
+    const balance = to < share ? -1 : 1;
+    const known = sides.get(balance) ?? pullAlong({ ...LINE, balance }, share, pace, null);
     sides.set(balance, known);
-    return known;
+    return known(to);
   };
-  return (to) => (to === here ? pace : (along ?? side(to < here ? -1 : 1))(to));
+  const curve = start.kind === 'curve';
+  const straight = curve && start.past === null && start.strength < STRAIGHT;
+  const pull = straight ? side : pullAlong(start, share, pace, curve ? side : null);
+  return (to) => (to === here ? pace : pull(to));
 }
 
 /** Where in the spread a pace starts a piece: never before the first. */
