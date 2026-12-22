@@ -198,24 +198,38 @@ test('a pointer that goes down again was never heard to lift: the guard comes of
   s.done();
 });
 
-test('asked as the finger lifts, and as the click comes, whether to hold them: a no takes the guard off, and both go on', () => {
-  const s = stage();
-  const watch = attachedListeners();
-  for (const by of ['touchend', 'click'] as const) {
-    let hold = false;
-    guardLift(dom, { held: 7, when: () => hold });
-    if (by === 'click') up(7);
-    assert.equal((by === 'touchend' ? lift(true) : click(s.page)).defaultPrevented, false, by);
-    assert.deepEqual(watch.byType(), {}, `${by}: off`);
-    // What the press does may be done only by then.
-    guardLift(dom, { held: 7, when: () => hold });
-    if (by === 'click') up(7);
-    hold = true;
-    assert.equal((by === 'touchend' ? lift(true) : click(s.page)).defaultPrevented, true, by);
-    assert.deepEqual(watch.byType(), {});
+test('asked as the finger lifts, and again as its click comes, whether to hold them: a no lets that one go on, and what the press does may be done only between the two', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const s = stage();
+    const watch = attachedListeners();
+    // By a finger, whose lift can be stopped, and by a mouse, which has none that can.
+    for (const finger of [true, false])
+      for (const [atLift, atClick] of [[false, false], [false, true], [true, true]] as const) {
+        const where = `${finger ? 'a finger' : 'a mouse'}: ${atLift} at the lift, ${atClick} at the click`;
+        let hold = atLift;
+        const guard = guardLift(dom, { held: 7, ms: 80, when: () => hold });
+        up(7);
+        if (finger) assert.equal(lift(true).defaultPrevented, atLift, where);
+        // A lift that was stopped makes no click: one that comes then is another's.
+        const stopped = finger && atLift;
+        assert.equal(guard.active(), !stopped, where);
+        hold = atClick;
+        assert.equal(click(s.page).defaultPrevented, atClick && !stopped, where);
+        assert.deepEqual([guard.active(), watch.byType()], [false, {}], `${where}: off`);
+      }
+    // A no at the lift, and no click after it: off at the time limit.
+    const guard = guardLift(dom, { held: 7, ms: 80, when: () => false });
+    assert.equal(lift(true).defaultPrevented, false);
+    mock.timers.tick(79);
+    assert.equal(guard.active(), true);
+    mock.timers.tick(1);
+    assert.deepEqual([guard.active(), watch.byType()], [false, {}]);
+    watch.stop();
+    s.done();
+  } finally {
+    mock.timers.reset();
   }
-  watch.stop();
-  s.done();
 });
 
 test('what was pressed may have left the page by the lift, and its touchend comes to it alone: it is cancelled there, once, and nothing is left on it', () => {

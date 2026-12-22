@@ -16,8 +16,9 @@
 //   screen reader's or a switch's activation, a script's `click()`) always goes on, and leaves the guard on.
 // - A guard armed while the finger is still down waits for the lift as long as it is armed, or until the same pointer goes
 //   down again: its lift never came. One armed as a tap lifts waits for the lift no longer than the time limit.
-// - One armed for what a press may have done asks at the lift, and at the click, whether it has (`when`). What was pressed
-//   may have left the page by then: a touch ends where it began, so it is heard there too (`on`).
+// - One armed for what a press may have done asks at the lift, and again at the click, whether it has (`when`): it may be
+//   done between the two. What was pressed may have left the page by then: a touch ends where it began, so it is heard
+//   there too (`on`).
 
 export type LiftGuardOptions = {
   /**
@@ -32,7 +33,7 @@ export type LiftGuardOptions = {
    * that surface (its sheet's title, or the surface itself) when focus is not in it already.
    */
   regain?: () => void;
-  /** Asked as the finger lifts and as the click comes: answered false, the guard comes off and stops neither. */
+  /** Asked as the finger lifts, and again as its click comes: answered false, that one goes on. */
   when?: () => boolean;
   /** What the finger went down on, where that may leave the page before it lifts: its touchend comes to it alone then. */
   on?: EventTarget | null;
@@ -108,9 +109,8 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     listen('pointerdown', () => off());
   };
   const touchEnd = (event: TouchEvent): void => {
-    if (when && !when()) return off();
     forget('touchend');
-    if (event.cancelable) {
+    if (event.cancelable && (!when || when())) {
       event.preventDefault();
       off();
       return;
