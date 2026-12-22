@@ -4,7 +4,7 @@
 // when the hold becomes a carry, which a drag that waits for the hold (afterHold) then takes. Kept by pointer id,
 // outside React; every entry is removed when its pointer lifts, is cancelled, or its hook unmounts.
 
-import { guardLift, type LiftGuard } from './lift-guard.ts';
+import { guardLift, type LiftGuard, type LiftGuardOptions } from './lift-guard.ts';
 
 type Lifted = { x: number; y: number; slop: number; carried: boolean };
 
@@ -78,7 +78,10 @@ export function isDragging(pointerId: number): boolean {
  * the finger. The lift guard's rules (lift-guard.ts): the lift's touchend is cancelled where it can be; otherwise the
  * one click after it is stopped wherever it lands; off at that click, the next press, or 80 ms after the pointer
  * lifts. `active()` says whether it is still on, and `off()` takes it off at once.
+ *
+ * So too for a press that takes away what it landed on or over (a dimmed page, an overlay), whose lift would press what
+ * that uncovers: `when` then says, at the lift and again at its click, whether it has gone, and `on` is what it landed on.
  */
-export function swallowNextClick(view: Window, pointerId: number): LiftGuard {
-  return guardLift(view, { held: pointerId, ms: 80 });
+export function swallowNextClick(view: Window, pointerId: number, more?: Pick<LiftGuardOptions, 'when' | 'on'>): LiftGuard {
+  return guardLift(view, { held: pointerId, ms: 80, ...more });
 }

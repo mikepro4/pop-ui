@@ -182,12 +182,14 @@ const onClient = (): boolean => true;
 const onServer = (): boolean => false;
 
 /** A press that may become the sheet's drag: where it began, whether on its list (which scrolls) or on its bar. */
-type Press = { on: Element; from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startY: number; pointerId: number };
+type Press = { on: Element; from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startX: number; startY: number; pointerId: number };
 
 /** Whether what was pressed in the sheet's body is scrolled from its top, the body itself or a list with a scroll of its
- *  own inside it: a pull down is then that list's scroll. */
+ *  own inside it: a pull down is then that list's scroll. (Not a box that hides what does not fit it: a script may have
+ *  moved that, a finger cannot.) */
 function scrolledUnder(pressed: Element, body: Element | null): boolean {
-  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement) if (el.scrollTop > 0) return true;
+  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement)
+    if (el.scrollTop > 0 && el.ownerDocument.defaultView?.getComputedStyle(el).overflowY !== 'hidden') return true;
   return false;
 }
 
@@ -364,17 +366,19 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     const byTop = onBar || Boolean(target.closest('.pu-sheet__head'));
     const onList = !byTop && Boolean(target.closest('.pu-sheet__body'));
     if (!byTop && !onList) return;
-    press.current = { on: target, from: l.heightOf(l.detent), onList, onBar, samples: [], startY: event.clientY, pointerId: event.pointerId };
+    press.current = { on: target, from: l.heightOf(l.detent), onList, onBar, samples: [], startX: event.clientX, startY: event.clientY, pointerId: event.pointerId };
     engine.press(event, el);
   };
   // Safari scrolls (and cancels the pointer) on a pull down at the top of a list that scrolls: while the sheet is
-  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's.
+  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's. A finger that goes more
+  // across than down swipes a line of chips that stands there, however far a thumb drops on its way: that is the line's.
   const onTouchMove = (event: TouchEvent): void => {
     const p = press.current;
     const el = sheet.current;
-    if (!p || !el || !event.cancelable) return;
-    const y = event.touches[0]?.clientY ?? p.startY;
-    if (el.hasAttribute('data-dragging') || (p.onList && y > p.startY && !scrolledUnder(p.on, body.current))) event.preventDefault();
+    const at = event.touches[0];
+    if (!p || !el || !at || !event.cancelable) return;
+    const down = at.clientY - p.startY > Math.abs(at.clientX - p.startX);
+    if (el.hasAttribute('data-dragging') || (p.onList && down && !scrolledUnder(p.on, body.current))) event.preventDefault();
   };
   const handlers = useLatest({ onDown, onTouchMove });
   const sheetRef = useCallback(

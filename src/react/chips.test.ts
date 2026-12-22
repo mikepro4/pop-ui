@@ -11,6 +11,7 @@ import { act, createElement as h, useState } from 'react';
 import { Chips, type ChipOption, type ChipsProps } from './chips.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { showWhole } from './side-scroll.ts';
 import { ValueRow, type CustomRowProps } from './value-row.ts';
 import type { Commit } from './types.ts';
 import { HeartIcon } from '../icons/icons.ts';
@@ -254,6 +255,24 @@ test('a count is said after the name and hidden from readers where it hangs; som
   assert.equal(chip(0).getAttribute('aria-pressed'), 'true', 'chosen, whatever `mixed` still says');
 });
 
+test('a count hangs at the corner, given its room in figures; in line it follows its word, and is written as `writeCount` says; a reader hears the number', () => {
+  const options = [{ value: 'a', label: 'Text', count: 133155, icon: HeartIcon }, { value: 'b', label: 'Shape' }];
+  const m = mount(h(One, { got: got(), start: 'a', more: { options } }));
+  const inside = () => [...chip(0).children].map((x) => x.className.split(' ')[0]);
+  const digits = () => chip(0).style.getPropertyValue('--pu-chips-digits');
+  assert.deepEqual([m.find('.pu-chips')!.getAttribute('data-counts'), inside(), digits()], [null, ['pu-chips__icon', 'pu-chips__word', 'pu-chips__count'], '6']);
+  cleanup();
+  const short = (n: number) => `${Math.floor(n / 1000)}k`;
+  mount(h(One, { got: got(), start: 'a', more: { options, writeCount: short } }));
+  assert.deepEqual([chip(0).textContent, digits(), chip(0).getAttribute('aria-label')], ['Text133k', '4', 'Text, 133155']);
+  cleanup();
+  const line = mount(h(One, { got: got(), start: 'a', more: { options, counts: 'inline', writeCount: short } }));
+  assert.deepEqual([line.find('.pu-chips')!.getAttribute('data-counts'), inside(), digits()], ['inline', ['pu-chips__icon', 'pu-chips__text'], '']);
+  assert.deepEqual([...chip(0).querySelector('.pu-chips__text')!.children].map((x) => x.textContent), ['Text', '133k']);
+  assert.equal(chip(0).getAttribute('aria-label'), 'Text, 133155');
+  assert.deepEqual([...chip(1).children].map((x) => x.textContent), ['Shape'], 'one with no count is its word alone');
+});
+
 test('its words are the messages’', () => {
   mount(h(MessagesProvider, { messages: { lists: { counted: (name, n) => `${name} (${n})`, some: 'einige' } }, children: h(Many, { got: got(), more: { options: [{ value: 'a', label: 'Text', count: 2, mixed: true }] } }) }));
   assert.equal(chip(0).getAttribute('aria-label'), 'Text (2)');
@@ -335,6 +354,27 @@ test('one row that scrolls: marked over its room and at its end; the chip focuse
   assert.deepEqual([turn(), left], [false, 200], 'at its end the page scrolls');
   fire(box, new dom.Event('scroll'));
   assert.ok(box.hasAttribute('data-end'));
+});
+
+test('a chip too wide for its row is shown from its start, in either direction, and is left there when it is asked for again', () => {
+  for (const [dir, starts, want] of [['ltr', 30, 30], ['ltr', -12, -12], ['rtl', -20, -30], ['rtl', 40, 30]] as const) {
+    let left = 0;
+    const row = dom.document.createElement('div');
+    row.dir = dir;
+    row.style.setProperty('--pu-chips-fade', '16px');
+    dom.document.body.append(row);
+    Object.defineProperties(row, { scrollWidth: { value: 900 }, clientWidth: { value: 200 }, scrollLeft: { get: () => left, set: (v: number) => void (left = v) } });
+    const at = (x: number, width: number) => ({ left: x, right: x + width, width }) as DOMRect;
+    row.getBoundingClientRect = () => at(0, 200);
+    const wide = dom.document.createElement('span');
+    // 190 px: the row has 200, and 184 clear of its fade.
+    wide.getBoundingClientRect = () => at(starts - left, 190);
+    showWhole(row, wide, '--pu-chips-fade');
+    assert.equal(left, want, `${dir}, from ${starts}`);
+    showWhole(row, wide, '--pu-chips-fade');
+    assert.equal(left, want, `${dir}, from ${starts}: again`);
+    row.remove();
+  }
 });
 
 test('one row that scrolls, one chosen: the chosen chip is in view as it is drawn, chosen from outside, and when the row grows narrower; a scroll of the person’s is left', () => {

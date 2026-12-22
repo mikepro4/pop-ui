@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
 import { foldWords } from './fold-words.ts';
 
-/** One of a kind's groups, as a chip of the strip under the search. */
+/** One of a kind's groups, or one option of a filter: a chip of the lines under the search. */
 export type LibraryKindGroup = {
   id: string;
   label: string;
@@ -26,7 +26,17 @@ export type LibraryKind = {
   /** Its groups, as chips in one line under the search, one of them chosen (`group`, `onGroup`). An "All" is a group of
    *  yours like any other. The items of the group chosen are yours to give. */
   groups?: readonly LibraryKindGroup[];
+  /** What cuts any of its groups another way, a row each under the groups (`filterBy`, `onFilterBy`): the items that pass
+   *  are yours to give. Drawn in the window and in a finger's sheet; in the popover they are yours to draw, in `foot`. */
+  filters?: readonly LibraryFilter[];
 };
+
+/** One row of filters: its name, "Made of", then its options, one of them chosen, the first to begin with (an "Anything"
+ *  is an option of yours like any other). */
+export type LibraryFilter = { id: string; label: string; options: readonly LibraryKindGroup[] };
+
+/** Which option of a filter is chosen: the one said, or its first. */
+export const chosenOf = (filter: LibraryFilter, by: Readonly<Record<string, string>>): string | null => by[filter.id] ?? filter.options[0]?.id ?? null;
 
 export type LibraryItem = {
   id: string;
@@ -164,7 +174,8 @@ export function rowsOf<T extends LibraryItem>(sections: readonly Section<T>[], l
   const rows: Row<T>[] = [];
   for (const section of sections) {
     const { cols, shape } = typeof layout === 'number' ? { cols: layout, shape: 'large' as const } : layout(section);
-    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: section.about ? 'head, about' : 'head', section });
+    // The first head of all stands right under the lines over the grid: it has less room over it than one between groups.
+    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: `${rows.length ? '' : 'first '}${section.about ? 'head, about' : 'head'}`, section });
     for (let i = 0; i < section.items.length; i += cols) {
       const items = section.items.slice(i, i + cols);
       const about = showsAbout(shape) && items.some((item) => item.about || typeof item.coming === 'string');

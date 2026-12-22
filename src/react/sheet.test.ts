@@ -173,6 +173,49 @@ test('a drag in the body: below full it moves the sheet; at full a scrolled list
   assert.equal(said(log).at(-1), 'half', 'at the top of the list a pull down moves the sheet');
 });
 
+test('a pull down in a list inside a scrolled one is still a scroll; in a box that only a script can move it is the sheet’s', async () => {
+  const log: string[] = [];
+  mount(h(Sheet, { detent: 'full', onDetent: (d) => void log.push(d), title: 'Glow', children: h('div', { id: 'outer' }, h('div', { id: 'inner' }, h('p', { id: 'line' }, 'A line of it'))) }));
+  const [outer, inner, line] = ['outer', 'inner', 'line'].map((id) => dom.document.getElementById(id)!) as [HTMLElement, HTMLElement, HTMLElement];
+  outer.scrollTop = 40;
+  await drag(line, 300, [320, 500]);
+  assert.deepEqual(log, [], 'the outer list’s');
+  outer.scrollTop = 0;
+  inner.scrollTop = 40;
+  inner.style.overflowY = 'hidden';
+  await drag(line, 300, [320, 500]);
+  assert.equal(log.length, 1);
+});
+
+test('a swipe over a line of the body that scrolls sideways is that line’s, however far the finger drops on its way; a pull down is the sheet’s, however far it slants, and stays so wherever the finger goes then', async () => {
+  mount(h(Sheet, { detent: 'full', title: 'Glow', children: h('div', { id: 'chips' }, h('button', { id: 'chip' }, 'Soft')) }));
+  const chip = dom.document.getElementById('chip')!;
+  /** The browser's own move of the finger, by so much from where it went down: whether the sheet took it. */
+  const moved = (on: Element, x: number, y: number): boolean => {
+    const move = new dom.Event('touchmove', { bubbles: true, cancelable: true });
+    Object.defineProperty(move, 'touches', { value: [{ clientX: 200 + x, clientY: 300 + y }] });
+    act(() => void on.dispatchEvent(move));
+    return move.defaultPrevented;
+  };
+  const cancel = (on: Element) => act(async () => pointer(on, 'pointercancel', 200, { pointerType: 'touch', pointerId: 7 }));
+  const taken = async (x: number, y: number): Promise<boolean> => {
+    await act(async () => pointer(chip, 'pointerdown', 200, { y: 300, pointerType: 'touch', pointerId: 7 }));
+    const it = moved(chip, x, y);
+    await cancel(chip);
+    return it;
+  };
+  for (const [x, y] of [[-30, 0], [-30, 1], [-30, 5], [-150, 80], [30, 12], [-30, -5]] as const) assert.equal(await taken(x, y), false, `${x}, ${y}`);
+  for (const [x, y] of [[0, 1], [5, 30], [-5, 30], [90, 200]] as const) assert.equal(await taken(x, y), true, `${x}, ${y}`);
+  for (const on of [chip, head()!]) {
+    await drag(on, 300, [320, 330], false);
+    assert.ok(sheet()!.hasAttribute('data-dragging'));
+    assert.ok(moved(on, 90, 30), 'dragged, and then across');
+    assert.ok(moved(on, 90, -5), 'and up again');
+    await cancel(on);
+    assert.ok(!moved(on, 0, 30), 'let go');
+  }
+});
+
 test('a list with a scroll of its own in the body: scrolled, a pull down is its scroll, and its touch is not taken; from its top the pull is the sheet’s', async () => {
   const log: string[] = [];
   mount(h(Sheet, { detent: 'full', onDetent: (d) => void log.push(d), title: 'Glow', children: h('div', { id: 'list' }, h('p', { id: 'line' }, 'A line of it')) }));
@@ -181,7 +224,7 @@ test('a list with a scroll of its own in the body: scrolled, a pull down is its 
   /** The browser's own move of the finger from y = 300 to 330: whether the sheet took it. */
   const taken = (): boolean => {
     const move = new dom.Event('touchmove', { bubbles: true, cancelable: true });
-    Object.defineProperty(move, 'touches', { value: [{ clientY: 330 }] });
+    Object.defineProperty(move, 'touches', { value: [{ clientX: 200, clientY: 330 }] });
     act(() => void line.dispatchEvent(move));
     return move.defaultPrevented;
   };
