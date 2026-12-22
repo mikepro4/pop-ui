@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type FocusEvent as ReactFocusEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -66,6 +67,8 @@ export type EaseLibraryProps = {
   onStarred?(ids: string[]): void;
   /** The last easings picked, newest first; kept for this session in the component when left out. */
   recent?: readonly Ease[];
+  /** What the strip leads with, before the starred and the recent, under names of its own ("Slowing"). */
+  first?: readonly OwnEase[];
   /** The presets shown; default the model's 58. */
   presets?: readonly EasePreset[];
   layout?: 'dock' | 'sheet' | 'strip';
@@ -480,16 +483,21 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   };
 
   if (layout === 'strip') {
+    const first = props.first ?? [];
     const picks: Ease[] = [];
-    for (const e of [...presets.filter((p) => starred.includes(p.id)).map((p) => p.ease), ...recent]) if (!picks.includes(e) && picks.length < QUICK_PICKS) picks.push(e);
+    for (const e of [...first.map((o) => o.ease), ...presets.filter((p) => starred.includes(p.id)).map((p) => p.ease), ...recent]) if (!picks.includes(e) && picks.length < QUICK_PICKS) picks.push(e);
+    // The keyboard leaving the strip leaves the library, as the pointer does: what was is put back.
+    const onBlur = (event: ReactFocusEvent<HTMLElement>): void => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) preview(null);
+    };
     return h(
       Fragment,
       null,
       h(
         'div',
-        { ...rootProps, ...ownEvents({ onPointerLeave: rootProps.onPointerLeave, onPointerMove: rootProps.onPointerMove }), className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
+        { ...rootProps, ...ownEvents({ onPointerLeave: rootProps.onPointerLeave, onPointerMove: rootProps.onPointerMove, onBlur }), className: 'pu-easelibrary', role: 'toolbar', 'aria-label': label },
         picks.map((ease) => {
-          const n = easeTitle(ease, words, presets);
+          const n = first.find((o) => o.ease === ease)?.name ?? easeTitle(ease, words, presets);
           return h(
             Tooltip,
             { key: ease, label: n, kind: 'label', children: h(
@@ -500,7 +508,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                 'aria-label': n,
                 'aria-pressed': value === ease,
                 'data-chosen': value === ease ? '' : undefined,
-                onPointerEnter: () => preview(ease),
+                // A finger that lands on one may be scrolling the page: its tap wears it, and keeps it.
+                onPointerEnter: (event: ReactPointerEvent) => event.pointerType !== 'touch' && preview(ease),
                 onFocus: () => preview(ease),
                 onClick: () => keep({ id: ease, ease, name: n }),
               },
@@ -601,6 +610,13 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
 function withoutRef(props: EaseLibraryProps): EaseLibraryProps {
   const { ref: _ref, ...rest } = props;
   return rest;
+}
+
+/** Opens the whole library of the strip inside `within`, as a press on its last button does: for whatever has a key for it. */
+export function openAll(within: Element | null | undefined): boolean {
+  const button = within?.querySelector<HTMLElement>('.pu-easelibrary[data-layout="strip"] .pu-easelibrary__all[aria-expanded="false"]');
+  button?.click();
+  return Boolean(button);
 }
 
 /** Puts the keyboard in a library's find field: for whatever opens one (a row's popover, the editor's E). */
