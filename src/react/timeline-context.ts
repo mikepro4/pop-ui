@@ -53,6 +53,15 @@ export type TimeBus = {
   listenScale(draw: (pps: number) => void): () => void;
 };
 
+/**
+ * Where the Timeline draws a part given to it as a child. `moments`: on the ruler's row beneath the playhead's flag,
+ * through the lanes under the rows, and over them (markers, the span that loops, beats); one instance in each place
+ * (PlaceContext says which), and one that draws nothing while there is no ruler to stand on, so its acts and its keys
+ * go on. A part says so on its component (`timelinePlace`), so the Timeline imports none of them; a component of yours
+ * that draws one says the same.
+ */
+export type TimelinePlace = 'moments';
+
 /** What the Timeline gives every part inside it. */
 export type TimelineShared = {
   messages: Messages;
@@ -124,8 +133,9 @@ export function useTimeline(): TimelineShared | null {
   return useContext(TimelineContext);
 }
 
-/** Where a Playhead or a Ruler is being drawn inside the Timeline: on the ruler's row, or through the lanes. */
-export const PlaceContext = createContext<'ruler' | 'lanes' | null>(null);
+/** Where a part is being drawn inside the Timeline: on the ruler's row, through the lanes under the rows, or over them
+ *  (`lanes`); null: nowhere in particular. */
+export const PlaceContext = createContext<'ruler' | 'under' | 'lanes' | null>(null);
 
 /** Whether the density scope an element sits in is touch (the scopes' own switch, --pu-touch-only). */
 export function isTouchScope(el: Element | null): boolean {

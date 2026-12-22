@@ -61,7 +61,7 @@ import {
   ZOOM_STEP,
 } from './timeline-math.ts';
 import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
-import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
+import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelinePlace, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
 import { at, BarPart, KeyPart, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
@@ -154,7 +154,7 @@ export type TimelineProps = {
   height?: number;
   defaultHeight?: number;
   onHeight?(px: number): void;
-  /** Ruler, Playhead, Transport, KeyPopover. */
+  /** Ruler, Playhead, Transport, KeyPopover, and what stands on its moments (Markers, Beats). */
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
@@ -331,6 +331,9 @@ function cssPx(el: Element | null, name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+
+/** Whether a child says of itself (`timelinePlace` on its component) that it stands on the moments. */
+const onMoments = (child: ReactNode): boolean => isValidElement(child) && (child.type as { timelinePlace?: TimelinePlace }).timelinePlace === 'moments';
 
 type Clip = { from: number; rows: { row: string; keys: { dt: number; v: number; ease: Ease }[] }[] };
 
@@ -2083,13 +2086,16 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     let playhead: ReactElement<PlayheadProps> | null = null;
     let transportEl: ReactElement<TransportProps> | null = null;
     const rest: ReactNode[] = [];
+    // Drawn in several places at once: with keys of their own, so each keeps its state while another comes and goes.
+    const moments = Children.toArray(props.children).filter(onMoments);
     Children.forEach(props.children, (child) => {
+      if (onMoments(child)) return;
       if (isValidElement(child) && child.type === Ruler) ruler = child as ReactElement<RulerProps>;
       else if (isValidElement(child) && child.type === Playhead) playhead = child as ReactElement<PlayheadProps>;
       else if (isValidElement(child) && child.type === Transport) transportEl = child as ReactElement<TransportProps>;
       else rest.push(child);
     });
-    return { ruler: ruler as ReactElement<RulerProps> | null, playhead: playhead as ReactElement<PlayheadProps> | null, transport: transportEl as ReactElement<TransportProps> | null, rest };
+    return { ruler: ruler as ReactElement<RulerProps> | null, playhead: playhead as ReactElement<PlayheadProps> | null, transport: transportEl as ReactElement<TransportProps> | null, moments, rest };
   }, [props.children]);
   rulerElement.current = sorted.ruler;
   const format = sorted.ruler?.props.format ?? rulerFormat;
@@ -2286,9 +2292,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                 'div',
                 { className: 'pu-timeline__ruler-row' },
                 h('div', { className: 'pu-timeline__corner' }, h('span', { className: 'pu-timeline__label' }, label), h('span', { className: 'pu-timeline__length' }, `${seconds(length)} ${words.secondsShort}`)),
-                h('div', { className: 'pu-timeline__ruler-lane' }, h(PlaceContext.Provider, { value: 'ruler' }, sorted.ruler, playheadEl)),
+                h('div', { className: 'pu-timeline__ruler-lane' }, h(PlaceContext.Provider, { value: 'ruler' }, sorted.ruler, sorted.moments, playheadEl)),
               )
             : null,
+          sorted.moments.length ? h('div', { className: 'pu-timeline__under', 'aria-hidden': true }, h(PlaceContext.Provider, { value: 'under' }, sorted.moments)) : null,
           h(
             'div',
             {
@@ -2305,7 +2312,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           h(
             'div',
             { className: 'pu-timeline__overlay', 'aria-hidden': true },
-            h(PlaceContext.Provider, { value: 'lanes' }, playheadEl),
+            h(PlaceContext.Provider, { value: 'lanes' }, sorted.moments, playheadEl),
             h('span', { className: 'pu-timeline__guide' }),
             h('span', { className: 'pu-timeline__marquee', 'data-pu-marquee': '', hidden: true }),
           ),
@@ -2421,6 +2428,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             children: h('span', { className: 'pu-timeline__tipat', 'aria-hidden': true, style: { left: `${tip.box.left}px`, top: `${tip.box.top}px`, width: `${tip.box.width}px`, height: `${tip.box.height}px` } as CSSProperties }),
           })
         : null,
+      folded || !sorted.ruler ? sorted.moments : null,
       sorted.rest,
     ),
   );

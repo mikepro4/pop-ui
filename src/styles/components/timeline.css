@@ -1,9 +1,9 @@
 /*
  * The timeline: a head (the consumer's start, the transport in the middle, snapping, zoom and Fold at the end), then
- * a scroller holding the sheet: the ruler's row (sticky at the top), the rows (each a name cell sticky at the left
- * over its lane) and an overlay of the playhead, the peek line, the snap guide and the marquee. The name column is
- * drawn over every lane: keys, bars, their tags and the marquee pass under it. Time runs left to right in every
- * direction of the page.
+ * a scroller holding the sheet: the ruler's row (sticky at the top), what stands on the moments under the rows, the
+ * rows (each a name cell sticky at the left over its lane) and an overlay of the playhead, the peek line, the snap
+ * guide and the marquee. The name column is drawn over every lane: keys, bars, their tags and the marquee pass under
+ * it. Time runs left to right in every direction of the page.
  *
  * Every key and bar is placed by a calc of its moment and --pu-timeline-pps (pixels a second, written on the sheet),
  * so a pinch zooms the lanes without React. The moment, the peek and the snap guide are lengths along the lanes,
@@ -420,15 +420,21 @@
     display: none;
   }
 
+  /* What stands on the moments under the rows (markers' lines, the beats' grid): drawn before them, so every key and
+     bar passes over it. The overlay, over them, holds the playhead's line and the guide. */
+  .pu-timeline__under,
   .pu-timeline__overlay {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     left: var(--pu-timeline-names);
-    z-index: 1;
     overflow: hidden;
     pointer-events: none;
+  }
+
+  .pu-timeline__overlay {
+    z-index: 1;
   }
 
   .pu-timeline__playhead,
