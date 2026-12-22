@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useHistory, type History, type HistoryOptions, type Step } from './use-history.ts';
+import { newsOf } from './undo-step.ts';
+import { useHistory, type History, type HistoryOptions, type Step, type UndoStep } from './use-history.ts';
 import { useValue } from './use-value.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import type { Commit } from './types.ts';
@@ -111,6 +112,98 @@ test('commits of the same gesture join: the first from, the last value; differen
   assert.deepEqual(applied, [1, 4]);
   act(() => t.history.record(commit(5, 4, 'step:6'), apply));
   assert.equal(t.history.steps.length, 2);
+  t.unmount();
+});
+
+test('push and record give back the undo of that very step, which undoes no other', () => {
+  const t = mount();
+  const log: string[] = [];
+  let undoA!: UndoStep;
+  let undoB!: UndoStep;
+  act(() => {
+    undoA = t.history.push(stepOf(log, 'A'));
+    undoB = t.history.push(stepOf(log, 'B'));
+  });
+  let did: boolean | null = null;
+  act(() => void (did = undoA()));
+  assert.equal(did, false, 'B stands over it');
+  assert.deepEqual([log, t.history.index], [[], 2], 'and nothing changed');
+  act(() => void (did = undoB()));
+  assert.equal(did, true);
+  assert.deepEqual([log, t.history.index, t.history.redoLabel], [['undo B'], 1, 'B'], 'a step undone as by the key: it can be redone');
+  act(() => void (did = undoB()));
+  assert.equal(did, false, 'once');
+  act(() => void t.history.redo());
+  act(() => void (did = undoB()));
+  assert.equal(did, true, 'and again once it has been redone');
+  act(() => void (did = undoA()));
+  assert.equal(did, true);
+  assert.deepEqual(log, ['undo B', 'redo B', 'undo B', 'undo A']);
+  const applied: number[] = [];
+  let undoC!: UndoStep;
+  act(() => void (undoC = t.history.record(commit(0.75, 0.25, 'scrub:9'), (v) => void applied.push(v))));
+  act(() => void (did = undoC()));
+  assert.deepEqual([did, applied], [true, [0.25]], 'the same from a commit');
+  t.unmount();
+});
+
+test('an undo given out follows its gesture as it goes on, and says no once its step is dropped or while a step is being put back', () => {
+  const t = mount({ limit: 2 });
+  const applied: number[] = [];
+  const apply = (v: number) => void applied.push(v);
+  let first!: UndoStep;
+  let last!: UndoStep;
+  act(() => {
+    first = t.history.record(commit(2, 1, 'step:15'), apply);
+    last = t.history.record(commit(3, 2, 'step:15'), apply);
+  });
+  let did: boolean | null = null;
+  act(() => void (did = first()));
+  assert.deepEqual([did, applied], [true, [1]], 'the whole gesture, by the undo its first commit was given');
+  act(() => void (did = last()));
+  assert.equal(did, false, 'which is the same undo');
+  // Dropped by the limit, and by a push over an undone step.
+  act(() => {
+    first = t.history.push(stepOf([], 'A'));
+    t.history.push(stepOf([], 'B'));
+    t.history.push(stepOf([], 'C'));
+  });
+  act(() => {
+    t.history.undo();
+    t.history.undo();
+  });
+  act(() => void (did = first()));
+  assert.equal(did, false, 'A is no longer kept');
+  // From within an apply.
+  let inner: boolean | null = null;
+  let undo: UndoStep = () => true;
+  act(() => {
+    undo = t.history.push({ label: 'D', undo: () => void (inner = undo()), redo() {} });
+  });
+  act(() => void (did = undo()));
+  assert.deepEqual([did, inner], [true, false], 'it is not run inside itself');
+  t.unmount();
+});
+
+test('who shows a step is told when it is undone, by whatever undoes it, and whether it is still done', () => {
+  const t = mount();
+  let undo!: UndoStep;
+  act(() => void (undo = t.history.record(commit(1, 0, 'scrub:16'), () => {})));
+  const news = newsOf.get(undo)!;
+  let heard = 0;
+  const stop = news.undone(() => void (heard += 1));
+  assert.equal(news.done(), true);
+  act(() => void t.history.record(commit(2, 1, 'scrub:17'), () => {}));
+  assert.equal(news.done(), true, 'under another step it still is');
+  act(() => void t.history.undo());
+  assert.equal(heard, 0, 'the other one was undone, not this');
+  act(() => void t.history.undo());
+  assert.deepEqual([heard, news.done()], [1, false]);
+  act(() => void t.history.redo());
+  assert.equal(news.done(), true);
+  stop();
+  act(() => void undo());
+  assert.equal(heard, 1, 'and no more once it has stopped listening');
   t.unmount();
 });
 
