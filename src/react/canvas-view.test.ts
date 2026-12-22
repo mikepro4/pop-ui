@@ -319,6 +319,18 @@ test('Space tapped is the application’s, held with a drag it pans, and it choo
   assert.equal(area.getAttribute('data-pu-cursor'), 'arrow');
 });
 
+test('a hand that drags the picture past what the view allows has it again on its way back', async () => {
+  stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
+  const from = drawnAt();
+  await act(async () => key(areaOf(), 'keydown', ' '));
+  await drag([{ x: 500, y: 300 }, { x: 2500, y: 1500 }], {}, false);
+  assert.ok(near(drawnAt().x, 1000 - 48) && near(drawnAt().y, 600 - 48), 'held at its limit');
+  await move({ x: 520, y: 310 });
+  assert.ok(near(drawnAt().x, from.x + 20) && near(drawnAt().y, from.y + 10), JSON.stringify([from, drawnAt()]));
+  await up({ x: 520, y: 310 });
+  await act(async () => key(areaOf(), 'keyup', ' '));
+});
+
 test('Esc in a pan gives the view back, and tells nothing', async () => {
   const told = stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
   const from = drawnAt();
@@ -330,6 +342,57 @@ test('Esc in a pan gives the view back, and tells nothing', async () => {
   await act(async () => key(areaOf(), 'keyup', ' '));
   assert.deepEqual(drawnAt(), from);
   assert.equal(told.views.length, 0);
+});
+
+test('a view given while a hand has the picture: the hand goes on from it, and Esc leaves it as it was given', async () => {
+  const told = stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
+  const given = { zoom: 4, x: 0.4, y: 0.6 };
+  await act(async () => key(areaOf(), 'keydown', ' '));
+  await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
+  told.set({ view: given });
+  isDrawn(given, 'as it is given');
+  const from = drawnAt();
+  await move({ x: 370, y: 295 });
+  assert.ok(near(drawnAt().x, from.x + 10) && near(drawnAt().y, from.y - 5), 'and the hand goes on from there');
+  await up({ x: 370, y: 295 });
+  assert.deepEqual(told.views.map(([{ zoom }, how]) => [zoom, how]), [[4, 'pan']], 'as large as it was given: it has only panned');
+
+  await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
+  told.set({ view: given });
+  await move({ x: 380, y: 300 });
+  await act(async () => key(areaOf(), 'keydown', 'Escape'));
+  isDrawn(given, 'given back');
+  await up({ x: 380, y: 300 });
+  // Of another size in the middle, it is drawn as the application has it, too.
+  await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
+  Object.assign(laid.now, { width: 800 });
+  resize.fire(areaOf());
+  await act(async () => key(areaOf(), 'keydown', 'Escape'));
+  await up({ x: 360, y: 300 });
+  await act(async () => key(areaOf(), 'keyup', ' '));
+  isDrawn(given, 'in the area as it is now', FRAME, { ...AREA, width: 800 });
+  assert.ok(near(told.now().scale, drawnAt().scale, 1e-6), 'and read as it is drawn');
+  assert.equal(told.views.length, 1);
+});
+
+test('a wheel that still runs as a hand takes the picture ends nothing of the hand\'s', async () => {
+  const told = stage({ view: { zoom: 3, x: 0.5, y: 0.5 } });
+  turnWheel({ deltaY: 40, x: 300, y: 300 });
+  await frame();
+  await act(async () => key(areaOf(), 'keydown', ' '));
+  await drag([{ x: 300, y: 300 }, { x: 360, y: 300 }], {}, false);
+  assert.equal(told.views.length, 1, 'the wheel\'s own way is told as the hand takes over');
+  const from = drawnAt();
+  turnWheel({ deltaY: 20, x: 360, y: 300 });
+  turnWheel({ ctrlKey: true, deltaY: -7, x: 360, y: 300 });
+  await wait(300);
+  assert.ok(drawnAt().scale > from.scale, 'it moves the picture under the hand');
+  assert.equal(told.views.length, 1, 'and does not end what the hand does');
+  await move({ x: 380, y: 300 });
+  await up({ x: 380, y: 300 });
+  await act(async () => key(areaOf(), 'keyup', ' '));
+  await wait(300);
+  assert.equal(told.views.length, 2);
 });
 
 test('Space is let go with the window, and with ⌘, whose keys a Mac never says are up', async () => {
@@ -510,6 +573,14 @@ test('a frame of another size is kept as another area is', async () => {
   assert.ok(near(told.now().scale, (600 - 56) / 1920, 1e-9), 'at once: React is drawing it anyway');
   await wait(200);
   assert.equal(told.views.length, 0);
+});
+
+test('a zoom taken back before it is over says nothing: it reads what it read', async () => {
+  const told = stage();
+  for (let i = 0; i < 5; i += 1) turnWheel({ ctrlKey: true, deltaY: -7, x: 500, y: 300 });
+  await press(areaOf(), '!', { shiftKey: true, code: 'Digit1' });
+  await wait(300);
+  assert.deepEqual([told.views.map(([, how]) => how), said()], [['pinch', 'fit'], '']);
 });
 
 test('a view the application does not take goes back, and nothing false is said', async () => {
