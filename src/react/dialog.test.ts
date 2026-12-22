@@ -561,8 +561,11 @@ test('nothing listens at rest, before it opened and once it has gone', async () 
   heard.stop();
 });
 
-test('the theme, the density, the direction and the language of its place go with it', () => {
-  mount(h('div', { 'data-theme': 'light', dir: 'rtl', lang: 'ar' }, h(Page, { start: true })));
+test('the theme, the density, the direction and the language of its place go with it, from its first moment', () => {
+  const first: unknown[] = [];
+  const read = h('i', { ref: (el: HTMLElement | null) => void (el && first.push(el.closest('[data-theme]')?.getAttribute('data-theme'))) });
+  mount(h('div', { 'data-theme': 'light', dir: 'rtl', lang: 'ar' }, h(Page, { start: true, dialog: { children: read } })));
+  assert.equal(first[0], 'light', 'what is in it reads it as it is drawn');
   const layer = q('.pu-dialog-layer');
   assert.deepEqual(['data-theme', 'dir', 'lang'].map((name) => layer.getAttribute(name)), ['light', 'rtl', 'ar']);
   assert.equal(dialog().getAttribute('data-density'), 'comfortable', 'a desk’s compact page has a dialog with room');
@@ -588,6 +591,16 @@ test('a right click on it opens its own menu, never the browser’s nor the wind
   assert.equal(count('[role="menu"]'), 0, 'nothing on the scrim');
   rightClick(q('#name'));
   assert.equal(lines().includes('CloseEsc'), false, 'a field’s own menu is the one for its text');
+});
+
+test('a finger’s hold on it opens no menu', async () => {
+  mount(h(ContextMenuProvider, { registry, children: h(Page, { start: true, density: 'touch' }) }));
+  for (const on of ['.pu-dialog__title', '.pu-dialog__text', '.pu-sheet__scrim']) {
+    act(() => pointer(q(on), 'pointerdown', 20, { pointerType: 'touch', pointerId: 9 }));
+    await pass(700);
+    act(() => pointer(q(on), 'pointerup', 20, { pointerType: 'touch', pointerId: 9 }));
+    assert.equal(count('[role="menuitem"]'), 0, on);
+  }
 });
 
 test('without a provider a right click opens nothing; in a field it is the browser’s', () => {
@@ -642,6 +655,7 @@ test('under a finger it is a sheet from the foot that says the same of itself, w
   const log: unknown[] = [];
   opened({ log, keep: true, density: 'touch' });
   const el = dialog();
+  const tall = el.style.getPropertyValue('--pu-sheet-h');
   assert.ok(el.classList.contains('pu-sheet'));
   assert.equal(el.getAttribute('role'), 'dialog');
   assert.equal(el.getAttribute('aria-modal'), 'true');
@@ -649,15 +663,15 @@ test('under a finger it is a sheet from the foot that says the same of itself, w
   assert.equal(el.getAttribute('aria-label'), null);
   assert.equal(q(`[id="${el.getAttribute('aria-describedby')}"]`).textContent, 'It keeps the values.');
   same(active(), el);
-  assert.equal(count('.pu-sheet__done'), 0, 'no Done beside its own buttons');
+  assert.equal(count('.pu-sheet__head'), 0, 'its own head, and no Done beside its buttons');
   typeKey(active(), 'Escape');
   press(q('.pu-sheet__scrim'));
   press(q('.pu-dialog__close'));
   back();
   await pull(500);
   assert.deepEqual(log, ['esc', 'scrim', 'close', 'esc', 'close']);
-  assert.equal(dialog().getAttribute('data-detent'), 'fit', 'kept open, it stands up again');
   assert.equal(dialog().hasAttribute('data-dragging'), false);
+  assert.equal(dialog().style.getPropertyValue('--pu-sheet-h'), tall, 'kept open, it stands up again');
 }));
 
 test('under a finger one that cannot be left stays, whatever is tried; closed by the application it goes as a sheet does', withBack(async () => {

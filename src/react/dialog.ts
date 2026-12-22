@@ -122,7 +122,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const id = useId();
   const home = useRef<HTMLSpanElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
-  // Its form is the scope's as it opens, and stays until it has gone.
+  // Its form is the scope's as it opens.
   const [form, setForm] = useState<'window' | 'sheet' | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   // While it closes it goes on saying what it said: an application often lets go of the question as it closes it.
@@ -175,7 +175,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const last = useRef<HTMLDivElement | null>(null);
   useBrowserLayoutEffect(() => {
     drawn.current = open;
-    if (open) setForm((had) => had ?? (densityAt(home.current) === 'touch' ? 'sheet' : 'window'));
+    if (open) setForm(densityAt(home.current) === 'touch' ? 'sheet' : 'window');
   }, [open]);
   useBrowserLayoutEffect(() => {
     const el = surface.current;
@@ -370,7 +370,6 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
             detent: open ? 'fit' : 'closed',
             onDetent: (to) => to === 'closed' && asked('close'),
             closable: dismissible,
-            done: false,
             className: 'pu-dialog-sheet',
             ref: theirRef,
             children: inside,
