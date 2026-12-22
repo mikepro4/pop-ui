@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AIR, KEEP, LIMITS, boundsOf, boxFromShares, boxToShares, clean, cornersOf, distanceTo, fitScale, fromPage, heldView, holdLook, holdsBox, intoBox, intoGroup,
-  isFitted, keepView, lookAt, lookBetween, lookOf, middleOf, nextScale, outOfGroup, overlap, panLook, percentOf, restLook, toPage, toPixels, toUnits, turnPoint, viewOf, zoomLook,
+  AIR, KEEP, LIMITS, boundsOf, boxFromShares, canPan, boxToShares, clean, cornersOf, distanceTo, fitScale, fromPage, heldView, holdLook, boxHolds, intoBox, intoGroup,
+  isFitted, keepView, lookAt, lookBetween, lookOf, middleOf, nextScale, outOfGroup, boxesOverlap, panLook, percentOf, restLook, toPage, toPixels, toUnits, turnPoint, viewOf, zoomLook,
   type Area, type Box, type Look, type Point, type Size,
 } from './canvas-math.ts';
 import { FIT } from './frame-view.ts';
@@ -94,6 +94,8 @@ test('the limits: 10% to 800%, and a fit outside them is still allowed', () => {
   assert.equal(at(0.001, vast), fitScale(vast, DESK));
   assert.deepEqual(heldView({ zoom: Number.NaN, x: Number.NaN, y: 0.5 }, HD, DESK, LIMITS), FIT);
   assert.deepEqual(heldView({ zoom: -3, x: 0.5, y: 0.5 }, HD, DESK, LIMITS), FIT);
+  assert.deepEqual(heldView({ zoom: 3, x: Number.NaN, y: Infinity }, HD, DESK, LIMITS), { zoom: 3, x: 0.5, y: 0.5 }, 'a middle that is no number is the middle');
+  assert.deepEqual(heldView({ zoom: Infinity, x: 0.5, y: 0.5 }, HD, DESK, LIMITS), FIT);
 });
 
 test('zooming keeps the unit under the pointer under it, wherever on the frame it is', () => {
@@ -133,6 +135,17 @@ test('panning moves by the very pixels, and stops where the frame would leave', 
   assert.deepEqual([clean(moved.x - look.x), clean(moved.y - look.y), moved.scale], [30, -12, look.scale]);
   assert.equal(panLook(look, 1e6, 0, HD, DESK, LIMITS).x, 1000 - KEEP);
   assert.deepEqual(panLook(lookOf(FIT, HD, DESK), 90, 90, HD, DESK, LIMITS), holdLook(lookOf(FIT, HD, DESK), HD, DESK, LIMITS));
+});
+
+test('nowhere to go: a fitted frame, and one at the end of its way, which is drawn on a whole pixel', () => {
+  const can = (look: Look, dx: number, dy: number): boolean => canPan(look, dx, dy, HD, DESK, LIMITS);
+  const fitted = lookOf(FIT, HD, DESK);
+  assert.ok(!can(fitted, 1, 1) && !can(restLook(fitted, DESK, 1), -1, 1));
+  const large = { scale: 0.777, x: -10, y: -10 };
+  assert.ok(can(large, 0.01, 0) && can(large, 0, -0.01), 'the least wheel begins it');
+  const end = panLook(large, -1e6, 0, HD, DESK, LIMITS);
+  assert.ok(!Number.isInteger(end.x) && !can(end, -5, 0) && !can(restLook(end, DESK, 1), -5, 0), 'on either side of its end');
+  assert.ok(can(end, 5, 0) && can(end, -5, 3), 'the other way there is, and down');
 });
 
 test('the steps: the next number up or down, fit and the ends among them', () => {
@@ -238,23 +251,23 @@ test('two boxes overlap when a part is shared, turned or not: against points of 
     for (let across = 0; across <= 40; across += 1)
       for (let down = 0; down <= 40 && !shared; down += 1) shared = distanceTo(turnPoint({ x: a.x + (a.w * across) / 40, y: a.y + (a.h * down) / 40 }, middleOf(a), a.turn!), b) === 0;
     // A grid of points can miss a sliver of a corner; it can never find what is not there.
-    if (shared) assert.ok(overlap(a, b) && overlap(b, a), JSON.stringify([a, b]));
-    else if (overlap(a, b)) assert.ok(overlap(b, a) && !holdsBox(a, b) && !holdsBox(b, a), JSON.stringify([a, b]));
+    if (shared) assert.ok(boxesOverlap(a, b) && boxesOverlap(b, a), JSON.stringify([a, b]));
+    else if (boxesOverlap(a, b)) assert.ok(boxesOverlap(b, a) && !boxHolds(a, b) && !boxHolds(b, a), JSON.stringify([a, b]));
     seen[shared ? 1 : 0]! += 1;
   }
   assert.ok(seen[0]! > 60 && seen[1]! > 60, 'both were met');
-  assert.equal(overlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 5, h: 5 }), false, 'two that meet at an edge share nothing');
-  assert.equal(overlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: -5, w: 0, h: 90 }), true, 'a line through it');
+  assert.equal(boxesOverlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 5, h: 5 }), false, 'two that meet at an edge share nothing');
+  assert.equal(boxesOverlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: -5, w: 0, h: 90 }), true, 'a line through it');
   // Upright bounds that meet while the outlines do not.
-  assert.equal(overlap({ x: 0, y: 0, w: 100, h: 100, turn: 45 }, { x: -20, y: -20, w: 30, h: 30 }), false);
+  assert.equal(boxesOverlap({ x: 0, y: 0, w: 100, h: 100, turn: 45 }, { x: -20, y: -20, w: 30, h: 30 }), false);
 });
 
 test('a box holds another when every corner of it is inside', () => {
   const frame: Box = { x: 0, y: 0, w: 100, h: 100 };
-  assert.equal(holdsBox(frame, { x: 0, y: 0, w: 100, h: 100 }), true, 'one as large as itself');
-  assert.equal(holdsBox(frame, { x: 0, y: 0, w: 100, h: 100, turn: 1 }), false);
-  assert.equal(holdsBox(frame, { x: 25, y: 25, w: 50, h: 50, turn: 45 }), true);
-  assert.equal(holdsBox({ ...frame, turn: 45 }, { x: 0, y: 0, w: 20, h: 20 }), false);
+  assert.equal(boxHolds(frame, { x: 0, y: 0, w: 100, h: 100 }), true, 'one as large as itself');
+  assert.equal(boxHolds(frame, { x: 0, y: 0, w: 100, h: 100, turn: 1 }), false);
+  assert.equal(boxHolds(frame, { x: 25, y: 25, w: 50, h: 50, turn: 45 }), true);
+  assert.equal(boxHolds({ ...frame, turn: 45 }, { x: 0, y: 0, w: 20, h: 20 }), false);
 });
 
 test('a thing in a turned group, three deep: out into the frame and back into the group it came from', () => {

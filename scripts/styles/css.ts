@@ -90,6 +90,7 @@ export const SHEETS = [
   'components/side-nav.css',
   'components/tab-bar.css',
   'components/tool-rail.css',
+  'components/canvas.css',
 ] as const;
 
 export function stripComments(text: string): string {

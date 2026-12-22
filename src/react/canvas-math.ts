@@ -13,9 +13,12 @@ export type Box = { x: number; y: number; w: number; h: number; turn?: number };
 /** A width and a height: a frame's in its units, an area's in its own pixels. */
 export type Size = { width: number; height: number };
 
-/** The area a picture is looked at through: its size in its own pixels, where its corner stands in the page's, and how
- *  many of the page's one of its own is drawn as (1, unless something round it is scaled). */
-export type Area = Size & { left: number; top: number; scaleX: number; scaleY: number };
+/** Where an element's corner stands in the page's pixels, and how many of them one of its own is drawn as (1, unless
+ *  something round it is scaled). */
+export type Placed = { left: number; top: number; scaleX: number; scaleY: number };
+
+/** The area a picture is looked at through: its size in its own pixels, and where it is in the page. */
+export type Area = Size & Placed;
 
 /** Where a view puts the frame in the area: the area's pixels one unit takes, and the place of the frame's corner. */
 export type Look = { scale: number; x: number; y: number };
@@ -39,9 +42,9 @@ export const clean = (n: number): number => Math.round(n * 1e9) / 1e9 + 0;
 // ------------------------------------------------------------------------------------------- one place to another
 
 /** The page's pixels to the area's own. */
-export const fromPage = (at: Point, area: Area): Point => ({ x: (at.x - area.left) / area.scaleX, y: (at.y - area.top) / area.scaleY });
+export const fromPage = (at: Point, area: Placed): Point => ({ x: (at.x - area.left) / area.scaleX, y: (at.y - area.top) / area.scaleY });
 /** The area's own pixels to the page's. */
-export const toPage = (at: Point, area: Area): Point => ({ x: area.left + at.x * area.scaleX, y: area.top + at.y * area.scaleY });
+export const toPage = (at: Point, area: Placed): Point => ({ x: area.left + at.x * area.scaleX, y: area.top + at.y * area.scaleY });
 /** The area's own pixels to the frame's units. */
 export const toUnits = (at: Point, look: Look): Point => ({ x: (at.x - look.x) / look.scale, y: (at.y - look.y) / look.scale });
 /** The frame's units to the area's own pixels. */
@@ -126,6 +129,13 @@ export function zoomLook(look: Look, scale: number, about: Point, frame: Size, a
 /** Moved by so many pixels of the area. */
 export function panLook(look: Look, dx: number, dy: number, frame: Size, area: Size, limits: Limits): Look {
   return holdLook({ scale: look.scale, x: look.x + dx, y: look.y + dy }, frame, area, limits);
+}
+
+/** Whether a look has anywhere to go that way, however little it is moved: less than half a pixel is nowhere (at rest the
+ *  corner is drawn on a whole one, up to that far from where it is held). */
+export function canPan(look: Look, dx: number, dy: number, frame: Size, area: Size, limits: Limits): boolean {
+  const [here, far] = [holdLook(look, frame, area, limits), panLook(look, dx * 1e6, dy * 1e6, frame, area, limits)];
+  return Math.abs(far.x - here.x) >= 0.5 || Math.abs(far.y - here.y) >= 0.5;
 }
 
 /** The look that shows a box as large as the area holds with the same air round it, in the middle. */
@@ -247,7 +257,7 @@ export function distanceTo(at: Point, box: Box): number {
 }
 
 /** Whether two boxes, turned or not, share any part. Two that only meet at an edge do not. */
-export function overlap(a: Box, b: Box): boolean {
+export function boxesOverlap(a: Box, b: Box): boolean {
   const [one, other] = [cornersOf(a), cornersOf(b)];
   // Two boxes are apart when they are apart along an axis of one of them.
   for (const turn of new Set([a.turn ?? 0, b.turn ?? 0]))
@@ -263,7 +273,7 @@ export function overlap(a: Box, b: Box): boolean {
 }
 
 /** Whether a box, turned or not, lies wholly in another. */
-export function holdsBox(outer: Box, box: Box): boolean {
+export function boxHolds(outer: Box, box: Box): boolean {
   return cornersOf(box).every((corner) => {
     const { x, y } = intoBox(corner, outer);
     return clean(Math.abs(x) - outer.w / 2) <= 0 && clean(Math.abs(y) - outer.h / 2) <= 0;

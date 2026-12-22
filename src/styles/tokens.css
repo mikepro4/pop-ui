@@ -456,6 +456,11 @@
     --pu-toolrail-chip: 44px;
     --pu-toolrail-fade: 28px;
     --pu-toolrail-slide: 24px;
+    /* The view of a picture: where it is drawn, as the view writes it on its area (the area's pixels one unit of the
+       frame takes, and the frame's corner). */
+    --pu-view-zoom: 1;
+    --pu-view-x: 0px;
+    --pu-view-y: 0px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

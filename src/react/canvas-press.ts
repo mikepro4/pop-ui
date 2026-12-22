@@ -1,0 +1,462 @@
+// Who a press on the picture is for. The picture is the application's and has no elements that POP UI could listen to, so
+// one listener on the area hears every press and offers it, in their order, to the parts that take presses: the hand of
+// Space, a box's handles, its turning zones, the things themselves, the ground. Where the handles end and the things
+// begin is worked out from the numbers they are drawn by, never asked of the page.
+//
+// One press at a time, one input a frame. Two fingers are the view's: the second takes away what the first had in hand. A
+// pen is a hand that means it: it takes the picture from the fingers of a resting palm, and they do nothing until they
+// have lifted.
+import { flushSync } from 'react-dom';
+import { fromPage, toPage, toUnits, type Placed, type Point } from './canvas-math.ts';
+import type { Drawn, Surface } from './canvas-surface.ts';
+import type { HandleAt } from './canvas-transform.ts';
+import { wasAnswered } from './hold.ts';
+import { pressedAway } from './layers.ts';
+import { platformOf } from './match-keys.ts';
+import type { MenuPlace } from './part-menu.ts';
+import { createPointerDrag, type DragAt } from './use-pointer-drag.ts';
+
+/** A cursor by its name in the stylesheet (`data-pu-cursor`, `data-pu-gesture`). */
+export type Cursor = 'arrow' | 'grab' | 'resize-ns' | 'resize-ew' | 'resize-nwse' | 'resize-nesw' | `turn-${HandleAt}`;
+
+/** A place of the picture a pointer is at, and the keys held with it. */
+export type Spot = {
+  /** In the area's own pixels. */
+  px: Point;
+  /** In the frame's units. */
+  at: Point;
+  /** How near a thing counts as on it, in the frame's units: 4 px of the screen, 14 under a finger. */
+  slack: number;
+  touch: boolean;
+  shift: boolean;
+  alt: boolean;
+  /** ⌘ on a Mac, Ctrl elsewhere. */
+  command: boolean;
+  /** ⌃, or Ctrl. */
+  control: boolean;
+};
+
+/** What a part does with a press it takes. A part may take only the tap of it, and leave its travel to the next. */
+export type Grab = {
+  /** The release, when the press has not travelled. */
+  tap?(spot: Spot): void;
+  /** It has travelled past the slop (3 px, 8 for a finger): what is dragged is this. False: nothing is. */
+  start?(from: Spot): boolean | void;
+  /** At most once a frame. The picture may have moved under the pointer too: `spot` is where it is on it now. */
+  move?(spot: Spot, gesture: string): void;
+  end?(spot: Spot, gesture: string): void;
+  /** Esc, a second finger, a pointer that is lost, the part or the view that goes. */
+  cancel?(gesture: string): void;
+  /** However it ended, a press that never travelled too. */
+  done?(): void;
+  /** The cursor wherever the pointer goes, from the drag's start to its end. */
+  cursor?: Cursor | 'carry' | 'pan';
+};
+
+export type Taker = {
+  /** Who is asked first: see `ORDER`. */
+  order: number;
+  press?(spot: Spot): Grab | null;
+  /** The pointer rests here (null: elsewhere, or on what is asked before): the cursor, where the place is this part's. */
+  over?(spot: Spot | null): Cursor | undefined;
+  /** A double press; true when it is this part's. */
+  double?(spot: Spot): boolean;
+  /** A right click or a hold; true when it has opened its menu. */
+  menu?(spot: Spot, place: MenuPlace): boolean;
+};
+
+/** The order presses are offered in. */
+export const ORDER = { hand: 0, handles: 10, zones: 11, things: 20, ground: 30 } as const;
+
+/** How near a thing counts as on it, in pixels. */
+const SLACK = { mouse: 4, touch: 14 };
+/** What POP UI draws over the picture and takes presses by: a press that says it landed on one is the picture's. */
+const MARKS = '.pu-selection, .pu-turn';
+
+type Keys = { shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean };
+const NO_KEYS: Keys = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false };
+
+export type Presses = {
+  /** Offers every press to a part, until it is let go: what it has in hand then is cancelled. */
+  take(taker: Taker): () => void;
+  /** Something is dragged on the picture now. */
+  readonly dragging: boolean;
+  /** Ends a drag as Esc does. */
+  cancel(): void;
+  /** What is under a resting pointer has changed. */
+  again(): void;
+  /** Another cursor for the drag in hand. */
+  show(cursor: NonNullable<Grab['cursor']>): void;
+  /** A right click or a hold at a place of the page: whether a part answered it. */
+  menu(place: MenuPlace): boolean;
+  /** Two fingers have come down on the picture, or fewer are left. */
+  fingers(two: boolean): void;
+  /** Whether the view is two fingers': not while a pen is down, whose hand rests there. */
+  readonly pinched: boolean;
+  /** The tap being made is the second of two. */
+  doubleTap(): void;
+  /** Whether an event is the picture's own, not a control's drawn over it. */
+  mine(target: EventTarget | null): boolean;
+  attach(area: HTMLElement): () => void;
+};
+
+export function createPresses(surface: Surface): Presses {
+  const takers: Taker[] = [];
+  let area: HTMLElement | null = null;
+  let command: 'metaKey' | 'ctrlKey' = 'metaKey';
+
+  type Press = {
+    id: number;
+    touch: boolean;
+    from: Spot;
+    /** Those that took it, in their order: at most the last has a drag to give. */
+    grabs: { taker: Taker; grab: Grab }[];
+    owner: Grab | null;
+    gesture: string;
+    last: DragAt | null;
+    /** The area as the drag engine measured it at the press: its own pixels are turned back into the page's by it. */
+    measured: Placed;
+    /** The pointer has moved, and the engine tells it in the frame that comes. */
+    waiting: boolean;
+    /** Something was scrolled: the area may stand elsewhere in the page. */
+    scrolled: boolean;
+    doubled: boolean;
+    stop(): void;
+  };
+  let press: Press | null = null;
+  let coming: PointerEvent | null = null;
+  /** The pen on the picture, and what listens for its lift: while it is down, fingers are a palm. */
+  let pen: { id: number; stop(): void } | null = null;
+  let two = false;
+  let lastTouch = false;
+  /** Where a mouse or a pen rests. */
+  let rests: { page: Point; keys: Keys } | null = null;
+  let frameAsked = 0;
+
+  const mine = (target: EventTarget | null): boolean => target === area || Boolean((target as Element | null)?.closest?.(MARKS));
+
+  /** Asked in an event, the area is measured (once a frame); in the frame that draws the picture nothing is. */
+  const spotAt = (page: Point, keys: Keys, touch: boolean, now: Drawn | null = surface.measured()): Spot | null => {
+    if (!now) return null;
+    const px = fromPage(page, now.area);
+    return {
+      px,
+      at: toUnits(px, now.look),
+      slack: (touch ? SLACK.touch : SLACK.mouse) / now.look.scale,
+      touch,
+      shift: keys.shiftKey,
+      alt: keys.altKey,
+      command: keys[command],
+      control: keys.ctrlKey,
+    };
+  };
+
+  // ------------------------------------------------------------------------------------------------ a resting pointer
+
+  const point = (now?: Drawn | null): void => {
+    if (!area || press) return;
+    let spot = rests && spotAt(rests.page, rests.keys, false, now);
+    let cursor: Cursor | undefined;
+    for (const taker of takers) {
+      const answer = taker.over?.(spot);
+      if (!answer) continue;
+      cursor = answer;
+      // The place is taken: whoever is asked after hears that the pointer is not on what is theirs.
+      spot = null;
+    }
+    if (cursor) area.setAttribute('data-pu-cursor', cursor);
+    else area.removeAttribute('data-pu-cursor');
+  };
+  const again = (): void => {
+    const view = area?.ownerDocument.defaultView;
+    if (!view || frameAsked || press) return;
+    frameAsked = view.requestAnimationFrame(() => {
+      frameAsked = 0;
+      point();
+    });
+  };
+
+  // ------------------------------------------------------------------------------------------------ the press
+
+  /** The keyboard comes to the picture before anything is chosen: a field keeps what is typed in it as it leaves. */
+  const takeKeyboard = (): void => {
+    const doc = area?.ownerDocument;
+    const at = doc?.activeElement;
+    if (!area || at === area || (area.contains(at ?? null) && at?.closest(MARKS))) return;
+    flushSync(() => area?.focus({ preventScroll: true }));
+  };
+
+  const show = (cursor: NonNullable<Grab['cursor']>): void => area?.ownerDocument.documentElement.setAttribute('data-pu-gesture', cursor);
+
+  /** The press is over: said once to all that took it. */
+  const over = (): void => {
+    const p = press;
+    press = null;
+    if (!p) return;
+    p.stop();
+    if (p.owner?.cursor) area?.ownerDocument.documentElement.removeAttribute('data-pu-gesture');
+    for (const { grab } of p.grabs) grab.done?.();
+    again();
+  };
+
+  /** Where the pointer is on the picture as it is drawn now: nothing is measured while the hand moves. */
+  const spotOf = (p: Press, at: DragAt): Spot | null => {
+    const now = p.scrolled ? surface.measured() : surface.drawn();
+    p.scrolled = false;
+    return spotAt(toPage(at, p.measured), at, p.touch, now);
+  };
+  const move = (p: Press): void => {
+    const spot = p.last && spotOf(p, p.last);
+    if (spot) p.owner?.move?.(spot, p.gesture);
+  };
+
+  const drag = createPointerDrag(() => ({
+    onPress(at) {
+      const event = coming;
+      const touch = at.pointerType === 'touch';
+      const from = event && spotAt({ x: event.clientX, y: event.clientY }, at, touch);
+      if (!event || !area || !from) return;
+      if (!touch) takeKeyboard();
+      const rect = area.getBoundingClientRect();
+      const view = area.ownerDocument.defaultView!;
+      const own = (drawn: number, laid: number): number => (laid > 0 && drawn > 0 ? drawn / laid : 1);
+      const p: Press = {
+        id: event.pointerId,
+        touch,
+        from,
+        grabs: [],
+        owner: null,
+        gesture: at.gesture,
+        last: null,
+        measured: { left: rect.left, top: rect.top, scaleX: own(rect.width, area.offsetWidth), scaleY: own(rect.height, area.offsetHeight) },
+        waiting: false,
+        scrolled: false,
+        doubled: false,
+        stop: () => {},
+      };
+      const moved = (e: PointerEvent): void => {
+        if (e.pointerId === p.id) p.waiting = true;
+      };
+      const scrolled = (): void => void (p.scrolled = true);
+      // Heard after the engine, whose own listeners are on the window already: it has said what it had to. What it has
+      // nothing to say of (a press that had not travelled) is over all the same.
+      const lifted = (e: PointerEvent): void => {
+        if (e.pointerId === p.id && press === p) over();
+      };
+      const lost = (e: Event): void => {
+        if ((e.type === 'blur' ? e.target === view : (e as PointerEvent).pointerId === p.id) && press === p) cancel();
+      };
+      view.addEventListener('pointermove', moved, true);
+      view.addEventListener('scroll', scrolled, true);
+      view.addEventListener('pointerup', lifted, true);
+      view.addEventListener('pointercancel', lost, true);
+      view.addEventListener('blur', lost);
+      p.stop = () => {
+        view.removeEventListener('pointermove', moved, true);
+        view.removeEventListener('scroll', scrolled, true);
+        view.removeEventListener('pointerup', lifted, true);
+        view.removeEventListener('pointercancel', lost, true);
+        view.removeEventListener('blur', lost);
+      };
+      press = p;
+      rests = touch ? null : { page: { x: event.clientX, y: event.clientY }, keys: at };
+      for (const taker of [...takers]) {
+        const grab = taker.press?.(from);
+        // A part that took it may have ended it at once.
+        if (press !== p) return;
+        if (!grab) continue;
+        p.grabs.push({ taker, grab });
+        if (grab.start) break;
+      }
+    },
+    onStart(at) {
+      const p = press;
+      const grab = p?.grabs.at(-1)?.grab;
+      // A hold that has opened a menu is over as a press.
+      if (!p || !grab?.start || wasAnswered(p.id)) return false;
+      if (p.touch) takeKeyboard();
+      if (grab.start(p.from) === false) return false;
+      p.owner = grab;
+      p.last = at;
+      if (grab.cursor) show(grab.cursor);
+      // The view may move under a drag (a wheel): the thing stays under the pointer, and is told once in the frame.
+      const stop = p.stop;
+      let first = true;
+      const unfollow = surface.follow(() => {
+        if (!first && !p.waiting) move(p);
+      });
+      first = false;
+      p.stop = () => {
+        unfollow();
+        stop();
+      };
+      return true;
+    },
+    onMove(at) {
+      const p = press;
+      if (!p?.owner) return;
+      p.last = at;
+      p.waiting = false;
+      if (!surface.flush()) move(p);
+      // A hand that moves the picture itself: drawn in this frame, not the next.
+      surface.flush();
+    },
+    onEnd(at, moved) {
+      const p = press;
+      if (!p) return;
+      p.waiting = false;
+      if (moved) {
+        surface.flush();
+        const spot = spotOf(p, at);
+        if (spot) p.owner?.end?.(spot, at.gesture);
+      } else if (!wasAnswered(p.id)) {
+        if (p.touch) takeKeyboard();
+        p.grabs.find(({ grab }) => grab.tap)?.grab.tap?.(p.from);
+        if (p.doubled) double(p.from);
+      }
+      if (press === p) over();
+    },
+    onCancel(gesture) {
+      press?.owner?.cancel?.(gesture);
+      over();
+    },
+  }));
+
+  const double = (spot: Spot): void => {
+    if (spot.shift || spot.command || spot.alt) return;
+    for (const taker of takers) if (taker.double?.(spot)) return;
+    // Under a finger the ground pressed twice fits the picture.
+    if (spot.touch) surface.fit();
+  };
+
+  // ------------------------------------------------------------------------------------------------ the area's own events
+
+  const down = (event: PointerEvent): void => {
+    const touch = event.pointerType === 'touch';
+    lastTouch = touch;
+    if (!area || !mine(event.target) || event.button !== 0) return;
+    // A press that sent away what stood over the page (a menu, a popover) does nothing more here but bring the keyboard.
+    if (pressedAway(event, area)) return takeKeyboard();
+    if (touch && (pen || two)) return;
+    if (event.pointerType === 'pen') takePen(event.pointerId, area.ownerDocument.defaultView!);
+    // A zoom still easing is there: the press is on the picture as it stands.
+    surface.land();
+    coming = event;
+    drag.press(event, area);
+    coming = null;
+  };
+  const takePen = (id: number, view: Window): void => {
+    pen?.stop();
+    const lifted = (e: PointerEvent): void => {
+      if (e.pointerId === id) pen?.stop();
+    };
+    view.addEventListener('pointerup', lifted, true);
+    view.addEventListener('pointercancel', lifted, true);
+    pen = {
+      id,
+      stop: () => {
+        pen = null;
+        view.removeEventListener('pointerup', lifted, true);
+        view.removeEventListener('pointercancel', lifted, true);
+      },
+    };
+    // What the fingers had, a drag or the view, ends here: they are the hand that holds the pen.
+    if (press?.touch) cancel();
+    if (two) surface.rest();
+    two = false;
+  };
+  const hover = (event: PointerEvent): void => {
+    if (event.pointerType === 'touch') return;
+    const { clientX: x, clientY: y, shiftKey, altKey, metaKey, ctrlKey } = event;
+    rests = mine(event.target) ? { page: { x, y }, keys: { shiftKey, altKey, metaKey, ctrlKey } } : null;
+    again();
+  };
+  const left = (): void => {
+    rests = null;
+    again();
+  };
+  const twice = (event: MouseEvent): void => {
+    // A finger's is told by the touch view.
+    const spot = !lastTouch && mine(event.target) && spotAt({ x: event.clientX, y: event.clientY }, event, false);
+    if (spot) double(spot);
+  };
+  /** The browser's own answers to a press: the keyboard taken where it likes, words selected, a picture dragged away. */
+  const never = (event: Event): void => {
+    if (mine(event.target)) event.preventDefault();
+  };
+
+  const cancel = (): void => {
+    drag.cancel();
+    over();
+  };
+
+  return {
+    take(taker) {
+      const at = takers.findIndex((one) => one.order > taker.order);
+      takers.splice(at < 0 ? takers.length : at, 0, taker);
+      again();
+      return () => {
+        const i = takers.indexOf(taker);
+        if (i < 0) return;
+        takers.splice(i, 1);
+        if (press?.grabs.some((one) => one.taker === taker)) cancel();
+        again();
+      };
+    },
+    get dragging() {
+      return press?.owner != null;
+    },
+    cancel,
+    again,
+    show(cursor) {
+      if (press?.owner) show(cursor);
+    },
+    menu(place) {
+      const spot = spotAt(place, NO_KEYS, place.how === 'hold');
+      return spot !== null && takers.some((taker) => taker.menu?.(spot, place));
+    },
+    fingers(down) {
+      two = down && !pen;
+      // The engine has given back what one finger had in hand; a press that had not travelled it leaves without a word.
+      if (two) cancel();
+    },
+    get pinched() {
+      return two;
+    },
+    doubleTap() {
+      // Heard before the second tap itself: it is answered after it.
+      if (press) press.doubled = true;
+    },
+    mine,
+    attach(element) {
+      const view = element.ownerDocument.defaultView;
+      area = element;
+      command = platformOf(element.ownerDocument) === 'mac' ? 'metaKey' : 'ctrlKey';
+      const heard: [string, (event: never) => void][] = [
+        ['pointerdown', down],
+        ['pointermove', hover],
+        ['pointerleave', left],
+        ['dblclick', twice],
+        ['mousedown', never],
+        ['dragstart', never],
+      ];
+      for (const [type, listener] of heard) element.addEventListener(type, listener as EventListener);
+      // The view moves under a resting pointer: what is under it is asked again in the same frame.
+      const unfollow = surface.follow((now) => {
+        if (rests) point(now);
+      });
+      return () => {
+        cancel();
+        unfollow();
+        drag.dispose();
+        view?.cancelAnimationFrame(frameAsked);
+        frameAsked = 0;
+        for (const [type, listener] of heard) element.removeEventListener(type, listener as EventListener);
+        pen?.stop();
+        area = null;
+        rests = null;
+        two = false;
+      };
+    },
+  };
+}

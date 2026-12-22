@@ -231,3 +231,14 @@ export type { ScrollbarsProps } from '../react/scrollbars.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';
+// A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
+// it, as the application answers; and the arithmetic of boxes, turned and in groups that are. Their words are
+// CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
+export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
+export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, HowSeen } from '../react/canvas-view.ts';
+export { createBoxHitTest, outermost } from '../react/hit-test.ts';
+export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
+export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
+export type { Area, Look, Size } from '../react/canvas-math.ts';
+export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
+export type { CanvasMessages } from '../react/canvas-messages.ts';
