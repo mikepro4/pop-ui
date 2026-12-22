@@ -133,6 +133,8 @@ const MARGIN = 240;
 const ALL_ROWS = 40;
 /** How long an added tile shows its tick. */
 const ADDED_MS = 1000;
+/** A scroll is over this long after its last frame: the grid takes the pointer again. */
+const SCROLL_REST_MS = 120;
 /** A search is said once typing rests this long. */
 const SAY_MS = 500;
 
@@ -381,7 +383,6 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const view = props.view ?? ownView;
   const [details, setDetails] = useState<{ id: string; scroll: number } | null>(null);
   const [active, setActive] = useState<string | null>(null);
-  const [hot, setHot] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
   const [rule, setRule] = useState<GridRule>(RULE);
@@ -398,6 +399,25 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (props.view === undefined) setOwnView(next);
     props.onView?.(next);
   };
+
+  // While the grid scrolls (and 120 ms after), it takes no pointer at a desk: what passes under a resting pointer
+  // would otherwise be hovered, drawn again and made live on every frame of the scroll. Written outside React.
+  useEffect(() => {
+    const el = scroller;
+    if (!el || touch) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scrolled = (): void => {
+      if (!el.hasAttribute('data-scrolling')) el.setAttribute('data-scrolling', '');
+      clearTimeout(timer);
+      timer = setTimeout(() => el.removeAttribute('data-scrolling'), SCROLL_REST_MS);
+    };
+    el.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      el.removeEventListener('scroll', scrolled);
+      el.removeAttribute('data-scrolling');
+    };
+  }, [scroller, touch]);
 
   // The grid's own width, watched: the columns are its, never the window's.
   useBrowserLayoutEffect(() => {
@@ -725,11 +745,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       added: added === item.id,
       bookmarked: Boolean(bookmarks?.has(item.id)),
       canBookmark: Boolean(onBookmark),
-      hot: hot === item.id,
       words,
       lines: props.menu ? props.menu(item) : [],
       renderPicture,
-      onHot: (on) => setHot((now) => (on ? item.id : now === item.id ? null : now)),
       onFocus: () => setActive(item.id),
       onPress: () => (touch ? showDetails(item) : add(item, false)),
       onAdd: (keepOpen) => add(item, keepOpen),
@@ -863,11 +881,9 @@ type TileProps<T extends LibraryItem> = {
   added: boolean;
   bookmarked: boolean;
   canBookmark: boolean;
-  hot: boolean;
   words: LookingMessages;
   lines: readonly MenuEntry[] | false;
   renderPicture: LibraryBrowserProps<T>['renderPicture'];
-  onHot(on: boolean): void;
   onFocus(): void;
   onPress(): void;
   onAdd(keepOpen: boolean): void;
@@ -881,7 +897,9 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
   const id = useId();
   const cell = useRef<HTMLDivElement | null>(null);
   const [focused, setFocused] = useState(false);
-  const { live, ref: liveRef } = useLive(!t.touch && (t.hot || focused), { near: true });
+  // The pointer on it: its own, so a pointer that comes and goes draws this tile again and no other.
+  const [hot, setHot] = useState(false);
+  const { live, ref: liveRef } = useLive(!t.touch && (hot || focused), { near: true });
   const own: MenuEntry[] = [
     { id: 'add', label: words.add, keys: '↵', onSelect: () => t.onAdd(false) },
     { id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', onSelect: () => t.onAdd(true) },
@@ -898,7 +916,7 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
       role: 'gridcell',
       className: 'pu-librarybrowser__tile',
       'data-item': item.id,
-      'data-hot': t.hot || undefined,
+      'data-hot': hot || undefined,
       'data-added': t.added || undefined,
       'data-live': live || undefined,
       'aria-selected': t.stop,
@@ -914,11 +932,11 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
         }
       },
       onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
-        if (event.pointerType !== 'touch') t.onHot(true);
+        if (event.pointerType !== 'touch') setHot(true);
       },
       onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
         owned.handlers.onPointerLeave(event);
-        t.onHot(false);
+        setHot(false);
       },
       onFocus: (event: { target: EventTarget; currentTarget: EventTarget }) => {
         if (event.target !== event.currentTarget) return;

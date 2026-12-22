@@ -324,3 +324,21 @@ test('under a finger: a full sheet, the kinds a row of chips, two a row; a tap s
   press(add, { pointerType: 'touch' });
   assert.deepEqual(h1.added, [['boxes-3', false]]);
 });
+
+test('while the grid scrolls at a desk, and 120 ms after, it is marked so that it takes no pointer', async () => {
+  mount(h(Page, { heard: heard(), items: Array.from({ length: 200 }, (_, i) => item(i + 1)) }));
+  openFromOpener();
+  const scroller = q('.pu-librarybrowser__scroll')!;
+  assert.equal(scroller.hasAttribute('data-scrolling'), false);
+  act(() => {
+    scroller.scrollTop = 400;
+    scroller.dispatchEvent(new dom.Event('scroll'));
+  });
+  assert.equal(scroller.hasAttribute('data-scrolling'), true);
+  await wait(60);
+  assert.equal(scroller.hasAttribute('data-scrolling'), true, 'still within 120 ms of the scroll');
+  await wait(100);
+  assert.equal(scroller.hasAttribute('data-scrolling'), false);
+  const css = (await import('node:fs')).readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8');
+  assert.match(css, /\.pu-librarybrowser__scroll\[data-scrolling\] \.pu-librarybrowser__grid \{\s*pointer-events: none;/);
+});

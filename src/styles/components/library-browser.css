@@ -304,6 +304,12 @@
     overscroll-behavior: contain;
   }
 
+  /* While it scrolls at a desk (and 120 ms after) the grid takes no pointer: nothing passing under a resting pointer
+     is hovered, drawn again or made live on every frame. */
+  .pu-librarybrowser__scroll[data-scrolling] .pu-librarybrowser__grid {
+    pointer-events: none;
+  }
+
   /* Its columns, written by the script from the grid's own room. */
   .pu-librarybrowser__grid {
     --pu-librarybrowser-cols: 1;
