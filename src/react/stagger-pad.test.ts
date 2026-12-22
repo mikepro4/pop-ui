@@ -13,7 +13,7 @@ import { within } from './consumers.test-helper.ts';
 import { drag, press } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, fire, rightClick } from './render.test-helper.ts';
-import { holdsWait, mountStagger, readBars, readTicks } from './motion.test-helper.ts';
+import { holdsWait, mountStagger, PLACES, readBars, readTicks } from './motion.test-helper.ts';
 
 useTestClock();
 afterEach(() => {
@@ -582,6 +582,25 @@ test('a finger held on a control is that control’s: one menu on the square, on
       assert.deepEqual(menus(), []);
     }
     assert.equal(s.probe.inputs.length + s.probe.commits.length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('wherever the pad stands, a finger held on its bars or its words opens the stagger’s menu', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const lines = ['Even', 'Slowing', 'Quickening', 'Library…', 'Order', 'Copy the stagger', 'Paste the stagger'];
+    for (const [place, round] of Object.entries(PLACES))
+      for (const part of ['.pu-staggerpad__bars', '.pu-staggerpad__title', '.pu-staggerpad__read']) {
+        const s = mountStagger('C', START, { round });
+        await act(async () => pointer(s.t.q(part), 'pointerdown', 60, { y: 15, pointerType: 'touch' }));
+        await act(async () => mock.timers.tick(600));
+        const heard = [...dom.document.querySelectorAll('[role="menu"] .pu-menu__word')].map((el) => el.textContent!);
+        assert.deepEqual(place === 'in a row' ? heard.filter((word) => lines.includes(word)) : heard, place.includes('provider') ? [...lines, 'Pin it'] : lines, `${place}, ${part}`);
+        assert.equal(s.probe.inputs.length + s.probe.commits.length, 0);
+        cleanup();
+      }
   } finally {
     mock.timers.reset();
   }

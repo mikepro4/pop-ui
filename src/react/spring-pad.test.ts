@@ -13,7 +13,7 @@ import { drag, escape, press, twice } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, mountTree, rightClick } from './render.test-helper.ts';
 import { MessagesProvider } from './messages-provider.ts';
-import { between, holdsWait, lessMotion, mountSpring, readDot, readPicture, scroll, watchAnimations } from './motion.test-helper.ts';
+import { between, holdsWait, lessMotion, mountSpring, PLACES, readDot, readPicture, scroll, watchAnimations } from './motion.test-helper.ts';
 import { SpringPad, type SpringPadProps } from './spring-pad.ts';
 
 useTestClock();
@@ -672,6 +672,28 @@ test('a finger held on the picture opens the easing’s menu and lets the pictur
     assert.equal(menus().length, 1);
     assert.ok(line('Copy easing'));
     assert.equal(dials.probe.inputs.length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('wherever the pad stands, a finger held on its picture, its words or a dial’s name opens the easing’s menu, and on a scale none', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const lines = ['Copy easing', 'Paste easing', 'Copy as CSS', 'Linear', 'Hold'];
+    const parts: [string, number][] = [['.pu-springpad__graph', 0], ['.pu-springpad__fact', 0], ['.pu-springpad__spelling', 0], ['.pu-dial__name', 0], ['.pu-dial__name', 1], ['.pu-dial__ruler', 0]];
+    for (const [place, round] of Object.entries(PLACES))
+      for (const [part, nth] of parts) {
+        const s = mountSpring('C', HALF, { round });
+        await down(s.t.host.querySelectorAll(part)[nth]!, 200, 10, FINGER);
+        await act(async () => mock.timers.tick(600));
+        const heard = menus().flatMap((menu) => [...menu.querySelectorAll('.pu-menu__word')].map((el) => el.textContent!));
+        // By itself it opens its own lines; a provider adds its own after them. (In a row with none the row’s opens too.)
+        const expected = part === '.pu-dial__ruler' ? [] : place.includes('provider') ? [...lines, 'Pin it'] : lines;
+        assert.deepEqual(place === 'in a row' ? heard.filter((word) => lines.includes(word)) : heard, expected, `${place}, ${part} ${nth}`);
+        assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0, place);
+        cleanup();
+      }
   } finally {
     mock.timers.reset();
   }

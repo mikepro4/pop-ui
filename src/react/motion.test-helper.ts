@@ -5,18 +5,33 @@
 import { dom, drawAt } from './dom.test-helper.ts';
 import { mountTree, sizeAll } from './render.test-helper.ts';
 import type { TestContext } from 'node:test';
-import { act, createElement as h, useState, type ReactNode } from 'react';
+import { act, createElement as h, useState, type JSX, type ReactNode } from 'react';
 import type { Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
 import { inHold, newProbe, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { SpringPad, type SpringPadProps } from './spring-pad.ts';
 import { StaggerPad, type StaggerPadProps } from './stagger-pad.ts';
+import { ValueRow } from './value-row.ts';
 
 export type Tree = ReturnType<typeof mountTree>;
 
 /** For a test whose finger drags or taps: a press held still for 450 ms opens a menu, and those are the machine's own, so
  *  a slow one would hold it. No time passes in the test it is called in; the runner gives the timers back after it. */
 export const holdsWait = (t: TestContext): void => t.mock.timers.enable({ apis: ['setTimeout'] });
+
+/** Where a page puts a pad under a finger: by itself, under a menu provider whose registry has a line of its own for
+ *  easings and staggers ("Pin it"), in an inspector's row, and in such a row under a provider. */
+const pinned = defineMenus({ commands: { pin: { label: 'Pin it', run() {} } }, menus: { page: ['pin'] }, window: 'page', extend: { easing: ['pin'], stagger: ['pin'] } });
+const underTouch = (page: ReactNode): ReactNode => h('div', { 'data-density': 'touch' }, page);
+const inRow = (page: ReactNode): ReactNode => h(ValueRow.Custom, { label: 'Motion', onReset() {}, children: page as JSX.Element });
+const provided = (page: ReactNode): ReactNode => h(ContextMenuProvider, { registry: pinned, children: h('div', null, page) });
+export const PLACES: Readonly<Record<'alone' | 'under a provider' | 'in a row' | 'in a row under a provider', (page: ReactNode) => ReactNode>> = {
+  alone: underTouch,
+  'under a provider': (page) => underTouch(provided(page)),
+  'in a row': (page) => underTouch(inRow(page)),
+  'in a row under a provider': (page) => underTouch(provided(inRow(page))),
+};
 
 /** SpringPad under a consumer, its picture `width` by `height`, its tracks 200 px long. */
 export function mountSpring(consumer: Consumer, start: Ease, more: Partial<SpringPadProps> & { touch?: boolean; width?: number; height?: number; round?: (page: ReactNode) => ReactNode } = {}) {

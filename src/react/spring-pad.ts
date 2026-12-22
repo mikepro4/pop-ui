@@ -242,8 +242,12 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const lines = easeLines({ ease, words: easeWords, doc, disabled: off, set: (next) => void run.set(next, 'menu') });
   const menu = useOwnMenu(root, off ? [] : lines, 'easing', {
     name: label,
-    // A hold on a number, a dial or a button is theirs. (A row takes a right click on its number before the pad hears it.)
-    accepts: (target, how) => how !== 'touch' || target.closest('.pu-value-row, .pu-dial, button') === null,
+    // A hold on a number, a dial or a button is theirs; on the row the pad stands in it is the pad's. (A row takes a
+    // right click on its number before the pad hears it.)
+    accepts: (target, how) => {
+      const control = how === 'touch' ? target.closest('.pu-value-row, .pu-dial, button') : null;
+      return control === null || !root.current?.contains(control);
+    },
     before: (how) => {
       if (how === 'touch') drag.cancel();
     },
@@ -324,7 +328,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
         h('span', { ref: dot, className: 'pu-springpad__dot', style: standAt(picture, box) }),
       ),
     }),
-    h(Controls, { run, reached, hears: rowsHear, ease, base: still, keyAt: key, touch, disabled, openMenu: (from) => menu.show({ ...placeAt(from), how: 'hold' }, from) }),
+    h(Controls, { run, reached, hears: rowsHear, ease, base: still, keyAt: key, touch, disabled, openMenu: (from) => menu.show({ ...placeAt(from), how: 'hold' }) }),
     h(
       'div',
       { className: 'pu-springpad__read' },
@@ -362,7 +366,7 @@ type ControlsProps = {
   keyAt: number | null;
   touch: boolean;
   disabled: boolean | string;
-  /** The easing's menu, held for on a dial's name or its number. */
+  /** The easing's menu, held for on a dial's name or its number: the pad's own, opened there. */
   openMenu(from: Element): void;
 };
 
