@@ -687,6 +687,16 @@
       border: 1px solid CanvasText;
     }
 
+    /* The search and the chips are wells: a field's edge and a button's. */
+    .pu-librarybrowser__search {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-librarybrowser__chip {
+      border: 1px solid ButtonText;
+    }
+
     .pu-librarybrowser__tile {
       outline: 1px solid CanvasText;
       outline-offset: -1px;
