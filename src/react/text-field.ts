@@ -39,7 +39,7 @@ import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
 import { Popover } from './popover.ts';
-import { RowContext } from './row-context.ts';
+import type { RowAround } from './row-context.ts';
 import { keepsKey } from './text-keys.ts';
 import { useTextSession, type TextSession, type Typed } from './text-session.ts';
 import type { ValueEvents } from './types.ts';
@@ -120,7 +120,8 @@ type Writing = {
 
 type WritingOptions = {
   field: { current: Typed | null };
-  inRow: boolean;
+  /** The row it stands in. */
+  row: RowAround | null;
   off: boolean;
   /** ↵ and ⌘ ↵, before the field's own: true when it was used. */
   onEnter(event: ReactKeyboardEvent<Typed>): boolean;
@@ -134,9 +135,9 @@ type WritingOptions = {
 
 /** A text's session with its keys, its menu and the ways it is left. */
 function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
-  const { field, inRow } = options;
+  const { field, row } = options;
+  const inRow = row !== null;
   const session = useTextSession(props, field);
-  const row = useContext(RowContext);
   const host = useContext(MenuHostContext);
   const messages = useMessages();
   const words = useFrameMessages();
@@ -273,7 +274,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
 /** The label above, and what is under: the error in place of the hint; in a row neither, but for a finger. */
 function useSurround(props: FieldBaseProps, id: string, home: { current: Element | null }) {
   const { label, showLabel = false, hint, error } = props;
-  const standing = useStanding(label, props.disabled);
+  const standing = useStanding(label, props.disabled, home);
   const { row, reason, named, describedBy, keyed, off } = standing;
   // Said once, as it appears; after that it is the field's description.
   const said = useRef<string | undefined>(undefined);
@@ -411,7 +412,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
 
   const writing = useWriting(props, {
     field: input,
-    inRow: row !== null,
+    row,
     off: off || loading,
     onEnter: (event) => {
       const inLarge = event.currentTarget === large.current;
@@ -584,7 +585,7 @@ export function Textarea(props: TextareaProps): JSX.Element {
   const { row, off, native } = around;
   const writing = useWriting(props, {
     field,
-    inRow: row !== null,
+    row,
     off: off || loading,
     onEnter: (event) => {
       if (!event.metaKey && !event.ctrlKey) return false;

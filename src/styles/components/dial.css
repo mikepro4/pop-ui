@@ -1,6 +1,6 @@
 /*
  * The Dial: a head with the name and a large figure, a ruler whose ticks slide under a still needle (one every
- * --pu-dial-step, a long one every five, faint past the range's ends, a dot at the reset value), and a foot with
+ * --pu-dial-step, a long one every --pu-dial-long of them (five), faint past the range's ends, a dot at the reset value), and a foot with
  * minus, plus, the fine chip and Reset; every target at least 44 px, 8 px apart, at a desk as under a finger. The
  * scale's place is written on the Dial as --pu-dial-x on every move, and moves by translate only. The number pad: a
  * modal sheet of keys.
@@ -136,7 +136,7 @@
     border-radius: var(--pu-radius-control);
     background-image:
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1px, transparent 1px var(--pu-dial-step)),
-      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.08) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     background-repeat: repeat-x;
     background-position:
       calc(50% - var(--pu-dial-x)) 100%,
@@ -165,7 +165,7 @@
     translate: calc(-1 * var(--pu-dial-x)) 0;
     background-image:
       repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.26) 0 1px, transparent 1px var(--pu-dial-step)),
-      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.55) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+      repeating-linear-gradient(to right, rgb(var(--pu-ink-rgb) / 0.55) 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     background-repeat: repeat-x;
     background-position:
       0 100%,
@@ -176,14 +176,22 @@
     will-change: translate;
   }
 
-  /* With no range the strong ticks run the whole ruler. */
+  /* With no range, or one that closes on itself, the strong ticks run the whole ruler, counted from the needle: the
+     faint ones have nothing to show, and a tile of whole ticks keeps the seam between two tiles unseen. */
+  .pu-dial__ruler:not([data-bounded]) {
+    background-image: none;
+  }
+
   .pu-dial__ruler:not([data-bounded]) .pu-dial__scale {
-    left: -2400px;
+    left: calc(50% - 2400px);
     width: 4800px;
     translate: 0 0;
     background-position:
       calc(2400px - var(--pu-dial-x)) 100%,
       calc(2400px - var(--pu-dial-x)) 100%;
+    background-size:
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 12px,
+      calc(var(--pu-dial-step) * var(--pu-dial-long) * 40) 20px;
   }
 
   /* A paint along the range in which the strokes are drawn: the ticks are its windows. */
@@ -192,7 +200,7 @@
     inset: 0;
     mask-image:
       repeating-linear-gradient(to right, #000 0 1px, transparent 1px var(--pu-dial-step)),
-      repeating-linear-gradient(to right, #000 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+      repeating-linear-gradient(to right, #000 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     mask-position:
       0 100%,
       0 100%;
@@ -417,14 +425,14 @@
       forced-color-adjust: none;
       background-image:
         repeating-linear-gradient(to right, GrayText 0 1px, transparent 1px var(--pu-dial-step)),
-        repeating-linear-gradient(to right, GrayText 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+        repeating-linear-gradient(to right, GrayText 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     }
 
     .pu-dial__scale {
       forced-color-adjust: none;
       background-image:
         repeating-linear-gradient(to right, CanvasText 0 1px, transparent 1px var(--pu-dial-step)),
-        repeating-linear-gradient(to right, CanvasText 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * 5));
+        repeating-linear-gradient(to right, CanvasText 0 1.5px, transparent 1.5px calc(var(--pu-dial-step) * var(--pu-dial-long)));
     }
 
     .pu-dial__needle {

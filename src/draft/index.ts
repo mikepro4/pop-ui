@@ -77,3 +77,13 @@ export { ListItem, ListItems } from '../react/list-item.ts';
 export type { ListItemProps, ListItemsProps } from '../react/list-item.ts';
 export { LISTS_MESSAGES } from '../react/lists-messages.ts';
 export type { ListsMessages } from '../react/lists-messages.ts';
+// Numbers in other shapes: an angle on its dial, two numbers of one thing with the link that keeps their proportion, a
+// from and a to on one track. Their words are NUMBERS_MESSAGES, replaced through MessagesProvider's `numbers`.
+export { Angle } from '../react/angle.ts';
+export type { AngleProps } from '../react/angle.ts';
+export { Pair } from '../react/pair.ts';
+export type { PairProps, PairSide } from '../react/pair.ts';
+export { ValueRange } from '../react/value-range.ts';
+export type { ValueRangeProps } from '../react/value-range.ts';
+export { NUMBERS_MESSAGES } from '../react/numbers-messages.ts';
+export type { NumbersMessages } from '../react/numbers-messages.ts';

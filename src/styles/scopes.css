@@ -148,6 +148,15 @@
     --pu-listitem-acts: 0;
     --pu-chips-pad: 8px;
     --pu-chips-gap: 4px;
+    /* Numbers in other shapes: an angle's dial, its needle and the room to its field; the room between a pair's two
+       numbers and its link; an end of a range and its target. */
+    --pu-angle-dial: 20px;
+    --pu-angle-needle: 7px;
+    --pu-angle-gap: 6px;
+    --pu-pair-gap: 4px;
+    --pu-pair-link: 20px;
+    --pu-range-end: 10px;
+    --pu-range-hit: 20px;
   }
 
   [data-density="comfortable"] {
@@ -268,6 +277,15 @@
     --pu-listitem-acts: 0;
     --pu-chips-pad: 12px;
     --pu-chips-gap: 4px;
+    /* Numbers in other shapes: an angle's dial, its needle and the room to its field; the room between a pair's two
+       numbers and its link; an end of a range and its target. */
+    --pu-angle-dial: 24px;
+    --pu-angle-needle: 8px;
+    --pu-angle-gap: 6px;
+    --pu-pair-gap: 4px;
+    --pu-pair-link: 24px;
+    --pu-range-end: 10px;
+    --pu-range-hit: 20px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -389,6 +407,15 @@
     --pu-listitem-acts: 1;
     --pu-chips-pad: 16px;
     --pu-chips-gap: 8px;
+    /* Numbers in other shapes: an angle's dial, its needle and the room to its field; the room between a pair's two
+       numbers and its link; an end of a range and its target. */
+    --pu-angle-dial: 36px;
+    --pu-angle-needle: 13px;
+    --pu-angle-gap: 8px;
+    --pu-pair-gap: 8px;
+    --pu-pair-link: 44px;
+    --pu-range-end: 16px;
+    --pu-range-hit: 44px;
   }
 
   @media (pointer: coarse) {
@@ -508,6 +535,15 @@
       --pu-listitem-acts: 1;
       --pu-chips-pad: 16px;
       --pu-chips-gap: 8px;
+      /* Numbers in other shapes: an angle's dial, its needle and the room to its field; the room between a pair's two
+         numbers and its link; an end of a range and its target. */
+      --pu-angle-dial: 36px;
+      --pu-angle-needle: 13px;
+      --pu-angle-gap: 8px;
+      --pu-pair-gap: 8px;
+      --pu-pair-link: 44px;
+      --pu-range-end: 16px;
+      --pu-range-hit: 44px;
     }
   }
 

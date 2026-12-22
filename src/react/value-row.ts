@@ -26,7 +26,7 @@ import { KeyListens, Keyframe } from './keyframe.ts';
 import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
-import { RowContext, type RowAround } from './row-context.ts';
+import { RowContext, type RowAround, type RowPart } from './row-context.ts';
 import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { LongPressHandlers } from './use-long-press.ts';
@@ -505,17 +505,22 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   if (state === 'rest' && props.linked) state = 'linked';
   if (state === 'rest' && changed) state = 'overridden';
   const focusable = () => root.current?.querySelector<HTMLElement>('.pu-value-row__control :is(input, button, select, textarea, [tabindex]:not([tabindex="-1"]))') ?? null;
-  const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable, false);
-  // A text field of the consumer's control is always a field.
-  const field = useFieldTyping(() => null);
-  // What a control of POP UI's reads of the row it stands in: its name, what the row says, keyed, off, its menu.
+  // A number part of POP UI's in the row (useInRow): its numbers are the row's value, a finger's hold that opens the
+  // row's menu takes back what the press under it began, and under a finger a tap on the row may open its Dial.
+  const [part, setPart] = useState<RowPart | null>(null);
+  const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable, part !== null, () => part?.release());
+  // A text field of the consumer's control is always a field; a number of a part's is one while it is being typed in.
+  const field = useFieldTyping((at) => at?.closest?.('.pu-value[data-in-row]')?.querySelector('input'));
+  // What a control of POP UI's reads of the row it stands in: its name, what the row says, keyed, off, its menu, its key.
   const said = describe(props, changed, messages);
   const latestLines = useRef(lines);
   latestLines.current = props.menu === false ? [] : lines;
   const { keyed = 'none', disabled = false } = props;
   const says = said !== '';
+  const latestKey = useRef(props.onKey);
+  latestKey.current = props.onKey;
   const around = useMemo<RowAround>(
-    () => ({ nameId, saidId: says ? aboutId : undefined, keyed, disabled, lines: () => latestLines.current, typing }),
+    () => ({ nameId, saidId: says ? aboutId : undefined, keyed, disabled, lines: () => latestLines.current, typing, onKey: () => latestKey.current?.(), hold: setPart }),
     [nameId, aboutId, says, keyed, disabled, typing],
   );
   return drawRow({
@@ -529,6 +534,8 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     keysControl: true,
     name: off || !props.onReset ? {} : { onDoubleClick: () => props.onReset?.() },
     control: h(RowContext.Provider, { value: around }, props.children),
+    dial: !!part?.open,
+    tap: part?.open && !off ? () => part.open?.() : undefined,
     rootRef: (element: HTMLDivElement | null) => {
       root.current = element;
       const outer = props.ref;

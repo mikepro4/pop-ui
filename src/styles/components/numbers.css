@@ -1,0 +1,582 @@
+/*
+ * Numbers in other shapes: Angle, Pair and ValueRange. Their number fields are Values and look as value.css says; here
+ * are the dial, the link, the track and how they stand together.
+ *
+ * Angle: the dial, --pu-angle-gap, the field. The dial is a true circle on the well with an even 1.5 px ring inside its
+ * edge, its needle a line from the middle.
+ *   rest        the ring in ink 3, the needle in ink 1
+ *   hover       the ring in ink 2, the well one step up
+ *   pressed     the ring in ink 1; nothing scales, for a turn is measured about the middle
+ *   focus       the accent ring in the ring's place, round
+ *   dragging    the needle follows at once; with ⇧ four marks at the quarters show
+ *   keyed       the ring and the needle in the key colour; between, the needle alone
+ *   mixed       no needle; disabled at 40%; loading a still well
+ *
+ * Pair: two fields of one width, --pu-pair-gap between them, the link after both, never between. Under a finger, two
+ * rows of 52 px, the link at the end of the first.
+ *
+ * ValueRange: a groove, the span between the ends, the two ends. The lane is where the ends' middles go, 10 px in from
+ * the groove's ends, so an end at a limit stands inside the control. Where the ends are written: --pu-range-from and
+ * --pu-range-to (shares of the lane) and --pu-range-part (where the ends' room is parted: their targets never overlap).
+ *   hover       the end's ring at 2 px
+ *   focus       the accent ring round the end's circle
+ *   dragging    the value in a tag over the end, or both values over the span
+ *   keyed       the ends ringed in the key colour; between, the groove tinted
+ *   mixed       the word in the groove's middle, no ends until one is reached
+ *   error       an even 1 px danger ring round the control
+ * The numbers run left to right in any page, as a Value's track does.
+ */
+
+@layer pop-ui.components {
+  .pu-numbers__caption {
+    display: var(--pu-touch-only);
+    grid-column: 1 / -1;
+    color: var(--pu-ink-2);
+    font: var(--pu-font-caption);
+  }
+
+  [data-state="error"] > .pu-numbers__caption {
+    color: var(--pu-danger);
+  }
+
+  /* Each holds the long press that opens its menu: it selects no text and shows no callout (its fields still do). */
+  .pu-angle,
+  .pu-pair,
+  .pu-range {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the angle */
+
+  .pu-angle {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--pu-angle-gap);
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-angle > .pu-value {
+    flex: 1;
+  }
+
+  .pu-angle__dial {
+    position: relative;
+    flex: none;
+    box-sizing: border-box;
+    width: var(--pu-angle-dial);
+    height: var(--pu-angle-dial);
+    margin-block: calc((var(--pu-value-height) - var(--pu-angle-dial)) / 2);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-well);
+    box-shadow: inset 0 0 0 1.5px var(--pu-ink-3);
+    cursor: var(--pu-cursor-arrow);
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      box-shadow var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  /* A finger's target round the dial. */
+  .pu-angle__dial::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--pu-angle-dial) - max(var(--pu-angle-dial), var(--pu-target))) / 2);
+  }
+
+  /* In a row the field is the row's control height, and the dial stands by its middle. */
+  .pu-angle:has(> .pu-value[data-in-row]) > .pu-angle__dial {
+    margin-block: calc((var(--pu-control-sm) - var(--pu-angle-dial)) / 2);
+  }
+
+  .pu-angle__dial[role]:hover:not([aria-disabled]) {
+    background: var(--pu-well-hover);
+    box-shadow: inset 0 0 0 1.5px var(--pu-ink-2);
+  }
+
+  .pu-angle[data-keyed="here"] > .pu-angle__dial[role] {
+    box-shadow: inset 0 0 0 1.5px var(--pu-key);
+  }
+
+  .pu-angle__dial[role]:active:not([aria-disabled]),
+  .pu-angle__dial[role][data-dragging] {
+    background: var(--pu-well-hover);
+    box-shadow: inset 0 0 0 1.5px var(--pu-ink-1);
+  }
+
+  .pu-angle > .pu-angle__dial[role]:focus-visible {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-angle[data-state="disabled"] > .pu-angle__dial {
+    opacity: 0.4;
+  }
+
+  .pu-angle[data-state="loading"] > .pu-angle__dial {
+    box-shadow: none;
+  }
+
+  .pu-angle__needle {
+    position: absolute;
+    top: calc(50% - 1px);
+    left: 50%;
+    width: var(--pu-angle-needle);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--pu-ink-1);
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+
+  .pu-angle[data-keyed] .pu-angle__needle {
+    background: var(--pu-key);
+  }
+
+  .pu-angle[data-state="mixed"] .pu-angle__needle {
+    visibility: hidden;
+  }
+
+  .pu-angle__marks {
+    position: absolute;
+    inset: 3px;
+    display: none;
+    background:
+      linear-gradient(var(--pu-ink-3) 0 0) 50% 0 / 1px 2px,
+      linear-gradient(var(--pu-ink-3) 0 0) 100% 50% / 2px 1px,
+      linear-gradient(var(--pu-ink-3) 0 0) 50% 100% / 1px 2px,
+      linear-gradient(var(--pu-ink-3) 0 0) 0 50% / 2px 1px;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+
+  .pu-angle__dial[data-snap] > .pu-angle__marks {
+    display: block;
+  }
+
+  /* On a row under a finger: what is written, the row's tap opening the Dial; a reason under it. */
+  .pu-angle[data-form="dial"],
+  .pu-range[data-form="dial"] {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+
+  /* -------------------------------------------------------------------------------------------------- the pair */
+
+  .pu-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--pu-pair-gap);
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-pair:has(> .pu-pair__link) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--pu-pair-link);
+  }
+
+  /* Two fields on one line may have room for the number or its unit, not both: the number keeps four digits of room,
+     and a unit that no longer fits after it goes to a line of its own, which the well does not show. */
+  .pu-pair > .pu-value > .pu-value__well {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: hidden;
+  }
+
+  .pu-pair .pu-value__input {
+    box-sizing: border-box;
+    flex: 1 1 min(4ch + var(--pu-value-pad), 100% - var(--pu-value-prefix));
+    width: auto;
+  }
+
+  .pu-pair .pu-value__unit {
+    display: grid;
+    align-items: center;
+    height: 100%;
+  }
+
+  .pu-pair__letter {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+  }
+
+  .pu-pair__letter > svg {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-pair > .pu-pair__link {
+    --pu-iconbutton: var(--pu-pair-link);
+    --pu-icon-md: var(--pu-icon-sm);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-pair > .pu-pair__link:hover:not([data-disabled]) {
+    color: var(--pu-ink-1);
+  }
+
+  /* On, the chain is in the accent and its well is the button's own hover alone: the colour says it. */
+  .pu-pair > .pu-pair__link[data-pressed] {
+    background: transparent;
+    color: var(--pu-accent);
+  }
+
+  .pu-pair > .pu-pair__link[data-pressed]:hover:not([data-disabled]) {
+    background: var(--pu-well-hover);
+    color: var(--pu-accent);
+  }
+
+  .pu-pair[data-form="rows"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pu-pair[data-form="rows"]:has(> .pu-pair__link) {
+    grid-template-columns: minmax(0, 1fr) var(--pu-pair-link);
+  }
+
+  .pu-pair[data-form="rows"] > .pu-pair__link {
+    grid-area: 1 / 2;
+  }
+
+  .pu-pair__side {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  .pu-pair__row {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--pu-row);
+    margin: 0;
+    padding: 0 var(--pu-value-pad);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / var(--pu-row) var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-pair__row:active:not([aria-disabled]) {
+    background: var(--pu-press);
+  }
+
+  .pu-pair[data-state="between"] .pu-pair__row {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-pair__side[data-state="error"] > .pu-pair__row:not(:focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
+
+  .pu-pair[data-state="disabled"] .pu-pair__row {
+    opacity: 0.4;
+  }
+
+  .pu-pair__side[data-mixed] .pu-value-row__figure {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-pair__name {
+    margin-inline-end: auto;
+    color: var(--pu-ink-3);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the range */
+
+  .pu-range {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-family: var(--pu-font-sans);
+  }
+
+  .pu-range__box {
+    position: relative;
+    height: max(var(--pu-control-sm), var(--pu-range-hit));
+    border-radius: var(--pu-radius-control);
+    direction: ltr;
+    cursor: var(--pu-cursor-arrow);
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-range[data-state="disabled"] .pu-range__box {
+    opacity: 0.4;
+  }
+
+  .pu-range[data-state="error"] .pu-range__box {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
+
+  .pu-range[data-state="loading"] .pu-range__box {
+    background: var(--pu-well);
+  }
+
+  .pu-range__groove {
+    position: absolute;
+    inset: calc(50% - var(--pu-range-groove) / 2) 0;
+    border-radius: 2px;
+    background: var(--pu-well-hover);
+  }
+
+  .pu-range[data-keyed="some"] .pu-range__groove {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-range[data-paint][data-keyed="some"] .pu-range__groove {
+    box-shadow: 0 0 0 1px var(--pu-key);
+  }
+
+  .pu-range__lane {
+    /* Written by the part. */
+    --pu-range-from: 0;
+    --pu-range-to: 1;
+    --pu-range-part: 0.5;
+    position: absolute;
+    inset: 0 10px;
+    touch-action: pan-y;
+  }
+
+  .pu-range__span {
+    position: absolute;
+    top: calc(50% - var(--pu-range-hit) / 2);
+    left: calc(var(--pu-range-from) * 100%);
+    right: calc((1 - var(--pu-range-to)) * 100%);
+    height: var(--pu-range-hit);
+    touch-action: pan-y;
+  }
+
+  .pu-range__bar {
+    position: absolute;
+    inset: calc(50% - var(--pu-range-groove) / 2) 0;
+    background: var(--pu-ink-2);
+  }
+
+  /* Cut from a paint: the paint shows through, ringed. */
+  .pu-range[data-paint] .pu-range__bar {
+    background: none;
+    box-shadow: 0 0 0 1px var(--pu-ink-1);
+  }
+
+  .pu-range__end {
+    position: absolute;
+    top: calc(50% - var(--pu-range-hit) / 2);
+    height: var(--pu-range-hit);
+    touch-action: pan-y;
+  }
+
+  /* Each end's target reaches half its size to either side of its middle, but not past where the two are parted: with
+     all the room given to one, the other's is nothing wide, at its own edge (never further: it would make a page scroll). */
+  .pu-range__end[data-end="from"] {
+    left: calc(var(--pu-range-from) * 100% - var(--pu-range-hit) / 2);
+    right: max((1 - var(--pu-range-from)) * 100% - var(--pu-range-hit) / 2, min((1 - var(--pu-range-from)) * 100% + var(--pu-range-hit) / 2, (1 - var(--pu-range-part)) * 100%));
+  }
+
+  .pu-range__end[data-end="to"] {
+    left: max(var(--pu-range-to) * 100% - var(--pu-range-hit) / 2, min(var(--pu-range-to) * 100% + var(--pu-range-hit) / 2, var(--pu-range-part) * 100%));
+    right: calc((1 - var(--pu-range-to)) * 100% - var(--pu-range-hit) / 2);
+  }
+
+  .pu-range__dot {
+    position: absolute;
+    top: calc(50% - var(--pu-range-end) / 2);
+    width: var(--pu-range-end);
+    height: var(--pu-range-end);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-ink-1);
+    box-shadow: 0 0 0 1.5px var(--pu-range-ring);
+    pointer-events: none;
+  }
+
+  /* On a paint an end stands on the work, so it is the same in both themes: light in a dark ring. */
+  .pu-range[data-paint] .pu-range__dot {
+    background: var(--pu-range-over);
+  }
+
+  .pu-range__end[data-end="from"] > .pu-range__dot {
+    left: calc((var(--pu-range-hit) - var(--pu-range-end)) / 2);
+  }
+
+  .pu-range__end[data-end="to"] > .pu-range__dot {
+    right: calc((var(--pu-range-hit) - var(--pu-range-end)) / 2);
+  }
+
+  .pu-range__end:hover:not([aria-disabled]) > .pu-range__dot {
+    box-shadow: 0 0 0 2px var(--pu-range-ring);
+  }
+
+  .pu-range[data-keyed="here"] .pu-range__dot,
+  .pu-range[data-keyed="here"] .pu-range__end:hover > .pu-range__dot {
+    box-shadow: 0 0 0 2px var(--pu-key);
+  }
+
+  .pu-range__end:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-range .pu-range__end:focus-visible > .pu-range__dot {
+    box-shadow:
+      0 0 0 1.5px var(--pu-range-ring),
+      0 0 0 calc(1.5px + var(--pu-focus-width)) var(--pu-accent);
+  }
+
+  .pu-range[data-state="mixed"] :is(.pu-range__groove, .pu-range__bar) {
+    visibility: hidden;
+  }
+
+  .pu-range[data-state="mixed"] .pu-range__end:not(:hover, :focus-visible) > .pu-range__dot {
+    visibility: hidden;
+  }
+
+  .pu-range__mixed {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .pu-range__mixed::before,
+  .pu-range__mixed::after {
+    content: "";
+    flex: 1;
+    height: var(--pu-range-groove);
+    border-radius: 2px;
+    background: var(--pu-well-hover);
+  }
+
+  /* Over the rows round it while it is dragged; the ends stand over the tag's shadow. */
+  .pu-range[data-dragging] .pu-range__lane {
+    z-index: var(--pu-z-raised);
+  }
+
+  .pu-range__tag {
+    position: absolute;
+    bottom: calc(50% + var(--pu-range-end) / 2 + 6px);
+    left: calc((var(--pu-range-from) + var(--pu-range-to)) * 50%);
+    translate: -50%;
+    padding: 3px 6px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .pu-range__tag[data-of="from"] {
+    left: calc(var(--pu-range-from) * 100%);
+  }
+
+  .pu-range__tag[data-of="to"] {
+    left: calc(var(--pu-range-to) * 100%);
+  }
+
+  /* In its sheet: the track whole, then the two Dials. */
+  .pu-range__sheet {
+    display: grid;
+    gap: var(--pu-space-4);
+  }
+
+  .pu-range[data-form="sheet"] {
+    padding: var(--pu-space-6) var(--pu-row-inset) 0;
+  }
+
+  @media (forced-colors: active) {
+    .pu-angle__dial {
+      border: 1.5px solid GrayText;
+    }
+
+    .pu-angle__dial[role] {
+      border: 1.5px solid ButtonText;
+    }
+
+    .pu-angle .pu-angle__needle,
+    .pu-angle[data-keyed] .pu-angle__needle {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-pair__row {
+      border: 1px solid ButtonText;
+    }
+
+    /* The link that is on is Highlight, as every toggle is; its accent at a desk is no sign here. */
+    .pu-pair > .pu-pair__link[data-pressed],
+    .pu-pair > .pu-pair__link[data-pressed]:hover:not([data-disabled]) {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    /* The groove, the span and the ends keep their shapes in the system's colours; a paint is the work's own and stays,
+       the span on it ringed. */
+    .pu-range .pu-range__groove,
+    .pu-range[data-keyed] .pu-range__groove,
+    .pu-range__mixed::before,
+    .pu-range__mixed::after {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+
+    .pu-range__bar {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+
+    .pu-range[data-paint] .pu-range__bar {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-range .pu-range__dot,
+    .pu-range[data-paint] .pu-range__dot,
+    .pu-range[data-keyed="here"] .pu-range__dot {
+      forced-color-adjust: none;
+      background: ButtonText;
+      box-shadow: 0 0 0 2px ButtonFace;
+    }
+
+    .pu-range[data-state="loading"] .pu-range__box {
+      border: 1px solid GrayText;
+    }
+
+    .pu-range .pu-range__end:focus-visible > .pu-range__dot {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .pu-range__end:focus-visible {
+      outline: none;
+    }
+
+    .pu-range[data-state="error"] .pu-range__box {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-range__tag {
+      border: 1px solid CanvasText;
+    }
+  }
+}

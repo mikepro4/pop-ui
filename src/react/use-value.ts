@@ -70,10 +70,64 @@ const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'P
 /** The keys that step from where the value is: held together, they are one gesture. */
 const JOINED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
+/**
+ * What a part built on a value asks of it beyond its spec (Angle's turn, the two numbers of a Pair or a ValueRange):
+ * the keys, the drags, the typing and the arithmetic stay these, and only what is said here differs. Inside POP UI only.
+ */
+export type ValueCore = {
+  /** Brings a number into range before it is rounded and held inside its limits: a turn past 180° goes on from −180°. */
+  bring?: (value: number) => number;
+  /** Where an arrow with ⇧ goes from a value, in place of ten steps. */
+  leap?: (at: number, direction: 1 | -1) => number;
+  /** A drag of the part's own, about a middle (turn.ts); read once, as the part is made. */
+  turn?: (kit: DragKit) => PointerDrag;
+  /** A track longer than this number's own limits (another number on it leaves it less): its least, and its length in units. */
+  lane?: { from: number; length: number };
+  /** The element a drag along the track is measured on, when it is not the one pressed. */
+  laneElement?: () => HTMLElement | null;
+  /** A gesture begins: ends one of another number of the same thing, and says where this one then begins. */
+  before?: () => number | undefined;
+  /** Another number of the same thing is being dragged: its drag owns them both, and keys here are left alone. */
+  busy?: () => boolean;
+};
+
+/** What a drag of a part's own is given of the value: its beginning, its moves and its ends are the value's. */
+export type DragKit = {
+  off(): boolean;
+  step(): number;
+  running(): Running | null;
+  begin(at: DragAt): void;
+  /** A change of ⇧ or ⌥ carries on from where the value is: `travel` in the drag's own measure. */
+  rebase(run: Running, at: DragAt, travel: number): void;
+  /** The value goes to `to`, rounded and held inside its limits: shown, and sent as input. */
+  move(run: Running, to: number): void;
+  end(): void;
+  cancelled(gesture: string): void;
+};
+
+/** A value as the parts built on it hold it: what useValue gives, and what they need to join two into one. */
+export type ValueInside = UseValue & {
+  /** On the element of the part's own drag (`turn`); undefined for a value with none. */
+  turnProps: (PointerHandlers & { onDoubleClick(event?: { currentTarget: Element }): void }) | undefined;
+  /** Writes a number to the field and to what `draw` draws, outside React. */
+  show(value: number): void;
+  /** The number as it is written, and as a reader hears it, with its unit's name. */
+  write(value: number): string;
+  say(value: number): string;
+  /** Ends whatever gesture is live: a held key or typing with its commit, a drag with its cancel. Says where it left the value. */
+  settle(): number | undefined;
+  /** A drag (a scrub, a track, a turn) is live. */
+  dragged(): boolean;
+};
+
 export function useValue(options: UseValueOptions): UseValue {
+  return useValueInside(options);
+}
+
+export function useValueInside(options: UseValueOptions, core: ValueCore = {}): ValueInside {
   const messages = useMessages();
   const locale = useSyncExternalStore(subscribeToLanguage, languageNow, languageOnServer);
-  const latest = useLatest({ options, messages, locale });
+  const latest = useLatest({ options, messages, locale, core });
 
   const [scrubbing, setScrubbing] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -100,7 +154,7 @@ export function useValue(options: UseValueOptions): UseValue {
     /** The value a gesture begins from: the one given, or a commit of ours the application has not applied yet. */
     const held = () => hold.read(now().value);
     const precision = () => now().precision ?? precisionOf(now().step);
-    const settle = (value: number) => settleValue(value, { min: now().min, max: now().max, precision: precision() });
+    const settle = (value: number) => settleValue(latest.current.core.bring?.(value) ?? value, { min: now().min, max: now().max, precision: precision() });
     const write = (value: number) => {
       const o = now();
       return o.format ? o.format(value) : writeValue(value, { locale: latest.current.locale, decimals: decimalsOf(o.step), precision: precision() });
@@ -135,7 +189,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const drags = useMemo(() => {
     const { now, held, settle, show, sendInput, commit } = tools;
     const begin = (at: DragAt): Running => {
-      const from = settleOthers.current() ?? held();
+      const from = settleOthers.current() ?? latest.current.core.before?.() ?? held();
       return { gesture: at.gesture, from, back: hold.start(from), current: from, factor: stepFactor(at), base: from, baseAt: 0, lastAt: 0, sent: false };
     };
     const rebase = (run: Running, at: DragAt, travel: number) => {
@@ -214,10 +268,11 @@ export function useValue(options: UseValueOptions): UseValue {
         if (!run) return;
         rebase(run, at, at.dx);
         const o = now();
-        const range = o.min !== undefined && o.max !== undefined ? o.max - o.min : o.step * 100;
+        const { lane } = latest.current.core;
+        const range = lane?.length ?? (o.min !== undefined && o.max !== undefined ? o.max - o.min : o.step * 100);
         const speed = run.factor < 1 ? run.factor : 1;
         const grid = o.step * run.factor;
-        const origin = o.min ?? 0;
+        const origin = lane?.from ?? o.min ?? 0;
         const raw = run.base + (at.dx - run.baseAt) * range * speed;
         const value = settle(grid > 0 ? origin + Math.round((raw - origin) / grid) * grid : raw);
         show(value);
@@ -236,15 +291,41 @@ export function useValue(options: UseValueOptions): UseValue {
       },
     });
 
+    const kit: DragKit = {
+      off: () => !!now().disabled,
+      step: () => now().step,
+      running: () => pointer.current,
+      begin: (at) => {
+        pointer.current = begin(at);
+        setDragging(true);
+      },
+      rebase,
+      move: (run, to) => {
+        const value = settle(to);
+        show(value);
+        sendInput(run, value);
+      },
+      end: () => {
+        const run = pointer.current;
+        if (!run) return;
+        setDragging(false);
+        end(run);
+      },
+      cancelled: (gesture) => {
+        setDragging(false);
+        cancelled(gesture);
+      },
+    };
     return {
       scrub: createPointerDrag(scrubOptions, 'scrub'),
       track: createPointerDrag(trackOptions, 'drag'),
+      turn: latest.current.core.turn?.(kit),
     };
   }, [tools]);
 
   const handlersFor = useCallback(
     (drag: PointerDrag): PointerHandlers => ({
-      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => drag.press(event.nativeEvent, event.currentTarget),
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => drag.press(event.nativeEvent, latest.current.core.laneElement?.() ?? event.currentTarget),
       onPointerMove: (event: ReactPointerEvent<HTMLElement>) => drag.move(event.nativeEvent),
       onPointerUp: (event: ReactPointerEvent<HTMLElement>) => drag.release(event.nativeEvent),
       onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => drag.abort(event.nativeEvent),
@@ -285,6 +366,9 @@ export function useValue(options: UseValueOptions): UseValue {
   const keyTarget = useCallback(
     (event: { key: string; shiftKey: boolean; altKey: boolean }, at: number, across: boolean): number | undefined => {
       const o = tools.now();
+      const { leap } = latest.current.core;
+      if (leap && event.shiftKey && /^Arrow(Up|Down)$/.test(event.key)) return leap(at, event.key === 'ArrowUp' ? 1 : -1);
+      if (leap && event.shiftKey && across && /^Arrow/.test(event.key)) return leap(at, event.key === 'ArrowRight' ? 1 : -1);
       const one = o.step * stepFactor(event);
       switch (event.key) {
         case 'ArrowUp':
@@ -336,7 +420,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>, across = false) => {
       const o = tools.now();
-      if (o.disabled || pointer.current || event.metaKey || event.ctrlKey || !STEP_KEYS.has(event.key)) return;
+      if (o.disabled || pointer.current || latest.current.core.busy?.() || event.metaKey || event.ctrlKey || !STEP_KEYS.has(event.key)) return;
       if (keyTarget(event, o.value, across) === undefined) return;
       event.preventDefault();
       if (escaped.ignores(event)) return;
@@ -378,7 +462,7 @@ export function useValue(options: UseValueOptions): UseValue {
         view.addEventListener('keydown', esc, true);
         view.addEventListener('blur', stop);
         element.addEventListener('blur', stop);
-        const from = tools.held();
+        const from = latest.current.core.before?.() ?? tools.held();
         run = {
           down: new Set(),
           joins,
@@ -413,6 +497,7 @@ export function useValue(options: UseValueOptions): UseValue {
   const cancel = useCallback(() => {
     drags.scrub.cancel();
     drags.track.cancel();
+    drags.turn?.cancel();
     endKey(true);
   }, [drags, endKey]);
 
@@ -422,6 +507,7 @@ export function useValue(options: UseValueOptions): UseValue {
     () => () => {
       drags.scrub.dispose();
       drags.track.dispose();
+      drags.turn?.dispose();
       pointer.current = null;
       keyRun.current?.detach();
       keyRun.current = null;
@@ -546,7 +632,7 @@ export function useValue(options: UseValueOptions): UseValue {
         return;
       }
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown' && event.key !== 'PageUp' && event.key !== 'PageDown') return;
-      if (o.disabled || pointer.current) return;
+      if (o.disabled || pointer.current || latest.current.core.busy?.()) return;
       event.preventDefault();
       let at = session.current;
       if (draftRef.current !== null) {
@@ -580,6 +666,18 @@ export function useValue(options: UseValueOptions): UseValue {
   const onKeyUp = useCallback((event: ReactKeyboardEvent<HTMLElement>) => release(event.key), [release]);
 
   const scrubProps = useMemo(() => ({ ...handlersFor(drags.scrub), onDoubleClick }), [handlersFor, drags, onDoubleClick]);
+  const turnProps = useMemo(() => (drags.turn ? { ...handlersFor(drags.turn), onDoubleClick } : undefined), [handlersFor, drags, onDoubleClick]);
+  const write = (at: number): string => (Number.isFinite(at) ? tools.write(at) : NO_VALUE);
+  const say = (at: number): string => (!Number.isFinite(at) ? messages.noValue : unitName ? `${write(at)} ${unitName}` : write(at));
+  const settleAll = useCallback((): number | undefined => {
+    const from = pointer.current?.from;
+    if (from === undefined) return settleOthers.current();
+    drags.scrub.cancel();
+    drags.track.cancel();
+    drags.turn?.cancel();
+    return from;
+  }, [drags]);
+  const dragged = useCallback(() => pointer.current !== null, []);
   const trackProps = useMemo(
     () => ({
       ...handlersFor(drags.track),
@@ -598,6 +696,12 @@ export function useValue(options: UseValueOptions): UseValue {
     said,
     scrubProps,
     trackProps,
+    turnProps,
+    show: tools.show,
+    write,
+    say,
+    settle: settleAll,
+    dragged,
     inputProps: {
       ref: inputRef,
       value: draft ?? shown,

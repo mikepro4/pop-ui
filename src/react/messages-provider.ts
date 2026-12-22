@@ -20,6 +20,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.looking || messages.looking) joined.looking = { ...above.looking, ...messages.looking };
       if (above.choices || messages.choices) joined.choices = { ...above.choices, ...messages.choices };
       if (above.lists || messages.lists) joined.lists = { ...above.lists, ...messages.lists };
+      if (above.numbers || messages.numbers) joined.numbers = { ...above.numbers, ...messages.numbers };
       return joined;
     },
     [above, messages],

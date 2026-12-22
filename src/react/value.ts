@@ -28,7 +28,7 @@ import { joinRefs } from './parts.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
 export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
-import { NO_VALUE, useValue } from './use-value.ts';
+import { NO_VALUE, useValueInside, type ValueCore, type ValueInside } from './use-value.ts';
 
 /** The fourteen states. Shown on the element as data-state; never invented by a consumer. */
 export type ValueState =
@@ -80,7 +80,7 @@ export type ValueProps = Omit<ValueSpec, 'value'> &
 
 /** What a Value and a ValueRow share: the number in force, the hook, and the elements a gesture writes to. */
 export type ValueControl = {
-  v: UseValue;
+  v: ValueInside;
   value: number;
   /** A commit of a gesture made elsewhere for this value (a dial in a sheet): kept as the value's own. */
   commit: (commit: Commit<number>) => void;
@@ -111,7 +111,7 @@ export function fillOf(value: number, min = 0, max = 1): { left: number; width: 
 const percent = (x: number) => `${Number(x.toFixed(4))}%`;
 
 /** The hook behind every Value: controlled or uncontrolled, drawn by ref during a gesture, set right after it. */
-export function useValueControl(props: ValueProps): ValueControl {
+export function useValueControl(props: ValueProps, core: ValueCore & { draw?: (at: number, written: string) => void } = {}): ValueControl {
   const messages = useMessages();
   const controlled = props.value !== undefined;
   const [own, setOwn] = useState<number>(() => props.defaultValue ?? props.resetValue);
@@ -124,6 +124,8 @@ export function useValueControl(props: ValueProps): ValueControl {
   const number = useRef<HTMLElement | null>(null);
   const latest = useRef(props);
   latest.current = props;
+  const drawMore = useRef(core.draw);
+  drawMore.current = core.draw;
 
   const unitWord = (p: ValueProps) => (p.unit ? (messages.units[p.unit] ?? p.unit) : '');
 
@@ -166,13 +168,16 @@ export function useValueControl(props: ValueProps): ValueControl {
     step: props.step,
     resetValue: props.resetValue,
     disabled: !!props.disabled || !!props.loading,
-    draw: (at, written) => draw(at, written),
+    draw: (at, written) => {
+      draw(at, written);
+      drawMore.current?.(at, written);
+    },
     onCommit: (commit) => commitOwn(commit),
     onCancel: (from, gesture) => cancelOwn(from, gesture),
   };
   if (props.onInput) options.onInput = (next, gesture) => latest.current.onInput?.(next, gesture);
   for (const key of SPEC_KEYS) if (props[key] !== undefined) (options as Record<string, unknown>)[key] = props[key];
-  const v = useValue(options);
+  const v = useValueInside(options, core);
 
   // After every render, what a gesture wrote by ref is drawn again from the props (not during a drag), or from a
   // commit the application has not applied yet (v.value).
@@ -238,8 +243,8 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
  * Copy, Paste, Select all) inside a context-menu provider, the browser's own outside one, and a finger's long press
  * there is the system's. At rest the same number is the value, whose menu every way opens.
  */
-export function useFieldTyping(own: () => HTMLElement | null | undefined): {
-  onPointerDownCapture(event: { timeStamp: number; button: number; ctrlKey: boolean; pointerType: string }): void;
+export function useFieldTyping(own: (at: Element | null) => HTMLElement | null | undefined): {
+  onPointerDownCapture(event: { target?: EventTarget | null; timeStamp: number; button: number; ctrlKey: boolean; pointerType: string }): void;
   typing(event: { target: EventTarget | null; timeStamp: number; type: string; button?: number }): boolean;
 } {
   // The press that asks for a menu (the right button, ⌃ with a click, a finger or a pen), and whether the field was
@@ -248,13 +253,13 @@ export function useFieldTyping(own: () => HTMLElement | null | undefined): {
   return {
     onPointerDownCapture: (event) => {
       const asks = event.button === 2 || event.ctrlKey || event.pointerType === 'touch' || event.pointerType === 'pen';
-      const input = own();
+      const input = own((event.target ?? null) as Element | null);
       pressed.current = asks ? { at: event.timeStamp, typing: !!input && input.ownerDocument.activeElement === input } : null;
     },
     typing: (event) => {
       const field = typedFieldAt(event.target as Element | null);
       if (!field) return false;
-      const input = own();
+      const input = own(event.target as Element | null);
       if (field !== input) return true;
       if (event.type === 'keydown') return true;
       const press = pressed.current;
@@ -435,18 +440,27 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
   );
 }
 
-// ------------------------------------------------------------------------------------------------ the component
+/** The menu of a value used alone: what goes on its root, and what its control does with a menu key. */
+export type ValueMenu = {
+  /** For the root: its right click, a finger or a pen held still. Its `ref` is the root's. */
+  root: Record<string, unknown>;
+  onMenuKey: (element: HTMLElement) => boolean;
+  /** Drawn after the value; null while it is closed, or inside a context-menu provider. */
+  menu: ReactElement | null;
+};
 
-/** A number: a field, or a track. One commit per gesture; Esc commits nothing. */
-export function Value(props: ValueProps): JSX.Element {
-  const control = useValueControl(props);
-  const reason = useId();
+/**
+ * The menu of a value used alone, on its root: Reset, and Copy and Paste of its number. Inside a context-menu provider,
+ * those lines and the registry's for a value after them. With `inRow`, the menu is the row's: none of its own, and a
+ * press goes on to the row.
+ */
+export function useValueMenu(props: ValueProps, control: ValueControl, ref: Ref<HTMLDivElement> | undefined, inRow = false): ValueMenu {
   const rootEl = useRef<HTMLDivElement | null>(null);
   const home = () => control.well.current?.ownerDocument;
   const focusable = () => control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current;
   const field = useFieldTyping(() => control.well.current?.querySelector<HTMLElement>('input'));
   const lines = valueLines(props, control, home);
-  const items: MenuEntry[] = [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
+  const items: MenuEntry[] = inRow ? [] : [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
   // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
   // Inside a context-menu provider, the value's menu and the registry's lines for a value after it.
   const own = useOwnMenu(rootEl, items, 'value', {
@@ -458,32 +472,39 @@ export function Value(props: ValueProps): JSX.Element {
     },
     from: focusable,
   });
-  const drawn = drawValue(
-    props,
-    control,
-    {
-      onMenuKey: (element) => {
-        if (own.joined && typedFieldAt(element)) return false;
-        if (!props.loading) own.show(placeAt(element), element);
-        return true;
-      },
-      root: {
-        ...own.handlers,
-        onKeyDown: undefined,
-        // Its number field being typed in is a field: its right click and a finger's long press are left alone.
-        onPointerDownCapture: field.onPointerDownCapture,
-        onPointerDown: (event: Parameters<typeof own.handlers.onPointerDown>[0]) => {
-          if (!field.typing(event)) own.handlers.onPointerDown(event);
-        },
-        onContextMenu: (event: Parameters<typeof own.handlers.onContextMenu>[0]) => {
-          if (!field.typing(event)) own.handlers.onContextMenu(event);
-        },
-        ...own.attributes,
-        ref: joinRefs<HTMLDivElement | null>(rootEl, props.ref),
-      },
+  if (inRow) return { root: { ref: joinRefs<HTMLDivElement | null>(rootEl, ref) }, onMenuKey: () => false, menu: null };
+  return {
+    onMenuKey: (element) => {
+      if (own.joined && typedFieldAt(element)) return false;
+      if (!props.loading) own.show(placeAt(element), element);
+      return true;
     },
-    { reason },
-  );
+    root: {
+      ...own.handlers,
+      onKeyDown: undefined,
+      // Its number field being typed in is a field: its right click and a finger's long press are left alone.
+      onPointerDownCapture: field.onPointerDownCapture,
+      onPointerDown: (event: Parameters<typeof own.handlers.onPointerDown>[0]) => {
+        if (!field.typing(event)) own.handlers.onPointerDown(event);
+      },
+      onContextMenu: (event: Parameters<typeof own.handlers.onContextMenu>[0]) => {
+        if (!field.typing(event)) own.handlers.onContextMenu(event);
+      },
+      ...own.attributes,
+      ref: joinRefs<HTMLDivElement | null>(rootEl, ref),
+    },
+    menu: own.menu,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ the component
+
+/** A number: a field, or a track. One commit per gesture; Esc commits nothing. */
+export function Value(props: ValueProps): JSX.Element {
+  const control = useValueControl(props);
+  const reason = useId();
+  const own = useValueMenu(props, control, props.ref);
+  const drawn = drawValue(props, control, { onMenuKey: own.onMenuKey, root: own.root }, { reason });
   if (!own.menu) return drawn;
   return h(Fragment, null, drawn, own.menu);
 }

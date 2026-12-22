@@ -10,6 +10,7 @@ import type { FrameMessages } from './frame-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { ListsMessages } from './lists-messages.ts';
+import type { NumbersMessages } from './numbers-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -76,6 +77,8 @@ export type Messages = {
   choices?: Partial<ChoiceMessages>;
   /** The words of Chips and ListItem; theirs are in lists-messages.ts. */
   lists?: Partial<ListsMessages>;
+  /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
+  numbers?: Partial<NumbersMessages>;
 };
 
 export const MESSAGES: Messages = {

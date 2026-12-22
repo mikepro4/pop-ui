@@ -587,3 +587,35 @@ test('several at once and an item of a list, from dist: the parts render on a se
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('the numbers in other shapes, from dist: they render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Angle', 'Pair', 'ValueRange']) assert.equal(typeof draft[name], 'function', name);
+  const sides = [{ label: 'Width', prefix: 'W', step: 1, resetValue: 1 }, { label: 'Height', prefix: 'H', step: 1, resetValue: 1 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Angle, { label: 'Turn', value: 45, resetValue: 0, onCommit() {} }),
+      h(draft.Pair, { label: 'Size', value: [40, 50], sides, linked: true, onLink() {}, onCommit() {} }),
+      h(draft.ValueRange, { label: 'Levels', value: [0.2, 0.7], min: 0, max: 1, step: 0.01, resetValue: [0, 1], onCommit() {} }),
+    ),
+  );
+  assert.match(html, /role="slider"[^>]*aria-label="Turn, dial"[^>]*aria-valuetext="45 degrees"/);
+  assert.match(html, /role="group" aria-label="Size"/);
+  assert.match(html, /aria-label="Keep the proportion"/);
+  assert.match(html, /aria-label="Levels, from"[^>]*aria-valuemax="0.7"/);
+  assert.match(html, /--pu-range-from:0.2;--pu-range-to:0.7/);
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
+  // carries a Value with its menu, the Dial and the Sheet its phone form turns it in: Angle 39040, Pair 40707,
+  // ValueRange 37950 measured (a ValueRow, which carries the same, 39007; the three with it 46963).
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { Angle: 42900, Pair: 44800, ValueRange: 41700 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
