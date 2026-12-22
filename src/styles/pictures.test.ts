@@ -54,6 +54,33 @@ test('what lies on the picture follows the hand at once, is cut at the well’s 
   assert.equal(decl(focus, '.pu-focuspoint__crop', 'box-shadow'), 'inset 0 0 0 var(--pu-focuspoint-crop-line) var(--pu-canvas-handle)');
 });
 
+test('under a finger Focus’s picture is held to 60% of the window’s height, so there is always page beside it to scroll by; at a desk it takes its whole width', () => {
+  const rule = decl(focus, '.pu-focuspoint .pu-frame__picture', 'max-width')!;
+  assert.equal(decl(focus, '.pu-focuspoint .pu-frame__picture', 'margin-inline'), 'auto', 'in the middle of its place');
+  const tokens = sheets.find((s) => s.file === 'tokens.css')!.blocks.flatMap((b) => b.decls);
+  const most = tokens.find((d) => d.prop === '--pu-focuspoint-picture-most')!.value;
+  /** The most it may be wide, worked out from the stylesheets as written. */
+  const widest = (scope: keyof typeof PRELUDE, place: number, window: number, ratio: number): number => {
+    const held = props(blockOf(sheets, PRELUDE[scope])).get('--pu-focuspoint-held')!;
+    const sum = rule
+      .replaceAll('var(--pu-focuspoint-picture-most)', `(${most})`)
+      .replaceAll('var(--pu-viewport-h)', String(window))
+      .replaceAll('var(--pu-focuspoint-ratio)', String(ratio))
+      .replaceAll('var(--pu-focuspoint-held)', held)
+      .replaceAll('100%', String(place))
+      .replaceAll('calc(', '(')
+      .replaceAll('max(', 'Math.max(');
+    assert.match(sum, /^([\d\s.+\-*/(),]|Math\.max)+$/, sum);
+    return new Function(`return ${sum};`)() as number;
+  };
+  for (const [window, ratio] of [[390, 16 / 9], [844, 1 / 3], [844, 9 / 16]] as const) {
+    const wide = Math.min(812, widest('touch', 812, window, ratio));
+    assert.ok(Math.abs(wide / ratio - window * 0.6) < 0.01, `${ratio} in a window ${window} px tall: ${wide / ratio} px`);
+    for (const desk of ['compact', 'comfortable'] as const) assert.ok(widest(desk, 812, window, ratio) >= 812, desk);
+  }
+  assert.ok(widest('touch', 358, 844, 16 / 9) > 358, 'one that is not so tall keeps its width under a finger too');
+});
+
 test('the rows of the list are straight, parted by a real top border, unseen on the first of a group and on a heading; the search and the count stay', () => {
   for (const part of ['.pu-fontpicker__row', '.pu-fontpicker__heading']) {
     assert.equal(decl(fonts, part, 'border-radius'), '0', part);
@@ -65,6 +92,8 @@ test('the rows of the list are straight, parted by a real top border, unseen on 
   assert.equal(decl(fonts, '.pu-fontpicker__panel > .pu-fontpicker__scroll', 'overflow-y'), 'auto');
   assert.equal(decl(fonts, '.pu-fontpicker__panel[data-touch] > .pu-fontpicker__search', 'position'), 'sticky');
   assert.equal(decl(fonts, '.pu-fontpicker__query', 'font'), 'var(--pu-font-field)', '16 px under a finger, so a phone does not zoom');
+  // A name is as wide as itself at the row's start, so one read the other way still stands there, and is cut at its end.
+  assert.deepEqual([decl(fonts, '.pu-fontpicker__name', 'flex'), decl(fonts, '.pu-fontpicker__name', 'margin-inline-end')], ['0 1 auto', 'auto']);
 });
 
 test('a contrast theme: the tile and the veil keep an edge, the crop and the kept parts are drawn, the row in hand is Highlight', () => {

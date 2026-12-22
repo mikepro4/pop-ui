@@ -9,6 +9,13 @@
  *   chosen     the body's ring in the accent (a press, or a finger's tap before it moves)
  *   disabled   at 40%, nothing moves
  *   loading    the well breathes (the Frame's)
+ *
+ * The names in the dashed rings are moved aside by the part when two would lie on each other.
+ *
+ * On the picture every finger is the part's, so under a finger the picture never takes more than
+ * --pu-focuspoint-picture-most of the window's height (it narrows instead, in the middle of its place): there is always
+ * page beside it to scroll by, a tall picture and a phone turned on its side too. At a desk it takes its place's whole
+ * width.
  */
 
 @layer pop-ui.components {
@@ -17,8 +24,17 @@
     --pu-focuspoint-crop-line: 1.5px;
     --pu-focuspoint-kept: rgb(255 255 255 / 0.6);
     --pu-focuspoint-kept-under: rgb(0 0 0 / 0.25);
+    /* The shape of the picture's well, written by the part. */
+    --pu-focuspoint-ratio: 1.7778;
 
     min-width: 0;
+  }
+
+  /* --pu-focuspoint-held is the scope's switch (1 under a finger, 0 at a desk): at a desk the second term, the whole
+     width, is always the larger. */
+  .pu-focuspoint .pu-frame__picture {
+    max-width: max(calc(var(--pu-focuspoint-picture-most) * var(--pu-focuspoint-ratio)), calc(100% * (1 - var(--pu-focuspoint-held))));
+    margin-inline: auto;
   }
 
   /* The picture in its place of the well: a wide one stands across the middle. */

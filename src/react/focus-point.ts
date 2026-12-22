@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -24,8 +25,9 @@ import {
 } from 'react';
 import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
-import { cornerEdges, CORNERS, edgesTo, isCropped, keptBox, leastOf, moveSpot, pointTo, shapeName, standing, wellOf, type Corner, type Crop, type FocusValue, type Spot } from './focus-point-math.ts';
+import { cornerEdges, CORNERS, edgesTo, isCropped, isShape, keptBox, leastOf, moveSpot, placeNames, pointTo, shapeName, standing, STEP, wellOf, type Corner, type Crop, type FocusValue, type Spot } from './focus-point-math.ts';
 import { useTouchScope } from './density.ts';
+import { isRtl } from './float.ts';
 import { FrameBase } from './frame.ts';
 import { FrameContext, type FrameGeometry, type Mods } from './frame-view.ts';
 import { useGestureEnds } from './gesture-ends.ts';
@@ -54,7 +56,7 @@ export type FocusProps = ValueEvents<FocusValue> & {
   ratio: number;
   /** The crop's handles and numbers. Default true. A crop given is drawn either way. */
   crop?: boolean;
-  /** The least the crop keeps, as a share of each side. Default 0.1. */
+  /** The least the crop keeps, as a share of each side. Default 0.1; never less than 0.01, an arrow's step. */
   least?: number;
   /** Shapes of boxes (width over height) whose kept part is drawn round the point. */
   boxes?: readonly number[];
@@ -133,9 +135,6 @@ type MarksProps = {
 type Seen = { left: number; top: number; right: number; bottom: number };
 
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-/** An arrow's step, in shares of the picture. */
-const STEP = 0.01;
-
 const middle = (value: FocusValue, spot: Spot, least: number): { x: number; y: number } => {
   const now = standing(value, least);
   if (spot === 'point') return now;
@@ -162,6 +161,16 @@ function Marks(props: MarksProps): JSX.Element {
   const shade = useRef<HTMLDivElement | null>(null);
   const ring = useRef<HTMLDivElement | null>(null);
   const kept = useRef(new Map<number, HTMLElement>()).current;
+  // The names in the kept boxes as they are laid out, read when they change and not as they move: which of two that would
+  // lie on each other steps aside is worked out from their sizes.
+  const names = useRef<{ rtl: boolean; sizes: Map<number, { width: number; height: number }> }>({ rtl: false, sizes: new Map() });
+  useBrowserLayoutEffect(() => {
+    const sizes = new Map([...kept].map(([i, el]) => {
+      const name = el.firstElementChild as HTMLElement | null;
+      return [i, { width: name?.offsetWidth ?? 0, height: name?.offsetHeight ?? 0 }] as const;
+    }));
+    names.current = { rtl: isRtl(shade.current), sizes };
+  }, [boxes.map(shapeName).join(' '), geometry.width, geometry.height]);
 
   const paint = (value: FocusValue): void => {
     const { geometry: geo, props: p, words: w, well: box } = latest.current;
@@ -210,7 +219,20 @@ function Marks(props: MarksProps): JSX.Element {
       body.current.setAttribute('aria-label', `${w.moveCrop}, ${where}`);
       body.current.setAttribute('aria-valuenow', String(inPercent(now.crop.left)));
     }
-    for (const [i, el] of kept) lay(el, seen(keptBox(value, p.ratio, p.boxes[i] ?? 1)));
+    const parts = [...kept].map(([i, el]) => ({ i, el, part: seen(keptBox(value, p.ratio, p.boxes[i] ?? 1)) }));
+    for (const { el, part } of parts) lay(el, part);
+    if (!parts.length || !(geo.width > 0) || !(geo.height > 0)) return;
+    const { rtl, sizes } = names.current;
+    const places = placeNames(
+      parts.map(({ i, part }) => ({ left: part.left * geo.width, top: part.top * geo.height, right: part.right * geo.width, width: 0, height: 0, ...sizes.get(i) })),
+      rtl,
+    );
+    parts.forEach(({ el }, n) => {
+      const name = el.firstElementChild as HTMLElement | null;
+      if (!name) return;
+      name.style.insetInlineStart = `${Math.round(places[n]!.along)}px`;
+      name.style.top = `${Math.round(places[n]!.down)}px`;
+    });
   };
   const painter = useLatest(paint);
 
@@ -328,6 +350,9 @@ function Marks(props: MarksProps): JSX.Element {
   };
 
   const some = isCropped(shown, least);
+  // The body is hidden by `paint` alone, once the keyboard has left it: hidden by React first, as the crop went, a
+  // browser would take the keyboard from it and give it to nothing. So what React writes is how it was first drawn.
+  const [bare] = useState(!some);
   const where = whereIs(shown, 'crop', least, words);
   return h(
     'div',
@@ -352,7 +377,7 @@ function Marks(props: MarksProps): JSX.Element {
           type: 'button',
           role: 'slider',
           className: 'pu-focuspoint__body',
-          hidden: !some,
+          hidden: bare,
           'aria-roledescription': handleWord,
           'aria-label': `${words.moveCrop}, ${where}`,
           'aria-valuemin': 0,
@@ -416,7 +441,6 @@ function Foot(props: FootProps): JSX.Element {
 
 // ---------------------------------------------------------------------------------------------------- the part
 
-const NO_BOXES: readonly number[] = [];
 const sameFocus = (a: FocusValue, b: FocusValue): boolean => {
   if (a === b) return true;
   const [c, d] = [a.crop ?? null, b.crop ?? null];
@@ -424,7 +448,8 @@ const sameFocus = (a: FocusValue, b: FocusValue): boolean => {
 };
 
 export function Focus(props: FocusProps): JSX.Element {
-  const { value: given, picture, ratio, crop = true, boxes = NO_BOXES, title, actions, label, loading = false, disabled = false } = props;
+  const { value: given, picture, ratio, crop = true, title, actions, label, loading = false, disabled = false } = props;
+  const boxes = (props.boxes ?? []).filter(isShape);
   const words = usePicturesMessages();
   const least = leastOf(props.least);
   const off = disabled !== false;
@@ -470,8 +495,10 @@ export function Focus(props: FocusProps): JSX.Element {
       const { says } = close(commit.gesture) ?? next.current;
       fresh.current = commit.value;
       const answer: unknown = latest.current.props.onCommit(commit);
-      // What the application refused has not moved: it is not said.
-      if (answer !== false) announce(latest.current.words.nowAt(commit.label, says(commit.value)), root.current?.ownerDocument);
+      // What the application refused has not moved: a gesture that ended this one begins where it began, and it is not
+      // said.
+      if (answer === false) fresh.current = commit.from;
+      else announce(latest.current.words.nowAt(commit.label, says(commit.value)), root.current?.ownerDocument);
       return answer as void;
     },
     onCancel: (from, gesture) => {
@@ -626,7 +653,14 @@ export function Focus(props: FocusProps): JSX.Element {
 
   return h(
     'div',
-    { ref: joinRefs<HTMLDivElement | null>(root, props.ref), className: 'pu-focuspoint', 'data-disabled': off || undefined, onKeyDownCapture },
+    {
+      ref: joinRefs<HTMLDivElement | null>(root, props.ref),
+      className: 'pu-focuspoint',
+      'data-disabled': off || undefined,
+      // By which the picture narrows under a finger, to keep within its height.
+      style: { '--pu-focuspoint-ratio': String(well.ratio) } as CSSProperties,
+      onKeyDownCapture,
+    },
     h(FrameBase, {
       ref: frame,
       title: title ?? words.focus,

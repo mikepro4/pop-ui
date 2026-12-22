@@ -1,14 +1,14 @@
 // Focus: its handles, its crop, its numbers, its words; two gestures at once; the keys while something is dragged; a
 // picture wider than its well, scaled, still coming.
-import { dom, key, pointer, wheel } from './dom.test-helper.ts';
+import { dom, hidingTakesFocus, key, pointer, wheel } from './dom.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import type { FocusValue } from './focus-point.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { drag, down, lay, mountFocus, move, press, START, up } from './focus.test-helper.ts';
-import { cleanup, press as click, rightClick } from './render.test-helper.ts';
+import { cleanup, press as click, rightClick, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 
 useTestClock();
@@ -97,6 +97,18 @@ test('while it moves nothing of the picture is drawn by React: the handles, the 
 
 // ------------------------------------------------------------------------------------------ two gestures at once
 
+test('a gesture that ends another begins where that one ended, though the application draws no input', async () => {
+  const s = mountFocus('C');
+  await down(s.point(), [10, 10], { pointerId: 1 });
+  await move(s.point(), [50, 10], { pointerId: 1 });
+  // A number's scrub is not told by a press: its first input is what ends the drag, and begins in the same breath.
+  await drag(s.letter(2), [[10, 10], [20, 10], [30, 10]], { pointerId: 2 });
+  await up(s.point(), [50, 10], { pointerId: 1 });
+  assert.deepEqual(ends(s), [2, 0]);
+  assert.deepEqual(s.probe.commits[1]!.from, s.probe.commits[0]!.value);
+  assert.deepEqual(s.probe.commits[1]!.value, { x: 0.6, y: 0.5, crop: { ...START.crop!, left: 0.3 } });
+});
+
 test('two handles dragged at once, a finger’s and a mouse’s: the second ends the first with its commit, which is not heard again', async () => {
   const s = mountFocus('C');
   await down(s.point(), [10, 10], { pointerId: 1 });
@@ -182,6 +194,25 @@ test('while something is dragged the keys are left alone, on any of its parts; �
   dom.removeEventListener('keydown', hear);
 });
 
+test('while something is dragged the view stays as it is: ⌘ with + and −, however they are typed; after it they zoom again', async () => {
+  const s = mountFocus('C');
+  const view = (): string => s.t.q('.pu-frame__view').style.transform;
+  const zoom = (name: string, el = s.point()): Promise<void> => act(async () => key(el, 'keydown', name, { metaKey: true }));
+  await zoom('=');
+  await zoom('=');
+  const at = view();
+  assert.notEqual(at, '');
+  await down(s.point(), [10, 10]);
+  await move(s.point(), [30, 10]);
+  for (const name of ['=', '+', '-', '_']) {
+    await zoom(name);
+    assert.equal(view(), at, `⌘ ${name} in a drag`);
+  }
+  await up(s.point(), [30, 10]);
+  await zoom('-');
+  assert.notEqual(view(), at);
+});
+
 test('a number stepped in its field, pressed again, goes on in one gesture; a handle pressed ends it', async () => {
   const s = mountFocus('C');
   await act(async () => s.field(0).focus());
@@ -256,7 +287,65 @@ test('under a finger a tap chooses, and only what is chosen is dragged: a handle
   assert.ok(!s.corner(0).hasAttribute('data-chosen'));
 });
 
+test('a finger held on the crop until its menu opens does not carry the crop with it as it moves on', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  const s = mountFocus('C');
+  const finger = { pointerType: 'touch' };
+  await drag(s.body(), [[100, 100]], finger);
+  assert.ok(s.body().hasAttribute('data-chosen'));
+  // Held for less, it is carried.
+  await drag(s.body(), [[100, 100], [120, 100], [140, 100]], finger);
+  assert.deepEqual(ends(s), [1, 0]);
+  s.probe.inputs.length = 0;
+  await down(s.body(), [100, 100], finger);
+  await act(async () => mock.timers.tick(450));
+  assert.deepEqual(words(), ['Reset the point to the middle', 'Show it whole']);
+  for (const x of [120, 140, 180]) await move(s.body(), [x, 100], finger);
+  await up(s.body(), [180, 100], finger);
+  assert.deepEqual([s.probe.inputs.length, ...ends(s)], [0, 1, 0]);
+});
+
 // ------------------------------------------------------------------------------------------ the picture and the menu
+
+test('least={0} is one step: a corner pulled onto the one across leaves a crop, and ⇧ takes it out again in its shape, every number there', async () => {
+  const s = mountFocus('E', START, { least: 0 });
+  await drag(s.corner(2), [[300, 200], [200, 100], [20, 20]]);
+  assert.deepEqual(crop(s), { left: 0.2, top: 0.2, right: 0.21, bottom: 0.21 });
+  assert.deepEqual([s.field(3).getAttribute('aria-valuemin'), s.field(3).value], ['21', '21'], 'its number stops there too');
+  await drag(s.corner(2), [[84, 52], [100, 60], [164, 60]], { shiftKey: true });
+  assert.deepEqual(crop(s), { left: 0.2, top: 0.2, right: 0.41, bottom: 0.41 });
+  await press(s.corner(0), 'ArrowRight', 40, { shiftKey: true });
+  for (const v of [...s.probe.inputs, ...s.probe.commits.map((c) => c.value)]) for (const n of [v.x, v.y, ...Object.values(v.crop ?? {})]) assert.ok(Number.isFinite(n), JSON.stringify(v));
+});
+
+test('numbers that are missing in what it is given are none of what it gives, says or draws', async () => {
+  const s = mountFocus('E', { x: Number.NaN, y: 0.5, crop: { left: Number.NaN, top: 0.2, right: 0.8, bottom: Infinity } }, { boxes: [Number.NaN, 1, 0, -2, Infinity] });
+  assert.equal(s.t.host.querySelectorAll('.pu-focuspoint__kept').length, 1, 'a box of no shape keeps nothing');
+  await press(s.point(), 'ArrowRight');
+  assert.deepEqual(s.probe.commits[0]!.value.x, 0.51);
+  await press(s.corner(0), 'ArrowDown');
+  assert.deepEqual(crop(s), { left: 0, top: 0.21, right: 0.8, bottom: 1 });
+  assert.ok(!/NaN|Infinity/.test(s.t.host.innerHTML));
+});
+
+test('the names of two kept boxes that start close do not lie on each other, as they are drawn and as they move', async (t) => {
+  t.after(sizeAll('pu-focuspoint__shape', 28, 14));
+  t.after(() => dom.document.documentElement.removeAttribute('dir'));
+  for (const dir of ['ltr', 'rtl']) {
+    dom.document.documentElement.setAttribute('dir', dir);
+    // The picture is 400 by 250 and the crop 240 by 150: a box of 1.6 is 240 wide, a square 150, 45 px in from it.
+    const s = mountFocus('C', START, { boxes: [1.6, 1] });
+    const places = (): string[] => Array.from(s.t.host.querySelectorAll<HTMLElement>('.pu-focuspoint__shape')).map((el) => `${el.style.insetInlineStart} ${el.style.top}`);
+    assert.deepEqual(places(), ['3px 3px', '3px 3px'], dir);
+    // The crop pulled up to 50 px: 80 wide and 50 wide, 15 px in.
+    await down(s.corner(2), [10, 200]);
+    await move(s.corner(2), [10, 100]);
+    assert.deepEqual(places(), ['3px 3px', '18px 3px'], dir);
+    await up(s.corner(2), [10, 100]);
+    cleanup();
+  }
+});
 
 test('a double press puts the point there, one commit, held inside the crop; on a handle it does nothing', async () => {
   const s = mountFocus('C');
@@ -289,21 +378,51 @@ test('its menu, on the picture, the crop and a handle: the point to the middle, 
   assert.equal(line('whole').getAttribute('aria-disabled'), 'true');
 });
 
-test('the crop taken away under the keyboard, by its menu or by an undo: the point has the keyboard', async () => {
-  const s = mountFocus('E');
-  // A thing that is hidden takes no focus, in a browser.
-  const take = s.body().focus;
-  s.body().focus = function (this: HTMLElement) {
-    if (!this.hidden) take.call(this);
-  };
+test('the crop taken away under the keyboard, by its menu, by an undo or from outside: the point has the keyboard, never nothing', async (t) => {
+  t.after(hidingTakesFocus());
+  // Drawn first with a crop, and drawn first with none: the body is there either way, hidden while there is no crop.
+  for (const start of [START, { x: 0.4, y: 0.4, crop: null }]) {
+    const s = mountFocus('E', start);
+    assert.equal(s.body().hidden, start.crop === null);
+    act(() => s.probe.set(START));
+    assert.equal(s.body().hidden, false);
+    act(() => s.body().focus());
+    same(dom.document.activeElement, s.body(), 'it takes the keyboard');
+    await act(async () => key(s.body(), 'keydown', 'F10', { shiftKey: true }));
+    click(Array.from(dom.document.querySelectorAll('.pu-menu__line')).find((el) => el.textContent?.includes('whole'))!);
+    same(dom.document.activeElement, s.point(), 'its menu');
+    assert.ok(s.body().hidden);
+    await act(async () => void s.probe.history().undo());
+    assert.equal(s.body().hidden, false, 'the crop back, its body is there');
+    act(() => s.body().focus());
+    await act(async () => void s.probe.history().redo());
+    same(dom.document.activeElement, s.point(), 'an undo or a redo');
+    act(() => s.probe.set(START));
+    act(() => s.body().focus());
+    act(() => s.probe.set({ x: 0.3, y: 0.3 }));
+    same(dom.document.activeElement, s.point(), 'a value from outside');
+    await press(s.point(), 'ArrowRight');
+    assert.equal(s.probe.value().x, 0.31, 'and the next arrow is heard');
+    // A gesture that brings the crop back shows its body at once, before anything is committed.
+    await down(s.corner(2), [10, 10]);
+    await move(s.corner(2), [-70, 10]);
+    assert.equal(s.body().hidden, false);
+    await up(s.corner(2), [-70, 10]);
+    cleanup();
+  }
+});
+
+test('an arrow held on the crop as its body loses the keyboard ends there, one commit; its repeats and its release do nothing', async () => {
+  const s = mountFocus('C');
   act(() => s.body().focus());
-  await act(async () => key(s.body(), 'keydown', 'F10', { shiftKey: true }));
-  click(Array.from(dom.document.querySelectorAll('.pu-menu__line')).find((el) => el.textContent?.includes('whole'))!);
-  same(dom.document.activeElement, s.point());
-  await act(async () => void s.probe.history().undo());
-  act(() => s.body().focus());
-  await act(async () => void s.probe.history().redo());
-  same(dom.document.activeElement, s.point());
+  await press(s.body(), 'ArrowRight', 2, {}, false);
+  assert.deepEqual(ends(s), [0, 0]);
+  act(() => s.body().blur());
+  assert.deepEqual(ends(s), [1, 0]);
+  assert.equal(crop(s)!.left, 0.23);
+  await act(async () => key(s.body(), 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(s.body(), 'keyup', 'ArrowRight'));
+  assert.deepEqual(ends(s), [1, 0]);
 });
 
 test('with no crop a corner pulled in makes one, drawn as it is made; crop={false} leaves its handles and numbers out', async () => {
@@ -373,19 +492,26 @@ test('off: no handle, no number and no key moves it; the reason is its descripti
 
 test('an image still on its way is seen by itself: the well breathes until it loads or fails', async () => {
   const done = { complete: false };
-  const s = mountFocus('C', START, {
-    picture: h('img', {
+  const coming = (name: string) =>
+    h('img', {
+      key: name,
       alt: '',
-      src: 'about:blank',
+      src: `about:blank#${name}`,
       ref: (el: HTMLImageElement | null) => void (el && Object.defineProperty(el, 'complete', { configurable: true, get: () => done.complete })),
-    }),
-  });
+    });
+  const s = mountFocus('C', START, { picture: coming('first') });
   assert.ok(s.t.q('.pu-frame').hasAttribute('data-loading'));
   await drag(s.point(), [[10, 10], [30, 10], [50, 10]]);
   assert.equal(s.probe.commits.length, 1, 'its handles work meanwhile');
-  done.complete = true;
-  await act(async () => void s.t.q('img').dispatchEvent(new dom.Event('load')));
-  assert.ok(!s.t.q('.pu-frame').hasAttribute('data-loading'));
+  // It comes, or it cannot be had: a browser says it complete either way, and the well is still.
+  for (const how of ['load', 'error']) {
+    done.complete = false;
+    s.set({ ratio: how === 'load' ? 1.6 : 1.5, picture: coming(how) });
+    assert.ok(s.t.q('.pu-frame').hasAttribute('data-loading'), how);
+    done.complete = true;
+    await act(async () => void s.t.q('img').dispatchEvent(new dom.Event(how)));
+    assert.ok(!s.t.q('.pu-frame').hasAttribute('data-loading'), how);
+  }
 });
 
 test('one part: a point outside its crop, or a crop out of order, is drawn in order and given back untouched by a cancel', async () => {

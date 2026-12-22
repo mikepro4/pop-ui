@@ -7,7 +7,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { CONSUMERS, holds, judge, judgeTwo, pageSets, typeInto, within, type Probe } from './consumers.test-helper.ts';
-import { drag, lay, mountFocus, press, START } from './focus.test-helper.ts';
+import { down, drag, lay, mountFocus, move, press, START, up } from './focus.test-helper.ts';
 import type { FocusValue } from './focus-point-math.ts';
 import { cleanup } from './render.test-helper.ts';
 
@@ -121,4 +121,25 @@ test('Focus, inside <HoldCommits>: a drag answered false, then at once another: 
   await drag(s.point(), [[10, 10], [30, 10], [50, 10]]);
   await drag(s.point(), [[10, 10], [30, 10], [50, 10]]);
   assert.deepEqual(s.probe.commits.map((c) => [c.from.x, c.value.x]), [[0.5, 0.6], [0.5, 0.6]]);
+});
+
+test('Focus, inside <HoldCommits> and outside: a gesture the application refused, ended by another: that one begins from what the application holds, not from what it refused', async () => {
+  for (const held of [false, true])
+    for (const consumer of ['R0', 'C'] as const) {
+      within.held = held;
+      const s = mountFocus(consumer);
+      const what = `${consumer}${held ? ', held' : ''}`;
+      await down(s.point(), [10, 10], { pointerId: 1 });
+      await move(s.point(), [50, 10], { pointerId: 1 });
+      // The scrub's first input ends the drag, whose commit is answered there and then.
+      await drag(s.letter(2), [[10, 10], [20, 10], [30, 10]], { pointerId: 2 });
+      await up(s.point(), [50, 10], { pointerId: 1 });
+      const [first, second] = s.probe.commits;
+      assert.equal(s.probe.commits.length, 2, what);
+      assert.equal(first!.value.x, 0.6, what);
+      const from = consumer === 'R0' ? START : first!.value;
+      assert.deepEqual(second!.from, from, what);
+      assert.deepEqual(second!.value, { ...from, crop: { ...C, left: 0.3 } }, what);
+      cleanup();
+    }
 });

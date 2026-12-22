@@ -171,6 +171,8 @@
     --pu-picturefield-acts: 0;
     /* A row of the font picker's list. */
     --pu-fontpicker-row: 32px;
+    /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+    --pu-focuspoint-held: 0;
   }
 
   [data-density="comfortable"] {
@@ -314,6 +316,8 @@
     --pu-picturefield-acts: 0;
     /* A row of the font picker's list. */
     --pu-fontpicker-row: 32px;
+    /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+    --pu-focuspoint-held: 0;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -458,6 +462,8 @@
     --pu-picturefield-acts: 1;
     /* A row of the font picker's list. */
     --pu-fontpicker-row: 52px;
+    /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+    --pu-focuspoint-held: 1;
   }
 
   @media (pointer: coarse) {
@@ -600,6 +606,8 @@
       --pu-picturefield-acts: 1;
       /* A row of the font picker's list. */
       --pu-fontpicker-row: 52px;
+      /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
+      --pu-focuspoint-held: 1;
     }
   }
 
