@@ -40,9 +40,12 @@ function part(kind: Kind): ReactNode {
 /** Menus of ours drawn now (the Menu's own sheet of lines is one), and sheets. */
 const ours = () => `${dom.document.querySelectorAll('[role="menu"]').length} menus, ${dom.document.querySelectorAll('.pu-sheet').length} sheets`;
 const words = () => Array.from(dom.document.querySelectorAll('[role="menu"] [role^="menuitem"]')).map((l) => l.textContent?.trim());
-/** A contextmenu as a browser sends it: a finger's or a pen's long press (no button), or a mouse's right click. */
-const menuAsked = (on: Element, pointerType: 'touch' | 'pen' | 'mouse') => {
-  const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, button: pointerType === 'mouse' ? 2 : -1, pointerType, pointerId: 31, clientX: 5, clientY: 5 });
+/** A contextmenu as a browser sends it: a finger's or a pen's long press (no button), or a mouse's right click, which
+ *  may come as a plain MouseEvent that names no pointer (null). */
+const menuAsked = (on: Element, pointerType: 'touch' | 'pen' | 'mouse' | null) => {
+  const init = { bubbles: true, cancelable: true, button: pointerType === 'touch' || pointerType === 'pen' ? -1 : 2, clientX: 5, clientY: 5 };
+  const event = pointerType ? new dom.PointerEvent('contextmenu', { ...init, pointerType, pointerId: 31 }) : new dom.MouseEvent('contextmenu', init);
+  assert.equal('pointerType' in event, pointerType !== null);
   act(() => void on.dispatchEvent(event));
   return event.defaultPrevented;
 };
@@ -86,31 +89,33 @@ for (const kind of Object.keys(KINDS) as Kind[])
           cleanup();
         }
     });
-    test(`${KINDS[kind]}, ${where} a provider: a mouse’s right click on its grabber or its scrim is as it was (${provided ? 'the provider’s rule' : 'the browser’s menu'})`, () => {
+    test(`${KINDS[kind]}, ${where} a provider: a mouse’s right click on its grabber or its scrim is as it was (${provided ? 'the provider’s rule' : 'the browser’s menu'}), named a mouse’s or not`, () => {
       mock.timers.enable({ apis: ['setTimeout'] });
-      for (const place of ['grabber', 'scrim'] as const) {
-        const at = open(kind, provided);
-        const el = place === 'grabber' ? at.grab : at.scrim;
-        if (!el) {
+      for (const by of ['mouse', null] as const)
+        for (const place of ['grabber', 'scrim'] as const) {
+          const at = open(kind, provided);
+          const el = place === 'grabber' ? at.grab : at.scrim;
+          if (!el) {
+            cleanup();
+            continue;
+          }
+          const before = words();
+          const prevented = menuAsked(el, by);
+          act(() => mock.timers.tick(100));
+          const said = by ? place : `${place}, no pointer named`;
+          if (!provided) {
+            assert.equal(prevented, false, `${said}: left to the browser`);
+            assert.deepEqual(words(), before, `${said}: nothing of ours`);
+          } else if (place === 'scrim') {
+            // The provider's own rule: an open sheet's scrim stands for nothing.
+            assert.equal(prevented, true, `${said}: the provider prevents it`);
+            assert.deepEqual(words(), before, `${said}: and opens nothing`);
+          } else {
+            // The grabber is bare of lines of its own: the provider answers with the menu of where it stands.
+            assert.equal(prevented, true, `${said}: the provider answers it`);
+            assert.deepEqual(words(), [...before, 'Paste here'], `${said}: the window’s menu, as before`);
+          }
           cleanup();
-          continue;
         }
-        const before = words();
-        const prevented = menuAsked(el, 'mouse');
-        act(() => mock.timers.tick(100));
-        if (!provided) {
-          assert.equal(prevented, false, `${place}: left to the browser`);
-          assert.deepEqual(words(), before, `${place}: nothing of ours`);
-        } else if (place === 'scrim') {
-          // The provider's own rule: an open sheet's scrim stands for nothing.
-          assert.equal(prevented, true, 'scrim: the provider prevents it');
-          assert.deepEqual(words(), before, 'scrim: and opens nothing');
-        } else {
-          // The grabber is bare of lines of its own: the provider answers with the menu of where it stands.
-          assert.equal(prevented, true, 'grabber: the provider answers it');
-          assert.deepEqual(words(), [...before, 'Paste here'], 'grabber: the window’s menu, as before');
-        }
-        cleanup();
-      }
     });
   }
