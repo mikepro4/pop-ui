@@ -265,7 +265,7 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
           menu: thing.menu,
           tier: 'thing',
           name: nameFrom(thing.element, thing.rule?.name),
-          count: thing.rule?.count?.(thing.element) ?? 1,
+          count: thing.rule?.count?.(thing.element) ?? (Number(thing.element.getAttribute('data-menu-count')) || 1),
         };
       }
       const surface = deepest(element, definition.surfaces ?? [], false);
