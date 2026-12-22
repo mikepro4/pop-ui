@@ -238,6 +238,14 @@ test('a pinned row stays in the page wherever the window is, and keeps the keybo
   assert.ok(m.find('#r0') === null);
 });
 
+test('a row pinned twice over (the focused one, also carried) is drawn once', async () => {
+  layout(28);
+  const m = mount(h(List, { count: 1000, pinned: [900, 2, 900], api: api() }));
+  await frame();
+  assert.deepEqual(drawn().filter((i) => i === 900), [900]);
+  m.unmount();
+});
+
 test('scrollToIndex: nearest does not move for a row in view and moves the least for one out of it; third and start', async () => {
   layout(28);
   const a = api();
