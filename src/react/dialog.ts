@@ -8,9 +8,10 @@
 // to is way-back.ts's. What is here is the window, and what a question needs that a panel does not:
 //
 //   - What was under way as it opened does not answer it (↵ held from the press that opened it, the second press of a
-//     double click), and what closes it does not press what was under it.
+//     double click, a finger already down as it came), and what closes it does not press what was under it.
 //   - The page waits whole. It does not scroll under it, and a key pressed in it is not the application's too: ⌫ over
-//     "Delete 3 layers?" does not ask to delete them again.
+//     "Delete 3 layers?" does not ask to delete them again. Nor is what draws it pressed with it, a row that opens at a
+//     press and asks its question in itself.
 //   - Focus goes back to what opened it or, with that gone, to the nearest thing left that can take it.
 //
 // Closed, it is one hidden element and listens to nothing.
@@ -30,6 +31,7 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  type SyntheticEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { neverTheBrowsers } from './choice.ts';
@@ -95,6 +97,17 @@ const WINDOW_CLOSE_MS = 100;
 const FIT: readonly Detent[] = ['fit'];
 /** Keys held beside another: an application may be watching them, and they do nothing by themselves. */
 const BESIDE = /^(Shift|Control|Alt|Meta)$/;
+
+/**
+ * An event that goes no further up React's tree, which hands on what happens in the dialog, drawn at the end of the body,
+ * to whatever draws it. The page's own listeners hear it as ever: a drag begun in it ends on the window, a list of the
+ * application's closes at a press beside it, and Esc is the layer stack's.
+ */
+const endHere = (event: SyntheticEvent): void => void (event.isPropagationStopped = () => true);
+/** What is pressed, turned, typed, copied or sent in it. */
+const ITS_OWN = Object.fromEntries(
+  ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'Wheel', 'KeyUp', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'].map((name) => [`on${name}`, endHere]),
+);
 
 /** What scrolls when it is taller than its room: the window's body, or the sheet's. */
 const scroller = (surface: Element): HTMLElement | null => surface.querySelector('.pu-sheet__body, .pu-dialog__body');
@@ -197,7 +210,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     // What had the keyboard went with it.
     const pressed = (event: PointerEvent): void => {
       if (turn.current) turn.current.press = { event, here: Boolean(el.parentElement?.contains(event.target as Node)) };
-      setTimeout(stay);
+      setTimeout(stay, 0);
     };
     doc.addEventListener('pointerdown', pressed, true);
     const stop = holdWheel(doc);
@@ -263,6 +276,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
 
   // Every key and press made in it, and in what is opened from it, on the way in and on the way out.
   const heard = {
+    ...ITS_OWN,
     onFocusCapture: (event: ReactFocusEvent<HTMLElement>): void => {
       if (turn.current && surface.current?.contains(event.target)) turn.current.at = event.target;
     },
@@ -286,9 +300,12 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       if (!mine || !byPointer(event.nativeEvent)) return;
       const { press } = mine;
       const here = surface.current?.parentElement?.contains(event.target as Node);
-      // The first press of these two opened it; or this one closed what stood over it (and, where that kept the dialog
-      // from every press, did not begin in it: a finger's click lands on what is there by then).
-      if ((!mine.click && event.detail > 1) || (here && press && (!press.here || closedALayer(press.event)))) {
+      // A finger's click lands on what is there as it lifts, wherever it went down: on what stood over the dialog and
+      // kept it from every press, or on the page before the dialog came. That one names its pointer and no press of it
+      // was heard here; a reader's names none.
+      const elsewhere = press ? !press.here : Boolean((event.nativeEvent as PointerEvent).pointerType);
+      // The first press of these two opened it; or this one began elsewhere, or closed what stood over it.
+      if ((!mine.click && event.detail > 1) || (here && (elsewhere || (press && closedALayer(press.event))))) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -301,10 +318,12 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
         if (form === 'window') holdTab(event, el);
         holdScrollKey(event, [scroller(el), el]);
       }
-      if (event.key !== 'Escape' && !BESIDE.test(event.key)) event.stopPropagation();
+      if (event.key === 'Escape' || BESIDE.test(event.key)) endHere(event);
+      else event.stopPropagation();
     },
     onContextMenu: (event: ReactMouseEvent<HTMLElement>): void => {
       if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event);
+      endHere(event);
     },
   };
 
@@ -405,7 +424,9 @@ function DialogWindow({ open, home, asked, props, children }: WindowProps): JSX.
       createElement('div', { className: 'pu-dialog__scrim', 'aria-hidden': true, onMouseDown: prevent, onClick: () => asked('scrim'), onContextMenu: prevent }),
       createElement(
         'div',
-        { className: 'pu-dialog', 'aria-modal': true, tabIndex: -1, 'data-density': 'comfortable', ...props },
+        // Out of reach by itself as it closes. The layer stack marks the whole layer inert under a question over it, and
+        // takes that mark off as the question goes, whoever else has made it inert meanwhile.
+        { className: 'pu-dialog', inert: !open || undefined, 'aria-modal': true, tabIndex: -1, 'data-density': 'comfortable', ...props },
         // What is in it is not in the row it was opened from.
         createElement(RowContext.Provider, { value: null }, children),
       ),

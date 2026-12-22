@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import { Confirm, useConfirm, type ConfirmOptions, type ConfirmProps } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { Dialog } from './dialog.ts';
+import { LibraryBrowser } from './library-browser.ts';
 import { ListItem } from './list-item.ts';
 import { MessagesProvider } from './messages-provider.ts';
 
@@ -286,6 +288,78 @@ test('what asked goes on before the question goes: the row it deletes is gone wh
   await pass(1);
   assert.equal(count('#delete-a'), 0);
   assert.equal(active().id, 'delete-b');
+});
+
+const DISCARD = { title: 'Discard changes?', confirm: 'Discard', danger: true };
+type Written = { by: 'the hook' | 'a question closed with it' | 'a question closed after it'; where: 'inside' | 'before' | 'after' };
+/** A form over the page that asks before it is left, written every way that comes to mind. */
+function Form({ by, where }: Written) {
+  const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [askIt, drawn] = useConfirm();
+  const onClose = (): void => {
+    if (by === 'the hook') void askIt(DISCARD).then((sure) => sure && setOpen(false));
+    else setAsked(true);
+  };
+  const onAnswer = (sure: boolean): void => {
+    if (sure) setOpen(false);
+    if (by === 'a question closed after it') setTimeout(() => setAsked(false), 0);
+    else setAsked(false);
+  };
+  const question = by === 'the hook' ? drawn : h(Confirm, { ...DISCARD, open: asked, onAnswer });
+  return h(
+    'main',
+    null,
+    h('button', { type: 'button', id: 'opens', onClick: () => setOpen(true) }, 'New preset'),
+    where === 'before' ? question : null,
+    h(Dialog, { open, title: 'New preset', onClose, children: h('div', null, h('input', { id: 'name' }), where === 'inside' ? question : null) }),
+    where === 'after' ? question : null,
+  );
+}
+
+test('a yes that also closes what the question was asked from, however that is written: the keyboard is on what opened that', async () => {
+  for (const by of ['the hook', 'a question closed with it', 'a question closed after it'] as const) {
+    for (const where of ['inside', 'before', 'after'] as const) {
+      const what = `${by}, drawn ${where}`;
+      const m = mount(h(Form, { by, where }));
+      focusByKeys(q('#opens'));
+      press(q('#opens'));
+      act(() => q('#name').focus());
+      await act(async () => void typeKey(active(), 'Escape'));
+      assert.equal([...dom.document.querySelectorAll('[data-pu-dialog]')].length, 2, what);
+      await act(async () => press([...dom.document.querySelectorAll<HTMLElement>('[data-tone="danger"]')].at(-1)!));
+      await pass(1);
+      // (Drawn inside, it goes with what the form holds, which stays as it was while the form closes.)
+      if (where !== 'inside') assert.equal(active().id, 'opens', `${what}: at once, not in the form as it goes`);
+      await pass(300);
+      assert.equal(active().id, 'opens', what);
+      assert.deepEqual([count('[data-pu-dialog]'), count('[inert]')], [0, 0], what);
+      m.unmount();
+    }
+  }
+});
+
+test('the same of a library’s window, which goes without a close', async () => {
+  function Library() {
+    const [open, setOpen] = useState(false);
+    const [askIt, question] = useConfirm();
+    const foot = h('button', { type: 'button', id: 'clear', onClick: () => void askIt(DISCARD).then((sure) => sure && setOpen(false)) }, 'Clear');
+    return h(
+      'main',
+      null,
+      h('button', { type: 'button', id: 'opens', onClick: () => setOpen(true) }, 'Library'),
+      h(LibraryBrowser, { open, onOpenChange: setOpen, kinds: [{ id: 'all', label: 'All' }], kind: 'all', onKind() {}, items: [], renderPicture: () => null, onAdd() {}, foot }),
+      question,
+    );
+  }
+  mount(h(Library));
+  focusByKeys(q('#opens'));
+  press(q('#opens'));
+  act(() => q('#clear').focus());
+  await act(async () => press(q('#clear')));
+  await act(async () => press(yes()));
+  await pass(300);
+  assert.equal(active().id, 'opens');
 });
 
 const REMOVE = { title: 'Remove it?', confirm: 'Remove', danger: true };

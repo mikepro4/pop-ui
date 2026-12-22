@@ -502,6 +502,57 @@ test('a click whose press began while something modal stood over the dialog is n
   assert.deepEqual(log, ['save']);
 });
 
+for (const density of ['compact', 'touch'] as const)
+  test(`drawn in a row that opens at a press (${density}): what is pressed, turned, typed, copied or sent in it is not the row’s too, and the window hears it as ever`, () => {
+    const row: string[] = [];
+    const page: string[] = [];
+    const told = (event: { type: string }) => void row.push(event.type);
+    const names = ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'ContextMenu', 'Wheel', 'KeyDown', 'KeyUp', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'];
+    const hears = Object.fromEntries(names.map((name) => [`on${name}`, told]));
+    const footer = h('button', { type: 'button', id: 'verb' }, 'Delete');
+    mount(h('ul', { 'data-density': density }, h('li', hears, 'Fill', h(Dialog, { open: true, title: 'Delete Fill?', onClose() {}, footer, children: h('form', { id: 'form' }) }))));
+    const mouse = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel'];
+    const more = ['copy', 'cut', 'paste', 'submit', 'reset'];
+    const all = [...mouse, ...more, 'keyup'];
+    const hear = (event: Event) => void page.push(event.type);
+    for (const type of all) dom.addEventListener(type, hear);
+    for (const on of ['#verb', '.pu-dialog__title', '.pu-dialog__close', density === 'touch' ? '.pu-sheet__scrim' : '.pu-dialog__scrim']) {
+      for (const type of mouse) fire(q(on), new dom.MouseEvent(type, { bubbles: true, cancelable: true }));
+    }
+    for (const type of more) fire(q('#form'), new dom.Event(type, { bubbles: true, cancelable: true }));
+    assert.deepEqual(row, []);
+    assert.deepEqual(page, [...mouse, ...mouse, ...mouse, ...mouse, ...more], 'a drag that ends on the window ends, a list that closes at a press beside it closes');
+    page.length = 0;
+    for (const name of ['Escape', 'Enter', ' ', 'Shift']) {
+      act(() => key(q('#verb'), 'keydown', name));
+      act(() => key(q('#verb'), 'keyup', name));
+    }
+    assert.deepEqual(row, [], 'nor a key, Esc and one held beside others among them');
+    assert.deepEqual(page, ['keyup', 'keyup', 'keyup', 'keyup']);
+    for (const type of all) dom.removeEventListener(type, hear);
+  });
+
+test('a finger already down as it comes answers nothing as it lifts, wherever it is by then; the next press does, and so does a reader’s, which names no pointer', () => {
+  const log: unknown[] = [];
+  const api: { current: Api | null } = { current: null };
+  const m = mount(h(Page, { log, api, keep: true }));
+  const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 700 };
+  const down = (el: Element) => fire(el, new dom.PointerEvent('pointerdown', { ...at, pointerId: 5, pointerType: 'touch' }));
+  const lifts = (el: Element) => fire(el, new dom.PointerEvent('click', { ...at, detail: 1, pointerId: 5, pointerType: 'touch' }));
+  down(q('#other'));
+  act(() => api.current!.set(true));
+  for (const on of ['#save', '.pu-dialog__close', '.pu-dialog__scrim']) lifts(q(on));
+  assert.deepEqual(log, []);
+  assert.equal(dialog().getAttribute('data-state'), 'open');
+  down(q('#save'));
+  lifts(q('#save'));
+  assert.deepEqual(log, ['save']);
+  m.unmount();
+  mount(h(Page, { log, start: true }));
+  fire(q('#save'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  assert.deepEqual(log, ['save', 'save']);
+});
+
 test('Esc beside a tooltip of its own is the dialog’s at once', async () => {
   const log: unknown[] = [];
   opened({ log });
