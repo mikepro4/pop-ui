@@ -347,3 +347,13 @@ test('while the grid scrolls at a desk, and 120 ms after, it is marked so that i
   const css = (await import('node:fs')).readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8');
   assert.match(css, /\.pu-librarybrowser__scroll\[data-scrolling\] \.pu-librarybrowser__grid \{\s*pointer-events: none;/);
 });
+
+test('a press outside the sheet, on the dimmed page, closes the browser', () => {
+  const h1 = heard();
+  mount(h(Page, { heard: h1 }));
+  openFromOpener();
+  const dim = q('.pu-librarybrowser__dim')!;
+  fire(dim, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, button: 0 }));
+  assert.deepEqual(h1.opens, [false]);
+  assert.ok(q('.pu-librarybrowser__sheet') === null);
+});
