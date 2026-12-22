@@ -22,6 +22,8 @@ export interface HitTest {
   /** The group a thing is in, while that group has not been gone into; else null. */
   parentOf?(id: string): string | null;
   locked?(id: string): boolean;
+  /** Whether a thing is not seen now. One may be chosen all the same, in a list; hidden while a hand has it, it is let go of. */
+  hidden?(id: string): boolean;
   /** Everything a group holds, at every depth: where a gesture leaves each is told with it (`Transform.boxes`). */
   membersOf?(id: string): readonly string[];
   /** What a thing is called, for a reader: "Title". */
@@ -82,16 +84,16 @@ export function createBoxHitTest(things: readonly BoxThing[], options: BoxHitOpt
   const on = (point: Point, box: Box, slack: number): boolean => distanceTo(point, box) <= Math.max(0, slack - Math.min(box.w, box.h) / 2);
 
   const members = (id: string): string[] => {
-    const all: string[] = [];
+    const all = new Set<string>();
     const walk = (at: string): void => {
       for (const one of held.get(at) ?? [])
-        if (one.id !== id && !all.includes(one.id)) {
-          all.push(one.id);
+        if (one.id !== id && !all.has(one.id)) {
+          all.add(one.id);
           walk(one.id);
         }
     };
     walk(id);
-    return all;
+    return [...all];
   };
   const boxes = new Map<string, Box | null>();
 
@@ -124,6 +126,7 @@ export function createBoxHitTest(things: readonly BoxThing[], options: BoxHitOpt
       return parent === undefined || gone.has(parent) ? null : parent;
     },
     locked: (id) => any(id, 'locked'),
+    hidden: (id) => any(id, 'hidden'),
     membersOf: members,
     nameOf: (id) => known.get(id)?.name ?? '',
     nextOf(id, back) {
