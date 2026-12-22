@@ -4,7 +4,7 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, type JSX, type ReactNode } from 'react';
+import { act, createElement as h, useState, type JSX, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { CHAT_MESSAGES } from './chat-messages.ts';
@@ -253,6 +253,27 @@ test('a right click on a row, and ⇧ F10 on its act, open that job’s menu, as
   assert.equal(m.find('.pu-menu__line'), null);
   m.render(h(JobRows, { jobs: JOBS }));
   assert.equal(rightClick(rows(m.host)[0]!).defaultPrevented, true);
+});
+
+test('a job cleared from its own menu, by a key or by a press, gives the keyboard to the row in its place, else the one before', () => {
+  function Cleared(): JSX.Element {
+    const [jobs, setJobs] = useState(JOBS);
+    return h(JobRows, { jobs, onStop: noop, onAction: noop, menu: (job) => [{ id: 'clear', label: 'Clear', onSelect: () => setJobs((all) => all.filter((one) => one.id !== job.id)) }] });
+  }
+  const m = mount(h(Cleared));
+  const on = (): string | null => dom.document.activeElement!.getAttribute('aria-label');
+  act(() => acts(m.host)[1]!.focus());
+  typeKey(acts(m.host)[1]!, 'F10', { shiftKey: true });
+  typeKey(m.find('.pu-menu__line')!, 'Enter');
+  assert.equal(rows(m.host).length, 2);
+  assert.equal(on(), 'Show, Wide cut');
+  // By a right click on the words of the last: nothing after it.
+  const words = rows(m.host)[1]!.querySelector('.pu-jobs__title')!;
+  act(() => pointer(words, 'pointerdown', 40, { y: 60, button: 2 }));
+  rightClick(words);
+  press(m.find('.pu-menu__line')!);
+  assert.equal(rows(m.host).length, 1);
+  assert.equal(on(), 'Stop Square cut');
 });
 
 test('while the jobs are not known it draws as many still rows, and says it is busy', () => {

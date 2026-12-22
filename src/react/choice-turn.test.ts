@@ -1,0 +1,422 @@
+// ChoiceTurn: the options of RestOptions with their sentence; two a row in a column, one row where there is room; and
+// Full screen, where the same options speak in the place of those under it: a preview told once and taken back once.
+import { dom } from './dom.test-helper.ts';
+import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState, type JSX } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { ChoiceTurn, type ChoiceTurnProps } from './choice-turn.ts';
+import type { RestOption } from './rest-options.ts';
+
+const doc = dom.document;
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
+afterEach(() => {
+  cleanup();
+  mock.timers.tick(1000);
+  doc.querySelector('[data-pop-ui-announcer]')?.remove();
+  mock.timers.reset();
+});
+
+const OPTIONS: readonly RestOption[] = [
+  { id: 'a', name: 'Violet', why: 'One soft light', picture: h('i') },
+  { id: 'b', name: 'Slate', why: 'Nothing but the words', picture: h('i') },
+  { id: 'c', name: 'Paper', why: 'Warm, with a grain', picture: h('i') },
+];
+const TEXT = 'Three grounds in your colours.';
+
+/** A measure every element has, given by `of` until it is undone. */
+function sizing(name: string, of: (el: HTMLElement) => number): () => void {
+  const own = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, name);
+  Object.defineProperty(dom.HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) {
+    return of(this);
+  } });
+  return () => {
+    if (own) Object.defineProperty(dom.HTMLElement.prototype, name, own);
+    else delete (dom.HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+  };
+}
+
+/** What the consumer hears, in the order it hears it. */
+let heard: string[] = [];
+beforeEach(() => void (heard = []));
+/** A consumer that keeps what is kept, and says which one it had when a preview is told (as its picture would show). */
+function Grounds(props: Partial<ChoiceTurnProps>): JSX.Element {
+  const [kept, setKept] = useState<string | null>(props.kept ?? null);
+  return h(ChoiceTurn, {
+    text: TEXT,
+    options: OPTIONS,
+    ...props,
+    kept,
+    onPreview: (option) => void heard.push(option ? `show ${option.id}` : `back to ${kept}`),
+    onKeep: (option) => {
+      heard.push(`keep ${option.id}`);
+      setKept(option.id);
+    },
+    onUnkeep: () => {
+      heard.push('unkeep');
+      setKept(null);
+    },
+  });
+}
+
+const turn = (): HTMLElement => doc.querySelector<HTMLElement>('.pu-choice')!;
+const over = (): HTMLElement | null => doc.querySelector<HTMLElement>('.pu-choice__window');
+const option = (id: string, inside: Element = turn()): HTMLButtonElement => inside.querySelector<HTMLButtonElement>(`[data-option="${id}"]`)!;
+const fullscreen = (): HTMLButtonElement => turn().querySelector<HTMLButtonElement>('.pu-choice__fullscreen')!;
+const on = (): Element => doc.activeElement!;
+/** The pointer over an option, or away from it. */
+const rest = (id: string, inside?: Element): void => fire(option(id, inside), new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+const away = (id: string, inside?: Element): void => fire(option(id, inside), new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: doc.body }));
+const lines = (): (string | null)[] => Array.from(doc.querySelectorAll('.pu-menu__word')).map((el) => el.textContent);
+const choose = (word: string): void => press(Array.from(doc.querySelectorAll('.pu-menu__line')).find((el) => el.querySelector('.pu-menu__word')!.textContent === word)!);
+
+test('its sentence, the note under it, and the options in one group named by the sentence', () => {
+  const m = mount(h(Grounds, { note: '8 made, 5 thrown away' }));
+  assert.deepEqual(Array.from(turn().querySelectorAll('p')).map((p) => p.textContent), [TEXT, '8 made, 5 thrown away']);
+  assert.equal(turn().querySelector('p')!.getAttribute('dir'), 'auto');
+  const groups = m.host.querySelectorAll('[role="group"]');
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0]!.getAttribute('aria-label'), TEXT);
+  assert.equal(turn().hasAttribute('data-kept') || turn().hasAttribute('data-full'), false);
+  m.render(h(Grounds, { key: 'named', label: 'Grounds' }));
+  assert.equal(m.host.querySelector('[role="group"]')!.getAttribute('aria-label'), 'Grounds');
+});
+
+test('rest shows, leaving gives back, a press keeps, Undo this takes it back: each told once', () => {
+  mount(h(Grounds, { keptExtra: h('button', { type: 'button', id: 'both' }, 'Keep both'), actions: h('button', { type: 'button', id: 'more' }, 'More like these') }));
+  assert.equal(doc.getElementById('both'), null);
+  rest('a');
+  away('a');
+  rest('b');
+  press(option('b'));
+  assert.deepEqual(heard, ['show a', 'back to null', 'show b', 'keep b']);
+  assert.equal(turn().getAttribute('data-kept'), 'true');
+  // The consumer's buttons stand by Full screen, before and after.
+  assert.deepEqual(Array.from(turn().querySelectorAll('.pu-restoptions__foot button')).map((el) => el.textContent), ['Undo this', 'Keep both', 'Full screen', 'More like these']);
+  press(turn().querySelector('.pu-restoptions__foot button')!);
+  assert.deepEqual(heard.slice(4), ['unkeep']);
+  assert.equal(turn().hasAttribute('data-kept'), false);
+  assert.deepEqual(Array.from(turn().querySelectorAll('.pu-restoptions__foot button')).map((el) => el.textContent), ['Full screen', 'More like these']);
+});
+
+test('the keyboard stays on Full screen as one is kept, and goes from Undo this to the options without showing one', () => {
+  mount(h(Grounds, {}));
+  const button = fullscreen();
+  focusByKeys(button);
+  press(option('b'));
+  assert.ok(fullscreen() === button && on() === button);
+  heard = [];
+  focusByKeys(turn().querySelector<HTMLElement>('.pu-restoptions__foot button')!);
+  fire(on(), new dom.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.ok(on() === option('a'));
+  assert.deepEqual(heard, ['unkeep']);
+});
+
+test('two a row under 560 px of the turn itself, one row from there on; folded away it keeps its form', () => {
+  let width = 0;
+  let changed: () => void = () => undefined;
+  const real = (dom as unknown as { ResizeObserver: unknown }).ResizeObserver;
+  const undo = sizing('clientWidth', (el) => (el.classList.contains('pu-choice') ? width : 0));
+  Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: class {
+    constructor(call: () => void) {
+      changed = call;
+    }
+    observe(): void {}
+    disconnect(): void {}
+  } });
+  try {
+    const layout = (): string | null => turn().querySelector('.pu-restoptions')!.getAttribute('data-layout');
+    const to = (px: number): void => {
+      width = px;
+      act(() => changed());
+    };
+    width = 559;
+    mount(h(Grounds, {}));
+    assert.equal(layout(), 'lead');
+    to(560);
+    assert.equal(layout(), 'row');
+    to(0);
+    assert.equal(layout(), 'row');
+    to(340);
+    assert.equal(layout(), 'lead');
+    // The width at which it changes is a token.
+    turn().style.setProperty('--pu-choice-wide', '300px');
+    to(341);
+    assert.equal(layout(), 'row');
+  } finally {
+    undo();
+    Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: real });
+  }
+});
+
+test('F opens Full screen on the option in hand; the arrows show, ↵ keeps and closes, and the keyboard is on the one kept', () => {
+  mount(h(Grounds, { onFull: (full: boolean) => void heard.push(`full ${full}`) }));
+  focusByKeys(option('a'));
+  assert.deepEqual(heard, ['show a']);
+  const f = typeKey(option('a'), 'f');
+  assert.equal(f.defaultPrevented, true);
+  assert.equal(turn().getAttribute('data-full'), 'true');
+  assert.equal(over()!.getAttribute('role'), 'dialog');
+  assert.equal(over()!.getAttribute('aria-modal'), 'true');
+  assert.equal(over()!.getAttribute('aria-label'), TEXT);
+  assert.equal(turn().closest('[inert]') !== null, true, 'the page waits');
+  assert.ok(on() === option('a', over()!));
+  // The one that was shown is shown still: nothing told twice, and no null between.
+  assert.deepEqual(heard, ['show a', 'full true']);
+  typeKey(on(), 'ArrowRight');
+  typeKey(on(), 'ArrowRight');
+  assert.deepEqual(heard.slice(2), ['show b', 'show c']);
+  heard = [];
+  press(on(), { clientX: 500, clientY: 300 });
+  assert.equal(over(), null);
+  // The picture is given back once it is kept, to a consumer that knows of it.
+  assert.deepEqual(heard, ['keep c', 'full false', 'back to c']);
+  assert.ok(on() === option('c'), 'the keyboard is on the one kept');
+  assert.equal(option('c').getAttribute('data-state'), 'kept');
+});
+
+test('one Esc gives the picture back and closes; the keyboard is where it was, and nothing is shown for that', () => {
+  mount(h(Grounds, { onFull: (full: boolean) => void heard.push(`full ${full}`) }));
+  focusByKeys(option('b'));
+  typeKey(option('b'), 'f');
+  typeKey(on(), 'ArrowRight');
+  heard = [];
+  typeKey(on(), 'Escape');
+  assert.equal(over(), null);
+  assert.deepEqual(heard, ['back to null', 'full false']);
+  assert.ok(on() === option('b'));
+  assert.equal(option('b').getAttribute('data-state'), 'rest');
+  assert.equal(turn().closest('[inert]'), null);
+  // Opened again, the arrows go on from there.
+  typeKey(option('b'), 'f');
+  assert.deepEqual(heard.slice(2), ['full true', 'show b']);
+  // With nothing shown Esc closes it as well.
+  act(() => (on() as HTMLElement).blur());
+  act(() => over()!.focus());
+  heard = [];
+  typeKey(over()!, 'Escape');
+  assert.equal(over(), null);
+  assert.deepEqual(heard, ['full false']);
+});
+
+test('opened by a press it shows nothing until one is rested on, and a double press keeps nothing', (t) => {
+  mount(h(Grounds, {}));
+  const button = fullscreen();
+  // As a browser has it after a press: the button has the focus and shows no ring, nor does what gets the focus next.
+  const matches = dom.Element.prototype.matches;
+  dom.Element.prototype.matches = function (selector: string) {
+    return selector !== ':focus-visible' && matches.call(this, selector);
+  } as typeof matches;
+  t.after(() => void (dom.Element.prototype.matches = matches));
+  act(() => button.focus());
+  press(button, { clientX: 200, clientY: 200 });
+  assert.ok(over());
+  assert.ok(on() === option('a', over()!), 'the arrows begin at the first');
+  assert.deepEqual(heard, []);
+  press(option('b', over()!), { clientX: 202, clientY: 201 });
+  assert.deepEqual(heard, [], 'the second press of a double press');
+  assert.ok(over());
+  rest('b', over()!);
+  away('b', over()!);
+  assert.deepEqual(heard, ['show b', 'back to null']);
+  press(doc.querySelector('.pu-choice__close')!, { clientX: 700, clientY: 30 });
+  assert.equal(over(), null);
+  assert.ok(on() === button);
+});
+
+test('while it is open the options under it say nothing', () => {
+  mount(h(Grounds, {}));
+  rest('a');
+  // F with the focus in the turn, the pointer resting on an option all the while.
+  focusByKeys(fullscreen());
+  typeKey(on(), 'f');
+  assert.deepEqual(heard, ['show a']);
+  typeKey(on(), 'ArrowRight');
+  heard = [];
+  // The browser says only now that the pointer has left what is covered.
+  away('a');
+  assert.deepEqual(heard, []);
+  rest('c');
+  assert.deepEqual(heard, []);
+});
+
+test('a press beside the window closes it; one that closes a menu of it does only that', () => {
+  mount(h(Grounds, { onRefer: (one: RestOption) => void heard.push(`refer ${one.id}`) }));
+  press(fullscreen(), { clientX: 10, clientY: 10 });
+  const layer = doc.querySelector('.pu-choice__layer')!;
+  rightClick(option('b', over()!));
+  assert.deepEqual(lines(), ['Keep', 'Refer to this']);
+  press(layer, { clientX: 900, clientY: 5 });
+  assert.deepEqual(lines(), []);
+  assert.ok(over());
+  press(layer, { clientX: 900, clientY: 5 });
+  assert.equal(over(), null);
+  // What it is about goes with the next message, which is written under it.
+  press(fullscreen(), { clientX: 10, clientY: 10 });
+  mock.timers.tick(600);
+  rightClick(option('c', over()!));
+  choose('Refer to this');
+  assert.deepEqual(heard.filter((one) => one.startsWith('refer')), ['refer c']);
+  assert.equal(over(), null);
+});
+
+test('the menu of an option keeps it, refers to it and shows it larger; with no `onRefer` the second line is not there', () => {
+  const m = mount(h(Grounds, { onRefer: (one: RestOption) => void heard.push(`refer ${one.id}`) }));
+  assert.equal(rightClick(option('b')).defaultPrevented, true);
+  assert.deepEqual(lines(), ['Keep', 'Refer to this', 'Full screen']);
+  choose('Refer to this');
+  assert.deepEqual(heard.filter((one) => one.startsWith('refer')), ['refer b']);
+  rightClick(option('b'));
+  choose('Full screen');
+  assert.ok(over());
+  m.render(h(Grounds, { key: 'other' }));
+  rightClick(option('b'));
+  assert.deepEqual(lines(), ['Keep', 'Full screen']);
+});
+
+test('the one that is kept, pressed there again, closes it and keeps nothing twice', () => {
+  mount(h(Grounds, { kept: 'b' }));
+  focusByKeys(option('b'));
+  typeKey(option('b'), 'f');
+  assert.ok(on() === option('b', over()!));
+  heard = [];
+  press(on(), { clientX: 400, clientY: 300 });
+  assert.equal(over(), null);
+  assert.deepEqual(heard, ['back to b']);
+  assert.ok(on() === option('b'));
+});
+
+test('the turn taken away, or Full screen closed from outside, gives the picture back once', () => {
+  const m = mount(h('div', null, h(Grounds, {})));
+  focusByKeys(option('a'));
+  typeKey(option('a'), 'f');
+  typeKey(on(), 'ArrowRight');
+  heard = [];
+  m.render(h('div', null));
+  assert.deepEqual(heard, ['back to null']);
+  assert.equal(over(), null);
+  assert.equal(doc.querySelector('[inert]'), null);
+
+  // Held by the consumer: it asks, and stays until it is closed.
+  m.render(h(Grounds, { full: true, onFull: (full: boolean) => void heard.push(`full ${full}`) }));
+  rest('c', over()!);
+  heard = [];
+  typeKey(on(), 'Escape');
+  assert.deepEqual(heard, ['back to null', 'full false']);
+  assert.ok(over());
+  rest('c', over()!);
+  away('c', over()!);
+  rest('c', over()!);
+  heard = [];
+  m.render(h(Grounds, { full: false }));
+  assert.equal(over(), null);
+  assert.deepEqual(heard, ['back to null']);
+});
+
+test('⇥ goes round inside the window, from an option reached by the arrows too; its keys are not the page’s', () => {
+  mount(h(Grounds, {}));
+  focusByKeys(option('a'));
+  typeKey(option('a'), 'f');
+  const close = doc.querySelector<HTMLElement>('.pu-choice__close')!;
+  typeKey(on(), 'ArrowRight');
+  typeKey(on(), 'ArrowRight');
+  assert.equal(on().getAttribute('tabindex'), '-1');
+  assert.equal(typeKey(on(), 'Tab').defaultPrevented, true);
+  assert.ok(on() === close);
+  assert.equal(typeKey(close, 'Tab').defaultPrevented, false, 'on to the options by the browser itself');
+  assert.equal(typeKey(close, 'Tab', { shiftKey: true }).defaultPrevented, true);
+  assert.ok(on() === option('a', over()!));
+  act(() => over()!.focus());
+  assert.equal(typeKey(over()!, 'Tab', { shiftKey: true }).defaultPrevented, true);
+  assert.ok(on() === option('a', over()!));
+
+  const page: string[] = [];
+  const listen = (event: KeyboardEvent): void => void page.push(event.key);
+  dom.addEventListener('keydown', listen as never);
+  typeKey(on(), 'Backspace');
+  typeKey(on(), 'f');
+  dom.removeEventListener('keydown', listen as never);
+  assert.deepEqual(page, []);
+});
+
+test('F typed in a field, held with ⌘ or going on from another press is not Full screen', () => {
+  mount(h(Grounds, { actions: h('input', { id: 'field' }) }));
+  typeKey(doc.getElementById('field')!, 'f');
+  for (const more of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { repeat: true }, { isComposing: true }]) {
+    fire(option('a'), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'f', code: 'KeyF', ...more }));
+  }
+  assert.equal(over(), null);
+  // The same key where it types another letter.
+  fire(option('a'), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'а', code: 'KeyF' }));
+  assert.ok(over());
+});
+
+test('while they are being made: still options, the foot stands and Full screen waits; with none there is only the sentence', () => {
+  const m = mount(h(Grounds, { loading: 3, options: [] }));
+  assert.equal(turn().querySelector('.pu-restoptions')!.getAttribute('aria-busy'), 'true');
+  assert.equal(turn().querySelectorAll('.pu-restoptions__cell--coming').length, 3);
+  assert.equal(turn().querySelector('p')!.textContent, TEXT);
+  assert.equal(fullscreen().disabled, true);
+  fire(turn(), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'f', code: 'KeyF' }));
+  assert.equal(over(), null);
+  m.render(h(Grounds, { options: [], full: true }));
+  assert.equal(turn().textContent, TEXT);
+  assert.equal(over(), null);
+});
+
+test('under a finger Full screen is a sheet: it opens on its name, a tap shows, a second one keeps and closes', () => {
+  mount(h('div', { 'data-density': 'touch' }, h(Grounds, {})));
+  const sheet = (): HTMLElement | null => doc.querySelector<HTMLElement>('.pu-choice__sheet');
+  press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
+  assert.equal(over(), null);
+  assert.ok(sheet());
+  assert.equal(on().className, 'pu-sheet__title');
+  assert.equal(on().textContent, TEXT);
+  assert.deepEqual(heard, []);
+  mock.timers.tick(600);
+  press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
+  assert.deepEqual(heard, ['show b']);
+  press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
+  assert.deepEqual(heard, ['show b', 'keep b', 'back to b']);
+  act(() => mock.timers.tick(600));
+  assert.equal(sheet(), null);
+  // The one that is kept: its first tap shows it there, its second closes.
+  press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
+  mock.timers.tick(600);
+  heard = [];
+  press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
+  assert.deepEqual(heard, ['show b']);
+  assert.equal(turn().getAttribute('data-full'), 'true');
+  press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
+  assert.equal(turn().hasAttribute('data-full'), false);
+  assert.deepEqual(heard, ['show b', 'back to b']);
+});
+
+test('drawn on a server and taken over without a word; opened at first, the window comes with the page', async () => {
+  const errors: unknown[] = [];
+  const real = console.error;
+  console.error = (...all: unknown[]) => void errors.push(all[0]);
+  try {
+    const tree = h(Grounds, { defaultFull: true, kept: 'b' });
+    const host = doc.createElement('div');
+    host.innerHTML = renderToString(tree);
+    assert.equal(host.querySelector('.pu-restoptions')!.getAttribute('data-layout'), 'lead');
+    assert.ok(!host.innerHTML.includes('pu-choice__window'));
+    doc.body.append(host);
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(host, tree);
+    });
+    assert.ok(over());
+    assert.deepEqual(errors, []);
+    act(() => root.unmount());
+    host.remove();
+    // The same drawn by the page alone.
+    mount(tree);
+    assert.ok(over());
+  } finally {
+    console.error = real;
+  }
+});

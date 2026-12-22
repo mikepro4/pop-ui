@@ -86,6 +86,17 @@ function byKeys(el: Element): boolean {
 
 const isOff = (option: RestOption): boolean => option.disabled !== undefined && option.disabled !== false;
 
+let unrested = false;
+/** Gives an option the focus without resting on it: focus that comes back to it as something that stood over it closes. */
+export function withoutRest(give: () => void): void {
+  unrested = true;
+  try {
+    give();
+  } finally {
+    unrested = false;
+  }
+}
+
 type OptionProps = {
   option: RestOption;
   index: number;
@@ -135,7 +146,7 @@ function Option(props: OptionProps): JSX.Element {
         if (event.pointerType !== 'touch' && !off) onRest(option);
       },
       onFocus: () => {
-        if (!off && lastPointer.current !== 'touch') onRest(option);
+        if (!off && !unrested && lastPointer.current !== 'touch') onRest(option);
       },
       onClick: () => {
         if (!off) onPress(option, index, lastPointer.current === 'touch' || touch);

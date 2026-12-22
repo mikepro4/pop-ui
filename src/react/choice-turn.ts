@@ -1,0 +1,396 @@
+'use client';
+// An answer that leaves the choice to the person: a sentence, a few options as pictures, and a window over the page
+// with the same options in it, larger. In both places they are a RestOptions, with all that it promises: resting on one
+// lets the consumer show it, moving off them takes that back, a press keeps one, and nothing is applied here.
+//
+// With Full screen open there are two sets of the same options, and one of them speaks: the one over the window. So the
+// consumer hears a preview once, and hears it taken back once whatever ends it (leaving, Esc, closing, the turn being
+// taken away); focus that comes back to an option as the window closes is not a rest on it.
+import {
+  createElement as h,
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { ExpandIcon } from '../icons/icons.ts';
+import { Button } from './button.ts';
+import { useChatMessages } from './chat-messages.ts';
+import { useTouchScope } from './density.ts';
+import { followScope, watchSize } from './float.ts';
+import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { Glyph } from './glyphs.ts';
+import { IconButton } from './icon-button.ts';
+import { useKeyboardPlace } from './keyboard-place.ts';
+import { closedALayer, ESC_BEFORE_TIPS, useLayer } from './layers.ts';
+import { byPointer } from './lift-guard.ts';
+import { matchKeys, platformOf } from './match-keys.ts';
+import { typedFieldAt } from './menu-host.ts';
+import type { MenuEntry } from './menu-lines.ts';
+import { useMessages } from './messages-provider.ts';
+import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { RestOptions, withoutRest, type RestOption } from './rest-options.ts';
+import { guardSecondPress, pressOnce } from './second-press.ts';
+import { Sheet, SheetSteerContext } from './sheet.ts';
+import { ESC_WITH_PREVIEW } from './tiles.ts';
+
+export type ChoiceTurnProps = {
+  text: string;
+  options: readonly RestOption[];
+  /** Which of the options stands now, by its id. */
+  kept?: string | null;
+  /** Called with an option to show for the moment, and with null when there is none to show any more. */
+  onPreview?(option: RestOption | null): void;
+  /** Called as an option is chosen. What the consumer does then should be one step to undo. */
+  onKeep(option: RestOption): void;
+  onUnkeep?(): void;
+  /** Called from an option's menu when the person wants to write about it: attach it to what they write next. */
+  onRefer?(option: RestOption): void;
+  /** A quieter line after the sentence, such as how many others were tried. */
+  note?: string;
+  /** The shape of the pictures, as RestOptions takes it. */
+  ratio?: number;
+  /** Buttons of the consumer's at the end of the foot: to ask for others, for instance. */
+  actions?: ReactNode;
+  /** One more button of the consumer's, next to Undo this and only there with it. */
+  keptExtra?: ReactNode;
+  full?: boolean;
+  defaultFull?: boolean;
+  onFull?(full: boolean): void;
+  label?: string;
+  /** Options still being made: drawn as that many still ones, in place of `options`. */
+  loading?: number;
+};
+
+/** As wide as this (px, --pu-choice-wide), the options stand in one row; under it, two a row. */
+const WIDE = 560;
+
+const never = (): (() => void) => () => undefined;
+
+/** Whether an element shows that it has the focus: a keyboard gave it. */
+function seenFocused(el: Element | null | undefined): boolean {
+  try {
+    return Boolean(el?.matches(':focus-visible'));
+  } catch {
+    return false;
+  }
+}
+
+const optionIn = (root: Element | null | undefined, id: string | null | undefined): HTMLElement | undefined =>
+  Array.from(root?.querySelectorAll<HTMLElement>('.pu-restoptions__option:not([aria-disabled])') ?? []).find((el) => el.getAttribute('data-option') === id);
+
+export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
+  const { text, options, note, ratio, actions, keptExtra, loading = 0, defaultFull = false } = props;
+  const words = useChatMessages();
+  const root = useRef<HTMLDivElement | null>(null);
+  const touch = useTouchScope(() => root.current);
+  const inPage = useSyncExternalStore(never, () => true, () => false);
+  const now = useRef(props);
+  now.current = props;
+  const name = props.label || text;
+  const some = options.length > 0 && !loading;
+  const kept = options.find((option) => option.id === props.kept)?.id ?? null;
+
+  // ------------------------------------------------------------------------------------------ in what form
+  const [wide, setWide] = useState(false);
+  useBrowserLayoutEffect(() => {
+    const el = root.current!;
+    const measure = (): void => {
+      // Folded away it has no width, and keeps the form it had.
+      if (el.clientWidth) setWide(el.clientWidth >= (parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).getPropertyValue('--pu-choice-wide')) || WIDE));
+    };
+    measure();
+    return watchSize([el], measure);
+  }, []);
+
+  // ------------------------------------------------------------------------------------------- Full screen
+  const [own, setOwn] = useState(defaultFull);
+  const full = (props.full ?? own) && some && inPage;
+  const isFull = useRef(full);
+  isFull.current = full;
+  /** What had the focus as it opened, read while the page is still as it was; and whether the keyboard opened it. */
+  const drawnFull = useRef(false);
+  const opener = useRef<Opener>({ element: null, around: [] });
+  const byKeys = useRef(false);
+  if (full && !drawnFull.current) {
+    const had = (root.current?.ownerDocument ?? document).activeElement;
+    opener.current = rememberOpener(had && had !== had.ownerDocument.body ? (had as HTMLElement) : null);
+    byKeys.current ||= seenFocused(had);
+  }
+  /** The option kept there, which has the focus after it. */
+  const chosen = useRef<string | null>(null);
+
+  const turn = (next: boolean): void => {
+    if (next) chosen.current = null;
+    if (now.current.full === undefined) setOwn(next);
+    now.current.onFull?.(next);
+  };
+  const open = (keys: boolean): void => {
+    byKeys.current = keys;
+    turn(true);
+  };
+  /** The focus goes back to what opened it, or to the option just kept. */
+  const goBack = (doc: Document): void => {
+    const to = optionIn(root.current, chosen.current);
+    withoutRest(() => returnFocus(doc, to ? rememberOpener(to) : opener.current));
+  };
+
+  // -------------------------------------------------------------------------------------------- the preview
+  const told = useRef<string | null>(null);
+  const tell = (option: RestOption | null): void => {
+    const id = option?.id ?? null;
+    if (id === told.current) return;
+    told.current = id;
+    now.current.onPreview?.(option);
+  };
+  /** Whether the set over the window shows one. */
+  const over = useRef(false);
+  useBrowserLayoutEffect(() => {
+    drawnFull.current = full;
+    if (!full) byKeys.current = false;
+    // Opened, nothing is shown but what is rested on there; closed, nothing is.
+    if (!full || !over.current) tell(null);
+    if (!full) over.current = false;
+  }, [full]);
+
+  // ------------------------------------------------------------------------------- what is said and pressed
+  const keep = (option: RestOption): void => {
+    chosen.current = option.id;
+    now.current.onKeep(option);
+  };
+  const lines = (option: RestOption, there: boolean): MenuEntry[] => [
+    ...(props.onRefer
+      ? [
+          {
+            id: 'refer',
+            label: words.referTo,
+            onSelect: () => {
+              now.current.onRefer?.(option);
+              // What the person writes about it is written in the page, which lies under this window.
+              if (there) turn(false);
+            },
+          },
+        ]
+      : []),
+    ...(there ? [] : [{ id: 'full', label: words.fullScreen, keys: 'F', onSelect: () => open(seenFocused(root.current?.ownerDocument.activeElement)) }]),
+  ];
+  const shared = { options, label: name, kept, ...(ratio ? { ratio } : {}) };
+
+  // The same button whether one is kept or not, so the keyboard stays on it.
+  const acts = (extra: ReactNode): ReactNode => [
+    extra ? h(Fragment, { key: 'extra' }, extra) : null,
+    h(Button, {
+      key: 'full',
+      tone: 'quiet',
+      icon: ExpandIcon,
+      keys: 'F',
+      className: 'pu-choice__fullscreen',
+      disabled: !some,
+      onKeyDownCapture: pressOnce,
+      onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+        // An option comes under the pointer at once: a double press is one press.
+        guardSecondPress(event.nativeEvent);
+        open(!byPointer(event.nativeEvent));
+      },
+      children: words.fullScreen,
+    }),
+    actions ? h(Fragment, { key: 'actions' }, actions) : null,
+  ];
+
+  // What had the keyboard is gone (Undo this, as nothing is kept any more): the options have it, and rest on none.
+  const place = useKeyboardPlace(root, ['turn'], (part) => {
+    const to = part.querySelector<HTMLElement>('.pu-restoptions__option[tabindex="0"]');
+    withoutRest(() => to?.focus({ preventScroll: true }));
+    return to;
+  });
+
+  const there = full
+    ? h(RestOptions, {
+        ...shared,
+        foot: touch,
+        onPreview: (option) => {
+          over.current = option !== null;
+          if (isFull.current) tell(option);
+        },
+        onKeep: (option) => {
+          keep(option);
+          turn(false);
+        },
+        menu: (option) => lines(option, true),
+      })
+    : null;
+  // The one that is kept, pressed there, is kept already: so a person says that they have seen it. (By a finger's second
+  // tap, as for any other: its first one shows it.)
+  const shownBefore = useRef<string | null>(null);
+  const pressed = {
+    onClickCapture: () => void (shownBefore.current = told.current),
+    onClick: (event: ReactMouseEvent<HTMLElement>) => {
+      if (kept === null || (touch && shownBefore.current !== kept)) return;
+      if (optionIn(event.currentTarget, kept)?.contains(event.target as Node)) turn(false);
+    },
+  };
+  /** The focus goes to the option in hand. Brought there by the keyboard it rests on it, as anywhere. */
+  const land = (surface: HTMLElement): void => {
+    const from = opener.current.element?.getAttribute('data-option');
+    const to = optionIn(surface, told.current) ?? optionIn(surface, from) ?? optionIn(surface, kept) ?? surface.querySelector<HTMLElement>('.pu-restoptions__option[tabindex="0"]') ?? surface;
+    const give = (): void => to.focus({ preventScroll: true });
+    if (byKeys.current) give();
+    else withoutRest(give);
+  };
+
+  return h(
+    Fragment,
+    null,
+    h(
+      'div',
+      {
+        ref: root,
+        className: 'pu-choice',
+        'data-full': full || undefined,
+        'data-kept': kept !== null || undefined,
+        ...place,
+        ...ownEvents({
+          onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+            const { nativeEvent: press } = event;
+            if (!some || event.defaultPrevented || event.repeat || press.isComposing || typedFieldAt(event.target as Element)) return;
+            if (!matchKeys(press, 'F', platformOf(event.currentTarget.ownerDocument))) return;
+            event.preventDefault();
+            event.stopPropagation();
+            open(true);
+          },
+        }),
+      },
+      h(
+        'div',
+        { className: 'pu-choice__set' },
+        text ? h('p', { className: 'pu-choice__text', dir: 'auto' }, text) : null,
+        note ? h('p', { className: 'pu-choice__note', dir: 'auto' }, note) : null,
+        some || loading
+          ? h(RestOptions, {
+              ...shared,
+              layout: wide ? 'row' : 'lead',
+              loading,
+              onPreview: (option) => {
+                if (!isFull.current) tell(option);
+              },
+              onKeep: keep,
+              ...(props.onUnkeep ? { onUnkeep: () => now.current.onUnkeep?.() } : {}),
+              idle: acts(null),
+              keptExtra: acts(keptExtra),
+              menu: (option) => lines(option, false),
+            })
+          : null,
+      ),
+    ),
+    touch
+      ? h(
+          SheetSteerContext.Provider,
+          // It opens on its name: an option with the focus would be shown, and a first tap on it would keep it.
+          { value: { land: (sheet) => sheet.querySelector('.pu-sheet__title') ?? sheet, giveBack: () => (goBack(root.current!.ownerDocument), null) } },
+          h(Sheet, {
+            detent: full ? 'full' : 'closed',
+            detents: ['full'],
+            onDetent: (to) => {
+              if (to === 'closed') turn(false);
+            },
+            closable: true,
+            modal: true,
+            title: name || words.fullScreen,
+            className: 'pu-choice__sheet',
+            children: h('div', { className: 'pu-choice__room', [ESC_WITH_PREVIEW]: '', ...pressed }, there),
+          }),
+        )
+      : full
+        ? h(Full, { home: root, name: name || words.fullScreen, note, close: () => turn(false), goBack, land, children: h('div', { className: 'pu-choice__room', ...pressed }, there) })
+        : null,
+  );
+}
+
+type FullProps = {
+  home: RefObject<HTMLElement | null>;
+  name: string;
+  note: string | undefined;
+  close(): void;
+  goBack(doc: Document): void;
+  land(surface: HTMLElement): void;
+  children: ReactNode;
+};
+
+/** The window over the page: the page waits under it, ⇥ goes round inside it, and Esc, its Close and a press on the dim
+ *  round it close it. */
+function Full({ home, name, note, close, goBack, land, children }: FullProps): JSX.Element {
+  const messages = useMessages();
+  const layer = useRef<HTMLDivElement | null>(null);
+  const surface = useRef<HTMLDivElement | null>(null);
+  useLayer(true, {
+    modal: true,
+    holds: (node) => Boolean(surface.current?.contains(node)),
+    surface: () => surface.current,
+    stack: () => layer.current,
+    opener: () => home.current,
+    escape: close,
+    outside: (event) => {
+      // What stood over the window (an option's menu) is closed by that press, and no more.
+      if (!closedALayer(event)) close();
+    },
+  });
+  useBrowserLayoutEffect(() => followScope(() => home.current, layer.current!), []);
+  useBrowserLayoutEffect(() => land(surface.current!), []);
+  useEffect(() => {
+    const el = surface.current!;
+    const doc = el.ownerDocument;
+    return () => {
+      if (focusIsIn(doc, el)) goBack(doc);
+    };
+  }, []);
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const el = surface.current!;
+    // What is pressed here is not the page's too, which waits. (Esc goes on to the stack of layers.)
+    if (event.key !== 'Escape') event.stopPropagation();
+    const at = el.ownerDocument.activeElement;
+    if (event.key !== 'Tab' || !at) return;
+    const stops = focusables(el);
+    const { DOCUMENT_POSITION_PRECEDING: before, DOCUMENT_POSITION_FOLLOWING: after } = at;
+    // While there is a stop on that side of what has the focus (an option reached by the arrows is none itself), ⇥ is
+    // the browser's own.
+    if (stops.some((stop) => at.compareDocumentPosition(stop) & (event.shiftKey ? before : after))) return;
+    event.preventDefault();
+    stops.at(event.shiftKey ? -1 : 0)?.focus();
+  };
+
+  return createPortal(
+    h(
+      'div',
+      {
+        ref: layer,
+        className: 'pu-choice__layer',
+        // A press on the dim leaves the focus where it is.
+        onMouseDown: (event: ReactMouseEvent<HTMLElement>) => {
+          if (event.target === event.currentTarget) event.preventDefault();
+        },
+        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => event.preventDefault(),
+      },
+      h('div', { className: 'pu-choice__scrim', 'aria-hidden': true }),
+      h(
+        'div',
+        { ref: surface, className: 'pu-choice__window', role: 'dialog', 'aria-modal': true, 'aria-label': name, tabIndex: -1, ...ownEvents({ onKeyDown, onKeyDownCapture: pressOnce }) },
+        h(
+          'div',
+          { className: 'pu-choice__head', [ESC_BEFORE_TIPS]: '', [ESC_WITH_PREVIEW]: '' },
+          h('div', { className: 'pu-choice__title' }, h('p', { className: 'pu-choice__name', dir: 'auto' }, name), note ? h('p', { className: 'pu-choice__note', dir: 'auto' }, note) : null),
+          h(IconButton, { className: 'pu-choice__close', icon: h(Glyph, { name: 'cross' }), label: messages.close, keys: 'Esc', side: 'bottom', onClick: close }),
+        ),
+        children,
+      ),
+    ),
+    (home.current?.ownerDocument ?? document).body,
+  );
+}

@@ -18,7 +18,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FocusEvent as ReactFocusEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -30,7 +29,7 @@ import { CheckIcon, ClockIcon, StopIcon, WarningIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button, type ButtonTone } from './button.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
-import { focusIsIn } from './focus.ts';
+import { useKeyboardPlace } from './keyboard-place.ts';
 import { byPointer } from './lift-guard.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
@@ -198,20 +197,6 @@ const Rows = memo(function Rows({ jobs, label, loading, list, ...row }: RowsProp
   const stood = useMemo(() => new Set<string>(), [words, acts]);
   if (acts) for (const job of jobs) if (job.action && job.state !== 'making') stood.add(job.action);
 
-  // ------------------------------------------------------------------ the keyboard, when what had it is gone
-  const had = useRef<{ row: number; element: Element } | null>(null);
-  useBrowserLayoutEffect(() => {
-    const was = had.current;
-    const ul = list.current;
-    if (!was || !ul || was.element.isConnected) return;
-    had.current = null;
-    if (!focusIsIn(ul.ownerDocument, null)) return;
-    const buttons = Array.from(ul.querySelectorAll<HTMLElement>('.pu-jobs__row .pu-jobs__act'));
-    const rows = Array.from(ul.children);
-    const at = (button: Element): number => rows.indexOf(button.closest('li')!);
-    (buttons.find((button) => at(button) >= was.row) ?? buttons.at(-1))?.focus({ preventScroll: true });
-  });
-
   // -------------------------------------------------------------------------- a change of state: said once
   const before = useRef<ReadonlyMap<string, JobState> | null>(null);
   useEffect(() => {
@@ -224,6 +209,7 @@ const Rows = memo(function Rows({ jobs, label, loading, list, ...row }: RowsProp
   }, [jobs, words]);
 
   const keys = keysOf(jobs);
+  const place = useKeyboardPlace(list, keys, (row) => row.querySelector<HTMLElement>('.pu-jobs__act'));
   return h(
     'ul',
     {
@@ -232,11 +218,7 @@ const Rows = memo(function Rows({ jobs, label, loading, list, ...row }: RowsProp
       role: 'list',
       'aria-label': label,
       'aria-busy': loading > 0 || undefined,
-      onFocus: (event: ReactFocusEvent<HTMLUListElement>) => {
-        const row = (event.target as Element).closest('li');
-        had.current = row && event.currentTarget.contains(row) ? { row: Array.from(event.currentTarget.children).indexOf(row), element: event.target } : null;
-      },
-      onBlur: () => void (had.current = null),
+      ...place,
       // The browser's own menu never shows. In a talk the turn answers, which is told by the event going on.
       onContextMenu: (event: ReactMouseEvent<HTMLUListElement>) => {
         if (!event.currentTarget.closest('.pu-talk')) event.preventDefault();
