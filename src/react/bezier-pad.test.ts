@@ -310,6 +310,19 @@ test('mixed: an empty square that says so where the numbers were, no handles, an
   t.unmount();
 });
 
+test('a ref given to it is called once as the pad comes and once as it goes, not at its drawings', async () => {
+  const calls: string[] = [];
+  const ref = (el: HTMLDivElement | null): void => void calls.push(el ? el.className : 'gone');
+  const t = pad('cubic-bezier(0.3, 0.2, 0.4, 0.9)', { ref });
+  const from = where(handles()[0]!);
+  const before = t.log.renders;
+  await drag(t.box, from, [[from[0] + 20, from[1] - 20]]);
+  assert.ok(t.log.renders > before, 'the pad was drawn again');
+  assert.deepEqual(calls, ['pu-bezierpad']);
+  t.unmount();
+  assert.deepEqual(calls, ['pu-bezierpad', 'gone']);
+});
+
 test('a menu given to it opens by a right click and by ⇧ F10 on a handle; with false both are left to what is round it', async () => {
   const items = () => [...dom.document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
   const right = (el: Element) => new Promise<boolean>((done) => {

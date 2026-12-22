@@ -125,6 +125,8 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const off = Boolean(disabled);
 
   const root = useRef<HTMLDivElement | null>(null);
+  // One for its life, so a ref of the consumer's is called as the pad comes and goes, not at every drawing.
+  const rootRef = useMemo(() => joinRefs<HTMLDivElement | null>(root, props.ref), [props.ref]);
   const pad = useRef<HTMLDivElement | null>(null);
   const square = useRef<SVGRectElement | null>(null);
   const thirds = useRef<(SVGLineElement | null)[]>([null, null]);
@@ -531,7 +533,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     h(
       'div',
       {
-        ref: joinRefs<HTMLDivElement | null>(root, props.ref),
+        ref: rootRef,
         className: 'pu-bezierpad',
         role: 'group',
         'aria-label': label,
