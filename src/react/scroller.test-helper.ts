@@ -134,12 +134,11 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
     const lay = (): void => {
       const now = places();
       if (options.anchors !== false && top > 0) {
-        // The first thing in view, as it was laid out last, stays where it is.
-        for (const [kid, y] of stood) {
-          if (!now.has(kid) || y < top) continue;
-          to(top + now.get(kid)! - y);
-          break;
-        }
+        // The first thing that begins in view, as it was laid out last, stays where it is; where none does, the one that
+        // the view's top crosses. (At the very top nothing is held.)
+        const here = [...stood].filter(([kid]) => now.has(kid));
+        const held = here.find(([, y]) => y >= top && y < top + page.view) ?? here.findLast(([, y]) => y < top);
+        if (held) to(top + now.get(held[0])! - held[1]);
       }
       to(clamp(top));
       stood = now;
