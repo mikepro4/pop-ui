@@ -196,10 +196,21 @@ export function findRows(rows: readonly KeyRow[], typed: string, platform: Platf
   });
 }
 
+/** Why a table is refused, in words. Nothing in production: there an application stands up all the same. */
+function refusal(definition: KeyTableDefinition): string | undefined {
+  try {
+    if (process.env.NODE_ENV !== 'production') {
+      const clashes = keyClashes(definition);
+      if (clashes.length) return `The table of keys does not hold together:\n${clashes.map((clash) => `- ${said(clash)}`).join('\n')}`;
+    }
+  } catch {}
+  return undefined;
+}
+
 /** A table of keys, checked: throws one error that names every clash nobody settled. */
 export function defineKeys(definition: KeyTableDefinition): KeyTable {
-  const clashes = keyClashes(definition);
-  if (clashes.length) throw new Error(`The table of keys does not hold together:\n${clashes.map((clash) => `- ${said(clash)}`).join('\n')}`);
+  const why = refusal(definition);
+  if (why) throw new Error(why);
   const { places, everywhere, groups } = definition;
   const rows = [...definition.rows];
   const anywhere = rows.filter((row) => row.where === everywhere);

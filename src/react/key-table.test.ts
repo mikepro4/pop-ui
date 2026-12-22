@@ -91,6 +91,18 @@ test('a place or a group nobody declared, and a command with two rows in one pla
   assert.deepEqual(clashes(row('A', 'One', 'Layers', { command: 'go' }), row('B', 'Two', 'Picture', { command: 'go' })), []);
 });
 
+test('in production a table that clashes is given all the same: the application stands up', () => {
+  const was = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    assert.equal(defineKeys(table([row('K', 'One'), row('K', 'Two')])).rows.length, 2);
+  } finally {
+    if (was === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = was;
+  }
+  assert.match(refusal(table([row('K', 'One'), row('K', 'Two')])), /twice/);
+});
+
 test('one error names every clash', () => {
   const said = refusal(table([row('⌘ N', 'New'), row('⌘⇧Z', 'Redo'), row('K', 'One'), row('K', 'Two')]));
   assert.equal(said.split('\n- ').length, 4);
@@ -244,6 +256,17 @@ test('a command no table has, or no provider above, binds nothing and says so', 
   assert.match(told[0]!, /“fly”, which the table of keys does not have/);
   type(doc.body, ['⌘', 'd', 'KeyD', 68]);
   assert.deepEqual(heard(), []);
+});
+
+test('a command whose keys are no key, here or off a Mac, is told of where it is bound: written everywhere, heard nowhere', () => {
+  for (const [keys, other, said] of [['Cmd K', undefined, /“Cmd K” \(go\) in the table of keys is not a key/], ['⌘ K', 'Ctrl+K', /“Ctrl\+K” \(go\), a spelling off a Mac/]] as const) {
+    told = [];
+    const mine = defineKeys(table([row(keys, 'Go', 'Everywhere', { command: 'go', ...(other ? { other } : {}) })]));
+    mount(h(KeysProvider, { table: mine, children: h(Keys, { bind: [says('go')] }) }));
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, said);
+    cleanup();
+  }
 });
 
 test('a row of one place bound at the window is told of: there it answers everywhere', () => {

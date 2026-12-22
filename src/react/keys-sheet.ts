@@ -495,7 +495,7 @@ function Listed(o: Shared): JSX.Element {
           touch ? null : h('h2', { key: 'title', ref: title, id: `${id}-title`, className: 'pu-keyssheet__title', dir: 'auto' }, label),
           find,
           chips,
-          touch ? null : h(IconButton, { key: 'close', className: 'pu-keyssheet__close', icon: CloseIcon, label: closeWord, keys: o.own[0] ?? 'Esc', onClick: () => o.close() }),
+          touch ? null : h(IconButton, { key: 'close', className: 'pu-keyssheet__close', icon: CloseIcon, label: closeWord, keys: o.own.find((keys) => letters || !namesAsked(keys, platform).every(isLetter)) ?? 'Esc', onClick: () => o.close() }),
         ),
         letters ? null : h('p', { className: 'pu-keyssheet__letters' }, words.lettersOff),
         h('div', { ref: body, id: `${id}-keys`, className: 'pu-keyssheet__body', onPointerMove }, list),

@@ -317,7 +317,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
       event.preventDefault();
       pending.current = { view: zoomAbout(latest.current.view, KEY_ZOOM, { x: 0.5, y: 0.5 }), frame: 0 };
       settle();
-    } else if (is('⌘ −') || is('⇧ ⌘ −')) {
+    } else if (is('⌘ −') || is('⇧ ⌘ −') || is('⌘ _')) {
       // ⇧ may still be down from ⌘ +.
       event.preventDefault();
       pending.current = { view: zoomAbout(latest.current.view, 1 / KEY_ZOOM, { x: 0.5, y: 0.5 }), frame: 0 };

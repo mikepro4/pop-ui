@@ -89,6 +89,8 @@ test('a frame: ⌘ + and ⌘ − with ⇧ or without, on the keyboard that types
   assert.deepEqual(typed(['⌘', '=', 'Equal'], ['⇧⌘', '+', 'Equal'], ['⇧⌘', '_', 'Minus'], ['⌘', '-', 'Minus']), ['1.25', '1.56', '1.25', '1.00']);
   // German: + is a key of its own, and − is where a US keyboard has /.
   assert.deepEqual(typed(['⌘', '+', 'BracketRight'], ['⌘', '-', 'Slash']), ['1.25', '1.00']);
+  // With ⇧ still down from + it is _ there, and on a French one, where + needs ⇧.
+  assert.deepEqual(typed(['⌘', '+', 'BracketRight'], ['⇧⌘', '_', 'Slash'], ['⇧⌘', '+', 'Slash'], ['⇧⌘', '_', 'Equal']), ['1.25', '1.00', '1.25', '1.00']);
   assert.deepEqual(typed(['⌃', '=', 'Equal']), []);
   on('windows');
   assert.deepEqual(typed(['Ctrl', '=', 'Equal'], ['Ctrl Shift', '_', 'Minus'], ['Win', '=', 'Equal'], ['', '=', 'Equal']), ['1.25', '1.00']);

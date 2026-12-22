@@ -4,8 +4,8 @@
 // A press is heard once, after the page: a part under it that answered it has called preventDefault. What is left goes
 //   1. to nobody, when it is no key: an input method's, AltGr's, or the repeat of a press that nobody here took;
 //   2. to what has the keyboard, when that keeps it (key-owners.ts), and to the layer on top (heardIn in layers.ts);
-//   3. to the panel that has the keyboard, the innermost first. With the keyboard on the page itself, to the panel that was
-//      pressed last;
+//   3. to the panel that has the keyboard, the innermost first. With the keyboard on the page itself, or on what the last press
+//      gave it to round the panel, to the panel that was pressed last;
 //   4. to the window.
 // In one place the one drawn last is asked first. The first that takes the press ends it; one that says false passes it on.
 //
@@ -58,8 +58,10 @@ type Ears = {
   down: Map<string, Hold>;
   /** What the last press of a pointer landed in, and when. */
   pressed: { path: readonly Element[]; turn: number };
-  /** The keyboard was moved by ⇥ since the last press of a pointer. */
+  /** The keyboard was moved by ⇥ since the last press of a pointer, or there has been no press yet. */
   walked: boolean;
+  /** How often the window has lost the keyboard. */
+  left: number;
   /** Hears keys on their way down too, while something bound asks for that; and nothing once nothing is bound. */
   tend(): void;
 };
@@ -122,13 +124,19 @@ type Found = Bound & { rank: number };
 function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): readonly Bound[] {
   const { doc, platform, pressed } = ears;
   const at = sourceOf(event, doc);
+  // What had the keyboard is gone with this very press (⇥ closes a menu): it has been answered.
+  if (at && !at.isConnected) return [];
   const only = heardIn(doc, event.key, at);
   const text = at && textAt(at);
   const kept = text ? textKeeps(text, event, platform) : at !== null && controlKeeps(at, event, ears.walked);
   if (kept === true) return [];
-  const path = at ? standsIn(at) : pressed.turn > hushedSince(doc) ? pressed.path : standsIn(doc.documentElement);
-  // ⇥ is for going from control to control: what is bound to it at the window never holds the keyboard on one.
-  const walks = event.key === 'Tab' && at !== null && controlAt(at) !== null;
+  // A press gives the keyboard to the nearest thing round it that takes it (a sheet, a popover, a <main>): it is still where
+  // it was pressed.
+  const last = pressed.turn > hushedSince(doc) ? pressed.path : standsIn(doc.documentElement);
+  const path = at && !last.includes(at) ? standsIn(at) : last;
+  // ⇥ is for going from one thing to the next: what is bound to it at the window holds nobody who goes by it, whatever it
+  // brought the keyboard to, and never the keyboard on a control.
+  const walks = event.key === 'Tab' && (ears.walked || (at !== null && controlAt(at) !== null));
 
   const depthOf = (bound: Found): number => {
     if (kept === 'typing' && !bindingOf(bound)?.inFields) return -1;
@@ -136,7 +144,7 @@ function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): re
     const panel = bound.group.place.current;
     if (!panel || (only && !only.some((surface) => surface.contains(panel)))) return -1;
     // A panel folded away after it was pressed hears no more.
-    return !at && panel.closest('[hidden], [inert]') ? -1 : path.indexOf(panel);
+    return panel.closest('[hidden], [inert]') ? -1 : path.indexOf(panel);
   };
   return found
     .map((bound) => ({ bound, depth: depthOf(bound) }))
@@ -180,11 +188,12 @@ function hear(ears: Ears, event: KeyboardEvent, capture: boolean): void {
     // One asked before it may have taken it off the page.
     if (!binding || asked.has(binding) || !groups.has(bound.group)) continue;
     asked.add(binding);
+    const { left } = ears;
     if (!run(binding)) continue;
     const hold: Hold = { bound, binding, meta: event.metaKey, over: false };
     down.set(idOf(event), hold);
-    // It went away as it ran.
-    if (!groups.has(bound.group)) end(ears, hold);
+    // It went away as it ran, or gave the keyboard away (to a frame, to another window).
+    if (!groups.has(bound.group) || ears.left !== left) end(ears, hold);
     return;
   }
 }
@@ -197,10 +206,14 @@ function listen(doc: Document): Ears {
   const begin = (event: KeyboardEvent): void => {
     if (!event.repeat) letGo(ears, (hold, id) => id === idOf(event) || (event.key === 'AltGraph' && HELD_ALONE.test(hold.bound.name)));
   };
+  /** ⇥ moved the keyboard, unless something bound here took it. */
+  const walk = (event: KeyboardEvent): void => {
+    if (event.key === 'Tab' && !ears.down.has(idOf(event))) ears.walked = true;
+  };
   const down = (event: KeyboardEvent): void => {
     if (!early) begin(event);
-    if (event.key === 'Tab') ears.walked = true;
     hear(ears, event, false);
+    walk(event);
   };
   const first = (event: KeyboardEvent): void => {
     begin(event);
@@ -208,8 +221,11 @@ function listen(doc: Document): Ears {
   };
   // Heard on its way down, so that a part that stops it there leaves no key held.
   const up = (event: KeyboardEvent): void => {
-    if (event.key === 'Tab') ears.walked = true;
-    letGo(ears, (hold, id) => id === idOf(event) || (event.key === 'Meta' && !event.metaKey && hold.meta));
+    walk(event);
+    const bare = event.key === 'Meta' && !event.metaKey;
+    letGo(ears, (hold, id) => id === idOf(event) || (bare && hold.meta));
+    // Nor of one that was down before ⌘ and came up under it. Down still, it has ended all the same: none is left held.
+    if (bare) for (const hold of ears.down.values()) end(ears, hold);
   };
   const press = (event: Event): void => {
     ears.walked = false;
@@ -217,7 +233,10 @@ function listen(doc: Document): Ears {
     if (!at?.closest(`[${NO_PLACE}]`)) ears.pressed = { path: standsIn(at ?? doc.documentElement), turn: nextTurn() };
   };
   // A key let go in another window is not heard to come up.
-  const away = (): void => letGo(ears, () => true);
+  const away = (): void => {
+    ears.left += 1;
+    letGo(ears, () => true);
+  };
 
   const ears: Ears = {
     doc,
@@ -226,7 +245,8 @@ function listen(doc: Document): Ears {
     names: new Map(),
     down: new Map(),
     pressed: { path: [], turn: 0 },
-    walked: false,
+    walked: true,
+    left: 0,
     tend: () => {
       // What is bound, and what took a press whose key is still down: gone or not, its repeats are not the browser's.
       const heard = [...ears.groups.keys(), ...[...ears.down.values()].map((hold) => hold.bound.group)];

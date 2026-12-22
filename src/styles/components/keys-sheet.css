@@ -91,7 +91,8 @@
     flex: 0 1 240px;
     align-items: center;
     gap: var(--pu-space-1-5);
-    min-width: 120px;
+    /* Its own words are read whole, however many places stand beside it: those scroll. */
+    min-width: 13em;
     height: max(24px, var(--pu-control-sm));
     padding-inline: var(--pu-space-2) var(--pu-space-0-5);
     border-radius: var(--pu-radius-control);

@@ -75,6 +75,7 @@ for (const { board, on: os, rows } of BOARDS) {
     on(os);
     // Off a Mac ⌃ is Ctrl as ⌘ is: a table writes such a key with ⌘.
     mount(h(Keys, { bind: EVERY.filter((keys) => os === 'mac' || !keys.includes('⌃')).map((keys) => passes(keys, keys)) }));
+    press(doc.body); // ⇥ is a key like any other once the page was pressed
     for (const [held, key, code, is, keyCode] of rows) {
       type(doc.body, [held, key, code, keyCode]);
       const bound = is.split('  ').filter((keys) => keys && !isKept(keys, os));
@@ -216,6 +217,23 @@ test('with the keyboard on the page itself, the panel that was pressed last; any
   assert.deepEqual(all(doc.body), ['window'], 'a panel folded away is not where the person is');
 });
 
+test('a press that gives the keyboard to what stands round a panel (a sheet, a popover, a <main>) is a press in the panel', () => {
+  function Bare({ folded }: { folded: boolean }): ReactNode {
+    const place = useRef<HTMLDivElement>(null);
+    useKeys([says('K', 'panel')], { place });
+    return h('div', { ref: place, hidden: folded }, h('p', { id: 'word' }, 'Glow'));
+  }
+  const page = (folded = false): ReactNode => [h('main', { key: 'm', id: 'round', tabIndex: -1 }, h(Bare, { folded })), button('b'), h(Keys, { key: 'k', bind: [says('K', 'window')] })];
+  const K = (from: Element): string[] => (type(from, ['', 'k', 'KeyK', 75]), heard());
+  const m = mount(page());
+  assert.deepEqual(K(at('#round')), ['window'], 'nothing was pressed yet');
+  press(find('#word'));
+  assert.deepEqual(K(at('#round')), ['panel']);
+  assert.deepEqual(K(at('#b')), ['window'], 'the keyboard has gone on');
+  m.render(page(true));
+  assert.deepEqual(K(at('#round')), ['window'], 'folded away since');
+});
+
 test('a panel drawn in another window takes its keys along, and leaves nothing behind', () => {
   const other = doc.implementation.createHTMLDocument('');
   const { addEventListener, removeEventListener } = other;
@@ -280,10 +298,11 @@ test('a letter typed in a text runs nothing, but for what is bound for texts too
     h('textarea', { key: 't', id: 't' }),
     h('div', { key: 'c', id: 'c', contentEditable: true, suppressContentEditableWarning: true, tabIndex: 0 }, 'x'),
     h('div', { key: 'r', id: 'r', role: 'textbox', tabIndex: 0 }),
+    h('div', { key: 's', id: 's', role: 'searchbox', tabIndex: 0 }),
     h('input', { key: 'o', id: 'o', readOnly: true }),
     h(Keys, { key: 'k', bind: [says('K', 'letter'), says('⇧ 1', 'digit'), says('↵', 'enter'), says('⌥ A', 'alt'), says('⌘ K', 'chord'), says('↓', 'both', { inFields: true }), ...['⌘ A', '⌘ C', '⌘ V', '⌘ X', '⌘ Z', '⇧ ⌘ Z'].map((keys) => says(keys, keys, { inFields: true }))] }),
   ]);
-  for (const id of ['#i', '#t', '#c', '#r', '#o']) {
+  for (const id of ['#i', '#t', '#c', '#r', '#s', '#o']) {
     const from = at(id);
     type(from, ['', 'k', 'KeyK', 75]);
     type(from, ['⇧', '!', 'Digit1']);
@@ -301,6 +320,9 @@ test('a letter typed in a text runs nothing, but for what is bound for texts too
   assert.deepEqual(heard(), []);
   type(at('#o'), ['⌘', 'z', 'KeyZ', 90]);
   assert.deepEqual(heard(), ['⌘ Z']);
+  on('windows');
+  type(at('#i'), ['Alt', 'a', 'KeyA', 65]);
+  assert.deepEqual(heard(), [], 'nor does Alt make a chord of a letter there');
 });
 
 test('⌘ Z in a field of POP UI’s is the field’s while something is typed there, and the page’s once it is written', () => {
@@ -404,12 +426,37 @@ test('a browser’s own controls keep the keys that move them: a slider its arro
   assert.deepEqual(all('#d'), ['⌘ K']);
 });
 
-test('⇥ goes from control to control whatever is bound to it; on the page itself it is heard', () => {
-  mount([button('b'), h(Keys, { key: 'k', bind: [says('⇥', 'tab')] })]);
+test('⇥ goes from control to control whatever is bound to it; after a press on the picture it is heard, and there it stays', () => {
+  mount([button('b'), h('div', { key: 'p', id: 'picture', tabIndex: 0 }), h(Keys, { key: 'k', bind: [says('⇥', 'tab')] })]);
+  press(find('#picture'));
+  for (const from of [at('#picture'), at('#picture'), doc.body]) assert.ok(type(from, ['', 'Tab', 'Tab']).defaultPrevented);
+  assert.deepEqual(heard(), ['tab', 'tab', 'tab']);
   assert.ok(!type(at('#b'), ['', 'Tab', 'Tab']).defaultPrevented);
   assert.deepEqual(heard(), []);
-  type(doc.body, ['', 'Tab', 'Tab']);
-  assert.deepEqual(heard(), ['tab']);
+});
+
+test('who goes by ⇥ alone is held nowhere: not at the door, not on a cell or a player that is no button', () => {
+  mount([h('div', { key: 'r', id: 'cell', role: 'gridcell', tabIndex: 0 }), h('video', { key: 'v', id: 'v', controls: true, tabIndex: 0 }), h(Keys, { key: 'k', bind: [says('⇥', 'tab')] })]);
+  for (const from of [doc.body, at('#cell'), at('#v')]) {
+    assert.ok(!type(from, ['', 'Tab', 'Tab']).defaultPrevented);
+    type(from, ['', 'Tab', 'Tab'], { up: true });
+  }
+  // From the browser's own bar only the key that comes up is heard.
+  press(find('#cell'));
+  type(at('#cell'), ['', 'Tab', 'Tab'], { up: true });
+  assert.ok(!type(at('#cell'), ['', 'Tab', 'Tab']).defaultPrevented);
+  assert.deepEqual(heard(), []);
+});
+
+test('a press that took away what had the keyboard has been answered: ⇥ closes a menu, and runs nothing', () => {
+  function Closing(): ReactNode {
+    const [open, setOpen] = useState(true);
+    return open ? h('div', { id: 'menu', role: 'menu', tabIndex: -1, onKeyDown: () => flushSync(() => setOpen(false)) }) : null;
+  }
+  mount([h(Closing, { key: 'c' }), h(Keys, { key: 'k', bind: [says('⇥', 'tab')] })]);
+  press(find('#menu'));
+  type(at('#menu'), ['', 'Tab', 'Tab']);
+  assert.deepEqual(heard(), []);
 });
 
 test('a press inside a shadow root is where it is: a text there is a text, and its panel the one outside', () => {
@@ -464,6 +511,7 @@ test('a modal layer opened from a panel stands in it, and still the panel hears 
 
 test('a toast or a tooltip, which takes no press, keeps no ⇥ either', () => {
   mount(under(h(Over, { passive: true }, h('div', { id: 'ground', tabIndex: 0 }))));
+  press(find('#ground'));
   type(at('#ground'), ['', 'Tab', 'Tab']);
   assert.deepEqual(heard(), ['window ⇥']);
 });
@@ -471,6 +519,9 @@ test('a toast or a tooltip, which takes no press, keeps no ⇥ either', () => {
 test('over a layer that is not modal the page’s keys go on; its Esc is its own, and ⇥ stays in it', () => {
   mount(under(h(Over, { escape: () => void ran.push('closed') }, inside())));
   assert.deepEqual(all(at('#ground')), ['inside K', 'window ⌘ K', 'inside ⇥', 'closed']);
+  press(find('#b'));
+  assert.deepEqual(all(doc.body), ['below K', 'window ⌘ K', 'below ⇥', 'closed']);
+  press(doc.body);
   assert.deepEqual(all(doc.body), ['window K', 'window ⌘ K', 'window ⇥', 'closed']);
   cleanup();
   on('mac');
@@ -544,6 +595,10 @@ test('a history that hears its own ⌘ Z is quiet too; one with a place of its o
   assert.deepEqual(both(), []);
   m.render(h(Undoing, { quiet: true, but: ['⌘ Z', '⇧ ⌘ Z'] }));
   assert.deepEqual(both(), ['undo', 'redo']);
+  m.render(h(Undoing, { quiet: true, but: ['⌘ Z'] }));
+  assert.deepEqual(both(), ['undo']);
+  m.render(h(Undoing, { quiet: true, but: ['⇧ ⌘ Z'] }));
+  assert.deepEqual(both(), ['redo'], 'each by its own name');
   m.render(h(Undoing, { quiet: true, placed: true }));
   type(at('#own'), ['⌘', 'z', 'KeyZ', 90]);
   assert.deepEqual(heard(), ['undo']);
@@ -627,16 +682,21 @@ test('no key is left down: ⌘ let go first, the window left, the same key press
   assert.deepEqual(heard(), ['hand', 'hand let go']);
 });
 
-test('⌘ let go lets go what was pressed with it, and not what was not', () => {
+test('⌘ let go lets go every key: a Mac says nothing of one that came up under it, whenever it went down', () => {
   mount(h(Keys, { bind: [holds('Space', 'hand'), holds('⌘ K', 'chord'), holds('⌘ Hold', 'labels')] }));
   type(doc.body, ['', ' ', 'Space']);
   type(doc.body, ['⌘', 'Meta', 'MetaLeft']);
   type(doc.body, ['⌘', 'k', 'KeyK', 75]);
   assert.deepEqual(heard(), ['hand', 'labels', 'chord']);
   type(doc.body, ['', 'Meta', 'MetaLeft'], { up: true });
-  assert.deepEqual(heard().sort(), ['chord let go', 'labels let go']);
+  assert.deepEqual(heard().sort(), ['chord let go', 'hand let go', 'labels let go']);
+  // Down still after all: its repeats are not the browser's, and it does not end twice.
+  assert.ok(type(doc.body, ['', ' ', 'Space'], { repeat: true }).defaultPrevented);
   type(doc.body, ['', ' ', 'Space'], { up: true });
-  assert.deepEqual(heard(), ['hand let go']);
+  assert.deepEqual(heard(), []);
+  type(doc.body, ['', ' ', 'Space']);
+  type(doc.body, ['', ' ', 'Space'], { up: true });
+  assert.deepEqual(heard(), ['hand', 'hand let go']);
   // Two of them held, and one let go.
   type(doc.body, ['⌘', 'k', 'KeyK', 75]);
   type(doc.body, ['⌘', 'Meta', 'MetaRight'], { up: true });
@@ -715,6 +775,12 @@ test('a binding that goes away as it runs ends quietly: it has taken the press, 
   type(doc.body, ['', 'k', 'KeyK', 75], { up: true });
   type(doc.body, ['', 'k', 'KeyK', 75]);
   assert.deepEqual(heard(), ['under']);
+});
+
+test('one that gives the keyboard away as it runs (to a frame of the page, to another window) is let go at once', () => {
+  mount(h(Keys, { bind: [holds('Z', 'zoom', { run: () => (ran.push('zoom'), void dom.dispatchEvent(new dom.Event('blur'))) })] }));
+  type(doc.body, ['', 'z', 'KeyZ', 90]);
+  assert.deepEqual(heard(), ['zoom', 'zoom let go']);
 });
 
 test('one asked before it takes another away: the one that is gone is not asked', () => {

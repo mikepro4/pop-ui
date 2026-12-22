@@ -18,6 +18,10 @@ export function checkKeys(doc: Document, group: Group, app: KeysApp | null): voi
     if (enabled === false) continue;
     if (command !== undefined) {
       const rows = app?.table.rows.filter((row) => row.command === command) ?? [];
+      for (const { keys, other } of rows) {
+        if (!namesAsked(keys, 'mac').length) warnOnce(`“${keys}” (${command}) in the table of keys is not a key: nothing is bound.`);
+        else if (other !== undefined && !namesAsked(keys, 'windows', other).length) warnOnce(`“${other}” (${command}), a spelling off a Mac in the table of keys, is not a key: nothing is bound there. It is written as “Ctrl Shift Z”.`);
+      }
       if (!app) warnOnce(`useKeys binds the command “${command}” with no KeysProvider above it, so it has no keys: nothing is bound.`);
       else if (!rows.length) warnOnce(`useKeys binds the command “${command}”, which the table of keys does not have: nothing is bound.`);
       else if (!group.place && !rows.some((row) => row.where === app.table.everywhere))

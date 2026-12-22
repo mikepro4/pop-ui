@@ -439,6 +439,7 @@ test('letters off: a row of a single letter is struck and one line says so; the 
   const m = mount(page({ start: true, letters: false }));
   assert.deepEqual(all('.pu-keyssheet__row[data-off]').map((one) => one.querySelector('.pu-keyssheet__does')!.textContent), ['Add a keyframe']);
   assert.deepEqual(all('.pu-keyssheet__letters').map((line) => line.textContent), ['Single-letter keys are turned off']);
+  assert.equal(find('.pu-keyssheet__close').getAttribute('aria-keyshortcuts'), 'Control+Shift+?', 'nor is "?" what closes it');
   m.render(page({ start: true }));
   assert.equal(all('.pu-keyssheet__row[data-off], .pu-keyssheet__letters').length, 0);
   // One that has a key with ⌘ as well still answers.
