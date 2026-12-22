@@ -22,7 +22,7 @@ test('every scope sets the measures of the bars and of the pace’s square; the 
   const fixed = props(blockOf(sheets, PRELUDE.raw));
   assert.deepEqual(['--pu-staggerpad-bar-gap', '--pu-springpad-graph', '--pu-springpad-dot'].map((name) => fixed.get(name)), ['2px', '150px', '7px']);
   assert.equal(decl('.pu-springpad__graph', 'aspect-ratio'), '320 / 150');
-  // Twice its height in a wide place; and on a phone turned there is page beside it to scroll by, for it takes every touch.
+  // Twice its height in a wide place; and on a phone turned the rest of the pad is in view with it.
   assert.equal(decl('.pu-springpad__graph', 'max-height'), 'min(calc(var(--pu-springpad-graph) * 2), var(--pu-springpad-graph-most))');
   assert.equal(fixed.get('--pu-springpad-graph-most'), '60svh', 'of the window at its smallest: a keyboard does not change it');
   assert.equal(decl('.pu-springpad__dot', 'corner-shape'), 'round', 'the dot is a true circle');
@@ -52,16 +52,36 @@ test('the stored spelling is in the figures’ face, and stands on the foot of t
   assert.equal(decl('.pu-springpad__read', 'line-height'), '16px');
 });
 
+test('a spring’s line has the room of its widest, whatever it says, and the button on the key a line of its own: nothing under the pad moves', () => {
+  // Its room is a line of no height, never seen, that does not wrap.
+  const room = ':is(.pu-springpad__fact, .pu-springpad__stored)::after';
+  assert.deepEqual(['content', 'height', 'overflow', 'white-space', 'visibility'].map((prop) => decl(room, prop)), ['attr(data-room)', '0', 'hidden', 'nowrap', 'hidden']);
+  assert.equal(decl('.pu-springpad__stored::after', 'font-family'), decl('.pu-springpad__spelling', 'font-family'), 'measured in the face it is written in');
+  // The facts and the sentence in their stead stand one over the other, and the one that is not said keeps its room.
+  assert.equal(decl('.pu-springpad__facts', 'grid-area'), '1 / 1');
+  assert.equal(decl('.pu-springpad__note', 'grid-area'), '1 / 1');
+  assert.equal(decl('.pu-springpad__says > [hidden]', 'visibility'), 'hidden');
+  // A spelling longer than any spring's is cut at the end of its line and asks for no room.
+  assert.deepEqual(['contain', 'overflow', 'text-overflow', 'white-space'].map((prop) => decl('.pu-springpad__line', prop)), ['inline-size', 'hidden', 'ellipsis', 'nowrap']);
+  assert.equal(decl('.pu-springpad__key', 'min-height'), 'var(--pu-button-h)');
+  // The words of a quiet button end where the picture does, not its unseen edge.
+  assert.equal(decl('.pu-springpad__settle', 'margin-inline'), 'auto calc(-1 * var(--pu-button-pad))');
+});
+
+test('a pad that is off is dimmed whole: what it draws and what it says; its controls dim themselves', () => {
+  assert.equal(decl('.pu-springpad[data-disabled] :is(.pu-springpad__graph, .pu-springpad__says, .pu-springpad__stored)', 'opacity'), '0.4');
+  assert.equal(decl('.pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__read)', 'opacity'), '0.4');
+});
+
 test('nothing that follows the hand eases or scales', () => {
   for (const part of ['.pu-springpad__curve', '.pu-springpad__dot', '.pu-springpad__feels', '.pu-springpad__settles', '.pu-staggerpad__bar', '.pu-staggerpad__spread', '.pu-staggerpad__tag', '.pu-staggerpad__ticks']) assert.equal(decl(part, 'transition'), undefined, part);
   assert.ok(blocks.every((b) => b.decls.every((d) => d.prop !== 'scale' && d.prop !== 'transform' && d.prop !== 'animation')));
 });
 
-test('time runs left to right in every language; a finger’s up and down over the bars is the page’s', () => {
+test('time runs left to right in every language; a finger’s up and down over the picture and the bars is the page’s', () => {
   assert.equal(decl('.pu-springpad__graph', 'direction'), 'ltr');
   assert.equal(decl('.pu-staggerpad__starts', 'direction'), 'ltr');
-  assert.equal(decl('.pu-springpad__graph', 'touch-action'), 'none', 'the picture takes every direction');
-  assert.equal(decl('.pu-staggerpad__bars', 'touch-action'), 'pan-y');
+  for (const part of ['.pu-springpad__graph', '.pu-staggerpad__bars']) assert.equal(decl(part, 'touch-action'), 'pan-y', part);
   assert.equal(decl('.pu-staggerpad__bars', 'min-height'), 'var(--pu-target)', 'two pieces still have a finger’s height');
 });
 

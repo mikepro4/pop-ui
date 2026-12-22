@@ -59,7 +59,8 @@ export function mountSpring(consumer: Consumer, start: Ease, more: Partial<Sprin
     graph: () => t.q('.pu-springpad__graph'),
     feels: () => tracks()[0]!,
     bounce: () => tracks()[1]!,
-    facts: () => Array.from(t.host.querySelectorAll<HTMLElement>('.pu-springpad__fact:not([hidden]):not(.pu-springpad__stored)')).map((el) => el.textContent),
+    /** What the line says before the spelling: the facts, or the sentence in their place. */
+    facts: () => Array.from(t.host.querySelectorAll<HTMLElement>('.pu-springpad__facts:not([hidden]) > *, .pu-springpad__note:not([hidden])')).map((el) => el.textContent),
     stored: () => t.q('.pu-springpad__spelling').textContent,
     settle: () => t.q<HTMLButtonElement>('.pu-springpad__settle') as HTMLButtonElement | null,
   };

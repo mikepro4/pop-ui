@@ -4,10 +4,14 @@
 // dot that runs along it in its own time. When it settles is worked out and shown; what is stored is the model's one
 // spelling. With a key nearer than it settles the picture ends at the key, and a button offers to settle on it.
 //
-// The picture is dragged too (sideways longer, up bouncier), and every gesture, on the picture, a control or a dial,
-// goes through one place: one in hand at a time, many inputs, one commit or one cancel. During a gesture the picture
+// The picture is dragged too (sideways longer, up bouncier; a finger begins sideways, since up and down is the page's),
+// and every gesture, on the picture, a control or a dial, goes through one place: one in hand at a time, many inputs, one
+// commit or one cancel. During a gesture the picture
 // and the line under it are written by ref and the two numbers are drawn once a frame; React draws its start and its
 // end. The dot is the Web Animations API's: no frame is asked of the page, and none runs while it is not in view.
+//
+// Nothing under the picture moves as the spring changes: each thing in the line has the room of its widest, whatever it
+// says (data-room, laid out unseen), and the button to settle on the key has a line of its own, kept while there is a key.
 import { createElement as h, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { kindOf } from '../time/ease.ts';
 import { springFacts } from '../time/felt.ts';
@@ -25,7 +29,7 @@ import { IconButton } from './icon-button.ts';
 import { useLanguage } from './language.ts';
 import { useLessMotion, watchNear } from './live-limit.ts';
 import { typedFieldAt } from './menu-host.ts';
-import { useMotionMessages } from './motion-messages.ts';
+import { useMotionMessages, writeSeconds } from './motion-messages.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { bentBy, BOUNCE, bouncing, FEELS, feeling, feltLimits, FIRST, isSqueezed, keyOf, pictureOf, runOf, standAt, standOn, type Marks, type Stand } from './spring-draw.ts';
@@ -59,6 +63,8 @@ export type SpringPadProps = {
 type Which = 'felt' | 'bounce';
 
 const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+/** The longest spelling a spring has: its room is kept beside the copy button. */
+const LONGEST = spellSpring({ duration: 8.8888, bounce: 0.8888 });
 
 export function SpringPad(props: SpringPadProps): JSX.Element {
   const { disabled = false } = props;
@@ -81,28 +87,31 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- what is written
   const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale, decimals, precision });
-  /** A spring's numbers in the page's figures. */
+  const seconds = (n: number): string => writeSeconds(n, locale);
+  /** A spring's numbers as they are said, how long it feels as its control has it. */
   const figures = (at: Stand) => ({
     felt: written(at.felt, 2, 3),
-    settles: written(at.spring.duration, 2, 2),
+    settles: seconds(at.spring.duration),
     bounce: written(at.spring.bounce, 0, 3),
   });
-  /** The line under the picture, a fact at a time; one sentence while the easing is not a spring. */
-  const factsOf = (at: Stand): readonly string[] => {
-    if (kindOf(at.ease) !== 'spring') return [words.shownAsSpring];
-    const { felt, settles } = figures(at);
-    return [words.feelsFor(felt), words.settlesIn(settles), words.goesPast(written(springFacts(at.spring.bounce).past * 100, 1, 1))];
+  /** The line under the picture, a fact at a time, in figures of one width: 0.36 s and 10.0 s, 4.6% and 73%. */
+  const factsOf = ({ felt, spring }: Stand): readonly string[] => {
+    const past = springFacts(spring.bounce).past * 100;
+    const places = past < 9.95 ? 1 : 0;
+    return [words.feelsFor(seconds(felt)), words.settlesIn(seconds(spring.duration)), words.goesPast(written(past, places, places))];
   };
   const nameOf = (at: Stand): string => {
     const { felt, bounce } = figures(at);
     return words.springPicture(felt, bounce);
   };
-  const squeezedWords = (at: Stand): string => (key === null ? '' : words.squeezed(written(at.spring.duration, 2, 2), written(key, 2, 2)));
+  const squeezedWords = (at: Stand): string => (key === null ? '' : words.squeezed(seconds(at.spring.duration), seconds(key)));
 
   // --------------------------------------------------------------------------------------------- drawing by ref
   const marks = useRef<Partial<Record<keyof Marks, SVGElement | null>>>({});
   const mark = (name: keyof Marks) => (el: SVGElement | null) => void (marks.current[name] = el);
+  const line = useRef<HTMLElement | null>(null);
   const facts = useRef<(HTMLElement | null)[]>([]);
+  const note = useRef<HTMLElement | null>(null);
   const spelling = useRef<HTMLElement | null>(null);
   const dot = useRef<HTMLSpanElement | null>(null);
   const running = useRef<Animation | null>(null);
@@ -125,11 +134,10 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     put(marks.current.settlesWord, picture.squeezed ? words.marks.key : words.marks.settles);
     root.current?.toggleAttribute('data-squeezed', picture.squeezed);
     graph.current?.setAttribute('aria-label', nameOf(at));
-    const says = factsOf(at);
-    facts.current.forEach((el, i) => {
-      put(el, says[i] ?? '');
-      el?.toggleAttribute('hidden', says[i] === undefined);
-    });
+    factsOf(at).forEach((says, i) => put(facts.current[i], says));
+    const spring = kindOf(next) === 'spring';
+    line.current?.toggleAttribute('hidden', !spring);
+    note.current?.toggleAttribute('hidden', spring);
     put(spelling.current, next);
     if (dot.current) Object.assign(dot.current.style, standAt(picture, box));
   };
@@ -167,9 +175,12 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const grip = useRef<{ from: Stand; x: number; y: number; dx: number; dy: number; now: Ease } | null>(null);
   const drag = usePointerDrag<HTMLDivElement>({
     disabled: off,
+    touchAction: 'pan-y',
     // A press stops what still runs (a dial let go with speed): it ends there, as its own gesture.
     onPress: () => run.settle(),
     onStart: (at) => {
+      // A thumb that scrolls the page sets nothing: more down than across is the page's.
+      if (at.pointerType === 'touch' && Math.abs(at.dy) > Math.abs(at.dx)) return false;
       const from = run.take(at.gesture);
       if (from === null) return false;
       grip.current = { from: standOn(from, latest.current.key), x: 0, y: 0, dx: 0, dy: 0, now: from };
@@ -202,6 +213,16 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     },
     [drag.ref],
   );
+  // Once the spring is in hand the page scrolls no more, wherever the finger goes: not every browser keeps to the way the
+  // touch began.
+  useEffect(() => {
+    const el = graph.current;
+    const still = (event: TouchEvent): void => {
+      if (grip.current && event.cancelable) event.preventDefault();
+    };
+    el?.addEventListener('touchmove', still, { passive: false });
+    return () => el?.removeEventListener('touchmove', still);
+  }, []);
   useBrowserLayoutEffect(() => {
     const el = graph.current;
     if (!el) return;
@@ -273,13 +294,16 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const at = standOn(drawn, key);
   const picture = pictureOf(at.spring, key, box);
   const says = factsOf(at);
-  const kind = kindOf(ease);
-  // The button stands as it did when the gesture in hand began, so nothing under the picture moves while a hand is on it.
+  // The widest each fact can be while a hand is on the spring: five figures where it began too short for a hundredth.
   const still = standOn(run.begun() ?? ease, key);
-  const settled = key === null ? null : spellSpring({ duration: key, bounce: still.spring.bounce });
-  const offers = settled !== null && isSqueezed(still.spring, key) && settled !== still.ease;
+  const rooms = [words.feelsFor(seconds(still.felt < 0.01 ? 0.008 : 8.88)), words.settlesIn(seconds(8.88)), words.goesPast(written(8.8, 1, 1))];
+  const isSpring = kindOf(drawn) === 'spring';
+  /** The spring that settles on the key with the bounce there is. */
+  const settled = (from: Ease, on: number): Ease => spellSpring({ duration: on, bounce: standOn(from, on).spring.bounce });
+  // The button stands as it did when the gesture in hand began: it does not come and go under a hand.
+  const offers = key !== null && isSqueezed(still.spring, key) && settled(still.ease, key) !== still.ease;
   const settleOnKey = (): void => {
-    if (settled === null || !run.set(settled, 'set')) return;
+    if (key === null || !run.set((now) => settled(now, key), 'set')) return;
     // The button goes as it is pressed: the keyboard goes to the first control, not to nothing.
     const active = doc()?.activeElement;
     if (active?.closest('.pu-springpad__settle')) root.current?.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true });
@@ -294,7 +318,7 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
       role: 'group',
       'aria-label': label,
       'aria-describedby': describedBy,
-      'data-kind': kind,
+      'data-kind': kindOf(ease),
       'data-squeezed': picture.squeezed ? '' : undefined,
       'data-disabled': off ? '' : undefined,
       ...menu.attributes,
@@ -332,10 +356,20 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
     h(
       'div',
       { className: 'pu-springpad__read' },
-      [0, 1, 2].map((i) => h('span', { key: i, ref: (el: HTMLElement | null) => void (facts.current[i] = el), className: 'pu-springpad__fact', hidden: says[i] === undefined }, says[i] ?? '')),
+      // The facts, and what is said in their place while the easing is not a spring: one place, as large as the larger.
       h(
         'span',
-        { className: 'pu-springpad__fact pu-springpad__stored' },
+        { className: 'pu-springpad__says' },
+        h(
+          'span',
+          { ref: line, className: 'pu-springpad__facts', hidden: !isSpring },
+          says.map((fact, i) => h('span', { key: i, ref: (el: HTMLElement | null) => void (facts.current[i] = el), className: 'pu-springpad__fact', 'data-room': rooms[i] }, fact)),
+        ),
+        h('span', { ref: note, className: 'pu-springpad__note', hidden: isSpring }, words.shownAsSpring),
+      ),
+      h(
+        'span',
+        { className: 'pu-springpad__stored', 'data-room': LONGEST },
         // In a line of its own, so the mono face stands on the same foot as the words beside it.
         h('span', { className: 'pu-springpad__line' }, h('code', { ref: spelling, className: 'pu-springpad__spelling' }, drawn)),
         h(IconButton, {
@@ -348,8 +382,14 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
           onClick: () => copyText(ease, doc(), easeWords.copied),
         }),
       ),
-      offers ? h(Button, { className: 'pu-springpad__settle', tone: 'quiet', more: squeezedWords(still), disabled: off, onClick: settleOnKey, children: words.settleOnKey }) : null,
     ),
+    key === null
+      ? null
+      : h(
+          'div',
+          { className: 'pu-springpad__key' },
+          offers ? h(Button, { className: 'pu-springpad__settle', tone: 'quiet', more: squeezedWords(still), disabled: off, onClick: settleOnKey, children: words.settleOnKey }) : null,
+        ),
     reason ? h('span', { id: reasonId, className: 'pu-springpad__reason' }, reason) : null,
     menu.menu,
   );

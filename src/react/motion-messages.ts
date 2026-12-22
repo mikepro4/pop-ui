@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import type { StaggerOrder } from '../time/stagger.ts';
 import { useMessages } from './messages-provider.ts';
+import { writeValue } from './sums.ts';
 
 export type MotionMessages = {
   /** A spring's pad, and what its commits are called: "Spring". */
@@ -107,6 +108,13 @@ export const MOTION_MESSAGES: MotionMessages = {
   noStagger: 'No stagger to paste',
   staggerSaid: (name, pieces, seconds, order, pace) => `${name}, ${pieces} over ${seconds} seconds, ${SAID[order]}, ${pace.toLowerCase()}`,
 };
+
+/** A length of time as these words have it, in the page's own figures: to the hundredth of a second, to the tenth from
+ *  ten up (as wide), and to the thousandth where a hundredth would say nothing of it. */
+export function writeSeconds(seconds: number, locale?: string): string {
+  const places = seconds >= 9.995 ? 1 : seconds > 0 && seconds < 0.01 ? 3 : 2;
+  return writeValue(seconds, { locale, decimals: places, precision: places });
+}
 
 /** The words of motion in force where a part is drawn: POP UI's, with the consumer's over them. */
 export function useMotionMessages(): MotionMessages {

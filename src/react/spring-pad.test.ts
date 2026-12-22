@@ -86,20 +86,20 @@ test('the curve drawn, the settling time said, the dot that runs and the value t
 });
 
 test('what the pad says of a spring is the model\u2019s, and the spelling is the one given, untouched by being shown', async () => {
-  for (const ease of SPRINGS) {
+  for (const ease of [...SPRINGS, 'spring(0.05, 0.9)', 'spring(0.4021, 0.313)']) {
     const s = mountSpring('C', ease);
     const { duration, bounce } = springOf(ease)!;
-    const { past } = springFacts(bounce);
-    // To the hundredth, or to the thousandth that makes this very spring.
-    const felt = /^Feels (\d+\.\d\d\d?) s$/.exec(s.facts()[0]!)![1]!;
-    const thousandth = /\.\d\d\d$/.test(felt);
-    assert.ok(near(Number(felt), feltOf({ duration, bounce }), thousandth ? 0.0005 : 0.005 + 1e-9), `${ease}: ${felt}`);
-    if (thousandth) assert.equal(springByFeel(Number(felt), bounce).duration, duration);
-    assert.deepEqual(s.facts().slice(1), [`Settles ${duration.toFixed(2)} s`, `Past ${(past * 100).toFixed(1)}%`]);
+    const past = springFacts(bounce).past * 100;
+    // Its control: to the hundredth, or to the thousandth that makes this very spring or that it is too short for less.
+    const felt = Number(s.feels().getAttribute('aria-valuenow'));
+    const thousandth = Math.abs(felt * 100 - Math.round(felt * 100)) > 1e-9;
+    assert.ok(near(felt, feltOf({ duration, bounce }), thousandth ? 0.0005 : 0.005 + 1e-9), `${ease}: ${felt}`);
+    if (thousandth) assert.ok(felt < 0.01 || springByFeel(felt, bounce).duration === duration, `${ease}: ${felt}`);
+    // The line: figures of one width, whatever the spring is.
+    assert.deepEqual(s.facts(), [`Feels ${felt.toFixed(felt < 0.01 ? 3 : 2)} s`, `Settles ${duration.toFixed(duration < 10 ? 2 : 1)} s`, `Past ${past.toFixed(past < 10 ? 1 : 0)}%`]);
     assert.equal(s.stored(), ease);
-    assert.equal(Number(s.feels().getAttribute('aria-valuenow')), Number(felt));
     assert.equal(Number(s.bounce().getAttribute('aria-valuenow')), bounce);
-    assert.equal(s.graph().getAttribute('aria-label'), `Spring: feels ${felt} seconds, bounce ${bounce}`);
+    assert.equal(s.graph().getAttribute('aria-label'), `Spring: feels ${thousandth ? felt : felt.toFixed(2)} seconds, bounce ${bounce}`);
     // Looked at, walked through by the keyboard and left: nothing is sent.
     for (const el of [s.feels(), s.bounce()]) await act(async () => el.focus());
     await act(async () => s.bounce().blur());
@@ -123,6 +123,9 @@ test('the feels mark stands at the felt share of where the spring lands, whereve
 
 const HALF = 'spring(0.6, 0.3)';
 const FELT = feltOf(springOf(HALF)!);
+const FINGER = { pointerType: 'touch', pointerId: 2 };
+const rulers = (s: ReturnType<typeof mountSpring>): HTMLElement[] => [...s.t.host.querySelectorAll<HTMLElement>('.pu-dial__ruler')];
+const running = (s: ReturnType<typeof mountSpring>): boolean => s.t.host.querySelector('.pu-dial[data-running]') !== null;
 
 test('the picture dragged: it follows the hand from where it is pressed, sideways longer and up bouncier, and commits once', async () => {
   const s = mountSpring('C', HALF);
@@ -205,7 +208,7 @@ test('Esc, a second finger and the part going away each end the picture’s drag
     const s = mountSpring('E', HALF);
     const more = how === 'a second finger' ? { pointerType: 'touch' } : {};
     await down(s.graph(), 200, 100, more);
-    await move(s.graph(), 200, 112, more);
+    await move(s.graph(), 212, 100, more);
     await move(s.graph(), 240, 130, more);
     assert.ok(s.probe.inputs.length > 0, how);
     if (how === 'Esc') await escape();
@@ -220,6 +223,44 @@ test('Esc, a second finger and the part going away each end the picture’s drag
     }
     assert.deepEqual([s.probe.commits.length, s.probe.cancels], [0, [HALF]], how);
     cleanup();
+  }
+});
+
+test('up and down a finger scrolls the page over the picture and sets nothing; begun sideways it is the spring’s, and then goes both ways', async (t) => {
+  holdsWait(t);
+  const s = mountSpring('C', HALF);
+  /** Whether the browser is left free to scroll by the finger's move. */
+  const scrolls = (): boolean => {
+    const event = new dom.Event('touchmove', { bubbles: true, cancelable: true });
+    s.graph().firstElementChild!.dispatchEvent(event);
+    return !event.defaultPrevented;
+  };
+  for (const [x, y] of [[200, 88], [200, 112], [206, 91], [193, 109]] as const) {
+    await down(s.graph(), 200, 100, FINGER);
+    assert.ok(scrolls());
+    await move(s.graph(), x, y, FINGER);
+    // The page has it for as long as it lasts, wherever it goes.
+    await move(s.graph(), 280, 40, FINGER);
+    assert.ok(scrolls(), `to ${x}, ${y}: the page scrolls`);
+    await up(s.graph(), 280, 40, FINGER);
+  }
+  assert.deepEqual([s.probe.inputs.length, s.probe.commits.length, s.probe.cancels.length, s.stored()], [0, 0, 0, HALF]);
+  await down(s.graph(), 200, 100, FINGER);
+  await move(s.graph(), 209, 92, FINGER);
+  assert.equal(s.probe.inputs.length, 1, 'more across than up');
+  assert.ok(!scrolls(), 'the page no longer scrolls');
+  await move(s.graph(), 209, 60, FINGER);
+  assert.ok(springOf(s.probe.inputs.at(-1)!)!.bounce > 0.7, 'straight up from there it is bouncier');
+  await up(s.graph(), 209, 60, FINGER);
+  assert.equal(s.probe.commits.length, 1);
+  assert.ok(scrolls());
+  // A mouse scrolls by its wheel, and a pen is as sure as a mouse: they begin in either direction.
+  for (const pointerType of ['mouse', 'pen']) {
+    const before: number = s.probe.commits.length;
+    await down(s.graph(), 200, 100, { pointerType });
+    await move(s.graph(), 200, 116, { pointerType });
+    await up(s.graph(), 200, 116, { pointerType });
+    assert.equal(s.probe.commits.length, before + 1, pointerType);
   }
 });
 
@@ -256,7 +297,7 @@ test('the keys of a control: a step, ⇧ ten, ⌥ a tenth, the ends; one commit 
   await press(s.feels(), 'ArrowRight', 0, { shiftKey: true });
   assert.equal(s.facts()[0], 'Feels 0.47 s');
   await press(s.feels(), 'ArrowLeft', 0, { altKey: true });
-  assert.equal(s.facts()[0], 'Feels 0.469 s');
+  assert.deepEqual([s.feels().getAttribute('aria-valuenow'), s.facts()[0]], ['0.469', 'Feels 0.47 s'], 'the control has the thousandth');
   assert.equal(s.probe.commits.length, 3);
   await press(s.bounce(), 'ArrowUp', 5);
   assert.deepEqual([s.probe.commits.length, last().bounce], [4, 0.36]);
@@ -357,6 +398,48 @@ test('squeezed: the picture ends at the key, the line says when it settles, and 
   assert.equal(readPicture(s.root()).lands, 'settles');
   same(s.settle(), null);
   same(dom.document.activeElement, s.feels());
+});
+
+test('the button to settle on the key, pressed while a flicked scale still runs: that ends with its own commit, and the spring keeps the bounce it reached', async (t) => {
+  holdsWait(t);
+  const s = mountSpring('C', HALF, { touch: true, span: 0.3 });
+  const [, bounce] = rulers(s);
+  await down(bounce!, 600, 10, FINGER);
+  for (const x of [590, 570, 550, 530]) await move(bounce!, x, 10, FINGER);
+  await up(bounce!, 530, 10, { ...FINGER, buttons: 0 });
+  await act(async () => frame());
+  assert.ok(running(s));
+  const reached = s.probe.inputs.at(-1)!;
+  assert.notEqual(springOf(reached)!.bounce, 0.3);
+  await act(async () => s.settle()!.click());
+  assert.deepEqual(s.probe.commits.map((c) => [c.from, c.value]), [[HALF, reached], [reached, `spring(0.3, ${springOf(reached)!.bounce})`]]);
+  assert.ok(!running(s));
+});
+
+test('its line is there with the button and without, while there is a key; and nothing the line above says takes more room than is kept for it', async () => {
+  assert.equal(mountSpring('C', HALF).t.host.querySelectorAll('.pu-springpad__key').length, 0);
+  cleanup();
+  for (const span of [0.3, 4]) {
+    const s = mountSpring('C', HALF, { span });
+    assert.equal(s.t.q('.pu-springpad__key').querySelectorAll('button').length, span === 0.3 ? 1 : 0);
+    cleanup();
+  }
+  // The longest, the shortest and the bounciest, taken over the whole picture and back: figures of one width are counted.
+  for (const ease of ['spring(10, 0.45)', 'spring(0.05, 0.9)', 'spring(0.4021, 0.313)', 'linear']) {
+    const s = mountSpring('C', ease);
+    const kept = [...s.t.host.querySelectorAll<HTMLElement>('.pu-springpad__fact')];
+    const roomOf = (el: Element): string => el.getAttribute('data-room')!;
+    const [facts, stored] = [kept.map(roomOf), roomOf(s.t.q('.pu-springpad__stored'))];
+    await down(s.graph(), 0, 0);
+    for (const [x, y] of [[3, 7], [40, -30], [90, 60], [-37, -72], [-90, 80], [11, 41], [70, -72], [0, 1]] as const) {
+      await move(s.graph(), x, y, { altKey: x % 2 === 1 });
+      kept.forEach((el, i) => assert.ok(el.textContent!.length <= facts[i]!.length, `“${el.textContent}” in the room of “${facts[i]}”`));
+      assert.ok(s.stored()!.length <= stored.length, `“${s.stored()}” in the room of “${stored}”`);
+      assert.deepEqual([kept.map(roomOf), roomOf(s.t.q('.pu-springpad__stored'))], [facts, stored], 'the room is one all the while');
+    }
+    await up(s.graph(), 0, 1);
+    cleanup();
+  }
 });
 
 test('the button to settle on the key comes and goes at the end of a gesture, never while a hand is on the spring', async () => {
@@ -637,9 +720,6 @@ test('a gesture brought back or cancelled sets the dot running again', async () 
 
 // ------------------------------------------------------------------------------------------------- under a finger
 
-const FINGER = { pointerType: 'touch', pointerId: 2 };
-const rulers = (s: ReturnType<typeof mountSpring>): HTMLElement[] => [...s.t.host.querySelectorAll<HTMLElement>('.pu-dial__ruler')];
-const running = (s: ReturnType<typeof mountSpring>): boolean => s.t.host.querySelector('.pu-dial[data-running]') !== null;
 
 test('a finger held on the picture opens the easing’s menu and lets the picture go; held on a number, on a dial or on a button it opens theirs, one', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });

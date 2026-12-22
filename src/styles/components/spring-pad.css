@@ -1,17 +1,17 @@
 /*
  * SpringPad: the picture of a spring over its two numbers and a line of what they make. The picture is as wide as its
- * place, 150 px tall at 320 (the ratio kept, but never over twice that, nor over 60% of the window's height, so that on
- * a phone turned there is page beside it to scroll by), on the ground of BezierPad's square, with 14 px of room inside:
+ * place, 150 px tall at 320 (the ratio kept, but never over twice that, nor over 60% of the window's height, so that a
+ * phone turned shows more than the picture), on the ground of BezierPad's square, with 14 px of room inside:
  * the lines of 0 and 1 (the 1 dashed), the curve 1.75 px in ink 1, a mark in the accent where it feels done and one in
  * the key colour where it settles, each with its word, and a dot of 7 px in the key colour that runs along the curve.
  * Under it Feels and Bounce as tracks (dials under a finger), and the line of 11 px (13) in ink 3 that ends in the
- * stored spelling.
+ * stored spelling. With a key, a line of its own for the button to settle on it, kept also while there is none.
  *
  *   rest       the dot runs; the line without its copy button
  *   hover      a track one step of fill; the copy button shows
  *   focus      the focused control's own ring; the copy button shows
  *   dragging   everything follows at once; the dot stands at the curve's end
- *   squeezed   the settles mark on the key, and a quiet button at the line's end
+ *   squeezed   the settles mark on the key, and a quiet button under the line, at its end
  *   disabled   the picture and the line at 40%, the controls as they are when off
  */
 
@@ -35,7 +35,7 @@
     -webkit-user-select: text;
   }
 
-  .pu-springpad[data-disabled] :is(.pu-springpad__graph, .pu-springpad__fact) {
+  .pu-springpad[data-disabled] :is(.pu-springpad__graph, .pu-springpad__says, .pu-springpad__stored) {
     opacity: 0.4;
   }
 
@@ -52,7 +52,8 @@
     corner-shape: superellipse(2);
     background: var(--pu-bezierpad-box);
     box-shadow: inset 0 0 0 1px var(--pu-line);
-    touch-action: none;
+    /* Up and down a finger scrolls the page over it. */
+    touch-action: pan-y;
   }
 
   .pu-springpad__svg {
@@ -133,8 +134,9 @@
 
   /* -------------------------------------------------------------------------------------- the line, the button */
 
-  /* One line, or as many as its place asks for. A dot stands before each fact but the first on its line: the 13 px
-     before the line are cut away, and with them the dot of whatever begins a line. */
+  /* One line, or as many as its place asks for, and as many whatever the spring is: each thing in it takes the room of
+     its widest, laid out unseen in a line of no height (data-room). A dot stands before each fact but the first on its
+     line: the 13 px before the line are cut away, and with them the dot of whatever begins a line. */
   .pu-springpad__read {
     display: flex;
     flex-wrap: wrap;
@@ -151,17 +153,40 @@
     clip-path: inset(0 13px 0 0);
   }
 
-  .pu-springpad__fact {
+  /* The facts and the sentence said in their stead stand one over the other: the room of both is kept. */
+  .pu-springpad__says {
+    display: grid;
+    min-width: 0;
+  }
+
+  .pu-springpad__facts,
+  .pu-springpad__note {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .pu-springpad__facts {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .pu-springpad__note {
+    display: block;
+  }
+
+  .pu-springpad__says > [hidden] {
+    visibility: hidden;
+  }
+
+  .pu-springpad__fact,
+  .pu-springpad__note,
+  .pu-springpad__stored {
     position: relative;
     min-width: 0;
     padding-inline-start: 13px;
   }
 
-  .pu-springpad__fact[hidden] {
-    display: none;
-  }
-
-  .pu-springpad__fact::before {
+  :is(.pu-springpad__fact, .pu-springpad__stored)::before {
     content: "·";
     position: absolute;
     inset-inline-start: 0;
@@ -169,18 +194,36 @@
     text-align: center;
   }
 
+  :is(.pu-springpad__fact, .pu-springpad__stored)::after {
+    content: attr(data-room);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+
+  /* The spelling to the end of its line, its button at the end: a longer easing is cut there, and copied whole. */
   .pu-springpad__stored {
-    display: flex;
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 2px;
-    margin-inline-end: 8px;
+    column-gap: 2px;
+  }
+
+  .pu-springpad__stored::after {
+    grid-row: 2;
+    font-family: var(--pu-font-mono);
   }
 
   .pu-springpad__line {
     direction: ltr;
     unicode-bidi: isolate;
-    min-width: 0;
-    overflow-wrap: anywhere;
+    contain: inline-size;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* On the foot of the words beside it: in a line as tall as theirs the mono face would stand half a pixel higher. */
@@ -201,9 +244,15 @@
     opacity: 1;
   }
 
-  /* At the end of the last line where it has the room, so nothing under the pad moves as it comes and goes. */
+  /* A line of its own, as tall with the button as without: nothing under the pad moves as it comes and goes. Its words
+     end where the picture does. */
+  .pu-springpad__key {
+    display: flex;
+    min-height: var(--pu-button-h);
+  }
+
   .pu-springpad__settle {
-    margin-inline-start: auto;
+    margin-inline: auto calc(-1 * var(--pu-button-pad));
   }
 
   .pu-springpad__reason {

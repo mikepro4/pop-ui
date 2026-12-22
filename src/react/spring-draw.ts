@@ -116,7 +116,7 @@ export function runOf({ points, seconds }: Picture): { frames: Keyframe[]; durat
 export type Stand = {
   ease: Ease;
   spring: Spring;
-  /** The felt length the pad writes: to the hundredth, or to the thousandth it was set to. */
+  /** The felt length the pad writes: to the hundredth, or to the thousandth it was set to or is too short for less. */
   felt: number;
   /** The felt length a change of the bounce keeps: the one written when the spring is that one, else the spring's own. */
   keeps: number;
@@ -131,8 +131,9 @@ export function standOn(ease: Ease, key: number | null): Stand {
   const own = springOf(ease);
   const spring = own ?? (key === null ? springByFeel(FEELS.reset, 0) : { duration: four(clamp(key, SPRING_DURATION[0], SPRING_DURATION[1])), bounce: 0 });
   const exact = feltOf(spring);
-  const spelled = [roundTo(exact, 2), roundTo(exact, 3)].find((felt) => springByFeel(felt, spring.bounce).duration === spring.duration);
-  return { ease, spring, felt: spelled ?? roundTo(exact, 2), keeps: spelled ?? exact };
+  const places = exact < 0.01 ? [3] : [2, 3];
+  const spelled = places.map((to) => roundTo(exact, to)).find((felt) => springByFeel(felt, spring.bounce).duration === spring.duration);
+  return { ease, spring, felt: spelled ?? roundTo(exact, places[0]!), keeps: spelled ?? exact };
 }
 
 /** How short and how long a pad lets a spring feel: 0.1 to 2 s, less where its bounce would take more than the ten

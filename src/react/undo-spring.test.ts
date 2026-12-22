@@ -173,7 +173,7 @@ const TWO: [string, { touch?: boolean; span?: number }, (s: Pad) => Promise<void
     async (s) => {
       await finger(s, ruler(s, 1), [600, 590, 570, 550, 530]);
       assert.ok(running(s));
-      await drag(s.graph(), [[200, 100], [200, 120], [240, 130]], { ...tick(s.probe), pointerType: 'touch' });
+      await drag(s.graph(), [[200, 100], [220, 100], [240, 130]], { ...tick(s.probe), pointerType: 'touch' });
     },
   ],
 ];
