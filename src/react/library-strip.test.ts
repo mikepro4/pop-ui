@@ -558,6 +558,42 @@ test('a chip that goes with its kind leaves the keyboard on the first tile of th
   same(dom.document.activeElement, field());
 });
 
+test('the list of every group open, and the application opens another kind or looks something up: the list goes, and the keyboard in it is on the first tile, never on the page; closed by Esc or by a choice it is on its button', () => {
+  line.room = 200;
+  try {
+    for (const touch of [false, true])
+      for (const now of [{ kind: 'rings' }, { query: 'item' }] as const) {
+        const m = mount(h(Page, { touch, more: { kinds: kinds(20) } }));
+        const at = () => dom.document.activeElement;
+        const listed = () => at()!.closest('[data-pu-select]') !== null;
+        const where = `${touch ? 'a finger' : 'a desk'}, ${JSON.stringify(now)}`;
+        press(every()!);
+        assert.ok(listed(), `${where}: the keyboard is in the list`);
+        typeKey(at()!, 'Escape');
+        same(at(), every(), where);
+        press(every()!);
+        press(all('[role="option"]')[3]!);
+        same(at(), every(), where);
+        press(every()!);
+        assert.ok(listed(), where);
+        m.render(h(Page, { touch, more: { kinds: kinds(20), ...now } }));
+        assert.ok(q('[data-pu-select]') === null, `${where}: the list has gone`);
+        // Under a finger the list is a sheet, which gives it to the browser's own as it goes.
+        if (touch) assert.ok(at()!.closest('.pu-librarybrowser-sheet') !== null, where);
+        else assert.equal(at()?.getAttribute('data-item'), 'b1', where);
+        cleanup();
+      }
+    // Left before that by itself, it is nobody's, and is not taken back.
+    const m = mount(h(Page, { more: { kinds: kinds(20) } }));
+    press(every()!);
+    act(() => (dom.document.activeElement as HTMLElement).blur());
+    m.render(h(Page, { more: { kinds: kinds(20), kind: 'rings' } }));
+    same(dom.document.activeElement, dom.document.body);
+  } finally {
+    line.room = 1000;
+  }
+});
+
 // --------------------------------------------------------------------------------------------- the switch of view
 
 test('the views are three signs in one well, a radio group: at the end of the line at a desk, in the search’s row under a finger', () => {

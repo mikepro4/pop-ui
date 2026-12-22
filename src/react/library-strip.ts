@@ -70,9 +70,12 @@ function widthOfAll(line: Element): number {
   return Math.max(first.offsetLeft + first.offsetWidth, last.offsetLeft + last.offsetWidth) - Math.min(first.offsetLeft, last.offsetLeft);
 }
 
+/** Told of the keyboard, wherever it is in the lines or in the list opened from them, which is drawn at the end of the page. */
+type Keyed = { onFocus(event: { target: EventTarget }): void; onBlur(): void };
+
 /** The open kind's groups. Where the chips do not all fit, a button at the end of their line opens the list of them. */
-export const Groups = memo(function Groups(props: LineProps): JSX.Element {
-  const { options, words } = props;
+export const Groups = memo(function Groups(props: LineProps & Keyed): JSX.Element {
+  const { options, words, onFocus, onBlur } = props;
   const place = useRef<HTMLDivElement | null>(null);
   const [crowded, setCrowded] = useState(false);
   // Asked of the room the two have together, so whether the button stands there changes nothing of the answer. While its
@@ -100,7 +103,7 @@ export const Groups = memo(function Groups(props: LineProps): JSX.Element {
   }, [options, words]);
   return h(
     'div',
-    { ref: place, className: 'pu-librarybrowser__groups' },
+    { ref: place, className: 'pu-librarybrowser__groups', onFocus, onBlur },
     h(ChipLine, props),
     crowded ? h('div', { className: 'pu-librarybrowser__every' }, h(Tooltip, { label: words.allGroups, kind: 'label', children: h(ChoiceList, { ...props, label: words.allGroups, align: 'end' }) })) : null,
   );

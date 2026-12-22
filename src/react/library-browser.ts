@@ -715,8 +715,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   // leave the tile in hand, or what was seen first, where it was. Then the keyboard: what had it here and was taken out
   // of the page, or drawn anew (a tile, the details, a chip of the last kind's), never leaves it to the page.
   const shown = useRef<Shown<T> | null>(null);
-  /** What has the keyboard in the browser, a tile by its item: told by its focus, and by its blur, which nothing taken out
-   *  of the page has. `waits`: the grid itself, holding it until there is a tile to give it to. */
+  /** What has the keyboard in the browser, or in the list of every group, a tile by its item: told by its focus, and by its
+   *  blur, which nothing taken out of the page has. `waits`: the grid itself, holding it until there is a tile to give it
+   *  to. */
   const keyed = useRef<{ el: Element; item: string | null; empty?: boolean; waits?: boolean } | null>(null);
   /** Scrolls so that this place of the grid is the first seen. */
   const scrollTo = (top: number): void => {
@@ -996,13 +997,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (!touch && form === 'window') field.current?.focus({ preventScroll: true });
   }, []);
 
-  const onFocus = (event: { target: EventTarget }): void => {
+  // The same ones for good: the lines over the grid are told of them, and are not drawn again for each letter typed.
+  const onFocus = useCallback((event: { target: EventTarget }): void => {
     const el = event.target as Element;
     keyed.current = { el, item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, empty: el.closest('.pu-librarybrowser__empty') !== null };
-  };
-  const onBlur = (): void => {
+  }, []);
+  const onBlur = useCallback((): void => {
     keyed.current = null;
-  };
+  }, []);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // A key of an input method's: ↓ and ↵ among its candidates, Esc out of a word half made (Safari sends the key that
     // ends a word after the word has ended, as key 229).
@@ -1161,7 +1163,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   );
 
   // A search of every kind says nothing of one kind's groups and filters. A popover's filters are the consumer's to draw.
-  const strip = chips && !everywhere ? createElement(Groups, { key: kind, label: words.groups, options: chips, chosen: group, words, onChoose: chooseGroup }) : null;
+  const strip = chips && !everywhere ? createElement(Groups, { key: kind, label: words.groups, options: chips, chosen: group, words, onChoose: chooseGroup, onFocus, onBlur }) : null;
   const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
   const bar = strip || tools || (views && !touch) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, touch ? null : views) : null;
   const cuts = filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, touch, words, onChoose: chooseFilter }) : null;

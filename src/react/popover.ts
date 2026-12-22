@@ -59,9 +59,11 @@ export type PopoverProps = {
   initialFocus?: RefObject<HTMLElement | null> | 'first' | 'none';
   /** Its form under the touch scope; false keeps it a popover. Default: a sheet fitted to its content (detent fit). */
   sheet?: Omit<SheetProps, 'children'> | false;
-  /** As a sheet that is not modal: a press outside leaves it open (what is changed in it is seen on the picture, which
-   *  goes on being touched). Its grabber, its button, Back and Esc close it. Default false. */
-  stays?: boolean;
+  /** Not modal, a press outside leaves it open and is a press as any other where it lands: what is changed in it is seen on
+   *  the picture, which goes on being touched. Its button, its grabber, Back, Esc and ⇥ past its last control close it.
+   *  `'sheet'`: only as the sheet it is under a finger. Default false: a press outside is the one that closes it, and
+   *  does nothing more in a `LibraryBrowser` it was opened from, so say `stays` where you keep it open. */
+  stays?: boolean | 'sheet';
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
@@ -127,8 +129,9 @@ export function Popover(props: PopoverProps): JSX.Element {
       surface: () => surface.current,
       opener: () => triggerEl.current ?? anchorElement(anchor) ?? opener.current.element,
       escape: () => close('keys'),
-      // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
-      ...(modal ? {} : { outside: () => close('outside') }),
+      // Modal: Esc or the close button only. Otherwise a press outside closes it, unless it stays, and focus stays where it
+      // went.
+      ...(modal || props.stays === true ? {} : { outside: () => close('outside') }),
     },
     doc,
   );
@@ -289,7 +292,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         label,
         title,
         modal,
-        stays: props.stays ?? false,
+        stays: Boolean(props.stays),
         initialFocus,
         sheet: props.sheet || undefined,
         opener: () => opener.current,

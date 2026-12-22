@@ -6,20 +6,24 @@ import { dom, hearEsc } from './dom.test-helper.ts';
 import { mount, press, typeKey, cleanup } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef } from 'react';
+import { act, createElement as h, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { rememberOpener, returnFocus } from './focus.ts';
 import { layersIn, layersOpen, OVER_LAYERS, useLayer, watchLayers, type LayerHandlers } from './layers.ts';
 
 afterEach(cleanup);
 
-function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean }) {
+function Layer(props: { id: string; open: boolean; modal?: boolean; passive?: boolean; heard: string[]; escape?: boolean; holds?: (node: Node) => boolean; onOutside?: () => void }) {
   const surface = useRef<HTMLDivElement | null>(null);
   const handlers: LayerHandlers = {
     holds: (node) => Boolean(surface.current?.contains(node) || props.holds?.(node)),
     surface: () => surface.current,
     modal: props.modal ?? false,
     passive: props.passive ?? false,
-    outside: () => props.heard.push(`${props.id}:outside`),
+    outside: () => {
+      props.heard.push(`${props.id}:outside`);
+      props.onOutside?.();
+    },
     ...(props.escape === false ? {} : { escape: () => props.heard.push(`${props.id}:esc`) }),
   };
   useLayer(props.open, handlers);
@@ -70,6 +74,21 @@ test('a child added to the body while a modal layer is open is made inert, and l
   m.render(view(false));
   assert.equal(late.hasAttribute('inert'), false);
   late.remove();
+  m.unmount();
+});
+
+test('a press goes no further than a modal layer, though that one leaves the stack at once as it hears it', () => {
+  const heard: string[] = [];
+  function Two() {
+    const [open, setOpen] = useState(true);
+    return h('div', null, h('p', null, 'the page'), h(Layer, { id: 'below', open: true, heard }), h(Layer, { id: 'modal', open, modal: true, heard, onOutside: () => flushSync(() => setOpen(false)) }));
+  }
+  const m = mount(h(Two));
+  press(m.find('p')!);
+  assert.deepEqual(heard, ['modal:outside'], 'the layer under the modal one is not told of the press that closed it');
+  assert.equal(layersOpen(dom.document), 1);
+  press(m.find('p')!);
+  assert.deepEqual(heard, ['modal:outside', 'below:outside'], 'the next press is its own');
   m.unmount();
 });
 

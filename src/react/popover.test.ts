@@ -3,6 +3,7 @@
 // field used its own; a press outside, also on a control whose tooltip shows; placement, kept beside its anchor while
 // the page scrolls; the scope it was opened in; its trigger's states.
 import { dom, hearEsc } from './dom.test-helper.ts';
+import { pressWhere } from './press-where.test-helper.ts';
 import { hover, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -102,6 +103,37 @@ test('non-modal: ⇥ past the last control closes it and goes on from the trigge
   same(surface(), null);
   same(active(), dom.document.body, 'nor does one on what takes none give it back');
   m.unmount();
+});
+
+test('one that stays: a press outside leaves it open, told of nothing, and the focus where the press puts it; Esc, its Close and ⇥ past its last control close it; said of the sheet alone, a press outside closes it at a desk', () => {
+  const told: boolean[] = [];
+  const m = form({ stays: true, title: 'Key', onOpenChange: (open: boolean) => void told.push(open) });
+  const trigger = m.find('#trigger')!;
+  const after = m.find('#after')!;
+  for (const [how, close] of [
+    ['Esc', () => typeKey(m.find('#time')!, 'Escape')],
+    ['its Close', () => press(surface()!.querySelector('[aria-label="Close"]')!)],
+    ['⇥ past the last', () => typeKey(m.find('#time')!, 'Tab')],
+  ] as const) {
+    told.length = 0;
+    press(trigger);
+    pressWhere(after, 'mouse');
+    assert.ok(surface(), `${how}: still open`);
+    same(active(), after, how);
+    pressWhere(m.find('#page')!, 'mouse');
+    assert.deepEqual([surface() !== null, told], [true, [true]], how);
+    act(() => m.find('#time')!.focus());
+    close();
+    same(surface(), null, how);
+    assert.deepEqual(told, [true, false], how);
+    same(active(), trigger, how);
+  }
+  m.unmount();
+  const n = form({ stays: 'sheet' });
+  press(n.find('#trigger')!);
+  pressWhere(n.find('#after')!, 'mouse');
+  same(surface(), null);
+  n.unmount();
 });
 
 test('modal: focus held inside, the rest of the page inert, a press outside does nothing', () => {
