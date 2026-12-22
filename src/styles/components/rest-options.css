@@ -71,6 +71,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
+    align-content: start;
     box-sizing: border-box;
     width: 100%;
     gap: 6px;
