@@ -23,6 +23,7 @@ test('starts: 13 pieces 0.05 s apart end at 0.6 s; held to 0.4 s every start sca
   const held = staggerStarts({ ...stagger, most: 0.4 }, 13);
   held.forEach((start, i) => near(start, (free[i]! * 0.4) / 0.6));
   assert.deepEqual(staggerStarts(stagger, 1), [0]);
+  assert.deepEqual(staggerPlan(stagger, 1), { shares: [0], spread: 0 });
   assert.deepEqual(staggerStarts({ ...stagger, gap: 0 }, 4), [0, 0, 0, 0]);
   // A most longer than the spread changes nothing.
   assert.deepEqual(staggerStarts({ ...stagger, most: 2 }, 13), free);

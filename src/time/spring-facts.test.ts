@@ -113,6 +113,13 @@ test('at every bounce the shape goes no further than it is said to, and is withi
   }
 });
 
+test('a spring that never goes past its place is farthest at its very end: past 0 at 1, exactly', () => {
+  for (const bounce of [0, 0.01, 0.03, 0.06]) {
+    const { past, peakAt } = springFacts(bounce);
+    assert.deepEqual([past, peakAt], [0, 1], String(bounce));
+  }
+});
+
 test('a bounce outside its limits is held to them, and one that is no number is none', () => {
   assert.deepEqual(springFacts(5), springFacts(0.9));
   assert.deepEqual(springFacts(-1), springFacts(0));
