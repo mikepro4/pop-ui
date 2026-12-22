@@ -50,6 +50,8 @@ test('what lies on the picture follows the hand at once, is cut at the well’s 
   for (const b of focus) for (const d of b.decls) assert.ok(d.prop !== 'transition' && d.prop !== 'animation' && !/9999/.test(d.value), `${b.prelude}: ${d.prop}`);
   assert.equal(decl(focus, '.pu-focuspoint__under', 'overflow'), 'hidden');
   assert.equal(decl(focus, '.pu-focuspoint__under', 'pointer-events'), 'none');
+  // A kept box's name is over the lines of the boxes after it, and over nothing outside the well's marks.
+  assert.deepEqual([decl(focus, '.pu-focuspoint__shape', 'z-index'), decl(focus, '.pu-focuspoint__under', 'isolation')], ['var(--pu-z-raised)', 'isolate']);
   assert.equal(decl(focus, '.pu-focuspoint__body', 'touch-action'), 'none');
   assert.equal(decl(focus, '.pu-focuspoint__crop', 'box-shadow'), 'inset 0 0 0 var(--pu-focuspoint-crop-line) var(--pu-canvas-handle)');
 });
