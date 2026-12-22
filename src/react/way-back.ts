@@ -41,7 +41,7 @@ export function wayBack(had: Element | null): WayBack {
 }
 
 /** Whether `el` took the focus. */
-function take(el: Element | null | undefined): boolean {
+export function take(el: Element | null | undefined): boolean {
   if (!isFocusable(el) || !el.isConnected || el.closest('[inert], [hidden]')) return false;
   el.focus({ preventScroll: true });
   return el.ownerDocument.activeElement === el;

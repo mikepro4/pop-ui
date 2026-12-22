@@ -442,6 +442,59 @@ test('one over another: Esc closes the top one alone, and the keyboard goes back
   assert.equal(log.at(-1), 'esc');
 });
 
+test('a press beside something opened from it closes that and does nothing more: not to the dialog, nor to what it lands on in it; the keyboard is back where it was', async () => {
+  const log: unknown[] = [];
+  opened({ log, dialog: { children: h(Popover, { label: 'Size', trigger: h('button', { type: 'button', id: 'size' }, 'Size'), children: h('button', { type: 'button', id: 'in-size' }, '1080') }) } });
+  const show = async () => {
+    act(() => q('#size').focus());
+    press(q('#size'));
+    await pass(500);
+    assert.equal(active().id, 'in-size');
+  };
+  await show();
+  press(q('.pu-dialog__scrim'));
+  await pass(500);
+  assert.equal(there('#in-size'), false);
+  assert.deepEqual(log, [], 'the dialog stays');
+  assert.equal(active().id, 'size');
+  await show();
+  press(q('#save'));
+  await pass(500);
+  assert.equal(there('#in-size'), false);
+  assert.deepEqual(log, []);
+  press(q('#save'));
+  assert.deepEqual(log, ['save'], 'the next press is one of its own');
+});
+
+test('a click whose press began while something modal stood over the dialog is no press on it', () => {
+  const log: unknown[] = [];
+  opened({ log });
+  // As a finger's tap goes: under a modal overlay the dialog takes no press, the overlay closes as the finger lands, and
+  // the click is given to what is there once it has lifted.
+  const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 40 };
+  const click = () => fire(q('#save'), new dom.MouseEvent('click', { ...at, detail: 1 }));
+  fire(dom.document.body, new dom.PointerEvent('pointerdown', { ...at, pointerId: 3, pointerType: 'touch' }));
+  click();
+  assert.deepEqual(log, []);
+  // Begun in it on something drawn anew as it was pressed, it is one.
+  const icon = dom.document.createElement('i');
+  q('#save').append(icon);
+  fire(icon, new dom.PointerEvent('pointerdown', { ...at, pointerId: 4, pointerType: 'touch' }));
+  icon.remove();
+  click();
+  assert.deepEqual(log, ['save']);
+});
+
+test('Esc beside a tooltip of its own is the dialog’s at once', async () => {
+  const log: unknown[] = [];
+  opened({ log });
+  focusByKeys(q('.pu-dialog__close'));
+  await pass(1000);
+  assert.ok(there('[role="tooltip"]'));
+  typeKey(active(), 'Escape');
+  assert.deepEqual(log, ['esc']);
+});
+
 test('it goes on saying what it said while it closes, and opened again meanwhile it is the same dialog, live, with the keyboard', async () => {
   function Told() {
     const [about, setAbout] = useState<string | null>(null);

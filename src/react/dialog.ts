@@ -23,6 +23,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -38,7 +39,7 @@ import { focusIsIn, holdTab, leaveFocus } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { holdScrollKey, holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
-import { openedFrom, useLayer } from './layers.ts';
+import { closedALayer, ESC_BEFORE_TIPS, openedFrom, useLayer } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
 import { typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
@@ -48,7 +49,7 @@ import { useInsets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, SECOND_MS } from './second-press.ts';
 import { CLOSE_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
 import { useLatest } from './use-pointer-drag.ts';
-import { goBack, keepWay, wayBack, type WayBack } from './way-back.ts';
+import { goBack, keepWay, take, wayBack, type WayBack } from './way-back.ts';
 
 /** How a person left it: Esc (or the system's Back), a press on the scrim, its close button (or a pull down). */
 type Why = 'esc' | 'scrim' | 'close';
@@ -98,8 +99,18 @@ const BESIDE = /^(Shift|Control|Alt|Meta)$/;
 /** What scrolls when it is taller than its room: the window's body, or the sheet's. */
 const scroller = (surface: Element): HTMLElement | null => surface.querySelector('.pu-sheet__body, .pu-dialog__body');
 
-/** One opening: where focus goes after it, the keys that went down in it, and the last press made in it. */
-type Turn = { way: WayBack; keys: Map<string, KeyboardEvent>; click: { event: MouseEvent; at: number } | null };
+/** One opening. */
+type Turn = {
+  /** Where the keyboard goes after it, and what had it last in the dialog. */
+  way: WayBack;
+  at: Element | null;
+  /** The keys that went down in it. */
+  keys: Map<string, KeyboardEvent>;
+  /** The last press anywhere in the page, and whether it began in the dialog or on its scrim; and the last click a
+   *  pointer made in it. */
+  press: { event: PointerEvent; here: boolean } | null;
+  click: { event: MouseEvent; at: number } | null;
+};
 
 export function Dialog(props: DialogProps): JSX.Element {
   return createElement(DialogBase, props);
@@ -126,7 +137,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const turn = useRef<Turn | null>(null);
   if (open && !drawn.current && typeof document !== 'undefined') {
     const had = (home.current?.ownerDocument ?? document).activeElement;
-    turn.current = { way: wayBack(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null), keys: new Map(), click: null };
+    turn.current = { way: wayBack(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null), at: null, keys: new Map(), press: null, click: null };
   }
 
   const asked = useCallback((why: Why): void => {
@@ -148,6 +159,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     if (mine.click && Date.now() - mine.click.at < SECOND_MS) guardSecondPress(mine.click.event);
     const at = doc.activeElement;
     if (focusIsIn(doc, el) || (at && openedFrom(el, at))) goBack(doc, mine.way);
+  };
+
+  /** The keyboard stays in it: lost with what had it (a list that closed, a step of a form that gave way to the next), it
+   *  is where it last was, or on the dialog. */
+  const stay = (): void => {
+    const el = surface.current;
+    if (el && now.current.open && focusIsIn(el.ownerDocument, null) && !take(turn.current?.at)) take(el);
   };
 
   // Its layer, its window or its sheet are its children, whose effects run first: as these run the page is already
@@ -173,7 +191,18 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     if (!el.contains(doc.activeElement)) el.focus({ preventScroll: true });
     const box = scroller(el);
     if (box && box !== doc.activeElement && box.contains(doc.activeElement)) revealIn(box, doc.activeElement as HTMLElement);
-    return holdWheel(doc);
+    // A press beside something opened from it (a list, a popover) closes that, and no more: its click is stopped below.
+    // What had the keyboard went with it.
+    const pressed = (event: PointerEvent): void => {
+      if (turn.current) turn.current.press = { event, here: Boolean(el.parentElement?.contains(event.target as Node)) };
+      setTimeout(stay);
+    };
+    doc.addEventListener('pointerdown', pressed, true);
+    const stop = holdWheel(doc);
+    return () => {
+      doc.removeEventListener('pointerdown', pressed, true);
+      stop();
+    };
   }, [open, form]);
   useEffect(
     () => () => {
@@ -183,9 +212,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     [],
   );
   useEffect(() => {
-    // What had the focus in it was taken away (a step of a form gave way to the next): the keyboard stays in it.
-    const el = surface.current;
-    if (open && form && el && focusIsIn(el.ownerDocument, null)) el.focus({ preventScroll: true });
+    if (open && form) stay();
   });
   useEffect(() => {
     if (open || !form) return;
@@ -234,6 +261,9 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
 
   // Every key and press made in it, and in what is opened from it, on the way in and on the way out.
   const heard = {
+    onFocusCapture: (event: ReactFocusEvent<HTMLElement>): void => {
+      if (turn.current && surface.current?.contains(event.target)) turn.current.at = event.target;
+    },
     onKeyDownCapture: (event: ReactKeyboardEvent<HTMLElement>): void => {
       const keys = turn.current?.keys;
       const code = event.nativeEvent.code || event.key;
@@ -252,8 +282,11 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     onClickCapture: (event: ReactMouseEvent<HTMLElement>): void => {
       const mine = turn.current;
       if (!mine || !byPointer(event.nativeEvent)) return;
-      if (!mine.click && event.detail > 1) {
-        // The first press of these two opened it.
+      const { press } = mine;
+      const here = surface.current?.parentElement?.contains(event.target as Node);
+      // The first press of these two opened it; or this one closed what stood over it (and, where that kept the dialog
+      // from every press, did not begin in it: a finger's click lands on what is there by then).
+      if ((!mine.click && event.detail > 1) || (here && press && (!press.here || closedALayer(press.event)))) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -285,7 +318,8 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const inside = form && [
     createElement(
       'div',
-      { key: 'head', className: 'pu-dialog__head' },
+      // Its Esc is not a tooltip's first: "Close", shown from the keyboard, says the very key.
+      { key: 'head', className: 'pu-dialog__head', [ESC_BEFORE_TIPS]: '' },
       createElement('h2', { id: `${id}-title`, className: 'pu-dialog__title', dir: 'auto' }, title),
       dismissible && way === undefined
         ? createElement(IconButton, { className: 'pu-dialog__close', icon: createElement(Glyph, { name: 'cross' }), label: words.close, keys: 'Esc', onClick: () => asked('close') })
