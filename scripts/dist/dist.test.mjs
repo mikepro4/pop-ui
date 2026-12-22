@@ -766,12 +766,13 @@ test('a gradient’s stops, from dist: the part renders on a server, its sums ar
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // With the ColourValue, its picker and the Value it stands on (61980), and CSS's colour names, for a
-    // gradient pasted: 72545 measured.
-    Stops: 79800,
-    // The sums that read, order and mix: 3172 measured; the CSS with them: 3335.
-    sampleStops: 3480,
-    stopsToCSS: 3660,
+    // With the ColourValue, its picker and the Value it stands on (62170), and CSS's colour names, for a
+    // gradient pasted: 74960 measured.
+    Stops: 82400,
+    // The sums that read, order and mix: 3180 measured; the CSS with them, and the fewest stops that tell a renderer's
+    // own reading: 3940.
+    sampleStops: 3490,
+    stopsToCSS: 4330,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
