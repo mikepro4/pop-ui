@@ -1,0 +1,248 @@
+/*
+ * SpringPad: the picture of a spring over its two numbers and a line of what they make. The picture is as wide as its
+ * place, 150 px tall at 320 (the ratio kept, and never over twice that), on the ground of BezierPad's square, with 14 px
+ * of room inside: the lines of 0 and 1 (the 1 dashed), the curve 1.75 px in ink 1, a mark in the accent where it feels
+ * done and one in the key colour where it settles, each with its word, and a dot of 7 px in the key colour that runs
+ * along the curve. Under it Feels and Bounce as tracks (dials under a finger), and the line of 11 px (13) in ink 3 that
+ * ends in the stored spelling.
+ *
+ *   rest       the dot runs; the line without its copy button
+ *   hover      a track one step of fill; the copy button shows
+ *   focus      the focused control's own ring; the copy button shows
+ *   dragging   everything follows at once; the dot stands at the curve's end
+ *   squeezed   the settles mark on the key, and a quiet button at the line's end
+ *   disabled   the picture and the line at 40%, the controls as they are when off
+ */
+
+@layer pop-ui.components {
+  .pu-springpad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    /* It holds the long press that opens its menu: a held finger selects no words and shows no callout. */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* A number typed stays text. */
+  .pu-springpad :is(input, textarea, [contenteditable]) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-springpad[data-disabled] :is(.pu-springpad__graph, .pu-springpad__fact) {
+    opacity: 0.4;
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the picture */
+
+  /* Time runs left to right in every language. */
+  .pu-springpad__graph {
+    position: relative;
+    direction: ltr;
+    width: 100%;
+    aspect-ratio: 320 / 150;
+    max-height: calc(var(--pu-springpad-graph) * 2);
+    border-radius: var(--pu-radius-control);
+    corner-shape: superellipse(2);
+    background: var(--pu-bezierpad-box);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    touch-action: none;
+  }
+
+  .pu-springpad__svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .pu-springpad__zero,
+  .pu-springpad__one {
+    stroke: var(--pu-springpad-ends);
+    stroke-width: 1px;
+  }
+
+  .pu-springpad__one {
+    stroke-dasharray: 3 3;
+  }
+
+  .pu-springpad__feels {
+    stroke: var(--pu-accent);
+    stroke-width: 1px;
+  }
+
+  .pu-springpad__settles {
+    stroke: var(--pu-key-mark);
+    stroke-width: 1px;
+  }
+
+  .pu-springpad__curve {
+    fill: none;
+    stroke: var(--pu-ink-1);
+    stroke-width: 1.75px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .pu-springpad__word {
+    fill: var(--pu-ink-2);
+    font-size: calc(var(--pu-type-sm) - 1px);
+  }
+
+  .pu-springpad__word[data-side="before"] {
+    text-anchor: end;
+  }
+
+  .pu-springpad__dot {
+    position: absolute;
+    width: var(--pu-springpad-dot);
+    height: var(--pu-springpad-dot);
+    margin: calc(var(--pu-springpad-dot) / -2) 0 0 calc(var(--pu-springpad-dot) / -2);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-key-mark);
+    pointer-events: none;
+  }
+
+  /* ----------------------------------------------------------------------------------------------- the controls */
+
+  .pu-springpad__controls[data-form="dials"] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Its two rows are parts of one value, which has one key: with no slot of their own they end where the picture does. */
+  .pu-springpad__controls .pu-value-row__grid {
+    grid-template-columns: var(--pu-row-name) minmax(0, 1fr);
+    grid-template-areas: "head control";
+    padding-inline: 0;
+  }
+
+  .pu-springpad__controls .pu-value-row__key {
+    display: none;
+  }
+
+  /* -------------------------------------------------------------------------------------- the line, the button */
+
+  /* One line, or as many as its place asks for. A dot stands before each fact but the first on its line: the 13 px
+     before the line are cut away, and with them the dot of whatever begins a line. */
+  .pu-springpad__read {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline-start: -13px;
+    clip-path: inset(0 0 0 13px);
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+  }
+
+  .pu-springpad__read:dir(rtl) {
+    clip-path: inset(0 13px 0 0);
+  }
+
+  .pu-springpad__fact {
+    position: relative;
+    min-width: 0;
+    padding-inline-start: 13px;
+  }
+
+  .pu-springpad__fact[hidden] {
+    display: none;
+  }
+
+  .pu-springpad__fact::before {
+    content: "·";
+    position: absolute;
+    inset-inline-start: 0;
+    width: 13px;
+    text-align: center;
+  }
+
+  .pu-springpad__stored {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .pu-springpad__line {
+    direction: ltr;
+    unicode-bidi: isolate;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pu-springpad__spelling {
+    font-family: var(--pu-font-mono);
+    font-size: inherit;
+  }
+
+  /* Shown on hover and focus; always there under a finger, which has no hover. */
+  .pu-springpad .pu-springpad__copy {
+    flex: none;
+    opacity: var(--pu-row-key-idle);
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-springpad:not([data-disabled]):is(:hover, :focus-within) .pu-springpad__copy {
+    opacity: 1;
+  }
+
+  /* At the end of the last line where it has the room, so nothing under the pad moves as it comes and goes. */
+  .pu-springpad__settle {
+    margin-inline-start: auto;
+  }
+
+  .pu-springpad__reason {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  /* Selected by a mouse, a part of it or all; a held finger selects nothing. */
+  @media (pointer: fine) {
+    .pu-springpad__spelling {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-springpad__graph {
+      border: 1px solid GrayText;
+    }
+
+    .pu-springpad__zero,
+    .pu-springpad__one {
+      stroke: GrayText;
+    }
+
+    .pu-springpad__curve {
+      stroke: CanvasText;
+    }
+
+    .pu-springpad__feels {
+      stroke: Highlight;
+    }
+
+    .pu-springpad__settles {
+      stroke: CanvasText;
+    }
+
+    .pu-springpad__word {
+      fill: CanvasText;
+    }
+
+    .pu-springpad__dot {
+      background: Highlight;
+    }
+  }
+}

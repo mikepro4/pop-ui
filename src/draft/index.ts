@@ -135,6 +135,17 @@ export { FontPicker, searchFonts } from '../react/font-picker.ts';
 export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } from '../react/font-picker.ts';
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';
+// How things move: a spring by how long it feels and how much it bounces. Its words are MOTION_MESSAGES, replaced
+// through MessagesProvider's `motion`. With it, what it is worked out by, which needs neither React nor a page: a spring by
+// its feel, what it does on its way, and which of several things goes when.
+export { SpringPad } from '../react/spring-pad.ts';
+export type { SpringPadProps } from '../react/spring-pad.ts';
+export { MOTION_MESSAGES } from '../react/motion-messages.ts';
+export type { MotionMessages } from '../react/motion-messages.ts';
+export { feltOf, springByFeel, springFacts } from '../time/felt.ts';
+export type { SpringFacts } from '../time/felt.ts';
+export { staggerRanks, staggerStarts } from '../time/stagger.ts';
+export type { Stagger, StaggerOrder } from '../time/stagger.ts';
 // A gradient's stops, and their sums, which need neither React nor a page.
 export { Stops } from '../react/stops.ts';
 export type { StopsProps } from '../react/stops.ts';

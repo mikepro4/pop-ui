@@ -250,6 +250,10 @@
     --pu-easelibrary-tile: 148px;
     --pu-curves-pad: 16px;
     --pu-curves-list: 196px;
+    /* The spring's pad: its picture's height at 320 px wide (its shape kept, and never over twice this tall), and the
+       dot that runs along it. The lines of 0 and 1 follow the theme (the last rule of scopes.css). */
+    --pu-springpad-graph: 150px;
+    --pu-springpad-dot: 7px;
     /* The timeline: its head, its ruler, the room kept before 0 and after the length, a level's indent, the reach of
        snapping, a key's two rings and a bar's inset; the moment, the peek and the snap guide as the timeline writes
        them (lengths along the lanes), and the FoldStrip's playhead (a share of the strip). The sizes that change with
