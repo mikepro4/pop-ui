@@ -1,0 +1,162 @@
+/*
+ * Tiles: a choice seen better than read. The root is the container (no padding of its own, so the query measures
+ * the room the tiles have); the grid inside it lays the tiles in equal columns 6 px apart: four from 252 px of
+ * container, three under it, two under the touch scope (8 px apart there, each at least 44 px tall).
+ *
+ *   tile      padding 3, radius 9, no ground at rest; the picture then the name, 4 px between
+ *   picture   its ratio (4:3 by default), radius 6, on the well; flat, never a shadow under it
+ *   name      11 px in ink 2, centred, one line, cut with an ellipsis (the whole name in its tooltip)
+ *
+ *   rest       pictures in their wells, names in ink 2
+ *   hover      the tile on the well in 140 ms
+ *   pressed    gives by the scope's press scale in 90 ms
+ *   focus      an even 1.5 px accent ring inside the tile
+ *   chosen     the whole tile on the accent's soft fill, its name in ink 1; nothing moves
+ *   disabled   at 40%
+ *   loading    skeleton tiles of the picture's ratio
+ */
+
+@layer pop-ui.components {
+  .pu-tiles {
+    --pu-tiles-gap: 6px;
+    --pu-tiles-pad: 3px;
+    --pu-tiles-radius: 9px;
+    --pu-tiles-picture-radius: 6px;
+    --pu-tiles-ratio: 4 / 3;
+    --pu-tiles-cols: 3;
+    container-type: inline-size;
+    min-width: 0;
+  }
+
+  .pu-tiles[data-touch] {
+    --pu-tiles-gap: 8px;
+  }
+
+  @container (min-width: 252px) {
+    .pu-tiles__grid:not([data-columns]) {
+      --pu-tiles-cols: 4;
+    }
+  }
+
+  .pu-tiles[data-touch] .pu-tiles__grid:not([data-columns]) {
+    --pu-tiles-cols: 2;
+  }
+
+  .pu-tiles__grid {
+    display: grid;
+    grid-template-columns: repeat(var(--pu-tiles-cols), minmax(0, 1fr));
+    gap: var(--pu-tiles-gap);
+  }
+
+  .pu-tiles__tile {
+    display: grid;
+    grid-template-rows: auto auto;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: var(--pu-tiles-pad);
+    border: 0;
+    border-radius: var(--pu-tiles-radius);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: inherit;
+    text-align: center;
+    cursor: var(--pu-cursor-arrow);
+    transition:
+      background var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-tiles[data-touch] .pu-tiles__tile {
+    min-height: var(--pu-target);
+  }
+
+  .pu-tiles__tile:hover:not([aria-disabled]) {
+    background: var(--pu-well);
+  }
+
+  .pu-tiles__tile:active:not([aria-disabled]) {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-tiles__tile[aria-checked="true"] {
+    background: var(--pu-accent-soft);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-tiles__tile[aria-disabled] {
+    opacity: 0.4;
+  }
+
+  .pu-tiles__picture {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: var(--pu-tiles-ratio);
+    overflow: hidden;
+    border-radius: var(--pu-tiles-picture-radius);
+    background: var(--pu-well);
+    box-shadow: none;
+  }
+
+  .pu-tiles__picture > :where(img, video, canvas, svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pu-tiles__word {
+    max-width: 100%;
+    padding: 0 4px;
+    overflow: hidden;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-tiles__name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-tiles__tile--coming .pu-tiles__picture {
+    height: auto;
+  }
+
+  .pu-tiles__tile--coming .pu-tiles__name {
+    width: 60%;
+    height: var(--pu-space-2);
+    margin: 2px auto;
+  }
+
+  @media (forced-colors: active) {
+    /* Wells are taken away in a contrast theme: each tile keeps an edge, the chosen one Highlight, the one shown the
+       strongest edge. */
+    .pu-tiles__tile {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-tiles__tile[aria-checked="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-tiles__tile[data-state="shown"] {
+      outline: 4px solid Highlight;
+      outline-offset: -4px;
+    }
+
+    .pu-tiles__tile[aria-disabled] {
+      color: GrayText;
+      outline-color: GrayText;
+    }
+  }
+}

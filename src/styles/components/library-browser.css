@@ -1,0 +1,704 @@
+/*
+ * LibraryBrowser: the whole window as a place to browse what can be added.
+ *
+ *   over      the window: the page under it dimmed (black at 62%) and blurred 8 px; the sheet 20 px from the top and
+ *             bottom and 24 from the sides, radius 16, the panel's ground and the floating shadow; it opens from a
+ *             little smaller on the out curve (still under less motion)
+ *   rail      208 px: kinds as rows of 32 px, 2 px apart, padding 12 × 8: a 20 px tile for the kind's icon (in its
+ *             hue only when open), the label at 12 px weight 500, the count at 10.5 px in ink 3, tabular; under
+ *             752 px of sheet (800 of window) 56 px of icons, each named in its tooltip
+ *   head      a 28 px search on the well, and Close
+ *   bar       the view switch at the end (three 24 px radios)
+ *   grid      cards at least 248 px, as many as fit and never more than six a row; dense at least 184 and eight; a
+ *             list of rows at least 420, two columns; 12 px apart (dense 8). Its columns are the grid's own room's
+ *             (worked out from it by the script, never from the window).
+ *   tile      padding 4, radius 12, the ink at 3.5% with an even inner ring at 4.5%; the picture 16:10 radius 8, flat;
+ *             under it at least 42 px: the name at 12 px weight 550 on one line, one line of about at 11 px in ink 3;
+ *             the facts and the hover actions share one cell at the line's end, so the line never changes width
+ *   groups    a head per group: its name at 12 px weight 600, its count, one line of about at 11 px
+ *   details   in place of the grid: Back, the thing large (16:9, radius 10), its name, about and facts, Add
+ *   foot      40 px: the consumer's foot at the start, the keys at the end
+ *
+ *   hover     a tile one step lighter (the ink at 7%), the bookmark and Add in place of the facts
+ *   pressed   gives by the scope's press scale in 90 ms
+ *   focus     an even 1.5 px accent ring 2 px outside the tile's picture, inside the tile's box
+ *   added     the picture darkens and a 24 px tick stands in its middle for a second
+ */
+
+@layer pop-ui.components {
+  .pu-librarybrowser {
+    --pu-librarybrowser-inset: 20px 24px;
+    --pu-librarybrowser-dim: rgb(4 4 6 / 0.62);
+    --pu-librarybrowser-blur: 8px;
+    --pu-librarybrowser-radius: 16px;
+    --pu-librarybrowser-rail: 208px;
+    --pu-librarybrowser-rail-narrow: 56px;
+    --pu-librarybrowser-foot: 40px;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2 + 1);
+    display: grid;
+  }
+
+  .pu-librarybrowser__dim {
+    position: absolute;
+    inset: 0;
+    background: var(--pu-librarybrowser-dim);
+    backdrop-filter: blur(var(--pu-librarybrowser-blur));
+  }
+
+  .pu-librarybrowser__room {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--pu-librarybrowser-inset);
+    pointer-events: none;
+  }
+
+  .pu-librarybrowser__sheet {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--pu-librarybrowser-radius);
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+    container-type: inline-size;
+    pointer-events: auto;
+    animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  .pu-librarybrowser__body {
+    --pu-librarybrowser-card: 248px;
+    --pu-librarybrowser-card-dense: 184px;
+    --pu-librarybrowser-row: 420px;
+    --pu-librarybrowser-most: 6;
+    --pu-librarybrowser-most-dense: 8;
+    --pu-librarybrowser-gap: 12px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-size: var(--pu-type);
+  }
+
+  .pu-librarybrowser__body[data-view="dense"],
+  .pu-librarybrowser__body[data-form="popover"] {
+    --pu-librarybrowser-gap: 8px;
+  }
+
+  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* --------------------------------------------------------------------------------------------- the rail */
+
+  .pu-librarybrowser__rail {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: var(--pu-librarybrowser-rail);
+    padding: 12px 8px;
+    overflow-y: auto;
+    background: var(--pu-ground-sunken);
+  }
+
+  .pu-librarybrowser__kind {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 8px 0 6px;
+    padding-inline: 6px 8px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-librarybrowser__kind:hover {
+    background: var(--pu-fill-2);
+  }
+
+  .pu-librarybrowser__kind[aria-current="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  .pu-librarybrowser__icon {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-librarybrowser__kind[aria-current="true"] .pu-librarybrowser__icon {
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-1)) var(--pu-kind-tint), transparent);
+    color: var(--pu-kind, var(--pu-ink-1));
+  }
+
+  .pu-librarybrowser__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-librarybrowser__count {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) 10.5px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @container (max-width: 751px) {
+    .pu-librarybrowser__rail {
+      width: var(--pu-librarybrowser-rail-narrow);
+    }
+
+    .pu-librarybrowser__kind {
+      grid-template-columns: 20px;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .pu-librarybrowser__kind .pu-librarybrowser__label,
+    .pu-librarybrowser__kind .pu-librarybrowser__count {
+      display: none;
+    }
+  }
+
+  /* ---------------------------------------------------------------------- chips (a finger, the popover) */
+
+  .pu-librarybrowser__chips {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    padding: 8px 16px 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .pu-librarybrowser__chip {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    height: var(--pu-control-sm);
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-1);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-librarybrowser__body[data-touch] .pu-librarybrowser__chip {
+    height: var(--pu-target);
+  }
+
+  .pu-librarybrowser__chip[aria-checked="true"] {
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+  }
+
+  /* -------------------------------------------------------------------------------------- head and bar */
+
+  .pu-librarybrowser__main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .pu-librarybrowser__head {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 16px 8px;
+  }
+
+  .pu-librarybrowser__search {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    height: max(28px, var(--pu-control-md));
+    padding-inline: 8px 2px;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-librarybrowser__field {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+    outline: none;
+    appearance: none;
+  }
+
+  .pu-librarybrowser__field:focus {
+    box-shadow: none;
+  }
+
+  .pu-librarybrowser__search:focus-within {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-librarybrowser__field::placeholder {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-librarybrowser__bar {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    padding: 0 16px 8px;
+  }
+
+  .pu-librarybrowser__grow {
+    flex: 1;
+  }
+
+  .pu-librarybrowser__views {
+    display: flex;
+    gap: 2px;
+  }
+
+  /* --------------------------------------------------------------------------------------------- the grid */
+
+  .pu-librarybrowser__scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 0 16px 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Its columns, written by the script from the grid's own room. */
+  .pu-librarybrowser__grid {
+    --pu-librarybrowser-cols: 1;
+    position: relative;
+  }
+
+  .pu-librarybrowser__row {
+    position: absolute;
+    inset-inline: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--pu-librarybrowser-cols), minmax(0, 1fr));
+    gap: var(--pu-librarybrowser-gap);
+    padding-bottom: var(--pu-librarybrowser-gap);
+  }
+
+  .pu-librarybrowser__row--coming {
+    position: static;
+  }
+
+  .pu-librarybrowser__row--head {
+    display: block;
+    padding: 4px 0 8px;
+  }
+
+  .pu-librarybrowser__row--head:not(:first-child) {
+    padding-top: 16px;
+  }
+
+  .pu-librarybrowser__group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    align-items: baseline;
+  }
+
+  .pu-librarybrowser__groupname {
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__groupabout {
+    flex-basis: 100%;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-librarybrowser__tile {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px;
+    border-radius: var(--pu-radius-2xl);
+    background: rgb(var(--pu-ink-rgb) / 0.035);
+    box-shadow: inset 0 0 0 1px rgb(var(--pu-ink-rgb) / 0.045);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition:
+      background var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-librarybrowser__tile:hover,
+  .pu-librarybrowser__tile[data-hot] {
+    background: rgb(var(--pu-ink-rgb) / 0.07);
+  }
+
+  .pu-librarybrowser__tile:active {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-librarybrowser__tile:focus-visible {
+    box-shadow: inset 0 0 0 1px rgb(var(--pu-ink-rgb) / 0.045);
+  }
+
+  .pu-librarybrowser__tile:focus-visible .pu-librarybrowser__well {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: var(--pu-focus-gap);
+  }
+
+  .pu-librarybrowser__well {
+    position: relative;
+    display: grid;
+    width: 100%;
+    aspect-ratio: 1.6;
+    overflow: hidden;
+    border-radius: var(--pu-radius-md);
+    background: var(--pu-well);
+    box-shadow: none;
+  }
+
+  .pu-librarybrowser__picture {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .pu-librarybrowser__picture > :where(img, video, canvas, svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pu-librarybrowser__tile[data-added] .pu-librarybrowser__picture {
+    filter: brightness(0.55);
+  }
+
+  .pu-librarybrowser__tick {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: auto;
+    width: 24px;
+    height: 24px;
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  .pu-librarybrowser__meta {
+    display: grid;
+    gap: 2px;
+    min-height: 42px;
+    min-width: 0;
+    padding: 0 4px 4px;
+  }
+
+  .pu-librarybrowser__line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    min-height: 24px;
+  }
+
+  .pu-librarybrowser__name {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: 550 var(--pu-type) / 1.3 var(--pu-font-sans);
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-librarybrowser__word {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-librarybrowser__new {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    background: var(--pu-accent-fill);
+  }
+
+  /* The facts and the hover actions share one cell: the actions stand over the facts' place, so the line keeps its
+     width either way. */
+  .pu-librarybrowser__end {
+    display: grid;
+    grid-template-areas: "end";
+    align-items: center;
+    justify-items: end;
+  }
+
+  .pu-librarybrowser__end > * {
+    grid-area: end;
+  }
+
+  .pu-librarybrowser__facts {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pu-librarybrowser__acts {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    visibility: hidden;
+  }
+
+  .pu-librarybrowser__tile:is(:hover, [data-hot], :focus-within) .pu-librarybrowser__acts {
+    visibility: visible;
+  }
+
+  .pu-librarybrowser__tile:is(:hover, [data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts {
+    visibility: hidden;
+  }
+
+  .pu-librarybrowser__about {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A list: the picture small at the start, the words beside it. */
+  .pu-librarybrowser__grid[data-view="list"] .pu-librarybrowser__tile {
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-rows: auto;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .pu-librarybrowser__grid[data-view="list"] .pu-librarybrowser__meta {
+    padding: 0;
+  }
+
+  .pu-librarybrowser__tile--coming {
+    cursor: auto;
+  }
+
+  .pu-librarybrowser__tile--coming .pu-librarybrowser__well {
+    height: auto;
+  }
+
+  .pu-librarybrowser__tile--coming .pu-librarybrowser__line {
+    width: 60%;
+    min-height: 0;
+    margin: 8px 4px 26px;
+  }
+
+  /* ------------------------------------------------------------------------------------ nothing found */
+
+  .pu-librarybrowser__empty {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    padding: 48px 16px;
+    color: var(--pu-ink-2);
+    text-align: center;
+  }
+
+  .pu-librarybrowser__emptyicon {
+    width: 32px;
+    height: 32px;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-librarybrowser__nothing {
+    margin: 0;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / 1.4 var(--pu-font-sans);
+  }
+
+  /* ------------------------------------------------------------------------------------------ details */
+
+  .pu-librarybrowser__details {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    max-width: 960px;
+    margin-inline: auto;
+    padding-top: 4px;
+  }
+
+  .pu-librarybrowser__detailshead {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-librarybrowser__crumb {
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__large {
+    display: grid;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-well);
+    box-shadow: none;
+  }
+
+  .pu-librarybrowser__title {
+    margin: 4px 0 0;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-title);
+  }
+
+  .pu-librarybrowser__text {
+    margin: 0;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type) / 1.5 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__details .pu-librarybrowser__facts {
+    margin: 0;
+  }
+
+  .pu-librarybrowser__detailsfoot {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .pu-librarybrowser__body[data-touch] .pu-librarybrowser__detailsfoot .pu-button {
+    --pu-button-h: var(--pu-target);
+  }
+
+  /* ---------------------------------------------------------------------------------------------- foot */
+
+  .pu-librarybrowser__foot {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--pu-librarybrowser-foot);
+    padding: 0 16px;
+    box-shadow: 0 0 0 var(--pu-hairline) var(--pu-line);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__where {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .pu-librarybrowser__keys {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .pu-librarybrowser__key {
+    display: inline-flex;
+    gap: 2px;
+    margin-inline-start: 6px;
+  }
+
+  /* --------------------------------------------------------------------------- the sheet and the popover */
+
+  .pu-librarybrowser-sheet .pu-sheet__inner,
+  .pu-librarybrowser-sheet .pu-librarybrowser__body {
+    height: 100%;
+  }
+
+  .pu-librarybrowser__body[data-form="popover"] {
+    width: min(320px, calc(100vw - 16px));
+    height: min(480px, calc(100dvh - 32px));
+  }
+
+  .pu-librarybrowser-sheet .pu-librarybrowser__body {
+    width: 100%;
+  }
+
+  @media (forced-colors: active) {
+    .pu-librarybrowser__sheet {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-librarybrowser__tile {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-librarybrowser__tile:focus-visible .pu-librarybrowser__well {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-librarybrowser__kind[aria-current="true"],
+    .pu-librarybrowser__chip[aria-checked="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-librarybrowser__tick {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}

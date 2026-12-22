@@ -1,0 +1,229 @@
+/*
+ * Card: one thing as a card. A column as wide as its grid cell, 4 px of room round it for the focus ring: the well
+ * (16:10, radius 10, the ink at 3.5%, 6% on hover; a size container), 8 px, the foot. The well holds the picture in
+ * its own ratio (16:9 by default), as large as the well allows less 12 px each side, radius 4, flat: never a shadow
+ * under it. The badge stands in the well's bottom end corner, 8 px in. The foot: the name (12.5 px, weight 550, ink 1)
+ * and the facts (11 px, ink 3), each one line, cut; the actions at the end (the ⋯, 24 px), hidden until hover or focus
+ * but always holding their room, so the name never widens and shrinks.
+ *
+ *   hover      the well at 6% in 140 ms; the ⋯ shown
+ *   pressed    the well gives by the scope's press scale in 90 ms
+ *   focus      an even 1.5 px accent ring 2 px outside the well, inside the card's box; the ⋯ shown
+ *   chosen     an even 2 px accent ring on the well itself
+ *   disabled   at 40%
+ *   loading    the well breathing once in 1.6 s (still under less motion), two skeleton lines
+ *   error      a 6 px danger dot and the reason in 11 px ink 3 in the well's middle
+ */
+
+@layer pop-ui.components {
+  .pu-card {
+    --pu-card-well: rgb(var(--pu-ink-rgb) / 0.035);
+    --pu-card-well-hover: rgb(var(--pu-ink-rgb) / 0.06);
+    --pu-card-ratio: 1.6;
+    --pu-card-asset: 1.7778;
+    --pu-card-inset: 12px;
+    --pu-card-name: 12.5px;
+    --pu-card-selected: 2px;
+    --pu-card-near: 240px;
+    --pu-card-room: 4px;
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto;
+    gap: 8px;
+    min-width: 0;
+    padding: var(--pu-card-room);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-card__well {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: var(--pu-card-ratio);
+    container-type: size;
+    overflow: hidden;
+    border-radius: var(--pu-radius-xl);
+    background: var(--pu-card-well);
+    transition:
+      background var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-card:hover:not([data-disabled]) .pu-card__well {
+    background: var(--pu-card-well-hover);
+  }
+
+  .pu-card:not([data-disabled]):has(> .pu-card__press:active) .pu-card__well {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-card[data-chosen] .pu-card__well {
+    box-shadow: inset 0 0 0 var(--pu-card-selected) var(--pu-accent);
+  }
+
+  .pu-card:has(> .pu-card__press:focus-visible) .pu-card__well {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: var(--pu-focus-gap);
+  }
+
+  .pu-card[data-state="loading"] .pu-card__well {
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1 alternate;
+  }
+
+  .pu-card__picture {
+    display: grid;
+    width: min(calc(100cqw - 2 * var(--pu-card-inset)), calc((100cqh - 2 * var(--pu-card-inset)) * var(--pu-card-asset)));
+    aspect-ratio: var(--pu-card-asset);
+    overflow: hidden;
+    border-radius: var(--pu-radius-sm);
+    box-shadow: none;
+  }
+
+  .pu-card__picture > :where(img, video, canvas, svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pu-card__failed {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    max-width: calc(100% - 2 * var(--pu-card-inset));
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-align: center;
+  }
+
+  .pu-card__dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    background: var(--pu-danger);
+  }
+
+  .pu-card__badge {
+    position: absolute;
+    inset-block-end: 8px;
+    inset-inline-end: 8px;
+    padding: 2px 5px;
+    border-radius: var(--pu-radius-md);
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: 500 10.5px / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-card__foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: center;
+    padding: 0 2px 0 4px;
+    padding-inline: 4px 2px;
+  }
+
+  .pu-card__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .pu-card__name {
+    overflow: hidden;
+    color: var(--pu-ink-1);
+    font: 550 var(--pu-card-name) / 1.3 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-card__facts {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-card__line {
+    width: 70%;
+    margin: 3px 0;
+  }
+
+  .pu-card__line--short {
+    width: 45%;
+  }
+
+  /* The actions hold their room hidden: shown on hover and focus, and while the card's menu is open. Under a finger,
+     which has no hover, they always show. */
+  .pu-card__actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    min-width: var(--pu-iconbutton);
+    min-height: var(--pu-iconbutton);
+    opacity: 0;
+    transition: opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-card:hover .pu-card__actions,
+  .pu-card:focus-within .pu-card__actions,
+  .pu-card[data-menu-open] .pu-card__actions,
+  .pu-card[data-touch] .pu-card__actions {
+    opacity: 1;
+  }
+
+  /* The card's one target, laid over it all; the actions stand above it. */
+  .pu-card__press {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pu-radius-xl);
+    background: transparent;
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-card__press:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-card[data-disabled] {
+    opacity: 0.4;
+  }
+
+  @media (forced-colors: active) {
+    /* The well is a fill, which a contrast theme takes away: it keeps an edge, a chosen card Highlight. */
+    .pu-card__well {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-card[data-chosen] .pu-card__well {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-card:has(> .pu-card__press:focus-visible) .pu-card__well {
+      outline: 2px solid Highlight;
+      outline-offset: var(--pu-focus-gap);
+    }
+
+    .pu-card__press:focus-visible {
+      outline: none;
+    }
+
+    .pu-card__dot {
+      background: CanvasText;
+    }
+  }
+}

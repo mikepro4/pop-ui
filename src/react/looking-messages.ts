@@ -1,0 +1,101 @@
+'use client';
+// The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions): kept in a module of their own, read
+// only by those parts, so a part that is not one of them pays nothing for them. A consumer replaces any of them
+// through MessagesProvider's `looking`.
+import { useMemo } from 'react';
+import { useMessages } from './messages-provider.ts';
+
+export type LookingMessages = {
+  /** The browser's name, when it is given no label. */
+  library: string;
+  /** The search field's name and its placeholder: "Search shapes". */
+  search: (kind: string) => string;
+  /** The button that empties the search. */
+  clear: string;
+  /** The browser's close button. */
+  close: string;
+  add: string;
+  addKeepOpen: string;
+  /** Said when a thing is added. */
+  added: (name: string) => string;
+  details: string;
+  /** Back from the details to the grid. */
+  back: string;
+  bookmark: string;
+  bookmarked: string;
+  /** What nothing found says: "Nothing is called “glow”." */
+  nothingCalled: (query: string) => string;
+  /** Said as a search settles: "10 found". */
+  found: (count: number) => string;
+  /** The view switch's three radios. */
+  views: Readonly<Record<'large' | 'dense' | 'list', string>>;
+  /** The view switch's name. */
+  view: string;
+  /** The rail of kinds. */
+  kinds: string;
+  /** In a card's or a tile's well when its picture could not be drawn. */
+  notDrawn: string;
+  /** RestOptions' foot while nothing is kept. */
+  restHint: string;
+  /** RestOptions' foot once one is kept: "Kept Slope". */
+  kept: (name: string) => string;
+  undoThis: string;
+  /** The mark of a thing new this month. */
+  isNew: string;
+  /** RestOptions under a finger, once one option is shown. */
+  tapAgainToKeep: string;
+  /** Sort orders, by the consumer's own ids. */
+  sorts: Readonly<Record<string, string>>;
+  /** ⌘ ↵: more like it. */
+  moreLikeIt: string;
+  /** Added with the parts: a card's and a tile's lines. */
+  open: string;
+  rename: string;
+  keep: string;
+  /** A RestOptions option's checks, after its name: "Checked: contrast · fit". */
+  checked: (checks: string) => string;
+  /** The keys in the browser's foot. */
+  keysAdd: string;
+  keysDetails: string;
+  keysClose: string;
+};
+
+export const LOOKING_MESSAGES: LookingMessages = {
+  library: 'Library',
+  search: (kind) => `Search ${kind.toLowerCase()}`,
+  clear: 'Clear the search',
+  close: 'Close',
+  add: 'Add',
+  addKeepOpen: 'Add and keep open',
+  added: (name) => `${name} added`,
+  details: 'Details',
+  back: 'Back',
+  bookmark: 'Bookmark',
+  bookmarked: 'Bookmarked',
+  nothingCalled: (query) => `Nothing is called “${query}”.`,
+  found: (count) => (count === 1 ? '1 found' : `${count} found`),
+  views: { large: 'Large', dense: 'Dense', list: 'A list' },
+  view: 'View',
+  kinds: 'Kinds',
+  notDrawn: 'Not drawn on this device',
+  restHint: 'Rest on one to see it. Press to keep it.',
+  kept: (name) => `Kept ${name}`,
+  undoThis: 'Undo this',
+  isNew: 'New',
+  tapAgainToKeep: 'Tap again to keep',
+  sorts: {},
+  moreLikeIt: 'More like it',
+  open: 'Open',
+  rename: 'Rename',
+  keep: 'Keep',
+  checked: (checks) => `Checked: ${checks}`,
+  keysAdd: 'Add',
+  keysDetails: 'Details',
+  keysClose: 'Close',
+};
+
+/** The words of choosing by looking in force where a part is drawn: POP UI's, with the consumer's `looking` over them. */
+export function useLookingMessages(): LookingMessages {
+  const given = useMessages().looking;
+  return useMemo(() => (given ? { ...LOOKING_MESSAGES, ...given } : LOOKING_MESSAGES), [given]);
+}

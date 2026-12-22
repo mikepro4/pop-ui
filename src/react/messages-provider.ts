@@ -17,6 +17,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.picture || messages.picture) joined.picture = { ...above.picture, ...messages.picture };
       if (above.frame || messages.frame) joined.frame = { ...above.frame, ...messages.frame };
       if (above.layers || messages.layers) joined.layers = { ...above.layers, ...messages.layers };
+      if (above.looking || messages.looking) joined.looking = { ...above.looking, ...messages.looking };
       return joined;
     },
     [above, messages],

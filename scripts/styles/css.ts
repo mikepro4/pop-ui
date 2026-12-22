@@ -54,6 +54,10 @@ export const SHEETS = [
   'components/tabs.css',
   'components/top-bar.css',
   'components/layers.css',
+  'components/tiles.css',
+  'components/card.css',
+  'components/rest-options.css',
+  'components/library-browser.css',
 ] as const;
 
 export function stripComments(text: string): string {
