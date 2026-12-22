@@ -165,13 +165,15 @@ export function lookBetween(from: Look, to: Look, part: number): Look {
   return { scale, x: from.x + (to.x - from.x) * gone, y: from.y + (to.y - from.y) * gone };
 }
 
-/** The corner of the frame on a whole pixel of the screen (`density` of them to one of the page's): for a view at rest,
- *  so that what is drawn on whole units stays sharp. */
-export function restLook(look: Look, area: Area, density: number): Look {
-  const corner = toPage(look, area);
-  const whole = (n: number): number => Math.round(n * density) / density;
-  return { scale: look.scale, ...fromPage({ x: whole(corner.x), y: whole(corner.y) }, area) };
+/** A point of the area on the nearest whole pixel of the screen (`density` of them to one of the page's). */
+export function onPixel(at: Point, area: Placed, density: number): Point {
+  const { x, y } = toPage(at, area);
+  return fromPage({ x: Math.round(x * density) / density, y: Math.round(y * density) / density }, area);
 }
+
+/** The corner of the frame on a whole pixel of the screen: for a view at rest, so that what is drawn on whole units stays
+ *  sharp. */
+export const restLook = (look: Look, area: Area, density: number): Look => ({ scale: look.scale, ...onPixel(look, area, density) });
 
 /** A true scale as it is read out: 0.496 is 50. */
 export const percentOf = (scale: number): number => Math.round(scale * 100);

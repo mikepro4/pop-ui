@@ -6,14 +6,20 @@
 // One press at a time, one input a frame. Two fingers are the view's: the second takes away what the first had in hand. A
 // pen is a hand that means it: it takes the picture from the fingers of a resting palm, and they do nothing until they
 // have lifted.
+//
+// What a press is on is what was seen there as it came. Then the keyboard comes to the picture, and a field elsewhere
+// keeps what is typed in it (typing.ts); what the press does begins from there, though a number that was kept has moved
+// the very thing. A finger that drags nothing leaves what is typed alone.
 import { flushSync } from 'react-dom';
 import { fromPage, toPage, toUnits, type Placed, type Point } from './canvas-math.ts';
 import type { Drawn, Surface } from './canvas-surface.ts';
 import type { HandleAt } from './canvas-transform.ts';
 import { wasAnswered } from './hold.ts';
 import { pressedAway } from './layers.ts';
+import { guardLift } from './lift-guard.ts';
 import { platformOf } from './match-keys.ts';
 import type { MenuPlace } from './part-menu.ts';
+import { leaveTyped } from './typing.ts';
 import { createPointerDrag, type DragAt } from './use-pointer-drag.ts';
 
 /** A cursor by its name in the stylesheet (`data-pu-cursor`, `data-pu-gesture`). */
@@ -38,12 +44,16 @@ export type Spot = {
   control: boolean;
 };
 
-/** What a part does with a press it takes. A part may take only the tap of it, and leave its travel to the next. */
+/** What a part does with a press it takes. */
 export type Grab = {
+  /** What the press does at once, by what the application gives now: a field elsewhere has kept what was typed in it. A
+   *  mouse's and a pen's as they come down; a finger's, which may be the first of two or a hold, before its tap or its drag. */
+  begin?(): void;
   /** The release, when the press has not travelled. */
   tap?(spot: Spot): void;
-  /** It has travelled past the slop (3 px, 8 for a finger): what is dragged is this. False: nothing is. */
-  start?(from: Spot): boolean | void;
+  /** It has travelled past the slop (3 px, 8 for a finger): what is dragged is this. False: there is nothing to drag after
+   *  all. Left out, its travel is offered to the part asked next; `null`, nothing is dragged and nobody else is asked. */
+  start?: ((from: Spot) => boolean | void) | null;
   /** At most once a frame. The picture may have moved under the pointer too: `spot` is where it is on it now. */
   move?(spot: Spot, gesture: string): void;
   end?(spot: Spot, gesture: string): void;
@@ -58,6 +68,7 @@ export type Grab = {
 export type Taker = {
   /** Who is asked first: see `ORDER`. */
   order: number;
+  /** What it does with a press there; null where that is not its own. Nothing is chosen yet: that is for `begin`. */
   press?(spot: Spot): Grab | null;
   /** The pointer rests here (null: elsewhere, or on what is asked before): the cursor, where the place is this part's. */
   over?(spot: Spot | null): Cursor | undefined;
@@ -72,9 +83,12 @@ export const ORDER = { hand: 0, handles: 10, zones: 11, things: 20, ground: 30 }
 
 /** How near a thing counts as on it, in pixels. */
 const SLACK = { mouse: 4, touch: 14 };
-/** What POP UI draws over the picture and takes presses by: a press that says it landed on one is the picture's. */
-const MARKS = '.pu-selection, .pu-turn';
+/** What POP UI draws over the picture: a press that says it landed on one (a script's, a reader's) is the picture's, and the
+ *  keyboard may stay on it. What an application draws on a box is its own. */
+const MARKS = '.pu-selection, .pu-selection__handle, .pu-turn__knob';
 
+/** The keys that are held with a press or another key, and do nothing alone. */
+const HELD = ['Shift', 'Alt', 'Control', 'Meta'];
 type Keys = { shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean };
 const NO_KEYS: Keys = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false };
 const keysOf = ({ shiftKey, altKey, metaKey, ctrlKey }: Keys): Keys => ({ shiftKey, altKey, metaKey, ctrlKey });
@@ -128,6 +142,10 @@ export function createPresses(surface: Surface): Presses {
     /** Something was scrolled: the area may stand elsewhere in the page. */
     scrolled: boolean;
     doubled: boolean;
+    /** It has gone further than the slop: it is no tap. */
+    travelled: boolean;
+    /** A menu of the picture's was asked for while it was down. */
+    held: boolean;
     stop(): void;
   };
   let press: Press | null = null;
@@ -136,11 +154,16 @@ export function createPresses(surface: Surface): Presses {
   let pen: { id: number; stop(): void } | null = null;
   let two = false;
   let lastTouch = false;
+  /** The last press was no tap. A browser that counts presses tells a drag that comes quickly after a click as the second
+   *  of a double press all the same. */
+  let noTap = false;
   /** Where a mouse or a pen rests. */
   let rests: { page: Point; keys: Keys } | null = null;
   let frameAsked = 0;
+  /** A press came last, not a key: what has the keyboard on the picture has no ring. */
+  let byPress: { stop(): void } | null = null;
 
-  const mine = (target: EventTarget | null): boolean => target === area || Boolean((target as Element | null)?.closest?.(MARKS));
+  const mine = (target: EventTarget | null): boolean => target === area || Boolean((target as Element | null)?.matches?.(MARKS));
 
   /** Asked in an event, the area is measured (once a frame); in the frame that draws the picture nothing is. */
   const spotAt = (page: Point, keys: Keys, touch: boolean, now: Drawn | null = surface.measured()): Spot | null => {
@@ -172,8 +195,7 @@ export function createPresses(surface: Surface): Presses {
       // The place is taken: whoever is asked after hears that the pointer is not on what is theirs.
       spot = null;
     }
-    if (cursor) area.setAttribute('data-pu-cursor', cursor);
-    else area.removeAttribute('data-pu-cursor');
+    area.setAttribute('data-pu-cursor', cursor ?? 'arrow');
   };
   const again = (): void => {
     const view = area?.ownerDocument.defaultView;
@@ -186,21 +208,45 @@ export function createPresses(surface: Surface): Presses {
 
   // ------------------------------------------------------------------------------------------------ the press
 
+  /** A press on the picture brings the keyboard without a ring. A browser goes by what moved the keyboard last, and here a
+   *  script does: some would ring the box for every press. The next key has it back, wherever that is pressed. */
+  const pressed = (): void => {
+    const [el, view] = [area, area?.ownerDocument.defaultView];
+    if (!el || !view || byPress) return;
+    const keyed = (event: KeyboardEvent): void => {
+      if (!HELD.includes(event.key)) byPress?.stop();
+    };
+    el.setAttribute('data-by-press', '');
+    view.addEventListener('keydown', keyed, true);
+    byPress = {
+      stop: () => {
+        byPress = null;
+        el.removeAttribute('data-by-press');
+        view.removeEventListener('keydown', keyed, true);
+      },
+    };
+  };
+
   /** The keyboard comes to the picture before anything is chosen: a field keeps what is typed in it as it leaves. */
   const takeKeyboard = (): void => {
-    const doc = area?.ownerDocument;
-    const at = doc?.activeElement;
-    if (!area || at === area || (area.contains(at ?? null) && at?.closest(MARKS))) return;
+    pressed();
+    const at = area?.ownerDocument.activeElement ?? null;
+    if (!area || (area.contains(at) && mine(at))) return;
     flushSync(() => area?.focus({ preventScroll: true }));
   };
 
   const show = (cursor: NonNullable<Grab['cursor']>): void => area?.ownerDocument.documentElement.setAttribute('data-pu-gesture', cursor);
+
+  /** A menu has opened while it was down, the picture's or that of what is round it (a row, whose hold it was then):
+   *  whatever the pointer does after that chooses and drags nothing. */
+  const isHeld = (p: Press): boolean => p.held || wasAnswered(p.id);
 
   /** The press is over: said once to all that took it. */
   const over = (): void => {
     const p = press;
     press = null;
     if (!p) return;
+    noTap = p.travelled || isHeld(p);
     p.stop();
     if (p.owner?.cursor) area?.ownerDocument.documentElement.removeAttribute('data-pu-gesture');
     for (const { grab } of p.grabs) grab.done?.();
@@ -219,13 +265,38 @@ export function createPresses(surface: Surface): Presses {
     if (spot) p.owner?.move?.(spot, p.gesture);
   };
 
+  /** The press has travelled: whether that drags something. */
+  const isDragged = (): boolean => {
+    if (!press || !area) return false;
+    press.travelled = true;
+    if (!isHeld(press) && press.grabs.at(-1)?.grab.start) return true;
+    leaveTyped(area.ownerDocument.defaultView!);
+    return false;
+  };
+  /** The press acts. What was typed elsewhere is kept before it does, and a zoom among that is there at once. False: the
+   *  press is over by now. */
+  const begin = (p: Press): boolean => {
+    takeKeyboard();
+    surface.land();
+    for (const { grab } of p.grabs) if (press === p) grab.begin?.();
+    return press === p;
+  };
+
+  /** A browser makes a tap's click for whatever is under the finger by then. What the tap itself has brought there (a
+   *  control on the box, a sheet, another page) is not pressed by it. Not asked of the second of two taps: a field that it
+   *  opens takes the keyboard by that click. */
+  const guardTap = ({ x, y }: Point): void => {
+    const doc = area!.ownerDocument;
+    guardLift(doc.defaultView!, { on: area, when: () => !mine(doc.elementFromPoint?.(x, y) ?? area) });
+  };
+
   const drag = createPointerDrag(() => ({
+    accept: isDragged,
     onPress(at) {
       const event = coming;
       const touch = at.pointerType === 'touch';
       const from = event && spotAt({ x: event.clientX, y: event.clientY }, at, touch);
       if (!event || !area || !from) return;
-      if (!touch) takeKeyboard();
       const rect = area.getBoundingClientRect();
       const view = area.ownerDocument.defaultView!;
       const own = (drawn: number, laid: number): number => (laid > 0 && drawn > 0 ? drawn / laid : 1);
@@ -243,16 +314,20 @@ export function createPresses(surface: Surface): Presses {
         frame: 0,
         scrolled: false,
         doubled: false,
+        travelled: false,
+        held: false,
         stop: () => {},
       };
       const moved = (e: PointerEvent): void => {
         if (e.pointerId !== p.id) return;
+        // It was let go of where nobody heard it, and the engine, which had nothing to drag, waits for it no longer.
+        if (!touch && e.buttons === 0) return over();
         p.waiting = true;
         p.keys = keysOf(e);
       };
       // ⇧ or ⌥ pressed while the hand rests changes what is dragged there and then, in the next frame.
       const keyed = (e: KeyboardEvent): void => {
-        if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) return;
+        if (!HELD.includes(e.key)) return;
         p.keys = keysOf(e);
         if (!p.owner) return;
         // On Windows it would open the window's own menu.
@@ -287,6 +362,8 @@ export function createPresses(surface: Surface): Presses {
         view.removeEventListener('pointercancel', lost, true);
         view.removeEventListener('blur', lost);
       };
+      // One whose end was never heard at all.
+      over();
       press = p;
       rests = touch ? null : { page: { x: event.clientX, y: event.clientY }, keys: at };
       for (const taker of [...takers]) {
@@ -295,17 +372,19 @@ export function createPresses(surface: Surface): Presses {
         if (press !== p) return;
         if (!grab) continue;
         p.grabs.push({ taker, grab });
-        if (grab.start) break;
+        if (grab.start !== undefined) break;
       }
+      if (!touch) begin(p);
     },
     onStart(at) {
       const p = press;
-      const grab = p?.grabs.at(-1)?.grab;
-      // A hold that has opened a menu is over as a press.
-      if (!p || !grab?.start || wasAnswered(p.id)) return false;
-      if (p.touch) takeKeyboard();
-      if (grab.start(p.from) === false) return false;
+      if (!p || (p.touch && !begin(p))) return false;
+      const { grab } = p.grabs.at(-1)!;
       p.owner = grab;
+      if (grab.start!(p.from) === false) {
+        p.owner = null;
+        return false;
+      }
       p.last = at;
       if (grab.cursor) show(grab.cursor);
       // The view may move under a drag (a wheel): the thing stays under the pointer. Told when the frame has been drawn,
@@ -345,8 +424,8 @@ export function createPresses(surface: Surface): Presses {
         p.waiting = false;
         const spot = press === p && spotOf(p, at);
         if (spot) p.owner?.end?.(spot, at.gesture);
-      } else if (!wasAnswered(p.id)) {
-        if (p.touch) takeKeyboard();
+      } else if (!isHeld(p) && (!p.touch || begin(p))) {
+        if (p.touch && !p.doubled) guardTap(toPage(at, p.measured));
         p.grabs.find(({ grab }) => grab.tap)?.grab.tap?.(p.from);
         if (p.doubled) double(p.from);
       }
@@ -413,7 +492,7 @@ export function createPresses(surface: Surface): Presses {
   };
   const twice = (event: MouseEvent): void => {
     // A finger's is told by the touch view.
-    const spot = !lastTouch && mine(event.target) && spotAt({ x: event.clientX, y: event.clientY }, event, false);
+    const spot = !lastTouch && !noTap && mine(event.target) && spotAt({ x: event.clientX, y: event.clientY }, event, false);
     if (spot) double(spot);
   };
   /** The browser's own answers to a press: the keyboard taken where it likes, words selected, a picture dragged away. */
@@ -448,13 +527,17 @@ export function createPresses(surface: Surface): Presses {
       if (press?.owner) show(cursor);
     },
     menu(place) {
+      if (press) press.held = true;
+      if (place.how !== 'keyboard') takeKeyboard();
       const spot = spotAt(place, NO_KEYS, place.how === 'hold');
       return spot !== null && takers.some((taker) => taker.menu?.(spot, place));
     },
     fingers(down) {
       two = down && !pen;
+      if (!two || !area) return;
       // The engine has given back what one finger had in hand; a press that had not travelled it leaves without a word.
-      if (two) cancel();
+      cancel();
+      leaveTyped(area.ownerDocument.defaultView!);
     },
     get pinched() {
       return two;
@@ -489,6 +572,7 @@ export function createPresses(surface: Surface): Presses {
         frameAsked = 0;
         for (const [type, listener] of heard) element.removeEventListener(type, listener as EventListener);
         pen?.stop();
+        byPress?.stop();
         area = null;
         rests = null;
         two = false;

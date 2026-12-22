@@ -14,7 +14,7 @@ import { facing, HANDLES, isCorner, pullOf, type HandleAt } from './canvas-trans
 /** What is taken hold of, and the corner or the side it is at. The knob is at the top. */
 export type Grip = { kind: 'handle' | 'zone' | 'knob'; at: HandleAt };
 
-/** In the area's pixels: the stylesheet's own numbers (`--pu-selection-…`, `--pu-turn-…`, `--pu-handle-hit`). */
+/** In the area's pixels: the stylesheet's own numbers (`--pu-selection-…`, `--pu-turn-…`). */
 export type GripSizes = {
   /** A handle's square, its target across, and what is always free between two of them. */
   mark: number;
@@ -32,8 +32,29 @@ export type GripSizes = {
 export const DESK_SIZES: GripSizes = { mark: 8, hit: 20, free: 6, least: 24, zone: 20, out: 15, stalk: 24 };
 export const TOUCH_SIZES: GripSizes = { ...DESK_SIZES, mark: 13, hit: 44, free: 24 };
 
-/** Whether a box as large as this on the screen is too small for the handles of its sides. */
-export const isSmall = (box: Box, sizes: GripSizes): boolean => Math.min(box.w, box.h) < sizes.least;
+const TOKENS: Readonly<Record<keyof GripSizes, string>> = {
+  mark: '--pu-selection-handle',
+  hit: '--pu-selection-hit',
+  free: '--pu-selection-free',
+  least: '--pu-selection-least',
+  zone: '--pu-turn-zone',
+  out: '--pu-turn-out',
+  stalk: '--pu-turn-stalk',
+};
+
+/** The sizes as a page has them, by what its stylesheet says of a token: a page may set its own. */
+export function gripSizes(touch: boolean, said: (token: string) => string): GripSizes {
+  const sizes = { ...(touch ? TOUCH_SIZES : DESK_SIZES) };
+  for (const name of Object.keys(TOKENS) as (keyof GripSizes)[]) {
+    const px = parseFloat(said(TOKENS[name]));
+    if (px >= 0) sizes[name] = px;
+  }
+  return sizes;
+}
+
+/** Whether a box as large as this on the screen is too small for the handles of its sides. A hair under is not: 24 units at
+ *  100% may come to 23.9999 px. */
+export const isSmall = (box: Box, sizes: GripSizes): boolean => Math.min(box.w, box.h) < sizes.least - 0.01;
 
 /** How far from the box's middle its marks stand, along its own axes: at its corners, or a little out of a small one's. */
 export const standsAt = (box: Box, { mark, free }: GripSizes): Point => ({ x: Math.max(box.w, mark + free) / 2, y: Math.max(box.h, mark + free) / 2 });

@@ -23,6 +23,9 @@ const sameTurn = (a = 0, b = 0): boolean => near((((a - b) % 360) + 540) % 360, 
 /** Whether two boxes are one: 370° is 10°, and dust is nothing. */
 export const isSameBox = (a: Box, b: Box): boolean => a === b || (near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h) && sameTurn(a.turn, b.turn));
 
+/** Whether two selections are one. */
+export const sameIds = (a: readonly string[], b: readonly string[]): boolean => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+
 /** The box round things: one thing's own, turned as it is; the upright one round several. */
 export const boxRound = (ids: readonly string[], boxes: Boxes): Box | null => (ids.length === 1 ? (boxes[ids[0]!] ?? null) : boundsOf(ids.flatMap((id) => boxes[id] ?? [])));
 
@@ -63,6 +66,8 @@ export type Watch = {
   /** What it gives now: things as they were, its answer, or neither (null: somebody else's). `answering`: it gives it as
    *  it is being told. */
   read(given: Boxes, answering: boolean): 'before' | 'answer' | null;
+  /** Those of them that somebody else has changed. */
+  others(given: Boxes): string[];
 };
 
 /** So many of the last tellings may still come back: two seconds of them; and of the gesture before, its last. */
@@ -92,6 +97,7 @@ export function watchHeld(): Watch {
       const [least, most, is] = [Math.min(...been, Infinity), Math.max(...been, -Infinity), box[side] ?? 0];
       return been.length === 0 ? near(is, 0) : is >= least - (most - least) - DUST && is <= most + (most - least) + DUST;
     });
+  const others = (given: Boxes): string[] => Object.keys(given).filter((id) => !isIn(told, id, given[id]!) && !isIn(before, id, given[id]!) && !(answers === 'late' && alongTheWay(id, given[id]!)));
   return {
     begin(given) {
       before = [...given, ...told.slice(-LEFT)];
@@ -106,8 +112,9 @@ export function watchHeld(): Watch {
       else if (answering) {
         answers = 'at once';
         keep(given);
-      } else if (answers !== 'late' || !ids.every((id) => alongTheWay(id, given[id]!))) return null;
+      } else if (others(given).length > 0) return null;
       return 'answer';
     },
+    others,
   };
 }

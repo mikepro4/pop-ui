@@ -65,6 +65,7 @@ test('anything else is somebody else’s: however little, and also between two a
   const silent = watching();
   silent.told(moved(40));
   for (const given of [nudged(1), nudged(0, 300), { ...AT, b: { ...AT.b!, w: 21 } }, { ...AT, b: { ...AT.b!, turn: 31 } }]) assert.equal(silent.read(given, false), null);
+  assert.deepEqual(silent.others({ ...AT, b: { ...AT.b!, w: 21 } }), ['b'], 'and which of them');
   assert.equal(silent.read(nudged(40), false), 'answer', 'one of two there already');
   const prompt = gesture((told) => told);
   assert.ok(prompt.run([[10, 0], [20, 0], [30, 0]]));

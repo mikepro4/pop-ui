@@ -95,6 +95,9 @@ test('in proportion: a corner goes along its diagonal, both sides whole, and a s
             }
           }
   assert.deepEqual(pulledBox({ x: 0, y: 0, w: 400, h: 300 }, 'se', { x: 40, y: 30 }, { ...HOW, inShape: true }), { x: 0, y: 0, w: 440, h: 330 });
+  // The longer side is a whole number first, and the shorter follows it.
+  assert.deepEqual(pulledBox({ x: 0, y: 0, w: 300, h: 900 }, 'se', { x: 0, y: 41 }, { ...HOW, inShape: true }), { x: 0, y: 0, w: 312, h: 937 });
+  assert.deepEqual(pulledBox({ x: 0, y: 0, w: 900, h: 300 }, 'se', { x: 41, y: 0 }, { ...HOW, inShape: true }), { x: 0, y: 0, w: 937, h: 312 });
 });
 
 test('several resized as one: each keeps its place in the box, and a turned one its turn', () => {
@@ -119,6 +122,9 @@ test('one alone gets the very box it was pulled to, along its own axes', () => {
   const t = resizeOf(alone(box), to, 'e', false);
   assert.deepEqual(t.boxes!.one, to);
   assert.deepEqual([to.w, to.h, to.turn, t.along], [243, 80, 30, 30]);
+  // With the fraction its place had, where the arithmetic keeps hundredths.
+  const upright: Box = { x: 10.123456, y: 20.654321, w: 200, h: 80 };
+  assert.deepEqual(resizeOf(alone(upright), pulledBox(upright, 'nw', { x: -40, y: 7 }, HOW), 'nw', false).boxes!.one, { x: -29.876544, y: 27.654321, w: 240, h: 73 });
   // What it holds goes with it, along those axes.
   const inside: Box = { x: 180, y: 130, w: 40, h: 20, turn: 30 };
   const group = resizeOf({ ids: ['one'], box, boxes: { one: box, inside } }, { ...pulledBox(box, 'e', { x: 0, y: 0 }, HOW), w: 400, x: 86.6, y: 150 }, 'e', false);
@@ -130,6 +136,8 @@ test('turned: a thing about its own middle keeps its place; several go round the
   const t = turnOf(alone(box), 90);
   assert.deepEqual(t.boxes, { one: { ...box, turn: 90 } });
   assert.deepEqual([t.turn, t.pivot], [90, { x: 25, y: 40.5 }]);
+  const fine: Box = { x: 10.123456, y: 20.654321, w: 30, h: 41 };
+  assert.deepEqual(turnOf(alone(fine), 33).boxes, { one: { ...fine, turn: 33 } }, 'to the last digit');
   const pair = several({ a: { x: 0, y: 0, w: 10, h: 10 }, b: { x: 90, y: 0, w: 10, h: 10, turn: 270 } });
   assert.deepEqual(turnOf(pair, 90).boxes, { a: { x: 45, y: -45, w: 10, h: 10, turn: 90 }, b: { x: 45, y: 45, w: 10, h: 10, turn: 360 } });
   assert.deepEqual(turnOf(alone({ x: 0, y: 0, w: 10, h: 10, turn: 7.3 }), 0.7000000000000002, { x: 5, y: 5 }).boxes!.one!.turn, 8);
@@ -165,7 +173,18 @@ test('undone by its inverse; the first numbers come back bit for bit', () => {
   // Scaled by two and moved by ten: back is moved by five the other way, then half.
   const both: Transform = { ids: ['one'], dx: 10, dy: 0, sx: 2, sy: 4, turn: 0, pivot: { x: 0, y: 0 } };
   assert.deepEqual(invertTransform(both), { ...both, dx: -5, dy: 0, sx: 0.5, sy: 0.25 });
-  assert.deepEqual(invertTransform({ ...both, sx: 1, sy: 1, dx: 0, turn: 30 }).turn, -30);
+  assert.deepEqual(invertTransform({ ...both, sx: 1, sy: 1, dx: 0, turn: 30 }), { ...both, sx: 1, sy: 1, dx: 0, turn: -30 });
+});
+
+test('moved, scaled and turned in one: its inverse takes back the turn, then the travel, then the scale', () => {
+  const pivot = { x: 40, y: -10 };
+  const all: Transform = { ids: ['one'], dx: 70, dy: -30, sx: 2, sy: 3, turn: 25, pivot };
+  const turned: Transform = { ...all, along: 40 };
+  for (const [t, box] of [[all, { x: 100, y: 60, w: 80, h: 30 }], [turned, { x: 100, y: 60, w: 80, h: 30, turn: 40 }], [{ ...all, sx: 2, sy: 2 }, { x: 100, y: 60, w: 80, h: 30, turn: 11 }]] as const) {
+    const to = transformBox(t, box);
+    const back = transformBox(invertTransform(t), to);
+    assert.ok(near(back.x, box.x, 0.02) && near(back.y, box.y, 0.02) && near(back.w, box.w, 0.02) && near(back.h, box.h, 0.02) && near(back.turn ?? 0, ('turn' in box && box.turn) || 0), JSON.stringify(back));
+  }
 });
 
 test('a hundred moves, resizes and turns undone one by one give back the first numbers, bit for bit', () => {

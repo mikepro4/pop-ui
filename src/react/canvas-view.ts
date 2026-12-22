@@ -68,6 +68,8 @@ export type CanvasViewProps = {
   ref?: Ref<HTMLDivElement>;
 };
 
+/** Where the view has the frame: three variables on the area, written once a frame (canvas-surface.ts). */
+const PLACE = 'translate(var(--pu-view-x), var(--pu-view-y)) scale(var(--pu-view-zoom))';
 /** A line of a wheel is 16 px, a page the area's height. */
 const LINE = 16;
 const sameView = (a: View, b: View): boolean => a.zoom === b.zoom && a.x === b.x && a.y === b.y;
@@ -165,13 +167,15 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
     const hand: Taker = {
       order: ORDER.hand,
       over: (spot) => (spot && space.current ? 'grab' : undefined),
+      // Nothing under the hand is opened.
+      double: () => space.current !== null,
       press(at) {
         if (!space.current) return null;
         // Pressed with, it is the hand's, moved or not: it was not a tap of the key.
         space.current.used = true;
         return {
           cursor: 'pan',
-          // Nothing under it is chosen.
+          // Nor is it chosen.
           tap: () => {},
           start: () => {
             Object.assign(from, at.px);
@@ -281,6 +285,8 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
           'aria-busy': loading || undefined,
           tabIndex: -1,
           'data-surface': '',
+          // At rest; the presses mark what is under the pointer.
+          'data-pu-cursor': 'arrow',
           ...ground.attributes,
           ...ownEvents({
             ...press,
@@ -294,7 +300,7 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
         },
         h(
           'div',
-          { className: 'pu-canvas__frame', style: { width: `${frame.width}px`, height: `${frame.height}px` } },
+          { className: 'pu-canvas__frame', style: { width: `${frame.width}px`, height: `${frame.height}px`, transform: PLACE } },
           loading ? h('div', { className: 'pu-canvas__well' }, h(Skeleton, { shape: 'block', width: '100%', height: '100%' })) : null,
           children,
         ),
