@@ -60,6 +60,9 @@ export const US_SIGNS: Readonly<Record<string, string>> = {
 
 export const tilesOf = (keys: string): string[] => keys.trim().split(/\s+/).filter(Boolean);
 
+/** A key to compare with another, however its spaces are written: "⌥ ⌘ 1" and "⌥⌘1" are one. */
+export const asOne = (keys: string): string => tilesOf(keys).join('').toUpperCase();
+
 /** A held key of a tile: a Mac's sign, or the word of a spelling given for the other systems. */
 export const isSign = (tile: string): boolean => HELD.some((m) => m.sign === tile);
 const isHeld = (tile: string): boolean => isSign(tile) || tile === 'Win' || HELD.some((m) => m.word === tile);

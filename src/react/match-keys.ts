@@ -87,8 +87,9 @@ const letterOf = (key: string): string => (key === 'ı' || key === 'İ' ? 'i' : 
 
 /** The names a press answers to, the surest first; none for a press that is an input method's or AltGr's. */
 export function namesOf(press: KeyFacts, platform: Platform): readonly string[] {
-  const { key, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = press;
-  const code = press.code || '';
+  const { ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = press;
+  // A browser that fills a form in for a person sends a keydown that says nothing.
+  const { key = 'Unidentified', code = '' } = press as Partial<KeyFacts>;
   const mac = platform === 'mac';
   if (isComposed(press) || withAltGr(press, platform) || key === 'AltGraph') return [];
   // A held key pressed by itself: some browsers count it as held already, and some do not.
@@ -156,6 +157,16 @@ export function namesAsked(keys: string, platform: Platform, other?: string): re
   }
   return names;
 }
+
+/** What a browser never gives a page: a new window, a new tab, closing either, quitting, and the closed tab back. */
+const KEPT = ['⌘ N', '⌘ T', '⌘ W', '⌘ Q', '⇧ ⌘ T'];
+export const isKept = (keys: string, platform: Platform, other?: string): boolean => {
+  const asked = namesAsked(keys, platform, other);
+  return KEPT.some((kept) => asked.includes(namesAsked(kept, platform)[0]!));
+};
+
+/** Whether a name is one character with neither ⌘ nor ⌃ held: what a person types or dictates, and may turn off as keys. */
+export const isLetter = (name: string): boolean => /^A?S?:[^ ]$/u.test(name);
 
 /** Whether a press is the keys written: "⇧ ⌘ Z", or any of several ("← →"). */
 export function matchKeys(press: KeyFacts, keys: string, platform: Platform): boolean {

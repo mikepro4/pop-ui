@@ -26,6 +26,9 @@ export type LayerHandlers = {
    *  scrim stand side by side in one element. */
   stack?(): HTMLElement | null;
   modal?: boolean;
+  /** The keys are its own while it is open, though the page is not shut away (a menu, a list): what is bound under it
+   *  (useKeys) hears none, as under a modal layer. */
+  keys?: boolean;
   /** Never holds a press (it takes none). */
   passive?: boolean;
   /** Esc reached it as the top layer. Left out, Esc passes on to the layer below. */
@@ -310,4 +313,35 @@ export function isCovered(node: Element): boolean {
   const top = stacks.get(node.ownerDocument)?.entries.findLast((entry) => !entry.read().passive);
   const surface = top?.read().surface();
   return Boolean(surface && !surface.contains(node));
+}
+
+/**
+ * Where a key pressed at `at` is heard, as far as the layers go: the surfaces inside which alone what is bound hears it, or
+ * null, anywhere. Esc is the layer's that would answer it; ⇥ stays in the layer it is pressed in; and one that has the keyboard
+ * to itself (a modal layer, a menu, a list) leaves nothing to what is bound under it.
+ */
+export function heardIn(doc: Document, key: string, at: Element | null): readonly HTMLElement[] | null {
+  const layers = (stacks.get(doc)?.entries ?? []).map((entry) => entry.read());
+  if (key === 'Escape' && layers.findLast((layer) => layer.escape || layer.modal)?.escape) return [];
+  const holds = key === 'Tab' && at ? layers.findLast((layer) => !layer.passive && layer.surface()?.contains(at)) : undefined;
+  if (holds) return [holds.surface()!];
+  const from = layers.findLastIndex((layer) => layer.modal || layer.keys);
+  return from < 0 ? null : layers.slice(from).flatMap((layer) => layer.surface() ?? []);
+}
+
+/** Everything that `node` stands in, itself first, from the innermost out. A layer, drawn at the end of the body, stands in
+ *  what opened it: a keyframe's popover is in the timeline. The page itself comes last. */
+export function standsIn(node: Element): readonly Element[] {
+  const { body, documentElement: page } = node.ownerDocument;
+  const openers = new Map((stacks.get(node.ownerDocument)?.entries ?? []).map((entry) => [entry.read().surface() as Element | null, entry.read().opener?.()]));
+  const path = new Set<Element>();
+  const from = [node];
+  for (const start of from) {
+    for (let at: Element | null = start; at && at !== body && at !== page && !path.has(at); at = at.parentElement ?? ((at.getRootNode() as Partial<ShadowRoot>).host ?? null)) {
+      path.add(at);
+      const opener = openers.get(at);
+      if (opener) from.push(opener);
+    }
+  }
+  return [...path, body, page];
 }

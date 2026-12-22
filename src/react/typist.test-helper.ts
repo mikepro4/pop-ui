@@ -5,7 +5,7 @@ import { fire } from './render.test-helper.ts';
 import { toldBy } from './keyboards.test-helper.ts';
 
 /** The keys held, key, code, and the old keyCode where it says a letter. */
-export type Press = readonly [held: string, key: string, code: string, keyCode?: number];
+export type Press = readonly [held: string, key: string, code: string, keyCode?: number | undefined];
 
 /** Sends one key event of a press, and gives it back. */
 export function type(target: Element, [held, key, code, keyCode]: Press, more: { up?: boolean; repeat?: boolean } = {}): KeyboardEvent {

@@ -286,6 +286,7 @@ function SelectList(props: FormProps): JSX.Element | null {
     holds: (node) => Boolean(panel.current?.contains(node) || field.current?.contains(node)),
     surface: () => panel.current,
     opener: () => field.current,
+    keys: true,
     escape: () => close('field'),
     outside: () => close('outside'),
   }, doc);
