@@ -464,6 +464,29 @@ test('a press elsewhere while the menu is open leaves the text: kept then', asyn
   assert.deepEqual(to.commits.map((c) => c.value), ['Frame 1a']);
 });
 
+test('under a finger its menu is a sheet: the keyboard on the sheet’s own grabber or button is in the menu still, and the typing goes on', async () => {
+  const to = heard();
+  const m = mount(h(One, { heard: to, start: 'Long' }), (host) => host.setAttribute('data-density', 'touch'));
+  focusByKeys(input());
+  await typeInto(input(), 'Longer');
+  act(() => void contextMenu(input()));
+  const menu = m.find('[data-pu-menu]')!;
+  const sheet = menu.closest('.pu-sheet-layer')!;
+  const beside = Array.from(sheet.querySelectorAll<HTMLElement>('button, [tabindex]')).filter((el) => !menu.contains(el) && !el.contains(menu));
+  assert.ok(beside.length > 0, 'the sheet has something of its own');
+  for (const el of beside) {
+    act(() => el.focus());
+    if (dom.document.activeElement !== el) continue;
+    assert.deepEqual([to.commits.length, to.cancels.length], [0, 0], el.className);
+  }
+  assert.ok(beside.includes(dom.document.activeElement as HTMLElement));
+  key('Escape');
+  await typeInto(input(), 'Longest');
+  focusByKeys(input());
+  key('Enter');
+  assert.deepEqual([to.commits.map((c) => [c.from, c.value]), to.cancels.length], [[['Long', 'Longest']], 0]);
+});
+
 test('inside a context-menu provider its menu is the provider’s, and the typing goes on under it', async () => {
   const to = heard();
   const registry = defineMenus({ commands: { a: { label: 'Window line', run() {} } }, menus: { w: ['a'] }, window: 'w' });
