@@ -805,15 +805,16 @@ test('a chat says nothing of its own but its messages: no example of what to ask
     return [...code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2] ?? '');
   };
   // Words for a person begin with a capital or are two at least. A key's name does too, and a list of classes.
-  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|F)$/.test(text);
+  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|Backspace|Delete|F)$/.test(text);
   const words = await written('react/chat-messages.js');
   assert.ok(words.filter(forReading).length > 60, 'they are found where they are');
-  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && f !== 'react/chat-messages.js' && (/\/(talk|work-clock)/.test(f) || read(f).includes("'./chat-messages.js'")));
-  for (const part of ['talk', 'talk-turns', 'talk-text', 'work-clock', 'steps', 'job-rows', 'choice-turn']) assert.ok(parts.includes(`react/${part}.js`), part);
+  const parts = built.filter((f) => /^react\/[\w-]+\.js$/.test(f) && f !== 'react/chat-messages.js' && (/\/(talk|composer|work-clock)/.test(f) || read(f).includes("'./chat-messages.js'")));
+  const own = ['talk', 'talk-turns', 'talk-text', 'work-clock', 'steps', 'job-rows', 'choice-turn', 'composer', 'composer-text', 'composer-slash', 'suggestions', 'answerer-chip', 'steps-card'];
+  for (const part of own) assert.ok(parts.includes(`react/${part}.js`), part);
   for (const f of parts) assert.deepEqual((await written(f)).filter(forReading), [], `dist/${f}`);
-  // And of its messages none is a question or a list to choose from.
+  // And of its messages none is a question or a list to choose from, and none calls the one who answers an agent.
   const { CHAT_MESSAGES } = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
-  assert.deepEqual(words.filter((text) => forReading(text) && text.endsWith('?')), []);
+  assert.deepEqual(words.filter((text) => forReading(text) && (text.endsWith('?') || /\bagents?\b/i.test(text))), []);
   for (const [name, message] of Object.entries(CHAT_MESSAGES)) assert.ok(!Array.isArray(message), name);
 
   const without = async (/** @type {string} */ contents) => {
@@ -821,5 +822,51 @@ test('a chat says nothing of its own but its messages: no example of what to ask
     return out.outputFiles[0]?.text ?? '';
   };
   const rest = await without(`export * from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export { RestOptions, LibraryBrowser, ListItem, Inspector } from ${JSON.stringify(path.join(dist, 'draft/index.js'))};`);
-  for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk']) assert.ok(!rest.includes(text), text);
+  for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk', 'pu-composer']) assert.ok(!rest.includes(text), text);
+});
+
+test('what is typed, from dist: the message’s field with all it can hold, the next steps, who answers and the steps to take render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Composer', 'Suggestions', 'AnswererChip', 'StepsCard']) assert.equal(typeof draft[name], 'function', name);
+  const act = () => {};
+  const html = renderToString(
+    h('div', null,
+      h(draft.StepsCard, { title: 'Turn sharing on', onAction: act, steps: [{ id: 'a', title: 'Get the app', state: 'done' }, { id: 'b', title: 'Approve', state: 'next', action: 'Allow' }] }),
+      h(draft.Suggestions, { items: [{ id: 's', text: 'Ease the end', why: 'it stops at once' }], onPick: act, onDismiss: act }),
+      h(draft.Composer, {
+        value: 'Slower',
+        onChange: act,
+        onSend: act,
+        attachments: [{ id: 'p', label: 'bay.png' }],
+        onRemoveAttachment: act,
+        onFiles: act,
+        addMenu: [{ id: 'file', label: 'A file', onSelect: act }],
+        held: 'Ada is away.',
+        waiting: [{ id: 'w', text: 'And calmer' }],
+        onWaiting: act,
+        end: h(draft.AnswererChip, { name: 'Ada', state: 'not-connected', sheet: 'About her' }),
+      }),
+    ),
+  );
+  assert.match(html, /<section[^>]*aria-label="Turn sharing on"/);
+  assert.match(html, /step 2 of 2, next/);
+  assert.match(html, /role="toolbar"[^>]*aria-label="Next steps"/);
+  assert.match(html, /<textarea[^>]*aria-label="Message"[^>]*>Slower<\/textarea>/);
+  assert.match(html, /aria-label="Leave out bay.png"/);
+  assert.match(html, /aria-label="Ada: Not connected"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*aria-label="Ada: Not connected"/);
+  assert.equal(renderToString(h(draft.Suggestions, { items: [], onPick: act })), '', 'nothing given, nothing drawn');
+
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 38808, 28287, 29022 and 11171, the
+  // menu with its sheet, the tooltip and the popover in the first three; each ceiling a tenth over.
+  const ceilings = { Composer: 42700, Suggestions: 31100, AnswererChip: 31900, StepsCard: 12300 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
 });
