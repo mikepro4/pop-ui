@@ -3,13 +3,14 @@
 // time in a page whoever asks, and a no when what asked has gone.
 import { dom, key } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
-import { useTestClock } from './clock.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import { Confirm, useConfirm, type ConfirmOptions, type ConfirmProps } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { ListItem } from './list-item.ts';
 import { MessagesProvider } from './messages-provider.ts';
 
 useTestClock();
@@ -285,4 +286,84 @@ test('what asked goes on before the question goes: the row it deletes is gone wh
   await pass(1);
   assert.equal(count('#delete-a'), 0);
   assert.equal(active().id, 'delete-b');
+});
+
+const REMOVE = { title: 'Remove it?', confirm: 'Remove', danger: true };
+type By = 'the list' | 'the item' | 'a question closed with it' | 'a question closed after it';
+/** One that asks for itself: its question is drawn in it, and goes with it. */
+function Light({ id, off, out }: { id: string; off: boolean; out(ids: readonly string[]): void }) {
+  const [askIt, question] = useConfirm();
+  return h(ListItem, { id, label: id, disabled: off, onRemove: () => (void askIt(REMOVE).then((sure) => sure && out([id])), false) }, question);
+}
+/** Lights that are asked about before they go: by `useConfirm`, or by a question of the application's own that closes as
+ *  the item goes, or once a store has taken it out. */
+function Lights({ by, off }: { by: By; off?: string }) {
+  const [order, setOrder] = useState<readonly string[]>(['Key', 'Fill', 'Rim', 'Sun']);
+  const [asked, setAsked] = useState<readonly string[] | null>(null);
+  const [askIt, question] = useConfirm();
+  const out = (ids: readonly string[]): void => setOrder((now) => now.filter((id) => !ids.includes(id)));
+  const onRemove = (ids: readonly string[]): boolean => {
+    if (by === 'the list') void askIt(REMOVE).then((sure) => sure && out(ids));
+    else setAsked(ids);
+    return false;
+  };
+  const onAnswer = (sure: boolean): void => {
+    if (sure) out(asked!);
+    if (sure && by === 'a question closed after it') setTimeout(() => setAsked(null), 50);
+    else setAsked(null);
+  };
+  const items = order.map((id) => (by === 'the item' ? h(Light, { key: id, id, off: id === off, out }) : h(ListItem, { key: id, id, label: id, disabled: id === off })));
+  return h('main', null, h(ListItem.List, { label: 'Lights', order, ...(by === 'the item' ? {} : { onRemove }) }, items), question, h(Confirm, { ...REMOVE, open: asked !== null, onAnswer }));
+}
+
+test('an item of a list that is asked about before it goes: a yes, and the keyboard is on the item in its place and goes on from there; a no, and it is back on the item', async () => {
+  const row = (name: string) => q(`.pu-listitem__row[aria-label="${name}"]`);
+  const more = (name: string) => row(name).querySelector<HTMLElement>('[aria-haspopup="menu"]')!;
+  const removeLine = async (): Promise<void> => {
+    await act(async () => press(q('[data-pu-line="remove"]')));
+  };
+  const asks: Record<string, (name: string) => Promise<void>> = {
+    '⌫': async (name) => {
+      await act(async () => void typeKey(row(name), 'Backspace'));
+    },
+    'its menu': async (name) => {
+      press(more(name));
+      await removeLine();
+    },
+    'a right click': async (name) => {
+      rightClick(row(name));
+      await removeLine();
+    },
+  };
+  /** What waits for the answer has run, and the question is out of the page. */
+  const answered = async (): Promise<void> => {
+    await pass(60);
+    await pass(200);
+    await frame();
+    assert.equal(count('[data-pu-dialog]'), 0);
+  };
+  for (const by of ['the list', 'the item', 'a question closed with it', 'a question closed after it'] as const) {
+    for (const [how, remove] of Object.entries(asks)) {
+      for (const [name, off, stands] of [['Fill', undefined, 'Rim'], ['Sun', undefined, 'Rim'], ['Fill', 'Rim', 'Sun']] as const) {
+        const what = `${name} by ${how}, ${by}${off ? `, ${off} off` : ''}`;
+        const m = mount(h(Lights, { by, ...(off ? { off } : {}) }));
+        act(() => row(name).focus());
+        await remove(name);
+        assert.equal(title(), 'Remove it?', what);
+        await act(async () => press(no()));
+        await answered();
+        same(active(), how === 'its menu' ? more(name) : row(name), `${what}: kept`);
+        await remove(name);
+        assert.equal(title(), 'Remove it?', `${what}: asked again`);
+        await act(async () => press(yes()));
+        await answered();
+        assert.equal(count('.pu-listitem'), 3, what);
+        same(active(), row(stands), `${what}: gone`);
+        assert.deepEqual([...dom.document.querySelectorAll('.pu-listitem__row[tabindex="0"]')].map((el) => el.getAttribute('aria-label')), [stands], `${what}: the list’s one tab stop`);
+        typeKey(active(), 'ArrowUp');
+        same(active(), row(stands === 'Rim' && name === 'Sun' ? 'Fill' : 'Key'), `${what}: and on from there`);
+        m.unmount();
+      }
+    }
+  }
 });

@@ -2,7 +2,7 @@
 // Where the keyboard goes back to when a surface over the page closes: to what had it or, with that gone (a row its
 // question deleted, a popover that closed with the press), to the nearest thing left that can take it. What stood round
 // it is read as the surface opens, while all of it is still there.
-import { focusables, isFocusable, rememberOpener, returnFocus } from './focus.ts';
+import { focusables, inItsPlace, isFocusable, rememberOpener, returnFocus } from './focus.ts';
 import { openedBy } from './layers.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { openers } from './sheet.ts';
@@ -62,6 +62,8 @@ export function goBack(doc: Document, way: WayBack): void {
   const mine = way[0]?.at;
   if (!mine) return returnFocus(doc, rememberOpener(null));
   if (take(mine)) return;
+  // A list it has left says which of its items has the keyboard in its place.
+  for (const { at } of way) if (at.isConnected && take(inItsPlace.get(at)?.())) return;
   const beside = (el: Element, at: Element): boolean => {
     // The same control of the row beside comes first: "Delete", pressed and answered, is under the keyboard again.
     const twin = across(mine, at, el);
