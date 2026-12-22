@@ -562,3 +562,24 @@ test('under a finger the details take the whole sheet, so Add is in reach; comin
   assert.equal(sheet().getAttribute('data-detent'), 'full');
   assert.deepEqual(h1.opens, [], 'the browser stays open throughout');
 });
+
+test('under a finger the height before the details is forgotten when the browser closes: reopened, it is where a person leaves it', () => {
+  const h1 = heard();
+  mount(h(Page, { heard: h1, touch: true }));
+  openFromOpener();
+  const sheet = () => q('.pu-librarybrowser-sheet:not([data-closing])');
+  typeKey(q('.pu-librarybrowser-sheet .pu-sheet__grab')!, 'ArrowDown');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'half');
+  press(tile('boxes-3'), { pointerType: 'touch' });
+  assert.equal(sheet()?.getAttribute('data-detent'), 'full', 'the details at full');
+  // Closed from the details (its scrim), then opened again: full, as it opens.
+  press(q('.pu-sheet__scrim')!);
+  assert.deepEqual(h1.opens, [false], 'closed');
+  openFromOpener();
+  assert.equal(sheet()?.getAttribute('data-detent'), 'full', 'opens full');
+  press(tile('boxes-4'), { pointerType: 'touch' });
+  assert.ok(q('[role="region"][aria-label="Item 4"]'), 'the details');
+  typeKey(active()!, 'Escape');
+  assert.ok(q('[role="region"]') === null, 'back to the grid');
+  assert.equal(sheet()?.getAttribute('data-detent'), 'full', 'still full: the half before the browser closed is forgotten');
+});
