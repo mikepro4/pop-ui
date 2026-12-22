@@ -258,6 +258,20 @@ test('a row’s description says its marks in their order: keyed, moves, loading
   assert.equal(row.getAttribute('aria-label'), 'Title, text layer');
 });
 
+test('what a layer loads: a spinner while nobody knows how much has come, and the ring of its share in the same place once it is known', () => {
+  layout();
+  const node = (loading?: number | 'waiting'): LayerNode => leaf('x', 'Title', 'text', loading === undefined ? {} : { marks: { loading } });
+  const row = (loading?: number | 'waiting') => h(LayerRow, { node: node(loading), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1 });
+  const m = mount(row('waiting'));
+  const place = m.find('.pu-layerrow__waiting')!;
+  assert.deepEqual([place.children.length, place.querySelector<HTMLElement>('.pu-spinner')?.dataset.size], [1, 'sm']);
+  m.render(row(0.25));
+  const ring = place.querySelector<HTMLElement>('.pu-ring')!;
+  assert.deepEqual([place.children.length, ring.dataset.size, ring.style.getPropertyValue('--pu-ready-share'), ring.getAttribute('aria-hidden')], [1, 'sm', '0.25', 'true']);
+  m.render(row());
+  assert.ok(m.find('.pu-layerrow__waiting') === null);
+});
+
 // ------------------------------------------------------------------------------------------------- choosing
 
 test('a press chooses one; ⇧ a range from the anchor; the command key toggles one', () => {

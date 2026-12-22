@@ -721,7 +721,6 @@ export const INTERNAL = [
   '--pu-scope-press-give',
   '--pu-cursor-now',
   '--pu-inspector-share',
-  '--pu-layerrow-share',
   '--pu-toast-lift',
 ] as const;
 

@@ -305,19 +305,6 @@
     background: var(--pu-danger);
   }
 
-  .pu-layerrow__ring,
-  .pu-layersrail__ring {
-    --pu-layerrow-share: 0;
-
-    display: block;
-    inline-size: 12px;
-    block-size: 12px;
-    border-radius: 50%;
-    corner-shape: round;
-    background: conic-gradient(var(--pu-ink-2) calc(var(--pu-layerrow-share) * 1turn), var(--pu-fill-3) 0);
-    mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
-  }
-
   .pu-layerrow__waiting,
   .pu-layersrail__waiting {
     display: grid;
@@ -753,20 +740,17 @@
     }
   }
 
-  .pu-layersrail__ring,
   .pu-layersrail__waiting {
     position: absolute;
     inset: 0;
-    margin: auto;
-  }
-
-  .pu-layersrail__ring {
-    inline-size: calc(var(--pu-layersrail-inner) + 4px);
-    block-size: calc(var(--pu-layersrail-inner) + 4px);
-  }
-
-  .pu-layersrail__waiting {
     place-items: center;
+    margin: auto;
+
+    /* Round its picture, 2 px clear of it. */
+    & > .pu-ring {
+      inline-size: calc(var(--pu-layersrail-inner) + 4px);
+      block-size: calc(var(--pu-layersrail-inner) + 4px);
+    }
   }
 
   .pu-layersrail__drop {

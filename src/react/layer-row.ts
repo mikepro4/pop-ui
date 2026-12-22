@@ -16,6 +16,7 @@ import { keyboardOf } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { ProgressRing } from './progress-ring.ts';
 import { Spinner } from './spinner.ts';
 import { keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
@@ -113,12 +114,6 @@ function marked(name: string, query: string | undefined): ReactNode {
   });
   if (from < name.length) out.push(name.slice(from));
   return out;
-}
-
-/** A layer's share loaded: a whole ring filling clockwise (inside the package until ProgressRing is exported). */
-function Ring(props: { share: number }): JSX.Element {
-  const share = Math.min(1, Math.max(0, props.share));
-  return h('span', { className: 'pu-layerrow__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': share } as CSSProperties });
 }
 
 /** The rename field: the name in place, chosen whole; ↵, leaving or a press elsewhere keeps it, Esc puts it back, and so
@@ -279,7 +274,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     ...tags,
     m.keyed ? h('span', { className: 'pu-layerrow__keyed' }, h(DiamondFilledIcon, { size: 'sm' })) : null,
     m.moves && !m.keyed ? h('span', { className: 'pu-layerrow__moves', 'data-pu-round': '' }) : null,
-    m.loading === 'waiting' ? h('span', { className: 'pu-layerrow__waiting' }, h(Spinner, { size: 'sm' })) : m.loading !== undefined ? h(Ring, { share: m.loading }) : null,
+    m.loading !== undefined ? h('span', { className: 'pu-layerrow__waiting' }, m.loading === 'waiting' ? h(Spinner, { size: 'sm' }) : h(ProgressRing, { value: m.loading, size: 'sm' })) : null,
     m.failed !== undefined ? h(Tooltip, { label: words.couldNotDraw(m.failed), kind: 'label', children: h('span', { className: 'pu-layerrow__failed', 'data-pu-round': '' }) }) : null,
   );
 
