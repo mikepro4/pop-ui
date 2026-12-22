@@ -338,6 +338,45 @@ test('rename: Esc, an empty name and the same name put it back with no commit; l
   assert.deepEqual(got.rename.map(([, c]) => c.value), ['Kept']);
 });
 
+test('emptyName="commit": an emptied name is one commit of "", by ↵ and by leaving; the row shows what it is given next; Esc still puts it back', () => {
+  layout();
+  const got = heard();
+  const more = { emptyName: 'commit' as const };
+  const m = mount(h(Host, { got, more }));
+  focusRow('b');
+  const empty = (): HTMLInputElement => {
+    press(rowEl('b')!, 'F2');
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+    act(() => void (field.value = '  '));
+    return field;
+  };
+  press(empty(), 'Escape');
+  assert.equal(got.rename.length, 0, 'Esc: put back');
+  press(empty(), 'Enter');
+  const field = empty();
+  act(() => field.blur());
+  assert.deepEqual(got.rename.map(([id, c]) => [id, c.value, c.from]), [['b', '', 'Bravo'], ['b', '', 'Bravo']]);
+  // Named by itself again: the consumer gives the automatic name, and a name already empty is no change.
+  const named = (name: string) => TREE.map((n) => (n.id === 'b' ? { ...n, name } : n));
+  m.render(h(Host, { got, more, nodes: named('Picture 2') }));
+  assert.equal(rowEl('b')!.querySelector('.pu-layerrow__name')!.textContent, 'Picture 2');
+  m.render(h(Host, { got, more, nodes: named('') }));
+  press(empty(), 'Enter');
+  assert.equal(got.rename.length, 2);
+});
+
+test('LayerRow alone: an emptied name ends as put back (null), and as "" only when an empty name is one', () => {
+  for (const emptyName of [undefined, 'cancel', 'commit'] as const) {
+    const ends: (string | null)[] = [];
+    const m = mount(h(LayerRow, { node: leaf('x', 'Title'), kind: KINDS.text, depth: 0, level: 1, setSize: 1, posInSet: 1, renaming: true, ...(emptyName ? { emptyName } : {}), onRenameEnd: (name) => void ends.push(name) }));
+    const field = m.find<HTMLInputElement>('.pu-layerrow__field')!;
+    act(() => void (field.value = ''));
+    press(field, 'Enter');
+    assert.deepEqual(ends, [emptyName === 'commit' ? '' : null]);
+    m.unmount();
+  }
+});
+
 // ------------------------------------------------------------------------------------------ hide, lock, solo
 
 test('the eye and the lock: one commit each, a list of one; ⌥ on the eye is solo (no commit); a press on them chooses nothing', () => {

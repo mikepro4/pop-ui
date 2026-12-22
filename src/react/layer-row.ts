@@ -34,6 +34,8 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   holdsSelected?: boolean;
   focused?: boolean;
   renaming?: boolean;
+  /** What a name emptied in the field is: put back (default), or the name "" (onRenameEnd('')). */
+  emptyName?: 'cancel' | 'commit';
   lifted?: boolean;
   dropInto?: boolean;
   /** Another layer is solo: this one dimmed. */
@@ -45,7 +47,7 @@ export type LayerRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'o
   ordinal?: number;
   nameCut?: 'middle' | 'end';
   onToggle?(all: boolean): void;
-  /** The typed name, or null when put back. */
+  /** The typed name, or null when put back ("" only with emptyName="commit"). */
   onRenameEnd?(name: string | null): void;
   onEye?(solo: boolean): void;
   onLock?(): void;
@@ -103,14 +105,19 @@ function Ring(props: { share: number }): JSX.Element {
   return h('span', { className: 'pu-layerrow__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': share } as CSSProperties });
 }
 
-/** The rename field: the name in place, chosen whole; ↵ or leaving keeps it, Esc or an empty name puts it back. */
-function RenameField(props: { name: string; label: string; onEnd(name: string | null): void }): JSX.Element {
+/** The rename field: the name in place, chosen whole; ↵ or leaving keeps it, Esc puts it back, and so does an empty
+ *  name unless an empty one is a name too. */
+function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null): void }): JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const ended = useRef(false);
   const end = (name: string | null): void => {
     if (ended.current) return;
     ended.current = true;
     props.onEnd(name);
+  };
+  const keep = (el: HTMLInputElement): void => {
+    const typed = el.value.trim();
+    end(typed || (props.empty === 'commit' ? '' : null));
   };
   useEffect(() => {
     const el = input.current;
@@ -131,13 +138,13 @@ function RenameField(props: { name: string; label: string; onEnd(name: string | 
       event.stopPropagation();
       if (event.key === 'Enter') {
         event.preventDefault();
-        end(event.currentTarget.value.trim() || null);
+        keep(event.currentTarget);
       } else if (event.key === 'Escape') {
         event.preventDefault();
         end(null);
       }
     },
-    onBlur: (event: { currentTarget: HTMLInputElement }) => end(event.currentTarget.value.trim() || null),
+    onBlur: (event: { currentTarget: HTMLInputElement }) => keep(event.currentTarget),
     onClick: (event: ReactMouseEvent) => event.stopPropagation(),
     onDoubleClick: (event: ReactMouseEvent) => event.stopPropagation(),
   });
@@ -157,6 +164,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
     holdsSelected = false,
     focused = false,
     renaming = false,
+    emptyName = 'cancel',
     lifted = false,
     dropInto = false,
     dimmed = false,
@@ -196,7 +204,7 @@ export function LayerRow(props: LayerRowProps): JSX.Element {
   const cut = nameCut === 'middle' && !findWords(query ?? '').length ? middleCut(node.name) : null;
   const long = [...node.name].length > 16;
   const nameEl = renaming
-    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, onEnd: (name) => latest.current.onRenameEnd?.(name) })
+    ? h(RenameField, { key: 'field', name: node.name, label: words.rename, empty: emptyName, onEnd: (name) => latest.current.onRenameEnd?.(name) })
     : h(
         'span',
         // Its own direction from its words: a Latin name reads left to right in a right-to-left page, its two halves too.

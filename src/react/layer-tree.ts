@@ -59,6 +59,12 @@ export type LayersProps = {
   defaultOpen?: readonly string[];
   onOpenChange?(open: string[]): void;
   onRename?(id: string, commit: Commit<string>): void;
+  /**
+   * What an emptied name is. 'cancel' (default): the name is put back, nothing is told. 'commit': a rename to nothing,
+   * onRename(id, { value: '', from, … }), for layers that are named by themselves until a person names them: the row
+   * then shows whatever name you give it next.
+   */
+  emptyName?: 'cancel' | 'commit';
   /** value: where the moved layers stand now; from: where they stood. */
   onMove?(commit: Commit<readonly LayerPlace[]>): void;
   /**
@@ -122,7 +128,7 @@ const SCROLL_MOST = 12;
 type Drag = { ids: string[]; into: string | null };
 
 export function Layers(props: LayersProps): JSX.Element {
-  const { nodes, kinds, selected, foldPast = 40, nameCut = 'middle', solo = null } = props;
+  const { nodes, kinds, selected, foldPast = 40, nameCut = 'middle', emptyName = 'cancel', solo = null } = props;
   const words = useLayersMessages();
   const latest = useRef(props);
   latest.current = props;
@@ -317,9 +323,9 @@ export function Layers(props: LayersProps): JSX.Element {
     setRenaming(null);
     wantFocus.current = true;
     const node = index.get(id)?.node;
-    if (name === null || !node || name === node.name) return;
+    if (name === null || !node || name === node.name || (name === '' && emptyName !== 'commit')) return;
     latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
-    announce(name, root.current?.ownerDocument);
+    if (name) announce(name, root.current?.ownerDocument);
   };
   const startRename = (id: string): void => {
     if (!latest.current.onRename || index.get(id) === undefined) return;
@@ -710,6 +716,7 @@ export function Layers(props: LayersProps): JSX.Element {
       holdsSelected: holds.has(id),
       focused: id === focusedId,
       renaming: renaming === id,
+      emptyName,
       lifted: Boolean(drag?.ids.includes(id)) || lifting === id,
       dropInto: drag?.into === id,
       dimmed: solo !== null && solo !== id,
