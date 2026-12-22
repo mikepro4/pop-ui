@@ -178,15 +178,17 @@
     font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
-  /* The line a face draws may be taller than the interface's: it is cut to the row, not to its own line. As wide as
-     itself, at the row's start: a Latin name stands at the right in a right-to-left page, and is cut at its own end. */
+  /* The line a face draws may be taller than the interface's: it is cut to the row, not to its own line. Its words take
+     their own direction (dir="auto") and it is cut at their end, but it stands at the row's start: at the right in a
+     right-to-left page. Chrome knows the value by its prefix alone. */
   .pu-fontpicker__name {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
-    margin-inline-end: auto;
     overflow: hidden;
     font-size: 14px;
     line-height: calc(var(--pu-fontpicker-row) - 2px);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

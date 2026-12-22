@@ -92,8 +92,11 @@ test('the rows of the list are straight, parted by a real top border, unseen on 
   assert.equal(decl(fonts, '.pu-fontpicker__panel > .pu-fontpicker__scroll', 'overflow-y'), 'auto');
   assert.equal(decl(fonts, '.pu-fontpicker__panel[data-touch] > .pu-fontpicker__search', 'position'), 'sticky');
   assert.equal(decl(fonts, '.pu-fontpicker__query', 'font'), 'var(--pu-font-field)', '16 px under a finger, so a phone does not zoom');
-  // A name is as wide as itself at the row's start, so one read the other way still stands there, and is cut at its end.
-  assert.deepEqual([decl(fonts, '.pu-fontpicker__name', 'flex'), decl(fonts, '.pu-fontpicker__name', 'margin-inline-end')], ['0 1 auto', 'auto']);
+  // A name read the other way than the page is cut at its own end and still stands at the row's start, not at its own:
+  // by the page's direction, in Chrome's word and in everyone's. A logical margin on it would be taken by its own.
+  const name = fonts.filter((b) => selectors(b.prelude).includes('.pu-fontpicker__name')).flatMap((b) => b.decls);
+  assert.deepEqual(name.filter((d) => d.prop === 'text-align').map((d) => d.value), ['-webkit-match-parent', 'match-parent']);
+  assert.ok(!name.some((d) => /inline/.test(d.prop)), 'nothing on it is laid by its own direction');
 });
 
 test('a contrast theme: the tile and the veil keep an edge, the crop and the kept parts are drawn, the row in hand is Highlight', () => {

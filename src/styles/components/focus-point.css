@@ -61,6 +61,7 @@
   .pu-focuspoint__under {
     position: absolute;
     inset: 0;
+    isolation: isolate;
     overflow: hidden;
     border-radius: var(--pu-frame-radius);
     pointer-events: none;
@@ -92,8 +93,10 @@
     box-shadow: 0 0 0 1px var(--pu-focuspoint-kept-under);
   }
 
+  /* Over every box's line: the next box begins where this one's name stands. */
   .pu-focuspoint__shape {
     position: absolute;
+    z-index: var(--pu-z-raised);
     top: 3px;
     inset-inline-start: 3px;
     padding: 2px 3px;
