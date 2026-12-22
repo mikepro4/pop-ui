@@ -1,0 +1,103 @@
+// Fingers on the timeline that are no drag of a thing: one held still until its menu opens, and a second one landing.
+// What the first had begun is over then, with nothing told of it and nothing left of it.
+import { dom, frame, pointer } from './dom.test-helper.ts';
+import { cleanup, mount, wait } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, useState } from 'react';
+import type { TimelineRow } from './timeline-context.ts';
+import { Timeline } from './timeline.ts';
+
+afterEach(cleanup);
+
+const LENGTH = 4;
+const PPS = (760 - 24) / LENGTH;
+const xAt = (t: number): number => 200 + 12 + t * PPS;
+const ROWS: TimelineRow[] = [
+  { kind: 'bar', id: 'title', name: 'Title', from: 0.5, to: 1.5 },
+  { kind: 'track', id: 'opacity', name: 'Opacity', depth: 1, keys: [{ id: 'a', t: 1, v: 0, ease: 'linear' }, { id: 'b', t: 2, v: 0, ease: 'linear' }] },
+];
+const touch = { pointerType: 'touch' };
+
+function editor(selected: string[]) {
+  const told: string[] = [];
+  const Editor = () => {
+    const [chosen, setChosen] = useState(selected);
+    const [time, setTime] = useState(0.5);
+    return h(
+      Timeline,
+      {
+        length: LENGTH,
+        fps: 24,
+        time,
+        onTime: (t, how) => {
+          told.push(`time ${t} ${how}`);
+          setTime(t);
+        },
+        rows: ROWS,
+        selected: chosen,
+        onSelect: setChosen,
+        onKeysInput: () => void told.push('keys input'),
+        onKeysCommit: () => void told.push('keys'),
+        onBarInput: () => void told.push('bar input'),
+        onBarCommit: () => void told.push('bar'),
+      },
+      h(Timeline.Ruler),
+      h(Timeline.Playhead),
+      h('button', { type: 'button', 'data-to': '', onClick: () => setTime(3) }, 'to 3'),
+    );
+  };
+  return { m: mount(h(Editor)), told };
+}
+const sheets = (): number => dom.document.querySelectorAll('[data-pu-keypopover]').length;
+const lines = (): number => dom.document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]').length;
+const flag = (m: ReturnType<typeof mount>): string | null => m.find('[data-pu-flag]')!.textContent;
+
+test('a finger held on what is chosen opens its menu and nothing else: not its sheet as it lifts, nor a drag beneath the menu', async () => {
+  for (const [what, x] of [['[data-pu-key="a"]', xAt(1)], ['[data-pu-bar="title"]', xAt(0.75)]] as const) {
+    for (const travel of [0, 40]) {
+      const { m, told } = editor(['a', 'title']);
+      await act(async () => pointer(m.find(what)!, 'pointerdown', x, touch));
+      await wait(480);
+      assert.ok(lines() > 0, `${what}: its menu`);
+      if (travel)
+        for (const by of [12, travel])
+          await act(async () => {
+            pointer(dom, 'pointermove', x + by, touch);
+            await frame();
+          });
+      await act(async () => pointer(dom, 'pointerup', x + travel, touch));
+      assert.equal(sheets(), 0, `${what}: no sheet over the menu`);
+      assert.deepEqual(told, [], `${what}: nothing told`);
+      assert.ok(lines() > 0, 'the menu stays');
+      m.unmount();
+    }
+  }
+});
+
+test('a finger held on the ruler opens its menu as a right click does: the playhead is where it was', async () => {
+  const { m, told } = editor([]);
+  const ruler = m.find('.pu-timeline__ruler')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(2), touch));
+  assert.equal(flag(m), '2.00', 'the press scrubs');
+  await wait(480);
+  assert.ok(lines() > 0);
+  assert.equal(flag(m), '0.50');
+  await act(async () => pointer(dom, 'pointerup', xAt(2), touch));
+  assert.deepEqual(told, []);
+  assert.equal(m.find('.pu-timeline')!.hasAttribute('data-scrub'), false);
+});
+
+test('a second finger landing on a scrub that has not moved ends it, and the playhead follows the time given again', async () => {
+  const { m, told } = editor([]);
+  const ruler = m.find('.pu-timeline__ruler')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(2), touch));
+  await act(async () => pointer(ruler, 'pointerdown', xAt(3), { ...touch, pointerId: 2 }));
+  assert.equal(m.find('.pu-timeline')!.hasAttribute('data-scrub'), false);
+  await act(async () => pointer(dom, 'pointerup', xAt(3), { ...touch, pointerId: 2 }));
+  await act(async () => pointer(dom, 'pointerup', xAt(2), touch));
+  assert.deepEqual(told, []);
+  assert.equal(flag(m), '0.50');
+  act(() => m.find('[data-to]')!.click());
+  assert.equal(flag(m), '3.00');
+});

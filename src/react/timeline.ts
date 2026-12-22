@@ -895,7 +895,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       },
       start: () => {
         travelled.current = 0;
-        drag.cancel();
+        giveUp();
       },
       end: pinchEnd,
       // A double tap on the lanes fits.
@@ -1299,6 +1299,15 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const dragRef = useRef(dragOptions);
   dragRef.current = dragOptions;
   const drag = useMemo(() => createPointerDrag(() => ({ ...dragRef.current, ...(gesture.current?.kind === 'scrub' ? { slop: 0 } : {}) })), []);
+  /**
+   * What is in hand is given up: a second finger has made the gesture the view's, or a hold has opened a menu while the
+   * finger is still down. A drag that had started is told by its cancel. A press that had not is dropped by the engine
+   * without a word, and is taken back here (a scrub moves the playhead from the press itself): nothing is told of it.
+   */
+  const giveUp = (): void => {
+    drag.cancel();
+    if (gesture.current) dragRef.current.onCancel?.('');
+  };
   const chosenRef = useRef(chosen);
   chosenRef.current = chosen;
   const shownRef = useRef(shown);
@@ -1633,6 +1642,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const openMenuAt = (el: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold'): boolean => {
     const target = targetOf(el, x);
     if (!target) return false;
+    giveUp();
     setMenu({ target, x, y, how, from: (el.closest('[tabindex], button') as HTMLElement | null) ?? root.current });
     return true;
   };
