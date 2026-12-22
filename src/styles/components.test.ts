@@ -320,6 +320,13 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });
 
+test('a key’s popover is of one width at a desk, and as wide as its sheet under a finger, with the sheet’s own inset and none besides', () => {
+  assert.equal(decl('.pu-keypopover', 'width'), 'min(var(--pu-keypopover-width), calc(100vw - 32px))');
+  assert.equal(decl('.pu-sheet .pu-keypopover', 'width'), '100%');
+  assert.equal(decl('.pu-sheet .pu-keypopover', '--pu-row-inset'), '0px');
+  assert.equal(decl('.pu-sheet .pu-keypopover', '--pu-row-key'), '0px', 'its rows have no diamond, and keep no room for one');
+});
+
 test('one key colour in the timeline: the name column’s Keyframe draws in the lanes’ key colour', () => {
   const blocks = sheets.find((s) => s.file === 'components/timeline.css')!.blocks;
   const own = blocks.find((b) => b.prelude === '.pu-timeline__name .pu-keyframe');

@@ -1171,6 +1171,13 @@
     font-family: var(--pu-font-sans);
   }
 
+  /* In its sheet it is as wide as the sheet is: one inset, the sheet's, and no room kept for a key's diamond. */
+  .pu-sheet .pu-keypopover {
+    --pu-row-inset: 0px;
+    --pu-row-key: 0px;
+    width: 100%;
+  }
+
   .pu-keypopover__head {
     display: flex;
     align-items: baseline;
