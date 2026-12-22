@@ -7,7 +7,7 @@ import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
 import { afterEach, test, beforeEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useState } from 'react';
 import { feel } from '../time/feel.ts';
 import { bezierOf, spell } from '../time/ease.ts';
 import type { Ease } from '../time/types.ts';
@@ -684,3 +684,59 @@ for (const consumer of EVERY)
       assert.equal(afterDrag.drawn, freshPad(afterDrag.want), `after the drag: drawn from ${afterDrag.want}`);
       assert.equal(afterKeys.drawn, freshPad(afterKeys.want), `after the keys: drawn from ${afterKeys.want}`);
     });
+
+
+// The repaint after a gesture waits for its end: while a drag or held arrows go on, the handle stays under the hand
+// whatever renders. The page here echoes inputs a tick late (E″) and draws itself again with nothing new given (a
+// parent's own state): React then leaves the drawing alone, and only a repaint from the easing given, one input
+// behind the hand, would pull the handle back.
+function lateEchoPad() {
+  const probe = newProbe<Ease>('E″', BEZ);
+  const page = { bump: () => {} };
+  function Page() {
+    const c = useConsumer(probe);
+    const [, setN] = useState(0);
+    page.bump = () => setN((n) => n + 1);
+    return h(BezierPad, { ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
+  }
+  const t = mountTree(h(Page));
+  drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 132);
+  return { probe, page };
+}
+
+test('BezierPad: during a drag, a render with nothing new given leaves the handle under the hand (the repaint waits for the release)', async () => {
+  const { probe, page } = lateEchoPad();
+  const pad = dom.document.querySelector('.pu-bezierpad__pad')!;
+  const [hx, hy] = where(handles()[0]!);
+  await act(async () => pointer(pad, 'pointerdown', hx, { y: hy }));
+  // Two moves whose echoes land a tick late, then the last one, still unanswered.
+  for (const [x, y] of [[hx + 10, hy], [hx + 20, hy - 6]] as const) {
+    await act(async () => {
+      pointer(pad, 'pointermove', x, { y });
+      await frame();
+    });
+    await act(async () => probe.tick());
+  }
+  await act(async () => probe.tick());
+  await act(async () => {
+    pointer(pad, 'pointermove', hx + 30, { y: hy - 12 });
+    await frame();
+  });
+  const hand = handles()[0]!.getAttribute('transform');
+  assert.ok(probe.value() !== probe.inputs.at(-1), 'the store is an input behind');
+  await act(async () => page.bump());
+  assert.equal(handles()[0]!.getAttribute('transform'), hand, 'still under the hand');
+  await act(async () => pointer(pad, 'pointerup', hx + 30, { y: hy - 12 }));
+});
+
+test('BezierPad: while an arrow is held, a render with nothing new given leaves the handle where the keys put it', async () => {
+  const { probe, page } = lateEchoPad();
+  const g = handles()[0]!;
+  await act(async () => key(g, 'keydown', 'ArrowUp'));
+  for (let i = 0; i < 3; i += 1) await act(async () => key(g, 'keydown', 'ArrowUp', { repeat: true }));
+  const keys = g.getAttribute('transform');
+  assert.ok(probe.value() !== probe.inputs.at(-1), 'the store is behind the keys');
+  await act(async () => page.bump());
+  assert.equal(handles()[0]!.getAttribute('transform'), keys, 'still where the keys put it');
+  await act(async () => key(g, 'keyup', 'ArrowUp'));
+});

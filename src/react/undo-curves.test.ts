@@ -58,12 +58,14 @@ type CProbe = {
   history(): History;
   tick(): void;
   set(t: readonly CurveTrack[]): void;
+  /** The page draws itself again, with nothing new given. */
+  bump(): void;
 };
 
 const deepCopy = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Record<string, unknown> = {}, touch = false, holdMs?: number) {
-  const probe: CProbe = { consumer, start, tracks: () => start, inputs: [], commits: [], cancels: [], history: () => null as never, tick: () => {}, set: () => {} };
+  const probe: CProbe = { consumer, start, tracks: () => start, inputs: [], commits: [], cancels: [], history: () => null as never, tick: () => {}, set: () => {}, bump: () => {} };
   function Page() {
     const [tracks, setTracks] = useState<readonly CurveTrack[]>(start);
     const now = useRef(tracks);
@@ -73,6 +75,8 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
     probe.tracks = () => now.current;
     probe.history = () => history;
     probe.set = (next) => setTracks(next);
+    const [, setDrawn] = useState(0);
+    probe.bump = () => setDrawn((n) => n + 1);
     const apply = (moves: readonly KeyMove[]) => setTracks((t) => (consumer === 'E′' ? deepCopy(applyMoves(t, moves)) : applyMoves(t, moves)));
     probe.tick = () => {
       const q = late.current;
@@ -524,3 +528,39 @@ for (const consumer of EVERY)
       assert.equal(afterDrag.drawn, freshCurves(afterDrag.want), 'after the drag');
       assert.equal(afterKeys.drawn, freshCurves(afterKeys.want), 'after the keys');
     });
+
+// The repaint after a gesture waits for its end: while a key is dragged or arrows are held, the key stays under the
+// hand whatever renders. The page echoes inputs a tick late (E″) and draws itself again with nothing new given: React
+// then leaves the drawing alone, and only a repaint from the tracks given, an input behind, would pull the key back.
+test('CurveEditor: during a key’s drag, a render with nothing new given leaves the key under the hand (the repaint waits for the release)', async () => {
+  const { probe, svg } = mountCurves('E″', START);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  await act(async () => pointer(svg, 'pointerdown', b[0], { y: b[1] }));
+  for (const [x, y] of [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5]] as const) {
+    await act(async () => {
+      pointer(svg, 'pointermove', x, { y });
+      await frame();
+    });
+    await act(async () => probe.tick());
+  }
+  await act(async () => probe.tick());
+  await act(async () => {
+    pointer(svg, 'pointermove', b[0] + 40, { y: b[1] + 10 });
+    await frame();
+  });
+  const hand = keyEl('b').getAttribute('transform');
+  await act(async () => probe.bump());
+  assert.equal(keyEl('b').getAttribute('transform'), hand, 'still under the hand');
+  await act(async () => pointer(svg, 'pointerup', b[0] + 40, { y: b[1] + 10 }));
+});
+
+test('CurveEditor: while an arrow is held on a key, a render with nothing new given leaves the key where the keys put it', async () => {
+  const { probe } = mountCurves('E″', START);
+  await act(async () => key(keyEl('b'), 'keydown', 'ArrowDown'));
+  for (let i = 0; i < 3; i += 1) await act(async () => key(keyEl('b'), 'keydown', 'ArrowDown', { repeat: true }));
+  const keys = keyEl('b').getAttribute('transform');
+  assert.ok(probe.inputs.length > 0 && equalData(probe.tracks(), START), 'the store is behind the keys');
+  await act(async () => probe.bump());
+  assert.equal(keyEl('b').getAttribute('transform'), keys, 'still where the keys put it');
+  await act(async () => key(keyEl('b'), 'keyup', 'ArrowDown'));
+});
