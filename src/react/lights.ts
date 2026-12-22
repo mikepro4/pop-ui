@@ -131,7 +131,8 @@ export type LightsProps = {
   /** Paths like "lights:<id>:rx" ("lights:l7:rx"), "zoom", "turn": a light's by its id, never its place in the list. */
   keyed?(path: string): Keyed;
   onKey?(path: string): void;
-  /** The sequence's editor until Stops ships (0.5); without it the bar only shows. */
+  /** The sequence's editor (the draft's Stops); without it the bar only shows. Given the lights' tones as its ticks, Stops
+   *  takes the bar's place. */
   renderSequence?(sequence: LightsValue['sequence']): ReactNode;
   /** A light's colour editor until ColourValue ships (0.5); without it the swatch only shows. The ground's colour is asked for with the id "ground". */
   renderColour?(id: string, colour: string): ReactNode;

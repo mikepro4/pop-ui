@@ -1,0 +1,1066 @@
+// Stops: what it draws and says; a press on the bar, a stop dragged and dragged off, the keys, the menu, the picker and the
+// place's field, each one commit or one cancel; one gesture at a time; a value kept exactly as given until something in it
+// is changed; a finger's taps, holds and drags; and inside Lights.
+import { dom, implicitCapture, pointer } from './dom.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, type Mounted } from './render.test-helper.ts';
+import { frame, useTestClock, wait } from './clock.test-helper.ts';
+import { typeInto } from './consumers.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, StrictMode, useState } from 'react';
+import { renderToString } from 'react-dom/server';
+import { orderStops, sampleStops, stopsToCSS, type ColourStop } from '../colour/stops.ts';
+import { fieldAt, lightsToFrame, type LightsValue } from '../lights/field.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
+import { Lights } from './lights.ts';
+import { MessagesProvider } from './messages-provider.ts';
+import { PaletteProvider, type PaletteColour } from './palette-context.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { Stops, type StopsProps } from './stops.ts';
+import type { Commit } from './types.ts';
+import { useHistory, type History } from './use-history.ts';
+import { ValueRow } from './value-row.ts';
+
+useTestClock();
+afterEach(() => cleanup());
+
+type Sequence = readonly ColourStop[];
+const THREE: Sequence = [[0, '#101418'], [0.5, '#d2467a'], [1, '#f0c04a']];
+const PALETTE: readonly PaletteColour[] = [{ id: 'lagoon', name: 'Lagoon', value: '#3cb4c8' }, { id: 'coral', name: 'Coral', value: '#ff6f4e' }];
+
+type Heard = { inputs: Sequence[]; gestures: string[]; commits: Commit<Sequence>[]; cancels: Sequence[]; chosen: (number | null)[] };
+let to: Heard;
+let value: Sequence;
+let setPalette: (p: readonly PaletteColour[]) => void;
+let history: History;
+/** What onCommit answers, and whether inputs are applied. */
+let answer: boolean | undefined;
+let silent = false;
+
+type Props = Partial<StopsProps> & { start?: Sequence };
+function One(props: Props) {
+  const { start = THREE, ...more } = props;
+  const [now, set] = useState(start);
+  const [colours, setColours] = useState(PALETTE);
+  value = now;
+  setPalette = setColours;
+  history = useHistory();
+  return h(PaletteProvider, {
+    colours,
+    children: h(Stops, {
+      label: 'Colours',
+      onSelect: (i: number | null) => to.chosen.push(i),
+      ...more,
+      value: now,
+      defaultValue: undefined,
+      onInput: (v: Sequence, gesture: string) => {
+        to.inputs.push(v);
+        to.gestures.push(gesture);
+        if (!silent) set(v);
+      },
+      onCommit: (c: Commit<Sequence>) => {
+        to.commits.push(c);
+        if (answer === false) return false as unknown as void;
+        set(c.value);
+        history.record(c, set);
+      },
+      onCancel: (v: Sequence) => {
+        to.cancels.push(v);
+        set(v);
+      },
+    } as StopsProps),
+  });
+}
+const lay = (): void => {
+  const lane = find('.pu-stops__lane');
+  const bar = find('.pu-stops__bar');
+  if (!lane || !bar) return;
+  placeAt(bar, { left: 90, top: 100, width: 220, height: 20 });
+  placeAt(lane, { left: 100, top: 120, width: 200, height: 18 });
+  for (const [prop, n] of [['offsetLeft', 10], ['offsetTop', 20]] as const) Object.defineProperty(lane, prop, { configurable: true, value: n });
+};
+const show = (props: Props = {}, wrap?: (host: HTMLElement) => void): Mounted => {
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  answer = undefined;
+  silent = false;
+  const m = mount(h(One, props), wrap);
+  lay();
+  return m;
+};
+const find = (selector: string): HTMLElement | null => dom.document.querySelector<HTMLElement>(selector);
+const at = (selector: string, n = 0): HTMLElement => dom.document.querySelectorAll<HTMLElement>(selector)[n]!;
+const stop = (n: number): HTMLElement => at('.pu-stops__stop', n);
+const names = (): string[] => [...dom.document.querySelectorAll('.pu-stops__stop')].map((el) => el.getAttribute('aria-label')!);
+const chosen = (): number => [...dom.document.querySelectorAll('.pu-stops__stop')].findIndex((el) => el.getAttribute('aria-selected') === 'true');
+const said = (): string => find('[data-pop-ui-announcer]')?.textContent ?? '';
+const key = (name: string, more: KeyboardEventInit = {}, type: 'keydown' | 'keyup' = 'keydown') => {
+  const event = new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: name, ...more });
+  fire(dom.document.activeElement!, event);
+  return event;
+};
+const tapKey = (name: string, more: KeyboardEventInit = {}): void => {
+  key(name, more);
+  key(name, more, 'keyup');
+};
+const focus = (el: HTMLElement) => act(async () => el.focus());
+/** A press on the bar or the lane at a share of the lane, then moves to others (with how far under the lane's top). */
+type Point = readonly [at: number, y?: number];
+async function drag(where: '.pu-stops__bar' | '.pu-stops__lane', points: readonly Point[], end: 'up' | 'esc' | 'none' = 'up', more: { pointerType?: string; pointerId?: number } = {}): Promise<void> {
+  const element = at(where);
+  const xy = ([share, y = 9]: Point) => [100 + share * 200, { y: where === '.pu-stops__bar' && y === 9 ? 110 : 120 + y, ...more }] as const;
+  for (const [i, point] of points.entries()) {
+    const [x, rest] = xy(point);
+    await act(async () => pointer(element, i ? 'pointermove' : 'pointerdown', x, rest));
+    if (i === 0) await act(async () => void element.dispatchEvent(new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    await frame();
+  }
+  if (end === 'esc') key('Escape');
+  if (end !== 'none') await lift(where, points.at(-1)!, more);
+}
+async function lift(where: '.pu-stops__bar' | '.pu-stops__lane', [share, y = 9]: Point, more = {}): Promise<void> {
+  await act(async () => pointer(at(where), 'pointerup', 100 + share * 200, { y: where === '.pu-stops__bar' && y === 9 ? 110 : 120 + y, ...more }));
+}
+/** A tap of a finger on the bar. */
+const tap = (share: number, where = '.pu-stops__bar'): void => press(at(where), { pointerType: 'touch', clientX: 100 + share * 200, clientY: 110 });
+const menuLines = (): HTMLElement[] => [...dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+const line = (label: string): HTMLElement => menuLines().find((el) => el.textContent?.startsWith(label))!;
+const places = (list: Sequence = value): number[] => list.map(([p]) => p);
+const paint = (): string => at('.pu-stops__paint').style.getPropertyValue('--pu-stops-paint');
+
+// ------------------------------------------------------------------------------------------------ what it draws
+
+test('a group with a listbox of its stops, each named by its colour and its place, and the chosen one’s row', () => {
+  show({ start: [[0, '#101418'], [0.5, '#000000', 'lagoon'], [1, 'none of these']], selected: 1 });
+  assert.equal(at('.pu-stops').getAttribute('role'), 'group');
+  const list = at('[role="listbox"]');
+  assert.deepEqual([list.getAttribute('aria-label'), list.getAttribute('aria-orientation')], ['Colours', 'horizontal']);
+  assert.deepEqual(names(), ['Colour 1 of 3: #101418, at 0%', 'Colour 2 of 3: Lagoon, #3CB4C8, at 50%', 'Colour 3 of 3: none of these, at 100%']);
+  assert.deepEqual([...dom.document.querySelectorAll('.pu-stops__stop')].map((el) => (el as HTMLElement).tabIndex), [-1, 0, -1]);
+  assert.ok(stop(1).querySelector('.pu-swatch[data-linked][data-chosen]') !== null);
+  const row = at('.pu-stops__edit');
+  assert.equal(row.getAttribute('aria-label'), 'Colour 2');
+  assert.ok(row.querySelector('.pu-colourvalue__field')!.getAttribute('aria-label')!.endsWith(': Lagoon'));
+  assert.equal(row.querySelector<HTMLInputElement>('.pu-value input')!.value, '50');
+});
+
+test('it renders on a server', () => {
+  const html = renderToString(h(Stops, { label: 'Colours', value: THREE, onCommit() {} }));
+  assert.match(html, /--pu-stops-paint:linear-gradient\(to right, #101418/);
+  assert.match(html, /aria-label="Colour 2 of 3: #D2467A, at 50%"/);
+  assert.match(html, /role="listbox"/);
+});
+
+test('past sixteen stops they are dense; the menu’s button is the part’s, and none with menu false', () => {
+  show({ start: Array.from({ length: 17 }, (_, i) => [i / 16, '#808080'] as const) });
+  assert.ok(at('.pu-stops').hasAttribute('data-dense'));
+  assert.equal(at('.pu-stops__head .pu-iconbutton').getAttribute('aria-label'), 'More for Colours');
+  cleanup();
+  show({ menu: false });
+  assert.ok(!at('.pu-stops').hasAttribute('data-dense') && find('.pu-stops__head .pu-iconbutton') === null);
+});
+
+test('the bar shows the sequence as it is read, with its named colours of the moment, and as the consumer’s sample reads it', async () => {
+  show({ start: [[0, '#101418'], [1, '#000000', 'lagoon']] });
+  for (const hex of sampleStops([[0, '#101418'], [1, '#3cb4c8']], 33)) assert.ok(paint().includes(hex), hex);
+  await act(async () => setPalette([{ id: 'lagoon', name: 'Lagoon', value: '#00ff00' }]));
+  assert.ok(paint().includes('#00ff00') && !paint().includes('#3cb4c8'));
+  assert.equal(stop(1).querySelector<HTMLElement>('.pu-swatch__shape')!.style.getPropertyValue('--pu-swatch-colour'), '#00ff00');
+  assert.deepEqual([to.commits, to.inputs], [[], []], 'nothing of its own is told');
+  cleanup();
+  const asked: [Sequence, number][] = [];
+  const sample = (stops: Sequence, count: number): string[] => {
+    asked.push([stops, count]);
+    return Array.from({ length: count }, (_, i) => (i % 2 ? '#111111' : '#222222'));
+  };
+  show({ sample, start: [[0, '#101418'], [1, '#000000', 'lagoon']] });
+  assert.deepEqual(asked[0], [[[0, '#101418'], [1, '#3cb4c8', 'lagoon']], 33]);
+  assert.equal((paint().match(/#(111111|222222)/g) ?? []).length, 33);
+  // A stop added takes the colour that renderer shows there.
+  await drag('.pu-stops__bar', [[0.25]]);
+  assert.equal(to.commits[0]!.value[1]![1], '#222222');
+  cleanup();
+  show({ sample: (_, count) => (asked.push([[], count]), sampleStops(THREE, count)), start: [[0, '#000000'], [0.5, '#ffffff'], [0.51, '#ff0000'], [1, '#000000']] });
+  assert.equal(asked.at(-1)![1], 257, 'finely where stops stand near');
+});
+
+test('an opacity lies over the checker; one a renderer has none of is not kept', async () => {
+  show({ start: [[0, '#101418'], [1, '#f0c04a80']] });
+  assert.ok(at('.pu-stops__bar').hasAttribute('data-clear'));
+  await drag('.pu-stops__bar', [[0.5]]);
+  assert.equal(to.commits[0]!.value[1]![1].length, 9);
+  press(at('.pu-colourvalue__field'));
+  assert.ok(find('.pu-colourpicker__clear') !== null);
+  cleanup();
+  show({ start: [[0, '#101418'], [1, '#f0c04a80']], alpha: false });
+  await drag('.pu-stops__bar', [[0.5]]);
+  assert.equal(to.commits[0]!.value[1]![1].length, 7);
+  press(at('.pu-colourvalue__field'));
+  assert.ok(find('.pu-colourpicker__clear') === null);
+  assert.ok(!at('.pu-stops__bar').hasAttribute('data-clear') && paint().includes('#f0c04a ') && !paint().includes('#f0c04a80'), 'the bar as such a renderer shows it');
+  assert.equal(value[2]![1], '#f0c04a80', 'and the stop as it was given');
+});
+
+test('ticks of other things stand over the bar, named, held to it, and take no press', () => {
+  show({ ticks: [{ at: 0.2, label: 'Light 1' }, { at: 3, label: 'Light 2', chosen: true }] });
+  const marks = [...dom.document.querySelectorAll<HTMLElement>('.pu-stops__tick')];
+  assert.deepEqual(marks.map((el) => [el.getAttribute('aria-label'), el.style.getPropertyValue('--pu-stops-at'), el.hasAttribute('data-chosen')]), [['Light 1, 20%', '0.2', false], ['Light 2, 100%', '1', true]]);
+});
+
+// ------------------------------------------------------------------------------------------------ as given
+
+test('a value out of order, late, doubled or unreadable is drawn as it is read and told to nobody', () => {
+  for (const start of [[[0.25, '#d2467a'], [0.75, '#2a6fd6']], [[0, '#a00000'], [0.5, '#00a000'], [0.5, '#0000a0'], [1, '#ffffff']], [[1, '#ffffff'], [0, '#000000']], [[0, 'no colour'], [1, '#ABC']], [], [[0.4, '#a00000']]] as unknown as Sequence[]) {
+    show({ start });
+    assert.equal(dom.document.querySelectorAll('.pu-stops__stop').length, Math.max(2, start.length));
+    assert.equal(stop(0).style.getPropertyValue('--pu-stops-at'), '0');
+    assert.deepEqual([to.inputs, to.commits, to.cancels, value === start], [[], [], [], true]);
+    cleanup();
+  }
+});
+
+test('a change of one out of order is written in order, from the very value given; one that comes back leaves it as it was', async () => {
+  const start: Sequence = [[0.75, '#0000ff'], [0.5, '#ABC', 'x'], [0.25, '#ff0000']];
+  show({ start, selected: 1 });
+  await drag('.pu-stops__lane', [[0.5], [0.7], [0.5]]);
+  assert.ok(to.cancels.length === 1 && to.cancels[0] === start && to.commits.length === 0);
+  await drag('.pu-stops__lane', [[0.5], [0.7]]);
+  assert.deepEqual(to.commits[0]!.value, [[0, '#ff0000'], [0.7, '#ABC', 'x'], [1, '#0000ff']], 'what was not touched keeps its notation');
+  assert.ok(to.commits[0]!.from === start);
+  await act(async () => void history.undo());
+  assert.ok(value === start);
+  cleanup();
+  show({ start: [[0, 'no colour'], [0.5, 'nor this'], [1, '#0000ff80']] });
+  await drag('.pu-stops__lane', [[0.5], [0.7]]);
+  assert.deepEqual(value, [[0, 'no colour'], [0.7, 'nor this'], [1, '#0000ff80']], 'moved, it is what it was');
+});
+
+// ------------------------------------------------------------------------------------------------ the bar
+
+test('a press on the bar adds the colour shown there and holds it to be dragged on: one commit, one step', async () => {
+  show();
+  const before = sampleStops(THREE, 33);
+  await drag('.pu-stops__bar', [[0.25]], 'none');
+  assert.deepEqual([to.inputs.length, places(), chosen(), to.commits.length], [1, [0, 0.25, 0.5, 1], 1, 0]);
+  sampleStops(value, 33).forEach((hex, i) => assert.ok(Math.abs(parseInt(hex.slice(1), 16) - parseInt(before[i]!.slice(1), 16)) <= 0x010101));
+  same(dom.document.activeElement, stop(1), 'the stop has the keyboard at once');
+  await act(async () => pointer(at('.pu-stops__bar'), 'pointermove', 180, { y: 110 }));
+  await frame();
+  assert.deepEqual(places(), [0, 0.4, 0.5, 1]);
+  assert.equal(at('.pu-stops__tag').textContent, '40%');
+  await lift('.pu-stops__bar', [0.4]);
+  assert.equal(to.commits.length, 1);
+  const c = to.commits[0]!;
+  assert.deepEqual([c.from === THREE, places(c.value), c.label, /^drag:/.test(c.gesture), to.gestures.every((g) => g === c.gesture)], [true, [0, 0.4, 0.5, 1], 'Add a colour', true, true]);
+  assert.equal(said(), 'Add a colour, 2 of 4 at 40%');
+  assert.deepEqual(to.chosen, [1]);
+  assert.ok(find('.pu-stops__tag') === null);
+  await act(async () => void history.undo());
+  assert.ok(value === THREE);
+});
+
+test('Esc gives an added stop back, and the choice that was; so does pulling it off again', async () => {
+  show({ start: THREE });
+  await focus(stop(2));
+  assert.deepEqual(to.chosen, [2]);
+  await drag('.pu-stops__bar', [[0.25], [0.3]], 'esc');
+  assert.deepEqual([to.commits.length, to.cancels.length, to.cancels[0] === THREE, chosen(), names().length], [0, 1, true, 2, 3]);
+  same(dom.document.activeElement, stop(2), 'the keyboard with it');
+  await drag('.pu-stops__bar', [[0.25], [0.3, 60]]);
+  assert.deepEqual([to.commits.length, to.cancels.length, chosen(), names().length], [0, 2, 2, 3]);
+});
+
+test('full, or with no room there, nothing is added and the reason is said', async () => {
+  show({ max: 3 });
+  await drag('.pu-stops__bar', [[0.25], [0.3]]);
+  assert.deepEqual([to.inputs.length, to.commits.length, said()], [0, 0, 'It holds 3 colours at most']);
+  assert.ok(at('.pu-stops__bar').hasAttribute('data-full'));
+  cleanup();
+  show({ start: Array.from({ length: 80 }, (_, i) => [i === 0 ? 0 : i === 79 ? 1 : 0.4 + i / 1000, '#808080'] as const) });
+  await drag('.pu-stops__bar', [[0.44]]);
+  assert.deepEqual([to.inputs.length, said()], [0, 'No room for a colour here']);
+});
+
+test('a mouse’s click, which follows its press, adds nothing more', () => {
+  show();
+  press(at('.pu-stops__bar'), { clientX: 150, clientY: 110 });
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.25, 0.5, 1]]);
+});
+
+test('its element listens once, however often it is drawn', () => {
+  const proto = dom.HTMLElement.prototype as unknown as { addEventListener: (...args: unknown[]) => void };
+  const add = proto.addEventListener;
+  let heard = 0;
+  proto.addEventListener = function (this: HTMLElement, ...args: unknown[]) {
+    if (args[0] === 'pointerdown' && /pu-stops__(lane|bar)/.test(this.className)) heard += 1;
+    return add.apply(this, args);
+  };
+  try {
+    const m = show();
+    const first = heard;
+    for (let i = 0; i < 5; i += 1) m.render(h(One, { ticks: [{ at: i / 5, label: 'Light' }] }));
+    assert.deepEqual([first > 0, heard], [true, first]);
+  } finally {
+    proto.addEventListener = add;
+  }
+});
+
+test('a press gives its stop the keyboard without the keyboard’s ring', async () => {
+  show();
+  const asked: unknown[] = [];
+  for (const i of [1, 2]) {
+    const el = stop(i);
+    const own = el.focus.bind(el);
+    el.focus = (options?: FocusOptions) => {
+      asked.push(options);
+      own(options);
+    };
+  }
+  await drag('.pu-stops__lane', [[0.5]]);
+  tapKey('ArrowRight');
+  assert.deepEqual(asked, [{ preventScroll: true, focusVisible: false }, { preventScroll: true }]);
+});
+
+test('uncontrolled, it keeps its own', async () => {
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  mount(h(Stops, { label: 'Colours', defaultValue: THREE, onInput: (v) => to.inputs.push(v), onCommit: (c) => to.commits.push(c) }));
+  lay();
+  await drag('.pu-stops__bar', [[0.25], [0.3]]);
+  await drag('.pu-stops__lane', [[0.3], [0.1]]);
+  assert.deepEqual([to.commits.length, names().length, stop(1).style.getPropertyValue('--pu-stops-at')], [2, 4, '0.1']);
+  assert.deepEqual(to.commits[1]!.from, to.commits[0]!.value);
+});
+
+test('drawn twice as React does while developing, a gesture is still one commit, and going away one cancel', async () => {
+  show();
+  cleanup();
+  const m = mount(h(StrictMode, null, h(One)));
+  lay();
+  await drag('.pu-stops__bar', [[0.25], [0.3]]);
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.3, 0.5, 1]]);
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'none');
+  m.unmount();
+  assert.deepEqual([to.commits.length, to.cancels.length], [1, 1]);
+});
+
+test('drawn as it goes for an application that applies the commit only', async () => {
+  show();
+  silent = true;
+  await drag('.pu-stops__bar', [[0.25], [0.3]], 'none');
+  assert.deepEqual([names().length, stop(1).style.getPropertyValue('--pu-stops-at'), value === THREE], [4, '0.3', true]);
+  await lift('.pu-stops__bar', [0.3]);
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.3, 0.5, 1]]);
+  await focus(at('.pu-value input'));
+  key('ArrowUp');
+  assert.equal(stop(1).style.getPropertyValue('--pu-stops-at'), '0.31');
+});
+
+// ------------------------------------------------------------------------------------------------ the lane
+
+test('a stop is chosen on the press, and dragged between its neighbours past the slop: inputs, one commit', async () => {
+  show();
+  await drag('.pu-stops__lane', [[0.52]], 'none');
+  assert.deepEqual([chosen(), to.chosen, to.inputs.length], [1, [1], 0]);
+  same(dom.document.activeElement, stop(1));
+  await lift('.pu-stops__lane', [0.52]);
+  assert.deepEqual([to.commits.length, to.cancels.length], [0, 0], 'a press is no change');
+  await drag('.pu-stops__lane', [[0.52], [0.525]]);
+  assert.equal(to.inputs.length, 0, 'within the slop');
+  await drag('.pu-stops__lane', [[0.52], [0.62], [4]]);
+  assert.deepEqual([to.inputs.map((v) => v[1]![0]), to.commits.length], [[0.6, 0.999], 1]);
+  assert.deepEqual([to.commits[0]!.label, said()], ['Move colour', 'Move colour, 2 of 3 at 99.9%']);
+});
+
+test('the ends stay; a press far from any stop takes hold of none; the nearest is taken', async () => {
+  show();
+  await drag('.pu-stops__lane', [[0], [0.3]]);
+  await drag('.pu-stops__lane', [[0.25], [0.6]]);
+  assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, chosen()], [0, 0, 0, 0]);
+  await drag('.pu-stops__lane', [[0.45], [0.55]]);
+  assert.deepEqual(places(), [0, 0.6, 1], 'by as much as the hand went');
+});
+
+test('dragged off the lane it is taken away on release, the bar shown without it; back on the lane it stays', async () => {
+  show();
+  await drag('.pu-stops__lane', [[0.5], [0.5, 49]], 'none');
+  assert.ok(!stop(1).hasAttribute('data-off'), 'not yet: 31 px');
+  await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 210, { y: 120 + 50 }));
+  await frame();
+  assert.ok(stop(1).hasAttribute('data-off') && find('.pu-stops__bin') !== null && find('.pu-stops__tag') === null);
+  assert.deepEqual([value.length, names().length], [2, 3], 'told without it, drawn with it');
+  assert.deepEqual(['--pu-stops-away', '--pu-stops-at'].map((p) => stop(1).style.getPropertyValue(p)), ['41px', '0.55'], 'under the pointer');
+  await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 340, { y: 120 + 50 }));
+  await frame();
+  assert.equal(stop(1).style.getPropertyValue('--pu-stops-at'), '1', 'past a neighbour, as it is going');
+  await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 210, { y: 129 }));
+  await frame();
+  assert.deepEqual([places(), find('.pu-stops__bin') === null], [[0, 0.55, 1], true]);
+  await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 210, { y: 200 }));
+  await lift('.pu-stops__lane', [0.55, 80]);
+  assert.deepEqual([to.commits.length, to.commits[0]!.value, to.commits[0]!.label, said(), chosen()], [1, [THREE[0], THREE[2]], 'Remove colour', 'Colour 2 taken away', 1]);
+  await act(async () => void history.undo());
+  assert.ok(value === THREE);
+});
+
+test('the last stop pulled off, the keyboard goes to the one that is last then', async () => {
+  show();
+  await drag('.pu-stops__lane', [[1], [1, 200]]);
+  assert.deepEqual([names().length, chosen()], [2, 1]);
+  same(dom.document.activeElement, stop(1));
+});
+
+test('over the bar’s top too; an end taken away stretches the rest, shown as it will stand; never below two', async () => {
+  show({ start: [[0, '#101418'], [0.5, '#d2467a'], [0.75, '#ffffff'], [1, '#f0c04a']] });
+  await drag('.pu-stops__lane', [[0], [0, -51]], 'none');
+  assert.ok(!stop(0).hasAttribute('data-off'));
+  await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 100, { y: 120 - 52 }));
+  await frame();
+  assert.deepEqual([...dom.document.querySelectorAll<HTMLElement>('.pu-stops__stop')].map((el) => el.style.getPropertyValue('--pu-stops-at')), ['0', '0', '0.5', '1']);
+  await lift('.pu-stops__lane', [0, -52]);
+  assert.deepEqual(to.commits[0]!.value, [[0, '#d2467a'], [0.5, '#ffffff'], [1, '#f0c04a']]);
+  cleanup();
+  show({ start: [THREE[0]!, THREE[2]!] });
+  await drag('.pu-stops__lane', [[0], [0, 200]]);
+  assert.deepEqual([to.inputs.length, to.commits.length], [0, 0]);
+  await drag('.pu-stops__lane', [[0], [0, 200]], 'none');
+  assert.ok(find('.pu-stops__stop[data-off]') === null && find('.pu-stops__bin') === null, 'nor drawn as if it could');
+});
+
+test('Esc in a drag gives it back and is heard by nothing else; so does the window losing the focus', async () => {
+  show();
+  let heard = 0;
+  const hear = (event: Event): void => void ((event as KeyboardEvent).key === 'Escape' && (heard += 1));
+  dom.addEventListener('keydown', hear);
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'esc');
+  dom.removeEventListener('keydown', hear);
+  assert.deepEqual([to.commits.length, to.cancels.length, value === THREE, heard, stop(1).style.getPropertyValue('--pu-stops-at')], [0, 1, true, 0, '0.5']);
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'none');
+  await act(async () => void dom.dispatchEvent(new dom.Event('blur')));
+  await lift('.pu-stops__lane', [0.7]);
+  assert.deepEqual([to.commits.length, to.cancels.length], [0, 2]);
+});
+
+test('going away in the middle of a drag, or being turned off, is its one cancel', async () => {
+  const m = show();
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'none');
+  m.render(h(One, { disabled: 'Locked' }));
+  assert.deepEqual([to.cancels.length, value === THREE], [1, true]);
+  await lift('.pu-stops__lane', [0.7]);
+  assert.deepEqual([to.cancels.length, to.commits.length], [1, 0]);
+  m.render(h(One, {}));
+  await drag('.pu-stops__bar', [[0.2], [0.3]], 'none');
+  m.unmount();
+  assert.deepEqual([to.cancels.length, to.commits.length], [2, 0]);
+});
+
+test('a commit refused is given back: the value, the choice, and nothing said', async () => {
+  show();
+  silent = true;
+  answer = false;
+  await drag('.pu-stops__bar', [[0.25], [0.3]]);
+  assert.deepEqual([to.commits.length, value === THREE, names().length, chosen(), said().startsWith('Add')], [1, true, 3, 0, false]);
+});
+
+// ------------------------------------------------------------------------------------------------ the keys
+
+test('arrows go from stop to stop and choose, past an end nowhere; Home and End; a press of theirs is no change', async () => {
+  show();
+  await focus(stop(0));
+  tapKey('ArrowRight');
+  same(dom.document.activeElement, stop(1));
+  tapKey('End');
+  tapKey('ArrowRight');
+  assert.deepEqual([chosen(), to.chosen], [2, [1, 2]]);
+  tapKey('ArrowLeft');
+  tapKey('Home');
+  tapKey('ArrowLeft');
+  assert.deepEqual([chosen(), to.inputs.length, to.commits.length], [0, 0, 0]);
+  same(dom.document.activeElement, stop(0));
+});
+
+test('⌥ and an arrow moves the stop by a hundredth, with ⇧ a tenth; held, one commit; Esc takes it back', async () => {
+  show({ selected: 1 });
+  await focus(stop(1));
+  tapKey('ArrowRight', { altKey: true });
+  tapKey('ArrowLeft', { altKey: true, shiftKey: true });
+  assert.deepEqual([to.commits.map((c) => c.value[1]![0]), to.commits.map((c) => c.label), to.chosen], [[0.51, 0.41], ['Move colour', 'Move colour'], []]);
+  for (let i = 0; i < 4; i += 1) key('ArrowRight', { altKey: true, repeat: i > 0 });
+  // ⌥ let go first: the arrow still down goes nowhere.
+  key('ArrowRight', { repeat: true });
+  assert.deepEqual([to.commits.length, chosen()], [2, 1]);
+  key('ArrowRight', {}, 'keyup');
+  assert.deepEqual([to.commits.length, places()], [3, [0, 0.45, 1]]);
+  key('ArrowRight', { altKey: true });
+  const esc = key('Escape');
+  key('ArrowRight', { altKey: true, repeat: true });
+  key('ArrowRight', {}, 'keyup');
+  assert.deepEqual([esc.defaultPrevented, to.commits.length, to.cancels.length, places()], [true, 3, 1, [0, 0.45, 1]]);
+  assert.ok(!key('Escape').defaultPrevented, 'with nothing in hand it is not its own');
+});
+
+test('an end is not moved by the keys, and a held step ends as the focus leaves', async () => {
+  show();
+  await focus(stop(0));
+  tapKey('ArrowRight', { altKey: true });
+  assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length], [0, 0, 0]);
+  tapKey('ArrowRight');
+  key('ArrowRight', { altKey: true });
+  await focus(at('.pu-value input'));
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.51, 1]]);
+});
+
+test('⌫ takes the chosen stop away and gives the keyboard to the one in its place; never below two', async () => {
+  show();
+  await focus(stop(2));
+  key('Backspace');
+  key('Backspace', { repeat: true });
+  assert.deepEqual([to.commits.length, places(), said(), chosen()], [1, [0, 1], 'Colour 3 taken away', 1]);
+  same(dom.document.activeElement, stop(1));
+  key('Delete');
+  assert.deepEqual([to.commits.length, said()], [1, 'Two colours are the least']);
+});
+
+test('↵ and a double click open the chosen stop’s picker, and Esc gives the keyboard back to the stop', async () => {
+  show();
+  await focus(stop(1));
+  key('Enter');
+  assert.ok(find('.pu-popover .pu-colourpicker') !== null);
+  key('Escape');
+  await frame();
+  assert.ok(find('.pu-colourpicker') === null);
+  same(dom.document.activeElement, stop(1));
+  fire(stop(1), new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+  assert.ok(find('.pu-popover .pu-colourpicker') !== null);
+});
+
+test('I picks the chosen stop’s colour from the screen', async () => {
+  (dom as unknown as { EyeDropper?: unknown }).EyeDropper = class {
+    open() {
+      return Promise.resolve({ sRGBHex: '#123456' });
+    }
+  };
+  try {
+    show();
+    await focus(stop(1));
+    await act(async () => void key('i'));
+    assert.deepEqual([to.commits.length, value[1]], [1, [0.5, '#123456']]);
+  } finally {
+    delete (dom as unknown as { EyeDropper?: unknown }).EyeDropper;
+  }
+});
+
+test('the keys are the stop’s: an application’s own arrows and Delete hear none of them; ⌘ and an arrow is not its', async () => {
+  show();
+  const heard: string[] = [];
+  const hear = (event: Event): void => void heard.push((event as KeyboardEvent).key);
+  dom.addEventListener('keydown', hear);
+  await focus(stop(1));
+  for (const name of ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'Delete', 'Enter']) key(name);
+  key('ArrowRight', { metaKey: true });
+  dom.removeEventListener('keydown', hear);
+  assert.deepEqual(heard, ['ArrowRight']);
+});
+
+test('a drag owns the stop: keys pressed meanwhile do nothing', async () => {
+  show();
+  await drag('.pu-stops__lane', [[0.5], [0.6]], 'none');
+  for (const name of ['ArrowRight', 'Backspace', 'Enter']) key(name);
+  key('ArrowRight', { altKey: true });
+  await lift('.pu-stops__lane', [0.6]);
+  assert.deepEqual([to.commits.length, places(), find('.pu-colourpicker') === null], [1, [0, 0.6, 1], true]);
+});
+
+// ------------------------------------------------------------------------------------------------ the row
+
+test('a named colour links the stop, by its id; any other change unlinks it; each one commit', async () => {
+  show({ selected: 1 });
+  press(at('.pu-colourvalue__field'));
+  press(at('.pu-colourpicker__swatches [aria-label="Coral"]'));
+  assert.deepEqual([to.commits[0]!.value[1], to.commits[0]!.label, to.commits[0]!.from === THREE], [[0.5, '#ff6f4e', 'coral'], 'Follow Coral', true]);
+  assert.equal(names()[1], 'Colour 2 of 3: Coral, #FF6F4E, at 50%');
+  await focus(at('.pu-colourpicker__code input'));
+  await typeInto(at('.pu-colourpicker__code input') as HTMLInputElement, '#0a0');
+  key('Enter');
+  assert.deepEqual([to.commits.length, to.commits[1]!.value[1], to.commits[1]!.label], [2, [0.5, '#00aa00'], 'Change colour']);
+});
+
+test('the place typed is kept between its neighbours; an end’s is not typed', async () => {
+  show({ start: [[0, '#101418'], [0.3, '#ffffff'], [0.5, '#d2467a'], [1, '#f0c04a']], selected: 1 });
+  const field = (): HTMLInputElement => at('.pu-stops__edit .pu-value input') as HTMLInputElement;
+  assert.equal(field().getAttribute('aria-label'), 'Place');
+  await focus(field());
+  await typeInto(field(), '80');
+  key('Enter');
+  assert.deepEqual([to.commits.length, places(), field().value, said()], [1, [0, 0.499, 0.5, 1], '49.9', 'Move colour, 2 of 4 at 49.9%']);
+  cleanup();
+  show();
+  assert.ok(field().disabled);
+});
+
+test('the bin takes the chosen away; with two it says why it cannot', () => {
+  show({ selected: 1 });
+  const bin = (): HTMLElement => at('.pu-stops__edit > .pu-iconbutton');
+  assert.equal(bin().getAttribute('aria-label'), 'Remove colour');
+  press(bin());
+  assert.deepEqual([to.commits.length, names().length, bin().getAttribute('aria-disabled')], [1, 2, 'true']);
+  press(bin());
+  assert.equal(to.commits.length, 1);
+});
+
+test('what was being typed for one stop is kept for it when another is pressed', async () => {
+  show();
+  await drag('.pu-stops__lane', [[0.5]]);
+  await focus(at('.pu-stops__edit .pu-value input'));
+  await typeInto(at('.pu-stops__edit .pu-value input') as HTMLInputElement, '20');
+  await drag('.pu-stops__lane', [[1]]);
+  assert.deepEqual([to.commits.length, places(), chosen()], [1, [0, 0.2, 1], 2]);
+});
+
+test('and before a press on the bar begins, which then adds to what was typed and drags on', async () => {
+  show();
+  await drag('.pu-stops__lane', [[0.5]]);
+  await focus(at('.pu-stops__edit .pu-value input'));
+  await typeInto(at('.pu-stops__edit .pu-value input') as HTMLInputElement, '20');
+  await drag('.pu-stops__bar', [[0.7], [0.8]]);
+  assert.deepEqual(to.commits.map((c) => [c.label, places(c.value)]), [['Move colour', [0, 0.2, 1]], ['Add a colour', [0, 0.2, 0.8, 1]]]);
+});
+
+test('one gesture at a time: a stop pressed while the picker’s field is dragged ends that one, and it is heard no more', async () => {
+  show();
+  await focus(stop(1));
+  key('Enter');
+  const field = at('.pu-colourpicker__field');
+  placeAt(field, { left: 0, top: 0, width: 224, height: 132 });
+  for (const [prop, n] of Object.entries({ offsetLeft: 8, offsetTop: 8, offsetWidth: 208, offsetHeight: 116 })) Object.defineProperty(field.querySelector('.pu-colourpicker__area')!, prop, { configurable: true, value: n });
+  const by = { pointerType: 'mouse', pointerId: 7 };
+  await act(async () => pointer(field, 'pointerdown', 20, { y: 20, ...by }));
+  await frame();
+  await act(async () => pointer(field, 'pointermove', 120, { y: 40, ...by }));
+  await frame();
+  const picked = value[1]![1];
+  assert.ok(picked !== '#d2467a' && to.commits.length === 0);
+  await drag('.pu-stops__bar', [[0.8], [0.9]], 'none');
+  assert.deepEqual([to.commits.length, to.commits[0]!.value], [1, [THREE[0], [0.5, picked], THREE[2]]]);
+  await act(async () => pointer(field, 'pointermove', 20, { y: 90, ...by }));
+  await frame();
+  await act(async () => pointer(field, 'pointerup', 20, { y: 90, ...by }));
+  await lift('.pu-stops__bar', [0.9]);
+  assert.deepEqual([to.commits.length, places(), value[1]![1], to.cancels.length], [2, [0, 0.5, 0.9, 1], picked, 0]);
+  assert.deepEqual(to.commits[1]!.from, to.commits[0]!.value);
+});
+
+/** The picker's field, laid out, and a drag begun on it by another pointer. */
+async function pickerDrag(): Promise<HTMLElement> {
+  const field = at('.pu-colourpicker__field');
+  placeAt(field, { left: 0, top: 0, width: 224, height: 132 });
+  for (const [prop, n] of Object.entries({ offsetLeft: 8, offsetTop: 8, offsetWidth: 208, offsetHeight: 116 })) Object.defineProperty(field.querySelector('.pu-colourpicker__area')!, prop, { configurable: true, value: n });
+  await act(async () => pointer(field, 'pointerdown', 120, { y: 40, pointerId: 7 }));
+  await frame();
+  return field;
+}
+
+test('the very stop whose picker is dragged, pressed: that gesture ends in its commit, and its later moves are not heard', async () => {
+  // In a sheet, which a press on the bar's side does not close.
+  show({}, (host) => host.setAttribute('data-density', 'touch'));
+  await focus(stop(1));
+  key('Enter');
+  const field = await pickerDrag();
+  await drag('.pu-stops__lane', [[0.5]]);
+  assert.deepEqual([to.commits.length, to.cancels.length], [1, 0], 'by the press alone');
+  const inputs = to.inputs.length;
+  await act(async () => pointer(field, 'pointermove', 20, { y: 90, pointerId: 7 }));
+  await frame();
+  await act(async () => pointer(field, 'pointerup', 20, { y: 90, pointerId: 7 }));
+  assert.deepEqual([to.commits.length, to.cancels.length, to.inputs.length, find('.pu-colourpicker') !== null], [1, 0, inputs, true]);
+  // What stands in the picker is let go of too, and shows the colour kept.
+  assert.ok(!field.isConnected && find('.pu-colourpicker [data-dragging]') === null);
+  assert.equal((at('.pu-colourpicker__code input') as HTMLInputElement).value, value[1]![1].toUpperCase());
+});
+
+test('a colour that lands from the screen in the middle of a held step: the step ends in its commit, and its key is heard no more', async () => {
+  let land: (found: { sRGBHex: string }) => void = () => {};
+  (dom as unknown as { EyeDropper?: unknown }).EyeDropper = class {
+    open() {
+      return new Promise((done) => (land = done));
+    }
+  };
+  try {
+    show();
+    await focus(stop(1));
+    key('i');
+    key('ArrowRight', { altKey: true });
+    await act(async () => land({ sRGBHex: '#123456' }));
+    for (let i = 0; i < 3; i += 1) key('ArrowRight', { altKey: true, repeat: true });
+    key('ArrowRight', {}, 'keyup');
+    assert.deepEqual([to.commits.map((c) => c.value[1]), to.cancels.length, value[1]], [[[0.51, '#d2467a'], [0.51, '#123456']], 0, [0.51, '#123456']]);
+  } finally {
+    delete (dom as unknown as { EyeDropper?: unknown }).EyeDropper;
+  }
+});
+
+test('another stop pressed while a picker is dragged: a commit, not lost as the picker goes', async () => {
+  show();
+  await focus(stop(1));
+  key('Enter');
+  const field = await pickerDrag();
+  await drag('.pu-stops__lane', [[1]]);
+  await act(async () => pointer(field, 'pointerup', 120, { y: 40, pointerId: 7 }));
+  assert.deepEqual([to.commits.length, to.cancels.length, places(), chosen()], [1, 0, [0, 0.5, 1], 2]);
+});
+
+test('colours pasted while a stop is dragged: the drag ends in its commit and is let go of', async () => {
+  let land: (text: string) => void = () => {};
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => new Promise((done) => (land = done)) } });
+  show();
+  press(at('.pu-stops__head .pu-iconbutton'));
+  press(line('Paste'));
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'none');
+  await act(async () => land('#111111 #222222'));
+  await frame();
+  assert.deepEqual([to.commits.map((c) => c.label), to.cancels.length, at('.pu-stops__lane').hasAttribute('data-dragging')], [['Move colour', 'Paste colours'], 0, false]);
+  await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 200, { y: 129 }));
+  await lift('.pu-stops__lane', [0.5]);
+  assert.deepEqual([to.commits.length, value], [2, [[0, '#111111'], [1, '#222222']]]);
+});
+
+test('begun before the page is drawn again after a commit refused, the next begins where the first did', async () => {
+  show();
+  answer = false;
+  silent = true;
+  await focus(stop(1));
+  await act(async () => {
+    for (let i = 0; i < 2; i += 1) for (const type of ['keydown', 'keyup']) dom.document.activeElement!.dispatchEvent(new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: 'ArrowRight', altKey: true }));
+  });
+  assert.deepEqual(to.commits.map((c) => [c.from === THREE, c.value[1]![0]]), [[true, 0.51], [true, 0.51]]);
+});
+
+// ------------------------------------------------------------------------------------------------ the menu
+
+test('a right click on a stop chooses it and opens the menu; every line one commit', async () => {
+  show();
+  fire(stop(1), new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, buttons: 2, pointerId: 1 }));
+  assert.ok(rightClick(stop(1)).defaultPrevented);
+  assert.equal(chosen(), 1);
+  assert.deepEqual(menuLines().map((el) => el.textContent), ['Add a colour', 'Spread evenly', 'Reverse the order', 'Fewer colours', 'Copy as CSS', 'Paste colours']);
+  assert.deepEqual(menuLines().map((el) => el.getAttribute('aria-disabled') === 'true'), [false, true, false, true, false, false]);
+  press(line('Reverse'));
+  assert.deepEqual([to.commits.length, value, to.commits[0]!.label, said()], [1, [[0, '#f0c04a'], [0.5, '#d2467a'], [1, '#101418']], 'Reverse the order', 'Reverse the order, 3 colours']);
+});
+
+test('its button, pressed while its menu is open, closes it and does not open it again', async () => {
+  show();
+  const more = at('.pu-stops__head .pu-iconbutton');
+  press(more);
+  assert.ok(menuLines().length > 0 && more.getAttribute('aria-expanded') === 'true');
+  press(more);
+  assert.equal(menuLines().length, 0);
+  await frame();
+  press(more);
+  assert.ok(menuLines().length > 0);
+});
+
+test('added from the menu in the widest stretch, the new stop is chosen and has the keyboard', async () => {
+  show({ start: [[0, '#101418'], [0.2, '#d2467a'], [1, '#f0c04a']] });
+  await focus(stop(1));
+  key('F10', { shiftKey: true });
+  press(line('Add'));
+  await frame();
+  assert.deepEqual([places(), chosen(), to.commits.length, said()], [[0, 0.2, 0.6, 1], 2, 1, 'Add a colour, 3 of 4 at 60%']);
+  same(dom.document.activeElement, stop(2));
+});
+
+test('from its button: spread evenly, and half as many past eight', async () => {
+  show({ start: [[0, '#101418'], [0.2, '#d2467a'], [1, '#f0c04a']] });
+  const more = at('.pu-stops__head .pu-iconbutton');
+  press(more);
+  press(line('Spread'));
+  assert.deepEqual(places(), [0, 0.5, 1]);
+  await frame();
+  same(dom.document.activeElement, more);
+  cleanup();
+  show({ start: Array.from({ length: 11 }, (_, i) => [i / 10, i === 7 ? '#ff0000' : '#808080'] as const) });
+  press(at('.pu-stops__head .pu-iconbutton'));
+  assert.equal(line('Fewer').textContent, 'Fewer colours11 to 6');
+  press(line('Fewer'));
+  assert.deepEqual([to.commits.length, value.length, value.some(([, hex]) => hex === '#ff0000')], [1, 6, true]);
+  cleanup();
+  // The turn is in a colour that is followed: what is kept is told by what is seen, and kept as it was given.
+  show({ start: Array.from({ length: 11 }, (_, i): ColourStop => (i === 7 ? [0.7, '#808080', 'coral'] : [i / 10, '#808080'])) });
+  press(at('.pu-stops__head .pu-iconbutton'));
+  press(line('Fewer'));
+  assert.ok(value.some((s) => s[0] === 0.7 && s[1] === '#808080' && s[2] === 'coral'));
+});
+
+test('copied as CSS with its named colours of the moment; pasted from CSS or codes; what holds no colours changes nothing', async () => {
+  let clip = '';
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void (clip = t), readText: async () => clip } });
+  show({ start: [[0, '#101418'], [1, '#000000', 'lagoon']], max: 3 });
+  const choose = async (label: string) => {
+    await frame();
+    press(at('.pu-stops__head .pu-iconbutton'));
+    await act(async () => press(line(label)));
+  };
+  await choose('Copy');
+  assert.equal(clip, stopsToCSS([[0, '#101418'], [1, '#3cb4c8']]));
+  assert.equal(to.commits.length, 0);
+  await choose('Paste');
+  assert.deepEqual([to.commits.length, value], [1, [[0, '#101418'], [1, '#3cb4c8']]]);
+  clip = 'a facade';
+  await choose('Paste');
+  assert.deepEqual([to.commits.length, said()], [1, 'No colours there: nothing changed']);
+  clip = '#111111 #ff0000 #222222 #333333';
+  await choose('Paste');
+  assert.deepEqual([value.length, value[1]![1]], [3, '#ff0000'], 'no more than it holds');
+});
+
+test('a pasted text that comes once it has gone is not taken', async () => {
+  let land: (text: string) => void = () => {};
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => new Promise((done) => (land = done)) } });
+  const m = show();
+  press(at('.pu-stops__head .pu-iconbutton'));
+  press(line('Paste'));
+  m.unmount();
+  await act(async () => land('#111111 #222222'));
+  assert.equal(to.commits.length, 0);
+});
+
+test('its menu is given by the consumer, or joins a provider’s, whose lines for it follow', () => {
+  show({ menu: [{ id: 'own', label: 'Own line' }] });
+  rightClick(at('.pu-stops__bar'));
+  assert.deepEqual(menuLines().map((el) => el.textContent), ['Own line']);
+  cleanup();
+  const registry = defineMenus({ commands: { keep: { label: 'Keep as a preset', run() {} } }, menus: { window: ['keep'] }, window: 'window', extend: { stops: ['keep'] } });
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  mount(h(ContextMenuProvider, { registry, children: h(One) }));
+  rightClick(at('.pu-stops__bar'));
+  assert.deepEqual(menuLines().map((el) => el.querySelector('.pu-menu__word')?.textContent).slice(-2), ['Paste colours', 'Keep as a preset']);
+});
+
+// ------------------------------------------------------------------------------------------------ loops, mixed, off
+
+test('in a loop a change of either end changes both, and the bar’s foot says so', async () => {
+  show({ closes: true, start: [[0, '#d2467a'], [0.5, '#2a6fd6'], [1, '#d2467a']] });
+  assert.equal(at('.pu-stops__note').textContent, 'The first colour and the last are one');
+  press(at('.pu-colourvalue__field'));
+  press(at('.pu-colourpicker__swatches [aria-label="Coral"]'));
+  assert.deepEqual([to.commits.length, value[0], value[2]], [1, [0, '#ff6f4e', 'coral'], [1, '#ff6f4e', 'coral']]);
+});
+
+test('several that differ: an empty bar and no stops; any change sets them all', async () => {
+  show({ mixed: true });
+  assert.deepEqual([at('.pu-stops__mixed').textContent, names().length, at('.pu-stops__edit').childElementCount, find('[role="listbox"]') === null], ['Mixed', 0, 0, true], 'its row keeps its room, empty');
+  assert.equal(at('.pu-stops').getAttribute('aria-description'), 'Mixed');
+  // A stop added and pulled off again: nothing is changed, so nothing is set.
+  await drag('.pu-stops__bar', [[0.25], [0.3, 80]]);
+  assert.deepEqual([to.commits.length, to.cancels.length], [0, 1]);
+  await drag('.pu-stops__bar', [[0.25], [0.3]]);
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.3, 0.5, 1]]);
+});
+
+test('several that differ, from the menu: pasted colours set them all, those of the one given too', async () => {
+  let clip = '#101418 #d2467a #f0c04a';
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: async () => clip } });
+  show({ mixed: true });
+  press(at('.pu-stops__head .pu-iconbutton'));
+  assert.deepEqual(menuLines().map((el) => el.getAttribute('aria-disabled') === 'true'), [false, true, true, true, true, false]);
+  await act(async () => press(line('Paste')));
+  assert.deepEqual([to.commits.length, value], [1, THREE]);
+  clip = '';
+});
+
+test('off: nothing moves, is added or opened; a reason is heard and shown; its bar still shows', async () => {
+  show({ disabled: 'Locked by the group' });
+  await drag('.pu-stops__bar', [[0.25], [0.3]]);
+  await drag('.pu-stops__lane', [[0.5], [0.6]]);
+  await focus(stop(0));
+  tapKey('ArrowRight', { altKey: true });
+  for (const name of ['Backspace', 'Enter']) key(name);
+  assert.deepEqual([to.inputs.length, to.commits.length, find('.pu-colourpicker') === null], [0, 0, true]);
+  assert.equal(dom.document.getElementById(at('[role="listbox"]').getAttribute('aria-describedby')!)!.textContent, 'Locked by the group');
+  assert.equal(stop(0).tabIndex, 0);
+  assert.ok(paint().includes('#d2467a'));
+  cleanup();
+  show({ disabled: true });
+  assert.equal(stop(0).tabIndex, -1);
+  cleanup();
+  show({ loading: true });
+  assert.deepEqual([at('.pu-stops__bar').getAttribute('role'), at('.pu-stops__bar').getAttribute('aria-busy'), names().length, at('.pu-stops__edit').childElementCount], ['status', 'true', 0, 0]);
+});
+
+test('off with a reason, its colours can still be looked through: a press is left to the browser, which gives its stop the keyboard', async () => {
+  show({ disabled: 'Locked by the group' });
+  const event = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+  fire(stop(1), event);
+  assert.ok(!event.defaultPrevented);
+  await focus(stop(1));
+  assert.deepEqual([chosen(), at('.pu-stops__edit').getAttribute('aria-label')], [1, 'Colour 2']);
+  tapKey('ArrowRight');
+  assert.equal(chosen(), 2);
+  cleanup();
+  show({ disabled: true });
+  assert.ok(!stop(1).hasAttribute('tabindex'), 'with none it takes no keyboard');
+});
+
+test('the choice is the consumer’s when it is given, held to the stops there are; none chosen has no row', async () => {
+  const m = show({ selected: null });
+  assert.deepEqual([chosen(), find('.pu-stops__edit') === null, stop(0).tabIndex], [-1, true, 0]);
+  await drag('.pu-stops__lane', [[0.5]]);
+  assert.deepEqual([to.chosen, chosen()], [[1], -1]);
+  m.render(h(One, { selected: 9 }));
+  assert.equal(chosen(), 2);
+});
+
+test('its words are the consumer’s to replace, and its numbers are written in the page’s language', () => {
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  dom.document.documentElement.setAttribute('lang', 'de');
+  try {
+    mount(h(MessagesProvider, { messages: { colour: { stop: (n, count, colour, place) => `Farbe ${n}/${count} ${colour} ${place}` } }, children: h(One, { start: [[0, '#101418'], [0.333, '#ffffff'], [1, '#000000']] }) }));
+    assert.equal(names()[1], 'Farbe 2/3 #FFFFFF 33,3%');
+  } finally {
+    dom.document.documentElement.setAttribute('lang', 'en');
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ under a finger
+
+const touch = { pointerType: 'touch' };
+const finger = (props: Props = {}): Mounted => show(props, (host) => host.setAttribute('data-density', 'touch'));
+
+test('a finger’s tap on the bar adds; a double tap adds one; a swipe over it adds none', async () => {
+  finger();
+  tap(0.25);
+  tap(0.25);
+  assert.deepEqual([to.commits.length, places(), chosen()], [1, [0, 0.25, 0.5, 1], 1]);
+  same(dom.document.activeElement, stop(1));
+  await wait(400);
+  tap(0.75);
+  assert.equal(to.commits.length, 2);
+  const swipe = to.inputs.length;
+  await drag('.pu-stops__bar', [[0.1], [0.3], [0.4]], 'up', touch);
+  assert.deepEqual([to.inputs.length, to.commits.length], [swipe, 2]);
+});
+
+test('a finger drags a stop through the capture’s hand-over, and pulls it 60 px off to take it away', async () => {
+  finger();
+  implicitCapture(at('.pu-stops__lane'), stop(1));
+  at('.pu-stops__lane').style.setProperty('--pu-stops-off', '60px');
+  await drag('.pu-stops__lane', [[0.5], [0.53]], 'up', touch);
+  assert.equal(to.inputs.length, 0, 'under a finger’s slop');
+  await drag('.pu-stops__lane', [[0.5], [0.6], [0.7]], 'up', touch);
+  assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, places()], [2, 1, 0, [0, 0.7, 1]]);
+  await drag('.pu-stops__lane', [[0.7], [0.7, 68]], 'up', touch);
+  assert.equal(value.length, 3, '59 px');
+  await drag('.pu-stops__lane', [[0.7], [0.7, 69]], 'up', touch);
+  assert.equal(value.length, 2);
+});
+
+test('a second finger is a cancel, and a hold opens the menu and adds nothing as it lifts', async () => {
+  finger();
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'none', touch);
+  await act(async () => pointer(at('.pu-stops__bar'), 'pointerdown', 150, { y: 110, ...touch, pointerId: 2 }));
+  await lift('.pu-stops__lane', [0.7], touch);
+  assert.deepEqual([to.commits.length, to.cancels.length], [0, 1]);
+  await act(async () => pointer(at('.pu-stops__bar'), 'pointerup', 150, { y: 110, ...touch, pointerId: 2 }));
+  const bar = at('.pu-stops__bar');
+  fire(bar, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, ...touch, pointerId: 3, button: 0, buttons: 1, clientX: 150, clientY: 110 }));
+  await wait(480);
+  assert.ok(menuLines().length > 0);
+  fire(bar, new dom.PointerEvent('pointerup', { bubbles: true, cancelable: true, ...touch, pointerId: 3, clientX: 150, clientY: 110 }));
+  fire(bar, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 150, clientY: 110 }));
+  assert.equal(to.commits.length, 0);
+});
+
+test('with the picker’s sheet up, another stop tapped is the one in it, begun anew; each change is its own stop’s', async () => {
+  finger();
+  await focus(stop(1));
+  key('Enter');
+  const code = (): HTMLInputElement => at('.pu-colourpicker__code input') as HTMLInputElement;
+  assert.deepEqual([find('.pu-sheet') !== null, code().value], [true, '#D2467A']);
+  await focus(code());
+  await typeInto(code(), '#00aa00');
+  key('Enter');
+  assert.ok(find('.pu-colourpicker__before') !== null, 'the colour before, beside it');
+  await drag('.pu-stops__lane', [[1]], 'up', touch);
+  assert.deepEqual([chosen(), find('.pu-sheet') !== null, code().value, find('.pu-colourpicker__before') === null], [2, true, '#F0C04A', true]);
+  await focus(code());
+  await typeInto(code(), '#0000aa');
+  key('Enter');
+  assert.deepEqual([to.commits.length, value.map(([, hex]) => hex)], [2, ['#101418', '#00aa00', '#0000aa']]);
+});
+
+// ------------------------------------------------------------------------------------------------ in a row
+
+test('in a row of its own control it takes the row’s name and is off with it', () => {
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  const row = (disabled: boolean | string) => h(ValueRow.Custom, { label: 'Fill', about: 'What it is filled with.', disabled, children: h(One) });
+  const m = mount(row(false));
+  const named = (el: Element): string => el.getAttribute('aria-labelledby')!.split(' ').map((id) => dom.document.getElementById(id)!.textContent).join(' ');
+  assert.deepEqual([named(at('.pu-stops')), named(at('[role="listbox"]'))], ['Fill', 'Fill']);
+  assert.match(dom.document.getElementById(at('[role="listbox"]').getAttribute('aria-describedby')!)!.textContent, /What it is filled with/);
+  assert.equal(at('.pu-stops__edit .pu-value input').getAttribute('aria-label'), 'Place', 'what stands in it is named by itself');
+  m.render(row('Locked by the group'));
+  assert.deepEqual([at('.pu-stops').getAttribute('data-state'), at('[role="listbox"]').getAttribute('aria-disabled')], ['disabled', 'true']);
+});
+
+test('a finger’s hold on it in a row opens its own menu, and not the row’s over it', async () => {
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  mount(h(ValueRow.Custom, { label: 'Fill', onReset() {}, children: h(One) }), (host) => host.setAttribute('data-density', 'touch'));
+  const bar = at('.pu-stops__bar');
+  fire(bar, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, ...touch, pointerId: 21, button: 0, buttons: 1, clientX: 150, clientY: 110 }));
+  await wait(480);
+  fire(bar, new dom.PointerEvent('pointerup', { bubbles: true, cancelable: true, ...touch, pointerId: 21, clientX: 150, clientY: 110 }));
+  assert.deepEqual([dom.document.querySelectorAll('[role="menu"]').length, menuLines()[0]?.textContent], [1, 'Add a colour']);
+});
+
+// ------------------------------------------------------------------------------------------------ inside Lights
+
+test('inside Lights: a stop dragged is one commit of the whole arrangement, and one undo gives the sequence back', async () => {
+  const start: LightsValue = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 16 / 9, reading: 'sequence', ground: '#101418', sequence: [[0, '#000000'], [0.5, '#ff0000'], [1, '#ffffff']], lights: [{ id: 'a', x: 0.6, y: 0.4, rx: 0.4, ry: 0.3, angle: 0, strength: 0.7 }] };
+  let now = start;
+  const commits: Commit<LightsValue>[] = [];
+  let steps!: History;
+  function Lit() {
+    const [lights, setLights] = useState(start);
+    now = lights;
+    steps = useHistory();
+    const withSequence = (stops: Sequence): LightsValue => ({ ...lights, sequence: stops.map(([place, colour]) => [place, colour] as const) });
+    const tones = lights.lights.map((light) => ({ at: fieldAt(lights, 16 / 9, lightsToFrame(lights, 16 / 9, light)), label: light.id }));
+    return h(Lights, {
+      value: lights,
+      onInput: setLights,
+      onCommit: () => {},
+      renderSequence: (sequence) =>
+        h(Stops, {
+          label: 'Colours',
+          value: sequence,
+          ticks: tones,
+          onInput: (v) => setLights(withSequence(v)),
+          onCancel: (v) => setLights(withSequence(v)),
+          onCommit: (c) => {
+            const next = { ...c, value: withSequence(c.value), from: withSequence(c.from) };
+            commits.push(next);
+            setLights(next.value);
+            steps.record(next, setLights);
+          },
+        }),
+    });
+  }
+  mount(h(Lit));
+  lay();
+  assert.ok(Math.abs(Number(at('.pu-stops__tick').style.getPropertyValue('--pu-stops-at')) - 0.7) < 0.02);
+  await drag('.pu-stops__lane', [[0.5], [0.7]], 'none');
+  assert.deepEqual([now.sequence[1], commits.length], [[0.7, '#ff0000'], 0]);
+  await lift('.pu-stops__lane', [0.7]);
+  assert.deepEqual([commits.length, commits[0]!.from, now], [1, start, commits[0]!.value]);
+  await focus(stop(1));
+  key('Delete');
+  assert.deepEqual([now.lights.length, now.sequence.length], [1, 2], 'its keys are not the lights’');
+  await act(async () => void steps.undo());
+  await act(async () => void steps.undo());
+  assert.deepEqual(now, start);
+});
+
+test('orderStops is what it draws by', () => {
+  const start: Sequence = [[0.75, '#0000ff'], [0.25, '#ff0000']];
+  show({ start });
+  for (const hex of sampleStops(orderStops(start), 33)) assert.ok(paint().includes(hex));
+});

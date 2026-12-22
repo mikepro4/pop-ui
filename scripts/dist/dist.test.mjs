@@ -752,3 +752,31 @@ test('pictures and type, from dist: the parts render on a server, and each is wi
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('a gradient’s stops, from dist: the part renders on a server, its sums are alone, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const html = renderToString(h(draft.Stops, { label: 'Colours', value: [[0, '#101418'], [1, '#f0c04a']], onCommit() {} }));
+  assert.match(html, /role="listbox"/);
+  assert.match(html, /aria-label="Colour 2 of 2: #F0C04A, at 100%"/);
+  assert.deepEqual(draft.sampleStops([[0, '#000000'], [1, '#000000']], 2), ['#000000', '#000000']);
+  assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('colour/stops.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/colour/stops.js needs a page');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // With the ColourValue, its picker and the Value it stands on (61374), and CSS's colour names, for a
+    // gradient pasted: 71413 measured.
+    Stops: 78500,
+    // The sums that read, order and mix: 3170 measured; the CSS with them: 3336.
+    sampleStops: 3480,
+    stopsToCSS: 3660,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});

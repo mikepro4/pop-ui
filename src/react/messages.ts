@@ -87,7 +87,7 @@ export type Messages = {
   lists?: Partial<ListsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
-  /** The colour parts' words (Swatch, ColourPicker, ColourValue); theirs are in colour-messages.ts. */
+  /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops); theirs are in colour-messages.ts. */
   colour?: Partial<ColourMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;

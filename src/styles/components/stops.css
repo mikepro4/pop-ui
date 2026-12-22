@@ -1,0 +1,304 @@
+/*
+ * Stops: a gradient's bar, the lane of its stops under it, and the row of the chosen one.
+ *
+ * The bar is as wide as its place. Its colours run from --pu-stops-inset in at each side (flat outside), so that a stop
+ * at an end stands under its own colour, whole, with its ring. A stop is the colour parts' swatch, --pu-stops-stop large.
+ *
+ *   chosen     the swatch's 2 px ring of ink 1, over its neighbours
+ *   linked     the swatch's ring of the accent
+ *   dense      past 16, those not chosen are 4 by 8 px ticks
+ *   focus      the accent's ring outside whatever rings it has
+ *   dragging   the hand closed, its place in a tag over the bar
+ *   off        held off the lane: under the pointer, at 40%, the bin beside it
+ *   disabled   the whole at 40%
+ *   loading    a still bar that breathes
+ *
+ * The bar reads from its left to its right in any page, as a value's track does: every place on it is a left.
+ */
+
+@layer pop-ui.components {
+  .pu-stops {
+    --pu-stops-place: 64px;
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+
+    &[data-touch] {
+      --pu-stops-place: 88px;
+      gap: 8px;
+    }
+  }
+
+  .pu-stops__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: start;
+  }
+
+  /* The bar's middle and the button's on one line. */
+  .pu-stops__stage {
+    --pu-stops-inset: calc(var(--pu-stops-stop) / 2 + 4px);
+    --pu-stops-room: calc(100% - 2 * var(--pu-stops-inset));
+    position: relative;
+    margin-block-start: max(0px, (var(--pu-iconbutton) - var(--pu-stops-bar)) / 2);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-stops__bar {
+    position: relative;
+    height: var(--pu-stops-bar);
+    border-radius: calc(var(--pu-radius-lg) * 0.86);
+    cursor: var(--pu-cursor-copy);
+    touch-action: pan-y;
+
+    &[data-full] {
+      cursor: var(--pu-cursor-refused);
+    }
+
+    &[data-dragging] {
+      cursor: var(--pu-cursor-grabbing);
+    }
+  }
+
+  .pu-stops__paint {
+    --pu-stops-paint: linear-gradient(var(--pu-well) 0 100%);
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--pu-stops-paint);
+
+    /* An even line inside it, over its colours. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px var(--pu-swatch-edge);
+    }
+  }
+
+  .pu-stops__bar[data-clear] > .pu-stops__paint {
+    background:
+      var(--pu-stops-paint),
+      repeating-conic-gradient(var(--pu-swatch-check-a) 0 25%, var(--pu-swatch-check-b) 0 50%) 0 0 / 8px 8px;
+  }
+
+  .pu-stops__mixed {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    pointer-events: none;
+  }
+
+  /* Another thing's place: a true circle seen on any colour, and never in the way of a press. */
+  .pu-stops__tick {
+    position: absolute;
+    top: calc(50% - 3px);
+    left: calc(var(--pu-stops-inset) + var(--pu-stops-room) * var(--pu-stops-at) - 3px);
+    width: 6px;
+    height: 6px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-canvas-handle);
+    box-shadow: 0 0 0 1px var(--pu-handle-dark);
+    pointer-events: none;
+
+    &[data-chosen] {
+      box-shadow:
+        0 0 0 1px var(--pu-handle-dark),
+        0 0 0 2.5px var(--pu-accent);
+    }
+  }
+
+  /* Its own box is where the places are: from 0 at its left to 1 at its right. */
+  .pu-stops__lane {
+    position: relative;
+    height: var(--pu-stops-lane);
+    margin-inline: var(--pu-stops-inset);
+    touch-action: pan-y;
+
+    /* What a press here takes hold of reaches to the bar's ends. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 calc(-1 * var(--pu-stops-inset));
+    }
+
+    &[data-dragging] {
+      cursor: var(--pu-cursor-grabbing);
+    }
+  }
+
+  .pu-stops__stop {
+    --pu-stops-at: 0;
+    --pu-stops-away: 0px;
+    --pu-swatch-size: var(--pu-stops-stop);
+    --pu-swatch-ring-gap: 1px;
+    position: absolute;
+    top: 0;
+    left: calc(var(--pu-stops-at) * 100%);
+    display: grid;
+    place-items: center;
+    width: max(var(--pu-stops-stop), var(--pu-stops-hit, 0px));
+    height: 100%;
+    translate: -50%;
+    /* A finger holds it: only what is beside it scrolls. */
+    touch-action: none;
+    cursor: var(--pu-cursor-grab);
+
+    &:focus,
+    &:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+
+    &:focus-visible > .pu-swatch > .pu-swatch__shape {
+      outline: var(--pu-focus-width) solid var(--pu-accent);
+      outline-offset: 4px;
+    }
+
+    &[data-chosen] {
+      z-index: 1;
+    }
+
+    &[data-off] {
+      z-index: 2;
+      opacity: 0.4;
+      top: var(--pu-stops-away);
+    }
+  }
+
+  .pu-stops__lane[data-dragging] > .pu-stops__stop {
+    cursor: inherit;
+  }
+
+  .pu-stops[data-touch] .pu-stops__stop {
+    --pu-stops-hit: 44px;
+  }
+
+  /* Many: the ones not chosen are ticks, as tall as eight. */
+  .pu-stops[data-dense] .pu-stops__stop:not([data-chosen]) {
+    --pu-stops-hit: 0px;
+    width: 4px;
+
+    & > .pu-swatch,
+    & > .pu-swatch > .pu-swatch__shape {
+      width: 4px;
+      height: 8px;
+      border-radius: var(--pu-radius-xs);
+    }
+
+    & > .pu-swatch::before,
+    & > .pu-swatch > .pu-swatch__shape::before {
+      display: none;
+    }
+  }
+
+  .pu-stops__tag {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: calc(var(--pu-stops-inset) + var(--pu-stops-room) * var(--pu-stops-at));
+    z-index: var(--pu-z-raised);
+    translate: -50%;
+    padding: 3px 6px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .pu-stops__bin {
+    position: absolute;
+    top: calc(50% + var(--pu-stops-away) - 12px);
+    left: calc(var(--pu-stops-at) * 100% + var(--pu-stops-stop) / 2 + 10px);
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-danger);
+    pointer-events: none;
+  }
+
+  /* The chosen stop's row: its colour, its place, its bin. */
+  .pu-stops__edit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--pu-stops-place) auto;
+    gap: 6px;
+    align-items: center;
+    min-height: max(var(--pu-value-height), var(--pu-iconbutton));
+  }
+
+  .pu-stops__note {
+    margin: 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+  }
+
+  .pu-stops[data-state="disabled"] > :is(.pu-stops__head, .pu-stops__edit, .pu-stops__note) {
+    opacity: 0.4;
+
+    /* The whole is quiet once, not its parts again. */
+    & :is(.pu-iconbutton, .pu-colourvalue__field, .pu-value) {
+      opacity: 1;
+    }
+
+    & :is(.pu-stops__bar, .pu-stops__stop) {
+      cursor: var(--pu-cursor-arrow);
+    }
+  }
+
+  .pu-stops[data-state="loading"] .pu-stops__bar {
+    background: var(--pu-well);
+    cursor: inherit;
+    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1 alternate;
+  }
+
+  /* Lights shows its sequence as a bar with its tones ticked on it. Where a Stops stands in it with those ticks, that bar
+     is this one. */
+  .pu-lights__sequence:has(.pu-stops[data-ticks]) > .pu-lights__bar {
+    display: none;
+  }
+
+  /* A contrast theme keeps the gradient's own colours; what is chosen, focused or marked is the system's. */
+  @media (forced-colors: active) {
+    .pu-stops__paint,
+    .pu-stops__tick {
+      forced-color-adjust: none;
+    }
+
+    .pu-stops__bar {
+      outline: 1px solid CanvasText;
+    }
+
+    .pu-stops__tick[data-chosen] {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-stops__stop:focus-visible > .pu-swatch > .pu-swatch__shape {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-stops__tag,
+    .pu-stops__bin {
+      border: 1px solid CanvasText;
+    }
+  }
+}

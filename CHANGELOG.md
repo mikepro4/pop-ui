@@ -64,7 +64,10 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
   - Every count in it, on the rail, the chips, the heads and in the lists, is written by one word of the family, `LookingMessages`' `count`: its thousands apart ("2,839"), short from a hundred thousand ("133k", "1.2M"), cut and never rounded up. It asks nothing of the machine, so a server and any browser write the same; give your own to write them another way. A reader hears a chip's number itself.
   - `Chips` takes `counts="inline"`, the count after the word in quiet ink and not at its corner, and `writeCount(count)`, how it is written. An option of `Segmented` takes `keys`, the key that chooses it: shown with its name in its tooltip and said by `aria-keyshortcuts`; hearing it is yours.
   - New words in `LookingMessages`: `groups`, `nothingHere`, `nothingWith`, `showAll`, `allGroups` and `count`. New tokens: `--pu-librarybrowser-every` (the side of that button), `--pu-librarybrowser-card-compact` (88 px), `--pu-librarybrowser-most-compact` (8), `--pu-librarybrowser-pad` (the room at the sides of what it holds).
+- A gradient's stops (draft, `@mikepro4/pop-ui/draft`). `Stops`: a bar painted with the sequence, each stop a swatch on the lane under it, and under those the chosen one's colour (a bare `ColourValue`, with its picker), its place in percent and its bin. A press on the bar adds a stop of the colour shown there and holds it to be dragged on; a stop is dragged between its neighbours, never past one, the ends staying at 0 and 1; pulled 32 px off (60 under a finger) and let go it is taken away, the bar meanwhile showing what is left; never below two. ← → go from stop to stop, ⌥ ← → moves one by a hundredth (⇧ a tenth), ⌫ takes it away, ↵ and a double click open its picker, I picks from the screen, Esc gives a drag or a step back. Its menu adds in the widest stretch, spreads evenly, reverses, past eight takes half of them away, copies as CSS and pastes a CSS gradient (CSS's colour names and `transparent` too; read whole or not at all) or a list of codes. Under a finger a tap on the bar adds, a stop is held by a 44 px target, a swipe anywhere else scrolls, and the picker's sheet stays through the stops tapped. A stop may follow a named colour (its id third in the tuple) and is drawn with that colour of the moment. `closes` holds the two ends to one colour, `sample` paints the bar as your renderer reads a sequence, `ticks` marks other things' places over it, `alpha={false}` is for a renderer with no opacity. Every drag, held key, picker gesture and typed place is inputs and one commit, or one cancel; one gesture at a time. The value is never rewritten until something in it is changed: a list out of order, or that does not run from 0 to 1, is drawn as `orderStops` reads it. In a `ValueRow.Custom` it takes the row's name and is off with it. In `Lights`' `renderSequence`, given the lights' tones as `ticks`, it takes the place of the bar `Lights` draws there.
 - A sequence's sums (draft), which need neither React nor a page: `orderStops`, `addStop`, `moveStop`, `recolourStop`, `removeStop`, `evenStops`, `fewerStops`, `sampleStops` (its colours, evenly, mixed in OKLab), `stopsToCSS` (a `linear-gradient()` any browser paints the same) and `resolveStops` (each stop with its named colour of the moment, for your renderer).
+- `ColourMessages` has the words of `Stops`.
+- New tokens: `--pu-stops-bar`, `--pu-stops-lane`, `--pu-stops-stop` and `--pu-stops-off`, set by each density scope; and the part's own `--pu-stops-*`.
 
 ### Changed
 
@@ -141,6 +144,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - After `v0.2.0-rc.2`: a `Popover` whose `open` is yours, closed a moment after a press outside it, gives the keyboard back to its trigger where the press has left it in the popover or nowhere; it went to the page.
 - After `v0.2.0-rc.2`: the counts and other hints at the end of the lines of a menu and a list stand on the line of their words at a desk; they stood a pixel under it.
 - A finger's hold on a control of a `ValueRow.Custom` that has a menu of its own (a bare `ColourValue`) opens that menu alone: the row's no longer comes up over it.
+- A finger's hold on a control of a `ValueRow.Custom` that has a menu of its own (a bare `ColourValue`, `Stops`) opens that menu alone: the row's no longer comes up over it.
 
 ### Known issues
 
@@ -189,6 +193,11 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - Under a finger, a `Frame` by itself with a picture taller than the screen leaves no page beside it to scroll by, since every finger on its picture is the `Frame`'s: give it a narrower place. `Focus` and `Lights` hold theirs.
 - `Focus` does not turn a crop, and a value changed from outside during a drag is drawn when the drag ends, as a `Value`'s is.
 - `FontPicker` names a family, not its weight or its style: those are a `Select` beside it. Its preview is hidden by its own sheet on a phone held upright.
+- `Stops` mixes opacity as the time model does (`mixColour`): the colour and the opacity each by itself. CSS's own gradient weighs a colour by its opacity, so between a colour and a clear one `linear-gradient(in oklab, …)` of the same stops looks another way; `stopsToCSS` gives what the bar shows.
+- A sequence whose first stop is past 0, or whose last is before 1, is stretched to the whole way by `orderStops`, where CSS would leave its ends flat. Give your renderer `orderStops`' list (a warning says so in development).
+- `Lights` draws no opacity in its sequence: give `Stops` `alpha={false}` there.
+- `Stops`' bar and its lane read from left to right in every page.
+- `Stops` measures 71.4 kB gzip with the `ColourValue`, the picker and the `Value` it holds: 10.0 kB over a `ColourValue` alone, its sums and CSS's colour names among them (`Lights` has the names already). Its spec aimed at 3.
 
 ## 0.1.0 (2026-12-22)
 
