@@ -632,7 +632,7 @@ test('inside a context-menu provider the row’s menu is the provider’s: the t
     nouns: { layer: 'Layer' },
   });
   const got = heard();
-  const m = mount(h(ContextMenuProvider, { registry }, h(Host, { got })));
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Host, { got }) }));
   rightClick(rowEl('b')!);
   await waitReal(5);
   assert.deepEqual(words(m), ['Rename', 'Hide', 'Lock', 'Solo', 'Delete', 'Duplicate'], 'one menu: its own, then extend');
@@ -640,7 +640,7 @@ test('inside a context-menu provider the row’s menu is the provider’s: the t
   press(dom.document.activeElement!, 'Escape');
   await waitReal(5);
   m.unmount();
-  const n = mount(h(ContextMenuProvider, { registry }, h(Host, { got, more: { menu: false } })));
+  const n = mount(h(ContextMenuProvider, { registry, children: h(Host, { got, more: { menu: false } }) }));
   assert.equal(rowEl('b')!.getAttribute('data-menu'), 'layer');
   assert.equal(rowEl('b')!.getAttribute('data-menu-name'), 'Bravo');
   assert.equal(rowEl('b')!.getAttribute('data-layer-kind'), 'picture');
