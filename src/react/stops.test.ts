@@ -113,13 +113,18 @@ const tapKey = (name: string, more: KeyboardEventInit = {}): void => {
   key(name, more, 'keyup');
 };
 const focus = (el: HTMLElement) => act(async () => el.focus());
-/** A press on the bar or the lane at a share of the lane, then moves to others (with how far under the lane's top). */
+/** A press on the bar or the lane at a share of the lane, then moves to others (with how far under the lane's top). A finger's
+ *  first move comes at one go with its press: a machine kept busy between the two would make it a hold. */
 type Point = readonly [at: number, y?: number];
 async function drag(where: '.pu-stops__bar' | '.pu-stops__lane', points: readonly Point[], end: 'up' | 'esc' | 'none' = 'up', more: { pointerType?: string; pointerId?: number } = {}): Promise<void> {
   const element = at(where);
   const xy = ([share, y = 9]: Point) => [100 + share * 200, { y: where === '.pu-stops__bar' && y === 9 ? 110 : 120 + y, ...more }] as const;
   for (const [i, point] of points.entries()) {
     const [x, rest] = xy(point);
+    if (i === 0 && points.length > 1 && more.pointerType === 'touch') {
+      act(() => pointer(element, 'pointerdown', x, rest));
+      continue;
+    }
     await act(async () => pointer(element, i ? 'pointermove' : 'pointerdown', x, rest));
     if (i === 0) await act(async () => void element.dispatchEvent(new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true })));
     await frame();
@@ -955,6 +960,17 @@ test('what was being typed for one stop is kept for it when another is pressed, 
   }
 });
 
+test('a stop that goes as a number typed elsewhere is kept is not chosen by the press on it, with either button', async () => {
+  for (const button of [0, 2]) {
+    show({}, undefined, h(Value, { label: 'How many', value: 3, step: 1, resetValue: 3, onCommit: () => setValue([THREE[0]!, [1, '#d2467a']]) }));
+    await focus(at('input'));
+    await typeInto(at('input') as HTMLInputElement, '2');
+    await act(async () => pointer(stop(2), 'pointerdown', 300, { y: 129, button, buttons: button === 0 ? 1 : 2 }));
+    assert.deepEqual([names().length, to.chosen], [2, []], `button ${button}`);
+    cleanup();
+  }
+});
+
 test('and before a press on the bar begins, which then adds to what was typed and drags on', async () => {
   show();
   await drag('.pu-stops__lane', [[0.5]]);
@@ -1232,6 +1248,26 @@ test('pasted into a loop, its last takes the first’s colour; pasted where no o
   }
 });
 
+test('a pasted text that comes while something is typed: a place is kept first; a number elsewhere is left as it is, with the keyboard', async () => {
+  let land: (text: string) => void = () => {};
+  Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => new Promise((done) => (land = done)) } });
+  for (const where of ['here', 'elsewhere'] as const) {
+    const { field, kept } = await halfTyped(where);
+    press(at('.pu-stops__head .pu-iconbutton'));
+    press(line('Paste'));
+    await focus(field);
+    await typeInto(field, '30');
+    const [was, told] = [to.commits.length, kept.length];
+    await act(async () => land('#111111 #222222'));
+    assert.deepEqual([to.commits.slice(was).map((c) => places(c.value)), kept.length], [where === 'here' ? [[0, 0.3, 1], [0, 1]] : [[0, 1]], told], where);
+    if (where === 'elsewhere') {
+      same(dom.document.activeElement, field);
+      assert.equal(field.value, '30');
+    }
+    cleanup();
+  }
+});
+
 test('a pasted text that comes once it has gone is not taken', async () => {
   let land: (text: string) => void = () => {};
   Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { readText: () => new Promise((done) => (land = done)) } });
@@ -1393,16 +1429,22 @@ test('its words are the consumer’s to replace, and its numbers are written in 
 const touch = { pointerType: 'touch' };
 const finger = (props: Props = {}, beside?: ReactNode): Mounted => show(props, (host) => host.setAttribute('data-density', 'touch'), beside);
 /** The part with its second stop chosen, a number of the application's beside it, and `typed` in the place's field or in that
- *  number's; what the number was told is `kept`. */
-async function halfTyped(where: 'here' | 'elsewhere', typed = '20', props: Props = {}): Promise<{ field: HTMLInputElement; kept: number[] }> {
+ *  number's. What the number was told is `kept`; how many commits there had been, of both, as each stop was chosen, `before`. */
+async function halfTyped(where: 'here' | 'elsewhere', typed = '20', props: Props = {}): Promise<{ field: HTMLInputElement; kept: number[]; before: number[] }> {
   const kept: number[] = [];
-  finger({ start: THREE, ...props }, h('div', { id: 'beside' }, h(Value, { label: 'Width', value: 4, step: 1, resetValue: 0, onCommit: (c: Commit<number>) => void kept.push(c.value) })));
+  const before: number[] = [];
+  const onSelect = (i: number | null): void => {
+    to.chosen.push(i);
+    before.push(to.commits.length + kept.length);
+  };
+  finger({ start: THREE, onSelect, ...props }, h('div', { id: 'beside' }, h(Value, { label: 'Width', value: 4, step: 1, resetValue: 0, onCommit: (c: Commit<number>) => void kept.push(c.value) })));
   await focus(stop(1));
   to.chosen.length = 0;
+  before.length = 0;
   const field = at(where === 'here' ? '.pu-stops__edit .pu-value input' : '#beside input') as HTMLInputElement;
   await focus(field);
   await typeInto(field, typed);
-  return { field, kept };
+  return { field, kept, before };
 }
 /** A finger that comes down at a share of the lane and swipes, until the browser takes it for a scroll. */
 async function scroll(where: '.pu-stops__bar' | '.pu-stops__lane', share: number, by = -40): Promise<void> {
@@ -1439,7 +1481,8 @@ test('a page’s swipe that begins on the bar leaves a number half typed as it i
 test('a stop pressed while its place is being typed is still the one pressed, though what is kept moves it from under the pointer', async () => {
   for (const by of [{}, touch]) {
     await halfTyped('here');
-    await drag('.pu-stops__lane', [[0.5]], 'up', by);
+    if (by === touch) tap(0.5, '.pu-stops__lane');
+    else await drag('.pu-stops__lane', [[0.5]]);
     assert.deepEqual([to.commits.map((c) => places(c.value)), to.chosen], [[[0, 0.2, 1]], []]);
     same(dom.document.activeElement, stop(1));
     cleanup();
@@ -1473,6 +1516,157 @@ test('a press is on what is drawn: on a stop where its field’s ↑ has brought
   assert.deepEqual([to.commits.map((c) => [c.label, places(c.value)]), chosen()], [[['Move colour', [0, 0.6, 1]]], 1]);
 });
 
+/** The click a browser makes of a finger's press and lift, where they are near enough to each other. */
+const click = (share: number): void => fire(at('.pu-stops__lane'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 100 + share * 200, clientY: 129 }));
+/** What has been kept of `halfTyped`, the places of the stops, and which were chosen since. */
+const kept20 = (where: 'here' | 'elsewhere', kept: number[]): unknown[] => [where === 'here' ? to.commits.map((c) => places(c.value)[1]) : kept, places()[1], to.chosen];
+
+test('a page’s swipe that begins on the lane leaves a number half typed as it is and chooses no stop: beside them, up from one, down from one of two', async () => {
+  for (const [where, start, share, by] of [
+    ...(['here', 'elsewhere'] as const).flatMap((one) => [[one, THREE, 0.25, -40], [one, THREE, 0.25, 40], [one, THREE, 0.5, -40], [one, THREE, 1, -40]] as const),
+    ['elsewhere', [THREE[0]!, THREE[2]!], 0, 40],
+  ] as const) {
+    const { field, kept } = await halfTyped(where, '20', { start });
+    await scroll('.pu-stops__lane', share, by);
+    assert.deepEqual([to.commits.length, kept, to.chosen, field.value], [0, [], [], '20'], `${where}, from ${share}, ${by} px`);
+    same(dom.document.activeElement, field);
+    cleanup();
+  }
+});
+
+test('a finger’s tap on another stop, or a pen’s, does nothing at the press: once it is a tap, what is typed is kept for its own stop, and then the one tapped is chosen and has the keyboard', async () => {
+  for (const where of ['here', 'elsewhere'] as const)
+    // One that strays, further than a drag's slop and less than a browser's, is still a tap.
+    for (const [pointerType, stray] of [['touch', 0], ['touch', -9], ['pen', 0]] as const) {
+      const { field, kept, before } = await halfTyped(where);
+      // At one go: a machine kept busy between the press and the lift would make it a hold.
+      const does = (type: string, y: number): void => act(() => pointer(at('.pu-stops__lane'), type, 300, { y, pointerType }));
+      does('pointerdown', 129);
+      if (stray) does('pointermove', 129 + stray);
+      does('pointerup', 129 + stray);
+      assert.deepEqual([to.commits.length, kept, to.chosen], [0, [], []], `${where}, ${pointerType}`);
+      same(dom.document.activeElement, field);
+      click(1);
+      assert.deepEqual([...kept20(where, kept), before], [[where === 'here' ? 0.2 : 20], where === 'here' ? 0.2 : 0.5, [2], [1]], `${where}, ${pointerType}`);
+      same(dom.document.activeElement, stop(2));
+      cleanup();
+    }
+  // A click that no pointer made is of no press before it.
+  finger();
+  tap(1, '.pu-stops__lane');
+  await focus(stop(0));
+  act(() => stop(1).click());
+  assert.deepEqual(to.chosen, [2, 0]);
+});
+
+test('a finger’s drag of another stop keeps what is typed as it begins, and then carries that stop', async () => {
+  const start: Sequence = [[0, '#101418'], [0.35, '#d2467a'], [0.65, '#3cb4c8'], [1, '#f0c04a']];
+  for (const where of ['here', 'elsewhere'] as const) {
+    const { field, kept } = await halfTyped(where, '20', { start });
+    const does = (type: string, x: number): void => act(() => pointer(at('.pu-stops__lane'), type, x, { y: 129, ...touch }));
+    does('pointerdown', 230);
+    does('pointermove', 236);
+    assert.deepEqual([to.commits.length, kept, to.chosen, field.value], [0, [], [], '20'], 'under its slop');
+    does('pointermove', 250);
+    await frame();
+    assert.deepEqual([...kept20(where, kept), places()[2]], [[where === 'here' ? 0.2 : 20], where === 'here' ? 0.2 : 0.35, [2], 0.75]);
+    await lift('.pu-stops__lane', [0.75], touch);
+    assert.deepEqual([to.commits.length, places()[2], to.inputs.length], [where === 'here' ? 2 : 1, 0.75, 1]);
+    same(dom.document.activeElement, stop(2));
+    cleanup();
+  }
+});
+
+test('a finger’s hold on another stop chooses it as the menu opens, what is typed kept first; its lift is no tap, and the keyboard is on that stop as the menu closes', async () => {
+  for (const where of ['here', 'elsewhere'] as const) {
+    const { kept } = await halfTyped(where);
+    await drag('.pu-stops__lane', [[1]], 'none', touch);
+    await wait(480);
+    assert.deepEqual(kept20(where, kept), [[where === 'here' ? 0.2 : 20], where === 'here' ? 0.2 : 0.5, [2]]);
+    assert.ok(find('[role="menu"]')!.contains(dom.document.activeElement), 'the menu has the keyboard');
+    await lift('.pu-stops__lane', [1], touch);
+    click(1);
+    key('Escape');
+    assert.deepEqual([to.chosen, to.commits.length + kept.length], [[2], 1]);
+    same(dom.document.activeElement, stop(2));
+    cleanup();
+  }
+  // At a desk's density the menu has the keyboard as soon as it is drawn: the stop does not take it from there.
+  show();
+  await focus(stop(1));
+  await focus(at('.pu-stops__edit .pu-value input'));
+  await typeInto(at('.pu-stops__edit .pu-value input') as HTMLInputElement, '20');
+  await drag('.pu-stops__lane', [[1]], 'none', { pointerType: 'pen' });
+  await wait(480);
+  assert.deepEqual([places(), to.chosen], [[0, 0.2, 1], [1, 2]]);
+  assert.ok(find('[role="menu"]')!.contains(dom.document.activeElement), 'the menu has the keyboard');
+  key('Escape');
+  same(dom.document.activeElement, stop(2));
+  cleanup();
+  // The row's, where the part has no menu: its lift chooses nothing.
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  mount(h(ValueRow.Custom, { label: 'Fill', onReset() {}, children: h(One, { menu: false }) }), (host) => host.setAttribute('data-density', 'touch'));
+  lay();
+  await drag('.pu-stops__lane', [[1]], 'none', touch);
+  await wait(480);
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1);
+  await lift('.pu-stops__lane', [1], touch);
+  click(1);
+  assert.deepEqual(to.chosen, []);
+  cleanup();
+  // The bar's, over a stop, is not that stop's.
+  finger();
+  await drag('.pu-stops__bar', [[1]], 'none', touch);
+  await wait(480);
+  assert.deepEqual([menuLines().length > 0, to.chosen], [true, []]);
+  cleanup();
+  // A phone's own ask, beside the bar and its lane, is of no stop tapped before.
+  finger();
+  tap(1, '.pu-stops__lane');
+  await focus(stop(0));
+  fire(at('.pu-stops__head'), new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, ...touch, button: 0, clientX: 330, clientY: 110 }));
+  assert.deepEqual([menuLines().length > 0, to.chosen], [true, [2, 0]]);
+});
+
+test('a mouse’s press on another stop, with either button, keeps what is typed at once and then chooses; beside the stops it is nobody’s: kept as it lifts, and the field has the keyboard still', async () => {
+  for (const where of ['here', 'elsewhere'] as const) {
+    for (const button of [0, 2]) {
+      const on = await halfTyped(where);
+      if (button === 0) await drag('.pu-stops__lane', [[1]], 'none');
+      else await act(async () => pointer(stop(2), 'pointerdown', 300, { y: 129, button, buttons: 2 }));
+      assert.deepEqual([...kept20(where, on.kept), on.before], [[where === 'here' ? 0.2 : 20], where === 'here' ? 0.2 : 0.5, [2], [1]], `${where}, button ${button}`);
+      if (button === 0) same(dom.document.activeElement, stop(2));
+      cleanup();
+    }
+    const { field, kept } = await halfTyped(where);
+    await drag('.pu-stops__lane', [[0.25]], 'none');
+    assert.deepEqual([to.commits.length, kept, field.value], [0, [], '20']);
+    await lift('.pu-stops__lane', [0.25]);
+    assert.deepEqual(kept20(where, kept), [[where === 'here' ? 0.2 : 20], where === 'here' ? 0.2 : 0.5, []]);
+    same(dom.document.activeElement, field);
+    cleanup();
+  }
+});
+
+test('a word an input method is still at in the place’s field ends as another stop is pressed, and is kept for its own', async () => {
+  for (const how of ['a mouse', 'its right button', 'a finger'] as const) {
+    const { field } = await halfTyped('here', '3');
+    const word = (type: string): boolean => field.dispatchEvent(new dom.Event(type, { bubbles: true }));
+    act(() => void word('compositionstart'));
+    await typeInto(field, '20');
+    // As a browser does: the word ends, and then the field is left.
+    field.blur = () => {
+      word('compositionend');
+      Object.getPrototypeOf(field).blur.call(field);
+    };
+    if (how === 'a finger') tap(1, '.pu-stops__lane');
+    else if (how === 'a mouse') await drag('.pu-stops__lane', [[1]]);
+    else await act(async () => pointer(stop(2), 'pointerdown', 300, { y: 129, button: 2, buttons: 2 }));
+    assert.deepEqual(kept20('here', []), [[0.2], 0.2, [2]], how);
+    cleanup();
+  }
+});
+
 test('a finger’s tap by a side of the screen, where the system’s own swipes begin, adds nothing', async () => {
   finger();
   const wide = dom.innerWidth;
@@ -1501,13 +1695,13 @@ test('a finger drags a stop through the capture’s hand-over, and pulls it 60 p
   assert.equal(value.length, 2);
 });
 
-test('a finger’s swipe up from a stop is the page’s: nothing moves, nothing is taken away; nor by going up in a drag', async () => {
+test('a finger’s swipe up from a stop is the page’s: nothing moves, nothing is taken away, none is chosen; nor by going up in a drag', async () => {
   finger();
   implicitCapture(at('.pu-stops__lane'), stop(1));
   at('.pu-stops__lane').style.setProperty('--pu-stops-off', '60px');
   for (const [dx, dy] of [[0, -99], [0.04, -99], [-0.04, -40], [0, -200]] as const) {
-    await drag('.pu-stops__lane', [[0.5, 22], [0.5 + dx / 4, 22 + dy / 8], [0.5 + dx / 2, 22 + dy / 2], [0.5 + dx, 22 + dy]], 'up', touch);
-    assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, value === THREE], [0, 0, 0, true], `${dy} px`);
+    await drag('.pu-stops__lane', [[0.5, 22], [0.5 + dx / 4, 22 + dy / 4], [0.5 + dx / 2, 22 + dy / 2], [0.5 + dx, 22 + dy]], 'up', touch);
+    assert.deepEqual([to.inputs.length, to.commits.length, to.cancels.length, value === THREE, to.chosen], [0, 0, 0, true, []], `${dy} px`);
   }
   // Begun along the lane it is a drag, and however far up it goes the stop is only moved.
   await drag('.pu-stops__lane', [[0.5, 22], [0.6, 22], [0.6, -200]], 'none', touch);
@@ -1592,7 +1786,7 @@ test('with the picker’s sheet up, another stop tapped is the one in it, begun 
   await typeInto(code(), '#00aa00');
   key('Enter');
   assert.ok(find('.pu-colourpicker__before') !== null, 'the colour before, beside it');
-  await drag('.pu-stops__lane', [[1]], 'up', touch);
+  tap(1, '.pu-stops__lane');
   assert.deepEqual([chosen(), find('.pu-sheet') !== null, code().value, find('.pu-colourpicker__before') === null], [2, true, '#F0C04A', true]);
   await focus(code());
   await typeInto(code(), '#0000aa');

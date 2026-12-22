@@ -47,6 +47,7 @@ import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { keySteps } from './key-steps.ts';
+import { byPointer } from './lift-guard.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
@@ -60,6 +61,7 @@ import { writeValue } from './sums.ts';
 import { lookOf } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit, GestureKind, ValueEvents } from './types.ts';
+import { keepTyped } from './typing.ts';
 import { usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { Value, type Controlled } from './value.ts';
 
@@ -530,11 +532,13 @@ export function Stops(props: StopsProps): JSX.Element {
       })),
     [],
   );
-  /** Ends whatever is in hand, with its commit; what is being typed first (the browser would leave its field only once
-   *  this press is over). `inside`: only what is typed in this part's row. */
-  const settle = (inside = false): void => {
+  /** Ends whatever is in hand, with its commit; what is being typed first. `on`: what has been pressed, given by a press that
+   *  acts before it has ended, for only then would what is typed anywhere else be kept by itself (typing.ts). The field of
+   *  this part's own row is left: the row may be another stop's next, and an input method's word is kept as its field is left. */
+  const settle = (on: Element | null = null): void => {
+    keepTyped(on);
     const field = typedFieldAt(root.current?.ownerDocument.activeElement ?? null);
-    if (field && (!inside || root.current?.contains(field))) field.blur();
+    if (field && root.current?.contains(field)) field.blur();
     steps.leave();
     run.settle();
   };
@@ -589,14 +593,16 @@ export function Stops(props: StopsProps): JSX.Element {
   /** Half of a stop's swatch as it is drawn (px): a tick's too, where there are many. */
   const halfOf = (index: number): number => ((options.get(index)?.firstElementChild as HTMLElement | null | undefined)?.offsetWidth || 12) / 2;
 
-  /** The press that began last on the stage: by what, and when; and the stop it came down on (-1 for none), of those drawn then. */
-  const pressed = useRef<{ by: string; at: number; stop: number; of: Sequence }>({ by: '', at: 0, stop: -1, of: [] });
+  /** The press that began last on the stage: by what, when, and on what; and the stop it came down on (-1 for none), of those
+   *  drawn then. */
+  const pressed = useRef<{ by: string; at: number; on: Element | null; stop: number; of: Sequence }>({ by: '', at: 0, on: null, stop: -1, of: [] });
   const readPress = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const track = lane.current;
     const box = track?.getBoundingClientRect();
     const place = box ? share((event.clientX - box.left) / (box.width || 1)) : 0;
-    const reach = track?.contains(event.target as Element) ? () => REACH[event.pointerType === 'touch' ? 'touch' : 'mouse'] : halfOf;
-    pressed.current = { by: event.pointerType, at: event.timeStamp, stop: latest.current.props.mixed ? -1 : nearestTo(place, reach), of: drawn() };
+    const on = event.target as Element;
+    const reach = track?.contains(on) ? () => REACH[event.pointerType === 'touch' ? 'touch' : 'mouse'] : halfOf;
+    pressed.current = { by: event.pointerType, at: event.timeStamp, on, stop: latest.current.props.mixed ? -1 : nearestTo(place, reach), of: drawn() };
   };
   /** That stop, wherever it now stands: a place typed for it, kept as the press leaves its field, moves it from under the
    *  pointer; what else a press ends may take it away. */
@@ -663,26 +669,33 @@ export function Stops(props: StopsProps): JSX.Element {
     onCancel: (gesture) => run.drop(gesture),
   });
 
+  /** Takes hold of the stop pressed, if one was: it is chosen, and has the keyboard, unless a menu is about to take it. What
+   *  is typed, a key held, and the picker of a stop still dragged by another finger end here. A mouse's press does so at once;
+   *  a finger's may be a swipe of the page, and does so when it carries the stop, holds it or has been a tap. */
+  const grasp = (keys = true): void => {
+    const track = lane.current;
+    if (!track || pressed.current.stop < 0) return;
+    settle(pressed.current.on);
+    const near = stopPressed();
+    if (near < 0) return;
+    grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track), aside: pressed.current.by !== 'touch' };
+    choose(near);
+    if (keys) giveKeys(true);
+  };
   const laneDrag = usePointerDrag<HTMLDivElement>({
     // A finger holds the stops; beside them its swipe scrolls what the lane stands in.
     touchAction: 'pan-y',
     disabled: off,
     onPress: (at) => {
       grip.current = null;
-      const track = lane.current;
-      if (!track) return;
-      // What is typed, a key held, and the picker of a stop still dragged by another finger end here.
-      settle();
-      const near = stopPressed();
-      if (near < 0) return;
-      grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track), aside: at.pointerType !== 'touch' };
-      choose(near);
-      giveKeys(true);
+      if (at.pointerType === 'mouse') grasp();
     },
+    // A finger's swipe up scrolls the page, and one down where no stop can be pulled off; where the browser cannot be told so
+    // it is nothing. No drag begins so, nor beside the stops, and what is being typed anywhere is left as it is.
+    accept: (at) => pressed.current.stop >= 0 && (at.pointerType !== 'touch' || Math.abs(at.dx) >= Math.abs(at.dy) || (at.dy > 0 && drawn().length > 2)),
     onStart: (at): boolean => {
-      // A finger's swipe up scrolls the page, and where the browser cannot be told so it is nothing: no drag begins so.
-      if (!grip.current || (at.pointerType === 'touch' && -at.dy > Math.abs(at.dx))) return false;
-      return run.begin(at.gesture, words.moveStop, grip.current.index, { letGo: laneDrag.cancel }) !== null;
+      if (!grip.current) grasp();
+      return grip.current !== null && run.begin(at.gesture, words.moveStop, grip.current.index, { letGo: laneDrag.cancel }) !== null;
     },
     onMove: (at) => carry(at, at.y),
     onEnd: (at, moved) => {
@@ -693,7 +706,10 @@ export function Stops(props: StopsProps): JSX.Element {
   // Bound once: a ref made anew each drawing would listen again each time.
   const laneRef = useMemo(() => joinRefs<HTMLDivElement | null>(lane, laneDrag.ref), [laneDrag.ref]);
 
-  /** A finger's tap on the bar: its press, which may be a swipe's, does nothing yet. */
+  /** A finger's tap on a stop, and one on the bar: its press, which may be a swipe's, does nothing yet. */
+  const onLaneClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    if (pressed.current.by !== 'mouse' && byPointer(event.nativeEvent)) grasp();
+  };
   const onBarClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const track = lane.current;
     const view = track?.ownerDocument.defaultView;
@@ -729,7 +745,7 @@ export function Stops(props: StopsProps): JSX.Element {
       return;
     }
     const fit = fewerStops(p.alpha === false ? read.map(([at, hex]): ColourStop => [at, hex.slice(0, 7)]) : read, p.max ?? 128);
-    settle(true);
+    settle();
     act(() => fit, 'menu', w.pasteStops, 0);
   };
   const lines: MenuEntry[] = [
@@ -754,8 +770,10 @@ export function Stops(props: StopsProps): JSX.Element {
   const hosted = useOwnMenu(stage, loading ? [] : menu, 'stops', {
     name: label,
     disabled: loading,
-    // A hold is not a drag any more: moving on after it carries nothing.
-    before: () => {
+    before: (how) => {
+      // Of a stop a finger has held: chosen, for the menu is asked of it.
+      if (how === 'touch' && lane.current?.contains(pressed.current.on)) grasp(false);
+      // A hold is not a drag any more: moving on after it carries nothing.
       barDrag.cancel();
       laneDrag.cancel();
     },
@@ -956,8 +974,10 @@ export function Stops(props: StopsProps): JSX.Element {
               // A right press on a stop chooses it: the menu that follows is asked of it.
               const index = event.button === 2 || event.ctrlKey ? indexIn(event.target) : -1;
               if (index < 0) return;
-              settle();
-              choose(index);
+              pressed.current.stop = index;
+              settle(event.target as Element);
+              const near = stopPressed();
+              if (near >= 0) choose(near);
             },
             ...hosted.handlers,
             onKeyDown: undefined,
@@ -997,6 +1017,7 @@ export function Stops(props: StopsProps): JSX.Element {
                 holds.current = null;
                 promised.current = null;
               },
+              onClick: onLaneClick,
               onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => {
                 if (!off && indexIn(event.target) >= 0) colour.current?.open();
               },
@@ -1030,7 +1051,10 @@ export function Stops(props: StopsProps): JSX.Element {
         // whose menu is the browser's: a right click's, and the one a phone asks for once a tap has selected the number.
         ...ownEvents({
           onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-            if (!typedFieldAt(event.target as Element)) hosted.handlers.onContextMenu(event);
+            if (typedFieldAt(event.target as Element)) return;
+            // Of no stop pressed before.
+            if (!stage.current?.contains(event.target as Element)) pressed.current.stop = -1;
+            hosted.handlers.onContextMenu(event);
           },
         }),
       },
