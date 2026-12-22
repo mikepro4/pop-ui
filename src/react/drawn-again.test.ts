@@ -50,6 +50,10 @@ import { PanelGroup } from './panel-group.ts';
 import { PictureField } from './picture-field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { Popover } from './popover.ts';
+import { ProgressRing } from './progress-ring.ts';
+import { ReadinessBadge } from './readiness-badge.ts';
+import { ReadinessList } from './readiness-list.ts';
+import { createReadiness } from './readiness-store.ts';
 import { RestOptions } from './rest-options.ts';
 import { Section } from './section.ts';
 import { Segmented } from './segmented.ts';
@@ -121,6 +125,8 @@ const LIGHTS = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 1.78, reading: '
 const KINDS = { t: { name: 'Text', icon: Icon, hue: 1 } };
 const NODES = [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 't', name: 'Title' }] }];
 const TABS = [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion' }];
+const NEEDED = createReadiness();
+NEEDED.set({ id: 'f', kind: 'font', name: 'Sans One', state: 'failed', reason: 'The server did not answer' });
 const OPTIONS = [{ id: 'o', name: 'Dusk', why: 'Softer', picture: h('i') }, { id: 'p', name: 'Noon', why: 'Harder', picture: h('i') }];
 
 /** What stands on a timeline's moments, in one. */
@@ -181,6 +187,9 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   PictureField: (n, ref) => h(PictureField, { label: 'Photo', value: { name: `boat ${n}.png` }, onChoose: () => on(), ref } as never),
   PlainLights: (n, ref) => h(PlainLights, { value: { ...LIGHTS, turn: n }, ratio: 1.78, ref } as never),
   Popover: (n, ref) => h(Popover, { label: 'Key', open: true, onOpenChange: on, trigger: h('button', { type: 'button' }, 'Key'), children: `words ${n}`, ref } as never),
+  ProgressRing: (n) => h(ProgressRing, { value: n / 40, label: 'Export' } as never),
+  ReadinessBadge: (n) => h(ReadinessBadge, { store: NEEDED, rest: `Saved ${n}`, onOpen: () => on() } as never),
+  ReadinessList: (n) => h(ReadinessList, { store: NEEDED, kinds: { font: { name: 'Font', plural: `Fonts ${n}` } }, anchor: { x: 10, y: 10 }, onPick: () => on(), onRetry: () => on(), onClose: () => on() } as never),
   RestOptions: (n, ref) => h(RestOptions, { label: 'Others', options: [{ id: 'o', name: `Item ${n}`, why: 'Softer', picture: h('i') }], onKeep: () => on(), ref } as never),
   Section: (n, ref) => h(Section, { title: `Glow ${n}`, children: 'rows', ref } as never),
   Segmented: (_, ref) => h(Segmented, { label: 'Fit', value: 'fill', options: ['fill', 'crop'], onCommit: () => on(), ref } as never),
@@ -207,7 +216,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'ProgressRing', 'ReadinessBadge', 'ReadinessList', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 

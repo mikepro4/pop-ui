@@ -46,6 +46,7 @@
 @import "./components/tabs.css";
 @import "./components/top-bar.css";
 @import "./components/skeleton.css";
+@import "./components/readiness.css";
 @import "./components/key-hint.css";
 @import "./components/inspector.css";
 @import "./components/layers.css";

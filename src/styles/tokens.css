@@ -230,6 +230,15 @@
     --pu-skeleton-last: 60%;
     --pu-spinner-track: 25%;
     --pu-spinner-sweep: 270deg;
+    /* What has come of something, from 0 to 1: a ProgressRing's share, which a store of loading writes on whatever shows
+       it, and the share of one thing in a list of them. The ring's line (2 px at the large size). */
+    --pu-ready-share: 0;
+    --pu-ready-p: 0;
+    --pu-ring-line: 1.5px;
+    /* The list of what a piece needs: how wide it is, how tall at most, and the bar of a thing that is coming. */
+    --pu-ready-list: 480px;
+    --pu-ready-most: 548px;
+    --pu-ready-bar: 32px;
     /* The inspector: the names' column under 252 px of its own width (from 320 it is --pu-row-name-wide), the width of a
        flyout beside its rail, how strongly its subject's tile shows the kind's hue. */
     --pu-inspector-name-least: 64px;
