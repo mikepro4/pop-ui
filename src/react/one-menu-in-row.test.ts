@@ -1,9 +1,11 @@
 // Every part that answers a hold, standing in a row that has a menu of its own (ValueRow.Custom): one hold opens one
-// menu, and it is the part's; so does a right click, and ⇧ F10 or the Menu key. The last test reads the sources, so that
-// a part written later is walked too.
+// menu, and it is the part's; so does a right click, and ⇧ F10 or the Menu key. Where a part has nothing to answer a
+// hold with (beside its tabs, on a picture with no menu), the hold is the row's. A finger then rests on every kind of
+// place of every part, for what no stage names. The last test reads the sources, so that a part written later is
+// walked too.
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, mount, rightClick } from './render.test-helper.ts';
-import { useTestClock } from './clock.test-helper.ts';
+import { runFrame, useTestClock } from './clock.test-helper.ts';
 import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -17,6 +19,7 @@ import { Dial } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
 import { EaseRow } from './ease-row.ts';
 import { FontPicker } from './font-picker.ts';
+import { Focus } from './focus-point.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
 import { IconButton } from './icon-button.ts';
@@ -67,34 +70,58 @@ type Stage = {
   on: string;
   /** What has the keyboard, when it is something else; null: its menu is not asked for by a key there. */
   keys?: string | null;
-  /** What a hold opens. `own` (the default): one menu, the part's. `row`: the part has none in a row, and the row's is
-   *  the one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu. */
+  /** What a hold opens. `own` (the default): one menu, the part's. `row`: the part has none there, and the row's is the
+   *  one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu. */
   opens?: 'own' | 'row' | 'asks' | 'name';
-  /** What a right click opens, where a hold shows a name. */
+  /** What a right click opens, where that is not what a hold does. `none`: neither a menu of ours nor the browser's. */
   right?: 'row' | 'none';
+  /** Drawn so at a desk alone: under a finger the part has another form. */
+  desk?: boolean;
 };
+const NUMBER = { label: 'Own', value: 34, min: 0, max: 90, step: 1, resetValue: 12, onCommit: noop };
+const HANDLE = { kind: 'point', label: 'Own', x: 0.35, y: 0.62, onInput: noop, onCommit: noop } as const;
+const DIAL_OFF = (): ReactNode => h(Dial, { ...NUMBER, disabled: true, onMenu: () => void (asked += 1) });
+const EASINGS = (): ReactNode => h(EaseLibrary, { onPick: noop });
+const CURVES = { tracks: [TRACK], length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: noop };
+const EDITOR = (): ReactNode => h(CurveEditor, { ...CURVES, library: false });
+const EDITOR_AND_EASINGS = (): ReactNode => h(CurveEditor, CURVES);
+const LIGHTS = (): ReactNode => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never);
+const NAMED_HANDLE = (): ReactNode => h(Frame, { title: 'Picture' }, h(Handle, HANDLE));
+const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
   { part: 'Chips', file: 'chips.ts', on: '.pu-chips button', keys: null, opens: 'row', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }], onCommit: noop }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
   { part: 'ColourValue, with a row of its own', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
-  { part: 'CurveEditor', file: 'curve-editor.ts', on: '.pu-curves__svg', keys: '.pu-curves [data-pu-key]', tree: () => h(CurveEditor, { tracks: [TRACK], length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: noop }) },
-  { part: 'Dial', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'asks', tree: () => h(Dial, { label: 'Own', value: 0.5, min: 0, max: 1, step: 0.01, resetValue: 0, onCommit: noop, onMenu: () => void (asked += 1) }) },
-  { part: 'EaseLibrary', file: 'ease-library.ts', on: '[role="option"]', keys: null, tree: () => h(EaseLibrary, { onPick: noop }) },
+  { part: 'CurveEditor', file: 'curve-editor.ts', on: '.pu-curves__svg', keys: '.pu-curves [data-pu-key]', tree: EDITOR },
+  { part: 'CurveEditor, a number of it', file: 'curve-editor.ts', on: '.pu-curves .pu-value', keys: '.pu-curves .pu-value [role="spinbutton"]', desk: true, tree: EDITOR },
+  { part: 'CurveEditor, an easing of its library', file: 'curve-editor.ts', on: '.pu-curves [data-pu-item]', keys: null, desk: true, tree: EDITOR_AND_EASINGS },
+  { part: 'Dial', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'asks', tree: () => h(Dial, { ...NUMBER, onMenu: () => void (asked += 1) }) },
+  { part: 'Dial that is off, its name', file: 'dial.ts', on: '.pu-dial__name', keys: null, opens: 'row', right: 'none', tree: DIAL_OFF },
+  { part: 'Dial that is off, its figure', file: 'dial.ts', on: '.pu-dial__figure', keys: null, opens: 'row', right: 'none', tree: DIAL_OFF },
+  { part: 'EaseLibrary', file: 'ease-library.ts', on: '[role="option"]', keys: null, tree: EASINGS },
+  { part: 'EaseLibrary, a group’s title', file: 'ease-library.ts', on: '.pu-easelibrary__title', keys: null, opens: 'row', right: 'none', tree: EASINGS },
   { part: 'EaseRow', file: 'ease-row.ts', on: '.pu-easerow__glyph', tree: () => h(EaseRow, { label: 'Own', ease: 'out', onCommit: noop }) },
   { part: 'FontPicker', file: 'font-picker.ts', on: '.pu-select__field', tree: () => h(FontPicker, { label: 'Own', families: [{ family: 'A face' }], value: 'A face', onCommit: noop }) },
   { part: 'Frame', file: 'frame.ts', on: '.pu-frame__picture', keys: null, tree: () => h(Frame, { title: 'Own', menu: LINES }) },
-  { part: 'Handle', file: 'handle.ts', on: '.pu-handle', tree: () => h(Frame, { title: 'Picture' }, h(Handle, { kind: 'point', label: 'Own', x: 0.5, y: 0.5, onInput: noop, onCommit: noop, menu: LINES })) },
+  { part: 'Frame with no menu', file: 'frame.ts', on: '.pu-frame__picture', keys: null, opens: 'row', right: 'none', tree: () => h(Frame, { title: 'Own' }) },
+  { part: 'Frame with no menu, beside its handle', file: 'frame.ts', on: '.pu-frame__picture', keys: null, opens: 'row', right: 'none', tree: NAMED_HANDLE },
+  { part: 'Handle', file: 'handle.ts', on: '.pu-handle', tree: () => h(Frame, { title: 'Picture' }, h(Handle, { ...HANDLE, menu: LINES })) },
+  { part: 'Handle with no menu', file: 'handle.ts', on: '.pu-handle', keys: null, opens: 'name', right: 'none', tree: NAMED_HANDLE },
   { part: 'IconButton', file: 'icon-button.ts', on: '.pu-iconbutton', tree: () => h(IconButton, { icon: Icon, label: 'Own', menu: LINES }) },
   { part: 'IconButton with no menu', file: 'icon-button.ts', on: '.pu-iconbutton', keys: null, opens: 'name', right: 'row', tree: () => h(IconButton, { icon: Icon, label: 'Own' }) },
   { part: 'Inspector, its subject', file: 'inspector.ts', on: '.pu-inspector__word', keys: '.pu-inspector__subject button', tree: () => h(Inspector, { subject: { kind: 'one', name: 'Own' }, menu: LINES, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, children: null } as never) },
   { part: 'Keyframe', file: 'keyframe.ts', on: '.pu-keyframe', tree: () => h(Keyframe, { state: 'none', label: 'Own', onToggle: noop }) },
   { part: 'Layers', file: 'layer-row.ts', on: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onRename: noop } as never) },
+  { part: 'Layers that are only read', file: 'layer-row.ts', on: '[role="treeitem"]', opens: 'row', right: 'none', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop } as never) },
   { part: 'LayersRail', file: 'layers-rail.ts', on: '.pu-layersrail__tile', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop, onHide: noop } as never) },
+  { part: 'LayersRail that is only read', file: 'layers-rail.ts', on: '.pu-layersrail__tile', opens: 'row', right: 'none', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop } as never) },
   { part: 'LibraryBrowser', file: 'library-browser.ts', on: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Own' }], renderPicture: () => null, onAdd: noop } as never) },
-  { part: 'Lights, their ground', file: 'lights.ts', on: '.pu-lights__ground', keys: null, tree: () => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never) },
-  { part: 'Lights, one in their list', file: 'lights.ts', on: '.pu-lights__name', keys: null, tree: () => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never) },
+  { part: 'Lights, their ground', file: 'lights.ts', on: '.pu-lights__ground', keys: null, tree: LIGHTS },
+  { part: 'Lights, the handle of one', file: 'lights.ts', on: '.pu-lights .pu-handle', tree: LIGHTS },
+  { part: 'Lights, one in their list', file: 'lights.ts', on: '.pu-lights__name', keys: null, tree: LIGHTS },
+  { part: 'Lights, the strength of one', file: 'lights.ts', on: '.pu-lights__amount .pu-value', keys: '.pu-lights__amount [role="slider"]', tree: LIGHTS },
   { part: 'ListItem', file: 'list-item.ts', on: '.pu-listitem__row', tree: () => h(ListItem.List, { label: 'List', order: ['a'], onMove: noop, children: h(ListItem, { key: 'a', id: 'a', label: 'Own', onRemove: noop }) }) },
   { part: 'Panel', file: 'panel.ts', on: '#ground', keys: '#own', tree: () => h(Panel, { id: 'own', title: 'Own', menu: LINES, children: h('div', { id: 'ground' }) }) },
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
@@ -103,14 +130,40 @@ const STAGES: Stage[] = [
   { part: 'Stops', file: 'stops.ts', on: '.pu-stops__stop', tree: () => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'Swatch', file: 'swatch.ts', on: '.pu-swatch', tree: () => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: noop, menu: LINES }) },
   { part: 'Tabs', file: 'tabs.ts', on: '[role="tab"]', keys: null, opens: 'name', right: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A', icon: Icon }], value: 'a', onValue: noop } as never) },
-  { part: 'Timeline', file: 'timeline.ts', on: '[data-pu-key="b"]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never) },
-  { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { label: 'Own', look: 'track', min: 0, max: 1, step: 0.01, resetValue: 0, value: 0.5, onCommit: noop }) },
+  { part: 'Tabs, beside them', file: 'tabs.ts', on: '[role="tablist"]', keys: null, opens: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A' }], value: 'a', onValue: noop } as never) },
+  { part: 'Timeline', file: 'timeline.ts', on: '[data-pu-key="b"]', tree: TIMELINE },
+  { part: 'Timeline, a row’s diamond', file: 'timeline.ts', on: '.pu-timeline .pu-keyframe', tree: TIMELINE },
+  { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', right: 'none', tree: TIMELINE },
+  { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
   { part: 'ValueRange', file: 'value-range.ts', on: '.pu-range', keys: '.pu-range__end', opens: 'row', tree: () => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], onCommit: noop }) },
-  { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { label: 'Own', look: 'track', min: 0, max: 1, step: 0.01, resetValue: 0, value: 0.5, onCommit: noop }) },
+  { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { ...NUMBER, look: 'track' }) },
+];
+/** Parts in other states, where a finger rests on every kind of place too: off, only read, or given a menu with no lines. */
+const STATES: Pick<Stage, 'part' | 'tree'>[] = [
+  { part: 'BezierPad that is off', tree: () => h(BezierPad, { ease: 'out', onCommit: noop, disabled: 'Not now' }) },
+  { part: 'Chips, one with a reason', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X', disabled: 'Not now' }], onCommit: noop }) },
+  { part: 'EaseRow, a menu with no lines', tree: () => h(EaseRow, { label: 'Own', ease: 'out', onCommit: noop, menu: [] }) },
+  { part: 'Focus', tree: () => h(Focus, { label: 'Own', picture: () => null, ratio: 1.5, value: { x: 0.4, y: 0.6 }, onCommit: noop } as never) },
+  { part: 'Frame, a menu with no lines', tree: () => h(Frame, { title: 'Own', menu: [] }, h(Handle, { ...HANDLE, menu: [] })) },
+  { part: 'Handle that is off', tree: () => h(Frame, { title: 'Picture' }, h(Handle, { ...HANDLE, disabled: true })) },
+  { part: 'IconButton, a menu with no lines', tree: () => h(IconButton, { icon: Icon, label: 'Own', menu: [] }) },
+  { part: 'Layers that only move', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onMove: noop } as never) },
+  { part: 'Panel, a menu with no lines', tree: () => h(Panel, { id: 'own', title: 'Own', menu: [], children: null }) },
+  { part: 'Section, a menu with no lines', tree: () => h(Section, { title: 'Own', menu: [], children: null }) },
+  { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
 ];
 
+/** The names shown over what is held. */
+const names = (): number => dom.document.querySelectorAll('[role="tooltip"]').length;
 const menus = (): (string | null)[] => [...dom.document.querySelectorAll('[role="menu"]')].map((menu) => menu.getAttribute('aria-label') ?? menu.closest('[aria-label]')?.getAttribute('aria-label') ?? null);
 let pointers = 300;
+
+/** Time passes, on both clocks: a name that was shown has gone, and the next press is no double tap of the last. */
+const later = (): Promise<void> =>
+  act(async () => {
+    mock.timers.tick(5000);
+    for (let i = 0; i < 40; i += 1) runFrame();
+  });
 
 async function hold(on: Element): Promise<void> {
   const at = { pointerType: 'touch', pointerId: (pointers += 1), y: 12 };
@@ -131,13 +184,13 @@ const show = (stage: Stage, density: 'compact' | 'touch'): Element => {
 function one(stage: Stage, how: string): void {
   const opens = stage.opens ?? 'own';
   const open = menus();
-  if (opens === 'asks' || opens === 'name') return assert.deepEqual([open, asked], [[], opens === 'asks' ? 1 : 0], `${stage.part}: ${how}`);
+  if (opens === 'asks' || opens === 'name') return assert.deepEqual([open, asked, names()], [[], opens === 'asks' ? 1 : 0, opens === 'name' ? 1 : 0], `${stage.part}: ${how}`);
   assert.equal(open.length, 1, `${stage.part}: ${how} opens one menu, not ${JSON.stringify(open)}`);
   assert.equal(open[0] === 'Row menu', opens === 'row', `${stage.part}: ${how} opens ${open[0]}`);
 }
 
 for (const density of ['compact', 'touch'] as const)
-  for (const stage of STAGES)
+  for (const stage of STAGES.filter((stage) => density === 'compact' || !stage.desk))
     test(`${stage.part} in a row, ${density === 'touch' ? 'under a finger' : 'on a desk with a screen that is touched'}: a hold has one answer`, async () => {
       await hold(show(stage, density));
       one(stage, 'a hold');
@@ -147,7 +200,7 @@ for (const stage of STAGES)
   test(`${stage.part} in a row: a right click and ⇧ F10 have one answer`, async () => {
     const event = rightClick(show(stage, 'compact'));
     assert.ok(event.defaultPrevented, 'never the browser’s own');
-    if (stage.right) assert.deepEqual(menus(), ['Row menu']);
+    if (stage.right) assert.deepEqual(menus(), stage.right === 'row' ? ['Row menu'] : []);
     else one(stage, 'a right click');
     if (stage.keys === null) return;
     cleanup();
@@ -157,6 +210,83 @@ for (const stage of STAGES)
     await act(async () => key(focused, 'keydown', 'F10', { shiftKey: true }));
     one(stage, '⇧ F10');
   });
+
+// One finger, on every kind of place of a part (one of each class): its hold is answered by one thing that is seen (a
+// menu, a name, a question, the thing lifted) with one tick, or by nothing and no tick. A hold that ticks and shows
+// nothing has taken the row's menu away. A right click, and ⇧ F10 on what takes focus, open one menu at the most.
+// Each tree once; the editor without its library, which is drawn again too slowly for so many presses.
+const TREES = [...STAGES, ...STATES].filter((stage, i, all) => stage.tree !== EDITOR_AND_EASINGS && all.findIndex(({ tree }) => tree === stage.tree) === i);
+for (const { part, tree } of TREES)
+  test(`${part}: wherever a finger rests on it, one thing answers`, async () => {
+    let ticks = 0;
+    Object.defineProperty(dom.window.navigator, 'vibrate', { configurable: true, value: () => (ticks += 1) > 0 });
+    mount(h(ValueRow.Custom, { label: 'Row', onReset: noop, onKey: noop, children: h('div', { id: 'part' }, tree()) }));
+    const been = new Set<string>();
+    const next = (): Element | undefined => [...dom.document.querySelectorAll('#part [class]')].find((el) => !been.has(el.getAttribute('class')!) && been.add(el.getAttribute('class')!));
+    const close = async (): Promise<void> => {
+      for (let i = 0; i < 3 && menus().length; i += 1) await act(async () => key(dom.document.activeElement ?? dom.document.body, 'keydown', 'Escape'));
+      act(() => (dom.document.activeElement as HTMLElement | null)?.blur());
+      await later();
+      assert.deepEqual([menus(), names()], [[], 0], `${part}: closed again`);
+    };
+    for (let el = next(); el; el = next()) {
+      const place = `${part}: ${el.tagName.toLowerCase()}.${el.getAttribute('class')}`;
+      asked = ticks = 0;
+      const at = { pointerType: 'touch', pointerId: (pointers += 1), y: 12 };
+      const held = el;
+      await act(async () => pointer(held, 'pointerdown', 20, at));
+      await act(async () => mock.timers.tick(460));
+      const lifted = dom.document.querySelector('#part [data-lifted], #part [data-dragging]') !== null;
+      await act(async () => pointer(held, 'pointerup', 20, at));
+      // A menu with no lines is an empty box: nothing.
+      const seen = [...dom.document.querySelectorAll('[role="menu"]')].filter((menu) => menu.querySelector('[role^="menuitem"]')).length + names() + asked;
+      assert.ok(seen <= 1, `${place}: ${JSON.stringify(menus())}, ${names()} names, asked ${asked}`);
+      assert.equal(ticks, seen || lifted ? 1 : 0, `${place}: ${ticks} ticks, and ${seen || lifted ? 'one thing' : 'nothing'} is seen`);
+      await close();
+      rightClick(held);
+      assert.ok(menus().length <= 1, `${place}: a right click opens ${JSON.stringify(menus())}`);
+      await close();
+      if (!held.isConnected || !held.matches('button, input, [tabindex]')) continue;
+      act(() => (held as HTMLElement).focus());
+      await act(async () => key(held, 'keydown', 'F10', { shiftKey: true }));
+      assert.ok(menus().length <= 1, `${place}: ⇧ F10 opens ${JSON.stringify(menus())}`);
+      await close();
+    }
+  });
+
+const inRow = (child: ReactNode): void => void mount(h(ValueRow.Custom, { label: 'Row', onReset: noop, onKey: noop, children: child }));
+
+test('a dial that still runs on after a flick: a finger resting on its name opens no menu, the row’s neither', async () => {
+  asked = 0;
+  inRow(h(Dial, { ...NUMBER, step: 0.02, onMenu: () => void (asked += 1) }));
+  const ruler = dom.document.querySelector('.pu-dial__ruler')!;
+  const flick = { pointerType: 'touch', pointerId: (pointers += 1) };
+  await act(async () => pointer(ruler, 'pointerdown', 600, flick));
+  for (const x of [590, 570, 550, 530]) {
+    await act(async () => pointer(ruler, 'pointermove', x, flick));
+    await act(async () => runFrame());
+  }
+  await act(async () => pointer(ruler, 'pointerup', 530, flick));
+  const name = dom.document.querySelector('.pu-dial__name')!;
+  await hold(name);
+  assert.ok(dom.document.querySelector('.pu-dial[data-running]'), 'it runs still');
+  assert.deepEqual([menus(), asked], [[], 0]);
+});
+
+test('a picture with no menu: a tap is a press on it, and a hold is the row’s alone, no press as it lifts', async () => {
+  const told: string[] = [];
+  inRow(h(Frame, { title: 'Own', onPicture: (_at, how) => void told.push(how) }));
+  const picture = dom.document.querySelector('.pu-frame__picture')!;
+  const at = { pointerType: 'touch', pointerId: 1, y: 12 };
+  await act(async () => pointer(picture, 'pointerdown', 20, at));
+  await act(async () => pointer(picture, 'pointerup', 20, at));
+  assert.deepEqual([told, menus()], [['press'], []]);
+  await later();
+  await act(async () => pointer(picture, 'pointerdown', 20, at));
+  await act(async () => mock.timers.tick(460));
+  await act(async () => pointer(picture, 'pointerup', 20, at));
+  assert.deepEqual([told, menus()], [['press'], ['Row menu']]);
+});
 
 test('every source that answers a hold is on a stage here', () => {
   const dir = new URL('./', import.meta.url);

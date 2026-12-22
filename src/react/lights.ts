@@ -920,6 +920,8 @@ function List(props: ListProps): JSX.Element {
         const cells: Cell[] = ['name', 'amount', ...(props.onLock ? (['lock'] as const) : []), 'eye'];
         const rtl = isRtl(event.currentTarget);
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+          // Its strength is a number, and answered with its own menu.
+          if (event.defaultPrevented) return;
           event.preventDefault();
           acts.openMenu(id, placeAt(event.currentTarget), event.currentTarget);
           return;

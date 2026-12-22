@@ -589,13 +589,18 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   // A long press on the name or the figure, or a right click: the value's menu. Inside a context-menu provider, a
   // dial with no onMenu names its kind (data-menu="value"), and the registry's value menu answers there.
   const owned = useOwnMenu(root, onMenu ? [] : false, 'value', { name: label });
-  const { handlers: hold } = useLongPress((at) => {
-    // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu.
-    if (live.current || run.current) return;
-    if (onMenu) {
-      if (!off) onMenu();
-    } else if (owned.joined) owned.show(pressPlace(at), at.target);
-  });
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu (nor
+      // the menu of what is round the dial, so the hold is answered all the same).
+      if (live.current || run.current) return;
+      if (onMenu) {
+        if (!off) onMenu();
+      } else if (owned.joined) owned.show(pressPlace(at), at.target);
+    },
+    // A dial that is off asks for no menu: a hold on it is let go by, for what is round it.
+    { accept: () => (onMenu ? !off : owned.joined) },
+  );
   const menuHandlers = onMenu || owned.joined
     ? ownEvents({
         onPointerDown: hold.onPointerDown,

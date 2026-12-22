@@ -38,7 +38,8 @@ export type LongPressOptions = {
   onLift?: (at: LongPressAt) => void;
   /**
    * Whether a hold reached here is this element's. False lets it go by unanswered (no tick, no click swallowed, not
-   * marked answered), so what is round it (a context-menu provider) may answer it. A right click is not asked.
+   * marked answered), so what is round it (a row's menu, a context-menu provider) may answer it: say false wherever
+   * onLong would show nothing. A right click is not asked.
    */
   accept?: (at: LongPressAt) => boolean;
   /** A hold that a part inside answered first (its own menu, on the same pointer) is let go by, unanswered here. */

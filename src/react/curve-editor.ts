@@ -823,7 +823,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     menuOn.current = { on, from: at instanceof HTMLElement ? at : root.current };
     menu.open(place);
   };
-  const { handlers: press } = useLongPress((at) => {
+  // A number, or an easing of its library, is the deeper thing: its hold and its right click are its own menu's, and the
+  // editor's is not opened over it.
+  const deeper = (target: EventTarget | null): boolean => Boolean((target as Element | null)?.closest?.('.pu-value, [data-pu-item]'));
+  const { handlers: longPress } = useLongPress((at) => {
     if (at.pointerType !== 'mouse') drag.cancel();
     const el = svg.current;
     if (!el) return openMenu('graph', placeOf(at));
@@ -835,7 +838,13 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       if (!chosen.has(hit.id)) choose([hit.id]);
     }
     openMenu(hit.what === 'graph' ? 'graph' : 'key', placeOf(at));
-  });
+  }, { yieldInside: true });
+  const press = {
+    ...longPress,
+    onContextMenu: (event: Parameters<typeof longPress.onContextMenu>[0]) => {
+      if (!deeper(event.target)) longPress.onContextMenu(event);
+    },
+  };
   const keyMenu = (): MenuEntry[] => {
     const k = keys.find((x) => x.id === inHand);
     const lines: MenuEntry[] = [];
