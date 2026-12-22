@@ -551,8 +551,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // list of every group (Select), the filters and the views in one well (Segmented): 50817.
     LibraryBrowser: 55900,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
-    // given back as it closes, which is the code Menu and Popover give it back by: 2949.
-    useOverlay: 3250,
+    // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end
+    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3652.
+    useOverlay: 4000,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;

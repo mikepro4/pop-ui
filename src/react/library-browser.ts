@@ -44,10 +44,10 @@ import { Button } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
-import { swallowNextClick } from './hold.ts';
+import { onceLifted, swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
-import { closedALayer, ESC_BEFORE_TIPS, isCovered, useLayer } from './layers.ts';
+import { ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
 import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, showsAbout, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
@@ -343,12 +343,28 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     escape: () => {
       if (!escapeRef.current()) o.close();
     },
-    // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it.
-    // What is being typed in its foot is left first, so it is kept.
+    // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it, and
+    // so does this one, as it ends, when what stands over it has stayed open.
     outside: (event) => {
-      if (closedALayer(event)) return;
-      leaveFocus(sheet.current);
-      o.close();
+      const el = sheet.current;
+      const view = el?.ownerDocument.defaultView;
+      if (!el || !view) return;
+      const shut = (): void => {
+        // What is being typed in its foot is left first, so it is kept.
+        leaveFocus(el);
+        o.close();
+        // The press goes on, and a mouse's takes the keyboard from what it was given back to.
+        setTimeout(() => {
+          if (!el.isConnected && focusIsIn(view.document, null)) returnFocus(view.document, opener);
+        }, 0);
+      };
+      // Its end is not a press on what lay under the dim.
+      swallowNextClick(view, event.pointerId, { when: () => !el.isConnected, on: event.target });
+      const closes = pressedAway(event);
+      if (!closes) shut();
+      else onceLifted(view, () => {
+        if (el.isConnected && !closes()) shut();
+      });
     },
   });
   // It takes the scope of where it stands (and keeps it while open).
@@ -913,10 +929,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   // A press that closes what stands over the browser (a menu, a list, an overlay of the consumer's) does nothing more:
   // whatever it lands on of the surface the browser is drawn in (its form's head and its scrim too), its click goes no
-  // further. Under a modal overlay that surface is inert, so the press falls to the page round it; its click comes once
-  // the overlay is gone, on what it uncovered, and goes no further either. And when the press lands on what takes no
-  // focus, the keyboard goes back to what had it in the browser, not to the page. Heard after the layers have heard it:
-  // they listen from before this.
+  // further. (Under a modal overlay that surface is inert, the press falls to the page round it, and the overlay sees to
+  // that one itself.) One that leaves it open (a palette) is a press as any other. And when the press lands on what takes
+  // no focus, the keyboard goes back to what had it in the browser, not to the page. Heard after the layers have heard
+  // it: they listen from before this.
   useEffect(() => {
     const surface = bodyEl.current?.closest('.pu-librarybrowser, .pu-sheet-layer, .pu-popover');
     const page = surface?.ownerDocument;
@@ -927,12 +943,12 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       last = event.target as HTMLElement;
     };
     const pressed = (event: PointerEvent): void => {
-      if (!closedALayer(event, bodyEl.current)) return;
-      const on = event.target as Node | null;
-      if (surface.contains(on) || on?.contains(surface)) swallowNextClick(view, event.pointerId);
+      const closes = pressedAway(event, bodyEl.current);
+      if (!closes) return;
+      if (surface.contains(event.target as Node | null)) swallowNextClick(view, event.pointerId, { when: closes });
       setTimeout(() => {
-        if (last?.isConnected && (!page.activeElement || page.activeElement === page.body)) last.focus({ preventScroll: true });
-      });
+        if (last?.isConnected && focusIsIn(page, null)) last.focus({ preventScroll: true });
+      }, 0);
     };
     surface.addEventListener('focusin', focused);
     page.addEventListener('pointerdown', pressed, true);

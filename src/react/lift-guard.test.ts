@@ -155,7 +155,7 @@ test('a hold’s guard waits for its own pointer’s lift however long it is hel
     const guard = guardLift(dom, { held: 7, ms: 80 });
     mock.timers.tick(5000);
     assert.equal(guard.active(), true, 'still held: still armed');
-    assert.deepEqual(watch.byType(), { 'window touchend': 1, 'window pointerup': 1, 'window pointercancel': 1 });
+    assert.deepEqual(watch.byType(), { 'window touchend': 1, 'window pointerup': 1, 'window pointercancel': 1, 'window pointerdown': 1 });
     up(8);
     assert.equal(watch.byType()['window click'], undefined, 'another pointer’s lift is not this one');
     up(7);
@@ -181,6 +181,58 @@ test('a hold’s guard waits for its own pointer’s lift however long it is hel
   } finally {
     mock.timers.reset();
   }
+});
+
+test('a pointer that goes down again was never heard to lift: the guard comes off, and its click is its own; another finger’s press meanwhile is not that', () => {
+  const s = stage();
+  const watch = attachedListeners();
+  const guard = guardLift(dom, { held: 7, ms: 80 });
+  down(s.page, 8);
+  assert.equal(guard.active(), true, 'a second finger');
+  down(s.page, 7);
+  assert.equal(guard.active(), false);
+  up(7);
+  assert.equal(click(s.page).defaultPrevented, false);
+  assert.deepEqual([s.heard.length, watch.byType()], [1, {}]);
+  watch.stop();
+  s.done();
+});
+
+test('asked as the finger lifts, and as the click comes, whether to hold them: a no takes the guard off, and both go on', () => {
+  const s = stage();
+  const watch = attachedListeners();
+  for (const by of ['touchend', 'click'] as const) {
+    let hold = false;
+    guardLift(dom, { held: 7, when: () => hold });
+    if (by === 'click') up(7);
+    assert.equal((by === 'touchend' ? lift(true) : click(s.page)).defaultPrevented, false, by);
+    assert.deepEqual(watch.byType(), {}, `${by}: off`);
+    // What the press does may be done only by then.
+    guardLift(dom, { held: 7, when: () => hold });
+    if (by === 'click') up(7);
+    hold = true;
+    assert.equal((by === 'touchend' ? lift(true) : click(s.page)).defaultPrevented, true, by);
+    assert.deepEqual(watch.byType(), {});
+  }
+  watch.stop();
+  s.done();
+});
+
+test('what was pressed may have left the page by the lift, and its touchend comes to it alone: it is cancelled there, once, and nothing is left on it', () => {
+  const s = stage();
+  const watch = attachedListeners();
+  const end = (on: Element) => !on.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: true }));
+  for (const gone of [true, false]) {
+    let asked = 0;
+    const guard = guardLift(dom, { held: 7, on: s.page, when: () => (asked += 1) > 0 });
+    if (gone) s.page.remove();
+    assert.equal(end(s.page), true, gone ? 'gone' : 'in the page');
+    assert.deepEqual([guard.active(), asked, watch.byType()], [false, 1, {}]);
+    assert.equal(end(s.page), false, 'a later touch there is its own');
+    dom.document.body.append(s.page);
+  }
+  watch.stop();
+  s.done();
 });
 
 test('a hold whose pointer is unknown waits for the touchend however long it is held', () => {

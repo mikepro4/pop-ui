@@ -3,12 +3,12 @@
 // opened from its foot, modal or not, and the press that closes them.
 import { dom } from './dom.test-helper.ts';
 import { Page, active, all, chips, field, got, item, key, q, quiet, said, tile, type } from './library-page.test-helper.ts';
+import { pressWhere } from './press-where.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { isFocusable } from './focus.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { act, createElement as h, Fragment, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { LibraryItem } from './library-browser.ts';
 import { Popover } from './popover.ts';
@@ -278,10 +278,15 @@ test('a list in the foot with no search: Esc is the list’s, and what is typed 
   same(active(), q('#mine'));
 });
 
-function Own(props: { onClose(how: string): void; opener: { current: HTMLElement | null }; modal?: boolean; children?: ReactNode }): ReactNode {
+/** `dim`: the page dimmed by the application, beside the overlay or round it, as its parent. `unnamed`: its opener is not
+ *  told. */
+type OwnProps = { modal?: boolean; dim?: 'beside' | 'round'; unnamed?: boolean; children?: ReactNode };
+function Own(props: OwnProps & { onClose(how: string): void; opener: { current: HTMLElement | null } }): ReactNode {
   const ref = useRef<HTMLDivElement | null>(null);
-  useOverlay(true, ref, { onClose: props.onClose, opener: props.opener, modal: props.modal ?? false });
-  return createPortal(h('div', { ref, id: 'own' }, h('input', { id: 'ownfield' }), props.children), dom.document.body as unknown as Element);
+  useOverlay(true, ref, { onClose: props.onClose, ...(props.unnamed ? {} : { opener: props.opener }), modal: props.modal ?? false });
+  const own = h('div', { key: 'own', ref, id: 'own' }, h('input', { id: 'ownfield' }), props.children);
+  const dim = { key: 'dim', id: 'dim' };
+  return createPortal(!props.dim ? own : props.dim === 'round' ? h('div', dim, own) : h(Fragment, null, h('div', dim), own), dom.document.body as unknown as Element);
 }
 test('an overlay of the consumer’s own, with useOverlay: live over the browser, its scope, ⇥ and digits its own, Esc and a press outside close it alone', () => {
   const closed: string[] = [];
@@ -317,10 +322,11 @@ const OVER = {
   'a tile’s menu': { open: () => void rightClick(tile('boxes-2')), is: () => q('[role="menu"]') !== null },
   'an overlay of the consumer’s': { open: () => press(q('#names')!), is: () => q('#own') !== null },
 } as const;
-function OverFoot(props: { modal?: boolean; children?: ReactNode }): ReactNode {
+/** `keeps`: a press beside the overlay leaves it open, as a palette. */
+function OverFoot({ keeps, ...props }: OwnProps & { keeps?: boolean }): ReactNode {
   const [on, set] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  return h('div', null, h(Select, { label: 'Brand', options: NAMES.slice(0, 3), defaultValue: 'n0', onCommit() {} }), h('button', { id: 'names', type: 'button', ref: opener, onClick: () => set((was) => !was) }, 'Names'), on ? h(Own, { opener, onClose: () => set(false), ...props }) : null);
+  return h('div', null, h(Select, { label: 'Brand', options: NAMES.slice(0, 3), defaultValue: 'n0', onCommit() {} }), h('button', { id: 'names', type: 'button', ref: opener, onClick: () => set((was) => !was) }, 'Names'), on ? h(Own, { opener, onClose: (how) => void (keeps && how === 'outside' ? null : set(false)), ...props }) : null);
 }
 
 test('a press on the page beside the browser closes what stands over it and stops there, the keyboard back in the browser; the next one closes the window', () => {
@@ -388,55 +394,76 @@ test('under a finger too: a tap that closes the consumer’s overlay adds, opens
   assert.deepEqual(g.opens, [false]);
 });
 
-/** What a press where `el` stands hits: not what is inert, but what holds it. */
-const hit = (el: Element): Element => {
-  let at: Element | null = el;
-  while (at?.closest('[inert]')) at = at.parentElement;
-  return at ?? dom.document.body;
-};
-/** The focus as a browser moves it for a press on `el`: to the nearest thing round it that takes it, else to nothing. */
-const takeFocus = (el: Element): void => {
-  const down = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true });
-  fire(el, down);
-  let to: Element | null = el;
-  while (to && !isFocusable(to)) to = to.parentElement;
-  if (!down.defaultPrevented) act(() => (to ? (to as HTMLElement).focus() : (active() as HTMLElement | null)?.blur()));
-};
-/** A press where `el` stands, as a browser gives it: a mouse's click goes to what holds both its ends, a finger's to what
- *  stands there once it is lifted. */
-const pressWhere = (el: Element, by: 'mouse' | 'touch'): void => {
-  const event = (type: string) => new dom.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: by, pointerId: 1, button: 0 });
-  const down = hit(el);
-  fire(down, event('pointerdown'));
-  if (by === 'mouse') takeFocus(down);
-  const up = hit(el);
-  fire(up, event('pointerup'));
-  if (by === 'touch') takeFocus(up);
-  let on = by === 'touch' ? up : down;
-  while (!on.contains(up)) on = on.parentElement!;
-  fire(on, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-};
 const inBrowser = (): boolean => active()!.closest('.pu-librarybrowser, .pu-popover, .pu-sheet') !== null;
 
-test('a modal overlay of the consumer’s: a press beside it closes it alone, by a mouse and by a finger, in every form, and what it uncovers is not pressed; the next press acts', () => {
+test('an overlay of the consumer’s, modal or on a dimmed page of its own, round it or beside it: a press beside it closes it alone, by a mouse and by a finger, in every form, and what it uncovers is not pressed; the next press acts', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const form of ['window', 'popover'] as const)
+      for (const by of ['mouse', 'touch'] as const)
+        for (const shape of [{ modal: true }, { modal: true, dim: 'round' }, { modal: true, dim: 'beside' }, { dim: 'round' }] as const) {
+          const g = got();
+          const where = `${form}, ${by}, ${JSON.stringify(shape)}`;
+          mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, foot: h(OverFoot, shape) } }));
+          act(() => q('#names')!.focus());
+          press(q('#names')!);
+          act(() => q('#ownfield')!.focus());
+          assert.equal(tile('boxes-3').closest('[inert]') !== null, 'modal' in shape, `${where}: the browser is inert under a modal one`);
+          const dim = q('#dim');
+          pressWhere(tile('boxes-3'), by, dim && !dim.closest('[inert]') ? dim : undefined);
+          act(() => mock.timers.tick(1));
+          assert.deepEqual([q('#own') === null, g.added, q('[role="region"]') === null, g.opens], [true, [], true, []], where);
+          same(active(), q('#names'), where);
+          act(() => mock.timers.tick(200));
+          pressWhere(tile('boxes-3'), by);
+          assert.deepEqual([g.added.length, q('[role="region"]') === null], by === 'mouse' ? [1, true] : [0, false], `${where}: the next one`);
+          cleanup();
+        }
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('an overlay that hears a press beside it and stays open, as a palette does, leaves the browser under it live: its tiles, chips, Close and the dimmed page act', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     for (const form of ['window', 'popover'] as const)
       for (const by of ['mouse', 'touch'] as const) {
         const g = got();
         const where = `${form}, ${by}`;
-        mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, foot: h(OverFoot, { modal: true }) } }));
-        act(() => q('#names')!.focus());
+        const once = (el: Element) => {
+          pressWhere(el, by);
+          act(() => mock.timers.tick(1));
+          assert.ok(q('#own') !== null, `${where}: it is open still`);
+        };
+        mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, title: 'Pick', onOpenChange: (next) => void g.opens.push(next), foot: h(OverFoot, { keeps: true }) } }));
         press(q('#names')!);
-        act(() => q('#ownfield')!.focus());
-        assert.ok(tile('boxes-3').closest('[inert]') !== null, `${where}: the browser is inert under it`);
-        pressWhere(tile('boxes-3'), by);
-        act(() => mock.timers.tick(1));
-        assert.deepEqual([q('#own') === null, g.added, q('[role="region"]') === null, g.opens], [true, [], true, []], where);
-        assert.ok(inBrowser(), `${where}: the keyboard on ${active()!.tagName}`);
-        act(() => mock.timers.tick(200));
-        pressWhere(tile('boxes-3'), by);
-        assert.deepEqual([g.added.length, q('[role="region"]') === null], by === 'mouse' ? [1, true] : [0, false], `${where}: the next one`);
+        once(tile('boxes-3'));
+        if (by === 'mouse') assert.equal(g.added.length, 1, `${where}: a tile`);
+        else {
+          assert.ok(q('[role="region"]') !== null, `${where}: a tile’s details`);
+          once(q('.pu-librarybrowser__detailshead button')!);
+          assert.ok(q('[role="region"]') === null, `${where}: and Back`);
+        }
+        once(chips().at(-1)!);
+        assert.deepEqual(g.groups, ['hard'], `${where}: a chip`);
+        const closes = by === 'mouse' ? q('.pu-librarybrowser [aria-label="Close"], .pu-popover__head button')! : form === 'popover' ? q('.pu-sheet__done')! : null;
+        if (closes) once(closes);
+        // The dimmed page round the window, or behind the sheet: a popover has none.
+        const dim = by === 'touch' ? q('.pu-sheet__scrim')! : form === 'window' ? q('.pu-librarybrowser')! : null;
+        if (dim) once(dim);
+        assert.deepEqual(g.opens, [closes, dim].filter(Boolean).map(() => false), `${where}: its Close, and the dimmed page`);
+        // A list opened beside it closes by the press, which then does nothing more.
+        if (by === 'mouse') {
+          press(q('.pu-librarybrowser__foot .pu-select__field')!);
+          assert.ok(q('[data-pu-select]') !== null);
+          once(tile('boxes-102'));
+          assert.deepEqual([q('[data-pu-select]') === null, g.added.length], [true, 1], `${where}: a list and it`);
+          // Not so soon that it would be one double press with that.
+          act(() => mock.timers.tick(501));
+          once(tile('boxes-102'));
+          assert.equal(g.added.length, 2, `${where}: the next one`);
+        }
         cleanup();
       }
   } finally {
@@ -444,19 +471,48 @@ test('a modal overlay of the consumer’s: a press beside it closes it alone, by
   }
 });
 
-test('Esc on an overlay of the consumer’s, modal or not, gives the keyboard back to what opened it in the browser', async () => {
-  for (const modal of [false, true]) {
-    const g = got();
-    mount(h(Page, { got: g, more: { foot: h(OverFoot, { modal }) } }));
-    act(() => q('#names')!.focus());
-    press(q('#names')!);
-    act(() => q('#ownfield')!.focus());
-    typeKey(q('#ownfield')!, 'Escape');
-    await act(async () => void (await Promise.resolve()));
-    assert.deepEqual([q('#own') === null, g.opens], [true, []]);
-    same(active(), q('#names'), modal ? 'modal' : 'not modal');
-    cleanup();
+test('the dimmed page pressed closes the window, by a mouse and by a finger: the keyboard is on what opened it again, and what lay under the dim is not pressed by the end of the press', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const by of ['mouse', 'touch'] as const) {
+      const g = got();
+      let under = 0;
+      mount(h('div', null, h(Page, { got: g, startOpen: false }), h('button', { id: 'under', type: 'button', onClick: () => (under += 1) }, 'Under')));
+      act(() => q('#opener')!.focus());
+      press(q('#opener')!);
+      same(active(), field());
+      pressWhere(q('#under')!, by, q('.pu-librarybrowser')!);
+      act(() => mock.timers.tick(1));
+      assert.deepEqual([q('.pu-librarybrowser') === null, g.opens, under], [true, [false], 0], by);
+      same(active(), q('#opener'), by);
+      pressWhere(q('#under')!, by);
+      assert.equal(under, 1, `${by}: the next press`);
+      act(() => mock.timers.tick(100));
+      cleanup();
+    }
+  } finally {
+    mock.timers.reset();
   }
+});
+
+test('Esc on an overlay of the consumer’s, modal or not, gives the keyboard back to what opened it in the browser, named or not; where nothing had it, to the browser', async () => {
+  for (const modal of [false, true])
+    for (const unnamed of [false, true])
+      for (const held of [true, false]) {
+        const g = got();
+        const where = `${modal ? 'modal' : 'not modal'}, ${unnamed ? 'not named' : 'named'}, ${held ? 'the keyboard on it' : 'the keyboard on nothing'}`;
+        mount(h(Page, { got: g, more: { foot: h(OverFoot, { modal, unnamed }) } }));
+        // Safari gives a pressed button no focus.
+        act(() => (held ? q('#names')!.focus() : (active() as HTMLElement).blur()));
+        press(q('#names')!);
+        act(() => q('#ownfield')!.focus());
+        typeKey(q('#ownfield')!, 'Escape');
+        await act(async () => void (await Promise.resolve()));
+        assert.deepEqual([q('#own') === null, g.opens], [true, []], where);
+        if (held || !unnamed) same(active(), q('#names'), where);
+        else assert.ok(inBrowser(), `${where}: ${active()!.tagName}`);
+        cleanup();
+      }
 });
 
 test('a press in an overlay over the browser is that one’s, though it closes a list there: its button acts, and the keyboard is not taken into the browser; on what opened the overlay it closes the list alone', () => {
@@ -500,13 +556,18 @@ test('a press that closes what stands over the browser acts on what is live besi
   undo.addEventListener('click', () => (undone += 1));
   said.append(undo);
   dom.document.body.append(said);
+  mock.timers.enable({ apis: ['setTimeout'] });
   try {
     mount(h(Page, { got: got() }));
+    act(() => tile('boxes-2').focus());
     rightClick(tile('boxes-2'));
     assert.ok(q('[role="menu"]') !== null);
     pressWhere(undo, 'mouse');
+    act(() => mock.timers.tick(1));
     assert.deepEqual([q('[role="menu"]') === null, undone], [true, 1]);
+    same(active(), undo, 'and has the keyboard, which is not taken into the browser');
   } finally {
+    mock.timers.reset();
     said.remove();
   }
 });

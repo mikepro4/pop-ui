@@ -1,27 +1,47 @@
-// useOverlay on a plain page: where the keyboard goes as an overlay of the application's own closes. Back to what opened
-// it, over a page a modal one had made inert, by Esc and by the application itself; not after a press outside it, not
-// when the application has put it elsewhere, and not from one that is still open. Over the library's own surfaces:
-// library-presses.test.ts.
+// useOverlay on a plain page, over a Sheet and over a Popover: where the keyboard goes as an overlay of the application's
+// own closes. Back to what opened it, over a page a modal one had made inert, by Esc and by the application itself; not
+// when the application has put it elsewhere, and not from one that is still open. After a press on the page it stays
+// where that puts it; a press on a dimmed page, or beside a modal one, gives it back, and presses nothing that it
+// uncovers. Over the library browser: library-presses.test.ts.
 import { dom } from './dom.test-helper.ts';
+import { pressDown, pressWhere } from './press-where.test-helper.ts';
 import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { act, createElement as h, Fragment, StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Popover } from './popover.ts';
+import { Sheet } from './sheet.ts';
 import { useOverlay } from './use-overlay.ts';
 
 afterEach(cleanup);
 
 type How = 'escape' | 'outside';
-/** `stays`: the closed overlay is left in the page (as one that fades out is). `heard` answers false to keep it open. */
-function Page(props: { modal?: boolean; stays?: boolean; startOpen?: boolean; heard?: (how: How) => boolean | void; then?: () => void }): ReactNode {
+type PageProps = {
+  modal?: boolean;
+  startOpen?: boolean;
+  /** The closed overlay is left in the page, as one that fades out is. */
+  stays?: boolean;
+  /** The page dimmed by the application: beside the overlay, or round it, as its parent. */
+  dim?: 'beside' | 'round';
+  /** Answers false to keep it open. */
+  heard?: (how: How) => boolean | void;
+  then?: () => void;
+  /** Its opener is not named, or it is gone, or off, by now. */
+  opener?: 'unnamed' | 'gone' | 'off';
+  /** The field is given the focus as it is made, and never again. */
+  once?: boolean;
+  /** A click came to the button of the page, or to the dimmed page. */
+  clicked?: (on: 'under' | 'dim') => void;
+};
+function Page(props: PageProps): ReactNode {
   const [open, setOpen] = useState(props.startOpen ?? false);
   const opener = useRef<HTMLButtonElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   useOverlay(open, surface, {
-    opener,
+    ...(props.opener === 'unnamed' ? {} : { opener }),
     ...(props.modal ? { modal: true } : {}),
     onClose: (how) => {
       if (props.heard?.(how) !== false) setOpen(false);
@@ -29,16 +49,19 @@ function Page(props: { modal?: boolean; stays?: boolean; startOpen?: boolean; he
   });
   // The application gives the focus as it opens, before the hook looks.
   useLayoutEffect(() => {
-    if (open) field.current?.focus();
-    else props.then?.();
+    if (open && !props.once) field.current?.focus();
+    else if (!open) props.then?.();
   }, [open]);
-  const inside = open || props.stays ? h('div', { ref: surface, id: 'own' }, h('input', { ref: field, id: 'field' }), h('button', { id: 'done', type: 'button', onClick: () => setOpen(false) }, 'Done')) : null;
+  const own = h('div', { key: 'own', ref: surface, id: 'own' }, h('input', { ref: field, id: 'field', autoFocus: props.once }), h('button', { id: 'done', type: 'button', onClick: () => setOpen(false) }, 'Done'));
+  const dim = { key: 'dim', id: 'dim', onClick: () => props.clicked?.('dim') };
+  const drawn = !props.dim ? own : props.dim === 'round' ? h('div', dim, own) : h(Fragment, null, h('div', dim), own);
   return h(
     'main',
     null,
-    h('button', { id: 'opener', type: 'button', ref: opener, onClick: () => setOpen(true) }, 'Names'),
+    h('section', { id: 'place', tabIndex: -1 }, props.opener === 'gone' ? null : h('button', { id: 'opener', type: 'button', ref: opener, disabled: props.opener === 'off', onClick: () => setOpen(true) }, 'Names')),
     h('input', { id: 'other' }),
-    createPortal(inside, dom.document.body as unknown as Element),
+    h('button', { id: 'under', type: 'button', onClick: () => props.clicked?.('under') }, 'Under'),
+    createPortal(open || props.stays ? drawn : null, dom.document.body as unknown as Element),
   );
 }
 const q = <E extends HTMLElement = HTMLElement>(selector: string) => dom.document.querySelector<E>(selector);
@@ -46,6 +69,7 @@ const active = () => dom.document.activeElement;
 /** What the hook leaves for after the commit. */
 const settled = () => act(async () => void (await Promise.resolve()));
 const open = async () => {
+  act(() => q('#opener')!.focus());
   press(q('#opener')!);
   await settled();
   same(active(), q('#field'), 'the keyboard is in it');
@@ -72,29 +96,40 @@ test('closed by Esc or by the application, an overlay gives the keyboard back to
 });
 
 test('a press outside leaves the keyboard where the press puts it: on a field, or on nothing', async () => {
-  for (const on of ['#other', 'body'] as const) {
-    const how: How[] = [];
-    mount(h(Page, { heard: (x) => void how.push(x) }));
-    await open();
-    // As a browser does after the pointerdown, unless something stops it.
-    press(q(on)!);
-    if (on === '#other') act(() => q('#other')!.focus());
-    await settled();
-    assert.deepEqual([how, q('#own') === null], [['outside'], true]);
-    same(active(), q(on), on);
-    cleanup();
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const on of ['#other', 'body'] as const) {
+      const how: How[] = [];
+      mount(h(Page, { heard: (x) => void how.push(x) }));
+      await open();
+      // As a browser does after the pointerdown, unless something stops it.
+      press(q(on)!);
+      if (on === '#other') act(() => q('#other')!.focus());
+      await settled();
+      act(() => mock.timers.tick(100));
+      assert.deepEqual([how, q('#own') === null], [['outside'], true]);
+      same(active(), q(on), on);
+      cleanup();
+    }
+  } finally {
+    mock.timers.reset();
   }
 });
 
 test('a press outside that the application does not close it for is forgotten: closed by Esc after it, the keyboard goes back', async () => {
-  mount(h(Page, { heard: (how) => how === 'escape' }));
-  await open();
-  press(q('#other')!);
-  await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
-  assert.ok(q('#own') !== null, 'still open');
-  typeKey(q('#field')!, 'Escape');
-  await settled();
-  same(active(), q('#opener'));
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    mount(h(Page, { heard: (how) => how === 'escape' }));
+    await open();
+    press(q('#other')!);
+    act(() => mock.timers.tick(1));
+    assert.ok(q('#own') !== null, 'still open');
+    typeKey(q('#field')!, 'Escape');
+    await settled();
+    same(active(), q('#opener'));
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('the application puts the keyboard elsewhere as it closes: it stays there', async () => {
@@ -119,5 +154,122 @@ test('an overlay open from the start keeps the keyboard while React, in developm
     await settled();
     same(active(), q('#opener'), 'and gives it back as it closes');
     cleanup();
+  }
+});
+
+test('React in development, and a field that is given the keyboard once, as it is made: the overlay does not give it back while it is open', async () => {
+  mount(h(StrictMode, null, h(Page, { startOpen: true, modal: true, once: true })));
+  await settled();
+  same(active(), q('#field'));
+});
+
+test('no opener named: the keyboard goes back to what had it as the overlay opened, modal or not', async () => {
+  for (const modal of [false, true]) {
+    mount(h(Page, { modal, opener: 'unnamed' }));
+    await open();
+    typeKey(q('#field')!, 'Escape');
+    await settled();
+    same(active(), q('#opener'), modal ? 'modal' : 'not modal');
+    cleanup();
+  }
+});
+
+test('closed with what opened it gone, or off: the keyboard goes to what that stood in', async () => {
+  for (const by of ['named', 'unnamed'] as const)
+    for (const opener of ['gone', 'off'] as const) {
+      const page = (now?: PageProps['opener']) => h(Page, { modal: true, ...(by === 'unnamed' ? { opener: by } : now ? { opener: now } : {}) });
+      const m = mount(page());
+      await open();
+      if (by === 'named') m.render(page(opener));
+      // Not named, it is out of the hook's sight: gone or off by another hand.
+      else if (opener === 'gone') q('#opener')!.remove();
+      else q('#opener')!.setAttribute('disabled', '');
+      typeKey(q('#field')!, 'Escape');
+      await settled();
+      same(active(), q('#place'), `${by}, ${opener}`);
+      if (by === 'unnamed' && opener === 'gone') q('#place')!.append(dom.document.createElement('button'));
+      cleanup();
+    }
+});
+
+/** The page as it is, or in a modal surface of the library's, which stays open whatever it is told. */
+const over = (where: 'a page' | 'a sheet' | 'a popover', page: ReactNode, told: (next: unknown) => void = () => {}): ReactNode =>
+  where === 'a page' ? page
+  : where === 'a sheet' ? h(Sheet, { modal: true, detent: 'half', detents: ['half', 'full'], title: 'A sheet', onDetent: told, children: page })
+  : h(Popover, { modal: true, open: true, anchor: { x: 1, y: 1 }, label: 'A popover', title: 'A popover', onOpenChange: told, children: page });
+
+test('a press on the dimmed page of an overlay, round it or beside it, or beside a modal one, presses nothing there once it has closed, by a mouse and by a finger; and the keyboard goes back', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const where of ['a page', 'a sheet', 'a popover'] as const)
+      for (const modal of [true, false])
+        for (const dim of ['round', 'beside', undefined] as const)
+          for (const by of ['mouse', 'touch'] as const) {
+            // Beside one that is not modal a press is the page's own; and what an application draws beside it over a
+            // surface of the library's is inert there, as the page is.
+            if (!modal && (!dim || (dim === 'beside' && where !== 'a page'))) continue;
+            const name = `over ${where}, ${modal ? 'modal' : 'not modal'}, ${dim ? `a dim ${dim} it` : 'no dim'}, ${by}`;
+            const clicked: string[] = [];
+            const shut: unknown[] = [];
+            const page = h(Page, { modal, ...(dim ? { dim } : {}), clicked: (on) => void clicked.push(on) });
+            mount(over(where, page, (next) => void shut.push(next)));
+            act(() => q('#opener')!.focus());
+            press(q('#opener')!);
+            const cover = dim && q('#dim')!.closest('[inert]') === null ? q('#dim')! : undefined;
+            pressWhere(q('#under')!, by, cover);
+            act(() => mock.timers.tick(1));
+            assert.deepEqual([q('#own') === null, clicked, shut], [true, [], []], name);
+            same(active(), q('#opener'), name);
+            pressWhere(q('#under')!, by);
+            assert.deepEqual(clicked, ['under'], `${name}: the next press`);
+            act(() => mock.timers.tick(100));
+            cleanup();
+          }
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('over a surface that stays, a press beside an overlay that is not modal gives the keyboard to the field it lands on; on the page round them both, back to what opened the overlay', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const where of ['a sheet', 'a popover'] as const)
+      for (const by of ['mouse', 'touch'] as const)
+        for (const [on, to] of [['#other', '#other'], ['body', '#opener']] as const) {
+          // Round a sheet there is its scrim, which is the sheet's own.
+          if (where === 'a sheet' && on === 'body') continue;
+          mount(over(where, h(Page, {})));
+          act(() => q('#opener')!.focus());
+          press(q('#opener')!);
+          const down = pressDown(q(on)!, by);
+          act(() => mock.timers.tick(1));
+          down.lift();
+          act(() => mock.timers.tick(100));
+          assert.ok(q('#own') === null && q('#opener') !== null);
+          same(active(), q(to), `over ${where}, ${by}, on ${on}`);
+          cleanup();
+        }
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('an overlay the application keeps open: a press on its dimmed page is that page’s, its click too, and what opened it is not given the keyboard', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const clicked: string[] = [];
+    for (const by of ['mouse', 'touch'] as const) {
+      mount(h(Page, { dim: 'round', heard: () => false, clicked: (on) => void clicked.push(on) }));
+      act(() => q('#opener')!.focus());
+      press(q('#opener')!);
+      pressWhere(q('#under')!, by, q('#dim')!);
+      act(() => mock.timers.tick(100));
+      assert.ok(q('#own') !== null);
+      same(active(), dom.document.body, by);
+      cleanup();
+    }
+    assert.deepEqual(clicked, ['dim', 'dim']);
+  } finally {
+    mock.timers.reset();
   }
 });

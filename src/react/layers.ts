@@ -39,21 +39,24 @@ export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
 type Entry = { read: () => LayerHandlers };
 
-/** What a press has met on its way down the stack: the surfaces of the layers that heard it as outside them (a
- *  tooltip, which any press sends away, aside), and the surface it landed in, if in one: what opened a layer is not. */
-type Way = { closed: (HTMLElement | null)[]; landed: HTMLElement | null };
+/** What a press has met on its way down the stack: of each layer that heard it as outside it (a tooltip, which any press
+ *  sends away, aside) whether it is open still, and the surface it landed in, if in one: what opened a layer is not. */
+type Way = { heard: (() => boolean)[]; landed: HTMLElement | null };
 const ways = new WeakMap<Event, Way>();
 
 /**
- * Whether a press closed a layer over what asks, and landed in no other one over it: it then does nothing more there.
- * Asked while the press goes on, by a layer as it hears the press, or by what stands in a layer, given as `under`: that
- * layer's own closing is not one over it.
+ * Whether a press was outside a layer that stands over what asks, and landed in no other one over it: that layer is to
+ * close, and the press does nothing more under it. Asked while the press goes on, by a layer as it hears the press, or
+ * by what stands in a layer, given as `under`, once the layers have heard it.
+ *
+ * The answer is null, or a question for the press's end: has one of those layers closed? An application may keep an
+ * overlay open (a palette beside the grid): the press is then as any other.
  */
-export function closedALayer(press: Event, under?: Element | null): boolean {
+export function pressedAway(press: Event, under?: Element | null): (() => boolean) | null {
   const way = ways.get(press);
-  if (!way) return false;
-  const over = (surface: HTMLElement | null): boolean => !(under && surface?.contains(under));
-  return way.closed.some(over) && !(way.landed && under && over(way.landed));
+  if (!way?.heard.length || (under && way.landed && !way.landed.contains(under))) return null;
+  const heard = way.heard.slice();
+  return () => heard.some((isOpen) => !isOpen());
 }
 
 type Stack = {
@@ -105,7 +108,7 @@ function listen(doc: Document, stack: Stack): void {
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
-    const way: Way = { closed: [], landed: null };
+    const way: Way = { heard: [], landed: null };
     ways.set(event, way);
     for (const entry of order) {
       const layer = entry.read();
@@ -115,7 +118,7 @@ function listen(doc: Document, stack: Stack): void {
         break;
       }
       layer.outside?.(event);
-      if (layer.outside && !layer.passive) way.closed.push(surface);
+      if (layer.outside && !layer.passive) way.heard.push(() => stack.entries.includes(entry));
       if (layer.modal) break;
     }
   };
