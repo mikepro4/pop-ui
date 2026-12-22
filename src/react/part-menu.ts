@@ -149,6 +149,9 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     },
     {
       disabled: !!options.disabled,
+      // One hold, one answer: what a part inside has answered (its own menu, its name) is not also the menu of what is
+      // round it, whatever the two parts are and however deep.
+      yieldInside: true,
       // A hold that is not the part's (it has no menu here at all, or the hold is not on what it takes) is left
       // unanswered (no tick, no swallowed click), so a provider may answer it.
       accept: (at: LongPressAt) => {

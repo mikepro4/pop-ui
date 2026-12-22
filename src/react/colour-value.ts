@@ -135,7 +135,6 @@ function Field(given: FieldProps): JSX.Element {
       ref,
       type: 'button',
       className: 'pu-colourvalue__field',
-      'data-pu-own-menu': own && (own.joined || (props.menu !== false && props.menu?.length !== 0)) ? '' : undefined,
       // In a row of the consumer's its name is that row's; in its own, and alone, its label and the colour's.
       ...(row && bare ? { 'aria-labelledby': `${row.nameId} ${id}-words` } : { 'aria-label': `${label}: ${[words, share].filter(Boolean).join(', ')}` }),
       'aria-describedby': describedBy(bare && name !== null && `${id}-follows`, why && `${id}-why`),

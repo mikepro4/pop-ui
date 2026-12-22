@@ -813,7 +813,6 @@ export function Stops(props: StopsProps): JSX.Element {
           {
             ref: stage,
             className: 'pu-stops__stage',
-            'data-pu-own-menu': hasMenu ? '' : undefined,
             ...hosted.attributes,
             onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
               pressed.current = { by: event.pointerType, at: event.timeStamp };

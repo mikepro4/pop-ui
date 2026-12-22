@@ -260,9 +260,6 @@ test('bare in a row of the consumer’s, held by a finger: its own menu opens, a
   cleanup();
   mount(h(ValueRow.Custom, { label: 'Backdrop', onReset() {}, children: h('span', { id: 'plain' }, 'x') }), (host) => host.setAttribute('data-density', 'touch'));
   assert.deepEqual(await hold(dom.document.getElementById('plain')!, 22), ['Reset'], 'anything else in the row is still the row’s');
-  cleanup();
-  mount(h('div', { 'data-pu-own-menu': '' }, h(ValueRow.Custom, { label: 'Backdrop', onReset() {}, children: h('span', { id: 'plain' }, 'x') })), (host) => host.setAttribute('data-density', 'touch'));
-  assert.deepEqual(await hold(dom.document.getElementById('plain')!, 24), ['Reset'], 'and so it is in a row that stands in such a thing itself');
 });
 
 test('under a finger: its picker is a sheet, and the field’s own menu a hold', () => {
