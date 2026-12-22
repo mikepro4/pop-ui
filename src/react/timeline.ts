@@ -1529,7 +1529,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       return x < 0 ? null : clamp((x - INSET) / live.current.pps, 0, length);
     };
     const move = (event: PointerEvent): void => {
-      if (event.pointerType === 'mouse' && !gesture.current && !event.buttons) showPeek(momentUnder(event.clientX));
+      if (event.pointerType !== 'mouse' || gesture.current || event.buttons) return;
+      // Over what says its own moment there is no peek: its time would lie over the name.
+      showPeek((event.target as Element).closest('[data-pu-tip]') ? null : momentUnder(event.clientX));
     };
     const leave = (): void => {
       showPeek(null);
