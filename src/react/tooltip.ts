@@ -191,9 +191,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const at = control.current;
     if (!shown || !el || !at) return;
     const stop = followScope(() => control.current, el);
-    const bar = side === 'top' || side === 'bottom' ? at.closest(`[${TIP_CLEARS}]`) : null;
-    const edges = bar ? { ...edgesOf(at), top: edgesOf(bar).top, bottom: edgesOf(bar).bottom } : edgesOf(at);
-    standBeside(el, edges, { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
+    const { top, bottom } = edgesOf(((side === 'top' || side === 'bottom') && at.closest(`[${TIP_CLEARS}]`)) || at);
+    standBeside(el, { ...edgesOf(at), top, bottom }, { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
     return stop;
   }, [shown, label, keys, otherKeys, words, side, align, fallback]);
 

@@ -317,7 +317,9 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // What its numbers hold is kept by a press elsewhere (typing.ts, 1.0 kB for a part with a typed field, 0.2 for one with
     // none) and a refusal carries nothing on: 71393 measured, 70154 before.
     Lights: 78500,
-    Button: 6400,
+    // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
+    // none: 6466 measured, 6354 before.
+    Button: 7100,
   };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -378,7 +380,8 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
-    // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before.
+    // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before. The sheet is fitted to its lines as it
+    // opens, and its layer tells the toasts of itself: 20693 measured, 20492 before.
     Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
@@ -800,9 +803,9 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
   assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
   assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 27743,
-  // 28803, 29193, 31325, 1321 and 599. The first four carry Sheet, Button, the tooltip and the menu they join (27568 by
-  // themselves); beside those Dialog adds 3.4 kB, Confirm with useConfirm 1 more, and the Toaster 5.4.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 27756,
+  // 28820, 29203, 31337, 1324 and 601. The first four carry Sheet, Button, the tooltip and the menu they join (27560 by
+  // themselves); beside those Dialog adds 3.4 kB, Confirm with useConfirm 1.1 more, and the Toaster 5.3.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = { Dialog: 30500, Confirm: 31700, useConfirm: 32100, Toaster: 34500, Badge: 1450, EmptyState: 660 };

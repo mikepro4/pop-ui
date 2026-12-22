@@ -71,6 +71,8 @@ type Stack = {
   made: Map<Element, string | null>;
   /** While a modal layer is open: the body's children, watched, so one added later is made inert too. */
   bodyWatch: MutationObserver | null;
+  /** Who is told when a layer opens or closes. */
+  heard: Set<() => void>;
 };
 
 const stacks = new WeakMap<Document, Stack>();
@@ -78,7 +80,7 @@ const stacks = new WeakMap<Document, Stack>();
 function stackFor(doc: Document): Stack {
   let stack = stacks.get(doc);
   if (!stack) {
-    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null };
+    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null, heard: new Set() };
     stacks.set(doc, stack);
   }
   return stack;
@@ -115,7 +117,8 @@ function listen(doc: Document, stack: Stack): void {
     const order = stack.entries.slice().reverse();
     const way: Way = { node };
     ways.set(event, way);
-    const over = Boolean((node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest(`[${OVER_LAYERS}]`));
+    // (The document itself, pressed by a script, stands in nothing.)
+    const over = (node as Partial<Element>).closest?.(`[${OVER_LAYERS}]`);
     for (const entry of order) {
       const layer = entry.read();
       // Only the tooltips hear it: any press sends them away.
@@ -194,17 +197,13 @@ function order(stack: Stack): void {
     const el = layer.stack?.() ?? layer.surface();
     if (el && el.style.getPropertyValue('--pu-layer') !== String(index)) el.style.setProperty('--pu-layer', String(index));
   });
-  for (const changed of [...(watchers.get(stack) ?? [])]) changed();
+  for (const changed of stack.heard) changed();
 }
-
-/** Who is told when a layer opens or closes. */
-const watchers = new WeakMap<Stack, Set<() => void>>();
 
 /** Calls `changed` whenever a layer opens or closes in `doc`. Returns the way to stop. */
 export function watchLayers(doc: Document, changed: () => void): () => void {
-  const stack = stackFor(doc);
-  const heard = watchers.get(stack) ?? new Set();
-  watchers.set(stack, heard.add(changed));
+  const { heard } = stackFor(doc);
+  heard.add(changed);
   return () => void heard.delete(changed);
 }
 
