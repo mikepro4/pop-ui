@@ -242,10 +242,12 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       latest.current.onCancel?.(d.back(), gesture);
     },
   });
-  // Inside <HoldCommits>, after every render with no gesture going on, what a gesture painted by ref is painted again
-  // from the easing drawn: a commit answered false leaves no handle where a drag left it.
+  // After every render with no gesture going on, what a gesture painted by ref is painted again from the easing drawn
+  // (what the application gives, or inside <HoldCommits> a commit it has not applied yet), as Value, the Dial and Handle
+  // do: React redraws only what its props change, so a commit refused by leaving the easing as it was, or not applied,
+  // would leave the handle where the gesture left it. Every gesture's end renders once, so this runs after it.
   useBrowserLayoutEffect(() => {
-    if (kept.inside && !drag.current && !steps.live() && handles) paint(handles, frame, { x: null, y: null }, false);
+    if (!drag.current && !steps.live() && handles) paint(handles, frame, { x: null, y: null }, false);
   });
   const padRef = useMemo(
     () => (el: HTMLDivElement | null) => {

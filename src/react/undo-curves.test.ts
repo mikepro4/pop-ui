@@ -10,6 +10,7 @@ import { act, createElement as h, useRef, useState } from 'react';
 import { applyMoves } from '../time/moves.ts';
 import type { KeyMove } from '../time/types.ts';
 import { CurveEditor, type CurveTrack } from './curve-editor.ts';
+import { HoldCommits } from './commit-hold.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
 import { within, inHold, CONSUMERS, equalData, holds, typeInto, type Consumer } from './consumers.test-helper.ts';
@@ -53,7 +54,7 @@ type CProbe = {
 
 const deepCopy = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Record<string, unknown> = {}, touch = false) {
+function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Record<string, unknown> = {}, touch = false, holdMs?: number) {
   const probe: CProbe = { consumer, start, tracks: () => start, inputs: [], commits: [], cancels: [], history: () => null as never, tick: () => {}, set: () => {} };
   function Page() {
     const [tracks, setTracks] = useState<readonly CurveTrack[]>(start);
@@ -109,7 +110,8 @@ function mountCurves(consumer: Consumer, start: readonly CurveTrack[], more: Rec
       ...more,
     });
   }
-  const t = mountTree(inHold(touch ? h('div', { 'data-density': 'touch' }, h(Page)) : h(Page)));
+  const page = touch ? h('div', { 'data-density': 'touch' }, h(Page)) : h(Page);
+  const t = mountTree(holdMs === undefined ? inHold(page) : h(HoldCommits, { ms: holdMs }, page));
   const svg = t.q('.pu-curves__svg');
   drawAt(svg as HTMLElement, 1, 640, 240);
   return { probe, t, svg };
@@ -474,18 +476,43 @@ test('CurveEditor, outside <HoldCommits> (the default): arrows held together tha
   }
 });
 
-// Outside <HoldCommits> the editor is not painted again after a gesture: React redraws a key only when the tracks given
-// change, so under a store that refuses by staying (R=) or applies nothing (N) a key moved by the keys stays where they
-// left it, as on main. Inside, it is painted again from the tracks drawn after every render with no gesture going on.
-// Pinned, so that a change of it outside is deliberate.
-for (const consumer of ['R=', 'N'] as const)
-  test(`As on main, outside <HoldCommits>, CurveEditor under ${consumer}: after its keys a key stays drawn where they left it`, async () => {
-    const { probe } = mountCurves(consumer, START);
-    const was = keyEl('b').getAttribute('transform');
-    await act(async () => key(keyEl('b'), 'keydown', 'ArrowUp'));
-    await act(async () => key(keyEl('b'), 'keyup', 'ArrowUp'));
-    await act(async () => frame());
-    assert.equal(probe.commits.length, 1);
-    assert.ok(keyEl('b').getAttribute('transform') !== was, `drawn where the keys left it: ${keyEl('b').getAttribute('transform')}`);
-    assert.ok(equalData(probe.tracks(), START), 'the tracks given never changed');
-  });
+// After a gesture the editor draws the tracks it is given, as Value, the Dial and Handle do (on main, outside
+// <HoldCommits>, it was painted again only when the tracks given changed, so under a store that refuses by staying, R=,
+// or applies nothing, N, a key moved by a drag or the keys stayed where they left it). Inside <HoldCommits> the hold's
+// own rules stand: a silent store's commit is drawn (the bound is put out of reach here, so the machine's speed cannot
+// end it). Every kind of store this page keeps, both ways: what is drawn is what an editor freshly given those tracks
+// draws.
+const EVERY: readonly Consumer[] = ['C', 'E', 'N', 'E′', 'E″', 'L', 'CL', 'R=', 'R0'];
+const curvesDrawing = (): string => `${keyEl('b').getAttribute('transform')} | ${dom.document.querySelector('.pu-curves__curve')?.getAttribute('d')}`;
+/** What an editor draws when it is freshly given `tracks` (no gesture, no hold). */
+function freshCurves(tracks: readonly CurveTrack[]): string {
+  const t = mountTree(h(CurveEditor, { tracks, length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: () => {} }));
+  drawAt(t.q('.pu-curves__svg') as HTMLElement, 1, 640, 240);
+  const drawn = curvesDrawing();
+  cleanup();
+  return drawn;
+}
+for (const consumer of EVERY)
+  for (const held of [false, true])
+    test(`CurveEditor under ${consumer}, ${held ? 'in' : 'out'}side a hold of its commits: after a key's drag and after its keys it draws the tracks it is given`, async () => {
+      within.held = false;
+      const { probe, svg } = mountCurves(consumer, START, {}, false, held ? 600_000 : undefined);
+      const silent = held && (consumer === 'R=' || consumer === 'N');
+      // What a silent store's hold draws: the commits applied in turn, each on the one before.
+      const heldNow = (): readonly CurveTrack[] => probe.commits.reduce<readonly CurveTrack[]>((t, c) => applyMoves(t, c.value), START);
+      const b = at('.pu-curves__key[data-pu-key="b"]');
+      await drag(probe, svg, b, [[b[0] + 10, b[1]], [b[0] + 25, b[1] + 5], [b[0] + 40, b[1] + 10]]);
+      for (let i = 0; i < 2; i += 1) await act(async () => probe.tick());
+      await act(async () => frame());
+      const afterDrag = { drawn: curvesDrawing(), want: silent ? heldNow() : probe.tracks() };
+      await act(async () => key(keyEl('b'), 'keydown', 'ArrowUp'));
+      await act(async () => key(keyEl('b'), 'keyup', 'ArrowUp'));
+      for (let i = 0; i < 2; i += 1) await act(async () => probe.tick());
+      await act(async () => frame());
+      const afterKeys = { drawn: curvesDrawing(), want: silent ? heldNow() : probe.tracks() };
+      assert.equal(probe.commits.length, 2, 'two gestures, two commits');
+      if (consumer === 'R=' || consumer === 'N' || consumer === 'R0') assert.ok(equalData(probe.tracks(), START), 'the tracks given never changed');
+      cleanup();
+      assert.equal(afterDrag.drawn, freshCurves(afterDrag.want), 'after the drag');
+      assert.equal(afterKeys.drawn, freshCurves(afterKeys.want), 'after the keys');
+    });

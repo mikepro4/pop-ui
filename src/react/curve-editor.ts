@@ -641,10 +641,12 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
    *  held together are one gesture: each moves on from where the others left the keys, and it commits once, at the last
    *  release. */
   const keyRun = useRef<{ down: Set<string>; base: readonly CurveTrack[]; back: () => readonly CurveTrack[]; moves: KeyMove[]; gesture: string; what: string } | null>(null);
-  // Inside <HoldCommits>, after every render with no gesture going on, what a gesture painted by ref is painted again
-  // from the tracks drawn: a commit answered false leaves no key where a drag left it.
+  // After every render with no gesture going on, what a gesture painted by ref is painted again from the tracks drawn
+  // (what the application gives, or inside <HoldCommits> a commit it has not applied yet), as Value, the Dial and Handle
+  // do: React redraws only what its props change, so a commit refused by leaving the tracks as they were, or not
+  // applied, would leave a key where the gesture left it. Every gesture's end renders once, so this runs after it.
   useBrowserLayoutEffect(() => {
-    if (!kept.inside || live.current || keyRun.current) return;
+    if (live.current || keyRun.current) return;
     paint({ hit: { what: 'graph' }, gesture: '', base: tracks, moves: [], frame, range, start: { t: 0, v: 0 }, alt: false, scroll: 0 }, false);
   });
   // Arrows still down when Esc took their run back: their repeats start nothing until a key is freshly pressed.
