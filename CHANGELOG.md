@@ -64,6 +64,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
   - Every count in it, on the rail, the chips, the heads and in the lists, is written by one word of the family, `LookingMessages`' `count`: its thousands apart ("2,839"), short from a hundred thousand ("133k", "1.2M"), cut and never rounded up. It asks nothing of the machine, so a server and any browser write the same; give your own to write them another way. A reader hears a chip's number itself.
   - `Chips` takes `counts="inline"`, the count after the word in quiet ink and not at its corner, and `writeCount(count)`, how it is written. An option of `Segmented` takes `keys`, the key that chooses it: shown with its name in its tooltip and said by `aria-keyshortcuts`; hearing it is yours.
   - New words in `LookingMessages`: `groups`, `nothingHere`, `nothingWith`, `showAll`, `allGroups` and `count`. New tokens: `--pu-librarybrowser-every` (the side of that button), `--pu-librarybrowser-card-compact` (88 px), `--pu-librarybrowser-most-compact` (8), `--pu-librarybrowser-pad` (the room at the sides of what it holds).
+- A sequence's sums (draft), which need neither React nor a page: `orderStops`, `addStop`, `moveStop`, `recolourStop`, `removeStop`, `evenStops`, `fewerStops`, `sampleStops` (its colours, evenly, mixed in OKLab), `stopsToCSS` (a `linear-gradient()` any browser paints the same) and `resolveStops` (each stop with its named colour of the moment, for your renderer).
 
 ### Changed
 

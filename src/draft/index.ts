@@ -135,3 +135,6 @@ export { FontPicker, searchFonts } from '../react/font-picker.ts';
 export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } from '../react/font-picker.ts';
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';
+// A gradient's stops: their sums, which need neither React nor a page.
+export { addStop, evenStops, fewerStops, moveStop, orderStops, recolourStop, removeStop, resolveStops, sampleStops, stopsToCSS } from '../colour/stops.ts';
+export type { ColourStop } from '../colour/stops.ts';
