@@ -25,7 +25,7 @@ import { useLanguage } from './language.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
-import { useMotionMessages } from './motion-messages.ts';
+import { useMotionMessages, writeSeconds } from './motion-messages.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Segmented } from './segmented.ts';
@@ -86,10 +86,13 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- what is written
   const written = (n: number, decimals: number, precision: number): string => writeValue(n, { locale, decimals, precision });
-  const start = (seconds: number): string => written(seconds, 2, 2);
+  const start = (seconds: number): string => writeSeconds(seconds, locale);
   const nameOf = (piece: number): string => props.pieceName?.(piece) ?? words.piece(written(piece + 1, 0, 0));
-  const spreadOf = (at: Stagger): string => written(barsOf(at, count, each).spread, 2, 3);
-  const readOf = (at: Stagger): string => (mixed ? words.pieces(count) : words.spreadOver(spreadOf(at), words.pieces(count)));
+  /** A spread is as exact as the gap it is made of; from ten seconds up, to the tenth. */
+  const spread = (seconds: number): string => (seconds < 9.9995 ? written(seconds, 2, 3) : start(seconds));
+  const spreadOf = (at: Stagger): string => spread(barsOf(at, count, each).spread);
+  const lineOf = (seconds: string): string => (mixed ? words.pieces(count) : words.spreadOver(seconds, words.pieces(count)));
+  const readOf = (at: Stagger): string => lineOf(spreadOf(at));
   /** The curves every stagger begins from, named by what they do to the pieces. */
   const paces: readonly OwnEase[] = [
     { name: words.paces.even, ease: 'linear' },
@@ -255,6 +258,9 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
   };
 
   // --------------------------------------------------------------------------------------------------- drawing
+  // The widest the spread is written for so many pieces: the line under the bars has its room, whatever the gap is.
+  const longest = Math.max(GAP.max, (run.begun() ?? value).gap) * count;
+  const widest = [spread(8.888), spread(longest)].reduce((a, b) => (b.length > a.length ? b : a));
   return h(
     'div',
     {
@@ -298,12 +304,14 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
         'div',
         { className: 'pu-staggerpad__when' },
         h(StaggerBars, { run, reached, stagger: value, count, each, nameOf, written: start, mixed, off, describedBy, hears: bars, letGo: letBarsGo, moved }),
+        // In the bars' place, over the order: a reader hears it of the order itself.
+        mixed ? h('span', { className: 'pu-staggerpad__mixed', 'aria-hidden': true }, messages.mixed) : null,
         h(Segmented<StaggerOrder>, { label: words.order, value: drawn.order, options: ORDERS.map((order) => ({ value: order, label: words.orders[order] })), fill: true, mixed, disabled, ...eventsOf('order') }),
         h(
           'div',
           { className: 'pu-staggerpad__spacing' },
           h(Gap, { run, reached, hears: gap, stagger: drawn, readOf, touch, lines, mixed, disabled, events: eventsOf('gap') }),
-          h('span', { ref: read, className: 'pu-staggerpad__read' }, readOf(drawn)),
+          h('span', { className: 'pu-staggerpad__read', 'data-room': lineOf(widest) }, h('span', { ref: read, className: 'pu-staggerpad__says' }, readOf(drawn))),
           drawn.order === 'random' && !mixed
             ? h(
                 'span',

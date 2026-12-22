@@ -1,11 +1,12 @@
 /*
  * StaggerPad: which of several things goes when. The pace on BezierPad's square, 150 px tall (200 under a finger), named
  * by a line of 11 px over it; under it the curves to begin from; then the pieces' starts, the order as five segments of
- * one width, and the gap with the spread it makes in 11 px (13) of ink 3. Each piece is a bar 4 px tall (6), 2 px from
- * the next, from its start for as long as a piece takes, at 55% of the ink, under a line of 1 px as long as the spread;
- * past forty pieces, a tick of 1 px each on one line of four bars' height, laid over one another so that more of them
- * read stronger. From 517 px of width (611 under a finger) the curve and its numbers stand at the left, 200 px wide (236)
- * and as tall as the starts, the order and the gap at the right of them ask for.
+ * one width (in two lines where their words do not fit in one), and the gap with the spread it makes in 11 px (13) of
+ * ink 3. Each piece is a bar 4 px tall (6), 2 px from the next, from its start for as long as a piece takes and 4 px
+ * wide at the least, at 55% of the ink, under a line of 1 px as long as the spread; past forty pieces, a tick of 1 px
+ * each on one line of four bars' height, laid over one another so that more of them read stronger. From 517 px of width
+ * (611 under a finger) the curve and its numbers stand at the left, 200 px wide (236) and as tall as the starts, the
+ * order and the gap at the right of them ask for.
  *
  *   rest       the bars at their ink
  *   hover      a bar in ink 1, its piece's name and start over it after a moment
@@ -13,7 +14,7 @@
  *   focus      the chosen bar: an even 1.5 px accent ring round it
  *   dragging   the bar in hand carries its start on the accent
  *   disabled   at 40%, as every control
- *   mixed      no bars, their room kept
+ *   mixed      no bars: the word in their place, over an order with none chosen
  */
 
 @layer pop-ui.components {
@@ -42,7 +43,7 @@
     gap: 12px 20px;
   }
 
-  .pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__read) {
+  .pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__mixed, .pu-staggerpad__read) {
     opacity: 0.4;
   }
 
@@ -56,10 +57,16 @@
   }
 
   .pu-staggerpad__title,
+  .pu-staggerpad__mixed,
   .pu-staggerpad__read,
   .pu-staggerpad__reason {
     color: var(--pu-ink-3);
     line-height: 16px;
+  }
+
+  /* Beside the curve it stands at the foot, with the order it is said of. */
+  .pu-staggerpad__mixed {
+    align-self: end;
   }
 
   /* Beside many bars the curve takes the height they give the row: its numbers stay level with the order and the gap. */
@@ -114,11 +121,6 @@
     background: var(--pu-ink-3);
   }
 
-  .pu-staggerpad__spread[hidden] {
-    display: block;
-    visibility: hidden;
-  }
-
   /* One target: up and down a finger scrolls the page through it. Few pieces stand in the middle of a finger's height. */
   .pu-staggerpad__bars {
     display: flex;
@@ -144,9 +146,11 @@
     height: calc(var(--pu-staggerpad-bar) + var(--pu-staggerpad-bar-gap));
   }
 
+  /* A piece that takes no time is seen too; the room its least width needs after the last start is at the right. */
   .pu-staggerpad__bar {
     position: absolute;
     top: calc(var(--pu-staggerpad-bar-gap) / 2);
+    min-width: 4px;
     height: var(--pu-staggerpad-bar);
     border-radius: 2px;
     background: var(--pu-staggerpad-bar-ink);
@@ -174,6 +178,7 @@
     display: block;
     width: 100%;
     height: 100%;
+    overflow: visible;
     fill: none;
     stroke: var(--pu-staggerpad-bar-ink);
     stroke-width: 1px;
@@ -191,6 +196,7 @@
   .pu-staggerpad__starts[data-form="ticks"] .pu-staggerpad__bar {
     top: 0;
     width: 1px;
+    min-width: 0;
     height: 100%;
     border-radius: 0;
   }
@@ -226,22 +232,38 @@
 
   /* ------------------------------------------------------------------------------------------ the order, the gap */
 
-  /* Five of one width where their words leave the room, and none narrower than its word; where they do not all fit the
-     longest is cut first. */
+  /* No word of the five is cut. Where they do not fit in one line they stand in two, three and two, each a third of the
+     width (in the narrowest place, its word's width and a share of what is left); in one line none is narrower than its
+     word, and where there is room for it they are of one width. */
   .pu-staggerpad .pu-segmented__track {
-    grid-auto-columns: auto;
+    grid-template-columns: repeat(3, auto);
+    grid-auto-flow: row;
+    grid-auto-rows: calc(var(--pu-value-height) - 2 * var(--pu-segmented-inset));
+    height: auto;
+  }
+
+  @container (min-width: 18em) {
+    .pu-staggerpad .pu-segmented__track {
+      grid-template-columns: repeat(3, minmax(max-content, 1fr));
+    }
+  }
+
+  @container (min-width: 27em) {
+    .pu-staggerpad .pu-segmented__track {
+      grid-template-columns: repeat(5, auto);
+    }
   }
 
   @container (min-width: 30em) {
     .pu-staggerpad .pu-segmented__track {
-      grid-auto-columns: minmax(max-content, 1fr);
+      grid-template-columns: repeat(5, minmax(max-content, 1fr));
     }
   }
 
   /* The button for another random order comes and goes in room kept for it, under the last of the orders. */
   .pu-staggerpad__spacing {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) calc(9px + var(--pu-iconbutton));
     grid-template-rows: auto minmax(var(--pu-iconbutton), auto);
     grid-template-areas:
       "gap gap"
@@ -254,9 +276,22 @@
     grid-area: gap;
   }
 
+  /* As many lines whatever the spread is: the widest it can say is laid out unseen in the same place (data-room). */
   .pu-staggerpad__read {
     grid-area: read;
+    display: grid;
     font-variant-numeric: tabular-nums;
+  }
+
+  .pu-staggerpad__says,
+  .pu-staggerpad__read::after {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .pu-staggerpad__read::after {
+    content: attr(data-room);
+    visibility: hidden;
   }
 
   .pu-staggerpad__again {
@@ -301,7 +336,7 @@
 
   @container (min-width: 33em) {
     .pu-staggerpad__spacing {
-      grid-template-columns: 140px minmax(0, 1fr) auto;
+      grid-template-columns: 140px minmax(0, 1fr) calc(9px + var(--pu-iconbutton));
       grid-template-rows: minmax(var(--pu-iconbutton), auto);
       grid-template-areas: "gap read again";
     }

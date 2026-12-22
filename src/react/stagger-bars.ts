@@ -31,7 +31,7 @@ export type StaggerBarsProps = {
   nameOf(piece: number): string;
   /** A start in the page's own figures: "0.12". */
   written(seconds: number): string;
-  /** Several staggers at once: no bars, their room kept. */
+  /** Several staggers at once: no bars, and no room for them. */
   mixed: boolean;
   off: boolean;
   describedBy: string | undefined;
@@ -51,6 +51,8 @@ const NAME_MS = 350;
 const NEAR = { mouse: 11, finger: 22 } as const;
 /** The width ticks are drawn for until their own is known. */
 const FIRST_W = 320;
+/** A bar is this wide at the least, and a tick always, in pixels: also for pieces that take no time. */
+const LEAST = { bar: 4, tick: 1 } as const;
 
 /** Whether what has the focus was reached by the keyboard. */
 function byKeyboard(el: Element): boolean {
@@ -70,6 +72,7 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
   const stagger = props.reached.current ?? props.stagger;
   const words = useMotionMessages();
   const id = useId();
+  const whole = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const rows = useRef<HTMLDivElement | null>(null);
   const line = useRef<HTMLDivElement | null>(null);
@@ -96,12 +99,15 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
   };
   const bars = barsNow(stagger);
   const long = across(eachOf(each), bars);
+  /** The room at the right for what the least width of the last bar takes over its length: it ends inside the edge. */
+  const spare = (length: string): string => `max(0px, ${ticks ? LEAST.tick : LEAST.bar}px - ${length})`;
 
   // --------------------------------------------------------------------------------------------- drawing by ref
   const draw = (next: Stagger): void => {
     if (mixed) return;
     const at = barsNow(next);
     const length = across(eachOf(each), at);
+    if (whole.current) whole.current.style.paddingInlineEnd = spare(length);
     if (line.current) line.current.style.width = across(at.spread, at);
     for (const el of rows.current?.querySelectorAll<HTMLElement>('[data-piece]') ?? []) {
       el.style.left = across(at.starts[Number(el.dataset.piece)] ?? 0, at);
@@ -169,11 +175,13 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
     },
     onMove: (at) => {
       const g = grip.current;
-      if (!g || g.spread <= 0) return;
+      const wide = box.current?.offsetWidth;
+      // No width: several staggers are shown since the press, and no bars.
+      if (!g || g.spread <= 0 || !wide) return;
       // ⌥ makes the travel ten times finer.
       g.x += (at.dx - g.dx) * Math.min(1, stepFactor(at));
       g.dx = at.dx;
-      const seconds = (g.x / (box.current?.offsetWidth || 1)) * axis.current!;
+      const seconds = (g.x / wide) * axis.current!;
       const pace = g.pull(Math.max(0, g.here + seconds / g.spread));
       if (pace === g.now.pace) return;
       g.now = { ...g.from, pace };
@@ -305,8 +313,8 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
 
   return h(
     'div',
-    { className: 'pu-staggerpad__starts', 'data-form': ticks ? 'ticks' : 'bars' },
-    h('div', { ref: line, className: 'pu-staggerpad__spread', 'aria-hidden': true, hidden: mixed, style: { width: across(bars.spread, bars) } }),
+    { ref: whole, className: 'pu-staggerpad__starts', 'data-form': ticks ? 'ticks' : 'bars', hidden: mixed, style: { paddingInlineEnd: spare(long) } },
+    h('div', { ref: line, className: 'pu-staggerpad__spread', 'aria-hidden': true, style: { width: across(bars.spread, bars) } }),
     h(
       'div',
       {
@@ -346,8 +354,7 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
       },
       h(
         'div',
-        // Several staggers keep the room their bars would take.
-        { ref: rows, className: 'pu-staggerpad__rows', role: 'presentation', style: mixed && !ticks ? { height: `calc((var(--pu-staggerpad-bar) + var(--pu-staggerpad-bar-gap)) * ${count})` } : undefined },
+        { ref: rows, className: 'pu-staggerpad__rows', role: 'presentation' },
         ticks && !mixed
           ? h(
               'svg',

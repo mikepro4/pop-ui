@@ -70,7 +70,7 @@ test('a spring’s line has the room of its widest, whatever it says, and the bu
 
 test('a pad that is off is dimmed whole: what it draws and what it says; its controls dim themselves', () => {
   assert.equal(decl('.pu-springpad[data-disabled] :is(.pu-springpad__graph, .pu-springpad__says, .pu-springpad__stored)', 'opacity'), '0.4');
-  assert.equal(decl('.pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__read)', 'opacity'), '0.4');
+  assert.equal(decl('.pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__mixed, .pu-staggerpad__read)', 'opacity'), '0.4');
 });
 
 test('nothing that follows the hand eases or scales', () => {
@@ -85,12 +85,34 @@ test('time runs left to right in every language; a finger’s up and down over t
   assert.equal(decl('.pu-staggerpad__bars', 'min-height'), 'var(--pu-target)', 'two pieces still have a finger’s height');
 });
 
-test('the words of the order: one width where there is room, never narrower than a word; cut only where they do not all fit', () => {
-  assert.equal(decl('.pu-staggerpad .pu-segmented__track', 'grid-auto-columns'), 'auto');
-  assert.equal(decl('.pu-staggerpad .pu-segmented__track', 'grid-auto-columns', '@container (min-width: 30em)'), 'minmax(max-content, 1fr)');
+test('the words of the order are never cut: in one line where they fit, in two where they do not, three and two, each a third of the width', () => {
+  const track = '.pu-staggerpad .pu-segmented__track';
+  const columns = (under: string | null = null): string | undefined => decl(track, 'grid-template-columns', under);
+  assert.equal(columns('@container (min-width: 30em)'), 'repeat(5, minmax(max-content, 1fr))', 'of one width');
+  assert.equal(columns('@container (min-width: 27em)'), 'repeat(5, auto)', 'the longest is wider');
+  assert.equal(columns('@container (min-width: 18em)'), 'repeat(3, minmax(max-content, 1fr))');
+  assert.equal(columns(), 'repeat(3, auto)', 'in the narrowest the longest is wider than a third');
+  // One line or two, each is as tall as every segment.
+  assert.deepEqual(['grid-auto-flow', 'grid-auto-rows', 'height'].map((prop) => decl(track, prop)), ['row', 'calc(var(--pu-value-height) - 2 * var(--pu-segmented-inset))', 'auto']);
   // What stands beside what is counted in the letters of the small words, so a finger's larger ones need more room.
   assert.equal(decl('.pu-staggerpad', 'font-size'), 'var(--pu-type-sm)');
   for (const b of blocks) for (const p of b.path) if (p.startsWith('@container')) assert.match(p, /^@container \(min-width: \d+em\)$/);
+});
+
+test('beside the gap nothing moves as the stagger changes: the line has the room of its widest, and the button for a new order its own', () => {
+  const [says, room] = ['.pu-staggerpad__says', '.pu-staggerpad__read::after'];
+  assert.deepEqual([decl(says, 'grid-area'), decl(room, 'grid-area')], ['1 / 1', '1 / 1'], 'one over the other');
+  assert.deepEqual([decl(room, 'content'), decl(room, 'visibility'), decl(room, 'height')], ['attr(data-room)', 'hidden', undefined], 'as many lines as the widest asks for');
+  assert.equal(decl('.pu-staggerpad__spacing', 'grid-template-columns'), 'minmax(0, 1fr) calc(9px + var(--pu-iconbutton))');
+  assert.equal(decl('.pu-staggerpad__spacing', 'grid-template-columns', '@container (min-width: 33em)'), '140px minmax(0, 1fr) calc(9px + var(--pu-iconbutton))');
+  // Its divider, the room after it, and the button.
+  assert.deepEqual([decl('.pu-staggerpad__divider', 'width'), decl('.pu-staggerpad__again', 'gap')], ['1px', '8px']);
+});
+
+test('a piece that takes no time is seen: a bar is 4 px wide at the least, and a tick a pixel, the last one whole', () => {
+  assert.equal(decl('.pu-staggerpad__bar', 'min-width'), '4px');
+  assert.deepEqual(['width', 'min-width'].map((prop) => decl('.pu-staggerpad__starts[data-form="ticks"] .pu-staggerpad__bar', prop)), ['1px', '0']);
+  assert.equal(decl('.pu-staggerpad__ticks', 'overflow'), 'visible');
 });
 
 test('the curve’s numbers have the room of four decimals and a sign: two a row, four where they fit, in a column that grows with their letters', () => {

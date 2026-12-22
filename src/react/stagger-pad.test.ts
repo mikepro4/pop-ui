@@ -1,6 +1,6 @@
 // StaggerPad: its bars stand where the time model starts the pieces, whatever is dragged; a bar bends the pace through
 // its piece's start; the order, its seed, the gap, the curves of the strip; one gesture at a time over the whole stagger.
-import { dom, key, pointer } from './dom.test-helper.ts';
+import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -609,7 +609,11 @@ test('wherever the pad stands, a finger held on its bars or its words opens the 
 test('several staggers at once: nothing of the one given is drawn, the order and the gap say so, and a change sets them all', async () => {
   const s = mountStagger('C', { ...START, order: 'random', seed: 2 }, { mixed: true, count: 12 });
   assert.equal(s.options().length, 0);
-  assert.match(s.t.q('.pu-staggerpad__rows').style.height, /\* 12\)$/, 'the bars’ room is kept');
+  assert.ok(s.t.q('.pu-staggerpad__starts').hidden, 'no bars, and no room for them');
+  // In their place the word, over the order it is said of: a reader hears it of the order.
+  const [word, order] = [s.t.q('.pu-staggerpad__mixed'), s.t.q('.pu-segmented__track')];
+  assert.deepEqual([word.textContent, word.getAttribute('aria-hidden'), dom.document.getElementById(order.getAttribute('aria-describedby')!)!.textContent], ['Mixed', 'true', 'Mixed']);
+  assert.ok(word.nextElementSibling!.contains(order));
   assert.equal(s.curve(), '');
   assert.equal(s.read(), '12 pieces');
   assert.ok(s.again() === null);
@@ -622,7 +626,7 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   assert.deepEqual([s.curve(), s.root().hasAttribute('data-order'), s.read()], ['', false, '12 pieces']);
   fire(s.picks()[1]!, new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
   // Its menu ticks none, says so beside Order, and has nothing to copy; nor have the keys.
-  rightClick(s.bars());
+  rightClick(s.t.q('.pu-staggerpad__read'));
   assert.ok(line('Order').textContent!.includes('Mixed'));
   assert.equal(line('Copy the stagger').getAttribute('aria-disabled'), 'true');
   await act(async () => line('Order').click());
@@ -639,6 +643,19 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   await press(s.bars(), 'ArrowRight');
   assert.equal(s.probe.commits.length, 1);
   assert.equal(s.bars().tabIndex, -1, 'with nothing to choose in them the bars are no stop of the keyboard’s');
+});
+
+test('a stagger that becomes several while a bar of it is in hand: with no bars to measure by, the hand moves it no farther', async () => {
+  const s = mountStagger('C', START);
+  await drag(s.bars(), [[100, 15], [110, 15]], { release: false });
+  const reached = s.probe.inputs.at(-1)!;
+  s.set({ mixed: true });
+  drawAt(s.bars(), 1, 0, 0);
+  const told = s.probe.inputs.length;
+  await act(async () => pointer(s.bars(), 'pointermove', 200, { y: 15 }));
+  await act(async () => pointer(s.bars(), 'pointerup', 200, { y: 15 }));
+  assert.equal(s.probe.inputs.length, told);
+  assert.deepEqual(s.probe.commits.map((c) => c.value), [reached]);
 });
 
 test('disabled: no gesture anywhere, and why is said of the whole and shown once', async () => {
@@ -971,6 +988,42 @@ test('the name of the chosen piece is shown at once to the keyboard, and Esc put
   dom.document.removeEventListener('keydown', page);
   assert.deepEqual(heard, [true, false], 'the next Esc is the page’s');
   assert.ok(s.bar(1).hasAttribute('data-chosen'));
+});
+
+test('pieces that take no time have a bar each: what its least width takes after the last start is kept at the right, as the gap changes too', async () => {
+  const room = (s: Pad): string => s.t.q('.pu-staggerpad__starts').style.paddingInlineEnd;
+  assert.equal(room(mountStagger('C', START, { each: 0 })), 'max(0px, 4px - 0%)');
+  assert.equal(room(mountStagger('C', START, { each: 0, count: 60 })), 'max(0px, 1px - 0%)', 'a tick is a pixel');
+  // Longer than the least, a bar ends at the edge by itself: START is spread over 0.4 s, and a piece takes 0.6.
+  const s = mountStagger('C', START, { each: 0.6 });
+  assert.equal(room(s), `max(0px, 4px - ${s.bar(4).style.width})`);
+  const before = s.bar(4).style.width;
+  await drag(s.gapName(), [[10, 10], [60, 10]], { release: false });
+  assert.notEqual(s.bar(4).style.width, before);
+  assert.equal(room(s), `max(0px, 4px - ${s.bar(4).style.width})`, 'while the hand is on the gap');
+  await act(async () => pointer(s.gapName(), 'pointerup', 60, { y: 10 }));
+  assert.equal(room(s), `max(0px, 4px - ${s.bar(4).style.width})`);
+});
+
+test('the line beside the gap has the room of the widest it can say, whatever the gap, the order and the count are', () => {
+  for (const count of [0, 2, 12, 400, 3000])
+    for (const gap of [0, 0.001, 0.085, 0.333, 0.5, 7.5])
+      for (const order of ['forward', 'ends'] as const) {
+        const s = mountStagger('C', { ...START, gap, order, seed: 1 }, { count });
+        const line = s.t.q('.pu-staggerpad__read');
+        const [says, room] = [line.textContent!, line.dataset.room!];
+        assert.ok(says.length <= room.length, `${count} pieces ${gap} apart: "${says}" in the room of "${room}"`);
+        // As exact as the gap up to ten seconds, and to the tenth from there.
+        assert.match(says, /^Spread (\d\.\d{2,3}|\d{2,}\.\d) s · \d+ pieces?$/);
+        cleanup();
+      }
+  const several = mountStagger('C', START, { count: 12, mixed: true });
+  assert.equal(several.t.q('.pu-staggerpad__read').dataset.room, '12 pieces');
+});
+
+test('a start is written to the hundredth of a second, and to the thousandth where a hundredth would say nothing of it', () => {
+  const s = mountStagger('C', { gap: 0.004, order: 'forward', pace: 'linear' }, { count: 4 });
+  assert.deepEqual(s.options().map((o) => o.getAttribute('aria-label')), ['Piece 1, starts at 0.00 seconds', 'Piece 2, starts at 0.004 seconds', 'Piece 3, starts at 0.008 seconds', 'Piece 4, starts at 0.01 seconds']);
 });
 
 test('fewer pieces than before: one that is none any more is not the chosen one', async () => {
