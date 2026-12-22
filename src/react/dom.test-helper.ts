@@ -3,6 +3,7 @@
 // events. Import it first in a test file.
 // A failed assert.equal on a DOM node, an event or a React element says one short line instead of printing them.
 import './safe-assert.test-helper.ts';
+import { beforeEach } from 'node:test';
 import { Window as HappyWindow } from 'happy-dom';
 
 const view = new HappyWindow({ url: 'http://localhost/', width: 1024, height: 768 });
@@ -40,6 +41,10 @@ for (const name of names) {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 export const dom = view as unknown as Window & typeof globalThis;
+
+// The event loop turns once between two tests. Tests that wait for nothing run in one turn from the first to the last,
+// and what they let go of (whole trees of elements) can be collected only after it: a file of forty then held 1.5 GB.
+beforeEach(() => new Promise<void>((done) => void setImmediate(done)));
 
 /** Waits one animation frame, as a browser would between two moves. */
 export function frame(): Promise<void> {

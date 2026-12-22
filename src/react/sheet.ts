@@ -185,9 +185,11 @@ const onServer = (): boolean => false;
 type Press = { on: Element; from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startX: number; startY: number; pointerId: number };
 
 /** Whether what was pressed in the sheet's body is scrolled from its top, the body itself or a list with a scroll of its
- *  own inside it: a pull down is then that list's scroll. */
+ *  own inside it: a pull down is then that list's scroll. (Not a box that hides what does not fit it: a script may have
+ *  moved that, a finger cannot.) */
 function scrolledUnder(pressed: Element, body: Element | null): boolean {
-  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement) if (el.scrollTop > 0) return true;
+  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement)
+    if (el.scrollTop > 0 && el.ownerDocument.defaultView?.getComputedStyle(el).overflowY !== 'hidden') return true;
   return false;
 }
 
@@ -368,15 +370,15 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     engine.press(event, el);
   };
   // Safari scrolls (and cancels the pointer) on a pull down at the top of a list that scrolls: while the sheet is
-  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's. (A pull is more down than
-  // sideways: a swipe along a strip in the body goes down a little too, and is the strip's.)
+  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's. A finger that goes more
+  // across than down swipes a line of chips that stands there, however far a thumb drops on its way: that is the line's.
   const onTouchMove = (event: TouchEvent): void => {
     const p = press.current;
     const el = sheet.current;
-    if (!p || !el || !event.cancelable) return;
-    const across = Math.abs((event.touches[0]?.clientX ?? p.startX) - p.startX);
-    const down = (event.touches[0]?.clientY ?? p.startY) - p.startY;
-    if (el.hasAttribute('data-dragging') || (p.onList && down > across && !scrolledUnder(p.on, body.current))) event.preventDefault();
+    const at = event.touches[0];
+    if (!p || !el || !at || !event.cancelable) return;
+    const down = at.clientY - p.startY > Math.abs(at.clientX - p.startX);
+    if (el.hasAttribute('data-dragging') || (p.onList && down && !scrolledUnder(p.on, body.current))) event.preventDefault();
   };
   const handlers = useLatest({ onDown, onTouchMove });
   const sheetRef = useCallback(

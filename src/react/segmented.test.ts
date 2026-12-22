@@ -221,6 +221,33 @@ test('an icon’s segment is named by its name; more than four options warn once
   }
 });
 
+test('a segment’s key is said, and shown in its tooltip with its name, as the platform writes it; a word with none has no tooltip', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const os = dom.document.documentElement.getAttribute('data-os');
+  try {
+    for (const [on, aria, tiles] of [['mac', 'Meta+1', ['⌘', '1']], ['windows', 'Control+1', ['Ctrl', '1']]] as const) {
+      dom.document.documentElement.setAttribute('data-os', on);
+      mount(h(Chooser, { heard: heard(), options: [{ value: 'fill', label: 'Fill', keys: '⌘ 1' }, { value: 'fit', label: 'Fit' }] }));
+      assert.deepEqual(segments().map((s) => s.getAttribute('aria-keyshortcuts')), [aria, null], on);
+      const rest = (s: Element): void => {
+        fire(s, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+        act(() => mock.timers.tick(400));
+      };
+      rest(segments()[1]!);
+      assert.ok(dom.document.querySelector('.pu-tooltip') === null, on);
+      rest(segments()[0]!);
+      const tip = dom.document.querySelector('.pu-tooltip')!;
+      assert.equal(tip.querySelector('.pu-tooltip__name')!.textContent, 'Fill');
+      assert.deepEqual([...tip.querySelectorAll('.pu-key-tile')].map((x) => x.textContent), tiles);
+      cleanup();
+    }
+  } finally {
+    mock.timers.reset();
+    if (os === null) dom.document.documentElement.removeAttribute('data-os');
+    else dom.document.documentElement.setAttribute('data-os', os);
+  }
+});
+
 test('Space presses the segment in focus, and neither it nor ↵ reaches the application', () => {
   mount(h(Chooser, { heard: heard() }));
   let app = 0;

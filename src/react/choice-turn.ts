@@ -29,7 +29,7 @@ import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from 
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
-import { closedALayer, ESC_BEFORE_TIPS, useLayer } from './layers.ts';
+import { ESC_BEFORE_TIPS, pressedAway, useLayer } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -350,7 +350,7 @@ function Full({ home, name, note, close, goBack, land, children }: FullProps): J
     escape: close,
     outside: (event) => {
       // What stood over the window (an option's menu) is closed by that press, and no more.
-      if (!closedALayer(event)) close();
+      if (!pressedAway(event)) close();
     },
   });
   useBrowserLayoutEffect(() => followScope(() => home.current, layer.current!), []);

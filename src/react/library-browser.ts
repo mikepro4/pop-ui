@@ -11,14 +11,17 @@
 // the kinds a row of chips, cards two a row, a tap shows the details and Add is pressed there. As a popover
 // (`form="popover"`), the same browser is a small surface for picking one thing beside what opened it.
 //
-// Under the search one line of chips narrows the open kind to one of its groups; the thing that is on now has a ring,
-// and the browser opens at it. What it shows is worked out in library-model.ts, which rows are drawn in
-// library-window.ts, and the second press of a double press is stopped in second-press.ts.
+// Under the search one line of chips narrows the open kind to one of its groups, and a row for each of its filters cuts
+// that another way (library-strip.ts); the thing that is on now has a ring, and the browser opens at it. What it shows
+// is worked out in library-model.ts, which rows are drawn in library-window.ts, and the second press of a double press
+// is stopped in second-press.ts.
+//
+// In a sheet too low for all of it (a phone turned) the title, the kinds and those lines scroll away with the grid, and
+// the search stays over it.
 import {
   createElement,
   Fragment,
   isValidElement,
-  memo,
   useCallback,
   useEffect,
   useId,
@@ -31,23 +34,22 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactElement,
   type ReactNode,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, CloseIcon, GridDenseIcon, GridIcon, ListIcon, SearchIcon } from '../icons/icons.ts';
+import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, CloseIcon, FilterIcon, SearchIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
-import { Chips, FindBeside } from './chips.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
-import { closedALayer, ESC_BEFORE_TIPS, isCovered, useLayer } from './layers.ts';
-import { beside, byWords, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, showsAbout, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryKindGroup, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
+import { ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
+import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, showsAbout, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
+import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
 import { LiveLimit, useLive, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
@@ -56,11 +58,12 @@ import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
+import { useInsets, type Insets } from './safe-area.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 
 export { byWords, columnsFor, rowsOf, sectionsOf, walk } from './library-model.ts';
-export type { LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
+export type { LibraryFilter, LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
 
 export type LibraryBrowserProps<T extends LibraryItem> = {
   open: boolean;
@@ -68,12 +71,13 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   kinds: readonly LibraryKind[];
   kind: string;
   onKind(kind: string): void;
-  /** The items of the kind open (of its group chosen), or every kind's while a query is typed (see `searchIn`). */
+  /** The items of the kind open (of its group chosen, that pass its filters), or every kind's while a query is typed (see
+   *  `searchIn`). */
   items: readonly T[];
   /** Groups of what is shown, each a head over its items, in order; an item's group names one. */
   groups?: readonly LibraryGroup[];
   /** Which of the open kind's groups (its `groups`, the chips under the search) is chosen. Left out, the browser keeps
-   *  it: the first one, or that of `current`. */
+   *  it, for each kind and while it is closed too: the first one to begin with, or that of `current`. */
   group?: string | null;
   /** Another of the open kind's groups was chosen: give the items of it. */
   onGroup?(group: string): void;
@@ -96,6 +100,11 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    *     : null} />
    */
   searchIn?: 'all' | 'kind';
+  /** What is chosen in the open kind's filters (its `filters`, a row each under the groups), each by its id: a filter not
+   *  named stands at its first option. Left out, the browser keeps it, for each kind and while it is closed too. */
+  filterBy?: Readonly<Record<string, string>>;
+  /** Another option of a filter was chosen: give the items that pass it, of whatever group is chosen. */
+  onFilterBy?(filter: string, option: string): void;
   /** At the end of the line of chips: a control of your own (a sort). */
   tools?: ReactNode;
   /**
@@ -124,8 +133,10 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   menu?(item: T): readonly MenuEntry[] | false;
   /** The foot's start: where an added thing goes, or controls of your own. In every form. */
   foot?: ReactNode;
-  /** What nothing found shows, under its words: a way to make it, or to look elsewhere (see `searchIn`). */
+  /** What nothing found shows, under its words: a way to make it, or to look elsewhere (see `searchIn`). (Where nothing is
+   *  there with nothing typed, the browser says so itself, and lets go of the group and the filters that leave nothing.) */
   empty?(query: string): ReactNode;
+  /** More items are coming: their places are drawn, and nothing is said to be missing. */
   loading?: boolean;
   /** Live pictures at once. Default 3. */
   liveMost?: number;
@@ -150,6 +161,12 @@ const RULE: GridRule = {
   gap: { large: 12, dense: 8, list: 12, compact: 8, small: 8 },
 };
 const VIEWS = ['large', 'dense', 'list'] as const;
+/** Nothing chosen in any filter: each stands at its first option. */
+const NOTHING: Readonly<Record<string, string>> = {};
+/** What is chosen where the consumer leaves it to the browser, by kind: its group, and the option of each filter. */
+type Chosen = { group: ReadonlyMap<string, string>; filters: ReadonlyMap<string, Readonly<Record<string, string>>> };
+const NONE_CHOSEN: Chosen = { group: new Map(), filters: new Map() };
+type Kept = readonly [Chosen, (change: (was: Chosen) => Chosen) => void];
 
 /** What the stylesheet says where the grid stands: its rule (a token set by the consumer wins), and the room its
  *  scroller leaves between its paddings. */
@@ -191,6 +208,14 @@ const ADDED_MS = 1000;
 const SCROLL_REST_MS = 120;
 /** A search is said once typing rests this long. */
 const SAY_MS = 500;
+/** A sheet that at its full height is lower than this keeps only the search over its grid (px). */
+const LOW = 480;
+
+/** Whether a full sheet is low there: what the visual viewport leaves it, under the safe top and the 12 px over it. */
+const isLow = (insets: Insets): boolean => {
+  const height = insets.height || (typeof window === 'undefined' ? 0 : window.innerHeight);
+  return height > 0 && height - insets.top - 12 < LOW;
+};
 
 // ------------------------------------------------------------------------------------------------ the browser
 
@@ -218,12 +243,19 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
   const fieldRef = useRef<HTMLInputElement | null>(null);
   // Under a finger the system's Back closes the details first (the sheet keeps its step of history for the next one).
   const backRef = useRef<() => boolean>(() => false);
-  const steer = useMemo<SheetSteer>(() => ({ back: () => backRef.current() }), []);
+  // It opens on its title, never on the search, which would raise the phone's keyboard over what it opens at.
+  const steer = useMemo<SheetSteer>(() => ({ back: () => backRef.current(), land: (sheet) => sheet.querySelector<HTMLElement>('.pu-sheet__title') }), []);
+  const onTitle = useRef<HTMLElement | null>(null);
+  const insets = useInsets(open && touch);
+  const low = open && touch && isLow(insets);
+  const title = props.title ?? name;
   // Under a finger the sheet's resting height is the browser's to keep (full as it opens; half when dragged there).
   const [detent, setDetent] = useState<'half' | 'full'>('full');
   // The details under a finger take the whole sheet, so their Add is in reach without a scroll; coming back from them,
   // the sheet goes back to the height it had (null: the details are not open, or they opened at full).
   const [beforeDetails, setBeforeDetails] = useState<'half' | null>(null);
+  // Kept here, over what is drawn only while it is open: opened again, it stands where it was left, as its items do.
+  const chosen = useState(NONE_CHOSEN);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -254,10 +286,10 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
         onOpenChange: (next: boolean) => props.onOpenChange(next),
         ...(props.anchor ? { anchor: props.anchor } : {}),
         modal: true,
-        // Under a finger the phone's keyboard is not raised by itself, over what the browser opens at.
-        initialFocus: touch ? 'first' : fieldRef,
-        sheet: { detents: ['half', 'full'], defaultDetent: 'full' },
-        children: open ? createElement(Browse<T>, { props, words, touch, form: 'popover', close, fieldRef }) : null,
+        // Under a finger, on the title (as the sheet below).
+        initialFocus: touch ? onTitle : fieldRef,
+        sheet: { detents: ['half', 'full'], defaultDetent: 'full', ...(low ? { title: undefined } : {}) },
+        children: open ? createElement(Browse<T>, { props, words, touch, form: 'popover', low, title, close, chosen, fieldRef }) : null,
       }),
     );
   }
@@ -276,11 +308,11 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
         detents: ['half', 'full'],
         closable: true,
         modal: true,
-        title: props.title ?? name,
+        title: low ? undefined : title,
         label: name,
         done: false,
         className: 'pu-librarybrowser-sheet',
-        children: open ? createElement(Browse<T>, { props, words, touch: true, form: 'window', close, backRef, onDetails }) : null,
+        children: open ? createElement(Browse<T>, { props, words, touch: true, form: 'window', low, title, close, chosen, backRef, onDetails }) : null,
       })),
     );
   }
@@ -289,7 +321,7 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
     Fragment,
     null,
     createElement('span', { ref: home, hidden: true, 'data-pu-library-home': '' }),
-    open && client ? createElement(Over<T>, { props, words, home, close, name }) : null,
+    open && client ? createElement(Over<T>, { props, words, home, close, chosen, name }) : null,
   );
 }
 
@@ -298,6 +330,7 @@ type OverProps<T extends LibraryItem> = {
   words: LookingMessages;
   home: { current: HTMLSpanElement | null };
   close(): void;
+  chosen: Kept;
   name: string;
 };
 
@@ -319,12 +352,23 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     escape: () => {
       if (!escapeRef.current()) o.close();
     },
-    // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it.
-    // What is being typed in its foot is left first, so it is kept.
+    // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it, and
+    // so does this one when what stands over it is to stay open.
     outside: (event) => {
-      if (closedALayer(event)) return;
-      leaveFocus(sheet.current);
+      const el = sheet.current;
+      const view = el?.ownerDocument.defaultView;
+      if (!el || !view || pressedAway(event)) return;
+      // Its end is not a press on what lay under the dim. On what stands live beside the browser (a message with a button)
+      // it is a press as any other.
+      const on = event.target as Node | null;
+      swallowNextClick(view, event.pointerId, { when: () => !el.isConnected && !on?.isConnected, on });
+      // What is being typed in its foot is left first, so it is kept.
+      leaveFocus(el);
       o.close();
+      // The press goes on, and a mouse's takes the keyboard from what it was given back to.
+      setTimeout(() => {
+        if (!el.isConnected && focusIsIn(view.document, null)) returnFocus(view.document, opener);
+      }, 0);
     },
   });
   // It takes the scope of where it stands (and keeps it while open).
@@ -381,7 +425,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       createElement(
         'div',
         { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, ...ownEvents({ onKeyDown: holdTab }) },
-        createElement(Browse<T>, { props: o.props, words: o.words, touch: false, form: 'window', close: o.close, escapeRef }),
+        createElement(Browse<T>, { props: o.props, words: o.words, touch: false, form: 'window', low: false, title: null, close: o.close, chosen: o.chosen, escapeRef }),
       ),
     ),
   );
@@ -393,7 +437,11 @@ type BrowseProps<T extends LibraryItem> = {
   words: LookingMessages;
   touch: boolean;
   form: 'window' | 'popover';
+  /** The sheet is low: its title is drawn here, and scrolls away with the grid. */
+  low: boolean;
+  title: ReactNode;
   close(): void;
+  chosen: Kept;
   /** The window form's Esc: true when the browser used it (details closed, search cleared). */
   escapeRef?: { current: () => boolean };
   /** The search field, for a form that gives it focus itself (the popover). */
@@ -405,42 +453,31 @@ type BrowseProps<T extends LibraryItem> = {
 };
 
 /** What the grid showed when it was last drawn: what a new drawing keeps its place by. */
-type Shown<T> = { scope: string; view: LibraryView; at: string; rows: readonly Row<T>[]; offsets: readonly number[]; details: Asked | null };
+type Shown<T> = { scope: string; view: LibraryView; at: string; low: boolean; lead: number; rows: readonly Row<T>[]; offsets: readonly number[]; details: Asked | null; said: HTMLElement | null };
 /** The details asked for: of which item, in which scope, and where its row stood, under the top of what was seen of a
  *  grid laid out so (`at`). */
 type Asked = { id: string; scope: string; under: number; at: string };
 
 const placeOf = (current: string | LibraryPlace | null | undefined): LibraryPlace | null => (typeof current === 'string' ? { id: current } : (current ?? null));
 
-/** The line of chips under the search, and the row of kinds a rail has no room for: one is chosen, in view, always. */
-const Strip = memo(function Strip(props: { label: string; options: readonly { id: string; label: string; count?: number; hue?: LibraryKind['hue']; icon?: LibraryKindGroup['icon'] }[]; icons: boolean; chosen: string | null; onChoose(id: string): void }): JSX.Element {
-  const { label, options, icons, chosen, onChoose } = props;
-  return createElement(FindBeside.Provider, {
-    value: true,
-    children: createElement(Chips<string>, {
-      label,
-      scroll: true,
-      className: 'pu-librarybrowser__chips',
-      options: options.map((o) => ({ value: o.id, label: o.label, ...(o.count === undefined ? {} : { count: o.count }), ...(o.hue ? { hue: o.hue } : {}), ...(icons && o.icon ? { icon: o.icon } : {}) })),
-      value: chosen,
-      onCommit: (c) => {
-        if (c.value !== null) onChoose(c.value);
-      },
-    }),
-  });
-});
-
 /** What every form holds: the kinds, the search, the chips and the view switch, the grid or the details, the foot. */
 function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
-  const { props, words, touch, form } = b;
+  const { props, words, touch, form, low } = b;
   const { kinds, kind, items, groups, renderPicture, bookmarks, onBookmark, loading = false, liveMost = 3 } = props;
-  const { loading: comingWord } = useMessages();
+  const { loading: comingWord, done: doneWord } = useMessages();
   const id = useId();
   const ownField = useRef<HTMLInputElement | null>(null);
   const field = b.fieldRef ?? ownField;
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // What holds the grid, and what scrolls it: that pane, or in a low sheet all that stands over it with it.
+  const [pane, setPane] = useState<HTMLDivElement | null>(null);
+  const [main, setMain] = useState<HTMLDivElement | null>(null);
+  const scroller = low ? main : pane;
+  const headEl = useRef<HTMLDivElement | null>(null);
+  const footRef = useRef<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement | null>(null);
   const detailsEl = useRef<HTMLDivElement | null>(null);
+  /** What is said where nothing is there, or nothing found. */
+  const emptyEl = useRef<HTMLDivElement | null>(null);
   const [ownQuery, setOwnQuery] = useState(props.defaultQuery ?? '');
   const query = props.query ?? ownQuery;
   const [ownView, setOwnView] = useState<LibraryView>(props.defaultView ?? 'large');
@@ -453,18 +490,21 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const bodyEl = useRef<HTMLDivElement | null>(null);
   const on = placeOf(props.current);
 
-  // The open kind's groups, and the one chosen: the consumer's, or the browser's own (of the kind it was chosen in).
+  // The open kind's groups, and the one chosen: the consumer's, or the browser's own.
   const kindNow = kinds.find((k) => k.id === kind);
   const chips = kindNow?.groups?.length ? kindNow.groups : undefined;
-  const [ownGroup, setOwnGroup] = useState<{ kind: string; group: string } | null>(null);
-  const group = props.group !== undefined ? props.group : ownGroup?.kind === kind ? ownGroup.group : (chips?.[0]?.id ?? null);
+  const [own, setOwn] = b.chosen;
+  const group = props.group !== undefined ? props.group : (own.group.get(kind) ?? chips?.[0]?.id ?? null);
+  // Its filters, and what is chosen in each: the consumer's, or the browser's own.
+  const filters = kindNow?.filters?.length ? kindNow.filters : undefined;
+  const filterBy = props.filterBy ?? own.filters.get(kind) ?? NOTHING;
   const searchIn = props.searchIn ?? 'all';
   /** Searching every kind: what one of them is parted by says nothing then. */
   const everywhere = searchIn === 'all' && query.trim() !== '';
 
-  // Another kind, group or search is another place: the details of the last one are closed there, and nothing of it is in
-  // hand. The tile in hand is the one with focus, or that had it last.
-  const scope = [kind, group, everywhere, query].join('\n');
+  // Another kind, group, filter or search is another place: the details of the last one are closed there, and nothing of
+  // it is in hand. The tile in hand is the one with focus, or that had it last.
+  const scope = [kind, group, ...(filters ?? []).map((f) => chosenOf(f, filterBy)), everywhere, query].join('\n');
   const active = inHand?.scope === scope ? inHand.id : null;
   const setActive = (itemId: string | null): void => setInHand(itemId === null ? null : { id: itemId, scope });
 
@@ -483,10 +523,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     props.onView?.(next);
   };
   const openGroup = (next: string, inKind = kind): void => {
-    if (props.group === undefined) setOwnGroup({ kind: inKind, group: next });
+    if (props.group === undefined) setOwn((was) => ({ ...was, group: new Map(was.group).set(inKind, next) }));
     props.onGroup?.(next);
   };
-  const acts = useRef({ kind: (_: string) => {}, group: (_: string) => {} });
+  const acts = useRef({ kind: (_: string) => {}, group: (_: string) => {}, filter: (_: string, _to: string) => {}, view: (_: LibraryView) => {} });
   acts.current = {
     kind: (next) => {
       kept.current = null;
@@ -496,9 +536,17 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       kept.current = null;
       openGroup(next);
     },
+    filter: (filter, option) => {
+      kept.current = null;
+      if (props.filterBy === undefined) setOwn((was) => ({ ...was, filters: new Map(was.filters).set(kind, { ...was.filters.get(kind), [filter]: option }) }));
+      props.onFilterBy?.(filter, option);
+    },
+    view: setView,
   };
   const chooseKind = useCallback((next: string) => acts.current.kind(next), []);
   const chooseGroup = useCallback((next: string) => acts.current.group(next), []);
+  const chooseFilter = useCallback((filter: string, option: string) => acts.current.filter(filter, option), []);
+  const chooseView = useCallback((next: LibraryView) => acts.current.view(next), []);
 
   // As it opens, the kind and the group of the thing that is on are asked for.
   const askedFor = useRef(false);
@@ -541,9 +589,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const relaid = useRef(false);
   useBrowserLayoutEffect(() => {
     const el = scroller;
-    if (!el) return;
+    if (!el || !pane) return;
     const read = (): void => {
-      const next = layoutAt(el);
+      const next = layoutAt(pane);
       setLaid((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
       // Its height alone may have changed (the popover held to its room): what is kept in view still is.
       settleLatest.current();
@@ -564,7 +612,15 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       sizes?.disconnect();
       el.removeEventListener('scroll', scrolled);
     };
-  }, [scroller]);
+  }, [scroller, pane]);
+
+  // What is seen of the grid, in the grid's own measure. In a low sheet what stands over the grid scrolls with it (the
+  // grid's top is `lead` down), but for the search and the foot, which stay and cover their part.
+  const lead = (): number => (low && pane && scroller ? pane.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - (headEl.current?.offsetHeight ?? 0) : 0);
+  const sight = {
+    top: (): number => (scroller?.scrollTop ?? 0) - lead(),
+    height: (): number => (scroller?.clientHeight ?? 0) - (low ? (headEl.current?.offsetHeight ?? 0) + (footRef.current?.offsetHeight ?? 0) : 0),
+  };
 
   const filter = props.filter ?? byWords;
   const sections = useMemo(() => sectionsOf(items, query, kinds, groups, filter, searchIn === 'kind'), [items, query, kinds, groups, filter, searchIn]);
@@ -583,6 +639,13 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     [sections, base, cols, across.dense, across.compact],
   );
   const count = useMemo(() => sections.reduce((n, s) => n + s.items.length, 0), [sections]);
+  /** Nothing there with nothing typed: whatever is chosen beside the first of its line, the group and the options of the
+   *  filters, leaves nothing between them, and each can be let go. */
+  const nothing = !loading && count === 0 && !query.trim();
+  const cutBy = !nothing ? [] : [{ options: chips ?? [], at: group, choose: chooseGroup }, ...(filters ?? []).map((f) => ({ options: f.options, at: chosenOf(f, filterBy), choose: (option: string) => chooseFilter(f.id, option) }))].filter((line) => line.options.length > 0 && line.at !== line.options[0]!.id);
+  const nothingSaid = nothing ? words.nothingWith(cutBy.flatMap((line) => line.options.find((o) => o.id === line.at)?.label ?? [])) : '';
+  // One after another, each drawn before the next is told: a consumer may write each over what it was last given.
+  const showAll = (): void => cutBy.forEach((line) => flushSync(() => line.choose(line.options[0]!.id)));
   const kindLabel = (k: string): string => kinds.find((x) => x.id === k)?.label ?? k;
   const itemOf = (itemId: string): T | undefined => {
     const row = rows[rowOf(rows, itemId)];
@@ -606,7 +669,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }),
     [rows, heights, room, rule],
   );
-  const range = useRowWindow(scroller, offsets, MARGIN, ALL_ROWS);
+  const range = useRowWindow(scroller, sight, offsets, MARGIN, ALL_ROWS);
 
   // The tile in hand: the one with focus, kept drawn wherever the grid scrolls.
   const start = firstOf(rows)?.id ?? null;
@@ -619,16 +682,15 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   // A tile moved to by the keys: brought into view, then given focus once drawn.
   const reveal = (itemId: string): void => {
     const r = rowOf(rows, itemId);
-    const el = scroller;
-    if (r < 0 || !el) return;
-    const tall = el.clientHeight;
+    if (r < 0) return;
+    const tall = sight.height();
     const bottom = offsets[r + 1]!;
     // The first row of a group is seen with its head, where there is room for both.
     const above = rows[r - 1]?.kind === 'head' ? offsets[r - 1]! : offsets[r]!;
     const top = bottom - above <= tall ? above : offsets[r]!;
-    if (top < el.scrollTop) scrollTo(el, top);
+    if (top < sight.top()) scrollTo(top);
     // One taller than what is seen of the grid is seen from its top.
-    else if (bottom > el.scrollTop + tall) scrollTo(el, Math.min(top, bottom - tall));
+    else if (bottom > sight.top() + tall) scrollTo(Math.min(top, bottom - tall));
     range.again();
   };
   const tileAt = (itemId: string): HTMLElement | undefined => Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-item]') ?? []).find((t) => t.getAttribute('data-item') === itemId);
@@ -647,37 +709,45 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   // starts at the top; another view keeps the tile in hand in view, and starts at the top with none; the grid seen again
   // from the details stands where it stood; and rows that only moved (their columns, their heights, items come or gone)
   // leave the tile in hand, or what was seen first, where it was. Then the keyboard: what had it here and was taken out
-  // of the page, or drawn anew, never leaves it to the page.
+  // of the page, or drawn anew (a tile, the details, a chip of the last kind's), never leaves it to the page.
   const shown = useRef<Shown<T> | null>(null);
-  /** What has the keyboard in the grid's place, a tile by its item: told by its focus, and by its blur, which nothing
-   *  taken out of the page has. `waits`: the grid itself, holding it until there is a tile to give it to. */
+  /** What has the keyboard in the browser, a tile by its item: told by its focus, and by its blur, which nothing taken out
+   *  of the page has. `waits`: the grid itself, holding it until there is a tile to give it to. */
   const keyed = useRef<{ el: Element; item: string | null; empty?: boolean; waits?: boolean } | null>(null);
-  const scrollTo = (el: HTMLElement, top: number): void => {
-    if (Math.abs(el.scrollTop - top) >= 1) el.scrollTop = Math.max(0, top);
+  /** Scrolls so that this place of the grid is the first seen. */
+  const scrollTo = (top: number): void => {
+    const el = scroller;
+    if (!el) return;
+    const to = Math.max(0, top + lead());
+    if (Math.abs(el.scrollTop - to) >= 1) el.scrollTop = to;
     lastTop.current = el.scrollTop;
   };
-  const showKept = (el: HTMLElement): void => {
+  /** To the grid's first row, when it is scrolled past: what stands over it in a low sheet is not brought back. */
+  const toTop = (): void => {
+    if (sight.top() > 0) scrollTo(0);
+  };
+  const showKept = (): void => {
     const k = kept.current;
     const r = k ? rowOf(rows, k.id) : -1;
-    if (!k || r < 0 || latest.current.details || room === 0) return;
-    scrollTo(el, offsets[r]! - Math.max(0, (el.clientHeight - (offsets[r + 1]! - offsets[r]!)) / 2));
-    k.top = el.scrollTop;
+    if (!k || r < 0 || latest.current.details || room === 0 || !scroller) return;
+    scrollTo(offsets[r]! - Math.max(0, (sight.height() - (offsets[r + 1]! - offsets[r]!)) / 2));
+    k.top = scroller.scrollTop;
     range.again();
   };
   /** Whether the row r of such a grid is seen at all. */
   const isSeen = (places: readonly number[], r: number, top: number, height: number): boolean => places[r + 1]! > top && places[r]! < top + height;
   settleLatest.current = () => {
-    const el = scroller;
-    if (!el) return;
-    showKept(el);
+    // Scrolled by another element from now on: put in its place as that is drawn (below).
+    if (!scroller || shown.current?.low !== low) return;
+    showKept();
     // Made lower (a phone's keyboard, a lower window): the tile in hand stays in view, if it was.
-    const height = el.clientHeight;
-    if (height < seenHeight.current && active !== null && activeRow >= 0 && isSeen(offsets, activeRow, el.scrollTop, seenHeight.current)) reveal(active);
+    const height = sight.height();
+    if (height < seenHeight.current && active !== null && activeRow >= 0 && isSeen(offsets, activeRow, sight.top(), seenHeight.current)) reveal(active);
     seenHeight.current = height;
   };
   useBrowserLayoutEffect(() => {
     const el = scroller;
-    if (!el) return;
+    if (!el || !pane) return;
     const box = grid.current;
     const seen: { key: string; like: string; height: number }[] = [];
     for (const row of box?.querySelectorAll<HTMLElement>('[data-place]') ?? []) {
@@ -687,7 +757,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     setHeights((now) => learn(now, at, seen));
 
     const was = shown.current;
-    shown.current = { scope, view, at, rows, offsets, details };
+    const said = emptyEl.current;
+    shown.current = { scope, view, at, low, lead: lead(), rows, offsets, details, said };
     const another = was !== null && was.scope !== scope;
     if (asked && !details) setDetails(null);
 
@@ -696,44 +767,61 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (gone !== null) setActive(gone);
     const hand = gone ?? current;
 
-    // Where the grid stands. What it was scrolled to: a grid taken shorter than that has been scrolled by the browser.
-    const top = el.scrollTop >= el.scrollHeight - el.clientHeight - 1 ? Math.max(el.scrollTop, lastTop.current) : el.scrollTop;
+    // Where the grid stands. What was seen first of it: a grid taken shorter than it was scrolled to has been scrolled by
+    // the browser, and a sheet turned low or tall is scrolled by another element, from nothing.
+    const turned = was !== null && was.low !== low;
+    const now = turned ? lastTop.current : el.scrollTop >= el.scrollHeight - el.clientHeight - 1 ? Math.max(el.scrollTop, lastTop.current) : el.scrollTop;
+    const top = now - (was?.lead ?? 0);
+    const tall = sight.height();
     if (another) {
       if (!kept.current?.opening) kept.current = null;
-      scrollTo(el, 0);
+      toTop();
     } else if (details) {
-      // The details are read from their top.
-      if (!was?.details) scrollTo(el, 0);
+      // The details are read from their top, right under the search: what stands over the grid of a low sheet, in view or
+      // not, would leave them no room. So are those open as a phone is turned.
+      if (!was?.details || turned) scrollTo(0);
     } else if (was?.details) {
       const r = rowOf(rows, was.details.id) >= 0 ? rowOf(rows, was.details.id) : hand === null ? -1 : rowOf(rows, hand);
-      if (r >= 0) scrollTo(el, offsets[r]! - was.details.under);
+      if (r >= 0) scrollTo(offsets[r]! - was.details.under);
       if (r >= 0 && was.details.at !== at && hand !== null) reveal(hand);
     } else if (was && was.view !== view) {
       if (activeRow >= 0) kept.current = { id: active!, top: null };
-      else scrollTo(el, 0);
-    } else if (was && !(kept.current && rowOf(rows, kept.current.id) >= 0) && was.offsets !== offsets) {
+      else toTop();
+    } else if (was && !(kept.current && rowOf(rows, kept.current.id) >= 0) && (turned || was.offsets !== offsets)) {
       const held = activeRow >= 0 ? rowOf(was.rows, active!) : -1;
-      const inView = held >= 0 && isSeen(was.offsets, held, top, el.clientHeight);
-      if (was.at !== at) relaid.current = true;
+      const inView = held >= 0 && isSeen(was.offsets, held, top, tall);
+      if (turned || was.at !== at) relaid.current = true;
       // From the very top nothing is scrolled for what came above, but to show the tile in hand.
       const from = inView ? held : rowAt(was.offsets, top);
       const row = was.rows[from];
-      const now = top <= 0 || !row ? -1 : inView ? activeRow : row.kind === 'items' ? rowOf(rows, row.items[0]!.id) : rows.findIndex((x) => x.key === row.key);
-      if (now >= 0) scrollTo(el, offsets[now]! + (inView ? top - was.offsets[from]! : Math.min(top - was.offsets[from]!, offsets[now + 1]! - offsets[now]!)));
+      const its = top <= 0 || !row ? -1 : inView ? activeRow : row.kind === 'items' ? rowOf(rows, row.items[0]!.id) : rows.findIndex((x) => x.key === row.key);
+      if (its >= 0) scrollTo(offsets[its]! + (inView ? top - was.offsets[from]! : Math.min(top - was.offsets[from]!, offsets[its + 1]! - offsets[its]!)));
       if (inView && (relaid.current || top <= 0)) reveal(active!);
     }
     if (kept.current && rowOf(rows, kept.current.id) >= 0) {
       if (active !== kept.current.id) setActive(kept.current.id);
-      showKept(el);
+      showKept();
     }
-    if (another || was?.offsets !== offsets || was?.details !== details) range.again();
+    // What is said of nothing there is seen whole as it comes: what stands over it in a low sheet goes as far as that
+    // takes, no further.
+    if (said && (another || turned || was?.said !== said)) {
+      const whole = Math.min(0, said.offsetHeight - sight.height());
+      if (sight.top() < whole) scrollTo(whole);
+    }
+    if (another || turned || was?.offsets !== offsets || was?.details !== details) range.again();
 
     // The keyboard: on the tile in hand (in another place, its first). What nothing found showed gives it to the search.
     const had = keyed.current;
     const page = el.ownerDocument;
     const now$ = page.activeElement;
+    const nowhere = !now$ || now$ === page.body;
+    if (turned && nowhere) {
+      // Its title is drawn in another place now, and what went with the old one gives the keyboard to it.
+      bodyEl.current?.closest('.pu-sheet')?.querySelector<HTMLElement>('.pu-sheet__title')?.focus({ preventScroll: true });
+      return;
+    }
     // Taken by something else meanwhile, or nothing here had it.
-    if (!had || (now$ && now$ !== page.body && now$ !== had.el)) return;
+    if (!had || (!nowhere && now$ !== had.el)) return;
     const lost = !had.el.isConnected;
     if (details) {
       if (lost) detailsEl.current?.focus({ preventScroll: true });
@@ -742,7 +830,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const to = loading ? null : hand;
     if (!(lost || (another && had.item !== null) || (had.waits && to !== null))) return;
     if (had.empty) {
-      (touch ? el : field.current)?.focus({ preventScroll: true });
+      (touch ? pane : field.current)?.focus({ preventScroll: true });
       return;
     }
     const tile = to === null ? undefined : tileAt(to);
@@ -750,7 +838,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     // Nothing there yet, or nothing found: the grid itself keeps the keys (another kind, another view, ↓ to its first
     // tile), or the search. (A tile not drawn yet has just been taken in hand: it is drawn at once after this.)
     else if (to === null) {
-      const holds = box ?? (touch ? el : field.current);
+      const holds = box ?? (touch ? pane : field.current);
       holds?.focus({ preventScroll: true });
       if (holds && holds === box) keyed.current = { el: box, item: null, waits: true };
     }
@@ -789,7 +877,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }
     if (by) guardSecondPress(by.nativeEvent);
     setActive(item.id);
-    setDetails({ id: item.id, scope, under: (offsets[rowOf(rows, item.id)] ?? 0) - (scroller?.scrollTop ?? 0), at });
+    setDetails({ id: item.id, scope, under: (offsets[rowOf(rows, item.id)] ?? 0) - sight.top(), at });
   };
   // Back to the grid, at once: the same place, the same tile in hand with focus.
   const back = (): void => {
@@ -810,6 +898,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     onBookmark(item.id, !bookmarks?.has(item.id));
   };
 
+  const clear = (): void => {
+    setQuery('');
+    field.current?.focus();
+  };
   // Esc, one thing at a time: the details, then the search; the browser itself last (its layer or its sheet).
   const escape = (): boolean => {
     if (details) {
@@ -817,8 +909,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       return true;
     }
     if (query) {
-      setQuery('');
-      field.current?.focus();
+      clear();
       return true;
     }
     return false;
@@ -859,8 +950,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   // A press that closes what stands over the browser (a menu, a list, an overlay of the consumer's) does nothing more:
   // whatever it lands on of the surface the browser is drawn in (its form's head and its scrim too), its click goes no
-  // further. And when it lands on what takes no focus, the keyboard goes back to what had it in the browser, not to the
-  // page. Heard after the layers have heard it: they listen from before this.
+  // further, however late the application closes that. (Under a modal overlay that surface is inert, the press falls to
+  // the page round it, and the overlay sees to that one itself.) Beside one that says it stays (a palette) it is a press as
+  // any other. And when the press lands on what takes no focus, the keyboard goes back to what had it in the browser, not
+  // to the page. Heard after the layers have heard it: they listen from before this.
   useEffect(() => {
     const surface = bodyEl.current?.closest('.pu-librarybrowser, .pu-sheet-layer, .pu-popover');
     const page = surface?.ownerDocument;
@@ -871,11 +964,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       last = event.target as HTMLElement;
     };
     const pressed = (event: PointerEvent): void => {
-      if (!closedALayer(event)) return;
+      if (!pressedAway(event, bodyEl.current)) return;
       if (surface.contains(event.target as Node | null)) swallowNextClick(view, event.pointerId);
       setTimeout(() => {
-        if (last?.isConnected && (!page.activeElement || page.activeElement === page.body)) last.focus({ preventScroll: true });
-      });
+        if (last?.isConnected && focusIsIn(page, null)) last.focus({ preventScroll: true });
+      }, 0);
     };
     surface.addEventListener('focusin', focused);
     page.addEventListener('pointerdown', pressed, true);
@@ -886,18 +979,26 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     };
   }, []);
 
-  // The search is said once typing rests.
+  // The search is said once typing rests, and nothing there once what was chosen is.
+  const toSay = query.trim() ? words.found(count) : nothingSaid;
   useEffect(() => {
-    if (!query.trim()) return;
-    const timer = setTimeout(() => announce(words.found(count), scroller?.ownerDocument), SAY_MS);
+    if (!toSay) return;
+    const timer = setTimeout(() => announce(toSay, scroller?.ownerDocument), SAY_MS);
     return () => clearTimeout(timer);
-  }, [query, count]);
+  }, [query, toSay]);
 
   // As it opens: the search has the keyboard (at a desk; under a finger the keyboard is not raised by itself).
   useBrowserLayoutEffect(() => {
     if (!touch && form === 'window') field.current?.focus({ preventScroll: true });
   }, []);
 
+  const onFocus = (event: { target: EventTarget }): void => {
+    const el = event.target as Element;
+    keyed.current = { el, item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, empty: el.closest('.pu-librarybrowser__empty') !== null };
+  };
+  const onBlur = (): void => {
+    keyed.current = null;
+  };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // A key of an input method's: ↓ and ↵ among its candidates, Esc out of a word half made (Safari sends the key that
     // ends a word after the word has ended, as key 229).
@@ -981,11 +1082,13 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the parts
 
+  // The kinds as chips are words with their counts; their icons are the rail's.
+  const kindChips = useMemo(() => kinds.map(({ id: k, label, count: n, hue }) => ({ id: k, label, ...(n === undefined ? {} : { count: n }), ...(hue ? { hue } : {}) })), [kinds]);
   // One kind whose groups are chips needs no row of kinds over them.
   const kindsNav =
     touch || form === 'popover'
       ? kinds.length > 1 || !chips
-        ? createElement(Strip, { label: words.kinds, options: kinds, icons: false, chosen: kind, onChoose: chooseKind })
+        ? createElement(ChipLine, { label: words.kinds, options: kindChips, chosen: kind, words, onChoose: chooseKind })
         : null
       : kinds.length > 1
         ? createElement(
@@ -1011,7 +1114,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
                   },
                   createElement('span', { className: 'pu-librarybrowser__icon', 'aria-hidden': true }, drawKindIcon(k.icon)),
                   createElement('span', { className: 'pu-librarybrowser__label' }, k.label),
-                  k.count !== undefined ? createElement('span', { className: 'pu-librarybrowser__count' }, k.count) : null,
+                  k.count !== undefined ? createElement('span', { className: 'pu-librarybrowser__count' }, words.count(k.count)) : null,
                 ),
               }),
             ),
@@ -1019,9 +1122,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         : null;
 
   const placeholder = props.placeholder ?? words.search(kindNow?.label ?? words.library);
+  // The switch of view: at the end of the line of chips, or under a finger at the end of the search's own row.
+  const views = form === 'popover' ? null : createElement(ViewSwitch, { view, words, onView: chooseView });
   const head = createElement(
     'div',
-    { className: 'pu-librarybrowser__head' },
+    { ref: headEl, className: 'pu-librarybrowser__head' },
     createElement(
       'label',
       { className: 'pu-librarybrowser__search' },
@@ -1041,35 +1146,37 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
           setQuery(event.target.value);
         },
       }),
-      query ? createElement(IconButton, { icon: CloseIcon, label: words.clear, tabIndex: -1, onClick: () => setQuery('') }) : null,
+      query ? createElement(IconButton, { icon: CloseIcon, label: words.clear, tabIndex: -1, onClick: clear }) : null,
     ),
+    touch ? views : null,
     // A sheet has its own, and so has a popover with a title.
     touch || (form === 'popover' && props.title !== undefined) ? null : createElement(IconButton, { icon: CloseIcon, label: words.close, keys: 'Esc', onKeyDownCapture: pressOnce, onClick: () => b.close() }),
   );
 
-  const views =
-    form === 'popover'
-      ? null
-      : createElement(
-          'div',
-          { className: 'pu-librarybrowser__views', role: 'radiogroup', 'aria-label': words.view },
-          VIEWS.map((v, i) =>
-            createElement(IconButton, {
-              key: v,
-              icon: v === 'large' ? GridIcon : v === 'dense' ? GridDenseIcon : ListIcon,
-              label: words.views[v],
-              keys: `⌘ ${i + 1}`,
-              role: 'radio',
-              'aria-checked': view === v,
-              tone: view === v ? 'chosen' : 'plain',
-              tabIndex: view === v ? 0 : -1,
-              onClick: () => setView(v),
-            }),
-          ),
-        );
-  const strip = chips && !everywhere ? createElement(Strip, { key: kind, label: words.groups, options: chips, icons: true, chosen: group, onChoose: chooseGroup }) : null;
+  // A search of every kind says nothing of one kind's groups and filters. A popover's filters are the consumer's to draw.
+  const strip = chips && !everywhere ? createElement(Groups, { key: kind, label: words.groups, options: chips, chosen: group, words, onChoose: chooseGroup }) : null;
   const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
-  const bar = strip || tools || views ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, views) : null;
+  const bar = strip || tools || (views && !touch) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, touch ? null : views) : null;
+  const cuts = filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, touch, words, onChoose: chooseFilter }) : null;
+  const titleRow = low
+    ? createElement(
+        'div',
+        { className: 'pu-librarybrowser__titlerow' },
+        createElement('span', null),
+        createElement('h2', { className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, b.title),
+        form === 'popover'
+          ? createElement('button', {
+              type: 'button',
+              className: 'pu-sheet__done',
+              // As the sheet's own Done: what is being typed is left first, so it is kept.
+              onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+                leaveFocus(event.currentTarget.closest<HTMLElement>('.pu-sheet'));
+                b.close();
+              },
+            }, doneWord)
+          : createElement('span', null),
+      )
+    : null;
 
   const tileOf = (shape: Shape, item: T): ReactNode =>
     createElement(LibraryTile<T>, {
@@ -1112,7 +1219,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
             'div',
             { role: 'rowheader', 'aria-colspan': cols, className: 'pu-librarybrowser__group' },
             createElement('span', { className: 'pu-librarybrowser__groupname' }, s.label),
-            createElement('span', { className: 'pu-librarybrowser__count' }, s.items.length),
+            createElement('span', { className: 'pu-librarybrowser__count' }, words.count(s.items.length)),
             s.about ? createElement('span', { className: 'pu-librarybrowser__groupabout' }, s.about) : null,
           ),
         ),
@@ -1128,16 +1235,26 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }
   }
 
-  const empty =
+  const notFound =
     !loading && query.trim() && count === 0
       ? createElement(
           'div',
-          { className: 'pu-librarybrowser__empty' },
+          { ref: emptyEl, className: 'pu-librarybrowser__empty' },
           createElement(SearchIcon, { className: 'pu-librarybrowser__emptyicon' }),
           createElement('p', { className: 'pu-librarybrowser__nothing' }, (searchIn === 'kind' ? words.nothingHere : words.nothingCalled)(query.trim())),
           props.empty ? props.empty(query.trim()) : null,
         )
       : null;
+  // Beside the grid, which keeps the keyboard for what may still come.
+  const notThere = nothing
+    ? createElement(
+        'div',
+        { ref: emptyEl, className: 'pu-librarybrowser__empty' },
+        createElement(FilterIcon, { className: 'pu-librarybrowser__emptyicon' }),
+        createElement('p', { className: 'pu-librarybrowser__nothing' }, nothingSaid),
+        cutBy.length ? createElement(Button, { onClick: showAll, children: words.showAll }) : null,
+      )
+    : null;
   const skeletons = loading
     ? createElement(
         'div',
@@ -1180,7 +1297,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     keysSaid || props.foot
       ? createElement(
           'div',
-          { className: 'pu-librarybrowser__foot' },
+          { ref: footRef, className: 'pu-librarybrowser__foot' },
           createElement('div', { className: 'pu-librarybrowser__where' }, props.foot),
           keysSaid
             ? createElement(
@@ -1202,33 +1319,17 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     { most: liveMost },
     createElement(
       'div',
-      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, [ESC_BEFORE_TIPS]: '', ...ownEvents({ onKeyDown }) },
+      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, 'data-low': low || undefined, [ESC_BEFORE_TIPS]: '', ...ownEvents({ onKeyDown, onFocus, onBlur }) },
       form === 'window' && !touch ? kindsNav : null,
       createElement(
         'div',
-        { className: 'pu-librarybrowser__main' },
+        { ref: setMain, className: 'pu-librarybrowser__main' },
+        titleRow,
         touch || form === 'popover' ? kindsNav : null,
         head,
         bar,
-        createElement(
-          'div',
-          {
-            ref: setScroller,
-            className: 'pu-librarybrowser__scroll',
-            tabIndex: -1,
-            ...ownEvents({
-              onFocus: (event: { target: EventTarget }) => {
-                const el = event.target as Element;
-                keyed.current = { el, item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, empty: el.closest('.pu-librarybrowser__empty') !== null };
-              },
-              onBlur: () => {
-                keyed.current = null;
-              },
-            }),
-          },
-          empty ?? gridEl,
-          detailsView,
-        ),
+        cuts,
+        createElement('div', { ref: setPane, className: 'pu-librarybrowser__scroll', tabIndex: -1 }, notFound ?? gridEl, notThere, detailsView),
         footEl,
       ),
     ),

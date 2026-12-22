@@ -146,11 +146,13 @@
     }
   }
 
+  /* Its line as tall as the word's, though its letters are smaller: the two are then centred alike and stand on one
+     base line, not a pixel apart. */
   .pu-menu__hint {
     flex: none;
     margin-inline-start: 16px;
     color: var(--pu-ink-3);
-    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font: var(--pu-weight-body) var(--pu-type-sm) / var(--pu-type) var(--pu-font-sans);
     font-variant-numeric: tabular-nums;
   }
 

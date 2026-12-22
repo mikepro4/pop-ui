@@ -14,8 +14,11 @@
 // - Only a pointer's click is stopped: one that names its pointer (`pointerType` not empty) or counts at least 1, as the
 //   click a browser makes up after a touch does ("touch", 1). A click with neither (the keyboard's ↵ or Space, a
 //   screen reader's or a switch's activation, a script's `click()`) always goes on, and leaves the guard on.
-// - A guard armed while the finger is still down waits for the lift as long as it is armed; one armed as a tap lifts
-//   waits for the lift no longer than the time limit.
+// - A guard armed while the finger is still down waits for the lift as long as it is armed, or until the same pointer goes
+//   down again: its lift never came. One armed as a tap lifts waits for the lift no longer than the time limit.
+// - One armed for what a press may have done asks at the lift, and again at the click, whether it has (`when`): it may be
+//   done between the two. What was pressed may have left the page by then: a touch ends where it began, so it is heard
+//   there too (`on`).
 
 export type LiftGuardOptions = {
   /**
@@ -30,6 +33,10 @@ export type LiftGuardOptions = {
    * that surface (its sheet's title, or the surface itself) when focus is not in it already.
    */
   regain?: () => void;
+  /** Asked as the finger lifts, and again as its click comes: answered false, that one goes on. */
+  when?: () => boolean;
+  /** What the finger went down on, where that may leave the page before it lifts: its touchend comes to it alone then. */
+  on?: EventTarget | null;
   /** How long after the lift it waits for the click (and, for a tap, for the lift). Default a second. */
   ms?: number;
 };
@@ -57,26 +64,30 @@ function focusInto(view: Window, surface: Element | null): void {
 
 /** Arms the guard for a finger's lift in `view`. */
 export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGuard {
-  const { held, inside, ms = 1000 } = options;
+  const { held, inside, when, on: pressed, ms = 1000 } = options;
   const regain = options.regain ?? (inside ? () => focusInto(view, inside()) : undefined);
   let on = true;
   let lifted = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // What is listened to now, so each listener is taken off once, and only if it was put on.
+  // What is listened to now, so each listener is taken off once, and only if it was put on. One of a type at a time.
   const heard = new Map<string, EventListener>();
   const listen = (type: string, fn: EventListener): void => {
+    forget(type);
     heard.set(type, fn);
-    view.addEventListener(type, fn, type === 'touchend' ? { capture: true, passive: false } : true);
+    view.addEventListener(type, fn, { capture: true, passive: false });
+    if (type === 'touchend') pressed?.addEventListener(type, fn, { passive: false });
   };
   const forget = (type: string): void => {
     const fn = heard.get(type);
     if (!fn) return;
     heard.delete(type);
     view.removeEventListener(type, fn, true);
+    pressed?.removeEventListener(type, fn);
   };
 
   const click = (event: MouseEvent): void => {
     if (!byPointer(event)) return;
+    if (when && !when()) return off();
     const surface = inside?.() ?? null;
     if (!surface || !surface.contains(event.target as Node | null)) {
       event.stopPropagation();
@@ -85,7 +96,9 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     off();
     regain?.();
   };
-  const press = (): void => off();
+  const pressAgain = (event: PointerEvent): void => {
+    if (event.pointerId === held) off();
+  };
   /** The lift has come and could not be stopped at its source: wait for its click. */
   const afterLift = (): void => {
     if (lifted) return;
@@ -93,11 +106,11 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     clearTimeout(timer);
     timer = setTimeout(off, ms);
     listen('click', click as EventListener);
-    listen('pointerdown', press);
+    listen('pointerdown', () => off());
   };
   const touchEnd = (event: TouchEvent): void => {
     forget('touchend');
-    if (event.cancelable) {
+    if (event.cancelable && (!when || when())) {
       event.preventDefault();
       off();
       return;
@@ -121,6 +134,7 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
   if (typeof held === 'number') {
     listen('pointerup', pointerUp as EventListener);
     listen('pointercancel', pointerUp as EventListener);
+    listen('pointerdown', pressAgain as EventListener);
   }
   if (held === undefined) timer = setTimeout(off, ms);
   return { off, active: () => on };

@@ -150,6 +150,24 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* In line after the word, on its baseline. */
+  .pu-chips[data-counts="inline"] .pu-chips__chip {
+    padding: 0 var(--pu-chips-pad);
+  }
+
+  .pu-chips__text {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-inline-size: 0;
+  }
+
+  .pu-chips__text > .pu-chips__count {
+    position: static;
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Some of the things chosen have it: a dot in the room before the word, which stays where it was. */
   .pu-chips__some {
     position: absolute;
