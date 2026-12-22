@@ -53,7 +53,11 @@ test('formatKeys: a Mac’s as written; elsewhere Ctrl, Alt, Shift, then the key
   assert.deepEqual(formatKeys('⌥ ⌘ [', 'windows', 'Ctrl Shift ['), ['Ctrl', 'Shift', '[']);
   assert.deepEqual(formatKeys('⌥ ⌘ [', 'mac', 'Ctrl Shift ['), ['⌥', '⌘', '[']);
   assert.deepEqual(formatKeys('⌃ ⌘ C', 'windows'), ['⌃', '⌘', 'C'], 'never Ctrl Ctrl C, nor Ctrl C, which is another key');
-  assert.equal(ariaKeys('⌃ ⌘ C', 'other'), 'Control+Meta+C');
+  assert.equal(ariaKeys('⌃ ⌘ C', 'other'), undefined, 'no key of that keyboard is it: nothing is said');
+  assert.equal(ariaKeys('⌃ ⌘ C', 'mac'), 'Control+Meta+C');
+  assert.equal(ariaKeys('⌃ ⌘ C', 'other', 'Ctrl C'), 'Control+C');
+  assert.equal(ariaKeys('⌥ ⌘ [', 'windows', 'Ctrl Shift Esc'), 'Control+Shift+Escape');
+  assert.equal(ariaKeys('⌃ ⌘ C', 'mac', 'Ctrl C'), 'Control+Meta+C');
 });
 
 test('saidKeys: the names a person knows the keys by, on each platform; no sign is left to be read by its Unicode name', () => {
@@ -122,6 +126,19 @@ test('KeyHint: a key with both ⌃ and ⌘ and no spelling of its own warns once
   }
   assert.equal(warned.length, 1);
   assert.match(warned[0]!, /⌃ ⌘ J.*`other`/);
+});
+
+test('KeyHint: on Linux a consumer’s own Linux names, beside the others’ in the markup; none of its own where they are the same', () => {
+  dom.document.documentElement.setAttribute('data-os', 'linux');
+  const named = (keys: string) => h(MessagesProvider, { messages: { keys: { linux: { Ctrl: 'Strg' } } }, children: h(KeyHint, { keys }) });
+  mount(named('⌘ 1'));
+  assert.deepEqual(drawn(), [['mac', '⌘ 1', 'Command 1'], ['other', 'Ctrl 1', 'Control 1'], ['linux', 'Ctrl 1', 'Strg 1']]);
+  assert.ok(dom.document.querySelector('.pu-keyhint')!.hasAttribute('data-linux'));
+  cleanup();
+  dom.document.documentElement.setAttribute('data-os', 'linux');
+  mount(named('⌥ 1'));
+  assert.deepEqual(drawn().map((d) => d[0]), ['mac', 'other']);
+  assert.ok(!dom.document.querySelector('.pu-keyhint')!.hasAttribute('data-linux'));
 });
 
 test('KeyHint: a consumer renames one key and keeps the rest, through two providers', () => {

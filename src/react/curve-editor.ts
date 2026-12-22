@@ -50,7 +50,7 @@ import {
 import { watchBox } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import { EaseLibrary, focusFind, type OwnEase } from './ease-library.ts';
-import { EASE_KEYS, copyText, isKeys, isPlain, pasteEase } from './ease-menu.ts';
+import { EASE_KEYS, EASE_KEYS_ELSEWHERE, copyText, isKeys, isPlain, pasteEase } from './ease-menu.ts';
 import { densityAt } from './density.ts';
 import { DialField } from './dial-field.ts';
 import { easeTitle, trim } from './ease-words.ts';
@@ -840,8 +840,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       { id: 'hold', label: words.hold, keys: 'H', onSelect: () => hold('menu') },
       { type: 'separator' },
       { id: 'join', label: k?.tie ? words.breakKey : words.joinKey, keys: '⌥ Click', disabled: !k, onSelect: () => toggleJoin('menu') },
-      { id: 'copy', label: words.copyEasing, keys: EASE_KEYS.copy, disabled: !seg, onSelect: copyEase },
-      { id: 'paste', label: words.pasteEasing, keys: EASE_KEYS.paste, onSelect: () => pasteOnto('menu') },
+      { id: 'copy', label: words.copyEasing, keys: EASE_KEYS.copy, otherKeys: EASE_KEYS_ELSEWHERE.copy, disabled: !seg, onSelect: copyEase },
+      { id: 'paste', label: words.pasteEasing, keys: EASE_KEYS.paste, otherKeys: EASE_KEYS_ELSEWHERE.paste, onSelect: () => pasteOnto('menu') },
       { id: 'css', label: words.copyAsCss, disabled: !seg, onSelect: () => seg && copyText(toCSS(seg.b.ease, seg.dt), doc(), words.copied) },
     );
     if (props.onSave) lines.push({ id: 'keep', label: words.keepAs, disabled: !seg, onSelect: () => setNaming('') });

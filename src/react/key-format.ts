@@ -102,12 +102,21 @@ export function saidKeys(keys: string, platform: Platform, other?: string, names
     .join(' ');
 }
 
-/** The value of aria-keyshortcuts for `keys` on `platform`. */
-export function ariaKeys(keys: string, platform: Platform): string {
+/** What aria-keyshortcuts calls the words a key is written in off a Mac; a word it writes the same is not here. */
+const ARIA_OF: Readonly<Record<string, string>> = { Win: 'Meta', ...Object.fromEntries([...HELD.map((m) => [m.word, m.sign === '⌘' ? 'Control' : m.aria]), ...Object.values(NAMED)]) };
+
+/**
+ * The value of aria-keyshortcuts for `keys` on `platform`, `other` its spelling off a Mac when it has one of its own.
+ * None for a key that has no form there: it is written as on a Mac, and no key of that keyboard is it.
+ */
+export function ariaKeys(keys: string, platform: Platform, other?: string): string | undefined {
+  if (platform !== 'mac') {
+    if (other === undefined && !hasOtherForm(keys)) return undefined;
+    return formatKeys(keys, platform, other)
+      .map((tile) => ARIA_OF[tile] ?? tile)
+      .join('+');
+  }
   const tiles = split(keys);
-  const mac = platform === 'mac' || !hasOtherForm(keys);
-  const held = HELD.filter((m) => tiles.includes(m.sign));
-  if (mac) held.sort((a, b) => MAC_ARIA.indexOf(a.sign) - MAC_ARIA.indexOf(b.sign));
-  const names = held.map((m) => (!mac && m.sign === '⌘' ? 'Control' : m.aria));
-  return [...names, ...tiles.filter((t) => !isHeld(t)).map((t) => NAMED[t]?.[1] ?? t)].join('+');
+  const held = HELD.filter((m) => tiles.includes(m.sign)).sort((a, b) => MAC_ARIA.indexOf(a.sign) - MAC_ARIA.indexOf(b.sign));
+  return [...held.map((m) => m.aria), ...tiles.filter((t) => !isHeld(t)).map((t) => NAMED[t]?.[1] ?? t)].join('+');
 }

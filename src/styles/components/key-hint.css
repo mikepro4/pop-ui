@@ -35,6 +35,20 @@
     display: block;
   }
 
+  /* Linux by its own names, where a consumer has made them differ. */
+  .pu-keyhint .pu-keyhint__keys[data-for="linux"],
+  :root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux] .pu-keyhint__keys[data-for="other"]:not([data-for="linux"]) {
+    display: none;
+  }
+
+  :root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux] .pu-keyhint__keys[data-for="linux"] {
+    display: var(--pu-desk-only);
+  }
+
+  :root:is([data-os="linux"], [data-os="android"], [data-os="chromeos"]) .pu-keyhint[data-linux][data-on-touch] .pu-keyhint__keys[data-for="linux"] {
+    display: block;
+  }
+
   .pu-keyhint .pu-key-tile + .pu-key-tile {
     margin-inline-start: 2px;
   }

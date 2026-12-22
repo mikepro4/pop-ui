@@ -10,6 +10,8 @@ export type MenuItem = {
   icon?: ReactNode;
   /** As the key table writes them, a Mac's order: "⌥ ⌘ C". Shown as the platform writes them. */
   keys?: string;
+  /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
+  otherKeys?: string;
   /** Quiet text at the end where there are no keys: a value. */
   hint?: ReactNode;
   /** true, or the reason, said and shown on rest. */

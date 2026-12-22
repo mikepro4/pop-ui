@@ -230,7 +230,7 @@ function NameCell(props: { row: TimelineRow; tl: TimelineShared; open: boolean; 
         { type: 'separator' },
         { id: 'before', label: tl.words.previousKey, keys: ',', disabled: before ? false : tl.words.noKeyBefore, onSelect: () => before && tl.goTo(before.key.t, 'key') },
         { id: 'after', label: tl.words.nextKey, keys: '.', disabled: after ? false : tl.words.noKeyAfter, onSelect: () => after && tl.goTo(after.key.t, 'key') },
-        ...(near?.here ? [{ id: 'easing', label: `${tl.words.easing}…`, keys: '↵', onSelect: () => tl.openPopover(track.id, [near.here!.id]) }] : []),
+        ...(near?.here ? [{ id: 'easing', label: `${tl.words.easing}…`, onSelect: () => tl.openPopover(track.id, [near.here!.id]) }] : []),
       ]
     : undefined;
   return h(

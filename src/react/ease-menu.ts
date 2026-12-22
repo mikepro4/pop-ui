@@ -11,6 +11,8 @@ import type { EaseMessages } from './ease-messages.ts';
 
 /** The keys the easing parts answer, as the key table writes them. */
 export const EASE_KEYS = { library: 'E', copy: '⌃ ⌘ C', paste: '⌃ ⌘ V' } as const;
+/** Copy and paste off a Mac, where ⌃ and ⌘ are one key: what isKeys answers there, and so what is written there. */
+export const EASE_KEYS_ELSEWHERE = { copy: 'Ctrl C', paste: 'Ctrl V' } as const;
 
 /**
  * Whether a key press is `keys`. ⌃ ⌘ is a Mac's pair; elsewhere both are Ctrl, written once ("Ctrl C"), so there the
@@ -68,8 +70,8 @@ export function easeLines(a: EaseMenuActions): MenuEntry[] {
   const lines: MenuEntry[] = [];
   if (a.openLibrary) lines.push({ id: 'library', label: words.everyEasing, keys: EASE_KEYS.library, disabled: off, onSelect: a.openLibrary });
   lines.push(
-    { id: 'copy', label: words.copyEasing, keys: EASE_KEYS.copy, disabled: Boolean(a.mixed), onSelect: () => copyText(ease, a.doc(), words.copied) },
-    { id: 'paste', label: words.pasteEasing, keys: EASE_KEYS.paste, disabled: off, onSelect: () => pasteEase(a.doc(), words, a.set) },
+    { id: 'copy', label: words.copyEasing, keys: EASE_KEYS.copy, otherKeys: EASE_KEYS_ELSEWHERE.copy, disabled: Boolean(a.mixed), onSelect: () => copyText(ease, a.doc(), words.copied) },
+    { id: 'paste', label: words.pasteEasing, keys: EASE_KEYS.paste, otherKeys: EASE_KEYS_ELSEWHERE.paste, disabled: off, onSelect: () => pasteEase(a.doc(), words, a.set) },
     { id: 'css', label: words.copyAsCss, disabled: Boolean(a.mixed), onSelect: () => copyText(toCSS(ease), a.doc(), words.copied) },
     { type: 'separator' },
     { id: 'linear', label: words.linear, disabled: off, onSelect: () => a.set('linear') },

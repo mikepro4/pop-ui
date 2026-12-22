@@ -33,7 +33,7 @@ export function KeyHint(props: KeyHintProps): JSX.Element {
       warnOnce(`the key "${keys}" has both ⌃ and ⌘, which are one key off a Mac: give its spelling there as \`other\`. Until then it is written as on a Mac.`);
   } catch {}
 
-  const spelling = (platform: Platform, shownOn?: 'mac' | 'other'): JSX.Element =>
+  const spelling = (platform: Platform, shownOn?: 'mac' | 'other' | 'linux'): JSX.Element =>
     h(
       'span',
       { key: shownOn ?? 'only', className: 'pu-keyhint__keys', 'data-for': shownOn },
@@ -41,9 +41,12 @@ export function KeyHint(props: KeyHintProps): JSX.Element {
       formatKeys(keys, platform, other).map((tile, i) => h('kbd', { key: i, className: 'pu-key-tile', 'aria-hidden': true }, tile)),
     );
   const written = (platform: Platform): string => `${formatKeys(keys, platform, other).join(' ')}\n${saidKeys(keys, platform, other, names)}`;
+  const one = only !== undefined || (written('mac') === written('windows') && written('mac') === written('linux'));
+  // Linux reads its own names: a spelling of its own only where a consumer has made them differ.
+  const linux = !one && written('linux') !== written('windows');
   return h(
     'span',
-    { className: 'pu-keyhint', 'data-look': look, 'data-on-touch': showOnTouch || undefined },
-    only !== undefined || written('mac') === written('windows') ? spelling(only ?? 'mac') : [spelling('mac', 'mac'), spelling('windows', 'other')],
+    { className: 'pu-keyhint', 'data-look': look, 'data-on-touch': showOnTouch || undefined, 'data-linux': linux || undefined },
+    one ? spelling(only ?? 'mac') : [spelling('mac', 'mac'), spelling('windows', 'other'), linux ? spelling('linux', 'linux') : null],
   );
 }

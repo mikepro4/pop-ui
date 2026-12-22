@@ -12,8 +12,8 @@ export { ariaKeys };
 export type KeyPlatform = 'mac' | 'other';
 
 /** The tiles of a key combination as `platform` writes them: ["⇧", "⌘", "Z"] or ["Ctrl", "Shift", "Z"]. */
-export function keyTiles(keys: string, platform: KeyPlatform): readonly string[] {
-  return formatKeys(keys, platform);
+export function keyTiles(keys: string, platform: KeyPlatform, other?: string): readonly string[] {
+  return formatKeys(keys, platform, other);
 }
 
 /** The keys as one line of text: "⇧ ⌘ Z" or "Ctrl+Shift+Z". */

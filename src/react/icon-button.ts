@@ -31,6 +31,8 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
   label: string;
   /** As the key table writes it: "⇧ ⌘ Z". */
   keys?: string;
+  /** Their spelling off a Mac, where it is not the one the rule gives: "Ctrl C" for a key of both ⌃ and ⌘. */
+  otherKeys?: string;
   /** One sentence in the tooltip. */
   more?: string;
   /** The tooltip's side. Default top. */
@@ -56,6 +58,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     icon,
     label,
     keys,
+    otherKeys,
     more,
     side = 'top',
     pressed,
@@ -132,7 +135,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
     'aria-busy': loading || undefined,
     'aria-disabled': off && !native ? true : undefined,
     'aria-describedby': [rest['aria-describedby'], about.describedBy].filter(Boolean).join(' ') || undefined,
-    'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,
+    'aria-keyshortcuts': keys ? ariaKeys(keys, platform, otherKeys) : undefined,
     'data-tone': tone,
     'data-pressed': pressed || undefined,
     'data-loading': loading || undefined,
@@ -173,7 +176,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   const button = renderPart(render, 'button', own, { pressed: pressed ?? false, disabled: off });
   const tip = createElement(Tooltip, {
     label: reason ?? label,
-    ...(keys && !reason ? { keys } : {}),
+    ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}),
     ...(more && !reason ? { more } : {}),
     side,
     kind: 'label',

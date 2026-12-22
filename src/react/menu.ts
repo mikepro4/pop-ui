@@ -288,7 +288,7 @@ function MenuList(props: ListProps): JSX.Element {
         'aria-expanded': entry.items ? sub?.index === index : undefined,
         'aria-disabled': off || undefined,
         'aria-describedby': reasonId,
-        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform) : undefined,
+        'aria-keyshortcuts': entry.keys ? ariaKeys(entry.keys, platform, entry.otherKeys) : undefined,
         'data-danger': entry.danger || undefined,
         'data-active': active === index || undefined,
         'data-pu-line': entry.id,
@@ -313,7 +313,7 @@ function MenuList(props: ListProps): JSX.Element {
       icons ? createElement('span', { className: 'pu-menu__icon', 'aria-hidden': true }, entry.icon ?? null) : null,
       createElement('span', { className: 'pu-menu__word' }, entry.label),
       entry.keys
-        ? createElement(KeyTiles, { keys: entry.keys, className: 'pu-menu__keys' })
+        ? createElement(KeyTiles, { keys: entry.keys, other: entry.otherKeys, className: 'pu-menu__keys' })
         : entry.hint !== undefined
           ? createElement('span', { className: 'pu-menu__hint' }, entry.hint)
           : null,
