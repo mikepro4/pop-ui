@@ -19,7 +19,7 @@ export type MotionMessages = {
   feelsFor: (seconds: string) => string;
   settlesIn: (seconds: string) => string;
   goesPast: (percent: string) => string;
-  /** In their place while the easing given is not a spring. */
+  /** In their place while the easing given is not a spring; no longer than they are, or their line has a hole. */
   shownAsSpring: string;
   /** The picture in words: "Spring: feels 0.36 seconds, bounce 0.3". */
   springPicture: (felt: string, bounce: string) => string;
@@ -80,7 +80,7 @@ export const MOTION_MESSAGES: MotionMessages = {
   feelsFor: (seconds) => `Feels ${seconds} s`,
   settlesIn: (seconds) => `Settles ${seconds} s`,
   goesPast: (percent) => `Past ${percent}%`,
-  shownAsSpring: 'Shown as a spring. A change makes it one.',
+  shownAsSpring: 'Not a spring. A change makes it one.',
   springPicture: (felt, bounce) => `Spring: feels ${felt} seconds, bounce ${bounce}`,
   dragHow: 'Drag it: up bouncier, down calmer, right longer, left shorter.',
   springSaid: (felt, settles, bounce) => `Spring, feels ${felt} seconds, settles ${settles} seconds, bounce ${bounce}`,

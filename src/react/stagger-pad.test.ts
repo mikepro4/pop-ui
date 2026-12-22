@@ -12,6 +12,7 @@ import type { Ease } from '../time/types.ts';
 import { typeInto, within } from './consumers.test-helper.ts';
 import { drag, press } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
+import { GAP } from './stagger-draw.ts';
 import { cleanup, fire, rightClick } from './render.test-helper.ts';
 import { holdsWait, mountStagger, PLACES, readBars, readTicks } from './motion.test-helper.ts';
 
@@ -643,6 +644,7 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   await press(s.bars(), 'ArrowRight');
   assert.equal(s.probe.commits.length, 1);
   assert.equal(s.bars().tabIndex, -1, 'with nothing to choose in them the bars are no stop of the keyboard’s');
+  assert.equal(mountStagger('C', START).t.host.querySelectorAll('.pu-staggerpad__mixed').length, 0, 'one alone has no such word');
 });
 
 test('several staggers at once: a gap typed or put back sets them all, also to the one the given one has', async () => {
@@ -1024,7 +1026,8 @@ test('pieces that take no time have a bar each: what its least width takes after
 });
 
 test('the line beside the gap has the room of the widest it can say, whatever the gap, the order and the count are', () => {
-  for (const count of [0, 2, 12, 400, 3000])
+  for (const count of [0, 2, 12, 400, 3000]) {
+    const rooms = new Set<string>();
     for (const gap of [0, 0.001, 0.085, 0.333, 0.5, 7.5])
       for (const order of ['forward', 'ends'] as const) {
         const s = mountStagger('C', { ...START, gap, order, seed: 1 }, { count });
@@ -1033,8 +1036,11 @@ test('the line beside the gap has the room of the widest it can say, whatever th
         assert.ok(says.length <= room.length, `${count} pieces ${gap} apart: "${says}" in the room of "${room}"`);
         // As exact as the gap up to ten seconds, and to the tenth from there.
         assert.match(says, /^Spread (\d\.\d{2,3}|\d{2,}\.\d) s · \d+ pieces?$/);
+        if (gap <= GAP.max) rooms.add(room);
         cleanup();
       }
+    assert.equal(rooms.size, 1, `one room for ${count} pieces, however far apart the row can set them`);
+  }
   const several = mountStagger('C', START, { count: 12, mixed: true });
   assert.equal(several.t.q('.pu-staggerpad__read').dataset.room, '12 pieces');
 });
@@ -1080,10 +1086,10 @@ test('server: every state is drawn whole without a page, and the browser takes i
   const had = console.error;
   console.error = (...a: unknown[]) => void errors.push(a);
   try {
-    for (const more of [{}, { count: 60 }, { count: 0 }, { mixed: true }, { mixed: true, count: 400 }, { disabled: 'Locked' }, { disabled: true }, { value: { gap: 0.02, order: 'random', pace: 'spring(0.6, 0.3)', seed: 4 } as Stagger }]) {
+    for (const more of [{}, { count: 60 }, { count: 0 }, { mixed: true }, { mixed: true, count: 400 }, { disabled: 'Locked' }, { disabled: true }, { each: 0.6 }, { value: { gap: 0.02, order: 'random', pace: 'spring(0.6, 0.3)', seed: 4 } as Stagger }]) {
       const part = h(StaggerPad, { value: START, count: 5, onCommit: () => {}, ...more });
       const html = renderToString(part);
-      assert.ok(html.includes('pu-staggerpad'));
+      assert.ok(html.includes('padding-inline-end:max('), 'the room of the last bar’s least width too');
       const host = dom.document.createElement('div');
       host.innerHTML = html;
       dom.document.body.append(host);

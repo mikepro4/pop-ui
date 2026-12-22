@@ -226,6 +226,11 @@
     white-space: nowrap;
   }
 
+  /* Written left to right in every language, it stands where the page's lines begin. */
+  .pu-springpad__line:dir(rtl) {
+    text-align: right;
+  }
+
   /* On the foot of the words beside it: in a line as tall as theirs the mono face would stand half a pixel higher. */
   .pu-springpad__spelling {
     font-family: var(--pu-font-mono);

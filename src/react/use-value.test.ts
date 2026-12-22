@@ -451,6 +451,11 @@ test('mixed: a number typed, a reset or a paste sets them all, also to the one t
   await act(async () => key(t.input, 'keydown', 'Enter'));
   await scrub(t.name, 100, [120, 100]);
   assert.deepEqual([t.log.commits.length, t.log.cancels.length], [5, 1]);
+  // Another number than the one given is one commit too.
+  await act(async () => t.input.focus());
+  await act(async () => type(t.input, '7'));
+  await act(async () => key(t.input, 'keydown', 'Enter'));
+  assert.deepEqual([t.log.commits.length, t.log.commits[5]?.value, t.log.cancels.length], [6, 7, 1]);
   t.unmount();
   // One value: to what it has is no change, however it is set.
   const one = mount(4, { resetValue: 4 });

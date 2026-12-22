@@ -1,7 +1,7 @@
 /*
  * StaggerPad: which of several things goes when. The pace on BezierPad's square, 150 px tall (200 under a finger), named
- * by a line of 11 px over it; under it the curves to begin from; then the pieces' starts, the order as five segments of
- * one width (in two lines where their words do not fit in one), and the gap with the spread it makes in 11 px (13) of
+ * by a line of 11 px over it; under it the curves to begin from; then the pieces' starts, the order as five segments
+ * (in two lines, or three, where their words do not fit in one), and the gap with the spread it makes in 11 px (13) of
  * ink 3. Each piece is a bar 4 px tall (6), 2 px from the next, from its start for as long as a piece takes and 4 px
  * wide at the least, at 55% of the ink, under a line of 1 px as long as the spread; past forty pieces, a tick of 1 px
  * each on one line of four bars' height, laid over one another so that more of them read stronger. From 517 px of width
@@ -232,11 +232,11 @@
 
   /* ------------------------------------------------------------------------------------------ the order, the gap */
 
-  /* No word of the five is cut. Where they do not fit in one line they stand in two, three and two, each a third of the
-     width (in the narrowest place, its word's width and a share of what is left); in one line none is narrower than its
-     word, and where there is room for it they are of one width. */
+  /* No word of the five is cut: they stand in one line, or three and two, or in the narrowest place two a line. Where
+     every one of a line has room for the longest they are of one width; just under that each has its own word's, and a
+     share of what is left. A page's own longer words may be cut, and never hang over the edge. */
   .pu-staggerpad .pu-segmented__track {
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: row;
     grid-auto-rows: calc(var(--pu-value-height) - 2 * var(--pu-segmented-inset));
     height: auto;
@@ -244,7 +244,13 @@
 
   @container (min-width: 18em) {
     .pu-staggerpad .pu-segmented__track {
-      grid-template-columns: repeat(3, minmax(max-content, 1fr));
+      grid-template-columns: repeat(3, auto);
+    }
+  }
+
+  @container (min-width: 22em) {
+    .pu-staggerpad .pu-segmented__track {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 
@@ -254,9 +260,9 @@
     }
   }
 
-  @container (min-width: 30em) {
+  @container (min-width: 36em) {
     .pu-staggerpad .pu-segmented__track {
-      grid-template-columns: repeat(5, minmax(max-content, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
 
@@ -276,10 +282,13 @@
     grid-area: gap;
   }
 
-  /* As many lines whatever the spread is: the widest it can say is laid out unseen in the same place (data-room). */
+  /* As many lines whatever the spread is: the widest it can say is laid out unseen in the same place (data-room). The
+     first is level with the button beside it. */
   .pu-staggerpad__read {
     grid-area: read;
+    align-self: start;
     display: grid;
+    padding-top: calc((var(--pu-iconbutton) - 16px) / 2);
     font-variant-numeric: tabular-nums;
   }
 
@@ -296,6 +305,7 @@
 
   .pu-staggerpad__again {
     grid-area: again;
+    align-self: start;
     display: flex;
     align-items: center;
     gap: 8px;

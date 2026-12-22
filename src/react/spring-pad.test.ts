@@ -13,6 +13,7 @@ import { drag, escape, press, twice } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, mountTree, rightClick } from './render.test-helper.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { writeSeconds } from './motion-messages.ts';
 import { between, holdsWait, lessMotion, mountSpring, PLACES, readDot, readPicture, scroll, watchAnimations } from './motion.test-helper.ts';
 import { SpringPad, type SpringPadProps } from './spring-pad.ts';
 
@@ -106,6 +107,11 @@ test('what the pad says of a spring is the model\u2019s, and the spelling is the
     assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0);
     cleanup();
   }
+});
+
+test('a length of time is written in one width: to the hundredth, from ten seconds to the tenth, and to the thousandth what a hundredth is too long for', () => {
+  const written = { 0: '0.00', 0.004: '0.004', 0.0096: '0.010', 0.01: '0.01', 0.6: '0.60', 9.994: '9.99', 9.996: '10.0', 12.34: '12.3' };
+  for (const [seconds, words] of Object.entries(written)) assert.equal(writeSeconds(Number(seconds), 'en'), words);
 });
 
 test('the feels mark stands at the felt share of where the spring lands, wherever that is', () => {
@@ -484,7 +490,7 @@ test('an easing that is no spring is drawn as one that lands where it does, says
   for (const ease of [CSS, 'linear', 'hold', 'steps(4)']) {
     const s = mountSpring('C', ease, { span: 0.8 });
     assert.equal(s.root().getAttribute('data-kind'), kindOf(ease));
-    assert.deepEqual(s.facts(), ['Shown as a spring. A change makes it one.']);
+    assert.deepEqual(s.facts(), ['Not a spring. A change makes it one.']);
     assert.equal(s.stored(), ease);
     assert.ok(!s.root().hasAttribute('data-squeezed'));
     // The spring of no bounce that settles on the key: read back from the drawing.
@@ -504,12 +510,17 @@ test('an easing that is no spring is drawn as one that lands where it does, says
 });
 
 test('the first change of an easing that is no spring commits a spring and says so; Esc before it gives the easing back', async () => {
+  // Drawn again at every input or only as the gesture ends: the three facts take the sentence's place at once.
+  for (const kind of ['C', 'E'] as const) {
+    const held = mountSpring(kind, CSS, { span: 0.8 });
+    await drag(held.bounce(), [[0, 10], [20, 10], [40, 10]], { release: false });
+    assert.equal(held.facts().length, 3, 'a spring under the hand');
+    await escape();
+    await up(held.bounce(), 40, 10);
+    assert.deepEqual([held.probe.commits.length, held.probe.cancels, held.stored(), held.facts().length], [0, [CSS], CSS, 1]);
+    cleanup();
+  }
   const s = mountSpring('E', CSS, { span: 0.8 });
-  await drag(s.bounce(), [[0, 10], [20, 10], [40, 10]], { release: false });
-  assert.equal(s.facts().length, 3, 'a spring under the hand');
-  await escape();
-  await up(s.bounce(), 40, 10);
-  assert.deepEqual([s.probe.commits.length, s.probe.cancels, s.stored()], [0, [CSS], CSS]);
   await press(s.bounce(), 'ArrowUp', 2);
   assert.deepEqual(s.probe.commits.map((c) => [springOf(c.value)!.bounce, c.from, c.label]), [[0.03, CSS, 'Changed to a spring']]);
   assert.equal(s.root().getAttribute('data-kind'), 'spring');

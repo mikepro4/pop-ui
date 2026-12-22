@@ -63,6 +63,8 @@ test('a spring’s line has the room of its widest, whatever it says, and the bu
   assert.equal(decl('.pu-springpad__says > [hidden]', 'visibility'), 'hidden');
   // A spelling longer than any spring's is cut at the end of its line and asks for no room.
   assert.deepEqual(['contain', 'overflow', 'text-overflow', 'white-space'].map((prop) => decl('.pu-springpad__line', prop)), ['inline-size', 'hidden', 'ellipsis', 'nowrap']);
+  // It is written left to right, and stands beside the facts where the page runs the other way.
+  assert.deepEqual([decl('.pu-springpad__line', 'direction'), decl('.pu-springpad__line:dir(rtl)', 'text-align')], ['ltr', 'right']);
   assert.equal(decl('.pu-springpad__key', 'min-height'), 'var(--pu-button-h)');
   // The words of a quiet button end where the picture does, not its unseen edge.
   assert.equal(decl('.pu-springpad__settle', 'margin-inline'), 'auto calc(-1 * var(--pu-button-pad))');
@@ -85,13 +87,15 @@ test('time runs left to right in every language; a finger’s up and down over t
   assert.equal(decl('.pu-staggerpad__bars', 'min-height'), 'var(--pu-target)', 'two pieces still have a finger’s height');
 });
 
-test('the words of the order are never cut: in one line where they fit, in two where they do not, three and two, each a third of the width', () => {
+test('the words of the order are never cut: in one line where they fit, three and two where they do not, two a line in the narrowest place', () => {
   const track = '.pu-staggerpad .pu-segmented__track';
   const columns = (under: string | null = null): string | undefined => decl(track, 'grid-template-columns', under);
-  assert.equal(columns('@container (min-width: 30em)'), 'repeat(5, minmax(max-content, 1fr))', 'of one width');
-  assert.equal(columns('@container (min-width: 27em)'), 'repeat(5, auto)', 'the longest is wider');
-  assert.equal(columns('@container (min-width: 18em)'), 'repeat(3, minmax(max-content, 1fr))');
-  assert.equal(columns(), 'repeat(3, auto)', 'in the narrowest the longest is wider than a third');
+  // Of one width where the longest fits so; between, the longest is wider. None can hang over the edge.
+  assert.equal(columns('@container (min-width: 36em)'), 'repeat(5, minmax(0, 1fr))');
+  assert.equal(columns('@container (min-width: 27em)'), 'repeat(5, auto)');
+  assert.equal(columns('@container (min-width: 22em)'), 'repeat(3, minmax(0, 1fr))');
+  assert.equal(columns('@container (min-width: 18em)'), 'repeat(3, auto)');
+  assert.equal(columns(), 'repeat(2, minmax(0, 1fr))');
   // One line or two, each is as tall as every segment.
   assert.deepEqual(['grid-auto-flow', 'grid-auto-rows', 'height'].map((prop) => decl(track, prop)), ['row', 'calc(var(--pu-value-height) - 2 * var(--pu-segmented-inset))', 'auto']);
   // What stands beside what is counted in the letters of the small words, so a finger's larger ones need more room.
@@ -105,6 +109,9 @@ test('beside the gap nothing moves as the stagger changes: the line has the room
   assert.deepEqual([decl(room, 'content'), decl(room, 'visibility'), decl(room, 'height')], ['attr(data-room)', 'hidden', undefined], 'as many lines as the widest asks for');
   assert.equal(decl('.pu-staggerpad__spacing', 'grid-template-columns'), 'minmax(0, 1fr) calc(9px + var(--pu-iconbutton))');
   assert.equal(decl('.pu-staggerpad__spacing', 'grid-template-columns', '@container (min-width: 33em)'), '140px minmax(0, 1fr) calc(9px + var(--pu-iconbutton))');
+  // The first of its lines is level with the button, which is at the top as well.
+  assert.deepEqual([decl('.pu-staggerpad__read', 'align-self'), decl('.pu-staggerpad__read', 'padding-top')], ['start', 'calc((var(--pu-iconbutton) - 16px) / 2)']);
+  assert.equal(decl('.pu-staggerpad__again', 'align-self'), 'start');
   // Its divider, the room after it, and the button.
   assert.deepEqual([decl('.pu-staggerpad__divider', 'width'), decl('.pu-staggerpad__again', 'gap')], ['1px', '8px']);
 });
