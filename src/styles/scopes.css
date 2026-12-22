@@ -120,6 +120,18 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 28px;
     --pu-bezierpad-handle: 10px;
+    /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
+       rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+    --pu-layerrow-h: 28px;
+    --pu-layerrow-kind: 20px;
+    --pu-layerrow-act: 20px;
+    --pu-layerrow-act-gap: 2px;
+    --pu-layerrow-acts: hidden;
+    --pu-layerrow-twist: 20px;
+    --pu-layersrail-w: 40px;
+    --pu-layersrail-tile: 28px;
+    --pu-layersrail-gap: 1px;
+    --pu-layersrail-inner: 20px;
   }
 
   [data-density="comfortable"] {
@@ -212,6 +224,18 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 32px;
     --pu-bezierpad-handle: 10px;
+    /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
+       rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+    --pu-layerrow-h: 32px;
+    --pu-layerrow-kind: 20px;
+    --pu-layerrow-act: 20px;
+    --pu-layerrow-act-gap: 2px;
+    --pu-layerrow-acts: hidden;
+    --pu-layerrow-twist: 20px;
+    --pu-layersrail-w: 40px;
+    --pu-layersrail-tile: 28px;
+    --pu-layersrail-gap: 1px;
+    --pu-layersrail-inner: 20px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -305,6 +329,18 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 44px;
     --pu-bezierpad-handle: 16px;
+    /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
+       rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+    --pu-layerrow-h: 52px;
+    --pu-layerrow-kind: 28px;
+    --pu-layerrow-act: 44px;
+    --pu-layerrow-act-gap: 8px;
+    --pu-layerrow-acts: visible;
+    --pu-layerrow-twist: 44px;
+    --pu-layersrail-w: 52px;
+    --pu-layersrail-tile: 44px;
+    --pu-layersrail-gap: 8px;
+    --pu-layersrail-inner: 28px;
   }
 
   @media (pointer: coarse) {
@@ -396,6 +432,18 @@
       --pu-easerow-glyph-w: 48px;
       --pu-easerow-glyph-h: 44px;
       --pu-bezierpad-handle: 16px;
+      /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
+         rest, the twist's target; the rail's width, its tiles, the room between them and the kind's tile inside. */
+      --pu-layerrow-h: 52px;
+      --pu-layerrow-kind: 28px;
+      --pu-layerrow-act: 44px;
+      --pu-layerrow-act-gap: 8px;
+      --pu-layerrow-acts: visible;
+      --pu-layerrow-twist: 44px;
+      --pu-layersrail-w: 52px;
+      --pu-layersrail-tile: 44px;
+      --pu-layersrail-gap: 8px;
+      --pu-layersrail-inner: 28px;
     }
   }
 
@@ -473,5 +521,9 @@
     --pu-curves-grid-strong: rgb(var(--pu-ink-rgb) / 0.08);
     --pu-curves-band: rgb(var(--pu-ink-rgb) / 0.03);
     --pu-curves-clip: rgb(var(--pu-ink-rgb) / 0.06);
+
+    /* The line along the top of every layers row but the first: the theme's line. Set it to the panel's ground (or
+       transparent) to part the unchosen rows by nothing. */
+    --pu-layers-row-line: var(--pu-line);
   }
 }

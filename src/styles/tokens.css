@@ -315,6 +315,19 @@
     --pu-lights-bar: 8px;
     --pu-lights-tick: 6px;
     --pu-lights-picture-most: calc(var(--pu-viewport-h) * 0.6);
+    /* The layers: a level's indent, how strongly a kind's tile shows its hue, the drop line, the find's field and its
+       chips, a path's button, how near a drag comes to the list's ends before it scrolls; the rail's count, its marks
+       and its tiles' hue. The measures that change with density (a row, its kind, its actions, the rail) are in
+       scopes.css. */
+    --pu-layerrow-indent: 12px;
+    --pu-layerrow-tint: 14%;
+    --pu-layers-drop: 2px;
+    --pu-layers-find: 24px;
+    --pu-layers-path: 22px;
+    --pu-layers-scroll-edge: 24px;
+    --pu-layersrail-count: 13px;
+    --pu-layersrail-mark: 5px;
+    --pu-layersrail-tint: 14%;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
