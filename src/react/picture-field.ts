@@ -8,10 +8,10 @@
 // one: nothing shows, and let go on it nothing happens. A file of another kind is refused in words and changes nothing.
 //
 // Nothing that is let go on the field is opened by the browser, nor a file that has been over it and is let go beside
-// it, whatever it lands on (a number, a switch, a text), but on a file input or a text edited in place, which take
-// files themselves. Every other drop is the page's own. For all of this the field is the last to hear a drop: what a
-// zone of the application's own takes, on its way or over the whole page, is left to it. What the field itself takes
-// is prevented and not stopped: such a zone hears it after the field, and looks at `defaultPrevented`.
+// it, whatever it lands on (a number, a switch, a text), but on a file input, which takes it, or a text edited in
+// place, whose editor may. Every other drop is the page's own. For all of this the field is the last to hear a drop:
+// what a zone of the application's own takes, on its way or over the whole page, is left to it. What the field itself
+// takes is prevented and not stopped: such a zone hears it after the field, and looks at `defaultPrevented`.
 import {
   createElement as h,
   Fragment,
@@ -118,10 +118,12 @@ function carriesFile(data: DataTransfer | null): boolean {
   return types.includes('Files') && !types.includes('text/html');
 }
 
-/** Whether a file let go at `at` is taken there by the browser itself: by a file input, or by a text edited in place. */
+/** Whether a file let go at `at` may be taken there: by a file input, or by the editor of a text edited in place, which
+ *  hears of no drop where the drag over it is refused. */
 function takesFiles(at: Node | null): boolean {
   const el = at && 'closest' in at ? (at as Element) : at?.parentElement;
-  return Boolean(el?.closest('input[type="file"], [contenteditable]:not([contenteditable="false"])'));
+  const near = el?.closest('input[type="file"], [contenteditable]');
+  return Boolean(near && near.getAttribute('contenteditable') !== 'false');
 }
 
 /** The files of a drop or a paste, folders left out. */

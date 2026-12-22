@@ -339,9 +339,9 @@ test('a file let go beside the field, once it has been over it, is not opened, w
     <div id="ground"></div><p id="words">Words</p><label id="named">Loop <input id="tick" type="checkbox"></label>
     <input id="number" type="text" role="spinbutton"><input id="slide" type="range"><input id="fixed" readonly><textarea id="text"></textarea><select id="one"></select>
     <div id="still" contenteditable="false"><b id="in-still">Read</b></div>
-    <input id="file" type="file"><div id="edited" contenteditable="true"><b id="in-edited">Write</b></div><div id="plain" contenteditable></div>`);
+    <input id="file" type="file"><div id="edited" contenteditable="true"><b id="in-edited">Write</b><i contenteditable="false"><u id="island">A thing in it</u></i></div><div id="plain" contenteditable></div>`);
   assert.equal(send(page.at('ground'), 'drop', carrying([FILE()])).defaultPrevented, false, 'never over the field: the page’s, as if the field were not there');
-  for (const id of ['ground', 'words', 'named', 'tick', 'number', 'slide', 'fixed', 'text', 'one', 'still', 'in-still']) {
+  for (const id of ['ground', 'words', 'named', 'tick', 'number', 'slide', 'fixed', 'text', 'one', 'still', 'in-still', 'island']) {
     send(p.field(), 'dragenter', carrying([FILE()]));
     const beside = carrying([FILE()]);
     assert.ok(send(page.at(id), 'dragover', beside).defaultPrevented, id);
@@ -357,7 +357,7 @@ test('a file let go beside the field, once it has been over it, is not opened, w
   for (const id of ['file', 'edited', 'in-edited', 'plain']) {
     send(p.field(), 'dragenter', carrying([FILE()]));
     const own = carrying([FILE()]);
-    assert.equal(send(page.at(id), 'dragover', own).defaultPrevented, false, `${id} takes files itself`);
+    assert.equal(send(page.at(id), 'dragover', own).defaultPrevented, false, `${id} may take it`);
     assert.equal(own.dropEffect, 'uninitialized', id);
     assert.equal(send(page.at(id), 'drop', carrying([FILE()])).defaultPrevented, false, id);
   }
