@@ -9,7 +9,7 @@ import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState } from 'react';
+import { act, createElement as h, StrictMode, useState } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
 import { LayerRow } from './layer-row.ts';
 import { LayersRail } from './layers-rail.ts';
@@ -83,6 +83,7 @@ function layout(row = 28, view = 540): void {
       const sc = this.closest('.pu-layers__scroller') as HTMLElement;
       return box(-(tops.get(sc) ?? 0), treeHeight(this));
     }
+    if (isRow(this) && this.dataset.index !== undefined) return box(Number(this.dataset.index) * row - (tops.get(this.closest('.pu-layers__scroller') as HTMLElement) ?? 0), row);
     return rect.call(this);
   };
   undoLayout = () => {
@@ -421,6 +422,162 @@ test('LayerRow alone: an emptied name ends as put back (null), and as "" only wh
     assert.deepEqual(ends, [emptyName === 'commit' ? '' : null]);
     m.unmount();
   }
+});
+
+const fieldNow = () => dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field');
+const renamedRow = () => fieldNow()?.closest<HTMLElement>('.pu-layerrow')?.dataset.id ?? null;
+/** A consumer that keeps the row being renamed and asks for one with `ask`. */
+let ask: (id: string | null) => void = () => undefined;
+function Renames(props: { got: Heard; told: (string | null)[]; nodes?: LayerNode[]; deaf?: boolean; more?: Partial<LayersProps> }) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  ask = setRenaming;
+  const more: Partial<LayersProps> = { renaming, onRenamingChange: (id) => { props.told.push(id); if (!props.deaf) setRenaming(id); }, ...props.more };
+  return h(Host, { got: props.got, more, ...(props.nodes ? { nodes: props.nodes } : {}) });
+}
+const names = (got: Heard) => got.rename.map(([id, c]) => `${id}: ${c.from} → ${c.value}`);
+
+test('a rename asked from outside: the field on that row with its name chosen; ↵ commits, tells null, and the keyboard is on the row', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(Renames, { got, told }));
+  await act(async () => ask('d'));
+  assert.equal(renamedRow(), 'd');
+  same(dom.document.activeElement, fieldNow());
+  assert.deepEqual([fieldNow()!.selectionStart, fieldNow()!.selectionEnd], [0, 5], 'the name chosen');
+  assert.deepEqual(told, [], 'the consumer’s own asking is not told to it');
+  act(() => void (fieldNow()!.value = 'Dune'));
+  press(fieldNow()!, 'Enter');
+  assert.deepEqual(names(got), ['d: Delta → Dune']);
+  assert.deepEqual(told, [null]);
+  assert.equal(active(), 'd');
+  // The tree's own ways are told too, and a row the tree is not given is not renamed until it is there.
+  press(rowEl('d')!, 'F2');
+  press(fieldNow()!, 'Escape');
+  assert.deepEqual(told, [null, 'd', null]);
+  await act(async () => ask('gone'));
+  assert.ok(fieldNow() === null);
+});
+
+test('one rename at a time: another one asked for keeps the name typed in the first, and so does null', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(Renames, { got, told }));
+  await act(async () => ask('a'));
+  act(() => void (fieldNow()!.value = 'Apple'));
+  await act(async () => ask('f'));
+  assert.deepEqual(names(got), ['a: Alpha → Apple']);
+  assert.equal(renamedRow(), 'f');
+  same(dom.document.activeElement, fieldNow());
+  assert.deepEqual(told, [], 'the second goes on');
+  act(() => void (fieldNow()!.value = 'Fig'));
+  await act(async () => ask(null));
+  assert.deepEqual(names(got), ['a: Alpha → Apple', 'f: Foxtrot → Fig']);
+  assert.ok(fieldNow() === null);
+  assert.equal(active(), 'f', 'the keyboard back on its row');
+  assert.deepEqual(told, []);
+});
+
+test('a rename asked for a row in a folded group opens the groups round it; one far down a long list is scrolled to; one a find leaves out closes the find', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  const m = mount(h(Renames, { got, told, more: { defaultOpen: [] } }));
+  await act(async () => ask('e'));
+  assert.deepEqual(got.open.map((open) => [...open].sort()), [['G', 'H']], 'its groups, told once');
+  assert.equal(renamedRow(), 'e');
+  same(dom.document.activeElement, fieldNow());
+  await act(async () => ask(null));
+  press(rowEl('e')!, 'f', { metaKey: true }, 'KeyF');
+  typeFind('alph');
+  assert.deepEqual(ids(), ['a']);
+  await act(async () => ask('d'));
+  assert.ok(m.find('.pu-layers__find') === null, 'the find that left it out is closed');
+  assert.equal(renamedRow(), 'd');
+  same(dom.document.activeElement, fieldNow(), 'the keyboard in the name');
+  m.unmount();
+  undoLayout?.();
+
+  layout(28, 280);
+  const nodes = Array.from({ length: 200 }, (_, i) => leaf(`n${i}`, `Layer ${i}`));
+  const n = mount(h(Renames, { got, told, nodes }));
+  await frame();
+  await act(async () => ask('n150'));
+  await frame();
+  same(dom.document.activeElement, fieldNow());
+  assert.equal(renamedRow(), 'n150');
+  const sc = n.find('.pu-layers__scroller')!;
+  const y = 150 * 28 - sc.scrollTop;
+  assert.ok(y >= 0 && y + 28 <= 280, `in view: ${y}`);
+  // A row in view is renamed where it stands: nothing scrolls under the pointer.
+  const was = sc.scrollTop;
+  const last = Math.floor((was + 280) / 28) - 1;
+  await act(async () => ask(`n${last}`));
+  assert.equal(renamedRow(), `n${last}`);
+  assert.equal(sc.scrollTop, was);
+});
+
+test('a rename whose row goes, or whose tree goes, keeps nothing of a layer that is gone and what was typed of one that is not', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  const m = mount(h(Renames, { got, told }));
+  await act(async () => ask('f'));
+  act(() => void (fieldNow()!.value = 'Fig'));
+  await act(async () => m.render(h(Renames, { got, told, nodes: TREE.slice(0, 3) })));
+  assert.deepEqual(got.rename, []);
+  assert.deepEqual(told, [null]);
+  await act(async () => ask('b'));
+  act(() => void (fieldNow()!.value = 'Berry'));
+  await act(async () => m.unmount());
+  assert.deepEqual(names(got), ['b: Bravo → Berry']);
+});
+
+test('in React’s strict mode a rename asked from outside stays open, and ends once', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(StrictMode, null, h(Renames, { got, told })));
+  await act(async () => ask('b'));
+  assert.equal(renamedRow(), 'b');
+  assert.deepEqual(told, []);
+  act(() => void (fieldNow()!.value = 'Berry'));
+  await act(async () => press(fieldNow()!, 'Enter'));
+  assert.deepEqual(names(got), ['b: Bravo → Berry']);
+  assert.deepEqual(told, [null]);
+});
+
+test('a consumer that keeps the rename open after its end: the field can be typed in and ended again', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  mount(h(Renames, { got, told, deaf: true }));
+  await act(async () => ask('b'));
+  act(() => void (fieldNow()!.value = 'One'));
+  press(fieldNow()!, 'Enter');
+  assert.equal(renamedRow(), 'b', 'it is the consumer’s to close');
+  act(() => {
+    fieldNow()!.value = 'Two';
+    fieldNow()!.dispatchEvent(new dom.Event('input', { bubbles: true }));
+  });
+  press(fieldNow()!, 'Enter');
+  assert.deepEqual(names(got), ['b: Bravo → One', 'b: Bravo → Two']);
+});
+
+test('the registry’s own Rename line puts its row into renaming, and the menu closing does not end it', async () => {
+  layout();
+  const got = heard();
+  const told: (string | null)[] = [];
+  const registry = defineMenus({ commands: { rename: { label: 'Rename', keys: 'F2', run: (t) => ask((t.element as HTMLElement).dataset.id!) } }, menus: { layer: ['rename'] }, window: 'layer' });
+  const m = mount(h(ContextMenuProvider, { registry, children: h(Renames, { got, told, more: { menu: false } }) }));
+  rightClick(rowEl('c')!);
+  await act(async () => click(m.find('[role="menu"] [role^="menuitem"]')!));
+  await waitReal(5);
+  assert.ok(m.find('[role="menu"]') === null);
+  assert.equal(renamedRow(), 'c');
+  same(dom.document.activeElement, fieldNow());
+  assert.deepEqual(told, []);
 });
 
 // ------------------------------------------------------------------------------------------ hide, lock, solo

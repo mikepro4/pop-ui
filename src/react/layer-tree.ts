@@ -62,6 +62,15 @@ export type LayersProps = {
   onOpenChange?(open: string[]): void;
   onRename?(id: string, commit: Commit<string>): void;
   /**
+   * The row being renamed, by id, or null. Left out, the tree keeps it (F2, ↵, a double-click, the menu's Rename).
+   * Given, it is yours, so a menu line, a key or a button of your own renames a row by setting its id: the row is
+   * brought into view first (a find that leaves it out is closed, the groups round it opened, the list scrolled).
+   * Another id, or null, while a name is being typed keeps what was typed, as leaving the field does. Needs onRename.
+   */
+  renaming?: string | null;
+  /** A rename begun by the tree's own ways, or ended (null): told, or asked for when `renaming` is given. */
+  onRenamingChange?(id: string | null): void;
+  /**
    * What an emptied name is. 'cancel' (default): the name is put back, nothing is told. 'commit': a rename to nothing,
    * onRename(id, { value: '', from, … }), for layers that are named by themselves until a person names them: the row
    * then shows whatever name you give it next.
@@ -192,7 +201,15 @@ export function Layers(props: LayersProps): JSX.Element {
   const focusedId = focusedOwn !== null && rowAt.has(focusedOwn) ? focusedOwn : (ordered.find((id) => rowAt.has(id)) ?? rows[0]?.node.id ?? null);
   const focusIndex = focusedId === null ? -1 : (rowAt.get(focusedId) ?? -1);
   const anchor = useRef<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renamingOwn, setRenamingOwn] = useState<string | null>(null);
+  const renamingAsked = props.renaming === undefined ? renamingOwn : props.renaming;
+  const askedNow = useRef(renamingAsked);
+  askedNow.current = renamingAsked;
+  const renaming = renamingAsked !== null && props.onRename && index.has(renamingAsked) ? renamingAsked : null;
+  const setRenaming = (next: string | null): void => {
+    if (latest.current.renaming === undefined) setRenamingOwn(next);
+    if (next !== askedNow.current) latest.current.onRenamingChange?.(next);
+  };
   const [drag, setDrag] = useState<Drag | null>(null);
   const [lifting, setLifting] = useState<string | null>(null);
 
@@ -207,12 +224,12 @@ export function Layers(props: LayersProps): JSX.Element {
 
   const pinned = useMemo(() => {
     const out = focusIndex >= 0 ? [focusIndex] : [];
-    for (const id of drag?.ids ?? []) {
+    for (const id of [...(renaming === null ? [] : [renaming]), ...(drag?.ids ?? [])]) {
       const i = rowAt.get(id);
       if (i !== undefined) out.push(i);
     }
     return out;
-  }, [focusIndex, drag, rowAt]);
+  }, [focusIndex, renaming, drag, rowAt]);
   const stickyFor = useCallback(
     (first: number): number | null => {
       const parent = rows[first]?.parent ?? null;
@@ -263,6 +280,45 @@ export function Layers(props: LayersProps): JSX.Element {
     const again = requestAnimationFrame(() => field.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(again);
   }, [finding]);
+
+  const closeFind = (): void => {
+    setQuery('');
+    setKindsOn(new Set());
+    setFinding(false);
+  };
+
+  // A row asked to be renamed is brought into view, once: the find that leaves it out closed, then the groups round it
+  // opened, then the list scrolled to it. (Its field is drawn with it, and takes the keyboard.)
+  const broughtIn = useRef<{ id: string; how: 'find' | 'groups' | 'seen' } | null>(null);
+  useBrowserLayoutEffect(() => {
+    if (renaming === null) {
+      // Ended from outside with the keyboard in its field, which is gone: it goes back to the row, as at any end.
+      const doc = tree.current?.ownerDocument;
+      if (broughtIn.current && doc && doc.activeElement === doc.body) wantFocus.current = true;
+      broughtIn.current = null;
+      return;
+    }
+    const was = broughtIn.current?.id === renaming ? broughtIn.current.how : null;
+    if (was === 'seen') return;
+    const i = rowAt.get(renaming);
+    if (i !== undefined) {
+      broughtIn.current = { id: renaming, how: 'seen' };
+      setFocused(renaming);
+      wantFocus.current = false;
+      const row = rowElement(renaming)?.getBoundingClientRect();
+      const view = scroller.current?.getBoundingClientRect();
+      // Under the sticky head is not in view.
+      if (row && view && (row.top < view.top + (vr.sticky === null ? 0 : row.height) || row.bottom > view.bottom)) vr.scrollToIndex(i, 'nearest');
+    } else if (found && !found.keep.has(renaming)) {
+      if (was === null) {
+        broughtIn.current = { id: renaming, how: 'find' };
+        closeFind();
+      }
+    } else if (was !== 'groups') {
+      broughtIn.current = { id: renaming, how: 'groups' };
+      setOpen([...new Set([...openSet, ...groupsHolding(index, [renaming])])]);
+    }
+  });
 
   // Focus asked for by a key (or given back after a rename): put on the row once it is drawn, and the row brought in.
   useBrowserLayoutEffect(() => {
@@ -394,12 +450,16 @@ export function Layers(props: LayersProps): JSX.Element {
     if (commitMove(next, ordered, nextGesture('key'), true) && focusedId !== null) walkedFrom.current = { id: focusedId, at: focusIndex };
   };
   const renameEnd = (id: string, name: string | null): void => {
+    // The nodes as they are now: a field that went with its row ends after the tree has drawn again.
+    const node = indexNow.current.get(id)?.node;
+    if (name !== null && node && name !== node.name && (name !== '' || emptyName === 'commit')) {
+      latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
+      announce(name, root.current?.ownerDocument);
+    }
+    // Another row is being renamed already: this one only gives up its name.
+    if (askedNow.current !== id) return;
     setRenaming(null);
     wantFocus.current = true;
-    const node = index.get(id)?.node;
-    if (name === null || !node || name === node.name || (name === '' && emptyName !== 'commit')) return;
-    latest.current.onRename?.(id, { value: name, from: node.name, gesture: nextGesture('type'), label: words.rename });
-    announce(name, root.current?.ownerDocument);
   };
   const startRename = (id: string): void => {
     if (!latest.current.onRename || index.get(id) === undefined) return;
@@ -845,11 +905,7 @@ export function Layers(props: LayersProps): JSX.Element {
       'data-finding': words$.length || kindsOn.size ? '' : undefined,
       'data-dragging': drag ? '' : undefined,
     },
-    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onSelect: (ids) => select(ids, 'replace'), close: () => {
-      setQuery('');
-      setKindsOn(new Set());
-      setFinding(false);
-    }, onHeld: (held) => (inFind.current = held) }) : null,
+    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onSelect: (ids) => select(ids, 'replace'), close: closeFind, onHeld: (held) => (inFind.current = held) }) : null,
     h(
       'div',
       { key: 'scroll', ref: ownScroller, className: 'pu-layers__scroller' },

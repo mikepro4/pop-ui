@@ -15,7 +15,7 @@ import { findWords, middleCut, type LayerKind, type LayerNode } from './layer-tr
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
-import { cx, drawIcon, joinRefs } from './parts.ts';
+import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -133,6 +133,19 @@ function RenameField(props: { name: string; label: string; empty: 'cancel' | 'co
     el.focus({ preventScroll: true });
     el.select();
   }, []);
+  // Taken away while its name is being typed (another row is renamed, the panel closes): as leaving it does, once the
+  // element is really gone (React's strict mode runs this with the field still in the page).
+  const keepNow = useRef(keep);
+  keepNow.current = keep;
+  useBrowserLayoutEffect(
+    () => {
+      const el = input.current;
+      return () => {
+        if (el && !ended.current) queueMicrotask(() => el.isConnected || keepNow.current(el));
+      };
+    },
+    [],
+  );
   return h('input', {
     ref: input,
     className: 'pu-layerrow__field',
@@ -141,6 +154,8 @@ function RenameField(props: { name: string; label: string; empty: 'cancel' | 'co
     'aria-label': props.label,
     spellCheck: false,
     autoComplete: 'off',
+    // Still here after its end (whoever asked for the rename has not let it go): typed in again, it can end again.
+    onInput: () => void (ended.current = false),
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
       // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types.
       event.stopPropagation();
