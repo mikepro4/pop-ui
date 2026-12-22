@@ -97,6 +97,10 @@ test('non-modal: ⇥ past the last control closes it and goes on from the trigge
   press(after);
   same(surface(), null);
   same(active(), after);
+  press(trigger);
+  press(m.find('#page')!);
+  same(surface(), null);
+  same(active(), dom.document.body, 'nor does one on what takes none give it back');
   m.unmount();
 });
 
