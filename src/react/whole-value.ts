@@ -23,8 +23,11 @@ export type Whole<T> = {
   cancel(gesture: string): void;
   /** Ends what is in hand, as its own gesture. */
   settle(): void;
-  /** One commit with no gesture before it (a line of a menu, a button); false when nothing came of it. */
-  set(next: T, kind: GestureKind): boolean;
+  /** One commit with no gesture before it (a line of a menu, a button), of a value or of a change to the one there is
+   *  once what was in hand has ended; false when nothing came of it. */
+  set(next: T | ((now: T) => T), kind: GestureKind): boolean;
+  /** What a gesture begun now would begin from. */
+  now(): T;
   /** Whether a pointer has hold of the value. */
   dragged(): boolean;
   /** Where the gesture in hand began; undefined with none (one with no input yet is none). */
@@ -68,7 +71,7 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
   const given = useRef(source.value);
   if (!sameData(given.current, source.value)) reached.current = null;
   given.current = source.value;
-  // The commit just made, until the next drawing: a gesture begun before it begins from there.
+  // Where the gesture just ended left the value, until the next drawing: one begun before it begins from there.
   const fresh = useRef<{ value: T } | null>(null);
   fresh.current = null;
   const latest = useLatest({ source, hold });
@@ -104,6 +107,8 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
       },
       onCancel: (from, gesture) => {
         close(gesture);
+        // With a commit still held that one is drawn, as before the gesture; else what the application is told to put back.
+        fresh.current = latest.current.hold.until() === null ? { value: from } : null;
         latest.current.source.events.onCancel?.(from, gesture);
       },
     },
@@ -150,9 +155,11 @@ export function useWhole<T>(source: WholeSource<T>): WholeValue<T> {
         own.settle();
         const { source: s } = latest.current;
         const from = now();
-        if (s.off || (!s.mixed && sameData(next, from))) return false;
-        return ends.commit({ value: next, from, gesture: nextGesture(kind), label: s.label(from, next) }) !== false;
+        const to = typeof next === 'function' ? (next as (now: T) => T)(from) : next;
+        if (s.off || (!s.mixed && sameData(to, from))) return false;
+        return ends.commit({ value: to, from, gesture: nextGesture(kind), label: s.label(from, to) }) !== false;
       },
+      now: () => now(),
       dragged: () => holder !== null && HELD.test(holder.gesture) && ends.begun() !== undefined,
       begun: () => ends.begun(),
     };
