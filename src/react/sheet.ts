@@ -266,6 +266,12 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const viewport = insets.height || view?.innerHeight || 0;
   const h = detentHeights({ viewport, safeTop: insets.top, safeBottom: insets.bottom, bottom, modal, given: givenHeights, fit: fit || viewport });
   const heightOf = (d: Detent | 'closed'): number => (d === 'closed' ? 0 : h[d]);
+  // Fitted, before the screen's edges are read and what it holds is measured: its height is its content's for the moment
+  // (its stylesheet). Any other would be laid out as focus moves in, and the sheet would go from it to its own while it
+  // rises: past its place and back.
+  const known = insets.height > 0;
+  const unmeasured = detent === 'fit' && (!known || fit === 0);
+  if (!present && fit) setFit(0);
   // The detents allowed, lowest first by their heights now.
   const places = useMemo(() => detents.slice().sort((a, b) => h[a] - h[b]), [detents.join(' '), h.peek, h.half, h.full, h.fit]);
   const lowest = places[0] ?? 'half';
@@ -299,7 +305,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
 
   // ------------------------------------------------------------------------------------- the drag
   const press = useRef<Press | null>(null);
-  const latest = useLatest({ detent, heightOf, places, closable, lowest, go, write, open, aside });
+  const latest = useLatest({ detent, heightOf, unmeasured, places, closable, lowest, go, write, open, aside });
   const [engine] = useState(() =>
     createPointerDrag(
       () => ({
@@ -472,7 +478,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     openers.set(el, opener.current);
     // At its height at once: it is laid out in its final box and shown rising by a transform (its stylesheet), and
     // focus moves in at once, so a keyboard and a screen reader are inside it from the first moment.
-    if (!latest.current.aside) write(latest.current.heightOf(latest.current.detent), false);
+    if (!latest.current.aside && !latest.current.unmeasured) write(latest.current.heightOf(latest.current.detent), false);
     const land = steering.current?.land;
     if (land) land(el)?.focus({ preventScroll: true });
     else if (modal) {
@@ -495,7 +501,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     if (!el || el.hasAttribute('data-dragging')) return;
     if (open) {
       el.removeAttribute('data-closing');
-      if (!aside) write(heightOf(detent), false);
+      if (!aside && !unmeasured) write(heightOf(detent), false);
     } else if (present) {
       el.setAttribute('data-closing', '');
     }
@@ -518,11 +524,11 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const hasHead = (stackHead ? stackHead.title : title) !== undefined || Boolean(stackHead?.onBack ?? onBack);
   useBrowserLayoutEffect(() => {
     const el = inner.current;
-    if (!present || !detents.includes('fit') || !el) return;
+    if (!known || !detents.includes('fit') || !el) return;
     const measure = (): void => setFit(Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom));
     measure();
     return watchSize([el], measure);
-  }, [present, detents.join(' '), hasHead, insets.bottom]);
+  }, [known, detents.join(' '), hasHead, insets.bottom]);
 
   // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view. The sheet's
   // height then moves to its new room over its transition, which can carry the field out of view again: it is
@@ -635,6 +641,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       'data-detent': aside ? 'full' : detent === 'closed' ? undefined : detent,
       'data-modal': modal || undefined,
       'data-side': aside ? 'end' : undefined,
+      'data-unmeasured': unmeasured || undefined,
       'data-pu-sheet': '',
       style: { '--pu-sheet-bottom': `${bottom}px` } as Record<string, string>,
       ...steer?.says,

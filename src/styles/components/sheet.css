@@ -56,6 +56,11 @@
       transition: none;
     }
 
+    /* Before what it holds is measured: as tall as that is, a height with nothing to move from. */
+    &[data-unmeasured] {
+      height: auto;
+    }
+
     &[data-closing] {
       translate: 0 calc(100% + 48px);
       pointer-events: none;
