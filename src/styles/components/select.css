@@ -146,10 +146,12 @@
   }
 
   .pu-select__sheet > .pu-select__search {
+    /* Up to the head's foot, over the room the sheet keeps above its content, so no line shows past it. */
     position: sticky;
-    top: 0;
+    top: calc(-1 * var(--pu-space-2));
     z-index: var(--pu-z-raised);
-    padding: 0 4px 8px;
+    margin-top: calc(-1 * var(--pu-space-2));
+    padding: var(--pu-space-2) 4px;
     background: var(--pu-ground-sheet);
   }
 
@@ -182,6 +184,14 @@
     .pu-select__field:disabled,
     .pu-select__field[aria-disabled] {
       border-color: GrayText;
+      color: GrayText;
+    }
+
+    .pu-select[data-state="error"] > .pu-select__field {
+      border-width: 2px;
+    }
+
+    .pu-select__lines .pu-menu__line[aria-disabled] {
       color: GrayText;
     }
   }

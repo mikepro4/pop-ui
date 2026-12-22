@@ -366,6 +366,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
   const touch = useTouchScope(() => input.current);
   // The larger field: where it stands, while it is open.
   const [beside, setBeside] = useState<{ x: number; y: number; side: 'left' | 'right'; from: Element; caret: [number, number] } | null>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
   const isOpen = useRef(false);
   isOpen.current = beside !== null;
   const [cut, setCut] = useState(false);
@@ -384,6 +385,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
     } catch {
       // An address field has no selection to read.
     }
+    // Focus goes back to where it is as it opens: the field; under a finger its button, which raises no keyboard.
+    (touch && button.current ? button.current : field).focus({ preventScroll: true });
     isOpen.current = true;
     setBeside({ x: panel[side], y: at.top, side, from: field, caret });
   };
@@ -422,6 +425,8 @@ export function TextField(props: TextFieldProps): JSX.Element {
     // One Esc does one thing: in the larger field it closes that first, keeping what was typed in the session.
     onEsc: () => {
       if (!isOpen.current) return false;
+      // Under a finger the keyboard does not go back to the field, whose leaving would keep the text: kept now.
+      if (touch) writing.session.keep();
       closeLarge();
       return true;
     },
@@ -477,7 +482,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
     trailing === undefined ? null : h('span', { className: 'pu-textfield__trailing' }, trailing),
     clearable && text && !off ? h('span', { className: 'pu-textfield__end', onMouseDown: keepFocus }, h(IconButton, { icon: CloseIcon, label: words.clear, onClick: clear })) : null,
     expands && cut && !off
-      ? h('span', { className: 'pu-textfield__end pu-textfield__end--expand', onMouseDown: keepFocus }, h(IconButton, { icon: ExpandIcon, label: words.expand, keys: '⇧ ↵', 'aria-haspopup': 'dialog', 'aria-expanded': beside !== null, onClick: openLarge }))
+      ? h('span', { className: 'pu-textfield__end pu-textfield__end--expand', onMouseDown: keepFocus }, h(IconButton, { ref: button, icon: ExpandIcon, label: words.expand, keys: '⇧ ↵', 'aria-haspopup': 'dialog', 'aria-expanded': beside !== null, onClick: openLarge }))
       : null,
   );
   return h(

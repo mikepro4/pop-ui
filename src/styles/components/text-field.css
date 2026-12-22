@@ -16,8 +16,11 @@
 
 @layer pop-ui.components {
   .pu-textfield,
+  .pu-textfield__large,
   .pu-textarea {
     --pu-field-pad: var(--pu-value-pad);
+    --pu-textarea-rows: 3;
+    --pu-field-lines: 12;
   }
 
   .pu-textfield__well,
@@ -82,6 +85,7 @@
   .pu-textfield__input {
     height: 100%;
     padding: 0 var(--pu-field-pad);
+    font: var(--pu-font-field);
     text-overflow: ellipsis;
     appearance: none;
   }
@@ -161,10 +165,10 @@
 
   .pu-textarea__input {
     --pu-textarea-line: calc(var(--pu-type-field) * 1.5);
-    --pu-textarea-pad: var(--pu-field-pad, var(--pu-value-pad));
+    --pu-textarea-pad: var(--pu-field-pad);
     display: block;
     height: calc(var(--pu-textarea-rows) * var(--pu-textarea-line) + 2 * var(--pu-textarea-pad));
-    min-height: max(calc(var(--pu-textarea-rows) * var(--pu-textarea-line) + 2 * var(--pu-textarea-pad)), var(--pu-textarea-least, 0px));
+    min-height: max(calc(var(--pu-textarea-rows) * var(--pu-textarea-line) + 2 * var(--pu-textarea-pad)), var(--pu-textarea-least));
     padding: var(--pu-textarea-pad);
     overflow-y: auto;
     line-height: var(--pu-textarea-line);
@@ -206,6 +210,10 @@
     color: var(--pu-ink-1);
   }
 
+  .pu-textfield__large:focus-within {
+    box-shadow: var(--pu-focus-ring);
+  }
+
   .pu-popover-sheet > .pu-textfield__large {
     width: auto;
   }
@@ -218,7 +226,13 @@
       outline-offset: -1px;
     }
 
+    .pu-field[data-state="error"] > :is(.pu-textfield__well, .pu-textarea__well) {
+      outline-width: 2px;
+      outline-offset: -2px;
+    }
+
     .pu-textfield__well:has(> .pu-textfield__input:focus),
+    .pu-textfield__large:focus-within,
     .pu-textarea__well:has(> .pu-textarea__input:focus) {
       outline: 2px solid Highlight;
       outline-offset: -2px;

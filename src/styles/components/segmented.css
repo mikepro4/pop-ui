@@ -19,7 +19,9 @@
     justify-content: start;
   }
 
+  /* Filling its place, a segment's width is given: the room beside its word is only what keeps two words apart. */
   .pu-segmented[data-fill] {
+    --pu-segmented-pad: 4px;
     justify-content: stretch;
   }
 
@@ -36,6 +38,7 @@
   }
 
   .pu-segmented__segment {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -52,6 +55,13 @@
     white-space: nowrap;
     cursor: var(--pu-cursor-arrow);
     transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  /* Its target is the whole height of the track. */
+  .pu-segmented__segment::before {
+    position: absolute;
+    inset: calc(-1 * var(--pu-segmented-inset)) 0;
+    content: "";
   }
 
   .pu-segmented__segment:hover:not([aria-disabled], :disabled) {

@@ -439,6 +439,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const listId = `${id}-list`;
   const field = useRef<HTMLButtonElement | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
+  // One callback for the field's life: let go and taken again at every drawing, it would be missing at the very moment
+  // the sheet closes and gives it the focus back.
+  const fieldRef = useMemo(() => joinRefs<HTMLButtonElement | null>(field, props.ref), [props.ref]);
   const { value: given, hold, commit } = useChoice<T | null>(props, field);
   const { row, off, reason, native, named, describedBy, keyed } = useStanding(label, props.disabled);
   const touch = useTouchScope(() => field.current);
@@ -606,6 +609,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     },
     // The list left: back to what was chosen. What the keys reached is not the pointer's to take back.
     onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
+      pointerAt.current = null;
       if (event.pointerType === 'touch' || leads.current !== 'pointer') return;
       letGo();
       setActive(query ? -1 : chosenAt);
@@ -635,10 +639,14 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
           onChange: (event: { currentTarget: HTMLInputElement }) => {
             // As its lines are filtered the list keeps the room it opened with: nothing moves under the pointer.
             const around = event.currentTarget.closest<HTMLElement>('[data-pu-select]');
+            const body = around?.closest('.pu-sheet__body');
             if (around && !query) {
               around.style.minWidth = `${around.offsetWidth}px`;
-              around.style.minHeight = `${around.offsetHeight}px`;
+              around.style.minHeight = `${Math.min(around.offsetHeight, body ? body.clientHeight - 16 : Infinity)}px`;
             }
+            // What is found is seen from its first line, wherever the list was scrolled to.
+            const scroller = body ?? around?.querySelector('.pu-select__scroll');
+            if (scroller) scroller.scrollTop = 0;
             letGo();
             leads.current = 'keys';
             setQuery(event.currentTarget.value);
@@ -676,7 +684,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const button = h(
     'button',
     {
-      ref: joinRefs<HTMLButtonElement | null>(field, props.ref),
+      ref: fieldRef,
       type: 'button',
       role: 'combobox',
       className: 'pu-select__field',

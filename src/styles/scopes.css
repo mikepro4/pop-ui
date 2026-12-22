@@ -133,11 +133,12 @@
     --pu-layersrail-tile: 28px;
     --pu-layersrail-gap: 1px;
     --pu-layersrail-inner: 20px;
-    /* A segment's room either side of its word; a switch's track; a checkbox's box. */
+    /* A segment's room either side of its word; a switch's track; a checkbox's box; the least height of a text area. */
     --pu-segmented-pad: 8px;
     --pu-switch-w: 28px;
     --pu-switch-h: 16px;
     --pu-checkbox-box: 14px;
+    --pu-textarea-least: 0px;
   }
 
   [data-density="comfortable"] {
@@ -243,11 +244,12 @@
     --pu-layersrail-tile: 28px;
     --pu-layersrail-gap: 1px;
     --pu-layersrail-inner: 20px;
-    /* A segment's room either side of its word; a switch's track; a checkbox's box. */
+    /* A segment's room either side of its word; a switch's track; a checkbox's box; the least height of a text area. */
     --pu-segmented-pad: 8px;
     --pu-switch-w: 32px;
     --pu-switch-h: 20px;
     --pu-checkbox-box: 18px;
+    --pu-textarea-least: 0px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -354,11 +356,12 @@
     --pu-layersrail-tile: 44px;
     --pu-layersrail-gap: 8px;
     --pu-layersrail-inner: 28px;
-    /* A segment's room either side of its word; a switch's track; a checkbox's box. */
+    /* A segment's room either side of its word; a switch's track; a checkbox's box; the least height of a text area. */
     --pu-segmented-pad: 12px;
     --pu-switch-w: 44px;
     --pu-switch-h: 26px;
     --pu-checkbox-box: 22px;
+    --pu-textarea-least: 88px;
   }
 
   @media (pointer: coarse) {
@@ -463,11 +466,12 @@
       --pu-layersrail-tile: 44px;
       --pu-layersrail-gap: 8px;
       --pu-layersrail-inner: 28px;
-      /* A segment's room either side of its word; a switch's track; a checkbox's box. */
+      /* A segment's room either side of its word; a switch's track; a checkbox's box; the least height of a text area. */
       --pu-segmented-pad: 12px;
       --pu-switch-w: 44px;
       --pu-switch-h: 26px;
       --pu-checkbox-box: 22px;
+      --pu-textarea-least: 88px;
     }
   }
 

@@ -264,6 +264,16 @@
       background: HighlightText;
     }
 
+    .pu-switch[data-state="loading"] .pu-toggle__input + .pu-switch__track,
+    .pu-checkbox[data-state="loading"] .pu-toggle__input + .pu-checkbox__box {
+      background: Canvas;
+    }
+
+    .pu-checkbox[data-wrong] .pu-checkbox__box {
+      outline-width: 2px;
+      outline-offset: -2px;
+    }
+
     .pu-toggle__input:focus-visible + .pu-switch__track,
     .pu-toggle__input:focus-visible + .pu-checkbox__box {
       outline: 2px solid Highlight;
