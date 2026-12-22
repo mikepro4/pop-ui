@@ -162,10 +162,12 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   };
 
   /** The keyboard stays in it: lost with what had it (a list that closed, a step of a form that gave way to the next), it
-   *  is where it last was, or on the dialog. */
+   *  is where it last was, or on the dialog. Never back in a field that was left (a phone's Done puts its keyboard away). */
   const stay = (): void => {
     const el = surface.current;
-    if (el && now.current.open && focusIsIn(el.ownerDocument, null) && !take(turn.current?.at)) take(el);
+    if (!el || !now.current.open || !focusIsIn(el.ownerDocument, null)) return;
+    const at = turn.current?.at ?? null;
+    if (typedFieldAt(at) || !take(at)) take(el);
   };
 
   // Its layer, its window or its sheet are its children, whose effects run first: as these run the page is already

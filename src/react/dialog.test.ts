@@ -160,6 +160,21 @@ test('what had the focus in it goes: the keyboard stays in it, and ⇥ goes on f
   assert.equal(active().id, 'step2');
 });
 
+test('a field left for nothing, as a phone’s Done leaves it, is not taken up again: the dialog has the keyboard', async () => {
+  const api: { current: Api | null } = { current: null };
+  const m = opened({ api, density: 'touch' });
+  act(() => q('#name').focus());
+  act(() => q('#name').blur());
+  same(active(), dom.document.body);
+  press(q('.pu-dialog__title'));
+  await pass(1);
+  same(active(), dialog());
+  act(() => q('#name').focus());
+  act(() => q('#name').blur());
+  m.render(h(Page, { api, density: 'touch' }));
+  same(active(), dialog());
+});
+
 test('⇥ from what is no stop itself (a list’s option) goes on to the stop after it, and from the last such round', () => {
   mount(h(Dialog, { open: true, title: 'Choose', dismissible: false, onClose() {}, children: [h('button', { key: 1, type: 'button', id: 'one' }), h('div', { key: 2, id: 'option', tabIndex: -1 }), h('button', { key: 3, type: 'button', id: 'two' }), h('div', { key: 4, id: 'end', tabIndex: -1 })] }));
   const from = (id: string, shiftKey = false) => {
