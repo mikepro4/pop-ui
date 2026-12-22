@@ -627,16 +627,16 @@ test('a click whose press began while something modal stood over the dialog is n
 });
 
 for (const density of ['compact', 'touch'] as const)
-  test(`drawn in a row that opens at a press (${density}): what is pressed, turned, typed, copied or sent in it is not the row’s too, and the window hears it as ever`, () => {
+  test(`drawn in a row that opens at a press (${density}): what is pressed, turned, dragged, typed, copied or sent in it is not the row’s too, and the window hears it as ever`, () => {
     const row: string[] = [];
     const page: string[] = [];
     const told = (event: { type: string }) => void row.push(event.type);
-    const names = ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'ContextMenu', 'Wheel', 'KeyDown', 'KeyUp', 'Input', 'Change', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'];
+    const names = ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'ContextMenu', 'Wheel', 'KeyDown', 'KeyUp', 'Input', 'Change', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset', 'DragStart', 'DragEnter', 'DragOver', 'DragLeave', 'Drop', 'DragEnd'];
     const hears = Object.fromEntries(names.map((name) => [`on${name}`, told]));
     const footer = h('button', { type: 'button', id: 'verb' }, 'Delete');
     mount(h('ul', { 'data-density': density }, h('li', hears, 'Fill', h(Dialog, { open: true, title: 'Delete Fill?', onClose() {}, footer, children: h('form', { id: 'form' }, h('input', { id: 'words' })) }))));
     const mouse = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel'];
-    const more = ['input', 'change', 'copy', 'cut', 'paste', 'submit', 'reset'];
+    const more = ['input', 'change', 'copy', 'cut', 'paste', 'submit', 'reset', 'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend'];
     const all = [...mouse, ...more, 'keyup'];
     const hear = (event: Event) => void page.push(event.type);
     for (const type of all) dom.addEventListener(type, hear);

@@ -108,9 +108,14 @@ const BESIDE = /^(Shift|Control|Alt|Meta)$/;
  * application's closes at a press beside it, and Esc is the layer stack's.
  */
 const endHere = (event: SyntheticEvent): void => void (event.isPropagationStopped = () => true);
-/** What is pressed, turned, typed, copied or sent in it. */
+/** What is pressed, turned, dragged, typed, copied or sent in it. */
 const ITS_OWN = Object.fromEntries(
-  ['PointerDown', 'PointerUp', 'MouseDown', 'MouseUp', 'TouchStart', 'TouchEnd', 'Click', 'DoubleClick', 'AuxClick', 'Wheel', 'KeyUp', 'Input', 'Change', 'Copy', 'Cut', 'Paste', 'Submit', 'Reset'].map((name) => [`on${name}`, endHere]),
+  (
+    'PointerDown PointerUp MouseDown MouseUp TouchStart TouchEnd Click DoubleClick AuxClick Wheel DragStart DragEnter DragOver ' +
+    'DragLeave Drop DragEnd KeyUp Input Change Copy Cut Paste Submit Reset'
+  )
+    .split(' ')
+    .map((name) => [`on${name}`, endHere]),
 );
 
 /** What scrolls when it is taller than its room: the window's body, or the sheet's. */
