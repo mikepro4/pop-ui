@@ -5,8 +5,13 @@
 // new `value` or an `error`. There is no commit here: the one that takes the new picture makes it a step of history.
 //
 // What a drop is: a file from the device. A piece of a page (a picture, a link, words) carried over the field is not
-// one, and nothing shows. A file of another kind is refused in words and changes nothing. A file that has been over the
-// field and is let go beside it is not opened by the browser in place of the page; every other drop is the page's own.
+// one: nothing shows, and let go on it nothing happens. A file of another kind is refused in words and changes nothing.
+//
+// Nothing that is let go on the field is opened by the browser, nor a file that has been over it and is let go beside
+// it, whatever it lands on (a number, a switch, a text), but on a file input or a text edited in place, which take
+// files themselves. Every other drop is the page's own. For all of this the field is the last to hear a drop: what a
+// zone of the application's own takes, on its way or over the whole page, is left to it. What the field itself takes
+// is prevented and not stopped: such a zone hears it after the field, and looks at `defaultPrevented`.
 import {
   createElement as h,
   Fragment,
@@ -50,7 +55,9 @@ export type PictureFieldProps = {
   /** The picture it holds, or null. */
   value: PictureInfo | null;
   /** A file chosen, dropped or pasted, once. Read and store it, and answer with a new `value` or an `error`; while a
-   *  promise given back is pending the field shows it is reading and takes no other file. */
+   *  promise given back is pending the field shows it is reading and takes no other file. The drop and the paste it
+   *  takes are prevented, not stopped: a zone of your own over the whole page hears them too, and leaves alone what is
+   *  `defaultPrevented`, or it takes the same file again. */
   onChoose(file: File): void | Promise<void>;
   /** Remove, in its menu and by ⌫; left out, no Remove. */
   onRemove?(): void;
@@ -109,6 +116,12 @@ export function kindsAsked(accept?: string): string {
 function carriesFile(data: DataTransfer | null): boolean {
   const types = Array.from(data?.types ?? []);
   return types.includes('Files') && !types.includes('text/html');
+}
+
+/** Whether a file let go at `at` is taken there by the browser itself: by a file input, or by a text edited in place. */
+function takesFiles(at: Node | null): boolean {
+  const el = at && 'closest' in at ? (at as Element) : at?.parentElement;
+  return Boolean(el?.closest('input[type="file"], [contenteditable]:not([contenteditable="false"])'));
 }
 
 /** The files of a drop or a paste, folders left out. */
@@ -214,40 +227,44 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
 
   // ------------------------------------------------------------------------------------------------ a file held over
   const [over, setOver] = useState(false);
-  /** While a file that has been over the field is still about: takes the listeners off. */
+  /** While something that has been carried over the field is still about: takes the listeners off. */
   const watching = useRef<(() => void) | null>(null);
+  /** It is a file, which the field has asked for: let go beside the field, it is not opened either. */
+  const invited = useRef(false);
   const watch = (): void => {
     const view = doc()?.defaultView;
     if (!view || watching.current) return;
-    const outside = (event: DragEvent): boolean => !root.current?.contains(event.target as Node | null);
+    const inside = (event: DragEvent): boolean => Boolean(root.current?.contains(event.target as Node | null));
     const along = (event: DragEvent): void => {
-      if (outside(event)) setOver(false);
+      if (!inside(event)) setOver(false);
     };
-    // Heard last: a place of the page's own that takes the drop, or a field of the browser's, has it.
-    const beside = (event: DragEvent): void => {
+    // Heard last, at the window: what anything on the way has taken is prevented by then, and is left to it. The
+    // browser would open the rest, a file, a picture or a link of another page, in place of this one or in a tab.
+    const untaken = (event: DragEvent): void => {
       const data = event.dataTransfer;
-      if (event.defaultPrevented || !data || !carriesFile(data) || !outside(event)) return;
-      if ((event.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return;
+      if (event.defaultPrevented || !data) return;
+      if (!inside(event) && !(invited.current && carriesFile(data) && !takesFiles(event.target as Node | null))) return;
       event.preventDefault();
       data.dropEffect = 'none';
     };
     const drop = (event: DragEvent): void => {
-      beside(event);
+      untaken(event);
       done();
     };
-    // Nothing is told when a file is let go outside the window or by Esc; the pointer moves again only after it.
+    // Nothing is told when it is let go outside the window or by Esc; the pointer moves again only after it.
     const done = (): void => {
       setOver(false);
+      invited.current = false;
       watching.current?.();
       watching.current = null;
     };
     view.addEventListener('dragover', along, true);
-    view.addEventListener('dragover', beside);
+    view.addEventListener('dragover', untaken);
     view.addEventListener('drop', drop);
     view.addEventListener('pointermove', done, true);
     watching.current = () => {
       view.removeEventListener('dragover', along, true);
-      view.removeEventListener('dragover', beside);
+      view.removeEventListener('dragover', untaken);
       view.removeEventListener('drop', drop);
       view.removeEventListener('pointermove', done, true);
     };
@@ -255,11 +272,12 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
   useEffect(() => () => watching.current?.(), []);
 
   const carried = (event: ReactDragEvent<HTMLElement>): void => {
+    watch();
     if (!carriesFile(event.dataTransfer)) return;
+    invited.current = true;
     // Prevented when it takes none, too: the browser would open the file in place of the page.
     event.preventDefault();
     event.dataTransfer.dropEffect = closed() ? 'none' : 'copy';
-    watch();
     setOver(!closed());
   };
   const handlers = ownEvents({

@@ -5,6 +5,7 @@ import { dom, key } from './dom.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ContextMenuProvider } from './context-menu.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { isTaken, kindsAsked, PictureField, type PictureFieldProps, type PictureInfo } from './picture-field.ts';
@@ -81,13 +82,18 @@ test('a file dropped is handed on once; while it is over, the field says so; the
   assert.equal(p.field().getAttribute('data-over'), null);
 });
 
-test('a piece of a page carried over it is not taken and shows nothing, a picture dragged out of a page too', () => {
+/** Words, a link and a picture dragged out of a page, by what they carry. */
+const PIECES = [['text/plain'], ['text/uri-list'], ['text/uri-list', 'text/html', 'Files']];
+
+test('a piece of a page carried over it is not taken and shows nothing; let go on it, the browser does not open it either', () => {
   const p = setup();
-  for (const types of [['text/plain'], ['text/uri-list', 'text/html', 'Files']]) {
-    const over = send(p.field(), 'dragover', carrying([], types));
-    assert.equal(over.defaultPrevented, false, types.join());
+  for (const types of PIECES) {
+    const piece = carrying([FILE()], types);
+    assert.ok(send(p.field(), 'dragover', piece).defaultPrevented, types.join());
+    assert.equal(piece.dropEffect, 'none', 'and says so to whoever carries it');
     assert.equal(p.field().getAttribute('data-over'), null);
-    send(p.field(), 'drop', carrying([FILE()], types));
+    assert.ok(send(p.field(), 'drop', carrying([FILE()], types)).defaultPrevented);
+    assert.equal(p.state(), 'empty', 'nor is it refused: it was never asked for');
   }
   assert.equal(p.got.length, 0);
 });
@@ -319,39 +325,133 @@ test('with menu={false} inside a provider it names its kind, so the registry’s
   assert.equal(p.field().getAttribute('data-menu-name'), 'Photo');
 });
 
-test('a file let go beside the field, once it has been over it, is not opened in place of the page; another’s drop is its own', () => {
+/** Puts things in the page beside the field: made from markup, taken away by `gone`. */
+function around(markup: string): { at(id: string): HTMLElement; gone(): void } {
+  const host = dom.document.createElement('div');
+  host.innerHTML = markup;
+  dom.document.body.append(host);
+  return { at: (id) => dom.document.getElementById(id)!, gone: () => host.remove() };
+}
+
+test('a file let go beside the field, once it has been over it, is not opened, whatever it lands on but what takes files itself', () => {
   const p = setup();
-  const far = dom.document.createElement('div');
-  const typed = dom.document.createElement('textarea');
-  const own = dom.document.createElement('div');
-  let zone = 0;
-  own.addEventListener('drop', (event) => {
-    event.preventDefault();
-    zone += 1;
-  });
-  dom.document.body.append(far, typed, own);
-  assert.equal(send(far, 'drop', carrying([FILE()])).defaultPrevented, false, 'never over the field: the page’s, as if the field were not there');
+  const page = around(`
+    <div id="ground"></div><p id="words">Words</p><label id="named">Loop <input id="tick" type="checkbox"></label>
+    <input id="number" type="text" role="spinbutton"><input id="slide" type="range"><input id="fixed" readonly><textarea id="text"></textarea><select id="one"></select>
+    <div id="still" contenteditable="false"><b id="in-still">Read</b></div>
+    <input id="file" type="file"><div id="edited" contenteditable="true"><b id="in-edited">Write</b></div><div id="plain" contenteditable></div>`);
+  assert.equal(send(page.at('ground'), 'drop', carrying([FILE()])).defaultPrevented, false, 'never over the field: the page’s, as if the field were not there');
+  for (const id of ['ground', 'words', 'named', 'tick', 'number', 'slide', 'fixed', 'text', 'one', 'still', 'in-still']) {
+    send(p.field(), 'dragenter', carrying([FILE()]));
+    const beside = carrying([FILE()]);
+    assert.ok(send(page.at(id), 'dragover', beside).defaultPrevented, id);
+    assert.equal(beside.dropEffect, 'none', id);
+    assert.equal(p.field().getAttribute('data-over'), null, 'it is not over the field any more');
+    assert.ok(send(page.at(id), 'drop', carrying([FILE()])).defaultPrevented, `${id}: let go`);
+    assert.equal(send(page.at(id), 'drop', carrying([FILE()])).defaultPrevented, false, `${id}: the next is another`);
+  }
+  // Where the browser gives a text itself as what is under the pointer, what holds it is asked.
   send(p.field(), 'dragenter', carrying([FILE()]));
-  const beside = carrying([FILE()]);
-  assert.ok(send(far, 'dragover', beside).defaultPrevented);
-  assert.equal(beside.dropEffect, 'none');
-  assert.equal(p.field().getAttribute('data-over'), null, 'it is not over the field any more');
-  assert.equal(send(typed, 'dragover', carrying([FILE()])).defaultPrevented, false, 'a text field’s drop is its own');
-  assert.ok(send(far, 'drop', carrying([FILE()])).defaultPrevented);
-  assert.equal(send(far, 'drop', carrying([FILE()])).defaultPrevented, false, 'the next is another');
-  send(p.field(), 'dragenter', carrying([FILE()]));
-  send(own, 'drop', carrying([FILE()]));
-  assert.equal(zone, 1);
-  // Let go outside the window or by Esc nothing is told: the pointer moving again says it is over.
-  send(p.field(), 'dragenter', carrying([FILE()]));
-  act(() => void far.dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true })));
-  assert.equal(p.field().getAttribute('data-over'), null);
-  assert.equal(send(far, 'drop', carrying([FILE()])).defaultPrevented, false);
+  assert.ok(send(page.at('in-still').firstChild as unknown as Element, 'dragover', carrying([FILE()])).defaultPrevented);
+  assert.equal(send(page.at('in-edited').firstChild as unknown as Element, 'dragover', carrying([FILE()])).defaultPrevented, false);
+  for (const id of ['file', 'edited', 'in-edited', 'plain']) {
+    send(p.field(), 'dragenter', carrying([FILE()]));
+    const own = carrying([FILE()]);
+    assert.equal(send(page.at(id), 'dragover', own).defaultPrevented, false, `${id} takes files itself`);
+    assert.equal(own.dropEffect, 'uninitialized', id);
+    assert.equal(send(page.at(id), 'drop', carrying([FILE()])).defaultPrevented, false, id);
+  }
   assert.equal(p.got.length, 0);
+  page.gone();
+});
+
+test('a piece of a page carried over the field and let go beside it is the page’s own, on anything', () => {
+  const p = setup();
+  const page = around('<div id="ground"></div><input id="text">');
+  for (const types of PIECES)
+    for (const id of ['ground', 'text']) {
+      send(p.field(), 'dragenter', carrying([], types));
+      assert.equal(send(page.at(id), 'dragover', carrying([], types)).defaultPrevented, false, `${types.join()} on ${id}`);
+      assert.equal(send(page.at(id), 'drop', carrying([], types)).defaultPrevented, false);
+    }
+  page.gone();
+});
+
+test('a zone of the application’s own gets what it takes, whole: beside the field, and over the page what the field did not take', () => {
+  const p = setup();
+  const page = around('<div id="zone"></div><div id="ground"></div>');
+  const heard: string[] = [];
+  /** A zone as an application writes one: it takes what is let go in it, says so, and leaves alone what is taken. */
+  const takes = (where: Element | Window, name: string): (() => void) => {
+    const over = (event: Event): void => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      (event as DragEvent).dataTransfer!.dropEffect = 'copy';
+    };
+    const drop = (event: Event): void => {
+      if (!event.defaultPrevented) heard.push(name);
+      event.preventDefault();
+    };
+    where.addEventListener('dragover', over);
+    where.addEventListener('drop', drop);
+    return () => {
+      where.removeEventListener('dragover', over);
+      where.removeEventListener('drop', drop);
+    };
+  };
+  const go = (at: Element, types?: string[]): string => {
+    send(p.field(), 'dragenter', carrying([FILE()], types));
+    const data = carrying([FILE()], types);
+    send(at, 'dragover', data);
+    send(at, 'drop', carrying([FILE()], types));
+    return data.dropEffect;
+  };
+  let off = takes(page.at('zone'), 'zone');
+  // What the zone has said of the drop stands: with "none" put over it the browser would let nothing go there.
+  assert.equal(go(page.at('zone')), 'copy');
+  assert.deepEqual(heard.splice(0), ['zone']);
+  off();
+  off = takes(dom, 'page');
+  assert.equal(go(page.at('ground')), 'copy', 'a file, beside the field');
+  assert.deepEqual(heard.splice(0), ['page']);
+  for (const types of PIECES) {
+    assert.equal(go(p.field(), types), 'copy', `${types.join()}, on the field`);
+    assert.deepEqual(heard.splice(0), ['page'], types.join());
+  }
+  assert.equal(p.got.length, 0);
+  assert.equal(go(p.field()), 'copy', 'a file on the field is the field’s');
+  assert.deepEqual([p.got.length, heard], [1, []], 'taken once: prevented, and heard by the page’s zone as taken');
+  off();
+  page.gone();
+});
+
+test('what is let go outside the window or given up is forgotten when the pointer moves again, and nothing is left when the field goes', () => {
+  const p = setup();
+  const page = around('<div id="ground"></div>');
+  const drop = (types?: string[]): boolean => send(page.at('ground'), 'drop', carrying([FILE()], types)).defaultPrevented;
+  send(p.field(), 'dragenter', carrying([FILE()]));
+  assert.equal(p.field().getAttribute('data-over'), 'true');
+  act(() => void page.at('ground').dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true })));
+  assert.equal(p.field().getAttribute('data-over'), null);
+  assert.equal(drop(), false);
+  // A picture of a page over the field after a file that was given up asks for nothing beside it.
+  send(p.field(), 'dragenter', carrying([FILE()]));
+  act(() => void page.at('ground').dispatchEvent(new dom.PointerEvent('pointermove', { bubbles: true })));
+  send(p.field(), 'dragenter', carrying([], ['text/uri-list']));
+  assert.equal(drop(), false, 'the file before it is forgotten');
   send(p.field(), 'dragenter', carrying([FILE()]));
   p.t.unmount();
-  assert.equal(send(far, 'drop', carrying([FILE()])).defaultPrevented, false, 'nothing is left when it goes');
-  for (const el of [far, typed, own]) el.remove();
+  assert.equal(drop(), false);
+  page.gone();
+});
+
+test('a key pressed in something the application’s own still draws elsewhere in the page is not the field’s', () => {
+  let removed = 0;
+  const p = setup({ value: HELD, onRemove: () => void (removed += 1), picture: createPortal(h('input', { id: 'elsewhere' }), dom.document.body as unknown as Element) });
+  act(() => key(dom.document.getElementById('elsewhere')!, 'keydown', 'Backspace'));
+  assert.equal(removed, 0);
+  act(() => key(p.button(), 'keydown', 'Backspace'));
+  assert.equal(removed, 1);
 });
 
 test('a still that cannot be shown gives way to the icon; the application’s own still stands in its place, asked as a still', () => {
