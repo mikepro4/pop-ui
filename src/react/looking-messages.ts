@@ -37,6 +37,11 @@ export type LookingMessages = {
   kinds: string;
   /** The chips of the open kind's groups. */
   groups: string;
+  /** The button beside those chips, and the list of every group it opens. */
+  allGroups: string;
+  /** How many there are of something, as a person reads it: "2,839", and short from a hundred thousand, "133k". Every
+   *  count of the browser is written by it, the same on a server and in any browser: it asks nothing of the machine. */
+  count: (count: number) => string;
   /** In a card's or a tile's well when its picture could not be drawn. */
   notDrawn: string;
   /** RestOptions' foot while nothing is kept. */
@@ -83,6 +88,9 @@ export const LOOKING_MESSAGES: LookingMessages = {
   view: 'View',
   kinds: 'Kinds',
   groups: 'Groups',
+  allGroups: 'All groups',
+  // Cut, never rounded up: it does not say there are more than there are.
+  count: (count) => (count < 1e5 ? `${Math.trunc(count)}`.replace(/\B(?=(\d{3})+$)/g, ',') : count < 1e6 ? `${Math.floor(count / 1e3)}k` : `${Math.floor(count / 1e5) / 10}M`),
   notDrawn: 'Not drawn on this device',
   restHint: 'Rest on one to see it. Press to keep it.',
   kept: (name) => `Kept ${name}`,

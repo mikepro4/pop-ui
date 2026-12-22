@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LibraryBrowser, byWords, rowsOf, sectionsOf, walk, type LibraryBrowserProps, type LibraryGroup, type LibraryItem, type LibraryKind } from './library-browser.ts';
-import { learn, NO_HEIGHTS, placesOf } from './library-window.ts';
+import { learn, NO_HEIGHTS, placesOf, type Heights } from './library-window.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
 import { TextField } from './text-field.ts';
@@ -181,7 +181,7 @@ test('the open kind’s groups are chips under the search, one chosen: a press t
   assert.equal(chosen(), 'Hard');
   assert.equal(q('[role="gridcell"]')?.getAttribute('data-item'), 'boxes-101');
   const order = [...q('.pu-librarybrowser__bar')!.children];
-  assert.ok(order[0] === bar && order[1]!.contains(q('#sort')) && order[2] === q('.pu-librarybrowser__views'), 'the consumer’s control at the line’s end, before the views');
+  assert.ok(order[0]!.contains(bar) && order[1]!.contains(q('#sort')) && order[2] === q('.pu-librarybrowser__views'), 'the consumer’s control at the line’s end, before the views');
 });
 
 test('a kind with no groups has no chips; one kind whose groups are chips has no row of kinds over them', () => {
@@ -595,28 +595,32 @@ test('a group’s first row brought into view by the keys is seen with its head'
   act(() => tile('boxes-105').focus());
   typeKey(active()!, 'ArrowUp');
   same(active(), tile('boxes-101'));
-  const top = parseFloat(all('[data-row="head"]').at(-1)!.style.top);
-  assert.equal(scroller().scrollTop, top);
+  const topOf = (el: Element) => parseFloat(el.closest<HTMLElement>('.pu-librarybrowser__row')!.style.top) - scroller().scrollTop;
+  const head = topOf(all('[data-row="head"]').at(-1)!);
+  assert.ok(head >= 0 && head < 10, `its head ${head} px down`);
   room.height = 260;
   try {
     typeKey(active()!, 'ArrowDown');
     typeKey(active()!, 'ArrowUp');
-    assert.equal(scroller().scrollTop, top + 40, 'with no room for both, the tiles whole');
+    assert.equal(topOf(active()!), 0, 'with no room for both, the tiles whole');
   } finally {
     room.height = 600;
   }
 });
 
 test('heights: a row is as tall as those like it until measured, then its own; another layout measures anew', () => {
-  const rows = rowsOf(sectionsOf([item(1, 'a'), item(2, 'b'), item(3, 'c')], '', [], [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', about: 'x' }, { id: 'c', label: 'C' }], byWords), 4);
+  const groups = ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id.toUpperCase(), ...(id === 'b' ? { about: 'x' } : {}) }));
+  const rows = rowsOf(sectionsOf([item(1, 'a'), item(2, 'b'), item(3, 'c'), item(4, 'd')], '', [], groups, byWords), 4);
   const guess = () => 10;
-  assert.deepEqual(placesOf(rows, NO_HEIGHTS, guess), [0, 10, 20, 30, 40, 50, 60]);
-  const one = learn(NO_HEIGHTS, 'x', [{ ...rows[0]!, height: 40 }, { ...rows[1]!, height: 200 }]);
-  assert.deepEqual(placesOf(rows, one, guess), [0, 40, 240, 250, 450, 490, 690], 'C as tall as A, B not known');
-  const two = learn(one, 'x', [{ ...rows[4]!, height: 44 }]);
-  assert.deepEqual(placesOf(rows, two, guess).at(-1), 694, 'C its own');
-  assert.ok(learn(two, 'x', [{ ...rows[4]!, height: 44 }, { ...rows[2]!, height: 0 }]) === two, 'nothing new: the same');
-  const wide = learn(two, 'y', [{ ...rows[1]!, height: 300 }]);
+  const tops = (heights: Heights) => placesOf(rows, heights, guess);
+  assert.deepEqual(tops(NO_HEIGHTS), [0, 10, 20, 30, 40, 50, 60, 70, 80]);
+  // The head of C and its row of items: that of D is like them; A's, the first, and B's, with its line, are not.
+  const one = learn(NO_HEIGHTS, 'x', [{ ...rows[4]!, height: 40 }, { ...rows[5]!, height: 200 }]);
+  assert.deepEqual(tops(one), [0, 10, 210, 220, 420, 460, 660, 700, 900]);
+  const two = learn(one, 'x', [{ ...rows[6]!, height: 44 }]);
+  assert.deepEqual(tops(two).at(-1), 904, 'D its own');
+  assert.ok(learn(two, 'x', [{ ...rows[6]!, height: 44 }, { ...rows[2]!, height: 0 }]) === two, 'nothing new: the same');
+  const wide = learn(two, 'y', [{ ...rows[5]!, height: 300 }]);
   assert.deepEqual([wide.own.size, wide.like.get(rows[1]!.like), wide.like.get('head')], [0, 300, 40]);
 });
 

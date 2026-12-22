@@ -505,6 +505,7 @@ export const TOKENS = [
   '--pu-librarybrowser-most-compact',
   '--pu-librarybrowser-gap',
   '--pu-librarybrowser-pad',
+  '--pu-librarybrowser-every',
   '--pu-librarybrowser-cols',
   '--pu-segmented-inset',
   '--pu-select-pad',

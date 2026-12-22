@@ -238,6 +238,7 @@
     "--pu-librarybrowser-card-dense",
     "--pu-librarybrowser-cols",
     "--pu-librarybrowser-dim",
+    "--pu-librarybrowser-every",
     "--pu-librarybrowser-foot",
     "--pu-librarybrowser-gap",
     "--pu-librarybrowser-inset",
