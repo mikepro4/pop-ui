@@ -243,7 +243,7 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
     const untaken = (event: DragEvent): void => {
       const data = event.dataTransfer;
       if (event.defaultPrevented || !data) return;
-      if (!inside(event) && !(invited.current && carriesFile(data) && !takesFiles(event.target as Node | null))) return;
+      if (!inside(event) && !(invited.current && !takesFiles(event.target as Node | null))) return;
       event.preventDefault();
       data.dropEffect = 'none';
     };

@@ -242,6 +242,17 @@ test('a face that cannot be had, or fails, leaves the name in the interface’s 
   assert.deepEqual(loads.slice(before).map((l) => l.family).slice(0, 2), [list[0]!.family, list[1]!.family]);
 });
 
+test('the name of a face is written so that nothing in it is read as anything else', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const list = many(2);
+  const { loads, loadFace } = loader();
+  setup('C', list, { loadFace }, null);
+  press(field());
+  await passes(90);
+  await loads[0]!.done('Own "Face" \\ 2');
+  assert.equal(faceOf(loads[0]!.family), '"Own \\"Face\\" \\\\ 2", var(--pu-font-sans)');
+});
+
 test('the field and a row of one family ask once, and it is let go only when both are gone; the field’s own face too', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const list = many(3);

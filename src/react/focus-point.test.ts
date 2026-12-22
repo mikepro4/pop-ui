@@ -102,9 +102,11 @@ test('a gesture that ends another begins where that one ended, though the applic
   await down(s.point(), [10, 10], { pointerId: 1 });
   await move(s.point(), [50, 10], { pointerId: 1 });
   // A number's scrub is not told by a press: its first input is what ends the drag, and begins in the same breath.
+  s.probe.inputs.length = 0;
   await drag(s.letter(2), [[10, 10], [20, 10], [30, 10]], { pointerId: 2 });
   await up(s.point(), [50, 10], { pointerId: 1 });
   assert.deepEqual(ends(s), [2, 0]);
+  assert.deepEqual(s.probe.inputs.map((v) => v.x), [0.6, 0.6], 'from its first input on');
   assert.deepEqual(s.probe.commits[1]!.from, s.probe.commits[0]!.value);
   assert.deepEqual(s.probe.commits[1]!.value, { x: 0.6, y: 0.5, crop: { ...START.crop!, left: 0.3 } });
 });
@@ -319,6 +321,22 @@ test('least={0} is one step: a corner pulled onto the one across leaves a crop, 
   for (const v of [...s.probe.inputs, ...s.probe.commits.map((c) => c.value)]) for (const n of [v.x, v.y, ...Object.values(v.crop ?? {})]) assert.ok(Number.isFinite(n), JSON.stringify(v));
 });
 
+test('its numbers go as far as the crop may: no further than the least leaves, and the point within it', () => {
+  const s = mountFocus('C', START, { least: 0.25 });
+  const limits = [0, 1, 2, 3, 4, 5].map((i) => [s.field(i).getAttribute('aria-valuemin'), s.field(i).getAttribute('aria-valuemax')].join('–'));
+  assert.deepEqual(limits, ['20–80', '20–80', '0–55', '45–100', '0–55', '45–100']);
+});
+
+test('a number under the picture leaves the others as they were written, however finely', async () => {
+  const fine: FocusValue = { x: 0.123456789, y: 0.5, crop: { left: 0.0123456789, top: 0, right: 0.987654321, bottom: 1 } };
+  const s = mountFocus('C', fine);
+  await drag(s.letter(1), [[10, 10], [20, 10], [30, 10]]);
+  assert.deepEqual(s.probe.commits[0]!.value, { ...fine, y: 0.6 });
+  assert.ok(s.probe.commits[0]!.value.crop === fine.crop);
+  await drag(s.letter(5), [[30, 10], [20, 10], [10, 10]]);
+  assert.deepEqual(s.probe.commits[1]!.value, { ...fine, y: 0.6, crop: { ...fine.crop!, bottom: 0.9 } });
+});
+
 test('numbers that are missing in what it is given are none of what it gives, says or draws', async () => {
   const s = mountFocus('E', { x: Number.NaN, y: 0.5, crop: { left: Number.NaN, top: 0.2, right: 0.8, bottom: Infinity } }, { boxes: [Number.NaN, 1, 0, -2, Infinity] });
   assert.equal(s.t.host.querySelectorAll('.pu-focuspoint__kept').length, 1, 'a box of no shape keeps nothing');
@@ -343,6 +361,13 @@ test('the names of two kept boxes that start close do not lie on each other, as 
     await move(s.corner(2), [10, 100]);
     assert.deepEqual(places(), ['3px 3px', '18px 3px'], dir);
     await up(s.corner(2), [10, 100]);
+    cleanup();
+  }
+  // The point at one side of the crop: both boxes start there, and only on that side do their names meet.
+  for (const [dir, x, second] of [['ltr', 0.2, '33px 3px'], ['ltr', 0.8, '3px 3px'], ['rtl', 0.2, '3px 3px'], ['rtl', 0.8, '33px 3px']] as const) {
+    dom.document.documentElement.setAttribute('dir', dir);
+    const s = mountFocus('C', { ...START, x }, { boxes: [1.6, 1] });
+    assert.deepEqual(Array.from(s.t.host.querySelectorAll<HTMLElement>('.pu-focuspoint__shape')).map((el) => `${el.style.insetInlineStart} ${el.style.top}`), ['3px 3px', second], `${dir} ${x}`);
     cleanup();
   }
 });

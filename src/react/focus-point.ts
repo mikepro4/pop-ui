@@ -563,13 +563,8 @@ export function Focus(props: FocusProps): JSX.Element {
         if (!heard(gesture)) return;
         const { words: w, least: room } = latest.current;
         const edges = which === 'across' ? (['left', 'right'] as const) : (['top', 'bottom'] as const);
-        // A number that was not touched stays as it was written.
-        const share = (n: number, was: number): number => (n === inPercent(was) ? was : n / 100);
-        const make = (base: FocusValue): FocusValue => {
-          const was = standing(base, room);
-          if (which === 'point') return pointTo(base, share(two[0], was.x), share(two[1], was.y), room);
-          return edgesTo(base, { [edges[0]]: share(two[0], was.crop[edges[0]]), [edges[1]]: share(two[1], was.crop[edges[1]]) }, room);
-        };
+        const [a, b] = [two[0] / 100, two[1] / 100];
+        const make = (base: FocusValue): FocusValue => (which === 'point' ? pointTo(base, a, b, room) : edgesTo(base, { [edges[0]]: a, [edges[1]]: b }, room));
         const name: Named =
           which === 'point' ? { label: label || w.focus, says: (value) => whereIs(value, 'point', room, w) } : { label: label || w.crop, says: (value) => edgesAre(standing(value, room).crop, edges, w) };
         if (label === undefined) {
@@ -633,14 +628,9 @@ export function Focus(props: FocusProps): JSX.Element {
   }, [reason]);
 
   // ----------------------------------------------------------------------------------------- its menu, its keys
-  const showWhole = (): void => {
-    // The crop's own handle goes with it, and the closing menu could not give the keyboard back to it.
-    root.current?.querySelector<HTMLElement>('.pu-handle')?.focus({ preventScroll: true });
-    control.set((from) => ({ ...from, crop: null }), 'menu', 'crop', words.showWhole);
-  };
   const menu: MenuEntry[] = [
     { id: 'middle', label: words.pointToMiddle, disabled: off, onSelect: () => control.set((from) => pointTo(from, 0.5, 0.5, latest.current.least), 'menu', 'point', words.pointToMiddle) },
-    ...(crop ? [{ id: 'whole', label: words.showWhole, disabled: off || !isCropped(shown, least), onSelect: showWhole }] : []),
+    ...(crop ? [{ id: 'whole', label: words.showWhole, disabled: off || !isCropped(shown, least), onSelect: () => control.set((from) => ({ ...from, crop: null }), 'menu', 'crop', words.showWhole) }] : []),
   ];
   /** While something is dragged the keys are left alone: only Esc is heard, which the drag takes. */
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLElement>): void => {

@@ -170,7 +170,7 @@ test('a pending promise: it reads, takes no other file by any way, and the state
   assert.ok(over.defaultPrevented);
   assert.equal(p.field().getAttribute('data-over'), null);
   assert.ok(send(p.field(), 'drop', carrying([FILE()])).defaultPrevented);
-  send(p.button(), 'paste', carrying([FILE()]));
+  assert.equal(send(p.button(), 'paste', carrying([FILE()])).defaultPrevented, false, 'what it does not take is the page’s');
   act(() => key(p.button(), 'keydown', 'Backspace'));
   assert.equal(files.length, 1);
   p.set({ value: HELD });
