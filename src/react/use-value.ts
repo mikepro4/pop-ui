@@ -160,6 +160,13 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       if (field && field.ownerDocument.activeElement !== field) field.value = written;
       now().draw?.(value, written);
     };
+    // With several numbers shown, one set on purpose (typed, reset, pasted) is new to some of them also when it is the one
+    // the value has. It is told here: to `commit` that is a gesture come back where it began.
+    const setAll = (value: number, from: number, gesture: string, label?: string): boolean => {
+      if (!now().mixed || value !== from) return false;
+      now().onCommit({ value, from, gesture, label: label ?? now().label });
+      return true;
+    };
     const sendInput = (run: Running | Typing, value: number) => {
       if (!Number.isFinite(value)) return;
       const first = !run.sent;
@@ -176,7 +183,7 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       hold.answer(answer);
       return answer === false ? from : value;
     };
-    return { now, held, precision, settle, write, show, sendInput, commit };
+    return { now, held, precision, settle, write, show, setAll, sendInput, commit };
   }, [latest, hold]);
 
   // ------------------------------------------------------------------ pointer gestures: the scrub and the track
@@ -345,9 +352,13 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
 
   const resetIn = useCallback(
     (where?: Document) => {
-      const { now, held, settle, commit } = tools;
+      const { now, held, settle, setAll, commit } = tools;
       const o = now();
       if (o.disabled) return;
+      if (setAll(settle(o.resetValue), held(), nextGesture('reset'), latest.current.messages.reset(o.label))) {
+        announce(latest.current.messages.reset(o.label), where ?? home());
+        return;
+      }
       const words = latest.current.messages.reset(o.label);
       if (commit(settle(o.resetValue), held(), nextGesture('reset'), words) !== undefined) announce(words, where ?? home());
     },
@@ -358,8 +369,9 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
 
   const set = useCallback(
     (value: number, label?: string, kind: GestureKind = 'set') => {
-      const { held, settle, commit } = tools;
-      commit(settle(value), held(), nextGesture(kind), label);
+      const { held, settle, setAll, commit } = tools;
+      const [to, from, gesture] = [settle(value), held(), nextGesture(kind)];
+      if (!setAll(to, from, gesture, label)) commit(to, from, gesture, label);
     },
     [tools],
   );
@@ -553,7 +565,11 @@ export function useValueInside(options: UseValueOptions, core: ValueCore = {}): 
       if (text !== null) {
         const worked = readTyped(text, { current: session.current, unit: o.unit, units: o.units, min: o.min, max: o.max });
         if (worked === null) announce(latest.current.messages.notANumber, home());
-        else value = tools.settle(worked);
+        else {
+          value = tools.settle(worked);
+          // Told already: below it is neither committed again nor taken back.
+          if (tools.setAll(value, session.entry, session.gesture)) session.sent = false;
+        }
       }
       setDraftText(null);
       setTyped(null);

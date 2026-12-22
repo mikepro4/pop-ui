@@ -9,7 +9,7 @@ import { easeAt } from '../time/ease.ts';
 import { PRESETS } from '../time/presets.ts';
 import { staggerPlan, staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
-import { within } from './consumers.test-helper.ts';
+import { typeInto, within } from './consumers.test-helper.ts';
 import { drag, press } from './numbers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { cleanup, fire, rightClick } from './render.test-helper.ts';
@@ -643,6 +643,24 @@ test('several staggers at once: nothing of the one given is drawn, the order and
   await press(s.bars(), 'ArrowRight');
   assert.equal(s.probe.commits.length, 1);
   assert.equal(s.bars().tabIndex, -1, 'with nothing to choose in them the bars are no stop of the keyboard’s');
+});
+
+test('several staggers at once: a gap typed or put back sets them all, also to the one the given one has', async () => {
+  const given = { ...START, gap: 0.04 };
+  const s = mountStagger('C', given, { mixed: true });
+  await act(async () => s.gap().focus());
+  await act(async () => s.gap().blur());
+  assert.equal(s.probe.commits.length, 0, 'nothing typed');
+  await act(async () => s.gap().focus());
+  await typeInto(s.gap(), '0.04');
+  await act(async () => key(s.gap(), 'keydown', 'Enter'));
+  await act(async () => void s.gapName().dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  assert.deepEqual(s.probe.commits.map((c) => [c.value, c.from, c.label]), [[given, given, 'Stagger'], [given, given, 'Gap reset']]);
+  cleanup();
+  const touched = mountStagger('C', given, { mixed: true, touch: true });
+  await act(async () => touched.t.q('.pu-value-row').click());
+  await act(async () => dom.document.querySelector<HTMLElement>('.pu-dial__reset')!.click());
+  assert.deepEqual(touched.probe.commits.map((c) => [c.value, c.label]), [[given, 'Gap reset']]);
 });
 
 test('a stagger that becomes several while a bar of it is in hand: with no bars to measure by, the hand moves it no farther', async () => {

@@ -68,6 +68,8 @@ export type PointerHandlers = {
 export type UseValueOptions = ValueSpec &
   ValueEvents<number> & {
     disabled?: boolean;
+    /** Several numbers at once, `value` one of them. A number typed, a reset or a paste sets them all, also when it is the
+     *  one `value` has. */
     mixed?: boolean;
     /** Pixels of scrub for one step. Default 2. */
     pixelsPerStep?: number;
