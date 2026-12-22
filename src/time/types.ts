@@ -64,6 +64,11 @@ export type Player = TimeClock & {
   setRate(rate: number): void;
   setLoop(loop: boolean): void;
   /**
+   * The span that goes round while loop is on, in place of the whole length: playing reaches `to` and goes on from
+   * `from` (the other way when it plays backwards). Without loop it is only kept. null: the whole length again.
+   */
+  setRange(range: { from: number; to: number } | null): void;
+  /**
    * Told when playing stops by itself (the end reached without loop) or by `pause()`, with where it rests, so whatever
    * shows "playing" and the time never stays behind the clock.
    */
