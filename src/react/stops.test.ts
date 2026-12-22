@@ -128,6 +128,8 @@ async function drag(where: '.pu-stops__bar' | '.pu-stops__lane', points: readonl
 async function lift(where: '.pu-stops__bar' | '.pu-stops__lane', [share, y = 9]: Point, more = {}): Promise<void> {
   await act(async () => pointer(at(where), 'pointerup', 100 + share * 200, { y: where === '.pu-stops__bar' && y === 9 ? 110 : 120 + y, ...more }));
 }
+/** The two parts of the chosen stop's row, and how much stands in each. */
+const room = (): string[] => [...at('.pu-stops__edit').children].map((el) => `${el.className} ${el.childElementCount}`);
 /** Longer than a double press takes, on the file's clock. */
 const later = async (): Promise<void> => {
   for (let i = 0; i < 25; i += 1) await frame();
@@ -155,15 +157,16 @@ test('a group with a listbox of its stops, each named by its colour and its plac
   assert.equal(row.querySelector<HTMLInputElement>('.pu-value input')!.value, '50');
 });
 
-test('a stop says its keys, as each platform writes them; off, it answers none and says none', () => {
-  for (const [os, keys] of [['mac', 'Alt+ArrowLeft Alt+ArrowRight Backspace Enter I'], ['windows', 'Alt+ArrowLeft Alt+ArrowRight Backspace Enter I']] as const) {
+test('the list says the keys of its stops, once, and no stop says them again; off, it answers none and says none', () => {
+  const telling = (): string[] => [...dom.document.querySelectorAll('.pu-stops__stage [aria-keyshortcuts]')].map((el) => `${el.getAttribute('role')}: ${el.getAttribute('aria-keyshortcuts')}`);
+  for (const os of ['mac', 'windows']) {
     dom.document.documentElement.setAttribute('data-os', os);
     show();
-    assert.equal(stop(1).getAttribute('aria-keyshortcuts'), keys, os);
+    assert.deepEqual(telling(), ['listbox: Alt+ArrowLeft Alt+ArrowRight Backspace Enter I'], os);
     cleanup();
   }
   show({ disabled: 'Locked' });
-  assert.ok(!stop(1).hasAttribute('aria-keyshortcuts'));
+  assert.deepEqual(telling(), []);
 });
 
 test('it renders on a server', () => {
@@ -620,9 +623,25 @@ test('dragged off the lane it is taken away on release, the bar shown without it
   assert.deepEqual([places(), find('.pu-stops__bin') === null], [[0, 0.55, 1], true]);
   await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 210, { y: 200 }));
   await lift('.pu-stops__lane', [0.55, 80]);
-  assert.deepEqual([to.commits.length, to.commits[0]!.value, to.commits[0]!.label, said(), chosen()], [1, [THREE[0], THREE[2]], 'Remove colour', 'Colour 2 taken away', 1]);
+  assert.deepEqual([to.commits.length, to.commits[0]!.value, to.commits[0]!.label, said(), chosen()], [1, [THREE[0], THREE[2]], 'Remove colour', 'Colour 2 taken away. Undo Remove colour brings it back', 1]);
+  const taken = said();
   await act(async () => void history.undo());
   assert.ok(value === THREE);
+  assert.ok(said() === 'Undo Remove colour' && taken.includes(said()), 'what brings it back was said by the name it has');
+});
+
+test('pulled down it follows the pointer for 72 px, its bin with it, and no further, so the page does not grow by it; and comes back with it', async () => {
+  show();
+  const away = (): string[] => [stop(1), at('.pu-stops__bin')].map((el) => el.style.getPropertyValue('--pu-stops-away'));
+  const move = async (y: number): Promise<string[]> => {
+    await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 200, { y: 120 + y }));
+    await frame();
+    return away();
+  };
+  await drag('.pu-stops__lane', [[0.5], [0.5, 80]], 'none');
+  assert.deepEqual([away(), await move(81), await move(82), await move(900), await move(60)], [['71px', '71px'], ['72px', '72px'], ['72px', '72px'], ['72px', '72px'], ['51px', '51px']]);
+  await lift('.pu-stops__lane', [0.5, 900]);
+  assert.equal(to.commits.length, 1);
 });
 
 test('the last stop pulled off, the keyboard goes to the one that is last then', async () => {
@@ -737,7 +756,7 @@ test('⌫ takes the chosen stop away and gives the keyboard to the one in its pl
   await focus(stop(2));
   key('Backspace');
   key('Backspace', { repeat: true });
-  assert.deepEqual([to.commits.length, places(), said(), chosen()], [1, [0, 1], 'Colour 3 taken away', 1]);
+  assert.deepEqual([to.commits.length, places(), said(), chosen()], [1, [0, 1], 'Colour 3 taken away. Undo Remove colour brings it back', 1]);
   same(dom.document.activeElement, stop(1));
   key('Delete');
   assert.deepEqual([to.commits.length, said()], [1, 'Two colours are the least']);
@@ -822,12 +841,38 @@ test('the place typed is kept between its neighbours; an end’s is not typed', 
 
 test('the bin takes the chosen away; with two it says why it cannot', () => {
   show({ selected: 1 });
-  const bin = (): HTMLElement => at('.pu-stops__edit > .pu-iconbutton');
+  const bin = (): HTMLElement => at('.pu-stops__edit .pu-iconbutton');
   assert.equal(bin().getAttribute('aria-label'), 'Remove colour');
   press(bin());
   assert.deepEqual([to.commits.length, names().length, bin().getAttribute('aria-disabled')], [1, 2, 'true']);
   press(bin());
   assert.equal(to.commits.length, 1);
+});
+
+test('the bin answers ⌫ and ⌦ as it does a press: once for a key held, by the key alone, and never the application’s; in the place’s field they are the text’s', async () => {
+  show({ start: [[0, '#101418'], [0.25, '#d2467a'], [0.5, '#ffffff'], [1, '#f0c04a']], selected: 2 });
+  const bin = (): HTMLElement => at('.pu-stops__edit .pu-iconbutton');
+  let heard = 0;
+  const hear = (): void => void (heard += 1);
+  dom.addEventListener('keydown', hear);
+  await focus(bin());
+  const other = [{ metaKey: true }, { ctrlKey: true }, { altKey: true }].map((more) => key('Backspace', more).defaultPrevented);
+  assert.deepEqual([other, heard, to.commits.length], [[false, false, false], 3, 0], 'with another key it is not its own');
+  const first = key('Backspace');
+  key('Backspace', { repeat: true });
+  key('Backspace', {}, 'keyup');
+  assert.deepEqual([first.defaultPrevented, to.commits.length, to.commits[0]!.label, places(), said(), heard], [true, 1, 'Remove colour', [0, 0.25, 1], 'Colour 3 taken away. Undo Remove colour brings it back', 3]);
+  same(dom.document.activeElement, bin(), 'the keyboard stays on it');
+  tapKey('Delete');
+  assert.deepEqual([to.commits.length, places()], [2, [0, 1]]);
+  tapKey('Delete');
+  assert.deepEqual([to.commits.length, said()], [2, 'Two colours are the least']);
+  dom.removeEventListener('keydown', hear);
+  cleanup();
+  show({ selected: 1 });
+  await focus(at('.pu-stops__edit .pu-value input'));
+  assert.ok(!key('Backspace').defaultPrevented);
+  assert.equal(to.commits.length, 0);
 });
 
 test('what was being typed for one stop is kept for it when another is pressed', async () => {
@@ -1122,7 +1167,7 @@ test('a loop that came open is not said to be one; its first change closes it, w
 
 test('several that differ: an empty bar and no stops; any change sets them all', async () => {
   show({ mixed: true });
-  assert.deepEqual([at('.pu-stops__mixed').textContent, names().length, at('.pu-stops__edit').childElementCount, find('[role="listbox"]') === null], ['Mixed', 0, 0, true], 'its row keeps its room, empty');
+  assert.deepEqual([at('.pu-stops__mixed').textContent, names().length, room(), find('[role="listbox"]') === null], ['Mixed', 0, ['pu-stops__colour 0', 'pu-stops__rest 0'], true], 'its row keeps its room, empty');
   assert.equal(at('.pu-stops').getAttribute('aria-description'), 'Mixed');
   // A stop added and pulled off again: nothing is changed, so nothing is set.
   await drag('.pu-stops__bar', [[0.25], [0.3, 80]]);
@@ -1158,7 +1203,7 @@ test('off: nothing moves, is added or opened; a reason is heard and shown; its b
   assert.equal(stop(0).tabIndex, -1);
   cleanup();
   show({ loading: true });
-  assert.deepEqual([at('.pu-stops__bar').getAttribute('role'), at('.pu-stops__bar').getAttribute('aria-busy'), names().length, at('.pu-stops__edit').childElementCount], ['status', 'true', 0, 0]);
+  assert.deepEqual([at('.pu-stops__bar').getAttribute('role'), at('.pu-stops__bar').getAttribute('aria-busy'), names().length, room()], ['status', 'true', 0, ['pu-stops__colour 0', 'pu-stops__rest 0']]);
   assert.ok(at('.pu-stops__bar').querySelector('.pu-skeleton-shape') !== null, 'as everything still coming is drawn');
 });
 

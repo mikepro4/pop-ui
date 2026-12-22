@@ -64,8 +64,9 @@ export type ColourMessages = {
   stopSaid: (change: string, n: number, count: number, at: string) => string;
   /** Said after a change of the whole: "Reverse the order, 3 colours". */
   stopsSaid: (change: string, count: number) => string;
-  /** Said once a stop is taken away: "Colour 2 taken away". */
-  stopTaken: (n: number) => string;
+  /** Said once a stop is taken away; `undo`, what taking it back is called: "Colour 2 taken away. Undo Remove colour brings it
+   *  back". Say your own where yours cannot be undone. */
+  stopTaken: (n: number, undo: string) => string;
   /** Why no stop is added, and why none is taken away. */
   stopsFull: (most: number) => string;
   noRoomForStop: string;
@@ -145,7 +146,7 @@ export const COLOUR_MESSAGES: ColourMessages = {
   moreStops: (label) => `More for ${label}`,
   stopSaid: (change, n, count, at) => `${change}, ${n} of ${count} at ${at}`,
   stopsSaid: (change, count) => `${change}, ${count} colours`,
-  stopTaken: (n) => `Colour ${n} taken away`,
+  stopTaken: (n, undo) => `Colour ${n} taken away. ${undo} brings it back`,
   stopsFull: (most) => `It holds ${most} colours at most`,
   noRoomForStop: 'No room for a colour here',
   twoStopsLeast: 'Two colours are the least',

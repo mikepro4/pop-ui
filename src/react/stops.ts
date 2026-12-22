@@ -7,7 +7,8 @@
 // The value is the list as it is given. One out of order, or that does not run the whole way, is drawn as orderStops
 // reads it, and is written so only once something in it is changed.
 //
-// In a ValueRow.Custom it takes the row's name and is off with it; its menu is its own.
+// In a ValueRow.Custom it takes the row's name and is off with it; its menu is its own. Such a row is given `stacked`: the bar
+// wants its whole width. Beside the name in a narrow one, the chosen stop's row takes two lines.
 //
 // A stop is that stop through every change of the list, made here or elsewhere: its element, its picker and what is typed
 // for it go with it, by a key of its own (sameStops), and so does the choice of it. One that is gone leaves the choice to the
@@ -110,7 +111,8 @@ const TWICE_MS = 320;
 const SCREEN_EDGE = 16;
 /** A stop pulled down follows the pointer this far under the lane's middle (px), and no further. */
 const FOLLOWS = 72;
-/** The keys of a stop that has the keyboard, as a reader is told them. (⇧ with ⌥ and an arrow is the longer step.) */
+/** The keys of the stop that has the keyboard, as a reader is told them, once for all of them. (⇧ with ⌥ and an arrow is the
+ *  longer step.) */
 const STOP_KEYS = ['⌥ ←', '⌥ →', '⌫', '↵', 'I'] as const;
 
 const noWatch = (): (() => void) => () => {};
@@ -119,6 +121,8 @@ const colourOf = (stop: ColourStop): LinkedColour => (stop[2] === undefined ? { 
 const share = (at: number): number => Math.min(1, Math.max(0, at));
 /** A loop closed: its last stop takes the first's colour, and what that follows. One closed already is handed back. */
 const closed = (list: Sequence): Sequence => recolourStop(list, 0, list[0]![1], list[0]![2], true);
+/** ⌫ or ⌦ by itself: what takes a stop away, with the keyboard on the stop or on its bin. */
+const takesAway = (event: ReactKeyboardEvent): boolean => (event.key === 'Backspace' || event.key === 'Delete') && !event.metaKey && !event.ctrlKey && !event.altKey;
 /** A place as the field writes it: in percent, to a tenth. */
 const percentOf = (at: number): number => Number((at * 100).toFixed(1));
 
@@ -183,9 +187,8 @@ type StopProps = {
   /** Held off the lane by so much (px): let go there, it is taken away. */
   under: number | null;
   tab: number | undefined;
-  /** Its name to a reader, and its keys; its colour and its place, shown on rest. */
+  /** Its name to a reader; its colour and its place, shown on rest. */
   name: string;
-  keys: string | undefined;
   colour: string;
   place: string;
   quiet: boolean;
@@ -210,7 +213,6 @@ const Stop = memo(function Stop(props: StopProps): JSX.Element {
         tabIndex: props.tab,
         'aria-selected': chosen,
         'aria-label': props.name,
-        'aria-keyshortcuts': props.keys,
         'data-index': index,
         'data-chosen': chosen || undefined,
         'data-off': under !== null || undefined,
@@ -231,6 +233,10 @@ const Stop = memo(function Stop(props: StopProps): JSX.Element {
 
 type Paint = { css: string; clear: boolean };
 
+/**
+ * A gradient's colours on a bar, as wide as its place. In a `ValueRow.Custom`, give that row `stacked`: the bar and the chosen
+ * colour's row then have its whole width, under the name.
+ */
 export function Stops(props: StopsProps): JSX.Element {
   const { label, max = 128, closes = false, alpha = true, ticks, mixed = false, loading = false } = props;
   const words = useColourMessages();
@@ -288,7 +294,7 @@ export function Stops(props: StopsProps): JSX.Element {
   const gone = foundIndex === -1;
   const chosenIndex = gone ? nearestStop(list, follows!.at) : foundIndex;
 
-  const newest = { props, words, palette, choice, given, off, chosen: chosenIndex, locale };
+  const newest = { props, words, messages, palette, choice, given, off, chosen: chosenIndex, locale };
   const latest = useRef(newest);
   latest.current = newest;
 
@@ -322,6 +328,11 @@ export function Stops(props: StopsProps): JSX.Element {
   };
   const percent = (at: number): string => `${writeValue(at * 100, { locale: latest.current.locale, decimals: 0, precision: 1 })}%`;
   const say = (text: string): void => announce(text, root.current?.ownerDocument);
+  /** What is said of a stop taken away: with what a history calls taking it back. */
+  const takenSaid = (index: number): string => {
+    const { words: w, messages: m } = latest.current;
+    return w.stopTaken(index + 1, m.undo(w.removeStop));
+  };
 
   // ---------------------------------------------------------------------------------------------- the paint
 
@@ -436,7 +447,7 @@ export function Stops(props: StopsProps): JSX.Element {
         }
         if (l.off) {
           chooseInstead(Math.min(l.index, next.length - 1), true);
-          say(w.stopTaken(l.index + 1));
+          say(takenSaid(l.index));
         } else say(w.stopSaid(what, l.index + 1, next.length, percent(next[l.index]?.[0] ?? 0)));
         return answer;
       },
@@ -515,7 +526,7 @@ export function Stops(props: StopsProps): JSX.Element {
     settle();
     const left = orderStops(standing()).length - 1;
     if (left < 2) say(words.twoStopsLeast);
-    else act((list) => removeStop(list, index, closes), kind, words.removeStop, Math.min(index, left - 1), words.stopTaken(index + 1));
+    else act((list) => removeStop(list, index, closes), kind, words.removeStop, Math.min(index, left - 1), takenSaid(index));
   };
 
   // ---------------------------------------------------------------------------------------------- the pointer
@@ -755,7 +766,7 @@ export function Stops(props: StopsProps): JSX.Element {
     }
     if (event.altKey) return;
     const picks = matchKeys(event.nativeEvent, 'I', platformOf(event.currentTarget.ownerDocument));
-    const takes = key === 'Backspace' || key === 'Delete';
+    const takes = takesAway(event);
     if (!takes && !picks && key !== 'Enter') return;
     mine();
     if (event.repeat || off || dragged) return;
@@ -840,7 +851,6 @@ export function Stops(props: StopsProps): JSX.Element {
   const shown = seen(held);
   /** In a loop: the ends are one, as they are drawn and in what they follow. */
   const tied = closes && !empty && !loading && lookOf(shown[0]![1]).paint === lookOf(shown[total - 1]![1]).paint && held[0]![2] === held[total - 1]![2];
-  const written = off ? undefined : STOP_KEYS.map((one) => ariaKeys(one, platform)).join(' ');
   const stops = empty
     ? null
     : held.map((stop, i) => {
@@ -861,7 +871,6 @@ export function Stops(props: StopsProps): JSX.Element {
           under,
           tab: native ? undefined : i === (chosen ?? 0) ? 0 : -1,
           name: words.stop(i + 1, total, said, place),
-          keys: written,
           colour: said,
           place,
           quiet: l !== null || reason !== undefined || hosted.open,
@@ -911,7 +920,7 @@ export function Stops(props: StopsProps): JSX.Element {
             {
               ref: laneRef,
               className: 'pu-stops__lane',
-              ...(empty ? {} : { role: 'listbox', ...named, 'aria-orientation': 'horizontal', 'aria-disabled': barred || undefined, 'aria-describedby': describedBy(reason && `${id}-why`, tied && `${id}-loop`) }),
+              ...(empty ? {} : { role: 'listbox', ...named, 'aria-orientation': 'horizontal', 'aria-keyshortcuts': off ? undefined : STOP_KEYS.map((one) => ariaKeys(one, platform)).join(' '), 'aria-disabled': barred || undefined, 'aria-describedby': describedBy(reason && `${id}-why`, tied && `${id}-loop`) }),
               onKeyDown,
               onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
                 steps.heed(event);
@@ -995,7 +1004,7 @@ export function Stops(props: StopsProps): JSX.Element {
           : null,
       ),
       // Its room is kept while there is no stop to show in it, so that nothing under it moves as one comes.
-      at === null ? null : empty || loading ? h('div', { className: 'pu-stops__edit' }) : editRow(held[at]!, at),
+      at === null ? null : empty || loading ? h('div', { className: 'pu-stops__edit' }, h('div', { className: 'pu-stops__colour' }), h('div', { className: 'pu-stops__rest' })) : editRow(held[at]!, at),
       tied ? h('p', { id: `${id}-loop`, className: 'pu-stops__note' }, words.loopCloses) : null,
       caption(reason, `${id}-why`),
       hosted.menu,
@@ -1013,49 +1022,69 @@ export function Stops(props: StopsProps): JSX.Element {
     return h(
       'div',
       { className: 'pu-stops__edit', role: 'group', 'aria-label': name },
-      h(ColourValueBase, {
-        handle: colour,
-        subject: `${keys[index]}/${ended.current}`,
-        bare: true,
-        label: name,
-        value: colourOf(stop),
-        palette,
-        alpha,
-        disabled: off,
-        onInput: (to: LinkedColour, gesture: string) => {
-          const of = run.begin(gesture, words.changeStop, index);
-          if (of) run.tell(recoloured(of, to), gesture);
-        },
-        onCommit: (c: Commit<LinkedColour>) => {
-          const of = run.begin(c.gesture, words.changeStop, index);
-          return (of ? run.end(c.gesture, recoloured(of, c.value), c.label === name ? undefined : c.label) : false) as void;
-        },
-        onCancel: (_: LinkedColour, gesture: string) => run.drop(gesture),
-      }),
-      h(Value, {
-        key: `place-${keys[index]}`,
-        label: words.stopPlace,
-        value: place,
-        // It has no place of its own to go back to.
-        resetValue: place,
-        step: 1,
-        precision: 1,
-        min: percentOf(least),
-        max: percentOf(most),
-        unit: '%',
-        // An end's is its own.
-        disabled: off || least === most,
-        onInput: (to: number, gesture: string) => {
-          const of = run.begin(gesture, words.moveStop, index);
-          if (of) run.tell(placed(of, to), gesture);
-        },
-        onCommit: (c: Commit<number>) => {
-          const of = run.begin(c.gesture, words.moveStop, index);
-          return (of ? run.end(c.gesture, placed(of, c.value)) : false) as void;
-        },
-        onCancel: (_: number, gesture: string) => run.drop(gesture),
-      }),
-      h(IconButton, { icon: TrashIcon, label: words.removeStop, keys: '⌫', disabled: off ? true : total < 3 ? words.twoStopsLeast : false, onClick: () => take(index, 'set') }),
+      h(
+        'div',
+        { className: 'pu-stops__colour' },
+        h(ColourValueBase, {
+          handle: colour,
+          subject: `${keys[index]}/${ended.current}`,
+          bare: true,
+          label: name,
+          value: colourOf(stop),
+          palette,
+          alpha,
+          disabled: off,
+          onInput: (to: LinkedColour, gesture: string) => {
+            const of = run.begin(gesture, words.changeStop, index);
+            if (of) run.tell(recoloured(of, to), gesture);
+          },
+          onCommit: (c: Commit<LinkedColour>) => {
+            const of = run.begin(c.gesture, words.changeStop, index);
+            return (of ? run.end(c.gesture, recoloured(of, c.value), c.label === name ? undefined : c.label) : false) as void;
+          },
+          onCancel: (_: LinkedColour, gesture: string) => run.drop(gesture),
+        }),
+      ),
+      h(
+        'div',
+        { className: 'pu-stops__rest' },
+        h(Value, {
+          key: `place-${keys[index]}`,
+          label: words.stopPlace,
+          value: place,
+          // It has no place of its own to go back to.
+          resetValue: place,
+          step: 1,
+          precision: 1,
+          min: percentOf(least),
+          max: percentOf(most),
+          unit: '%',
+          // An end's is its own.
+          disabled: off || least === most,
+          onInput: (to: number, gesture: string) => {
+            const of = run.begin(gesture, words.moveStop, index);
+            if (of) run.tell(placed(of, to), gesture);
+          },
+          onCommit: (c: Commit<number>) => {
+            const of = run.begin(c.gesture, words.moveStop, index);
+            return (of ? run.end(c.gesture, placed(of, c.value)) : false) as void;
+          },
+          onCancel: (_: number, gesture: string) => run.drop(gesture),
+        }),
+        h(IconButton, {
+          icon: TrashIcon,
+          label: words.removeStop,
+          keys: '⌫',
+          disabled: off ? true : total < 3 ? words.twoStopsLeast : false,
+          onClick: () => take(index, 'set'),
+          onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+            if (!takesAway(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) take(index, 'key');
+          },
+        }),
+      ),
     );
   }
 }

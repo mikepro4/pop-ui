@@ -96,13 +96,14 @@ const ELSEWHERE: Record<string, string> = {
   'editor-shell.ts': 'its keys are matched from the same string they are written from',
 };
 
-/** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. */
+/** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. A list says once the keys
+ *  of whichever of its options has the keyboard. */
 type Written = { what: string; tiles: string[]; aria: string | null; own?: number };
 
 function read(stage: Stage): Written[] {
   const out: Written[] = [];
   if (!stage.menuOnly) for (const [i, el] of Array.from(dom.document.querySelectorAll(`${stage.within ?? ''} [aria-keyshortcuts]`)).entries()) {
-    for (const aria of el.getAttribute('aria-keyshortcuts')!.split(' ')) out.push({ what: el.getAttribute('aria-label') ?? el.textContent ?? '', tiles: [], aria, ...(el.localName === 'button' || el.localName === 'input' ? {} : { own: i }) });
+    for (const aria of el.getAttribute('aria-keyshortcuts')!.split(' ')) out.push({ what: el.getAttribute('aria-label') ?? el.textContent ?? '', tiles: [], aria, ...(el.localName === 'button' || el.localName === 'input' || el.getAttribute('role') === 'listbox' ? {} : { own: i }) });
   }
   if (stage.menu === 'none') return out;
   const on = dom.document.querySelector<HTMLElement>(stage.menu ?? stage.at)!;

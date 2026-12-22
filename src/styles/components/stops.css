@@ -242,13 +242,32 @@
     pointer-events: none;
   }
 
-  /* The chosen stop's row: its colour, its place, its bin. */
+  /* The chosen stop's row: its colour, then its place and its bin. Where that would cut the colour's code (a row of 300 px
+     with its name beside), the colour has a line of its own over them. */
   .pu-stops__edit {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--pu-stops-place) auto;
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .pu-stops__colour,
+  .pu-stops__rest {
+    display: grid;
     align-items: center;
+    min-width: 0;
     min-height: max(var(--pu-value-height), var(--pu-iconbutton));
+  }
+
+  /* Its field's room, its swatch and the widest code. What is left over on a line is all its own. */
+  .pu-stops__colour {
+    flex: 99999 1 calc(var(--pu-colourvalue-swatch) + 16px + 5.1em);
+    font: var(--pu-font-number);
+  }
+
+  .pu-stops__rest {
+    flex: 1 1 calc(var(--pu-stops-place) + 6px + var(--pu-iconbutton));
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
   }
 
   .pu-stops__note {

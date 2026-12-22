@@ -21,7 +21,7 @@ test('the bar, the lane, a stop, how far off is off and the place’s field are 
   for (const [scope, sizes] of Object.entries(wanted)) assert.deepEqual(names.map((n) => props(blockOf(sheets, PRELUDE[scope as keyof typeof wanted])).get(n)), sizes, scope);
   assert.equal(decl('.pu-stops__bar', 'height'), 'var(--pu-stops-bar)');
   assert.equal(decl('.pu-stops__lane', 'height'), 'var(--pu-stops-lane)');
-  assert.match(decl('.pu-stops__edit', 'grid-template-columns') ?? '', /var\(--pu-stops-place\)/);
+  assert.match(decl('.pu-stops__rest', 'flex') ?? '', /var\(--pu-stops-place\)/);
   assert.equal(decl('.pu-stops', '--pu-stops-place'), undefined, 'and nowhere else');
 });
 
@@ -32,6 +32,19 @@ test('a finger holds a stop and scrolls by everything else, and by a swipe up fr
   for (const part of ['.pu-stops__bar', '.pu-stops__lane']) assert.equal(decl(part, 'touch-action'), 'pan-y', part);
   for (const part of ['.pu-stops__stop', '.pu-stops__tick', '.pu-stops__tag', '.pu-stops__bin']) assert.match(decl(part, 'left') ?? '', /--pu-stops-at/, part);
   assert.equal(decl('.pu-stops__stage', 'user-select'), 'none');
+});
+
+test('the chosen one’s colour has a line of its own where its code would be cut: the row wraps, and asks for the swatch’s room and the widest code’s', () => {
+  assert.deepEqual([decl('.pu-stops__edit', 'display'), decl('.pu-stops__edit', 'flex-wrap')], ['flex', 'wrap']);
+  const [grow, , ...basis] = decl('.pu-stops__colour', 'flex')!.split(' ');
+  assert.equal(basis.join(' '), 'calc(var(--pu-colourvalue-swatch) + 16px + 5.1em)');
+  assert.equal(decl('.pu-stops__colour', 'font'), 'var(--pu-font-number)', 'measured in the type the code is written in');
+  assert.ok(Number(grow) > 10_000 * Number(decl('.pu-stops__rest', 'flex')!.split(' ')[0]), 'on one line the place is no wider than its scope says');
+  for (const part of ['.pu-stops__colour', '.pu-stops__rest']) assert.match(decl(part, 'min-height') ?? '', /--pu-value-height.*--pu-iconbutton/, `${part}: as tall empty as full`);
+});
+
+test('a stop pulled off is drawn over what is under the lane, and nothing grows by it', () => {
+  assert.equal(decl('.pu-stops[data-state="dragging"] .pu-stops__lane', 'contain'), 'layout');
 });
 
 test('what marks the bar takes no press, and is a true circle', () => {
