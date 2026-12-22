@@ -377,12 +377,15 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before).
     Menu: 20600,
-    // Carries the sheet forms and the Sheet: 22492 measured (12500 before).
-    Popover: 24800,
-    // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before).
-    IconButton: 22900,
-    // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before).
-    Section: 23300,
+    // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
+    // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
+    Popover: 27300,
+    // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
+    // 22964 measured with that, so the ceiling is a tenth over.
+    IconButton: 25300,
+    // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before). It joins the menu registry too:
+    // 23227 measured with that, so the ceiling is a tenth over.
+    Section: 25600,
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
     // tenth over that, whichever of the two lands first.
@@ -404,8 +407,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     'draft/index.js': {
       // Its menu by a right click or a hold, so it carries Menu with its sheet of lines and the Sheet: 21484 measured.
       Keyframe: 23600,
-      // Its menu with the sheet of lines, and its typed field's sums: 27067 measured.
-      Value: 29800,
+      // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
+      // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
+      Value: 32900,
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured.
     'react/index.js': { EaseLibrary: 38500 },

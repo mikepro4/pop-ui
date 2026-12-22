@@ -15,6 +15,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   type SyntheticEvent,
 } from 'react';
 import { useTouchScope } from './density.ts';
@@ -25,18 +26,18 @@ import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
-import { useLongPress, type LongPressAt, type LongPressHandlers } from './use-long-press.ts';
+import type { LongPressHandlers } from './use-long-press.ts';
+import { useOwnMenu, type OwnMenu } from './part-menu.ts';
+import { typedFieldAt } from './menu-host.ts';
 import {
   drawValue,
   isMenuKey,
-  partMenu,
   placeAt,
-  placeOf,
+  useFieldTyping,
   useValueControl,
   valueLines,
   valueState,
   type Keyed,
-  type MenuPlace,
   type ValueProps,
   type ValueState,
 } from './value.ts';
@@ -89,14 +90,13 @@ type Shell = {
   said: string;
   name: Record<string, unknown>;
   control: ReactNode;
-  lines: readonly MenuEntry[];
   rootRef?: Ref<HTMLDivElement> | undefined;
   /** Where focus goes back to after the menu, and where ⇧ F10 opens it. */
   focusable: () => HTMLElement | null;
-  place: MenuPlace | null;
-  setPlace: (place: MenuPlace | null) => void;
-  /** A right click, or a finger or a pen held still: the menu. */
-  press: LongPressHandlers;
+  /** Its menu: a right click, or a finger or a pen held still, ⇧ F10 or the Menu key; a provider's when inside one. */
+  own: OwnMenu;
+  /** Whether a press or a key lands in a text field being typed in (a field, not the row). */
+  field: ReturnType<typeof useFieldTyping>;
   /** Under a finger, a tap on the row (but its key slot): the Dial in a sheet. */
   tap?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
   /** The row in its one-line touch form, whose tap opens the Dial. */
@@ -154,13 +154,11 @@ function useKeyUnderPointer(onKey: (() => void) | undefined, off: boolean) {
 }
 
 function drawRow(shell: Shell): JSX.Element {
-  const { parts, state, changed, messages, nameId, aboutId, said, name, control, lines, place, setPlace, press } = shell;
+  const { parts, state, changed, messages, nameId, aboutId, said, name, control, own, field } = shell;
+  const press = own.handlers;
   const keyed = parts.keyed ?? 'none';
   const off = !!parts.disabled;
   const hover = useKeyUnderPointer(parts.onKey, off);
-  const openAt = (at: MenuPlace) => {
-    if (parts.menu !== false) setPlace(at);
-  };
   const slot =
     parts.onKey || keyed !== 'none'
       ? h(
@@ -203,22 +201,26 @@ function drawRow(shell: Shell): JSX.Element {
         'data-stacked': parts.stacked && !shell.dial ? '' : undefined,
         'data-disabled': off ? '' : undefined,
         'data-dial': shell.dial ? '' : undefined,
+        ...own.attributes,
         onClick: shell.tap
           ? (event: ReactMouseEvent<HTMLElement>) => {
               if (inside(event) && !(event.target as Element).closest?.('.pu-value-row__key')) shell.tap?.(event);
             }
           : undefined,
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented) return;
+          // In a text field being typed in, inside a provider, the provider's menu holds the field's lines and then the
+          // row's; outside one the menu keys open the row's (the keyboard's only way to it).
+          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented || (own.joined && field.typing(event))) return;
           event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
-          openAt(placeAt(at));
+          own.show(placeAt(at), at);
         },
-        onPointerDown: (event: Parameters<LongPressHandlers['onPointerDown']>[0]) => inside(event) && press.onPointerDown(event),
+        onPointerDownCapture: field.onPointerDownCapture,
+        onPointerDown: (event: Parameters<LongPressHandlers['onPointerDown']>[0]) => inside(event) && !field.typing(event) && press.onPointerDown(event),
         onPointerMove: (event: Parameters<LongPressHandlers['onPointerMove']>[0]) => inside(event) && press.onPointerMove(event),
         onPointerUp: (event: Parameters<LongPressHandlers['onPointerUp']>[0]) => inside(event) && press.onPointerUp(event),
         onPointerCancel: (event: Parameters<LongPressHandlers['onPointerCancel']>[0]) => inside(event) && press.onPointerCancel(event),
-        onContextMenu: (event: Parameters<LongPressHandlers['onContextMenu']>[0]) => inside(event) && press.onContextMenu(event),
+        onContextMenu: (event: Parameters<LongPressHandlers['onContextMenu']>[0]) => inside(event) && !field.typing(event) && press.onContextMenu(event),
         // The hook's leave stops a hold being timed; the row's own leave stops listening for K.
         onPointerLeave: (event: Parameters<LongPressHandlers['onPointerLeave']>[0]) => {
           press.onPointerLeave(event);
@@ -254,23 +256,30 @@ function drawRow(shell: Shell): JSX.Element {
       ),
       said ? h('span', { id: aboutId, hidden: true }, said) : null,
     ),
-    place ? partMenu(lines, place, messages.menuOf(parts.label), shell.focusable(), () => setPlace(null)) : null,
+    own.menu,
     shell.extra ?? null,
   );
 }
 
 /**
- * The row's menu: where it is open, and the long press (main's useLongPress: a finger or a pen held still, and a right
- * click) that opens it. A press that lands on the diamond is the diamond's: it has a menu of its own.
+ * The row's menu: its lines, opened by a right click, a finger or a pen held still, ⇧ F10 or the Menu key (main's
+ * useLongPress), and given to a context-menu provider as a value's when there is one. A press that lands on the diamond
+ * is the diamond's: it has a menu of its own.
  */
-function useShellState(menuOff: boolean, beforeHold?: () => void) {
-  const [place, setPlace] = useState<MenuPlace | null>(null);
-  const { handlers: press } = useLongPress((at: LongPressAt) => {
-    if (menuOff || at.target.closest?.('.pu-keyframe')) return;
-    if (at.pointerType !== 'mouse') beforeHold?.();
-    setPlace(placeOf(at));
+function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly MenuEntry[] | false, label: string, focusable: () => HTMLElement | null, number: boolean, beforeHold?: () => void): OwnMenu {
+  return useOwnMenu(element, lines, 'value', {
+    name: label,
+    // A number's row is the value wherever it is pressed; a row of the consumer's own control leaves its control's
+    // text field, and a thing the registry names inside it, to the provider. A text field of either being typed in
+    // gets the field's lines and then the row's.
+    ownFields: number,
+    fields: true,
+    accepts: (target) => !target.closest?.('.pu-keyframe'),
+    before: (how) => {
+      if (how === 'touch') beforeHold?.();
+    },
+    from: focusable,
   });
-  return { place, setPlace, press };
 }
 
 /** A number on a row: the name scrubs it, the slot keys it. */
@@ -282,8 +291,6 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   const menuOff = props.menu === false;
   const control = useValueControl(props);
   const { v, value } = control;
-  // After a hold the press under it is no longer a scrub, nor a press that focuses the field.
-  const shell = useShellState(menuOff, () => v.cancel());
   const changed = props.changed ?? value !== props.resetValue;
   // Under a finger, with the dial (the default): one 52 px line whose tap opens the Dial in a sheet. Known after the
   // first render, so a server and the browser's first render draw the desk's form.
@@ -301,6 +308,9 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     ? [{ id: 'key', label: props.keyed === 'here' ? messages.deleteKeyframe : messages.addKeyframe, keys: 'K', disabled: !!props.disabled, onSelect: props.onKey }]
     : [];
   const lines: readonly MenuEntry[] = Array.isArray(props.menu) ? props.menu : [base.reset, ...keyLine, { type: 'separator' }, base.copy, base.paste];
+  // After a hold the press under it is no longer a scrub, nor a press that focuses the field.
+  const own = useRowMenu(rowEl, menuOff ? false : lines, props.label, focusable, true, () => v.cancel());
+  const field = useFieldTyping(() => control.well.current?.querySelector<HTMLElement>('input'));
 
   let state: ValueState = valueState(props, v);
   if (state === 'rest' && props.linked) state = 'linked';
@@ -326,7 +336,9 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
       inRow: true,
       ...(props.onKey ? { onKey: props.onKey } : {}),
       onMenuKey: (element) => {
-        if (!menuOff) shell.setPlace(placeAt(element));
+        if (own.joined && typedFieldAt(element)) return false;
+        own.show(placeAt(element), element);
+        return true;
       },
     },
     { reason: reasonId },
@@ -376,13 +388,13 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
           ...(props.onInput ? { onInput: props.onInput } : {}),
           onCommit: control.commit,
           onCancel: control.cancel,
-          ...(menuOff
+          ...(menuOff && !own.joined
             ? {}
             : {
                 onMenu: () => {
                   const at = rowEl.current?.ownerDocument.activeElement;
                   const box = (at instanceof Element ? at : readout.current)?.getBoundingClientRect();
-                  if (box) shell.setPlace({ x: box.left, y: box.bottom + 4, how: 'hold' });
+                  if (box) own.show({ x: box.left, y: box.bottom + 4, how: 'hold' }, rowEl.current);
                 },
               }),
         }),
@@ -398,12 +410,10 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
     said,
     name,
     control: dialForm ? readout$ : drawn,
-    lines,
     rootRef: rowEl,
     focusable,
-    place: shell.place,
-    setPlace: shell.setPlace,
-    press: shell.press,
+    own,
+    field,
     dial: dialForm,
     // The readout is what opened the Dial (a tap on the name lands on nothing that takes focus): focus goes back to it.
     tap:
@@ -422,7 +432,6 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   const messages = useMessages();
   const nameId = useId();
   const aboutId = useId();
-  const shell = useShellState(props.menu === false);
   const root = useRef<HTMLDivElement | null>(null);
   const changed = !!props.changed;
   const keyLine: MenuEntry[] = props.onKey
@@ -436,6 +445,9 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   if (state === 'rest' && props.linked) state = 'linked';
   if (state === 'rest' && changed) state = 'overridden';
   const focusable = () => root.current?.querySelector<HTMLElement>('.pu-value-row__control :is(input, button, select, textarea, [tabindex]:not([tabindex="-1"]))') ?? null;
+  const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable, false);
+  // A text field of the consumer's control is always a field.
+  const field = useFieldTyping(() => null);
   return drawRow({
     parts: props,
     state,
@@ -446,7 +458,6 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     said: describe(props, changed, messages),
     name: off || !props.onReset ? {} : { onDoubleClick: () => props.onReset?.() },
     control: props.children,
-    lines,
     rootRef: (element: HTMLDivElement | null) => {
       root.current = element;
       const outer = props.ref;
@@ -454,9 +465,8 @@ function CustomRow(props: CustomRowProps): JSX.Element {
       else if (outer) outer.current = element;
     },
     focusable,
-    place: shell.place,
-    setPlace: shell.setPlace,
-    press: shell.press,
+    own,
+    field,
   });
 }
 

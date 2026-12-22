@@ -24,8 +24,9 @@ import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
 import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+import { joinRefs } from './parts.ts';
+import { typedFieldAt } from './menu-host.ts';
+import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
 export { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace };
 import { NO_VALUE, useValue } from './use-value.ts';
 
@@ -230,6 +231,44 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
 
 
 
+/**
+ * Whether a press or a key lands in a text field being typed in. A number's own field is being typed in while it has
+ * the focus, read as the press began (a right click's own press puts the focus there); any other text field (a
+ * consumer's control in a row of its own) always is. Such a field is a field, not the value: the field's menu (Cut,
+ * Copy, Paste, Select all) inside a context-menu provider, the browser's own outside one, and a finger's long press
+ * there is the system's. At rest the same number is the value, whose menu every way opens.
+ */
+export function useFieldTyping(own: () => HTMLElement | null | undefined): {
+  onPointerDownCapture(event: { timeStamp: number; button: number; ctrlKey: boolean; pointerType: string }): void;
+  typing(event: { target: EventTarget | null; timeStamp: number; type: string; button?: number }): boolean;
+} {
+  // The press that asks for a menu (the right button, ⌃ with a click, a finger or a pen), and whether the field was
+  // typed in as it began; a contextmenu takes it once. A click that only focuses the field is not one.
+  const pressed = useRef<{ at: number; typing: boolean } | null>(null);
+  return {
+    onPointerDownCapture: (event) => {
+      const asks = event.button === 2 || event.ctrlKey || event.pointerType === 'touch' || event.pointerType === 'pen';
+      const input = own();
+      pressed.current = asks ? { at: event.timeStamp, typing: !!input && input.ownerDocument.activeElement === input } : null;
+    },
+    typing: (event) => {
+      const field = typedFieldAt(event.target as Element | null);
+      if (!field) return false;
+      const input = own();
+      if (field !== input) return true;
+      if (event.type === 'keydown') return true;
+      const press = pressed.current;
+      if (event.type === 'contextmenu') pressed.current = null;
+      // No button (−1) and the field focused by now: the menu of the selection a tap made (a phone's browser asks for
+      // it when the tap's focus selects the number), not a right click, not a long press (the field is focused only
+      // after the finger lifts): the person is about to type.
+      if (event.type === 'contextmenu' && event.button === -1 && field.ownerDocument.activeElement === field) return true;
+      if (press && event.timeStamp - press.at < 2000) return press.typing;
+      return field.ownerDocument.activeElement === field;
+    },
+  };
+}
+
 // ------------------------------------------------------------------------------------------------- drawing it
 
 /** How a row wires a Value it holds. */
@@ -239,8 +278,8 @@ export type ValueWiring = {
   inRow?: boolean;
   /** K on a track: the row's key. */
   onKey?: () => void;
-  /** The menu key on the control: the menu opens at it. */
-  onMenuKey?: (element: HTMLElement) => void;
+  /** The menu key on the control: true when the part opened its menu at it (the key is then prevented). */
+  onMenuKey?: (element: HTMLElement) => boolean;
   /** On the root of a Value used alone: its right click and its long press. */
   root?: Record<string, unknown>;
 };
@@ -298,10 +337,7 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
 
   const keyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (isMenuKey(event)) {
-      if (wiring.onMenuKey) {
-        event.preventDefault();
-        wiring.onMenuKey(event.currentTarget);
-      }
+      if (wiring.onMenuKey?.(event.currentTarget)) event.preventDefault();
       return;
     }
     if (look === 'track' && wiring.onKey && (event.key === 'k' || event.key === 'K') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !props.disabled) {
@@ -384,10 +420,11 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
         // Disabled with a reason: still focusable and read, never changed.
         disabled: props.disabled === true,
         readOnly: reason ? true : undefined,
+        // The field has the keyboard: it is being typed in. The menu keys open the value's menu outside a provider (the
+        // keyboard's only way to it); inside one the provider's menu holds the field's lines and then the value's.
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-          if (isMenuKey(event) && wiring.onMenuKey) {
-            event.preventDefault();
-            wiring.onMenuKey(event.currentTarget);
+          if (isMenuKey(event)) {
+            if (wiring.onMenuKey?.(event.currentTarget)) event.preventDefault();
             return;
           }
           input.onKeyDown?.(event);
@@ -404,36 +441,49 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
 export function Value(props: ValueProps): JSX.Element {
   const control = useValueControl(props);
   const reason = useId();
-  const menu = useMenuPlace();
-  const from = useRef<HTMLElement | null>(null);
+  const rootEl = useRef<HTMLDivElement | null>(null);
   const home = () => control.well.current?.ownerDocument;
   const focusable = () => control.well.current?.querySelector<HTMLElement>('input') ?? control.well.current;
-  const open = (element: HTMLElement | null, at: MenuPlace) => {
-    if (props.loading) return;
-    from.current = element;
-    menu.open(at);
-  };
-  // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
-  const { handlers: press } = useLongPress((at) => {
-    if (at.pointerType !== 'mouse') control.v.cancel();
-    open(focusable(), placeOf(at));
-  });
+  const field = useFieldTyping(() => control.well.current?.querySelector<HTMLElement>('input'));
   const lines = valueLines(props, control, home);
   const items: MenuEntry[] = [lines.reset, { type: 'separator' }, lines.copy, lines.paste];
+  // A right click, or a finger or a pen held still: the menu. After a hold, the press under it is no longer a scrub.
+  // Inside a context-menu provider, the value's menu and the registry's lines for a value after it.
+  const own = useOwnMenu(rootEl, items, 'value', {
+    name: props.label,
+    ownFields: true,
+    accepts: () => !props.loading,
+    before: (how) => {
+      if (how === 'touch') control.v.cancel();
+    },
+    from: focusable,
+  });
   const drawn = drawValue(
     props,
     control,
     {
-      onMenuKey: (element) => open(element, placeAt(element)),
-      root: { ...press },
+      onMenuKey: (element) => {
+        if (own.joined && typedFieldAt(element)) return false;
+        if (!props.loading) own.show(placeAt(element), element);
+        return true;
+      },
+      root: {
+        ...own.handlers,
+        onKeyDown: undefined,
+        // Its number field being typed in is a field: its right click and a finger's long press are left alone.
+        onPointerDownCapture: field.onPointerDownCapture,
+        onPointerDown: (event: Parameters<typeof own.handlers.onPointerDown>[0]) => {
+          if (!field.typing(event)) own.handlers.onPointerDown(event);
+        },
+        onContextMenu: (event: Parameters<typeof own.handlers.onContextMenu>[0]) => {
+          if (!field.typing(event)) own.handlers.onContextMenu(event);
+        },
+        ...own.attributes,
+        ref: joinRefs<HTMLDivElement | null>(rootEl, props.ref),
+      },
     },
     { reason },
   );
-  if (!menu.place) return drawn;
-  return h(
-    Fragment,
-    null,
-    drawn,
-    partMenu(items, menu.place, control.messages.menuOf(props.label), from.current, menu.close),
-  );
+  if (!own.menu) return drawn;
+  return h(Fragment, null, drawn, own.menu);
 }

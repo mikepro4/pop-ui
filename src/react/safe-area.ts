@@ -5,7 +5,10 @@
 // A part's state changes only when a value changes by a whole pixel. A server and the first render use zeros.
 //
 // The probe is padded by the --pu-safe-* tokens, which are env() unless a page sets them (a frame drawing a phone):
-// what the hook measures and what the stylesheets pad by are then always the same.
+// what the hook measures and what the stylesheets pad by are then always the same. The probe (one hidden element at
+// the end of the body) and its four listeners (the window's and the visual viewport's resize and scroll) are made
+// when the first part listens and taken off when the last one stops: while any part listens they stay, once, and are
+// not made again for each sheet that opens (a hidden element in the body after many holds is this one).
 //
 // Needs <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">.
 import { useSyncExternalStore, type JSX, type ReactNode, type Ref } from 'react';

@@ -426,3 +426,122 @@ test('a part’s own hold inside a provider opens one menu, the part’s (the ho
   assert.deepEqual(words(), ['Its own']);
   pointer(icon, 'pointerup', 20, { pointerType: 'touch', pointerId: 11 });
 });
+
+// ------------------------------------------------------------------------------------------------ the phase
+
+test('heard on the way in: a part that stops a right click without preventing it still gets the registry’s menu, never the browser’s', () => {
+  const stops = h('div', { id: 'stops', 'data-layer': '', 'data-name': 'Stopped', onContextMenu: (e: { stopPropagation(): void }) => e.stopPropagation() }, 'stops');
+  app(true, stops);
+  const event = rightClick(dom.document.getElementById('stops')!);
+  assert.ok(event.defaultPrevented, 'never the browser’s');
+  assert.deepEqual(words(), ['Layer · Stopped', 'Duplicate', 'Rename…', 'More', 'Delete']);
+  act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  // A native listener that stops it on the element itself, before React hears it.
+  const native = dom.document.getElementById('title')!;
+  const stop = (e: Event) => e.stopPropagation();
+  native.addEventListener('contextmenu', stop);
+  try {
+    assert.ok(rightClick(native).defaultPrevented);
+    assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
+  } finally {
+    native.removeEventListener('contextmenu', stop);
+  }
+  act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  // One that stops it and prevents it answered it: left alone.
+  const answers = h('div', { id: 'answers-too', onContextMenu: (e: { stopPropagation(): void; preventDefault(): void }) => (e.stopPropagation(), e.preventDefault()) }, 'a');
+  cleanup();
+  app(true, answers);
+  assert.ok(rightClick(dom.document.getElementById('answers-too')!).defaultPrevented);
+  assert.ok(menu() === null, 'its own answer stands');
+});
+
+test('heard on the way in: ⇧ F10 on an element that stops its keys still opens its menu', () => {
+  const stops = h('div', { id: 'keys', tabIndex: 0, 'data-layer': '', 'data-name': 'Keys', onKeyDown: (e: { stopPropagation(): void }) => e.stopPropagation() }, 'k');
+  app(true, stops);
+  const el = dom.document.getElementById('keys')!;
+  act(() => el.focus());
+  const key = new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
+  act(() => el.dispatchEvent(key));
+  assert.ok(key.defaultPrevented);
+  assert.deepEqual(words().slice(0, 2), ['Layer · Keys', 'Duplicate']);
+});
+
+test('heard on the way in: a part that stops a finger’s press (a star button) still gets the long-press menu', async () => {
+  const star = h('button', { type: 'button', id: 'star', 'data-layer': '', 'data-name': 'Star', onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation() }, '★');
+  app(true, star);
+  const el = dom.document.getElementById('star')!;
+  pointer(el, 'pointerdown', 20, { pointerType: 'touch', pointerId: 21 });
+  await wait(500);
+  assert.deepEqual(words().slice(0, 2), ['Layer · Star', 'Duplicate']);
+  pointer(el, 'pointerup', 20, { pointerType: 'touch', pointerId: 21 });
+});
+
+test('the walk’s listeners are taken off: 200 right clicks, keys and holds leave no listener anywhere on the page', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  // Every listener added anywhere (window, document, elements) while it runs, by target, type, function and phase.
+  let owner: object | null = dom.document.body;
+  while (owner && !Object.hasOwn(owner, 'addEventListener')) owner = Object.getPrototypeOf(owner);
+  const proto = owner as { addEventListener: EventTarget['addEventListener']; removeEventListener: EventTarget['removeEventListener'] };
+  const { addEventListener: add, removeEventListener: remove } = proto;
+  const live = new Map<EventTarget, Set<string>>();
+  const keyOf = (type: string, fn: unknown, options: unknown) => `${type}|${String(typeof options === 'boolean' ? options : Boolean((options as { capture?: boolean } | undefined)?.capture))}|${ids.get(fn) ?? ids.set(fn, ids.size).get(fn)}`;
+  const ids = new Map<unknown, number>();
+  proto.addEventListener = function (this: EventTarget, type: string, fn: unknown, options?: unknown) {
+    (live.get(this) ?? live.set(this, new Set()).get(this)!).add(keyOf(type, fn, options));
+    return add.call(this, type, fn as EventListener, options as AddEventListenerOptions);
+  } as EventTarget['addEventListener'];
+  proto.removeEventListener = function (this: EventTarget, type: string, fn: unknown, options?: unknown) {
+    live.get(this)?.delete(keyOf(type, fn, options));
+    return remove.call(this, type, fn as EventListener, options as EventListenerOptions);
+  } as EventTarget['removeEventListener'];
+  try {
+    for (let i = 0; i < 200; i += 1) {
+      rightClick(title);
+      act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+      act(() => dom.document.activeElement?.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      pointer(title, 'pointerdown', 10, { pointerType: 'touch', pointerId: 100 + i });
+      pointer(title, 'pointerup', 10, { pointerType: 'touch', pointerId: 100 + i });
+    }
+    await wait(20);
+    assert.ok(menu() === null);
+    const left = [...live.values()].reduce((n, set) => n + set.size, 0);
+    assert.equal(left, 0, 'nothing left listening');
+  } finally {
+    proto.addEventListener = add;
+    proto.removeEventListener = remove;
+  }
+});
+
+test('⇧ F10 stopped at once on its element (stopImmediatePropagation) still opens the registry’s menu a task later; a right click stopped so is the browser’s', async () => {
+  app();
+  const title = dom.document.getElementById('title')!;
+  const stop = (e: Event) => e.stopImmediatePropagation();
+  title.addEventListener('contextmenu', stop);
+  title.addEventListener('keydown', stop);
+  try {
+    const right = rightClick(title);
+    await wait(10);
+    assert.ok(menu() === null, 'the browser’s own has opened: nothing of ours beside it');
+    assert.equal(right.defaultPrevented, false);
+    await wait(450);
+    act(() => title.focus());
+    act(() => title.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })));
+    await wait(10);
+    assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate']);
+    // One that also prevented it answered it: left alone.
+    act(() => dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    title.removeEventListener('contextmenu', stop);
+    const answers = (e: Event) => (e.stopImmediatePropagation(), e.preventDefault());
+    title.addEventListener('contextmenu', answers);
+    await wait(450);
+    rightClick(title);
+    await wait(10);
+    assert.ok(menu() === null);
+    title.removeEventListener('contextmenu', answers);
+  } finally {
+    title.removeEventListener('contextmenu', stop);
+    title.removeEventListener('keydown', stop);
+  }
+});

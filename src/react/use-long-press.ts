@@ -3,7 +3,7 @@
 // calls, and the release that follows is not a press. With onLift, the hold first lifts the thing: a carry that
 // follows belongs to a drag (usePointerDrag with afterHold), and a still release opens the menu.
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
-import { forgetAnswer, forgetLift, holdAt, isDragging, markAnswered, markLifted, swallowNextClick } from './hold.ts';
+import { forgetAnswer, forgetLift, holdAt, isDragging, markAnswered, markLifted, swallowNextClick, wasAnswered } from './hold.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
 type Kind = 'mouse' | 'pen' | 'touch';
@@ -35,6 +35,13 @@ export type LongPressOptions = {
    * release without that travel calls onLong at the press's place, so the menu still opens.
    */
   onLift?: (at: LongPressAt) => void;
+  /**
+   * Whether a hold reached here is this element's. False lets it go by unanswered (no tick, no click swallowed, not
+   * marked answered), so what is round it (a context-menu provider) may answer it. A right click is not asked.
+   */
+  accept?: (at: LongPressAt) => boolean;
+  /** A hold that a part inside answered first (its own menu, on the same pointer) is let go by, unanswered here. */
+  yieldInside?: boolean;
 };
 
 type Press = {
@@ -52,9 +59,18 @@ type Press = {
 
 const kindOf = (type: string): Kind => (type === 'touch' || type === 'pen' ? type : 'mouse');
 
+/** While developing: the mode as a bundler writes it in, read at the call (a page with no `process` at all is not). */
+function developing(): boolean {
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+}
+
 let warned = false;
 function warnStyle(element: HTMLElement, view: Window): void {
-  if (warned || typeof process === 'undefined' || process.env?.NODE_ENV === 'production') return;
+  if (warned || !developing()) return;
   const style = view.getComputedStyle?.(element);
   if (!style) return;
   const select = style.getPropertyValue('user-select') || style.getPropertyValue('-webkit-user-select');
@@ -94,8 +110,10 @@ export function useLongPress(
     const fire = (p: Press): void => {
       clearTimeout(p.timer);
       p.timer = undefined;
-      // A drag of the same pointer has already started: the press was a drag, not a hold.
-      if (isDragging(p.pointerId)) {
+      // A drag of the same pointer has already started: the press was a drag, not a hold. A part inside answered it,
+      // or it is not this element's: it is let go by.
+      const o = latest.current;
+      if (isDragging(p.pointerId) || (o.yieldInside && wasAnswered(p.pointerId)) || (o.accept && !o.accept(p.at))) {
         end();
         return;
       }
@@ -103,7 +121,6 @@ export function useLongPress(
       markAnswered(p.pointerId);
       p.view.navigator?.vibrate?.(10);
       swallow(p);
-      const o = latest.current;
       if (!o.onLift) {
         end();
         o.onLong(p.at);
@@ -205,8 +222,20 @@ export function useLongPress(
       onContextMenu(event) {
         const o = latest.current;
         if (o.disabled) return;
-        event.preventDefault();
         const p = press.current;
+        // A finger's or a pen's own contextmenu (a phone's long press) on what this element does not take: let it go by,
+        // not prevented (words stay the system's to select). A right click is not asked.
+        const kind = (event.nativeEvent as globalThis.MouseEvent & { pointerType?: string }).pointerType;
+        if ((kind === 'touch' || kind === 'pen') && o.accept && !o.accept({ x: event.clientX, y: event.clientY, target: event.target as Element, pointerType: kind })) {
+          if (p && p.timer !== undefined) end();
+          return;
+        }
+        // It came first, and the hold it stands for is not this element's: let it go by, unanswered.
+        if (p && p.timer !== undefined && ((o.yieldInside && wasAnswered(p.pointerId)) || (o.accept && !o.accept(p.at)))) {
+          end();
+          return;
+        }
+        event.preventDefault();
         // Android's own contextmenu after the hold was reached: the same press, already answered.
         if (fired.current && (p !== null || swallowing.current?.active())) return;
         // It came first: it counts as the hold, and the timer stops.

@@ -225,3 +225,24 @@ test('under a finger the four numbers are readouts whose tap opens the Dial in a
   assert.match(commits[0]!.value, /^cubic-bezier\(0\.26, 0\.1, 0\.25, 1\)$/);
   t.unmount();
 });
+
+test('a number of the pad opens one menu, the number’s, by a right click and by a hold; the pad’s own ground still opens the pad’s', async () => {
+  const t = pad('cubic-bezier(0.3, 0.12, 0.62, 0.9)');
+  const menus = () => Array.from(dom.document.querySelectorAll('[role="menu"]')).map((m) => m.getAttribute('aria-label'));
+  const number = t.root.querySelector<HTMLElement>('.pu-value')!;
+  const field = number.querySelector('input')!;
+  await act(async () => void field.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })));
+  assert.equal(menus().length, 1, `one menu: ${menus().join(', ')}`);
+  assert.notEqual(menus()[0], 'Curve menu', 'the number’s');
+  await act(async () => key(dom.document.querySelector('[role="menu"]')!, 'keydown', 'Escape'));
+  await act(async () => pointer(number.querySelector('.pu-value__prefix') ?? field, 'pointerdown', 20, { pointerType: 'touch', pointerId: 501 }));
+  await act(async () => new Promise((done) => setTimeout(done, 520)));
+  assert.equal(menus().length, 1, `one menu after a hold: ${menus().join(', ')}`);
+  assert.notEqual(menus()[0], 'Curve menu');
+  await act(async () => pointer(number, 'pointerup', 20, { pointerType: 'touch', pointerId: 501 }));
+  await act(async () => key(dom.document.querySelector('[role="menu"]')!, 'keydown', 'Escape'));
+  await act(async () => new Promise((done) => setTimeout(done, 100)));
+  await act(async () => void t.box.dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })));
+  assert.deepEqual(menus(), ['Curve menu'], 'its ground: its own');
+  t.unmount();
+});

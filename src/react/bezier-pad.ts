@@ -330,10 +330,23 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
     opener.current = doc()?.activeElement instanceof HTMLElement ? (doc()!.activeElement as HTMLElement) : pad.current;
     menu.open(place);
   };
-  const { handlers: press } = useLongPress((at) => {
-    if (at.pointerType !== 'mouse') dragging.cancel();
-    openMenu(placeOf(at));
-  });
+  // A number of its own is a value inside it, the deeper thing: its press, its hold and its right click are the
+  // number's (its menu, or the field's while it is typed in), never the pad's as well.
+  const inNumber = (target: EventTarget | null): boolean => Boolean((target as Element | null)?.closest?.('.pu-value'));
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      if (at.pointerType !== 'mouse') dragging.cancel();
+      openMenu(placeOf(at));
+    },
+    { accept: (at) => !inNumber(at.target) },
+  );
+  const press = {
+    ...hold,
+    onContextMenu: (event: Parameters<typeof hold.onContextMenu>[0]) => {
+      if (event.defaultPrevented || inNumber(event.target)) return;
+      hold.onContextMenu(event);
+    },
+  };
 
   // ------------------------------------------------------------------------------------------- drawing
   // A number's gesture began from the easing in force at its first input: what its commit names as from.

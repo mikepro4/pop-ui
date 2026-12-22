@@ -23,12 +23,12 @@ import {
 } from 'react';
 import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu.ts';
-import { useMessages } from './messages-provider.ts';
 import { SkeletonRows } from './skeleton.ts';
 import { cx, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
-import { useLongPress } from './use-long-press.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
+import { useLongPress, type LongPressAt } from './use-long-press.ts';
+import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
+import { typedFieldAt } from './menu-host.ts';
 
 export type SectionProps = {
   /** Sentence case: "Colour balance". */
@@ -104,16 +104,15 @@ function SectionGroup(props: { children: ReactNode }): JSX.Element {
 
 function SectionBase(props: SectionProps): JSX.Element {
   const { title, count, hint, actions, open: given, defaultOpen = true, storageKey, level = 3, disabled = false, loading = false, menu, className, children, render } = props;
-  const messages = useMessages();
   const group = useContext(GroupContext);
   const bodyId = useId();
   const [own, setOwn] = useState(defaultOpen);
   const open = given ?? own;
   const [animate, setAnimate] = useState(false);
   const [cut, setCut] = useState(false);
-  const [place, setPlace] = useState<MenuPlace | null>(null);
   const hintEl = useRef<HTMLSpanElement | null>(null);
   const toggleEl = useRef<HTMLButtonElement | null>(null);
+  const headEl = useRef<HTMLDivElement | null>(null);
   const latest = useRef({ open, given, onOpenChange: props.onOpenChange, storageKey, disabled });
   latest.current = { open, given, onOpenChange: props.onOpenChange, storageKey, disabled };
 
@@ -149,18 +148,30 @@ function SectionBase(props: SectionProps): JSX.Element {
   };
 
   const lines = Array.isArray(menu) ? menu : null;
-  // A right click on the head, or a finger or a pen held still on it: its menu.
-  const { handlers: hold } = useLongPress((at) => {
-    if (lines) setPlace(placeOf(at));
-  });
+  // Its menu, given to a context-menu provider when there is one (its lines, then the registry's for a section; with
+  // menu={false}, the registry's section menu). Left out, its surface answers.
+  // Its head's ground is the head but its actions: a finger's hold on a control there is never the section's (as a
+  // panel's hold is its own only on its ground); a right click anywhere on the head that nothing deeper answers is.
+  const onHead = (target: Element, how: string): boolean => how !== 'touch' || !target.closest?.('.pu-section__actions');
+  const owned = useOwnMenu(headEl, menu === false ? false : (lines ?? []), 'section', { name: title, from: () => toggleEl.current, accepts: onHead });
+  const hasMenu = lines !== null || (owned.joined && menu === false);
+  // A right click on the head, or a finger or a pen held still on it: its menu. A hold a part inside answered first
+  // is that part's alone. A hold that is not the head's is left unanswered, inside a provider or not: no tick, no
+  // swallowed click, and a provider may answer it.
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      if (hasMenu && onHead(at.target, at.pointerType === 'mouse' ? 'pointer' : 'touch')) owned.show(placeOf(at), at.target);
+    },
+    { yieldInside: true, accept: (at: LongPressAt) => hasMenu && onHead(at.target, 'touch') },
+  );
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || !lines) return;
+    if (event.defaultPrevented || !hasMenu || typedFieldAt(event.target as Element)) return;
     hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
-    if (!lines || !isMenuKey(event)) return;
+    if (!hasMenu || !isMenuKey(event)) return;
     event.preventDefault();
-    setPlace(placeAt(event.currentTarget));
+    owned.show(placeAt(event.currentTarget), event.currentTarget);
   };
 
   const hint$ =
@@ -218,7 +229,9 @@ function SectionBase(props: SectionProps): JSX.Element {
           'div',
           {
             key: 'h',
+            ref: headEl,
             className: 'pu-section__head',
+            ...owned.attributes,
             ...ownEvents({
               onPointerDown: hold.onPointerDown,
               onPointerMove: hold.onPointerMove,
@@ -240,7 +253,7 @@ function SectionBase(props: SectionProps): JSX.Element {
     },
     { open },
   );
-  return createElement(Fragment, null, element, lines && place ? partMenu(lines, place, messages.menuOf(title), toggleEl.current, () => setPlace(null)) : null);
+  return createElement(Fragment, null, element, owned.menu);
 }
 
 export const Section: ((props: SectionProps) => JSX.Element) & { Group: (props: { children: ReactNode }) => JSX.Element } = Object.assign(SectionBase, { Group: SectionGroup });

@@ -7,7 +7,7 @@
 // The keys, Reset, typing in place and the pad's figure go through useValue, as every value of POP UI does; the ruler
 // is a usePointerDrag. While a finger moves or the ruler runs, the scale, the number, the dot and the slider's value
 // are written to the elements by ref: React draws at a gesture's start and end, never per move.
-import { createElement, Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
@@ -20,6 +20,7 @@ import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
 import { decimalsOf, precisionOf, readTyped, roundTo, settleValue, stepFactor, writeValue } from './sums.ts';
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
+import { placeOf as pressPlace, useOwnMenu } from './part-menu.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useValue } from './use-value.ts';
@@ -485,6 +486,9 @@ function DialBase(props: DialProps): JSX.Element {
       };
     },
   });
+  // One ref for the ruler for as long as the dial lives: a new one each render would hand the element to the drag
+  // again, and the drag listens to it natively (its listeners would pile up with every render).
+  const rulerRef = useMemo(() => joinRefs<HTMLDivElement | null>(ruler, drag.ref), [drag.ref]);
 
   // Unmounting ends everything silently: no frame, timer or listener is left, nothing is committed.
   useEffect(
@@ -554,13 +558,17 @@ function DialBase(props: DialProps): JSX.Element {
     if (event.key === 'Enter') setTypingNow(null);
   };
 
-  // A long press on the name or the figure, or a right click: the value's menu.
-  const { handlers: hold } = useLongPress(() => {
+  // A long press on the name or the figure, or a right click: the value's menu. Inside a context-menu provider, a
+  // dial with no onMenu names its kind (data-menu="value"), and the registry's value menu answers there.
+  const owned = useOwnMenu(root, onMenu ? [] : false, 'value', { name: label });
+  const { handlers: hold } = useLongPress((at) => {
     // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu.
     if (live.current || run.current) return;
-    if (onMenu && !off) onMenu();
+    if (onMenu) {
+      if (!off) onMenu();
+    } else if (owned.joined) owned.show(pressPlace(at), at.target);
   });
-  const menuHandlers = onMenu
+  const menuHandlers = onMenu || owned.joined
     ? ownEvents({
         onPointerDown: hold.onPointerDown,
         onPointerMove: hold.onPointerMove,
@@ -619,7 +627,7 @@ function DialBase(props: DialProps): JSX.Element {
   const ruler$ = createElement(
     'div',
     {
-      ref: joinRefs<HTMLDivElement | null>(ruler, drag.ref),
+      ref: rulerRef,
       className: 'pu-dial__ruler',
       role: 'slider',
       tabIndex: off ? -1 : 0,
@@ -697,6 +705,7 @@ function DialBase(props: DialProps): JSX.Element {
         'data-disabled': off || undefined,
         'data-compact': compact || undefined,
         'data-at-reset': Math.abs(value - resetValue) < step / 2 || undefined,
+        ...owned.attributes,
       },
       head,
       ruler$,

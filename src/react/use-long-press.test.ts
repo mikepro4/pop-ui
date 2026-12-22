@@ -468,3 +468,54 @@ test('with onLift, a pen that drags a few pixels after the lift is a carry: the 
     mock.timers.reset();
   }
 });
+
+test('accept: a hold it refuses is let go by: no onLong, not marked answered, the click after the lift is not swallowed', async () => {
+  const { wasAnswered } = await import('./hold.ts');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let accepting = false;
+    const t = mount({ accept: () => accepting });
+    act(() => pointer(t.row, 'pointerdown', 100, { ...touch, pointerId: 61 }));
+    mock.timers.tick(450);
+    assert.equal(t.heard.long.length, 0, 'refused');
+    assert.equal(wasAnswered(61), false, 'left for what is round it');
+    act(() => pointer(t.row, 'pointerup', 100, { ...touch, pointerId: 61 }));
+    act(() => click(t.row));
+    assert.equal(t.heard.clicks, 1, 'its click is a click');
+    // A contextmenu that comes before the timer, for a hold it refuses, is not prevented.
+    act(() => pointer(t.row, 'pointerdown', 100, { ...touch, pointerId: 62 }));
+    const early = contextMenu(t.row, 100, 10);
+    assert.equal(early.defaultPrevented, false);
+    assert.equal(t.heard.long.length, 0);
+    act(() => pointer(t.row, 'pointerup', 100, { ...touch, pointerId: 62 }));
+    accepting = true;
+    act(() => pointer(t.row, 'pointerdown', 100, { ...touch, pointerId: 63 }));
+    mock.timers.tick(450);
+    assert.equal(t.heard.long.length, 1, 'accepted');
+    assert.equal(wasAnswered(63), true);
+    act(() => pointer(t.row, 'pointerup', 100, { ...touch, pointerId: 63 }));
+    t.unmount();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('yieldInside: a hold a part inside answered first is that part’s alone', async () => {
+  const { markAnswered } = await import('./hold.ts');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const t = mount({ yieldInside: true });
+    act(() => pointer(t.row, 'pointerdown', 100, { ...touch, pointerId: 64 }));
+    markAnswered(64);
+    mock.timers.tick(450);
+    assert.equal(t.heard.long.length, 0, 'the part inside answered');
+    act(() => pointer(t.row, 'pointerup', 100, { ...touch, pointerId: 64 }));
+    act(() => pointer(t.row, 'pointerdown', 100, { ...touch, pointerId: 65 }));
+    mock.timers.tick(450);
+    assert.equal(t.heard.long.length, 1, 'nothing inside answered: its own');
+    act(() => pointer(t.row, 'pointerup', 100, { ...touch, pointerId: 65 }));
+    t.unmount();
+  } finally {
+    mock.timers.reset();
+  }
+});

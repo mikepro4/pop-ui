@@ -19,22 +19,20 @@ import {
   useRef,
   useState,
   type JSX,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { announce } from './announce.ts';
-import { isRtl } from './float.ts';
 import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
 import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { MenuHostContext, useHostedMenu, type HostEntry, type MenuHost } from './menu-host.ts';
+import { controlAt, MenuHostContext, onWords, typedFieldAt, type HostEntry, type MenuHost, type MenuHow } from './menu-host.ts';
+import { isRtl } from './float.ts';
 import { drawIcon, type IconLike } from './parts.ts';
-import { isMenuKey, partMenu, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
-import { useLongPress, type LongPressHandlers } from './use-long-press.ts';
+import { isMenuKey, nameOf } from './part-menu.ts';
+export { useOwnMenu, type OwnMenu, type OwnMenuOptions } from './part-menu.ts';
 
 /** What a right click, ⇧ F10 or a long press landed on, as the registry read it. */
 export type MenuTarget = {
@@ -116,15 +114,13 @@ const FIELD_ID = 'pu-field';
 
 // ------------------------------------------------------------------------------------------------- the field
 
-/** The text field an element is in: an input of text, a textarea or a contenteditable. */
-export function typedFieldAt(element: Element | null): HTMLElement | null {
-  const field = element?.closest('input, textarea, [contenteditable]') as HTMLElement | null;
-  if (!field) return null;
-  if (field.localName === 'input') {
-    return /^(text|search|email|url|number|tel|password)$/.test((field as HTMLInputElement).type || 'text') ? field : null;
-  }
-  if (field.localName === 'textarea') return field;
-  return field.isContentEditable ? field : null;
+export { typedFieldAt };
+
+/** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
+function keyboardPoint(element: Element): { x: number; y: number } {
+  const box = element.getBoundingClientRect();
+  const x = isRtl(element) ? box.right - 16 : box.left + 16;
+  return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
 }
 
 type Typed = HTMLInputElement | HTMLTextAreaElement;
@@ -405,11 +401,10 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
 
 // ---------------------------------------------------------------------------------------------- the provider
 
-type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string };
+type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; label: string; from: Element };
 
 type Provider = MenuHost & {
   registry: MenuRegistry;
-  open(element: Element, at?: { x: number; y: number }, how?: MenuTarget['how']): void;
   close(): void;
 };
 
@@ -419,6 +414,8 @@ const ProviderContext = createContext<Provider | null>(null);
 const SWALLOW_MS = 400;
 const HOLD_MS = 450;
 const HOLD_SLOP = 8;
+/** The scrim of an open sheet (a sheet of lines, a modal sheet). */
+const SCRIM = '.pu-sheet__scrim';
 
 export type ContextMenuProviderProps = {
   registry: MenuRegistry;
@@ -452,45 +449,93 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   }, [scope, platform]);
 
   const resolve = useCallback(
-    (element: Element): Omit<MenuTarget, 'at' | 'how'> | null => {
+    (element: Element, how: MenuHow): Omit<MenuTarget, 'at' | 'how'> | null => {
       const field = typedFieldAt(element);
-      const found = registry.resolve(element);
+      let found = registry.resolve(element);
       if (field) return found;
-      // A part's own lines win over a thing at its depth or above it; a thing inside the part wins.
-      let at: Element | null = element;
-      while (at && !own.has(at)) at = at.parentElement;
-      if (at) {
-        const thingInside = found.tier === 'thing' && found.element !== at && at.contains(found.element);
-        if (!thingInside) {
-          const entry = own.get(at)!;
-          return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
+      // A part's own lines win over a thing at its depth or above it; a thing inside the part wins. A part that does
+      // not take this press (a panel off its ground under a finger) is passed over for what is round it, whether it
+      // has lines of its own or names its kind (data-menu): one rule either way.
+      // A finger's hold that the part does not take (on a control inside a panel, off its ground) opens nothing: a hold
+      // belongs to the control or to the ground it stands on, never to what is round them.
+      // Walked from the pressed element out, so that a part inside it (a value in a panel that names its kind) is met
+      // before what is round it.
+      for (let at: Element | null = element; at; at = at.parentElement) {
+        const entry = own.get(at);
+        if (at === found.element && found.tier === 'thing' && entry?.named && entry.accepts && !entry.accepts(element, how)) {
+          if (how === 'touch') return null;
+          const above = at.parentElement;
+          if (!above) break;
+          found = registry.resolve(above);
+          continue;
         }
+        if (!entry || entry.named) continue;
+        const inside = found.tier === 'thing' && found.element !== at && at.contains(found.element);
+        if (entry.accepts && !entry.accepts(element, how)) {
+          if (inside) return found;
+          if (how === 'touch') return null;
+          continue;
+        }
+        if (inside) return found;
+        return { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1 };
       }
+      // A finger's hold on a control, or on words, that nothing of its own answers (no part's lines, no rule, no
+      // data-menu) opens nothing, whatever surface or window stands round it: a control is pressed, words are the
+      // system's to select. Only bare ground is held for the menu of where it stands. A right click is not this rule's.
+      if (how === 'touch' && (found.tier === 'surface' || found.tier === 'window') && (controlAt(element) || onWords(element))) return null;
       return found;
     },
     [registry, own],
   );
 
   const open = useCallback(
-    (element: Element, at?: { x: number; y: number }, how: MenuTarget['how'] = at ? 'pointer' : 'keyboard') => {
-      const found = resolve(element);
+    (element: Element, at?: { x: number; y: number }, how: MenuTarget['how'] = at ? 'pointer' : 'keyboard', placeOn?: Element) => {
+      const found = resolve(element, how);
       if (!found) return;
-      const place = at ?? keyboardPlace(element);
+      const place = at ?? keyboardPoint(placeOn ?? element);
       let target: MenuTarget = { ...found, at: place, how };
       const { props: now, words: w, menuWords: mw } = latest.current;
+      // The part first (a hold ends the scrub under it), then the consumer (the thing becomes the selection).
+      if (target.tier === 'own') own.get(target.element)?.before?.(how);
       if (now.beforeOpen) {
         now.beforeOpen(target);
         // What it chose (the thing made the selection) is read again: its name and how many it stands for now.
-        const again = resolve(element);
+        const again = resolve(element, how);
         if (again) target = { ...again, at: place, how };
       }
       let lines: readonly MenuEntry[];
+      let from: Element = target.element;
       if (target.tier === 'own') {
         const entry = own.get(target.element);
         const mine = entry ? entry.lines() : [];
         const more = entry?.kind ? registry.extended(entry.kind, target) : [];
         lines = more.length ? [...mine, { type: 'separator' }, ...more] : mine;
-      } else lines = relabel(registry.lines(target), fieldWords(w));
+        from = entry?.from?.() ?? target.element;
+      } else {
+        lines = relabel(registry.lines(target), fieldWords(w));
+        // A value's own number being typed in: the field's lines, then the value's, so typing loses none of them. The
+        // value's lines run on the value, as they do when it is right-clicked at rest: the same target but for where
+        // and how the menu was asked for (the field's lines alone run on the field).
+        let at: Element | null = target.tier === 'field' ? target.element : null;
+        while (at && !own.get(at)?.fields) at = at.parentElement;
+        const entry = at ? own.get(at) : undefined;
+        if (at && entry && !entry.named) {
+          const part: MenuTarget = { element: at, menu: entry.kind ?? '', tier: 'own', name: entry.name(), count: 1, at: target.at, how: target.how };
+          const more = entry.kind ? registry.extended(entry.kind, part) : [];
+          lines = [...lines, { type: 'separator' }, ...entry.lines(), ...(more.length ? [{ type: 'separator' } as const, ...more] : [])];
+        } else if (at && entry) {
+          // With no lines of its own (menu={false}) it names its kind, and the registry's menu of that name follows, as
+          // a right click on it at rest opens it: its caption, then its lines, for the very thing that click reads.
+          const thing = registry.resolve(at);
+          if (thing.element === at && thing.tier === 'thing') {
+            const part: MenuTarget = { ...thing, at: target.at, how: target.how };
+            const noun = registry.noun(part.menu);
+            const caption = part.name ? (noun ? w.caption(noun, part.name) : part.name) : '';
+            const more = registry.lines(part);
+            if (more.length) lines = [...lines, { type: 'separator' }, ...(caption ? [{ type: 'label', label: caption } as const] : []), ...more];
+          }
+        }
+      }
       const noun = registry.noun(target.menu);
       const caption = target.name ? (noun ? w.caption(noun, target.name) : target.name) : '';
       if (caption && target.tier !== 'own') lines = [{ type: 'label', label: caption }, ...lines];
@@ -501,14 +546,14 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         (target.tier === 'field' ? w.text : target.tier === 'window' ? (now.label ?? w.editor) : target.name || nameOf(target.element) || now.label || w.editor);
       const label = [mw.menuOf(word), noun && target.name ? target.name : ''].filter(Boolean).join(', ');
       count.current += 1;
-      setOpened({ key: count.current, target, lines, label });
+      setOpened({ key: count.current, target, lines, label, from });
     },
     [resolve, registry, own],
   );
   const close = useCallback(() => setOpened(null), []);
 
-  // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, for as long as the
-  // provider is mounted; a press's move and lift are heard only while a finger is held.
+  // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, in the capture phase, for
+  // as long as the provider is mounted; a press's move and lift are heard only while a finger is held.
   useEffect(() => {
     const home = scope?.current ?? (typeof window === 'undefined' ? null : window);
     if (!home) return;
@@ -517,30 +562,49 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     let keyedAt = Number.NEGATIVE_INFINITY;
     let heldAt = Number.NEGATIVE_INFINITY;
     const now = (): number => view.performance?.now?.() ?? Date.now();
+    const walks = new Set<() => void>();
 
-    // Heard as it bubbles out of the page, after the parts: a part that answered it itself (its own menu, or a line
-    // of an open menu run by a right click) has prevented its default, and is left alone.
+    // Heard on the way in, so a part that stops the event on its way out cannot hide it from the provider; answered
+    // at the end of its walk (where a part stopped it, or at the window), after the parts: a part that answered it
+    // itself (its own menu, a line of an open menu run by a right click) has prevented its default, and is left alone.
     const onContextMenu = (event: Event): void => {
       const mouse = event as MouseEvent;
-      if (mouse.defaultPrevented) return;
       if (now() - keyedAt < SWALLOW_MS || now() - heldAt < SWALLOW_MS * 2) {
         event.preventDefault();
         return;
       }
       const target = event.target as Element | null;
       if (!target || typeof target.closest !== 'function') return;
-      event.preventDefault();
+      // A finger's or a pen's long press in a text field is the system's (its loupe, its selection and its bar).
       const kind = (mouse as MouseEvent & { pointerType?: string }).pointerType;
-      open(target, { x: mouse.clientX, y: mouse.clientY }, kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer');
+      const how = kind === 'touch' || kind === 'pen' ? 'touch' : 'pointer';
+      if (how === 'touch' && typedFieldAt(target)) return;
+      // An open sheet's scrim stands for nothing: a press there closes the sheet, and opens no menu of what is under it.
+      if (target.closest(SCRIM)) {
+        event.preventDefault();
+        return;
+      }
+      // A right click stopped at once (stopImmediatePropagation) before ours on its element is not heard: the browser's
+      // own menu has opened by then and nothing can prevent it, so it is left to the browser (two menus would show).
+      afterWalk(event, walks, false, () => {
+        if (mouse.defaultPrevented) return;
+        // A finger's that nothing answers (on a control, on words) is the system's: not prevented.
+        if (how === 'touch' && !resolve(target, 'touch')) return;
+        event.preventDefault();
+        open(target, { x: mouse.clientX, y: mouse.clientY }, how);
+      });
     };
     const onKeyDown = (event: Event): void => {
       const key = event as KeyboardEvent;
-      if (key.defaultPrevented || !isMenuKey(key)) return;
+      if (!isMenuKey(key)) return;
       const at = (key.target as Element | null) ?? view.document.activeElement;
       if (!at || typeof at.closest !== 'function' || at.closest('[data-pu-menu]')) return;
-      event.preventDefault();
-      keyedAt = now();
-      open(at, undefined, 'keyboard');
+      afterWalk(event, walks, true, () => {
+        if (key.defaultPrevented) return;
+        event.preventDefault();
+        keyedAt = now();
+        open(at, undefined, 'keyboard');
+      });
     };
 
     // The long press: a finger or a pen held still. A part that answered the hold itself is left alone, and so is a
@@ -565,7 +629,13 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       }
       if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0) return;
       const target = down.target as Element | null;
-      if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]')) return;
+      if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]') || target.closest(SCRIM)) return;
+      // Timed from the end of the press's walk, after any part's own long press (which, answering first, is left
+      // alone), even when a part stopped the press on its way out.
+      afterWalk(event, walks, true, () => hold(down, target));
+    };
+    const hold = (down: PointerEvent, target: Element): void => {
+      release();
       const move = (e: PointerEvent): void => {
         if (held && e.pointerId === held.id && Math.hypot(e.clientX - held.x, e.clientY - held.y) > HOLD_SLOP) release();
       };
@@ -583,7 +653,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         y: down.clientY,
         timer: setTimeout(() => {
           const h = held;
-          if (!h || wasAnswered(id) || isDragging(id)) {
+          if (!h || wasAnswered(id) || isDragging(id) || !resolve(target, 'touch')) {
             release();
             return;
           }
@@ -603,20 +673,41 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       };
     };
 
-    home.addEventListener('contextmenu', onContextMenu);
-    home.addEventListener('keydown', onKeyDown);
-    home.addEventListener('pointerdown', onPointerDown);
+    home.addEventListener('contextmenu', onContextMenu, true);
+    home.addEventListener('keydown', onKeyDown, true);
+    home.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       release();
-      home.removeEventListener('contextmenu', onContextMenu);
-      home.removeEventListener('keydown', onKeyDown);
-      home.removeEventListener('pointerdown', onPointerDown);
+      for (const stop of walks) stop();
+      home.removeEventListener('contextmenu', onContextMenu, true);
+      home.removeEventListener('keydown', onKeyDown, true);
+      home.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, [scope, open]);
 
+  // The host never changes while the provider lives (a part joined to it does not draw again when any menu opens):
+  // what is showing is read when asked, and heard by the one part it concerns.
+  const showing = useRef<Element | null>(null);
+  const watchers = useRef(new Set<() => void>()).current;
+  useEffect(() => {
+    showing.current = opened?.target.element ?? null;
+    for (const watcher of [...watchers]) watcher();
+  }, [opened, watchers]);
   const value = useMemo<Provider>(
-    () => ({ registry, own, open, close, showing: opened?.target.element ?? null }),
-    [registry, own, open, close, opened],
+    () => ({
+      registry,
+      own,
+      open,
+      close,
+      get showing() {
+        return showing.current;
+      },
+      subscribe: (listener: () => void) => {
+        watchers.add(listener);
+        return () => void watchers.delete(listener);
+      },
+    }),
+    [registry, own, open, close, watchers],
   );
 
   const menu = opened
@@ -625,7 +716,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         items: opened.lines,
         label: opened.label,
         open: true,
-        anchor: { x: opened.target.at.x, y: opened.target.at.y, from: opened.target.element },
+        anchor: { x: opened.target.at.x, y: opened.target.at.y, from: opened.from },
         openedBy: opened.target.how === 'touch' ? 'hold' : opened.target.how,
         onOpenChange: (next: boolean) => {
           if (!next) setOpened((now) => (now?.key === opened.key ? null : now));
@@ -635,11 +726,44 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   return createElement(MenuHostContext.Provider, { value }, createElement(ProviderContext.Provider, { value }, children, menu));
 }
 
-/** ⇧ F10 or the Menu key: the menu at the element, 16 px in from its start and 4 px above its foot. */
-function keyboardPlace(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  const x = isRtl(element) ? box.right - 16 : box.left + 16;
-  return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
+/**
+ * Calls `then` once the event has finished its walk through the page: at the element where a listener stopped it
+ * (after that listener: a stop does not silence the other listeners of the same element), or as it leaves the window.
+ * Heard by a listener for each phase on every element of its path, all taken off as soon as it is heard. An event
+ * stopped before ours on its element (stopImmediatePropagation) is not heard: `late` then calls `then` a task later,
+ * when it can no longer be prevented (so only where nothing of the browser's follows: a press, the menu keys).
+ */
+function afterWalk(event: Event, walks: Set<() => void>, late: boolean, then: () => void): void {
+  const path = event.composedPath();
+  const top = path[path.length - 1];
+  if (!top) {
+    then();
+    return;
+  }
+  const stop = (): void => {
+    walks.delete(stop);
+    clearTimeout(timer);
+    for (const node of path) {
+      node.removeEventListener(event.type, hear, true);
+      node.removeEventListener(event.type, hear);
+    }
+  };
+  const hear = (heard: Event): void => {
+    if (heard !== event) return;
+    // 1 is the capture phase: at the top, the walk ends only on the way out.
+    if (!heard.cancelBubble && !(heard.currentTarget === top && heard.eventPhase !== 1)) return;
+    stop();
+    then();
+  };
+  for (const node of path) {
+    node.addEventListener(event.type, hear, true);
+    node.addEventListener(event.type, hear);
+  }
+  const timer = setTimeout(() => {
+    stop();
+    if (late) then();
+  }, 0);
+  walks.add(stop);
 }
 
 /** Opens and closes the provider's menu from code; `registry` is null outside a provider. */
@@ -658,70 +782,6 @@ export function useContextMenu(): { open(element: Element, at?: { x: number; y: 
 /** Whether a provider is above: a part that would answer a press itself defers to it. */
 export function useMenuProvider(): boolean {
   return useContext(ProviderContext) !== null;
-}
-
-const NO_HANDLERS: LongPressHandlers & { onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void } = {
-  onPointerDown() {},
-  onPointerMove() {},
-  onPointerUp() {},
-  onPointerCancel() {},
-  onPointerLeave() {},
-  onContextMenu() {},
-  onKeyDown() {},
-};
-
-export type OwnMenu = {
-  /** Put these on the part's element. Inside a provider they do nothing: the provider hears the page. */
-  handlers: LongPressHandlers & { onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void };
-  /** Whether the part's menu is open now. */
-  open: boolean;
-  /** The part's own Menu, drawn outside a provider; null inside one (the provider draws it). */
-  menu: ReactElement | null;
-};
-
-/**
- * How a part with lines of its own joins. Inside a provider its lines are the own tier (and the registry's `extend`
- * lines for its kind follow them after a separator); outside one, the part opens its own Menu by a right click, a
- * finger or a pen held still, ⇧ F10 or the Menu key. With `false` it has no lines: outside a provider a right click
- * on it still opens nothing of the browser's.
- */
-export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readonly MenuEntry[] | false, kind?: string, options: { name?: string } = {}): OwnMenu {
-  // Inside a provider: joined while it has lines, by its element.
-  const provider = useHostedMenu(element, lines, kind, options.name ?? '');
-  const messages = useMessages();
-  const latest = useRef({ lines });
-  latest.current = { lines };
-  const [place, setPlace] = useState<MenuPlace | null>(null);
-  const has = lines !== false && lines.length > 0;
-
-  const { handlers } = useLongPress((at) => {
-    if (provider) return;
-    if (latest.current.lines === false || latest.current.lines.length === 0) return;
-    setPlace(placeOf(at));
-  });
-  const outside = useMemo(
-    () => ({
-      ...handlers,
-      onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-        if (event.target !== event.currentTarget || !isMenuKey(event) || latest.current.lines === false || latest.current.lines.length === 0) return;
-        event.preventDefault();
-        setPlace(placeAt(event.currentTarget));
-      },
-    }),
-    [handlers],
-  );
-
-  if (provider) return { handlers: NO_HANDLERS, open: has && provider.showing !== null && provider.showing === element.current, menu: null };
-  const menu =
-    place && lines !== false && lines.length
-      ? partMenu(lines, place, messages.menuOf(options.name || nameOf(element.current) || ''), element.current, () => setPlace(null))
-      : null;
-  return { handlers: outside, open: menu !== null, menu };
-}
-
-/** The name of an element in words, as a reader would say where it stands: its own aria-label, or its landmark's. */
-function nameOf(element: Element | null): string {
-  return element?.closest('[aria-label]')?.getAttribute('aria-label') ?? '';
 }
 
 /** The field's four lines in the words in force. */
