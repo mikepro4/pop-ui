@@ -86,6 +86,10 @@ export type DialogProps = {
 export type DialogWays = {
   /** One of its own buttons is the way out, by this word: no close button is drawn. */
   way?: string;
+  /** It is tried again: what the last try said is taken down, and its room is kept. */
+  again?: boolean;
+  /** Closed, for another that comes in its place once it has gone. */
+  next?: boolean;
   /** Hears every key pressed in it, before what has the focus does. */
   onKey?(event: ReactKeyboardEvent<HTMLElement>): void;
   /** It has closed and is drawn no more. */
@@ -111,6 +115,28 @@ const ITS_OWN = Object.fromEntries(
 
 /** What scrolls when it is taller than its room: the window's body, or the sheet's. */
 const scroller = (surface: Element): HTMLElement | null => surface.querySelector('.pu-sheet__body, .pu-dialog__body');
+
+/** The scrims of what is going. */
+const GOING = '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim, .pu-sheet-layer[data-closing] > .pu-sheet__scrim';
+/** The pages a dialog has just left as dim as they were, for another that comes at once, and for how long (ms). */
+const leftDim = new WeakSet<Document>();
+const LEFT_MS = 50;
+
+function leaveDim(doc: Document): void {
+  leftDim.add(doc);
+  setTimeout(() => leftDim.delete(doc), LEFT_MS);
+}
+
+/** How dim the page is as a dialog comes, from 0 to 1. One that goes as it comes hands that over: its own scrim is seen no
+ *  more, and the new one's begins there, so the page does not blink between them. */
+function takeDim(doc: Document): number {
+  let dim = leftDim.has(doc) ? 1 : 0;
+  for (const scrim of doc.querySelectorAll(GOING)) {
+    dim = Math.max(dim, Number(doc.defaultView?.getComputedStyle(scrim).opacity || 1));
+    scrim.setAttribute('data-given', '');
+  }
+  return dim;
+}
 
 /** One opening. */
 type Turn = {
@@ -141,7 +167,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   // While it closes it goes on saying what it said: an application often lets go of the question as it closes it.
   const kept = useRef(props);
   if (open) kept.current = props;
-  const { title, description, children, footer, error, width = 'medium', dismissible = true, role = 'dialog', way, ref } = kept.current;
+  const { title, description, children, footer, error, width = 'medium', dismissible = true, role = 'dialog', way, again = false, ref } = kept.current;
   const now = useLatest(props);
 
   // What had the focus, read while the page is still as it was: what opens a dialog may close (a popover) or be taken
@@ -186,10 +212,19 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   // Its layer, its window or its sheet are its children, whose effects run first: as these run the page is already
   // inert, or live again.
   const last = useRef<HTMLDivElement | null>(null);
+  const dim = useRef(0);
   useBrowserLayoutEffect(() => {
     drawn.current = open;
-    if (open) setForm(densityAt(home.current) === 'touch' ? 'sheet' : 'window');
+    if (!open) return;
+    if (!form && home.current) dim.current = takeDim(home.current.ownerDocument);
+    setForm(densityAt(home.current) === 'touch' ? 'sheet' : 'window');
   }, [open]);
+  useBrowserLayoutEffect(
+    () => () => {
+      if (drawn.current && last.current) leaveDim(last.current.ownerDocument);
+    },
+    [],
+  );
   useBrowserLayoutEffect(() => {
     const el = surface.current;
     if (!form || !el) return;
@@ -232,6 +267,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   useEffect(() => {
     if (open || !form) return;
     const gone = (): void => {
+      if (now.current.next && last.current) leaveDim(last.current.ownerDocument);
       setForm(null);
       now.current.onGone?.();
     };
@@ -239,16 +275,22 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     return () => clearTimeout(timer);
   }, [open, form]);
 
-  const foot = Boolean(footer || error);
+  const why = Boolean(error);
+  const foot = Boolean(footer) || why;
   // Whether it scrolls, and on which side there is more; and how much of a sheet its buttons cover: a field brought into
   // view stops short of them, and where they would leave it no room (a phone on its side, its keyboard up) they scroll
-  // with the rest.
+  // with the rest. And the room of what says why a try failed: it comes over the buttons, which stay under the pointer as
+  // a window grows up by as much (its stylesheet).
   useBrowserLayoutEffect(() => {
     const el = surface.current;
     const box = el && scroller(el);
     if (!open || !form || !box) return;
     const buttons = el.querySelector<HTMLElement>('.pu-dialog__foot');
     const measure = (): void => {
+      const said = el.querySelector<HTMLElement>('.pu-dialog__error');
+      // To the part of a pixel: rounded, the buttons would move by it.
+      const room = said ? parseFloat(el.ownerDocument.defaultView?.getComputedStyle(said).height ?? '') || said.offsetHeight : 0;
+      if (form === 'window') el.parentElement?.style.setProperty('--pu-dialog-why', `${room}px`);
       const covered = buttons?.offsetHeight ?? 0;
       const more = box.scrollHeight - box.clientHeight;
       const short = form === 'sheet' && more > 1 && box.clientHeight < covered * 2;
@@ -265,7 +307,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       box.removeEventListener('scroll', measure);
       stop();
     };
-  }, [open, form, foot]);
+  }, [open, form, foot, why]);
 
   // Its own menu, where there is a provider: the way out, or that there is none now. Not the window's, whose commands
   // act on the page that waits.
@@ -360,11 +402,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       ? createElement(
           'div',
           { key: 'foot', className: 'pu-dialog__foot' },
-          error ? createElement('div', { className: 'pu-dialog__error', role: 'alert', dir: 'auto' }, error) : null,
+          // Another element for each try: the same words after it are news again to a reader.
+          why ? createElement('div', { key: again ? 'room' : 'why', className: 'pu-dialog__error', dir: 'auto', ...(again ? { 'aria-hidden': true } : { role: 'alert' }) }, error) : null,
           footer ? createElement('div', { className: 'pu-dialog__actions' }, footer) : null,
         )
       : null,
   ];
+  const scrim = { dim: dim.current, stays: !open && Boolean(props.next) };
   // Under the touch scope: a sheet as tall as what it holds, up to a full one.
   const steer: SheetSteer = {
     land: () => null,
@@ -375,6 +419,8 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     },
     scrim: () => asked('scrim'),
     says,
+    firm: true,
+    ...scrim,
   };
   return createElement(
     'span',
@@ -395,15 +441,15 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
           }),
         )
       : form
-        ? createElement(DialogWindow, { open, home, asked, props: { ...says, ref: theirRef, 'data-width': width }, children: inside })
+        ? createElement(DialogWindow, { open, home, asked, scrim, props: { ...says, ref: theirRef, 'data-width': width }, children: inside })
         : null,
   );
 }
 
-type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; props: Record<string, unknown>; children: ReactNode };
+type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; props: Record<string, unknown>; children: ReactNode };
 
 /** The desk's form: a scrim, and the dialog in the middle of what is left of the window, a little above it. */
-function DialogWindow({ open, home, asked, props, children }: WindowProps): JSX.Element {
+function DialogWindow({ open, home, asked, scrim, props, children }: WindowProps): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
   // A tablet with a mouse has a keyboard on its screen too: the dialog stands above it.
   useInsets(true);
@@ -421,7 +467,15 @@ function DialogWindow({ open, home, asked, props, children }: WindowProps): JSX.
     createElement(
       'div',
       { ref: layer, className: 'pu-dialog-layer', 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scopeAt(home.current) },
-      createElement('div', { className: 'pu-dialog__scrim', 'aria-hidden': true, onMouseDown: prevent, onClick: () => asked('scrim'), onContextMenu: prevent }),
+      createElement('div', {
+        className: 'pu-dialog__scrim',
+        'aria-hidden': true,
+        'data-stays': scrim.stays || undefined,
+        style: { '--pu-dialog-dim': scrim.dim } as Record<string, number>,
+        onMouseDown: prevent,
+        onClick: () => asked('scrim'),
+        onContextMenu: prevent,
+      }),
       createElement(
         'div',
         // Out of reach by itself as it closes. The layer stack marks the whole layer inert under a question over it, and

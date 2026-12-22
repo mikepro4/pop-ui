@@ -35,13 +35,17 @@ export type ConfirmProps = ConfirmOptions & {
   error?: ReactNode;
 };
 
-export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone'>): JSX.Element {
-  const { title, text, confirm, danger = false, open, onAnswer, busy = false, error, onGone } = props;
+export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'>): JSX.Element {
+  const { title, text, confirm, danger = false, open, onAnswer, busy = false, error, onGone, next = false } = props;
   const words = useOverlaysMessages();
   const platform = useKeyPlatform();
   const no = useRef<HTMLButtonElement | null>(null);
   const yes = useRef<HTMLButtonElement | null>(null);
   const cancel = props.cancel ?? words.cancel;
+  // While it runs again its last error is no longer said, but keeps its room: the buttons stand still, though the
+  // application has let go of it.
+  const why = useRef(error);
+  if (!busy) why.current = error;
   const answer = (said: boolean): void => {
     if (open && !busy) onAnswer(said);
   };
@@ -59,8 +63,8 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone'>): JSX.E
     open,
     title,
     description: text,
-    // While it runs again, what the last try said is taken down: the same words after it are news again.
-    error: busy ? undefined : error,
+    error: why.current,
+    again: busy,
     role: 'alertdialog',
     width: 'narrow',
     dismissible: !busy,
@@ -68,6 +72,7 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone'>): JSX.E
     initialFocus: danger ? no : yes,
     onClose: () => answer(false),
     onKey,
+    next,
     ...(onGone ? { onGone } : {}),
     footer: createElement(
       Fragment,
@@ -108,7 +113,7 @@ function leaveLine(asked: Asked): void {
  * whoever asks: the next waits its turn. When what asked has gone, its answer is no.
  */
 export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boolean>, ReactNode] {
-  const [shown, setShown] = useState<{ asked: Asked; open: boolean; key: number } | null>(null);
+  const [shown, setShown] = useState<{ asked: Asked; open: boolean; next?: boolean; key: number } | null>(null);
   /** Its questions in the line, how many it has shown, and whether it and its element are there. */
   const self = useRef({ asked: new Set<Asked>(), count: 0, drawn: false, gone: false }).current;
   const leave = useCallback(
@@ -150,7 +155,7 @@ export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boo
               } catch {}
               one.answer(false);
               leave(one);
-            });
+            }, 0);
           },
         };
         self.asked.add(one);
@@ -168,10 +173,12 @@ export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boo
           key: shown.key,
           ...shown.asked.options,
           open: shown.open,
+          next: shown.next ?? false,
           onAnswer: (yes) => {
             shown.asked.answer(yes);
-            // What asked goes on first, in this same turn: what it takes away is gone before focus looks for where to go.
-            setTimeout(() => setShown((now) => (now?.asked === shown.asked ? { ...now, open: false } : now)));
+            // What asked goes on first, in this same turn: what it takes away is gone before focus looks for where to go,
+            // and the question it asks next waits in the line.
+            setTimeout(() => setShown((now) => (now?.asked === shown.asked ? { ...now, open: false, next: line.length > 1 } : now)), 0);
           },
           onGone: () => {
             setShown(null);

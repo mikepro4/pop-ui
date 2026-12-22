@@ -68,6 +68,24 @@ test('an empty place stands in the middle of its place and draws no box of its o
   for (const b of blocks) for (const d of b.decls) assert.ok(!['box-shadow', 'filter', 'border', 'outline'].includes(d.prop) && (d.prop !== 'background' || b.prelude === '.pu-empty__icon'), `${b.path.join(' ')} sets ${d.prop}`);
 });
 
+test('why a try failed is drawn over a dialog’s buttons, which stand still: the window is drawn up by its room, no part of the room it takes, and may stand in what is kept clear over it; tried again, that room alone is left', () => {
+  const { decl } = reader('dialog');
+  assert.equal(decl('.pu-dialog', 'margin-top'), 'calc(-1 * var(--pu-dialog-why))');
+  assert.match(decl('.pu-dialog-layer', 'grid-template-rows') ?? '', /^minmax\(calc\(var\(--pu-dialog-away\) \+ var\(--pu-dialog-why\)\), 1fr\) /);
+  assert.equal(decl('.pu-dialog__error', 'box-sizing'), 'border-box', 'its height is all of its room');
+  assert.ok(['margin', 'margin-top', 'margin-bottom', 'margin-block'].every((prop) => decl('.pu-dialog__error', prop) === undefined));
+  assert.equal(decl('.pu-dialog__error[aria-hidden="true"]', 'visibility'), 'hidden');
+});
+
+test('one dialog gives way to another: the scrim that comes begins where the page is, and the one that goes is seen no more, or stays to its end', () => {
+  for (const [file, closed, name] of [['dialog', '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim', '--pu-dialog-dim'], ['sheet', '.pu-sheet-layer[data-closing] > .pu-sheet__scrim', '--pu-sheet-dim']] as const) {
+    const { blocks, decl } = reader(file);
+    const first = blocks.filter((b) => b.path.some((p) => p === '@starting-style' || p === '@keyframes pu-sheet-fade') && b.decls.some((d) => d.value === `var(${name})` && d.prop === 'opacity'));
+    assert.equal(first.length, 1, file);
+    assert.deepEqual([decl(closed, 'opacity'), decl(`${closed}[data-stays]`, 'opacity'), decl(`${closed}[data-given]`, 'visibility')], ['0', '1', 'hidden'], file);
+  }
+});
+
 test('in a contrast theme a badge keeps an edge, a dot is the theme’s text, and a dialog and a toast keep theirs', () => {
   const badge = reader('badge');
   const pill = '.pu-badge.pu-badge:is([data-form="word"], [data-form="count"])';

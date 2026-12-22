@@ -14,6 +14,7 @@ import { Dialog } from './dialog.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { ListItem } from './list-item.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { CLOSE_MS } from './sheet.ts';
 
 useTestClock();
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'] }));
@@ -129,9 +130,17 @@ test('while it runs the verb turns and no answer is taken; a failure is said ove
   m.render(ask({ log, danger: true, error: 'It could not be deleted.' }));
   const first = q('[role="alert"]');
   assert.equal(first.textContent, 'It could not be deleted.');
-  m.render(ask({ log, danger: true, busy: true, error: 'It could not be deleted.' }));
+  for (const error of ['It could not be deleted.', undefined]) {
+    m.render(ask({ log, danger: true, busy: true, error }));
+    assert.equal(count('[role="alert"]'), 0);
+    const room = q('.pu-dialog__error');
+    assert.deepEqual([room.getAttribute('aria-hidden'), room.textContent], ['true', 'It could not be deleted.'], 'its room is kept, also where the application has let go of it: the buttons stand still');
+  }
   m.render(ask({ log, danger: true, error: 'It could not be deleted.' }));
   assert.ok(q('[role="alert"]') !== first, 'news again to a reader');
+  m.render(ask({ log, danger: true, busy: true }));
+  m.render(ask({ log, danger: true }));
+  assert.equal(count('.pu-dialog__error'), 0, 'gone as it is let go of');
   press(no());
   assert.deepEqual(log, [false]);
 });
@@ -222,6 +231,29 @@ test('one question at a time in a page, whoever asks: the next comes when the on
   assert.deepEqual(log, ['One true', 'Two false', 'Three true']);
   assert.equal(count('[data-pu-dialog]'), 0);
 });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`between two questions of a line the page stays as dim as it is (${density}); after the last of them it is as it was`, async () => {
+    const [scrims, name, ms] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim', CLOSE_MS] : ['.pu-dialog__scrim', '--pu-dialog-dim', 100];
+    const a = { ask: null as Ask | null };
+    const log: unknown[] = [];
+    mount(h('div', { 'data-density': density }, h(Asker, { into: a })));
+    await put(a, 'One', log);
+    await put(a, 'Two', log);
+    assert.equal(Number(q(scrims).style.getPropertyValue(name)), 0);
+    await act(async () => press(yes()));
+    await pass(1);
+    assert.ok(q(scrims).hasAttribute('data-stays'));
+    await pass(ms);
+    assert.equal(title(), 'Two?');
+    assert.equal(count(scrims), 1);
+    assert.equal(q(scrims).style.getPropertyValue(name), '1');
+    await act(async () => press(yes()));
+    await pass(1);
+    assert.equal(q(scrims).hasAttribute('data-stays'), false);
+    await pass(ms);
+    assert.equal(count(scrims), 0);
+  });
 
 test('what asked has gone: its question and those it has waiting are answered no, and the next one’s turn comes', async () => {
   const a = { ask: null as Ask | null };

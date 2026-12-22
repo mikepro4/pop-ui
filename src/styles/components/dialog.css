@@ -8,7 +8,7 @@
  *   focus      none of its own: it takes the focus only to hold it
  *   scrolls    taller than the window less 96, what stands between its title and its buttons scrolls, with a hairline
  *              where there is more behind them; in a window too low for that, all of it does
- *   failed     why, in the danger colour, over the buttons
+ *   failed     why, in the danger colour, over the buttons, which stand still: the window grows up by as much
  *   touch      its buttons as wide as the sheet, one under the other, the one that does it nearest the thumb; they stay
  *              in view while the rest scrolls
  */
@@ -17,6 +17,8 @@
   .pu-dialog-layer {
     /* What it keeps clear over itself and under: 48 px, and less in a low window. */
     --pu-dialog-away: clamp(16px, calc(var(--pu-viewport-h) * 0.08), 48px);
+    /* Written as it is measured: the room of what says why the last try failed. */
+    --pu-dialog-why: 0px;
 
     position: fixed;
     inset: 0 0 auto;
@@ -24,8 +26,9 @@
     z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2 + 1);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    /* What room is left is parted one to two: a sixth of it above the middle. */
-    grid-template-rows: minmax(var(--pu-dialog-away), 1fr) minmax(0, auto) minmax(var(--pu-dialog-away), 2fr);
+    /* What room is left is parted one to two: a sixth of it above the middle. That of an error is not counted: the
+       window stands up into the room over it, as far as there is any, and its foot stays where it was. */
+    grid-template-rows: minmax(calc(var(--pu-dialog-away) + var(--pu-dialog-why)), 1fr) minmax(0, auto) minmax(var(--pu-dialog-away), 2fr);
     justify-items: center;
     box-sizing: border-box;
     /* What a keyboard on the screen leaves. */
@@ -38,19 +41,35 @@
   }
 
   .pu-dialog__scrim {
+    /* Written as it comes: how dim the page is already, with another that goes as this one comes. */
+    --pu-dialog-dim: 0;
+
     position: fixed;
     inset: 0;
     background: var(--pu-scrim);
     transition: opacity var(--pu-duration-open) var(--pu-ease-colour);
 
     @starting-style {
-      opacity: 0;
+      opacity: var(--pu-dialog-dim);
     }
   }
 
-  .pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim {
-    opacity: 0;
-    transition-duration: var(--pu-duration-close);
+  .pu-dialog-layer[data-state="closed"] {
+    pointer-events: none;
+
+    & > .pu-dialog__scrim {
+      opacity: 0;
+      transition-duration: var(--pu-duration-close);
+    }
+
+    /* The page stays as dim as it is until the next one comes; which has a scrim of its own from then. */
+    & > .pu-dialog__scrim[data-stays] {
+      opacity: 1;
+    }
+
+    & > .pu-dialog__scrim[data-given] {
+      visibility: hidden;
+    }
   }
 
   .pu-dialog {
@@ -64,6 +83,7 @@
     width: 100%;
     max-width: var(--pu-dialog-medium);
     min-height: 0;
+    margin-top: calc(-1 * var(--pu-dialog-why));
     overflow: hidden;
     border-radius: var(--pu-radius-xl);
     background: var(--pu-ground-raised);
@@ -192,8 +212,14 @@
   }
 
   .pu-dialog__error {
-    margin-bottom: 12px;
+    box-sizing: border-box;
+    padding-bottom: 12px;
     color: var(--pu-danger);
+
+    /* While it is tried again: its room alone. */
+    &[aria-hidden="true"] {
+      visibility: hidden;
+    }
   }
 
   .pu-dialog__foot {

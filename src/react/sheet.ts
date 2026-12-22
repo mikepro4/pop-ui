@@ -123,6 +123,11 @@ export type SheetSteer = {
   scrim?(): void;
   /** What the sheet's own element says of itself over what a sheet says: another role, a heading of its own that names it. */
   says?: Readonly<Record<string, string | undefined>>;
+  /** Fitted, it takes the height of what it holds at once as that changes: the buttons at its foot stay under the finger. */
+  firm?: boolean;
+  /** How dim the page is as it comes, from 0 to 1; and closed, whether it stays as dim as it is, for what comes next. */
+  dim?: number;
+  stays?: boolean;
 };
 export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -525,7 +530,17 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   useBrowserLayoutEffect(() => {
     const el = inner.current;
     if (!known || !detents.includes('fit') || !el) return;
-    const measure = (): void => setFit(Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom));
+    const measure = (): void => {
+      const tall = Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom);
+      setFit(tall);
+      const l = latest.current;
+      const surface = sheet.current;
+      if (!steering.current?.firm || !surface || l.detent !== 'fit' || l.unmeasured || surface.hasAttribute('data-dragging')) return;
+      // Written before this frame is drawn, and laid out with no transition to it.
+      write(Math.min(tall, l.heightOf('full')), true);
+      void surface.offsetHeight;
+      surface.removeAttribute('data-dragging');
+    };
     measure();
     return watchSize([el], measure);
   }, [known, detents.join(' '), hasHead, insets.bottom]);
@@ -683,6 +698,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
               ? createElement('div', {
                   className: 'pu-sheet__scrim',
                   'aria-hidden': true,
+                  'data-stays': steer?.stays || undefined,
+                  style: steer?.dim ? ({ '--pu-sheet-dim': steer.dim } as Record<string, number>) : undefined,
                   // A press on the scrim keeps focus where it is; its click (after the finger lifts) closes.
                   onMouseDown: (event: { preventDefault(): void }) => event.preventDefault(),
                   onClick: () => {

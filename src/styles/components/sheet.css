@@ -106,6 +106,9 @@
   }
 
   .pu-sheet__scrim {
+    /* Written as it comes: how dim the page is already. */
+    --pu-sheet-dim: 0;
+
     position: fixed;
     inset: 0;
     z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2);
@@ -120,9 +123,18 @@
     pointer-events: none;
   }
 
+  /* One dialog goes as another comes, as at a desk (dialog.css): the page stays as dim as it is. */
+  .pu-sheet-layer[data-closing] > .pu-sheet__scrim[data-stays] {
+    opacity: 1;
+  }
+
+  .pu-sheet-layer[data-closing] > .pu-sheet__scrim[data-given] {
+    visibility: hidden;
+  }
+
   @keyframes pu-sheet-fade {
     from {
-      opacity: 0;
+      opacity: var(--pu-sheet-dim);
     }
   }
 

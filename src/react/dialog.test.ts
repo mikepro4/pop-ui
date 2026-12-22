@@ -11,12 +11,14 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
+import { Angle } from './angle.ts';
 import { Button } from './button.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { Dialog, type DialogProps } from './dialog.ts';
 import { layersOpen } from './layers.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
+import { RowContext, type RowAround } from './row-context.ts';
 import { SECOND_MS } from './second-press.ts';
 import { CLOSE_MS, Sheet } from './sheet.ts';
 import { TextField } from './text-field.ts';
@@ -37,6 +39,35 @@ const dialog = () => q('[data-pu-dialog]');
 const active = () => dom.document.activeElement as HTMLElement;
 const pass = (ms: number) => act(async () => mock.timers.tick(ms));
 const WINDOW_MS = 100;
+
+/** How tall things are, by their class: nothing is laid out here. And every size watched, told at once by `changed`. */
+function sizes(tall: Record<string, (el: HTMLElement) => number>): { changed(): void; stop(): void } {
+  const proto = dom.HTMLElement.prototype;
+  const had = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')!;
+  Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return tall[this.classList[0] ?? '']?.(this) ?? 0; } });
+  const view = dom as unknown as { ResizeObserver?: unknown };
+  const observer = view.ResizeObserver;
+  const made = new Set<() => void>();
+  view.ResizeObserver = class {
+    told: () => void;
+    constructor(told: () => void) {
+      this.told = told;
+    }
+    observe() {
+      made.add(this.told);
+    }
+    disconnect() {
+      made.delete(this.told);
+    }
+  };
+  return {
+    changed: () => act(() => [...made].forEach((told) => told())),
+    stop() {
+      Object.defineProperty(proto, 'offsetHeight', had);
+      view.ResizeObserver = observer;
+    },
+  };
+}
 
 type Api = { set(open: boolean): void; show(part: boolean): void };
 
@@ -303,6 +334,25 @@ test('the page does not scroll under it: a wheel and a key with nowhere to go in
   assert.equal(wheel(q('#other'), { deltaY: 40 }).defaultPrevented, false);
 });
 
+test('why a try failed comes over buttons that stand still: the window is told how tall it is, and grows up by as much', () => {
+  let tall = 32;
+  const page = sizes({ 'pu-dialog__error': () => tall });
+  const room = () => q('.pu-dialog-layer').style.getPropertyValue('--pu-dialog-why');
+  try {
+    const m = mount(h(Page, { start: true }));
+    assert.equal(room(), '0px');
+    m.render(h(Page, { start: true, dialog: { error: 'It could not be saved.' } }));
+    assert.equal(room(), '32px');
+    tall = 51;
+    page.changed();
+    assert.equal(room(), '51px', 'in a narrower window it takes another line');
+    m.render(h(Page, { start: true }));
+    assert.equal(room(), '0px');
+  } finally {
+    page.stop();
+  }
+});
+
 test('its body scrolls by the keys when it is longer than its room, and a line stands where there is more', () => {
   opened();
   const box = q('.pu-dialog__body');
@@ -347,6 +397,24 @@ test('what opened it has gone: the keyboard goes to what stands nearest', () => 
   act(() => api.current!.show(false));
   typeKey(active(), 'Escape');
   assert.equal(active().id, 'beside');
+});
+
+test('what is typed in stands beside what has gone: it is passed by, and a phone’s keyboard stays down', () => {
+  function Fields() {
+    const [open, setOpen] = useState(false);
+    const [shown, setShown] = useState(true);
+    return h(
+      'main',
+      null,
+      h('div', null, shown ? h('button', { type: 'button', id: 'clear', onClick: () => (setOpen(true), setShown(false)) }, 'Clear') : null, h('input', { id: 'search' }), h('button', { type: 'button', id: 'filter' }, 'Filter')),
+      h(Dialog, { open, title: 'Cleared', onClose: () => setOpen(false) }),
+    );
+  }
+  mount(h(Fields));
+  focusByKeys(q('#clear'));
+  press(q('#clear'));
+  typeKey(active(), 'Escape');
+  assert.equal(active().id, 'filter');
 });
 
 test('a row its question deleted: the keyboard goes to the same control of the next row, then of the one before; the list gone, to what is left near it', () => {
@@ -458,6 +526,42 @@ test('one over another: Esc closes the top one alone, and the keyboard goes back
   typeKey(active(), 'Escape');
   assert.equal(log.at(-1), 'esc');
 });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`one gives way to another (${density}): the page stays as dim as it is, whatever moment that is; one that comes by itself, or over another, dims it as ever`, async () => {
+    const [layer, scrims, name] = density === 'touch' ? ['.pu-sheet-layer', '.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog-layer', '.pu-dialog__scrim', '--pu-dialog-dim'];
+    const two = (a: boolean, b: boolean) =>
+      h('main', { 'data-density': density }, ...(['A', 'B'] as const).map((title) => h(Dialog, { key: title, title, open: title === 'A' ? a : b, onClose() {} })));
+    const scrim = (title: string) => [...dom.document.querySelectorAll(layer)].find((el) => el.querySelector('h2')?.textContent === title)!.querySelector<HTMLElement>(scrims)!;
+    /** Where its scrim began, from 0 to 1. */
+    const began = (title: string) => Number(scrim(title).style.getPropertyValue(name));
+    const m = mount(two(true, false));
+    assert.equal(began('A'), 0);
+    m.render(two(false, true));
+    assert.equal(began('B'), 1);
+    assert.deepEqual([scrim('A').hasAttribute('data-given'), scrim('B').hasAttribute('data-given')], [true, false], 'one scrim, not two');
+    await pass(CLOSE_MS);
+    m.render(two(false, false));
+    scrim('B').style.opacity = '0.4';
+    m.render(two(true, false));
+    assert.equal(began('A'), 0.4, 'the other was on its way out');
+    await pass(CLOSE_MS);
+    m.render(two(true, true));
+    assert.equal(began('B'), 0);
+    assert.equal(count('[data-given]'), 0);
+    m.render(two(false, false));
+    await pass(CLOSE_MS);
+    m.render(two(true, false));
+    assert.equal(began('A'), 0);
+    // Taken off the page as it is, and another drawn in its place, or a while later.
+    const one = (key: string | null) => h('main', { 'data-density': density }, key && h(Dialog, { key, title: key, open: true, onClose() {} }));
+    m.render(one('C'));
+    assert.equal(began('C'), 1);
+    m.render(one(null));
+    await pass(100);
+    m.render(one('D'));
+    assert.equal(began('D'), 0);
+  });
 
 test('a press beside something opened from it closes that and does nothing more: not to the dialog, nor to what it lands on in it; the keyboard is back where it was', async () => {
   const log: unknown[] = [];
@@ -646,6 +750,18 @@ test('a right click on it opens its own menu, never the browser’s nor the wind
   assert.equal(lines().includes('CloseEsc'), false, 'a field’s own menu is the one for its text');
 });
 
+test('its menu is open as the application closes it: its line tells nothing any more', () => {
+  const log: unknown[] = [];
+  const api: { current: Api | null } = { current: null };
+  mount(h(ContextMenuProvider, { registry, children: h(Page, { log, api }) }));
+  press(q('#opener'));
+  rightClick(q('.pu-dialog__title'));
+  act(() => api.current!.set(false));
+  assert.equal(count('[role="menuitem"]'), 2);
+  press(q('[role="menuitem"]'));
+  assert.deepEqual(log, []);
+});
+
 test('a finger’s hold on it, or on its scrim, opens no menu, in either form', async () => {
   for (const [density, scrim] of [['touch', '.pu-sheet__scrim'], ['compact', '.pu-dialog__scrim']] as const) {
     const m = mount(h(ContextMenuProvider, { registry, children: h(Page, { start: true, density }) }));
@@ -747,6 +863,53 @@ test('under a finger one that cannot be left stays, whatever is tried; closed by
   await pass(CLOSE_MS);
   assert.equal(count('.pu-sheet'), 0);
 }));
+
+test('under a finger the sheet takes its new height at once as what it holds changes, so the buttons at its foot stay under the finger; any other sheet goes there', withBack(async () => {
+  let tall = 300;
+  // How high the sheet stands each time it is laid out by force, and whether its transition was off then.
+  const laid: [string, boolean][] = [];
+  const page = sizes({
+    'pu-sheet__inner': () => tall,
+    'pu-sheet': (el) => (laid.push([el.style.getPropertyValue('--pu-sheet-h'), el.hasAttribute('data-dragging')]), 0),
+  });
+  const high = () => q('.pu-sheet').style.getPropertyValue('--pu-sheet-h');
+  try {
+    opened({ density: 'touch' });
+    const rest = parseFloat(high());
+    laid.length = 0;
+    tall = 344;
+    page.changed();
+    assert.deepEqual(laid, [[`${rest + 44}px`, true]]);
+    assert.equal(high(), `${rest + 44}px`);
+    assert.equal(q('.pu-sheet').hasAttribute('data-dragging'), false, 'and its transition is back');
+    // In a hand, it is where the finger has it.
+    act(() => void q('.pu-sheet').setAttribute('data-dragging', ''));
+    tall = 300;
+    page.changed();
+    assert.equal(high(), `${rest + 44}px`);
+    act(() => void q('.pu-sheet').removeAttribute('data-dragging'));
+    cleanup();
+    mount(h(Sheet, { modal: true, detents: ['fit'], detent: 'fit', onDetent() {}, children: 'Presets' }));
+    laid.length = 0;
+    tall = 344;
+    page.changed();
+    assert.deepEqual(laid, []);
+    assert.equal(high(), `${rest + 44}px`);
+  } finally {
+    page.stop();
+  }
+}));
+
+test('what is in it is not in the row that draws it: a number in it is not told to that row as its own', () => {
+  const told: unknown[] = [];
+  const around: RowAround = { nameId: 'row', saidId: undefined, keyed: 'none', disabled: false, lines: () => [], typing: new Set(), onKey() {}, hold: (part) => void told.push(part) };
+  for (const density of ['compact', 'touch']) {
+    mount(h('div', { 'data-density': density }, h(RowContext.Provider, { value: around }, h(Page, { start: true, dialog: { children: h(Angle, { label: 'Tilt', defaultValue: 30, resetValue: 0, onCommit() {} }) } }))));
+    assert.equal(count('[data-pu-dialog] .pu-angle'), 1);
+    assert.equal(told.length, 0, density);
+    cleanup();
+  }
+});
 
 test('its form is the one it opened in: a scope that changes under it changes nothing until it opens again', async () => {
   const m = opened();
