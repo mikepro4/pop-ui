@@ -31,6 +31,7 @@ import { caption, neverTheBrowsers, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
 import { fieldLines } from './field-commands.ts';
 import { useFrameMessages } from './frame-messages.ts';
+import { growField, growsItself } from './grow-field.ts';
 import { IconButton } from './icon-button.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
@@ -40,7 +41,7 @@ import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
 import { Popover } from './popover.ts';
 import type { RowAround } from './row-context.ts';
-import { keepsKey } from './text-keys.ts';
+import { isMethodKey, keepsKey } from './text-keys.ts';
 import { useTextSession, type TextSession, type Typed } from './text-session.ts';
 import type { ValueEvents } from './types.ts';
 import type { Controlled } from './value.ts';
@@ -204,8 +205,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
   const onKeyDown = (event: ReactKeyboardEvent<Typed>): void => {
     const element = event.currentTarget;
     const { key } = event;
-    // A key of an input method's (Safari sends the ↵ that ends a word after the word has ended, as key 229).
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || session.isComposing()) {
+    if (isMethodKey(event.nativeEvent) || session.isComposing()) {
       event.stopPropagation();
       return;
     }
@@ -320,9 +320,8 @@ const still = (className: string, named: object, words: string): ReactElement =>
 type AreaProps = Record<string, unknown> & { rows: number; grow: number; areaRef: Ref<HTMLTextAreaElement>; value: string };
 
 /**
- * A textarea as tall as its text, between its rows and its most lines (both the stylesheet's, from here). Where the
- * browser sizes a field by its text (field-sizing: content) it does; elsewhere it is measured after each change, its
- * place held meanwhile so that nothing scrolls round it.
+ * A textarea as tall as its text, between its rows and its most lines (both the stylesheet's, from here): by the browser
+ * where it sizes a field by its text, else measured after each change (grow-field.ts).
  */
 function Area(props: AreaProps): JSX.Element {
   const { rows, grow, areaRef, ...rest } = props;
@@ -330,13 +329,7 @@ function Area(props: AreaProps): JSX.Element {
   const ref = useMemo(() => joinRefs<HTMLTextAreaElement | null>(own, areaRef), [areaRef]);
   useBrowserLayoutEffect(() => {
     const el = own.current;
-    const view = el?.ownerDocument.defaultView as (Window & { CSS?: typeof CSS }) | null | undefined;
-    if (!el || grow === 0 || view?.CSS?.supports?.('field-sizing', 'content')) return;
-    const place = el.parentElement;
-    if (place) place.style.minHeight = `${place.offsetHeight}px`;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-    if (place) place.style.minHeight = '';
+    if (el && grow !== 0 && !growsItself(el)) growField(el);
   }, [props.value, rows, grow]);
   return h('textarea', {
     ...rest,

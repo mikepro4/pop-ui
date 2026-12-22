@@ -73,7 +73,8 @@ export function sideOf(side: Side | 'start' | 'end', rtl: boolean): Side {
   return side;
 }
 
-function byKeyboard(el: Element): boolean {
+/** Whether an element has the focus from the keyboard, as the browser tells it. */
+export function byKeyboard(el: Element): boolean {
   try {
     return el.matches(':focus-visible');
   } catch {

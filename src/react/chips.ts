@@ -36,7 +36,7 @@ import type { KindHue } from './layer-tree-model.ts';
 import { useListsMessages } from './lists-messages.ts';
 import { partMenu, placeOf, type MenuPlace } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
-import { overflows, showWhole, useReveal, useSideScroll } from './side-scroll.ts';
+import { showWhole, useOverflow, useReveal, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -273,17 +273,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
   };
 
   // -------------------------------------------------------------------------------------- the row that scrolls
-  useBrowserLayoutEffect(() => {
-    const box = root.current;
-    if (!box || !scroll) return;
-    const over = (): void => void box.toggleAttribute('data-over', overflows(box));
-    over();
-    const stop = watchSize([box], over);
-    return () => {
-      stop();
-      box.removeAttribute('data-over');
-    };
-  }, [scroll, options, loading]);
+  useOverflow(root, scroll, [options, loading]);
   useSideScroll(root, (event, box) => (scroll ? wheelTurns(event, box) : false), [scroll, options, loading]);
 
   // The one chosen is in view, always: as the row is first drawn, when another is chosen by whatever means, when the

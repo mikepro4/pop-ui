@@ -27,6 +27,7 @@ test('there are none while it arrives, where it failed or was stopped, or once t
 test('every thing has a key of its own, also where an id is there twice', () => {
   const keys = keysOf([{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'a' }]);
   assert.deepEqual(keys.slice(0, 2), ['a', 'b']);
+  assert.ok(!keys.join('').includes('\u0000'), 'and one that a page can carry in an attribute');
   assert.equal(new Set(keys).size, 4);
   // The ones that were there keep their keys as more come.
   assert.deepEqual(keysOf([{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'a' }, { id: 'c' }]).slice(0, 4), keys);

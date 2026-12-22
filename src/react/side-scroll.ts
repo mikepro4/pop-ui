@@ -3,15 +3,18 @@
 // scrolled there, the thing in hand is brought in clear of that fade by scrolling the row alone and never the page, and
 // a wheel turned up or down moves it along when its part says so.
 import { useEffect, useMemo, useRef, type DependencyList, type RefObject } from 'react';
-import { isRtl } from './float.ts';
+import { isRtl, watchSize } from './float.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
-/** Marks a scrolling row at its end (the fade then goes), in either direction. */
+/** Marks a scrolling row at its end (the fade then goes), in either direction, and one that has left its start
+ *  (`data-begun`: a row may fade there too). */
 export function markEnd(box: HTMLElement): void {
   const travel = box.scrollWidth - box.clientWidth;
   const at = Math.abs(box.scrollLeft);
   const end = travel <= 1 || at >= travel - 1;
+  const begun = travel > 1 && at > 1;
   if (end !== box.hasAttribute('data-end')) box.toggleAttribute('data-end', end);
+  if (begun !== box.hasAttribute('data-begun')) box.toggleAttribute('data-begun', begun);
 }
 
 /** Whether a row holds more than its room. */
@@ -31,6 +34,22 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   if (it.left < left) box.scrollLeft -= left - it.left;
   else if (it.right > right) box.scrollLeft += it.right - right;
   markEnd(box);
+}
+
+/** Marks a row that holds more than its room (`data-over`: a fade then stands at its end), while `on`: as it is drawn, as
+ *  its things change (`deps`) and as it changes size. */
+export function useOverflow(row: RefObject<HTMLElement | null>, on: boolean, deps: DependencyList): void {
+  useBrowserLayoutEffect(() => {
+    const box = row.current;
+    if (!box || !on) return;
+    const over = (): void => void box.toggleAttribute('data-over', overflows(box));
+    over();
+    const stop = watchSize([box], over);
+    return () => {
+      stop();
+      box.removeAttribute('data-over');
+    };
+  }, [on, ...deps]);
 }
 
 export type Reveal = {
