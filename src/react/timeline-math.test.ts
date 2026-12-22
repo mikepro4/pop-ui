@@ -1,4 +1,4 @@
-// The timeline's arithmetic: the ruler's steps at the piece's own rate, frames, timecode, snapping, runs of keys too
+// The timeline's arithmetic: the ruler's steps at the piece's own rate, frames, timecode, runs of keys too
 // close to tell apart, the faint line of a value against the model, the rows in view, stretching and the easing keys.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,6 @@ import {
   rulerSteps,
   runsOf,
   shapeOf,
-  holdTo,
   nominal,
   onFrame as frameOf,
   stretchAnchor,
@@ -72,23 +71,6 @@ test('frames and places: on the nearest frame; x and back agree', () => {
   assert.equal(pps, (1000 - 24) / 4);
   assert.equal(xOf(0, pps), 12);
   assert.equal(xOf(4, pps), 988);
-});
-
-test('holding to marks: the nearest within 6 px, a tie settled by the kinds’ order, and what was held to said', () => {
-  const pps = 100;
-  const marks = [
-    { kind: 'key' as const, t: 1 },
-    { kind: 'playhead' as const, t: 2 },
-    { kind: 'edge' as const, t: 1.99 },
-  ];
-  assert.deepEqual(holdTo(1.05, marks, pps), { t: 1, mark: marks[0] });
-  assert.deepEqual(holdTo(1.07, marks, pps), { t: 1.07, mark: null }, '7 px: free');
-  assert.equal(holdTo(1.97, marks, pps).mark?.kind, 'edge', 'the nearer wins whatever its kind');
-  // Two marks as near: the playhead before a key, a key before a bar's edge.
-  const tie = [{ kind: 'edge' as const, t: 3 }, { kind: 'key' as const, t: 3 }, { kind: 'playhead' as const, t: 3 }];
-  assert.equal(holdTo(3.02, tie, pps).mark?.kind, 'playhead');
-  assert.equal(holdTo(3.02, tie.slice(0, 2), pps).mark?.kind, 'key');
-  assert.equal(holdTo(3.02, [{ kind: 'key', t: NaN }], pps).mark, null);
 });
 
 test('the stretch’s anchor: the earliest chosen key; held on the earliest, the chosen key farthest from it', () => {

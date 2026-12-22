@@ -51,10 +51,7 @@ import {
   pixelsPerSecond,
   rowsInView,
   seconds,
-  holdTo,
   stretchAnchor,
-  type Landing,
-  type Mark,
   sortedKeys,
   stretchFactor,
   topsOf,
@@ -63,6 +60,7 @@ import {
   ZOOM_MIN,
   ZOOM_STEP,
 } from './timeline-math.ts';
+import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
 import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
@@ -208,11 +206,24 @@ type Gesture =
       stretch: boolean;
       moves: KeyMove[] | null;
       sent: boolean;
-      targets: Mark[];
+      targets: SnapTarget[];
       /** The rows before its first input, and what its inputs reach. */
       start: GestureStart | null;
     }
-  | { kind: 'bar'; row: BarRow; edge: 'move' | 'start' | 'end'; el: HTMLElement | null; style: string; span: BarSpan | null; sent: boolean; still: boolean; toggled: boolean }
+  | {
+      kind: 'bar';
+      row: BarRow;
+      edge: 'move' | 'start' | 'end';
+      el: HTMLElement | null;
+      style: string;
+      span: BarSpan | null;
+      sent: boolean;
+      still: boolean;
+      toggled: boolean;
+      targets: SnapTarget[];
+      /** The keys beneath it, where the drag found them. */
+      under: { id: string; t: number }[];
+    }
   | { kind: 'marquee'; x0: number; y0: number; add: boolean; box: { x: number; y: number; w: number; h: number } | null };
 
 type Shown = { row: TimelineRow; open: boolean; below: Below | null; begins: boolean; depth: number; hue: string | undefined };
@@ -922,12 +933,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
    */
   const showGuide = (landing: Landing | null): void => {
     const el = root.current;
-    const mark = landing?.mark ?? null;
+    const at = landing?.guide ?? null;
     if (!el) return;
-    el.style.setProperty('--pu-timeline-guide-on', mark ? '1' : '0');
-    if (mark) el.style.setProperty('--pu-timeline-guide', `${xOf(mark.t, live.current.pps)}px`);
+    el.style.setProperty('--pu-timeline-guide-on', at === null ? '0' : '1');
+    if (at !== null) el.style.setProperty('--pu-timeline-guide', `${xOf(at, live.current.pps)}px`);
     const line = el.querySelector<HTMLElement>('.pu-timeline__guide');
-    if (line) line.dataset.to = mark?.kind ?? '';
+    if (line) line.dataset.to = at === null ? '' : landing!.kind;
   };
   /**
    * A tap that opens the key's sheet ends in the mouse events made for pages that know no touch, which would take
@@ -993,18 +1004,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     el.style.left = `${finger.x + (beside ? LOUPE_BESIDE : 0) - parent.left}px`;
     el.style.top = `${finger.y - (beside ? 0 : LOUPE_RISE) - parent.top}px`;
   };
-  /** What a drag may hold to: the playhead, the keys that stay, the ends of the bars and of the length. */
-  const marksFor = (still: ReadonlySet<string>): Mark[] => {
-    const marks: Mark[] = [{ kind: 'playhead', t: live.current.t }, { kind: 'end', t: 0 }, { kind: 'end', t: length }];
-    for (const [id, { key }] of keyIndex) if (!still.has(id)) marks.push({ kind: 'key', t: key.t });
-    for (const r of props.rows) if (r.kind === 'bar' && !still.has(r.id)) marks.push({ kind: 'edge', t: r.from }, { kind: 'edge', t: r.to });
-    return marks;
+  /** What a drag may hold to, as it stands when the drag begins: the playhead, the keys, the ends of the bars and of the
+   *  length. Which of them holds, and what is never held to, is one rule for every drag (snap.ts). */
+  const snapTargets = (): SnapTarget[] => {
+    const targets: SnapTarget[] = [{ kind: 'playhead', t: live.current.t }, { kind: 'end', t: 0 }, { kind: 'end', t: length }];
+    for (const [id, { key }] of keyIndex) targets.push({ kind: 'key', t: key.t, id });
+    for (const r of props.rows) if (r.kind === 'bar') targets.push({ kind: 'edge', t: r.from, id: r.id }, { kind: 'edge', t: r.to, id: r.id });
+    return targets;
   };
-  /** Where a drag lands: free with ⌃ or with snapping off, the playhead alone with ⇧, else the nearest mark. */
-  const landAt = (raw: number, at: DragAt, marks: readonly Mark[]): Landing => {
-    if (at.ctrlKey || !snapRef.current) return { t: raw, mark: null };
-    return holdTo(raw, at.shiftKey ? marks.filter((m) => m.kind === 'playhead') : marks, live.current.pps);
-  };
+  /** Where a moment dragged to `raw` lands, by that rule: on what holds it, else on its nearest frame. */
+  const landAt = (raw: number, at: DragAt, what: Dragged, targets: Iterable<SnapTarget>, moving: ReadonlySet<string>): Landing =>
+    snap(raw, targets, { pps: live.current.pps, fps, what, moving, on: snapRef.current, keys: at });
   const snapRef = useRef(snapping);
   snapRef.current = snapping;
 
@@ -1078,7 +1088,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             }
             g.moving = moving;
             g.stretch = at.altKey && moving.length >= 2;
-            g.targets = marksFor(new Set(ids));
+            g.targets = snapTargets();
             g.start = gestureStart(tracksNow());
             root.current?.setAttribute('data-drag', 'keys');
             showPeek(null);
@@ -1088,7 +1098,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (g.kind === 'bar') {
             const now = rowIndex.get(g.row.id);
             if (now?.kind === 'bar') g.row = now;
-            snapTargetsBar.current = marksFor(new Set([g.row.id]));
+            g.targets = snapTargets();
+            g.under = rowsKeys(g.row.id).map((id) => ({ id, t: keyIndex.get(id)!.key.t }));
             g.el = sheet.current ? [...sheet.current.querySelectorAll<HTMLElement>('[data-pu-bar]')].find((el) => el.getAttribute('data-pu-bar') === g.row.id) ?? null : null;
             g.style = g.el?.getAttribute('style') ?? '';
             root.current?.setAttribute('data-drag', 'bar');
@@ -1110,8 +1121,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           }
           if (g.kind === 'keys') {
             const raw = g.grab.t0 + at.dx / p;
-            const s = landAt(raw, at, g.targets);
-            const target = s.mark ? s.t : onFrame(s.t, fps);
+            const s = landAt(raw, at, 'key', g.targets, new Set(g.moving.map((m) => m.id)));
+            const target = s.t;
             const times = g.moving.map((m) => m.t0);
             const lo = Math.min(...times);
             const hi = Math.max(...times);
@@ -1150,8 +1161,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             const { from, to } = g.row;
             const edgeT = g.edge === 'end' ? to : from;
             const raw = edgeT + at.dx / p;
-            const s = landAt(raw, at, snapTargetsBar.current);
-            const target = s.mark ? s.t : onFrame(s.t, fps);
+            // Whether a bar's keys follow it is the consumer's: those that have moved with the inputs of this drag are
+            // carried by the bar, and it holds to what it carries no more than to itself.
+            const carried = g.under.filter((k) => keyNow(k.id)?.key.t !== k.t).map((k) => k.id);
+            const s = landAt(raw, at, 'bar', g.targets, new Set([g.row.id, ...carried]));
+            const target = s.t;
             const frame = 1 / fps;
             let span: BarSpan;
             if (g.edge === 'move') {
@@ -1288,7 +1302,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   shownRef.current = shown;
   const runIds = useRef(new Set<string>());
   const RULER_H$ = useRef(0);
-  const snapTargetsBar = useRef<Mark[]>([]);
 
   /**
    * The key a press means: of the keys of the lane pressed, the one whose drawn mark is nearest the pointer, within
@@ -1376,7 +1389,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         } else if (!chosenRef.current.has(row.id)) choose([row.id]);
         setFocusId(`bar:${row.id}`);
       }
-      gesture.current = { kind: 'bar', row, edge, el: null, style: '', span: null, sent: false, still: Boolean(row.locked), toggled };
+      gesture.current = { kind: 'bar', row, edge, el: null, style: '', span: null, sent: false, still: Boolean(row.locked), toggled, targets: [], under: [] };
       drag.press(event, el);
       return;
     }
