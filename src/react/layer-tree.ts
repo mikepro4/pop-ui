@@ -521,6 +521,8 @@ export function Layers(props: LayersProps): JSX.Element {
     const el = tree.current;
     const d = dragNow.current;
     if (!p || !el || !d || p.pitch <= 0 || !rowsNow.current.length) return;
+    // Nothing carried is left in the tree: no line comes back.
+    if (!d.ids.some((id) => indexNow.current.has(id))) return;
     const all = rowsNow.current;
     const box = el.getBoundingClientRect();
     const y = (p.clientY - box.top) / p.scale;

@@ -15,6 +15,8 @@ import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { IconButton } from './icon-button.ts';
 import { Value } from './value.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { Select } from './select.ts';
+import { Switch } from './toggle.ts';
 import type { Commit } from './types.ts';
 import { EyeIcon } from '../icons/icons.ts';
 
@@ -584,6 +586,137 @@ test('still coming: that many still rows; its words are the messages’', () => 
   assert.equal(grip('a').getAttribute('aria-label'), 'Alpha ordnen');
   assert.equal(dom.document.getElementById(row('a').getAttribute('aria-describedby')!)!.textContent, 'gewählt');
 });
+
+test('what is carried taken away under a drag: the line goes and none comes back; the first of several, the rest are carried and named', async () => {
+  const g = got();
+  const m = mount(h(List, { got: g }));
+  await down(grip('a'), 14);
+  await to(78);
+  act(() => put(['b', 'c', 'd', 'e']));
+  assert.equal(line().hidden, true);
+  await to(60);
+  assert.equal(line().hidden, true);
+  await up(60);
+  assert.equal(g.moves.length, 0);
+  m.unmount();
+  mount(h(List, { got: g, selected: ['a', 'b'] }));
+  await down(grip('a'), 14);
+  await to(20, 'mouse', false);
+  act(() => put(['b', 'c', 'd', 'e']));
+  await to(78);
+  await up(78);
+  assert.deepEqual([g.moves.map((c) => c.value.join('')), said()], [['cdbe'], 'Bravo moved to 3 of 4']);
+});
+
+test('a chosen item that has been turned off is not carried with the others', async () => {
+  const g = got();
+  mount(h(List, { got: g, selected: ['a', 'b', 'c'], item: (id) => (id === 'b' ? { disabled: true } : {}) }));
+  await down(grip('a'), 14);
+  await to(120);
+  assert.deepEqual(lifted(), ['Alpha', 'Charlie']);
+  await up(120);
+  assert.equal(g.moves[0]!.value.join(''), 'bdace');
+});
+
+test('a move the application refuses with false is not said', () => {
+  const g = got();
+  mount(h(List, { got: g, selected: ['b'], list: { onMove: (c) => (g.moves.push(c), false) as unknown as void } }));
+  const before = said();
+  press('ArrowDown', { altKey: true }, row('b'));
+  assert.deepEqual([g.moves.length, said()], [1, before]);
+});
+
+test('an item moved by the keys is followed: brought into view by scrolling its box, once it stands where it was put', () => {
+  const g = got();
+  const m = mount(h('div', { id: 'box', style: { overflowY: 'auto' } }, h(List, { got: g })));
+  const box = m.find('#box')!;
+  let top = 0;
+  Object.defineProperties(box, {
+    scrollHeight: { configurable: true, value: 140 },
+    clientHeight: { configurable: true, value: 56 },
+    scrollTop: { configurable: true, get: () => top, set: (v: number) => void (top = v) },
+  });
+  box.getBoundingClientRect = () => ({ left: 0, x: 0, top: 0, y: 0, width: 300, height: 56, right: 300, bottom: 56, toJSON() {} }) as DOMRect;
+  press('ArrowDown', { altKey: true }, row('b'));
+  assert.deepEqual([drawn(), top], ['acbde', 28]);
+});
+
+test('⌫ again before a store has answered asks for nothing twice; pressed anew, or back by an undo, the item is asked for again', () => {
+  const removes: string[] = [];
+  let show: (ids: string[]) => void = () => undefined;
+  function Slow() {
+    const [order, setOrder] = useState(IDS);
+    const [selected, setSelected] = useState(['b']);
+    show = setOrder;
+    return h(ListItem.List, { label: 'Lights', order, selected, onSelect: setSelected, onRemove: (ids) => void removes.push(ids.join('')) }, order.map((id) => h(ListItem, { key: id, id, label: NAMES[id]! })));
+  }
+  mount(h(Slow));
+  act(() => row('b').focus());
+  press('Backspace');
+  same(dom.document.activeElement, row('c'));
+  const again = press('Backspace');
+  assert.deepEqual([removes, again.defaultPrevented], [['b'], true], 'and the key is still the list’s');
+  click(row('b'));
+  press('Backspace', {}, row('b'));
+  assert.deepEqual(removes, ['b', 'b'], 'the application had kept it: asked for anew');
+  act(() => show(['a', 'c', 'd', 'e']));
+  act(() => show(IDS));
+  press('Backspace', {}, row('c'));
+  assert.deepEqual(removes, ['b', 'b', 'b'], 'gone and back');
+});
+
+test('↵ and Space on a grip go no further than it: an application’s Play on Space does not run', () => {
+  let heard = 0;
+  mount(h('div', { onKeyDown: () => void (heard += 1) }, h(List, { got: got() })));
+  const space = press(' ', {}, grip('b'));
+  press('Enter', {}, grip('b'));
+  assert.deepEqual([heard, space.defaultPrevented], [0, false], 'the browser presses the button by it');
+});
+
+test('a press on the words of a switch in an item chooses nothing', () => {
+  const g = got();
+  const m = mount(h(List, { got: g, child: () => h(Switch, { label: 'On', showLabel: true, defaultValue: false, onCommit() {} }) }));
+  const word = m.find('.pu-listitem[data-id="b"] label')!;
+  act(() => pointer(word, 'pointerdown', 0));
+  click(word);
+  assert.equal(g.selects.length, 0);
+});
+
+for (const provided of [false, true]) {
+  test(`a finger’s hold on a control of an item is that control’s: a switch, a select and a plain button lift nothing and open no menu; the lead’s place does${provided ? ' (inside a provider)' : ''}`, async () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const g = got();
+      const child = (id: string): ReactNode =>
+        id === 'a'
+          ? h(Switch, { label: 'On', defaultValue: false, onCommit() {} })
+          : id === 'b'
+            ? h(Select, { label: 'Kind', defaultValue: 'x', options: [{ value: 'x', label: 'X' }], onCommit() {} })
+            : h('span', { className: 'plain' }, 'words');
+      const list = h('div', { 'data-density': 'touch' }, h(List, { got: g, child, item: (id) => ({ lead: h('i', { className: 'swatch' }), ...(id === 'd' ? { actions: h('button', { className: 'push' }, 'x') } : {}) }) }));
+      const registry = defineMenus({ commands: { paste: { label: 'Paste', run: () => undefined } }, menus: { page: ['paste'] }, window: 'page' });
+      const m = mount(provided ? h(ContextMenuProvider, { registry, children: list }) : list);
+      const targets = [row('a').querySelector('input')!, row('b').querySelector('[role="combobox"]')!, row('c').querySelector('.plain')!, row('d').querySelector('.push')!];
+      for (const el of targets) {
+        await down(el, 42, 'touch');
+        act(() => mock.timers.tick(460));
+        assert.deepEqual(lifted(), [], el.className);
+        await up(42, 'touch');
+        act(() => mock.timers.tick(100));
+        assert.ok(!lines().includes('Remove'), el.className);
+        act(() => mock.timers.tick(2000));
+      }
+      assert.equal(g.selects.length, 0);
+      await down(m.find('.pu-listitem[data-id="e"] .swatch')!, 126, 'touch');
+      act(() => mock.timers.tick(460));
+      assert.deepEqual(lifted(), ['Echo']);
+      await up(126, 'touch');
+    } finally {
+      cleanup();
+      mock.timers.reset();
+    }
+  });
+}
 
 test('taken away under a drag: nothing committed, and nothing asks for another frame', async () => {
   const g = got();

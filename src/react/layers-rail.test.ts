@@ -246,6 +246,24 @@ test('a drag two places down commits once with from; Esc puts it back; a locked 
   assert.equal(g.move.length, 1, 'a locked tile drags nowhere');
 });
 
+test('the tile carried taken away: its line goes, and none comes back on the next move', async () => {
+  layout();
+  const g = got();
+  const m = mount(h(Rail, { got: g }));
+  const line = () => dom.document.querySelector<HTMLElement>('.pu-layersrail__drop')!;
+  await drag('a', [20, 2 * 28 + 2], false);
+  assert.equal(line().hidden, false);
+  m.render(h(Rail, { got: g, nodes: NODES.slice(1) }));
+  assert.equal(line().hidden, true);
+  const list = dom.document.querySelector('.pu-layersrail__tiles')!;
+  act(() => pointer(list, 'pointermove', 20, { y: 80 }));
+  await frame();
+  assert.equal(line().hidden, true);
+  act(() => pointer(list, 'pointerup', 20, { y: 80 }));
+  await frame();
+  assert.equal(g.move.length, 0);
+});
+
 test('a release far from the last move lands where the line showed; with no line shown, nothing moves', async () => {
   layout();
   const g = got();

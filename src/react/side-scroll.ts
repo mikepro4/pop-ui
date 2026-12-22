@@ -2,7 +2,7 @@
 // A row that scrolls sideways and hides its bar (a panel's tabs, a line of chips): the fade at its end goes once it is
 // scrolled there, the thing in hand is brought in clear of that fade by scrolling the row alone and never the page, and
 // a wheel turned up or down moves it along when its part says so.
-import { useRef, type DependencyList, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type DependencyList, type RefObject } from 'react';
 import { isRtl } from './float.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
@@ -31,6 +31,50 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   if (it.left < left) box.scrollLeft -= left - it.left;
   else if (it.right > right) box.scrollLeft += it.right - right;
   markEnd(box);
+}
+
+export type Reveal = {
+  /** The row's pointerdown, in the capture phase. */
+  press(): void;
+  /** Focus came to one of the row's things. */
+  focused(item: Element): void;
+  /** One of them was clicked. */
+  clicked(item: Element): void;
+};
+
+/**
+ * When the thing in hand is brought in: as focus comes to it from the keyboard, and for a press only once its click has
+ * landed. Brought in at the press's own focus, the row would move under the pointer, and the click of a thing cut at
+ * the row's end would fall on nothing. A press lasts until its click or, when it ended as a swipe and made none, until
+ * a key is next pressed anywhere.
+ */
+export function useReveal(row: RefObject<HTMLElement | null>, fade: string): Reveal {
+  const held = useRef<(() => void) | null>(null);
+  useEffect(() => () => held.current?.(), []);
+  return useMemo(() => {
+    const show = (item: Element): void => {
+      if (row.current) showWhole(row.current, item, fade);
+    };
+    return {
+      press() {
+        const view = row.current?.ownerDocument.defaultView;
+        if (held.current || !view) return;
+        const over = (): void => {
+          view.removeEventListener('keydown', over, true);
+          held.current = null;
+        };
+        held.current = over;
+        view.addEventListener('keydown', over, true);
+      },
+      focused(item) {
+        if (!held.current) show(item);
+      },
+      clicked(item) {
+        held.current?.();
+        show(item);
+      },
+    };
+  }, [row, fade]);
 }
 
 /**

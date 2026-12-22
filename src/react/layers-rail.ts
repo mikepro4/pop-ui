@@ -235,7 +235,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const placeTo = (): void => {
     const p = pressed.current;
     const el = list.current;
-    if (!p || !el || p.pitch <= 0) return;
+    // The tile carried has left the rail: no line comes back.
+    if (!p || !el || p.pitch <= 0 || !nodes.some((n) => n.id === p.id)) return;
     const box = el.getBoundingClientRect();
     const y = (p.clientY - box.top) / p.scale;
     p.to = Math.max(0, Math.min(nodes.length, Math.round(y / p.pitch)));
@@ -245,6 +246,9 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
       l.style.top = `${p.to * p.pitch - gap / 2}px`;
     }
   };
+  useBrowserLayoutEffect(() => {
+    if (carried !== null && !nodes.some((n) => n.id === carried) && line.current) line.current.hidden = true;
+  }, [nodes, carried]);
   const dragging = usePointerDrag<HTMLDivElement>({
     axis: 'y',
     afterHold: true,

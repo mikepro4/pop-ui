@@ -18,7 +18,7 @@ import {
 import { isRtl, watchSize } from './float.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
-import { showWhole, useSideScroll } from './side-scroll.ts';
+import { showWhole, useReveal, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -118,6 +118,9 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
     if (list.current) showWhole(list.current, el, '--pu-tabs-fade');
   };
 
+  // Focus brings a tab in when the keyboard gave it; a press, once its click has landed on the tab.
+  const shown = useReveal(list, '--pu-tabs-fade');
+
   // ⇧ with a wheel turned up or down scrolls a list that scrolls along its line (every system does not turn it sideways
   // itself), toward its end with a turn down; it never changes the view.
   useSideScroll(list, (event) => event.shiftKey && 'always', [fit.over, fit.form]);
@@ -178,10 +181,11 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
         'data-chosen': tab.id === chosen || undefined,
         'data-tab': tab.id,
         tabIndex: tab.id === stop ? 0 : -1,
-        onClick: () => {
+        onClick: (event: { currentTarget: HTMLElement }) => {
           if (!off) choose(tab.id);
+          shown.clicked(event.currentTarget);
         },
-        onFocus: (event: { currentTarget: HTMLElement }) => reveal(event.currentTarget),
+        onFocus: (event: { currentTarget: HTMLElement }) => shown.focused(event.currentTarget),
       },
       tab.icon !== undefined ? h('span', { className: 'pu-tabs__icon', 'aria-hidden': true }, drawIcon(tab.icon)) : null,
       h('span', { className: 'pu-tabs__word' }, tab.label),
@@ -214,6 +218,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
       'data-form': fit.form,
       'data-over': fit.over || undefined,
       onKeyDown,
+      onPointerDownCapture: shown.press,
       onPointerDown: hold.onPointerDown,
       onPointerMove: hold.onPointerMove,
       onPointerUp: hold.onPointerUp,

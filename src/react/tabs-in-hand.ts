@@ -17,7 +17,24 @@ export function tabsOnlyIn(list: HTMLElement, parts: string, inHand: (control: E
     taken.delete(el);
   };
   const Observer = list.ownerDocument.defaultView?.MutationObserver;
+  /** What the controls' own parts have written since: it is what each is given back. Says whether there is news. */
+  const read = (records: readonly MutationRecord[]): boolean => {
+    let news = false;
+    for (const r of records) {
+      if (r.type === 'attributes') {
+        const el = r.target as Element;
+        if (taken.has(el)) {
+          if (el.getAttribute('tabindex') === '-1') taken.set(el, '-1');
+          else taken.delete(el);
+        }
+        news = true;
+      } else if (Array.from(r.addedNodes).some((n) => n.nodeType === 1)) news = true;
+    }
+    return news;
+  };
   const again = (): void => {
+    // A part may have written its own in the very change that brought its item into hand: read before giving back.
+    read(watch?.takeRecords() ?? []);
     for (const [el, had] of taken) if (!list.contains(el)) taken.delete(el);
       else if (inHand(el)) giveBack(el, had);
     for (const part of list.querySelectorAll(parts)) {
@@ -30,28 +47,15 @@ export function tabsOnlyIn(list: HTMLElement, parts: string, inHand: (control: E
     // What was written here is not news.
     watch?.takeRecords();
   };
-  const heard = (records: MutationRecord[]): void => {
-    let news = false;
-    for (const r of records) {
-      if (r.type === 'attributes') {
-        // Written by its own part: what it says now is what it is given back.
-        const el = r.target as Element;
-        if (taken.has(el)) {
-          const now = el.getAttribute('tabindex');
-          if (now === '-1') taken.set(el, now);
-          else taken.delete(el);
-        }
-        news = true;
-      } else if (Array.from(r.addedNodes).some((n) => n.nodeType === 1)) news = true;
-    }
-    if (news) again();
-  };
-  const watch = Observer ? new Observer(heard) : null;
+  const watch = Observer ? new Observer((records) => {
+    if (read(records)) again();
+  }) : null;
   watch?.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ['tabindex'] });
   again();
   return {
     again,
     stop() {
+      read(watch?.takeRecords() ?? []);
       watch?.disconnect();
       for (const [el, had] of taken) giveBack(el, had);
     },

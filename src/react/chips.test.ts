@@ -337,6 +337,60 @@ test('one row that scrolls: marked over its room and at its end; the chip focuse
   assert.ok(box.hasAttribute('data-end'));
 });
 
+test('a press on a chip cut at the row’s end: the row holds still until the click has landed, then brings it in', () => {
+  const g = got();
+  const m = mount(h(Many, { got: g, more: { scroll: true } }));
+  const box = m.find('.pu-chips')!;
+  let left = 0;
+  Object.defineProperties(box, { scrollWidth: { configurable: true, value: 400 }, clientWidth: { configurable: true, value: 200 }, scrollLeft: { configurable: true, get: () => left, set: (v: number) => void (left = v) } });
+  const at = (x: number, width: number) => ({ left: x, top: 0, right: x + width, bottom: 24, width, height: 24, x, y: 0, toJSON() {} }) as DOMRect;
+  box.getBoundingClientRect = () => at(0, 200);
+  chip(4).getBoundingClientRect = () => at(180 - left, 50);
+  for (const pointerType of ['mouse', 'touch']) {
+    left = 0;
+    act(() => pointer(chip(4), 'pointerdown', 190, { pointerType }));
+    act(() => pointer(chip(4), 'pointerup', 190, { pointerType }));
+    act(() => chip(4).focus());
+    assert.equal(left, 0, `${pointerType}: still under it`);
+    click(chip(4));
+    assert.equal(left, 30, `${pointerType}: brought in`);
+    act(() => chip(4).blur());
+  }
+  assert.deepEqual(values(g).map((v) => v[0]), [['film'], []]);
+});
+
+test('a press while an arrow is held: the arrow’s own commit, then the press’s from where it had got to', () => {
+  const g = got();
+  mount(h(One, { got: g }));
+  act(() => chip(0).focus());
+  down(chip(0), 'ArrowRight');
+  click(chip(4));
+  up(dom.document.activeElement!, 'ArrowRight');
+  assert.deepEqual(values(g), [['shape', 'text'], ['film', 'shape']]);
+});
+
+test('the chosen chip turned off: the tab stop is the first that can be pressed', () => {
+  mount(h(One, { got: got(), start: 'old' }));
+  assert.deepEqual(stops(), ['Text12']);
+});
+
+test('a phone’s own contextmenu on a chip that is off is its hold: the reason once, and nothing of what is round it', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let round = 0;
+    const m = mount(h('div', { 'data-density': 'touch', onContextMenu: () => void (round += 1) }, h(Many, { got: got() })));
+    act(() => pointer(chip(3), 'pointerdown', 40, { pointerType: 'touch', pointerId: 3 }));
+    const event = new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'pointerType', { value: 'touch' });
+    fire(chip(3), event);
+    act(() => mock.timers.tick(460));
+    assert.deepEqual([event.defaultPrevented, round, m.all('.pu-sheetmenu__line').length], [true, 0, 1]);
+  } finally {
+    cleanup();
+    mock.timers.reset();
+  }
+});
+
 test('a right click opens nothing of the browser’s; inside a provider the surface’s menu, on a chip that is off too', () => {
   const m = mount(h(Many, { got: got() }));
   assert.equal(rightClick(chip(0)).defaultPrevented, true);

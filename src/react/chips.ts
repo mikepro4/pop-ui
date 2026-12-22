@@ -34,7 +34,7 @@ import type { KindHue } from './layer-tree-model.ts';
 import { useListsMessages } from './lists-messages.ts';
 import { partMenu, placeOf, type MenuPlace } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
-import { overflows, showWhole, useSideScroll } from './side-scroll.ts';
+import { overflows, useReveal, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -280,6 +280,9 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
   }, [scroll, options, loading]);
   useSideScroll(root, (event, box) => (scroll ? wheelTurns(event, box) : false), [scroll, options, loading]);
 
+  // Focus brings a chip in when the keyboard gave it; a press, once its click has landed on the chip.
+  const shown = useReveal(root, '--pu-chips-fade');
+
   // The one tab stop: while the keyboard is in the group, the chip it is on; else the chosen chip, or the first.
   const [inHand, setInHand] = useState<T | null>(null);
   const open = (o: ChipOption<T> | undefined): boolean => o !== undefined && !isOff(o);
@@ -309,7 +312,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
             onPress: () => press(option),
             onFocus: (el: HTMLElement) => {
               setInHand(option.value);
-              if (scroll && root.current) showWhole(root.current, el, '--pu-chips-fade');
+              if (scroll) shown.focused(el);
             },
             ref: (el: HTMLElement | null) => void (el ? chips.set(option.value, el) : chips.delete(option.value)),
           }),
@@ -331,6 +334,11 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
         className: cx('pu-chips', props.className),
         'data-scroll': scroll || undefined,
         'data-disabled': off || undefined,
+        onPointerDownCapture: shown.press,
+        onClick: (event: ReactMouseEvent) => {
+          const at = (event.target as Element).closest('.pu-chips__chip');
+          if (scroll && at && root.current?.contains(at)) shown.clicked(at);
+        },
         // Its row's, or the surface's: a chip has no menu.
         onContextMenu: neverTheBrowsers,
         onKeyDown,

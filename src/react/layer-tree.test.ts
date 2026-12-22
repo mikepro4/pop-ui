@@ -1193,6 +1193,11 @@ test('rows changed from outside under a drag: the line is drawn again where the 
     m.render(h(Host, { got, nodes: TREE.filter((n) => n.id !== gone) }));
     assert.equal(line().hidden, true, `${gone} gone: no line`);
     assert.ok(dom.document.querySelector('.pu-layerrow[data-into]') === null, `${gone} gone: no ring`);
+    if (gone === 'a') {
+      act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointermove', 20, { y: 1 * 28 + 24 }));
+      await frame();
+      assert.equal(line().hidden, true, 'nothing carried is left: no line comes back on the next move');
+    }
     await release(1 * 28 + 20);
     assert.equal(got.move.length, sent, `${gone} gone: nothing moves`);
   }

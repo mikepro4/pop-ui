@@ -41,7 +41,7 @@ import { diamond } from './keyframe.ts';
 import { moveLayers, stepLayers, type LayerNode } from './layer-tree-model.ts';
 import { byPointer } from './lift-guard.ts';
 import { useListsMessages } from './lists-messages.ts';
-import { typedFieldAt } from './menu-host.ts';
+import { controlAt, typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
@@ -57,9 +57,11 @@ export type ListItemProps = {
   /** The item's lasting id: keys, links and menus address the item by it, never by its place. */
   id: string;
   label: string;
-  /** Before the name: a swatch, a kind tile. */
+  /** Before the name: a swatch, a kind tile. A mark, which takes no press of its own: under a finger the grip's target
+   *  reaches over it. */
   lead?: ReactNode;
-  /** One inline control (its strength), before the actions, `--pu-listitem-control` wide. */
+  /** One inline control (its strength), before the actions, `--pu-listitem-control` wide. A hold on it, or on any button of the item, is its
+   *  own and never lifts the item: the grip, the name and the item's bare ground do. */
   children?: ReactNode;
   /** Toggles as IconButtons (hide, lock), in kept space; one that is on (`pressed`) shows at rest. */
   actions?: ReactNode;
@@ -132,7 +134,7 @@ const ListContext = createContext<InList | null>(null);
 const NOTHING: ReadonlySet<string> = new Set();
 const ROW = '.pu-listitem__row';
 /** What a press inside an item's control presses, rather than the item. */
-const PRESSED = 'button, a[href], select, summary, input:is([type="checkbox"], [type="radio"]), [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="option"]';
+const PRESSED = 'label, button, a[href], select, summary, input:is([type="checkbox"], [type="radio"]), [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="option"]';
 /** Travel (px) past which a press on an item's control was a scrub, not a press. */
 const STILL = 3;
 
@@ -142,6 +144,8 @@ const never = (): boolean => false;
 
 type Drop = { target: string; where: 'before' | 'after' };
 type Press = {
+  /** The list's own window, whose frames a carry asks for. */
+  view: Window;
   pointerId: number;
   id: string;
   grip: boolean;
@@ -225,6 +229,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     return all.slice(Math.min(a < 0 ? b : a, b), Math.max(a, b) + 1).filter((x) => !entries.get(x)?.disabled);
   };
   const choose = (id: string, event: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean } = {}): void => {
+    askAnew(id);
     if (entries.get(id)?.disabled) return;
     const now = chosenNow();
     if (multiple && event.shiftKey && anchor.current !== null && order.includes(anchor.current)) {
@@ -274,6 +279,12 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   };
 
   // --------------------------------------------------------------------------------------------- removing
+  /** Asked to be taken out, and still here: a store that has not answered yet is not asked again. Until the item is
+   *  pressed, reached or its menu opened anew (the application kept it), or it has left (and may come back by an undo). */
+  const asked = useRef(new Set<string>()).current;
+  const askAnew = (id: string): void => {
+    if (asked.has(id)) asked.clear();
+  };
   const removes = (id: string): boolean => {
     const e = entries.get(id);
     return Boolean(e && !e.disabled && (latest.current.onRemove || e.remove));
@@ -281,7 +292,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   /** One act: the keyboard, if one of them has it, goes to the item that takes their place, then they are taken out. */
   const remove = (ids: readonly string[]): void => {
     const all = latest.current.order;
-    const going = all.filter((id) => ids.includes(id) && removes(id));
+    const going = all.filter((id) => ids.includes(id) && removes(id) && !asked.has(id));
     if (!going.length) return;
     const active = root.current?.ownerDocument.activeElement ?? null;
     if (going.some((id) => entries.get(id)?.row?.contains(active))) {
@@ -289,6 +300,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       const after = all.slice(all.indexOf(going[going.length - 1]!)).find(stays) ?? all.slice(0, all.indexOf(going[0]!)).findLast(stays);
       if (after !== undefined) focusRow(after);
     }
+    for (const id of going) asked.add(id);
     if (latest.current.onRemove) latest.current.onRemove(going);
     else for (const act of going.map((id) => entries.get(id)?.remove)) act?.();
   };
@@ -310,6 +322,12 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     const p = pressed.current;
     const list = root.current;
     if (!p || !list) return;
+    // Nothing carried is left: no line.
+    if (!p.ids.length) {
+      p.drop = null;
+      placeLine(null);
+      return;
+    }
     const rows = latest.current.order.flatMap((id) => {
       const row = entries.get(id)?.row;
       return row ? [{ id, box: row.getBoundingClientRect() }] : [];
@@ -327,9 +345,11 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   // Items changed from outside under a drag: aimed again at what is under the pointer now, the line drawn there in the
   // same frame, so it still says where the drop lands. What it aimed at gone, or what is carried: the line goes.
   useBrowserLayoutEffect(() => {
+    for (const id of asked) if (!order.includes(id)) asked.delete(id);
     const p = pressed.current;
-    if (!p?.drop) return;
+    if (!p) return;
     p.ids = p.ids.filter((id) => order.includes(id));
+    if (!p.drop) return;
     if (p.ids.length && order.includes(p.drop.target)) {
       aim();
       return;
@@ -340,7 +360,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   const carrying = useRef(false);
   const endDrag = (): void => {
     const p = pressed.current;
-    if (p?.frame) cancelAnimationFrame(p.frame);
+    if (p?.frame) p.view.cancelAnimationFrame(p.frame);
     pressed.current = null;
     carrying.current = false;
     placeLine(null);
@@ -353,7 +373,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     if (!p || !root.current) return;
     const box = scrollerRound(root.current);
     if (box && scrollByEdge(box, p.clientY, p.edge)) aim();
-    p.frame = requestAnimationFrame(autoscroll);
+    p.frame = p.view.requestAnimationFrame(autoscroll);
   };
   const dragging = usePointerDrag<HTMLDivElement>({
     afterHold: true,
@@ -373,7 +393,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
       p.edge = parseFloat(getComputedStyle(list).getPropertyValue('--pu-listitem-scroll-edge')) || 24;
       carrying.current = true;
       setLifted(new Set(p.ids));
-      p.frame = requestAnimationFrame(autoscroll);
+      p.frame = p.view.requestAnimationFrame(autoscroll);
       return true;
     },
     onMove: (point) => {
@@ -414,8 +434,11 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     pressed.current = null;
     const hit = at(event.target);
     if (!list || !hit || hit.inner) return;
+    const view = list.ownerDocument.defaultView;
+    if (!view) return;
     const box = list.getBoundingClientRect();
     pressed.current = {
+      view,
       pointerId: event.pointerId,
       id: hit.id,
       grip: hit.part === 'grip',
@@ -452,7 +475,9 @@ export function ListItems(props: ListItemsProps): JSX.Element {
   };
   const onFocus = (event: { target: EventTarget }): void => {
     const hit = at(event.target);
-    if (hit && hit.id !== focused) setFocused(hit.id);
+    if (!hit) return;
+    askAnew(hit.id);
+    if (hit.id !== focused) setFocused(hit.id);
   };
 
   // ---------------------------------------------------------------------------------------------- the keys
@@ -534,6 +559,7 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     movable: Boolean(props.onMove),
     removable: Boolean(props.onRemove),
     menuOpens: (id) => {
+      askAnew(id);
       setFocused(id);
       if (!carrying.current) setLifted(NOTHING);
       if (!chosenNow().includes(id)) choose(id);
@@ -609,18 +635,30 @@ function Item(props: ListItemProps): JSX.Element {
             ...(removable && menu?.length ? [{ type: 'separator' } as const] : []),
             ...(removable ? [{ id: 'remove', label: words.remove, keys: '⌫', danger: true, onSelect: () => (list ? list.remove(id) : onRemove?.()) }] : []),
           ];
+  /** A press lands on a control of the item: all of its control's place, or a button, a field or a link elsewhere in it
+   *  but the grip. A finger's hold there is that control's. */
+  const ofControl = (target: Element): boolean => {
+    const mine = (el: Element | null): boolean => Boolean(el && el !== row.current && row.current?.contains(el));
+    const control = controlAt(target);
+    return mine(target.closest('.pu-listitem__control')) || (mine(control) && !control!.classList.contains('pu-listitem__grip'));
+  };
   // Focus goes back to the ⋯ when that opened it, else to the item.
   const from = useRef<HTMLElement | null>(null);
-  const owned = useOwnMenu(row, lines, 'listitem', { name: label, before: () => latest.current.list?.menuOpens(id), from: () => from.current });
+  const owned = useOwnMenu(row, lines, 'listitem', {
+    name: label,
+    before: () => latest.current.list?.menuOpens(id),
+    from: () => from.current,
+    accepts: (target, how) => how !== 'touch' || !ofControl(target),
+  });
   const hasMenu = lines === false ? owned.joined : lines.length > 0;
   // An item that is off keeps the room of its ⋯, so that every item's control and toggles stand in one column.
   const keepsMore = stands && menu !== false && Boolean(menu?.length || onRemove || list?.removable);
   const movable = Boolean(list?.movable) && !stands;
-  // A finger or a pen held still: the item lifts, a carry may follow, and a still release opens the menu. A control
-  // inside that answers its own hold (a value's menu) is left to it, and so are words being typed.
+  // A finger or a pen held still on the grip, the name or the item's ground: the item lifts, a carry may follow, and a
+  // still release opens the menu. On a control inside it the hold is that control's, whether it answers it or not.
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => latest.current.list?.lift(id) } : {}),
-    accept: (at) => (movable || hasMenu) && !typedFieldAt(at.target),
+    accept: (at) => (movable || hasMenu) && !ofControl(at.target),
     yieldInside: true,
   });
   // A press on the ⋯ of an open menu closes it (the menu's own press outside does) and does not open it again.
