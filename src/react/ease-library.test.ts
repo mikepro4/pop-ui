@@ -231,6 +231,22 @@ test('the strip leads with what it is given, under those names; then the starred
   t.unmount();
 });
 
+test('a pick the consumer did not take leaves nothing: not said, and not one of the recent', () => {
+  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  let takes = false;
+  const picks = (): string[] => [...dom.document.querySelectorAll('.pu-easelibrary__pick')].map((p) => p.getAttribute('aria-label')!);
+  const t = library({ layout: 'strip', first: [{ name: 'Even', ease: 'linear' }], defaultStarred: ['in', 'out'], onPick: () => takes });
+  const before = picks();
+  act(() => t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__pick')[2]!.click());
+  assert.deepEqual([picks(), dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? ''], [before, '']);
+  takes = true;
+  act(() => t.q('.pu-easelibrary__all').click());
+  const row = [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')].find((el) => el.textContent!.includes('Spring, calm'))!;
+  act(() => row.click());
+  assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent, 'Easing: Spring, calm');
+  t.unmount();
+});
+
 test('the strip puts back what was as the keyboard leaves it, not from one pick to the next', () => {
   const t = library({ layout: 'strip', recent: ['in', 'out'] });
   const [one, two] = [...t.host.querySelectorAll<HTMLElement>('.pu-easelibrary__pick')];

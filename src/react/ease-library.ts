@@ -51,7 +51,7 @@ export type EaseLibraryProps = {
   value?: Ease;
   /** Resting on one: wear it (null when the pointer leaves). */
   onPreview?(ease: Ease | null): void;
-  /** A press keeps it. */
+  /** A press keeps it. Return `false` when you do not take it: then it is not one of the recent, and is not said. */
   onPick(ease: Ease): void;
   /** The consumer's own saved curves: their data, their shelf. */
   own?: readonly OwnEase[];
@@ -188,8 +188,9 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
     previewing.current = false;
     worn.current = null;
     setShown(null);
+    // One that was not taken leaves nothing: it is not one of the recent, and is not said.
+    if ((told.current.onPick(item.ease) as unknown) === false) return;
     if (!told.current.recent) setOwnRecent((now) => [item.ease, ...now.filter((e) => e !== item.ease)].slice(0, RECENT_KEPT));
-    told.current.onPick(item.ease);
     announce(words.easingIs(item.name), doc());
   };
   const setStar = (preset: EasePreset, on: boolean): void => {
