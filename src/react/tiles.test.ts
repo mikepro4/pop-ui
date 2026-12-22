@@ -423,10 +423,13 @@ test('with the tile’s own tooltip showing, one Esc takes the preview back and 
   assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
 });
 
-test('inside a modal popover a preview’s Esc is its own: the preview goes, the popover stays', () => {
+test('inside a modal popover a preview’s Esc is its own: the preview goes, the popover stays', async () => {
   const h1 = heard();
-  mount(h(Popover, { label: 'Pick', open: true, modal: true, onOpenChange: (open: boolean) => h1.cancels.push(['popover', String(open)]), children: h(Chooser, { heard: h1, preview: true }) }));
+  // No tooltip warm from an earlier one: the popover is the top layer.
+  await wait(450);
+  mount(h(Popover, { label: 'Pick', open: true, modal: true, initialFocus: 'none', onOpenChange: (open: boolean) => h1.cancels.push(['popover', String(open)]), children: h(Chooser, { heard: h1, preview: true }) }));
   move(null, tile('b'));
+  assert.ok(dom.document.querySelector('[role="tooltip"]') === null);
   fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
   assert.deepEqual(h1.cancels.map((c) => c[0]), ['a'], 'the preview went; the popover heard nothing');
 });
