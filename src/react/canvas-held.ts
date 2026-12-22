@@ -4,7 +4,8 @@
 // two are told apart here, by the boxes alone:
 //
 //   given while it is being told           its own answer, whatever it is
-//   as it was before, or as it was told    its own, now or late
+//   as it was before, or as it was told    its own, now or late (before: also what the gesture before this one was told
+//                                          at its end, which a slow application may give only now)
 //   anything else                          somebody else's; but from an application that answers late, only what lies
 //                                          farther from the way the things have gone than that way is long (a limit
 //                                          it keeps them to, or a grid, is told no sooner than the rest)
@@ -55,23 +56,27 @@ export function takeHold(hit: HitTest, ids: readonly string[], boxOf: (id: strin
 }
 
 export type Watch = {
+  /** A gesture takes hold: every box its things may be given at then, whatever comes of it. */
+  begin(before: readonly Boxes[]): void;
   /** The application is told of these. */
   told(boxes: Boxes): void;
-  /** Whether what it gives now is its own doing; `answering`: it gave it as it was being told. */
-  own(given: Boxes, answering: boolean): boolean;
+  /** What it gives now: things as they were, its answer, or neither (null: somebody else's). `answering`: it gives it as
+   *  it is being told. */
+  read(given: Boxes, answering: boolean): 'before' | 'answer' | null;
 };
 
-/** So many of the last tellings may still come back: two seconds of them. */
+/** So many of the last tellings may still come back: two seconds of them; and of the gesture before, its last. */
 const KEPT = 120;
+const LEFT = 12;
 
-/** Watches things from the start of a gesture: `began` is every box they may be given at then. */
-export function watchHeld(began: readonly Boxes[]): Watch {
-  const known: Boxes[] = [...began];
-  /** How the application has answered so far: as it is told, or later. */
+export function watchHeld(): Watch {
+  let before: readonly Boxes[] = [];
+  let told: Boxes[] = [];
+  /** How the application has answered in this gesture: as it is told, or later. */
   let answers: 'at once' | 'late' | null = null;
   const keep = (boxes: Boxes): void => {
-    known.push(boxes);
-    if (known.length > began.length + KEPT) known.splice(began.length, 1);
+    told.push(boxes);
+    if (told.length > KEPT) told.shift();
   };
   const isIn = (all: readonly Boxes[], id: string, box: Box): boolean => {
     for (let i = all.length - 1; i >= 0; i -= 1) {
@@ -83,25 +88,26 @@ export function watchHeld(began: readonly Boxes[]): Watch {
   /** Between the least and the most a number has been, or as far beyond them again. */
   const alongTheWay = (id: string, box: Box): boolean =>
     (['x', 'y', 'w', 'h', 'turn'] as const).every((side) => {
-      const been = known.flatMap((boxes) => boxes[id]?.[side] ?? []);
+      const been = [...before, ...told].flatMap((boxes) => boxes[id]?.[side] ?? []);
       const [least, most, is] = [Math.min(...been, Infinity), Math.max(...been, -Infinity), box[side] ?? 0];
       return been.length === 0 ? near(is, 0) : is >= least - (most - least) - DUST && is <= most + (most - least) + DUST;
     });
   return {
+    begin(given) {
+      before = [...given, ...told.slice(-LEFT)];
+      told = [];
+      answers = null;
+    },
     told: keep,
-    own(given, answering) {
+    read(given, answering) {
       const ids = Object.keys(given);
-      const changed = ids.some((id) => !isIn(began, id, given[id]!));
-      if (ids.every((id) => isIn(known, id, given[id]!))) {
-        if (changed) answers ??= answering ? 'at once' : 'late';
-        return true;
-      }
-      if (answering) {
+      if (ids.every((id) => isIn(before, id, given[id]!))) return 'before';
+      if (ids.every((id) => isIn(told, id, given[id]!) || isIn(before, id, given[id]!))) answers ??= answering ? 'at once' : 'late';
+      else if (answering) {
         answers = 'at once';
         keep(given);
-        return true;
-      }
-      return answers === 'late' && ids.every((id) => alongTheWay(id, given[id]!));
+      } else if (answers !== 'late' || !ids.every((id) => alongTheWay(id, given[id]!))) return null;
+      return 'answer';
     },
   };
 }
