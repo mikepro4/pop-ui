@@ -194,6 +194,9 @@ type Find = {
 /** How much longer than it should a letter that lands after the search was closed may stand (ms), before it is taken for a
  *  query of the page's own: as long as HoldCommits waits. */
 export const LATE_MOST = HOLD_MOST;
+/** The longest a letter is taken to be on its way (ms): one sent before that and not answered never landed (a store that
+ *  answers only the last), however long the search then stayed open. */
+export const WAY_MOST = 1000;
 const NOTHING_LATE: { stood: string; late: ReadonlyMap<string, number> } = { stood: '', late: new Map() };
 
 /**
@@ -244,7 +247,7 @@ function useFind(search: InspectorSearch | undefined, words: InspectorMessages):
       setOpened(false);
       const now = performance.now();
       const late = new Map<string, number>();
-      for (const one of sent.current) if (one.query !== '' && !late.has(one.query)) late.set(one.query, now - one.at);
+      for (const one of sent.current) if (one.query !== '' && !late.has(one.query)) late.set(one.query, Math.min(now - one.at, WAY_MOST));
       setCleared({ stood: query, late });
       if ((sent.current.at(-1)?.query ?? query) !== '') tell('');
     });

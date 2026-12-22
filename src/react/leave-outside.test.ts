@@ -330,6 +330,58 @@ test('two texts in one sheet: going from one to the other keeps the first, and s
   }
 });
 
+test('a text left for any sheet that is not a menu’s is left: one beside it, and the one its popover was opened from', async () => {
+  for (const where of ['a page beside a sheet', 'another sheet', 'a popover opened from a sheet'] as const) {
+    const probe = newProbe<string>('C', 'Title');
+    const sheet = (children: ReactNode, name: string): ReactNode => h(Sheet, { key: name, modal: false, title: name, defaultDetent: 'half', children });
+    const next = h('button', { type: 'button', id: 'next' });
+    mount(
+      h(App, {
+        probe: probe as never,
+        children: (c) => {
+          const text = h(Part, { kind: 'TextField', c });
+          if (where === 'a page beside a sheet') return h('div', null, text, sheet(next, 'S'));
+          if (where === 'another sheet') return h('div', null, sheet(text, 'T'), sheet(next, 'S'));
+          return sheet(h('div', null, h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button' }), children: text }), next), 'S');
+        },
+      }),
+    );
+    const input = doc.querySelector<HTMLInputElement>('input')!;
+    act(() => input.focus());
+    await typeInto(input, 'Titles');
+    act(() => doc.getElementById('next')!.focus());
+    assert.deepEqual([probe.commits.map((c) => c.value), probe.cancels.length], [['Titles'], 0], where);
+    cleanup();
+    await frame();
+    assert.deepEqual([probe.commits.length, probe.cancels.length], [1, 0], `${where}, all of it gone: nothing more`);
+  }
+});
+
+test('typed, a submenu of its menu open, then a press outside them all: one commit', async () => {
+  const probe = newProbe<string>('E', 'Title');
+  const menu = [{ id: 'size', label: 'Size', items: [{ id: 'auto', label: 'Auto', onSelect() {} }] }];
+  mount(
+    h(App, {
+      probe: probe as never,
+      children: (c) =>
+        h('div', null, h('p', { id: 'page' }), h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button' }), children: h(ValueRow.Custom, { label: 'Name', menu, children: h(TextField, { label: 'Name', ...c } as never) }) })),
+    }),
+  );
+  act(() => field().focus());
+  await typeInto(field(), 'Titles');
+  rightClick(field());
+  const line = doc.querySelector<HTMLElement>('[data-pu-line="size"]')!;
+  fire(line, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  act(() => line.focus());
+  typeKey(line, 'ArrowRight');
+  assert.equal(doc.activeElement?.closest('[data-pu-menu-level]')?.getAttribute('data-pu-menu-level'), '1', 'the submenu has the keyboard');
+  outside();
+  await frame();
+  assert.ok(doc.querySelector('.pu-popover') === null && doc.querySelector('[role="menu"]') === null);
+  assert.equal(probe.cancels.length, 0);
+  holds(await judge(probe, { reference: 'Titles' }), 'a submenu open');
+});
+
 test('an application that keeps a sheet open though its scrim was pressed keeps the keyboard in it, the typing kept', async () => {
   const probe = newProbe<string>('E', 'Title');
   mount(h(App, { probe: probe as never, children: (c) => h(Sheet, { modal: true, closable: true, title: 'S', detent: 'half', onDetent: () => undefined, children: h(Part, { kind: 'TextField', c }) }) }));

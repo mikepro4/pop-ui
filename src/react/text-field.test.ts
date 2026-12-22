@@ -640,6 +640,21 @@ test('under a finger the larger field is a modal sheet at full; Done keeps the t
   assert.deepEqual(to.commits.map((c) => c.value), ['Longer', 'Longest']);
 });
 
+test('under a finger, typed in the row and then on in the larger field: one session, one commit', async () => {
+  const to = heard();
+  const m = mount(h(One, { heard: to, row: {}, start: 'Long' }), (host) => host.setAttribute('data-density', 'touch'));
+  Object.defineProperty(input(), 'scrollWidth', { configurable: true, value: 300 });
+  Object.defineProperty(input(), 'clientWidth', { configurable: true, value: 100 });
+  focusByKeys(input());
+  await typeInto(input(), 'Longer');
+  act(() => m.find('.pu-textfield__end--expand button')!.click());
+  same(dom.document.activeElement, large());
+  assert.equal(to.commits.length, 0, 'the field was left for its own larger one');
+  await typeInto(large() as unknown as HTMLInputElement, 'Longest');
+  press(m.find('.pu-sheet__done')!, { pointerType: 'touch' });
+  assert.deepEqual([to.commits.map((c) => [c.from, c.value]), to.cancels.length], [[['Long', 'Longest']], 0]);
+});
+
 test('an edit of the one line keeps the breaks it did not reach', () => {
   const text = 'one\ntwo\r\nthree';
   const shown = 'one two  three';

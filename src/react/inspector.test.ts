@@ -10,7 +10,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
-import { Inspector, LATE_MOST, SAY_AFTER, type InspectorProps, type InspectorRailProps, type InspectorSubject } from './inspector.ts';
+import { Inspector, LATE_MOST, SAY_AFTER, WAY_MOST, type InspectorProps, type InspectorRailProps, type InspectorSubject } from './inspector.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { PanelGroup } from './panel-group.ts';
 import { Popover } from './popover.ts';
@@ -37,14 +37,14 @@ const NONE: InspectorSubject = { kind: 'none', name: 'Frame 1', icon: Icon };
 
 const MENU = [{ id: 'rename', label: 'Rename', onSelect() {} }];
 type Heard = { tabs: string[]; queries: string[] };
-type Props = Partial<Omit<InspectorProps<View>, 'search' | 'children'>> & { heard?: Heard; find?: boolean; start?: string; late?: boolean | 'debounced' | number; rows?: (view: View, query: string) => ReactNode; found?: (query: string) => number };
+type Props = Partial<Omit<InspectorProps<View>, 'search' | 'children'>> & { heard?: Heard; find?: boolean; start?: string; late?: boolean | 'debounced' | number; lateClear?: number; rows?: (view: View, query: string) => ReactNode; found?: (query: string) => number };
 /** What a late store has been told and has not answered yet. */
 const waiting: (() => void)[] = [];
 let setSubject: (subject: InspectorSubject) => void = () => {};
 let setQueryFrom: (query: string) => void = () => {};
 
 function Page(props: Props): ReactNode {
-  const { heard, find = true, start = '', late = false, rows, found, ...more } = props;
+  const { heard, find = true, start = '', late = false, lateClear, rows, found, ...more } = props;
   const [tab, setTab] = useState<View>(props.tab ?? 'design');
   const [query, setQuery] = useState(start);
   const [subject, set] = useState<InspectorSubject>(props.subject ?? ONE);
@@ -69,7 +69,7 @@ function Page(props: Props): ReactNode {
             onQuery: (q: string) => {
               heard?.queries.push(q);
               if (late === 'debounced') waiting.length = 0;
-              if (typeof late === 'number') setTimeout(() => setQuery(q), late);
+              if (typeof late === 'number') setTimeout(() => setQuery(q), q === '' ? (lateClear ?? late) : late);
               else if (late) waiting.push(() => setQuery(q));
               else setQuery(q);
             },
@@ -389,6 +389,41 @@ test('a store 600 ms late: letters that land after Esc stand as long as they wer
   // All of it has landed: one of those letters, from the page now, is the page's.
   act(() => setQueryFrom('gl'));
   assert.ok(finding());
+});
+
+test('the query that stood at Esc, sent again a moment before it, does not open the search though its clearing is slower than the letters', async () => {
+  const pass = clock();
+  mount(h(Page, { late: 300, lateClear: 1500 }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  pass(400);
+  await typeInto(field()!, 'gl');
+  pass(50);
+  await typeInto(field()!, 'g');
+  pass(50);
+  typeKey(field()!, 'Escape');
+  for (let i = 0; i < 34; i += 1) {
+    pass(50);
+    assert.ok(!finding(), `${(i + 1) * 50} ms after Esc`);
+  }
+  assert.ok(doc.getElementById('row-design'), 'cleared at last');
+});
+
+test('a letter that never landed, however long ago it was sent: the page’s own same query opens the search within a second and a half', async () => {
+  const pass = clock();
+  waiting.length = 0;
+  mount(h(Page, { late: 'debounced' }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  await typeInto(field()!, '');
+  pass(3000);
+  typeKey(field()!, 'Escape');
+  answerAll();
+  act(() => setQueryFrom('g'));
+  pass(WAY_MOST + LATE_MOST - 50);
+  assert.ok(!finding(), 'it could still be the letter on its way');
+  pass(50);
+  assert.ok(finding(), 'it is the page’s, however long the search had been open');
 });
 
 test('Esc before a letter has landed: a query of the page’s own opens the search after it, one of the letters sent a moment later', async () => {
