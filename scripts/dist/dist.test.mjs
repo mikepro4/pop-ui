@@ -423,3 +423,41 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     }
   }
 });
+
+test('from dist, the layers render on a server: the tree with its counted rows, and the rail', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const react = await import(pathToFileURL(path.join(dist, 'react/index.js')).href);
+  for (const name of ['Layers', 'LayerRow', 'LayersRail']) assert.equal(typeof draft[name], 'function', name);
+  assert.equal(typeof react.useVirtualRows, 'function');
+  const kinds = { text: { name: 'Text', icon: h('svg'), hue: 1 }, group: { name: 'Group', icon: h('svg'), hue: 'group' } };
+  const nodes = [{ id: 'a', kind: 'text', name: 'Title' }, { id: 'g', kind: 'group', name: 'Small', children: [{ id: 'b', kind: 'text', name: 'Price is' }] }];
+  const html = renderToString(h('div', null, h(draft.Layers, { nodes, kinds, selected: ['b'], onSelect() {} }), h(draft.LayersRail, { nodes, kinds, selected: [], onSelect() {}, onOpen() {} })));
+  assert.match(html, /role="tree" class="pu-layers__tree" aria-label="Layers" aria-multiselectable="true"/);
+  assert.match(html, /role="treeitem"[^>]*aria-level="2" aria-setsize="1" aria-posinset="1" aria-selected="true"[^>]*aria-label="Price is, text layer"/);
+  assert.match(html, /role="region" aria-label="Layers, folded"/);
+  assert.match(html, /role="listbox"/);
+});
+
+test('the layers and the hook under them, bundled and minified (React outside): within their ceilings', async () => {
+  // Measured (esbuild 0.28.2, bytes gzip, each through its entry as one file); each ceiling about a tenth over. The
+  // parts open a menu (with its sheet of lines under a finger) and a tooltip, as IconButton does (23212 measured with
+  // them); a row joins the menu registry and holds a long press.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // The window of a long list: 1705 measured.
+    'react/index.js': { useVirtualRows: 1900 },
+    // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
+    'draft/index.js': { LayerRow: 28100, Layers: 38400, LayersRail: 32200 },
+  };
+  for (const [file, parts] of Object.entries(ceilings)) {
+    for (const [name, ceiling] of Object.entries(parts)) {
+      const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, file))}; export default ${name};`;
+      const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+      const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+      assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+    }
+  }
+});
