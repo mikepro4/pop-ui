@@ -60,6 +60,14 @@ export type ColourValueProps = Controlled<LinkedColour> &
     ref?: Ref<HTMLDivElement>;
   };
 
+/** What a part that holds the field asks of it from elsewhere (a stop of a gradient, by ↵ and I). Inside POP UI only. */
+export type ColourHandle = {
+  /** Opens the picker beside the field; the focus goes back to what had it. */
+  open(): void;
+  /** Picks from the screen, or says that it cannot be done here. */
+  pick(): void;
+};
+
 const sameColour = (a: LinkedColour, b: LinkedColour): boolean => a.value === b.value && a.link === b.link;
 
 /**
@@ -127,6 +135,7 @@ function Field(given: FieldProps): JSX.Element {
       ref,
       type: 'button',
       className: 'pu-colourvalue__field',
+      'data-pu-own-menu': own && (own.joined || (props.menu !== false && props.menu?.length !== 0)) ? '' : undefined,
       // In a row of the consumer's its name is that row's; in its own, and alone, its label and the colour's.
       ...(row && bare ? { 'aria-labelledby': `${row.nameId} ${id}-words` } : { 'aria-label': `${label}: ${[words, share].filter(Boolean).join(', ')}` }),
       'aria-describedby': describedBy(bare && name !== null && `${id}-follows`, why && `${id}-why`),
@@ -169,6 +178,11 @@ function Field(given: FieldProps): JSX.Element {
 }
 
 export function ColourValue(props: ColourValueProps): JSX.Element {
+  return h(ColourValueBase, props);
+}
+
+/** ColourValue as a part that shows one colour of several in it holds it: a handle on it, and which one it is now. */
+export function ColourValueBase(props: ColourValueProps & { handle?: { current: ColourHandle | null }; subject?: string }): JSX.Element {
   const { label, alpha = false, bare = false, resetValue } = props;
   const words = useColourMessages();
   const messages = useMessages();
@@ -248,6 +262,7 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
     if (!open) field.current?.focus({ preventScroll: true });
     setOpen(!open);
   };
+  if (props.handle) props.handle.current = { open: () => setOpen(true), pick };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const doc = home();
     if (!doc || off || event.repeat) return;
@@ -287,6 +302,7 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
   const picker = h(PickerView, {
     choice,
     label,
+    subject: props.subject,
     open: open && !off,
     onOpenChange: (next) => {
       if (!next) closedAt.current = performance.now();

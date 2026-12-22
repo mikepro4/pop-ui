@@ -140,6 +140,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - After `v0.2.0-rc.2`: after a long press whose lift never came to the page, the next press acts; it was taken for that lift.
 - After `v0.2.0-rc.2`: a `Popover` whose `open` is yours, closed a moment after a press outside it, gives the keyboard back to its trigger where the press has left it in the popover or nowhere; it went to the page.
 - After `v0.2.0-rc.2`: the counts and other hints at the end of the lines of a menu and a list stand on the line of their words at a desk; they stood a pixel under it.
+- A finger's hold on a control of a `ValueRow.Custom` that has a menu of its own (a bare `ColourValue`) opens that menu alone: the row's no longer comes up over it.
 
 ### Known issues
 

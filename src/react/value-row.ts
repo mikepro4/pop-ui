@@ -281,7 +281,7 @@ function drawRow(shell: Shell): JSX.Element {
 /**
  * The row's menu: its lines, opened by a right click, a finger or a pen held still, ⇧ F10 or the Menu key (main's
  * useLongPress), and given to a context-menu provider as a value's when there is one. A press that lands on the diamond
- * is the diamond's: it has a menu of its own.
+ * is the diamond's, and one on a control that says it has a menu of its own (data-pu-own-menu) is that control's.
  */
 function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly MenuEntry[] | false, label: string, focusable: () => HTMLElement | null, number: boolean, beforeHold?: () => void): OwnMenu {
   return useOwnMenu(element, lines, 'value', {
@@ -291,7 +291,10 @@ function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly M
     // gets the field's lines and then the row's.
     ownFields: number,
     fields: true,
-    accepts: (target) => !target.closest?.('.pu-keyframe'),
+    accepts: (target) => {
+      const inside = target.closest?.('.pu-keyframe, [data-pu-own-menu]');
+      return !inside || !element.current?.contains(inside);
+    },
     before: (how) => {
       if (how === 'touch') beforeHold?.();
     },

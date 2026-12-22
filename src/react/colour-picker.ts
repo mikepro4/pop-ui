@@ -71,7 +71,14 @@ export const recentColours = {
 const staying = new WeakMap<Document, () => void>();
 
 type ViewProps = ColourOffers &
-  Pick<ColourPickerProps, 'onInput' | 'onCancel' | 'open' | 'onOpenChange' | 'side' | 'align' | 'inline'> & { choice: Choice<LinkedColour>; label: string; anchor?: Anchor | undefined };
+  Pick<ColourPickerProps, 'onInput' | 'onCancel' | 'open' | 'onOpenChange' | 'side' | 'align' | 'inline'> & {
+    choice: Choice<LinkedColour>;
+    label: string;
+    anchor?: Anchor | undefined;
+    /** What the colour is of, where the same field is given one thing's and then another's (a gradient's stops): what
+     *  stands in the picker, the colour before with it, begins anew with each. */
+    subject?: string | undefined;
+  };
 
 /** The picker over a value whose commits someone else holds (ColourPicker, ColourValue). */
 export function PickerView(props: ViewProps): JSX.Element | null {
@@ -97,6 +104,7 @@ export function PickerView(props: ViewProps): JSX.Element | null {
 
   if (inline && !open) return null;
   const panel = h(ColourPanel, {
+    key: props.subject,
     choice,
     onInput: props.onInput,
     onCancel: props.onCancel,
