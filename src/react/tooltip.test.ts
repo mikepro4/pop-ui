@@ -249,7 +249,7 @@ test('in a bar that asks for it a tooltip over a control clears the whole bar, a
   const at = (side: 'top' | 'bottom' | 'right') => {
     const m = mount(h('div', { id: 'bar', [TIP_CLEARS]: '' }, h(Tooltip, { label: 'Undo', side, children: h('button', { type: 'button', id: 'b' }) })));
     placeAt(m.find('#bar')!, { left: 300, top: 294, width: 300, height: 36 });
-    placeAt(m.find('#b')!, { left: 500, top: 300, width: 40, height: 24 });
+    placeAt(m.find('#b')!, { left: 500, top: 296, width: 40, height: 24 });
     focusByKeys(m.find('#b')!);
     const { left, top } = tip()!.style;
     m.unmount();
@@ -257,6 +257,6 @@ test('in a bar that asks for it a tooltip over a control clears the whole bar, a
   };
   assert.deepEqual(at('top'), ['480px', '262px'], '8 px over the bar');
   assert.deepEqual(at('bottom'), ['480px', '338px'], '8 px under it');
-  assert.deepEqual(at('right'), ['548px', '300px'], 'to the side it is the control’s own');
+  assert.deepEqual(at('right'), ['548px', '296px'], 'to the side it is the control’s own');
   restore();
 });

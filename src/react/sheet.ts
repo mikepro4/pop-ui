@@ -270,7 +270,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   // (its stylesheet). Any other would be laid out as focus moves in, and the sheet would go from it to its own while it
   // rises: past its place and back.
   const known = insets.height > 0;
-  const unmeasured = detent === 'fit' && (!known || fit === 0);
+  const unmeasured = detent === 'fit' && fit === 0;
   if (!present && fit) setFit(0);
   // The detents allowed, lowest first by their heights now.
   const places = useMemo(() => detents.slice().sort((a, b) => h[a] - h[b]), [detents.join(' '), h.peek, h.half, h.full, h.fit]);

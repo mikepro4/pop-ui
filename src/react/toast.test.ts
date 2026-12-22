@@ -929,8 +929,8 @@ function placed(boxes: Record<string, Box>, drawn: Record<string, Box> = {}): ()
 const lift = () => q('.pu-toasts').style.getPropertyValue('--pu-toast-lift');
 
 test('it stands over an open sheet, over the field that is typed in, and goes back down when they have gone', async () => {
-  const sheet: Box = [0, 500, 400, 344];
-  const undo = placed({ '.pu-toasts': [0, 836, 400, 0], '.pu-toasts__list': [0, 788, 400, 48], '.pu-toast': [100, 788, 200, 48], '.pu-sheet': sheet, '#field': [20, 780, 360, 44], '#one': [20, 780, 360, 44] });
+  const boxes: Record<string, Box> = { '.pu-toasts': [0, 836, 400, 0], '.pu-toasts__list': [0, 788, 400, 48], '.pu-toast': [100, 788, 200, 48], '.pu-sheet': [0, 500, 400, 344], '#field': [20, 780, 360, 44], '#one': [20, 780, 360, 44] };
+  const undo = placed(boxes);
   function Page() {
     const [at, setAt] = useState<string>('closed');
     return h(Fragment, null, h('button', { id: 'sheet', onClick: () => setAt('fit') }, 'Sheet'), h('button', { id: 'shut', onClick: () => setAt('closed') }, 'Shut'), h(Sheet, { title: 'Glow', detents: ['fit'], detent: at as 'fit', onDetent: setAt as never, children: 'Its content' }));
@@ -951,6 +951,10 @@ test('it stands over an open sheet, over the field that is typed in, and goes ba
   act(() => q('#one').focus());
   await frames();
   assert.equal(lift(), '0px', 'a button under it is no work it hides');
+  boxes['#field'] = [20, 780, 80, 44];
+  act(() => q('#field').focus());
+  await frames();
+  assert.equal(lift(), '0px', 'nor is a field beside it');
   undo();
 });
 

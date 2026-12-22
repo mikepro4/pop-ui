@@ -174,14 +174,16 @@ test('an undo given out follows its gesture as it goes on, and says no once its 
   });
   act(() => void (did = first()));
   assert.equal(did, false, 'A is no longer kept');
-  // From within an apply.
-  let inner: boolean | null = null;
+  // From within an apply: its own, and the one that has come to the top meanwhile.
+  const inner: boolean[] = [];
+  const log: string[] = [];
   let undo: UndoStep = () => true;
   act(() => {
-    undo = t.history.push({ label: 'D', undo: () => void (inner = undo()), redo() {} });
+    const below = t.history.push(stepOf(log, 'below'));
+    undo = t.history.push({ label: 'D', undo: () => void inner.push(undo(), below()), redo() {} });
   });
   act(() => void (did = undo()));
-  assert.deepEqual([did, inner], [true, false], 'it is not run inside itself');
+  assert.deepEqual([did, inner, log], [true, [false, false], []], 'nothing is undone inside an undo');
   t.unmount();
 });
 
