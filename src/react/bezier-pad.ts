@@ -272,8 +272,9 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
       if (value === d.from) latest.current.onCancel?.(d.back(), at.gesture);
       else {
         kept.keep({ value, from: d.from });
-        kept.answer(latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label }));
-        announce(words.handleAt(two(d.now[d.which * 2]!), two(d.now[d.which * 2 + 1]!)), doc());
+        const taken = latest.current.onCommit({ value, from: d.from, gesture: at.gesture, label }) as unknown;
+        kept.answer(taken);
+        if (taken !== false) announce(words.handleAt(two(d.now[d.which * 2]!), two(d.now[d.which * 2 + 1]!)), doc());
       }
     },
     onCancel: (gesture) => {

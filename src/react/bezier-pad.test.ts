@@ -99,6 +99,20 @@ test('a handle dragged 40 px commits once a curve spelled to four decimals; Esc 
   t.unmount();
 });
 
+test('where a handle came to rest is said of a drag that was taken, not of one the application refused', async () => {
+  const said = () => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  const refused = pad('cubic-bezier(0.4, 0.2, 0.6, 0.8)', { onCommit: (() => false) as unknown as BezierPadProps['onCommit'] });
+  const from = where(handles()[0]!);
+  await drag(refused.box, from, [[from[0] + 40, from[1]]], { ctrlKey: true });
+  assert.equal(said(), '');
+  refused.unmount();
+  const taken = pad('cubic-bezier(0.4, 0.2, 0.6, 0.8)');
+  await drag(taken.box, from, [[from[0] + 40, from[1]]], { ctrlKey: true });
+  assert.match(said(), /^time 0\.6\d, value 0\.20?$/);
+  taken.unmount();
+});
+
 test('within 6 px of a third x snaps, and with ⌃ it does not; y snaps to level at its key', async () => {
   const t = pad('cubic-bezier(0.2, 0.4, 0.8, 0.6)');
   const s = where(handles()[0]!);
