@@ -34,7 +34,16 @@
     color: var(--pu-ink-1);
     font-family: var(--pu-font-sans);
     font-size: var(--pu-type);
+    /* It holds the long press that opens its menu: a held finger selects no words and shows no callout. */
     -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Its numbers stay text: typed in, a finger and the keys select in them. */
+  .pu-curves :is(input, textarea, [contenteditable]) {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .pu-curves__head {

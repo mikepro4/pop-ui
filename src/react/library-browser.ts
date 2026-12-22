@@ -252,11 +252,26 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
   const steer = useMemo<SheetSteer>(() => ({ back: () => backRef.current() }), []);
   // Under a finger the sheet's resting height is the browser's to keep (full as it opens; half when dragged there).
   const [detent, setDetent] = useState<'half' | 'full'>('full');
+  // The details under a finger take the whole sheet, so their Add is in reach without a scroll; coming back from them,
+  // the sheet goes back to the height it had (null: the details are not open, or they opened at full).
+  const [beforeDetails, setBeforeDetails] = useState<'half' | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
+    setBeforeDetails(null);
     if (open) setDetent('full');
   }
+  const onDetails = (shown: boolean): void => {
+    if (shown) {
+      if (detent === 'half') {
+        setBeforeDetails('half');
+        setDetent('full');
+      }
+    } else if (beforeDetails) {
+      setDetent(beforeDetails);
+      setBeforeDetails(null);
+    }
+  };
 
   if (form === 'popover') {
     return createElement(
@@ -294,7 +309,7 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
         label: name,
         done: false,
         className: 'pu-librarybrowser-sheet',
-        children: open ? createElement(Browse<T>, { props, words, touch: true, form: 'window', close, backRef }) : null,
+        children: open ? createElement(Browse<T>, { props, words, touch: true, form: 'window', close, backRef, onDetails }) : null,
       })),
     );
   }
@@ -398,6 +413,8 @@ type BrowseProps<T extends LibraryItem> = {
   fieldRef?: { current: HTMLInputElement | null };
   /** The sheet's system Back: true when the browser used it (the details closed). */
   backRef?: { current: () => boolean };
+  /** The details opened or closed (the sheet's form gives them its whole height). */
+  onDetails?(shown: boolean): void;
 };
 
 /** What every form holds: the kinds, the search, the view switch, the grid or the details, the foot. */
@@ -591,6 +608,16 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     searched.current = query;
     if (scroller) scroller.scrollTop = 0;
   }, [query]);
+
+  // The details opened or closed: told to the form, as they are drawn (the sheet's form gives them its whole height).
+  const tellDetails = useRef(b.onDetails);
+  tellDetails.current = b.onDetails;
+  const detailsShown = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (detailsShown.current === (details !== null)) return;
+    detailsShown.current = details !== null;
+    tellDetails.current?.(details !== null);
+  }, [details !== null]);
 
   // The view and whether the details are open are written on the dialog the browser is drawn in.
   useBrowserLayoutEffect(() => {

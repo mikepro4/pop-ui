@@ -5,7 +5,7 @@
 import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, useState } from 'react';
@@ -499,20 +499,29 @@ test('a row under touch: the key slot keeps its own press; dial={false} keeps th
 });
 
 test('minus pressed three times 100 ms apart: one commit, 500 ms after the last press and not before', async () => {
-  const log = newLog();
-  dial(log);
-  const minus = dom.document.querySelector<HTMLElement>('.pu-dial__step')!;
-  click(minus);
-  await wait(100);
-  click(minus);
-  await wait(100);
-  click(minus);
-  assert.deepEqual(log.inputs, [0.63, 0.62, 0.61]);
-  await wait(STEP_RUN_MS - 150);
-  assert.equal(log.commits.length, 0, 'not before 500 ms after the last press');
-  await wait(250);
-  assert.equal(log.commits.length, 1);
-  assert.equal(log.commits[0]?.value, 0.61);
+  // The run's timer is the test's own (mocked), so the "not yet" window is exact however busy the machine is.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const log = newLog();
+    dial(log);
+    const minus = dom.document.querySelector<HTMLElement>('.pu-dial__step')!;
+    const tick = (ms: number) => act(() => mock.timers.tick(ms));
+    click(minus);
+    tick(100);
+    click(minus);
+    tick(100);
+    click(minus);
+    assert.deepEqual(log.inputs, [0.63, 0.62, 0.61]);
+    tick(STEP_RUN_MS - 1);
+    assert.equal(log.commits.length, 0, 'not before 500 ms after the last press');
+    tick(1);
+    assert.equal(log.commits.length, 1, 'at 500 ms after the last press');
+    assert.equal(log.commits[0]?.value, 0.61);
+    tick(STEP_RUN_MS);
+    assert.equal(log.commits.length, 1, 'and only once');
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('Esc during a running flick cancels it: back to where it began, nothing committed', async () => {

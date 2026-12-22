@@ -13,6 +13,7 @@ import { LayersRail, type LayersRailProps } from './layers-rail.ts';
 import { holdAt } from './hold.ts';
 import type { LayerFlag, LayerNode, LayerPlace } from './layer-tree-model.ts';
 import type { Commit } from './types.ts';
+import { useHistory, type History } from './use-history.ts';
 import { TextIcon, GroupIcon } from '../icons/icons.ts';
 
 useTestClock();
@@ -253,6 +254,91 @@ test('a right click chooses the tile first and opens its layer’s menu: show an
   const n = mount(h(Rail, { got: g, more: { menu: false } }));
   assert.ok(tile('a').getAttribute('data-menu') === null, 'outside a provider it names no kind');
   n.unmount();
+});
+
+/** A rail that applies every hide and lock and records it with the library's own history. */
+let hist: History | null = null;
+let nodesNow: readonly LayerNode[] = [];
+function Recorded(props: { start: LayerNode[]; selected: string[]; got?: Got }) {
+  const [nodes, setNodes] = useState<readonly LayerNode[]>(props.start);
+  const [selected, setSelected] = useState<string[]>(props.selected);
+  nodesNow = nodes;
+  const history = useHistory();
+  hist = history;
+  const apply = (key: 'hidden' | 'locked') => (flags: readonly LayerFlag[]) =>
+    setNodes((now) => now.map((n) => {
+      const f = flags.find((x) => x.id === n.id);
+      return f ? { ...n, [key]: f.on } : n;
+    }));
+  return h(LayersRail, {
+    nodes,
+    kinds: KINDS,
+    selected,
+    onSelect: (ids) => setSelected(ids),
+    onOpen: () => undefined,
+    onHide: (c) => {
+      props.got?.hide.push(c);
+      apply('hidden')(c.value);
+      history.record(c, apply('hidden'));
+    },
+    onLock: (c) => {
+      props.got?.lock.push(c);
+      apply('locked')(c.value);
+      history.record(c, apply('locked'));
+    },
+  });
+}
+const state = () => nodesNow.map((n) => `${n.id}:${n.hidden ? 'H' : '-'}${n.locked ? 'L' : '-'}`).join(' ');
+const lineOf = (word: string) => Array.from(dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')).find((l) => l.querySelector('.pu-menu__word')?.textContent === word);
+const words = () => Array.from(dom.document.querySelectorAll('[role="menu"] [role^="menuitem"] .pu-menu__word')).map((w) => w.textContent);
+
+test('with useHistory: the menu’s Hide and Lock on a tile among the chosen act on every chosen layer, one step each, undone and redone exactly', () => {
+  layout();
+  const g = got();
+  const start: LayerNode[] = [{ id: 'a', kind: 'text', name: 'Alpha', locked: true }, { id: 'b', kind: 'text', name: 'Bravo' }, { id: 'c', kind: 'text', name: 'Charlie' }];
+  mount(h(Recorded, { start, selected: ['a', 'b'], got: g }));
+  rightClick(tile('b'));
+  click(lineOf('Hide')!);
+  assert.equal(g.hide.length, 1, 'one commit for the two tiles');
+  assert.deepEqual(g.hide[0]!.value, [{ id: 'a', on: true }, { id: 'b', on: true }], 'every chosen layer, in the tree’s order');
+  assert.deepEqual(g.hide[0]!.from, [{ id: 'a', on: false }, { id: 'b', on: false }]);
+  assert.equal(g.hide[0]!.label, 'Hide');
+  rightClick(tile('a'));
+  assert.deepEqual(words(), ['Show', 'Lock'], 'both hidden: Show; one of them locked: Lock, as the tree says it');
+  click(lineOf('Lock')!);
+  assert.deepEqual(g.lock[0]!.value, [{ id: 'a', on: true }, { id: 'b', on: true }]);
+  assert.deepEqual(g.lock[0]!.from, [{ id: 'a', on: true }, { id: 'b', on: false }], 'each its own state before');
+  assert.equal(state(), 'a:HL b:HL c:--');
+  assert.equal(hist!.steps.length, 2);
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:HL b:H- c:--', 'a was locked before: it stays locked');
+  act(() => void hist!.undo());
+  assert.equal(state(), 'a:-L b:-- c:--', 'back exactly');
+  act(() => void hist!.redo());
+  assert.equal(state(), 'a:HL b:H- c:--');
+  act(() => void hist!.redo());
+  assert.equal(state(), 'a:HL b:HL c:--', 'forward exactly');
+});
+
+test('the menu of a tile that is not chosen acts on that tile alone (it becomes the choice), and its words are its own', () => {
+  layout();
+  const g = got();
+  const start: LayerNode[] = [{ id: 'a', kind: 'text', name: 'Alpha', hidden: true }, { id: 'b', kind: 'text', name: 'Bravo', hidden: true }, { id: 'c', kind: 'text', name: 'Charlie' }];
+  mount(h(Recorded, { start, selected: ['a', 'b'], got: g }));
+  rightClick(tile('c'));
+  assert.deepEqual(words(), ['Hide', 'Lock']);
+  click(lineOf('Hide')!);
+  assert.deepEqual(g.hide.map((c) => [c.value, c.from]), [[[{ id: 'c', on: true }], [{ id: 'c', on: false }]]]);
+  assert.equal(state(), 'a:H- b:H- c:H-');
+  // A chosen set with one hidden and one shown: Hide hides both; the one hidden already is listed as it was.
+  cleanup();
+  const h2 = got();
+  mount(h(Recorded, { start: [{ id: 'a', kind: 'text', name: 'Alpha', hidden: true }, { id: 'b', kind: 'text', name: 'Bravo' }], selected: ['b', 'a'], got: h2 }));
+  rightClick(tile('a'));
+  assert.deepEqual(words(), ['Hide', 'Lock'], 'mixed: Hide');
+  click(lineOf('Hide')!);
+  assert.deepEqual(h2.hide[0]!.value, [{ id: 'a', on: true }, { id: 'b', on: true }]);
+  assert.deepEqual(h2.hide[0]!.from, [{ id: 'a', on: true }, { id: 'b', on: false }]);
 });
 
 test('past 40 tiles: drawn in part; the focused tile stays in the page wherever the column is scrolled', async () => {

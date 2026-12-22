@@ -3,14 +3,15 @@
 // already at the limit, its answer is the value it had (it looks like silence, so the part holds its commit for up to
 // the bound). A second gesture begun at once from the held commit ends 100 ms later (inside the bound) or 450 ms later
 // (past it), by coming back where it began or by Esc: its cancel hands back the limit, and the store stays there.
-import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { afterEach, test, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import { bezierOf, spell } from '../time/ease.ts';
 import type { Ease } from '../time/types.ts';
 import { HoldCommits } from './commit-hold.ts';
-import { cleanup, mountTree, sizeAll, wait } from './render.test-helper.ts';
+import { cleanup, mountTree, sizeAll } from './render.test-helper.ts';
 import { Value, type ValueProps } from './value.ts';
 import { Dial, type DialProps } from './dial.ts';
 import { Frame } from './frame.ts';
@@ -19,6 +20,21 @@ import { BezierPad } from './bezier-pad.ts';
 import type { Commit } from './types.ts';
 
 let unsize: (() => void) | null = null;
+// Time is the file's own: frames and performance.now are the test clock's (a frame is 16 ms of it), and the timers
+// are mocked and moved on with it, so "100 ms later" is inside the 400 ms bound and "450 ms later" past it, and a
+// store's delay is what the test says, however busy the machine is.
+useTestClock();
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
+
+/** Time passing on the file's clock: a frame every 16 ms, and the timers due in that time. */
+async function wait(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 16) {
+    await frame();
+    await act(async () => mock.timers.tick(Math.min(16, left)));
+  }
+}
+
 afterEach(() => {
   cleanup();
   unsize?.();

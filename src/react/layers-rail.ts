@@ -14,7 +14,7 @@ import { announce } from './announce.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
-import { countLayers, flagged, indexTree, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
+import { countLayers, flagged, indexTree, inTreeOrder, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
@@ -41,7 +41,8 @@ export type LayersRailProps = {
   onFind?(): void;
   /** A tile dragged to another place among the top level: one commit a drop. */
   onMove?(commit: Commit<readonly LayerPlace[]>): void;
-  /** Hide or show, lock or unlock a tile's layer from its menu: one commit each, in Layers' shape (a list of one). */
+  /** Hide or show, lock or unlock from a tile's menu, as Layers does: the chosen layers when the tile is one of them,
+   *  else that tile's layer; one commit an act, listing every layer it changes with its state before. */
   onHide?(commit: Commit<readonly LayerFlag[]>): void;
   onLock?(commit: Commit<readonly LayerFlag[]>): void;
   /** The tile under the pointer or the keyboard: outline its layer on the picture. */
@@ -334,16 +335,23 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     else if (event.shiftKey) latest.current.onSelect(chosen.has(id) ? [...selected] : [...selected, id], 'add');
     else latest.current.onSelect([id], 'replace');
   };
+  // The tree's rule: a tile's menu acts on every chosen layer when the tile is one of them, else on that tile alone;
+  // one act is one commit listing every layer it changes, each with its own state before (flagged).
+  const ordered = useMemo(() => inTreeOrder(nodes, selected), [nodes, selected]);
+  const flagAll = (key: 'hidden' | 'locked', ids: readonly string[]): void => {
+    const send = key === 'hidden' ? latest.current.onHide : latest.current.onLock;
+    if (!send || !ids.length) return;
+    const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node[key]));
+    const label = key === 'hidden' ? (on ? words.hide : words.show) : on ? words.lock : words.unlock;
+    send({ value, from, gesture: nextGesture('menu'), label });
+  };
   const linesFor = (node: LayerNode): readonly MenuEntry[] | false => {
     if (props.menu === false) return false;
     const out: MenuEntry[] = [];
-    const gesture = (): string => nextGesture('menu');
-    const one = (now: boolean, on: string, off: string) => {
-      const { value, from } = flagged([node.id], () => now);
-      return { value, from, gesture: gesture(), label: now ? off : on };
-    };
-    if (props.onHide) out.push({ id: 'hide', label: node.hidden ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => latest.current.onHide?.(one(Boolean(node.hidden), words.hide, words.show)) });
-    if (props.onLock) out.push({ id: 'lock', label: node.locked ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => latest.current.onLock?.(one(Boolean(node.locked), words.lock, words.unlock)) });
+    const ids = chosen.has(node.id) ? ordered : [node.id];
+    const all = (key: 'hidden' | 'locked'): boolean => ids.every((id) => Boolean(index.get(id)?.node[key]));
+    if (props.onHide) out.push({ id: 'hide', label: all('hidden') ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => flagAll('hidden', ids) });
+    if (props.onLock) out.push({ id: 'lock', label: all('locked') ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => flagAll('locked', ids) });
     return out;
   };
 

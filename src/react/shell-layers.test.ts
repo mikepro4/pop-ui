@@ -5,7 +5,7 @@
 import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 
 import assert from 'node:assert/strict';
 import { act, createElement as h, Profiler, StrictMode, useState } from 'react';
@@ -876,17 +876,22 @@ test('history: where the app keeps its scroll itself (manual), a move it makes o
 
 test('history: the page is put back once the popstate’s task is over, without waiting for a frame', async () => {
   await settled();
-  const hist = fakeHistory();
-  const m = mount(h(One, { open: true }));
-  dom.scrollTo(40, 600);
-  m.render(h(One, { open: false }));
-  await act(async () => {
-    await new Promise((done) => setTimeout(done, 80)); // real time only: no frame runs
-  });
-  assert.equal(hist.backs, 1);
-  assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600');
-  m.unmount();
-  hist.restore();
+  // The timers are the test's own (mocked) and move a millisecond at a time, in the order a browser runs them: the
+  // step back is taken, its popstate comes 40 ms later, and the put-back's timeout after that task. No frame runs.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const hist = fakeHistory();
+    const m = mount(h(One, { open: true }));
+    dom.scrollTo(40, 600);
+    m.render(h(One, { open: false }));
+    for (let ms = 0; ms < 80; ms += 1) act(() => mock.timers.tick(1));
+    assert.equal(hist.backs, 1);
+    assert.equal(`${dom.scrollX},${dom.scrollY}`, '40,600');
+    m.unmount();
+    hist.restore();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('history: a frame that comes before the timeout already finds the page put back: it is never painted at the old place', async () => {

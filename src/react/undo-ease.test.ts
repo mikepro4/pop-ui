@@ -2,15 +2,17 @@
 // library by hover, keys and a pick, its menu, its popover's pad, its sheet) and BezierPad (the handles, the keys, the
 // four numbers typed, stepped, scrubbed and dialled). One commit, one step of history, the end the same as under a
 // consumer of commits only, undo back exactly to where it began; Esc and a hover that leaves cancel.
-import { dom, drawAt, frame, key, pointer } from './dom.test-helper.ts';
+import { dom, drawAt, key, pointer } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
 import { cleanup, hover, leave, mountTree, press, rightClick } from './render.test-helper.ts';
-import { afterEach, test, beforeEach } from 'node:test';
+import { afterEach, test, beforeEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useState } from 'react';
 import { feel } from '../time/feel.ts';
-import { spell } from '../time/ease.ts';
+import { bezierOf, spell } from '../time/ease.ts';
 import type { Ease } from '../time/types.ts';
-import { within, inHold, PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { within, inHold, PLAIN_CONSUMERS, holds, judge, judgeTwo, newProbe, pageSets, settle, typeInto, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
+import { HoldCommits } from './commit-hold.ts';
 import { EaseRow } from './ease-row.ts';
 import { BezierPad } from './bezier-pad.ts';
 
@@ -20,6 +22,13 @@ beforeEach((t) => {
   within.held = /\(CL\)|under CL|answered false|inside <HoldCommits>/.test(t.name) && !/^As on main/.test(t.name);
 });
 
+
+// Time is the file's own: frames and performance.now are the test clock's (a frame is 16 ms of it), and the timers
+// are mocked, so the 400 ms bound of a held commit (and any timer of a part) is what the test says, however busy the
+// machine is: a second gesture begun "at once" is begun at once.
+useTestClock();
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
 
 afterEach(cleanup);
 
@@ -622,23 +631,112 @@ test('EaseRow and BezierPad, outside <HoldCommits> (the default): a drag, or the
   assert.deepEqual(q.probe.cancels, [BEZ, BEZ], 'the pad: the drag back, the arrows back');
 });
 
-// Outside <HoldCommits> the pad is not painted again after a gesture: React redraws it only when the easing given
-// changes, so under a store that refuses by staying (R=) or applies nothing (N) its handle, arm and curve stay where
-// the gesture left them, as on main (its four numbers, being Values, go back). Inside, it is painted again from the
-// easing drawn after every render with no gesture going on. Pinned, so that a change of it outside is deliberate.
-for (const consumer of ['R=', 'N'] as const)
-  test(`As on main, outside <HoldCommits>, BezierPad under ${consumer}: after a drag and after its keys the handle stays drawn where the gesture left it`, async () => {
-    const { probe } = mountPart(consumer, BEZ, 'pad');
-    const was = handles()[0]!.getAttribute('transform');
-    const [hx, hy] = where(handles()[0]!);
-    await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
-    await act(async () => frame());
-    const dragged = handles()[0]!.getAttribute('transform');
-    assert.ok(dragged !== was, `drawn where the drag left it: ${dragged}`);
-    assert.equal(dom.document.querySelector('.pu-bezierpad__arm')!.getAttribute('x2'), String(where(handles()[0]!)[0]));
-    await act(async () => key(handles()[0]!, 'keydown', 'ArrowDown'));
-    await act(async () => key(handles()[0]!, 'keyup', 'ArrowDown'));
-    await act(async () => frame());
-    assert.ok(handles()[0]!.getAttribute('transform') !== was, 'and where the keys left it');
-    assert.equal(probe.value(), BEZ, 'the value given never changed');
+// After a gesture the pad draws what it is given, as Value, the Dial and Handle do (on main, outside <HoldCommits>, it
+// was painted again only when the easing given changed, so under a store that refuses by staying, R=, or applies
+// nothing, N, its handle, arm and curve stayed where the gesture left them). Inside <HoldCommits> the hold's own rules
+// stand: a silent store's commit is drawn (the bound is put out of reach here, so the machine's speed cannot end it).
+// Every kind of store, both ways: what is drawn is what a pad freshly drawn from that easing draws.
+const EVERY: readonly Consumer[] = ['C', 'E', 'N', 'E′', 'E″', 'L', 'CL', 'T', 'R=', 'R0', 'R≠'];
+const padDrawing = (): string => {
+  const arm = dom.document.querySelector('.pu-bezierpad__arm');
+  const curve = dom.document.querySelector('.pu-bezierpad__curve');
+  return `${handles()[0]!.getAttribute('transform')} | ${arm?.getAttribute('x2')},${arm?.getAttribute('y2')} | ${curve?.getAttribute('d')}`;
+};
+/** What a pad draws when it is freshly given `ease` (no gesture, no hold). */
+function freshPad(ease: Ease): string {
+  const t = mountTree(h(BezierPad, { ease, onCommit: () => {} }));
+  drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 132);
+  const drawn = padDrawing();
+  cleanup();
+  return drawn;
+}
+for (const consumer of EVERY)
+  for (const held of [false, true])
+    test(`BezierPad under ${consumer}, ${held ? 'in' : 'out'}side a hold of its commits: after a drag and after its keys it draws what it is given`, async () => {
+      within.held = false;
+      const probe = newProbe<Ease>(consumer, BEZ);
+      // T and R≠ answer with a curve of their own: its first handle 0.05 later than the one sent (always another value).
+      probe.shape = (v) => {
+        const b = bezierOf(v);
+        return b ? spell([Math.min(1, Math.round((b[0] + 0.05) * 1e4) / 1e4), b[1], b[2], b[3]]) : v;
+      };
+      function Page() {
+        const c = useConsumer(probe);
+        return h(BezierPad, { ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
+      }
+      const t = mountTree(held ? h(HoldCommits, { ms: 600_000 }, h(Page)) : h(Page));
+      drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 132);
+      await act(async () => {});
+      const silent = held && (consumer === 'R=' || consumer === 'N');
+      const [hx, hy] = where(handles()[0]!);
+      await drag(probe, dom.document.querySelector('.pu-bezierpad__pad')!, [hx, hy], [[hx + 5, hy], [hx + 20, hy - 10]]);
+      await settle(probe);
+      await act(async () => frame());
+      const afterDrag = { drawn: padDrawing(), want: silent ? probe.commits.at(-1)!.value : probe.value() };
+      await act(async () => key(handles()[0]!, 'keydown', 'ArrowDown'));
+      await act(async () => key(handles()[0]!, 'keyup', 'ArrowDown'));
+      await settle(probe);
+      await act(async () => frame());
+      const afterKeys = { drawn: padDrawing(), want: silent ? probe.commits.at(-1)!.value : probe.value() };
+      assert.equal(probe.commits.length, 2, 'two gestures, two commits');
+      if (consumer === 'R=' || consumer === 'N' || consumer === 'R0') assert.equal(probe.value(), BEZ, 'the value given never changed');
+      cleanup();
+      assert.equal(afterDrag.drawn, freshPad(afterDrag.want), `after the drag: drawn from ${afterDrag.want}`);
+      assert.equal(afterKeys.drawn, freshPad(afterKeys.want), `after the keys: drawn from ${afterKeys.want}`);
+    });
+
+
+// The repaint after a gesture waits for its end: while a drag or held arrows go on, the handle stays under the hand
+// whatever renders. The page here echoes inputs a tick late (E″) and draws itself again with nothing new given (a
+// parent's own state): React then leaves the drawing alone, and only a repaint from the easing given, one input
+// behind the hand, would pull the handle back.
+function lateEchoPad() {
+  const probe = newProbe<Ease>('E″', BEZ);
+  const page = { bump: () => {} };
+  function Page() {
+    const c = useConsumer(probe);
+    const [, setN] = useState(0);
+    page.bump = () => setN((n) => n + 1);
+    return h(BezierPad, { ease: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
+  }
+  const t = mountTree(h(Page));
+  drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 132);
+  return { probe, page };
+}
+
+test('BezierPad: during a drag, a render with nothing new given leaves the handle under the hand (the repaint waits for the release)', async () => {
+  const { probe, page } = lateEchoPad();
+  const pad = dom.document.querySelector('.pu-bezierpad__pad')!;
+  const [hx, hy] = where(handles()[0]!);
+  await act(async () => pointer(pad, 'pointerdown', hx, { y: hy }));
+  // Two moves whose echoes land a tick late, then the last one, still unanswered.
+  for (const [x, y] of [[hx + 10, hy], [hx + 20, hy - 6]] as const) {
+    await act(async () => {
+      pointer(pad, 'pointermove', x, { y });
+      await frame();
+    });
+    await act(async () => probe.tick());
+  }
+  await act(async () => probe.tick());
+  await act(async () => {
+    pointer(pad, 'pointermove', hx + 30, { y: hy - 12 });
+    await frame();
   });
+  const hand = handles()[0]!.getAttribute('transform');
+  assert.ok(probe.value() !== probe.inputs.at(-1), 'the store is an input behind');
+  await act(async () => page.bump());
+  assert.equal(handles()[0]!.getAttribute('transform'), hand, 'still under the hand');
+  await act(async () => pointer(pad, 'pointerup', hx + 30, { y: hy - 12 }));
+});
+
+test('BezierPad: while an arrow is held, a render with nothing new given leaves the handle where the keys put it', async () => {
+  const { probe, page } = lateEchoPad();
+  const g = handles()[0]!;
+  await act(async () => key(g, 'keydown', 'ArrowUp'));
+  for (let i = 0; i < 3; i += 1) await act(async () => key(g, 'keydown', 'ArrowUp', { repeat: true }));
+  const keys = g.getAttribute('transform');
+  assert.ok(probe.value() !== probe.inputs.at(-1), 'the store is behind the keys');
+  await act(async () => page.bump());
+  assert.equal(handles()[0]!.getAttribute('transform'), keys, 'still where the keys put it');
+  await act(async () => key(g, 'keyup', 'ArrowUp'));
+});

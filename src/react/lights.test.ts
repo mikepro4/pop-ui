@@ -3,7 +3,7 @@
 // by a double press, the tools and the keys, the list and the handles in step, lights named by id, the menus, a drag
 // drawn with no render of the control, the canvas drawn after mount and given back at unmount, and the layout's CSS.
 import { dom, frame, key, pointer, wheel } from './dom.test-helper.ts';
-import { test, afterEach } from 'node:test';
+import { test, afterEach, after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
@@ -13,12 +13,28 @@ import { MessagesProvider } from './messages-provider.ts';
 import { wholeInLimits } from './lights-edit.ts';
 import type { Light, LightsValue } from '../lights/field.ts';
 import { PlainLights } from './plain-lights.ts';
-import { cleanup, fire, mountTree, sizeAll, wait } from './render.test-helper.ts';
+import { cleanup, fire, mountTree, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import type { Commit } from './types.ts';
 import { useHistory, type History } from './use-history.ts';
 
 type Log = { inputs: LightsValue[]; commits: Commit<LightsValue>[]; cancels: LightsValue[]; renders: number; draws: number; chosen: string[][]; locks: [string, boolean][] };
+
+// The timers are the file's own (mocked): a pinch ends 180 ms after its last step (one test below holds that rest to
+// the millisecond), a hold after 450 ms, a timer of the page every 50 ms, each only when the test moves time on, so how
+// fast the machine runs cannot end a pinch between two of its steps or open a menu early. Frames are the page's own
+// (they come at once).
+before(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval'] }));
+after(() => mock.timers.reset());
+/** Time passing: a frame and 16 ms of the timers, again and again, until `ms` have passed. */
+async function wait(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 16) {
+    await act(async () => {
+      await frame();
+      mock.timers.tick(Math.min(16, left));
+    });
+  }
+}
 
 let undo: (() => void)[] = [];
 afterEach(() => {
@@ -550,6 +566,28 @@ test('a plain wheel over the picture is the page’s: not taken, nothing committ
   }
   await wait(260);
   assert.equal(t.log.inputs.length + t.log.commits.length, 0);
+});
+
+test('a pinch is one gesture while its steps come within 180 ms of each other; a rest of 180 ms ends it', async () => {
+  const t = setup();
+  const picture = t.q('.pu-frame__picture');
+  const step = () => act(() => void wheel(picture, { ctrlKey: true, deltaY: -5, x: 100, y: 80 }));
+  // Steps 100 ms apart, then 179 ms of rest: one gesture, still open.
+  for (let i = 0; i < 4; i += 1) {
+    await step();
+    await wait(100);
+  }
+  await wait(79);
+  assert.deepEqual(t.log.commits.map((c) => c.label), [], 'steps 100 ms apart and 179 ms of rest: not yet ended');
+  await wait(1);
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Zoom'], 'at 180 ms of rest: one commit');
+  // A step, a rest of 180 ms, a step: two gestures.
+  await step();
+  await wait(180);
+  await step();
+  await wait(180);
+  assert.deepEqual(t.log.commits.map((c) => c.label), ['Zoom', 'Zoom', 'Zoom'], 'a rest of 180 ms between two steps ends the first');
+  assert.equal(new Set(t.log.commits.map((c) => c.gesture)).size, 3, 'each its own gesture');
 });
 
 test('a pinch sends at most one input a frame, however many events come in it', async () => {
