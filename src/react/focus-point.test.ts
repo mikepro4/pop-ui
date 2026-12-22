@@ -270,6 +270,18 @@ test('its menu, on the picture, the crop and a handle: the point to the middle, 
   assert.equal(line('whole').getAttribute('aria-disabled'), 'true');
 });
 
+test('the crop taken away under the keyboard, by its menu or by an undo: the point has the keyboard', async () => {
+  const s = mountFocus('E');
+  act(() => s.body().focus());
+  await act(async () => key(s.body(), 'keydown', 'F10', { shiftKey: true }));
+  click(Array.from(dom.document.querySelectorAll('.pu-menu__line')).find((el) => el.textContent?.includes('whole'))!);
+  same(dom.document.activeElement, s.point());
+  await act(async () => void s.probe.history().undo());
+  act(() => s.body().focus());
+  await act(async () => void s.probe.history().redo());
+  same(dom.document.activeElement, s.point());
+});
+
 test('with no crop a corner pulled in makes one, drawn as it is made; crop={false} leaves its handles and numbers out', async () => {
   const s = mountFocus('C', { x: 0.31, y: 0.44 });
   await down(s.corner(2), [10, 10]);
@@ -362,7 +374,7 @@ test('under a finger the numbers are rows that open the Dial in a sheet', () => 
   dom.document.documentElement.setAttribute('data-density', 'touch');
   const s = mountFocus('C');
   const rows = Array.from(s.t.host.querySelectorAll<HTMLElement>('.pu-pair__row'));
-  assert.equal(rows.length, 6);
+  assert.deepEqual(rows.map((row) => row.querySelector('.pu-pair__name')?.textContent), ['Focus across', 'Focus down', 'Crop left', 'Crop right', 'Crop top', 'Crop bottom']);
   click(rows[0]!);
   const dial = dom.document.querySelector('.pu-dial');
   assert.ok(dial !== null);

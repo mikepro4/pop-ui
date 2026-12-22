@@ -135,7 +135,7 @@ function ShareRing(props: { share: number }): JSX.Element {
     'svg',
     { className: 'pu-picturefield__ring', viewBox: '0 0 16 16', 'aria-hidden': true },
     h('path', { d: round, className: 'pu-picturefield__whole' }),
-    share > 0 ? h('path', { d: round, pathLength: 1, strokeDasharray: `${share} 1`, className: 'pu-picturefield__part' }) : null,
+    share > 0 ? h('path', { d: round, pathLength: 1, strokeDasharray: share < 1 ? `${share} 1` : undefined, className: 'pu-picturefield__part' }) : null,
   );
 }
 

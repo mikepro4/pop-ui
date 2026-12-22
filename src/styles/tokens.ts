@@ -539,6 +539,7 @@ export const TOKENS = [
   '--pu-focuspoint-shade',
   '--pu-focuspoint-crop-line',
   '--pu-focuspoint-kept',
+  '--pu-focuspoint-kept-under',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

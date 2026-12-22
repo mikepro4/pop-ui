@@ -16,6 +16,7 @@
     --pu-focuspoint-shade: rgb(0 0 0 / 0.45);
     --pu-focuspoint-crop-line: 1.5px;
     --pu-focuspoint-kept: rgb(255 255 255 / 0.6);
+    --pu-focuspoint-kept-under: rgb(0 0 0 / 0.25);
 
     min-width: 0;
   }
@@ -71,6 +72,8 @@
 
   .pu-focuspoint__kept {
     border: 1px dashed var(--pu-focuspoint-kept);
+    /* A faint dark ring round it, so that it shows on a light picture too. */
+    box-shadow: 0 0 0 1px var(--pu-focuspoint-kept-under);
   }
 
   .pu-focuspoint__shape {

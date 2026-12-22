@@ -147,6 +147,10 @@
     min-width: 0;
   }
 
+  .pu-picturefield[data-layout="large"] > .pu-picturefield__words {
+    flex: none;
+  }
+
   .pu-picturefield__name,
   .pu-picturefield__facts {
     min-width: 0;
@@ -155,7 +159,10 @@
     white-space: nowrap;
   }
 
+  /* Cut to its line's width, not to its height: what hangs under the line is seen. */
   .pu-picturefield__name {
+    margin-block: -4px;
+    padding-block: 4px;
     color: var(--pu-ink-1);
     font: var(--pu-font-label);
   }

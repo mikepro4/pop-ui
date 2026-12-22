@@ -25,6 +25,7 @@ import {
 import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { cornerEdges, CORNERS, edgesTo, isCropped, keptBox, leastOf, moveSpot, pointTo, shapeName, standing, wellOf, type Corner, type Crop, type FocusValue, type Spot } from './focus-point-math.ts';
+import { useTouchScope } from './density.ts';
 import { FrameBase } from './frame.ts';
 import { FrameContext, type FrameGeometry, type Mods } from './frame-view.ts';
 import { useGestureEnds } from './gesture-ends.ts';
@@ -190,6 +191,8 @@ function Marks(props: MarksProps): JSX.Element {
     }
     const some = isCropped(value, p.least);
     const at = seen(now.crop);
+    // The crop taken away under the keyboard (an undo): the keyboard goes to the point, not to nothing.
+    if (!some && body.current && body.current.ownerDocument.activeElement === body.current) handles.get('point')?.focus({ preventScroll: true });
     for (const el of [shade.current, ring.current, body.current]) if (el) el.hidden = !some;
     if (shade.current) {
       lay(shade.current, seen({ left: 0, top: 0, right: 1, bottom: 1 }));
@@ -381,7 +384,10 @@ function Foot(props: FootProps): JSX.Element {
   const { rest, control, least, crop, disabled, words } = props;
   const live = useSyncExternalStore(control.subscribe, control.live, () => null);
   const now = standing(live ?? rest, least);
-  const side = (label: string, prefix: string, low: number, high: number, reset: number): PairSide => ({ label, prefix, step: 1, precision: 1, unit: '%', min: inPercent(low), max: inPercent(high), resetValue: reset });
+  // Under a finger each number is a row of its own, with room for its name; at a desk a letter in its field.
+  const root = useRef<HTMLDivElement | null>(null);
+  const touch = useTouchScope(() => root.current);
+  const side = (label: string, letter: string, low: number, high: number, reset: number): PairSide => ({ label, ...(touch ? {} : { prefix: letter }), step: 1, precision: 1, unit: '%', min: inPercent(low), max: inPercent(high), resetValue: reset });
   const pair = (which: Numbers, label: string, value: Two, sides: readonly [PairSide, PairSide]): JSX.Element =>
     h(Pair, {
       key: which,
@@ -401,7 +407,7 @@ function Foot(props: FootProps): JSX.Element {
   const edge = (name: keyof Crop): string => words.cropNumber(words.cropEdge[name]);
   return h(
     'div',
-    { className: 'pu-focuspoint__foot' },
+    { ref: root, className: 'pu-focuspoint__foot' },
     pair('point', words.focus, [inPercent(x), inPercent(y)], [side(words.focusAcross, words.letters.across, c.left, c.right, 50), side(words.focusDown, words.letters.down, c.top, c.bottom, 50)]),
     crop ? pair('across', words.cropAcross, [inPercent(c.left), inPercent(c.right)], [side(edge('left'), words.letters.left, 0, c.right - least, 0), side(edge('right'), words.letters.right, c.left + least, 1, 100)]) : null,
     crop ? pair('down', words.cropDown, [inPercent(c.top), inPercent(c.bottom)], [side(edge('top'), words.letters.top, 0, c.bottom - least, 0), side(edge('bottom'), words.letters.bottom, c.top + least, 1, 100)]) : null,
@@ -598,9 +604,14 @@ export function Focus(props: FocusProps): JSX.Element {
   }, [reason]);
 
   // ----------------------------------------------------------------------------------------- its menu, its keys
+  const showWhole = (): void => {
+    // The crop's own handle goes with it, and the closing menu could not give the keyboard back to it.
+    root.current?.querySelector<HTMLElement>('.pu-handle')?.focus({ preventScroll: true });
+    control.set((from) => ({ ...from, crop: null }), 'menu', 'crop', words.showWhole);
+  };
   const menu: MenuEntry[] = [
     { id: 'middle', label: words.pointToMiddle, disabled: off, onSelect: () => control.set((from) => pointTo(from, 0.5, 0.5, latest.current.least), 'menu', 'point', words.pointToMiddle) },
-    ...(crop ? [{ id: 'whole', label: words.showWhole, disabled: off || !isCropped(shown, least), onSelect: () => control.set((from) => ({ ...from, crop: null }), 'menu', 'crop', words.showWhole) }] : []),
+    ...(crop ? [{ id: 'whole', label: words.showWhole, disabled: off || !isCropped(shown, least), onSelect: showWhole }] : []),
   ];
   /** While something is dragged the keys are left alone: only Esc is heard, which the drag takes. */
   const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLElement>): void => {

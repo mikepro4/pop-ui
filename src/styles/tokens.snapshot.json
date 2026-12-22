@@ -127,6 +127,7 @@
     "--pu-focus-width",
     "--pu-focuspoint-crop-line",
     "--pu-focuspoint-kept",
+    "--pu-focuspoint-kept-under",
     "--pu-focuspoint-shade",
     "--pu-foldstrip-at",
     "--pu-foldstrip-bar",

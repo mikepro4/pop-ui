@@ -210,7 +210,9 @@ test('loading from outside: a still well, and with a share a ring that is whole 
   for (const share of [0, 0.4, 1]) {
     p.set({ loading: share });
     assert.ok(p.t.q('.pu-picturefield__whole'), String(share));
-    assert.equal(p.t.q('.pu-picturefield__part')?.getAttribute('stroke-dasharray') ?? null, share ? `${share} 1` : null);
+    const part = p.t.q('.pu-picturefield__part');
+    assert.equal(part === null, share === 0);
+    assert.equal(part?.getAttribute('stroke-dasharray') ?? null, share === 0.4 ? '0.4 1' : null, 'whole, with no seam, at the end');
   }
   p.pick([FILE()]);
   assert.equal(p.got.length, 0);
