@@ -60,14 +60,16 @@
      edge would hide it. */
   .pu-talk__log:focus-visible {
     box-shadow: none;
+
+    & + .pu-talk__ring {
+      box-shadow: var(--pu-focus-ring);
+    }
   }
 
-  .pu-talk:has(> .pu-talk__log:focus-visible)::after {
-    content: "";
+  .pu-talk__ring {
     position: absolute;
     z-index: var(--pu-z-raised);
     inset: 0;
-    box-shadow: var(--pu-focus-ring);
     pointer-events: none;
   }
 
@@ -117,11 +119,27 @@
     -webkit-user-select: text;
   }
 
+  /* As it was written, its line breaks too. */
+  .pu-talk__paragraph {
+    margin-block: 0;
+    white-space: pre-wrap;
+
+    & + .pu-talk__paragraph {
+      margin-block-start: 8px;
+    }
+  }
+
+  /* A consumer may draw anything here. What comes first in it stands at its top, by a rule of its own: one for each thing
+     that has another before it (`* + *`) would make a browser style all of the talk again as a turn or a button comes. */
   .pu-talk__text {
     color: var(--pu-talk-answer-ink);
 
     & > * {
-      margin-block: 0;
+      margin-block: 8px 0;
+    }
+
+    & > :first-child {
+      margin-block-start: 0;
     }
 
     /* A consumer's line of code scrolls by itself. */
@@ -129,17 +147,6 @@
       max-inline-size: 100%;
       overflow-x: auto;
     }
-  }
-
-  .pu-talk__text > * + *,
-  .pu-talk__paragraph + .pu-talk__paragraph {
-    margin-block-start: 8px;
-  }
-
-  /* As it was written, its line breaks too. */
-  .pu-talk__paragraph {
-    margin-block: 0;
-    white-space: pre-wrap;
   }
 
   /* It goes to the next line whole, and with it the comma after it. */

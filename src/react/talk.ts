@@ -369,7 +369,7 @@ export function Talk(props: TalkProps): JSX.Element {
           : empty,
     ),
   );
-  const root = renderPart(render, 'div', { className: 'pu-talk', children: [list, h(Latest, { key: 'latest', hear, words, press: toLatest }), h('div', { key: 'heard', ref: heard, className: 'pu-talk__heard', role: 'status', 'aria-live': 'polite', 'aria-atomic': true })] }, { arriving });
+  const root = renderPart(render, 'div', { className: 'pu-talk', children: [list, h('div', { key: 'ring', className: 'pu-talk__ring' }), h(Latest, { key: 'latest', hear, words, press: toLatest }), h('div', { key: 'heard', ref: heard, className: 'pu-talk__heard', role: 'status', 'aria-live': 'polite', 'aria-atomic': true })] }, { arriving });
   // Its menu beside it, not in it: what happens in the menu is no press on the talk.
   return h(Fragment, null, root, owned.menu);
 }
