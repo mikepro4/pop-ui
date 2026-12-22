@@ -588,6 +588,11 @@ test('a press beside something opened from it closes that and does nothing more:
     assert.equal(active().id, 'in-size');
   };
   await show();
+  const on = { bubbles: true, cancelable: true, clientX: 40, clientY: 40, detail: 1 };
+  fire(q('#in-size'), new dom.PointerEvent('pointerdown', on));
+  const made = new dom.MouseEvent('mousedown', on);
+  fire(q('#in-size'), made);
+  assert.equal(made.defaultPrevented, false, 'a press in what is opened from it is that one’s');
   press(q('.pu-dialog__scrim'));
   await pass(500);
   assert.equal(there('#in-size'), false);
@@ -653,18 +658,26 @@ for (const density of ['compact', 'touch'] as const)
     for (const type of all) dom.removeEventListener(type, hear);
   });
 
-test('a finger already down as it comes answers nothing as it lifts, wherever it is by then; the next press does, and so does a reader’s, which names no pointer', () => {
+test('a finger already down as it comes answers nothing as it lifts, wherever it is by then, nor takes the focus from the safe answer; the next press does, and so does a reader’s, which names no pointer', () => {
   const log: unknown[] = [];
   const api: { current: Api | null } = { current: null };
   const m = mount(h(Page, { log, api, keep: true }));
   const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 700 };
   const down = (el: Element) => fire(el, new dom.PointerEvent('pointerdown', { ...at, pointerId: 5, pointerType: 'touch' }));
-  const lifts = (el: Element) => fire(el, new dom.PointerEvent('click', { ...at, detail: 1, pointerId: 5, pointerType: 'touch' }));
+  // Before its click a browser makes up a mousedown there, which takes the focus where nobody prevents it.
+  const lifts = (el: Element) => {
+    const made = new dom.MouseEvent('mousedown', { ...at, detail: 1 });
+    fire(el, made);
+    fire(el, new dom.PointerEvent('click', { ...at, detail: 1, pointerId: 5, pointerType: 'touch' }));
+    return made.defaultPrevented;
+  };
   down(q('#other'));
   act(() => api.current!.set(true));
-  for (const on of ['#save', '.pu-dialog__close', '.pu-dialog__scrim']) lifts(q(on));
+  assert.deepEqual(['#save', '.pu-dialog__close', '#name', '.pu-dialog__scrim'].map((on) => lifts(q(on))), [true, true, true, true]);
   assert.deepEqual(log, []);
   assert.equal(dialog().getAttribute('data-state'), 'open');
+  down(q('#name'));
+  assert.equal(lifts(q('#name')), false, 'a press of its own puts the caret where it lands');
   down(q('#save'));
   lifts(q('#save'));
   assert.deepEqual(log, ['save']);

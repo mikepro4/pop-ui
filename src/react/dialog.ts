@@ -189,6 +189,9 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     redraw();
   }, []);
 
+  /** Whether it is on the dialog or its scrim, and not on what was opened from it. */
+  const isHere = (target: EventTarget | null): boolean => Boolean(surface.current?.parentElement?.contains(target as Node));
+
   /** Focus goes back, and what closed it goes no further: a key held on, a second press of a double click. */
   const leave = (el: HTMLElement): void => {
     const mine = turn.current;
@@ -244,7 +247,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     // A press beside something opened from it (a list, a popover) closes that, and no more: its click is stopped below.
     // What had the keyboard went with it.
     const pressed = (event: PointerEvent): void => {
-      if (turn.current) turn.current.press = { event, here: Boolean(el.parentElement?.contains(event.target as Node)) };
+      if (turn.current) turn.current.press = { event, here: isHere(event.target) };
       setTimeout(stay, 0);
     };
     doc.addEventListener('pointerdown', pressed, true);
@@ -337,11 +340,16 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     onKeyUpCapture: (event: ReactKeyboardEvent<HTMLElement>): void => {
       turn.current?.keys.delete(event.nativeEvent.code || event.key);
     },
+    onMouseDownCapture: (event: ReactMouseEvent<HTMLElement>): void => {
+      // Of a finger that went down elsewhere the browser makes one up as it lifts, on what is there by then: the focus
+      // stays where it is, on the answer that changes nothing.
+      if (isHere(event.target) && !turn.current?.press?.here) event.preventDefault();
+    },
     onClickCapture: (event: ReactMouseEvent<HTMLElement>): void => {
       const mine = turn.current;
       if (!mine || !byPointer(event.nativeEvent)) return;
       const { press } = mine;
-      const here = surface.current?.parentElement?.contains(event.target as Node);
+      const here = isHere(event.target);
       // A finger's click lands on what is there as it lifts, wherever it went down: on what stood over the dialog and
       // kept it from every press, or on the page before the dialog came. That one names its pointer and no press of it
       // was heard here; a reader's names none.
