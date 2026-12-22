@@ -6,20 +6,24 @@
 //
 // - it is live, over what opened it, and it is made inert in its turn by a modal surface opened after it;
 // - Esc closes it alone, first; a press outside it closes it, and is not a press outside what opened it;
+// - as it closes with the focus in it, by any way but a press outside, the focus goes back to what opened it, once a
+//   modal one has made the page live again (in `onClose` it is inert still, and takes no focus); one the application
+//   has put elsewhere stays there;
 // - it takes the theme, the density, the direction and the language of what opened it;
 // - its `z-index` is its place on the stack, written on it when it has none of its own (it counts for an element that is
 //   positioned).
 //
-// Where it stands, what it draws, and where the focus goes as it opens and closes are the application's.
-import { useRef, type RefObject } from 'react';
+// Where it stands, what it draws, and where the focus goes as it opens are the application's.
+import { useEffect, useRef, type RefObject } from 'react';
 import { followScope } from './float.ts';
+import { focusIsIn, rememberOpener, returnFocus } from './focus.ts';
 import { useLayer } from './layers.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
 export type OverlayOptions = {
   /** Esc reached it, or a press landed outside it and its opener. Close it here. */
   onClose(how: 'escape' | 'outside'): void;
-  /** What opened it: a press there is not outside it, and its scope is taken on. */
+  /** What opened it: a press there is not outside it, its scope is taken on, and the focus goes back to it. */
   opener?: RefObject<Element | null>;
   /** Makes the rest of the page inert while it is open, what opened it too. Default false. */
   modal?: boolean;
@@ -29,13 +33,20 @@ export type OverlayOptions = {
 export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>, options: OverlayOptions): void {
   const latest = useRef(options);
   latest.current = options;
+  const isOpen = useRef(false);
+  const pressedOutside = useRef(false);
   useLayer(open, {
     modal: options.modal === true,
     holds: (node) => Boolean(surface.current?.contains(node) || latest.current.opener?.current?.contains(node)),
     surface: () => surface.current,
     opener: () => latest.current.opener?.current ?? null,
     escape: () => latest.current.onClose('escape'),
-    outside: () => latest.current.onClose('outside'),
+    outside: () => {
+      // For as long as the press is heard: an application may keep the overlay open, and close it another way later.
+      pressedOutside.current = true;
+      setTimeout(() => (pressedOutside.current = false));
+      latest.current.onClose('outside');
+    },
   });
   useBrowserLayoutEffect(() => {
     const el = surface.current;
@@ -46,6 +57,23 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
     return () => {
       stop?.();
       if (placed) el.style.zIndex = '';
+    };
+  }, [open]);
+  // After the commit: the surface has left the page then, and a modal layer has made the page live again.
+  useEffect(() => {
+    const el = surface.current;
+    if (!open || !el) return;
+    isOpen.current = true;
+    const page = el.ownerDocument;
+    const from = latest.current.opener?.current;
+    const opener = from ? rememberOpener(from as HTMLElement) : null;
+    return () => {
+      isOpen.current = false;
+      if (!opener || pressedOutside.current) return;
+      // In development React takes every effect down and up again at once: an overlay that is still open keeps it.
+      queueMicrotask(() => {
+        if (!isOpen.current && focusIsIn(page, el)) returnFocus(page, opener);
+      });
     };
   }, [open]);
 }

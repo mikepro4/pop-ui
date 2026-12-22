@@ -39,11 +39,22 @@ export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
 type Entry = { read: () => LayerHandlers };
 
-/** The presses that a layer over another one heard as outside it (a tooltip, which any press sends away, aside). */
-const closers = new WeakSet<Event>();
+/** What a press has met on its way down the stack: the surfaces of the layers that heard it as outside them (a
+ *  tooltip, which any press sends away, aside), and the surface it landed in, if in one: what opened a layer is not. */
+type Way = { closed: (HTMLElement | null)[]; landed: HTMLElement | null };
+const ways = new WeakMap<Event, Way>();
 
-/** Whether a press closed a layer: asked by what stands under that layer, while the press goes on. */
-export const closedALayer = (press: Event): boolean => closers.has(press);
+/**
+ * Whether a press closed a layer over what asks, and landed in no other one over it: it then does nothing more there.
+ * Asked while the press goes on, by a layer as it hears the press, or by what stands in a layer, given as `under`: that
+ * layer's own closing is not one over it.
+ */
+export function closedALayer(press: Event, under?: Element | null): boolean {
+  const way = ways.get(press);
+  if (!way) return false;
+  const over = (surface: HTMLElement | null): boolean => !(under && surface?.contains(under));
+  return way.closed.some(over) && !(way.landed && under && over(way.landed));
+}
 
 type Stack = {
   entries: Entry[];
@@ -94,13 +105,17 @@ function listen(doc: Document, stack: Stack): void {
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
-    let closed = false;
+    const way: Way = { closed: [], landed: null };
+    ways.set(event, way);
     for (const entry of order) {
       const layer = entry.read();
-      if (closed) closers.add(event);
-      if (!layer.passive && layer.holds(node)) break;
+      const surface = layer.surface();
+      if (!layer.passive && layer.holds(node)) {
+        if (surface?.contains(node)) way.landed = surface;
+        break;
+      }
       layer.outside?.(event);
-      if (layer.outside && !layer.passive) closed = true;
+      if (layer.outside && !layer.passive) way.closed.push(surface);
       if (layer.modal) break;
     }
   };

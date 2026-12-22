@@ -550,8 +550,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
     // list of every group (Select), the filters and the views in one well (Segmented): 50817.
     LibraryBrowser: 55900,
-    // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured.
-    useOverlay: 1850,
+    // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
+    // given back as it closes, which is the code Menu and Popover give it back by: 2949.
+    useOverlay: 3250,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;

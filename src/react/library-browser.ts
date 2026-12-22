@@ -34,7 +34,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactElement,
   type ReactNode,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -914,8 +913,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   // A press that closes what stands over the browser (a menu, a list, an overlay of the consumer's) does nothing more:
   // whatever it lands on of the surface the browser is drawn in (its form's head and its scrim too), its click goes no
-  // further. And when it lands on what takes no focus, the keyboard goes back to what had it in the browser, not to the
-  // page. Heard after the layers have heard it: they listen from before this.
+  // further. Under a modal overlay that surface is inert, so the press falls to the page round it; its click comes once
+  // the overlay is gone, on what it uncovered, and goes no further either. And when the press lands on what takes no
+  // focus, the keyboard goes back to what had it in the browser, not to the page. Heard after the layers have heard it:
+  // they listen from before this.
   useEffect(() => {
     const surface = bodyEl.current?.closest('.pu-librarybrowser, .pu-sheet-layer, .pu-popover');
     const page = surface?.ownerDocument;
@@ -926,8 +927,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       last = event.target as HTMLElement;
     };
     const pressed = (event: PointerEvent): void => {
-      if (!closedALayer(event)) return;
-      if (surface.contains(event.target as Node | null)) swallowNextClick(view, event.pointerId);
+      if (!closedALayer(event, bodyEl.current)) return;
+      const on = event.target as Node | null;
+      if (surface.contains(on) || on?.contains(surface)) swallowNextClick(view, event.pointerId);
       setTimeout(() => {
         if (last?.isConnected && (!page.activeElement || page.activeElement === page.body)) last.focus({ preventScroll: true });
       });
