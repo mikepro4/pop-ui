@@ -92,7 +92,7 @@ export type Messages = {
   colour?: Partial<ColourMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
-  /** The words of the surfaces that answer (Dialog, Confirm); theirs are in overlays-messages.ts. */
+  /** The words of the surfaces that answer (Dialog, Confirm, Toast); theirs are in overlays-messages.ts. */
   overlays?: Partial<OverlaysMessages>;
 };
 

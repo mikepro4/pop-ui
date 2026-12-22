@@ -74,6 +74,7 @@ export const SHEETS = [
   'components/font-picker.css',
   'components/stops.css',
   'components/dialog.css',
+  'components/toast.css',
 ] as const;
 
 export function stripComments(text: string): string {

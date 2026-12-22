@@ -1,0 +1,505 @@
+'use client';
+// One line that says what just happened and goes by itself, with Undo when it can be taken back: done first, undone if
+// wanted, in place of a question before. The Toaster is mounted once, near the root; useToast shows a line in it.
+//
+// The lines and their time are toast-stack.ts's, where they stand is toast-place.ts's. What is here is how a person
+// meets them:
+//
+//   - It takes nothing from what is being done. No focus as it comes, none from a mouse; a press already on its way when
+//     it came, or moved, does nothing on it; a press on it closes no menu and no sheet.
+//   - ⌘ Z is the last act's own while its toast shows, once a press, and goes on to the application where the toast
+//     cannot undo it now, in a field with words of its own, and in a dialog opened since.
+//   - F6 goes to the newest line from anywhere and back again. Whatever closes it, the keyboard is where it was before.
+//   - A reader hears each line once: a moment after it comes, and again only when it changes or is said anew.
+//
+// With nothing to show it is one hidden element, and listens to nothing.
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent as ReactFocusEvent,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { CheckIcon, InfoIcon, WarningIcon } from '../icons/icons.ts';
+import type { IconComponent } from '../icons/icon.ts';
+import { Button } from './button.ts';
+import { neverTheBrowsers } from './choice.ts';
+import { textUndoOf } from './fields.ts';
+import { followScope, watchSize } from './float.ts';
+import { focusables, focusIsIn } from './focus.ts';
+import { Glyph } from './glyphs.ts';
+import { markAnswered, onceLifted, swallowNextClick } from './hold.ts';
+import { IconButton } from './icon-button.ts';
+import { ariaKeys, useKeyPlatform } from './key-hint.ts';
+import { layersIn, OVER_LAYERS, watchLayers } from './layers.ts';
+import { byPointer } from './lift-guard.ts';
+import { matchKeys, platformOf } from './match-keys.ts';
+import { useOverlaysMessages, type OverlaysMessages } from './overlays-messages.ts';
+import { developing, useBrowserLayoutEffect, warnOnce } from './parts.ts';
+import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
+import { lessMotion, scopeAt } from './sheet.ts';
+import { Spinner } from './spinner.ts';
+import { layersSeen, standClear } from './toast-place.ts';
+import { toastStack, type ToastLine, type Toasts, type ToastStack, type ToastTone } from './toast-stack.ts';
+import { Tooltip } from './tooltip.ts';
+import { newsOf } from './undo-step.ts';
+import { useLongPress } from './use-long-press.ts';
+import { usePointerDrag } from './use-pointer-drag.ts';
+import { goBack, wayBack, type WayBack } from './way-back.ts';
+
+export type { ToastOptions, Toasts, ToastTone } from './toast-stack.ts';
+
+export type ToasterProps = {
+  children?: ReactNode;
+  /** Pixels above the window's foot to keep clear (a dock, a tab bar). */
+  bottom?: number;
+  /** Names the region. Default messages.overlays.notifications. */
+  label?: string;
+};
+
+/** How long a closing toast stays drawn (--pu-duration-close). */
+const CLOSE_MS = 100;
+/** A press this soon after a toast came, or moved, was on its way to what was there before (ms). */
+const IN_FLIGHT_MS = 350;
+/** The rest after which a line is read out: a first one, and one that was written over or said again (ms). */
+const HEARD_MS = 100;
+const AGAIN_MS = 500;
+/** How long after a finger's lift the stack is still held: its click has come by then (ms). */
+const LIFTED_MS = 300;
+/** A line pulled down this far goes (px). */
+const GONE_PX = 20;
+/** How long a hold shows a cut line whole (ms). */
+const WHOLE_MS = 2400;
+
+const ICONS: Readonly<Partial<Record<ToastTone, IconComponent>>> = { success: CheckIcon, info: InfoIcon, warning: WarningIcon, danger: WarningIcon };
+
+const ToastContext = createContext<Toasts | null>(null);
+const NOWHERE: Toasts = { show: () => '', dismiss: () => {} };
+
+/** The toasts of the Toaster this is under: `show` a line, `dismiss` it. The same object for the Toaster's life. */
+export function useToast(): Toasts {
+  const toasts = useContext(ToastContext);
+  if (toasts) return toasts;
+  try {
+    if (process.env.NODE_ENV === 'production') return NOWHERE;
+  } catch {
+    return NOWHERE;
+  }
+  throw new Error('POP UI: useToast has no Toaster over it. Put <Toaster> once near the root, round everything that shows toasts.');
+}
+
+/** Where toasts are drawn, and what useToast reads. Mount it once, near the root. Two of them keep two stacks. */
+export function Toaster(props: ToasterProps): JSX.Element {
+  const { children, bottom = 0, label } = props;
+  const home = useRef<HTMLSpanElement | null>(null);
+  const [{ stack, toasts }] = useState(() => {
+    const doc = (): Document => home.current?.ownerDocument ?? document;
+    const made = toastStack(
+      () => (lessMotion(doc().defaultView) ? 0 : CLOSE_MS),
+      () => modalsIn(doc()),
+    );
+    return { stack: made, toasts: { show: made.show, dismiss: made.dismiss } };
+  });
+  useEffect(() => stack.run(), [stack]);
+  return createElement(
+    ToastContext.Provider,
+    { value: toasts },
+    children,
+    createElement('span', { ref: home, hidden: true, 'data-pu-toaster-home': '' }),
+    createElement(ToastRegion, { stack, home, bottom, label }),
+  );
+}
+
+const modalsIn = (doc: Document): HTMLElement[] => layersIn(doc).flatMap(({ surface, modal }) => (modal ? [surface] : []));
+
+type RegionProps = { stack: ToastStack; home: RefObject<HTMLSpanElement | null>; bottom: number; label: string | undefined };
+
+function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element | null {
+  const version = useSyncExternalStore(stack.subscribe, stack.version, stack.version);
+  const lines = stack.lines();
+  const words = useOverlaysMessages();
+  const region = useRef<HTMLDivElement | null>(null);
+  const list = useRef<HTMLOListElement | null>(null);
+  const drawn = lines.length > 0;
+
+  // ------------------------------------------------------------------------------------------- the keyboard's way
+  const way = useRef<WayBack | null>(null);
+  /** The line the keyboard is in. */
+  const at = useRef<ToastLine | null>(null);
+  const elementOf = (line: ToastLine): HTMLElement | null => list.current?.querySelector<HTMLElement>(`[data-key="${line.key}"]`) ?? null;
+
+  /** The keyboard goes back to where it was before it came here. */
+  const leave = useCallback((): void => {
+    const el = region.current;
+    if (!el || !at.current) return;
+    const doc = el.ownerDocument;
+    const back = way.current ?? [];
+    way.current = null;
+    at.current = null;
+    goBack(doc, back);
+    const left = doc.activeElement;
+    if (left && el.contains(left)) (left as HTMLElement).blur();
+  }, []);
+  /** To the newest line: its Undo, else its close button. */
+  const enter = useCallback((): void => {
+    const newest = stack.lines().findLast((line) => line.gone === null);
+    const el = newest && elementOf(newest);
+    if (el) focusables(el)[0]?.focus({ preventScroll: true });
+  }, [stack]);
+
+  const undo = useCallback(
+    (line: ToastLine): boolean => {
+      const done = stack.press(line);
+      if (done && at.current === line) leave();
+      return done;
+    },
+    [stack, leave],
+  );
+
+  // A line that closed, or gave way to another, with the keyboard in it.
+  useBrowserLayoutEffect(() => {
+    const line = at.current;
+    const doc = home.current?.ownerDocument;
+    if (!line || !doc) return;
+    const el = elementOf(line);
+    if (line.gone !== null) {
+      if (focusIsIn(doc, el)) leave();
+      at.current = null;
+      stack.hold('keyboard', false);
+    } else if (el && focusIsIn(doc, null)) focusables(el)[0]?.focus({ preventScroll: true });
+  });
+
+  // ------------------------------------------------------------------------------------ while there is one to see
+  useEffect(() => {
+    const doc = home.current?.ownerDocument;
+    if (!drawn || !doc) return;
+    const key = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      const target = (event.target as Node).nodeType === 1 ? (event.target as Element) : null;
+      const inside = Boolean(target && region.current?.contains(target));
+      // The keyboard is used elsewhere: a pointer left lying on a toast holds it no more.
+      if (!inside) stack.hold('pointer', false);
+      const take = (): void => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      if (event.key === 'F6' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        take();
+        if (event.repeat) return;
+        if (inside) leave();
+        else enter();
+      } else if (!event.repeat && matchKeys(event, '⌘ Z', platformOf(doc)) && textUndoOf(target) !== 'own') {
+        const line = stack.undoable();
+        const over = modalsIn(doc).at(-1);
+        // One press never undoes twice: neither the application's history too, nor another act as the key is held.
+        if (!line || (over && !line.under.includes(over)) || !undo(line)) return;
+        take();
+        guardHeldKey(event);
+      }
+    };
+    const away = (): void => stack.hold('away', doc.visibilityState === 'hidden');
+    away();
+    doc.addEventListener('keydown', key, true);
+    doc.addEventListener('visibilitychange', away);
+    return () => {
+      doc.removeEventListener('keydown', key, true);
+      doc.removeEventListener('visibilitychange', away);
+    };
+  }, [drawn, stack, undo, enter, leave]);
+
+  // ----------------------------------------------------------------------------------------------- where they stand
+  const place = (): void => {
+    if (region.current && list.current && !stack.held() && standClear(region.current, list.current)) stack.moved();
+  };
+  useBrowserLayoutEffect(place, [version, bottom]);
+  useBrowserLayoutEffect(() => {
+    const el = region.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!drawn || !el || !view) return;
+    const doc = el.ownerDocument;
+    let frame = 0;
+    let stopSizes = (): void => {};
+    const later = (): void => {
+      frame ||= view.requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    };
+    const layers = (): void => {
+      // Over a modal surface and its scrim; under what is opened over that, or from the page (a menu, a list).
+      const open = layersIn(doc);
+      const over = open.findLast((layer) => layer.modal)?.at ?? -1;
+      el.style.zIndex = open.length ? `calc(var(--pu-z-modal) + ${2 * over + 2})` : '';
+      stopSizes();
+      stopSizes = watchSize(layersSeen(doc), later);
+      later();
+    };
+    layers();
+    const stops = [followScope(() => home.current, el), watchLayers(doc, layers), () => stopSizes()];
+    const eye = view.visualViewport;
+    const heard: [EventTarget | null | undefined, string][] = [[doc, 'focusin'], [view, 'resize'], [eye, 'resize'], [eye, 'scroll']];
+    for (const [from, name] of heard) from?.addEventListener(name, later);
+    return () => {
+      view.cancelAnimationFrame(frame);
+      for (const stop of stops) stop();
+      for (const [from, name] of heard) from?.removeEventListener(name, later);
+    };
+  }, [drawn]);
+
+  // -------------------------------------------------------------------------------------------- a pointer on them
+  const came = useRef<{ x: number; y: number } | null>(null);
+  const early = useRef(false);
+  const lifted = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const inFlight = (): boolean => Date.now() - stack.movedAt() < IN_FLIGHT_MS;
+  const pointers = {
+    onPointerEnter: (event: ReactPointerEvent): void => {
+      came.current = { x: event.clientX, y: event.clientY };
+      // One that came under a pointer lying still is not pointed at, until that pointer moves.
+      if (event.pointerType !== 'touch' && !inFlight()) stack.hold('pointer', true);
+    },
+    onPointerMove: (event: ReactPointerEvent): void => {
+      const from = came.current;
+      if (event.pointerType === 'touch' || (from && from.x === event.clientX && from.y === event.clientY)) return;
+      stack.hold('pointer', true);
+    },
+    onPointerLeave: (): void => stack.hold('pointer', false),
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
+      early.current = inFlight();
+      clearTimeout(lifted.current);
+      stack.hold('press', true);
+      onceLifted(event.currentTarget.ownerDocument.defaultView, () => {
+        lifted.current = setTimeout(() => stack.hold('press', false), LIFTED_MS);
+      });
+      // A finger held on it is no hold of the ground under it.
+      if (event.pointerType !== 'mouse') markAnswered(event.pointerId);
+      event.stopPropagation();
+    },
+    // A press takes the keyboard from nothing.
+    onMouseDown: (event: ReactMouseEvent): void => event.preventDefault(),
+    onClickCapture: (event: ReactMouseEvent): void => {
+      if (!early.current || !byPointer(event.nativeEvent)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    // What it stands in on the page is not pressed with it.
+    onClick: (event: ReactMouseEvent): void => event.stopPropagation(),
+    onContextMenu: (event: ReactMouseEvent<HTMLElement>): void => {
+      if (/touch|pen/.test((event.nativeEvent as PointerEvent).pointerType ?? '')) event.preventDefault();
+      else neverTheBrowsers(event);
+    },
+  };
+
+  const keyboard = {
+    onFocus: (event: ReactFocusEvent<HTMLElement>): void => {
+      const key = (event.target as Element).closest('[data-key]')?.getAttribute('data-key');
+      if (!at.current) way.current = wayBack(event.relatedTarget as Element | null);
+      at.current = stack.lines().find((line) => String(line.key) === key) ?? null;
+      stack.hold('keyboard', true);
+    },
+    onBlur: (event: ReactFocusEvent<HTMLElement>): void => {
+      const el = event.currentTarget;
+      // Within them, or with the window: it is still here.
+      if (el.contains(event.relatedTarget as Node | null) || el.contains(el.ownerDocument.activeElement)) return;
+      at.current = null;
+      way.current = null;
+      stack.hold('keyboard', false);
+    },
+    onKeyDownCapture: (event: ReactKeyboardEvent): void => pressOnce(event),
+    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>): void => {
+      const line = at.current;
+      if (event.key === 'Escape' && line) {
+        event.preventDefault();
+        event.stopPropagation();
+        guardHeldKey(event.nativeEvent);
+        leave();
+        stack.close(line);
+      } else if (event.key === 'Tab' && way.current?.length) {
+        const stops = focusables(event.currentTarget);
+        if (stops[event.shiftKey ? 0 : stops.length - 1] !== event.target) return;
+        event.preventDefault();
+        leave();
+      }
+    },
+  };
+
+  if (!drawn || typeof document === 'undefined') return null;
+  const undoable = stack.undoable();
+  return createPortal(
+    createElement(
+      'div',
+      {
+        ref: region,
+        className: 'pu-toasts',
+        role: 'region',
+        'aria-label': label ?? words.notifications,
+        // Said by the lines themselves; written here so that a modal surface, which makes the page inert, leaves it live.
+        'aria-live': 'off',
+        'aria-keyshortcuts': 'F6',
+        [OVER_LAYERS]: '',
+        tabIndex: -1,
+        style: { '--pu-toast-foot': `${bottom}px` },
+        ...scopeAt(home.current),
+        ...pointers,
+        ...keyboard,
+      },
+      createElement(
+        'ol',
+        { ref: list, className: 'pu-toasts__list', role: 'list', style: { '--pu-toasts': lines.filter((line) => line.gone === null).length } },
+        lines.map((line) => createElement(ToastItem, { key: line.key, line, said: line.said, place: line.place, closed: line.gone !== null, keyed: line === undoable, words, stack, undo, leave })),
+      ),
+    ),
+    home.current?.ownerDocument.body ?? document.body,
+  ) as unknown as JSX.Element;
+}
+
+type ItemProps = {
+  line: ToastLine;
+  said: number;
+  place: number;
+  closed: boolean;
+  /** ⌘ Z is its Undo. */
+  keyed: boolean;
+  words: OverlaysMessages;
+  stack: ToastStack;
+  undo(line: ToastLine): boolean;
+  leave(): void;
+};
+
+function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave }: ItemProps): JSX.Element {
+  const { title, tone = 'neutral', loading = false, action } = line.options;
+  const back = line.options.undo;
+  const id = `${useId()}-line`;
+  const platform = useKeyPlatform();
+  const item = useRef<HTMLLIElement | null>(null);
+  const text = useRef<HTMLSpanElement | null>(null);
+  if (back && action && developing()) warnOnce(`a toast has one thing to press: "${title}" has an undo and an action, and shows its Undo alone.`);
+
+  // Said once it has stood for a moment, so that a reader has met the line before its words come into it, and a rush of
+  // lines is heard as the few that stay.
+  const now = `${said} ${title}`;
+  const [heard, setHeard] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setHeard(now), said > 1 ? AGAIN_MS : HEARD_MS);
+    return () => clearTimeout(timer);
+  }, [now]);
+
+  // A line longer than its room is cut: resting on it, or a finger held on it, shows it whole.
+  const [cut, setCut] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const look = (): void => setCut(Boolean(text.current && text.current.scrollWidth > text.current.clientWidth));
+  const hold = useLongPress(() => {
+    look();
+    setWhole(true);
+  });
+  useEffect(() => {
+    if (!whole) return;
+    const timer = setTimeout(() => setWhole(false), WHOLE_MS);
+    return () => clearTimeout(timer);
+  }, [whole]);
+
+  // Under a finger a swipe down puts it away; up, it stays.
+  const pointer = useRef(0);
+  const pull = (px: number): void => item.current?.style.setProperty('--pu-toast-pull', `${px}px`);
+  const drag = usePointerDrag<HTMLLIElement>({
+    axis: 'y',
+    onStart: (point) => {
+      if (point.pointerType === 'mouse' || point.dy <= 0) return false;
+      const view = item.current?.ownerDocument.defaultView;
+      if (view) swallowNextClick(view, pointer.current);
+      return true;
+    },
+    onMove: (point) => pull(Math.max(0, point.dy)),
+    onEnd: (point, moved) => {
+      if (!moved) return;
+      if (point.dy < GONE_PX) pull(0);
+      else shut();
+    },
+    onCancel: () => pull(0),
+  });
+  const itemRef = useCallback(
+    (el: HTMLLIElement | null) => {
+      item.current = el;
+      return drag.ref(el);
+    },
+    [drag.ref],
+  );
+
+  const shut = (event?: ReactMouseEvent): void => {
+    if (event) guardSecondPress(event.nativeEvent);
+    if (item.current?.contains(item.current.ownerDocument.activeElement)) leave();
+    stack.close(line);
+  };
+  const act = (event: ReactMouseEvent): void => {
+    guardSecondPress(event.nativeEvent);
+    if (undo(line) || !back) return;
+    // What came after it stands over it, or it cannot be done at all any more.
+    stack.show({ id: line.id, title: newsOf.get(back)?.done() ? words.undoLater : words.notUndone, tone: 'warning' });
+  };
+
+  const Icon = ICONS[tone];
+  const alert = tone === 'danger';
+  return createElement(
+    'li',
+    {
+      ref: itemRef,
+      className: 'pu-toast',
+      'data-key': line.key,
+      'data-tone': tone,
+      'data-state': closed ? 'closed' : 'open',
+      'data-loading': loading || undefined,
+      inert: closed || undefined,
+      style: { '--pu-toast-place': place },
+      onPointerDown: (event: ReactPointerEvent) => void (pointer.current = event.pointerId),
+    },
+    loading ? createElement(Spinner, { size: 'md' }) : Icon ? createElement('span', { className: 'pu-toast__icon', 'aria-hidden': true }, createElement(Icon)) : null,
+    createElement(
+      Tooltip,
+      {
+        label: title,
+        kind: 'label',
+        ...(cut ? (whole ? { open: true } : {}) : { open: false }),
+        children: createElement(
+          'span',
+          {
+            // Another kind of saying is another element: a reader knows it by the role it came with.
+            key: alert ? 'alert' : 'status',
+            ref: text,
+            id,
+            className: 'pu-toast__line',
+            role: alert ? 'alert' : 'status',
+            'aria-atomic': true,
+            dir: 'auto',
+            onPointerEnter: look,
+            ...hold.handlers,
+            onContextMenu: undefined,
+          },
+          createElement('span', { 'aria-hidden': heard === now ? undefined : true }, title),
+        ),
+      },
+    ),
+    back
+      ? createElement(Tooltip, {
+          label: words.undo,
+          kind: 'label',
+          ...(keyed ? {} : { open: false }),
+          keys: '⌘ Z',
+          children: createElement(Button, { tone: 'quiet', className: 'pu-toast__act', 'aria-describedby': id, 'aria-keyshortcuts': keyed ? ariaKeys('⌘ Z', platform) : undefined, onClick: act, children: words.undo }),
+        })
+      : action
+        ? createElement(Button, { tone: 'quiet', className: 'pu-toast__act', 'aria-describedby': id, onClick: act, children: action.label })
+        : null,
+    createElement(IconButton, { className: 'pu-toast__close', icon: createElement(Glyph, { name: 'cross' }), label: words.dismiss, keys: 'Esc', 'aria-describedby': id, onClick: shut }),
+  );
+}

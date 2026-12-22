@@ -227,6 +227,8 @@ export const TOKENS = [
   '--pu-dialog-medium',
   '--pu-dialog-wide',
   '--pu-dialog-pad',
+  '--pu-toast-most',
+  '--pu-toast-gap',
   '--pu-ink-rgb',
   '--pu-ground',
   '--pu-ground-sunken',
@@ -392,6 +394,10 @@ export const TOKENS = [
   '--pu-stops-stop',
   '--pu-stops-off',
   '--pu-stops-place',
+  '--pu-toast-h',
+  '--pu-toast-act',
+  '--pu-toast-act-gap',
+  '--pu-toast-above',
   '--pu-ink-3',
   '--pu-well',
   '--pu-well-hover',
@@ -568,6 +574,10 @@ export const TOKENS = [
   '--pu-stops-hit',
   '--pu-dialog-away',
   '--pu-dialog-foot',
+  '--pu-toast-foot',
+  '--pu-toasts',
+  '--pu-toast-place',
+  '--pu-toast-pull',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];
@@ -602,6 +612,7 @@ export const INTERNAL = [
   '--pu-cursor-now',
   '--pu-inspector-share',
   '--pu-layerrow-share',
+  '--pu-toast-lift',
 ] as const;
 
 /** The six ranges of window width (tokens.css): from `from` px, below `below` px (null: no end). */

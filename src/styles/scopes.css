@@ -180,6 +180,12 @@
     --pu-stops-stop: 12px;
     --pu-stops-off: 32px;
     --pu-stops-place: 64px;
+    /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+       what the application keeps there, it stands. */
+    --pu-toast-h: 36px;
+    --pu-toast-act: 24px;
+    --pu-toast-act-gap: 4px;
+    --pu-toast-above: 24px;
   }
 
   [data-density="comfortable"] {
@@ -332,6 +338,12 @@
     --pu-stops-stop: 14px;
     --pu-stops-off: 32px;
     --pu-stops-place: 80px;
+    /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+       what the application keeps there, it stands. */
+    --pu-toast-h: 36px;
+    --pu-toast-act: 24px;
+    --pu-toast-act-gap: 4px;
+    --pu-toast-above: 24px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -485,6 +497,12 @@
     --pu-stops-stop: 28px;
     --pu-stops-off: 60px;
     --pu-stops-place: 88px;
+    /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+       what the application keeps there, it stands. */
+    --pu-toast-h: 48px;
+    --pu-toast-act: 44px;
+    --pu-toast-act-gap: 8px;
+    --pu-toast-above: 8px;
   }
 
   @media (pointer: coarse) {
@@ -636,6 +654,12 @@
       --pu-stops-stop: 28px;
       --pu-stops-off: 60px;
       --pu-stops-place: 88px;
+      /* A toast: its height, what is pressed on it and the room between the two, and how far over the window's foot, or over
+         what the application keeps there, it stands. */
+      --pu-toast-h: 48px;
+      --pu-toast-act: 44px;
+      --pu-toast-act-gap: 8px;
+      --pu-toast-above: 8px;
     }
   }
 
