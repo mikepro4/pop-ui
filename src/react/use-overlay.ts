@@ -80,10 +80,13 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
   useBrowserLayoutEffect(() => {
     const el = surface.current;
     if (!open || !el) return;
+    // With the commit that takes it away, not after it: a finger's click may come between the two.
+    isOpen.current = true;
     const placed = el.style.zIndex === '';
     if (placed) el.style.zIndex = 'calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2 + 1)';
     const stop = latest.current.opener ? followScope(() => latest.current.opener?.current, el) : undefined;
     return () => {
+      isOpen.current = false;
       stop?.();
       if (placed) el.style.zIndex = '';
     };
@@ -92,11 +95,9 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
   useEffect(() => {
     const el = surface.current;
     if (!open || !el) return;
-    isOpen.current = true;
     const page = el.ownerDocument;
     opener.current = rememberOpener((latest.current.opener?.current ?? (had.current === page.body ? null : had.current)) as HTMLElement | null);
     return () => {
-      isOpen.current = false;
       if (pressedOutside.current) return;
       // In development React takes every effect down and up again at once: an overlay that is still open keeps it.
       queueMicrotask(() => {

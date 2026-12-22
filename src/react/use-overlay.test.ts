@@ -276,6 +276,29 @@ test('over a surface that stays, a press beside an overlay that is not modal giv
   }
 });
 
+test('closed by the application while a finger is still down: a lift that comes with the very commit that takes the overlay away presses nothing it uncovers', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const over of [{ modal: true }, { modal: true, dim: 'round' }, { dim: 'round' }] as const) {
+      const clicked: string[] = [];
+      let down: { lift(): void } | null = null;
+      mount(h(Page, { ...over, heard: () => false, then: () => down?.lift(), clicked: (on) => void clicked.push(on) }));
+      await open();
+      down = pressDown(q('#under')!, 'touch', q('#dim') ?? undefined);
+      act(() => q('#done')!.click());
+      act(() => mock.timers.tick(100));
+      assert.deepEqual([q('#own') === null, clicked.includes('under')], [true, false], JSON.stringify(over));
+      // Pressed again, it is the page's own button.
+      pressWhere(q('#under')!, 'touch');
+      assert.ok(clicked.includes('under'));
+      down = null;
+      cleanup();
+    }
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('an overlay the application keeps open: a press on its dimmed page is that page’s, its click too, and what opened it is not given the keyboard. One that says it stays is not told of the press', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
