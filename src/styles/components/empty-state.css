@@ -7,9 +7,11 @@
  *   between    4                         8
  *   picture    at most 560 wide, 16 over what follows it; flat
  *   icon       a tile of 24 (44)         a tile of 32 (44), 8 over the title
- *   title      the scope's type, 600     15 (17), 600; at most two lines, balanced
+ *   title      the scope's type, 600     15 (17), 600; at most two lines
  *   sentence   the scope's type          13 (15); at most 44 characters wide
  *   actions    12 under the words, 8 apart, on a line of their own where they do not fit side by side
+ *
+ * Title and sentence are balanced: the lines of each are about as long, and none is left with a word alone.
  *
  * It has one state. The focus ring is its actions' own.
  */
@@ -89,7 +91,7 @@
     max-inline-size: min(100%, var(--pu-empty-text));
     margin: 0;
     overflow-wrap: anywhere;
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   .pu-empty__actions {

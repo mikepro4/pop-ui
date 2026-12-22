@@ -100,9 +100,11 @@ test('it never acts: no role, no stop of the keyboard, nothing to press, and its
   assert.equal(ref.current?.className, 'pu-badge');
 });
 
-test('a word is read its own way: in a page read the other way an English word is cut at its end', () => {
-  assert.equal(one({ children: 'Waiting for the others' })!.querySelector('.pu-badge__word')!.getAttribute('dir'), 'auto');
-  assert.equal(one({ count: 120 })!.querySelector('.pu-badge__word')!.getAttribute('dir'), null, 'a count is read as the page is: +99');
+test('in a page read the other way an English word is cut at its own end, and 99+ has its plus after it', () => {
+  const way = (props: BadgeProps) => one(props)!.querySelector('.pu-badge__word')!.getAttribute('dir');
+  assert.equal(way({ children: 'Waiting for the others' }), 'auto');
+  assert.equal(way({ count: 120 }), 'ltr');
+  assert.equal(way({ count: 99 }), null, 'the page’s own short form, which may hold words, is read as the page is');
 });
 
 test('written in the page’s language, and anew when the page changes it', async () => {
@@ -149,7 +151,7 @@ test('a server, which does not know the page’s language, and the browser draw 
   const tree = h('p', null, h(Badge, { count: 2839, max: Infinity }), h(Badge, { count: 120, on: true }), h(Badge, { dot: true, label: 'new' }), h(Badge, { children: 'Draft', kind: 3 }), h(Badge, { loading: true }), h(Badge, { count: 0 }));
   const html = renderToString(tree);
   assert.match(html, /2,839/);
-  assert.match(html, /<span class="pu-badge" data-form="count" data-tone="neutral" data-on=""><span class="pu-badge__word" aria-hidden="true">99\+<\/span><span class="pu-badge__said">120<\/span><\/span>/);
+  assert.match(html, /<span class="pu-badge" data-form="count" data-tone="neutral" data-on=""><span class="pu-badge__word" dir="ltr" aria-hidden="true">99\+<\/span><span class="pu-badge__said">120<\/span><\/span>/);
   doc.documentElement.lang = 'de';
   const host = doc.createElement('div');
   host.innerHTML = html;

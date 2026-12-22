@@ -42,7 +42,8 @@ export function Badge(props: BadgeProps): JSX.Element | null {
   // Nothing to say: no such thing, or a word that is not there. (Not a number is not over none either.)
   if (many === undefined ? !dot && (children === undefined || children === null || typeof children === 'boolean' || children === '') : !(many > 0)) return null;
 
-  const drawn = many === undefined ? children : many > max ? `${writeCount(Math.floor(max), language)}+` : writeCount(many, language);
+  const over = many !== undefined && many > max;
+  const drawn = many === undefined ? children : over ? `${writeCount(Math.floor(max), language)}+` : writeCount(many, language);
   const whole = many === undefined ? undefined : wholeCount(many, language);
   const said = label ?? (whole !== undefined && (dot || drawn !== whole) ? whole : undefined);
   return h(
@@ -59,8 +60,8 @@ export function Badge(props: BadgeProps): JSX.Element | null {
     },
     dot
       ? h('span', { className: 'pu-badge__dot', 'data-pu-round': '' })
-      : // A word too long for its place is cut at its own end, whichever way the page is read.
-        h('span', { className: 'pu-badge__word', dir: many === undefined ? 'auto' : undefined, 'aria-hidden': said === undefined ? undefined : true }, drawn),
+      : // Whichever way the page is read, a word too long for its place is cut at its own end, and 99+ has its plus after it.
+        h('span', { className: 'pu-badge__word', dir: many === undefined ? 'auto' : over ? 'ltr' : undefined, 'aria-hidden': said === undefined ? undefined : true }, drawn),
     said === undefined ? null : h('span', { className: 'pu-badge__said' }, said),
   );
 }
