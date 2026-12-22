@@ -7,8 +7,9 @@ import type { Ease } from './types.ts';
 
 export type StaggerOrder = 'forward' | 'backward' | 'middle' | 'ends' | 'random';
 
-/** A stagger: seconds between two ranks, the order, the pace of the starts, the random order's seed, the most the
- *  whole spread may take in seconds. */
+/** A stagger: seconds between two ranks, the order, the pace of the starts, the random order's seed, and `most`, the
+ *  longest the spread may be in seconds. A pace that goes past its end (a spring that bounces) starts some pieces later
+ *  than the spread is long, whatever `most` says. */
 export type Stagger = { gap: number; order: StaggerOrder; pace: Ease; seed?: number; most?: number };
 
 /** How many pieces a count is: whole, never below 0; a count that is no finite number is none. */
@@ -81,7 +82,8 @@ export function staggerPlan(stagger: Stagger, count: number): StaggerPlan {
 /**
  * Each piece's start, in seconds after the first start, by its index: the pace read at the piece's share of the way
  * through the order, times the spread. One piece, or a gap of 0, and all start at once. A pace that winds up (goes
- * below 0) never starts a piece before the first: it starts with it.
+ * below 0) never starts a piece before the first: it starts with it. One that goes past 1 starts pieces after the
+ * spread's end.
  */
 export function staggerStarts(stagger: Stagger, count: number): number[] {
   const { shares, spread } = staggerPlan(stagger, count);

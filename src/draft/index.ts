@@ -136,8 +136,9 @@ export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } fr
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
-// when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them, what they are worked out
-// by, which needs neither React nor a page: a spring by its feel, what it does on its way, and each thing's start.
+// when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
+// out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):
+// a spring by its feel, what it does on its way, and each thing's start.
 export { SpringPad } from '../react/spring-pad.ts';
 export type { SpringPadProps } from '../react/spring-pad.ts';
 export { StaggerPad } from '../react/stagger-pad.ts';
