@@ -619,3 +619,42 @@ test('the numbers in other shapes, from dist: they render on a server, and each 
     assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
+
+test('colour, from dist: the parts render on a server, the arithmetic is alone, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const onCommit = () => {};
+  const colours = [{ id: 'lagoon', name: 'Lagoon', value: '#3cb4c8' }];
+  const html = renderToString(
+    h(draft.PaletteProvider, { colours },
+      h(draft.Swatch, { value: '#3cb4c880', label: 'Half' }),
+      h(draft.ColourValue, { label: 'Ground', value: { value: '#000000', link: 'lagoon' }, onCommit }),
+      h(draft.ColourPicker, { inline: true, open: true, onOpenChange() {}, value: { value: '#d2467a' }, onCommit }),
+    ),
+  );
+  assert.match(html, /class="pu-swatch"[^>]*data-clear="true"[^>]*aria-label="Half"[^>]*role="img"/);
+  assert.match(html, /aria-label="Ground: Lagoon"/);
+  assert.match(html, /role="slider"[^>]*aria-label="Strength and light"/);
+  assert.equal(draft.toHex(draft.parseColour('rgb(60 180 200)')), '#3cb4c8');
+  for (const f of ['colour/colour.js', 'colour/css-text.js']) assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `dist/${f} needs a page`);
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = {
+    // Its menu (Menu with its sheet of lines, the Sheet) and its tooltip: 25647 measured.
+    Swatch: 28200,
+    // The Popover and its sheet, the numbers (Value), the Dial, the text field with its menu: 54766 measured, 9.9 kB of it
+    // over a ValueRow and a TextField, which hold the rest. With the row: 59073.
+    ColourPicker: 60200,
+    ColourValue: 65000,
+    // The arithmetic and the reading of a text: 2107 measured.
+    parseColour: 2320,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});

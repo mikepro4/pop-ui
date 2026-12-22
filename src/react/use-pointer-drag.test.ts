@@ -476,3 +476,27 @@ test('only the window’s own blur cancels a drag: a field inside losing focus d
   field.remove();
   t.unmount();
 });
+
+test('fromPress: the press starts the drag and is given at the next frame; let go where it was, it is a whole drag; Esc before that frame cancels it', async () => {
+  // Pressed, and read, with no turn of the page's between: this file's frames are the page's own.
+  const t = mount({ fromPress: true });
+  drawAt(t.box, 1, 200, 100);
+  let captured = -1;
+  t.box.setPointerCapture = (id: number) => void (captured = id);
+  act(() => pointer(t.box, 'pointerdown', 40));
+  assert.deepEqual([t.heard.start.length, t.heard.move.length, captured], [1, 0, 1]);
+  await act(async () => frame());
+  assert.deepEqual(t.heard.move.map((at) => [at.x, at.dx]), [[40, 0]]);
+  act(() => pointer(t.box, 'pointerup', 40));
+  assert.deepEqual([t.heard.move.length, t.heard.end.map(([, moved]) => moved), t.heard.cancel.length], [1, [true], 0]);
+  act(() => pointer(t.box, 'pointerdown', 40));
+  act(() => key(dom.document.body, 'keydown', 'Escape'));
+  act(() => pointer(t.box, 'pointerup', 90));
+  assert.deepEqual([t.heard.end.length, t.heard.cancel.length], [1, 1]);
+  t.unmount();
+  const no = mount({ fromPress: true, onStart: () => false });
+  act(() => pointer(no.box, 'pointerdown', 40));
+  act(() => pointer(no.box, 'pointerup', 40));
+  assert.deepEqual([no.heard.move.length, no.heard.end.length, no.heard.cancel.length], [0, 0, 0]);
+  no.unmount();
+});

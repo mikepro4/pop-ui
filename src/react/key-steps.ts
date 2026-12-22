@@ -90,7 +90,9 @@ export function keySteps<T>(read: () => KeyStepEvents<T>): KeySteps<T> {
       return;
     }
     events.hold?.keep({ value: r.now, from: r.from });
-    events.hold?.answer(events.commit({ value: r.now, from: r.from, gesture: r.gesture, label: events.label() }));
+    // The commit first, by itself: inside `hold?.answer(…)` it would not be made at all without a hold.
+    const answer = events.commit({ value: r.now, from: r.from, gesture: r.gesture, label: events.label() });
+    events.hold?.answer(answer);
   };
   return {
     step(key, current, next, repeat = false) {

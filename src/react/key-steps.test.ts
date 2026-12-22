@@ -91,3 +91,11 @@ test('keySteps: Esc takes back arrows held together, all of it, and their repeat
   assert.equal(log.commits.length, 0);
   assert.equal(s.live(), false);
 });
+
+test('keySteps with no hold commits all the same, once', () => {
+  const commits: Commit<number>[] = [];
+  const s = keySteps<number>(() => ({ input: () => {}, commit: (c) => void commits.push(c), cancel: () => {}, label: () => 'Glow' }));
+  s.step('ArrowUp', 0, (n) => n + 1);
+  s.release('ArrowUp');
+  assert.deepEqual(commits.map((c) => [c.from, c.value, c.label]), [[0, 1, 'Glow']]);
+});

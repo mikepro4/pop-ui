@@ -157,6 +157,11 @@
     --pu-pair-link: 20px;
     --pu-range-end: 10px;
     --pu-range-hit: 20px;
+    /* A swatch in a row and a colour's in its value's field; the picker's field and its strips, drawn. */
+    --pu-swatch-size: 16px;
+    --pu-colourvalue-swatch: 16px;
+    --pu-colourpicker-field: 132px;
+    --pu-colourpicker-strip: 12px;
   }
 
   [data-density="comfortable"] {
@@ -286,6 +291,11 @@
     --pu-pair-link: 24px;
     --pu-range-end: 10px;
     --pu-range-hit: 20px;
+    /* A swatch in a row and a colour's in its value's field; the picker's field and its strips, drawn. */
+    --pu-swatch-size: 20px;
+    --pu-colourvalue-swatch: 20px;
+    --pu-colourpicker-field: 132px;
+    --pu-colourpicker-strip: 12px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -416,6 +426,11 @@
     --pu-pair-link: 44px;
     --pu-range-end: 16px;
     --pu-range-hit: 44px;
+    /* A swatch in a row and a colour's in its value's field; the picker's field and its strips, drawn. */
+    --pu-swatch-size: 44px;
+    --pu-colourvalue-swatch: 24px;
+    --pu-colourpicker-field: 180px;
+    --pu-colourpicker-strip: 44px;
   }
 
   @media (pointer: coarse) {
@@ -544,6 +559,11 @@
       --pu-pair-link: 44px;
       --pu-range-end: 16px;
       --pu-range-hit: 44px;
+      /* A swatch in a row and a colour's in its value's field; the picker's field and its strips, drawn. */
+      --pu-swatch-size: 44px;
+      --pu-colourvalue-swatch: 24px;
+      --pu-colourpicker-field: 180px;
+      --pu-colourpicker-strip: 44px;
     }
   }
 
@@ -625,5 +645,13 @@
     /* The line along the top of every layers row but the first: the theme's line. Set it to the panel's ground (or
        transparent) to part the unchosen rows by nothing. */
     --pu-layers-row-line: var(--pu-line);
+
+    /* A colour's inner edge and the checker under one that is not opaque, in the ink of the theme in force; the two rings
+       of the picker's puck, which stand on any colour, the same in both themes. */
+    --pu-swatch-edge: rgb(var(--pu-ink-rgb) / 0.16);
+    --pu-swatch-check-a: rgb(var(--pu-ink-rgb) / 0.14);
+    --pu-swatch-check-b: rgb(var(--pu-ink-rgb) / 0.04);
+    --pu-colourpicker-ring: var(--pu-over-ink);
+    --pu-colourpicker-ring-out: var(--pu-over-ground);
   }
 }
