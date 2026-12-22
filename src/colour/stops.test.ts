@@ -44,16 +44,16 @@ test('any other list is ordered, stretched to the whole way, and no two are left
 test('33 colours of red to blue are the time model’s mix at their places, and no two neighbours jump in lightness', () => {
   const read = sampleStops([[0, '#ff0000'], [1, '#0000ff']], 33);
   assert.deepEqual(read, Array.from({ length: 33 }, (_, i) => mixColour('#ff0000', '#0000ff', i / 32)));
-  // Over the cube's sixteen steps a side taken five at a time: an even step of lightness (black to white is 1 in 32), and
-  // the 8 bits each is written in.
+  // Every pair of the cube's sixteen steps a side taken five at a time: within 3% of lightness, but for those that go near
+  // black, where one level of 8 bits is 6.7% by itself (and black to white is 1 in 32 a step). Over every pair of all sixteen
+  // it is 2.9%, and near black 8.5%.
   const levels = [0, 85, 170, 255];
   const cube = levels.flatMap((r) => levels.flatMap((g) => levels.map((b) => `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`)));
   for (const from of cube)
     for (const to of cube) {
       const light = sampleStops([[0, from], [1, to]], 33).map((hex) => toOklab(parseColour(hex)!)[0]);
       const step = Math.max(...light.slice(1).map((l, i) => Math.abs(l - light[i]!)));
-      // Near black one step of 8 bits is up to 0.067 of lightness by itself.
-      assert.ok(step < 0.0313 + (Math.min(...light) < 0.15 ? 0.04 : 0.012), `${from} to ${to}: ${step}`);
+      assert.ok(step < (Math.min(...light) < 0.15 ? 0.068 : 0.03), `${from} to ${to}: ${step}`);
     }
 });
 
