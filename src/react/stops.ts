@@ -1007,8 +1007,13 @@ export function Stops(props: StopsProps): JSX.Element {
         'data-closes': closes || undefined,
         'data-ticks': ticks !== undefined || undefined,
         'data-touch': touch || undefined,
-        // Beside the stage, and never for what is drawn elsewhere: the picker, the menu.
-        ...ownEvents({ onContextMenu: hosted.handlers.onContextMenu }),
+        // Beside the stage, and never for what is drawn elsewhere: the picker, the menu. A place being typed is its field's,
+        // whose menu is the browser's: a right click's, and the one a phone asks for once a tap has selected the number.
+        ...ownEvents({
+          onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+            if (!typedFieldAt(event.target as Element)) hosted.handlers.onContextMenu(event);
+          },
+        }),
       },
       h(
         'div',

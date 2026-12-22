@@ -1081,6 +1081,26 @@ test('a right click on a stop chooses it and opens the menu; every line one comm
   assert.deepEqual([to.commits.length, value, to.commits[0]!.label, said()], [1, [[0, '#f0c04a'], [0.5, '#d2467a'], [1, '#101418']], 'Reverse the order', 'Reverse the order, 3 colours']);
 });
 
+test('a place being typed is its field’s: a right click there is the browser’s, and what a phone asks for once a tap has selected the number opens nothing', async () => {
+  for (const [way, pointerType, button] of [['a right click', 'mouse', 2], ['a tap', 'touch', -1]] as const) {
+    show({ selected: 1 });
+    const field = at('.pu-stops__edit .pu-value input') as HTMLInputElement;
+    const ask = (): boolean => {
+      const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType, pointerId: 9, button });
+      fire(field, event);
+      return event.defaultPrevented;
+    };
+    await focus(field);
+    await typeInto(field, '20');
+    assert.deepEqual([ask(), menuLines().length, to.commits.length], [false, 0, 0], way);
+    same(dom.document.activeElement, field);
+    // At rest it is the number's, whose menu that is.
+    await act(async () => field.blur());
+    assert.ok(ask() && line('Reset') !== undefined && line('Add') === undefined, `${way}, at rest`);
+    cleanup();
+  }
+});
+
 test('its button, pressed while its menu is open, closes it and does not open it again', async () => {
   show();
   const more = at('.pu-stops__head .pu-iconbutton');
