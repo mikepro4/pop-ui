@@ -10,16 +10,23 @@
 // walk the rows as laid out; a long list draws only the rows near the view. Under the touch scope it is a full Sheet:
 // the kinds a row of chips, cards two a row, a tap shows the details and Add is pressed there. As a popover
 // (`form="popover"`), the same browser is a small surface for picking one thing beside what opened it.
+//
+// Under the search one line of chips narrows the open kind to one of its groups; the thing that is on now has a ring,
+// and the browser opens at it. What it shows is worked out in library-model.ts, which rows are drawn in
+// library-window.ts, and the second press of a double press is stopped in second-press.ts.
 import {
   createElement,
   Fragment,
   isValidElement,
+  memo,
+  useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -32,33 +39,28 @@ import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, CloseIcon
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
+import { Chips, FindBeside } from './chips.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
-import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
-import { useLayer } from './layers.ts';
-import { offsetsOf, useRowWindow } from './library-window.ts';
+import { closedALayer, ESC_BEFORE_TIPS, isCovered, useLayer } from './layers.ts';
+import { beside, byWords, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, showsAbout, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryKindGroup, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
+import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
 import { LiveLimit, useLive, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
+import { useMessages } from './messages-provider.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
+import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 
-export type LibraryKind = {
-  id: string;
-  label: string;
-  icon?: IconComponent | ReactElement;
-  count?: number;
-  /** One of the seven kind hues, for its icon tile when open. */
-  hue?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
-  about?: string;
-};
-
-export type LibraryItem = { id: string; kind: string; name: string; about?: string; group?: string; facts?: string; isNew?: boolean };
-export type LibraryView = 'large' | 'dense' | 'list';
+export { byWords, columnsFor, rowsOf, sectionsOf, walk } from './library-model.ts';
+export type { LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
 
 export type LibraryBrowserProps<T extends LibraryItem> = {
   open: boolean;
@@ -66,10 +68,42 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   kinds: readonly LibraryKind[];
   kind: string;
   onKind(kind: string): void;
-  /** The items of the kind open, or every kind's while searching. */
+  /** The items of the kind open (of its group chosen), or every kind's while a query is typed (see `searchIn`). */
   items: readonly T[];
-  /** Groups of the kind open, in order; an item's group names one. */
-  groups?: readonly { id: string; label: string; about?: string }[];
+  /** Groups of what is shown, each a head over its items, in order; an item's group names one. */
+  groups?: readonly LibraryGroup[];
+  /** Which of the open kind's groups (its `groups`, the chips under the search) is chosen. Left out, the browser keeps
+   *  it: the first one, or that of `current`. */
+  group?: string | null;
+  /** Another of the open kind's groups was chosen: give the items of it. */
+  onGroup?(group: string): void;
+  /**
+   * Where the search looks. `'all'` (the default): in every kind. While a query is typed the chips are away, `items` are
+   * every kind's, and what is found is headed by its kind. `'kind'`: in the open kind alone. The chips stand and may be
+   * pressed with the query typed, `items` are what the chosen one holds, as with no query, and what is found is headed
+   * by your `groups`. Where nothing is found there, `empty` is the place to offer the search of every kind:
+   *
+   * @example
+   * const [searchIn, setSearchIn] = useState<'all' | 'kind'>('kind');
+   * const [query, setQuery] = useState('');
+   * const everywhere = searchIn === 'all' && query.trim() !== '';
+   * <LibraryBrowser {...rest} searchIn={searchIn} query={query}
+   *   onQuery={(typed) => { setQuery(typed); if (!typed) setSearchIn('kind'); }}
+   *   onKind={(kind) => { setKind(kind); setSearchIn('kind'); }}
+   *   items={everywhere ? everyThing : thingsOf(kind, group)}
+   *   empty={(typed) => searchIn === 'kind'
+   *     ? <Button onClick={() => setSearchIn('all')}>Search every kind for “{typed}”</Button>
+   *     : null} />
+   */
+  searchIn?: 'all' | 'kind';
+  /** At the end of the line of chips: a control of your own (a sort). */
+  tools?: ReactNode;
+  /**
+   * The thing that is on now: a ring on its tile, and the browser opens at it, its row in view and in hand for the
+   * arrows. Its id; or its place, for a thing that is not among the items of the kind or the group open: as the browser
+   * opens it asks for that kind (`onKind`) and that group (`onGroup`).
+   */
+  current?: string | LibraryPlace | null;
   query?: string;
   defaultQuery?: string;
   onQuery?(query: string): void;
@@ -79,22 +113,25 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   defaultView?: LibraryView;
   onView?(view: LibraryView): void;
   renderPicture(item: T, state: PictureState & { large: boolean }): ReactNode;
-  renderDetails?(item: T): ReactNode;
-  /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. */
+  renderDetails?(item: T, state: PictureState & { large: boolean }): ReactNode;
+  /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. Answer `false` when nothing was added: nothing is then
+   *  shown or said as added. */
   onAdd(item: T, keepOpen: boolean): void;
   /** ⌘ ↵: ask for more like it, where the consumer can. */
   onLike?(item: T): void;
   bookmarks?: ReadonlySet<string>;
   onBookmark?(id: string, on: boolean): void;
   menu?(item: T): readonly MenuEntry[] | false;
-  /** The foot's start: where an added thing goes. */
+  /** The foot's start: where an added thing goes, or controls of your own. In every form. */
   foot?: ReactNode;
-  /** What nothing found shows. */
+  /** What nothing found shows, under its words: a way to make it, or to look elsewhere (see `searchIn`). */
   empty?(query: string): ReactNode;
   loading?: boolean;
   /** Live pictures at once. Default 3. */
   liveMost?: number;
   label?: string;
+  /** The popover's head: this title and a close button. Under a finger, the sheet's title. */
+  title?: ReactNode;
   placeholder?: string;
   /** The whole window (default), or a popover beside `anchor` for picking one thing. */
   form?: 'window' | 'popover';
@@ -106,27 +143,44 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
 
 /** The least width of a card, the most cards a row, and the room between them, by view (and the popover's own): the
  *  defaults of --pu-librarybrowser-card, -card-dense, -row, -most, -most-dense and -gap, which the grid reads. */
-type GridRule = { card: Record<'large' | 'dense' | 'list' | 'small', number>; most: Record<'large' | 'dense' | 'list' | 'small', number>; gap: Record<'large' | 'dense' | 'list' | 'small', number> };
+type GridRule = { card: Record<Shape, number>; most: Record<Shape, number>; gap: Record<Shape, number> };
 const RULE: GridRule = {
-  card: { large: 248, dense: 184, list: 420, small: 136 },
-  most: { large: 6, dense: 8, list: 2, small: 3 },
-  gap: { large: 12, dense: 8, list: 12, small: 8 },
+  card: { large: 248, dense: 184, list: 420, compact: 88, small: 136 },
+  most: { large: 6, dense: 8, list: 2, compact: 8, small: 3 },
+  gap: { large: 12, dense: 8, list: 12, compact: 8, small: 8 },
 };
+const VIEWS = ['large', 'dense', 'list'] as const;
 
-/** The grid's rule as the stylesheet sets it where the browser stands (a token set by the consumer wins). */
-function ruleAt(element: Element): GridRule {
-  const style = element.ownerDocument.defaultView?.getComputedStyle?.(element);
+/** What the stylesheet says where the grid stands: its rule (a token set by the consumer wins), and the room its
+ *  scroller leaves between its paddings. */
+function layoutAt(scroller: HTMLElement): { room: number; rule: GridRule } {
+  const style = scroller.ownerDocument.defaultView?.getComputedStyle?.(scroller);
   const read = (name: string, fallback: number): number => {
     const n = parseFloat(style?.getPropertyValue(name) ?? '');
     return Number.isFinite(n) && n > 0 ? n : fallback;
   };
+  const pad = (side: string): number => {
+    const n = parseFloat(style?.getPropertyValue(`padding-${side}`) ?? '');
+    return Number.isFinite(n) ? n : PAD;
+  };
   const gap = read('--pu-librarybrowser-gap', RULE.gap.large);
   return {
-    card: { large: read('--pu-librarybrowser-card', RULE.card.large), dense: read('--pu-librarybrowser-card-dense', RULE.card.dense), list: read('--pu-librarybrowser-row', RULE.card.list), small: RULE.card.small },
-    most: { large: read('--pu-librarybrowser-most', RULE.most.large), dense: read('--pu-librarybrowser-most-dense', RULE.most.dense), list: RULE.most.list, small: RULE.most.small },
-    gap: { large: gap, dense: RULE.gap.dense, list: gap, small: RULE.gap.small },
+    room: scroller.clientWidth > 0 ? scroller.clientWidth - pad('left') - pad('right') : 0,
+    rule: {
+      card: {
+        ...RULE.card,
+        large: read('--pu-librarybrowser-card', RULE.card.large),
+        dense: read('--pu-librarybrowser-card-dense', RULE.card.dense),
+        list: read('--pu-librarybrowser-row', RULE.card.list),
+        compact: read('--pu-librarybrowser-card-compact', RULE.card.compact),
+      },
+      most: { ...RULE.most, large: read('--pu-librarybrowser-most', RULE.most.large), dense: read('--pu-librarybrowser-most-dense', RULE.most.dense), compact: read('--pu-librarybrowser-most-compact', RULE.most.compact) },
+      gap: { ...RULE.gap, large: gap, list: gap },
+    },
   };
 }
+/** The room at each side of the grid, for a page with no stylesheet. */
+const PAD = 16;
 /** Rows drawn either side of the view: within this many px of it (where a picture is near). */
 const MARGIN = 240;
 /** Up to this many rows every row is drawn. */
@@ -137,91 +191,6 @@ const ADDED_MS = 1000;
 const SCROLL_REST_MS = 120;
 /** A search is said once typing rests this long. */
 const SAY_MS = 500;
-
-/** The columns of a grid `width` px wide for cards at least `least` px wide, `gap` apart, never more than `most`. */
-export function columnsFor(width: number, least: number, gap: number, most: number): number {
-  if (!(width > 0)) return 1;
-  return Math.max(1, Math.min(most, Math.floor((width + gap) / (least + gap))));
-}
-
-/** Folds case and accents away, for a search that reads "Écru" as "ecru". */
-export function folded(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-}
-
-/** The default filter: the name and about hold every word typed, case and accents aside. */
-export function byWords(item: LibraryItem, query: string): boolean {
-  const words = folded(query).split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const text = folded(`${item.name} ${item.about ?? ''}`);
-  return words.every((word) => text.includes(word));
-}
-
-type Section<T> = { id: string; label?: string; about?: string; items: T[] };
-type Row<T> = { kind: 'head'; section: Section<T> } | { kind: 'items'; items: T[]; index: number };
-
-/** The sections the grid shows: by kind while searching (the best match first), else by the consumer's groups. */
-export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: string, kinds: readonly LibraryKind[], groups: readonly { id: string; label: string; about?: string }[] | undefined, filter: (item: T, query: string) => boolean): Section<T>[] {
-  const q = query.trim();
-  if (q) {
-    const found = items.filter((item) => filter(item, q));
-    const start = folded(q);
-    const best = (item: T): number => (folded(item.name).startsWith(start) ? 0 : 1);
-    const order = new Map(kinds.map((k, i) => [k.id, i]));
-    const byKind = new Map<string, T[]>();
-    for (const item of found) {
-      const list = byKind.get(item.kind) ?? [];
-      list.push(item);
-      byKind.set(item.kind, list);
-    }
-    return [...byKind.entries()]
-      .sort((a, b) => (order.get(a[0]) ?? 1e9) - (order.get(b[0]) ?? 1e9))
-      .map(([kind, list]) => ({ id: `kind:${kind}`, label: kinds.find((k) => k.id === kind)?.label ?? kind, items: list.map((item, i) => [item, i] as const).sort((a, b) => best(a[0]) - best(b[0]) || a[1] - b[1]).map(([item]) => item) }));
-  }
-  if (!groups?.length) return [{ id: 'all', items: [...items] }];
-  const known = new Set(groups.map((g) => g.id));
-  const out: Section<T>[] = [];
-  const loose = items.filter((item) => !item.group || !known.has(item.group));
-  if (loose.length) out.push({ id: 'loose', items: loose });
-  for (const g of groups) {
-    const list = items.filter((item) => item.group === g.id);
-    if (list.length) out.push({ id: `group:${g.id}`, label: g.label, ...(g.about ? { about: g.about } : {}), items: list });
-  }
-  return out;
-}
-
-/** The grid as rows: a head for each named section, then its items `cols` a row. */
-export function rowsOf<T>(sections: readonly Section<T>[], cols: number): Row<T>[] {
-  const rows: Row<T>[] = [];
-  for (const section of sections) {
-    if (section.label !== undefined) rows.push({ kind: 'head', section });
-    for (let i = 0; i < section.items.length; i += cols) rows.push({ kind: 'items', items: section.items.slice(i, i + cols), index: rows.length });
-  }
-  return rows;
-}
-
-/**
- * Where an arrow goes from `id` over rows as they are laid out: ← → along the order (the line's direction read), ↑ ↓
- * to the row above or below at the same column, or its last tile when that row is shorter; Home and End the ends.
- */
-export function walk<T extends { id: string }>(rows: readonly Row<T>[], id: string, key: string, rtl: boolean): string | undefined {
-  const lines = rows.filter((r): r is Extract<Row<T>, { kind: 'items' }> => r.kind === 'items').map((r) => r.items);
-  const flat = lines.flat();
-  if (!flat.length) return undefined;
-  if (key === 'Home') return flat[0]!.id;
-  if (key === 'End') return flat[flat.length - 1]!.id;
-  const line = lines.findIndex((l) => l.some((item) => item.id === id));
-  if (line < 0) return flat[0]!.id;
-  const col = lines[line]!.findIndex((item) => item.id === id);
-  const at = flat.findIndex((item) => item.id === id);
-  const next = rtl ? 'ArrowLeft' : 'ArrowRight';
-  const back = rtl ? 'ArrowRight' : 'ArrowLeft';
-  if (key === next) return flat[Math.min(flat.length - 1, at + 1)]!.id;
-  if (key === back) return flat[Math.max(0, at - 1)]!.id;
-  const to = key === 'ArrowDown' ? lines[line + 1] : key === 'ArrowUp' ? lines[line - 1] : undefined;
-  if (!to) return key === 'ArrowDown' || key === 'ArrowUp' ? id : undefined;
-  return to[Math.min(col, to.length - 1)]!.id;
-}
 
 // ------------------------------------------------------------------------------------------------ the browser
 
@@ -280,11 +249,13 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
       createElement('span', { ref: home, hidden: true, 'data-pu-library-home': '' }),
       createElement(Popover, {
         label: name,
+        ...(props.title === undefined ? {} : { title: props.title }),
         open,
         onOpenChange: (next: boolean) => props.onOpenChange(next),
         ...(props.anchor ? { anchor: props.anchor } : {}),
         modal: true,
-        initialFocus: fieldRef,
+        // Under a finger the phone's keyboard is not raised by itself, over what the browser opens at.
+        initialFocus: touch ? 'first' : fieldRef,
         sheet: { detents: ['half', 'full'], defaultDetent: 'full' },
         children: open ? createElement(Browse<T>, { props, words, touch, form: 'popover', close, fieldRef }) : null,
       }),
@@ -305,7 +276,7 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
         detents: ['half', 'full'],
         closable: true,
         modal: true,
-        title: name,
+        title: props.title ?? name,
         label: name,
         done: false,
         className: 'pu-librarybrowser-sheet',
@@ -348,7 +319,13 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     escape: () => {
       if (!escapeRef.current()) o.close();
     },
-    outside: () => o.close(),
+    // A press on the dimmed page closes what stands over the browser first, and stops there; the next one closes it.
+    // What is being typed in its foot is left first, so it is kept.
+    outside: (event) => {
+      if (closedALayer(event)) return;
+      leaveFocus(sheet.current);
+      o.close();
+    },
   });
   // It takes the scope of where it stands (and keeps it while open).
   useBrowserLayoutEffect(() => {
@@ -364,7 +341,8 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       if (focusIsIn(doc, el)) returnFocus(doc, opener);
     };
   }, []);
-  // ⇥ is held inside, as in every modal layer: past the last stop to the first, before the first to the last.
+  // ⇥ is held inside, as in every modal layer: past the last stop to the first, before the first to the last. In what
+  // is opened from it (a menu, a list, an overlay of the consumer's), ⇥ is that one's.
   const holdTab = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const el = sheet.current;
     if (event.key !== 'Tab' || !el) return;
@@ -386,14 +364,23 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
   };
   const body = createElement(
     'div',
-    { ref: layer, className: 'pu-librarybrowser', 'data-form': 'window' },
+    {
+      ref: layer,
+      className: 'pu-librarybrowser',
+      'data-form': 'window',
+      // A press on the dimmed page leaves the keyboard where it is: it may only close what stands over the browser.
+      // (The dim is inert, as all beside the sheet: a press on it lands here.)
+      onMouseDown: (event: ReactMouseEvent) => {
+        if (event.target === event.currentTarget) event.preventDefault();
+      },
+    },
     createElement('div', { className: 'pu-librarybrowser__dim', 'aria-hidden': true }),
     createElement(
       'div',
       { className: 'pu-librarybrowser__room' },
       createElement(
         'div',
-        { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, onKeyDown: holdTab },
+        { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, ...ownEvents({ onKeyDown: holdTab }) },
         createElement(Browse<T>, { props: o.props, words: o.words, touch: false, form: 'window', close: o.close, escapeRef }),
       ),
     ),
@@ -417,10 +404,37 @@ type BrowseProps<T extends LibraryItem> = {
   onDetails?(shown: boolean): void;
 };
 
-/** What every form holds: the kinds, the search, the view switch, the grid or the details, the foot. */
+/** What the grid showed when it was last drawn: what a new drawing keeps its place by. */
+type Shown<T> = { scope: string; view: LibraryView; at: string; rows: readonly Row<T>[]; offsets: readonly number[]; details: Asked | null };
+/** The details asked for: of which item, in which scope, and where its row stood, under the top of what was seen of a
+ *  grid laid out so (`at`). */
+type Asked = { id: string; scope: string; under: number; at: string };
+
+const placeOf = (current: string | LibraryPlace | null | undefined): LibraryPlace | null => (typeof current === 'string' ? { id: current } : (current ?? null));
+
+/** The line of chips under the search, and the row of kinds a rail has no room for: one is chosen, in view, always. */
+const Strip = memo(function Strip(props: { label: string; options: readonly { id: string; label: string; count?: number; hue?: LibraryKind['hue']; icon?: LibraryKindGroup['icon'] }[]; icons: boolean; chosen: string | null; onChoose(id: string): void }): JSX.Element {
+  const { label, options, icons, chosen, onChoose } = props;
+  return createElement(FindBeside.Provider, {
+    value: true,
+    children: createElement(Chips<string>, {
+      label,
+      scroll: true,
+      className: 'pu-librarybrowser__chips',
+      options: options.map((o) => ({ value: o.id, label: o.label, ...(o.count === undefined ? {} : { count: o.count }), ...(o.hue ? { hue: o.hue } : {}), ...(icons && o.icon ? { icon: o.icon } : {}) })),
+      value: chosen,
+      onCommit: (c) => {
+        if (c.value !== null) onChoose(c.value);
+      },
+    }),
+  });
+});
+
+/** What every form holds: the kinds, the search, the chips and the view switch, the grid or the details, the foot. */
 function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const { props, words, touch, form } = b;
   const { kinds, kind, items, groups, renderPicture, bookmarks, onBookmark, loading = false, liveMost = 3 } = props;
+  const { loading: comingWord } = useMessages();
   const id = useId();
   const ownField = useRef<HTMLInputElement | null>(null);
   const field = b.fieldRef ?? ownField;
@@ -431,15 +445,34 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const query = props.query ?? ownQuery;
   const [ownView, setOwnView] = useState<LibraryView>(props.defaultView ?? 'large');
   const view = props.view ?? ownView;
-  const [details, setDetails] = useState<{ id: string; scroll: number } | null>(null);
-  const [active, setActive] = useState<string | null>(null);
+  const [asked, setDetails] = useState<Asked | null>(null);
+  const [inHand, setInHand] = useState<{ id: string; scope: string } | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  const [width, setWidth] = useState(0);
-  const [rule, setRule] = useState<GridRule>(RULE);
-  const [heights, setHeights] = useState({ head: 44, items: 0 });
+  const [laid, setLaid] = useState<{ room: number; rule: GridRule }>({ room: 0, rule: RULE });
+  const [heights, setHeights] = useState<Heights>(NO_HEIGHTS);
   const bodyEl = useRef<HTMLDivElement | null>(null);
-  const latest = useRef({ ...b, details: null as { id: string; scroll: number } | null });
-  latest.current = { ...b, details };
+  const on = placeOf(props.current);
+
+  // The open kind's groups, and the one chosen: the consumer's, or the browser's own (of the kind it was chosen in).
+  const kindNow = kinds.find((k) => k.id === kind);
+  const chips = kindNow?.groups?.length ? kindNow.groups : undefined;
+  const [ownGroup, setOwnGroup] = useState<{ kind: string; group: string } | null>(null);
+  const group = props.group !== undefined ? props.group : ownGroup?.kind === kind ? ownGroup.group : (chips?.[0]?.id ?? null);
+  const searchIn = props.searchIn ?? 'all';
+  /** Searching every kind: what one of them is parted by says nothing then. */
+  const everywhere = searchIn === 'all' && query.trim() !== '';
+
+  // Another kind, group or search is another place: the details of the last one are closed there, and nothing of it is in
+  // hand. The tile in hand is the one with focus, or that had it last.
+  const scope = [kind, group, everywhere, query].join('\n');
+  const active = inHand?.scope === scope ? inHand.id : null;
+  const setActive = (itemId: string | null): void => setInHand(itemId === null ? null : { id: itemId, scope });
+
+  // The place that is kept in view until a person does something: the thing that is on as the browser opens (`opening`:
+  // through the kind and the group it asks for), then the tile in hand when the view changes. `top` is where the grid
+  // was put for it: scrolled from there, it is let go.
+  const [first] = useState(on);
+  const kept = useRef<{ id: string; top: number | null; opening?: boolean } | null>(first ? { id: first.id, top: null, opening: true } : null);
 
   const setQuery = (next: string): void => {
     if (props.query === undefined) setOwnQuery(next);
@@ -449,6 +482,34 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (props.view === undefined) setOwnView(next);
     props.onView?.(next);
   };
+  const openGroup = (next: string, inKind = kind): void => {
+    if (props.group === undefined) setOwnGroup({ kind: inKind, group: next });
+    props.onGroup?.(next);
+  };
+  const acts = useRef({ kind: (_: string) => {}, group: (_: string) => {} });
+  acts.current = {
+    kind: (next) => {
+      kept.current = null;
+      props.onKind(next);
+    },
+    group: (next) => {
+      kept.current = null;
+      openGroup(next);
+    },
+  };
+  const chooseKind = useCallback((next: string) => acts.current.kind(next), []);
+  const chooseGroup = useCallback((next: string) => acts.current.group(next), []);
+
+  // As it opens, the kind and the group of the thing that is on are asked for.
+  const askedFor = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (!first || askedFor.current) return;
+    askedFor.current = true;
+    const its = first.kind ?? kind;
+    if (its !== kind && kinds.some((k) => k.id === its)) props.onKind(its);
+    const within = first.group ?? items.find((item) => item.id === first.id)?.group;
+    if (within !== undefined && within !== group && kinds.find((k) => k.id === its)?.groups?.some((g) => g.id === within)) openGroup(within, its);
+  }, []);
 
   // While the grid scrolls (and 120 ms after) it is marked, at a desk: what passes under a resting pointer is not
   // hovered, drawn again or made live on every frame of the scroll. A press, a right click and a hold still land.
@@ -470,96 +531,265 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     };
   }, [scroller, touch]);
 
-  // The grid's own width, watched: the columns are its, never the window's.
+  // The grid's own room, watched: the columns are its, never the window's.
+  const settleLatest = useRef<() => void>(() => {});
+  /** Where the grid was last scrolled to: taken shorter, a browser scrolls it by itself. And how much of it was seen. */
+  const lastTop = useRef(0);
+  const seenHeight = useRef(0);
+  /** The cards were just laid out anew: the tile in hand is kept in view, as their heights are learnt too, until a person
+   *  scrolls. */
+  const relaid = useRef(false);
   useBrowserLayoutEffect(() => {
     const el = scroller;
     if (!el) return;
     const read = (): void => {
-      setWidth(el.clientWidth);
-      const next = ruleAt(el);
-      setRule((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+      const next = layoutAt(el);
+      setLaid((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+      // Its height alone may have changed (the popover held to its room): what is kept in view still is.
+      settleLatest.current();
     };
     read();
     const Observer = el.ownerDocument.defaultView?.ResizeObserver;
     const sizes = Observer ? new Observer(read) : null;
     sizes?.observe(el);
-    return () => sizes?.disconnect();
+    const scrolled = (): void => {
+      if (Math.abs(el.scrollTop - lastTop.current) > 1) relaid.current = false;
+      lastTop.current = el.scrollTop;
+      // Scrolled by a person, from where it was put: nothing is kept in view any more.
+      const k = kept.current;
+      if (k && k.top !== null && Math.abs(el.scrollTop - k.top) > 1) kept.current = null;
+    };
+    el.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      sizes?.disconnect();
+      el.removeEventListener('scroll', scrolled);
+    };
   }, [scroller]);
 
   const filter = props.filter ?? byWords;
-  const sections = useMemo(() => sectionsOf(items, query, kinds, groups, filter), [items, query, kinds, groups, filter]);
-  const shape: keyof GridRule['card'] = form === 'popover' ? 'small' : view;
-  const pad = 16;
-  const cols = touch ? (view === 'list' ? 1 : 2) : columnsFor(width - 2 * pad, rule.card[shape], rule.gap[shape], rule.most[shape]);
-  const rows = useMemo(() => rowsOf(sections, cols), [sections, cols]);
-  const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
-  const count = flat.length;
+  const sections = useMemo(() => sectionsOf(items, query, kinds, groups, filter, searchIn === 'kind'), [items, query, kinds, groups, filter, searchIn]);
+  const { room, rule } = laid;
+  const base: Shape = form === 'popover' ? 'small' : view;
+  /** The columns of a shape in this room: under a finger two a row, a list one, and the compact as many as fit. */
+  const colsOf = (shape: Shape): number => (touch && shape !== 'compact' ? (view === 'list' && form === 'window' ? 1 : 2) : columnsFor(room, rule.card[shape], rule.gap[shape], rule.most[shape]));
+  const shapeOf = (section: Section<T>): Shape => (section.view === 'compact' ? 'compact' : section.view === 'dense' && form === 'window' ? 'dense' : base);
+  const cols = colsOf(base);
+  const across = { dense: colsOf('dense'), compact: colsOf('compact') };
+  const rows = useMemo(
+    () => rowsOf(sections, (section) => {
+      const shape = shapeOf(section);
+      return { shape, cols: shape === base ? cols : across[shape as 'dense' | 'compact'] };
+    }),
+    [sections, base, cols, across.dense, across.compact],
+  );
+  const count = useMemo(() => sections.reduce((n, s) => n + s.items.length, 0), [sections]);
   const kindLabel = (k: string): string => kinds.find((x) => x.id === k)?.label ?? k;
-  const open = details ? flat.find((item) => item.id === details.id) ?? items.find((item) => item.id === details.id) : undefined;
+  const itemOf = (itemId: string): T | undefined => {
+    const row = rows[rowOf(rows, itemId)];
+    return row?.kind === 'items' ? row.items.find((item) => item.id === itemId) : undefined;
+  };
+  // Details of a thing that is no longer there, or of another place, are closed as that is drawn.
+  const open = asked?.scope === scope ? (itemOf(asked.id) ?? items.find((item) => item.id === asked.id)) : undefined;
+  const details = open ? asked : null;
 
-  // Each kind of row's height, as laid out: a guess until one of each is drawn and measured.
-  const tileGuess = width > 0 ? ((width - 2 * pad - (cols - 1) * rule.gap[shape]) / cols - 8) / 1.6 + 8 + 46 + rule.gap[shape] : 220;
-  const itemsHeight = heights.items || tileGuess;
-  const offsets = useMemo(() => offsetsOf(rows.map((r) => (r.kind === 'head' ? heights.head : itemsHeight))), [rows, heights.head, itemsHeight]);
+  const latest = useRef({ props, details });
+  latest.current = { props, details };
+
+  // Each row's height as laid out: measured once drawn, until then as tall as those like it, a guess before any is.
+  const at = `${room} ${base} ${cols} ${across.dense} ${across.compact}`;
+  const offsets = useMemo(
+    () => placesOf(rows, heights, (row) => {
+      if (row.kind === 'head') return 44;
+      if (row.shape === 'compact') return 60 + rule.gap.compact;
+      const card = room > 0 ? (room - (row.cols - 1) * rule.gap[row.shape]) / row.cols : 0;
+      return card > 0 ? (row.shape === 'list' ? 68 : (card - 8) / 1.6 + 54) + rule.gap[row.shape] : 220;
+    }),
+    [rows, heights, room, rule],
+  );
   const range = useRowWindow(scroller, offsets, MARGIN, ALL_ROWS);
-  useBrowserLayoutEffect(() => {
-    const el = grid.current;
-    if (!el) return;
-    const head = el.querySelector<HTMLElement>('[data-row="head"]')?.offsetHeight;
-    const line = el.querySelector<HTMLElement>('[data-row="items"]')?.offsetHeight;
-    setHeights((now) => {
-      const next = { head: head || now.head, items: line || now.items };
-      return next.head === now.head && next.items === now.items ? now : next;
-    });
-  });
 
   // The tile in hand: the one with focus, kept drawn wherever the grid scrolls.
-  const current = active && flat.some((item) => item.id === active) ? active : (flat[0]?.id ?? null);
-  const rowOf = (itemId: string): number => rows.findIndex((r) => r.kind === 'items' && r.items.some((item) => item.id === itemId));
+  const start = firstOf(rows)?.id ?? null;
+  const activeRow = useMemo(() => (active === null ? -1 : rowOf(rows, active)), [rows, active]);
+  const current = activeRow >= 0 ? active : start;
   const drawn = new Set<number>();
   for (let r = Math.max(0, range.first); r <= Math.min(rows.length - 1, range.last); r += 1) drawn.add(r);
-  if (current) {
-    const r = rowOf(current);
-    if (r >= 0) drawn.add(r);
-  }
+  if (current !== null) drawn.add(activeRow >= 0 ? activeRow : rowOf(rows, current));
 
   // A tile moved to by the keys: brought into view, then given focus once drawn.
   const reveal = (itemId: string): void => {
-    const r = rowOf(itemId);
+    const r = rowOf(rows, itemId);
     const el = scroller;
     if (r < 0 || !el) return;
-    const top = offsets[r]!;
+    const tall = el.clientHeight;
     const bottom = offsets[r + 1]!;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+    // The first row of a group is seen with its head, where there is room for both.
+    const above = rows[r - 1]?.kind === 'head' ? offsets[r - 1]! : offsets[r]!;
+    const top = bottom - above <= tall ? above : offsets[r]!;
+    if (top < el.scrollTop) scrollTo(el, top);
+    // One taller than what is seen of the grid is seen from its top.
+    else if (bottom > el.scrollTop + tall) scrollTo(el, Math.min(top, bottom - tall));
+    range.again();
   };
-  const focusItem = (itemId: string): void => {
-    const el = Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-item]') ?? []).find((t) => t.getAttribute('data-item') === itemId);
-    el?.focus({ preventScroll: true });
-  };
+  const tileAt = (itemId: string): HTMLElement | undefined => Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-item]') ?? []).find((t) => t.getAttribute('data-item') === itemId);
+  const focusItem = (itemId: string): void => tileAt(itemId)?.focus({ preventScroll: true });
   // Focus moves by the key itself, at once: the tile becomes the one in hand (its row is always drawn), is brought
   // into view, and takes focus, all before the key's handler returns. Nothing is left pending for a later render.
   const moveTo = (itemId: string): void => {
+    kept.current = null;
     flushSync(() => setActive(itemId));
     reveal(itemId);
     focusItem(itemId);
   };
 
+  // ------------------------------------------------------------------------------------ what a new drawing keeps
+  // Every drawing, before it is seen, is put in order: the rows just drawn are measured; another kind, group or search
+  // starts at the top; another view keeps the tile in hand in view, and starts at the top with none; the grid seen again
+  // from the details stands where it stood; and rows that only moved (their columns, their heights, items come or gone)
+  // leave the tile in hand, or what was seen first, where it was. Then the keyboard: what had it here and was taken out
+  // of the page, or drawn anew, never leaves it to the page.
+  const shown = useRef<Shown<T> | null>(null);
+  /** What has the keyboard in the grid's place, a tile by its item: told by its focus, and by its blur, which nothing
+   *  taken out of the page has. `waits`: the grid itself, holding it until there is a tile to give it to. */
+  const keyed = useRef<{ el: Element; item: string | null; empty?: boolean; waits?: boolean } | null>(null);
+  const scrollTo = (el: HTMLElement, top: number): void => {
+    if (Math.abs(el.scrollTop - top) >= 1) el.scrollTop = Math.max(0, top);
+    lastTop.current = el.scrollTop;
+  };
+  const showKept = (el: HTMLElement): void => {
+    const k = kept.current;
+    const r = k ? rowOf(rows, k.id) : -1;
+    if (!k || r < 0 || latest.current.details || room === 0) return;
+    scrollTo(el, offsets[r]! - Math.max(0, (el.clientHeight - (offsets[r + 1]! - offsets[r]!)) / 2));
+    k.top = el.scrollTop;
+    range.again();
+  };
+  /** Whether the row r of such a grid is seen at all. */
+  const isSeen = (places: readonly number[], r: number, top: number, height: number): boolean => places[r + 1]! > top && places[r]! < top + height;
+  settleLatest.current = () => {
+    const el = scroller;
+    if (!el) return;
+    showKept(el);
+    // Made lower (a phone's keyboard, a lower window): the tile in hand stays in view, if it was.
+    const height = el.clientHeight;
+    if (height < seenHeight.current && active !== null && activeRow >= 0 && isSeen(offsets, activeRow, el.scrollTop, seenHeight.current)) reveal(active);
+    seenHeight.current = height;
+  };
+  useBrowserLayoutEffect(() => {
+    const el = scroller;
+    if (!el) return;
+    const box = grid.current;
+    const seen: { key: string; like: string; height: number }[] = [];
+    for (const row of box?.querySelectorAll<HTMLElement>('[data-place]') ?? []) {
+      const its = rows[Number(row.getAttribute('data-place'))];
+      if (its) seen.push({ key: its.key, like: its.like, height: row.offsetHeight });
+    }
+    setHeights((now) => learn(now, at, seen));
+
+    const was = shown.current;
+    shown.current = { scope, view, at, rows, offsets, details };
+    const another = was !== null && was.scope !== scope;
+    if (asked && !details) setDetails(null);
+
+    // The tile in hand is gone from where it was: the one beside it is in hand.
+    const gone = was && !another && active !== null && activeRow < 0 ? beside(was.rows, active, rows) : null;
+    if (gone !== null) setActive(gone);
+    const hand = gone ?? current;
+
+    // Where the grid stands. What it was scrolled to: a grid taken shorter than that has been scrolled by the browser.
+    const top = el.scrollTop >= el.scrollHeight - el.clientHeight - 1 ? Math.max(el.scrollTop, lastTop.current) : el.scrollTop;
+    if (another) {
+      if (!kept.current?.opening) kept.current = null;
+      scrollTo(el, 0);
+    } else if (details) {
+      // The details are read from their top.
+      if (!was?.details) scrollTo(el, 0);
+    } else if (was?.details) {
+      const r = rowOf(rows, was.details.id) >= 0 ? rowOf(rows, was.details.id) : hand === null ? -1 : rowOf(rows, hand);
+      if (r >= 0) scrollTo(el, offsets[r]! - was.details.under);
+      if (r >= 0 && was.details.at !== at && hand !== null) reveal(hand);
+    } else if (was && was.view !== view) {
+      if (activeRow >= 0) kept.current = { id: active!, top: null };
+      else scrollTo(el, 0);
+    } else if (was && !(kept.current && rowOf(rows, kept.current.id) >= 0) && was.offsets !== offsets) {
+      const held = activeRow >= 0 ? rowOf(was.rows, active!) : -1;
+      const inView = held >= 0 && isSeen(was.offsets, held, top, el.clientHeight);
+      if (was.at !== at) relaid.current = true;
+      // From the very top nothing is scrolled for what came above, but to show the tile in hand.
+      const from = inView ? held : rowAt(was.offsets, top);
+      const row = was.rows[from];
+      const now = top <= 0 || !row ? -1 : inView ? activeRow : row.kind === 'items' ? rowOf(rows, row.items[0]!.id) : rows.findIndex((x) => x.key === row.key);
+      if (now >= 0) scrollTo(el, offsets[now]! + (inView ? top - was.offsets[from]! : Math.min(top - was.offsets[from]!, offsets[now + 1]! - offsets[now]!)));
+      if (inView && (relaid.current || top <= 0)) reveal(active!);
+    }
+    if (kept.current && rowOf(rows, kept.current.id) >= 0) {
+      if (active !== kept.current.id) setActive(kept.current.id);
+      showKept(el);
+    }
+    if (another || was?.offsets !== offsets || was?.details !== details) range.again();
+
+    // The keyboard: on the tile in hand (in another place, its first). What nothing found showed gives it to the search.
+    const had = keyed.current;
+    const page = el.ownerDocument;
+    const now$ = page.activeElement;
+    // Taken by something else meanwhile, or nothing here had it.
+    if (!had || (now$ && now$ !== page.body && now$ !== had.el)) return;
+    const lost = !had.el.isConnected;
+    if (details) {
+      if (lost) detailsEl.current?.focus({ preventScroll: true });
+      return;
+    }
+    const to = loading ? null : hand;
+    if (!(lost || (another && had.item !== null) || (had.waits && to !== null))) return;
+    if (had.empty) {
+      (touch ? el : field.current)?.focus({ preventScroll: true });
+      return;
+    }
+    const tile = to === null ? undefined : tileAt(to);
+    if (tile) tile.focus({ preventScroll: true });
+    // Nothing there yet, or nothing found: the grid itself keeps the keys (another kind, another view, ↓ to its first
+    // tile), or the search. (A tile not drawn yet has just been taken in hand: it is drawn at once after this.)
+    else if (to === null) {
+      const holds = box ?? (touch ? el : field.current);
+      holds?.focus({ preventScroll: true });
+      if (holds && holds === box) keyed.current = { el: box, item: null, waits: true };
+    }
+  });
+
   // ------------------------------------------------------------------------------- adding, details, bookmarks
 
-  const add = (item: T, keepOpen: boolean): void => {
+  const whyComing = (item: T): string => (typeof item.coming === 'string' ? item.coming : comingWord);
+  const doc = (): Document | undefined => scroller?.ownerDocument;
+  const add = (item: T, keepOpen: boolean, by?: ReactMouseEvent | ReactKeyboardEvent): void => {
+    if (item.coming) {
+      announce(`${item.name}, ${whyComing(item)}`, doc());
+      return;
+    }
+    const where = doc();
+    // What comes with the same act once this one has changed what is under it: a double press's second, a held key's
+    // repeats.
+    if (by) {
+      if ('key' in by) guardHeldKey(by.nativeEvent);
+      else guardSecondPress(by.nativeEvent);
+    }
+    const answer: unknown = latest.current.props.onAdd(item, keepOpen);
+    if (answer === false || item.opens) return;
     setAdded(item.id);
-    announce(words.added(item.name), scroller?.ownerDocument);
-    latest.current.props.onAdd(item, keepOpen);
+    announce(words.added(item.name), where);
   };
   useEffect(() => {
     if (!added) return;
     const timer = setTimeout(() => setAdded(null), ADDED_MS);
     return () => clearTimeout(timer);
   }, [added]);
-  const showDetails = (item: T): void => {
+  const showDetails = (item: T, by?: ReactMouseEvent): void => {
+    if (item.coming) {
+      announce(`${item.name}, ${whyComing(item)}`, doc());
+      return;
+    }
+    if (by) guardSecondPress(by.nativeEvent);
     setActive(item.id);
-    setDetails({ id: item.id, scroll: scroller?.scrollTop ?? 0 });
+    setDetails({ id: item.id, scope, under: (offsets[rowOf(rows, item.id)] ?? 0) - (scroller?.scrollTop ?? 0), at });
   };
   // Back to the grid, at once: the same place, the same tile in hand with focus.
   const back = (): void => {
@@ -569,7 +799,6 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       setActive(was.id);
       setDetails(null);
     });
-    if (scroller) scroller.scrollTop = was.scroll;
     focusItem(was.id);
   };
   // The details take focus as they open (↵ adds, Space or Esc goes back).
@@ -601,14 +830,6 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     return true;
   };
 
-  // A changed search starts at the top of what it found (coming back from the details keeps the place).
-  const searched = useRef(query);
-  useBrowserLayoutEffect(() => {
-    if (searched.current === query) return;
-    searched.current = query;
-    if (scroller) scroller.scrollTop = 0;
-  }, [query]);
-
   // The details opened or closed: told to the form, as they are drawn (the sheet's form gives them its whole height).
   const tellDetails = useRef(b.onDetails);
   tellDetails.current = b.onDetails;
@@ -636,6 +857,35 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     [],
   );
 
+  // A press that closes what stands over the browser (a menu, a list, an overlay of the consumer's) does nothing more:
+  // whatever it lands on of the surface the browser is drawn in (its form's head and its scrim too), its click goes no
+  // further. And when it lands on what takes no focus, the keyboard goes back to what had it in the browser, not to the
+  // page. Heard after the layers have heard it: they listen from before this.
+  useEffect(() => {
+    const surface = bodyEl.current?.closest('.pu-librarybrowser, .pu-sheet-layer, .pu-popover');
+    const page = surface?.ownerDocument;
+    const view = page?.defaultView;
+    if (!surface || !page || !view) return;
+    let last: HTMLElement | null = null;
+    const focused = (event: Event): void => {
+      last = event.target as HTMLElement;
+    };
+    const pressed = (event: PointerEvent): void => {
+      if (!closedALayer(event)) return;
+      if (surface.contains(event.target as Node | null)) swallowNextClick(view, event.pointerId);
+      setTimeout(() => {
+        if (last?.isConnected && (!page.activeElement || page.activeElement === page.body)) last.focus({ preventScroll: true });
+      });
+    };
+    surface.addEventListener('focusin', focused);
+    page.addEventListener('pointerdown', pressed, true);
+    return () => {
+      last = null;
+      surface.removeEventListener('focusin', focused);
+      page.removeEventListener('pointerdown', pressed, true);
+    };
+  }, []);
+
   // The search is said once typing rests.
   useEffect(() => {
     if (!query.trim()) return;
@@ -649,10 +899,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   }, []);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    // A key of an input method's: ↓ and ↵ among its candidates, Esc out of a word half made (Safari sends the key that
+    // ends a word after the word has ended, as key 229).
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const p = latest.current.props;
     const mod = event.metaKey || event.ctrlKey;
     if (event.key === 'Escape' && (b.form === 'popover' || touch)) {
-      if (escape()) {
+      // A list or a menu opened from the browser is over it: this Esc is that one's.
+      if (!isCovered(event.currentTarget) && escape()) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -666,12 +920,12 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }
     if (mod && ['1', '2', '3'].includes(event.key)) {
       event.preventDefault();
-      setView((['large', 'dense', 'list'] as const)[Number(event.key) - 1]!);
+      setView(VIEWS[Number(event.key) - 1]!);
       return;
     }
-    const typing = isTyping(event.target);
-    if (typing) {
-      if (event.key === 'ArrowDown' && current) {
+    if (isTyping(event.target)) {
+      // ↓ from the search goes to the tiles; in a field of the consumer's (the foot's) it is that field's.
+      if (event.key === 'ArrowDown' && event.target === field.current && current) {
         event.preventDefault();
         moveTo(current);
       }
@@ -681,36 +935,44 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       const next = p.kinds[Number(event.key) - 1];
       if (next) {
         event.preventDefault();
-        p.onKind(next.id);
+        chooseKind(next.id);
       }
       return;
     }
     if (details && open) {
-      if (event.key === ' ' && event.target === detailsEl.current) {
-        event.preventDefault();
-        back();
-      } else if (event.key === 'Enter' && event.target === detailsEl.current) {
-        event.preventDefault();
-        if (mod && p.onLike) p.onLike(open);
-        else add(open, event.shiftKey);
-      }
+      if (event.target !== detailsEl.current || (event.key !== ' ' && event.key !== 'Enter')) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.key === ' ') back();
+      else if (mod && p.onLike) p.onLike(open);
+      else add(open, event.shiftKey, event);
+      return;
+    }
+    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key);
+    if (event.target === grid.current) {
+      // The grid has the keys itself while it has no tile to give them to.
+      if (!arrow || !current) return;
+      event.preventDefault();
+      moveTo(current);
       return;
     }
     const tile = (event.target as Element).closest?.('[data-item]');
     const itemId = tile?.getAttribute('data-item');
-    const item = itemId ? flat.find((x) => x.id === itemId) : undefined;
+    const item = itemId ? itemOf(itemId) : undefined;
     if (!item || !tile) return;
     if (event.key === 'Enter') {
       event.preventDefault();
+      // Held, it adds once.
+      if (event.repeat) return;
       if (mod && p.onLike) p.onLike(item);
-      else add(item, event.shiftKey);
+      else add(item, event.shiftKey, event);
     } else if (event.key === ' ') {
       event.preventDefault();
-      showDetails(item);
+      if (!event.repeat) showDetails(item);
     } else if ((event.key === 'b' || event.key === 'B') && !mod) {
       event.preventDefault();
-      bookmark(item);
-    } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+      if (!event.repeat) bookmark(item);
+    } else if (arrow) {
       event.preventDefault();
       const to = walk(rows, item.id, event.key, isRtl(tile));
       if (to && to !== item.id) moveTo(to);
@@ -719,30 +981,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the parts
 
+  // One kind whose groups are chips needs no row of kinds over them.
   const kindsNav =
-    kinds.length > 1 || touch || form === 'popover'
-      ? touch || form === 'popover'
+    touch || form === 'popover'
+      ? kinds.length > 1 || !chips
+        ? createElement(Strip, { label: words.kinds, options: kinds, icons: false, chosen: kind, onChoose: chooseKind })
+        : null
+      : kinds.length > 1
         ? createElement(
-            'div',
-            { className: 'pu-librarybrowser__chips', role: 'radiogroup', 'aria-label': words.kinds },
-            kinds.map((k) =>
-              createElement(
-                'button',
-                {
-                  key: k.id,
-                  type: 'button',
-                  role: 'radio',
-                  className: 'pu-librarybrowser__chip',
-                  'aria-checked': k.id === kind,
-                  'data-pu-kind-hue': k.id === kind && k.hue ? String(k.hue) : undefined,
-                  onClick: () => props.onKind(k.id),
-                },
-                k.label,
-                k.count !== undefined ? createElement('span', { className: 'pu-librarybrowser__count' }, k.count) : null,
-              ),
-            ),
-          )
-        : createElement(
             'nav',
             { className: 'pu-librarybrowser__rail', 'aria-label': words.kinds },
             kinds.map((k, index) =>
@@ -761,7 +1007,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
                     'aria-current': k.id === kind ? 'true' : undefined,
                     'aria-label': k.label,
                     'data-pu-kind-hue': k.hue ? String(k.hue) : undefined,
-                    onClick: () => props.onKind(k.id),
+                    onClick: () => chooseKind(k.id),
                   },
                   createElement('span', { className: 'pu-librarybrowser__icon', 'aria-hidden': true }, drawKindIcon(k.icon)),
                   createElement('span', { className: 'pu-librarybrowser__label' }, k.label),
@@ -770,9 +1016,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
               }),
             ),
           )
-      : null;
+        : null;
 
-  const kindNow = kinds.find((k) => k.id === kind);
   const placeholder = props.placeholder ?? words.search(kindNow?.label ?? words.library);
   const head = createElement(
     'div',
@@ -792,52 +1037,62 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         spellCheck: false,
         'aria-controls': `${id}-grid`,
         onChange: (event: { target: HTMLInputElement }) => {
+          kept.current = null;
           setQuery(event.target.value);
-          setActive(null);
-          if (details) setDetails(null);
         },
       }),
       query ? createElement(IconButton, { icon: CloseIcon, label: words.clear, tabIndex: -1, onClick: () => setQuery('') }) : null,
     ),
-    touch ? null : createElement(IconButton, { icon: CloseIcon, label: words.close, keys: 'Esc', onClick: () => b.close() }),
+    // A sheet has its own, and so has a popover with a title.
+    touch || (form === 'popover' && props.title !== undefined) ? null : createElement(IconButton, { icon: CloseIcon, label: words.close, keys: 'Esc', onKeyDownCapture: pressOnce, onClick: () => b.close() }),
   );
 
-  const views = createElement(
-    'div',
-    { className: 'pu-librarybrowser__views', role: 'radiogroup', 'aria-label': words.view },
-    (['large', 'dense', 'list'] as const).map((v, i) =>
-      createElement(IconButton, {
-        key: v,
-        icon: v === 'large' ? GridIcon : v === 'dense' ? GridDenseIcon : ListIcon,
-        label: words.views[v],
-        keys: `⌘ ${i + 1}`,
-        role: 'radio',
-        'aria-checked': view === v,
-        tone: view === v ? 'chosen' : 'plain',
-        tabIndex: view === v ? 0 : -1,
-        onClick: () => setView(v),
-      }),
-    ),
-  );
-  const bar = form === 'popover' ? null : createElement('div', { className: 'pu-librarybrowser__bar' }, createElement('span', { className: 'pu-librarybrowser__grow' }), views);
+  const views =
+    form === 'popover'
+      ? null
+      : createElement(
+          'div',
+          { className: 'pu-librarybrowser__views', role: 'radiogroup', 'aria-label': words.view },
+          VIEWS.map((v, i) =>
+            createElement(IconButton, {
+              key: v,
+              icon: v === 'large' ? GridIcon : v === 'dense' ? GridDenseIcon : ListIcon,
+              label: words.views[v],
+              keys: `⌘ ${i + 1}`,
+              role: 'radio',
+              'aria-checked': view === v,
+              tone: view === v ? 'chosen' : 'plain',
+              tabIndex: view === v ? 0 : -1,
+              onClick: () => setView(v),
+            }),
+          ),
+        );
+  const strip = chips && !everywhere ? createElement(Strip, { key: kind, label: words.groups, options: chips, icons: true, chosen: group, onChoose: chooseGroup }) : null;
+  const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
+  const bar = strip || tools || views ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, views) : null;
 
-  const tileOf = (item: T): ReactNode =>
+  const tileOf = (shape: Shape, item: T): ReactNode =>
     createElement(LibraryTile<T>, {
       key: item.id,
       item,
       kindLabel: kindLabel(item.kind),
       stop: item.id === current,
-      view,
+      isOn: item.id === on?.id,
+      shape,
       touch,
       added: added === item.id,
       bookmarked: Boolean(bookmarks?.has(item.id)),
       canBookmark: Boolean(onBookmark),
       words,
+      coming: item.coming ? whyComing(item) : null,
       lines: props.menu ? props.menu(item) : [],
       renderPicture,
-      onFocus: () => setActive(item.id),
-      onPress: () => (touch ? showDetails(item) : add(item, false)),
-      onAdd: (keepOpen) => add(item, keepOpen),
+      onFocus: () => {
+        if (kept.current?.id !== item.id) kept.current = null;
+        setActive(item.id);
+      },
+      onPress: (event) => (touch && !item.opens ? showDetails(item, event) : add(item, false, event)),
+      onAdd: (keepOpen, event) => add(item, keepOpen, event),
       onDetails: () => showDetails(item),
       onBookmark: () => bookmark(item),
     });
@@ -852,7 +1107,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       rowEls.push(
         createElement(
           'div',
-          { key: `h${s.id}`, role: 'row', 'aria-rowindex': r + 1, className: 'pu-librarybrowser__row pu-librarybrowser__row--head', 'data-row': 'head', style: { top } },
+          { key: row.key, role: 'row', 'aria-rowindex': r + 1, className: 'pu-librarybrowser__row pu-librarybrowser__row--head', 'data-row': 'head', 'data-place': r, style: { top } },
           createElement(
             'div',
             { role: 'rowheader', 'aria-colspan': cols, className: 'pu-librarybrowser__group' },
@@ -866,8 +1121,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       rowEls.push(
         createElement(
           'div',
-          { key: `r${r}:${row.items[0]?.id}`, role: 'row', 'aria-rowindex': r + 1, className: 'pu-librarybrowser__row', 'data-row': 'items', style: { top } },
-          row.items.map(tileOf),
+          { key: row.key, role: 'row', 'aria-rowindex': r + 1, className: 'pu-librarybrowser__row', 'data-row': 'items', 'data-place': r, 'data-shape': row.shape, style: { top, '--pu-librarybrowser-cols': String(row.cols) } as CSSProperties },
+          row.items.map((item) => tileOf(row.shape, item)),
         ),
       );
     }
@@ -879,14 +1134,14 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
           'div',
           { className: 'pu-librarybrowser__empty' },
           createElement(SearchIcon, { className: 'pu-librarybrowser__emptyicon' }),
-          createElement('p', { className: 'pu-librarybrowser__nothing' }, words.nothingCalled(query.trim())),
+          createElement('p', { className: 'pu-librarybrowser__nothing' }, (searchIn === 'kind' ? words.nothingHere : words.nothingCalled)(query.trim())),
           props.empty ? props.empty(query.trim()) : null,
         )
       : null;
   const skeletons = loading
     ? createElement(
         'div',
-        { className: 'pu-librarybrowser__row pu-librarybrowser__row--coming', 'aria-hidden': true, 'data-row': 'items' },
+        { className: 'pu-librarybrowser__row pu-librarybrowser__row--coming', 'aria-hidden': true, 'data-row': 'items', 'data-shape': base, style: { '--pu-librarybrowser-cols': String(cols) } as CSSProperties },
         Array.from({ length: Math.max(cols, 2) * 2 }, (_, i) =>
           createElement('div', { key: i, className: 'pu-librarybrowser__tile pu-librarybrowser__tile--coming' },
             createElement('span', { className: 'pu-librarybrowser__well pu-skeleton' }),
@@ -905,44 +1160,49 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       className: 'pu-librarybrowser__grid',
       'aria-label': kindNow?.label ?? props.label ?? words.library,
       'aria-rowcount': rows.length,
-      'aria-colcount': cols,
+      'aria-colcount': sections.reduce((n, s) => Math.max(n, colsOf(shapeOf(s))), cols),
       'aria-busy': loading || undefined,
       'data-view': view,
+      tabIndex: -1,
       hidden: details ? true : undefined,
-      style: { height: loading ? undefined : offsets[offsets.length - 1], '--pu-librarybrowser-cols': String(cols) } as Record<string, string | number | undefined>,
+      style: { height: loading ? undefined : offsets[offsets.length - 1] },
     },
     loading ? skeletons : rowEls,
   );
 
   const detailsView = open
-    ? createElement(Details<T>, { item: open, kindLabel: kindLabel(open.kind), words, touch, renderPicture, renderDetails: props.renderDetails, onLike: props.onLike, refEl: detailsEl, onBack: back, onAdd: (keepOpen: boolean) => add(open, keepOpen) })
+    ? createElement(Details<T>, { item: open, kindLabel: kindLabel(open.kind), words, touch, renderPicture, renderDetails: props.renderDetails, onLike: props.onLike, refEl: detailsEl, onBack: back, onAdd: (event: ReactMouseEvent) => add(open, false, event) })
     : null;
 
+  // The window's foot stands always, for its keys; a popover's and a finger's only for what the consumer puts there.
+  const keysSaid = !touch && form === 'window';
   const footEl =
-    touch || form === 'popover'
-      ? null
-      : createElement(
+    keysSaid || props.foot
+      ? createElement(
           'div',
           { className: 'pu-librarybrowser__foot' },
           createElement('div', { className: 'pu-librarybrowser__where' }, props.foot),
-          createElement(
-            'div',
-            { className: 'pu-librarybrowser__keys', 'aria-hidden': true },
-            createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }),
-            words.keysAdd,
-            createElement(KeyTiles, { keys: 'Space', className: 'pu-librarybrowser__key' }),
-            words.keysDetails,
-            createElement(KeyTiles, { keys: 'Esc', className: 'pu-librarybrowser__key' }),
-            words.keysClose,
-          ),
-        );
+          keysSaid
+            ? createElement(
+                'div',
+                { className: 'pu-librarybrowser__keys', 'aria-hidden': true },
+                createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }),
+                words.keysAdd,
+                createElement(KeyTiles, { keys: 'Space', className: 'pu-librarybrowser__key' }),
+                words.keysDetails,
+                createElement(KeyTiles, { keys: 'Esc', className: 'pu-librarybrowser__key' }),
+                words.keysClose,
+              )
+            : null,
+        )
+      : null;
 
   return createElement(
     LiveLimit,
     { most: liveMost },
     createElement(
       'div',
-      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, ...ownEvents({ onKeyDown }) },
+      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, [ESC_BEFORE_TIPS]: '', ...ownEvents({ onKeyDown }) },
       form === 'window' && !touch ? kindsNav : null,
       createElement(
         'div',
@@ -950,7 +1210,25 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         touch || form === 'popover' ? kindsNav : null,
         head,
         bar,
-        createElement('div', { ref: setScroller, className: 'pu-librarybrowser__scroll' }, empty ?? gridEl, detailsView),
+        createElement(
+          'div',
+          {
+            ref: setScroller,
+            className: 'pu-librarybrowser__scroll',
+            tabIndex: -1,
+            ...ownEvents({
+              onFocus: (event: { target: EventTarget }) => {
+                const el = event.target as Element;
+                keyed.current = { el, item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, empty: el.closest('.pu-librarybrowser__empty') !== null };
+              },
+              onBlur: () => {
+                keyed.current = null;
+              },
+            }),
+          },
+          empty ?? gridEl,
+          detailsView,
+        ),
         footEl,
       ),
     ),
@@ -963,39 +1241,48 @@ type TileProps<T extends LibraryItem> = {
   item: T;
   kindLabel: string;
   stop: boolean;
-  view: LibraryView;
+  /** The thing that is on now. */
+  isOn: boolean;
+  shape: Shape;
   touch: boolean;
   added: boolean;
   bookmarked: boolean;
   canBookmark: boolean;
   words: LookingMessages;
+  /** Why it cannot be added yet, in words; null when it can. */
+  coming: string | null;
   lines: readonly MenuEntry[] | false;
   renderPicture: LibraryBrowserProps<T>['renderPicture'];
   onFocus(): void;
-  onPress(): void;
-  onAdd(keepOpen: boolean): void;
+  onPress(event: ReactMouseEvent): void;
+  onAdd(keepOpen: boolean, event?: ReactMouseEvent): void;
   onDetails(): void;
   onBookmark(): void;
 };
 
 /** One item in the grid: a gridcell, its picture flat in its well, its name (a press: the details) and about. */
 function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
-  const { item, words } = t;
+  const { item, words, shape, coming } = t;
   const id = useId();
+  // A row of small starts holds a picture and a name; the popover's cards too, whose name needs the whole line.
+  const small = shape === 'compact' || shape === 'small';
   const cell = useRef<HTMLDivElement | null>(null);
   const [focused, setFocused] = useState(false);
   // The pointer on it: its own, so a pointer that comes and goes draws this tile again and no other.
   const [hot, setHot] = useState(false);
-  const { live, ref: liveRef } = useLive(!t.touch && (hot || focused), { near: true });
+  const { live, ref: liveRef } = useLive(!t.touch && !coming && (hot || focused), { near: true });
+  const off = coming === null ? {} : { disabled: coming };
   const own: MenuEntry[] = [
-    { id: 'add', label: words.add, keys: '↵', onSelect: () => t.onAdd(false) },
-    { id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', onSelect: () => t.onAdd(true) },
-    { id: 'details', label: words.details, keys: 'Space', onSelect: () => t.onDetails() },
+    { id: 'add', label: item.opens ? words.open : words.add, keys: '↵', ...off, onSelect: () => t.onAdd(false) },
+    ...(item.opens ? [] : [{ id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', ...off, onSelect: () => t.onAdd(true) }]),
+    { id: 'details', label: words.details, keys: 'Space', ...off, onSelect: () => t.onDetails() },
     ...(t.canBookmark ? [{ id: 'bookmark', label: t.bookmarked ? words.bookmarked : words.bookmark, keys: 'B', checked: t.bookmarked, onSelect: () => t.onBookmark() }] : []),
   ];
   const more = t.lines === false ? [] : t.lines;
   const owned = useOwnMenu(cell, more.length ? [...own, { type: 'separator' }, ...more] : own, 'library-item', { name: item.name });
   const stopInner = (event: ReactMouseEvent): void => event.stopPropagation();
+  // Its second line: what it is, or why it is not here yet when that was said in words.
+  const about = showsAbout(shape) ? ((typeof item.coming === 'string' ? item.coming : item.about) ?? null) : null;
   return createElement(
     'div',
     {
@@ -1006,9 +1293,13 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
       'data-hot': hot || undefined,
       'data-added': t.added || undefined,
       'data-live': live || undefined,
+      'data-current': t.isOn || undefined,
+      'data-coming': coming === null ? undefined : '',
+      'aria-current': t.isOn ? 'true' : undefined,
+      'aria-disabled': coming === null ? undefined : true,
       'aria-selected': t.stop,
       'aria-labelledby': `${id}-name ${id}-kind`,
-      'aria-describedby': item.about ? `${id}-about` : undefined,
+      'aria-describedby': [coming !== null && `${id}-coming`, about !== null && typeof item.coming !== 'string' && `${id}-about`].filter(Boolean).join(' ') || undefined,
       tabIndex: t.stop ? 0 : -1,
       // Only what happens on the tile itself: a press on a line of its menu (drawn at the end of the body, inside this
       // tile in React's tree) is the menu's, never the tile's add.
@@ -1035,13 +1326,13 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
         t.onFocus();
       },
       onBlur: () => setFocused(false),
-      onClick: () => t.onPress(),
+      onClick: (event: ReactMouseEvent) => t.onPress(event),
       }),
     },
     createElement(
       'div',
-      { className: 'pu-librarybrowser__well', ref: liveRef },
-      createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, t.renderPicture(item, { live, near: true, large: false })),
+      { className: coming === null ? 'pu-librarybrowser__well' : 'pu-librarybrowser__well pu-skeleton', ref: liveRef },
+      coming === null ? createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, t.renderPicture(item, { live, near: true, large: false })) : null,
       t.added ? createElement('span', { className: 'pu-librarybrowser__tick', 'data-pu-round': '', 'aria-hidden': true }, createElement(CheckIcon)) : null,
     ),
     createElement(
@@ -1053,6 +1344,8 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
         createElement(
           'button',
           { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', title: item.name, onClick: (event: ReactMouseEvent) => {
+            // What only opens something is a whole tile of one act; so is a start, whose name is its picture's caption.
+            if (item.opens || shape === 'compact') return;
             stopInner(event);
             t.onDetails();
           } },
@@ -1062,8 +1355,8 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
         createElement(
           'span',
           { className: 'pu-librarybrowser__end' },
-          item.facts ? createElement('span', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
-          t.touch
+          item.facts && shape !== 'compact' ? createElement('span', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
+          t.touch || small || coming !== null
             ? null
             : createElement(
                 'span',
@@ -1081,7 +1374,7 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
                       },
                     })
                   : null,
-                t.view === 'dense'
+                shape === 'dense'
                   ? null
                   : createElement(Button, {
                       tone: 'quiet',
@@ -1089,14 +1382,15 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
                       keys: '↵',
                       onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
                         stopInner(event);
-                        t.onAdd(false);
+                        t.onAdd(false, event);
                       },
-                      children: words.add,
+                      children: item.opens ? words.open : words.add,
                     }),
               ),
         ),
       ),
-      t.view === 'dense' || !item.about ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, item.about),
+      about === null ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, about),
+      coming === null ? null : createElement('span', { id: `${id}-coming`, hidden: true }, coming),
       createElement('span', { id: `${id}-kind`, hidden: true }, t.kindLabel),
     ),
     owned.menu,
@@ -1115,7 +1409,7 @@ type DetailsProps<T extends LibraryItem> = {
   onLike: LibraryBrowserProps<T>['onLike'];
   refEl: { current: HTMLDivElement | null };
   onBack(): void;
-  onAdd(keepOpen: boolean): void;
+  onAdd(event: ReactMouseEvent): void;
 };
 
 /** One thing large, in place of the grid: Back, its picture live, its name, about and facts, and Add. */
@@ -1127,23 +1421,23 @@ function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element {
     { ref: d.refEl, role: 'region', 'aria-label': item.name, tabIndex: -1, className: 'pu-librarybrowser__details' },
     createElement(
       'div',
-      { className: 'pu-librarybrowser__detailshead' },
+      { className: 'pu-librarybrowser__detailshead', onKeyDownCapture: pressOnce },
       createElement(IconButton, { icon: ChevronLeftIcon, label: words.back, keys: 'Esc', onClick: () => d.onBack() }),
       createElement('span', { className: 'pu-librarybrowser__crumb' }, d.kindLabel),
     ),
     createElement(
       'div',
       { className: 'pu-librarybrowser__large', ref: liveRef },
-      d.renderDetails ? d.renderDetails(item) : createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, d.renderPicture(item, { live, near: true, large: true })),
+      d.renderDetails ? d.renderDetails(item, { live, near: true, large: true }) : createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, d.renderPicture(item, { live, near: true, large: true })),
     ),
     createElement('h2', { className: 'pu-librarybrowser__title' }, item.name),
     item.about ? createElement('p', { className: 'pu-librarybrowser__text' }, item.about) : null,
     item.facts ? createElement('p', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
     createElement(
       'div',
-      { className: 'pu-librarybrowser__detailsfoot' },
+      { className: 'pu-librarybrowser__detailsfoot', onKeyDownCapture: pressOnce },
       d.onLike ? createElement(Button, { tone: 'quiet', keys: '⌘ ↵', onClick: () => d.onLike?.(item), children: words.moreLikeIt }) : null,
-      createElement(Button, { tone: 'chosen', keys: '↵', onClick: () => d.onAdd(false), children: words.add }),
+      createElement(Button, { tone: 'chosen', keys: '↵', ...(item.coming ? { disabled: true } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => d.onAdd(event), children: item.opens ? words.open : words.add }),
     ),
   );
 }

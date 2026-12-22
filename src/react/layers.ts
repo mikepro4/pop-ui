@@ -34,7 +34,16 @@ export type LayerHandlers = {
   outside?(event: PointerEvent): void;
 };
 
+/** Written on something inside a layer's surface: Esc is that layer's at once, not a tooltip's shown over it first. */
+export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
+
 type Entry = { read: () => LayerHandlers };
+
+/** The presses that a layer over another one heard as outside it (a tooltip, which any press sends away, aside). */
+const closers = new WeakSet<Event>();
+
+/** Whether a press closed a layer: asked by what stands under that layer, while the press goes on. */
+export const closedALayer = (press: Event): boolean => closers.has(press);
 
 type Stack = {
   entries: Entry[];
@@ -59,12 +68,21 @@ function stackFor(doc: Document): Stack {
 function listen(doc: Document, stack: Stack): void {
   if (stack.stopListening) return;
   const key = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-    const answering = stack.entries.findLast((entry) => {
+    // An input method's own (Safari sends the key that ends a word after the word has ended, as key 229).
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    const answers = (entry: Entry): boolean => {
       const layer = entry.read();
       return Boolean(layer.escape) || layer.modal === true;
-    });
-    const layer = answering?.read();
+    };
+    let layer = stack.entries.findLast(answers)?.read();
+    // A tooltip over a surface that asks for Esc before the tooltips shown from it: both hear it, in one press.
+    if (layer?.passive) {
+      const under = stack.entries.findLast((entry) => !entry.read().passive && answers(entry))?.read();
+      if (under?.escape && under.surface()?.querySelector(`[${ESC_BEFORE_TIPS}]`)) {
+        for (const entry of stack.entries.filter((e) => e.read().passive)) entry.read().escape?.(event);
+        layer = under;
+      }
+    }
     if (!layer?.escape) return;
     event.preventDefault();
     event.stopPropagation();
@@ -76,10 +94,13 @@ function listen(doc: Document, stack: Stack): void {
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
+    let closed = false;
     for (const entry of order) {
       const layer = entry.read();
+      if (closed) closers.add(event);
       if (!layer.passive && layer.holds(node)) break;
       layer.outside?.(event);
+      if (layer.outside && !layer.passive) closed = true;
       if (layer.modal) break;
     }
   };
@@ -230,4 +251,12 @@ export function topSurface(doc: Document): HTMLElement | null {
     if (surface?.isConnected) return surface;
   }
   return null;
+}
+
+/** Whether a layer other than the one `node` stands in is over it (a menu, a list, a dialog opened from it): its keys
+ *  are then that layer's. Tooltips do not count. */
+export function isCovered(node: Element): boolean {
+  const top = stacks.get(node.ownerDocument)?.entries.findLast((entry) => !entry.read().passive);
+  const surface = top?.read().surface();
+  return Boolean(surface && !surface.contains(node));
 }

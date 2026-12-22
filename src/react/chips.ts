@@ -8,8 +8,10 @@
 // arrows held together, are one gesture (key-steps.ts): each step an input, one commit at the last release, Esc its
 // cancel. A press that changes nothing commits nothing.
 import {
+  createContext,
   createElement as h,
   Fragment,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -34,7 +36,7 @@ import type { KindHue } from './layer-tree-model.ts';
 import { useListsMessages } from './lists-messages.ts';
 import { partMenu, placeOf, type MenuPlace } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
-import { overflows, useReveal, useSideScroll } from './side-scroll.ts';
+import { overflows, showWhole, useReveal, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -95,6 +97,9 @@ type Any<T> = T | null | readonly T[];
 
 /** Past this many a Select or a find suits. */
 const MOST = 8;
+/** Said by a part that draws the chips with a find beside them (the library browser's strip): as many as there are. Not
+ *  part of the package's API. */
+export const FindBeside = createContext(false);
 
 const isOff = (o: ChipOption): boolean => o.disabled !== undefined && o.disabled !== false;
 /** How a reader names a chip: its words, or its `name`. */
@@ -158,8 +163,9 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
     if (off || loading > 0 || many) steps.cancel();
   }, [off, loading > 0, many]);
 
+  const found = useContext(FindBeside);
   try {
-    if (process.env.NODE_ENV !== 'production' && options.length > MOST) warnOnce(`Chips "${label}" has ${options.length} options; more than about ${MOST} are slow to read: use a Select or a find.`);
+    if (process.env.NODE_ENV !== 'production' && options.length > MOST && !found) warnOnce(`Chips "${label}" has ${options.length} options; more than about ${MOST} are slow to read: use a Select or a find.`);
   } catch {
     // A page with no bundler has no `process`: not developing.
   }
@@ -279,6 +285,19 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
     };
   }, [scroll, options, loading]);
   useSideScroll(root, (event, box) => (scroll ? wheelTurns(event, box) : false), [scroll, options, loading]);
+
+  // The one chosen is in view, always: as the row is first drawn, when another is chosen by whatever means, when the
+  // chips are others, and when the row or that chip changes size (a panel made narrower, a font that has come).
+  const chosenChip = scroll && !many && loading === 0 ? (given as T | null) : null;
+  const which = chosenChip === null ? null : [chosenChip, ...options.map((o) => o.value)].join('\n');
+  useBrowserLayoutEffect(() => {
+    const box = root.current;
+    const chip = chosenChip === null ? undefined : chips.get(chosenChip);
+    if (!box || !chip) return;
+    const show = (): void => showWhole(box, chip, '--pu-chips-fade');
+    show();
+    return watchSize([box, chip], show);
+  }, [which]);
 
   // Focus brings a chip in when the keyboard gave it; a press, once its click has landed on the chip.
   const shown = useReveal(root, '--pu-chips-fade');

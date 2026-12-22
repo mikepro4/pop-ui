@@ -173,6 +173,35 @@ test('a drag in the body: below full it moves the sheet; at full a scrolled list
   assert.equal(said(log).at(-1), 'half', 'at the top of the list a pull down moves the sheet');
 });
 
+test('a list with a scroll of its own in the body: scrolled, a pull down is its scroll, and its touch is not taken; from its top the pull is the sheet’s', async () => {
+  const log: string[] = [];
+  mount(h(Sheet, { detent: 'full', onDetent: (d) => void log.push(d), title: 'Glow', children: h('div', { id: 'list' }, h('p', { id: 'line' }, 'A line of it')) }));
+  const list = dom.document.getElementById('list')!;
+  const line = dom.document.getElementById('line')!;
+  /** The browser's own move of the finger from y = 300 to 330: whether the sheet took it. */
+  const taken = (): boolean => {
+    const move = new dom.Event('touchmove', { bubbles: true, cancelable: true });
+    Object.defineProperty(move, 'touches', { value: [{ clientY: 330 }] });
+    act(() => void line.dispatchEvent(move));
+    return move.defaultPrevented;
+  };
+  list.scrollTop = 40;
+  await act(async () => pointer(line, 'pointerdown', 200, { y: 300, pointerType: 'touch', pointerId: 7 }));
+  assert.equal(taken(), false, 'the list scrolls back');
+  await act(async () => pointer(line, 'pointercancel', 200, { pointerType: 'touch', pointerId: 7 }));
+  await drag(line, 300, [320, 500]);
+  assert.deepEqual(log, [], 'and the sheet stays');
+  assert.equal(height(), `${H.full}px`);
+  list.scrollTop = 0;
+  await act(async () => pointer(line, 'pointerdown', 200, { y: 300, pointerType: 'touch', pointerId: 7 }));
+  assert.equal(taken(), true, 'at its top there is nothing to scroll back');
+  await act(async () => pointer(line, 'pointercancel', 200, { pointerType: 'touch', pointerId: 7 }));
+  await drag(line, 300, [320, 500], false);
+  await wait(120);
+  await act(async () => pointer(line, 'pointerup', 200, { y: 500, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+  assert.equal(log.at(-1), 'half');
+});
+
 test('the grabber is a slider through the detents, said by name, stepped by ↑ and ↓', () => {
   mount(h(Sheet, { defaultDetent: 'half', closable: true, children: 'x' }));
   const g = grab()!;

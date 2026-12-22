@@ -337,6 +337,61 @@ test('one row that scrolls: marked over its room and at its end; the chip focuse
   assert.ok(box.hasAttribute('data-end'));
 });
 
+test('one row that scrolls, one chosen: the chosen chip is in view as it is drawn, chosen from outside, and when the row grows narrower; a scroll of the person’s is left', () => {
+  const proto = dom.HTMLElement.prototype;
+  const rect = proto.getBoundingClientRect;
+  const made = new Set<() => void>();
+  const view = dom as unknown as { ResizeObserver?: unknown };
+  const had = view.ResizeObserver;
+  view.ResizeObserver = class {
+    changed: () => void;
+    constructor(changed: () => void) {
+      this.changed = changed;
+    }
+    observe() {
+      made.add(this.changed);
+    }
+    disconnect() {
+      made.delete(this.changed);
+    }
+  };
+  let [left, room] = [0, 200];
+  const mine: [string, PropertyDescriptor][] = [
+    ['scrollWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pu-chips') ? 1200 : 0; } }],
+    ['clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pu-chips') ? room : 0; } }],
+    ['scrollLeft', { configurable: true, get: () => left, set: (v: number) => void (left = Math.max(0, v)) }],
+  ];
+  for (const [name, as] of mine) Object.defineProperty(proto, name, as);
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const at = (x: number, width: number) => ({ left: x, top: 0, right: x + width, bottom: 24, width, height: 24, x, y: 0, toJSON() {} }) as DOMRect;
+    if (this.classList.contains('pu-chips')) return at(0, room);
+    const n = [...(this.parentElement?.children ?? [])].indexOf(this);
+    return this.classList.contains('pu-chips__chip') ? at(n * 60 - left, 50) : rect.call(this);
+  };
+  try {
+    const Row = (props: { value: string | null; n?: number }) => h(Chips<string>, { label: 'Groups', scroll: true, value: props.value, options: Array.from({ length: props.n ?? 8 }, (_, i) => ({ value: `c${i}`, label: `C ${i}` })), onCommit() {} });
+    const m = mount(h(Row, { value: 'c7' }));
+    assert.equal(left, 270, 'as it is first drawn: its end at the row’s');
+    m.render(h(Row, { value: 'c1' }));
+    assert.equal(left, 60, 'chosen from outside, before what is seen: its start at the row’s');
+    left = 300;
+    m.render(h(Row, { value: 'c1' }));
+    assert.equal(left, 300, 'drawn again with nothing new: the row stays where the person put it');
+    left = 0;
+    room = 90;
+    act(() => made.forEach((changed) => changed()));
+    assert.equal(left, 20, 'narrower: still whole');
+    m.render(h(Row, { value: 'c1', n: 9 }));
+    assert.equal(left, 20);
+    m.render(h(Row, { value: null }));
+    assert.equal(left, 20, 'none chosen: nothing moves');
+  } finally {
+    proto.getBoundingClientRect = rect;
+    for (const [name] of mine) delete (proto as unknown as Record<string, unknown>)[name];
+    view.ResizeObserver = had;
+  }
+});
+
 test('a press on a chip cut at the row’s end: the row holds still until the click has landed, then brings it in', () => {
   const g = got();
   const m = mount(h(Many, { got: g, more: { scroll: true } }));

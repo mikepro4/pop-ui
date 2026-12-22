@@ -25,6 +25,8 @@ export type LookingMessages = {
   bookmarked: string;
   /** What nothing found says: "Nothing is called “glow”." */
   nothingCalled: (query: string) => string;
+  /** The same, of a search inside the open kind and its group: "Nothing here is called “glow”." */
+  nothingHere: (query: string) => string;
   /** Said as a search settles: "10 found". */
   found: (count: number) => string;
   /** The view switch's three radios. */
@@ -33,6 +35,8 @@ export type LookingMessages = {
   view: string;
   /** The rail of kinds. */
   kinds: string;
+  /** The chips of the open kind's groups. */
+  groups: string;
   /** In a card's or a tile's well when its picture could not be drawn. */
   notDrawn: string;
   /** RestOptions' foot while nothing is kept. */
@@ -73,10 +77,12 @@ export const LOOKING_MESSAGES: LookingMessages = {
   bookmark: 'Bookmark',
   bookmarked: 'Bookmarked',
   nothingCalled: (query) => `Nothing is called “${query}”.`,
+  nothingHere: (query) => `Nothing here is called “${query}”.`,
   found: (count) => (count === 1 ? '1 found' : `${count} found`),
   views: { large: 'Large', dense: 'Dense', list: 'A list' },
   view: 'View',
   kinds: 'Kinds',
+  groups: 'Groups',
   notDrawn: 'Not drawn on this device',
   restHint: 'Rest on one to see it. Press to keep it.',
   kept: (name) => `Kept ${name}`,

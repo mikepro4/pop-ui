@@ -473,7 +473,7 @@
   /* A dial's scale here is a ribbon of the colours it leads to, its strokes standing over it: strokes in a dark colour
      alone would not be seen. */
   .pu-colourpicker__dials .pu-dial__ruler {
-    background-image: none;
+    background-position-y: calc(100% - 13px);
   }
 
   .pu-colourpicker__dials .pu-dial__scale {

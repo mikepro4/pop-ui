@@ -129,7 +129,7 @@ function Host(props: { nodes?: LayerNode[]; selected?: string[]; got: Heard; mor
 const rowEl = (id: string) => dom.document.querySelector<HTMLElement>(`.pu-layerrow[role="treeitem"][data-id="${id}"]`);
 const ids = () => Array.from(dom.document.querySelectorAll<HTMLElement>('.pu-layerrow[role="treeitem"]')).map((r) => r.dataset.id);
 const click = (el: Element, more: { shiftKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}) => fire(el, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...more }));
-const press = (el: Element, name: string, more: { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}, code?: string) =>
+const press = (el: Element, name: string, more: { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; repeat?: boolean } = {}, code?: string) =>
   act(() => {
     el.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, ...(code ? { code } : {}), ...more }));
   });
@@ -930,6 +930,21 @@ test('⌥ ↓ steps over a folded group whole, and at the foot of the list commi
   for (let i = 0; i < 4; i += 1) press(rowEl('b')!, 'ArrowDown', { altKey: true });
   assert.equal(drawn(treeNow), 'a G(c d H(e)) f b');
   assert.equal(got.move.length, 2);
+});
+
+test('⌥ ↓ held moves one place: its repeats move nothing more; the arrows alone go on while they are held', () => {
+  layout();
+  const got = heard();
+  mount(h(Applied, { got, selected: ['a'] }));
+  focusRow('a');
+  press(rowEl('a')!, 'ArrowDown', { altKey: true });
+  for (let i = 0; i < 5; i += 1) press(rowEl('a')!, 'ArrowDown', { altKey: true, repeat: true });
+  assert.equal(got.move.length, 1);
+  press(rowEl('a')!, 'ArrowDown', { altKey: true });
+  assert.equal(got.move.length, 2);
+  const at = active();
+  press(rowEl('a')!, 'ArrowDown', { repeat: true });
+  assert.notEqual(active(), at, 'a held ↓ walks on');
 });
 
 test('a row the keys walk past the foot of a long list is followed by it', async () => {

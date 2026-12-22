@@ -309,7 +309,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         stop();
         const by = event.key === 'ArrowDown' ? 1 : -1;
         if (event.altKey) {
-          commitMove(node.id, at + by, nextGesture('key'));
+          // One place, and one commit, a press: a held key's repeats move nothing more.
+          if (!event.repeat) commitMove(node.id, at + by, nextGesture('key'));
           return;
         }
         const id = focusAt(at + by);

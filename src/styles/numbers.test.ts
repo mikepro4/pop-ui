@@ -74,3 +74,28 @@ test('a Dial with no end to its scale: its ticks are counted from the needle, in
   assert.match(value('background-position'), /^calc\(2400px - var\(--pu-dial-x\)\)/);
   assert.match(value('background-size'), /var\(--pu-dial-step\) \* var\(--pu-dial-long\) \* 40/);
 });
+
+test('a Dial with ends: its faint ticks stand on the scale’s own, whatever the ruler’s width', () => {
+  const dial = sheets.find((s) => s.file === 'components/dial.css')!.blocks;
+  const ruler = dial.find((b) => b.prelude === '.pu-dial__ruler' && b.decls.some((d) => d.prop === 'background-size'))!.decls;
+  const both = (prop: string): string[] => (ruler.find((d) => d.prop === prop)?.value ?? '').replace(/\s+/g, ' ').split(/, /);
+  const [step, long] = [8, 5] as const;
+  // A tile is one long tick's worth of whole ticks, so no width of ruler cuts one.
+  for (const size of both('background-size')) assert.match(size, /^calc\(var\(--pu-dial-step\) \* var\(--pu-dial-long\)\) (12|20)px$/);
+  for (const at of both('background-position')) {
+    // Worked out as the browser does (a percentage is of the room less the tile), at three widths and three travels.
+    const px = /^calc\((.*)\) 100%$/.exec(at)?.[1] ?? '';
+    for (const room of [391, 420, 437, 1000])
+      for (const x of [0, 13.5, 260]) {
+        const from = 6;
+        const sum = px.replace('50%', String((room - step * long) / 2)).replaceAll('var(--pu-dial-step)', String(step)).replaceAll('var(--pu-dial-long)', String(long)).replaceAll('var(--pu-dial-x)', String(x)).replaceAll('var(--pu-dial-from)', String(from));
+        const got = sum.split(/ (?=[+-] )/).reduce((all, term) => {
+          const [, sign, words] = /^([+-] )?(.*)$/.exec(term)!;
+          const n = words!.split(' ').reduce((a, w, i, list) => (i === 0 ? Number(w) : w === '*' ? a * Number(list[i + 1]) : w === '/' ? a / Number(list[i + 1]) : a), 0);
+          return all + (sign === '- ' ? -n : n);
+        }, 0);
+        // The scale's zero stands at the ruler's middle less the travel, its ticks counted from --pu-dial-from.
+        assert.ok(Math.abs(got - (room / 2 - x + from)) < 1e-6, `${room} px, ${x} px along: ${got}`);
+      }
+  }
+});
