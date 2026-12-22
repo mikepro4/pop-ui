@@ -22,7 +22,7 @@ import { announce } from './announce.ts';
 import { keepPressKeys } from './button.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useColourMessages } from './colour-messages.ts';
-import { codeOf, sayColour } from './colour-panel.ts';
+import { codeOf, sameSeen, sayColour } from './colour-panel.ts';
 import { PickerView, type ColourOffers } from './colour-picker.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
@@ -132,6 +132,7 @@ function Field(given: FieldProps): JSX.Element {
       'aria-describedby': describedBy(bare && name !== null && `${id}-follows`, why && `${id}-why`),
       'aria-haspopup': 'dialog',
       'aria-expanded': open,
+      'data-state': open ? 'open' : 'closed',
       'aria-disabled': (off && !native) || undefined,
       'aria-invalid': error ? true : undefined,
       disabled: native,
@@ -184,12 +185,12 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
   latest.current = { given, shown, props };
   const home = (): Document | undefined => field.current?.ownerDocument;
 
-  /** One commit that is no picker's: a colour pasted, picked, unlinked or reset. */
+  /** One commit that is no picker's: a colour pasted, picked, unlinked or reset. False when there was none, or it was
+   *  refused. */
   const keep = (next: LinkedColour, kind: GestureKind, called?: string): boolean => {
     const { given: from, props: p } = latest.current;
     if (p.disabled || p.loading || (!p.mixed && sameColour(next, from))) return false;
-    choice.commit(next, from, nextGesture(kind), called);
-    return true;
+    return choice.commit(next, from, nextGesture(kind), called) !== false;
   };
   const take = (text: string, kind: GestureKind): void => {
     const read = parseColour(text);
@@ -198,6 +199,9 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
       return;
     }
     const hex = toHex(alpha ? read : { ...read, a: 1 });
+    // The colour it has already: nothing, whatever it is written as and whatever it follows.
+    const now = parseColour(latest.current.shown);
+    if (now && !latest.current.props.mixed && sameSeen(hex, toHex(now), alpha)) return;
     if (keep({ value: hex }, kind)) sayColour(hex, null, words, home());
   };
   const screen = useScreenPick(props.pickFromScreen, field, (text) => take(text, 'set'));

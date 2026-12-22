@@ -64,11 +64,12 @@ function oneStop(group: Element): void {
   for (const el of radios) if (el.tabIndex !== (el === stop ? 0 : -1)) el.tabIndex = el === stop ? 0 : -1;
 }
 
-/** Whether a colour lets what is under it show, and its opaque self. */
-function readClear(value: string): { clear: boolean; whole: string } {
+/** A colour as it is drawn: one POP UI reads, as it would be kept (brought in to what a screen shows, where a browser
+ *  would clip it to another colour); any other as it is given. With whether what is under it shows, and its opaque self. */
+function readClear(value: string): { drawn: string; clear: boolean; whole: string } {
   const read = parseColour(value);
-  if (read) return { clear: read.a < 1, whole: toHex({ ...read, a: 1 }) };
-  return { clear: value.trim().toLowerCase() === 'transparent', whole: value };
+  if (read) return { drawn: toHex(read), clear: read.a < 1, whole: toHex({ ...read, a: 1 }) };
+  return { drawn: value, clear: value.trim().toLowerCase() === 'transparent', whole: value };
 }
 
 export function Swatch(props: SwatchProps): JSX.Element {
@@ -78,7 +79,7 @@ export function Swatch(props: SwatchProps): JSX.Element {
   const id = useId();
   const element = useRef<HTMLElement | null>(null);
   const label = mixed ? messages.mixed : props.label;
-  const { clear, whole } = readClear(value);
+  const { drawn: colour, clear, whole } = readClear(value);
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const off = disabled !== false;
   const native = disabled === true && !render;
@@ -105,9 +106,9 @@ export function Swatch(props: SwatchProps): JSX.Element {
     className: 'pu-swatch__shape',
     'aria-hidden': true,
     style: {
-      '--pu-swatch-colour': value,
+      '--pu-swatch-colour': colour,
       ...(clear ? { '--pu-swatch-whole': whole } : {}),
-      ...(typeof mixed === 'string' ? { '--pu-swatch-other': mixed } : {}),
+      ...(typeof mixed === 'string' ? { '--pu-swatch-other': readClear(mixed).drawn } : {}),
     } as Record<string, string>,
   });
   const state = { chosen, linked };

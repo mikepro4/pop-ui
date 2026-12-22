@@ -11,15 +11,17 @@ import { act, createElement as h, useState } from 'react';
 import { fromOklch, mostChroma, parseColour, toHex, toOklch } from '../colour/colour.ts';
 import { BROUGHT_MS } from './colour-panel.ts';
 import { scaleOf, readingIn } from './colour-reading.ts';
-import { ColourPicker, type ColourPickerProps } from './colour-picker.ts';
+import { ColourPicker, recentColours, type ColourPickerProps } from './colour-picker.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { PaletteProvider, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { same } from './safe-assert.test-helper.ts';
 import type { Commit } from './types.ts';
+import { useHistory, type History } from './use-history.ts';
 
 useTestClock();
 afterEach(() => {
   cleanup();
+  recentColours.clear(dom.document);
   delete (dom as unknown as { EyeDropper?: unknown }).EyeDropper;
 });
 
@@ -29,11 +31,15 @@ const PALETTE: readonly PaletteColour[] = [
   { id: 'dusk', name: 'Dusk', value: '#101418', group: 'Night' },
 ];
 type Heard = { inputs: [string, string][]; commits: Commit<LinkedColour>[]; cancels: [LinkedColour, string][] };
-type Props = Partial<ColourPickerProps> & { start?: LinkedColour };
+type Props = Partial<ColourPickerProps> & { start?: LinkedColour; refuse?: boolean };
+let now: LinkedColour;
 let to: Heard;
+let history: History;
 function One(props: Props) {
-  const { start = { value: '#d2467a' }, ...more } = props;
+  const { start = { value: '#d2467a' }, refuse, ...more } = props;
   const [value, setValue] = useState(start);
+  history = useHistory();
+  now = value;
   return h(ColourPicker, {
     palette: PALETTE,
     inline: true,
@@ -48,7 +54,9 @@ function One(props: Props) {
     },
     onCommit: (c) => {
       to.commits.push(c);
+      if (refuse) return false as unknown as void;
       setValue(c.value);
+      history.record(c, setValue);
     },
     onCancel: (v, g) => {
       to.cancels.push([v, g]);
@@ -467,7 +475,10 @@ test('the recent are the last eight kept, newest first, and stand still while th
   await key('keydown', 'Enter');
   assert.ok(dom.document.querySelector('[aria-label="Recent"]') === null, 'nothing moves under the pointer');
   await tap('Escape');
-  await act(async () => own.click());
+  cleanup();
+  // Another picker of the same page has them: they are the page's.
+  mount(h(Beside, {}));
+  await act(async () => dom.document.querySelector<HTMLElement>('#own')!.click());
   const recent = [...dom.document.querySelectorAll('[aria-label="Recent"] .pu-swatch')].map((el) => el.getAttribute('aria-label'));
   assert.deepEqual(recent, [5, 9, 8, 7, 6, 4, 3, 2].map((n) => `#00000${n}`));
 });
@@ -540,4 +551,289 @@ test('each dial’s scale is painted with the colours it leads to: nine places o
     const stops = scaleOf(which, at).match(/#[0-9a-f]{6}/g)!;
     for (let k = 0; k <= 8; k += 1) assert.equal(stops[(k * (stops.length - 1)) / 8], toHex(leads[which](k / 8)), `${which} at ${k}/8`);
   }
+});
+
+// ------------------------------------------------------------------------------------------------ one gesture at a time
+
+const ruler = (n: number) => dom.document.querySelectorAll<HTMLElement>('.pu-dial__ruler')[n]!;
+/** A finger thrown along a dial: it lifts at speed, and the scale runs on. */
+async function flick(n: number, id = 7): Promise<void> {
+  await send(ruler(n), 'pointerdown', 200, 10, { pointerType: 'touch', pointerId: id });
+  for (let i = 1; i <= 4; i += 1) {
+    await send(ruler(n), 'pointermove', 200 + 24 * i, 10, { pointerType: 'touch', pointerId: id });
+    await frame();
+  }
+  await send(ruler(n), 'pointerup', 296, 10, { pointerType: 'touch', pointerId: id });
+  assert.ok(ruler(n).closest('.pu-dial')!.hasAttribute('data-running'), 'it runs on');
+  await frame();
+}
+const frames = async (n: number) => {
+  for (let i = 0; i < n; i += 1) await frame();
+};
+/** Each gesture one end, each begun where the one before it ended, and undone step by step to where the first began. */
+async function oneAfterAnother(kinds: string[], start: LinkedColour): Promise<void> {
+  assert.deepEqual(to.commits.map((c) => c.gesture.split(':')[0]), kinds);
+  assert.equal(new Set(to.commits.map((c) => c.gesture)).size, kinds.length);
+  assert.equal(to.cancels.length, 0);
+  let from = start;
+  for (const c of to.commits) {
+    assert.deepEqual(c.from, from);
+    from = c.value;
+  }
+  assert.deepEqual(now, from);
+  for (const c of [...to.commits].reverse()) {
+    await act(async () => void history.undo());
+    assert.deepEqual(now, c.from);
+  }
+}
+const START = { value: '#3cb4c8' };
+
+test('a dial thrown, then the field dragged while its scale runs: the press ends the dial, and each is one commit', async () => {
+  show({ start: START }, touch);
+  await flick(0);
+  await send(part('field'), 'pointerdown', 120, 120, { pointerType: 'touch', pointerId: 8 });
+  assert.equal(to.commits.length, 1);
+  assert.ok(!ruler(0).closest('.pu-dial')!.hasAttribute('data-running'), 'the scale has stopped');
+  for (let i = 1; i < 12; i += 1) {
+    await send(part('field'), 'pointermove', 120 + 8 * i, 130, { pointerType: 'touch', pointerId: 8 });
+    await frame();
+  }
+  await send(part('field'), 'pointerup', 208, 130, { pointerType: 'touch', pointerId: 8 });
+  await frames(120);
+  await oneAfterAnother(['dial', 'drag'], START);
+});
+
+test('a dial thrown, then the field tapped, a named colour pressed, or another dial turned: each one commit', async () => {
+  const then: Record<string, [string, () => Promise<void>]> = {
+    'a tap': ['drag', async () => (await send(part('field'), 'pointerdown', 120, 120, { pointerType: 'touch', pointerId: 8 }), await send(part('field'), 'pointerup', 120, 120, { pointerType: 'touch', pointerId: 8 }))],
+    'a named colour': ['set', async () => press(swatch('Coral'), { pointerType: 'touch' })],
+    'another dial': ['dial', async () => {
+      await send(ruler(1), 'pointerdown', 200, 10, { pointerType: 'touch', pointerId: 8 });
+      assert.equal(to.commits.length, 1, 'the press itself stops the first');
+      for (const x of [190, 180, 170]) {
+        await send(ruler(1), 'pointermove', x, 10, { pointerType: 'touch', pointerId: 8 });
+        await frames(8);
+      }
+      await frames(20);
+      await send(ruler(1), 'pointerup', 170, 10, { pointerType: 'touch', pointerId: 8 });
+    }],
+  };
+  for (const [what, [kind, run]] of Object.entries(then)) {
+    show({ start: START }, touch);
+    await flick(0);
+    await run();
+    await frames(120);
+    assert.equal(to.commits.length, 2, what);
+    await oneAfterAnother(['dial', kind], START);
+    cleanup();
+  }
+});
+
+test('a finger on a dial and another on the field: the second ends the first, whose finger is heard no more', async () => {
+  show({ start: START }, touch);
+  await send(ruler(0), 'pointerdown', 200, 10, { pointerType: 'touch', pointerId: 7 });
+  for (const x of [215, 230]) {
+    await send(ruler(0), 'pointermove', x, 10, { pointerType: 'touch', pointerId: 7 });
+    await frame();
+  }
+  await send(part('field'), 'pointerdown', 120, 120, { pointerType: 'touch', pointerId: 8 });
+  for (let i = 1; i < 6; i += 1) {
+    await frame();
+    await send(ruler(0), 'pointermove', 230 + 10 * i, 10, { pointerType: 'touch', pointerId: 7 });
+    await send(part('field'), 'pointermove', 120 + 10 * i, 130, { pointerType: 'touch', pointerId: 8 });
+  }
+  await send(ruler(0), 'pointerup', 290, 10, { pointerType: 'touch', pointerId: 7 });
+  await send(part('field'), 'pointerup', 170, 130, { pointerType: 'touch', pointerId: 8 });
+  await frames(120);
+  await oneAfterAnother(['dial', 'drag'], START);
+});
+
+test('two fingers on the field and the hues: the first is taken back, the second one commit', async () => {
+  show({ start: START });
+  await send(part('field'), 'pointerdown', 120, 120, { pointerType: 'touch', pointerId: 7 });
+  await frame();
+  await send(part('hues'), 'pointerdown', 200, 260, { pointerType: 'touch', pointerId: 8 });
+  await frame();
+  await send(part('field'), 'pointermove', 140, 140, { pointerType: 'touch', pointerId: 7 });
+  await send(part('hues'), 'pointerup', 200, 260, { pointerType: 'touch', pointerId: 8 });
+  await send(part('field'), 'pointerup', 140, 140, { pointerType: 'touch', pointerId: 7 });
+  assert.deepEqual([to.commits.length, to.cancels.map(([v]) => v), to.commits[0]!.from], [1, [START], START]);
+});
+
+test('an arrow or I in the middle of a drag is left alone; a pick that lands in one ends it', async () => {
+  let give: (text: string) => void = () => {};
+  show({ start: START, pickFromScreen: () => new Promise((done) => (give = done)) });
+  await focus(part('field'));
+  await tap('i');
+  await send(part('field'), 'pointerdown', 120, 120);
+  await frame();
+  await tap('ArrowUp');
+  await tap('i');
+  await send(part('field'), 'pointermove', 180, 120);
+  await frame();
+  assert.equal(to.commits.length, 0);
+  await act(async () => give('#102030'));
+  await send(part('field'), 'pointermove', 260, 140);
+  await frame();
+  await send(part('field'), 'pointerup', 260, 140);
+  assert.deepEqual(values().at(-1), { value: '#102030' });
+  await oneAfterAnother(['drag', 'set'], START);
+});
+
+test('a held arrow ends as a press on another strip begins, and as the focus leaves; Esc in it closes nothing', async () => {
+  show({ start: START });
+  await focus(part('field'));
+  await key('keydown', 'ArrowUp');
+  await send(part('hues'), 'pointerdown', 120, 260);
+  await frame();
+  await act(async () => part('field').blur());
+  await key('keyup', 'ArrowUp');
+  await send(part('hues'), 'pointerup', 120, 260);
+  await oneAfterAnother(['key', 'drag'], START);
+  cleanup();
+  show({ start: START });
+  await focus(part('hues'));
+  await key('keydown', 'ArrowRight', { shiftKey: true });
+  await act(async () => part('hues').blur());
+  assert.equal(to.commits.length, 1);
+  cleanup();
+  to = { inputs: [], commits: [], cancels: [] };
+  mount(h(Beside, {}));
+  await act(async () => dom.document.querySelector<HTMLElement>('#own')!.click());
+  await key('keydown', 'ArrowUp', { shiftKey: true });
+  await key('keydown', 'Escape');
+  assert.ok(dom.document.querySelector('[role="dialog"]') !== null);
+  assert.deepEqual([to.commits.length, to.cancels.length], [0, 1]);
+});
+
+test('the hue goes round on its dial: past 360 it is at the start', async () => {
+  show({ start: { value: toHex(fromOklch([0.7, 0.1, 359])) } }, touch);
+  await focus(ruler(0));
+  await tap('ArrowUp', { shiftKey: true });
+  const hue = Number(ruler(0).getAttribute('aria-valuenow'));
+  assert.ok(hue > 5 && hue < 12, String(hue));
+  assert.deepEqual([0, 1, 2].map((n) => ruler(n).hasAttribute('data-bounded')), [false, true, true]);
+});
+
+// ------------------------------------------------------------------------------------------------ what is kept, and what not
+
+test('a value that cannot be read is no colour a gesture could come back to: black is chosen as any other', async () => {
+  for (const run of [
+    async () => {
+      await focus(code());
+      await typeInto(code(), '#000');
+      await key('keydown', 'Enter');
+    },
+    async () => {
+      await send(part('field'), 'pointerdown', 108, 224);
+      await send(part('field'), 'pointerup', 108, 224);
+    },
+  ]) {
+    show({ start: { value: 'white' } });
+    assert.equal(dom.document.querySelector<HTMLElement>('.pu-colourpicker__now .pu-swatch__shape')!.style.getPropertyValue('--pu-swatch-colour'), 'white', 'drawn as it is');
+    await run();
+    assert.deepEqual([values(), to.commits[0]?.from, to.cancels.length], [[{ value: '#000000' }], { value: 'white' }, 0]);
+    cleanup();
+  }
+});
+
+test('a commit refused is not said, not brought in and not among the recent', async () => {
+  show({ refuse: true });
+  dom.document.querySelector('[data-pop-ui-announcer]')?.replaceChildren();
+  press(swatch('Coral'));
+  await focus(number(1));
+  await typeInto(number(1), '0.4');
+  await key('keydown', 'Enter');
+  assert.equal(to.commits.length, 2);
+  assert.deepEqual([said(), recentColours.of(dom.document), part('note').hidden], ['', [], true]);
+});
+
+test('a palette colour past what a screen shows is drawn as it is kept, and so is the value that follows it', () => {
+  const wide = 'oklch(0.7 0.4 150)';
+  const kept = toHex(parseColour(wide)!);
+  show({ palette: [{ id: 'w', name: 'Wide', value: wide }], start: { value: '#000000', link: 'w' } });
+  const shapes = [...dom.document.querySelectorAll<HTMLElement>('.pu-swatch__shape')].map((el) => el.style.getPropertyValue('--pu-swatch-colour'));
+  assert.deepEqual(shapes, [kept, kept]);
+  assert.equal(code().value, kept.toUpperCase(), 'the palette’s colour, not the value’s own');
+});
+
+test('the consumer’s pick is told when it is given up; an Esc it took itself closes nothing; none answers a picker that has gone', async () => {
+  let signal: AbortSignal | undefined;
+  let give: (text: string | null) => void = () => {};
+  const pickFromScreen = (s: AbortSignal) => {
+    signal = s;
+    return new Promise<string | null>((done) => (give = done));
+  };
+  to = { inputs: [], commits: [], cancels: [] };
+  const m = mount(h(Beside, { pickFromScreen }));
+  await act(async () => dom.document.querySelector<HTMLElement>('#own')!.click());
+  await tap('i');
+  await tap('Escape');
+  assert.equal(signal!.aborted, true);
+  // Its own Esc: pressed while the pick was on, heard here once it is over.
+  await tap('i');
+  const esc = new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  Object.defineProperty(esc, 'timeStamp', { value: performance.now() - 1 });
+  await act(async () => give(null));
+  await act(async () => void dom.document.activeElement!.dispatchEvent(esc));
+  assert.ok(dom.document.querySelector('[role="dialog"]') !== null);
+  const later = new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  Object.defineProperty(later, 'timeStamp', { value: performance.now() + 1 });
+  await tap('i');
+  m.unmount();
+  assert.equal(signal!.aborted, true);
+  await act(async () => give('#123456'));
+  assert.equal(to.commits.length, 0);
+  mount(h(Beside, { pickFromScreen }));
+  await act(async () => dom.document.querySelector<HTMLElement>('#own')!.click());
+  await tap('i');
+  await act(async () => give(null));
+  await act(async () => void dom.document.activeElement!.dispatchEvent(later));
+  assert.ok(dom.document.querySelector('[role="dialog"]') === null, 'the next Esc is the picker’s');
+});
+
+test('the loupe is a finger’s: a mouse has none, and a drag taken back takes it away', async () => {
+  show({});
+  await send(part('field'), 'pointerdown', 150, 210);
+  await frame();
+  assert.equal(part('loupe').hidden, true);
+  await send(part('field'), 'pointerup', 150, 210);
+  await send(part('field'), 'pointerdown', 200, 210, { pointerType: 'touch' });
+  await frame();
+  assert.equal(part('loupe').hidden, false);
+  await key('keydown', 'Escape');
+  assert.equal(part('loupe').hidden, true);
+});
+
+test('what it stands beside says whether it is open; opened short, its field is scrolled into view', async () => {
+  to = { inputs: [], commits: [], cancels: [] };
+  const undo = dom.HTMLElement.prototype.getBoundingClientRect;
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const box = (top: number, height: number) => ({ left: 0, top, x: 0, y: top, width: 200, height, right: 200, bottom: top + height, toJSON() {} }) as DOMRect;
+    return this.classList?.contains('pu-popover__body') ? box(0, 200) : this.classList?.contains('pu-colourpicker__field') ? box(150, 132) : undo.call(this);
+  };
+  try {
+    mount(h(Beside, {}));
+    const own = dom.document.querySelector<HTMLElement>('#own')!;
+    assert.equal(own.getAttribute('data-state'), 'closed');
+    await act(async () => own.click());
+    assert.equal(own.getAttribute('data-state'), 'open');
+    assert.equal(dom.document.querySelector('.pu-popover__body')!.scrollTop, 82);
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = undo;
+  }
+});
+
+test('under a finger the picture is touched and the picker stays; another picker opened closes it, and Esc does', async () => {
+  to = { inputs: [], commits: [], cancels: [] };
+  mount(h('div', null, h(Beside, { label: 'First' }), h('div', { id: 'second' }, h(Beside, { label: 'Second' }))), touch);
+  const open = () => [...dom.document.querySelectorAll('.pu-sheet .pu-colourpicker')].map((el) => el.closest('.pu-sheet')!.getAttribute('aria-label') ?? el.closest('.pu-sheet')!.textContent!.slice(0, 6));
+  await act(async () => dom.document.querySelector<HTMLElement>('#own')!.click());
+  assert.equal(open().length, 1);
+  fire(dom.document.body, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0, buttons: 1 }));
+  assert.equal(dom.document.querySelector('#own')!.getAttribute('data-state'), 'open');
+  await act(async () => dom.document.querySelector<HTMLElement>('#second #own')!.click());
+  assert.deepEqual([...dom.document.querySelectorAll('#own')].map((el) => el.getAttribute('data-state')), ['closed', 'open']);
+  await key('keydown', 'Escape');
+  assert.deepEqual([...dom.document.querySelectorAll('#own')].map((el) => el.getAttribute('data-state')), ['closed', 'closed']);
 });

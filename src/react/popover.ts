@@ -27,7 +27,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTouchScope } from './density.ts';
-import { edgesOf, followScope, keepScroll, standBeside, watchSize, watchViewport } from './float.ts';
+import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchSize, watchViewport } from './float.ts';
 import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
@@ -59,6 +59,9 @@ export type PopoverProps = {
   initialFocus?: RefObject<HTMLElement | null> | 'first' | 'none';
   /** Its form under the touch scope; false keeps it a popover. Default: a sheet fitted to its content (detent fit). */
   sheet?: Omit<SheetProps, 'children'> | false;
+  /** As a sheet that is not modal: a press outside leaves it open (what is changed in it is seen on the picture, which
+   *  goes on being touched). Its grabber, its button, Back and Esc close it. Default false. */
+  stays?: boolean;
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
@@ -159,6 +162,8 @@ export function Popover(props: PopoverProps): JSX.Element {
       const body = el.querySelector('.pu-popover__body');
       const target = initialFocus === 'first' ? ((body && focusables(body)[0]) ?? focusables(el)[0] ?? el) : (initialFocus.current ?? el);
       target.focus({ preventScroll: true });
+      // Held to its room, it may open with that control below its fold.
+      if (body instanceof HTMLElement && body.contains(target)) revealIn(body, target);
     }
     return stop;
   }, [open, asSheet]);
@@ -274,6 +279,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         label,
         title,
         modal,
+        stays: props.stays ?? false,
         initialFocus,
         sheet: props.sheet || undefined,
         opener: () => opener.current,
@@ -315,6 +321,7 @@ type PopoverSheetProps = {
   label: string;
   title?: ReactNode;
   modal: boolean;
+  stays: boolean;
   initialFocus: RefObject<HTMLElement | null> | 'first' | 'none';
   sheet: Omit<SheetProps, 'children'> | undefined;
   /** What focus goes back to. */
@@ -357,7 +364,12 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
         const head = el.querySelector<HTMLElement>('.pu-sheet__title');
         if (p.initialFocus === 'none') return p.modal ? head : null;
         // Given by the consumer: taken as it is, a field too.
-        if (p.initialFocus !== 'first') return p.initialFocus.current ?? head ?? el;
+        if (p.initialFocus !== 'first') {
+          const given = p.initialFocus.current;
+          const body = el.querySelector<HTMLElement>('.pu-sheet__body');
+          if (given && body?.contains(given)) revealIn(body, given);
+          return given ?? head ?? el;
+        }
         // Its first control, unless that would raise the keyboard: then the title, and the field is one ⇥ away.
         const control = focusables(el.querySelector('.pu-sheet__body') ?? el)[0];
         if (control && !raisesKeyboard(control)) return control;
@@ -365,12 +377,16 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
       },
       giveBack: () => (pressedOutside.current ? null : latest.current.opener()),
       holds: (node) => latest.current.holds(node),
-      outside: () => {
-        pressedOutside.current = true;
-        latest.current.close('outside');
-      },
+      ...(props.stays
+        ? {}
+        : {
+            outside: () => {
+              pressedOutside.current = true;
+              latest.current.close('outside');
+            },
+          }),
     }),
-    [],
+    [props.stays],
   );
 
   const theirRef = props.ref;

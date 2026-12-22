@@ -58,6 +58,9 @@ test('oklab() and oklch(), by CSS Color 4’s own examples', () => {
   assert.equal(hexOf('oklch(50% 0 none)'), hexOf('oklab(50% 0 0)'));
   // 100% of a chroma or of an axis is 0.4.
   assert.equal(hexOf('oklch(60% 25% 110)'), hexOf('oklch(0.6 0.1 110deg)'));
+  assert.equal(hexOf('oklch(0.6 0.1 -250)'), hexOf('oklch(0.6 0.1 110)'));
+  assert.equal(toHex(fromHsv([-120, 1, 1])), '#0000ff', 'a hue before the round’s start');
+  assert.deepEqual(toHsv(parseColour('#ff0080')!)[0].toFixed(1), '329.9', 'and never one under 0');
   assert.equal(hexOf('oklab(60% 25% -10%)'), hexOf('oklab(0.6 0.1 -0.04)'));
   assert.match(hexOf('oklch(0.783 0.108 326.5 / 0.5)')!, /^#[0-9a-f]{6}80$/);
 });
@@ -112,7 +115,7 @@ test('asked past what a screen shows, a colour keeps its lightness and hue and h
     const [light, hue] = [some(), some() * 360];
     const most = mostChroma(light, hue);
     assert.equal(most, toGamut([light, CHROMA_MOST, hue])[1]);
-    assert.ok(inGamut([light, most, hue]) && !inGamut([light, most + 0.001, hue]), `${light} ${hue}: ${most}`);
+    assert.ok(inGamut([light, most, hue]) && !inGamut([light, most + 1e-6, hue]), `${light} ${hue}: ${most}`);
   }
 });
 
@@ -144,4 +147,8 @@ test('contrast by WCAG: black on white is 21, a colour on itself 1, either way r
   assert.equal(contrast(grey, white), contrast(white, grey));
   // By hand: 0x76 is 118, (118/255 + 0.055)/1.055 to the 2.4 is 0.18116, and 1.05 over 0.23116 is 4.542.
   near(contrast(grey, white), 4.542, 0.001, '#767676 on white');
+  // The three primaries are not alike: red's light is 0.2126 of white's, green's 0.7152, blue's 0.0722.
+  near(contrast(rgb(0xff0000), white), 1.05 / 0.2626, 1e-9, 'red on white');
+  near(contrast(rgb(0x00ff00), white), 1.05 / 0.7652, 1e-9, 'green on white');
+  near(contrast(rgb(0x0000ff), white), 1.05 / 0.1222, 1e-9, 'blue on white');
 });

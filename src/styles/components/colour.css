@@ -482,6 +482,13 @@
       0 calc(100% - 13px);
   }
 
+  /* The hue's goes round: its strokes are counted from the needle. */
+  .pu-colourpicker__dials .pu-dial__ruler:not([data-bounded]) .pu-dial__scale {
+    background-position:
+      calc(2400px - var(--pu-dial-x)) calc(100% - 13px),
+      calc(2400px - var(--pu-dial-x)) calc(100% - 13px);
+  }
+
   .pu-colourpicker__dials .pu-dial__paint {
     inset-block-start: auto;
     height: 10px;

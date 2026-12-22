@@ -297,3 +297,56 @@ test('inside Lights: a colour drag is one commit of the whole arrangement, and o
   await act(async () => void steps.undo());
   assert.deepEqual(now, start);
 });
+
+test('copied and pasted onto itself it is nothing: neither its notation nor its link is changed', async () => {
+  const command = (key: string) => fire(field(), new dom.KeyboardEvent('keydown', { key, code: `Key${key.toUpperCase()}`, metaKey: true, bubbles: true, cancelable: true }));
+  for (const start of [{ value: '#ABC' }, { value: 'hsl(200 50% 40%)' }, { value: '#000000', link: 'lagoon' }, { value: '#2a6fd699' }]) {
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+    show({ start });
+    await focus(field());
+    command('c');
+    const text = clipboardEvent('copy').copied();
+    command('v');
+    clipboardEvent('paste', text);
+    assert.deepEqual([text.startsWith('#'), to.commits], [true, []], start.value);
+    cleanup();
+  }
+});
+
+test('pasted: an opacity is dropped where none is kept; off, nothing is taken; several colours are not copied but are pasted over', async () => {
+  const paste = async (text: string) => {
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+    await focus(field());
+    fire(field(), new dom.KeyboardEvent('keydown', { key: 'v', code: 'KeyV', metaKey: true, bubbles: true, cancelable: true }));
+    clipboardEvent('paste', text);
+  };
+  show();
+  await paste('#11223344');
+  assert.deepEqual(to.commits.map((c) => c.value), [{ value: '#112233' }]);
+  cleanup();
+  // Its menu was opened before it was turned off: a paste chosen then is still refused.
+  let land: (text: string) => void = () => {};
+  const m = show({ pickFromScreen: () => new Promise((done) => (land = done)) });
+  await focus(field());
+  await act(async () => rawKey(field(), 'keydown', 'i'));
+  m.render(h(One, { disabled: 'Locked' }));
+  await act(async () => land('#112233'));
+  await paste('#445566');
+  assert.equal(to.commits.length, 0);
+  cleanup();
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  show({ mixed: true });
+  await focus(field());
+  fire(field(), new dom.KeyboardEvent('keydown', { key: 'c', code: 'KeyC', metaKey: true, bubbles: true, cancelable: true }));
+  const copy = clipboardEvent('copy');
+  assert.deepEqual([copy.copied(), copy.event.defaultPrevented], ['', false]);
+  await paste('#d2467a');
+  assert.deepEqual(to.commits.map((c) => c.value), [{ value: '#d2467a' }]);
+});
+
+test('the field says whether its picker is open', () => {
+  show();
+  assert.equal(field().getAttribute('data-state'), 'closed');
+  press(field());
+  assert.equal(field().getAttribute('data-state'), 'open');
+});

@@ -16,6 +16,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -25,7 +26,7 @@ import { announce } from './announce.ts';
 import type { Choice } from './choice.ts';
 import { atHsv, atLch, atOpacity, atShare, readingIn, readingOf, scaleOf, type Reading } from './colour-reading.ts';
 import { useColourMessages, type ColourMessages } from './colour-messages.ts';
-import { Dial } from './dial.ts';
+import { DialBase } from './dial.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { keySteps } from './key-steps.ts';
@@ -35,7 +36,7 @@ import { followed, resolveColour, type LinkedColour, type PaletteColour } from '
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useScreenPick, type PickFromScreen } from './screen-pick.ts';
-import { stepFactor, writeValue } from './sums.ts';
+import { goRound, stepFactor, writeValue } from './sums.ts';
 import { Swatch } from './swatch.ts';
 import { TextField } from './text-field.ts';
 import type { Commit } from './types.ts';
@@ -67,11 +68,19 @@ export const BROUGHT_MS = 2000;
 const LOUPE_AWAY = 84;
 const LOUPE_ROOM = 108;
 
+const SCALES = ['hue', 'strength', 'light'] as const;
+/** The whole round of hues along its dial, 8 px a degree, as an Angle's. */
+const HUE_SPAN = 2880;
+const roundHue = (at: number): number => goRound(at, 0, 360);
+
 const share = (n: number): number => Math.min(1, Math.max(0, n));
 const percent = (n: number): string => `${Math.round(n * 100)}%`;
 const rounded = (n: number, digits: number): number => Number(n.toFixed(digits));
 /** A code as it is read: in capitals. */
 export const codeOf = (hex: string): string => hex.toUpperCase();
+
+/** Whether two colours are seen as one: by their opacity too only where it is kept. */
+export const sameSeen = (a: string, b: string, alpha: boolean): boolean => (alpha ? a === b : a.slice(0, 7) === b.slice(0, 7));
 
 /** Says a colour once it is changed, by its code, its name and its description. */
 export function sayColour(hex: string, name: string | null, words: ColourMessages, where: Document | undefined, more = ''): void {
@@ -81,27 +90,39 @@ export function sayColour(hex: string, name: string | null, words: ColourMessage
 
 // ------------------------------------------------------------------------------------------------ the gesture
 
+/** The value as it is given, its reading, and whether it could be read. */
+type Standing = { given: LinkedColour; reading: Reading; known: boolean };
+
 type Live = {
   gesture: string;
   from: LinkedColour;
   back: () => LinkedColour;
   base: Reading;
   now: Reading;
-  /** The colour drawn as it began, and the last one the application was told. */
-  began: string;
+  /** The colour drawn as it began (null when none could be read, or several differ: any colour is then a change), and the
+   *  last one the application was told. */
+  began: string | null;
   told: string | null;
   brought: boolean;
+  /** Where the colour stood as it began. */
+  stood: Standing;
+  /** Lets go of what makes it (a dial's scale still running, a finger on it), when another gesture ends it. */
+  letGo: (() => void) | undefined;
 };
 
 type Run = {
-  /** What the gesture began from; begins it if it is new. */
-  base(gesture: string): Reading;
+  /** What the gesture began from; begins it if it is new, and ends the one in hand first. */
+  base(gesture: string, letGo?: () => void): Reading;
   now(): Reading;
   /** An input. `brought`: it was asked for past what a screen shows. */
   tell(next: Reading, gesture: string, brought?: boolean): void;
   /** Its end, at `last` when given: one commit, or a cancel when it came back. False when nothing was committed. */
   end(gesture: string, last?: Reading, brought?: boolean): unknown;
   drop(gesture: string): void;
+  /** Ends whatever is in hand, as its own gesture. */
+  settle(): void;
+  /** The pointer has hold of the colour. */
+  dragged(): boolean;
 };
 
 // ------------------------------------------------------------------------------------------------ the field, a strip
@@ -130,6 +151,9 @@ function Slide(props: SlideProps): JSX.Element {
   const own = useRef<HTMLDivElement | null>(null);
   const area = useRef<HTMLSpanElement | null>(null);
   const glass = useRef<HTMLSpanElement | null>(null);
+
+  /** Its own drag is on: the keys are left alone until it ends. */
+  const dragging = useRef(false);
 
   const steps = useMemo(
     () =>
@@ -165,6 +189,7 @@ function Slide(props: SlideProps): JSX.Element {
   const drag = usePointerDrag<HTMLDivElement>({
     fromPress: true,
     onStart: (at) => {
+      dragging.current = true;
       steps.leave();
       latest.current.run.base(at.gesture);
     },
@@ -177,10 +202,12 @@ function Slide(props: SlideProps): JSX.Element {
       if (glassy && at.pointerType === 'touch') look(at, next.hex);
     },
     onEnd: (at) => {
+      dragging.current = false;
       look(null);
       latest.current.run.end(at.gesture);
     },
     onCancel: (gesture) => {
+      dragging.current = false;
       look(null);
       latest.current.run.drop(gesture);
     },
@@ -216,6 +243,7 @@ function Slide(props: SlideProps): JSX.Element {
         if (step(event.key, by, run.now()) === null) return;
         event.preventDefault();
         event.stopPropagation();
+        if (dragging.current) return;
         steps.step(event.key, run.now(), (from) => step(event.key, by, from) ?? from, event.repeat);
       },
       onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -250,7 +278,6 @@ const placesOf = (at: Reading): Record<string, string> => ({
   '--pu-colourpicker-whole': at.hex.slice(0, 7),
 });
 const readingHue = (hue: number): string => `hsl(${rounded(hue, 3)} 100% 50%)`;
-const SCALES = ['hue', 'strength', 'light'] as const;
 const scaleVar = (which: string): string => `--pu-colourpicker-${which}-scale`;
 
 /** The colours of a list that can be read, each once. */
@@ -268,6 +295,12 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   const name = mixed ? null : (followed(given, palette)?.name ?? null);
   const kept = useRef<Reading | null>(null);
   const live = useRef<Live | null>(null);
+  // What each dial lets go of when another gesture takes the colour from it.
+  const [dialled] = useState(() => SCALES.map(() => ({ current: null as (() => void) | null })));
+  // Where a gesture ended since the last drawing (its commit, taken; or, given up, where it began): what is begun
+  // before the next drawing begins there.
+  const reached = useRef<Standing | null>(null);
+  reached.current = null;
   const reading = readingOf(shown, kept.current);
   const [, redraw] = useState(0);
   // As it opened: the colour before, and the colours in use and the recent, which do not change under the pointer.
@@ -276,9 +309,19 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   const [wrong, setWrong] = useState<string | null>(null);
   const [brought, setBrought] = useState(false);
   const broughtTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const latest = useRef({ props, words, given, reading, shown });
-  latest.current = { props, words, given, reading, shown };
+  const latest = useRef({ props, words, given, reading, known });
+  latest.current = { props, words, given, reading, known };
   const home = (): Document | undefined => root.current?.ownerDocument;
+  /** The colour as it stands: the one given, or the one just committed or gone back to. */
+  const standing = (): Standing => reached.current ?? latest.current;
+  /** One commit, remembered as where the colour stands unless the application refused it. */
+  const commit = (value: LinkedColour, from: LinkedColour, gesture: string, at: Reading, label?: string): unknown => {
+    const answer = latest.current.props.choice.commit(value, from, gesture, label);
+    if (answer === false) return false;
+    reached.current = { given: value, reading: at, known: true };
+    latest.current.props.onKept(value.value);
+    return answer;
+  };
 
   const showBrought = (): void => {
     clearTimeout(broughtTimer.current);
@@ -287,55 +330,80 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   };
 
   const run = useMemo<Run>(() => {
-    const begin = (gesture: string): Live => {
+    // The gestures ended last. What still speaks of one of them (a finger still down, a scale still running) is not
+    // heard: each has had its one end.
+    let over: string[] = [];
+    const close = (gesture: string): void => {
+      over = [...over.slice(-15), gesture];
+      live.current = null;
+      redraw((n) => n + 1);
+    };
+    /** The gesture in hand, begun if it is new; null for one that has ended. */
+    const begin = (gesture: string, letGo?: () => void): Live | null => {
       const now = live.current;
       if (now?.gesture === gesture) return now;
-      if (now) own.end(now.gesture);
-      const { props: p, given: from, reading: at } = latest.current;
+      if (over.includes(gesture)) return null;
+      own.settle();
+      const { props: p } = latest.current;
+      const stood = standing();
+      const { given: from, reading: at, known: readable } = stood;
       const base = p.alpha || at.a === 1 ? at : atOpacity(1, at);
-      const next: Live = { gesture, from, back: p.choice.hold.start(from), base, now: base, began: at.hex, told: null, brought: false };
+      const next: Live = { gesture, from, back: p.choice.hold.start(from), base, now: base, began: p.mixed || !readable ? null : base.hex, told: null, brought: false, stood, letGo };
       live.current = next;
       return next;
     };
     const own: Run = {
-      base: (gesture) => begin(gesture).base,
-      now: () => live.current?.now ?? latest.current.reading,
+      base: (gesture, letGo) => begin(gesture, letGo)?.base ?? own.now(),
+      now: () => live.current?.now ?? standing().reading,
+      dragged: () => /^(drag|scrub):/.test(live.current?.gesture ?? ''),
+      settle() {
+        const now = live.current;
+        if (!now) return;
+        own.end(now.gesture);
+        now.letGo?.();
+      },
       tell(next, gesture, past = false) {
         const now = begin(gesture);
+        if (!now) return;
         now.now = next;
         now.brought = past;
         paint(next);
         if (past) showBrought();
-        if (next.hex === (now.told ?? (latest.current.props.mixed ? null : now.began))) return;
+        if (next.hex === (now.told ?? now.began)) return;
         now.told = next.hex;
         latest.current.props.onInput?.({ value: next.hex }, gesture);
       },
       end(gesture, last, past = false) {
-        if (last) begin(gesture);
-        const now = live.current;
+        const now = last ? begin(gesture) : live.current;
         if (!now || now.gesture !== gesture) return false;
-        live.current = null;
         if (last) Object.assign(now, { now: last, brought: past });
+        close(gesture);
         const { props: p, words: w } = latest.current;
         const { hex } = now.now;
         kept.current = now.now;
-        redraw((n) => n + 1);
-        if (now.brought) showBrought();
-        if (p.mixed ? now.told === null && !last : hex === now.began) {
+        if (hex === now.began || (now.told === null && !last)) {
+          if (now.brought) showBrought();
+          reached.current = { ...now.stood, reading: now.now };
           if (now.told !== null) p.onCancel?.(now.back(), gesture);
           return false;
         }
-        const answer = p.choice.commit({ value: hex }, now.from, gesture);
-        p.onKept(hex);
+        const answer = commit({ value: hex }, now.from, gesture, now.now);
+        // One the application refused is neither kept nor told of.
+        if (answer === false) {
+          kept.current = now.base;
+          reached.current = now.stood;
+          return false;
+        }
+        if (now.brought) showBrought();
         sayColour(hex, null, w, home(), now.brought ? w.broughtIn : '');
         return answer;
       },
       drop(gesture) {
         const now = live.current;
         if (!now || now.gesture !== gesture) return;
-        live.current = null;
+        close(gesture);
         kept.current = now.base;
-        redraw((n) => n + 1);
+        reached.current = now.stood;
         if (now.told !== null) latest.current.props.onCancel?.(now.back(), gesture);
       },
     };
@@ -351,19 +419,18 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
     [],
   );
 
-  /** A named colour, or one in use: one commit at once. */
-  const choose = (value: LinkedColour, label?: string, called: string | null = null): void => {
-    if (live.current) run.end(live.current.gesture);
-    const { props: p, given: from, shown: was } = latest.current;
-    if (!p.mixed && value.link === from.link && value.value === readingIn(was)?.hex) return;
+  /** A named colour (`link`), one in use or one picked: one commit at once. The same colour with no link is nothing. */
+  const choose = (at: Reading, link?: PaletteColour): void => {
+    run.settle();
+    const { given: from, reading: was, known: readable } = standing();
+    const value: LinkedColour = link ? { value: at.hex, link: link.id } : { value: alpha ? at.hex : at.hex.slice(0, 7) };
+    if (!mixed && readable && sameSeen(value.value, was.hex, alpha || !!link) && (!link || link.id === from.link)) return;
     setWrong(null);
-    p.choice.commit(value, from, nextGesture('set'), label);
-    p.onKept(value.value);
-    sayColour(value.value, called, words, home());
+    if (commit(value, from, nextGesture('set'), at, link && words.link(link.name)) !== false) sayColour(value.value, link?.name ?? null, words, home());
   };
   const screen = useScreenPick(props.pickFromScreen, root, (text) => {
     const read = readingIn(text);
-    if (read) choose({ value: alpha ? read.hex : read.hex.slice(0, 7) });
+    if (read) choose(read);
   });
 
   // ---------------------------------------------------------------------------------------------- drawing by hand
@@ -386,7 +453,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
     say('.pu-colourpicker__clear', Math.round(at.a * 100), percent(at.a));
     const now = el.querySelector<HTMLElement>('.pu-colourpicker__now > .pu-swatch');
     const shape = now?.firstElementChild as HTMLElement | null | undefined;
-    if (now && shape && !latest.current.props.mixed) {
+    if (now && shape && !latest.current.props.mixed && (live.current || latest.current.known)) {
       shape.style.setProperty('--pu-swatch-colour', at.hex);
       shape.style.setProperty('--pu-swatch-whole', at.hex.slice(0, 7));
       now.toggleAttribute('data-clear', at.a < 1);
@@ -425,7 +492,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         )
       : null;
   const plain = (hex: string): ReactNode =>
-    h(Swatch, { key: hex, kind: 'radio', shape: 'circle', value: hex, label: codeOf(hex), chosen: !mixed && !name && hex === reading.hex, onPress: () => choose({ value: alpha ? hex : hex.slice(0, 7) }) });
+    h(Swatch, { key: hex, kind: 'radio', shape: 'circle', value: hex, label: codeOf(hex), chosen: !mixed && !name && hex === reading.hex, onPress: () => choose(readingIn(hex)!) });
   const swatches = [
     ...[...groups].map(([title, colours]) =>
       group(
@@ -440,7 +507,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
             label: colour.name,
             linked: follows,
             chosen: follows,
-            onPress: () => choose({ value: readingIn(colour.value)!.hex, link: colour.id }, words.link(colour.name), colour.name),
+            onPress: () => choose(readingIn(colour.value)!, colour),
           });
         }),
       ),
@@ -514,8 +581,11 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
           const [hue, strength, light] = places(base).map((v, k) => (k === i ? n : v)) as [number, number, number];
           return atShare(hue, strength / 100, light / 100, base.a, base);
         };
-        return h(Dial, {
+        return h(DialBase, {
           key: which,
+          letGo: dialled[i]!,
+          // The hue closes on itself: its scale runs on round, 8 px a degree, and so does its paint.
+          ...(which === 'hue' ? { bring: roundHue, most: HUE_SPAN } : {}),
           compact: true,
           label: words[which],
           value: rounded(places(dialed)[i]!, 1),
@@ -524,9 +594,9 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
           min: 0,
           max: which === 'hue' ? 360 : 100,
           unit: which === 'hue' ? '°' : '%',
-          track: `var(${scaleVar(which)})`,
+          track: `var(${scaleVar(which)})${which === 'hue' ? ` calc(2400px - var(--pu-dial-x)) 0 / ${HUE_SPAN}px 100% repeat-x` : ''}`,
           mixed,
-          onInput: (n: number, gesture: string) => run.tell(at(n, run.base(gesture)), gesture),
+          onInput: (n: number, gesture: string) => run.tell(at(n, run.base(gesture, dialled[i]!.current ?? undefined)), gesture),
           onCommit: (c: Commit<number>) => run.end(c.gesture, at(c.value, run.base(c.gesture))) as void,
           onCancel: (_: number, gesture: string) => run.drop(gesture),
         });
@@ -638,9 +708,14 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         'data-linked': name !== null || undefined,
         'data-mixed': mixed || undefined,
         style: placesOf(reading),
+        // A press anywhere but on the dial whose scale is running stops it there, as a press on that dial does.
+        onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
+          const running = root.current?.querySelector('.pu-dial[data-running]');
+          if (running && !running.contains(event.target as Node)) run.settle();
+        },
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-            if (event.defaultPrevented || event.repeat || typedFieldAt(event.target as Element) || !matchKeys(event.nativeEvent, 'I', platformOf(home()))) return;
+            if (event.defaultPrevented || event.repeat || run.dragged() || typedFieldAt(event.target as Element) || !matchKeys(event.nativeEvent, 'I', platformOf(home()))) return;
             event.preventDefault();
             event.stopPropagation();
             if (screen.can) screen.pick();
