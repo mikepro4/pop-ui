@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mixColour } from '../time/colour.ts';
 import { parseColour, toOklab } from './colour.ts';
-import { addStop, evenStops, fewerStops, FINELY, moveStop, orderStops, paintedStops, plainStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, sampleStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from './stops.ts';
+import { addStop, evenStops, fewerStops, FINELY, moveStop, nearestStop, orderStops, paintedStops, plainStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, sameStops, sampleStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from './stops.ts';
 
 const THREE: readonly ColourStop[] = [[0, '#101418'], [0.5, '#d2467a', 'rose'], [1, '#f0c04a']];
 const bytes = (hex: string): number[] => {
@@ -231,6 +231,44 @@ test('stops drawn with their named colours of the moment', () => {
   assert.ok(resolveStops(THREE, []) === THREE);
   assert.ok(resolveStops(THREE, [{ id: 'rose', value: '#d2467a' }]) === THREE);
   assert.equal(shownAt(resolveStops(THREE, palette), 0.5), '#00ff00');
+});
+
+test('changed elsewhere, each stop is still the one it was: by its colour or its name, else by its place', () => {
+  const [A, B, C, D] = ['#101418', '#d2467a', '#3cb4c8', '#f0c04a'] as const;
+  const list = (...stops: ColourStop[]): readonly ColourStop[] => stops;
+  const was = list([0, A], [0.3, B, 'rose'], [0.6, C], [1, D]);
+  // Every change of this file, made elsewhere, and its undoing.
+  assert.deepEqual(sameStops(was, addStop(was, 0.15, 9)!.stops), [0, -1, 1, 2, 3], 'one more before it');
+  assert.deepEqual(sameStops(addStop(was, 0.15, 9)!.stops, was), [0, 2, 3, 4]);
+  assert.deepEqual(sameStops(was, removeStop(was, 1)), [0, 2, 3], 'taken away, no other is it');
+  assert.deepEqual(sameStops(was, removeStop(was, 0)), [1, 2, 3], 'without an end the rest is stretched: they have moved, and are not the end');
+  assert.deepEqual(sameStops(removeStop(was, 0), was), [-1, 0, 1, 2]);
+  assert.deepEqual(sameStops(was, moveStop(was, 1, 0.55)), [0, 1, 2, 3]);
+  assert.deepEqual(sameStops(was, recolourStop(was, 1, '#808080')), [0, 1, 2, 3]);
+  assert.deepEqual(sameStops(was, recolourStop(was, 1, '#00a1ff', 'rose')), [0, 1, 2, 3], 'the named colour it follows has changed');
+  assert.deepEqual(sameStops(was, evenStops(was)), [0, 1, 2, 3]);
+  assert.deepEqual(sameStops(was, reverseStops(was)), [3, 2, 1, 0]);
+  // Of one colour each: only their order tells them apart, and those that stand still are not the one that is gone.
+  const plain = list([0, A], [0.1, B], [0.2, B], [0.7, B], [1, A]);
+  assert.deepEqual(sameStops(plain, evenStops(plain)), [0, 1, 2, 3, 4]);
+  assert.deepEqual(sameStops(plain, removeStop(plain, 2)), [0, 1, 3, 4]);
+  assert.deepEqual(sameStops(plain, reverseStops(plain)), [4, 3, 2, 1, 0]);
+  // Two changes in one.
+  assert.deepEqual(sameStops(was, list([0, A], [0.1, '#123456'], [0.45, B], [0.6, C], [1, '#ffffff'])), [0, -1, 1, 2, 3]);
+  assert.deepEqual(sameStops(was, list([0, A], [0.4, '#123456'], [0.6, C], [1, D])), [0, 1, 2, 3], 'moved and recoloured at once, in a list as long');
+  assert.deepEqual(sameStops(was, list([0, A], [0.6, C], [0.8, '#123456'], [1, D])), [0, 2, -1, 3], 'one gone and another added elsewhere');
+  // As a store writes them: capitals, and places to three figures.
+  assert.deepEqual(sameStops(list([0, A], [0.33333, B], [1, D]), list([0, '#101418FF'], [0.333, '#D2467A'], [1, 'rgb(240 192 74)'])), [0, 1, 2]);
+  assert.deepEqual([sameStops([], was), sameStops(was, [])], [[-1, -1, -1, -1], []]);
+  const many = Array.from({ length: 128 }, (_, i): ColourStop => [i / 127, i % 3 ? '#808080' : '#a0a0a0']);
+  const began = performance.now();
+  assert.deepEqual(sameStops(many, removeStop(many, 64)), [...many.keys()].filter((i) => i !== 64));
+  assert.ok(performance.now() - began < 100);
+});
+
+test('nearest to a place; of two as near the later, which takes the place of one taken away', () => {
+  const list: readonly ColourStop[] = [[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']];
+  assert.deepEqual([0, 0.2, 0.25, 0.3, 0.75, 0.9, 1].map((at) => nearestStop(list, at)), [0, 0, 1, 1, 2, 2, 2]);
 });
 
 test('text read as stops: a CSS gradient with or without places, or a list of codes', () => {

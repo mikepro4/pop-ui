@@ -32,24 +32,32 @@ type Heard = { inputs: Sequence[]; gestures: string[]; commits: Commit<Sequence>
 let to: Heard;
 let value: Sequence;
 let setPalette: (p: readonly PaletteColour[]) => void;
+let setValue: (v: Sequence) => void;
 let history: History;
 /** What onCommit answers, and whether inputs are applied. */
 let answer: boolean | undefined;
 let silent = false;
 
-type Props = Partial<StopsProps> & { start?: Sequence };
+/** `picks`: the application keeps which stop is chosen, from this one on. */
+type Props = Partial<StopsProps> & { start?: Sequence; picks?: number };
 function One(props: Props) {
-  const { start = THREE, ...more } = props;
+  const { start = THREE, picks, ...more } = props;
   const [now, set] = useState(start);
+  const [pick, setPick] = useState<number | null>(picks ?? null);
   const [colours, setColours] = useState(PALETTE);
   value = now;
   setPalette = setColours;
+  setValue = set;
   history = useHistory();
   return h(PaletteProvider, {
     colours,
     children: h(Stops, {
       label: 'Colours',
-      onSelect: (i: number | null) => to.chosen.push(i),
+      onSelect: (i: number | null) => {
+        to.chosen.push(i);
+        setPick(i);
+      },
+      ...(picks === undefined ? {} : { selected: pick }),
       ...more,
       value: now,
       defaultValue: undefined,
@@ -417,6 +425,158 @@ test('drawn as it goes for an application that applies the commit only', async (
   key('ArrowUp');
   assert.equal(stop(1).style.getPropertyValue('--pu-stops-at'), '0.31');
 });
+
+// ------------------------------------------------------------------------------------------------ a change made elsewhere
+
+/** Another list given: an undo, another person's edit. */
+const elsewhere = (list: Sequence) => act(async () => setValue(list));
+const chosenColour = (): string | undefined => names()[chosen()]?.split(', ').at(-2)?.split(': ').at(-1);
+const EDITED: Record<string, readonly [list: Sequence, chosen: number, colour: string]> = {
+  'one more before it': [[[0, '#101418'], [0.2, '#3cb4c8'], [0.5, '#d2467a'], [1, '#f0c04a']], 2, '#D2467A'],
+  'one more after it': [[[0, '#101418'], [0.5, '#d2467a'], [0.8, '#3cb4c8'], [1, '#f0c04a']], 1, '#D2467A'],
+  recoloured: [[[0, '#101418'], [0.5, '#3cb4c8'], [1, '#f0c04a']], 1, '#3CB4C8'],
+  moved: [[[0, '#101418'], [0.9, '#d2467a'], [1, '#f0c04a']], 1, '#D2467A'],
+  'its first end taken away': [[[0, '#d2467a'], [1, '#f0c04a']], 0, '#D2467A'],
+  'turned round': [[[0, '#f0c04a'], [0.5, '#d2467a'], [1, '#101418']], 1, '#D2467A'],
+};
+
+for (const kept of ['the part', 'the application'] as const)
+  test(`the stop chosen is still chosen after a change made elsewhere, its picker open and its element the same; ${kept} keeps the choice`, async () => {
+    for (const [what, [list, index, colour]] of Object.entries(EDITED)) {
+      show(kept === 'the part' ? {} : { picks: 1 });
+      await focus(stop(1));
+      key('Enter');
+      const [element, picker] = [stop(1), find('.pu-colourpicker')];
+      to.chosen = [];
+      await elsewhere(list);
+      assert.deepEqual([chosen(), chosenColour()], [index, colour], what);
+      assert.deepEqual(to.chosen, index === 1 ? [] : [index], `${what}: told when its place in the list is another`);
+      same(stop(index), element);
+      same(find('.pu-colourpicker'), picker);
+      assert.equal(at('.pu-colourpicker__code input').getAttribute('value') ?? (at('.pu-colourpicker__code input') as HTMLInputElement).value, colour, `${what}: its picker is its own`);
+      key('Escape');
+      await frame();
+      same(dom.document.activeElement, element);
+      assert.deepEqual([chosen(), to.commits.length, to.cancels.length], [index, 0, 0], what);
+      cleanup();
+    }
+  });
+
+for (const kept of ['the part', 'the application'] as const)
+  test(`taken away elsewhere, its picker closes, and the nearest is chosen and has the keyboard; ${kept} keeps the choice`, async () => {
+    const FOUR: Sequence = [[0, '#101418'], [0.3, '#d2467a'], [0.4, '#3cb4c8'], [1, '#f0c04a']];
+    show({ start: FOUR, ...(kept === 'the part' ? {} : { picks: 1 }) });
+    await focus(stop(2));
+    key('Enter');
+    assert.ok(find('.pu-colourpicker') !== null);
+    to.chosen = [];
+    await elsewhere([FOUR[0]!, FOUR[1]!, FOUR[3]!]);
+    assert.deepEqual([find('.pu-colourpicker') === null, chosen(), chosenColour(), to.chosen], [true, 1, '#D2467A', [1]]);
+    await frame();
+    same(dom.document.activeElement, stop(1));
+    // With the keyboard on the stop itself.
+    await focus(stop(2));
+    await elsewhere([FOUR[0]!, FOUR[1]!]);
+    assert.equal(chosen(), 1);
+    same(dom.document.activeElement, stop(1));
+    assert.deepEqual([to.commits.length, to.cancels.length, to.inputs.length], [0, 0, 0]);
+  });
+
+test('an added stop undone: the nearest is chosen; one that stood after it stays chosen', async () => {
+  show();
+  await drag('.pu-stops__bar', [[0.25]]);
+  await focus(stop(2));
+  assert.equal(chosenColour(), '#D2467A');
+  await act(async () => history.undo());
+  assert.deepEqual([names().length, chosen(), chosenColour()], [3, 1, '#D2467A']);
+  same(dom.document.activeElement, stop(1));
+  await act(async () => history.redo());
+  assert.deepEqual([names().length, chosen(), chosenColour()], [4, 2, '#D2467A']);
+  await focus(stop(1));
+  await act(async () => history.undo());
+  assert.deepEqual([chosen(), chosenColour()], [1, '#D2467A'], 'of two as near, the one that takes its place');
+});
+
+test('the application that says which is chosen as it changes the list is taken at its word; one that keeps to its word too', async () => {
+  show({ picks: 1 });
+  function Both() {
+    const [now, set] = useState<{ list: Sequence; pick: number }>({ list: THREE, pick: 1 });
+    setValue = (list) => set({ list, pick: 0 });
+    return h(Stops, { label: 'Colours', value: now.list, selected: now.pick, onSelect: (i) => to.chosen.push(i), onCommit() {} });
+  }
+  cleanup();
+  to.chosen = [];
+  mount(h(Both));
+  await elsewhere(EDITED['one more before it']![0]);
+  assert.deepEqual([chosen(), to.chosen], [0, []]);
+  cleanup();
+  // It is told, and says what it said before.
+  show({ selected: 1 });
+  await elsewhere(EDITED['one more before it']![0]);
+  assert.deepEqual([chosen(), to.chosen], [1, [2]]);
+});
+
+test('a store that applies a commit late: the stop added is the one chosen once it is there', async () => {
+  let land: () => void = () => {};
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  function Late() {
+    const [now, set] = useState(THREE);
+    value = now;
+    setValue = set;
+    return h(Stops, { label: 'Colours', value: now, onSelect: (i) => to.chosen.push(i), onCommit: (c) => void (land = () => set(c.value)) });
+  }
+  mount(h(Late));
+  lay();
+  await drag('.pu-stops__lane', [[0.5]]);
+  to.chosen = [];
+  await drag('.pu-stops__bar', [[0.75]]);
+  await frame();
+  assert.equal(names().length, 3, 'not there yet');
+  await act(async () => land());
+  assert.deepEqual([names().length, chosen(), to.chosen], [4, 2, [2]]);
+  same(dom.document.activeElement, stop(2));
+  await elsewhere(THREE);
+  assert.deepEqual([chosen(), to.chosen], [2, [2]], 'and then it is followed as any other');
+});
+
+test('changed elsewhere while a stop is being added, and that given back: the one chosen before is found again', async () => {
+  to = { inputs: [], gestures: [], commits: [], cancels: [], chosen: [] };
+  // An application that hears commits alone: what it gives meanwhile is another's.
+  function Commits() {
+    const [now, set] = useState(THREE);
+    setValue = set;
+    return h(Stops, { label: 'Colours', value: now, onCommit: (c) => to.commits.push(c) });
+  }
+  mount(h(Commits));
+  lay();
+  await focus(stop(1));
+  await drag('.pu-stops__bar', [[0.75], [0.7]], 'none');
+  await elsewhere(EDITED['one more before it']![0]);
+  assert.deepEqual([names().length, chosen()], [4, 2], 'the gesture’s own list until it ends');
+  key('Escape');
+  assert.deepEqual([names().length, chosen(), chosenColour(), to.commits.length], [4, 2, '#D2467A', 0]);
+  same(dom.document.activeElement, stop(2));
+  await lift('.pu-stops__bar', [0.7]);
+});
+
+for (const kept of ['the part', 'the application'] as const)
+  test(`a stop added just before the one chosen is the one chosen, though it stands where that stood in the list; ${kept} keeps the choice`, async () => {
+    show(kept === 'the part' ? {} : { picks: 1 });
+    await focus(stop(1));
+    const mixed = sampleStops(THREE, 101)[30]!.toUpperCase();
+    await drag('.pu-stops__bar', [[0.3]]);
+    assert.deepEqual([chosen(), chosenColour(), names().length], [1, mixed, 4]);
+    same(dom.document.activeElement, stop(1));
+    await later();
+    // By the menu, and taken away again, as well.
+    rightClick(stop(1));
+    act(() => line('Add a colour').click());
+    assert.deepEqual([chosen(), places()], [3, [0, 0.3, 0.5, 0.75, 1]]);
+    await focus(stop(1));
+    key('Backspace');
+    assert.deepEqual([chosen(), chosenColour(), places()], [1, '#D2467A', [0, 0.5, 0.75, 1]]);
+    same(dom.document.activeElement, stop(1));
+  });
 
 // ------------------------------------------------------------------------------------------------ the lane
 

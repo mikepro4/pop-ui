@@ -178,6 +178,50 @@ export function resolveStops(stops: readonly ColourStop[], palette: readonly { i
   return shown.some((stop, i) => stop !== stops[i]) ? shown : stops;
 }
 
+// ------------------------------------------------------------------------------------------------ which stop is which
+
+/** As far apart as two places may be written and still be one (a store that rounds). */
+const ONE_PLACE = 0.0005;
+
+/**
+ * Which stop of the list before each stop of another is, when the list was changed elsewhere (an undo, another person's
+ * edit, a store that rounds): its index there, -1 for one that is new. A stop is still that one by its colour, or by the
+ * name it follows, wherever it has gone; else by its place; and one that has lost both, by standing where it stood in a list
+ * as long. They are paired in their order, which nothing changes but turning the whole round, so that as few as can be are new.
+ */
+export function sameStops(before: readonly ColourStop[], now: readonly ColourStop[]): readonly number[] {
+  const shows = (list: Sequence): string[] =>
+    list.map(([, colour]) => {
+      const read = parseColour(colour);
+      return read ? toHex(read) : colour;
+    });
+  const [was, is] = [shows(before), shows(now)];
+  const [m, n] = [before.length, now.length];
+  const same = (i: number, j: number): boolean => was[i] === is[j] || (before[i]![2] !== undefined && before[i]![2] === now[j]![2]);
+  const off = (i: number, j: number): number => Math.abs(before[i]![0] - now[j]![0]);
+  // What pairing two costs, where one new and one gone cost 1 each. A move is next to nothing: many move at once.
+  const price = (i: number, j: number): number =>
+    same(i, j) ? (off(i, j) < ONE_PLACE ? 0 : 0.1 + off(i, j) / 10) : off(i, j) < ONE_PLACE ? 1 : m === n && i === j ? 1.9 : Infinity;
+  // The least that the rest of both lists costs, from their ends back.
+  const cost = new Float64Array((m + 1) * (n + 1));
+  const at = (i: number, j: number): number => i * (n + 1) + j;
+  for (let i = m; i >= 0; i -= 1)
+    for (let j = n; j >= 0; j -= 1)
+      cost[at(i, j)] = i === m || j === n ? m - i + n - j : Math.min(price(i, j) + cost[at(i + 1, j + 1)]!, 1 + cost[at(i + 1, j)]!, 1 + cost[at(i, j + 1)]!);
+  if (cost[0]! > 0 && m === n && now.every((_, j) => same(n - 1 - j, j) && Math.abs(before[n - 1 - j]![0] + now[j]![0] - 1) < ONE_PLACE)) return now.map((_, j) => n - 1 - j);
+  const found = now.map(() => -1);
+  for (let i = 0, j = 0; i < m && j < n; ) {
+    if (cost[at(i, j)] === price(i, j) + cost[at(i + 1, j + 1)]!) found[j++] = i++;
+    else if (cost[at(i, j)] === 1 + cost[at(i + 1, j)]!) i += 1;
+    else j += 1;
+  }
+  return found;
+}
+
+/** The stop nearest to a place; of two as near, the later: the one a stop taken away gives its place to. */
+export const nearestStop = (stops: readonly ColourStop[], at: number): number =>
+  stops.reduce((best, stop, i) => (Math.abs(stop[0] - at) <= Math.abs(stops[best]![0] - at) ? i : best), 0);
+
 // ------------------------------------------------------------------------------------------------ changing it
 
 /** A stop put at a place, or as near it as there is room; its colour given, or the one shown just there. */

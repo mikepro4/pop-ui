@@ -64,6 +64,8 @@ export type ColourValueProps = Controlled<LinkedColour> &
 export type ColourHandle = {
   /** Opens the picker beside the field; the focus goes back to what had it. */
   open(): void;
+  /** Closes the picker, as the colour it was opened for is gone. Whether it was open, and had the focus. */
+  close(): boolean;
   /** Picks from the screen, or says that it cannot be done here. */
   pick(): void;
 };
@@ -261,7 +263,12 @@ export function ColourValueBase(props: ColourValueProps & { handle?: { current: 
     if (!open) field.current?.focus({ preventScroll: true });
     setOpen(!open);
   };
-  if (props.handle) props.handle.current = { open: () => setOpen(true), pick };
+  const close = (): boolean => {
+    const at = home()?.activeElement;
+    setOpen(false);
+    return open && (!at || at === home()?.body || at.closest('.pu-popover, .pu-sheet') !== null);
+  };
+  if (props.handle) props.handle.current = { open: () => setOpen(true), close, pick };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const doc = home();
     if (!doc || off || event.repeat) return;

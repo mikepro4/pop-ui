@@ -9,6 +9,10 @@
 //
 // In a ValueRow.Custom it takes the row's name and is off with it; its menu is its own.
 //
+// A stop is that stop through every change of the list, made here or elsewhere: its element, its picker and what is typed
+// for it go with it, by a key of its own (sameStops), and so does the choice of it. One that is gone leaves the choice to the
+// nearest.
+//
 // One gesture at a time (`Run`), whatever it is made with: a drag, a held key, the picker, the place's field. Its moves are
 // inputs; it ends in one commit, or in one cancel when it came back to where it began, at Esc, and when the part goes
 // away. One that another has ended is heard no more, though its finger is still down.
@@ -29,7 +33,7 @@ import {
   type Ref,
 } from 'react';
 import { parseColour, toHex } from '../colour/colour.ts';
-import { evenStops, fewerStops, FINELY, moveStop, orderStops, paintedStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from '../colour/stops.ts';
+import { evenStops, fewerStops, FINELY, moveStop, nearestStop, orderStops, paintedStops, putStop, recolourStop, removeStop, resolveStops, reverseStops, sameStops, shownAt, stopReach, stopsFrom, stopsToCSS, widestPlace, type ColourStop } from '../colour/stops.ts';
 import { MoreIcon, TrashIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { caption, useChoice, useStanding, whyTip } from './choice.ts';
@@ -81,6 +85,8 @@ export type StopsProps = Controlled<readonly ColourStop[]> &
     ticks?: readonly { at: number; label: string; chosen?: boolean }[];
     /** The chosen stop's place in the list, null for none. Left out, the part keeps it, the first to begin with. */
     selected?: number | null;
+    /** Another stop is chosen, or the one chosen has another place in the list: after a change you make yourself (an undo, another
+     *  person's edit) too, unless you change `selected` with it. */
     onSelect?(index: number | null): void;
     /** Its own menu in place of the one it has; false: none, and no button for it. */
     menu?: readonly MenuEntry[] | false;
@@ -113,12 +119,16 @@ const share = (at: number): number => Math.min(1, Math.max(0, at));
 /** A place as the field writes it: in percent, to a tenth. */
 const percentOf = (at: number): number => Number((at * 100).toFixed(1));
 
+/** The stop chosen as it was drawn last, to be found again in the next list: its key, its place; and `selected` as it was
+ *  given then. */
+type Stood = { key: number; at: number; given: number | null | undefined };
+
 /** A drag of the part's own, the stop under the pointer. */
 type Drag = {
   /** Lets go of it, when another gesture ends it. */
   letGo(): void;
   /** The sequence with the stop its press has just added, and the one chosen before. */
-  added?: { stops: Sequence; was: number | null };
+  added?: { stops: Sequence; was: number | null; stood: Stood | null };
 };
 
 type Live = {
@@ -257,31 +267,55 @@ export function Stops(props: StopsProps): JSX.Element {
   const asked = useRef<{ index: number | null } | null>(null);
   asked.current = null;
   const [own, setOwn] = useState<number | null>(0);
-  const newest = { props, words, palette, choice, given, off, own, locale };
+
+  /** The keys of the list drawn last. */
+  const keyed = useRef<{ of: Sequence; keys: readonly number[]; next: number }>({ of: [], keys: [], next: 0 });
+  const list = live.current?.work ?? ordered;
+  if (!sameData(keyed.current.of, list)) {
+    let { of, keys: before, next } = keyed.current;
+    keyed.current = { of: list, keys: sameStops(of, list).map((i) => before[i] ?? next++), next };
+  }
+  const { keys } = keyed.current;
+  /** Null: nothing to follow. What is said is then an index of the list as it is. */
+  const stood = useRef<Stood | null>(null);
+  const picked = props.selected === undefined ? own : props.selected;
+  const saidIndex = picked === null || !(picked >= 0) ? null : Math.min(picked, list.length - 1);
+  const follows = saidIndex !== null && stood.current?.given === props.selected ? stood.current : null;
+  const foundIndex = follows ? keys.indexOf(follows.key) : saidIndex;
+  const gone = foundIndex === -1;
+  const chosenIndex = gone ? nearestStop(list, follows!.at) : foundIndex;
+
+  const newest = { props, words, palette, choice, given, off, chosen: chosenIndex, locale };
   const latest = useRef(newest);
   latest.current = newest;
 
   /** The sequence as it stands: the one given, or the one just committed. */
   const standing = (): Sequence => reached.current ?? latest.current.given;
   const chosenNow = (): number | null => {
-    const { props: p, own: kept } = latest.current;
-    const index = asked.current ? asked.current.index : p.selected === undefined ? kept : p.selected;
-    const last = (live.current?.work ?? orderStops(standing())).length - 1;
-    return index === null || !(index >= 0) ? null : Math.min(index, last);
+    const index = asked.current ? asked.current.index : latest.current.chosen;
+    return index === null ? null : Math.min(index, (live.current?.work ?? orderStops(standing())).length - 1);
   };
-  const choose = (index: number | null): void => {
-    if (index === chosenNow()) return;
+  /** `anew`: one that stands where the one chosen before it stood is another stop all the same. */
+  const choose = (index: number | null, anew = false): void => {
+    const before = chosenNow();
+    if (index === before && !anew) return;
     asked.current = { index };
+    stood.current = null;
     setOwn(index);
-    latest.current.props.onSelect?.(index);
+    if (index !== before) latest.current.props.onSelect?.(index);
   };
-  /** Gives a stop the keyboard now; one the pointer pressed, without the ring that is the keyboard's. */
-  const focusStop = (index: number, pressed = false): void => options.get(index)?.focus({ preventScroll: true, ...(pressed ? { focusVisible: false } : {}) } as FocusOptions);
-  /** Chooses the stop that takes another's place, and gives it the keyboard if a stop has it: its element is there
-   *  already, for the one before in the same place. */
+  /** The key of the stop that has the keyboard; and the keyboard promised to the one chosen, once it is drawn: `pressed` by the
+   *  pointer, without the ring that is the keyboard's. */
+  const holds = useRef<number | null>(null);
+  const promised = useRef<{ pressed: boolean } | null>(null);
+  const giveKeys = (pressed = false): void => {
+    promised.current = { pressed };
+    again();
+  };
+  /** Chooses the stop that takes another's place, or that has come beside it, and gives it the keyboard if a stop has it. */
   const chooseInstead = (index: number | null, pressed = false): void => {
-    choose(index);
-    if (index !== null && lane.current?.contains(lane.current.ownerDocument.activeElement)) focusStop(index, pressed);
+    choose(index, true);
+    if (holds.current !== null) giveKeys(pressed);
   };
   const percent = (at: number): string => `${writeValue(at * 100, { locale: latest.current.locale, decimals: 0, precision: 1 })}%`;
   const say = (text: string): void => announce(text, root.current?.ownerDocument);
@@ -322,9 +356,13 @@ export function Stops(props: StopsProps): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------- the gesture
 
+  /** The list a commit of ours was made from, until the application gives another: what it still gives is not a change. */
+  const sent = useRef<Sequence | null>(null);
   const commit = (value: Sequence, from: Sequence, gesture: string, called: string): unknown => {
     const answer = latest.current.choice.commit(value, from, gesture, called);
-    if (answer !== false) reached.current = value;
+    if (answer === false) return false;
+    reached.current = value;
+    sent.current = sameData(orderStops(from), value) ? null : orderStops(from);
     return answer;
   };
 
@@ -347,6 +385,7 @@ export function Stops(props: StopsProps): JSX.Element {
       if (!l.drag?.added) return;
       onBar.current = null;
       chooseInstead(l.drag.added.was, true);
+      stood.current = l.drag.added.stood;
     };
     const run: Run = {
       begin(gesture, called, index, drag) {
@@ -458,12 +497,12 @@ export function Stops(props: StopsProps): JSX.Element {
     if (!made) say(list.length >= max ? words.stopsFull(max) : words.noRoomForStop);
     return made;
   };
-  const addAt = (at: number, kind: GestureKind): number | null => {
+  const addAt = (at: number, kind: GestureKind): boolean => {
     settle();
     const made = latest.current.off ? null : added(at);
-    if (!made) return null;
+    if (!made) return false;
     const said = words.stopSaid(words.addStop, made.index + 1, made.stops.length, percent(made.stops[made.index]![0]));
-    return act(() => made.stops, kind, words.addStop, made.index, said) ? made.index : null;
+    return act(() => made.stops, kind, words.addStop, made.index, said);
   };
   const take = (index: number, kind: GestureKind): void => {
     settle();
@@ -497,7 +536,7 @@ export function Stops(props: StopsProps): JSX.Element {
     const over = latest.current.props.mixed ? -1 : nearestTo(place, halfOf);
     if (over < 0) return true;
     choose(over);
-    focusStop(over, true);
+    giveKeys(true);
     return false;
   };
 
@@ -529,11 +568,11 @@ export function Stops(props: StopsProps): JSX.Element {
       settle();
       const place = share((at.x - track.offsetLeft) / (track.offsetWidth || 1));
       const made = mayAdd(place, 'mouse', pressed.current.at) ? added(place) : null;
-      if (!made || !run.begin(at.gesture, words.addStop, made.index, { letGo: barDrag.cancel, added: { stops: made.stops, was: chosenNow() } })) return false;
+      if (!made || !run.begin(at.gesture, words.addStop, made.index, { letGo: barDrag.cancel, added: { stops: made.stops, was: chosenNow(), stood: stood.current } })) return false;
       grip.current = { index: made.index, at: place, far: farOff(track) };
       run.tell(made.stops, at.gesture);
-      choose(made.index);
-      focusStop(made.index, true);
+      choose(made.index, true);
+      giveKeys(true);
       return true;
     },
     onMove: (at) => carry(at, at.y - (lane.current?.offsetTop ?? 0)),
@@ -556,7 +595,7 @@ export function Stops(props: StopsProps): JSX.Element {
       if (near < 0) return;
       grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track) };
       choose(near);
-      focusStop(near, true);
+      giveKeys(true);
     },
     onStart: (at): boolean => {
       // A finger's swipe up scrolls the page, and where the browser cannot be told so it is nothing: no drag begins so.
@@ -582,8 +621,7 @@ export function Stops(props: StopsProps): JSX.Element {
     settle();
     const box = track.getBoundingClientRect();
     const place = share((x - box.left) / (box.width || 1));
-    const index = mayAdd(place, 'touch', event.timeStamp) ? addAt(place, 'set') : null;
-    if (index !== null) focusStop(index, true);
+    if (mayAdd(place, 'touch', event.timeStamp) && addAt(place, 'set')) giveKeys(true);
   };
 
   // ---------------------------------------------------------------------------------------------- the menu
@@ -597,11 +635,9 @@ export function Stops(props: StopsProps): JSX.Element {
     return list.filter((_, i) => kept.has(shown[i]!));
   };
   /** The stop to choose in a sequence thinned: the one nearest to where the chosen stood. */
-  const nearest = (list: Sequence): number | undefined => {
+  const nearest = (left: Sequence): number | undefined => {
     const chosen = chosenNow();
-    if (chosen === null) return undefined;
-    const away = (i: number): number => Math.abs(list[i]![0] - ordered[chosen]![0]);
-    return list.reduce((best, _, i) => (away(i) < away(best) ? i : best), 0);
+    return chosen === null ? undefined : nearestStop(left, ordered[chosen]![0]);
   };
   const turned = (): number | undefined => {
     const chosen = chosenNow();
@@ -707,7 +743,7 @@ export function Stops(props: StopsProps): JSX.Element {
       settle();
       if (to < 0 || to >= count) return;
       choose(to);
-      focusStop(to);
+      giveKeys();
       return;
     }
     if (event.altKey) return;
@@ -728,7 +764,7 @@ export function Stops(props: StopsProps): JSX.Element {
   const total = held.length;
   // Several that differ: nothing of this one is shown, until a gesture makes them one.
   const empty = mixed && !l;
-  const at = l ? l.index : chosenNow();
+  const at = l ? l.index : chosenIndex;
   const chosen = empty ? null : at;
   const bar = empty ? null : paintOf(now);
   /** Where a stop is drawn: the one held off the lane where the pointer has it, the rest as they would then stand. */
@@ -748,6 +784,32 @@ export function Stops(props: StopsProps): JSX.Element {
   useBrowserLayoutEffect(() => {
     if (bar) paint.current?.style.setProperty('--pu-stops-paint', bar.css);
     put(live.current);
+  });
+  // Once drawn, the keyboard goes where it was promised, and with a stop that is gone to the one chosen in its place; and
+  // what came of a change made elsewhere is told: the stop chosen is found again, or its picker closes.
+  useBrowserLayoutEffect(() => {
+    // A commit not answered yet: the list from before it is drawn for the moment.
+    const waits = sent.current !== null && sameData(sent.current, ordered);
+    const lost = holds.current !== null && !keys.includes(holds.current);
+    if (promised.current || lost) {
+      const { pressed } = promised.current ?? { pressed: false };
+      promised.current = waits ? { pressed } : null;
+      if (lost) holds.current = null;
+      if (chosen !== null) {
+        asked.current = { index: chosen };
+        options.get(chosen)?.focus({ preventScroll: true, ...(pressed ? { focusVisible: false } : {}) } as FocusOptions);
+      }
+    }
+    if (l || waits) return;
+    sent.current = null;
+    // Where the application says which is chosen, its word stands until it says another.
+    const anchor = props.selected === undefined ? chosenIndex : saidIndex;
+    stood.current = anchor === null || mixed || loading || given.length < 2 ? null : { key: keys[anchor]!, at: ordered[anchor]![0], given: props.selected };
+    if (gone && colour.current?.close()) giveKeys();
+    if (chosenIndex === saidIndex) return;
+    setOwn(chosenIndex);
+    again();
+    props.onSelect?.(chosenIndex);
   });
   // Turned off in the middle of a gesture, or gone: its cancel.
   useBrowserLayoutEffect(() => {
@@ -769,7 +831,7 @@ export function Stops(props: StopsProps): JSX.Element {
     else options.delete(index);
   });
   const shown = seen(held);
-  const keys = off ? undefined : STOP_KEYS.map((one) => ariaKeys(one, platform)).join(' ');
+  const written = off ? undefined : STOP_KEYS.map((one) => ariaKeys(one, platform)).join(' ');
   const stops = empty
     ? null
     : held.map((stop, i) => {
@@ -781,7 +843,7 @@ export function Stops(props: StopsProps): JSX.Element {
         // Said of one held off the lane: the place it left.
         const place = percent(under === null ? placeIn(l, i) : stop[0]);
         return h(Stop, {
-          key: i,
+          key: keys[i],
           index: i,
           at: placeIn(l, i),
           ...lookOf(text),
@@ -790,7 +852,7 @@ export function Stops(props: StopsProps): JSX.Element {
           under,
           tab: native ? undefined : i === (chosen ?? 0) ? 0 : -1,
           name: words.stop(i + 1, total, said, place),
-          keys,
+          keys: written,
           colour: said,
           place,
           quiet: l !== null || reason !== undefined || hosted.open,
@@ -848,9 +910,17 @@ export function Stops(props: StopsProps): JSX.Element {
               },
               onFocus: (event: { target: EventTarget }) => {
                 const index = indexIn(event.target);
-                if (index >= 0) choose(index);
+                if (index < 0) return;
+                holds.current = keyed.current.keys[index] ?? null;
+                choose(index);
               },
-              onBlur: () => steps.leave(),
+              onBlur: (event: { relatedTarget: EventTarget | null }) => {
+                steps.leave();
+                // From one stop to another it is still a stop's.
+                if (indexIn(event.relatedTarget) >= 0) return;
+                holds.current = null;
+                promised.current = null;
+              },
               onDoubleClick: (event: ReactMouseEvent<HTMLDivElement>) => {
                 if (!off && indexIn(event.target) >= 0) colour.current?.open();
               },
@@ -936,7 +1006,7 @@ export function Stops(props: StopsProps): JSX.Element {
       { className: 'pu-stops__edit', role: 'group', 'aria-label': name },
       h(ColourValueBase, {
         handle: colour,
-        subject: `${index}/${total}/${ended.current}`,
+        subject: `${keys[index]}/${ended.current}`,
         bare: true,
         label: name,
         value: colourOf(stop),
@@ -954,7 +1024,7 @@ export function Stops(props: StopsProps): JSX.Element {
         onCancel: (_: LinkedColour, gesture: string) => run.drop(gesture),
       }),
       h(Value, {
-        key: `place-${index}`,
+        key: `place-${keys[index]}`,
         label: words.stopPlace,
         value: place,
         // It has no place of its own to go back to.
