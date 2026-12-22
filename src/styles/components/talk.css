@@ -56,6 +56,21 @@
     -webkit-touch-callout: none;
   }
 
+  /* The list's ring stands over what is said, and does not scroll with it: under it, a picture that has come up to the
+     edge would hide it. */
+  .pu-talk__log:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-talk:has(> .pu-talk__log:focus-visible)::after {
+    content: "";
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    inset: 0;
+    box-shadow: var(--pu-focus-ring);
+    pointer-events: none;
+  }
+
   .pu-talk__turns {
     display: flow-root;
     padding: var(--pu-talk-pad);
@@ -311,9 +326,13 @@
       block-size: 100%;
     }
 
+    /* (Its margin takes nothing on the first line, which it ends with; on the second it stands midway between the words
+       above it and those below.) */
     & > .pu-button {
       --pu-button-pad: calc(8px + 2px * var(--pu-talk-acts));
 
+      align-self: flex-end;
+      margin-block-start: calc(-3px * (1 - var(--pu-talk-acts)));
       margin-inline-start: auto;
       background: color-mix(in srgb, var(--pu-ground-raised) calc(100% * (1 - var(--pu-talk-acts))), transparent);
       box-shadow: 0 0 0 calc(1px * (1 - var(--pu-talk-acts))) var(--pu-line);

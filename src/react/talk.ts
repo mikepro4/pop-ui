@@ -112,6 +112,12 @@ function spokenOf(turn: Turn, drawn: Element | undefined, words: ChatMessages): 
 /** What a menu was asked for on: a turn, and in it a change, a reply, or the words a person had selected. */
 type Asked = { key: string; article: HTMLElement; change: number; reply: number; picked: string };
 
+/** Whether a finger held there selects words: they are there, and may be selected ("3 changes" may not). */
+function selectable(target: Element): boolean {
+  const style = target.ownerDocument.defaultView!.getComputedStyle(target);
+  return onWords(target) && (style.userSelect || style.webkitUserSelect) !== 'none';
+}
+
 /** Where among its brothers the row of a list stands that `target` is in, if it is in one of `list`. */
 function rowOf(target: Element, list: string): number {
   const row = target.closest(`${list} > li`);
@@ -275,7 +281,7 @@ export function Talk(props: TalkProps): JSX.Element {
     const change = rowOf(target, '.pu-talk__changes');
     const reply = rowOf(target, '.pu-talk__replies');
     // A finger held on words selects them, and one on a button is that button's.
-    if (how === 'touch' && change < 0 && reply < 0 && (controlAt(target) || onWords(target))) return false;
+    if (how === 'touch' && change < 0 && reply < 0 && (controlAt(target) || selectable(target))) return false;
     let picked = pickedNow();
     if (picked && how === 'pointer' && picked !== pickedBefore.current) {
       log.current!.ownerDocument.getSelection()?.removeAllRanges();
@@ -286,8 +292,10 @@ export function Talk(props: TalkProps): JSX.Element {
     noted.current = one;
     return true;
   };
+  /** The menu is the turn's, and is called what the turn is ("Ada said"). */
+  const name = turnAsked ? nameOfTurn(turnAsked, words) : '';
   const owned = useOwnMenu(log, lines, 'turn', {
-    ...(turnAsked ? { name: nameOfTurn(turnAsked, words) } : {}),
+    ...(name ? { name, label: name } : {}),
     accepts: note,
     before: () => flushSync(() => setAsked(noted.current)),
     from: () => noted.current?.article ?? null,

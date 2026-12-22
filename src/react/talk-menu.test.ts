@@ -79,7 +79,7 @@ test('the right button on a turn: the lines are that turn’s, each tells its id
   const t = talk();
   assert.equal(rightPress(t.at('.pu-talk__said span')).defaultPrevented, true);
   assert.deepEqual(lines(), ['Copy', 'Back to here']);
-  assert.equal(menu()!.getAttribute('aria-label'), 'You said menu');
+  assert.equal(menu()!.getAttribute('aria-label'), 'You said', 'called what the turn is');
   await choose('Back to here');
   assert.equal(menu(), null);
   assert.deepEqual(t.taken(), ['onBackTo s1']);
@@ -259,10 +259,20 @@ test('a finger held on a turn opens its lines as a sheet; on words it is left to
   assert.equal(phones(t.at('.pu-talk__what')), true);
 });
 
-test('held on the ground of a turn it opens the turn’s', () => {
+test('held on the ground of a turn, or on words of it that cannot be selected, it opens the turn’s', () => {
   doc.documentElement.setAttribute('data-density', 'touch');
   const t = talk();
   hold(t.at('.pu-talk__text p'));
+  assert.ok(doc.querySelector('.pu-sheet')?.textContent!.includes('Undo this'));
+  lift(t.at('.pu-talk__text p'));
+  typeKey(doc.activeElement!, 'Escape');
+  act(() => mock.timers.tick(1000));
+  assert.equal(doc.querySelector('.pu-sheet'), null);
+  // How many changes there were: a label, as the stylesheet has it.
+  const count = t.at('.pu-talk__undo > span');
+  assert.equal(count.textContent, '2 changes, one step');
+  count.style.setProperty('user-select', 'none');
+  hold(count);
   assert.ok(doc.querySelector('.pu-sheet')?.textContent!.includes('Undo this'));
 });
 
