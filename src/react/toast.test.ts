@@ -307,8 +307,8 @@ test('one act, one line: the same id, the same words with nothing to press, the 
   t.show({ title: 'Layer deleted', undo() {} });
   assert.deepEqual(lines(), ['Size 25', 'Layer deleted', 'Layer deleted'], 'two layers deleted are two acts');
   t.show('Layer deleted');
-  assert.equal(lines().length, 3);
-  assert.equal(all('.pu-toast[data-state="open"] .pu-toast__act').length, 2, 'and the same words with no undo are written over neither');
+  assert.deepEqual(lines(), ['Layer deleted', 'Layer deleted', 'Layer deleted'], 'and the same words with no undo are written over neither');
+  assert.equal(all('.pu-toast[data-state="open"] .pu-toast__act').length, 2);
 });
 
 test('nothing comes in, nor moves, while the stack is held: what is said meanwhile comes after, the last three of it', async () => {
@@ -371,7 +371,8 @@ test('Undo undoes its act once and closes the line, however it is pressed; an ac
   assert.equal(dom.document.getElementById(button.getAttribute('aria-describedby')!)!.textContent, 'Glow deleted', 'it says of what');
   press(button, { clientX: 700, clientY: 850 });
   press(button, { clientX: 700, clientY: 850 });
-  assert.deepEqual([log, lines()], [['undo'], []]);
+  act(() => button.click());
+  assert.deepEqual([log, lines()], [['undo'], []], 'nor by a script, as it goes');
   await pass(500);
   t.show({ title: 'Exported', action: { label: 'Show', run: () => void log.push('show') } });
   assert.equal(undoOf('Exported').textContent, 'Show');
