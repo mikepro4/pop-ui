@@ -61,7 +61,7 @@ import {
   ZOOM_STEP,
 } from './timeline-math.ts';
 import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
-import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelinePlace, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
+import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type TimeBus, type TimelineAddition, type TimelinePlace, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
 import { at, BarPart, KeyPart, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
@@ -331,6 +331,9 @@ function cssPx(el: Element | null, name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+
+const NO_TARGETS: readonly SnapTarget[] = [];
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** Whether a child says of itself (`timelinePlace` on its component) that it stands on the moments. */
 const onMoments = (child: ReactNode): boolean => isValidElement(child) && (child.type as { timelinePlace?: TimelinePlace }).timelinePlace === 'moments';
@@ -1015,9 +1018,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     for (const r of props.rows) if (r.kind === 'bar') targets.push({ kind: 'edge', t: r.from, id: r.id }, { kind: 'edge', t: r.to, id: r.id });
     return targets;
   };
+  /** What the parts on the moments bring: more to hold to, more to say of a moment. */
+  const additions = useRef(new Set<TimelineAddition>());
   /** Where a moment dragged to `raw` lands, by that rule: on what holds it, else on its nearest frame. */
-  const landAt = (raw: number, at: DragAt, what: Dragged, targets: Iterable<SnapTarget>, moving: ReadonlySet<string>): Landing =>
-    snap(raw, targets, { pps: live.current.pps, fps, what, moving, on: snapRef.current, keys: at });
+  const landAt = (raw: number, at: DragAt, what: Dragged, targets: readonly SnapTarget[], moving: ReadonlySet<string>): Landing => {
+    const brought = [...additions.current].flatMap((a) => a.targets?.(raw) ?? []);
+    return snap(raw, brought.length ? targets.concat(brought) : targets, { pps: live.current.pps, fps, what, moving, on: snapRef.current, keys: at });
+  };
+  /** What there is to say of a moment after its time: in the tag of what is dragged to it (after a dot), or aloud. */
+  const sayings = (t: number): string[] => [...additions.current].flatMap((a) => a.says?.(t) ?? []);
+  const tagSays = (t: number): string => sayings(t).map((said) => ` · ${said}`).join('');
+  const aloud = (label$: string, t: number): string => [`${label$}, ${seconds(t)} ${messages.units.s ?? ''}`.trim(), ...sayings(t)].join(', ');
   const snapRef = useRef(snapping);
   snapRef.current = snapping;
 
@@ -1043,6 +1054,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     setHeld(null);
   };
 
+  /** The playhead under the pointer: held to what the parts on the moments bring (a marker, the beat), else exactly
+   *  where the pointer is, between frames too, until it is let go. */
+  const scrubTo = (g: Extract<Gesture, { kind: 'scrub' }>, at: DragAt): void => {
+    const raw = clamp(timeAtSheetX(at.x), 0, length);
+    const landing = landAt(raw, at, 'playhead', NO_TARGETS, NOTHING);
+    g.t = landing.guide === null ? raw : clamp(landing.t, 0, length);
+    showGuide(landing);
+    show(g.t);
+    latest.current.onTimeInput?.(g.t);
+  };
+
   // The engine reads its handlers afresh on every event (they are made anew each render), so nothing in them is stale.
   const dragOptions: PointerDragOptions = {
         // The sheet keeps the browser's own touch-action: a finger's drag off a chosen key is the lanes' scroll, and a
@@ -1054,10 +1076,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             live.current.scrubbing = true;
             root.current?.setAttribute('data-scrub', '');
             showPeek(null);
-            const t = clamp(timeAtSheetX(at.x), 0, length);
-            g.t = t;
-            show(t);
-            latest.current.onTimeInput?.(t);
+            scrubTo(g, at);
           }
         },
         // Under a finger only what is chosen moves; anything else is the lanes' scroll.
@@ -1117,9 +1136,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (!g) return;
           const p = live.current.pps;
           if (g.kind === 'scrub') {
-            g.t = clamp(timeAtSheetX(at.x), 0, length);
-            show(g.t);
-            latest.current.onTimeInput?.(g.t);
+            scrubTo(g, at);
             return;
           }
           if (g.kind === 'keys') {
@@ -1153,7 +1170,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             drawKeys(moves);
             if (g.start) noteInput(g.start, moves, model, tracksNow());
             showGuide(s);
-            const words$ = `${seconds(next(g.grab.t0))} ${words.secondsShort}${tag}`;
+            const words$ = `${seconds(next(g.grab.t0))} ${words.secondsShort}${tag}${tagSays(next(g.grab.t0))}`;
             writeTag(words$);
             showLoupe(at, words$);
             g.sent = true;
@@ -1179,7 +1196,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             g.span = span;
             if (g.el) Object.assign(g.el.style, barBox(span.from, span.to));
             showGuide(s);
-            const words$ = `${seconds(g.edge === 'end' ? span.to : span.from)} ${words.secondsShort}`;
+            const edge = g.edge === 'end' ? span.to : span.from;
+            const words$ = `${seconds(edge)} ${words.secondsShort}${tagSays(edge)}`;
             writeTag(words$);
             showLoupe(at, words$);
             g.sent = true;
@@ -1203,6 +1221,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (g.kind === 'scrub') {
             live.current.scrubbing = false;
             root.current?.removeAttribute('data-scrub');
+            showGuide(null);
             goTo(g.t, 'scrub');
             return;
           }
@@ -1230,7 +1249,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             const label$ = g.stretch ? words.stretchKeys : words.moveKeys;
             commitKeys(moves, label$, 'drag', undefined, at.gesture, g.start ?? undefined);
             const held$ = moves.find((m) => m.key === g.grab.id);
-            if (held$) announce(`${label$}, ${seconds(held$.t)} ${messages.units.s ?? ''}`.trim(), root.current?.ownerDocument);
+            if (held$) announce(aloud(label$, held$.t), root.current?.ownerDocument);
             return;
           }
           if (g.kind === 'bar') {
@@ -1279,6 +1298,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           if (g.kind === 'scrub') {
             live.current.scrubbing = false;
             root.current?.removeAttribute('data-scrub');
+            showGuide(null);
             show(g.from);
             p.onTimeInput?.(g.from);
             return;
@@ -1901,7 +1921,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (n.keys.length) drawKeys(null);
     const p = latest.current;
     const keys = n.keys.filter((m) => keyNow(m.key) !== undefined);
-    if (keys.length) commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture, n.start);
+    if (keys.length && commitKeys(keys, words.moveKeys, 'key', undefined, n.gesture, n.start)) {
+      // Where the key under the keyboard has come to is said when there is something to say of it.
+      const { t } = keys.find((m) => m.key === lastFocus.current?.key) ?? keys[0]!;
+      if (sayings(t).length) announce(aloud(words.moveKeys, t), root.current?.ownerDocument);
+    }
     const bar = n.bar && rowIndex.has(n.bar.value.row) && n.bar.value.from !== n.bar.from.from ? n.bar : null;
     if (bar) {
       p.onBarCommit?.({ value: bar.value, from: bar.from, gesture: n.gesture, label: words.moveBar });
@@ -2132,6 +2156,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       previewKeys: (moves: readonly KeyMove[] | null, gesture?: string) => calls.current.previewKeys(moves, gesture),
       transport,
       root: () => root.current,
+      add: (addition: TimelineAddition) => {
+        additions.current.add(addition);
+        return () => void additions.current.delete(addition);
+      },
     }),
     [],
   );

@@ -6,6 +6,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Ease, Key, TimeClock, TimeModel } from '../time/types.ts';
 import type { KindSlot } from '../styles/kinds.ts';
 import type { Messages } from './messages.ts';
+import type { SnapTarget } from './snap.ts';
 import type { TimelineWords } from './timeline-messages.ts';
 import type { TransportControl } from './transport.ts';
 import type { Commit } from './types.ts';
@@ -61,6 +62,18 @@ export type TimeBus = {
  * that draws one says the same.
  */
 export type TimelinePlace = 'moments';
+
+/**
+ * What a part on the moments brings to the Timeline for as long as it is there (`add`). The Timeline asks when it needs
+ * to know, outside React, and each answers with what is so at that moment.
+ */
+export type TimelineAddition = {
+  /** Moments a drag may hold to near `t`, besides the Timeline's own; the scrubbed playhead holds to these alone. Which
+   *  of them all holds is the one rule's to say (snap.ts). */
+  targets?(t: number): readonly SnapTarget[];
+  /** What there is to say of a moment after its time ("on the beat"), in the tag of a drag and once it has landed. */
+  says?(t: number): string | null;
+};
 
 /** What the Timeline gives every part inside it. */
 export type TimelineShared = {
@@ -124,6 +137,8 @@ export type TimelineShared = {
   rows: readonly TimelineRow[];
   /** Where the Timeline is in its document, for parts that write the moment themselves. */
   root(): HTMLElement | null;
+  /** A part on the moments joins the Timeline, in a layout effect; the function given back takes it out again. */
+  add(addition: TimelineAddition): () => void;
 };
 
 export const TimelineContext = createContext<TimelineShared | null>(null);
