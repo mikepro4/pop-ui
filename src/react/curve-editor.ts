@@ -321,10 +321,10 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     const t = now.find((x) => x.id === row);
     if (!t) return;
     const ks = ordered(t);
-    activePath.current?.setAttribute('d', trackPath(ks, live.frame, live.range, mode, latest.current.model));
+    activePath.current?.setAttribute('d', trackPath(ks, live.frame, live.range, mode, latest.current.model, wear));
     for (const p of placeKeys(ks, live.frame, live.range, mode, latest.current.model)) keyMarks.current.get(p.id)?.setAttribute('transform', `translate(${p.x} ${p.y})`);
     const index = ks.findIndex((k) => k.id === seg?.b.id);
-    const hs = index > 0 ? placeHandles(ks, index, live.frame, live.range, mode) : null;
+    const hs = index > 0 ? placeHandles(ks, index, live.frame, live.range, mode, worn) : null;
     hs?.forEach((p, i) => {
       handleMarks.current[i]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
       const arm = armLines.current[i];

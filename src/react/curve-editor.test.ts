@@ -237,12 +237,18 @@ test('the arrow keys move the chosen keys a frame (⇧ ten), one commit a press'
 test('a preset rested on in the docked library is drawn with the curve before it dashed; leaving restores; a press commits every chosen key', async () => {
   const t = editor({ defaultSelected: ['b', 'c'] });
   const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-snap"]')!;
+  const curve = () => t.q('.pu-curves__curve').getAttribute('d')!;
+  const handle = () => t.q('[data-pu-handle="1"]').getAttribute('transform')!;
+  const [curveBefore, handleBefore] = [curve(), handle()];
   moveOver(option);
   hover(option);
   assert.ok(t.host.querySelector('.pu-curves__before'), 'the curve before, dashed');
+  assert.notEqual(curve(), curveBefore, 'the curve itself wears the preset');
+  assert.notEqual(handle(), handleBefore, 'and so do its handles');
   assert.equal(t.log.commits.length, 0);
   leave(option);
   assert.ok(t.host.querySelector('.pu-curves__before') === null);
+  assert.deepEqual([curve(), handle()], [curveBefore, handleBefore]);
   hover(option);
   await act(async () => void (option as HTMLElement).click());
   assert.equal(t.log.commits.length, 1);
