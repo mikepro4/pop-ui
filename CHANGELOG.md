@@ -4,6 +4,8 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 
 ## Unreleased
 
+A prerelease of everything below is tagged `v0.2.0-rc.1`, its package attached to the GitHub prerelease of that tag, for trying what 0.2 holds so far over 0.1.0: the hook for long lists, `useVirtualRows`, and the layers' three draft parts (`Layers`, `LayerRow`, `LayersRail`); the four draft parts for choosing by looking (`Tiles`, `Card`, `LibraryBrowser`, `RestOptions`) with the budget of live pictures (`LiveLimit`, `useLive`). 0.2 itself is not released; all of this may still change.
+
 ### Added
 
 - `useVirtualRows` in the React entry: a long list drawn in part. Past its threshold (40 rows) only the rows in view and six either side are drawn, placed over a spacer as tall as every row; at or under it every row is drawn in the flow and the hook only measures, so crossing it changes nothing on the page. The row's height is read from a drawn row and read again when that row changes size (a density scope set later), never a number in the script; `rowHeight` gives one instead. The scroller is read on its scroll at most once a frame and when it changes size, and the component draws again only when the first or last row drawn changes, or the row stuck at the top. Pinned rows (the focused one, the ones being carried) stay drawn wherever the list is; `scrollToIndex(index, 'nearest' | 'third' | 'start')` and `indexAt(y)` for a component's keys and drags; the window is right inside an element drawn at any scale. It sets no roles: a component puts `aria-setsize` and `aria-posinset` on its rows. The `Timeline` keeps its own window of rows for now; it can move onto the hook in a later change.
@@ -14,8 +16,8 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 
 ### Changed
 
-- A long press lets go of a hold that is not its own without taking away the lift another element's long press made for the same pointer: a row lifted by its hold inside a `Panel` (whose own long press lets that hold go) could not then be carried.
-- A `Sheet` does not move by its body when a drag inside it has already taken the pointer (a row carried after a hold): both moved at once.
+- `useLongPress` forgets only a lift its own press made: letting go of a hold that is not its own, it no longer takes away the lift another element's long press made for the same pointer (a row lifted by its hold inside a `Panel`, whose own long press lets that hold go, could not then be carried).
+- A `Sheet` does not start its own drag while something inside it is carried: it does not move by its body when a drag inside it has already taken the pointer (a row carried after a hold), where both moved at once.
 
 ### Known issues
 
@@ -25,7 +27,7 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 - `Layers` and `LayersRail` do not read `HoldCommits`: under a store that applies a commit late, a moved row stays at its old place until the store applies it, then jumps there.
 - The menu and the tooltip come with the tree and the rail; loading them when first opened would bring the tree near its size aim.
 - `LibraryBrowser`'s bar has the view switch only: its props name no filters and no sort, so the spec's filter chips and sort are not drawn.
-- `LibraryBrowser` draws a long grid through a window of its own, inside the package; `useVirtualRows`, on main now, takes its place in a pull request of its own.
+- `LibraryBrowser` draws a long grid through a window of its own, inside the package; a later change moves it onto `useVirtualRows` (above).
 - At a desk, while `LibraryBrowser`'s grid scrolls and for 120 ms after, a tile that passes under a resting pointer takes no hover (no hover look, no live picture): move the pointer once the scroll stops to hover it. A press, a right click and a hold land at any time.
 - A `Card`'s and a library tile's press give by the scope's press token (0.97), and the browser opens from the open scale (0.97) in 200 ms: the spec writes 0.98, and 0.985 in 220 ms.
 - Unlike its spec, a `Card` is not renamed by a double-click on its name: the name is the most-pressed part of a card, and the wait a double-click needs before a click may open reads as lag there. A click on the name opens at once, as anywhere on the card; a double-click opens it once; rename is F2 and the menu's Rename line (under a finger, the menu).

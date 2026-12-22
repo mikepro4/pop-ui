@@ -28,6 +28,12 @@ It is not on a registry yet. Each release's package is attached to its [GitHub r
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
 
+The newest drafts, merged since 0.1.0 (the layers and choosing by looking, with the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
+
+```sh
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.1/mikepro4-pop-ui-0.2.0-rc.1.tgz
+```
+
 ```tsx
 import '@mikepro4/pop-ui/styles.css';
 import { useState } from 'react';
