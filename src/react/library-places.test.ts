@@ -4,7 +4,7 @@
 // unequal height, dense and compact groups; a tile that opens something, one still coming, an onAdd that answers false;
 // an input method's keys; one add for a double press or a held ↵; Esc with a tooltip showing; lists and overlays opened
 // from its foot, and the press that closes them; a hundred thousand items.
-import { dom } from './dom.test-helper.ts';
+import { dom, turkishBrowser } from './dom.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
@@ -131,6 +131,11 @@ const key = (target: Element, name: string, more: KeyboardEventInit & { keyCode?
   fire(target, event);
   return event;
 };
+/** What a person's typing leaves in a field. */
+const type = (input: HTMLInputElement, value: string): void => act(() => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
+  input.dispatchEvent(new dom.Event('input', { bubbles: true }));
+});
 /** A ResizeObserver of the test's own: `changed` tells every size watched. */
 function watchedSizes(): { changed(): void; stop(): void } {
   const made = new Set<() => void>();
@@ -233,6 +238,16 @@ test('inside the kind the best match stands first in each group, as in each kind
   assert.deepEqual(ids(true), [['B', '4,3'], ['A', '1,2']]);
   assert.deepEqual(ids(false), [['Boxes', '1,4,2,3']]);
   assert.deepEqual(sectionsOf(items, 'big', KINDS, undefined, byWords, true).map((s) => [s.label, s.items.length]), [[undefined, 2]], 'no groups, no heads');
+});
+
+test('a search reads words as the package’s others do, in a browser of any language: with no case and no accents, an ı as an i', (t) => {
+  const names = ['Écru', 'IBM', 'Inter', 'Işık', 'İnce'];
+  // Things of their own each time: what a name comes to is kept with it.
+  const found = (query: string) => sectionsOf(names.map((name, i) => ({ ...item(i), name, about: 'Zürich' })), query, KINDS, undefined, byWords, true)[0]!.items.map((x) => x.name).join();
+  const answers = [['ibm', 'IBM'], ['INTER', 'Inter'], ['ışık', 'Işık'], ['isik', 'Işık'], ['ISIK', 'Işık'], ['ince', 'İnce'], ['ecru zurich', 'Écru'], ['I', 'IBM,Inter,Işık,İnce,Écru']];
+  for (const [query, name] of answers) assert.equal(found(query!), name, query);
+  t.after(turkishBrowser());
+  for (const [query, name] of answers) assert.equal(found(query!), name, `${query}, in a Turkish browser`);
 });
 
 test('left to itself the browser keeps the group: the first of the kind, then the one pressed', () => {
@@ -442,7 +457,10 @@ test('a tile in hand that a person scrolls past is not brought back by what is l
 
 // ------------------------------------------------------------------------------------------------ the keyboard, never lost
 
-test('the details closed by another kind, another group or their thing gone: the keyboard is on a tile, never on the page', () => {
+/** The details are gone, and the grid stands where they stood. */
+const gridAgain = (how: string) => assert.ok(q('[role="region"]') === null && !q('[role="grid"]')!.hidden, `${how}: the grid is seen`);
+
+test('the details closed by another kind, another group or their thing gone: the grid is seen, the keyboard on a tile, never on the page', () => {
   for (const form of ['window', 'popover'] as const)
     for (const from of ['the region', 'its Add'] as const) {
       const open = () => {
@@ -456,17 +474,51 @@ test('the details closed by another kind, another group or their thing gone: the
       };
       open();
       typeKey(active()!, '2');
-      assert.ok(q('[role="region"]') === null);
+      gridAgain('another kind');
       same(active(), tile('rings-1'), `${form}, ${from}: another kind`);
       cleanup();
       open().render(h(Page, { got: got(), more: { form, group: 'hard', items: BOXES.slice(100) } }));
+      gridAgain('another group');
       same(active(), tile('boxes-101'), `${form}, ${from}: another group, from outside`);
       cleanup();
       open().render(h(Page, { got: got(), more: { form, items: BOXES.filter((x) => x.id !== 'boxes-6') } }));
-      assert.ok(q('[role="region"]') === null);
+      gridAgain('the thing itself gone');
       same(active(), tile('boxes-7'), `${form}, ${from}: the thing itself gone`);
       cleanup();
+      open().render(h(Page, { got: got(), more: { form, items: [] } }));
+      gridAgain('all of them gone');
+      same(active(), q('[role="grid"]'), `${form}, ${from}: all of them gone`);
+      cleanup();
+      open().render(h(Page, { got: got(), more: { form, query: 'item 12' } }));
+      gridAgain('a search of the application’s');
+      same(active(), tile('boxes-12'), `${form}, ${from}: a search of the application’s`);
+      cleanup();
     }
+});
+
+test('the details closed by a person’s own press or typing: the grid is seen, and the keyboard is where they put it', () => {
+  for (const form of ['window', 'popover'] as const) {
+    const open = () => {
+      mount(h(Page, { got: got(), more: { form, searchIn: 'kind' } }));
+      typeKey(field(), 'ArrowDown');
+      typeKey(active()!, ' ');
+      assert.ok(q('[role="region"]') !== null && q('[role="grid"]')!.hidden);
+    };
+    open();
+    const chip = chips()[1]!;
+    act(() => chip.focus());
+    press(chip);
+    gridAgain(`${form}, a group’s chip`);
+    same(active(), chip);
+    cleanup();
+    open();
+    act(() => field().focus());
+    type(field(), 'item 12');
+    gridAgain(`${form}, a letter typed`);
+    same(active(), field());
+    assert.ok(tile('boxes-12') !== undefined);
+    cleanup();
+  }
 });
 
 test('the tile in hand gone: its neighbour is in hand, the next one or the last before it; with nothing left the grid keeps the keys', () => {
@@ -949,10 +1001,7 @@ test('a press beside the browser keeps what is being typed in its foot, by one c
     mount(h(Page, { got: g, more: { foot: h(Foot) } }));
     const text = q<HTMLInputElement>('.pu-librarybrowser__foot input')!;
     act(() => text.focus());
-    act(() => {
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(text), 'value')!.set!.call(text, 'Titles');
-      text.dispatchEvent(new dom.Event('input', { bubbles: true }));
-    });
+    type(text, 'Titles');
     if (how === 'press') press(q('.pu-librarybrowser')!);
     else typeKey(text, 'Escape');
     assert.deepEqual([kept, g.opens], how === 'press' ? [['Titles'], [false]] : [[], []], how);

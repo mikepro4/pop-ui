@@ -4,6 +4,7 @@
 // round the tile in hand and no others.
 import type { ReactElement } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
+import { foldWords } from './fold-words.ts';
 
 /** One of a kind's groups, as a chip of the strip under the search. */
 export type LibraryKindGroup = {
@@ -67,19 +68,14 @@ export function columnsFor(width: number, least: number, gap: number, most: numb
 
 // ------------------------------------------------------------------------------------------------- the search
 
-/** Folds case and accents away, for a search that reads "Écru" as "ecru". */
-export function folded(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-}
-
 /** An item's words folded, once for as long as the item lives: a letter typed reads them again for every item. */
 const foldedOf = new WeakMap<LibraryItem, { name: string; about: string | undefined; words: string; start: string }>();
 function wordsOf(item: LibraryItem): { words: string; start: string } {
   let had = foldedOf.get(item);
   // An item changed in place is read anew.
   if (!had || had.name !== item.name || had.about !== item.about) {
-    const start = folded(item.name);
-    had = { name: item.name, about: item.about, start, words: item.about ? `${start} ${folded(item.about)}` : start };
+    const start = foldWords(item.name);
+    had = { name: item.name, about: item.about, start, words: item.about ? `${start} ${foldWords(item.about)}` : start };
     foldedOf.set(item, had);
   }
   return had;
@@ -93,7 +89,7 @@ export function byWords(item: LibraryItem, query: string): boolean {
   // Asked of every item with one query: its words are parted once.
   if (query !== lastQuery) {
     lastQuery = query;
-    lastWords = folded(query).split(/\s+/).filter(Boolean);
+    lastWords = foldWords(query).split(/\s+/).filter(Boolean);
   }
   if (!lastWords.length) return true;
   const { words } = wordsOf(item);
@@ -123,7 +119,7 @@ function gather<T>(items: readonly T[], keyOf: (item: T) => string): Map<string,
  */
 export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: string, kinds: readonly LibraryKind[], groups: readonly LibraryGroup[] | undefined, filter: (item: T, query: string) => boolean, inKind = false): Section<T>[] {
   const q = query.trim();
-  const start = folded(q);
+  const start = foldWords(q);
   // Names that begin with what was typed first, each part in the order given.
   const best = (list: T[]): T[] => {
     const begins = q ? list.filter((item) => wordsOf(item).start.startsWith(start)) : [];

@@ -59,7 +59,7 @@ import { Popover } from './popover.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 
-export { byWords, columnsFor, folded, rowsOf, sectionsOf, walk } from './library-model.ts';
+export { byWords, columnsFor, rowsOf, sectionsOf, walk } from './library-model.ts';
 export type { LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
 
 export type LibraryBrowserProps<T extends LibraryItem> = {
