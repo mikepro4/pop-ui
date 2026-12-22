@@ -32,7 +32,7 @@ import { ChevronDownIcon } from '../icons/icons.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
-import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchViewport } from './float.ts';
 import { rememberOpener } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { Glyph } from './glyphs.ts';
@@ -275,15 +275,6 @@ function standOver(panel: HTMLElement, field: HTMLElement, line: HTMLElement | n
   return true;
 }
 
-/** Scrolls the lines (never the page) by the least that shows a line whole. */
-function reveal(box: HTMLElement, line: HTMLElement): void {
-  const b = box.getBoundingClientRect();
-  const l = line.getBoundingClientRect();
-  const scale = box.offsetHeight > 0 && b.height > 0 ? b.height / box.offsetHeight : 1;
-  if (l.top < b.top) box.scrollTop -= (b.top - l.top) / scale;
-  else if (l.bottom > b.bottom) box.scrollTop += (l.bottom - b.bottom) / scale;
-}
-
 /** The desk's list, drawn while it is open. */
 function SelectList(props: FormProps): JSX.Element | null {
   const { field, lines, align, search, searchInput, start, at, close, onKeyDown, handlers } = props;
@@ -331,7 +322,7 @@ function SelectList(props: FormProps): JSX.Element | null {
   }, []);
   useBrowserLayoutEffect(() => {
     const line = lineAt(at);
-    if (line && box.current) reveal(box.current, line);
+    if (line && box.current) revealIn(box.current, line);
   }, [at]);
 
   // The field gone from under it (a scroll of what holds it, a change of the window's size): it closes, as a menu does.

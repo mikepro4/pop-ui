@@ -15,12 +15,12 @@ export type Choice<T> = {
   /** What to draw and to begin a gesture from. */
   value: T;
   hold: CommitHold<T>;
-  /** One commit. */
-  commit(value: T, from: T, gesture: string): void;
+  /** One commit, named by the part's label or by `label`; gives what the consumer answered. */
+  commit(value: T, from: T, gesture: string, label?: string): unknown;
   /** The commit without its hold, for a gesture that keeps the hold itself (key-steps.ts); gives what the consumer
    *  answered. The part is drawn again after it, so what a browser or a gesture changed by itself is put right when
    *  the application keeps its value as it was. */
-  apply(commit: { value: T; from: T; gesture: string }): unknown;
+  apply(commit: { value: T; from: T; gesture: string; label?: string | undefined }): unknown;
 };
 
 /** The value in force and its commit. `home` finds the part's element (whose window counts the hold's time). */
@@ -30,19 +30,21 @@ export function useChoice<T>(props: ChoiceProps<T>, home: RefObject<Element | nu
   const hold = useCommitHold<T>(() => home.current?.ownerDocument.defaultView);
   const latest = useRef(props);
   latest.current = props;
-  const apply: Choice<T>['apply'] = ({ value, from, gesture }) => {
+  const apply: Choice<T>['apply'] = ({ value, from, gesture, label }) => {
     const p = latest.current;
     if (p.value === undefined) setOwn(() => value);
     redraw((n) => n + 1);
-    return p.onCommit({ value, from, gesture, label: p.label });
+    return p.onCommit({ value, from, gesture, label: label ?? p.label });
   };
   return {
     value: props.value === undefined ? own : hold.read(props.value),
     hold,
     apply,
-    commit(value, from, gesture) {
+    commit(value, from, gesture, label) {
       hold.keep({ value, from });
-      hold.answer(apply({ value, from, gesture }));
+      const answer = apply({ value, from, gesture, label });
+      hold.answer(answer);
+      return answer;
     },
   };
 }

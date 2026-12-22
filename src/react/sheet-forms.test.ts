@@ -11,6 +11,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { layersOpen } from './layers.ts';
+import { ColourPicker } from './colour-picker.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { Popover } from './popover.ts';
 import { CLOSE_MS, Sheet } from './sheet.ts';
@@ -331,7 +332,8 @@ test('the system’s Back (a close watcher) goes back a page and listens again; 
   }
 });
 
-/** A history of its own: push, replace and back move along a list, and Back as a person presses it. */
+/** A history of its own: push, replace and back move along a list of copies of what they are given, as a browser keeps
+ *  them, and Back as a person presses it. */
 function ownHistory() {
   const hist = dom.history;
   const kept = { push: hist.pushState, replace: hist.replaceState, back: hist.back, state: Object.getOwnPropertyDescriptor(hist, 'state') };
@@ -341,11 +343,11 @@ function ownHistory() {
   let at = 0;
   Object.defineProperty(hist, 'state', { configurable: true, get: () => list[at]?.state ?? null });
   hist.pushState = (state: unknown) => {
-    list.splice(at + 1, list.length, { state });
+    list.splice(at + 1, list.length, { state: structuredClone(state) });
     at += 1;
   };
   hist.replaceState = (state: unknown) => {
-    list[at] = { state };
+    list[at] = { state: structuredClone(state) };
   };
   const step = () => {
     at = Math.max(0, at - 1);
@@ -393,6 +395,106 @@ test('without a close watcher, Back through the one step of history goes back a 
     await wait(60);
     assert.equal(hist.at, 0, 'nothing more taken back');
   } finally {
+    hist.restore();
+  }
+});
+
+/** Two pickers, each opened from its button and told of nothing about the other. */
+function Picker({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement | null>(null);
+  return h('div', null, h('button', { id, ref: anchor, onClick: () => setOpen(true) }), h(ColourPicker, { label: id, anchor, open, onOpenChange: setOpen, value: { value: '#3cb4c8' }, onCommit() {} }));
+}
+const Pickers = () => h('div', null, h(Picker, { id: 'picker1' }), h(Picker, { id: 'picker2' }));
+/** A press on a button, which gives it the keyboard as a browser does. */
+const pressOn = (id: string): void => {
+  const el = dom.document.querySelector<HTMLElement>(id)!;
+  act(() => el.focus());
+  tap(el);
+};
+/** Until the page's own timers have done it, however slowly they run. */
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !done(); i += 1) await wait(5);
+}
+
+test('a sheet that stays takes the system’s Back, by a close watcher and by the step of history; what stands above it first', async () => {
+  // The number pad of a dial in the picker is a modal sheet over it: its Back is its own, the next the picker's.
+  const openPad = async () => {
+    pressOn('#picker1');
+    tap(dom.document.querySelector('.pu-dial__figure')!);
+    await until(() => dom.document.querySelector('.pu-pad') !== null);
+    assert.equal(dom.document.querySelectorAll('.pu-sheet:not([data-closing])').length, 2);
+  };
+  const above = () => [dom.document.querySelector('.pu-sheet:not([data-closing]) .pu-pad') !== null, dom.document.querySelector('.pu-sheet:not([data-closing]) .pu-colourpicker') !== null];
+  FakeWatcher.made = [];
+  (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher = FakeWatcher;
+  const live = () => FakeWatcher.made.filter((w) => !w.destroyed);
+  try {
+    const m = mount(touch(h(Pickers)));
+    await openPad();
+    assert.equal(live().length, 2);
+    act(() => live().at(-1)!.onclose?.());
+    assert.deepEqual(above(), [false, true]);
+    act(() => live().at(-1)!.onclose?.());
+    assert.deepEqual(above(), [false, false]);
+    same(active(), m.find('#picker1'));
+    assert.equal(live().length, 0);
+    m.unmount();
+  } finally {
+    delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
+  }
+  const hist = ownHistory();
+  try {
+    const m = mount(touch(h(Pickers)));
+    await openPad();
+    assert.equal(hist.at, 1, 'one step for both');
+    hist.pressBack();
+    assert.deepEqual([above(), hist.at], [[false, true], 1]);
+    hist.pressBack();
+    assert.deepEqual([above(), hist.at], [[false, false], 0]);
+    same(active(), m.find('#picker1'));
+  } finally {
+    hist.restore();
+  }
+});
+
+test('a second picker that closes the first leaves one step for Back, and closed by hand it takes that step away', async () => {
+  const hist = ownHistory();
+  try {
+    const m = mount(touch(h(Pickers)));
+    const open = () => [1, 2].map((n) => m.find(`#picker${n}`)!.getAttribute('data-state'));
+    pressOn('#picker1');
+    pressOn('#picker2');
+    assert.deepEqual([open(), hist.at], [['closed', 'open'], 1]);
+    await wait(30);
+    assert.equal(hist.at, 1, 'the first took none with it');
+    hist.pressBack();
+    assert.deepEqual([open(), hist.at], [['closed', 'closed'], 0], 'and left none behind');
+    pressOn('#picker1');
+    pressOn('#picker2');
+    typeKey(active()!, 'Escape');
+    assert.deepEqual(open(), ['closed', 'closed']);
+    await until(() => hist.at === 0);
+    assert.deepEqual([hist.at, hist.state], [0, { app: 'here' }]);
+  } finally {
+    hist.restore();
+  }
+});
+
+test('a sheet neither modal nor staying leaves Back to the page', () => {
+  FakeWatcher.made = [];
+  const hist = ownHistory();
+  try {
+    const m = mount(touch(h(Popover, { label: 'Settings', trigger: h('button', { id: 'plain' }), children: h('button') }), h(Sheet, { defaultDetent: 'half', title: 'Panel', children: 'x' })));
+    tap(m.find('#plain')!);
+    assert.equal(dom.document.querySelectorAll('.pu-sheet:not([data-closing])').length, 2);
+    assert.equal(hist.at, 0);
+    (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher = FakeWatcher;
+    tap(m.find('#plain')!);
+    tap(m.find('#plain')!);
+    assert.equal(FakeWatcher.made.length, 0);
+  } finally {
+    delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
     hist.restore();
   }
 });

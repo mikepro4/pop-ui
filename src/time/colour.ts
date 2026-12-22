@@ -9,8 +9,10 @@ type Lab = [number, number, number];
 /** A colour in OKLab: lightness, then the two opposing axes (green to red, blue to yellow). */
 export type Oklab = Lab;
 
-const linearOf = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-const gammaOf = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055);
+/** An sRGB level of 0 to 1 as light (linear). */
+export const linearOf = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+/** Light (linear) as an sRGB level; a little under 0 or over 1 where a screen cannot show it. */
+export const gammaOf = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055);
 
 /** 8-bit sRGB channels to OKLab. */
 export function toLab(r8: number, g8: number, b8: number): Lab {

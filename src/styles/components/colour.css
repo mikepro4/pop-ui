@@ -1,0 +1,655 @@
+/*
+ * The colour parts: Swatch, ColourPicker, ColourValue.
+ *
+ * Swatch: a colour as a shape of its place's size (--pu-swatch-size), a squircle or a true circle, with an even 1 px ring
+ * of the theme's ink inside it so that a colour near the ground's still has an edge. Every other ring is outside the
+ * shape, the ground showing between, so its box never changes.
+ *
+ *   clear      over a checker of 4 px squares, its opaque colour in the start half
+ *   mixed      split along the diagonal: this colour and another, or the checker for the others
+ *   hover      a pressable one's ground one step of fill; pressed, it gives by the scope's press scale
+ *   linked     1.5 px of the accent, 2 px outside
+ *   chosen     2 px of ink 1, 2 px outside; with linked, round the accent's
+ *   focus      the focus ring, outside whatever rings it has
+ *   disabled   at 40%
+ *
+ * ColourPicker: 224 px across in a popover of 240, as wide as its sheet under a finger. A field and strips whose puck and
+ * thumbs stand 8 px in at the ends (their paint too), so that none is ever cut. The puck: white, then a dark ring outside
+ * it, seen on any colour; held, 2 px larger. Under the code a line is kept for what is said of it, so nothing moves.
+ *
+ * ColourValue: the well, as every value's: hover one step up, pressed while its picker is open, the ring inside for focus,
+ * the danger's for an error, tinted with the key colour when keyed. Under a finger one line of 52 px, the whole of it but
+ * the key slot its target.
+ */
+
+@layer pop-ui.components {
+  .pu-swatch {
+    --pu-swatch-ring-gap: 2px;
+    /* How far its rings reach: what the focus ring stands outside of. */
+    --pu-swatch-rings: 0px;
+    --pu-swatch-corner: calc(var(--pu-swatch-size) * 5 / 16 * var(--pu-radius-scale));
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--pu-swatch-size);
+    height: var(--pu-swatch-size);
+    vertical-align: middle;
+
+    &[data-press] {
+      min-width: var(--pu-target);
+      min-height: var(--pu-target);
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: var(--pu-cursor-arrow);
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    &[data-linked] {
+      --pu-swatch-rings: calc(var(--pu-swatch-ring-gap) + var(--pu-focus-width));
+    }
+
+    &[data-chosen] {
+      --pu-swatch-rings: calc(var(--pu-swatch-ring-gap) + 2px);
+    }
+
+    &[data-chosen][data-linked] {
+      --pu-swatch-rings: calc(var(--pu-swatch-ring-gap) * 2 + var(--pu-focus-width) + 2px);
+    }
+
+    &:is(:disabled, [aria-disabled]) {
+      opacity: 0.4;
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+  }
+
+  .pu-swatch__shape {
+    --pu-swatch-colour: transparent;
+    --pu-swatch-whole: transparent;
+    --pu-swatch-other: transparent;
+    --pu-swatch-checker: repeating-conic-gradient(var(--pu-swatch-check-a) 0 25%, var(--pu-swatch-check-b) 0 50%) 0 0 / 8px 8px;
+    position: relative;
+    display: block;
+    width: var(--pu-swatch-size);
+    height: var(--pu-swatch-size);
+    border-radius: var(--pu-swatch-corner);
+    background: var(--pu-swatch-colour);
+    box-shadow: inset 0 0 0 1px var(--pu-swatch-edge);
+    transition: scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-swatch[data-shape="circle"] > .pu-swatch__shape {
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+  }
+
+  .pu-swatch[data-clear] > .pu-swatch__shape {
+    background:
+      linear-gradient(to right, var(--pu-swatch-whole) 50%, transparent 50%),
+      linear-gradient(var(--pu-swatch-colour) 0 100%),
+      var(--pu-swatch-checker);
+  }
+
+  .pu-swatch[data-clear]:dir(rtl) > .pu-swatch__shape {
+    background:
+      linear-gradient(to left, var(--pu-swatch-whole) 50%, transparent 50%),
+      linear-gradient(var(--pu-swatch-colour) 0 100%),
+      var(--pu-swatch-checker);
+  }
+
+  .pu-swatch[data-mixed] > .pu-swatch__shape {
+    background:
+      linear-gradient(to bottom right, var(--pu-swatch-colour) calc(50% - 0.25px), var(--pu-swatch-other) calc(50% + 0.25px)),
+      var(--pu-swatch-checker);
+  }
+
+  /* The accent's ring, then the ink's: each its own box round the shape. */
+  .pu-swatch[data-linked] > .pu-swatch__shape::before,
+  .pu-swatch[data-chosen] > .pu-swatch__shape::after {
+    --pu-swatch-away: calc(var(--pu-swatch-ring-gap) + var(--pu-swatch-ring));
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--pu-swatch-away));
+    border: var(--pu-swatch-ring) solid var(--pu-accent);
+    border-radius: calc(var(--pu-swatch-corner) + var(--pu-swatch-away));
+    pointer-events: none;
+  }
+
+  .pu-swatch > .pu-swatch__shape::before {
+    --pu-swatch-ring: var(--pu-focus-width);
+  }
+
+  .pu-swatch > .pu-swatch__shape::after {
+    --pu-swatch-ring: 2px;
+  }
+
+  .pu-swatch[data-chosen] > .pu-swatch__shape::after {
+    inset: calc(-1 * var(--pu-swatch-rings));
+    border-color: var(--pu-ink-1);
+    border-radius: calc(var(--pu-swatch-corner) + var(--pu-swatch-rings));
+  }
+
+  .pu-swatch[data-shape="circle"] > .pu-swatch__shape::before,
+  .pu-swatch[data-shape="circle"] > .pu-swatch__shape::after {
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+  }
+
+  /* The ground under a pressable one, 3 px past its shape: it meets no neighbour 8 px away. */
+  .pu-swatch[data-press]::before {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--pu-swatch-size)) / 2 - 3px);
+    border-radius: calc(var(--pu-swatch-corner) + 3px);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-swatch[data-press][data-shape="circle"]::before {
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+  }
+
+  .pu-swatch[data-press]:hover:not(:disabled, [aria-disabled])::before {
+    background: var(--pu-well-hover);
+  }
+
+  .pu-swatch[data-press]:active:not(:disabled, [aria-disabled]) > .pu-swatch__shape {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-swatch:focus-visible > .pu-swatch__shape {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: calc(var(--pu-swatch-rings) + var(--pu-swatch-ring-gap));
+  }
+
+  /* -------------------------------------------------------------------------------------------- the picker */
+
+  .pu-colourpicker {
+    /* Written by the picker: its places (0 to 1), the pure hue, the colour with no opacity. */
+    --pu-colourpicker-x: 0;
+    --pu-colourpicker-y: 1;
+    --pu-colourpicker-h: 0;
+    --pu-colourpicker-a: 1;
+    --pu-colourpicker-hue: transparent;
+    --pu-colourpicker-whole: transparent;
+
+    --pu-colourpicker-width: 240px;
+    --pu-colourpicker-puck: 14px;
+    --pu-colourpicker-inset: calc(var(--pu-colourpicker-puck) / 2 + 1px);
+    --pu-swatch-size: 24px;
+
+    display: grid;
+    gap: 8px;
+    width: calc(var(--pu-colourpicker-width) - 2 * var(--pu-panel-pad));
+    max-width: 100%;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    user-select: none;
+    -webkit-user-select: none;
+
+    &[data-touch] {
+      --pu-swatch-size: 44px;
+      width: auto;
+      -webkit-touch-callout: none;
+    }
+  }
+
+  /* The rings of a swatch at an end stand in the popover's own inset, which its body would cut. */
+  .pu-popover__body:has(> .pu-colourpicker) {
+    margin: calc(-1 * var(--pu-panel-pad));
+    padding: var(--pu-panel-pad);
+  }
+
+  .pu-colourpicker__named,
+  .pu-colourpicker__group {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pu-colourpicker__title {
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.2 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Their targets stand 8 px apart; the first one's shape, not its target, at the picker's edge. */
+  .pu-colourpicker__swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-inline: calc((var(--pu-swatch-size) - max(var(--pu-swatch-size), var(--pu-target))) / 2);
+  }
+
+  .pu-colourpicker__slides {
+    display: grid;
+    gap: 4px;
+  }
+
+  .pu-colourpicker[data-touch] .pu-colourpicker__slides {
+    gap: 8px;
+  }
+
+  .pu-colourpicker__slide {
+    position: relative;
+    display: block;
+    direction: ltr;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Where its values stand: from the middle of a puck at one end to the middle of one at the other. */
+  .pu-colourpicker__area {
+    position: absolute;
+    inset: var(--pu-colourpicker-inset);
+    display: block;
+    pointer-events: none;
+  }
+
+  .pu-colourpicker__puck {
+    position: absolute;
+    width: var(--pu-colourpicker-puck);
+    height: var(--pu-colourpicker-puck);
+    border: 1.5px solid var(--pu-colourpicker-ring);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-colourpicker-whole);
+    box-shadow: 0 0 0 1px var(--pu-colourpicker-ring-out);
+    translate: -50% -50%;
+  }
+
+  .pu-colourpicker__slide[data-dragging] {
+    --pu-colourpicker-puck: 16px;
+    /* The puck grows where it stands: the places do not move. */
+    --pu-colourpicker-inset: 8px;
+  }
+
+  .pu-colourpicker__field {
+    height: var(--pu-colourpicker-field);
+    margin-block-end: 4px;
+    border-radius: var(--pu-radius-lg);
+    background:
+      linear-gradient(to top, #000 var(--pu-colourpicker-inset), rgb(0 0 0 / 0) calc(100% - var(--pu-colourpicker-inset))),
+      linear-gradient(to right, #fff var(--pu-colourpicker-inset), rgb(255 255 255 / 0) calc(100% - var(--pu-colourpicker-inset))),
+      var(--pu-colourpicker-hue);
+    cursor: var(--pu-cursor-aim);
+  }
+
+  .pu-colourpicker[data-touch] .pu-colourpicker__field {
+    margin-block-end: 0;
+  }
+
+  .pu-colourpicker__field > .pu-colourpicker__area > .pu-colourpicker__puck {
+    top: calc(var(--pu-colourpicker-y) * 100%);
+    left: calc(var(--pu-colourpicker-x) * 100%);
+  }
+
+  /* A strip: 12 px drawn in the middle of 24 to hit; under a finger all of it is drawn. */
+  .pu-colourpicker__strip {
+    height: max(24px, var(--pu-colourpicker-strip));
+    border-radius: calc(var(--pu-radius-lg) * 0.86);
+    cursor: var(--pu-cursor-resize-ew);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: calc((max(24px, var(--pu-colourpicker-strip)) - var(--pu-colourpicker-strip)) / 2) 0;
+      border-radius: calc(var(--pu-radius-lg) * 0.86);
+      background: var(--pu-colourpicker-rail);
+      box-shadow: inset 0 0 0 1px var(--pu-swatch-edge);
+    }
+
+    & > .pu-colourpicker__area {
+      inset-block: 0;
+    }
+
+    & .pu-colourpicker__puck {
+      top: 50%;
+    }
+  }
+
+  .pu-colourpicker__hues {
+    --pu-colourpicker-sixth: calc((100% - 2 * var(--pu-colourpicker-inset)) / 6);
+    --pu-colourpicker-rail: linear-gradient(
+      to right,
+      #f00 var(--pu-colourpicker-inset),
+      #ff0 calc(var(--pu-colourpicker-inset) + var(--pu-colourpicker-sixth)),
+      #0f0 calc(var(--pu-colourpicker-inset) + 2 * var(--pu-colourpicker-sixth)),
+      #0ff calc(var(--pu-colourpicker-inset) + 3 * var(--pu-colourpicker-sixth)),
+      #00f calc(var(--pu-colourpicker-inset) + 4 * var(--pu-colourpicker-sixth)),
+      #f0f calc(var(--pu-colourpicker-inset) + 5 * var(--pu-colourpicker-sixth)),
+      #f00 calc(100% - var(--pu-colourpicker-inset))
+    );
+
+    & .pu-colourpicker__puck {
+      left: calc(var(--pu-colourpicker-h) * 100%);
+      background: var(--pu-colourpicker-hue);
+    }
+  }
+
+  .pu-colourpicker__clear {
+    --pu-colourpicker-rail:
+      linear-gradient(to right, transparent var(--pu-colourpicker-inset), var(--pu-colourpicker-whole) calc(100% - var(--pu-colourpicker-inset))),
+      repeating-conic-gradient(var(--pu-swatch-check-a) 0 25%, var(--pu-swatch-check-b) 0 50%) 0 0 / 8px 8px;
+
+    & .pu-colourpicker__puck {
+      left: calc(var(--pu-colourpicker-a) * 100%);
+      background: color-mix(in srgb, var(--pu-colourpicker-whole) calc(var(--pu-colourpicker-a) * 100%), var(--pu-ground-raised));
+    }
+  }
+
+  /* What a finger covers, over it: the colour reached and its code. */
+  .pu-colourpicker__loupe {
+    --pu-colourpicker-glass: transparent;
+    position: absolute;
+    z-index: var(--pu-z-raised);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding-inline: 8px 12px;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-number);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    translate: -50% -50%;
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .pu-colourpicker__glass {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-colourpicker-glass);
+    box-shadow: inset 0 0 0 1px var(--pu-swatch-edge);
+  }
+
+  .pu-colourpicker__code {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-block-end: 8px;
+
+    & > .pu-textfield {
+      flex: 1;
+    }
+
+    /* The words of a code that is no colour stand on the line kept under it. */
+    & > .pu-textfield > .pu-field__hint,
+    & > .pu-colourpicker__note {
+      position: absolute;
+      inset-block-start: 100%;
+      inset-inline: 0;
+      overflow: hidden;
+      color: var(--pu-ink-2);
+      font: var(--pu-font-caption);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & > .pu-textfield > .pu-field__hint {
+      color: var(--pu-danger);
+    }
+
+    & .pu-textfield__trailing {
+      min-width: 0;
+      max-width: 50%;
+    }
+
+    /* A code reads from its # on in any page. */
+    & .pu-textfield__input {
+      direction: ltr;
+    }
+
+    &:dir(rtl) .pu-textfield__input {
+      text-align: right;
+    }
+  }
+
+  .pu-colourpicker[data-touch] .pu-colourpicker__code {
+    min-height: 52px;
+    margin-block-end: 14px;
+    --pu-swatch-size: 28px;
+  }
+
+  .pu-colourpicker__now,
+  .pu-colourpicker__before {
+    display: grid;
+    flex: none;
+  }
+
+  .pu-colourpicker__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The colour followed wears the accent's ring alone: with the ink's round it, it would meet its neighbour. */
+  .pu-colourpicker__swatches > .pu-swatch[data-linked] > .pu-swatch__shape::after {
+    display: none;
+  }
+
+  /* Three numbers across, each with its letter, a decimal and its unit: closer in than a value's in a row. */
+  .pu-colourpicker__numbers {
+    --pu-value-prefix: 18px;
+    --pu-value-pad: 5px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+
+    &[data-four] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .pu-colourpicker__dials {
+    display: grid;
+    gap: 4px;
+  }
+
+  /* A dial's scale here is a ribbon of the colours it leads to, its strokes standing over it: strokes in a dark colour
+     alone would not be seen. */
+  .pu-colourpicker__dials .pu-dial__ruler {
+    background-image: none;
+  }
+
+  .pu-colourpicker__dials .pu-dial__scale {
+    background-position:
+      0 calc(100% - 13px),
+      0 calc(100% - 13px);
+  }
+
+  /* The hue's goes round: its strokes are counted from the needle. */
+  .pu-colourpicker__dials .pu-dial__ruler:not([data-bounded]) .pu-dial__scale {
+    background-position:
+      calc(2400px - var(--pu-dial-x)) calc(100% - 13px),
+      calc(2400px - var(--pu-dial-x)) calc(100% - 13px);
+  }
+
+  .pu-colourpicker__dials .pu-dial__paint {
+    inset-block-start: auto;
+    height: 10px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px var(--pu-swatch-edge);
+    mask-image: none;
+  }
+
+  /* --------------------------------------------------------------------------------------------- the value */
+
+  .pu-colourvalue {
+    --pu-colourvalue-pad: 0 6px 0 4px;
+    --pu-swatch-size: var(--pu-colourvalue-swatch);
+  }
+
+  .pu-colourvalue__field,
+  .pu-colourvalue__still {
+    width: 100%;
+    height: var(--pu-value-height);
+    margin: 0;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-well);
+  }
+
+  .pu-colourvalue__field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: var(--pu-colourvalue-pad);
+    color: var(--pu-ink-1);
+    font: var(--pu-font-number);
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    cursor: var(--pu-cursor-arrow);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:dir(rtl) {
+      padding-inline: 4px 6px;
+    }
+
+    &:hover:not(:disabled, [aria-disabled]) {
+      background: var(--pu-well-hover);
+    }
+  }
+
+  .pu-colourvalue[data-keyed="some"] > .pu-colourvalue__field {
+    background: var(--pu-key-soft);
+  }
+
+  .pu-colourvalue > .pu-colourvalue__field:is([aria-expanded="true"], :active):not(:disabled, [aria-disabled]) {
+    background: var(--pu-press);
+  }
+
+  .pu-colourvalue[data-state="error"] > .pu-colourvalue__field:not(:focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
+
+  .pu-colourvalue[data-state="disabled"] > .pu-colourvalue__field {
+    opacity: 0.4;
+  }
+
+  .pu-colourvalue__words {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &[data-quiet] {
+      color: var(--pu-ink-3);
+    }
+  }
+
+  .pu-colourvalue__share {
+    flex: none;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Under a finger, in its row: the name, then the swatch and the code at the end, on one line. The field's target is
+     the row's, but for the key slot. */
+  .pu-value-row__grid:has(> .pu-value-row__control > .pu-colourvalue[data-touch]) {
+    grid-template-columns: minmax(0, 1fr) auto var(--pu-row-key);
+    grid-template-areas: "head control key";
+  }
+
+  .pu-value-row__control > .pu-colourvalue[data-touch] > .pu-colourvalue__field {
+    gap: 8px;
+    background: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline: 0 calc(var(--pu-row-inset) + var(--pu-row-key) + var(--pu-row-gap));
+    }
+
+    &:is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled]) {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-value-row__control > .pu-colourvalue[data-touch] .pu-colourvalue__words {
+    max-width: 40vw;
+  }
+
+  /* A contrast theme keeps a colour's own; every ring and edge is the system's. */
+  @media (forced-colors: active) {
+    .pu-swatch__shape {
+      border: 1px solid CanvasText;
+      box-shadow: none;
+      forced-color-adjust: none;
+    }
+
+    .pu-swatch[data-linked] > .pu-swatch__shape::before {
+      border-color: LinkText;
+    }
+
+    .pu-swatch[data-chosen] > .pu-swatch__shape::after {
+      border-color: CanvasText;
+    }
+
+    .pu-swatch:focus-visible {
+      outline: none;
+    }
+
+    .pu-swatch:focus-visible > .pu-swatch__shape {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-colourpicker__field,
+    .pu-colourpicker__strip::before,
+    .pu-colourpicker__puck,
+    .pu-colourpicker__glass,
+    .pu-colourpicker__dials .pu-dial__paint {
+      forced-color-adjust: none;
+    }
+
+    .pu-colourpicker__field,
+    .pu-colourpicker__strip::before,
+    .pu-colourpicker__loupe {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-colourvalue__field,
+    .pu-colourvalue__still {
+      border: 1px solid ButtonText;
+      color: ButtonText;
+    }
+
+    .pu-colourvalue[data-state="error"] > .pu-colourvalue__field {
+      border-width: 2px;
+    }
+
+    .pu-colourvalue__field:is(:disabled, [aria-disabled]) {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+}

@@ -115,6 +115,9 @@ export type SheetSteer = {
   holds?(node: Node): boolean;
   /** A press outside a sheet that is not modal. */
   outside?(): void;
+  /** The system's Back closes it though it is not modal: it stays while the page under it is used, and Back would
+   *  otherwise leave the page. */
+  takesBack?: boolean;
 };
 export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -521,10 +524,11 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     return () => surface?.removeEventListener('transitionend', moved);
   }, [insets.keyboard, insets.height]);
 
-  // The system's Back closes the top modal sheet: a close watcher where there is one, else the one step of history the
-  // modal sheets of the window share (back-step.ts).
+  // The system's Back closes the top sheet that takes it (a modal one, or one whose part says so): a close watcher
+  // where there is one, else the one step of history those sheets of the window share (back-step.ts).
+  const takesBack = modal || steer?.takesBack === true;
   useEffect(() => {
-    if (!modal || !open || !client) return;
+    if (!takesBack || !open || !client) return;
     const w = doc()?.defaultView;
     if (!w) return;
     const Watcher = (w as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
@@ -535,7 +539,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     }
     return holdBackStep(w, systemBack);
     // A Back the part used is spent (the watcher has closed, the step is gone): listening again takes a new one.
-  }, [modal, open, client, backs]);
+  }, [takesBack, open, client, backs]);
 
   // ⇥ is held inside a modal sheet.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {

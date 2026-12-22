@@ -87,3 +87,18 @@ export { ValueRange } from '../react/value-range.ts';
 export type { ValueRangeProps } from '../react/value-range.ts';
 export { NUMBERS_MESSAGES } from '../react/numbers-messages.ts';
 export type { NumbersMessages } from '../react/numbers-messages.ts';
+// Colour: a swatch, the picker, and a colour in its row; the consumer's named colours given once to all of them; and
+// colour's arithmetic, which needs neither React nor a page.
+export { Swatch } from '../react/swatch.ts';
+export type { SwatchProps } from '../react/swatch.ts';
+export { ColourPicker } from '../react/colour-picker.ts';
+export type { ColourOffers, ColourPickerProps } from '../react/colour-picker.ts';
+export type { PickFromScreen } from '../react/screen-pick.ts';
+export { ColourValue } from '../react/colour-value.ts';
+export type { ColourValueProps } from '../react/colour-value.ts';
+export { PaletteProvider, resolveColour, usePalette } from '../react/palette-context.ts';
+export type { LinkedColour, PaletteColour } from '../react/palette-context.ts';
+export { COLOUR_MESSAGES } from '../react/colour-messages.ts';
+export type { ColourMessages } from '../react/colour-messages.ts';
+export { contrast, fromHsv, fromOklab, fromOklch, inGamut, mostChroma, parseColour, toGamut, toHex, toHsv, toOklab, toOklch } from '../colour/colour.ts';
+export type { Hsv, Oklab, Oklch, Rgba } from '../colour/colour.ts';

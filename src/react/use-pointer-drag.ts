@@ -29,6 +29,12 @@ export type PointerDragOptions = {
   units?: 'px' | 'share';
   /** Travel before a drag starts, in the element's own pixels. Default 3 for a mouse or pen, 8 for a finger. */
   slop?: number;
+  /**
+   * The press is the drag's start, with no slop and no travel asked for: what is under the pointer is given at once (a
+   * colour's field, a strip), and a press let go where it was is a whole drag, its end told with `moved` true. Default
+   * false.
+   */
+  fromPress?: boolean;
   axis?: 'x' | 'y' | 'both';
   /** A touch that starts this near a side of the screen starts nothing (the system's swipe). Default 16. */
   edge?: number;
@@ -229,6 +235,24 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
     if (!s.frame) s.frame = s.view.requestAnimationFrame(() => flush(s));
   };
 
+  /** The drag begins: false when it was refused. */
+  const start = (s: Live, at: DragAt): boolean => {
+    if (read().onStart?.(at) === false) {
+      finish(s);
+      return false;
+    }
+    s.started = true;
+    markDragging(s.pointerId, true);
+    try {
+      s.element.setPointerCapture(s.pointerId);
+      s.captured = true;
+    } catch {
+      // A pointer the browser no longer knows: the drag goes on without capture.
+    }
+    s.element.setAttribute('data-dragging', '');
+    return true;
+  };
+
   const move = (event: PointerEvent): void => {
     const s = live;
     if (!s || event.pointerId !== s.pointerId || event === s.seen) return;
@@ -261,19 +285,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
           return;
         }
       }
-      if (options.onStart?.(at) === false) {
-        finish(s);
-        return;
-      }
-      s.started = true;
-      markDragging(s.pointerId, true);
-      try {
-        s.element.setPointerCapture(s.pointerId);
-        s.captured = true;
-      } catch {
-        // A pointer the browser no longer knows: the drag goes on without capture.
-      }
-      s.element.setAttribute('data-dragging', '');
+      if (!start(s, at)) return;
     }
     schedule(s, pointOf(s, event));
   };
@@ -395,6 +407,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       if (process.env.NODE_ENV !== 'production') warnTouchAction(element, view, options);
     } catch {}
     options.onPress?.(pointOf(s, event));
+    if (options.fromPress && live === s && start(s, pointOf(s, event))) schedule(s, pointOf(s, event));
   };
 
   return {

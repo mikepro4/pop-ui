@@ -3,6 +3,7 @@
 // own parts need keeps them in a module of its own and takes a replacement here (`ease`: the easing parts';
 // `timeline`: the timeline's; `picture`: the picture's parts'; `frame`: the editor's frame).
 import type { ChoiceMessages } from './choice-messages.ts';
+import type { ColourMessages } from './colour-messages.ts';
 import type { EaseMessages } from './ease-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
@@ -79,6 +80,8 @@ export type Messages = {
   lists?: Partial<ListsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
+  /** The colour parts' words (Swatch, ColourPicker, ColourValue); theirs are in colour-messages.ts. */
+  colour?: Partial<ColourMessages>;
 };
 
 export const MESSAGES: Messages = {

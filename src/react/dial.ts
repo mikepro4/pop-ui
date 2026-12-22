@@ -140,6 +140,9 @@ export type DialInside = {
   from?: number;
   /** A range that closes on itself: brings a value past an end in at the other, however it got there. */
   bring?: (value: number) => number;
+  /** Filled by the Dial: lets go of whatever it has in hand (a running scale, a finger's turn, a run of minus and
+   *  plus), for a part that has ended that gesture itself and hears no more of it. */
+  letGo?: { current: (() => void) | null };
 };
 
 export function DialBase(props: DialProps & DialInside): JSX.Element {
@@ -498,6 +501,16 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       };
     },
   });
+  if (props.letGo)
+    props.letGo.current = () => {
+      stopRun('cancel');
+      drag.cancel();
+      const steps = stepRun.current;
+      if (!steps) return;
+      clearTimeout(steps.timer);
+      stepRun.current = null;
+      cancel(steps);
+    };
   // One ref for the ruler for as long as the dial lives: a new one each render would hand the element to the drag
   // again, and the drag listens to it natively (its listeners would pile up with every render).
   const rulerRef = useMemo(() => joinRefs<HTMLDivElement | null>(ruler, drag.ref), [drag.ref]);
