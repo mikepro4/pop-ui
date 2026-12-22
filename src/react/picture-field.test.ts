@@ -425,6 +425,42 @@ test('a zone of the application’s own gets what it takes, whole: beside the fi
   page.gone();
 });
 
+test('a zone over the whole page that begins to listen only once a drag is in it is heard before the field, and gets its file', () => {
+  const p = setup();
+  const page = around('<div id="ground"></div>');
+  const heard: string[] = [];
+  const over = (event: Event): void => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    (event as DragEvent).dataTransfer!.dropEffect = 'copy';
+  };
+  const drop = (event: Event): void => {
+    if (!event.defaultPrevented) heard.push('page');
+    event.preventDefault();
+  };
+  // The field listens at the window from the moment the file is over it: both of the zone's come after that.
+  send(p.field(), 'dragenter', carrying([FILE()]));
+  dom.addEventListener('dragover', over);
+  const beside = carrying([FILE()]);
+  send(page.at('ground'), 'dragover', beside);
+  assert.equal(beside.dropEffect, 'copy', 'not refused by the field before the zone has heard it');
+  dom.addEventListener('drop', drop);
+  send(page.at('ground'), 'drop', carrying([FILE()]));
+  assert.deepEqual(heard, ['page'], 'one that listens for the drop only after the last move gets it too');
+  dom.removeEventListener('dragover', over);
+  dom.removeEventListener('drop', drop);
+  // With no zone there, what is let go beside the field is still not opened; and on it, it is the field's, once.
+  send(p.field(), 'dragenter', carrying([FILE()]));
+  assert.ok(send(page.at('ground'), 'dragover', carrying([FILE()])).defaultPrevented);
+  assert.ok(send(page.at('ground'), 'drop', carrying([FILE()])).defaultPrevented);
+  assert.equal(p.got.length, 0);
+  send(p.field(), 'dragenter', carrying([FILE()]));
+  send(p.field(), 'dragover', carrying([FILE()]));
+  send(p.field(), 'drop', carrying([FILE()]));
+  assert.equal(p.got.length, 1);
+  page.gone();
+});
+
 test('what is let go outside the window or given up is forgotten when the pointer moves again, and nothing is left when the field goes', () => {
   const p = setup();
   const page = around('<div id="ground"></div>');

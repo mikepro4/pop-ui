@@ -144,6 +144,11 @@
     padding-left: 0;
   }
 
+  .pu-value__prefix + .pu-value__input:dir(rtl) {
+    padding-right: 0;
+    padding-left: var(--pu-value-pad);
+  }
+
   .pu-value__input::placeholder {
     color: var(--pu-ink-3);
     opacity: 1;
@@ -174,9 +179,22 @@
     pointer-events: none;
   }
 
+  /* Its room is at the well's end, which is the left one there. */
+  .pu-value__unit:dir(rtl) {
+    padding-right: 0;
+    padding-left: var(--pu-value-pad);
+  }
+
   /* ---------------------------------------------------------------------------------------------- the track */
 
+  /* A track runs from left to right in any page, and its number, with the unit after it, stands at its right end. */
+  .pu-value[data-look="track"] .pu-value__unit:dir(rtl) {
+    padding-right: var(--pu-value-pad);
+    padding-left: 0;
+  }
+
   .pu-value[data-look="track"] > .pu-value__well {
+    direction: ltr;
     overflow: hidden;
     touch-action: pan-y;
     user-select: none;

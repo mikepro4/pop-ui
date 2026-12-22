@@ -183,6 +183,17 @@ test('Value: a number, a typed number and its unit read left to right in any pag
   assert.equal(decl('.pu-value__input:dir(rtl)', 'text-align'), 'right', 'a field in a right-to-left page stands at its start');
 });
 
+test('Value: in a right-to-left page the unit keeps its room to the well’s edge and a prefix its nearness to the number; a track runs as in any page', () => {
+  const sides = (selector: string): (string | undefined)[] => [decl(selector, 'padding-left'), decl(selector, 'padding-right')];
+  const pad = 'var(--pu-value-pad)';
+  assert.deepEqual(sides('.pu-value__unit'), [undefined, pad]);
+  assert.deepEqual(sides('.pu-value__unit:dir(rtl)'), [pad, '0'], 'its well ends at the left there');
+  assert.deepEqual(sides('.pu-value__prefix + .pu-value__input'), ['0', undefined]);
+  assert.deepEqual(sides('.pu-value__prefix + .pu-value__input:dir(rtl)'), [pad, '0'], 'the prefix is at its right');
+  assert.equal(decl('.pu-value[data-look="track"] > .pu-value__well', 'direction'), 'ltr', 'its fill begins at the left, so its number ends at the right');
+  assert.deepEqual(sides('.pu-value[data-look="track"] .pu-value__unit:dir(rtl)'), ['0', pad]);
+});
+
 test('ValueRow: the name’s ink for each state, and the empty diamond shown on hover and focus', () => {
   for (const mark of ['data-changed', 'data-keyed', 'data-state="scrubbing"', 'data-disabled']) has(new RegExp(`\\.pu-value-row\\[${mark.replace(/[[\]"]/g, '\\$&')}\\] \\.pu-value-row__name`), mark);
   has(/\.pu-value-row\[data-stacked\]/, 'stacked');

@@ -66,12 +66,13 @@ test('under a finger Focus’s picture is held to 60% of the window’s height, 
     const held = props(blockOf(sheets, PRELUDE[scope])).get('--pu-focuspoint-held')!;
     const sum = rule
       .replaceAll('var(--pu-focuspoint-picture-most)', `(${most})`)
-      .replaceAll('var(--pu-viewport-h)', String(window))
+      .replaceAll(/([\d.]+)svh/g, (_, share: string) => `(${window} * ${share} / 100)`)
       .replaceAll('var(--pu-focuspoint-ratio)', String(ratio))
       .replaceAll('var(--pu-focuspoint-held)', held)
       .replaceAll('100%', String(place))
       .replaceAll('calc(', '(')
       .replaceAll('max(', 'Math.max(');
+    // Not in --pu-viewport-h either, which a keyboard shortens: the picture would be another size under the hand.
     assert.match(sum, /^([\d\s.+\-*/(),]|Math\.max)+$/, sum);
     return new Function(`return ${sum};`)() as number;
   };

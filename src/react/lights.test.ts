@@ -1388,13 +1388,14 @@ test('the picture is held to the window’s height under a finger only: at a des
     const max = /max-width: ([^;]+);/.exec(rule)![1]!;
     const sum = max
       .replaceAll('var(--pu-lights-picture-most)', `(${most})`)
-      .replaceAll('var(--pu-viewport-h)', '500')
+      .replaceAll(/([\d.]+)svh/g, (_, share: string) => `(500 * ${share} / 100)`)
       .replaceAll('var(--pu-lights-ratio)', String(16 / 9))
       .replaceAll('var(--pu-lights-strip)', String(strip))
       .replaceAll('100%', '600')
       .replaceAll('calc(', '(')
       .replaceAll('max(', 'Math.max(')
       .replaceAll('min(', 'Math.min(');
+    // Not in --pu-viewport-h either, which a keyboard shortens: the picture would be another size under the hand.
     assert.match(sum, /^([\d\s.+\-*/(),]|Math\.max|Math\.min)+$/, sum);
     return Math.round(new Function(`return ${sum};`)() as number);
   };

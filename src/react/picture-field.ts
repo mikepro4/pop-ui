@@ -237,11 +237,20 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
     const view = doc()?.defaultView;
     if (!view || watching.current) return;
     const inside = (event: DragEvent): boolean => Boolean(root.current?.contains(event.target as Node | null));
-    const along = (event: DragEvent): void => {
-      if (!inside(event)) setOver(false);
-    };
     // Heard last, at the window: what anything on the way has taken is prevented by then, and is left to it. The
     // browser would open the rest, a file, a picture or a link of another page, in place of this one or in a tab.
+    // Many a zone of an application's begins to listen only once a drag is in the page, which may be after this: so
+    // these two are put last again as each event goes in.
+    const last = (): void => {
+      view.removeEventListener('dragover', untaken);
+      view.addEventListener('dragover', untaken);
+      view.removeEventListener('drop', drop);
+      view.addEventListener('drop', drop);
+    };
+    const along = (event: DragEvent): void => {
+      last();
+      if (!inside(event)) setOver(false);
+    };
     const untaken = (event: DragEvent): void => {
       const data = event.dataTransfer;
       if (event.defaultPrevented || !data) return;
@@ -261,14 +270,15 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
       watching.current = null;
     };
     view.addEventListener('dragover', along, true);
-    view.addEventListener('dragover', untaken);
-    view.addEventListener('drop', drop);
+    view.addEventListener('drop', last, true);
     view.addEventListener('pointermove', done, true);
+    last();
     watching.current = () => {
       view.removeEventListener('dragover', along, true);
+      view.removeEventListener('drop', last, true);
+      view.removeEventListener('pointermove', done, true);
       view.removeEventListener('dragover', untaken);
       view.removeEventListener('drop', drop);
-      view.removeEventListener('pointermove', done, true);
     };
   };
   useEffect(() => () => watching.current?.(), []);
