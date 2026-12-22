@@ -222,6 +222,17 @@ test('SpringPad: a gesture answered false is drawn back at once, and leaves noth
   assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '', '', 'and nothing is said of it');
 });
 
+test('SpringPad inside a hold of its commits: a number put back by a double click, answered false, is drawn as it was', async () => {
+  const s = mountSpring('R0', 'spring(1, 0.5)', { round: (page) => h(HoldCommits, { ms: 600_000 }, page) });
+  const before = whole(s);
+  const names = s.t.host.querySelectorAll<HTMLElement>('.pu-value-row__name');
+  for (const [i, name] of [...names].entries()) {
+    await twice(name);
+    assert.equal(s.probe.commits.length, i + 1);
+    assert.equal(whole(s), before);
+  }
+});
+
 // After a gesture the pad draws what it is given, whatever the store did with it; inside <HoldCommits> a silent store's
 // commit is drawn (the bound is put out of reach here). What is drawn is what a pad freshly given that easing draws.
 const EVERY: readonly Consumer[] = ['C', 'E', 'N', 'E′', 'E″', 'L', 'CL', 'T', 'R=', 'R0', 'R≠'];

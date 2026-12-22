@@ -242,8 +242,8 @@ export function SpringPad(props: SpringPadProps): JSX.Element {
   const lines = easeLines({ ease, words: easeWords, doc, disabled: off, set: (next) => void run.set(next, 'menu') });
   const menu = useOwnMenu(root, off ? [] : lines, 'easing', {
     name: label,
-    // A row is a value of its own, the deeper thing: its menu is the number's. A hold on a dial or a button is theirs.
-    accepts: (target, how) => target.closest(how === 'touch' ? '.pu-value-row, .pu-dial, button' : '.pu-value-row') === null,
+    // A hold on a number, a dial or a button is theirs. (A row takes a right click on its number before the pad hears it.)
+    accepts: (target, how) => how !== 'touch' || target.closest('.pu-value-row, .pu-dial, button') === null,
     before: (how) => {
       if (how === 'touch') drag.cancel();
     },

@@ -316,6 +316,22 @@ test('StaggerPad: a gesture answered false is drawn back at once, and leaves not
   assert.equal(dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '', '', 'and nothing is said of it');
 });
 
+test('StaggerPad inside a hold of its commits: what is changed with no input before it, answered false, is drawn as it was', async () => {
+  const s = mountStagger('R0', START, { round: (page) => h(HoldCommits, { ms: 600_000 }, page) });
+  const before = whole(s);
+  const AT_ONCE: [string, () => Promise<void>][] = [
+    ['the gap reset', () => twice(s.t.host.querySelector<HTMLElement>('.pu-value-row__name')!)],
+    ['the order', () => act(async () => s.order('Ends').click())],
+    ['a handle reset', () => twice(s.t.host.querySelector<HTMLElement>('.pu-bezierpad__handle')!)],
+    ['a curve of the strip', () => act(async () => s.picks()[1]!.click())],
+  ];
+  for (const [i, [what, change]] of AT_ONCE.entries()) {
+    await change();
+    assert.equal(s.probe.commits.length, i + 1, what);
+    assert.equal(whole(s), before, what);
+  }
+});
+
 // After a gesture the pad draws what it is given, whatever the store did with it; inside <HoldCommits> a silent store's
 // commit is drawn (the bound is put out of reach here). What is drawn is what a pad freshly given that stagger draws.
 const EVERY: readonly Consumer[] = ['C', 'E', 'N', 'E′', 'E″', 'L', 'CL', 'T', 'R=', 'R0', 'R≠'];

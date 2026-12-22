@@ -2,7 +2,7 @@
 // dials; two gestures at once; a key nearer than it settles; an easing that is not a spring.
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { easeAt, kindOf } from '../time/ease.ts';
@@ -174,6 +174,12 @@ test('⌥ makes the picture’s drag ten times finer, from where the hand is, an
   assert.equal(springOf(s.probe.inputs.at(-1)!)!.bounce, 0.6, 'a tenth at a time');
   await up(s.graph(), 200, 60, { shiftKey: true });
   assert.equal(s.probe.commits.length, 1);
+  // Sideways the same: 60 px with ⌥ go as far as 6 without, a step longer (0.36 to 0.396 s), told to the thousandth.
+  const wide = mountSpring('C', HALF);
+  await down(wide.graph(), 100, 100);
+  await move(wide.graph(), 160, 100, { altKey: true });
+  assert.equal(wide.feels().getAttribute('aria-valuenow'), '0.396');
+  await up(wide.graph(), 160, 100, { altKey: true });
 });
 
 test('the picture’s drag ends at the limits, rounded inward, and never leaves what a spring may be', async () => {
@@ -353,18 +359,22 @@ test('squeezed: the picture ends at the key, the line says when it settles, and 
 });
 
 test('the button to settle on the key comes and goes at the end of a gesture, never while a hand is on the spring', async () => {
-  const s = mountSpring('C', HALF, { span: 0.55 });
-  assert.ok(s.settle());
-  await drag(s.feels(), [[100, 10], [80, 10], [0, 10]], { release: false });
-  assert.ok(!s.root().hasAttribute('data-squeezed'), 'shorter than the key now');
-  assert.ok(s.settle(), 'nothing under the picture moves meanwhile');
-  await up(s.feels(), 0, 10);
-  same(s.settle(), null);
-  await drag(s.feels(), [[0, 10], [80, 10], [150, 10]], { release: false });
-  assert.ok(s.root().hasAttribute('data-squeezed'));
-  same(s.settle(), null);
-  await up(s.feels(), 150, 10);
-  assert.ok(s.settle());
+  // Also where the application applies every input as it comes (E), which draws the pad again in the middle of it.
+  for (const consumer of ['C', 'E'] as const) {
+    const s = mountSpring(consumer, HALF, { span: 0.55 });
+    assert.ok(s.settle());
+    await drag(s.feels(), [[100, 10], [80, 10], [0, 10]], { release: false });
+    assert.ok(!s.root().hasAttribute('data-squeezed'), 'shorter than the key now');
+    assert.ok(s.settle(), 'nothing under the picture moves meanwhile');
+    await up(s.feels(), 0, 10);
+    same(s.settle(), null);
+    await drag(s.feels(), [[0, 10], [80, 10], [150, 10]], { release: false });
+    assert.ok(s.root().hasAttribute('data-squeezed'));
+    same(s.settle(), null);
+    await up(s.feels(), 150, 10);
+    assert.ok(s.settle());
+    s.t.unmount();
+  }
 });
 
 test('a key of no time, or none, squeezes nothing; one a ten-thousandth of a second short of it does', () => {
@@ -449,6 +459,11 @@ test('off: nothing answers, its reason is its description, and the dot stands at
     await twice(s.t.host.querySelectorAll('.pu-value-row__name')[0]!);
     await act(async () => s.settle()!.click());
     rightClick(s.graph());
+    let kept = '';
+    Object.defineProperty(dom.navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void (kept = text), readText: async () => 'spring(1, 0.5)' } });
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+    for (const name of ['c', 'v']) await act(async () => key(s.feels(), 'keydown', name, { metaKey: true, ctrlKey: true }));
+    assert.equal(kept, '', 'nor copied by its keys');
     assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0);
     assert.equal(plays.live().length, 0);
     s.set({ disabled: false });
@@ -505,6 +520,11 @@ test('⌃⌘C and the copy button write the stored spelling, ⌃⌘V reads one: 
   there = 'spring(1, 0.5)';
   await act(async () => key(s.bounce(), 'keydown', 'v', { metaKey: true, ctrlKey: true }));
   assert.equal(s.probe.commits.length, 1, 'pasted where it is already: nothing');
+  // One that is no spring is copied as it is stored, not as it is shown.
+  cleanup();
+  const other = mountSpring('C', CSS);
+  await act(async () => other.t.q<HTMLButtonElement>('.pu-springpad__copy').click());
+  assert.equal(kept, CSS);
 });
 
 const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
@@ -574,6 +594,15 @@ test('the dot runs in the spring’s own time and rests; it stands at the end un
     assert.equal(plays.played.length, made, 'a render that changes nothing of the spring leaves it running');
     s.t.unmount();
     assert.equal(plays.live().length, 0, 'gone with the part');
+    // Where the application applies every input as it comes, the pad is drawn again under the hand: the dot stands on.
+    const each = mountSpring('E', HALF);
+    await down(each.graph(), 200, 100);
+    for (const y of [84, 76, 68]) {
+      await move(each.graph(), 200, y);
+      assert.equal(plays.live().length, 0, String(y));
+    }
+    await up(each.graph(), 200, 68);
+    assert.equal(plays.live().length, 1);
   } finally {
     scroll(true);
     less.stop();
@@ -605,6 +634,42 @@ test('a gesture brought back or cancelled sets the dot running again', async () 
 const FINGER = { pointerType: 'touch', pointerId: 2 };
 const rulers = (s: ReturnType<typeof mountSpring>): HTMLElement[] => [...s.t.host.querySelectorAll<HTMLElement>('.pu-dial__ruler')];
 const running = (s: ReturnType<typeof mountSpring>): boolean => s.t.host.querySelector('.pu-dial[data-running]') !== null;
+
+test('a finger held on the picture opens the easing’s menu and lets the picture go; held on a number, on a dial or on a button it opens theirs, one', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const hold = async (el: Element): Promise<void> => {
+      await down(el, 200, 10, FINGER);
+      await act(async () => mock.timers.tick(600));
+    };
+    const s = mountSpring('C', HALF);
+    await hold(s.graph());
+    assert.equal(menus().length, 1);
+    assert.ok(line('Copy easing'));
+    for (const y of [0, -30, -60]) await move(s.graph(), 200, y, FINGER);
+    await up(s.graph(), 200, -60, { ...FINGER, buttons: 0 });
+    assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0, 'the finger that held it drags nothing');
+    await escape();
+    await hold(s.bounce());
+    assert.equal(menus().length, 1);
+    assert.ok(line('Copy the value'));
+    await up(s.bounce(), 200, 10, { ...FINGER, buttons: 0 });
+    await escape();
+    await hold(s.t.q('.pu-springpad__copy'));
+    assert.equal(menus().length, 0, 'a button is pressed, not held');
+    cleanup();
+    const dials = mountSpring('C', HALF, { touch: true });
+    await hold(rulers(dials)[0]!);
+    assert.equal(menus().length, 0, 'a scale is held to be turned');
+    await up(rulers(dials)[0]!, 200, 10, { ...FINGER, buttons: 0 });
+    await hold(dials.t.q('.pu-dial__name'));
+    assert.equal(menus().length, 1);
+    assert.ok(line('Copy easing'));
+    assert.equal(dials.probe.inputs.length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
 
 test('under a finger the two numbers are dials: a flick runs on and commits once at rest, and the other number is kept', async () => {
   const s = mountSpring('C', HALF, { touch: true });

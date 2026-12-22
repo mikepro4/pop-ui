@@ -210,9 +210,9 @@ export function StaggerPad(props: StaggerPadProps): JSX.Element {
       ];
   const menu = useOwnMenu(root, lines, 'stagger', {
     name: label,
-    // The curve's square opens these lines itself; a hold on any other control is that control's, and the gap has a menu
-    // of its number.
-    accepts: (target, how) => target.closest(how === 'touch' ? '.pu-bezierpad, .pu-easelibrary, .pu-segmented, .pu-value-row, button' : '.pu-value-row') === null,
+    // The curve's square opens these lines itself; a hold on any other control is that control's. (The gap takes a right
+    // click on its number before the pad hears it.)
+    accepts: (target, how) => how !== 'touch' || target.closest('.pu-bezierpad, .pu-easelibrary, .pu-segmented, .pu-value-row, button') === null,
     before: (how) => {
       if (how === 'touch') letBarsGo.current();
     },
