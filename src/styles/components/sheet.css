@@ -223,6 +223,12 @@
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    /* It takes focus only to hold it, as the sheet does: where the first control is a field that would raise the phone's
+       keyboard. No ring. */
+    &:focus-visible {
+      box-shadow: none;
+    }
   }
 
   .pu-sheet__spacer {

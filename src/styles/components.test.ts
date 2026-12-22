@@ -335,3 +335,10 @@ test('one key colour in the timeline: the name column’s Keyframe draws in the 
   const mark = blocks.find((b) => b.prelude === '.pu-timeline__mark')!;
   assert.ok(mark.decls.some((d) => d.prop === 'background' && d.value === 'var(--pu-timeline-key-mark)'), 'and so do the lanes’ marks');
 });
+
+test('a sheet and its title take the keyboard only to hold it: neither draws a ring round itself', () => {
+  const held = (of: string): string | undefined =>
+    blocks.find((b) => b.file === 'components/sheet.css' && b.path.at(-1) === '&:focus-visible' && b.path.at(-2) === of)?.decls.find((d) => d.prop === 'box-shadow')?.value;
+  assert.equal(held('.pu-sheet'), 'var(--pu-shadow-sheet)');
+  assert.equal(held('.pu-sheet__title'), 'none');
+});
