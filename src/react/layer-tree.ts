@@ -67,7 +67,8 @@ export type LayersProps = {
    * The row being renamed, by id, or null. Left out, the tree keeps it (F2, ↵, a double-click, the menu's Rename).
    * Given, it is yours, so a menu line, a key or a button of your own renames a row by setting its id: the row is
    * brought into view first (a find that leaves it out is closed, the groups round it opened, the list scrolled).
-   * Another id, or null, while a name is being typed keeps what was typed, as leaving the field does. Needs onRename.
+   * Another id, or null, while a name is being typed keeps what was typed, as leaving the field does, and so does the
+   * tree being taken away; only Esc puts the name back. Needs onRename.
    */
   renaming?: string | null;
   /** A rename begun by the tree's own ways, or ended (null): told, or asked for when `renaming` is given. */

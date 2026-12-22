@@ -1192,6 +1192,7 @@ test('rows changed from outside under a drag: the line is drawn again where the 
     await drag('a', [20, 1 * 28 + 20], false);
     m.render(h(Host, { got, nodes: TREE.filter((n) => n.id !== gone) }));
     assert.equal(line().hidden, true, `${gone} gone: no line`);
+    assert.ok(dom.document.querySelector('.pu-layerrow[data-into]') === null, `${gone} gone: no ring`);
     await release(1 * 28 + 20);
     assert.equal(got.move.length, sent, `${gone} gone: nothing moves`);
   }
