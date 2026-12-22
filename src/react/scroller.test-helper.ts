@@ -2,11 +2,13 @@
 // it, which the small DOM does not. Things stand one under another, each as tall as the test says, and a frame goes as a
 // browser's does: the scroll events that wait are heard, what asked for a frame runs, the page is laid out (the scroll
 // held inside its bounds, and what is read held in place where the browser anchors it), the ResizeObservers are told,
-// and then it is painted. Use it with the file's own clock (useTestClock).
+// it is painted, and then the IntersectionObservers are told what has come into view or left it. Use it with the file's
+// own clock (useTestClock).
 import { dom } from './dom.test-helper.ts';
 import { runFrame } from './clock.test-helper.ts';
 
 type Told = (entries: ResizeObserverEntry[]) => void;
+type Seen = (entries: IntersectionObserverEntry[]) => void;
 
 export type ScrollerOptions = {
   /** How tall the window onto it is. */
@@ -40,14 +42,16 @@ export type Scroller = {
   scroll(by: number): void;
   /** Its end, where the browser says so. */
   scrollEnd(): void;
-  /** How many observers are watching. */
+  /** How many observers are watching sizes, and how many what is in view. */
   watching(): number;
+  looking(): number;
   stop(): void;
 };
 
 /** Before the part is drawn: the browser's sides of it. Then `use` gives it the scroller and the box inside. */
 export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElement, content: HTMLElement): Scroller; stop(): void } {
   const observers = new Map<object, { told: Told; seen: Map<Element, string> }>();
+  const lookers = new Map<object, { told: Seen; seen: Map<Element, boolean | null> }>();
   const had = new Map<string, PropertyDescriptor | undefined>();
   const put = (name: string, value: unknown): void => {
     had.set(name, Object.getOwnPropertyDescriptor(dom, name));
@@ -67,6 +71,20 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
       observers.delete(this);
     }
   });
+  put('IntersectionObserver', class {
+    constructor(told: Seen) {
+      lookers.set(this, { told, seen: new Map() });
+    }
+    observe(element: Element): void {
+      lookers.get(this)?.seen.set(element, null);
+    }
+    unobserve(element: Element): void {
+      lookers.get(this)?.seen.delete(element);
+    }
+    disconnect(): void {
+      lookers.delete(this);
+    }
+  });
   put('CSS', { supports: (name: string) => name === 'overflow-anchor' && options.anchors !== false });
   put('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') && options.less === true, addEventListener() {}, removeEventListener() {} }));
   put('onscrollend', options.saysEnd ? null : undefined);
@@ -77,6 +95,7 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
     }
     had.clear();
     observers.clear();
+    lookers.clear();
   };
 
   const use = (scroller: HTMLElement, content: HTMLElement): Scroller => {
@@ -154,6 +173,22 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
       }
     };
 
+    /** Each is told at first, and then as it comes into view or leaves it. What only touches the view's edge is in it. */
+    const look = (): void => {
+      const box = rect(0, page.view);
+      for (const { told, seen } of [...lookers.values()]) {
+        const entries: IntersectionObserverEntry[] = [];
+        for (const [element, was] of seen) {
+          const at = element.getBoundingClientRect();
+          const isIntersecting = page.view > 0 && element.isConnected && at.bottom >= box.top && at.top <= box.bottom;
+          if (isIntersecting === was) continue;
+          seen.set(element, isIntersecting);
+          entries.push({ target: element, isIntersecting } as IntersectionObserverEntry);
+        }
+        if (entries.length) told(entries);
+      }
+    };
+
     const page: Scroller = {
       view: options.view,
       painted,
@@ -173,6 +208,7 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
           runFrame();
           lay();
           painted.push({ top, left: max() - top });
+          look();
         }
       },
       scroll: (by) => to(clamp(top + by)),
@@ -180,6 +216,7 @@ export function scrollerPage(options: ScrollerOptions): { use(scroller: HTMLElem
         scroller.dispatchEvent(new dom.Event('scrollend'));
       },
       watching: () => observers.size,
+      looking: () => lookers.size,
       stop: () => {
         proto.getBoundingClientRect = before;
         undo();

@@ -391,6 +391,24 @@ test('what stands above the reader and changes its height: left to a browser tha
   }
 });
 
+test('the page goes somewhere in the very frame in which what is above changes: that is not taken back', () => {
+  for (const anchors of [true, false]) {
+    const s = stage([300, 300, 300, 300, 300, 300], { anchors });
+    s.scroll(-700);
+    s.frame(2);
+    s.scroller.scrollTop = 350;
+    s.grow(s.content.lastElementChild as HTMLElement, 90);
+    s.frame(3);
+    assert.equal(s.top(), 350, anchors ? 'anchored' : 'not anchored');
+    // And it is what they read from there on.
+    const read = s.content.children[1]!;
+    const stood = read.getBoundingClientRect().top;
+    s.grow(s.content.children[0] as HTMLElement, 40);
+    s.frame(3);
+    assert.equal(read.getBoundingClientRect().top, stood);
+  }
+});
+
 test('where a browser scrolls by whole pixels the fractions do not add up: what is read stays within one, however often what is above it changes', () => {
   const s = stage([300, 300, 300, 300, 300], { anchors: false, whole: true });
   s.scroll(-500);

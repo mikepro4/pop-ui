@@ -46,6 +46,8 @@ export type Follower = {
   holding(element: Element, change: () => void): void;
   /** The same for a change of something out of view: what is in view stays where it stands. */
   unseen(change: () => void): void;
+  /** Calls back once no scroll of the person's goes on, which may be at once. */
+  atRest(then: () => void): void;
   stop(): void;
 };
 
@@ -309,7 +311,14 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
       else pin();
       return;
     }
-    const kept = !following && keepRead();
+    let kept = false;
+    if (!following) {
+      // Scrolled to another place than was last heard of: the browser has held what is read by itself, or the page has just
+      // gone somewhere. (Not where all of it is too short now for the place it was at.) Else it is held here.
+      const by = scroller.scrollTop - at;
+      if (Math.abs(by) < 1 || (by < 0 && !away())) kept = keepRead();
+      at = scroller.scrollTop;
+    }
     const left = away();
     if (left) owed = true;
     // What was below got shorter, or the window longer: they are at the end now, and nothing moved.
@@ -340,6 +349,10 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     moved = false;
     held = false;
     unhold();
+  };
+  const atRest = (then: () => void): void => {
+    if (theirs) setTimeout(() => atRest(then), QUIET);
+    else then();
   };
   const holding = (element: Element, change: () => void): void => {
     const stood = element.getBoundingClientRect().top;
@@ -373,8 +386,10 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     },
     holding,
     unseen: (change) => holding(firstBelow(content, edge()), change),
+    atRest,
     stop() {
       halt();
+      theirs = false;
       clearTimeout(quiet);
       sizes?.disconnect();
       unhold();
