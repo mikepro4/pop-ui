@@ -75,27 +75,32 @@ test('a Dial with no end to its scale: its ticks are counted from the needle, in
   assert.match(value('background-size'), /var\(--pu-dial-step\) \* var\(--pu-dial-long\) \* 40/);
 });
 
-test('a Dial with ends: its faint ticks stand on the scale’s own, whatever the ruler’s width', () => {
-  const dial = sheets.find((s) => s.file === 'components/dial.css')!.blocks;
-  const ruler = dial.find((b) => b.prelude === '.pu-dial__ruler' && b.decls.some((d) => d.prop === 'background-size'))!.decls;
-  const both = (prop: string): string[] => (ruler.find((d) => d.prop === prop)?.value ?? '').replace(/\s+/g, ' ').split(/, /);
-  const [step, long] = [8, 5] as const;
-  // A tile is one long tick's worth of whole ticks, so no width of ruler cuts one.
-  for (const size of both('background-size')) assert.match(size, /^calc\(var\(--pu-dial-step\) \* var\(--pu-dial-long\)\) (12|20)px$/);
-  for (const at of both('background-position')) {
-    // Worked out as the browser does (a percentage is of the room less the tile), at three widths and three travels.
-    const px = /^calc\((.*)\) 100%$/.exec(at)?.[1] ?? '';
-    for (const room of [391, 420, 437, 1000])
-      for (const x of [0, 13.5, 260]) {
-        const from = 6;
-        const sum = px.replace('50%', String((room - step * long) / 2)).replaceAll('var(--pu-dial-step)', String(step)).replaceAll('var(--pu-dial-long)', String(long)).replaceAll('var(--pu-dial-x)', String(x)).replaceAll('var(--pu-dial-from)', String(from));
-        const got = sum.split(/ (?=[+-] )/).reduce((all, term) => {
-          const [, sign, words] = /^([+-] )?(.*)$/.exec(term)!;
-          const n = words!.split(' ').reduce((a, w, i, list) => (i === 0 ? Number(w) : w === '*' ? a * Number(list[i + 1]) : w === '/' ? a / Number(list[i + 1]) : a), 0);
-          return all + (sign === '- ' ? -n : n);
-        }, 0);
-        // The scale's zero stands at the ruler's middle less the travel, its ticks counted from --pu-dial-from.
-        assert.ok(Math.abs(got - (room / 2 - x + from)) < 1e-6, `${room} px, ${x} px along: ${got}`);
-      }
-  }
+test('a Dial with ends: its faint ticks, and the windows of its paint, stand on the scale’s own, whatever the ruler’s width', () => {
+  const dial = sheets.find((sheet) => sheet.file === 'components/dial.css')!.blocks;
+  const both = (selector: string, prop: string): string[] =>
+    (dial.find((b) => b.prelude === selector && b.decls.some((d) => d.prop === prop))?.decls.find((d) => d.prop === prop)?.value ?? '').replace(/\s+/g, ' ').split(/, ?(?![^(]*\))/);
+  // Worked out as the browser does: a percentage is of the room less the tile.
+  const work = (calc: string, given: Record<string, number>): number =>
+    new Function(`return ${calc.replaceAll('calc(', '(').replaceAll('50%', String(given.half)).replace(/var\(--pu-dial-(\w+)\)/g, (_, name: string) => `(${given[name]})`)};`)() as number;
+  const at = { ruler: both('.pu-dial__ruler', 'background-position'), paint: both('.pu-dial__paint', 'mask-position') };
+  const tiles = { ruler: both('.pu-dial__ruler', 'background-size'), paint: both('.pu-dial__paint', 'mask-size') };
+  // Two sets of each: the short ticks and the long.
+  for (const one of [...Object.values(at), ...Object.values(tiles)]) assert.equal(one.length, 2);
+  for (const [step, long] of [[8, 5], [8, 4], [8, 9]] as const)
+    for (const room of [280, 303, 391, 420, 1000])
+      for (const x of [0, 13.5, 260])
+        for (const from of [0, 6, -11]) {
+          const apart = step * long;
+          const off = (px: number): number => Math.abs(px - apart * Math.round(px / apart));
+          for (const i of [0, 1] as const) {
+            // The scale's zero stands at the ruler's middle less the travel, its ticks counted from --pu-dial-from.
+            const tile = work(tiles.ruler[i]!.replace(/ \d+px$/, ''), { step, long, half: 0, x, from });
+            const stands = work(at.ruler[i]!.replace(/ 100%$/, ''), { step, long, half: (room - tile) / 2, x, from });
+            assert.ok(off(tile) < 1e-6 && off(stands - (room / 2 - x + from)) < 1e-6, `the ruler: ${room} px, ${x} px along, from ${from}, long ${long}`);
+            // The paint is as wide as the scale and moves with it: from its own left edge.
+            const window = work(tiles.paint[i]!.replace(/ \d+px$/, ''), { step, long, half: 0, x, from });
+            const opens = work(at.paint[i]!.replace(/ 100%$/, ''), { step, long, half: 0, x, from });
+            assert.ok(off(window) < 1e-6 && off(opens - from) < 1e-6, `the paint: from ${from}, long ${long}`);
+          }
+        }
 });
