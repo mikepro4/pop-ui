@@ -248,6 +248,38 @@
     cursor: var(--pu-cursor-wait);
   }
 
+  [data-pu-cursor="turn-n"] {
+    cursor: var(--pu-cursor-turn-n);
+  }
+
+  [data-pu-cursor="turn-ne"] {
+    cursor: var(--pu-cursor-turn-ne);
+  }
+
+  [data-pu-cursor="turn-e"] {
+    cursor: var(--pu-cursor-turn-e);
+  }
+
+  [data-pu-cursor="turn-se"] {
+    cursor: var(--pu-cursor-turn-se);
+  }
+
+  [data-pu-cursor="turn-s"] {
+    cursor: var(--pu-cursor-turn-s);
+  }
+
+  [data-pu-cursor="turn-sw"] {
+    cursor: var(--pu-cursor-turn-sw);
+  }
+
+  [data-pu-cursor="turn-w"] {
+    cursor: var(--pu-cursor-turn-w);
+  }
+
+  [data-pu-cursor="turn-nw"] {
+    cursor: var(--pu-cursor-turn-nw);
+  }
+
   /*
    * During a gesture the part that runs it writes data-pu-gesture on <html>, from the moment the drag starts until it
    * ends or is cancelled, so the cursor holds wherever the pointer goes, off the handle and over any panel. Moving
@@ -292,6 +324,38 @@
 
   :root[data-pu-gesture="edge-row"] {
     --pu-cursor-now: var(--pu-cursor-edge-row);
+  }
+
+  :root[data-pu-gesture="turn-n"] {
+    --pu-cursor-now: var(--pu-cursor-turn-n);
+  }
+
+  :root[data-pu-gesture="turn-ne"] {
+    --pu-cursor-now: var(--pu-cursor-turn-ne);
+  }
+
+  :root[data-pu-gesture="turn-e"] {
+    --pu-cursor-now: var(--pu-cursor-turn-e);
+  }
+
+  :root[data-pu-gesture="turn-se"] {
+    --pu-cursor-now: var(--pu-cursor-turn-se);
+  }
+
+  :root[data-pu-gesture="turn-s"] {
+    --pu-cursor-now: var(--pu-cursor-turn-s);
+  }
+
+  :root[data-pu-gesture="turn-sw"] {
+    --pu-cursor-now: var(--pu-cursor-turn-sw);
+  }
+
+  :root[data-pu-gesture="turn-w"] {
+    --pu-cursor-now: var(--pu-cursor-turn-w);
+  }
+
+  :root[data-pu-gesture="turn-nw"] {
+    --pu-cursor-now: var(--pu-cursor-turn-nw);
   }
 
   :root[data-pu-gesture],

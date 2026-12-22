@@ -86,6 +86,7 @@ export const SHEETS = [
   'components/palette.css',
   'components/keys-sheet.css',
   'components/canvas.css',
+  'components/selection.css',
 ] as const;
 
 export function stripComments(text: string): string {
