@@ -36,6 +36,8 @@ const gone = async () => {
   await pass(100);
 };
 
+const registry = defineMenus({ commands: { paste: { label: 'Paste', run() {} } }, menus: { window: ['paste'] }, window: 'window' });
+
 function ask(props: Partial<ConfirmProps> & { log?: unknown[] } = {}) {
   const { log = [], ...more } = props;
   return h(Confirm, { open: true, title: 'Replace the picture?', text: 'The one there now is not kept.', confirm: 'Replace', onAnswer: (y: boolean) => void log.push(y), ...more });
@@ -119,7 +121,6 @@ test('while it runs the verb turns and no answer is taken; a failure is said ove
   for (const el of buttons()) press(el);
   typeKey(active(), 'Escape');
   press(q('.pu-dialog__scrim'));
-  act(() => key(active(), 'keydown', 'Enter', { metaKey: true }));
   assert.deepEqual(log, []);
   assert.equal(count('[role="alert"]'), 0, 'what the last try said is old');
   m.render(ask({ log, danger: true, error: 'It could not be deleted.' }));
@@ -132,8 +133,20 @@ test('while it runs the verb turns and no answer is taken; a failure is said ove
   assert.deepEqual(log, [false]);
 });
 
+test('while it runs ⌘ ↵ is no answer either, and its menu’s one line is off', () => {
+  const log: unknown[] = [];
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  const line = () => (rightClick(q('.pu-dialog__title')), q('[role="menuitem"]'));
+  const m = mount(h(ContextMenuProvider, { registry, children: ask({ log, busy: true }) }));
+  act(() => key(active(), 'keydown', 'Enter', { metaKey: true }));
+  assert.deepEqual(log, []);
+  assert.equal(line().getAttribute('aria-disabled'), 'true');
+  m.unmount();
+  mount(h(ContextMenuProvider, { registry, children: ask({ log }) }));
+  assert.equal(line().getAttribute('aria-disabled'), null);
+});
+
 test('its quiet word: its own, the words in force, and the line of its menu', () => {
-  const registry = defineMenus({ commands: { paste: { label: 'Paste', run() {} } }, menus: { window: ['paste'] }, window: 'window' });
   const m = mount(h(ContextMenuProvider, { registry, children: ask({ cancel: 'Keep it' }) }));
   assert.equal(no().textContent, 'Keep it');
   rightClick(q('.pu-dialog__title'));
@@ -261,7 +274,12 @@ test('what asked goes on before the question goes: the row it deletes is gone wh
   mount(h(Rows));
   focusByKeys(q('#delete-a'));
   await act(async () => press(q('#delete-a')));
-  await act(async () => press(yes()));
+  // As a browser runs it: what the press changes is drawn as its event ends, before what waits for the answer goes on.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  yes().dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  for (let i = 0; i < 5; i += 1) await new Promise((done) => setImmediate(done));
+  env.IS_REACT_ACT_ENVIRONMENT = true;
   await pass(1);
   assert.equal(count('#delete-a'), 0);
   assert.equal(active().id, 'delete-b');

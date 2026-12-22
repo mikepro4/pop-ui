@@ -126,11 +126,11 @@ export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boo
   }, [self, leave]);
   useBrowserLayoutEffect(() => {
     self.gone = false;
+    // The questions it asked go with their element, below.
     return () => {
       self.gone = true;
-      drop();
     };
-  }, [self, drop]);
+  }, [self]);
 
   const ask = useCallback(
     (options: ConfirmOptions) =>

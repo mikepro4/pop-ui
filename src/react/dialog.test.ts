@@ -397,34 +397,36 @@ test('what opened it stood in a popover that closed with the press: the keyboard
   assert.equal(active().id, 'options');
 });
 
-test('opened from a sheet, and over a dialog, that go with the press: the keyboard goes back to what opened those', async () => {
-  function Sheeted() {
-    const [sheet, setSheet] = useState(false);
-    const [open, setOpen] = useState(false);
-    const [over, setOver] = useState(false);
-    return h(
-      'div',
-      { 'data-density': 'touch' },
-      h('button', { type: 'button', id: 'layer', onClick: () => setSheet(true) }, 'Layer'),
-      h(Sheet, { modal: true, closable: true, detents: ['fit'], detent: sheet ? 'fit' : 'closed', onDetent: (d) => setSheet(d !== 'closed'), children: h('button', { type: 'button', id: 'delete', onClick: () => (setSheet(false), setOpen(true)) }, 'Delete') }),
-      h(Dialog, { open, title: 'Delete it?', onClose: () => setOpen(false), children: h('button', { type: 'button', id: 'sure', onClick: () => (setOpen(false), setOver(true)) }, 'Yes') }),
-      h(Dialog, { open: over, title: 'It is gone', onClose: () => setOver(false) }),
-    );
-  }
-  mount(h(Sheeted));
-  focusByKeys(q('#layer'));
-  press(q('#layer'));
-  act(() => q('#delete').focus());
-  press(q('#delete'));
-  await pass(CLOSE_MS);
-  assert.equal(count('[data-pu-dialog][data-state="open"]'), 1);
-  act(() => q('#sure').focus());
-  press(q('#sure'));
-  await pass(CLOSE_MS);
-  assert.equal(q('.pu-dialog__title').textContent, 'It is gone');
-  typeKey(active(), 'Escape');
-  assert.equal(active().id, 'layer');
-});
+for (const density of ['compact', 'touch'] as const)
+  test(`opened from a sheet, and then from a dialog, that went with the press (${density}): the keyboard goes back to what opened the first of them`, async () => {
+    function Sheeted() {
+      const [sheet, setSheet] = useState(false);
+      const [open, setOpen] = useState(false);
+      const [over, setOver] = useState(false);
+      return h(
+        'div',
+        { 'data-density': density },
+        h('section', null, h('button', { type: 'button', id: 'layer', onClick: () => setSheet(true) }, 'Layer')),
+        // Where each is drawn says nothing of what opened it.
+        h('section', null, h(Sheet, { modal: true, closable: true, detents: ['fit'], detent: sheet ? 'fit' : 'closed', onDetent: (d) => setSheet(d !== 'closed'), children: h('button', { type: 'button', id: 'delete', onClick: () => (setSheet(false), setOpen(true)) }, 'Delete') }), h('button', { type: 'button', id: 'by-the-sheet' })),
+        h('section', null, h(Dialog, { open, title: 'Delete it?', onClose: () => setOpen(false), children: h('button', { type: 'button', id: 'sure', onClick: () => (setOpen(false), setOver(true)) }, 'Yes') }), h('button', { type: 'button', id: 'by-the-dialog' })),
+        h(Dialog, { open: over, title: 'It is gone', onClose: () => setOver(false) }),
+      );
+    }
+    mount(h(Sheeted));
+    focusByKeys(q('#layer'));
+    press(q('#layer'));
+    act(() => q('#delete').focus());
+    press(q('#delete'));
+    await pass(CLOSE_MS);
+    assert.equal(count('[data-pu-dialog][data-state="open"]'), 1);
+    act(() => q('#sure').focus());
+    press(q('#sure'));
+    await pass(CLOSE_MS);
+    assert.equal(q('.pu-dialog__title').textContent, 'It is gone');
+    typeKey(active(), 'Escape');
+    assert.equal(active().id, 'layer');
+  });
 
 test('one over another: Esc closes the top one alone, and the keyboard goes back into the one under it', async () => {
   const log: unknown[] = [];
@@ -593,13 +595,16 @@ test('a right click on it opens its own menu, never the browser’s nor the wind
   assert.equal(lines().includes('CloseEsc'), false, 'a field’s own menu is the one for its text');
 });
 
-test('a finger’s hold on it opens no menu', async () => {
-  mount(h(ContextMenuProvider, { registry, children: h(Page, { start: true, density: 'touch' }) }));
-  for (const on of ['.pu-dialog__title', '.pu-dialog__text', '.pu-sheet__scrim']) {
-    act(() => pointer(q(on), 'pointerdown', 20, { pointerType: 'touch', pointerId: 9 }));
-    await pass(700);
-    act(() => pointer(q(on), 'pointerup', 20, { pointerType: 'touch', pointerId: 9 }));
-    assert.equal(count('[role="menuitem"]'), 0, on);
+test('a finger’s hold on it, or on its scrim, opens no menu, in either form', async () => {
+  for (const [density, scrim] of [['touch', '.pu-sheet__scrim'], ['compact', '.pu-dialog__scrim']] as const) {
+    const m = mount(h(ContextMenuProvider, { registry, children: h(Page, { start: true, density }) }));
+    for (const on of ['.pu-dialog__title', '.pu-dialog__text', scrim]) {
+      act(() => pointer(q(on), 'pointerdown', 20, { pointerType: 'touch', pointerId: 9 }));
+      await pass(700);
+      act(() => pointer(q(on), 'pointerup', 20, { pointerType: 'touch', pointerId: 9 }));
+      assert.equal(count('[role="menuitem"]'), 0, on);
+    }
+    m.unmount();
   }
 });
 

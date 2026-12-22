@@ -49,8 +49,8 @@ test('the presses that follow quickly in the same place are stopped wherever the
 
 test('a press elsewhere is a person’s own and takes it off; so is a click of the keyboard, or the other button', () => {
   first();
-  under.dispatchEvent(click(0, 0, 0));
-  assert.deepEqual(heard, ['click'], 'the keyboard’s');
+  under.dispatchEvent(click(100, 100, 0));
+  assert.deepEqual(heard, ['click'], 'the keyboard’s, wherever a browser says it is');
   pointer(under, 'pointerdown', 100, { y: 100, button: 2 });
   assert.deepEqual(heard, ['click', 'pointerdown']);
   pointer(under, 'pointerdown', 140, { y: 100 });
