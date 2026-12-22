@@ -1,7 +1,7 @@
 // The turns of a talk: each kind and state as it is drawn, every press told once with the turn's id, no control with
 // nobody to tell, and what a page may give that is not quite a turn.
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, moveOnto, placeAt, press, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, mount, moveOnto, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type JSX } from 'react';
@@ -252,6 +252,29 @@ test('a turn that is not quite one is drawn soberly or left out, and the others 
   ]);
   assert.deepEqual(t.articles().map((turn) => turn.querySelector('.pu-talk__text, .pu-talk__said')!.textContent), ['Two of one id.', 'And its twin.', '', 'The last.']);
   assert.equal(t.all('.pu-talk__change').length, 2);
+});
+
+test('a server may leave out a list that is empty: each kind without its own is its words, has a menu and is heard; so may it a talk’s turns', () => {
+  const bare = [
+    { kind: 'question', id: 'q', by: 'Ada', text: 'Shall I go on?' },
+    { kind: 'choices', id: 'c', by: 'Ada', text: 'None of them came out well.' },
+    { kind: 'jobs', id: 'j', by: 'Ada', text: 'Nothing is being made.' },
+    { kind: 'steps', id: 'w', title: 'Looking' },
+  ] as unknown as Turn[];
+  const t = talk([said()]);
+  t.give([said(), ...bare]);
+  assert.deepEqual(t.articles().slice(1).map((turn) => turn.textContent), ['Shall I go on?', 'None of them came out well.', 'Nothing is being made.', 'LookingStop']);
+  assert.equal(t.find('.pu-talk__heard[role="status"]')!.textContent, 'Ada said: Shall I go on? Ada said: None of them came out well. Ada said: Nothing is being made.');
+  for (const turn of t.articles().slice(1, 4)) {
+    assert.equal(rightClick(turn).defaultPrevented, true);
+    assert.deepEqual(Array.from(dom.document.querySelectorAll('.pu-menu__word')).map((word) => word.textContent), ['Copy']);
+    press(dom.document.body, { clientX: 700, clientY: 700 });
+  }
+  // With no words either there is nothing of them to draw.
+  t.give([said(), ...bare.slice(0, 3).map((turn) => ({ ...turn, text: '' }) as Turn)]);
+  assert.equal(t.articles().length, 1);
+  t.give(undefined as unknown as Turn[]);
+  assert.equal(t.articles().length, 0);
 });
 
 test('the consumer’s way to draw a text is asked for an answerer’s words, with the turn, and only when they are others', () => {

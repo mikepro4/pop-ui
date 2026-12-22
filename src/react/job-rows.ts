@@ -252,12 +252,13 @@ export function JobRows(props: JobRowsProps): JSX.Element {
   told.current = props;
 
   // Told only how far they are, the rows stay as they were drawn, and it is written into them below.
-  const drawn = useRef(props.jobs);
-  if (!onlyProgress(drawn.current, props.jobs)) drawn.current = props.jobs;
+  const jobs = props.jobs ?? [];
+  const drawn = useRef(jobs);
+  if (!onlyProgress(drawn.current, jobs)) drawn.current = jobs;
 
   const list = useRef<HTMLUListElement | null>(null);
   useBrowserLayoutEffect(() => {
-    const known = props.jobs.map(doneOf).filter((done) => done !== null);
+    const known = jobs.map(doneOf).filter((done) => done !== null);
     Array.from(list.current?.querySelectorAll('.pu-jobs__progress') ?? []).forEach((bar, i) => {
       const done = known[i];
       if (done === undefined) return;

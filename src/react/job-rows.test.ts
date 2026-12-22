@@ -285,7 +285,7 @@ test('while the jobs are not known it draws as many still rows, and says it is b
   assert.equal(m.find('.pu-jobs')!.children.length, 0);
 });
 
-test('mistakes of the data are drawn soberly: an id twice, a state nobody knows', () => {
+test('mistakes of the data are drawn soberly: an id twice, a state nobody knows, no jobs at all', () => {
   const errors: unknown[] = [];
   const real = console.error;
   console.error = (...all: unknown[]) => void errors.push(all[0]);
@@ -296,6 +296,7 @@ test('mistakes of the data are drawn soberly: an id twice, a state nobody knows'
   } finally {
     console.error = real;
   }
+  assert.equal(rows(mount(h(JobRows, {} as unknown as JobRowsProps)).host).length, 0);
 });
 
 test('drawn on a server and taken over without a word', async () => {

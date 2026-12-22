@@ -62,6 +62,9 @@ const says = (text: string | undefined): boolean => Boolean(text?.trim());
 /** The changes an answer tells of, once it has ended. (Under words that still arrive they would move with each line.) */
 export const changesOf = (turn: TurnOf<'answer'>): readonly ChangeLine[] => (turn.state === 'arriving' ? [] : (turn.changes ?? []).filter((change) => change.label));
 
+/** The replies a person can give. (Here, and for every list of a turn: a server may leave out one that is empty.) */
+export const repliesOf = (turn: TurnOf<'question'>): readonly string[] => (turn.replies ?? []).filter(Boolean);
+
 /** Whether there is anything of it to draw: a kind this version does not know is left out, and so is an empty turn. */
 export function isDrawn(turn: Turn | null | undefined): turn is Turn {
   switch (turn?.kind) {
@@ -70,11 +73,11 @@ export function isDrawn(turn: Turn | null | undefined): turn is Turn {
     case 'answer':
       return says(turn.text) || Boolean(turn.state !== 'done' || turn.undoable || turn.undone || changesOf(turn).length || turn.steps?.length);
     case 'question':
-      return says(turn.text) || turn.replies.some(Boolean);
+      return says(turn.text) || repliesOf(turn).length > 0;
     case 'choices':
-      return says(turn.text) || Boolean(turn.note || turn.options.length);
+      return says(turn.text) || Boolean(turn.note || turn.options?.length);
     case 'jobs':
-      return says(turn.text) || turn.jobs.length > 0;
+      return says(turn.text) || Boolean(turn.jobs?.length);
     case 'steps':
     case 'custom':
       return true;
@@ -293,7 +296,7 @@ function Question(props: ViewProps<TurnOf<'question'>>): JSX.Element[] {
   const { turn, words, given, talk } = props;
   const text = useText(props, turn.text);
   const { answered } = turn;
-  const replies = turn.replies.filter(Boolean);
+  const replies = repliesOf(turn);
   const mine = answered === undefined ? -1 : replies.indexOf(answered);
   const reply = (one: string, i: number): JSX.Element => {
     const inside = [
@@ -357,7 +360,7 @@ function Jobs(props: ViewProps<TurnOf<'jobs'>>): JSX.Element[] {
   const text = useText(props, turn.text);
   return [
     text ? h('div', { key: 'text', className: 'pu-talk__text' }, text) : null,
-    turn.jobs.length
+    turn.jobs?.length
       ? h(JobRows, {
           key: 'jobs',
           jobs: turn.jobs,

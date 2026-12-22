@@ -21,6 +21,7 @@ test('there are none while it arrives, where it failed or was stopped, or once t
   assert.deepEqual(nextOf([answer('done'), { kind: 'question', id: 'q', by: 'Ada', text: 'Which?', replies: ['One'] }]), []);
   assert.deepEqual(nextOf([{ kind: 'answer', id: 'b', by: 'Ada', state: 'done', text: 'Done.' }]), []);
   assert.deepEqual(nextOf([]), []);
+  assert.deepEqual(nextOf(undefined as unknown as Turn[]), [], 'a server may leave out an empty list');
   assert.equal(nextOf([]), nextOf([said]), 'nothing is always the same nothing');
 });
 

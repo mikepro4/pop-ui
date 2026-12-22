@@ -88,7 +88,8 @@ const optionIn = (root: Element | null | undefined, id: string | null | undefine
   Array.from(root?.querySelectorAll<HTMLElement>('.pu-restoptions__option:not([aria-disabled])') ?? []).find((el) => el.getAttribute('data-option') === id);
 
 export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
-  const { text, options, note, ratio, actions, keptExtra, loading = 0, defaultFull = false } = props;
+  const { text, note, ratio, actions, keptExtra, loading = 0, defaultFull = false } = props;
+  const options = props.options ?? [];
   const words = useChatMessages();
   const root = useRef<HTMLDivElement | null>(null);
   const touch = useTouchScope(() => root.current);

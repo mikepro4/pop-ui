@@ -39,9 +39,11 @@ import { Skeleton } from './skeleton.ts';
 import { keysOf, sentence, type TalkHandlers, type Turn } from './talk-model.ts';
 import { newsOf } from './talk-news.ts';
 import { wordsIn } from './talk-text.ts';
-import { changesOf, copyWords, isDrawn, nameOfTurn, TurnView, type Given, type TalkShared, type TalkWays } from './talk-turns.ts';
+import { changesOf, copyWords, isDrawn, nameOfTurn, repliesOf, TurnView, type Given, type TalkShared, type TalkWays } from './talk-turns.ts';
 
 export type TalkProps = TalkHandlers & {
+  /** The turns of one talk, the oldest first. Another talk is another `Talk`: give each a `key`, or a turn of one is taken
+   *  for the turn of the other that has the same `id`. */
   turns: readonly Turn[];
   /** What assistive technology calls the list. Left out, it is `messages.chat.chat`. */
   label?: string;
@@ -103,7 +105,7 @@ function spokenOf(turn: Turn, drawn: Element | undefined, words: ChatMessages): 
   if (turn.kind === 'custom') return turn.label;
   const text = wordsIn(drawn?.querySelector('.pu-talk__text'));
   let after = '';
-  if (turn.kind === 'question') after = turn.replies.filter(Boolean).join(', ');
+  if (turn.kind === 'question') after = repliesOf(turn).join(', ');
   else if (turn.kind === 'choices') after = turn.note ?? '';
   else if (turn.kind === 'answer') {
     if (turn.state === 'failed' || turn.state === 'stopped') after = turn.reason || words.ended[turn.state];
@@ -147,7 +149,7 @@ export function Talk(props: TalkProps): JSX.Element {
   const log = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const { drawn, keys } = useMemo(() => {
-    const some = turns.filter(isDrawn);
+    const some = (turns ?? []).filter(isDrawn);
     return { drawn: some, keys: keysOf(some) };
   }, [turns]);
   const arriving = drawn.some((turn) => turn.kind === 'answer' && turn.state === 'arriving');
@@ -249,7 +251,7 @@ export function Talk(props: TalkProps): JSX.Element {
       if (to && given.has('onGoTo')) thing.push({ id: 'go', label: words.goToIt, onSelect: () => ways.onGoTo?.(id, to) });
     }
     if (turn.kind === 'question' && turn.answered === undefined) {
-      const one = turn.replies.filter(Boolean)[reply];
+      const one = repliesOf(turn)[reply];
       if (one && given.has('onReply')) thing.push({ id: 'reply', label: words.sendIt, onSelect: () => ways.onReply?.(id, one) });
     }
     const text = picked || ('text' in turn ? turn.text : '');

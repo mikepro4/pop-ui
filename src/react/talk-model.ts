@@ -20,6 +20,11 @@ export type ChangeLine = { id: string; label: string; where?: string };
  */
 export type Suggestion = { id: string; text: string; why?: string; preview?: boolean };
 
+/**
+ * One turn of a talk. Its `id` is its own for as long as it lives: by it the talk tells what has come from what was here.
+ * Given another `id` it is another turn: the person who has just sent it is taken down to it once more, and an answer is
+ * heard twice. So a turn that a server names later keeps the `id` it came with.
+ */
 export type Turn =
   | { kind: 'said'; id: string; text: string; attachments?: readonly Attachment[] }
   | {
@@ -88,7 +93,7 @@ const NOTHING: readonly Suggestion[] = [];
  * answer is on its way, and after one that failed or was stopped, it is an empty list.
  */
 export function nextOf(turns: readonly Turn[]): readonly Suggestion[] {
-  const last = turns[turns.length - 1];
+  const last = turns?.at(-1);
   switch (last?.kind) {
     case 'answer':
       return (last.state === 'done' && last.next) || NOTHING;

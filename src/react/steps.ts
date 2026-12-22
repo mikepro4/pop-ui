@@ -79,7 +79,7 @@ export function Steps(props: StepsProps): JSX.Element {
   const [own, setOwn] = useState(defaultOpen);
   const open = props.open ?? own;
   // A step with no words is nothing a person can read.
-  const steps = props.steps.filter((step) => step.label);
+  const steps = (props.steps ?? []).filter((step) => step.label);
   const count = words.steps(steps.length);
   const title = props.title || words.working;
 
