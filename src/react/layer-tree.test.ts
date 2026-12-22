@@ -448,6 +448,15 @@ test('a drag: Esc puts the rows back with no commit; React draws its start, a ch
   assert.equal(got.move.length, 0);
 });
 
+test('a drag that lands where the row already stands commits nothing', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  // b (row 1) to the lower half of a (row 0): after a, which is where b is.
+  await drag('b', [40, 20]);
+  assert.equal(got.move.length, 0);
+});
+
 test('a drag resting 600 ms over a folded group opens it', async () => {
   layout();
   const got = heard();
