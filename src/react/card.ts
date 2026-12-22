@@ -11,6 +11,7 @@
 import {
   createElement,
   Fragment,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -29,10 +30,13 @@ import { useLookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { joinRefs, renderPart, type RenderProp } from './parts.ts';
+import { joinRefs, ownEvents, renderPart, type RenderProp } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 
 export type { PictureSlot, PictureState } from './live-limit.ts';
+
+/** How long a click on a card's name waits for a second click (a double-click renames) before it opens. */
+export const DOUBLE_CLICK_MS = 400;
 
 export type CardProps = {
   name: string;
@@ -92,6 +96,16 @@ export function Card(props: CardProps): JSX.Element {
     owned.show({ x: box.left, y: box.bottom + 4, how }, article.current);
   };
 
+  // A click on the name waits out a double-click before it opens.
+  const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latestOpen = useRef(onOpen);
+  latestOpen.current = onOpen;
+  useEffect(() => () => clearTimeout(opening.current), []);
+  const onName = (event: { clientX: number; clientY: number }): boolean => {
+    const box = nameEl.current?.getBoundingClientRect();
+    return Boolean(box && box.width > 0 && event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom);
+  };
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if (off || loading) return;
     if (isMenuKey(event)) {
@@ -122,12 +136,19 @@ export function Card(props: CardProps): JSX.Element {
           event.preventDefault();
           return;
         }
+        clearTimeout(opening.current);
+        // On the name, where a double-click renames, a click opens once a double-click can no longer follow; its
+        // second click opens nothing. Anywhere else on the card, and from the keys, it opens at once.
+        if (onRename && event.detail > 0 && onName(event)) {
+          if (event.detail === 1) opening.current = setTimeout(() => latestOpen.current?.(), DOUBLE_CLICK_MS);
+          return;
+        }
         onOpen?.();
       },
       onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => {
-        const box = nameEl.current?.getBoundingClientRect();
-        if (!onRename || off || !box) return;
-        if (event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom) onRename();
+        if (!onRename || off || loading || !onName(event)) return;
+        clearTimeout(opening.current);
+        onRename();
       },
       onKeyDown,
       onFocus: () => setOn((now) => ({ ...now, focus: true })),
@@ -192,6 +213,9 @@ export function Card(props: CardProps): JSX.Element {
       'data-menu-open': owned.open || undefined,
       style: ratio ? ({ '--pu-card-asset': String(ratio) } as Record<string, string>) : undefined,
       ...owned.attributes,
+      // Only what happens on the card itself: its menu is drawn at the end of the body, inside the card in React's
+      // tree, and a press on a line of it is never the card's hold or hover.
+      ...ownEvents({
       ...owned.handlers,
       onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
         if (event.pointerType !== 'touch') setOn((now) => ({ ...now, hover: true }));
@@ -204,6 +228,7 @@ export function Card(props: CardProps): JSX.Element {
         owned.handlers.onPointerDown(event);
         if (event.pointerType === 'touch') setOn((now) => ({ ...now, tapped: true }));
       },
+      }),
     },
     well,
     foot,

@@ -27,14 +27,14 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, CloseIcon, GridDenseIcon, GridIcon, ListIcon, SearchIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
-import { focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusables, focusIsIn, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import { useLayer } from './layers.ts';
@@ -43,9 +43,9 @@ import { LiveLimit, useLive, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { useBrowserLayoutEffect, type Anchor } from './parts.ts';
+import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
-import { Sheet } from './sheet.ts';
+import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 
 export type LibraryKind = {
   id: string;
@@ -247,6 +247,9 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
   const close = (): void => props.onOpenChange(false);
   // The popover form gives focus to the search once it stands where it opens (it is hidden until then).
   const fieldRef = useRef<HTMLInputElement | null>(null);
+  // Under a finger the system's Back closes the details first (the sheet keeps its step of history for the next one).
+  const backRef = useRef<() => boolean>(() => false);
+  const steer = useMemo<SheetSteer>(() => ({ back: () => backRef.current() }), []);
 
   if (form === 'popover') {
     return createElement(
@@ -271,7 +274,7 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
       Fragment,
       null,
       createElement('span', { ref: home, hidden: true, 'data-pu-library-home': '' }),
-      createElement(Sheet, {
+      createElement(SheetSteerContext.Provider, { value: steer }, createElement(Sheet, {
         detent: open ? 'full' : 'closed',
         onDetent: (detent) => {
           if (detent === 'closed') close();
@@ -283,8 +286,8 @@ export function LibraryBrowser<T extends LibraryItem>(props: LibraryBrowserProps
         label: name,
         done: false,
         className: 'pu-librarybrowser-sheet',
-        children: open ? createElement(Browse<T>, { props, words, touch: true, form: 'window', close }) : null,
-      }),
+        children: open ? createElement(Browse<T>, { props, words, touch: true, form: 'window', close, backRef }) : null,
+      })),
     );
   }
 
@@ -338,6 +341,26 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       if (focusIsIn(doc, el)) returnFocus(doc, opener);
     };
   }, []);
+  // ⇥ is held inside, as in every modal layer: past the last stop to the first, before the first to the last.
+  const holdTab = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const el = sheet.current;
+    if (event.key !== 'Tab' || !el) return;
+    const list = focusables(el);
+    const first = list[0];
+    const last = list[list.length - 1];
+    const at = el.ownerDocument.activeElement;
+    if (!first || !last) {
+      event.preventDefault();
+      return;
+    }
+    if (!event.shiftKey && (at === last || at === el || !el.contains(at))) {
+      event.preventDefault();
+      first.focus();
+    } else if (event.shiftKey && (at === first || at === el || !el.contains(at))) {
+      event.preventDefault();
+      last.focus();
+    }
+  };
   const body = createElement(
     'div',
     { ref: layer, className: 'pu-librarybrowser', 'data-form': 'window' },
@@ -347,7 +370,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       { className: 'pu-librarybrowser__room' },
       createElement(
         'div',
-        { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1 },
+        { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, onKeyDown: holdTab },
         createElement(Browse<T>, { props: o.props, words: o.words, touch: false, form: 'window', close: o.close, escapeRef }),
       ),
     ),
@@ -365,6 +388,8 @@ type BrowseProps<T extends LibraryItem> = {
   escapeRef?: { current: () => boolean };
   /** The search field, for a form that gives it focus itself (the popover). */
   fieldRef?: { current: HTMLInputElement | null };
+  /** The sheet's system Back: true when the browser used it (the details closed). */
+  backRef?: { current: () => boolean };
 };
 
 /** What every form holds: the kinds, the search, the view switch, the grid or the details, the foot. */
@@ -387,9 +412,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const [width, setWidth] = useState(0);
   const [rule, setRule] = useState<GridRule>(RULE);
   const [heights, setHeights] = useState({ head: 44, items: 0 });
-  const focusNext = useRef<string | null>(null);
-  const latest = useRef(b);
-  latest.current = b;
+  const bodyEl = useRef<HTMLDivElement | null>(null);
+  const latest = useRef({ ...b, details: null as { id: string; scroll: number } | null });
+  latest.current = { ...b, details };
 
   const setQuery = (next: string): void => {
     if (props.query === undefined) setOwnQuery(next);
@@ -400,8 +425,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     props.onView?.(next);
   };
 
-  // While the grid scrolls (and 120 ms after), it takes no pointer at a desk: what passes under a resting pointer
-  // would otherwise be hovered, drawn again and made live on every frame of the scroll. Written outside React.
+  // While the grid scrolls (and 120 ms after) it is marked, at a desk: what passes under a resting pointer is not
+  // hovered, drawn again or made live on every frame of the scroll. A press, a right click and a hold still land.
+  // Written outside React.
   useEffect(() => {
     const el = scroller;
     if (!el || touch) return;
@@ -482,19 +508,17 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
   };
-  const moveTo = (itemId: string): void => {
-    setActive(itemId);
-    reveal(itemId);
-    focusNext.current = itemId;
+  const focusItem = (itemId: string): void => {
+    const el = Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-item]') ?? []).find((t) => t.getAttribute('data-item') === itemId);
+    el?.focus({ preventScroll: true });
   };
-  useBrowserLayoutEffect(() => {
-    const want = focusNext.current;
-    if (!want) return;
-    const el = Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-item]') ?? []).find((t) => t.getAttribute('data-item') === want);
-    if (!el) return;
-    focusNext.current = null;
-    el.focus({ preventScroll: true });
-  });
+  // Focus moves by the key itself, at once: the tile becomes the one in hand (its row is always drawn), is brought
+  // into view, and takes focus, all before the key's handler returns. Nothing is left pending for a later render.
+  const moveTo = (itemId: string): void => {
+    flushSync(() => setActive(itemId));
+    reveal(itemId);
+    focusItem(itemId);
+  };
 
   // ------------------------------------------------------------------------------- adding, details, bookmarks
 
@@ -512,19 +536,17 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     setActive(item.id);
     setDetails({ id: item.id, scroll: scroller?.scrollTop ?? 0 });
   };
+  // Back to the grid, at once: the same place, the same tile in hand with focus.
   const back = (): void => {
-    const was = details;
+    const was = latest.current.details;
     if (!was) return;
-    setDetails(null);
-    focusNext.current = was.id;
-    restoreScroll.current = was.scroll;
+    flushSync(() => {
+      setActive(was.id);
+      setDetails(null);
+    });
+    if (scroller) scroller.scrollTop = was.scroll;
+    focusItem(was.id);
   };
-  const restoreScroll = useRef<number | null>(null);
-  useBrowserLayoutEffect(() => {
-    if (details || restoreScroll.current === null || !scroller) return;
-    scroller.scrollTop = restoreScroll.current;
-    restoreScroll.current = null;
-  });
   // The details take focus as they open (↵ adds, Space or Esc goes back).
   useBrowserLayoutEffect(() => {
     if (details) detailsEl.current?.focus({ preventScroll: true });
@@ -548,6 +570,36 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     return false;
   };
   if (b.escapeRef) b.escapeRef.current = escape;
+  if (b.backRef) b.backRef.current = () => {
+    if (!latest.current.details) return false;
+    back();
+    return true;
+  };
+
+  // A changed search starts at the top of what it found (coming back from the details keeps the place).
+  const searched = useRef(query);
+  useBrowserLayoutEffect(() => {
+    if (searched.current === query) return;
+    searched.current = query;
+    if (scroller) scroller.scrollTop = 0;
+  }, [query]);
+
+  // The view and whether the details are open are written on the dialog the browser is drawn in.
+  useBrowserLayoutEffect(() => {
+    const dialog = bodyEl.current?.closest('[role="dialog"]');
+    if (!dialog) return;
+    dialog.setAttribute('data-view', view);
+    if (details) dialog.setAttribute('data-details', '');
+    else dialog.removeAttribute('data-details');
+  }, [view, details !== null]);
+  useBrowserLayoutEffect(
+    () => () => {
+      const dialog = bodyEl.current?.closest('[role="dialog"]');
+      dialog?.removeAttribute('data-view');
+      dialog?.removeAttribute('data-details');
+    },
+    [],
+  );
 
   // The search is said once typing rests.
   useEffect(() => {
@@ -855,7 +907,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     { most: liveMost },
     createElement(
       'div',
-      { className: 'pu-librarybrowser__body', 'data-view': view, 'data-details': details ? '' : undefined, 'data-form': form, 'data-touch': touch || undefined, onKeyDown },
+      { ref: bodyEl, className: 'pu-librarybrowser__body', 'data-form': form, 'data-touch': touch || undefined, ...ownEvents({ onKeyDown }) },
       form === 'window' && !touch ? kindsNav : null,
       createElement(
         'div',
@@ -923,6 +975,9 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
       'aria-labelledby': `${id}-name ${id}-kind`,
       'aria-describedby': item.about ? `${id}-about` : undefined,
       tabIndex: t.stop ? 0 : -1,
+      // Only what happens on the tile itself: a press on a line of its menu (drawn at the end of the body, inside this
+      // tile in React's tree) is the menu's, never the tile's add.
+      ...ownEvents({
       ...owned.handlers,
       onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
         if (isMenuKey(event) && event.target === event.currentTarget) {
@@ -932,7 +987,8 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
         }
       },
       onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
-        if (event.pointerType !== 'touch') setHot(true);
+        // While the grid scrolls, what passes under a resting pointer is not hovered.
+        if (event.pointerType !== 'touch' && !event.currentTarget.closest('[data-scrolling]')) setHot(true);
       },
       onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
         owned.handlers.onPointerLeave(event);
@@ -945,6 +1001,7 @@ function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
       },
       onBlur: () => setFocused(false),
       onClick: () => t.onPress(),
+      }),
     },
     createElement(
       'div',

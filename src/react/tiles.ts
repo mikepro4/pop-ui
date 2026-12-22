@@ -14,6 +14,7 @@ import {
   createElement,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -22,9 +23,12 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { nextGesture } from './gesture.ts';
+import { keySteps } from './key-steps.ts';
+import { useLayer } from './layers.ts';
 import { watchNear } from './live-limit.ts';
 import { joinRefs } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
@@ -65,8 +69,10 @@ export type TilesProps = Controlled<string> &
     ref?: Ref<HTMLDivElement>;
   };
 
-/** A preview in hand: its gesture, the value before it, and the tile shown now. */
-type Showing = { gesture: string; from: string; shown: string };
+/** A preview in hand: its gesture, the value before it, what its cancel hands back, and the tile shown now. */
+type Showing = { gesture: string; from: string; back: () => string; shown: string };
+
+const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
 const isOff = (item: TileItem): boolean => item.disabled !== undefined && item.disabled !== false;
 
@@ -85,7 +91,14 @@ export function Tiles(props: TilesProps): JSX.Element {
   const { items, label, columns, ratio, preview = false, loading, ref } = props;
   const id = useId();
   const [own, setOwn] = useState(props.defaultValue ?? '');
-  const value = props.value ?? own;
+  // Drawn, and begun from: the value given, or inside <HoldCommits> a commit of ours the application has not applied
+  // yet (commit-hold.ts), so a second gesture begins where the first ended however late the store applies it.
+  const kept = useCommitHold<string>(() => root.current?.ownerDocument.defaultView);
+  const given = props.value === undefined ? own : kept.read(props.value);
+  // While arrows are held, the tile they have reached: drawn chosen, committed at their release.
+  const [stepAt, setStepAt] = useState<string | null>(null);
+  const [, redraw] = useState(0);
+  const value = stepAt ?? given;
   const root = useRef<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement | null>(null);
   const touch = useTouchScope(() => root.current);
@@ -97,8 +110,20 @@ export function Tiles(props: TilesProps): JSX.Element {
   const moving = useRef(false);
   const pointerIn = useRef(false);
   const lastPointer = useRef<string>('mouse');
-  const latest = useRef({ props, value });
-  latest.current = { props, value };
+  const latest = useRef({ props, value: given });
+  latest.current = { props, value: given };
+
+  /** Sends one commit (held when the application is silent), and moves an uncontrolled choice itself. */
+  const send = (tileId: string, from: string, gesture: string): unknown => {
+    const p = latest.current.props;
+    if (p.value === undefined) setOwn(tileId);
+    kept.keep({ value: tileId, from });
+    const result = p.onCommit({ value: tileId, from, gesture, label: p.label });
+    kept.answer(result);
+    // Inside <HoldCommits> the commit is drawn at once, before a store that applies it late answers.
+    if (kept.inside) redraw((n) => n + 1);
+    return result;
+  };
 
   const say = (next: Showing | null): void => {
     showing.current = next;
@@ -111,7 +136,8 @@ export function Tiles(props: TilesProps): JSX.Element {
     const now = showing.current;
     if (!now) {
       if (tileId === v) return;
-      const started = { gesture: nextGesture('rest'), from: v, shown: tileId };
+      steps.settle();
+      const started = { gesture: nextGesture('rest'), from: v, back: kept.start(v), shown: tileId };
       say(started);
       p.onInput?.(tileId, started.gesture);
       return;
@@ -124,23 +150,66 @@ export function Tiles(props: TilesProps): JSX.Element {
     const now = showing.current;
     if (!now) return;
     say(null);
-    latest.current.props.onCancel?.(now.from, now.gesture);
+    latest.current.props.onCancel?.(now.back(), now.gesture);
   };
   const choose = (tileId: string, kind: 'set' | 'key'): void => {
+    steps.settle();
     const { props: p, value: v } = latest.current;
     const now = showing.current;
     const from = now ? now.from : v;
     if (now) say(null);
     if (tileId === from) {
-      if (now) p.onCancel?.(now.from, now.gesture);
+      if (now) p.onCancel?.(now.back(), now.gesture);
       return;
     }
-    if (p.value === undefined) setOwn(tileId);
-    p.onCommit({ value: tileId, from, gesture: now ? now.gesture : nextGesture(kind), label: p.label });
+    send(tileId, from, now ? now.gesture : nextGesture(kind));
   };
 
-  // A preview still showing as the part goes away is taken back.
-  useEffect(() => () => leave(), []);
+  // Arrows: a press, a held arrow's repeats, or arrows held together are one gesture (key-steps.ts): each step is an
+  // input (the tile reached is drawn chosen and takes focus), the commit comes at the last release, Esc takes it back.
+  const steps = useMemo(
+    () =>
+      keySteps<string>(() => ({
+        input: (tileId, gesture) => {
+          setStepAt(tileId);
+          focusTile(tileId);
+          latest.current.props.onInput?.(tileId, gesture);
+        },
+        commit: (c) => {
+          setStepAt(null);
+          const p = latest.current.props;
+          if (p.value === undefined) setOwn(c.value);
+          return p.onCommit({ ...c, label: p.label });
+        },
+        cancel: (from, gesture) => {
+          setStepAt(null);
+          focusTile(from);
+          latest.current.props.onCancel?.(from, gesture);
+        },
+        label: () => latest.current.props.label,
+        hold: kept,
+      })),
+    [],
+  );
+  const focusTile = (tileId: string): void => {
+    const el = Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-tile]') ?? []).find((t) => t.getAttribute('data-tile') === tileId);
+    if (!el || el.ownerDocument.activeElement === el) return;
+    moving.current = true;
+    el.focus();
+    moving.current = false;
+  };
+
+  // A preview still showing as the part goes away is taken back, and so is what arrows still held have reached.
+  useEffect(
+    () => () => {
+      leave();
+      steps.cancel();
+    },
+    [],
+  );
+  // While a preview shows, Esc takes it back wherever focus is, unless a layer above it (a menu, a tooltip, a
+  // dialog) answers Esc first: the preview is a layer of its own on the stack, holding no press.
+  useLayer(shown !== null, { holds: () => false, surface: () => null, passive: true, escape: () => leave() }, () => root.current?.ownerDocument);
   // A finger's preview ends with a tap outside the grid.
   useEffect(() => {
     if (shown === null) return;
@@ -177,11 +246,62 @@ export function Tiles(props: TilesProps): JSX.Element {
 
   const usable = items.filter((item) => !isOff(item));
   const stop = usable.find((item) => item.id === value)?.id ?? usable[0]?.id;
-  const tileOf = (tileId: string): HTMLElement | null =>
-    (Array.from(grid.current?.querySelectorAll<HTMLElement>('[data-tile]') ?? []).find((el) => el.getAttribute('data-tile') === tileId) ?? null);
+
+  /** Where `key` goes from the tile `fromId` in the grid as laid out; a held arrow (`repeat`) stops at the grid's ends
+   *  rather than wrapping, so a held key comes to rest. Undefined when it goes nowhere. */
+  const stepFrom = (fromId: string, key: string, repeat: boolean): string | undefined => {
+    const list = latest.current.props.items;
+    const index = list.findIndex((item) => item.id === fromId);
+    if (index < 0 || !grid.current) return undefined;
+    const rtl = isRtl(grid.current);
+    const cols = latest.current.props.columns ?? columnsOf(grid.current, list.length);
+    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+    const back = rtl ? 'ArrowRight' : 'ArrowLeft';
+    let target: number | undefined;
+    const usableAt = (i: number): boolean => i >= 0 && i < list.length && !isOff(list[i]!);
+    if (key === forward || key === back) {
+      const by = key === forward ? 1 : -1;
+      for (let step = 1; step <= list.length; step += 1) {
+        const i = index + by * step;
+        if (repeat && (i < 0 || i >= list.length)) break;
+        const at = (i + list.length * step) % list.length;
+        if (usableAt(at)) {
+          target = at;
+          break;
+        }
+      }
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+      const by = key === 'ArrowDown' ? cols : -cols;
+      for (let i = index + by; i >= 0 && i < list.length; i += by) {
+        if (usableAt(i)) {
+          target = i;
+          break;
+        }
+      }
+      // The row below is shorter than this column: the last tile, so every tile can be reached by ↓.
+      if (target === undefined && by > 0 && Math.floor(index / cols) < Math.floor((list.length - 1) / cols)) {
+        for (let i = list.length - 1; i > index; i -= 1) {
+          if (usableAt(i)) {
+            target = i;
+            break;
+          }
+        }
+      }
+    } else if (key === 'Home' || key === 'End') {
+      const order = key === 'Home' ? list.map((_, i) => i) : list.map((_, i) => list.length - 1 - i);
+      target = order.find(usableAt);
+    }
+    return target === undefined || target === index ? undefined : list[target]!.id;
+  };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    steps.heed(event);
     if (event.key === 'Escape') {
+      if (steps.cancel()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (!showing.current) return;
       event.preventDefault();
       event.stopPropagation();
@@ -189,51 +309,28 @@ export function Tiles(props: TilesProps): JSX.Element {
       return;
     }
     const at = (event.target as Element).closest?.('[data-tile]')?.getAttribute('data-tile');
-    const index = items.findIndex((item) => item.id === at);
-    if (index < 0 || !grid.current) return;
-    const rtl = isRtl(grid.current);
-    const cols = columns ?? columnsOf(grid.current, items.length);
-    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
-    const back = rtl ? 'ArrowRight' : 'ArrowLeft';
-    let target: number | undefined;
-    const usableAt = (i: number): boolean => i >= 0 && i < items.length && !isOff(items[i]!);
-    if (event.key === forward || event.key === back) {
-      const by = event.key === forward ? 1 : -1;
-      for (let step = 1; step <= items.length; step += 1) {
-        const i = (index + by * step + items.length * step) % items.length;
-        if (usableAt(i)) {
-          target = i;
-          break;
-        }
-      }
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const by = event.key === 'ArrowDown' ? cols : -cols;
-      for (let i = index + by; i >= 0 && i < items.length; i += by) {
-        if (usableAt(i)) {
-          target = i;
-          break;
-        }
-      }
-      // The row below is shorter than this column: the last tile, so every tile can be reached by ↓.
-      if (target === undefined && by > 0 && Math.floor(index / cols) < Math.floor((items.length - 1) / cols)) {
-        for (let i = items.length - 1; i > index; i -= 1) {
-          if (usableAt(i)) {
-            target = i;
-            break;
-          }
-        }
-      }
-    } else if (event.key === 'Home' || event.key === 'End') {
-      const list = event.key === 'Home' ? items.map((_, i) => i) : items.map((_, i) => items.length - 1 - i);
-      target = list.find(usableAt);
-    } else return;
-    event.preventDefault();
-    if (target === undefined || target === index) return;
-    const next = items[target]!.id;
-    choose(next, 'key');
-    moving.current = true;
-    tileOf(next)?.focus();
-    moving.current = false;
+    if (!at || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (ARROWS.has(event.key)) {
+      event.preventDefault();
+      // A preview the pointer left showing gives way to the keys.
+      leave();
+      const key = event.key;
+      const begin = latest.current.value;
+      // The first press of a run steps from the tile in hand; later ones (and repeats) from where the run has got to.
+      const going = steps.live();
+      // A fresh press that goes nowhere (↓ from the last row) is no gesture at all.
+      if (!going && stepFrom(at, key, event.repeat) === undefined) return;
+      steps.step(key, begin, (now) => stepFrom(going ? now : at, key, event.repeat) ?? now, event.repeat);
+      return;
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      steps.settle();
+      const next = stepFrom(at, event.key, false);
+      if (next === undefined) return;
+      choose(next, 'key');
+      focusTile(next);
+    }
   };
 
   const tiles = (loading ?? 0) > 0
@@ -333,8 +430,13 @@ export function Tiles(props: TilesProps): JSX.Element {
           pointerIn.current = false;
           if (event.pointerType !== 'touch') leave();
         },
+        onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+          steps.heed(event);
+          steps.release(event.key);
+        },
         onBlur: (event: { relatedTarget: EventTarget | null }) => {
           const to = event.relatedTarget as Node | null;
+          if (!(to && grid.current?.contains(to))) steps.leave();
           if (!pointerIn.current && !(to && grid.current?.contains(to)) && lastPointer.current !== 'touch') leave();
         },
       },

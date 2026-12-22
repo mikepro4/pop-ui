@@ -30,7 +30,8 @@ import { useLookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { joinRefs } from './parts.ts';
+import { useLayer } from './layers.ts';
+import { joinRefs, ownEvents } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
 
 export type RestOption = {
@@ -107,7 +108,8 @@ function Option(props: OptionProps): JSX.Element {
   const lastPointer = useRef('mouse');
   const off = isOff(option);
   const reason = typeof option.disabled === 'string' ? option.disabled : undefined;
-  const { live, near, ref: liveRef } = useLive(shown && !off, { alone: touch });
+  // The option at rest is live; once left it is a still again (it does not stay among the recently asked).
+  const { live, near, ref: liveRef } = useLive(shown && !off, { alone: touch, keep: false });
   const lines: readonly MenuEntry[] | false = off ? false : [{ id: 'keep', label: keepWord, keys: '↵', onSelect: () => onPress(option, index, false) }, ...(menu === false ? [] : menu.length ? [{ type: 'separator' } as const, ...menu] : [])];
   const owned = useOwnMenu(element, lines, 'option', { name: option.name });
   const checks = option.checks?.length ? checksWord(option.checks.join(' · ')) : undefined;
@@ -203,6 +205,12 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
     if (latest.current.kept === option.id) return;
     latest.current.onKeep(option, index);
   };
+
+  // Going away while an option is shown gives the picture back, once.
+  useEffect(() => () => leave(), []);
+  // While one is shown, Esc gives the picture back wherever focus is, unless a layer above (a menu, a tooltip, a
+  // dialog) answers Esc first: the preview is a layer of its own on the stack, holding no press.
+  useLayer(shown !== null, { holds: () => false, surface: () => null, passive: true, escape: () => leave() }, () => root.current?.ownerDocument);
 
   // Under a finger a tap outside the set gives the picture back.
   useEffect(() => {
@@ -328,6 +336,9 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
         ref: list,
         className: 'pu-restoptions__list',
         'data-count': Math.min(4, (loading ?? 0) > 0 ? loading! : options.length),
+        // Only what happens in the list itself: an option's menu is drawn at the end of the body, inside the list in
+        // React's tree, and its keys (its Esc, its arrows) are the menu's.
+        ...ownEvents({
         onKeyDown,
         onPointerEnter: () => {
           pointerIn.current = true;
@@ -344,6 +355,7 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
           const to = event.relatedTarget as Node | null;
           if (!pointerIn.current && !(to && list.current?.contains(to)) && !touch) leave();
         },
+        }),
       },
       cells,
     ),

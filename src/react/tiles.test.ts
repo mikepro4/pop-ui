@@ -3,13 +3,21 @@
 // finger's first tap shows and a second chooses; each picture is told whether it is seen and rested on.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, typeKey } from './render.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h, useState } from 'react';
+import { act, createElement as h, useState } from 'react';
+import { inHold, holds, judge, judgeTwo, newProbe, PLAIN_CONSUMERS, settle, useConsumer, within, type Consumer } from './consumers.test-helper.ts';
+import { Menu } from './menu.ts';
+import { topSurface } from './layers.ts';
 import { Tiles, columnsOf, type TileItem, type TileState } from './tiles.ts';
 import type { Commit } from './types.ts';
 
 afterEach(() => cleanup());
+// The tests of a late store's commits held stand inside <HoldCommits>, by their names; every other test is outside it,
+// as an application is by default.
+beforeEach((t) => {
+  within.held = /inside <HoldCommits>/.test(t.name);
+});
 
 const ITEMS: TileItem[] = [
   { id: 'a', name: 'Item 1', about: 'The first' },
@@ -41,6 +49,12 @@ function Chooser(props: { heard: Heard; preview?: boolean; columns?: number; sta
 }
 
 const heard = (): Heard => ({ inputs: [], commits: [], cancels: [] });
+
+/** An arrow pressed and let go: one gesture, committed at the release. */
+function arrow(target: Element, key: string): void {
+  typeKey(target, key);
+  fire(target, new dom.KeyboardEvent('keyup', { bubbles: true, cancelable: true, key }));
+}
 const tile = (id: string) => dom.document.querySelector<HTMLButtonElement>(`[data-tile="${id}"]`)!;
 const chosen = () => dom.document.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute('data-tile');
 
@@ -86,16 +100,16 @@ test('the arrows choose, one commit each (gesture "key:"); disabled tiles are sk
   const h1 = heard();
   mount(h(Chooser, { heard: h1, columns: 3 }));
   focusByKeys(tile('a'));
-  typeKey(tile('a'), 'ArrowRight');
+  arrow(tile('a'), 'ArrowRight');
   assert.equal(chosen(), 'b');
-  typeKey(tile('b'), 'ArrowRight');
+  arrow(tile('b'), 'ArrowRight');
   assert.equal(chosen(), 'd', 'Item 3 is disabled: skipped');
   assert.equal(dom.document.activeElement?.getAttribute('data-tile'), 'd', 'focus moves with the choice');
   typeKey(tile('d'), 'Home');
   assert.equal(chosen(), 'a');
   typeKey(tile('a'), 'End');
   assert.equal(chosen(), 'g');
-  typeKey(tile('g'), 'ArrowRight');
+  arrow(tile('g'), 'ArrowRight');
   assert.equal(chosen(), 'a', 'the arrows wrap');
   assert.deepEqual(h1.commits.map((c) => [c.from, c.value]), [['a', 'b'], ['b', 'd'], ['d', 'a'], ['a', 'g'], ['g', 'a']]);
   assert.ok(h1.commits.every((c) => /^key:\d+$/.test(c.gesture)));
@@ -105,20 +119,20 @@ test('the arrows choose, one commit each (gesture "key:"); disabled tiles are sk
 test('↑ ↓ move by the grid’s columns; ↓ into a shorter last row lands on its last tile; a right-to-left grid reads ← as forward', () => {
   const h1 = heard();
   mount(h(Chooser, { heard: h1, columns: 3, start: 'b' }));
-  typeKey(tile('b'), 'ArrowDown');
+  arrow(tile('b'), 'ArrowDown');
   assert.equal(chosen(), 'e');
-  typeKey(tile('e'), 'ArrowDown');
+  arrow(tile('e'), 'ArrowDown');
   assert.equal(chosen(), 'g', 'the last row holds one tile: ↓ from the middle column reaches it');
-  typeKey(tile('g'), 'ArrowDown');
+  arrow(tile('g'), 'ArrowDown');
   assert.equal(chosen(), 'g', 'nothing below the last row');
-  typeKey(tile('g'), 'ArrowUp');
+  arrow(tile('g'), 'ArrowUp');
   assert.equal(chosen(), 'd');
-  typeKey(tile('d'), 'ArrowUp');
+  arrow(tile('d'), 'ArrowUp');
   assert.equal(chosen(), 'a');
   cleanup();
   const h2 = heard();
   mount(h('div', { dir: 'rtl' }, h(Chooser, { heard: h2, columns: 3 })));
-  typeKey(tile('a'), 'ArrowLeft');
+  arrow(tile('a'), 'ArrowLeft');
   assert.equal(chosen(), 'b');
 });
 
@@ -239,4 +253,163 @@ test('uncontrolled: defaultValue, and a press moves the choice itself', () => {
   press(tile('d'));
   assert.equal(chosen(), 'd');
   assert.deepEqual(commits, ['d']);
+});
+
+// ------------------------------------------------------------------------------------- held arrows (key-steps.ts)
+
+function hold(target: Element, key: string, repeats: number, release = true): void {
+  typeKey(target, key);
+  for (let i = 0; i < repeats; i += 1) fire(dom.document.activeElement ?? target, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, repeat: true }));
+  if (release) fire(dom.document.activeElement ?? target, new dom.KeyboardEvent('keyup', { bubbles: true, cancelable: true, key }));
+}
+
+test('a held arrow is one gesture: each step an input (drawn chosen, focused), one commit at the release', () => {
+  const h1 = heard();
+  mount(h(Chooser, { heard: h1 }));
+  focusByKeys(tile('a'));
+  hold(tile('a'), 'ArrowRight', 3, false);
+  assert.deepEqual(h1.inputs.map((i) => i[0]), ['b', 'd', 'e', 'f']);
+  assert.equal(new Set(h1.inputs.map((i) => i[1])).size, 1, 'one gesture');
+  assert.match(h1.inputs[0]![1], /^key:\d+$/);
+  assert.equal(h1.commits.length, 0, 'nothing committed while the key is down');
+  assert.equal(chosen(), 'f', 'the tile reached is drawn chosen');
+  assert.equal(dom.document.activeElement?.getAttribute('data-tile'), 'f');
+  fire(tile('f'), new dom.KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: 'ArrowRight' }));
+  assert.equal(h1.commits.length, 1);
+  assert.deepEqual([h1.commits[0]!.from, h1.commits[0]!.value, h1.commits[0]!.gesture], ['a', 'f', h1.inputs[0]![1]]);
+});
+
+test('a held arrow stops at the grid’s end; a fresh press wraps', () => {
+  const h1 = heard();
+  mount(h(Chooser, { heard: h1, start: 'e' }));
+  hold(tile('e'), 'ArrowRight', 5);
+  assert.deepEqual(h1.commits.map((c) => [c.from, c.value]), [['e', 'g']]);
+  assert.deepEqual(h1.inputs.map((i) => i[0]), ['f', 'g', 'g', 'g', 'g', 'g']);
+  arrow(tile('g'), 'ArrowRight');
+  assert.deepEqual(h1.commits.at(-1)?.value, 'a', 'a fresh press wraps round');
+});
+
+test('Esc while an arrow is held takes the gesture back; its repeats then start nothing until a fresh press', () => {
+  const h1 = heard();
+  mount(h(Chooser, { heard: h1 }));
+  hold(tile('a'), 'ArrowRight', 2, false);
+  typeKey(dom.document.activeElement!, 'Escape');
+  assert.deepEqual(h1.cancels.map((c) => c[0]), ['a']);
+  assert.equal(chosen(), 'a');
+  assert.equal(dom.document.activeElement?.getAttribute('data-tile'), 'a', 'focus goes back with the choice');
+  fire(tile('a'), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowRight', repeat: true }));
+  fire(tile('a'), new dom.KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: 'ArrowRight' }));
+  assert.deepEqual([h1.commits.length, h1.inputs.length], [0, 3], 'the repeat after Esc did nothing');
+});
+
+test('a press that goes nowhere (↓ from the last row) is no gesture: no input, no cancel', () => {
+  const h1 = heard();
+  mount(h(Chooser, { heard: h1, columns: 3, start: 'g' }));
+  arrow(tile('g'), 'ArrowDown');
+  assert.deepEqual([h1.inputs.length, h1.cancels.length, h1.commits.length], [0, 0, 0]);
+});
+
+// ------------------------------------------------------------------------------------- Esc wherever focus is
+
+test('Esc takes a pointer’s preview back with focus elsewhere; a layer above it (an open menu) takes Esc first', () => {
+  const h1 = heard();
+  mount(h('div', null, h(Chooser, { heard: h1, preview: true }), h('button', { id: 'elsewhere', type: 'button' }, 'Elsewhere')));
+  act(() => dom.document.getElementById('elsewhere')!.focus());
+  move(null, tile('b'));
+  fire(dom.document.getElementById('elsewhere')!, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.deepEqual(h1.cancels.map((c) => c[0]), ['a']);
+  move(tile('b'), tile('d'));
+  const m = mount(h(Menu, { label: 'Above', open: true, anchor: { x: 10, y: 10 }, items: [{ id: 'x', label: 'Line' }], onOpenChange() {} }));
+  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.equal(h1.cancels.length, 1, 'the menu above heard that Esc');
+  m.unmount();
+  // A tile's tooltip showing above the preview is a layer too: it takes the first Esc, the preview the next.
+  if (topSurface(dom.document)?.classList.contains('pu-tooltip')) fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.equal(h1.cancels.length, 1);
+  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.equal(h1.cancels.length, 2);
+  fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.equal(h1.cancels.length, 2, 'no preview, no layer: Esc is left to the page');
+});
+
+// ------------------------------------------------------------------------- every kind of consumer, and the hold
+
+function mountTiles(consumer: Consumer, start: string) {
+  const probe = newProbe<string>(consumer, start);
+  function Page() {
+    const c = useConsumer(probe);
+    return h(Tiles, { label: 'Colour', items: ITEMS, preview: true, value: c.value, onInput: (v: string) => c.onInput(v), onCommit: c.onCommit, onCancel: c.onCancel });
+  }
+  mount(inHold(h(Page)));
+  return probe;
+}
+
+const GESTURES: { name: string; reference?: string; cancel?: boolean; run(): void }[] = [
+  { name: 'a press', reference: 'b', run: () => press(tile('b')) },
+  { name: 'a rest then a press', reference: 'd', run: () => { move(null, tile('b')); move(tile('b'), tile('d')); press(tile('d')); } },
+  { name: 'an arrow', reference: 'b', run: () => arrow(tile('a'), 'ArrowRight') },
+  { name: 'a held arrow', reference: 'e', run: () => hold(tile('a'), 'ArrowRight', 2) },
+  { name: 'End', reference: 'g', run: () => typeKey(tile('a'), 'End') },
+  { name: 'a rest then leaving', cancel: true, run: () => { move(null, tile('b')); move(tile('b'), null); } },
+  { name: 'a held arrow then Esc', cancel: true, run: () => { hold(tile('a'), 'ArrowRight', 2, false); typeKey(dom.document.activeElement!, 'Escape'); } },
+];
+
+for (const consumer of [...PLAIN_CONSUMERS, 'L', 'T', 'R0'] as const)
+  for (const g of GESTURES)
+    test(`under ${consumer}: ${g.name} is one commit and one step, undone exactly (or a cancel leaves nothing)`, async () => {
+      const probe = mountTiles(consumer, 'a');
+      if (consumer === 'T') probe.shape = (v) => v;
+      g.run();
+      await settle(probe);
+      if (consumer === 'R0') {
+        assert.ok(probe.commits.length <= 1);
+        return;
+      }
+      holds(await judge(probe, g.cancel ? { cancelled: true } : { reference: g.reference }), `Tiles, ${g.name}, ${consumer}`);
+    });
+
+for (const consumer of ['C', 'E', 'L'] as const)
+  test(`under ${consumer} inside <HoldCommits>: two presses, the second before the first is answered, are two exact steps`, async () => {
+    const probe = mountTiles(consumer, 'a');
+    press(tile('b'));
+    press(tile('d'));
+    holds(await judgeTwo(probe), `Tiles, two presses, ${consumer}`);
+  });
+
+test('under CL inside <HoldCommits>: two presses before the first lands begin where the first ended; two undos step back', async () => {
+  const probe = mountTiles('CL', 'a');
+  press(tile('b'));
+  assert.equal(chosen(), 'b', 'the held commit is drawn while the store is silent');
+  press(tile('d'));
+  holds(await judgeTwo(probe), 'Tiles, two presses, CL');
+});
+
+test('under CL inside <HoldCommits>: two arrows before the first lands are two exact steps', async () => {
+  const probe = mountTiles('CL', 'a');
+  arrow(tile('a'), 'ArrowRight');
+  arrow(dom.document.activeElement ?? tile('b'), 'ArrowRight');
+  holds(await judgeTwo(probe), 'Tiles, two arrows, CL');
+});
+
+test('under CL inside <HoldCommits>: a rest begun from a held commit and left hands back what the store gave', async () => {
+  const probe = mountTiles('CL', 'a');
+  press(tile('b'));
+  move(null, tile('d'));
+  move(tile('d'), null);
+  assert.deepEqual(probe.cancels, ['a'], 'not the commit the store has not taken yet');
+});
+
+test('inside <HoldCommits>, answered false: the hold ends at once and the tile given is drawn', async () => {
+  const probe = mountTiles('R0', 'a');
+  press(tile('b'));
+  assert.equal(chosen(), 'a');
+  assert.equal(probe.commits.length, 1);
+});
+
+test('As on main, outside <HoldCommits> under CL: the second press begins at the stale start (wrap Tiles in HoldCommits)', async () => {
+  const probe = mountTiles('CL', 'a');
+  press(tile('b'));
+  press(tile('d'));
+  await settle(probe);
+  assert.deepEqual(probe.commits.map((c) => c.from), ['a', 'a']);
 });

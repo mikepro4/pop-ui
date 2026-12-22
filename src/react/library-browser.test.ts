@@ -7,6 +7,8 @@ import { cleanup, fire, mount, press, rightClick, typeKey, wait } from './render
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, useState } from 'react';
+import { readFileSync } from 'node:fs';
+import { focusables } from './focus.ts';
 import { LibraryBrowser, byWords, columnsFor, rowsOf, sectionsOf, walk, type LibraryItem, type LibraryKind } from './library-browser.ts';
 import type { PictureState } from './live-limit.ts';
 
@@ -330,8 +332,9 @@ test('under a finger: a full sheet, the kinds a row of chips, two a row; a tap s
   assert.deepEqual(h1.added, [['boxes-3', false]]);
 });
 
-test('while the grid scrolls at a desk, and 120 ms after, it is marked so that it takes no pointer', async () => {
-  mount(h(Page, { heard: heard(), items: Array.from({ length: 200 }, (_, i) => item(i + 1)) }));
+test('while the grid scrolls at a desk, and 120 ms after, it is marked: a tile under the pointer is not hovered, but a press still adds', async () => {
+  const h1 = heard();
+  mount(h(Page, { heard: h1, items: Array.from({ length: 200 }, (_, i) => item(i + 1)) }));
   openFromOpener();
   const scroller = q('.pu-librarybrowser__scroll')!;
   assert.equal(scroller.hasAttribute('data-scrolling'), false);
@@ -344,8 +347,18 @@ test('while the grid scrolls at a desk, and 120 ms after, it is marked so that i
   assert.equal(scroller.hasAttribute('data-scrolling'), true, 'still within 120 ms of the scroll');
   await wait(100);
   assert.equal(scroller.hasAttribute('data-scrolling'), false);
-  const css = (await import('node:fs')).readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8');
-  assert.match(css, /\.pu-librarybrowser__scroll\[data-scrolling\] \.pu-librarybrowser__grid \{\s*pointer-events: none;/);
+  act(() => {
+    scroller.scrollTop = 500;
+    scroller.dispatchEvent(new dom.Event('scroll'));
+  });
+  const under = tile('boxes-3');
+  fire(under, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: null }));
+  assert.ok(!under.hasAttribute('data-hot'), 'what passes under a resting pointer while it scrolls is not hovered');
+  press(under);
+  assert.deepEqual(h1.added, [['boxes-3', false]], 'a press during the scroll still lands');
+  const css = (await import('node:fs')).readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/data-scrolling\][^{]*\{[^}]*pointer-events:\s*none/.test(css), 'nothing takes the pointer away');
+  assert.ok(css.includes('.pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover'), 'the hover look waits for the scroll to end');
 });
 
 test('a press outside the sheet, on the dimmed page, closes the browser', () => {
@@ -356,4 +369,139 @@ test('a press outside the sheet, on the dimmed page, closes the browser', () => 
   fire(dim, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, button: 0 }));
   assert.deepEqual(h1.opens, [false]);
   assert.ok(q('.pu-librarybrowser__sheet') === null);
+});
+
+// --------------------------------------------------------------------------------- the review's faults, each pinned
+
+const line = (word: string) => Array.from(dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')).find((l) => l.querySelector('.pu-menu__word')?.textContent === word)!;
+
+for (const how of ['mouse', 'keys'] as const)
+  test(`each line of a tile's menu does its one thing by ${how}: nothing else is added, nothing else closes`, () => {
+    const cases: [string, (h1: Heard) => void][] = [
+      ['Add', (h1) => assert.deepEqual([h1.added, h1.marks], [[['boxes-2', false]], []])],
+      ['Add and keep open', (h1) => assert.deepEqual([h1.added, h1.marks], [[['boxes-2', true]], []])],
+      ['Details', (h1) => {
+        assert.deepEqual([h1.added, h1.opens], [[], []]);
+        assert.ok(q('[role="region"][aria-label="Item 2"]'), 'the details are open');
+      }],
+      ['Bookmarked', (h1) => assert.deepEqual([h1.added, h1.marks], [[], [['boxes-2', false]]])],
+      ['Copy its name', (h1) => assert.deepEqual([h1.added, h1.marks, h1.opens], [[], [], []])],
+    ];
+    for (const [word, check] of cases) {
+      const h1 = heard();
+      mount(h(Page, { heard: h1 }));
+      openFromOpener();
+      rightClick(tile('boxes-2'));
+      const it = line(word);
+      if (how === 'mouse') press(it);
+      else {
+        // From the menu itself (a right click lands there), ↓ to the line, then ↵.
+        const lines = Array.from(dom.document.querySelectorAll('[role="menu"] [role^="menuitem"]'));
+        for (let i = 0; i <= lines.indexOf(it); i += 1) typeKey(dom.document.activeElement!, 'ArrowDown');
+        assert.ok(dom.document.activeElement === it, `↓ reaches ${word}`);
+        typeKey(it, 'Enter');
+      }
+      check(h1);
+      cleanup();
+    }
+  });
+
+test('↓ from the search moves focus to the tile at once, even when it was already the one in hand; typing stays in the search', () => {
+  mount(h(Page, { heard: heard() }));
+  openFromOpener();
+  typeKey(field(), 'ArrowDown');
+  assert.ok(active() === tile('boxes-1'));
+  act(() => field().focus());
+  typeKey(field(), 'ArrowDown');
+  assert.ok(active() === tile('boxes-1'), 'the tile in hand already: focus moves now, not at some later render');
+  act(() => field().focus());
+  type('i');
+  type('it');
+  assert.ok(active() === field(), 'nothing pending pulls focus out of the search as the person types');
+  assert.equal(field().value, 'it');
+});
+
+test('a changed search starts at the top; coming back from the details keeps the place', () => {
+  mount(h(Page, { heard: heard(), items: Array.from({ length: 400 }, (_, i) => item(i + 1)) }));
+  openFromOpener();
+  const scroller = q('.pu-librarybrowser__scroll')!;
+  act(() => {
+    scroller.scrollTop = 8000;
+    scroller.dispatchEvent(new dom.Event('scroll'));
+  });
+  typeKey(field(), 'ArrowDown');
+  act(() => {
+    scroller.scrollTop = 8000;
+    scroller.dispatchEvent(new dom.Event('scroll'));
+  });
+  typeKey(active()!, ' ');
+  typeKey(active()!, 'Escape');
+  assert.equal(scroller.scrollTop, 8000, 'back from the details: the same place');
+  act(() => field().focus());
+  type('item 3');
+  assert.equal(scroller.scrollTop, 0);
+});
+
+test('the view and the details are written on the dialog', () => {
+  mount(h(Page, { heard: heard() }));
+  openFromOpener();
+  const dialog = q('.pu-librarybrowser__sheet')!;
+  assert.equal(dialog.getAttribute('data-view'), 'large');
+  assert.ok(!dialog.hasAttribute('data-details'));
+  typeKey(field(), 'ArrowDown');
+  typeKey(tile('boxes-1'), ' ');
+  assert.ok(dialog.hasAttribute('data-details'));
+  assert.ok(!q('.pu-librarybrowser__body')!.hasAttribute('data-view'));
+});
+
+test('⇥ is held inside: past the last stop to the first, before the first to the last', () => {
+  mount(h(Page, { heard: heard() }));
+  openFromOpener();
+  const dialog = q('.pu-librarybrowser__sheet')!;
+  const stops = focusables(dialog);
+  assert.ok(stops.length > 2);
+  act(() => stops.at(-1)!.focus());
+  typeKey(stops.at(-1)!, 'Tab');
+  assert.ok(active() === stops[0], 'the last to the first');
+  fire(stops[0]!, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Tab', shiftKey: true }));
+  assert.ok(active() === stops.at(-1), 'the first to the last');
+});
+
+test('the page under the browser does not scroll with it (its layer contains its overscroll)', () => {
+  const css = readFileSync(new URL('../styles/components/library-browser.css', import.meta.url), 'utf8');
+  const rule = /\n  \.pu-librarybrowser \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.match(rule, /overscroll-behavior: contain/);
+  assert.match(rule, /overflow: hidden/);
+});
+
+class FakeWatcher {
+  static made: FakeWatcher[] = [];
+  onclose: (() => void) | null = null;
+  destroyed = false;
+  constructor() {
+    FakeWatcher.made.push(this);
+  }
+  destroy() {
+    this.destroyed = true;
+  }
+}
+
+test('under a finger the system’s Back closes the details only; the next Back closes the browser', () => {
+  FakeWatcher.made = [];
+  (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher = FakeWatcher;
+  try {
+    const h1 = heard();
+    mount(h(Page, { heard: h1, touch: true }));
+    openFromOpener();
+    press(tile('boxes-3'), { pointerType: 'touch' });
+    assert.ok(q('[role="region"][aria-label="Item 3"]'));
+    const back = () => act(() => FakeWatcher.made.filter((w) => !w.destroyed).at(-1)?.onclose?.());
+    back();
+    assert.ok(q('[role="region"]') === null, 'the details closed');
+    assert.deepEqual(h1.opens, [], 'the browser stays');
+    back();
+    assert.deepEqual(h1.opens, [false], 'the second Back closes it');
+  } finally {
+    delete (dom as unknown as { CloseWatcher?: unknown }).CloseWatcher;
+  }
 });

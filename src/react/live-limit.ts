@@ -154,10 +154,11 @@ function nearMargin(element: Element): number {
  * For a picture of the consumer's own: whether it may play now, and whether it is near the view. `wanted` asks to be
  * live while true (a person is on it); once asked it stays among the recently asked until it is no longer near.
  * With `alone` (under a finger) its ask takes every other picture out of the budget; with `near`, the part says how
- * near it is rather than having it watched. Outside a LiveLimit, and under reduced motion, `live` is always false.
+ * near it is rather than having it watched; with `keep: false` it leaves the budget as soon as it is no longer wanted. Outside a LiveLimit, and under reduced motion, `live` is always false.
  */
-export function useLive(wanted: boolean, options: { alone?: boolean; near?: boolean } = {}): PictureState & { ref: (element: HTMLElement | null) => void } {
+export function useLive(wanted: boolean, options: { alone?: boolean; near?: boolean; keep?: boolean } = {}): PictureState & { ref: (element: HTMLElement | null) => void } {
   const alone = options.alone === true;
+  const keep = options.keep !== false;
   const given = options.near;
   const budget = useLiveBudget();
   const less = useLessMotion();
@@ -185,8 +186,14 @@ export function useLive(wanted: boolean, options: { alone?: boolean; near?: bool
     if (wanted) {
       asked.current = true;
       budget.ask(key, true, alone);
-    } else if (asked.current) budget.rest(key);
-  }, [budget, key, wanted, near, less, alone]);
+    } else if (asked.current) {
+      if (keep) budget.rest(key);
+      else {
+        asked.current = false;
+        budget.drop(key);
+      }
+    }
+  }, [budget, key, wanted, near, less, alone, keep]);
   useEffect(() => () => budget?.drop(key), [budget, key]);
 
   const subscribe = budget ? budget.subscribe : noSubscribe;

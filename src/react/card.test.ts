@@ -2,12 +2,12 @@
 // under reduced motion, near within 240 px; the whole card one target (a press opens, F2 renames), its menu by a right
 // click or ⇧ F10, joining a provider's registry; the states drawn; the picture flat and the name's room kept.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, typeKey, wait } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h, type ReactNode } from 'react';
+import { act, createElement as h, type ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
-import { Card } from './card.ts';
+import { Card, DOUBLE_CLICK_MS } from './card.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { LiveLimit, liveBudget, type PictureState } from './live-limit.ts';
 
@@ -189,4 +189,67 @@ test('the stylesheet: no shadow under the picture in any state; the actions keep
   const actions = rules.find((r) => r.selector === '.pu-card__actions');
   assert.match(actions?.body ?? '', /opacity:\s*0/);
   assert.match(actions?.body ?? '', /min-width:\s*var\(--pu-iconbutton\)/);
+});
+
+test('the budget puts first the picture a person is on, before more recent asks', () => {
+  const budget = liveBudget(1);
+  const [on, later] = [{}, {}];
+  budget.ask(on, true);
+  budget.ask(later, true);
+  budget.rest(later);
+  assert.ok(budget.isLive(on) && !budget.isLive(later), 'the one still being looked at, though asked earlier');
+});
+
+test('the moment less motion is asked for, no picture is told it is live, not for one frame', () => {
+  const listeners = new Set<() => void>();
+  let reduce = false;
+  const had = dom.matchMedia;
+  (dom as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({
+    get matches() {
+      return q.includes('reduce') && reduce;
+    },
+    media: q,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  });
+  try {
+    const states: boolean[] = [];
+    mount(h(LiveLimit, null, h('div', { 'data-name': 'Moving' }, h(Card, { name: 'Moving', picture: (s: PictureState) => {
+      states.push(s.live);
+      return h('i');
+    } }))));
+    hoverCard('Moving', true);
+    assert.equal(states.at(-1), true);
+    states.length = 0;
+    reduce = true;
+    act(() => {
+      for (const fn of [...listeners]) fn();
+    });
+    assert.ok(states.length > 0 && states.every((live) => !live), `told ${JSON.stringify(states)}`);
+  } finally {
+    (dom as unknown as { matchMedia: unknown }).matchMedia = had;
+  }
+});
+
+test('a double-click on the name renames and opens nothing; a click on the name opens once a double-click cannot follow; elsewhere at once', async () => {
+  const log: string[] = [];
+  mount(h('div', { 'data-name': 'Item 9' }, h(Card, { name: 'Item 9', picture: h('i'), onOpen: () => log.push('open'), onRename: () => log.push('rename') })));
+  const name = card('Item 9').querySelector('.pu-card__name')!;
+  placeAt(name, { left: 10, top: 200, width: 80, height: 16 });
+  const press$ = card('Item 9').querySelector('.pu-card__press')!;
+  const click = (detail: number, x: number, y: number) => fire(press$, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: y }));
+  click(1, 20, 205);
+  click(2, 20, 205);
+  fire(press$, new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2, clientX: 20, clientY: 205 }));
+  await wait(DOUBLE_CLICK_MS + 50);
+  assert.deepEqual(log, ['rename']);
+  click(1, 20, 205);
+  assert.deepEqual(log, ['rename'], 'not yet');
+  await wait(DOUBLE_CLICK_MS + 50);
+  assert.deepEqual(log, ['rename', 'open']);
+  click(1, 300, 40);
+  assert.deepEqual(log, ['rename', 'open', 'open'], 'off the name: at once');
+  click(0, 20, 205);
+  assert.deepEqual(log.at(-1), 'open', 'from the keys: at once');
+  assert.equal(log.length, 4);
 });

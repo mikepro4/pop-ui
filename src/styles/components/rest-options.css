@@ -60,14 +60,19 @@
     overscroll-behavior-x: contain;
   }
 
+  /* The picture is sized by its option, never the other way: every column here is at most its share of the room. */
   .pu-restoptions__cell {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
   }
 
   .pu-restoptions__option {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
+    box-sizing: border-box;
+    width: 100%;
     gap: 6px;
     min-width: 0;
     margin: 0;
@@ -92,7 +97,9 @@
   .pu-restoptions__picture {
     position: relative;
     display: block;
+    box-sizing: border-box;
     width: 100%;
+    min-width: 0;
     aspect-ratio: var(--pu-restoptions-ratio);
     border-radius: var(--pu-radius-lg);
     background: var(--pu-well);

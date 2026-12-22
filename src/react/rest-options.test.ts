@@ -5,7 +5,9 @@ import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h, useState } from 'react';
+import { act, createElement as h, useState } from 'react';
+import { topSurface } from './layers.ts';
+import { LiveLimit } from './live-limit.ts';
 import { readFileSync } from 'node:fs';
 import { RestOptions, type RestOption } from './rest-options.ts';
 
@@ -163,4 +165,70 @@ test('loading draws skeleton options; the layouts are written on the root', () =
   mount(h(RestOptions, { label: 'Options', options: [], loading: 3, layout: 'lead', onKeep() {} }));
   assert.equal(dom.document.querySelectorAll('.pu-restoptions__cell--coming').length, 3);
   assert.equal(dom.document.querySelector('.pu-restoptions')?.getAttribute('data-layout'), 'lead');
+});
+
+test('going away while an option is shown gives the picture back, once; with nothing shown it says nothing', () => {
+  const h1 = heard();
+  const m = mount(h(Others, { heard: h1 }));
+  move(null, option('two'));
+  m.unmount();
+  assert.deepEqual(h1.previews, ['two', null]);
+  const h2 = heard();
+  const n = mount(h(Others, { heard: h2 }));
+  n.unmount();
+  assert.deepEqual(h2.previews, []);
+});
+
+test('Esc gives the picture back wherever focus is; a menu open above takes Esc first', () => {
+  const h1 = heard();
+  mount(h('div', null, h(Others, { heard: h1, menu: true }), h('button', { id: 'elsewhere', type: 'button' }, 'Elsewhere')));
+  act(() => dom.document.getElementById('elsewhere')!.focus());
+  move(null, option('two'));
+  const esc = () => fire(dom.document.body, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  // A tooltip showing over the option is a layer above the preview: it takes one Esc.
+  if (topSurface(dom.document)?.classList.contains('pu-tooltip')) esc();
+  esc();
+  assert.deepEqual(h1.previews, ['two', null]);
+  move(option('two'), option('four'));
+  rightClick(option('four'));
+  // Esc in the menu (where focus is): the menu's, though the menu stands inside the options in React's tree.
+  fire(dom.document.activeElement!, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }));
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0, 'the menu took that Esc');
+  assert.deepEqual(h1.previews, ['two', null, 'four']);
+});
+
+test('inside a LiveLimit the option at rest is live and the one left is a still again', () => {
+  const told = new Map<string, boolean>();
+  const picture = (id: string) => (state: { live: boolean }) => {
+    told.set(id, state.live);
+    return h('i');
+  };
+  class Watcher {
+    callback: IntersectionObserverCallback;
+    constructor(callback: IntersectionObserverCallback) {
+      this.callback = callback;
+    }
+    observe(target: Element): void {
+      this.callback([{ target, isIntersecting: true } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  const had = (dom as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  Object.defineProperty(dom, 'IntersectionObserver', { configurable: true, writable: true, value: Watcher });
+  try {
+    const options = OPTIONS.map((o) => ({ ...o, picture: picture(o.id) }));
+    mount(h(LiveLimit, null, h(RestOptions, { label: 'Others', options, onKeep() {} })));
+    move(null, option('one'));
+    assert.equal(told.get('one'), true);
+    move(option('one'), option('two'));
+    assert.deepEqual([told.get('one'), told.get('two')], [false, true]);
+  } finally {
+    Object.defineProperty(dom, 'IntersectionObserver', { configurable: true, writable: true, value: had });
+  }
+});
+
+test('the picture is sized by its option: every column is at most its share, the picture its option’s width', () => {
+  const css = readFileSync(new URL('../styles/components/rest-options.css', import.meta.url), 'utf8');
+  for (const part of ['cell', 'option']) assert.match(/\.pu-restoptions__\w+ \{[^}]*\}/.exec(css.slice(css.indexOf(`.pu-restoptions__${part} {`)))?.[0] ?? '', /grid-template-columns: minmax\(0, 1fr\)/, part);
 });

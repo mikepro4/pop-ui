@@ -26,6 +26,7 @@
     --pu-card-selected: 2px;
     --pu-card-near: 240px;
     --pu-card-room: 4px;
+    --pu-card-badge: var(--pu-over-ground);
     position: relative;
     display: grid;
     grid-template-rows: auto auto;
@@ -114,7 +115,7 @@
     inset-inline-end: 8px;
     padding: 2px 5px;
     border-radius: var(--pu-radius-md);
-    background: var(--pu-over-ground);
+    background: var(--pu-card-badge);
     color: var(--pu-over-ink);
     font: 500 10.5px / 1.2 var(--pu-font-sans);
     font-variant-numeric: tabular-nums;

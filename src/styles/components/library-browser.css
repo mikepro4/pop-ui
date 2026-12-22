@@ -38,6 +38,9 @@
     inset: 0;
     z-index: calc(var(--pu-z-modal) + var(--pu-layer, 0) * 2 + 1);
     display: grid;
+    /* The page under it never scrolls with it: a wheel or a swipe over the dimmed page stays here, as under a sheet. */
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
 
   .pu-librarybrowser__dim {
@@ -89,7 +92,7 @@
     font-size: var(--pu-type);
   }
 
-  .pu-librarybrowser__body[data-view="dense"],
+  .pu-librarybrowser__grid[data-view="dense"],
   .pu-librarybrowser__body[data-form="popover"] {
     --pu-librarybrowser-gap: 8px;
   }
@@ -304,12 +307,6 @@
     overscroll-behavior: contain;
   }
 
-  /* While it scrolls at a desk (and 120 ms after) the grid takes no pointer: nothing passing under a resting pointer
-     is hovered, drawn again or made live on every frame. */
-  .pu-librarybrowser__scroll[data-scrolling] .pu-librarybrowser__grid {
-    pointer-events: none;
-  }
-
   /* Its columns, written by the script from the grid's own room. */
   .pu-librarybrowser__grid {
     --pu-librarybrowser-cols: 1;
@@ -329,13 +326,11 @@
     position: static;
   }
 
+  /* Every head the same height (16 px above it, between groups; 8 below, before its tiles), so the one measured is
+     the height of all of them. */
   .pu-librarybrowser__row--head {
     display: block;
-    padding: 4px 0 8px;
-  }
-
-  .pu-librarybrowser__row--head:not(:first-child) {
-    padding-top: 16px;
+    padding: 16px 0 8px;
   }
 
   .pu-librarybrowser__group {
@@ -378,7 +373,8 @@
       scale var(--pu-duration-press) var(--pu-ease-out);
   }
 
-  .pu-librarybrowser__tile:hover,
+  /* While the grid scrolls (data-scrolling) nothing that passes under a resting pointer takes its hover look. */
+  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover,
   .pu-librarybrowser__tile[data-hot] {
     background: rgb(var(--pu-ink-rgb) / 0.07);
   }
@@ -509,11 +505,13 @@
     visibility: hidden;
   }
 
-  .pu-librarybrowser__tile:is(:hover, [data-hot], :focus-within) .pu-librarybrowser__acts {
+  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__acts,
+  .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__acts {
     visibility: visible;
   }
 
-  .pu-librarybrowser__tile:is(:hover, [data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts {
+  .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts,
+  .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts {
     visibility: hidden;
   }
 
