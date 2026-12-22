@@ -756,7 +756,7 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
       onUndo() {},
       onReply() {},
       turns: [
-        { kind: 'said', id: 's', text: 'Slower, please.', attached: [{ id: 't', kind: 'k', label: 'Title' }] },
+        { kind: 'said', id: 's', text: 'Slower, please.', attachments: [{ id: 't', label: 'Title' }] },
         { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It takes `0.8 s` now.', changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }], undoable: true, took: '4 s' },
         { kind: 'question', id: 'q', by: 'Ada', text: 'Which?', replies: ['One', 'Two'] },
         { kind: 'choices', id: 'c', by: 'Ada', text: 'Two of them.', options },
@@ -767,6 +767,7 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   );
   assert.match(html, /role="log" aria-live="off" aria-label="Chat"/);
   for (const [kind, name] of [['said', 'You said'], ['answer', 'Ada said'], ['question', 'Ada said'], ['choices', 'Ada said'], ['jobs', 'Ada said'], ['steps', 'Working']]) assert.match(html, new RegExp(`<article class="pu-talk__turn"[^>]*aria-label="${name}" data-kind="${kind}"`), kind);
+  assert.match(html, /<ul class="pu-talk__went" role="list" aria-label="Attached">/);
   assert.match(html, /<code class="pu-talk__value" dir="auto">0\.8 s<\/code>/);
   assert.match(html, /<span class="pu-button__word">Undo this<\/span>/);
   assert.match(html, /role="progressbar"[^>]*aria-valuenow="40"/);
