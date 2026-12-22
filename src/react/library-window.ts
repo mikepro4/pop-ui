@@ -68,7 +68,7 @@ export function offsetsOf(heights: readonly number[]): number[] {
 }
 
 /** The first row whose bottom is below `y` (a binary search over the offsets). */
-function rowAt(offsets: readonly number[], y: number): number {
+export function rowAt(offsets: readonly number[], y: number): number {
   let low = 0;
   let high = offsets.length - 2;
   if (high < 0) return 0;

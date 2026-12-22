@@ -39,6 +39,12 @@ export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
 type Entry = { read: () => LayerHandlers };
 
+/** The presses that a layer over another one heard as outside it (a tooltip, which any press sends away, aside). */
+const closers = new WeakSet<Event>();
+
+/** Whether a press closed a layer: asked by what stands under that layer, while the press goes on. */
+export const closedALayer = (press: Event): boolean => closers.has(press);
+
 type Stack = {
   entries: Entry[];
   stopListening: (() => void) | null;
@@ -88,10 +94,13 @@ function listen(doc: Document, stack: Stack): void {
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
+    let closed = false;
     for (const entry of order) {
       const layer = entry.read();
+      if (closed) closers.add(event);
       if (!layer.passive && layer.holds(node)) break;
       layer.outside?.(event);
+      if (layer.outside && !layer.passive) closed = true;
       if (layer.modal) break;
     }
   };

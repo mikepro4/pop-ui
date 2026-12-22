@@ -116,32 +116,37 @@ function gather<T>(items: readonly T[], keyOf: (item: T) => string): Map<string,
   return out;
 }
 
-/** The sections the grid shows: by kind while searching (the best match first), else by the consumer's groups. */
-export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: string, kinds: readonly LibraryKind[], groups: readonly LibraryGroup[] | undefined, filter: (item: T, query: string) => boolean): Section<T>[] {
+/**
+ * The sections the grid shows: by the consumer's groups, or, while every kind is searched, by kind. What a query finds
+ * stands with the best match first in each. `inKind`: the search is inside the open kind, so what it finds keeps the
+ * consumer's groups.
+ */
+export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: string, kinds: readonly LibraryKind[], groups: readonly LibraryGroup[] | undefined, filter: (item: T, query: string) => boolean, inKind = false): Section<T>[] {
   const q = query.trim();
-  if (q) {
-    const start = folded(q);
+  const start = folded(q);
+  // Names that begin with what was typed first, each part in the order given.
+  const best = (list: T[]): T[] => {
+    const begins = q ? list.filter((item) => wordsOf(item).start.startsWith(start)) : [];
+    return begins.length && begins.length < list.length ? [...begins, ...list.filter((item) => !wordsOf(item).start.startsWith(start))] : list;
+  };
+  const found = q ? items.filter((item) => filter(item, q)) : [...items];
+  if (q && !inKind) {
     const order = new Map(kinds.map((k, i) => [k.id, i]));
     const label = new Map(kinds.map((k) => [k.id, k.label]));
-    // Names that begin with what was typed first, each part in the order given.
-    const best = (list: T[]): T[] => {
-      const begins = list.filter((item) => wordsOf(item).start.startsWith(start));
-      return begins.length && begins.length < list.length ? [...begins, ...list.filter((item) => !wordsOf(item).start.startsWith(start))] : list;
-    };
-    return [...gather(items.filter((item) => filter(item, q)), (item) => item.kind)]
+    return [...gather(found, (item) => item.kind)]
       .sort((a, b) => (order.get(a[0]) ?? 1e9) - (order.get(b[0]) ?? 1e9))
       .map(([kind, list]) => ({ id: `kind:${kind}`, label: label.get(kind) ?? kind, items: best(list) }));
   }
-  if (!groups?.length) return [{ id: 'all', items: [...items] }];
+  if (!groups?.length) return [{ id: 'all', items: best(found) }];
   const known = new Set(groups.map((g) => g.id));
-  const by = gather(items, (item) => (item.group && known.has(item.group) ? `group:${item.group}` : 'loose'));
+  const by = gather(found, (item) => (item.group && known.has(item.group) ? `group:${item.group}` : 'loose'));
   const loose = by.get('loose');
-  const out: Section<T>[] = loose ? [{ id: 'loose', items: loose }] : [];
+  const out: Section<T>[] = loose ? [{ id: 'loose', items: best(loose) }] : [];
   for (const g of groups) {
     const id = `group:${g.id}`;
     const list = by.get(id);
     if (!list) continue;
-    out.push({ id, label: g.label, ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: list });
+    out.push({ id, label: g.label, ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: best(list) });
     // A group named twice is shown once.
     by.delete(id);
   }
@@ -180,6 +185,17 @@ export function rowOf<T extends { id: string }>(rows: readonly Row<T>[], id: str
     if (row.kind === 'items') for (const item of row.items) if (item.id === id) return r;
   }
   return -1;
+}
+
+/** What stands beside an item that is gone: the first after it in the rows it stood in that is still there, else the last
+ *  before it; null when none is. */
+export function beside<T extends { id: string }>(was: readonly Row<T>[], id: string, now: readonly Row<T>[]): string | null {
+  const idsOf = (rows: readonly Row<T>[]): string[] => rows.flatMap((row) => (row.kind === 'items' ? row.items.map((item) => item.id) : []));
+  const all = idsOf(was);
+  const at = all.indexOf(id);
+  if (at < 0) return null;
+  const here = new Set(idsOf(now));
+  return all.slice(at + 1).find((x) => here.has(x)) ?? all.slice(0, at).findLast((x) => here.has(x)) ?? null;
 }
 
 /** The first item of the grid. */

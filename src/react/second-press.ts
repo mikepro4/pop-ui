@@ -55,6 +55,14 @@ export function guardSecondPress(first: MouseEvent): void {
   rest();
 }
 
+/** The keydown of a button that acts, in the capture phase: ↵ held presses it once, and its repeats press neither it nor
+ *  what focus goes to after it. */
+export function pressOnce(event: { key: string; repeat: boolean; nativeEvent: KeyboardEvent; preventDefault(): void }): void {
+  if (event.key !== 'Enter') return;
+  if (event.repeat) event.preventDefault();
+  else guardHeldKey(event.nativeEvent);
+}
+
 /** After a press of a key that acted: stops its repeats until it is released. */
 export function guardHeldKey(first: KeyboardEvent): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;

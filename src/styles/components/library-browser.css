@@ -476,6 +476,12 @@
     min-height: 24px;
   }
 
+  /* A thing still coming has no buttons: at a desk its line is as tall as its neighbours', which have, so their second
+     lines stand level. (A popover's and a compact tile have none at all.) */
+  .pu-librarybrowser__body:not([data-touch]) .pu-librarybrowser__row:not([data-shape="small"], [data-shape="compact"]) .pu-librarybrowser__tile[data-coming] .pu-librarybrowser__line {
+    min-height: max(24px, var(--pu-iconbutton));
+  }
+
   .pu-librarybrowser__name {
     display: flex;
     gap: 6px;

@@ -1,8 +1,9 @@
 // LibraryBrowser, what its first consumer found missing: the open kind's groups as chips under the search, in every
-// form; the popover's title and foot; the thing that is on now, where the browser opens; where the grid starts when the
-// kind, the group or the view changes, and the tile in hand; heads of unequal height, dense and compact groups; a tile
-// that opens something, one still coming, an onAdd that answers false; an input method's keys; one add for a double
-// press or a held ↵; Esc with a tooltip showing; lists and overlays opened from its foot; a hundred thousand items.
+// form; a search of every kind or inside the open one; the popover's title and foot; the thing that is on now, where the
+// browser opens; where the grid starts when the kind, the group or the view changes, and the tile in hand; heads of
+// unequal height, dense and compact groups; a tile that opens something, one still coming, an onAdd that answers false;
+// an input method's keys; one add for a double press or a held ↵; Esc with a tooltip showing; lists and overlays opened
+// from its foot, and the press that closes them; a hundred thousand items.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
@@ -12,17 +13,52 @@ import { act, createElement as h, useRef, useState, type ReactNode } from 'react
 import { createPortal } from 'react-dom';
 import { LibraryBrowser, byWords, rowsOf, sectionsOf, walk, type LibraryBrowserProps, type LibraryGroup, type LibraryItem, type LibraryKind } from './library-browser.ts';
 import { learn, NO_HEIGHTS, placesOf } from './library-window.ts';
+import { Popover } from './popover.ts';
 import { Select } from './select.ts';
+import { TextField } from './text-field.ts';
 import { useOverlay } from './use-overlay.ts';
 import type { PictureState } from './live-limit.ts';
 
 // What this DOM does not lay out: the grid's room, and the height of each row (a head with a line of about is taller).
 const room = { width: 1132, height: 600 };
-const heights = { head: 40, about: 57, row: 250 };
+const heights = { head: 40, about: 57, large: 250, small: 250, dense: 150, list: 90, compact: 70, details: 900, empty: 200 };
+// Nor does it hold a scroll to what there is to scroll: taken shorter, a browser scrolls the grid back by itself.
+const scrolled = new WeakMap<Element, number>();
+const contentOf = (el: Element): number => {
+  const grid = el.querySelector<HTMLElement>('.pu-librarybrowser__grid');
+  return (grid && !grid.hidden ? parseFloat(grid.style.height) || 0 : 0) + (el.querySelector('.pu-librarybrowser__details') ? heights.details : 0) + (el.querySelector('.pu-librarybrowser__empty') ? heights.empty : 0);
+};
+const held = (el: Element, top: number): number => {
+  const at = Math.max(0, Math.min(top, contentOf(el) - room.height));
+  scrolled.set(el, at);
+  return at;
+};
+{
+  const proto = dom.Element.prototype;
+  const had = Object.getOwnPropertyDescriptor(proto, 'scrollTop')!;
+  const isGrid = (el: Element) => el.classList.contains('pu-librarybrowser__scroll');
+  Object.defineProperty(proto, 'scrollTop', {
+    configurable: true,
+    get(this: Element) {
+      return isGrid(this) ? held(this, scrolled.get(this) ?? 0) : had.get!.call(this);
+    },
+    set(this: Element, top: number) {
+      if (isGrid(this)) held(this, top);
+      else had.set!.call(this, top);
+    },
+  });
+  const tall = Object.getOwnPropertyDescriptor(proto, 'scrollHeight')!;
+  Object.defineProperty(proto, 'scrollHeight', {
+    configurable: true,
+    get(this: Element) {
+      return isGrid(this) ? Math.max(room.height, contentOf(this)) : tall.get!.call(this);
+    },
+  });
+}
 for (const [name, read] of [
   ['clientWidth', (el: HTMLElement) => (el.classList.contains('pu-librarybrowser__scroll') ? room.width : undefined)],
   ['clientHeight', (el: HTMLElement) => (el.classList.contains('pu-librarybrowser__scroll') ? room.height : undefined)],
-  ['offsetHeight', (el: HTMLElement) => (el.dataset?.row === 'head' ? (el.querySelector('.pu-librarybrowser__groupabout') ? heights.about : heights.head) : el.dataset?.row === 'items' ? (el.dataset.shape === 'compact' ? 70 : heights.row) : undefined)],
+  ['offsetHeight', (el: HTMLElement) => (el.dataset?.row === 'head' ? (el.querySelector('.pu-librarybrowser__groupabout') ? heights.about : heights.head) : el.dataset?.row === 'items' ? heights[(el.dataset.shape ?? 'large') as 'large'] : undefined)],
 ] as const) {
   let owner: object | null = dom.HTMLElement.prototype;
   while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
@@ -95,6 +131,25 @@ const key = (target: Element, name: string, more: KeyboardEventInit & { keyCode?
   fire(target, event);
   return event;
 };
+/** A ResizeObserver of the test's own: `changed` tells every size watched. */
+function watchedSizes(): { changed(): void; stop(): void } {
+  const made = new Set<() => void>();
+  const view = dom as unknown as { ResizeObserver?: unknown };
+  const had = view.ResizeObserver;
+  view.ResizeObserver = class {
+    told: () => void;
+    constructor(told: () => void) {
+      this.told = told;
+    }
+    observe() {
+      made.add(this.told);
+    }
+    disconnect() {
+      made.delete(this.told);
+    }
+  };
+  return { changed: () => act(() => [...made].forEach((told) => told())), stop: () => void (view.ResizeObserver = had) };
+}
 const scrollTo = (top: number) =>
   act(() => {
     scroller().scrollTop = top;
@@ -124,17 +179,60 @@ test('the open kind’s groups are chips under the search, one chosen: a press t
   assert.ok(order[0] === bar && order[1]!.contains(q('#sort')) && order[2] === q('.pu-librarybrowser__views'), 'the consumer’s control at the line’s end, before the views');
 });
 
-test('a kind with no groups has no chips; while every kind is searched there are none, and in the popover they stay', () => {
+test('a kind with no groups has no chips; one kind whose groups are chips has no row of kinds over them', () => {
   mount(h(Page, { got: got(), startKind: 'rings' }));
   assert.equal(chips().length, 0);
   cleanup();
-  mount(h(Page, { got: got(), more: { query: 'item' } }));
-  assert.equal(chips().length, 0);
-  assert.ok(q('.pu-librarybrowser__views') !== null, 'the views are where they were');
-  cleanup();
-  mount(h(Page, { got: got(), more: { query: 'item', form: 'popover', kinds: KINDS.slice(0, 1) } }));
+  mount(h(Page, { got: got(), more: { form: 'popover', kinds: KINDS.slice(0, 1) } }));
   assert.equal(chips().length, 3);
-  assert.equal(all('[role="radiogroup"]').length, 1, 'one kind whose groups are chips has no row of kinds over them');
+  assert.equal(all('[role="radiogroup"]').length, 1);
+});
+
+/** The names of the heads, each with its count. */
+const heads = () => all('.pu-librarybrowser__group').map((g) => [...g.querySelectorAll('span')].slice(0, 2).map((x) => x.textContent).join(' '));
+const HEADS: LibraryGroup[] = [{ id: 'soft', label: 'Soft ones' }, { id: 'hard', label: 'Hard ones' }];
+
+for (const [form, touch] of [['window', false], ['popover', false], ['window', true], ['popover', true]] as const) {
+  const where = `${form}${touch ? ', a finger' : ''}`;
+  test(`a search of every kind, the default: the chips are away while a query is typed, what is found is headed by kind (${where})`, () => {
+    mount(h(Page, { got: got(), touch, more: { form, groups: HEADS, defaultQuery: 'item 12' } }));
+    assert.equal(chips().length, 0);
+    assert.deepEqual(heads(), ['Boxes 12']);
+  });
+
+  test(`a search inside the open kind: the chips stand, one may be pressed with the query typed, the heads are the consumer’s (${where})`, () => {
+    const g = got();
+    mount(h(Page, { got: g, touch, more: { form, searchIn: 'kind', groups: HEADS, defaultQuery: 'item 12' } }));
+    assert.equal(chosen(), 'All');
+    // 12 of the soft; 112 and 120 to 129 of the hard.
+    assert.deepEqual(heads(), ['Soft ones 1', 'Hard ones 11']);
+    press(chips()[2]!);
+    assert.deepEqual([chosen(), field().value, heads()], ['Hard', 'item 12', ['Hard ones 11']]);
+    assert.deepEqual(g.groups, ['hard']);
+  });
+}
+
+test('a search inside the kind that finds nothing says so of here; the consumer’s way to search every kind gives the keyboard back to the search', () => {
+  function Both(): ReactNode {
+    const [searchIn, set] = useState<'all' | 'kind'>('kind');
+    const everywhere = searchIn === 'all';
+    return h(Page, { got: got(), more: { searchIn, query: 'round', ...(everywhere ? { items: [...BOXES, { id: 'rings-0', kind: 'rings', name: 'Round one' }] } : {}), empty: (query: string) => (everywhere ? null : h('button', { id: 'every', type: 'button', onClick: () => set('all') }, `Search every kind for ${query}`)) } });
+  }
+  mount(h(Both));
+  assert.equal(q('.pu-librarybrowser__nothing')?.textContent, 'Nothing here is called “round”.');
+  assert.equal(chips().length, 3, 'the chips stand: another may hold it');
+  act(() => q('#every')!.focus());
+  press(q('#every')!);
+  assert.deepEqual([heads(), chips().length], [['Rings 1'], 0]);
+  same(active(), field(), 'the button is gone, and the keyboard is not on the page');
+});
+
+test('inside the kind the best match stands first in each group, as in each kind', () => {
+  const items = [item(1, 'a'), { ...item(2, 'a'), name: 'Big Item' }, { ...item(3, 'b'), name: 'Big Item' }, item(4, 'b')];
+  const ids = (inKind: boolean) => sectionsOf(items, 'item', KINDS, [{ id: 'b', label: 'B' }, { id: 'a', label: 'A' }], byWords, inKind).map((s) => [s.label, s.items.map((x) => x.id.slice(6)).join()]);
+  assert.deepEqual(ids(true), [['B', '4,3'], ['A', '1,2']]);
+  assert.deepEqual(ids(false), [['Boxes', '1,4,2,3']]);
+  assert.deepEqual(sectionsOf(items, 'big', KINDS, undefined, byWords, true).map((s) => [s.label, s.items.length]), [[undefined, 2]], 'no groups, no heads');
 });
 
 test('left to itself the browser keeps the group: the first of the kind, then the one pressed', () => {
@@ -204,6 +302,15 @@ test('a place names the kind and the group of a thing not among the items yet', 
   assert.ok(inView('boxes-190'));
 });
 
+test('a group the open kind does not have is not asked for', () => {
+  const g = got();
+  mount(h(Page, { got: g, more: { current: { id: 'boxes-3', group: 'nowhere' } } }));
+  assert.ok(inView('boxes-3'));
+  cleanup();
+  mount(h(Page, { got: g, more: { current: 'x', items: [{ ...item(1, 'nowhere'), id: 'x' }] } }));
+  assert.deepEqual(g.groups, []);
+});
+
 test('opened at the thing that is on, a person’s scroll is theirs; another thing on moves the ring alone', () => {
   const m = mount(h(Page, { got: got(), startGroup: 'soft', more: { current: 'boxes-90' } }));
   assert.ok(inView('boxes-90'));
@@ -233,6 +340,14 @@ test('another kind or group starts at the top; with a tile in hand, on its first
   assert.deepEqual(g.kinds, ['rings', 'boxes']);
   assert.equal(scroller().scrollTop, 0);
   same(active(), tile('boxes-1'), 'the keyboard is on the first tile, not on the page');
+  cleanup();
+  const m = mount(h(Page, { got: g }));
+  typeKey(field(), 'ArrowDown');
+  for (let i = 0; i < 5; i += 1) typeKey(active()!, 'ArrowRight');
+  const sixth = tile('boxes-6');
+  m.render(h(Page, { got: g, more: { group: 'soft', items: BOXES.slice(0, 100) } }));
+  same(tile('boxes-6'), sixth, 'the tile in hand is there still, the same element');
+  same(active(), tile('boxes-1'), 'and the keyboard on the first');
 });
 
 test('a kind with nothing there yet: the grid keeps the keys, and gives them to the first tile as it comes', () => {
@@ -265,34 +380,6 @@ test('another view keeps the tile in hand, in hand and in view, again and again;
   assert.equal(scroller().scrollTop, 0);
 });
 
-test('the grid narrower: the tile in hand, drawn anew in another row, keeps the keyboard', () => {
-  const made: (() => void)[] = [];
-  const view = dom as unknown as { ResizeObserver?: unknown };
-  const had = view.ResizeObserver;
-  view.ResizeObserver = class {
-    constructor(changed: () => void) {
-      made.push(changed);
-    }
-    observe() {}
-    disconnect() {}
-  };
-  try {
-    mount(h(Page, { got: got() }));
-    typeKey(field(), 'ArrowDown');
-    for (const name of ['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight']) typeKey(active()!, name);
-    const was = tile('boxes-8');
-    same(active(), was);
-    room.width = 600;
-    act(() => made.forEach((changed) => changed()));
-    assert.equal(q('[role="grid"]')!.getAttribute('aria-colcount'), '2');
-    assert.ok(tile('boxes-8') !== was, 'another element');
-    same(active(), tile('boxes-8'));
-  } finally {
-    room.width = 1132;
-    view.ResizeObserver = had;
-  }
-});
-
 test('items that come above what is seen, or heads that turn out taller, leave it where it was', () => {
   const list = (from: number) => Array.from({ length: 400 - from }, (_, i) => item(i + from));
   const m = mount(h(Page, { got: got(), more: { items: list(41), kinds: [{ id: 'boxes', label: 'Boxes' }] } }));
@@ -303,6 +390,138 @@ test('items that come above what is seen, or heads that turn out taller, leave i
   assert.equal(scroller().scrollTop, 5010);
 });
 
+test('a window made narrower: the tile in hand stays in view, in another row; made lower, it does too', () => {
+  const watch = watchedSizes();
+  try {
+    mount(h(Page, { got: got() }));
+    typeKey(field(), 'ArrowDown');
+    for (let i = 0; i < 6; i += 1) typeKey(active()!, 'ArrowDown');
+    typeKey(active()!, 'ArrowRight');
+    const id = active()!.getAttribute('data-item')!;
+    assert.equal(id, 'boxes-26');
+    // Fewer across, and each card taller.
+    Object.assign(heights, { large: 380 });
+    room.width = 600;
+    watch.changed();
+    assert.equal(q('[role="grid"]')!.getAttribute('aria-colcount'), '2');
+    same(active(), tile(id));
+    assert.ok(inView(id), `two across, its row at ${tile(id).closest<HTMLElement>('.pu-librarybrowser__row')!.style.top}, seen from ${scroller().scrollTop}`);
+    room.height = 400;
+    watch.changed();
+    assert.ok(inView(id), 'lower');
+  } finally {
+    Object.assign(room, { width: 1132, height: 600 });
+    Object.assign(heights, { large: 250 });
+    watch.stop();
+  }
+});
+
+test('a grid taken shorter than it was scrolled to, which a browser scrolls back by itself: what was seen first is seen first', () => {
+  const list = Array.from({ length: 400 }, (_, i) => item(i + 1));
+  const kinds = [{ id: 'boxes', label: 'Boxes' }];
+  const m = mount(h(Page, { got: got(), more: { items: list, kinds } }));
+  scrollTo(20000);
+  m.render(h(Page, { got: got(), more: { items: list.filter((_, i) => i < 40 || i >= 300), kinds } }));
+  assert.equal(scroller().scrollTop, 3750, 'Item 321, in the sixteenth row now');
+});
+
+test('a tile in hand that a person scrolls past is not brought back by what is learnt of the rows; from the very top it is kept in view', () => {
+  const without = (id: string) => BOXES.filter((x) => x.id !== id);
+  const m = mount(h(Page, { got: got() }));
+  act(() => tile('boxes-1').focus());
+  scrollTo(100);
+  m.render(h(Page, { got: got(), more: { items: without('boxes-150') } }));
+  assert.equal(scroller().scrollTop, 100);
+  scrollTo(0);
+  act(() => tile('boxes-9').focus());
+  scrollTo(0);
+  m.render(h(Page, { got: got(), more: { items: [...Array.from({ length: 8 }, (_, i) => item(i + 501)), ...BOXES] } }));
+  same(active(), tile('boxes-9'));
+  assert.ok(inView('boxes-9'), 'two rows came above it');
+});
+
+// ------------------------------------------------------------------------------------------------ the keyboard, never lost
+
+test('the details closed by another kind, another group or their thing gone: the keyboard is on a tile, never on the page', () => {
+  for (const form of ['window', 'popover'] as const)
+    for (const from of ['the region', 'its Add'] as const) {
+      const open = () => {
+        const m = mount(h(Page, { got: got(), more: { form } }));
+        typeKey(field(), 'ArrowDown');
+        for (let i = 0; i < 5; i += 1) typeKey(active()!, 'ArrowRight');
+        typeKey(active()!, ' ');
+        same(active(), q('[role="region"]'));
+        if (from === 'its Add') act(() => all('.pu-librarybrowser__detailsfoot button').at(-1)!.focus());
+        return m;
+      };
+      open();
+      typeKey(active()!, '2');
+      assert.ok(q('[role="region"]') === null);
+      same(active(), tile('rings-1'), `${form}, ${from}: another kind`);
+      cleanup();
+      open().render(h(Page, { got: got(), more: { form, group: 'hard', items: BOXES.slice(100) } }));
+      same(active(), tile('boxes-101'), `${form}, ${from}: another group, from outside`);
+      cleanup();
+      open().render(h(Page, { got: got(), more: { form, items: BOXES.filter((x) => x.id !== 'boxes-6') } }));
+      assert.ok(q('[role="region"]') === null);
+      same(active(), tile('boxes-7'), `${form}, ${from}: the thing itself gone`);
+      cleanup();
+    }
+});
+
+test('the tile in hand gone: its neighbour is in hand, the next one or the last before it; with nothing left the grid keeps the keys', () => {
+  const without = (...ids: number[]) => ({ items: BOXES.filter((_, i) => !ids.includes(i + 1)) });
+  const m = mount(h(Page, { got: got() }));
+  typeKey(field(), 'ArrowDown');
+  for (let i = 0; i < 5; i += 1) typeKey(active()!, 'ArrowRight');
+  m.render(h(Page, { got: got(), more: without(6) }));
+  same(active(), tile('boxes-7'));
+  m.render(h(Page, { got: got(), more: without(6, 7, 8, 9) }));
+  same(active(), tile('boxes-10'), 'with those after it');
+  typeKey(active()!, 'End');
+  m.render(h(Page, { got: got(), more: without(6, 7, 8, 9, 200) }));
+  same(active(), tile('boxes-199'), 'the last: the one before it');
+  act(() => field().focus());
+  m.render(h(Page, { got: got(), more: without(6, 7, 8, 9, 199, 200) }));
+  same(active(), field());
+  assert.equal(tile('boxes-198').tabIndex, 0, 'the keyboard elsewhere, ↓ and ⇥ still go on from there');
+  typeKey(field(), 'ArrowDown');
+  m.render(h(Page, { got: got(), more: { items: [] } }));
+  same(active(), q('[role="grid"]'));
+});
+
+test('a field that takes the keyboard as the tile goes keeps it', () => {
+  const m = mount(h(Page, { got: got(), more: { foot: h('i') } }));
+  typeKey(field(), 'ArrowDown');
+  m.render(h(Page, { got: got(), more: { items: BOXES.slice(1), foot: h('input', { id: 'late', autoFocus: true }) } }));
+  same(active(), q('#late'));
+});
+
+test('the details are read from their top; back from them the grid is where it was, and in another view the thing is in view', () => {
+  mount(h(Page, { got: got() }));
+  typeKey(field(), 'ArrowDown');
+  for (let i = 0; i < 20; i += 1) typeKey(active()!, 'ArrowDown');
+  const id = active()!.getAttribute('data-item')!;
+  scrollTo(scroller().scrollTop + 130);
+  const top = scroller().scrollTop;
+  assert.ok(top > 4000);
+  typeKey(tile(id), ' ');
+  assert.equal(scroller().scrollTop, 0);
+  typeKey(active()!, 'Escape');
+  assert.equal(scroller().scrollTop, top);
+  same(active(), tile(id));
+  for (const view of ['2', '1', '3', '1']) {
+    // At the foot of what is seen, where the cards of a view with taller ones are taller than is left.
+    const row = tile(id).closest<HTMLElement>('.pu-librarybrowser__row')!;
+    scrollTo(parseFloat(row.style.top) + row.offsetHeight - room.height);
+    typeKey(active()!, ' ');
+    key(active()!, view, { metaKey: true });
+    typeKey(active()!, 'Escape');
+    same(active(), tile(id), `⌘ ${view} in the details`);
+    assert.ok(inView(id), `⌘ ${view} in the details, then back: in view`);
+  }
+});
+
 // ------------------------------------------------------------------------------------------------------------ the rows
 
 test('each head is as tall as it is: no tile under one with a line of about, none apart from one without', () => {
@@ -311,6 +530,29 @@ test('each head is as tall as it is: no tile under one with a line of about, non
   mount(h(Page, { got: got(), more: { groups, items } }));
   const tops = all('.pu-librarybrowser__row').map((r) => [r.dataset.row, parseFloat(r.style.top)]);
   assert.deepEqual(tops, [['head', 0], ['items', 57], ['head', 307], ['items', 347]]);
+});
+
+test('a group’s first row brought into view by the keys is seen with its head', () => {
+  const groups: LibraryGroup[] = [{ id: 'soft', label: 'Soft' }, { id: 'hard', label: 'Hard' }];
+  mount(h(Page, { got: got(), more: { groups } }));
+  typeKey(field(), 'ArrowDown');
+  typeKey(active()!, 'End');
+  typeKey(active()!, 'Home');
+  assert.equal(scroller().scrollTop, 0);
+  scrollTo(7000);
+  act(() => tile('boxes-105').focus());
+  typeKey(active()!, 'ArrowUp');
+  same(active(), tile('boxes-101'));
+  const top = parseFloat(all('[data-row="head"]').at(-1)!.style.top);
+  assert.equal(scroller().scrollTop, top);
+  room.height = 260;
+  try {
+    typeKey(active()!, 'ArrowDown');
+    typeKey(active()!, 'ArrowUp');
+    assert.equal(scroller().scrollTop, top + 40, 'with no room for both, the tiles whole');
+  } finally {
+    room.height = 600;
+  }
 });
 
 test('heights: a row is as tall as those like it until measured, then its own; another layout measures anew', () => {
@@ -443,6 +685,23 @@ test('Esc with a tooltip of the browser’s showing closes the browser, not the 
   }
 });
 
+test('Esc sends a tooltip away first in any other surface: the rule is the browser’s alone', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const opens: boolean[] = [];
+    mount(h(Popover, { label: 'Light', title: 'Light', modal: true, open: true, onOpenChange: (next: boolean) => void opens.push(next), anchor: { x: 1, y: 1 }, children: h('p', null, 'x') }));
+    fire(q('.pu-popover__head button')!, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+    act(() => mock.timers.tick(400));
+    assert.ok(q('.pu-tooltip') !== null);
+    typeKey(dom.document.body, 'Escape');
+    assert.deepEqual([q('.pu-tooltip') === null, opens], [true, []]);
+    typeKey(dom.document.body, 'Escape');
+    assert.deepEqual(opens, [false]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 // ------------------------------------------------------------------------------------------------- one press, one add
 
 const pressAt = (el: Element, x: number, y: number, detail: number) => {
@@ -501,6 +760,36 @@ test('↵ held adds once, and its repeats do not press what the keyboard went ba
   typeKey(field(), 'ArrowDown');
   key(active()!, 'Enter', { shiftKey: true, repeat: true });
   assert.equal(g.added.length, 1, 'a repeat adds nothing');
+});
+
+test('↵ held on the details’ Add adds once: kept open, and closed, where its repeats press nothing', () => {
+  /** ↵ down and held, as a browser presses a button with it: a click for each keydown let through. */
+  const hold = (times: number) => {
+    for (let i = 0; i < times; i += 1) {
+      const at = active()!;
+      if (!key(at, 'Enter', { repeat: i > 0 }).defaultPrevented && at.tagName === 'BUTTON') fire(at, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    }
+    fire(active()!, new dom.KeyboardEvent('keyup', { bubbles: true, key: 'Enter' }));
+  };
+  const toAdd = () => {
+    typeKey(field(), 'ArrowDown');
+    typeKey(active()!, ' ');
+    act(() => all('.pu-librarybrowser__detailsfoot button').at(-1)!.focus());
+  };
+  const g = got();
+  mount(h(Page, { got: g, stays: true }));
+  toAdd();
+  hold(6);
+  assert.deepEqual(g.added, [['boxes-1', false]]);
+  cleanup();
+  const g2 = got();
+  mount(h(Page, { got: g2, startOpen: false }));
+  act(() => q('#opener')!.focus());
+  press(q('#opener')!);
+  toAdd();
+  hold(6);
+  same(active(), q('#opener'));
+  assert.deepEqual([g2.added.length, g2.pressed, q('.pu-librarybrowser') === null], [1, 1, true]);
 });
 
 // -------------------------------------------------------------------------------------------- what is opened from it
@@ -570,6 +859,105 @@ test('an overlay of the consumer’s own, with useOverlay: live over the browser
   press(q('#names')!);
   press(field());
   assert.deepEqual([closed, g.opens], [['escape', 'outside'], []]);
+});
+
+/** Each thing that stands over the browser: how it is opened, and whether it is open. */
+const OVER = {
+  'the foot’s Select': { open: () => press(q('.pu-librarybrowser__foot .pu-select__field')!), is: () => q('[data-pu-select]') !== null },
+  'a tile’s menu': { open: () => void rightClick(tile('boxes-2')), is: () => q('[role="menu"]') !== null },
+  'an overlay of the consumer’s': { open: () => press(q('#names')!), is: () => q('#own') !== null },
+} as const;
+function OverFoot(): ReactNode {
+  const [on, set] = useState(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  return h('div', null, h(Select, { label: 'Brand', options: NAMES.slice(0, 3), defaultValue: 'n0', onCommit() {} }), h('button', { id: 'names', type: 'button', ref: opener, onClick: () => set((was) => !was) }, 'Names'), on ? h(Own, { opener, onClose: () => set(false) }) : null);
+}
+
+test('a press on the page beside the browser closes what stands over it and stops there, the keyboard back in the browser; the next one closes the window', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const form of ['window', 'popover'] as const)
+      for (const [name, over] of Object.entries(OVER)) {
+        const g = got();
+        const where = `${name}, ${form}`;
+        mount(h(Page, { got: g, more: { form, foot: h(OverFoot) } }));
+        act(() => tile('boxes-2').focus());
+        over.open();
+        assert.ok(over.is(), where);
+        // The dim, and all the page beside a popover, are inert: a browser gives their press to what holds them.
+        const beside = form === 'window' ? q('.pu-librarybrowser')! : dom.document.body;
+        press(beside);
+        act(() => mock.timers.tick(1));
+        assert.deepEqual([over.is(), g.opens], [false, []], where);
+        assert.ok(active()!.closest('.pu-librarybrowser, .pu-popover') !== null, `${where}: the keyboard on ${active()!.tagName}`);
+        const down = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        fire(beside, down);
+        if (form === 'window') assert.ok(down.defaultPrevented, `${where}: the press takes it from nothing`);
+        press(beside);
+        assert.deepEqual(g.opens, form === 'window' ? [false] : [], `${where}: the next`);
+        cleanup();
+      }
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a press that closes what stands over the browser does nothing in it, whatever it lands on; the next one does', () => {
+  for (const [name, over] of Object.entries(OVER))
+    for (const form of ['window', 'popover'] as const) {
+      const g = got();
+      const where = `${name}, ${form}`;
+      mount(h(Page, { got: g, stays: true, more: { form, title: 'Pick', foot: h(OverFoot) } }));
+      over.open();
+      press(tile('boxes-3'));
+      assert.deepEqual([over.is(), g.added], [false, []], where);
+      over.open();
+      press(chips()[1]!);
+      assert.deepEqual([over.is(), g.groups], [false, []], `${where}: a chip`);
+      over.open();
+      press(all('[aria-label="Close"]')[0]!);
+      assert.deepEqual([over.is(), g.opens], [false, []], `${where}: its Close`);
+      press(tile('boxes-3'));
+      assert.deepEqual(g.added, [['boxes-3', false]], where);
+      cleanup();
+    }
+});
+
+test('under a finger too: a tap that closes the consumer’s overlay adds, opens and closes nothing, on a tile or on the scrim', () => {
+  const g = got();
+  mount(h(Page, { got: g, touch: true, more: { foot: h(OverFoot) } }));
+  const over = OVER['an overlay of the consumer’s'];
+  const tap = (el: Element) => press(el, { pointerType: 'touch' });
+  over.open();
+  tap(tile('boxes-3'));
+  assert.deepEqual([over.is(), q('[role="region"]') === null], [false, true]);
+  over.open();
+  tap(q('.pu-sheet__scrim')!);
+  assert.deepEqual([over.is(), g.opens], [false, []]);
+  tap(q('.pu-sheet__scrim')!);
+  assert.deepEqual(g.opens, [false]);
+});
+
+test('a press beside the browser keeps what is being typed in its foot, by one commit, then closes it; Esc puts it back', () => {
+  for (const how of ['press', 'Esc'] as const) {
+    const g = got();
+    const kept: string[] = [];
+    const Foot = (): ReactNode => {
+      const [name, setName] = useState('Title');
+      return h(TextField, { label: 'Name', value: name, onCommit: (c) => { kept.push(c.value); setName(c.value); } });
+    };
+    mount(h(Page, { got: g, more: { foot: h(Foot) } }));
+    const text = q<HTMLInputElement>('.pu-librarybrowser__foot input')!;
+    act(() => text.focus());
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(text), 'value')!.set!.call(text, 'Titles');
+      text.dispatchEvent(new dom.Event('input', { bubbles: true }));
+    });
+    if (how === 'press') press(q('.pu-librarybrowser')!);
+    else typeKey(text, 'Escape');
+    assert.deepEqual([kept, g.opens], how === 'press' ? [['Titles'], [false]] : [[], []], how);
+    cleanup();
+  }
 });
 
 // ------------------------------------------------------------------------------------------------------------ the size
