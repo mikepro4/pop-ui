@@ -200,6 +200,32 @@ test('Panel: under the touch scope its head (tabs) is the sheet’s first line, 
   assert.ok(dom.document.querySelector('.pu-panel__head[data-in-sheet]') === null, 'no head, no line for it');
 });
 
+test('Panel: what stands under its head is out of the scrolling body, and in the sheet between its actions and the rest; marks and keys reach either form', () => {
+  const keys: string[] = [];
+  const more = { under: h('p', { id: 'under' }), 'data-subject': 'one', onKeyDown: (e: { key: string }) => void keys.push(e.key) };
+  const m = panel(more);
+  const region = m.find('#inspector')!;
+  assert.deepEqual(Array.from(region.children).map((c) => c.className), ['pu-panel__head', 'pu-panel__under', 'pu-panel__body']);
+  assert.ok(region.querySelector('.pu-panel__under > #under'));
+  assert.equal(region.getAttribute('data-subject'), 'one');
+  typeKey(m.find('#inner')!, 'x');
+  assert.deepEqual(keys, ['x']);
+  m.unmount();
+  panel({ ...more, head: h('i') }, { 'data-density': 'touch' });
+  const ground = dom.document.querySelector('.pu-panel__sheet')!;
+  assert.deepEqual(Array.from(ground.children).slice(0, 3).map((c) => c.className), ['pu-panel__head', 'pu-panel__actions', 'pu-panel__under']);
+  assert.equal(ground.getAttribute('data-subject'), 'one');
+  typeKey(dom.document.getElementById('inner')!, 'y');
+  assert.deepEqual(keys, ['x', 'y']);
+});
+
+test('Panel: a key its own handler answered opens no menu of the panel’s', () => {
+  const m = panel({ onKeyDown: (e: { preventDefault(): void }) => e.preventDefault() });
+  act(() => m.find('#inspector')!.focus());
+  typeKey(m.find('#inspector')!, 'F10', { shiftKey: true });
+  assert.ok(menu() === null);
+});
+
 // ----------------------------------------------------------------------------------------------------- Section
 
 function sections(props: Record<string, unknown> = {}) {

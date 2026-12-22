@@ -39,6 +39,9 @@ export type PanelProps = {
   head?: ReactNode;
   /** Icon buttons, 24 px, 2 px apart. */
   actions?: ReactNode;
+  /** Under the head, and not scrolled with the body: what the panel is about, a search. In the sheet it stays at the
+   *  top as the rest scrolls. */
+  under?: ReactNode;
   foot?: ReactNode;
   /** The body without its 8 px inset. */
   flush?: boolean;
@@ -55,9 +58,13 @@ export type PanelProps = {
   /** The menu of its ground (a right click where nothing more particular is). */
   menu?: readonly MenuEntry[] | false;
   className?: string;
+  /** A key pressed in it (not in what floats out of it), before its own keys, in either of its forms. */
+  onKeyDown?(event: ReactKeyboardEvent<HTMLElement>): void;
   children: ReactNode;
   ref?: Ref<HTMLElement>;
   render?: RenderProp<{ folded: boolean }>;
+  /** Marks of your own, on its element in either of its forms. */
+  [mark: `data-${string}`]: string | number | boolean | undefined;
 };
 
 
@@ -81,7 +88,8 @@ function heldOnGround(target: Element, surface: Element | null): boolean {
 }
 
 export function Panel(props: PanelProps): JSX.Element {
-  const { id, title, head, actions, foot, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, children, render } = props;
+  const { id, title, head, actions, under, foot, flush = false, label, level = 2, loading = false, sheet, dock, menu, className, children, render } = props;
+  const marks = Object.fromEntries(Object.entries(props).filter(([name]) => name.startsWith('data-')));
   const titleId = useId();
   const root = useRef<HTMLElement | null>(null);
   const ground = useRef<HTMLDivElement | null>(null);
@@ -152,7 +160,8 @@ export function Panel(props: PanelProps): JSX.Element {
     hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (!hasMenu || event.target !== event.currentTarget || !isMenuKey(event)) return;
+    props.onKeyDown?.(event);
+    if (event.defaultPrevented || !hasMenu || event.target !== event.currentTarget || !isMenuKey(event)) return;
     event.preventDefault();
     owned.show(placeAt(event.currentTarget), event.currentTarget);
   };
@@ -180,11 +189,12 @@ export function Panel(props: PanelProps): JSX.Element {
         ...sheetProps,
         children: createElement(
           'div',
-          { ref: ground, id, className: 'pu-panel__sheet', 'data-pu-panel': '', 'aria-busy': loading || undefined, ...owned.attributes, ...pressHandlers },
+          { ...marks, ref: ground, id, className: 'pu-panel__sheet', 'data-pu-panel': '', 'aria-busy': loading || undefined, ...owned.attributes, ...pressHandlers, ...(props.onKeyDown ? ownEvents({ onKeyDown: props.onKeyDown }) : {}) },
           // Its head (tabs) as the sheet's first line, filling its width: the sheet's own head is a heading and the handle
           // that pulls it, and is hidden at peek; the views stay in reach at every detent.
           head ? createElement('div', { className: 'pu-panel__head', 'data-in-sheet': '' }, head) : null,
           actions ? createElement('div', { className: 'pu-panel__actions', 'data-in-sheet': '' }, actions) : null,
+          under ? createElement('div', { className: 'pu-panel__under', 'data-in-sheet': '' }, under) : null,
           content,
         ),
       }),
@@ -198,6 +208,7 @@ export function Panel(props: PanelProps): JSX.Element {
     render,
     'section',
     {
+      ...marks,
       ref: joinRefs<HTMLElement | null>(root, props.ref),
       id,
       className: cx('pu-panel', className),
@@ -223,6 +234,7 @@ export function Panel(props: PanelProps): JSX.Element {
           actions ? createElement('div', { className: 'pu-panel__actions' }, actions) : null,
           slot && !foldFirst ? slot.foldButton : null,
         ),
+        under ? createElement('div', { key: 'u', className: 'pu-panel__under' }, under) : null,
         createElement('div', { key: 'b', ref: body, className: 'pu-panel__body', 'data-flush': flush || undefined, tabIndex: scrolls ? 0 : undefined }, content),
         foot ? createElement('div', { key: 'f', className: 'pu-panel__foot' }, foot) : null,
       ],

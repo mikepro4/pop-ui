@@ -68,6 +68,16 @@ test('a press chooses (onChange once); a press on a disabled tab chooses nothing
   assert.equal(tab('export').getAttribute('aria-disabled'), 'true');
 });
 
+test('a tab that is off says why to a reader; its view is a stop of ⇥ unless its controls are the stops', () => {
+  mount(h(View));
+  assert.equal(tab('export').getAttribute('aria-description'), 'Nothing to export');
+  assert.equal(tab('design').getAttribute('aria-description'), null);
+  assert.equal(dom.document.querySelector('[role="tabpanel"]')!.getAttribute('tabindex'), '0');
+  cleanup();
+  mount(h(Tabs.Panel, { of: 'views', id: 'design', stop: false, children: 'x' }));
+  assert.equal(dom.document.querySelector('[role="tabpanel"]')!.getAttribute('tabindex'), null);
+});
+
 test('one tab stop; the arrows move focus and the view together, wrapping and skipping a disabled tab; Home and End', () => {
   mount(h(View));
   assert.deepEqual(
