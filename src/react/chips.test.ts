@@ -402,10 +402,10 @@ for (const provided of [false, true]) {
         act(() => pointer(el, 'pointerup', 40, { pointerType: 'touch', pointerId: 3 }));
       };
       hold(chip(0));
-      act(() => mock.timers.tick(200));
-      assert.equal(m.all('.pu-sheetmenu__line').length, 0);
       click(chip(0));
       assert.equal(g.commits.length, 1, 'the release after it presses');
+      act(() => mock.timers.tick(200));
+      assert.equal(m.all('.pu-sheetmenu__line').length, 0);
       hold(chip(3));
       assert.deepEqual(m.all('.pu-sheetmenu__line').map((l) => l.textContent), ['SoundsNo sound here']);
       act(() => mock.timers.tick(1000));
