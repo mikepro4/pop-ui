@@ -128,8 +128,23 @@ test('changes and jobs are ruled off: each is square, with a border on its top t
   assert.equal(decl('.pu-steps[data-over]', 'border-radius'), '0', 'a line that is over is no box');
 });
 
+test('two acts stand on one edge where they are one under the other: the quiet one’s words where the other’s box begins, or its box where it is seen', () => {
+  const quiet = '.pu-talk__acts > .pu-button[data-tone="quiet"]';
+  assert.equal(decl(quiet, 'margin-inline-start'), 'calc(-1 * var(--pu-button-pad))');
+  // The gap has what the quiet one gives up: side by side they are as far from each other as any two.
+  assert.equal(decl('.pu-talk__acts', 'gap'), 'max(6px, var(--pu-tool-gap)) calc(max(6px, var(--pu-tool-gap)) + var(--pu-button-pad))');
+  assert.deepEqual([decl(quiet, 'margin-inline-start', forced), decl('.pu-talk__acts', 'column-gap', forced)], ['0', 'max(6px, var(--pu-tool-gap))']);
+});
+
+test('an act longer than its line takes a second one: it leaves neither its card nor a job’s own words without room, and no word of it is broken', () => {
+  for (const act of ['.pu-talk__acts > .pu-button', '.pu-talk__undo > .pu-button', '.pu-jobs__act', '.pu-jobs__widths > .pu-button'])
+    assert.deepEqual(['white-space', 'height', 'min-height'].map((p) => decl(act, p)), ['normal', 'auto', 'var(--pu-button-h)'], act);
+  assert.equal(decl('.pu-talk__undo > .pu-button', 'max-inline-size'), '75%');
+  assert.equal(decl('.pu-jobs', 'grid-template-columns'), 'max-content minmax(0, 1fr) fit-content(45%)');
+  assert.deepEqual([decl('.pu-jobs__widths', 'min-inline-size'), decl('.pu-jobs__widths', 'grid-template-columns')], ['min-content', 'minmax(min-content, 1fr)']);
+});
+
 test('signs, words and buttons of the jobs stand in line; what keeps the last column wide has no height, and progress takes no room', () => {
-  assert.equal(decl('.pu-jobs', 'grid-template-columns'), 'max-content minmax(0, 1fr) max-content');
   assert.equal(decl('.pu-jobs__row', 'grid-template-columns'), 'subgrid');
   assert.deepEqual(['block-size', 'visibility', 'overflow', 'grid-column'].map((p) => decl('.pu-jobs__widths', p)), ['0', 'hidden', 'hidden', '3']);
   assert.equal(decl('.pu-jobs__act', 'justify-self'), 'stretch');

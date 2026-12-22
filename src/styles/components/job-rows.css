@@ -11,7 +11,8 @@
  *   __act       a single button, and nothing else ever stands there
  *
  *   __widths    lies in the column of the buttons and is never seen: every word that has been on one of them, so that
- *               the column stays as it is while a job goes on.
+ *               the column stays as it is while a job goes on. Past 45 % of the group a button takes a second line
+ *               instead, for the job's own words must have room; and none of a button's words is ever broken
  *   __progress  how far a job is, along the foot of its words and out of the flow: it comes and goes without a step
  *
  * The pointer and the focus change the button and not the row. Where less motion is asked for the ring stands still;
@@ -22,7 +23,7 @@
   .pu-jobs {
     display: grid;
     /* The first and the last are as wide as what stands in them, a row's own padding with it. */
-    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-columns: max-content minmax(0, 1fr) fit-content(45%);
     column-gap: 10px;
     box-sizing: border-box;
     min-inline-size: 0;
@@ -162,6 +163,16 @@
     }
   }
 
+  .pu-jobs__act,
+  .pu-jobs__widths > .pu-button {
+    height: auto;
+    min-height: var(--pu-button-h);
+    padding-block: 4px;
+    line-height: 1.25;
+    text-wrap: balance;
+    white-space: normal;
+  }
+
   .pu-jobs__act {
     justify-self: stretch;
   }
@@ -170,7 +181,10 @@
   .pu-jobs__widths {
     display: grid;
     grid-column: 3;
+    /* And never narrower than the longest word in any of them. */
+    grid-template-columns: minmax(min-content, 1fr);
     box-sizing: border-box;
+    min-inline-size: min-content;
     block-size: 0;
     padding: var(--pu-jobs-pad);
     padding-block: 0;

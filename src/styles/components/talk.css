@@ -509,11 +509,37 @@
     opacity: calc(var(--pu-scope-ink-3) + var(--pu-ink-3-lift));
   }
 
+  /* Side by side where they fit, else one under the other and on one edge: the words of the quiet one begin where the box
+     of the other does. It gives up the room before its words for that, and the gap has it, so that side by side they
+     stand no nearer. Words longer than the card is wide take a second line. */
   .pu-talk__acts {
     display: flex;
     flex-wrap: wrap;
-    gap: max(6px, var(--pu-tool-gap));
+    gap: max(6px, var(--pu-tool-gap)) calc(max(6px, var(--pu-tool-gap)) + var(--pu-button-pad));
     padding-inline-start: calc(var(--pu-icon-sm) + 8px);
+
+    & > .pu-button[data-tone="quiet"] {
+      margin-inline-start: calc(-1 * var(--pu-button-pad));
+      text-align: start;
+    }
+  }
+
+  .pu-talk__acts > .pu-button,
+  .pu-talk__undo > .pu-button {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: var(--pu-button-h);
+    padding-block: 4px;
+    line-height: 1.25;
+    text-wrap: balance;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  /* The count beside it gives way first. */
+  .pu-talk__undo > .pu-button {
+    flex: none;
+    max-inline-size: 75%;
   }
 
   /* ------------------------------------------------------------------------------------------------- a question */
@@ -696,6 +722,15 @@
     .pu-talk__value,
     .pu-talk__latest {
       border: 1px solid CanvasText;
+    }
+
+    /* The quiet one has a box as well here, and that stands on the edge. */
+    .pu-talk__acts {
+      column-gap: max(6px, var(--pu-tool-gap));
+
+      & > .pu-button[data-tone="quiet"] {
+        margin-inline-start: 0;
+      }
     }
 
     .pu-talk__reply {
