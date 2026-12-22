@@ -81,7 +81,7 @@ test('the right button on a turn: the lines are that turn’s, each tells its id
   assert.deepEqual(lines(), ['Copy', 'Back to here']);
   assert.equal(menu()!.getAttribute('aria-label'), 'You said', 'called what the turn is');
   await choose('Back to here');
-  assert.equal(menu(), null);
+  assert.ok(!menu());
   assert.deepEqual(t.taken(), ['onBackTo s1']);
   assert.equal(rightPress(t.turn(1)).defaultPrevented, true);
   assert.deepEqual(lines(), ['Copy', 'Undo this']);
@@ -124,11 +124,11 @@ test('the consumer’s lines come after; `false`, and where no turn is, the brow
   rightPress(t.turn(4));
   assert.deepEqual(lines(), ['Pin it']);
   press(doc.body, { clientX: 700, clientY: 700 });
-  assert.equal(menu(), null);
+  assert.ok(!menu());
   assert.equal(rightPress(t.turn(1)).defaultPrevented, true);
-  assert.equal(menu(), null);
+  assert.ok(!menu());
   assert.equal(rightPress(t.at('.pu-talk__turns')).defaultPrevented, true);
-  assert.equal(menu(), null);
+  assert.ok(!menu());
 });
 
 test('in a chat’s window a press where no turn answers is left to the window', () => {
@@ -144,7 +144,7 @@ test('a row of work has the menu of the turn it stands in; a field in a turn of 
   assert.deepEqual(lines(), ['Copy']);
   typeKey(menu()!, 'Escape');
   assert.equal(rightPress(t.at('input')).defaultPrevented, false);
-  assert.equal(menu(), null);
+  assert.ok(!menu());
 });
 
 const select = (from: Element, to: Element = from): void => {
@@ -188,7 +188,7 @@ test('⇧ F10 or the Menu key on what has the focus in a turn opens it there, an
   assert.deepEqual(lines(), ['Go to it', '-', 'Copy', 'Undo this']);
   assert.equal(doc.activeElement?.textContent, 'Go to it', 'the keyboard is on its first line');
   typeKey(doc.activeElement!, 'Escape');
-  assert.equal(menu(), null);
+  assert.ok(!menu());
   assert.ok(doc.activeElement === change);
   act(() => t.turn(0).focus());
   assert.equal(typeKey(t.turn(0), 'ContextMenu').defaultPrevented, true);
@@ -198,7 +198,7 @@ test('⇧ F10 or the Menu key on what has the focus in a turn opens it there, an
   const log = t.at('.pu-talk__log');
   act(() => log.focus());
   assert.equal(typeKey(log, 'ContextMenu').defaultPrevented, true);
-  assert.equal(menu(), null);
+  assert.ok(!menu());
 });
 
 test('a turn taken away takes its menu with it, and the next one has a menu of its own', () => {
@@ -206,7 +206,7 @@ test('a turn taken away takes its menu with it, and the next one has a menu of i
   rightPress(t.turn(1));
   assert.ok(menu());
   t.give([TURNS[0]!, TURNS[2]!]);
-  assert.equal(menu(), null);
+  assert.ok(!menu());
   assert.ok(doc.activeElement === t.turn(1), 'the keyboard, which was in the menu, is on the turn in its place');
   rightPress(t.turn(0));
   assert.deepEqual(lines(), ['Copy', 'Back to here']);
@@ -244,12 +244,12 @@ test('a finger held on a turn opens its lines as a sheet; on words it is left to
   const t = talk();
   const words = t.at('.pu-talk__text span');
   hold(words);
-  assert.equal(doc.querySelector('.pu-sheet'), null);
+  assert.ok(!doc.querySelector('.pu-sheet'));
   assert.equal(phones(words), false, 'the system selects them');
   lift(words);
   const undo = Array.from(t.host.querySelectorAll('button')).find((b) => b.textContent === 'Undo this')!;
   hold(undo.querySelector('.pu-button__word')!);
-  assert.equal(doc.querySelector('.pu-sheet'), null);
+  assert.ok(!doc.querySelector('.pu-sheet'));
   lift(undo);
   // A change is a thing with a menu, though it is a button full of words.
   hold(t.at('.pu-talk__what'));
@@ -267,7 +267,7 @@ test('held on the ground of a turn, or on words of it that cannot be selected, i
   lift(t.at('.pu-talk__text p'));
   typeKey(doc.activeElement!, 'Escape');
   act(() => mock.timers.tick(1000));
-  assert.equal(doc.querySelector('.pu-sheet'), null);
+  assert.ok(!doc.querySelector('.pu-sheet'));
   // How many changes there were: a label, as the stylesheet has it.
   const count = t.at('.pu-talk__undo > span');
   assert.equal(count.textContent, '2 changes, one step');

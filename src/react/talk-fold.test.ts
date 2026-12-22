@@ -88,7 +88,7 @@ test('30 lines are whole while they arrive and held at 12 once they are done; Sh
     s.give([SHORT, answer('a1', count, 'arriving')]);
     s.run(2);
     assert.equal(fold(s.turn(1)), undefined, `${count} lines, arriving`);
-    assert.equal(more(s.turn(1)), null);
+    assert.ok(!more(s.turn(1)));
   }
   s.give([SHORT, answer('a1', 30)]);
   assert.equal(fold(s.turn(1)), 'folded');
@@ -143,6 +143,23 @@ test('closed, its button stays under the pointer', () => {
   assert.ok(more(s.turn(1)) === button, 'the same button');
   assert.equal(fold(s.turn(1)), 'folded');
   assert.equal(s.y(button), at);
+});
+
+test('closed by the keyboard from the lines above it, its button comes into view with the focus', () => {
+  const s = stage([...Array.from({ length: 12 }, (_, i) => answer(`s${i}`, 3)), answer('a1', 40), SHORT]);
+  const button = more(s.turn(12))!;
+  press(button, { clientX: 50, clientY: 300 });
+  s.run(2);
+  act(() => s.scroll(-200));
+  s.run(2);
+  act(() => button.focus());
+  mock.timers.tick(600);
+  assert.ok(s.y(button) > 500, 'it is under the view, with the lines of the answer in it');
+  act(() => button.click());
+  s.run(2);
+  assert.equal(fold(s.turn(12)), 'folded');
+  assert.ok(dom.document.activeElement === button);
+  assert.ok(s.y(button) >= 100 && s.y(button) + 24 <= 500, `at ${s.y(button)}`);
 });
 
 test('the second press of a double press does not close what the first one opened', () => {
@@ -213,12 +230,12 @@ test('it is measured again where a line holds fewer words, and not before it can
   s.view = 400;
   s.run(2);
   assert.equal(fold(s.turn(0)), undefined);
-  assert.equal(more(s.turn(0)), null);
+  assert.ok(!more(s.turn(0)));
 
   width = 0;
   const hidden = stage([answer('a1', 40), answer('a2', 3)]);
   assert.deepEqual([fold(hidden.turn(0)), fold(hidden.turn(1))], ['held', 'held']);
-  assert.equal(more(hidden.turn(0)), null);
+  assert.ok(!more(hidden.turn(0)));
   width = 300;
   hidden.view = 401;
   hidden.run(2);
@@ -230,7 +247,7 @@ test('begun again it is whole, and folds as any other when it is done', () => {
   assert.equal(fold(s.turn(1)), 'folded');
   s.give([SHORT, answer('a1', 20, 'arriving')]);
   assert.equal(fold(s.turn(1)), undefined);
-  assert.equal(more(s.turn(1)), null);
+  assert.ok(!more(s.turn(1)));
   s.give([SHORT, answer('a1', 25)]);
   assert.equal(fold(s.turn(1)), 'folded');
 });

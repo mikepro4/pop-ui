@@ -38,13 +38,24 @@ test('nothing else is read into it: a link, markup and HTML stay text', () => {
   const text = 'See https://example.com/a?b=1 and **this** <img src=x onerror=alert(1)>\n# not a head\n- not a list';
   const m = mount(h(PlainText, { text }));
   assert.equal(m.host.textContent, text);
-  assert.equal(m.host.querySelector('a, img, strong, h1, ul'), null);
+  assert.ok(!m.host.querySelector('a, img, strong, h1, ul'));
   assert.ok(!renderToString(h(PlainText, { text })).includes('<img'));
 });
 
 test('each paragraph reads its own way', () => {
   const m = mount(h(PlainText, { text: 'One\n\nשלום עולם\n\nTwo' }));
   assert.deepEqual(Array.from(m.host.children).map((p) => p.getAttribute('dir')), ['auto', 'auto', 'auto']);
+});
+
+test('a paragraph whose words are the same is not read again as the next one grows', (t) => {
+  const stands = 'Its `opacity` ends at 1.';
+  const m = mount(h(PlainText, { text: `${stands}\n\nThe glow` }));
+  const split = t.mock.method(String.prototype, 'split');
+  m.render(h(PlainText, { text: `${stands}\n\nThe glow follows` }));
+  const read = split.mock.calls.map((call) => String(call.this));
+  split.mock.restore();
+  assert.ok(read.includes('The glow follows'));
+  assert.ok(!read.includes(stands));
 });
 
 test('words that arrive are added to the text that stands: no text node before them is written again', () => {

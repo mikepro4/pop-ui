@@ -96,7 +96,7 @@ test('what the person said, with what went with it, and the way back to it', () 
   // Nothing but what went with it is a message too.
   t.give([said({ text: ' ', attachments: [{ id: '1', label: 'Still.png' }] })]);
   assert.equal(t.articles().length, 1);
-  assert.equal(t.find('.pu-talk__said'), null);
+  assert.ok(!t.find('.pu-talk__said'));
 });
 
 test('an answer that is done: its changes, one Undo for all of them, and a foot', () => {
@@ -153,7 +153,7 @@ test('failed or stopped, an answer ends in its place: why, the way on, and what 
   ends.forEach((end, i) => end.querySelectorAll('button').forEach((b, n) => press(b, { clientX: 100 * i + 30 * n + 20, clientY: 9 })));
   assert.deepEqual(t.taken(), ['onRetry a1', 'onUndo a1', 'onGoOn a2', 'onRedo a2', 'onRetry a3']);
   // The line of an answer that is done is not theirs.
-  assert.equal(t.find('.pu-talk__undo'), null);
+  assert.ok(!t.find('.pu-talk__undo'));
 });
 
 test('while it arrives an answer is its words and nothing else', () => {
@@ -174,7 +174,7 @@ test('a question: a press or ↵ gives a reply once; answered, the one that was 
   act(() => second!.focus());
   t.give([{ ...asked, answered: 'The glow' } as Turn]);
   assert.equal(t.all('button').length, 0);
-  assert.equal(t.find('.pu-talk__hint'), null);
+  assert.ok(!t.find('.pu-talk__hint'));
   assert.deepEqual(t.all('.pu-talk__reply').map((reply) => [reply.textContent, reply.hasAttribute('data-given')]), [['1The title', false], ['2The glow, your answer', true]]);
   assert.equal(t.articles()[0]!.dataset['state'], 'answered');
   // The reply that had the keyboard is a button no more: the question has it.
@@ -182,7 +182,7 @@ test('a question: a press or ↵ gives a reply once; answered, the one that was 
   assert.ok(!first!.isConnected);
   // Answered in their own words, none of them was given.
   t.give([{ ...asked, answered: 'Neither' } as Turn]);
-  assert.equal(t.find('[data-given]'), null);
+  assert.ok(!t.find('[data-given]'));
 });
 
 test('choices, jobs and steps are told with their turn’s id', () => {
@@ -193,7 +193,7 @@ test('choices, jobs and steps are told with their turn’s id', () => {
   ]);
   // The words are the talk's, the options' group is named by them, and they are read once.
   assert.equal(t.articles()[0]!.querySelector('.pu-talk__text')!.textContent, 'Two grounds.');
-  assert.equal(t.find('.pu-choice__text'), null);
+  assert.ok(!t.find('.pu-choice__text'));
   assert.equal(t.find('.pu-choice__note')!.textContent, 'Six more were thrown away.');
   assert.equal(t.find('.pu-restoptions')!.getAttribute('aria-label'), 'Two grounds.');
   assert.equal(t.find('.pu-jobs')!.getAttribute('aria-label'), 'Two cuts.');
@@ -232,8 +232,8 @@ test('with nobody to tell there is nothing to press', () => {
   // What it says is there all the same.
   assert.deepEqual(t.all('.pu-talk__change').map((line) => line.textContent), ['Slower titleScene 1', 'Softer glow']);
   assert.equal(t.find('.pu-talk__reply')!.textContent, '1One');
-  assert.equal(t.find('.pu-talk__hint'), null);
-  assert.equal(t.find('.pu-talk__acts'), null);
+  assert.ok(!t.find('.pu-talk__hint'));
+  assert.ok(!t.find('.pu-talk__acts'));
 });
 
 test('a turn that is not quite one is drawn soberly or left out, and the others stand', () => {
@@ -321,6 +321,15 @@ for (const [how, clip] of [
     assert.equal(button.getAttribute('aria-label'), 'Copy');
   });
 }
+
+test('refused, Copy leaves words that the person has selected themselves as they are', async (c) => {
+  clipboard(c, { writeText: () => Promise.reject(new Error('not allowed')) });
+  const t = talk([said(), answer()]);
+  dom.document.getSelection()!.selectAllChildren(t.find('.pu-talk__said')!);
+  await pressCopy(t.button('Copy'));
+  assert.equal(announced(), CHAT_MESSAGES.copyFailed);
+  assert.equal(dom.document.getSelection()!.toString(), 'Let the start breathe.');
+});
 
 test('a talk taken away while the browser still thinks about a copy leaves no timer', async (c) => {
   let through = (): void => undefined;

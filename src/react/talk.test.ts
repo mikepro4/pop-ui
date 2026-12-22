@@ -72,7 +72,7 @@ test('it opens at its end, and keeps it in view while 50 words arrive', () => {
   assert.ok(s.painted.every((p) => p.left <= 40), 'the end is never more than 40 px below the window');
   s.run(20);
   assert.equal(s.left(), 0);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
 });
 
 test('scrolled up, 50 words move nothing; Latest shows, goes down, and gives the keyboard to the list', () => {
@@ -88,7 +88,7 @@ test('scrolled up, 50 words move nothing; Latest shows, goes down, and gives the
   act(() => pill.focus());
   press(pill, { clientX: 200, clientY: 380 });
   assert.ok(dom.document.activeElement === s.log);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
   s.run(40);
   assert.equal(s.left(), 0);
   // And it follows again.
@@ -101,17 +101,17 @@ test('away from the end with nothing new there is no Latest; it goes when the pe
   const s = stage(HISTORY);
   act(() => s.scroll(-200));
   s.run(2);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
   // An older answer taken back and put back is nothing new at the end.
   s.give([HISTORY[0]!, { ...(HISTORY[1] as TurnOf<'answer'>), undone: true }, ...HISTORY.slice(2)]);
   s.run(2);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
   s.give([...HISTORY, answer('a3')]);
   s.run(2);
   assert.ok(s.latest());
   act(() => s.scroll(400));
   s.run(2);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
 });
 
 test('a hand that goes up while words arrive is free at once, in the middle of them', () => {
@@ -133,7 +133,7 @@ test('what the person says brings the end into view, wherever they were', () => 
   s.give([...HISTORY, said('s3'), answer('a3', '', { state: 'arriving' })]);
   s.run(60);
   assert.equal(s.left(), 0);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
 });
 
 test('a window that loses 200 px of its height keeps the end in view where it was, and moves nothing where it was not', () => {
@@ -156,7 +156,7 @@ test('another talk in its place opens at its end, at once', () => {
   s.give([said('z1'), long('z2'), long('z3')]);
   s.run();
   assert.equal(s.painted.at(-1)!.left, 0);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
 });
 
 test('older turns read back above leave what is read where it is, and are not news', () => {
@@ -170,7 +170,7 @@ test('older turns read back above leave what is read where it is, and are not ne
   // The very element, and as far as it was: what came above it is 40 + 520 px.
   assert.ok(s.turns()[3] === turn);
   assert.equal(s.top() - top, 40 + 520);
-  assert.equal(s.latest(), null);
+  assert.ok(!s.latest());
   assert.equal(s.heard(), '');
 });
 
@@ -326,7 +326,7 @@ test('on its way it shows three still turns and says so; with turns here it keep
   assert.ok(Array.from(s.host.querySelectorAll('.pu-talk__coming')).every((turn) => turn.getAttribute('aria-hidden') === 'true'));
   s.give(HISTORY, { loading: true });
   assert.equal(s.turns().length, 4);
-  assert.equal(s.host.querySelector('.pu-talk__coming'), null);
+  assert.ok(!s.host.querySelector('.pu-talk__coming'));
   s.give(HISTORY, {});
   assert.equal(s.log.getAttribute('aria-busy'), null);
 });
@@ -335,7 +335,7 @@ test('with no turns it is the consumer’s start, or nothing', () => {
   const m = mount(h(Talk, { turns: [], empty: h('p', { id: 'start' }, 'Nothing is said yet.') }));
   assert.ok(m.find('#start'));
   m.render(h(Talk, { turns: [said('s1')], empty: h('p', { id: 'start' }) }));
-  assert.equal(m.find('#start'), null);
+  assert.ok(!m.find('#start'));
   m.render(h(Talk, { turns: [] }));
   assert.equal(m.find('.pu-talk__turns')!.innerHTML, '');
 });

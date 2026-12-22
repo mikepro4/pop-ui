@@ -49,9 +49,9 @@ test('each step is drawn as it is given, and says where it stands and how it is'
   assert.equal(root.getAttribute('aria-label'), 'Working');
   assert.equal(root.getAttribute('data-over'), null);
   // Nothing in it is live.
-  assert.equal(m.host.querySelector('[aria-live], [role="status"]'), null);
+  assert.ok(!m.host.querySelector('[aria-live], [role="status"]'));
   // With no way to stop, no Stop.
-  assert.equal(m.host.querySelector('button'), null);
+  assert.ok(!m.host.querySelector('button'));
 });
 
 test('the seconds are written once a second and React draws nothing for them; over, they stop', () => {
@@ -76,9 +76,9 @@ test('the seconds are written once a second and React draws nothing for them; ov
   m.render(tree({ startedAt: NOW + 999_000 }));
   assert.equal(m.find('.pu-steps__time')!.textContent, '0 s');
   m.render(h(Steps, { steps: STEPS }));
-  assert.equal(m.find('.pu-steps__time'), null);
+  assert.ok(!m.find('.pu-steps__time'));
   m.render(tree({ startedAt: NaN }));
-  assert.equal(m.find('.pu-steps__time'), null);
+  assert.ok(!m.find('.pu-steps__time'));
 });
 
 test('over, it folds to one line that opens to what was done', () => {
@@ -87,7 +87,7 @@ test('over, it folds to one line that opens to what was done', () => {
   const fold = m.find<HTMLButtonElement>('.pu-steps__fold')!;
   assert.equal(fold.textContent, '3 steps');
   assert.equal(fold.getAttribute('aria-expanded'), 'false');
-  assert.equal(m.host.querySelector('ol'), null);
+  assert.ok(!m.host.querySelector('ol'));
   assert.equal(m.find('.pu-steps')!.getAttribute('data-over'), 'done');
   assert.equal(m.find('.pu-steps')!.getAttribute('aria-label'), '3 steps');
   press(fold);
@@ -96,13 +96,13 @@ test('over, it folds to one line that opens to what was done', () => {
   // The work is done, and the step in hand with it.
   assert.deepEqual(states(m.host), ['done', 'done', 'next']);
   press(fold);
-  assert.equal(m.host.querySelector('ol'), null);
+  assert.ok(!m.host.querySelector('ol'));
   assert.deepEqual(heard, [true, false]);
 
   // Held from outside, it asks and does not open by itself; opened at first, it is open.
   m.render(h(Steps, { key: 'held', steps: STEPS, over: 'done', open: false, onOpenChange: (open: boolean) => heard.push(open) }));
   press(m.find('.pu-steps__fold')!);
-  assert.equal(m.host.querySelector('ol'), null);
+  assert.ok(!m.host.querySelector('ol'));
   assert.deepEqual(heard, [true, false, true]);
   m.render(h(Steps, { key: 'first', steps: STEPS, over: 'done', defaultOpen: true }));
   assert.ok(m.host.querySelector('ol'));
@@ -115,7 +115,7 @@ test('stopped or failed, the step in hand is where it ended, and the rest are as
   const m = mount(h(Steps, { steps: STEPS, over: 'stopped', defaultOpen: true }));
   assert.deepEqual(states(m.host), ['done', 'stopped', 'next']);
   assert.match(m.host.querySelectorAll('li')[1]!.textContent!, /step 2 of 3, stopped$/);
-  assert.equal(m.host.querySelector('.pu-spinner'), null, 'nothing goes on turning');
+  assert.ok(!m.host.querySelector('.pu-spinner'), 'nothing goes on turning');
   m.render(h(Steps, { steps: STEPS, over: 'failed', open: true }));
   assert.deepEqual(states(m.host), ['done', 'failed', 'next']);
 });
@@ -203,7 +203,7 @@ test('mistakes of the data are drawn soberly: an id twice, a step with no words 
     assert.deepEqual(Array.from(m.host.querySelectorAll('.pu-steps__label')).map((el) => el.textContent), ['One', 'Two', 'Three']);
     assert.match(m.host.querySelectorAll('li')[2]!.textContent!, /step 3 of 3, paused$/);
     m.render(h(Steps, { steps: [] }));
-    assert.equal(m.host.querySelector('ol'), null);
+    assert.ok(!m.host.querySelector('ol'));
     m.render(h(Steps, { steps: [], over: 'done', took: '2 s' }));
     assert.equal(m.find('.pu-steps')!.textContent, '2 s');
     assert.deepEqual(errors, []);

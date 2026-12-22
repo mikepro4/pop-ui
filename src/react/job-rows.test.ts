@@ -48,8 +48,8 @@ test('every state is its word and its sign, with what follows it, and why it fai
     assert.equal(row.querySelector('.pu-jobs__why')?.textContent, state === 'failed' ? 'No room left.' : undefined);
   }
   // With nobody to tell, there is nothing to press, and no column for it.
-  assert.equal(m.host.querySelector('button'), null);
-  assert.equal(m.find('.pu-jobs__widths'), null);
+  assert.ok(!m.host.querySelector('button'));
+  assert.ok(!m.find('.pu-jobs__widths'));
 });
 
 test('one act a row, named with its job: Stop while it is made, else its own; each told once with the job’s id', () => {
@@ -103,7 +103,7 @@ test('a progress told 20 times a second draws nothing in React: it is written by
   }
   // Told of a job that is not being made, it is not drawn.
   m.render(h(JobRows, { jobs: [{ id: 'a', title: 'Cut', state: 'queued', progress: 0.4 }] }));
-  assert.equal(m.find('.pu-jobs__progress'), null);
+  assert.ok(!m.find('.pu-jobs__progress'));
 });
 
 test('the handlers are the last ones given, though the rows were not drawn again', () => {
@@ -241,7 +241,7 @@ test('a right click on a row, and ⇧ F10 on its act, open that job’s menu, as
   assert.equal(line.querySelector('.pu-menu__word')!.textContent, 'Forget Square film');
   press(line);
   assert.deepEqual(heard, ['a last']);
-  assert.equal(m.find('.pu-menu__line'), null);
+  assert.ok(!m.find('.pu-menu__line'));
 
   act(() => acts(m.host)[1]!.focus());
   typeKey(acts(m.host)[1]!, 'F10', { shiftKey: true });
@@ -250,7 +250,7 @@ test('a right click on a row, and ⇧ F10 on its act, open that job’s menu, as
 
   // No lines: nothing opens, and not the browser's either.
   assert.equal(rightClick(rows(m.host)[2]!).defaultPrevented, true);
-  assert.equal(m.find('.pu-menu__line'), null);
+  assert.ok(!m.find('.pu-menu__line'));
   m.render(h(JobRows, { jobs: JOBS }));
   assert.equal(rightClick(rows(m.host)[0]!).defaultPrevented, true);
 });

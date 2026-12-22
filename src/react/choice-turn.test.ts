@@ -86,7 +86,7 @@ test('its sentence, the note under it, and the options in one group named by the
 
 test('rest shows, leaving gives back, a press keeps, Undo this takes it back: each told once', () => {
   mount(h(Grounds, { keptExtra: h('button', { type: 'button', id: 'both' }, 'Keep both'), actions: h('button', { type: 'button', id: 'more' }, 'More like these') }));
-  assert.equal(doc.getElementById('both'), null);
+  assert.ok(!doc.getElementById('both'));
   rest('a');
   away('a');
   rest('b');
@@ -170,7 +170,7 @@ test('F opens Full screen on the option in hand; the arrows show, ↵ keeps and 
   assert.deepEqual(heard.slice(2), ['show b', 'show c']);
   heard = [];
   press(on(), { clientX: 500, clientY: 300 });
-  assert.equal(over(), null);
+  assert.ok(!over());
   // The picture is given back once it is kept, to a consumer that knows of it.
   assert.deepEqual(heard, ['keep c', 'full false', 'back to c']);
   assert.ok(on() === option('c'), 'the keyboard is on the one kept');
@@ -184,11 +184,11 @@ test('one Esc gives the picture back and closes; the keyboard is where it was, a
   typeKey(on(), 'ArrowRight');
   heard = [];
   typeKey(on(), 'Escape');
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.deepEqual(heard, ['back to null', 'full false']);
   assert.ok(on() === option('b'));
   assert.equal(option('b').getAttribute('data-state'), 'rest');
-  assert.equal(turn().closest('[inert]'), null);
+  assert.ok(!turn().closest('[inert]'));
   // Opened again, the arrows go on from there.
   typeKey(option('b'), 'f');
   assert.deepEqual(heard.slice(2), ['full true', 'show b']);
@@ -197,7 +197,7 @@ test('one Esc gives the picture back and closes; the keyboard is where it was, a
   act(() => over()!.focus());
   heard = [];
   typeKey(over()!, 'Escape');
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.deepEqual(heard, ['full false']);
 });
 
@@ -225,7 +225,7 @@ test('opened by a press it shows nothing until one is rested on, and a double pr
   away('b', over()!);
   assert.deepEqual(heard, ['show b', 'back to null']);
   press(doc.querySelector('.pu-choice__close')!, { clientX: 700, clientY: 30 });
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.ok(on() === button);
 });
 
@@ -235,7 +235,7 @@ test('kept in the window, the picture is the one that was kept: not the option o
   heard = [];
   rest('b', over()!);
   press(option('b', over()!), { clientX: 400, clientY: 300 });
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.deepEqual(heard, ['show b', 'keep b', 'back to b']);
   hover(option('c'));
   assert.equal(heard.length, 3);
@@ -270,14 +270,14 @@ test('a press beside the window closes it; one that closes a menu of it does onl
   assert.deepEqual(lines(), []);
   assert.ok(over());
   press(layer, { clientX: 900, clientY: 5 });
-  assert.equal(over(), null);
+  assert.ok(!over());
   // What it is about goes with the next message, which is written under it.
   press(fullscreen(), { clientX: 10, clientY: 10 });
   mock.timers.tick(600);
   rightClick(option('c', over()!));
   choose('Refer to this');
   assert.deepEqual(heard.filter((one) => one.startsWith('refer')), ['refer c']);
-  assert.equal(over(), null);
+  assert.ok(!over());
 });
 
 test('the menu of an option keeps it, refers to it and shows it larger; with no `onRefer` the second line is not there', () => {
@@ -301,7 +301,7 @@ test('the one that is kept, pressed there again, closes it and keeps nothing twi
   assert.ok(on() === option('b', over()!));
   heard = [];
   press(on(), { clientX: 400, clientY: 300 });
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.deepEqual(heard, ['back to b']);
   assert.ok(on() === option('b'));
 });
@@ -314,8 +314,8 @@ test('the turn taken away, or Full screen closed from outside, gives the picture
   heard = [];
   m.render(h('div', null));
   assert.deepEqual(heard, ['back to null']);
-  assert.equal(over(), null);
-  assert.equal(doc.querySelector('[inert]'), null);
+  assert.ok(!over());
+  assert.ok(!doc.querySelector('[inert]'));
 
   // Held by the consumer: it asks, and stays until it is closed.
   m.render(h(Grounds, { full: true, onFull: (full: boolean) => void heard.push(`full ${full}`) }));
@@ -329,7 +329,7 @@ test('the turn taken away, or Full screen closed from outside, gives the picture
   rest('c', over()!);
   heard = [];
   m.render(h(Grounds, { full: false }));
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.deepEqual(heard, ['back to null']);
 });
 
@@ -365,7 +365,7 @@ test('F typed in a field, held with ⌘ or going on from another press is not Fu
   for (const more of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { repeat: true }, { isComposing: true }]) {
     fire(option('a'), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'f', code: 'KeyF', ...more }));
   }
-  assert.equal(over(), null);
+  assert.ok(!over());
   // The same key where it types another letter.
   fire(option('a'), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'а', code: 'KeyF' }));
   assert.ok(over());
@@ -378,17 +378,17 @@ test('while they are being made: still options, the foot stands and Full screen 
   assert.equal(turn().querySelector('p')!.textContent, TEXT);
   assert.equal(fullscreen().disabled, true);
   fire(turn(), new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'f', code: 'KeyF' }));
-  assert.equal(over(), null);
+  assert.ok(!over());
   m.render(h(Grounds, { options: [], full: true }));
   assert.equal(turn().textContent, TEXT);
-  assert.equal(over(), null);
+  assert.ok(!over());
 });
 
 test('under a finger Full screen is a sheet: it opens on its name, a tap shows, a second one keeps and closes', () => {
   mount(h('div', { 'data-density': 'touch' }, h(Grounds, {})));
   const sheet = (): HTMLElement | null => doc.querySelector<HTMLElement>('.pu-choice__sheet');
   press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
-  assert.equal(over(), null);
+  assert.ok(!over());
   assert.ok(sheet());
   assert.equal(on().className, 'pu-sheet__title');
   assert.equal(on().textContent, TEXT);
@@ -399,7 +399,7 @@ test('under a finger Full screen is a sheet: it opens on its name, a tap shows, 
   press(option('b', sheet()!), { pointerType: 'touch', clientX: 60, clientY: 300 });
   assert.deepEqual(heard, ['show b', 'keep b', 'back to b']);
   act(() => mock.timers.tick(600));
-  assert.equal(sheet(), null);
+  assert.ok(!sheet());
   // The one that is kept: its first tap shows it there, its second closes.
   press(fullscreen(), { pointerType: 'touch', clientX: 60, clientY: 500 });
   mock.timers.tick(600);
@@ -420,7 +420,7 @@ test('a turn taken away while its sheet is open takes the sheet with it, and its
   assert.deepEqual(heard, ['show b']);
   m.render(h('div', { 'data-density': 'touch' }, h('button', { type: 'button', id: 'before' }, 'Before')));
   assert.deepEqual(heard, ['show b', 'back to null']);
-  assert.equal(doc.querySelector('.pu-choice__sheet'), null);
+  assert.ok(!doc.querySelector('.pu-choice__sheet'));
   assert.ok(on() === null || on() === doc.body || on().isConnected);
 });
 
