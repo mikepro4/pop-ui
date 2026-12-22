@@ -402,6 +402,11 @@
     --pu-answerer-name: 160px;
     --pu-answerer-ring: 9px;
     --pu-answerer-dot: 6px;
+    /* A card of steps: the room round it and between its parts, how much of the colour its light is, and how much of the
+       accent the row of the next step. */
+    --pu-stepscard-pad: 14px;
+    --pu-stepscard-glow: 22%;
+    --pu-stepscard-next: 12%;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

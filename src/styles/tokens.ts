@@ -248,6 +248,9 @@ export const TOKENS = [
   '--pu-answerer-name',
   '--pu-answerer-ring',
   '--pu-answerer-dot',
+  '--pu-stepscard-pad',
+  '--pu-stepscard-glow',
+  '--pu-stepscard-next',
   '--pu-ink-rgb',
   '--pu-ground',
   '--pu-ground-sunken',
@@ -428,6 +431,7 @@ export const TOKENS = [
   '--pu-suggestions-gap',
   '--pu-suggestions-pad',
   '--pu-answerer-pad',
+  '--pu-stepscard-number',
   '--pu-ink-3',
   '--pu-well',
   '--pu-well-hover',
@@ -607,6 +611,9 @@ export const TOKENS = [
   '--pu-composer-line-pad',
   '--pu-suggestions-before',
   '--pu-suggestions-after',
+  '--pu-stepscard-light',
+  '--pu-stepscard-line',
+  '--pu-stepscard-small',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

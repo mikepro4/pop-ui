@@ -200,6 +200,8 @@
     --pu-suggestions-pad: 9px;
     /* Who answers: the room before its sign and after what follows its name. */
     --pu-answerer-pad: 7px 8px;
+    /* The circle a step's number stands in. */
+    --pu-stepscard-number: 22px;
   }
 
   [data-density="comfortable"] {
@@ -370,6 +372,7 @@
     --pu-suggestions-gap: 4px;
     --pu-suggestions-pad: 12px;
     --pu-answerer-pad: 10px 11px;
+    --pu-stepscard-number: 22px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -541,6 +544,7 @@
     --pu-suggestions-gap: 8px;
     --pu-suggestions-pad: 16px;
     --pu-answerer-pad: 13px 14px;
+    --pu-stepscard-number: 32px;
   }
 
   @media (pointer: coarse) {
@@ -710,6 +714,7 @@
       --pu-suggestions-gap: 8px;
       --pu-suggestions-pad: 16px;
       --pu-answerer-pad: 13px 14px;
+      --pu-stepscard-number: 32px;
     }
   }
 
