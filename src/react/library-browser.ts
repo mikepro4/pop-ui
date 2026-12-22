@@ -306,7 +306,11 @@ type OverProps<T extends LibraryItem> = {
 function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
-  const opener = useRef<Opener>({ element: null, around: [] });
+  // What had focus as it opens, read as it first renders (before the search takes focus), to give it back.
+  const [opener] = useState<Opener>(() => {
+    const had = typeof document === 'undefined' ? null : (o.home.current?.ownerDocument ?? document).activeElement;
+    return rememberOpener(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null);
+  });
   const escapeRef = useRef<() => boolean>(() => false);
   useLayer(true, {
     modal: true,
@@ -318,24 +322,18 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     },
     outside: () => o.close(),
   });
-  // As it opens: what had focus is kept to give back; it takes the scope of where it stands.
+  // It takes the scope of where it stands (and keeps it while open).
   useBrowserLayoutEffect(() => {
     const el = layer.current;
     if (!el) return;
-    const doc = el.ownerDocument;
-    const had = doc.activeElement;
-    opener.current = rememberOpener(had instanceof HTMLElement && had !== doc.body ? had : null);
-    const stop = followScope(() => o.home.current, el);
-    return () => {
-      stop();
-    };
+    return followScope(() => o.home.current, el);
   }, []);
   useEffect(() => {
     const el = layer.current;
     if (!el) return;
     const doc = el.ownerDocument;
     return () => {
-      if (focusIsIn(doc, el)) returnFocus(doc, opener.current);
+      if (focusIsIn(doc, el)) returnFocus(doc, opener);
     };
   }, []);
   const body = createElement(
