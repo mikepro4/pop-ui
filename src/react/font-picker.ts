@@ -29,6 +29,7 @@ import { announce } from './announce.ts';
 import { Chips } from './chips.ts';
 import { caption, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
+import { watchSize } from './float.ts';
 import { FaceName, SETTLE_MS, type FaceLoad } from './font-faces.ts';
 import { fontRows, isNarrowed, nextRow, scriptsOf, shownName, wholeKey, type FontFamily, type FontFilters, type FontGroup } from './font-search.ts';
 import { nextGesture } from './gesture.ts';
@@ -141,9 +142,20 @@ function FontList(props: ListProps): JSX.Element {
     if (opened.current || !pitch || !sc || !el) return;
     opened.current = true;
     if (props.begun || chosenAt < 0) return;
-    const above = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
-    sc.scrollTop = Math.max(0, Math.round(above + (chosenAt + 0.5) * pitch - sc.clientHeight / 2));
+    const middle = (): void => {
+      const above = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+      sc.scrollTop = Math.max(0, Math.round(above + (chosenAt + 0.5) * pitch - sc.clientHeight / 2));
+    };
+    middle();
+    // A sheet grows to its height as it opens: the family stays in the middle of it until the person does something.
+    placing.current = watchSize([sc], middle);
   });
+  const placing = useRef<(() => void) | null>(null);
+  const placed = (): void => {
+    placing.current?.();
+    placing.current = null;
+  };
+  useEffect(() => placed, []);
   const kept = useMemo(() => [active, chosenAt].filter((i) => i >= 0), [active, chosenAt]);
   const vr = useVirtualRows({ count: rows.length, scroller, list, overscan: EITHER_SIDE, threshold: 0, pinned: kept });
   /** A row's height, 0 until one has been measured. */
@@ -163,6 +175,7 @@ function FontList(props: ListProps): JSX.Element {
 
   /** A search or a filter: from the top, on the best answer, nothing shown. The list keeps the room it had. */
   const narrow = (change: () => void): void => {
+    placed();
     show(null);
     if (panel.current && !touch) panel.current.style.minHeight = `${panel.current.offsetHeight}px`;
     if (scroller.current) scroller.current.scrollTop = 0;
@@ -177,6 +190,7 @@ function FontList(props: ListProps): JSX.Element {
     const row = rows[index];
     if (!row || row.heading !== undefined) return;
     leads.current = 'keys';
+    placed();
     stopWaiting();
     setInHand(row.key);
     vr.scrollToIndex(index);
@@ -282,7 +296,7 @@ function FontList(props: ListProps): JSX.Element {
   return h(
     'div',
     // The keyboard stays in the search: a press on the rows moves no focus.
-    { ref: panel, className: 'pu-fontpicker__panel', 'data-touch': touch || undefined, onMouseDown: (event: ReactMouseEvent) => void (list.current?.contains(event.target as Node) && event.preventDefault()), onContextMenu: (event: ReactMouseEvent) => event.preventDefault() },
+    { ref: panel, className: 'pu-fontpicker__panel', 'data-touch': touch || undefined, onPointerDownCapture: placed, onWheelCapture: placed, onMouseDown: (event: ReactMouseEvent) => void (list.current?.contains(event.target as Node) && event.preventDefault()), onContextMenu: (event: ReactMouseEvent) => event.preventDefault() },
     h(
       'div',
       { className: 'pu-fontpicker__search' },

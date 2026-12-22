@@ -8,18 +8,22 @@ import { act, createElement as h, useState } from 'react';
 import { CONSUMERS, holds, inHold, judge, judgeTwo, newProbe, typeInto, useConsumer, within, type Consumer } from './consumers.test-helper.ts';
 import type { FaceLoad } from './font-faces.ts';
 import { FontPicker, type FontFamily, type FontPickerProps } from './font-picker.ts';
+import { fakeResize } from './frame.test-helper.ts';
 import { cleanup, mountTree, press, rightClick, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { ValueRow } from './value-row.ts';
 
 useTestClock();
 let undo: (() => void)[] = [];
+/** How much of the rows is seen. */
+let view = 320;
 beforeEach(() => {
+  view = 320;
   undo = [sizeAll('pu-fontpicker__row', 304, 32), sizeAll('pu-fontpicker__heading', 304, 32)];
   // The box that scrolls shows 320 px of the rows: ten of them.
   const proto = dom.HTMLElement.prototype;
   const had = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
-  Object.defineProperty(proto, 'clientHeight', { configurable: true, get(this: HTMLElement) { return /pu-fontpicker__scroll|pu-sheet__body/.test(this.className) ? 320 : 0; } });
+  Object.defineProperty(proto, 'clientHeight', { configurable: true, get(this: HTMLElement) { return /pu-fontpicker__scroll|pu-sheet__body/.test(this.className) ? view : 0; } });
   undo.push(() => (had ? Object.defineProperty(proto, 'clientHeight', had) : delete (proto as unknown as Record<string, unknown>)['clientHeight']));
   // The rows move up as they are scrolled.
   const rect = proto.getBoundingClientRect;
@@ -117,6 +121,25 @@ test('it opens with the keyboard in the search, nothing typed, on the chosen fam
   const id = search().getAttribute('aria-activedescendant')!;
   assert.equal(dom.document.getElementById(id)?.getAttribute('data-index'), '303');
   assert.equal(all('[aria-selected="true"]').length, 1, 'the pinned one, out of view, is not drawn');
+});
+
+test('a sheet that grows as it opens keeps the chosen family in its middle, until the person does something', () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  const resize = fakeResize();
+  const list = many(500);
+  setup('C', list, {}, list[300]!.family);
+  view = 0;
+  press(field());
+  assert.equal(one('.pu-sheet__body').scrollTop, 300 * 32 + 16);
+  for (view of [100, 320]) {
+    resize.fire(one('.pu-sheet__body'));
+    assert.equal(one('.pu-sheet__body').scrollTop, 300 * 32 + 16 - view / 2);
+  }
+  act(() => void rows()[0]!.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
+  one('.pu-sheet__body').scrollTop = 40;
+  resize.fire(one('.pu-sheet__body'));
+  assert.equal(one('.pu-sheet__body').scrollTop, 40, 'after that the scroll is the person’s');
+  resize.undo();
 });
 
 // -------------------------------------------------------------------------------------------------------- faces

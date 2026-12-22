@@ -69,7 +69,8 @@
   .pu-fontpicker__glass > svg,
   .pu-fontpicker__plus > svg {
     display: block;
-    width: 100%;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
   }
 
   .pu-fontpicker__query {
