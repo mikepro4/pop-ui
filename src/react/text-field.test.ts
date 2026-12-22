@@ -493,6 +493,12 @@ test('the button of the larger field closes it as it opened it, and keeps the te
   await typeInto(large() as unknown as HTMLInputElement, 'Two');
   act(() => button().click());
   assert.ok(large() === null, 'pressed with no pointer, the same');
+  // A press that closed it and slid off made no click: the keyboard's next press is its own.
+  act(() => button().click());
+  fire(button(), new dom.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  assert.ok(large() === null);
+  act(() => button().click());
+  assert.ok(large() !== null);
   assert.deepEqual(to.commits.map((c) => c.value), ['One', 'Two']);
 });
 
