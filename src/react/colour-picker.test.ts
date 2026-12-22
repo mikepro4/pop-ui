@@ -276,6 +276,28 @@ test('the palette is the provider’s when none is given', () => {
   assert.equal(dom.document.querySelector('[role="radiogroup"]')!.getAttribute('aria-label'), 'Palette', 'the group of those in none');
 });
 
+test('the provider’s groups name the headings and put them in order: those in none first, then those only a colour names last', () => {
+  to = { inputs: [], commits: [], cancels: [] };
+  const colours: readonly PaletteColour[] = [
+    { id: 'a', name: 'Moss', value: '#465a32', group: 'x' },
+    { id: 'b', name: 'Dawn', value: '#f0c0a0', group: 'y' },
+    { id: 'c', name: 'Dusk', value: '#101418', group: 'Night' },
+    { id: 'd', name: 'Clay', value: '#a06040' },
+    { id: 'e', name: 'Fern', value: '#5a7a42', group: 'x' },
+    { id: 'f', name: 'Rose', value: '#d08080', group: 'z' },
+  ];
+  // Two of one name, which are two all the same.
+  const groups = [{ id: 'y', name: 'Skies' }, { id: 'x', name: 'Greens' }, { id: 'none', name: 'Empty' }, { id: 'z', name: 'Skies' }];
+  const wrong: unknown[] = [];
+  const { error } = console;
+  console.error = (...args: unknown[]) => wrong.push(args[0]);
+  mount(h(PaletteProvider, { colours, groups, children: h(One, { palette: undefined }) }));
+  console.error = error;
+  const drawn = [...dom.document.querySelectorAll('.pu-colourpicker__named [role="radiogroup"]')].map((g) => [g.getAttribute('aria-label'), [...g.querySelectorAll('.pu-swatch')].map((el) => el.getAttribute('aria-label')).join(' ')]);
+  assert.deepEqual(drawn, [['Palette', 'Clay'], ['Skies', 'Dawn'], ['Greens', 'Moss Fern'], ['Skies', 'Rose'], ['Night', 'Dusk']]);
+  assert.equal(wrong.length, 0, String(wrong[0] ?? ''));
+});
+
 test('the code in any spelling: ↵ commits once, as hex; leaving with nothing typed is nothing', async () => {
   show();
   await focus(code());

@@ -32,7 +32,7 @@ import { IconButton } from './icon-button.ts';
 import { keySteps } from './key-steps.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
-import { followed, resolveColour, type LinkedColour, type PaletteColour } from './palette-context.ts';
+import { followed, resolveColour, usePaletteGroups, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useScreenPick, type PickFromScreen } from './screen-pick.ts';
@@ -480,13 +480,15 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   } catch {
     // A page with no bundler has no `process`: not developing.
   }
-  const groups = new Map<string, PaletteColour[]>();
+  // Under the provider's groups, in their order and by their names, after what is in none; else as the colours name them.
+  const told = usePaletteGroups();
+  const groups = new Map<string, PaletteColour[]>(told.length ? [words.palette, ...told.map((one) => one.id)].map((id) => [id, []]) : []);
   for (const colour of palette) if (!nameless.includes(colour)) groups.set(colour.group ?? words.palette, [...(groups.get(colour.group ?? words.palette) ?? []), colour]);
-  const group = (title: string, swatches: ReactNode[]): ReactNode =>
+  const group = (title: string, swatches: ReactNode[], key = title): ReactNode =>
     swatches.length
       ? h(
           'div',
-          { key: title, className: 'pu-colourpicker__group' },
+          { key, className: 'pu-colourpicker__group' },
           h('span', { className: 'pu-colourpicker__title', 'aria-hidden': true }, title),
           h('div', { className: 'pu-colourpicker__swatches', role: 'radiogroup', 'aria-label': title }, swatches),
         )
@@ -494,9 +496,9 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   const plain = (hex: string): ReactNode =>
     h(Swatch, { key: hex, kind: 'radio', shape: 'circle', value: hex, label: codeOf(hex), chosen: !mixed && !name && hex === reading.hex, onPress: () => choose(readingIn(hex)!) });
   const swatches = [
-    ...[...groups].map(([title, colours]) =>
+    ...[...groups].map(([id, colours]) =>
       group(
-        title,
+        told.find((one) => one.id === id)?.name ?? id,
         colours.map((colour) => {
           const follows = !mixed && given.link === colour.id;
           return h(Swatch, {
@@ -510,6 +512,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
             onPress: () => choose(readingIn(colour.value)!, colour),
           });
         }),
+        id,
       ),
     ),
     group(words.inUse, opened.used.map(plain)),

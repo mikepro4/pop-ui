@@ -17,6 +17,7 @@ import type { MotionMessages } from './motion-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
 import type { OverlaysMessages } from './overlays-messages.ts';
+import type { PaletteMessages } from './palette-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -89,8 +90,9 @@ export type Messages = {
   lists?: Partial<ListsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
-  /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops); theirs are in colour-messages.ts. */
-  colour?: Partial<ColourMessages>;
+  /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
+   *  palette-messages.ts. */
+  colour?: Partial<ColourMessages & PaletteMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
   /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
