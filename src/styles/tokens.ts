@@ -536,6 +536,9 @@ export const TOKENS = [
   '--pu-colourpicker-rail',
   '--pu-colourpicker-glass',
   '--pu-colourvalue-pad',
+  '--pu-focuspoint-shade',
+  '--pu-focuspoint-crop-line',
+  '--pu-focuspoint-kept',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

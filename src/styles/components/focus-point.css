@@ -1,0 +1,149 @@
+/*
+ * Focus: a Frame with a picture, the point of it kept in view and the part of it kept. Over the picture, laid by the
+ * part in percent of the well: the shade (the picture outside the crop under black at 45%), an even white ring round
+ * the crop, a dashed ring for each box of another shape with its ratio, the crop's body, and the handles (Handle's own
+ * looks). Under it the same numbers, 4 px between rows.
+ *
+ *   rest       no crop: the point and the corners alone; a crop: its ring and the shade round it
+ *   focus      a handle's ring is Handle's; the body has an even accent ring inside the crop's
+ *   chosen     the body's ring in the accent (a press, or a finger's tap before it moves)
+ *   disabled   at 40%, nothing moves
+ *   loading    the well breathes (the Frame's)
+ */
+
+@layer pop-ui.components {
+  .pu-focuspoint {
+    --pu-focuspoint-shade: rgb(0 0 0 / 0.45);
+    --pu-focuspoint-crop-line: 1.5px;
+    --pu-focuspoint-kept: rgb(255 255 255 / 0.6);
+
+    min-width: 0;
+  }
+
+  /* The picture in its place of the well: a wide one stands across the middle. */
+  .pu-focuspoint__picture {
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+  }
+
+  .pu-focuspoint__picture > :where(img, video, canvas, svg, picture) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  .pu-focuspoint__marks {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* What lies on the picture is cut at the well's edge; the handles are not. */
+  .pu-focuspoint__under {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--pu-frame-radius);
+    pointer-events: none;
+  }
+
+  .pu-focuspoint__marks[data-disabled] .pu-focuspoint__under {
+    opacity: 0.4;
+  }
+
+  .pu-focuspoint__shade,
+  .pu-focuspoint__crop,
+  .pu-focuspoint__kept,
+  .pu-focuspoint__body {
+    position: absolute;
+    box-sizing: border-box;
+  }
+
+  .pu-focuspoint__shade {
+    background: var(--pu-focuspoint-shade);
+  }
+
+  .pu-focuspoint__crop {
+    box-shadow: inset 0 0 0 var(--pu-focuspoint-crop-line) var(--pu-canvas-handle);
+  }
+
+  .pu-focuspoint__kept {
+    border: 1px dashed var(--pu-focuspoint-kept);
+  }
+
+  .pu-focuspoint__shape {
+    position: absolute;
+    top: 3px;
+    inset-inline-start: 3px;
+    padding: 2px 3px;
+    border-radius: var(--pu-radius-xs);
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: 500 10px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-focuspoint__body {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    cursor: var(--pu-cursor-arrow);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-focuspoint__body[data-chosen] {
+    box-shadow: inset 0 0 0 var(--pu-focuspoint-crop-line) var(--pu-accent);
+  }
+
+  .pu-focuspoint__body:focus-visible {
+    box-shadow:
+      inset 0 0 0 var(--pu-focuspoint-crop-line) var(--pu-canvas-handle),
+      inset 0 0 0 calc(var(--pu-focuspoint-crop-line) + var(--pu-focus-width)) var(--pu-accent);
+  }
+
+  /* The point stands over a corner at the same place: moved away, it leaves the corner free. */
+  .pu-focuspoint__marks > .pu-handle[data-kind="point"] {
+    z-index: calc(var(--pu-z-raised) + 1);
+  }
+
+  .pu-focuspoint__foot {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  @media (forced-colors: active) {
+    .pu-focuspoint__shade {
+      forced-color-adjust: none;
+    }
+
+    .pu-focuspoint__crop {
+      border: 2px solid CanvasText;
+    }
+
+    .pu-focuspoint__kept {
+      border-color: CanvasText;
+    }
+
+    .pu-focuspoint__shape {
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .pu-focuspoint__body[data-chosen],
+    .pu-focuspoint__body:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -4px;
+    }
+  }
+}
