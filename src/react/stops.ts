@@ -40,6 +40,7 @@ import { sameData } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
+import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { keySteps } from './key-steps.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
@@ -49,6 +50,7 @@ import { followed, usePalette, type LinkedColour, type PaletteColour } from './p
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { RowContext } from './row-context.ts';
+import { Skeleton } from './skeleton.ts';
 import { writeValue } from './sums.ts';
 import { lookOf } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
@@ -98,6 +100,8 @@ const REACH = { touch: 22, mouse: 12 } as const;
 const TWICE_MS = 320;
 /** The system's own swipes begin this near a side of the screen (px). */
 const SCREEN_EDGE = 16;
+/** The keys of a stop that has the keyboard, as a reader is told them. (⇧ with ⌥ and an arrow is the longer step.) */
+const STOP_KEYS = ['⌥ ←', '⌥ →', '⌫', '↵', 'I'] as const;
 
 const noWatch = (): (() => void) => () => {};
 const languageHere = (): string => document.documentElement.lang || 'en';
@@ -163,8 +167,9 @@ type StopProps = {
   /** Held off the lane by so much (px): let go there, it is taken away. */
   under: number | null;
   tab: number | undefined;
-  /** Its name to a reader; its colour and its place, shown on rest. */
+  /** Its name to a reader, and its keys; its colour and its place, shown on rest. */
   name: string;
+  keys: string | undefined;
   colour: string;
   place: string;
   quiet: boolean;
@@ -189,6 +194,7 @@ const Stop = memo(function Stop(props: StopProps): JSX.Element {
         tabIndex: props.tab,
         'aria-selected': chosen,
         'aria-label': props.name,
+        'aria-keyshortcuts': props.keys,
         'data-index': index,
         'data-chosen': chosen || undefined,
         'data-off': under !== null || undefined,
@@ -225,6 +231,7 @@ export function Stops(props: StopsProps): JSX.Element {
   const [options] = useState(() => new Map<number, HTMLElement>());
   const colour = useRef<ColourHandle | null>(null);
   const touch = useTouchScope(() => root.current);
+  const platform = useKeyPlatform();
   const [, redraw] = useState(0);
   const again = (): void => redraw((n) => n + 1);
 
@@ -731,6 +738,7 @@ export function Stops(props: StopsProps): JSX.Element {
     else options.delete(index);
   });
   const shown = seen(held);
+  const keys = off ? undefined : STOP_KEYS.map((one) => ariaKeys(one, platform)).join(' ');
   const stops = empty
     ? null
     : held.map((stop, i) => {
@@ -751,6 +759,7 @@ export function Stops(props: StopsProps): JSX.Element {
           under,
           tab: native ? undefined : i === (chosen ?? 0) ? 0 : -1,
           name: words.stop(i + 1, total, said, place),
+          keys,
           colour: said,
           place,
           quiet: l !== null || reason !== undefined || hosted.open,
@@ -765,7 +774,7 @@ export function Stops(props: StopsProps): JSX.Element {
   const dragging = l?.drag !== undefined;
   const spot = l ? ({ '--pu-stops-at': String(placeIn(l, l.index)), '--pu-stops-away': `${l.off?.under ?? 0}px` } as Record<string, string>) : undefined;
   const bed = loading
-    ? h('div', { className: 'pu-stops__stage' }, h('div', { className: 'pu-stops__bar', role: 'status', ...named, 'aria-busy': true, 'aria-description': messages.loading }), h('div', { className: 'pu-stops__lane' }))
+    ? h('div', { className: 'pu-stops__stage' }, h('div', { className: 'pu-stops__bar', role: 'status', ...named, 'aria-busy': true, 'aria-description': messages.loading }, h(Skeleton, { shape: 'block', height: '100%' })), h('div', { className: 'pu-stops__lane' }))
     : whyTip(
         reason,
         h(

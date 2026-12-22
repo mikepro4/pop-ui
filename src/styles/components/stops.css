@@ -11,7 +11,7 @@
  *   dragging   the hand closed, its place in a tag over the bar
  *   off        held off the lane: under the pointer, at 40%, the bin beside it
  *   disabled   the whole at 40%
- *   loading    a still bar that breathes
+ *   loading    a Skeleton of the bar's size
  *
  * The bar reads from its left to its right in any page, as a value's track does: every place on it is a left.
  */
@@ -264,9 +264,11 @@
   }
 
   .pu-stops[data-state="loading"] .pu-stops__bar {
-    background: var(--pu-well);
     cursor: inherit;
-    animation: pu-breathe var(--pu-duration-pulse) var(--pu-ease-colour) 1 alternate;
+
+    & > .pu-skeleton-shape {
+      border-radius: inherit;
+    }
   }
 
   /* Lights shows its sequence as a bar with its tones ticked on it. Where a Stops stands in it with those ticks, that bar

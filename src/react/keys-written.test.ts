@@ -22,6 +22,7 @@ import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { Stops } from './stops.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { ValueRow } from './value-row.ts';
@@ -74,6 +75,7 @@ const STAGES: Stage[] = [
   { part: 'ValueRow', files: ['value-row.ts', 'keyframe.ts'], at: '[role="slider"]', menu: '.pu-value-row__name', tree: () => h(ValueRow, { label: 'Glow', look: 'track', value: 1, min: 0, max: 2, step: 1, resetValue: 0, keyed: 'none', onKey: noop, onCommit: noop }) },
   { part: 'TextField', files: [], at: '.pu-textfield__input', menu: 'none', tree: () => h(TextField, { label: 'T', value: 'x', expand: true, onCommit: noop }) },
   { part: 'ColourValue', files: ['colour-value.ts'], at: '.pu-colour-value [tabindex="0"], .pu-swatch', tree: () => h(ColourValue, { label: 'Fill', value: { value: '#112233' }, onCommit: noop, pickFromScreen: async () => false } as never) },
+  { part: 'Stops', files: ['stops.ts'], at: '.pu-stops__stop[aria-selected="true"]', tree: () => h(Stops, { label: 'Fill', selected: 1, value: [[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },

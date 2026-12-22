@@ -5,6 +5,7 @@ Every change that matters to someone using POP UI, newest first. Until 1.0 a min
 ## Unreleased
 
 A prerelease of what is below, but for the colour parts, the inspector's housing, `Skeleton`, `Spinner`, `KeyHint`, the parts for pictures and type, what a first consumer of `LibraryBrowser` found missing and what is marked "After `v0.2.0-rc.2`", is tagged `v0.2.0-rc.2`, its package attached to the GitHub prerelease of that tag, for trying what 0.2 holds so far over 0.1.0. `v0.2.0-rc.1` held the hook for long lists, `useVirtualRows`, and the first form of the layers' three draft parts (`Layers`, `LayerRow`, `LayersRail`) and of the four for choosing by looking (`Tiles`, `Card`, `LibraryBrowser`, `RestOptions`) with the budget of live pictures (`LiveLimit`, `useLive`). `v0.2.0-rc.2` adds the draft controls of an inspector's rows (`Segmented`, `Select`, `Switch`, `Checkbox`, `TextField`, `Textarea`, `Angle`, `Pair`, `ValueRange`, `Chips`, `ListItem`) and what a first consumer of the layers found missing; under Changed, what the layers' ⌥ arrows and a drop do has changed since `v0.2.0-rc.1`, among other changes there. 0.2 itself is not released; all of this may still change.
+A prerelease of what is below, but for the colour parts, a gradient's stops, the inspector's housing, `Skeleton`, `Spinner`, `KeyHint`, the parts for pictures and type and what is marked "After `v0.2.0-rc.2`", is tagged `v0.2.0-rc.2`, its package attached to the GitHub prerelease of that tag, for trying what 0.2 holds so far over 0.1.0. `v0.2.0-rc.1` held the hook for long lists, `useVirtualRows`, and the first form of the layers' three draft parts (`Layers`, `LayerRow`, `LayersRail`) and of the four for choosing by looking (`Tiles`, `Card`, `LibraryBrowser`, `RestOptions`) with the budget of live pictures (`LiveLimit`, `useLive`). `v0.2.0-rc.2` adds the draft controls of an inspector's rows (`Segmented`, `Select`, `Switch`, `Checkbox`, `TextField`, `Textarea`, `Angle`, `Pair`, `ValueRange`, `Chips`, `ListItem`) and what a first consumer of the layers found missing; under Changed, what the layers' ⌥ arrows and a drop do has changed since `v0.2.0-rc.1`, among other changes there. 0.2 itself is not released; all of this may still change.
 
 ### Added
 
@@ -145,6 +146,7 @@ A prerelease of what is below, but for the colour parts, the inspector's housing
 - After `v0.2.0-rc.2`: the counts and other hints at the end of the lines of a menu and a list stand on the line of their words at a desk; they stood a pixel under it.
 - A finger's hold on a control of a `ValueRow.Custom` that has a menu of its own (a bare `ColourValue`) opens that menu alone: the row's no longer comes up over it.
 - A finger's hold on a control of a `ValueRow.Custom` that has a menu of its own (a bare `ColourValue`, `Stops`) opens that menu alone: the row's no longer comes up over it.
+- After `v0.2.0-rc.2`: a finger's hold on a control of a `ValueRow.Custom` that has a menu of its own (a bare `ColourValue`, `Stops`) opens that menu alone: the row's no longer comes up over it.
 
 ### Known issues
 

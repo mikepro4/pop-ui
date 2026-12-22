@@ -143,6 +143,17 @@ test('a group with a listbox of its stops, each named by its colour and its plac
   assert.equal(row.querySelector<HTMLInputElement>('.pu-value input')!.value, '50');
 });
 
+test('a stop says its keys, as each platform writes them; off, it answers none and says none', () => {
+  for (const [os, keys] of [['mac', 'Alt+ArrowLeft Alt+ArrowRight Backspace Enter I'], ['windows', 'Alt+ArrowLeft Alt+ArrowRight Backspace Enter I']] as const) {
+    dom.document.documentElement.setAttribute('data-os', os);
+    show();
+    assert.equal(stop(1).getAttribute('aria-keyshortcuts'), keys, os);
+    cleanup();
+  }
+  show({ disabled: 'Locked' });
+  assert.ok(!stop(1).hasAttribute('aria-keyshortcuts'));
+});
+
 test('it renders on a server', () => {
   const html = renderToString(h(Stops, { label: 'Colours', value: THREE, onCommit() {} }));
   assert.match(html, /--pu-stops-paint:linear-gradient\(to right, #101418/);
@@ -884,6 +895,7 @@ test('off: nothing moves, is added or opened; a reason is heard and shown; its b
   cleanup();
   show({ loading: true });
   assert.deepEqual([at('.pu-stops__bar').getAttribute('role'), at('.pu-stops__bar').getAttribute('aria-busy'), names().length, at('.pu-stops__edit').childElementCount], ['status', 'true', 0, 0]);
+  assert.ok(at('.pu-stops__bar').querySelector('.pu-skeleton-shape') !== null, 'as everything still coming is drawn');
 });
 
 test('off with a reason, its colours can still be looked through: a press is left to the browser, which gives its stop the keyboard', async () => {

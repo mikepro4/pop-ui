@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { CONSUMERS, holds, inHold, judge, judgeTwo, newProbe, pageSets, settle, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
 import type { ColourStop } from '../colour/stops.ts';
+import { Popover } from './popover.ts';
 import { Stops } from './stops.ts';
 
 afterEach(cleanup);
@@ -22,11 +23,12 @@ type Sequence = readonly ColourStop[];
 const START: Sequence = [[1, '#f0c04a'], [0.4, '#3cb4c8', 'lagoon'], [0, '#101418']];
 const PALETTE = [{ id: 'lagoon', name: 'Lagoon', value: '#3cb4c8' }, { id: 'coral', name: 'Coral', value: '#ff6f4e' }];
 
-function show(consumer: Consumer): Probe<Sequence> {
+function show(consumer: Consumer, inPopover = false): Probe<Sequence> {
   const probe = newProbe<Sequence>(consumer, START);
   function Page() {
     const c = useConsumer(probe, (v) => v.map((s) => [...s] as unknown as ColourStop));
-    return h(Stops, { label: 'Colours', palette: PALETTE, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
+    const stops = h(Stops, { label: 'Colours', palette: PALETTE, value: c.value, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel });
+    return inPopover ? h('div', null, h('p', { id: 'page' }), h(Popover, { label: 'Fill', defaultOpen: true, trigger: h('button', { type: 'button' }), children: stops })) : stops;
   }
   mountTree(inHold(h(Page)));
   placeAt(at('.pu-stops__bar'), { left: 90, top: 100, width: 220, height: 20 });
@@ -143,6 +145,45 @@ test('Stops: an application that refuses is drawn as it stays, and its own value
   await drag(probe, 'lane', [[180, 129], [220, 129]]);
   holds(await pageSets(probe, [[0, '#000000'], [0.4, '#111111'], [1, '#ffffff']], () => at('.pu-stops__stop', 1).getAttribute('aria-label')!, /#111111, at 40%/, () => step(probe, 1)), 'the page sets its own');
 });
+
+// What it stands in is closed by a press outside while something in it is typed: the field is left first, so it is kept,
+// once; and Esc takes it back.
+const TYPED: Record<string, (p: Probe<Sequence>) => Promise<Sequence>> = {
+  'its place typed': async () => {
+    await focus(at('.pu-stops__stop', 1));
+    await focus(at('.pu-stops__edit .pu-value input'));
+    await typeInto(at('.pu-stops__edit .pu-value input') as HTMLInputElement, '25');
+    return [[0, '#101418'], [0.25, '#3cb4c8', 'lagoon'], [1, '#f0c04a']];
+  },
+  'its place stepped': async (p) => {
+    await focus(at('.pu-stops__stop', 1));
+    await focus(at('.pu-stops__edit .pu-value input'));
+    await key('keydown', 'ArrowUp');
+    await act(async () => p.tick());
+    return [[0, '#101418'], [0.41, '#3cb4c8', 'lagoon'], [1, '#f0c04a']];
+  },
+  'a code typed in its picker': async () => {
+    await focus(at('.pu-stops__stop', 1));
+    await key('keydown', 'Enter');
+    await focus(at('.pu-colourpicker__code input'));
+    await typeInto(at('.pu-colourpicker__code input') as HTMLInputElement, '#00aa00');
+    return [[0, '#101418'], [0.4, '#00aa00'], [1, '#f0c04a']];
+  },
+};
+for (const [what, type] of Object.entries(TYPED))
+  test(`Stops in a popover, ${what}, then a press outside: one commit, whatever the application does`, async () => {
+    for (const consumer of CONSUMERS) {
+      const probe = show(consumer, true);
+      const end = await type(probe);
+      await act(async () => void dom.document.getElementById('page')!.dispatchEvent(new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 })));
+      await frame();
+      await settle(probe);
+      assert.ok(dom.document.querySelector('.pu-popover') === null, 'it closes');
+      assert.equal(probe.cancels.length, 0, consumer);
+      holds(await judge(probe, { reference: end }), `${what}, ${consumer}`);
+      cleanup();
+    }
+  });
 
 test('Stops: any run of gestures, whether each is ended or the next one ends it, is undone to the very start', async () => {
   // The same numbers every time (a small generator of its own, no clock and no chance).
