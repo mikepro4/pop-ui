@@ -8,9 +8,10 @@
 // Controlled as Layers is: the nodes and the selection come in, every change goes out, so the rail and the unfolded
 // panel always show one selection. The tiles are a listbox with one tab stop; past 40 tiles only those in view are
 // drawn (useVirtualRows), the focused and the carried one kept.
-import { createElement as h, Fragment, useCallback, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { createElement as h, Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { LayersIcon, PanelLeftIcon, PlusIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { DockRailContext } from './dock-slot.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
@@ -31,8 +32,14 @@ export type LayersRailProps = {
   kinds: Readonly<Record<string, LayerKind>>;
   selected: readonly string[];
   onSelect(ids: string[], how: 'replace' | 'add' | 'toggle'): void;
-  /** Open the panel: the rail's first button. */
+  /** Open the panel: the rail's first button, ↵ on a tile, a double-click on the rail's ground. */
   onOpen(): void;
+  /**
+   * Whether the rail draws its own button that opens the panel. Default: true, but false in a docked panel's rail
+   * (`dock.rail` in a PanelGroup), where the dock draws one already, on the spot of the panel's fold button. The other
+   * ways (↵, a double-click) call onOpen either way.
+   */
+  openButton?: boolean;
   /** Add: the consumer's library beside the rail. Given the button itself, to open the library or a menu at it. */
   onAdd?(button: HTMLElement): void;
   /** The library is open: Add shows pressed. */
@@ -357,6 +364,9 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
 
   const label = props.label ?? words.rail;
   const keys = props.keys ?? {};
+  const inDock = useContext(DockRailContext);
+  const openButton = props.openButton ?? !inDock;
+  const tools = openButton || Boolean(props.onAdd) || Boolean(props.onFind);
   return h(
     'div',
     {
@@ -370,14 +380,15 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
         if (!(event.target as Element).closest('button, [role="option"], .pu-layersrail__foot')) latest.current.onOpen();
       },
     },
-    h(
+    tools ? h(
       'div',
       { className: 'pu-layersrail__tools', role: 'toolbar', 'aria-orientation': 'vertical', 'aria-label': label },
-      h(IconButton, { icon: PanelLeftIcon, label: words.openLayers, side: 'right', ...(keys.open ? { keys: keys.open } : {}), onClick: () => latest.current.onOpen() }),
+      openButton ? h(IconButton, { icon: PanelLeftIcon, label: words.openLayers, side: 'right', ...(keys.open ? { keys: keys.open } : {}), onClick: () => latest.current.onOpen() }) : null,
       props.onAdd ? h(IconButton, { icon: PlusIcon, label: words.addLayer, side: 'right', pressed: Boolean(props.adding), ...(keys.add ? { keys: keys.add } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => latest.current.onAdd?.(event.currentTarget) }) : null,
       props.onFind ? h(IconButton, { icon: SearchIcon, label: words.find, side: 'right', ...(keys.find ? { keys: keys.find } : {}), onClick: () => latest.current.onFind?.() }) : null,
-    ),
-    h('i', { className: 'pu-layersrail__rule', 'aria-hidden': true }),
+    ) : null,
+    // Between the tools (the dock's button is one) and the tiles.
+    tools || inDock ? h('i', { className: 'pu-layersrail__rule', 'aria-hidden': true }) : null,
     h(
       'div',
       { ref: scroller, className: 'pu-layersrail__scroller' },

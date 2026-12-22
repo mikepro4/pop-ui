@@ -10,6 +10,8 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { LayersRail, type LayersRailProps } from './layers-rail.ts';
+import { PanelGroup } from './panel-group.ts';
+import { Panel } from './panel.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { holdAt } from './hold.ts';
 import type { LayerFlag, LayerNode, LayerPlace } from './layer-tree-model.ts';
@@ -149,6 +151,40 @@ test('menu={false} in a provider: a right click on a tile chooses it alone befor
   rightClick(tile('b'));
   assert.deepEqual(g.select, [[['b'], 'replace']]);
   assert.deepEqual(m.all('[role="menu"] .pu-menu__word').map((w) => w.textContent), ['Duplicate']);
+});
+
+const toolNames = () => Array.from(dom.document.querySelectorAll('.pu-dock__rail button, .pu-layersrail__tools button')).map((b) => b.getAttribute('aria-label'));
+const docked = (more: Partial<LayersRailProps> = {}) =>
+  h(PanelGroup, {
+    label: 'Workspace',
+    auto: false,
+    defaultLayout: { layers: { size: 240, folded: true } },
+    children: [
+      h(Panel, { key: 'l', id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240, rail: h(Rail, { got: got(), more }) }, children: 'rows' }),
+      h(PanelGroup.Fill, { key: 'f', children: 'picture' }),
+    ],
+  });
+
+test('in a docked panel’s rail one button opens the layers, the dock’s own; the rail draws its own elsewhere, or as openButton says', () => {
+  layout();
+  const m = mount(docked());
+  assert.deepEqual(toolNames(), ['Open the layers', 'Add', 'Find a layer']);
+  assert.ok(m.find('.pu-dock__rail > .pu-dock__toggle'), 'the one left is the dock’s');
+  m.unmount();
+  const n = mount(docked({ openButton: true }));
+  assert.deepEqual(toolNames(), ['Open the layers', 'Open the layers', 'Add', 'Find a layer'], 'asked for: drawn');
+  n.unmount();
+  const alone = mount(h(Rail, { got: got(), more: { openButton: false } }));
+  assert.deepEqual(toolNames(), ['Add', 'Find a layer']);
+  alone.unmount();
+  // With no tool of its own: no empty toolbar; the rule stays under the dock's button, and goes where there is none.
+  const bare = { onAdd: undefined as never, onFind: undefined as never };
+  const inside = mount(docked(bare));
+  assert.equal(inside.all('.pu-layersrail__tools').length, 0);
+  assert.equal(inside.all('.pu-layersrail__rule').length, 1);
+  inside.unmount();
+  const outside = mount(h(Rail, { got: got(), more: { ...bare, openButton: false } }));
+  assert.equal(outside.all('.pu-layersrail__tools, .pu-layersrail__rule').length, 0);
 });
 
 test('a press chooses (replace), ⇧ adds, the command key toggles; a group is chosen when a layer inside it is, and says its count', () => {

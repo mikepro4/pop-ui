@@ -27,7 +27,7 @@ import {
 import { announce } from './announce.ts';
 import { densityAt } from './density.ts';
 import { heldTo, lastStep, shapeAt, stepFor, type DockShape, type RoomOf } from './dock-room.ts';
-import { DockRegisterContext, DockSlotContext, type DockInfo, type DockSlot } from './dock-slot.ts';
+import { DockRailContext, DockRegisterContext, DockSlotContext, type DockInfo, type DockSlot } from './dock-slot.ts';
 import { isRtl, watchSize } from './float.ts';
 import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
@@ -535,7 +535,7 @@ function Dock(props: DockProps): JSX.Element {
       },
     },
     h(IconButton, { icon, label: words.open(title), ...(keys ? { keys } : {}), side: 'bottom', className: 'pu-dock__toggle', onClick: () => fold(false) }),
-    dock.rail ? h('div', { className: 'pu-dock__rail-body' }, dock.rail) : null,
+    dock.rail ? h('div', { className: 'pu-dock__rail-body' }, h(DockRailContext.Provider, { value: true }, dock.rail)) : null,
   );
 
   const resizable = dock.min < dock.max;
