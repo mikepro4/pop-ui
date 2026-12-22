@@ -182,9 +182,11 @@
     overflow-wrap: anywhere;
   }
 
+  /* On the foot of the words beside it: a line of its own height would stand on its own face's. */
   .pu-springpad__spelling {
     font-family: var(--pu-font-mono);
     font-size: inherit;
+    line-height: 1;
   }
 
   /* Shown on hover and focus; always there under a finger, which has no hover. */

@@ -43,6 +43,13 @@ test('a spring’s curve, its marks and a stagger’s bars are seen on every gro
     }
 });
 
+test('the stored spelling is in the figures’ face, and stands on the foot of the words before it', () => {
+  assert.equal(decl('.pu-springpad__spelling', 'font-family'), 'var(--pu-font-mono)');
+  // A line of its own height would be laid by its own face: half a pixel over the others.
+  assert.equal(decl('.pu-springpad__spelling', 'line-height'), '1');
+  assert.equal(decl('.pu-springpad__read', 'line-height'), '16px');
+});
+
 test('nothing that follows the hand eases or scales', () => {
   for (const part of ['.pu-springpad__curve', '.pu-springpad__dot', '.pu-springpad__feels', '.pu-springpad__settles', '.pu-staggerpad__bar', '.pu-staggerpad__spread', '.pu-staggerpad__tag', '.pu-staggerpad__ticks']) assert.equal(decl(part, 'transition'), undefined, part);
   assert.ok(blocks.every((b) => b.decls.every((d) => d.prop !== 'scale' && d.prop !== 'transform' && d.prop !== 'animation')));
