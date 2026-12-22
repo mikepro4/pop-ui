@@ -938,7 +938,9 @@ export function Stops(props: StopsProps): JSX.Element {
               byButton.current = false;
               // A right press on a stop chooses it: the menu that follows is asked of it.
               const index = event.button === 2 || event.ctrlKey ? indexIn(event.target) : -1;
-              if (index >= 0) choose(index);
+              if (index < 0) return;
+              settle();
+              choose(index);
             },
             ...hosted.handlers,
             onKeyDown: undefined,

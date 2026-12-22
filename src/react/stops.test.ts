@@ -941,13 +941,17 @@ test('the bin answers ⌫ and ⌦ as it does a press: once for a key held, by th
   assert.equal(to.commits.length, 0);
 });
 
-test('what was being typed for one stop is kept for it when another is pressed', async () => {
-  show();
-  await drag('.pu-stops__lane', [[0.5]]);
-  await focus(at('.pu-stops__edit .pu-value input'));
-  await typeInto(at('.pu-stops__edit .pu-value input') as HTMLInputElement, '20');
-  await drag('.pu-stops__lane', [[1]]);
-  assert.deepEqual([to.commits.length, places(), chosen()], [1, [0, 0.2, 1], 2]);
+test('what was being typed for one stop is kept for it when another is pressed, with either button', async () => {
+  for (const button of [0, 2]) {
+    show();
+    await drag('.pu-stops__lane', [[0.5]]);
+    await focus(at('.pu-stops__edit .pu-value input'));
+    await typeInto(at('.pu-stops__edit .pu-value input') as HTMLInputElement, '20');
+    if (button === 0) await drag('.pu-stops__lane', [[1]]);
+    else fire(stop(2), new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button, buttons: 2, pointerId: 1 }));
+    assert.deepEqual([to.commits.length, places(), chosen()], [1, [0, 0.2, 1], 2], `button ${button}`);
+    cleanup();
+  }
 });
 
 test('and before a press on the bar begins, which then adds to what was typed and drags on', async () => {
