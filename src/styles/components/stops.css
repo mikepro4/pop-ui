@@ -18,7 +18,6 @@
 
 @layer pop-ui.components {
   .pu-stops {
-    --pu-stops-place: 64px;
     display: grid;
     gap: 6px;
     min-width: 0;
@@ -27,7 +26,6 @@
     font-stretch: var(--pu-width-text);
 
     &[data-touch] {
-      --pu-stops-place: 88px;
       gap: 8px;
     }
   }

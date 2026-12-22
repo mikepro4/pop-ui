@@ -173,11 +173,13 @@
     --pu-fontpicker-row: 32px;
     /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
     --pu-focuspoint-held: 0;
-    /* A gradient's bar, the lane of its stops, a stop, and how far off the lane one is let go to be taken away. */
+    /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
     --pu-stops-bar: 20px;
     --pu-stops-lane: 18px;
     --pu-stops-stop: 12px;
     --pu-stops-off: 32px;
+    --pu-stops-place: 64px;
   }
 
   [data-density="comfortable"] {
@@ -323,11 +325,13 @@
     --pu-fontpicker-row: 32px;
     /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
     --pu-focuspoint-held: 0;
-    /* A gradient's bar, the lane of its stops, a stop, and how far off the lane one is let go to be taken away. */
+    /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
     --pu-stops-bar: 24px;
     --pu-stops-lane: 20px;
     --pu-stops-stop: 14px;
     --pu-stops-off: 32px;
+    --pu-stops-place: 80px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -474,11 +478,13 @@
     --pu-fontpicker-row: 52px;
     /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
     --pu-focuspoint-held: 1;
-    /* A gradient's bar, the lane of its stops, a stop, and how far off the lane one is let go to be taken away. */
+    /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
     --pu-stops-bar: 32px;
     --pu-stops-lane: 44px;
     --pu-stops-stop: 28px;
     --pu-stops-off: 60px;
+    --pu-stops-place: 88px;
   }
 
   @media (pointer: coarse) {
@@ -623,11 +629,13 @@
       --pu-fontpicker-row: 52px;
       /* Whether a Focus holds its picture to --pu-focuspoint-picture-most of the window (1) or gives it its whole width. */
       --pu-focuspoint-held: 1;
-      /* A gradient's bar, the lane of its stops, a stop, and how far off the lane one is let go to be taken away. */
+      /* A gradient's bar, the lane of its stops, a stop, how far off the lane one is let go to be taken away; the field of
+       its place. */
       --pu-stops-bar: 32px;
       --pu-stops-lane: 44px;
       --pu-stops-stop: 28px;
       --pu-stops-off: 60px;
+      --pu-stops-place: 88px;
     }
   }
 
