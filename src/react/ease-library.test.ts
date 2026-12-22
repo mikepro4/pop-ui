@@ -280,6 +280,21 @@ test('the whole library opens from the strip with its find field in hand, also i
   }
 });
 
+test('under a finger the whole library opens from the strip as a sheet with no field in hand, which would raise the keyboard', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  try {
+    const t = library({ layout: 'strip' });
+    await act(async () => t.q('.pu-easelibrary__all').click());
+    const sheet = dom.document.querySelector('.pu-sheet');
+    assert.ok(sheet?.querySelector('.pu-easelibrary__find'), 'the library is there');
+    assert.ok(sheet!.contains(dom.document.activeElement), 'and the focus in it');
+    assert.notEqual(dom.document.activeElement!.tagName, 'INPUT');
+    t.unmount();
+  } finally {
+    dom.document.documentElement.removeAttribute('data-density');
+  }
+});
+
 test('openAll opens a strip’s whole library as its last button does, once; where there is no strip it says so', () => {
   const t = library({ layout: 'strip' });
   let opened = false;

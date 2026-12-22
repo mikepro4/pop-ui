@@ -26,6 +26,7 @@ import { toCSS } from '../time/css.ts';
 import { EASE_GROUPS, PRESETS } from '../time/presets.ts';
 import type { Ease, EaseGroup, EasePreset } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { useTouchScope } from './density.ts';
 import { lessMotion } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import { copyText } from './ease-menu.ts';
@@ -116,6 +117,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
   // One ref callback for its life: React would let go of the element at every drawing, also while the strip's popover
   // looks for its find field as it opens.
   const rootRef = useMemo(() => joinRefs(root, props.ref), [props.ref]);
+  const touch = useTouchScope(() => root.current);
   const find = useRef<HTMLInputElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const [shelf, setShelf] = useState<Shelf>('all');
@@ -528,7 +530,8 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
             setAll(open);
             if (!open) preview(null);
           },
-          initialFocus: { get current() { return root.current?.ownerDocument.querySelector<HTMLElement>(`[data-pu-library-of="${id}"] .pu-easelibrary__find`) ?? null; } },
+          // Under a finger the field would raise the keyboard over the list: it is one tap away.
+          initialFocus: touch ? 'first' : { get current() { return root.current?.ownerDocument.querySelector<HTMLElement>(`[data-pu-library-of="${id}"] .pu-easelibrary__find`) ?? null; } },
           trigger: h('button', { type: 'button', className: 'pu-easelibrary__all' }, words.allEasings(presets.length)),
           children: h('div', { 'data-pu-library-of': id }, h(EaseLibrary, { ...withoutRef(props), layout: 'dock' })),
         }),
