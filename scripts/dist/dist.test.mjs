@@ -407,8 +407,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     'draft/index.js': {
       // Its menu by a right click or a hold, so it carries Menu with its sheet of lines and the Sheet: 21484 measured.
       Keyframe: 23600,
-      // Its menu with the sheet of lines, and its typed field's sums: 27067 measured.
-      Value: 29800,
+      // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
+      // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
+      Value: 32900,
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured.
     'react/index.js': { EaseLibrary: 38500 },
