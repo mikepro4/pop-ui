@@ -28,10 +28,10 @@ It is not on a registry yet. Each release's package is attached to its [GitHub r
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
 
-The newest drafts, merged since 0.1.0 (the layers and choosing by looking, with the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
+The newest drafts, merged since 0.1.0 (the layers, choosing by looking, the controls of an inspector's rows, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.1/mikepro4-pop-ui-0.2.0-rc.1.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.2/mikepro4-pop-ui-0.2.0-rc.2.tgz
 ```
 
 ```tsx
@@ -60,7 +60,7 @@ What is not there yet: the parts are not at the definition of done (no page of d
 - The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.
 - Time in full: scenes and markers, a minimap, a spring pad and a stagger pad.
 - The canvas: selection by a marquee, turning, snapping and guides, rulers.
-- Structure: a layers tree, dialogs, toasts with Undo, and the values still missing (angle, pair, range, switch, select and fields).
+- Structure: dialogs and toasts with Undo; colour, pictures and type (the layers and the controls of an inspector's rows are in the prerelease above, as drafts).
 - Demos, and materials that make the system easy for coding agents to use.
 
 ## What it is not
