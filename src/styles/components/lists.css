@@ -342,6 +342,8 @@
     /* The room of a letter's tail, which a line of 1 would cut. */
     padding-block: 2px;
     font-weight: var(--pu-weight-name);
+    /* At the row's start, whichever way its words are read (dir="auto"). */
+    text-align: -webkit-match-parent;
     text-align: match-parent;
     text-overflow: ellipsis;
     white-space: nowrap;

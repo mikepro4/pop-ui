@@ -39,6 +39,14 @@ test('every rule is scoped to POP UI’s own classes (or is a step of its own ke
   }
 });
 
+test('a name read its own way (dir="auto") stands at the start of its row: in the spelling Chrome knows, then in everyone’s', () => {
+  const BOTH = ['-webkit-match-parent', 'match-parent'];
+  const aligned = (b: Block): string[] => b.decls.filter((d) => d.prop === 'text-align').map((d) => d.value);
+  for (const name of ['.pu-layerrow__name', '.pu-layerrow__field', '.pu-listitem__name', '.pu-panel__title', '.pu-dial__label']) assert.deepEqual(rule(name).flatMap(aligned), BOTH, name);
+  // Neither spelling alone, in any sheet: a browser that does not know it is left with the end its words begin at.
+  for (const b of blocks) if (aligned(b).some((v) => v.endsWith('match-parent'))) assert.deepEqual(aligned(b), BOTH, `${b.file}: ${b.prelude}`);
+});
+
 test('a menu line is one line, and the menu is as wide as its longest line, up to the window less 16 px', () => {
   assert.equal(decl('.pu-menu__line', 'white-space'), 'nowrap');
   assert.equal(decl('.pu-menu', 'width'), 'max-content');

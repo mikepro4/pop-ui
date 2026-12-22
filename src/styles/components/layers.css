@@ -187,7 +187,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 
-    /* Its words take their own direction (dir="auto"); the name still stands at the row's start. */
+    /* Its words take their own direction (dir="auto"); the name still stands at the row's start. Chrome knows the value
+       by its prefix alone. */
+    text-align: -webkit-match-parent;
     text-align: match-parent;
 
     &:has(> .pu-layerrow__tail) {
@@ -257,6 +259,8 @@
     color: var(--pu-ink-1);
     font: inherit;
     font-weight: var(--pu-weight-name);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     user-select: text;
     -webkit-user-select: text;
   }
