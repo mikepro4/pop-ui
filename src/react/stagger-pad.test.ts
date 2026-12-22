@@ -254,7 +254,9 @@ test('a bar dragged draws the curve on the square and its four numbers as it goe
   await drag(s.bars(), [[100, 15], [90, 15]], { release: false });
   assert.notEqual(s.curve(), curve);
   assert.notEqual(numbers(), was);
+  assert.ok(s.tag() !== null);
   await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.ok(s.tag() === null, 'nothing is in hand any more');
   assert.equal(s.curve(), curve);
   assert.equal(numbers(), was);
   assert.deepEqual([s.probe.commits.length, s.probe.cancels.length], [0, 1]);
@@ -427,6 +429,7 @@ test('⌘ C and ⌘ V copy and paste the whole stagger, from the bars and from a
 test('several staggers at once: nothing of the one given is drawn, the order and the gap say so, and a change sets them all', async () => {
   const s = mountStagger('C', { ...START, order: 'random', seed: 2 }, { mixed: true, count: 12 });
   assert.equal(s.options().length, 0);
+  assert.match(s.t.q('.pu-staggerpad__rows').style.height, /\* 12\)$/, 'the bars’ room is kept');
   assert.equal(s.curve(), '');
   assert.equal(s.read(), '12 pieces');
   assert.ok(s.again() === null);
@@ -542,9 +545,19 @@ test('past forty pieces the tick nearest across is the one, if it is near: press
   await press(s.bars(), 'ArrowDown');
   assert.ok(s.options()[0]!.getAttribute('aria-label')!.startsWith('Piece 32,'));
   assert.equal(s.options()[0]!.getAttribute('aria-posinset'), '32');
-  // Far to the right of the last tick there is none to take.
+  // Far to the right of the last tick, at 240 px, there is none to take: a drag there is nobody's, and a press lets the
+  // chosen one go. Eighteen pixels are near enough for a finger, and not for a mouse.
   await drag(s.bars(), [[290, 8], [270, 8]]);
   assert.equal(s.probe.commits.length, 1);
+  assert.ok(s.options()[0]!.getAttribute('aria-label')!.startsWith('Piece 32,'));
+  const chosen = (): number => s.t.host.querySelectorAll('.pu-staggerpad__bar[data-chosen]').length;
+  await drag(s.bars(), [[290, 8]]);
+  assert.deepEqual([chosen(), s.bars().getAttribute('aria-activedescendant')], [0, null]);
+  await drag(s.bars(), [[258, 8]]);
+  assert.equal(chosen(), 0);
+  await drag(s.bars(), [[258, 8]], { pointerType: 'touch' });
+  assert.ok(s.options()[0]!.getAttribute('aria-label')!.startsWith('Piece 61,'));
+  assert.equal(chosen(), 1);
 });
 
 test('every number is written in the page’s own figures: the line of words, each piece’s start, and the tag on the one in hand', async () => {
@@ -599,6 +612,115 @@ test('under a finger the gap’s row says the spread, its Dial too, and the Dial
   assert.ok(line('Order') !== undefined && line('Slowing') !== undefined);
   await act(async () => line('Quickening').click());
   assert.equal(s.probe.commits[1]!.value.pace, 'out');
+});
+
+test('a finger on the bars: its tag stands clear of it, and held still it opens the menu and lets the bar go', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear' }, { touch: true });
+  await drag(s.bars(), [[100, 15], [120, 15], [130, 15]], { release: false, pointerType: 'touch' });
+  assert.ok(s.tag()!.hasAttribute('data-finger'));
+  await act(async () => pointer(s.bars(), 'pointerup', 130, { y: 15, pointerType: 'touch' }));
+  assert.equal(s.probe.commits.length, 1);
+  await drag(s.bars(), [[100, 15], [120, 15]], { release: false });
+  assert.equal(s.tag()!.hasAttribute('data-finger'), false);
+  await act(async () => pointer(s.bars(), 'pointerup', 120, { y: 15 }));
+  const told = s.probe.inputs.length;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await act(async () => pointer(s.bars(), 'pointerdown', 100, { y: 15, pointerType: 'touch' }));
+    await act(async () => mock.timers.tick(600));
+    assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1);
+    for (const x of [85, 70, 50]) await act(async () => pointer(s.bars(), 'pointermove', x, { y: 15, pointerType: 'touch' }));
+    await frame();
+    await act(async () => pointer(s.bars(), 'pointerup', 50, { y: 15, pointerType: 'touch' }));
+  } finally {
+    mock.timers.reset();
+  }
+  assert.ok(s.tag() === null);
+  assert.deepEqual([s.probe.inputs.length, s.probe.commits.length, s.probe.cancels.length], [told, 2, 0]);
+});
+
+test('a bar’s commit the application refuses is not said, nor its piece with the change after it', async () => {
+  let takes = false;
+  const s = mountStagger('C', { ...START, pace: 'linear' }, { onCommit: () => (takes ? undefined : false) as unknown as void });
+  const before = said();
+  await drag(s.bars(), [[100, 15], [106, 15]]);
+  assert.equal(said(), before);
+  takes = true;
+  await act(async () => s.order('Ends').click());
+  assert.equal(said(), 'Stagger, 5 pieces over 0.10 seconds, from the ends, even');
+});
+
+test('a held arrow is one commit as soon as another piece is chosen, or the focus goes; the keys begin from what was left', async () => {
+  const s = mountStagger('C', { gap: 0.2, order: 'forward', pace: 'linear' });
+  const start = (stagger: Stagger, piece: number): number => staggerStarts(stagger, 5)[piece]!;
+  const down = (name: string, more: object = {}): Promise<void> => act(async () => key(s.bars(), 'keydown', name, more));
+  await act(async () => s.bars().focus());
+  await press(s.bars(), 'ArrowDown');
+  await down('ArrowRight');
+  await down('ArrowDown');
+  assert.equal(s.probe.commits.length, 1);
+  assert.match(said(), /^Piece 2, starts at 0.23 seconds/);
+  assert.ok(s.tag() === null);
+  assert.ok(s.bar(2).hasAttribute('data-chosen'));
+  // The arrow still down belongs to the piece before.
+  await down('ArrowRight', { repeat: true });
+  await act(async () => key(s.bars(), 'keyup', 'ArrowRight'));
+  assert.deepEqual([s.probe.inputs.length, s.probe.commits.length], [1, 1]);
+  await down('ArrowRight');
+  await act(async () => s.bars().blur());
+  assert.equal(s.probe.commits.length, 2);
+  await act(async () => key(s.bars(), 'keyup', 'ArrowRight'));
+  assert.equal(s.probe.commits.length, 2);
+  // Two presses before the page has drawn the first.
+  const from = start(s.probe.value(), 2);
+  await act(async () => {
+    for (let i = 0; i < 2; i += 1) {
+      key(s.bars(), 'keydown', 'ArrowRight');
+      key(s.bars(), 'keyup', 'ArrowRight');
+    }
+  });
+  assert.equal(s.probe.commits.length, 4);
+  near(start(s.probe.value(), 2), from + 2 / 30, 0.002);
+  // An arrow with ⌘ or ⌃ is the page's.
+  const told = s.probe.inputs.length;
+  for (const more of [{ metaKey: true }, { ctrlKey: true }]) {
+    const heard: boolean[] = [];
+    const page = (event: Event): void => void heard.push(event.defaultPrevented);
+    dom.document.addEventListener('keydown', page);
+    await down('ArrowRight', more);
+    dom.document.removeEventListener('keydown', page);
+    assert.deepEqual(heard, [false]);
+  }
+  assert.equal(s.probe.inputs.length, told);
+});
+
+test('the name of the chosen piece is shown at once to the keyboard, and Esc puts it away before anything else hears it', async () => {
+  const s = mountStagger('C', START);
+  const tip = (): string | null => dom.document.querySelector('.pu-tooltip')?.textContent ?? null;
+  await act(async () => s.bars().focus());
+  assert.equal(tip(), 'Piece 1Starts at 0.00 s');
+  await press(s.bars(), 'ArrowDown');
+  assert.match(tip()!, /^Piece 2/);
+  const heard: boolean[] = [];
+  const page = (event: Event): void => void heard.push(event.defaultPrevented);
+  dom.document.addEventListener('keydown', page);
+  await press(s.bars(), 'Escape');
+  assert.equal(tip(), null);
+  await press(s.bars(), 'Escape');
+  dom.document.removeEventListener('keydown', page);
+  assert.deepEqual(heard, [true, false], 'the next Esc is the page’s');
+  assert.ok(s.bar(1).hasAttribute('data-chosen'));
+});
+
+test('fewer pieces than before: one that is none any more is not the chosen one', async () => {
+  const s = mountStagger('C', START);
+  await drag(s.bars(), [[100, 27]]);
+  assert.equal(s.bars().getAttribute('aria-activedescendant'), s.options()[4]!.id);
+  s.set({ count: 3 });
+  assert.equal(s.bars().getAttribute('aria-activedescendant'), null);
+  assert.equal(s.t.host.querySelectorAll('[aria-selected="true"]').length, 0);
+  await press(s.bars(), 'ArrowDown');
+  assert.equal(s.bars().getAttribute('aria-activedescendant'), s.options()[0]!.id);
 });
 
 test('a stagger the page sets is drawn at once, in the middle of a gesture too, which goes on from its own', async () => {

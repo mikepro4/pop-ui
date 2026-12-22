@@ -151,7 +151,6 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
   const drag = usePointerDrag<HTMLDivElement>({
     axis: 'x',
     disabled: still,
-    onPress: () => run.settle(),
     onStart: (at) => {
       const piece = pressed.current;
       const from = piece === null ? null : run.take(at.gesture);
@@ -209,7 +208,7 @@ export function StaggerBars(props: StaggerBarsProps): JSX.Element {
   /** The piece the keys last walked. */
   const walked = useRef(0);
   const choose = (piece: number): void => {
-    steps.settle();
+    steps.leave();
     setChosen(Math.max(0, Math.min(count - 1, piece)));
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
