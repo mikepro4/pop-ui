@@ -511,7 +511,7 @@ test('Esc while a composition is open is the input method’s: the name typed st
   assert.ok(fieldNow() === null);
   press(rowEl('b')!, 'f', { metaKey: true }, 'KeyF');
   typeFind('ec');
-  for (const by of ['flag', '229'] as const) composing(m.find('.pu-layers__input')!, 'Escape', by);
+  for (const by of ['flag', '229'] as const) assert.ok(composing(m.find('.pu-layers__input')!, 'Escape', by).defaultPrevented, 'a search field empties itself at Esc');
   assert.equal(m.find<HTMLInputElement>('.pu-layers__input')?.value, 'ec', 'the find is open, with its words');
   press(m.find('.pu-layers__input')!, 'Escape');
   assert.ok(m.find('.pu-layers__find') === null);

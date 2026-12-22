@@ -1054,9 +1054,11 @@ function FindBar(props: FindBarProps): JSX.Element {
         spellCheck: false,
         onChange: (event: { currentTarget: HTMLInputElement }) => props.setQuery(event.currentTarget.value),
         onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-          // Esc while a composition is open is the input method's.
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key !== 'Escape') return;
+          // Prevented either way: a browser empties a search field by itself at Esc, also during a composition, whose
+          // Esc is the input method's.
           event.preventDefault();
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.stopPropagation();
           props.close();
         },
