@@ -123,6 +123,8 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 28px;
     --pu-bezierpad-handle: 10px;
+    --pu-staggerpad-bar: 4px;
+    --pu-staggerpad-pad: 150px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 28px;
@@ -291,6 +293,8 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 32px;
     --pu-bezierpad-handle: 10px;
+    --pu-staggerpad-bar: 4px;
+    --pu-staggerpad-pad: 150px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 32px;
@@ -458,6 +462,8 @@
     --pu-easerow-glyph-w: 48px;
     --pu-easerow-glyph-h: 44px;
     --pu-bezierpad-handle: 16px;
+    --pu-staggerpad-bar: 6px;
+    --pu-staggerpad-pad: 200px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 52px;
@@ -623,6 +629,8 @@
       --pu-easerow-glyph-w: 48px;
       --pu-easerow-glyph-h: 44px;
       --pu-bezierpad-handle: 16px;
+      --pu-staggerpad-bar: 6px;
+      --pu-staggerpad-pad: 200px;
       /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
          rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
       --pu-layerrow-h: 52px;
@@ -763,7 +771,7 @@
 
     /* The faint lines the easing parts draw with, in the ink of the theme in force: a glyph's two dashed ends, the
        pad's square and its thirds, the curve editor's lines of time, the band of the segment in hand and the hatch
-       where a value cannot go, and the spring's lines of 0 and 1. */
+       where a value cannot go, the spring's lines of 0 and 1, and a stagger's bars. */
     --pu-easeglyph-ends: rgb(var(--pu-ink-rgb) / 0.12);
     --pu-bezierpad-box: rgb(var(--pu-ink-rgb) / 0.04);
     --pu-bezierpad-grid: rgb(var(--pu-ink-rgb) / 0.06);
@@ -772,6 +780,7 @@
     --pu-curves-band: rgb(var(--pu-ink-rgb) / 0.03);
     --pu-curves-clip: rgb(var(--pu-ink-rgb) / 0.06);
     --pu-springpad-ends: rgb(var(--pu-ink-rgb) / 0.12);
+    --pu-staggerpad-bar-ink: rgb(var(--pu-ink-rgb) / 0.55);
 
     /* The line along the top of every layers row but the first: the theme's line. Set it to the panel's ground (or
        transparent) to part the unchosen rows by nothing. */

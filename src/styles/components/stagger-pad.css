@@ -1,0 +1,319 @@
+/*
+ * StaggerPad: which of several things goes when. The pace on BezierPad's square, 150 px tall (200 under a finger), named
+ * by a line of 11 px over it; under it the curves to begin from; then the pieces' starts, the order as five segments of
+ * one width, and the gap with the spread it makes in 11 px (13) of ink 3. Each piece is a bar 4 px tall (6), 2 px from
+ * the next, from its start for as long as a piece takes, at 55% of the ink, under a line of 1 px as long as the spread;
+ * past forty pieces, a tick of 1 px each on one line of four bars' height, laid over one another so that more of them
+ * read stronger. From 520 px of width the curve and its numbers stand at the left, 200 px wide, and the starts, the order
+ * and the gap at the right of them.
+ *
+ *   rest       the bars at their ink
+ *   hover      a bar in ink 1, its piece's name and start over it after a moment
+ *   chosen     in ink 1, and so is one pressed
+ *   focus      the chosen bar: an even 1.5 px accent ring round it
+ *   dragging   the bar in hand carries its start on the accent
+ *   disabled   at 40%, as every control
+ *   mixed      no bars, their room kept
+ */
+
+@layer pop-ui.components {
+  .pu-staggerpad {
+    container-type: inline-size;
+    min-width: 0;
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+    /* It holds the long press that opens its menu: a held finger selects no words and shows no callout. */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* A number typed stays text. */
+  .pu-staggerpad :is(input, textarea, [contenteditable]) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .pu-staggerpad__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px 20px;
+  }
+
+  .pu-staggerpad[data-disabled] :is(.pu-staggerpad__title, .pu-staggerpad__paces, .pu-staggerpad__starts, .pu-staggerpad__read) {
+    opacity: 0.4;
+  }
+
+  /* ---------------------------------------------------------------------------------------- the pace, its curves */
+
+  .pu-staggerpad__pace {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pu-staggerpad__title,
+  .pu-staggerpad__read,
+  .pu-staggerpad__reason {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    line-height: 16px;
+  }
+
+  .pu-staggerpad__pace .pu-bezierpad__pad {
+    aspect-ratio: auto;
+    height: var(--pu-staggerpad-pad);
+  }
+
+  /* Why it is off is said once, at its foot. */
+  .pu-staggerpad .pu-bezierpad__reason {
+    display: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the starts */
+
+  /* The bars take the height there is over the order and the gap: beside a taller curve the two stand at its foot. */
+  .pu-staggerpad__when {
+    container-type: inline-size;
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* Time runs left to right in every language. */
+  .pu-staggerpad__starts {
+    direction: ltr;
+    margin-bottom: 4px;
+  }
+
+  .pu-staggerpad__spread {
+    height: 1px;
+    margin-bottom: 5px;
+    background: var(--pu-ink-3);
+  }
+
+  .pu-staggerpad__spread[hidden] {
+    display: block;
+    visibility: hidden;
+  }
+
+  /* One target: up and down a finger scrolls the page through it. Few pieces stand in the middle of a finger's height. */
+  .pu-staggerpad__bars {
+    display: flex;
+    align-items: center;
+    min-height: var(--pu-target);
+    outline: none;
+    touch-action: pan-y;
+  }
+
+  .pu-staggerpad__bars:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-staggerpad__rows {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pu-staggerpad__piece {
+    position: relative;
+    height: calc(var(--pu-staggerpad-bar) + var(--pu-staggerpad-bar-gap));
+  }
+
+  .pu-staggerpad__bar {
+    position: absolute;
+    top: calc(var(--pu-staggerpad-bar-gap) / 2);
+    height: var(--pu-staggerpad-bar);
+    border-radius: 2px;
+    background: var(--pu-staggerpad-bar-ink);
+  }
+
+  .pu-staggerpad__bar:is([data-over], [data-chosen]),
+  .pu-staggerpad__piece:active .pu-staggerpad__bar {
+    background: var(--pu-ink-1);
+  }
+
+  .pu-staggerpad__bars:focus-visible .pu-staggerpad__bar[data-chosen] {
+    z-index: 1;
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: 1px;
+  }
+
+  /* Past forty pieces: ticks on one line. */
+  .pu-staggerpad__starts[data-form="ticks"] .pu-staggerpad__rows {
+    height: calc(var(--pu-staggerpad-bar) * 4);
+  }
+
+  .pu-staggerpad__ticks {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--pu-staggerpad-bar-ink);
+    stroke-width: 1px;
+  }
+
+  .pu-staggerpad__ticks path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pu-staggerpad__starts[data-form="ticks"] .pu-staggerpad__piece {
+    position: static;
+    height: 100%;
+  }
+
+  .pu-staggerpad__starts[data-form="ticks"] .pu-staggerpad__bar {
+    top: 0;
+    width: 1px;
+    height: 100%;
+    border-radius: 0;
+  }
+
+  /* What the tooltip of a bar stands on. */
+  .pu-staggerpad__spot {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* The start of the bar in hand, over its end; higher over a finger, which covers it. */
+  .pu-staggerpad__tag {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    padding: 2px 5px;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: 600 var(--pu-type-sm) / 12px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: 0 calc(-100% - 4px);
+  }
+
+  .pu-staggerpad__tag[data-finger] {
+    translate: 0 calc(-100% - 28px);
+  }
+
+  /* ------------------------------------------------------------------------------------------ the order, the gap */
+
+  /* Five of one width, but never narrower than its word. */
+  .pu-staggerpad .pu-segmented__track {
+    grid-auto-columns: minmax(max-content, 1fr);
+  }
+
+  /* The button for another random order comes and goes in room kept for it, under the last of the orders. */
+  .pu-staggerpad__spacing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(var(--pu-iconbutton), auto);
+    grid-template-areas:
+      "gap gap"
+      "read again";
+    align-items: center;
+    gap: 4px 12px;
+  }
+
+  .pu-staggerpad__spacing > .pu-value-row {
+    grid-area: gap;
+  }
+
+  .pu-staggerpad__read {
+    grid-area: read;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-staggerpad__again {
+    grid-area: again;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pu-staggerpad__divider {
+    width: 1px;
+    height: 16px;
+    background: var(--pu-line);
+  }
+
+  /* The gap is a part of one value, which has one key: with no slot of its own its row ends where the bars do. */
+  .pu-staggerpad__spacing .pu-value-row__grid {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "head control";
+    padding-inline: 0;
+  }
+
+  .pu-staggerpad__spacing .pu-value-row__key {
+    display: none;
+  }
+
+  /* ------------------------------------------------------------------------------------------ where there is room */
+
+  @container (min-width: 320px) {
+    .pu-staggerpad__spacing {
+      grid-template-columns: 140px minmax(0, 1fr) auto;
+      grid-template-rows: minmax(var(--pu-iconbutton), auto);
+      grid-template-areas: "gap read again";
+    }
+  }
+
+  @container (min-width: 520px) {
+    .pu-staggerpad__body {
+      grid-template-columns: 200px minmax(0, 1fr);
+      grid-template-areas:
+        "pace when"
+        "paces paces";
+    }
+
+    .pu-staggerpad__pace {
+      grid-area: pace;
+    }
+
+    .pu-staggerpad__paces {
+      grid-area: paces;
+    }
+
+    /* The spread's line is level with the curve's name, the order and the gap with its two rows of numbers. */
+    .pu-staggerpad__when {
+      grid-area: when;
+      padding-top: 8px;
+    }
+  }
+
+  /* A spread and a rail are drawn by the system's inks in a contrast theme, which takes grounds away. */
+  @media (forced-colors: active) {
+    .pu-staggerpad__spread,
+    .pu-staggerpad__divider {
+      background: CanvasText;
+    }
+
+    .pu-staggerpad__bar {
+      background: GrayText;
+      forced-color-adjust: none;
+    }
+
+    .pu-staggerpad__bar:is([data-over], [data-chosen]),
+    .pu-staggerpad__piece:active .pu-staggerpad__bar {
+      background: Highlight;
+    }
+
+    .pu-staggerpad__ticks {
+      stroke: CanvasText;
+    }
+
+    .pu-staggerpad__tag {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+  }
+}

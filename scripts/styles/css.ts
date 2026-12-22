@@ -45,6 +45,7 @@ export const SHEETS = [
   'components/ease-library.css',
   'components/bezier-pad.css',
   'components/spring-pad.css',
+  'components/stagger-pad.css',
   'components/curve-editor.css',
   'components/transport.css',
   'components/timeline.css',

@@ -1,12 +1,15 @@
 // For the tests of the parts that say how things move only (named *.test-helper.ts, so a published build leaves it
-// out): SpringPad under a consumer (consumers.test-helper.ts), its picture laid out at a size, what its picture says read
-// from the elements alone, and an animation that remembers what it was asked to play, which this DOM has not.
+// out): SpringPad and StaggerPad under a consumer (consumers.test-helper.ts), their pictures laid out at a size, what a
+// picture says read from the elements alone, and an animation that remembers what it was asked to play, which this DOM
+// has not.
 import { dom, drawAt } from './dom.test-helper.ts';
 import { mountTree, sizeAll } from './render.test-helper.ts';
 import { act, createElement as h, useState, type ReactNode } from 'react';
+import type { Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
 import { inHold, newProbe, useConsumer, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { SpringPad, type SpringPadProps } from './spring-pad.ts';
+import { StaggerPad, type StaggerPadProps } from './stagger-pad.ts';
 
 export type Tree = ReturnType<typeof mountTree>;
 
@@ -166,4 +169,68 @@ export function watchAnimations(): { played: Played[]; live(): Played[]; stop():
       else proto.animate = before;
     },
   };
+}
+
+/** StaggerPad under a consumer, its curve's square 200 by 150, its bars 300 px wide and 6 px apart (a tick's line 16). */
+export function mountStagger(consumer: Consumer, start: Stagger, more: Partial<StaggerPadProps> & { touch?: boolean; round?: (page: ReactNode) => ReactNode } = {}) {
+  const { touch = false, round = (page) => page, ...first } = more;
+  const unsize = [sizeAll('pu-bezierpad__pad', 200, 150), sizeAll('pu-staggerpad__rows', 300, 16)];
+  const probe: Probe<Stagger> = newProbe<Stagger>(consumer, start);
+  let set: (p: Partial<StaggerPadProps>) => void = () => {};
+  function Page(): ReactNode {
+    const c = useConsumer(probe, (v) => ({ ...v }));
+    const [own, setOwn] = useState<Partial<StaggerPadProps>>(first);
+    set = (p) => setOwn((o) => ({ ...o, ...p }));
+    const pad = h(StaggerPad, { count: 5, onInput: c.onInput, onCommit: c.onCommit, onCancel: c.onCancel, ...own, value: c.value });
+    return touch ? h('div', { 'data-density': 'touch' }, pad) : pad;
+  }
+  const t = mountTree(round(inHold(h(Page))));
+  for (const undo of unsize) undo();
+  const layOut = (): void => {
+    const count = own().count;
+    const tall = count > 40 ? 16 : count * 6;
+    for (const part of ['.pu-staggerpad__bars', '.pu-staggerpad__rows']) drawAt(t.q(part), 1, 300, tall);
+    drawAt(t.q('.pu-bezierpad__pad'), 1, 200, 150);
+  };
+  const own = (): { count: number } => ({ count: first.count ?? 5 });
+  layOut();
+  const all = <E extends HTMLElement = HTMLElement>(selector: string): E[] => Array.from(t.host.querySelectorAll<E>(selector));
+  return {
+    probe,
+    t,
+    set: (p: Partial<StaggerPadProps>) => act(() => set(p)),
+    root: () => t.q('.pu-staggerpad'),
+    /** The listbox of pieces, and the bar of one of them. */
+    bars: () => t.q('.pu-staggerpad__bars'),
+    bar: (piece: number) => t.q(`.pu-staggerpad__bar[data-piece="${piece}"]`),
+    options: () => all('[role="option"]'),
+    handle: (which: 0 | 1) => t.host.querySelectorAll('.pu-bezierpad__handle')[which]!,
+    square: () => t.q('.pu-bezierpad__pad'),
+    curve: () => t.host.querySelector('.pu-bezierpad__curve')!.getAttribute('d')!,
+    numbers: () => all<HTMLInputElement>('.pu-bezierpad__numbers input'),
+    order: (name: string) => all<HTMLButtonElement>('.pu-segmented__segment').find((el) => el.textContent === name)!,
+    gap: () => t.q<HTMLInputElement>('.pu-value-row input'),
+    gapName: () => t.q('.pu-value-row__name'),
+    read: () => t.q('.pu-staggerpad__read').textContent,
+    again: () => t.host.querySelector<HTMLButtonElement>('.pu-staggerpad__again button'),
+    picks: () => all<HTMLButtonElement>('.pu-easelibrary__pick'),
+    tag: () => t.host.querySelector<HTMLElement>('.pu-staggerpad__tag'),
+  };
+}
+
+/** What the bars say, read from their styles: each piece's start, and the spread, as shares of the width they stand on. */
+export function readBars(root: Element): { starts: number[]; widths: number[]; spread: number } {
+  const share = (n: string): number => parseFloat(n) / 100;
+  const bars = [...root.querySelectorAll<HTMLElement>('.pu-staggerpad__bar')];
+  return {
+    starts: bars.map((el) => share(el.style.left)),
+    widths: bars.map((el) => share(el.style.width)),
+    spread: share(root.querySelector<HTMLElement>('.pu-staggerpad__spread')!.style.width),
+  };
+}
+
+/** The places of the ticks drawn over a line `width` pixels long, from the first to the last. */
+export function readTicks(root: Element): number[] {
+  const drawn = [...root.querySelectorAll('.pu-staggerpad__ticks path')].map((el) => el.getAttribute('d')!).join('');
+  return [...drawn.matchAll(/M([\d.]+) 0V1/g)].map((m) => Number(m[1]) - 0.5).sort((a, b) => a - b);
 }

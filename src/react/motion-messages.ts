@@ -3,6 +3,7 @@
 // those parts. A consumer replaces any of them through MessagesProvider's `motion`. Numbers come to them written
 // already, in the page's own figures.
 import { useMemo } from 'react';
+import type { StaggerOrder } from '../time/stagger.ts';
 import { useMessages } from './messages-provider.ts';
 
 export type MotionMessages = {
@@ -30,6 +31,44 @@ export type MotionMessages = {
   settleOnKey: string;
   /** Why Settle on the key is there, in its tooltip and said after a commit. */
   squeezed: (settles: string, key: string) => string;
+
+  /** A stagger's pad, and what its commits are called: "Stagger". */
+  stagger: string;
+  /** Over its curve: how the starts (up) lie over the pieces (across). */
+  startOver: string;
+  /** The curves it leads with, by what they do to the pieces: linear, in and out. */
+  pace: string;
+  paces: Readonly<Record<'even' | 'slowing' | 'quickening', string>>;
+  /** The whole easing library, in its menu. */
+  library: string;
+  /** The bars, a piece's own name, its start in its tooltip and on the bar in hand, and both as a reader hears them. */
+  starts: string;
+  piece: (n: string) => string;
+  startsAt: (seconds: string) => string;
+  startTag: (seconds: string) => string;
+  pieceStarts: (piece: string, seconds: string) => string;
+  order: string;
+  orders: Readonly<Record<StaggerOrder, string>>;
+  /** The button that puts a random order in another one. */
+  newOrder: string;
+  gap: string;
+  /** Beside the gap: "Spread 0.48 s · 12 pieces"; the count alone while several staggers are shown. */
+  spreadOver: (seconds: string, pieces: string) => string;
+  pieces: (count: number) => string;
+  copyStagger: string;
+  pasteStagger: string;
+  noStagger: string;
+  /** Said after a commit: "Stagger, 12 pieces over 0.48 seconds, from the middle, slowing". */
+  staggerSaid: (name: string, pieces: string, seconds: string, order: StaggerOrder, pace: string) => string;
+};
+
+/** The five orders as they are said. */
+const SAID: Readonly<Record<StaggerOrder, string>> = {
+  forward: 'in reading order',
+  backward: 'backwards',
+  middle: 'from the middle',
+  ends: 'from the ends',
+  random: 'in a random order',
 };
 
 export const MOTION_MESSAGES: MotionMessages = {
@@ -47,6 +86,26 @@ export const MOTION_MESSAGES: MotionMessages = {
   becameSpring: 'Changed to a spring',
   settleOnKey: 'Settle on the key',
   squeezed: (settles, key) => `Squeezed to land on the key: it settles in ${settles} s, the key is at ${key} s`,
+  stagger: 'Stagger',
+  startOver: 'Start over the pieces',
+  pace: 'Pace',
+  paces: { even: 'Even', slowing: 'Slowing', quickening: 'Quickening' },
+  library: 'Library…',
+  starts: 'When each piece starts',
+  piece: (n) => `Piece ${n}`,
+  startsAt: (seconds) => `Starts at ${seconds} s`,
+  startTag: (seconds) => `${seconds} s`,
+  pieceStarts: (piece, seconds) => `${piece}, starts at ${seconds} seconds`,
+  order: 'Order',
+  orders: { forward: 'Reading', backward: 'Backwards', middle: 'Middle', ends: 'Ends', random: 'Random' },
+  newOrder: 'New order',
+  gap: 'Gap',
+  spreadOver: (seconds, pieces) => `Spread ${seconds} s · ${pieces}`,
+  pieces: (count) => (count === 1 ? '1 piece' : `${count} pieces`),
+  copyStagger: 'Copy the stagger',
+  pasteStagger: 'Paste the stagger',
+  noStagger: 'No stagger to paste',
+  staggerSaid: (name, pieces, seconds, order, pace) => `${name}, ${pieces} over ${seconds} seconds, ${SAID[order]}, ${pace.toLowerCase()}`,
 };
 
 /** The words of motion in force where a part is drawn: POP UI's, with the consumer's over them. */

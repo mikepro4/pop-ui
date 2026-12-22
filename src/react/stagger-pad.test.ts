@@ -1,0 +1,624 @@
+// StaggerPad: its bars stand where the time model starts the pieces, whatever is dragged; a bar bends the pace through
+// its piece's start; the order, its seed, the gap, the curves of the strip; one gesture at a time over the whole stagger.
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { frame, useTestClock } from './clock.test-helper.ts';
+import { afterEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h } from 'react';
+import { easeAt } from '../time/ease.ts';
+import { staggerPlan, staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
+import type { Ease } from '../time/types.ts';
+import { drag, press } from './numbers.test-helper.ts';
+import { same } from './safe-assert.test-helper.ts';
+import { cleanup, fire, rightClick } from './render.test-helper.ts';
+import { mountStagger, readBars, readTicks } from './motion.test-helper.ts';
+
+useTestClock();
+afterEach(() => {
+  cleanup();
+  dom.document.documentElement.removeAttribute('data-density');
+});
+
+const START: Stagger = { gap: 0.05, order: 'forward', pace: 'in' };
+type Pad = ReturnType<typeof mountStagger>;
+const said = (): string => dom.document.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
+const line = (name: string): HTMLElement => [...dom.document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')].find((el) => el.textContent!.startsWith(name))!;
+const near = (a: number, b: number, by: number, what = ''): void => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`);
+
+/** The shares of the width the model's own starts and spread stand at, for a piece that takes `each`. */
+function model(stagger: Stagger, count: number, each = 0.6): { starts: number[]; spread: number; width: number } {
+  const starts = staggerStarts(stagger, count);
+  const { spread } = staggerPlan(stagger, count);
+  const total = Math.max(spread, ...starts) + each;
+  return { starts: starts.map((s) => s / total), spread: spread / total, width: each / total };
+}
+/** What is drawn is the model's, to a hundredth of a thousandth of the width. */
+function drawnIs(s: Pad, stagger: Stagger, count: number, each?: number): void {
+  const drawn = readBars(s.root());
+  const is = model(stagger, count, each);
+  assert.equal(drawn.starts.length, count);
+  drawn.starts.forEach((start, i) => near(start, is.starts[i]!, 1.1e-5, `piece ${i} of ${JSON.stringify(stagger)}`));
+  for (const width of drawn.widths) near(width, is.width, 1.1e-5);
+  near(drawn.spread, is.spread, 1.1e-5);
+}
+
+test('the bars stand where the model starts the pieces, in every order and pace, for two pieces and for forty', () => {
+  for (const order of ['forward', 'backward', 'middle', 'ends', 'random'] as const)
+    for (const pace of ['linear', 'in', 'cubic-bezier(0.16, 1, 0.3, 1)', 'spring(0.6, 0.6)'])
+      for (const count of [2, 5, 13, 40]) {
+        const stagger: Stagger = { gap: 0.04, order, pace, seed: 6 };
+        const s = mountStagger('C', stagger, { count, each: 0.4 });
+        drawnIs(s, stagger, count, 0.4);
+        assert.equal(s.root().dataset.order, order);
+        assert.ok(s.t.host.querySelector('.pu-staggerpad__ticks') === null);
+        cleanup();
+      }
+});
+
+test('past forty pieces each is a tick on one line, where the model starts it', () => {
+  for (const [count, gap] of [[41, 0.02], [60, 0.02], [400, 0.003]] as const) {
+    const stagger: Stagger = { gap, order: 'ends', pace: 'out' };
+    const s = mountStagger('C', stagger, { count });
+    assert.equal(s.t.q('.pu-staggerpad__starts').dataset.form, 'ticks');
+    const ticks = readTicks(s.root());
+    const places = model(stagger, count).starts.map((x) => x * 300);
+    for (const at of ticks) assert.ok(places.some((x) => Math.abs(x - at) <= 0.006), `a tick at ${at} starts nothing`);
+    // Pieces of one rank start together, so their ticks lie over one another; none is left out where there is room for it.
+    for (const x of places) assert.ok(ticks.some((at) => Math.abs(x - at) < 1), `nothing is drawn within a pixel of ${x}`);
+    assert.equal(s.options().length, 1, 'a reader is given the piece in hand, and how many there are');
+    assert.equal(s.options()[0]!.getAttribute('aria-setsize'), String(count));
+    cleanup();
+  }
+});
+
+test('a bar dragged so that its piece starts at 0.3 of the spread, halfway through the order: one commit, and the pace is 0.3 there', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear' });
+  // 0.2 s of spread over 0.8 s of 300 px: the middle one of five stands at half of it, 37.5 px; 0.3 of it is 22.5.
+  await drag(s.bars(), [[100, 15], [95, 15], [85, 15]]);
+  assert.equal(s.probe.commits.length, 1);
+  const c = s.probe.commits[0]!;
+  near(easeAt(c.value.pace, 0.5), 0.3, 0.001, c.value.pace);
+  assert.deepEqual([c.from, c.label, c.value.gap, c.value.order], [{ ...START, pace: 'linear' }, 'Stagger', 0.05, 'forward']);
+  assert.ok(s.probe.inputs.length >= 2 && s.probe.cancels.length === 0);
+  assert.deepEqual(s.probe.inputs.at(-1), c.value);
+  drawnIs(s, c.value, 5);
+});
+
+test('a bar taken later than even by one drag comes back through it, and earlier, by the next', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear', gap: 0.1 });
+  const at = (): number => readBars(s.root()).starts[2]!;
+  await drag(s.bars(), [[100, 15], [110, 15], [118, 15]]);
+  near(at(), 0.2 + 18 / 300, 0.001);
+  await drag(s.bars(), [[100, 15], [82, 15], [60, 15]]);
+  near(at(), 0.2 - 22 / 300, 0.001);
+  assert.equal(s.probe.commits.length, 2);
+});
+
+test('a bar follows the hand from where it is pressed, with no jump, and every other bar follows it at every frame', async () => {
+  for (const consumer of ['C', 'E'] as const) {
+    const s = mountStagger(consumer, { ...START, pace: 'linear', gap: 0.1 }, { count: 7 });
+    const at = (): number => readBars(s.root()).starts[2]! * 300;
+    const began = at();
+    // Pressed far from the bar's own start, in the middle of its row.
+    await act(async () => pointer(s.bars(), 'pointerdown', 180, { y: 14 }));
+    assert.equal(at(), began);
+    for (const x of [184, 190, 199, 210, 200, 187]) {
+      await act(async () => {
+        pointer(s.bars(), 'pointermove', x, { y: 14 });
+        await frame();
+      });
+      near(at(), began + (x - 180), 0.35, `under the pointer at ${x}, ${consumer}`);
+      const reached = s.probe.inputs.at(-1)!;
+      drawnIs(s, reached, 7);
+      assert.equal(s.read(), 'Spread 0.60 s · 7 pieces');
+    }
+    await act(async () => pointer(s.bars(), 'pointerup', 187, { y: 14 }));
+    assert.equal(s.probe.commits.length, 1);
+    cleanup();
+  }
+});
+
+test('the seconds the bars are drawn over stand still under the hand, and fit again when it lets go', async () => {
+  const s = mountStagger('C', { gap: 0.1, order: 'forward', pace: 'spring(0.6, 0.3)' }, { count: 7 });
+  const was = readBars(s.root()).widths[0]!;
+  await drag(s.bars(), [[100, 8], [110, 8], [130, 8]], { release: false });
+  near(readBars(s.root()).widths[0]!, was, 1e-9);
+  await act(async () => pointer(s.bars(), 'pointerup', 130, { y: 8 }));
+  const c = s.probe.commits[0]!;
+  assert.match(c.value.pace, /^spring/);
+  assert.notEqual(readBars(s.root()).widths[0]!, was);
+  drawnIs(s, c.value, 7);
+});
+
+test('the first and the last to start cannot be moved by the pace: nothing is told, the bar shows its start', async () => {
+  const s = mountStagger('C', START);
+  for (const row of [2, 27]) {
+    await drag(s.bars(), [[100, row], [130, row], [160, row]], { release: false });
+    assert.equal(s.tag()!.textContent, row === 2 ? '0.00 s' : '0.20 s');
+    await act(async () => pointer(s.bars(), 'pointerup', 160, { y: row }));
+    assert.ok(s.tag() === null);
+  }
+  assert.equal(s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length, 0);
+});
+
+test('a bar brought back to where it was is one cancel, and the pace is what it was to the letter', async () => {
+  const s = mountStagger('E', { ...START, pace: 'cubic-bezier(0.7, 0.1, 0.6, 0.9)', gap: 0.07 });
+  await drag(s.bars(), [[100, 9], [110, 9], [121, 9], [100, 9]]);
+  assert.equal(s.probe.commits.length, 0);
+  assert.equal(s.probe.cancels.length, 1);
+  assert.equal(s.probe.value().pace, 'cubic-bezier(0.7, 0.1, 0.6, 0.9)');
+  drawnIs(s, s.probe.value(), 5);
+});
+
+test('⌥ makes a bar’s travel ten times finer, taken up or let go in the middle of a drag with no jump', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear', gap: 0.1 });
+  const at = (): number => readBars(s.root()).starts[1]! * 300;
+  const began = at();
+  await drag(s.bars(), [[100, 9], [110, 9], [140, 9], [146, 9]], { keys: [{}, { altKey: true }, {}] });
+  near(at(), began + 10 + 3 + 6, 0.35);
+});
+
+test('the bar in hand is chosen, in ink 1, and carries its start on the accent; so does one walked by the keys', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear' });
+  await drag(s.bars(), [[100, 15], [107, 15]], { release: false });
+  assert.ok(s.bar(2).hasAttribute('data-chosen'));
+  assert.equal(s.tag()!.textContent, `${staggerStarts(s.probe.inputs.at(-1)!, 5)[2]!.toFixed(2)} s`);
+  assert.equal(s.tag()!.style.left, s.bar(2).style.left);
+  await act(async () => pointer(s.bars(), 'pointerup', 107, { y: 15 }));
+  assert.ok(s.tag() === null);
+  assert.ok(s.bar(2).hasAttribute('data-chosen'), 'it stays the chosen one');
+  await press(s.bars(), 'ArrowLeft', 0, {}, false);
+  assert.equal(s.tag()!.textContent, `${staggerStarts(s.probe.inputs.at(-1)!, 5)[2]!.toFixed(2)} s`);
+  await act(async () => key(s.bars(), 'keyup', 'ArrowLeft'));
+  assert.ok(s.tag() === null);
+});
+
+test('a press chooses a piece by its row; ↑ ↓ Home End choose, and the bars are one stop that says the piece and its start', async () => {
+  const s = mountStagger('C', START, { pieceName: (i) => `the letter ${'abcde'[i]}` });
+  const chosen = (): string[] => s.options().flatMap((el) => (el.getAttribute('aria-selected') === 'true' ? [el.getAttribute('aria-label')!] : []));
+  assert.deepEqual([s.bars().getAttribute('role'), s.bars().getAttribute('aria-label'), s.bars().tabIndex], ['listbox', 'When each piece starts', 0]);
+  assert.deepEqual(chosen(), []);
+  await drag(s.bars(), [[280, 20]]);
+  assert.deepEqual(chosen(), ['the letter d, starts at 0.12 seconds']);
+  assert.equal(s.bars().getAttribute('aria-activedescendant'), s.options()[3]!.id);
+  for (const [name, letter] of [['ArrowDown', 'e'], ['ArrowDown', 'e'], ['ArrowUp', 'd'], ['Home', 'a'], ['ArrowUp', 'a'], ['End', 'e']] as const) {
+    await press(s.bars(), name);
+    assert.ok(chosen()[0]!.startsWith(`the letter ${letter},`), `${name}: ${chosen()[0]}`);
+  }
+  assert.equal(s.probe.inputs.length + s.probe.commits.length, 0);
+  // The keyboard coming to them with none chosen chooses the first.
+  cleanup();
+  const fresh = mountStagger('C', START);
+  await act(async () => fresh.bars().focus());
+  assert.equal(fresh.bars().getAttribute('aria-activedescendant'), fresh.options()[0]!.id);
+});
+
+test('← → walk a bar’s start by a frame, bending the pace: a held key is one commit, said with the piece; ⇧ by ten, ⌥ by a tenth', async () => {
+  const s = mountStagger('C', { gap: 0.2, order: 'forward', pace: 'linear' });
+  const start = (stagger: Stagger): number => staggerStarts(stagger, 5)[2]!;
+  await drag(s.bars(), [[100, 15]]);
+  await press(s.bars(), 'ArrowRight', 2);
+  assert.equal(s.probe.commits.length, 1);
+  near(start(s.probe.commits[0]!.value), 0.4 + 3 / 30, 0.001);
+  near(start(s.probe.inputs[0]!), 0.4 + 1 / 30, 0.001);
+  assert.match(s.probe.commits[0]!.gesture, /^key:/);
+  assert.equal(said(), 'Piece 3, starts at 0.50 seconds. Stagger, 5 pieces over 0.80 seconds, in reading order, its own curve');
+  await press(s.bars(), 'ArrowLeft', 0, { shiftKey: true });
+  near(start(s.probe.commits[1]!.value), 0.5 - 10 / 30, 0.002);
+  await press(s.bars(), 'ArrowRight', 0, { altKey: true });
+  near(start(s.probe.commits[2]!.value), 0.5 - 10 / 30 + 1 / 300, 0.002);
+  // There and back is no change; Esc takes a held key back.
+  await act(async () => key(s.bars(), 'keydown', 'ArrowRight'));
+  await act(async () => key(s.bars(), 'keydown', 'ArrowLeft'));
+  await act(async () => key(s.bars(), 'keyup', 'ArrowRight'));
+  await act(async () => key(s.bars(), 'keyup', 'ArrowLeft'));
+  assert.deepEqual([s.probe.commits.length, s.probe.cancels.length], [3, 1]);
+  await press(s.bars(), 'ArrowRight', 3, {}, false);
+  await act(async () => key(s.bars(), 'keydown', 'Escape'));
+  await act(async () => key(s.bars(), 'keydown', 'ArrowRight', { repeat: true }));
+  await act(async () => key(s.bars(), 'keyup', 'ArrowRight'));
+  assert.deepEqual([s.probe.commits.length, s.probe.cancels.length], [3, 2]);
+  drawnIs(s, s.probe.value(), 5);
+  // The first to start stays where it is: no key of it tells anything.
+  await press(s.bars(), 'Home');
+  const told = s.probe.inputs.length;
+  await press(s.bars(), 'ArrowRight', 4);
+  assert.deepEqual([s.probe.inputs.length, s.probe.commits.length, s.probe.cancels.length], [told, 3, 2]);
+});
+
+test('the pace on its square: a handle dragged moves every bar at once, and is one commit of the whole stagger', async () => {
+  const s = mountStagger('C', { ...START, pace: 'cubic-bezier(0.4, 0.1, 0.6, 0.9)', seed: 4, most: 0.15 });
+  const curve = s.curve();
+  // Its first handle: 0.4 of 176 px from 12 px, 0.1 of the 1.7 the square shows over 126 px.
+  const [x, y] = [12 + 0.4 * 176, 150 - 12 - ((0.1 + 0.35) / 1.7) * 126];
+  await drag(s.square(), [[x, y], [x + 20, y - 30], [x + 40, y - 45]], { release: false });
+  assert.notEqual(s.curve(), curve, 'the pad draws its own gesture');
+  const reached = s.probe.inputs.at(-1)!;
+  assert.deepEqual({ ...reached, pace: '' }, { gap: 0.05, order: 'forward', pace: '', seed: 4, most: 0.15 });
+  drawnIs(s, reached, 5);
+  await act(async () => pointer(s.square(), 'pointerup', x + 40, { y: y - 45 }));
+  assert.equal(s.probe.commits.length, 1);
+  assert.deepEqual([s.probe.commits[0]!.value, s.probe.commits[0]!.label], [reached, 'Stagger']);
+  assert.equal(said(), 'Stagger, 5 pieces over 0.15 seconds, in reading order, its own curve');
+  // And the keys of a handle.
+  await press(s.handle(0), 'ArrowUp', 1);
+  assert.equal(s.probe.commits.length, 2);
+  drawnIs(s, s.probe.commits[1]!.value, 5);
+});
+
+test('a bar dragged draws the curve on the square and its four numbers as it goes', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear', gap: 0.1 });
+  const curve = s.curve();
+  const numbers = (): string => s.numbers().map((el) => el.value).join(' ');
+  const was = numbers();
+  await drag(s.bars(), [[100, 15], [90, 15]], { release: false });
+  assert.notEqual(s.curve(), curve);
+  assert.notEqual(numbers(), was);
+  await act(async () => key(dom.document.body, 'keydown', 'Escape'));
+  assert.equal(s.curve(), curve);
+  assert.equal(numbers(), was);
+  assert.deepEqual([s.probe.commits.length, s.probe.cancels.length], [0, 1]);
+  drawnIs(s, s.probe.value(), 5);
+});
+
+test('the order: a press is one commit that keeps the seed, held arrows one commit, and the bars follow each step', async () => {
+  const s = mountStagger('C', { ...START, seed: 9 });
+  await act(async () => s.order('Middle').click());
+  assert.deepEqual(s.probe.commits.map((c) => c.value), [{ ...START, order: 'middle', seed: 9 }]);
+  assert.equal(s.root().dataset.order, 'middle');
+  drawnIs(s, s.probe.commits[0]!.value, 5);
+  assert.equal(said(), 'Stagger, 5 pieces over 0.10 seconds, from the middle, slowing');
+  await act(async () => key(s.order('Middle'), 'keydown', 'ArrowRight'));
+  drawnIs(s, { ...START, order: 'ends', seed: 9 }, 5);
+  assert.equal(s.root().dataset.order, 'ends');
+  await act(async () => key(s.order('Ends'), 'keydown', 'ArrowRight', { repeat: true }));
+  drawnIs(s, { ...START, order: 'random', seed: 9 }, 5);
+  assert.equal(s.probe.commits.length, 1);
+  await act(async () => key(s.order('Random'), 'keyup', 'ArrowRight'));
+  assert.deepEqual(s.probe.commits[1]!.value, { ...START, order: 'random', seed: 9 });
+  assert.equal(s.probe.commits.length, 2);
+});
+
+test('another random order: a button there is only when the order is random, which changes the seed and nothing else', async () => {
+  const s = mountStagger('C', { ...START, order: 'random' }, { count: 12 });
+  assert.equal(s.again()!.getAttribute('aria-label'), 'New order');
+  const drawn = readBars(s.root()).starts;
+  await act(async () => s.again()!.click());
+  assert.equal(s.probe.commits.length, 1);
+  const { seed, ...rest } = s.probe.commits[0]!.value;
+  assert.deepEqual(rest, { ...START, order: 'random' });
+  assert.ok(Number.isInteger(seed));
+  assert.notDeepEqual(readBars(s.root()).starts, drawn);
+  drawnIs(s, s.probe.value(), 12);
+  // Drawn again and again it is the same one: the seed is in the value.
+  const order = staggerRanks(12, 'random', seed);
+  s.set({ each: 0.61 });
+  assert.deepEqual(staggerRanks(12, 'random', s.probe.value().seed), order);
+  drawnIs(s, s.probe.value(), 12, 0.61);
+  await act(async () => s.order('Ends').click());
+  assert.ok(s.again() === null);
+  assert.equal(s.probe.value().seed, seed, 'the seed waits for the next time');
+});
+
+test('the gap: scrubbed, the bars and the words beside it follow at once; its reset keeps its own name', async () => {
+  const s = mountStagger('C', START);
+  assert.equal(s.read(), 'Spread 0.20 s · 5 pieces');
+  await drag(s.gapName(), [[10, 10], [30, 10], [50, 10]], { release: false });
+  const reached = s.probe.inputs.at(-1)!;
+  assert.ok(reached.gap > 0.05);
+  drawnIs(s, reached, 5);
+  assert.equal(s.read(), `Spread ${(reached.gap * 4).toFixed(2)} s · 5 pieces`);
+  await act(async () => pointer(s.gapName(), 'pointerup', 50));
+  assert.equal(s.probe.commits.length, 1);
+  await act(async () => void s.gapName().dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  assert.deepEqual([s.probe.commits[1]!.value, s.probe.commits[1]!.label], [{ ...START, gap: 0.04 }, 'Gap reset']);
+  assert.equal(s.read(), 'Spread 0.16 s · 5 pieces');
+  // A gap past the row's own end is shown as it is, and held there.
+  await act(async () => s.probe.set({ ...START, gap: 0.8 }));
+  assert.equal(Number(s.gap().value), 0.8);
+});
+
+test('the strip leads with Even, Slowing and Quickening; resting on one draws it, leaving puts it back, a press keeps it: one gesture', async () => {
+  const s = mountStagger('E', { ...START, pace: 'linear' });
+  assert.deepEqual(s.picks().map((el) => el.getAttribute('aria-label')), ['Even', 'Slowing', 'Quickening']);
+  const over = (pick: number, type: 'pointerover' | 'pointerout', to: Element | null = null): void =>
+    fire(s.picks()[pick]!, new dom.PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: to }));
+  over(1, 'pointerover');
+  assert.equal(s.probe.inputs.at(-1)!.pace, 'in');
+  drawnIs(s, { ...START, pace: 'in' }, 5);
+  assert.equal(s.picks()[0]!.getAttribute('aria-pressed'), 'true', 'the pace there is stays the chosen one');
+  over(1, 'pointerout', s.picks()[2]!);
+  over(2, 'pointerover', s.picks()[1]!);
+  drawnIs(s, { ...START, pace: 'out' }, 5);
+  over(2, 'pointerout', dom.document.body);
+  assert.deepEqual([s.probe.commits.length, s.probe.cancels.length, s.probe.value().pace], [0, 1, 'linear']);
+  drawnIs(s, { ...START, pace: 'linear' }, 5);
+  over(2, 'pointerover');
+  await act(async () => s.picks()[2]!.click());
+  assert.deepEqual([s.probe.commits.length, s.probe.cancels.length], [1, 1]);
+  assert.equal(s.probe.commits[0]!.value.pace, 'out');
+  assert.match(s.probe.commits[0]!.gesture, /^rest:/);
+  assert.equal(said(), 'Stagger, 5 pieces over 0.20 seconds, in reading order, quickening');
+});
+
+test('a spring worn from the library is said on the square, whose handles come back as it is left', async () => {
+  const s = mountStagger('C', START);
+  await act(async () => s.t.q<HTMLButtonElement>('.pu-easelibrary__all').click());
+  const row = [...dom.document.querySelectorAll<HTMLElement>('.pu-easelibrary__option')].find((el) => el.textContent!.includes('Spring, bouncy'))!;
+  fire(row, new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+  assert.match(s.probe.inputs.at(-1)!.pace, /^spring/);
+  assert.equal(s.t.host.querySelectorAll('.pu-bezierpad__handle').length, 0);
+  assert.equal(s.t.q('.pu-bezierpad__note').textContent, 'A spring: set it by its feel');
+  drawnIs(s, s.probe.inputs.at(-1)!, 5);
+  await act(async () => row.click());
+  assert.match(s.probe.commits[0]!.value.pace, /^spring/);
+  // What was kept last stands in the strip after the three it leads with.
+  assert.equal(s.picks().length, 4);
+  assert.equal(s.picks()[3]!.getAttribute('aria-label'), 'Spring, bouncy');
+});
+
+test('its menu, by a right click on the bars or on the square and by ⇧ F10: the three paces, the library, the order, copy and paste', async () => {
+  const s = mountStagger('C', { ...START, pace: 'out' });
+  const names = (): string[] => [...dom.document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((el) => el.querySelector('.pu-menu__word')!.textContent!);
+  const all = ['Even', 'Slowing', 'Quickening', 'Library…', 'Order', 'Copy the stagger', 'Paste the stagger'];
+  for (const open of [() => rightClick(s.bars()), () => rightClick(s.square()), () => key(s.bars(), 'keydown', 'F10', { shiftKey: true }), () => key(s.handle(0), 'keydown', 'F10', { shiftKey: true })]) {
+    await act(async () => open());
+    assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 1);
+    assert.deepEqual(names(), all);
+    await act(async () => key(dom.document.activeElement!, 'keydown', 'Escape'));
+    assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0);
+  }
+  rightClick(s.bars());
+  await act(async () => line('Slowing').click());
+  assert.deepEqual(s.probe.commits.map((c) => c.value), [{ ...START, pace: 'in' }]);
+  rightClick(s.bars());
+  assert.ok(line('Order').textContent!.includes('Reading'), 'the order there is stands beside its line');
+  await act(async () => line('Order').click());
+  assert.deepEqual([...dom.document.querySelectorAll('[role="menuitemcheckbox"]')].map((el) => [el.textContent, el.getAttribute('aria-checked')]), [['Reading', 'true'], ['Backwards', 'false'], ['Middle', 'false'], ['Ends', 'false'], ['Random', 'false']]);
+  await act(async () => line('Ends').click());
+  assert.deepEqual(s.probe.commits[1]!.value, { ...START, pace: 'in', order: 'ends' });
+});
+
+test('E opens the whole library, from the bars and from a handle, but not from the number being typed', async () => {
+  const s = mountStagger('C', START);
+  const open = (): boolean => dom.document.querySelector('.pu-popover .pu-easelibrary__find') !== null;
+  await act(async () => key(s.gap(), 'keydown', 'e'));
+  assert.equal(open(), false);
+  await act(async () => key(s.bars(), 'keydown', 'e'));
+  assert.equal(open(), true);
+});
+
+/** The browser's own copy or paste, after its key. */
+function clipboardEvent(type: 'copy' | 'paste', text = ''): { event: Event; copied(): string } {
+  const event = new dom.Event(type, { bubbles: true, cancelable: true });
+  let put = '';
+  Object.assign(event, { clipboardData: { getData: () => text, setData: (_: string, t: string) => (put = t) } });
+  fire(dom.document.body, event);
+  return { event, copied: () => put };
+}
+
+test('⌘ C and ⌘ V copy and paste the whole stagger, from the bars and from a handle, one commit; the gap’s number keeps its own', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  const s = mountStagger('C', { ...START, order: 'ends', seed: 3 });
+  const press1 = (el: Element, letter: string): Promise<void> => act(async () => key(el, 'keydown', letter, { metaKey: true }));
+  await press1(s.handle(0), 'c');
+  const copied = clipboardEvent('copy');
+  assert.deepEqual(JSON.parse(copied.copied()), { ...START, order: 'ends', seed: 3 });
+  assert.ok(copied.event.defaultPrevented);
+  assert.equal(said(), 'Copied');
+  await press1(s.bars(), 'v');
+  clipboardEvent('paste', '{"gap":0.02,"order":"middle","pace":"out"}');
+  assert.deepEqual(s.probe.commits.map((c) => c.value), [{ gap: 0.02, order: 'middle', pace: 'out' }]);
+  // An easing alone is a pace; anything else changes nothing, and is said.
+  await press1(s.bars(), 'v');
+  clipboardEvent('paste', 'spring(0.6, 0.3)');
+  assert.deepEqual(s.probe.commits[1]!.value, { gap: 0.02, order: 'middle', pace: 'spring(0.6, 0.3)' });
+  await press1(s.bars(), 'v');
+  clipboardEvent('paste', 'a word');
+  assert.equal(s.probe.commits.length, 2);
+  assert.equal(said(), 'No stagger to paste');
+  // One press, one paste: the next one the browser makes is not the stagger's.
+  assert.equal(clipboardEvent('paste', 'in').event.defaultPrevented, false);
+  await press1(s.gap(), 'c');
+  assert.equal(clipboardEvent('copy').copied(), '');
+  assert.equal(s.probe.commits.length, 2);
+});
+
+test('several staggers at once: nothing of the one given is drawn, the order and the gap say so, and a change sets them all', async () => {
+  const s = mountStagger('C', { ...START, order: 'random', seed: 2 }, { mixed: true, count: 12 });
+  assert.equal(s.options().length, 0);
+  assert.equal(s.curve(), '');
+  assert.equal(s.read(), '12 pieces');
+  assert.ok(s.again() === null);
+  assert.deepEqual([s.gap().value, s.gap().placeholder], ['', 'Mixed']);
+  assert.equal(s.t.host.querySelectorAll('.pu-segmented__segment[aria-checked="true"], .pu-easelibrary__pick[aria-pressed="true"]').length, 0);
+  assert.ok(s.root().hasAttribute('data-mixed'));
+  // Also to the order the one given has already.
+  await act(async () => s.order('Random').click());
+  assert.deepEqual(s.probe.commits.map((c) => c.value), [{ ...START, order: 'random', seed: 2 }]);
+  await drag(s.bars(), [[100, 20], [130, 20]]);
+  await press(s.bars(), 'ArrowRight');
+  assert.equal(s.probe.commits.length, 1);
+});
+
+test('disabled: no gesture anywhere, and why is said of the whole and shown once', async () => {
+  const s = mountStagger('C', { ...START, order: 'random' }, { disabled: 'The layer is locked' });
+  const told = (): number => s.probe.inputs.length + s.probe.commits.length + s.probe.cancels.length;
+  assert.equal(dom.document.getElementById(s.root().getAttribute('aria-describedby')!)!.textContent, 'The layer is locked');
+  await drag(s.bars(), [[100, 15], [140, 15]]);
+  await press(s.bars(), 'ArrowRight');
+  await drag(s.square(), [[86, 100], [120, 60]]);
+  await act(async () => s.order('Ends').click());
+  await act(async () => s.again()!.click());
+  await drag(s.gapName(), [[10, 10], [60, 10]]);
+  assert.ok(s.t.q('.pu-staggerpad__paces').hasAttribute('inert'));
+  rightClick(s.bars());
+  assert.equal(dom.document.querySelectorAll('[role="menu"]').length, 0);
+  assert.equal(told(), 0);
+  drawnIs(s, { ...START, order: 'random' }, 5);
+});
+
+test('two gestures at once: another control’s ends the one in hand as its own commit, and a curve only tried on is put back', async () => {
+  const s = mountStagger('E', { ...START, pace: 'linear', gap: 0.1 });
+  // Arrows held in the order, then a bar pressed and dragged.
+  await act(async () => key(s.order('Reading'), 'keydown', 'ArrowRight'));
+  await drag(s.bars(), [[100, 15], [90, 15], [84, 15]]);
+  await act(async () => key(s.order('Backwards'), 'keyup', 'ArrowRight'));
+  assert.equal(s.probe.commits.length, 2);
+  assert.deepEqual([s.probe.commits[0]!.value.order, s.probe.commits[0]!.value.pace], ['backward', 'linear']);
+  assert.deepEqual([s.probe.commits[1]!.from, s.probe.commits[1]!.value.order], [s.probe.commits[0]!.value, 'backward']);
+  assert.equal(s.probe.cancels.length, 0);
+  // A pace worn by the keyboard on the strip, then the gap scrubbed: the pace goes back first.
+  const before = s.probe.value();
+  await act(async () => s.picks()[2]!.focus());
+  assert.equal(s.probe.value().pace, 'out');
+  await drag(s.gapName(), [[10, 10], [40, 10]]);
+  assert.equal(s.probe.cancels.length, 1);
+  assert.equal(s.probe.commits.length, 3);
+  assert.deepEqual(s.probe.commits[2]!.from, before);
+  assert.equal(s.probe.commits[2]!.value.pace, before.pace);
+});
+
+test('keys pressed while a pointer has hold of a bar are left alone; the page going away in a drag is one cancel', async () => {
+  const s = mountStagger('E', { ...START, pace: 'linear', gap: 0.1 });
+  await drag(s.bars(), [[100, 15], [90, 15]], { release: false });
+  const reached = s.probe.value();
+  await press(s.bars(), 'ArrowRight', 2);
+  await press(s.order('Reading'), 'ArrowRight');
+  assert.deepEqual(s.probe.value(), reached);
+  assert.equal(s.probe.commits.length, 0);
+  s.t.unmount();
+  assert.deepEqual([s.probe.commits.length, s.probe.cancels.length], [0, 1]);
+});
+
+test('a bar rested on says its piece and its start after 350 ms, not at a finger’s touch, and not once it is pressed', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const s = mountStagger('C', START);
+    const tip = (): string | null => dom.document.querySelector('.pu-tooltip')?.textContent ?? null;
+    const move = (y: number, pointerType = 'mouse'): void => fire(s.bars(), new dom.PointerEvent('pointermove', { bubbles: true, pointerType, pointerId: 1, clientX: 60, clientY: y }));
+    move(15);
+    assert.ok(s.bar(2).hasAttribute('data-over'));
+    act(() => mock.timers.tick(340));
+    assert.equal(tip(), null);
+    act(() => mock.timers.tick(20));
+    assert.equal(tip(), 'Piece 3Starts at 0.06 s');
+    // On along the bars it says the next one at once.
+    move(21);
+    assert.equal(tip(), 'Piece 4Starts at 0.12 s');
+    await drag(s.bars(), [[60, 21]]);
+    assert.equal(tip(), null);
+    move(15);
+    act(() => mock.timers.tick(400));
+    assert.equal(tip(), null, 'nor again until the pointer has left');
+    fire(s.bars(), new dom.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', pointerId: 1, relatedTarget: dom.document.body }));
+    assert.equal(s.t.host.querySelectorAll('[data-over]').length, 0);
+    move(15, 'touch');
+    act(() => mock.timers.tick(400));
+    assert.equal(tip(), null);
+    move(15);
+    act(() => mock.timers.tick(400));
+    assert.equal(tip(), 'Piece 3Starts at 0.06 s');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('past forty pieces the tick nearest across is the one, if it is near: pressed, dragged and walked as a bar is', async () => {
+  const stagger: Stagger = { gap: 0.02, order: 'forward', pace: 'linear' };
+  const s = mountStagger('C', stagger, { count: 61, each: 0.3 });
+  // 1.2 s of spread over 1.5 s of 300 px: 4 px a piece.
+  await drag(s.bars(), [[121, 8]]);
+  assert.ok(s.options()[0]!.getAttribute('aria-label')!.startsWith('Piece 31,'));
+  assert.ok(s.bar(30).hasAttribute('data-chosen'));
+  await drag(s.bars(), [[121, 8], [115, 8], [101, 8]]);
+  const c = s.probe.commits[0]!;
+  near(staggerStarts(c.value, 61)[30]!, 0.6 - 20 / 200, 0.003);
+  for (const x of model(c.value, 61, 0.3).starts) assert.ok(readTicks(s.root()).some((at) => Math.abs(at - x * 300) < 1));
+  await press(s.bars(), 'ArrowDown');
+  assert.ok(s.options()[0]!.getAttribute('aria-label')!.startsWith('Piece 32,'));
+  assert.equal(s.options()[0]!.getAttribute('aria-posinset'), '32');
+  // Far to the right of the last tick there is none to take.
+  await drag(s.bars(), [[290, 8], [270, 8]]);
+  assert.equal(s.probe.commits.length, 1);
+});
+
+test('no pieces, one piece, no gap, and a count that is no number: drawn, and nothing to drag', async () => {
+  for (const [count, words] of [[0, '0 pieces'], [1, '1 piece'], [Number.NaN, '0 pieces'], [2.9, '2 pieces']] as const) {
+    const s = mountStagger('C', START, { count });
+    assert.ok(s.read()!.endsWith(words), s.read()!);
+    assert.equal(s.options().length, Math.floor(count) || 0);
+    await drag(s.bars(), [[100, 3], [130, 3]]);
+    assert.equal(s.probe.inputs.length, 0);
+    cleanup();
+  }
+  const s = mountStagger('C', { ...START, gap: 0 });
+  assert.deepEqual(readBars(s.root()).starts, [0, 0, 0, 0, 0]);
+  await drag(s.bars(), [[100, 15], [130, 15]]);
+  await press(s.bars(), 'ArrowRight');
+  assert.equal(s.probe.inputs.length + s.probe.commits.length, 0);
+});
+
+test('under a finger the gap’s row says the spread, its Dial too, and the Dial’s menu has the pace and the order', async () => {
+  const s = mountStagger('C', START, { touch: true });
+  const row = s.t.q('.pu-value-row');
+  assert.ok(row.hasAttribute('data-dial'));
+  assert.equal(row.querySelector('.pu-value-row__about')!.textContent, 'Spread 0.20 s · 5 pieces');
+  await act(async () => row.click());
+  const sheet = dom.document.querySelector('.pu-sheet')!;
+  assert.ok(sheet.textContent!.includes('Spread 0.20 s · 5 pieces'));
+  const ruler = sheet.querySelector('.pu-dial__ruler')!;
+  await act(async () => key(ruler, 'keydown', 'ArrowRight'));
+  assert.ok(sheet.textContent!.includes('Spread 0.22 s · 5 pieces'), 'it follows the Dial');
+  drawnIs(s, s.probe.inputs.at(-1)!, 5);
+  await act(async () => key(ruler, 'keyup', 'ArrowRight'));
+  assert.equal(s.probe.commits.length, 1);
+  // The Dial's menu, held for on its number, carries what the row has no room for.
+  rightClick(sheet.querySelector('.pu-dial__figure')!);
+  assert.ok(line('Order') !== undefined && line('Slowing') !== undefined);
+  await act(async () => line('Quickening').click());
+  assert.equal(s.probe.commits[1]!.value.pace, 'out');
+});
+
+test('a stagger the page sets is drawn at once, in the middle of a gesture too, which goes on from its own', async () => {
+  const s = mountStagger('C', { ...START, pace: 'linear' });
+  await act(async () => s.probe.set({ gap: 0.1, order: 'backward', pace: 'out' }));
+  drawnIs(s, { gap: 0.1, order: 'backward', pace: 'out' }, 5);
+  assert.equal(s.read(), 'Spread 0.40 s · 5 pieces');
+  assert.equal(s.order('Backwards').getAttribute('aria-checked'), 'true');
+  assert.equal(Number(s.gap().value), 0.1);
+  await drag(s.bars(), [[100, 9], [90, 9]], { release: false });
+  await act(async () => s.probe.set({ gap: 0.02, order: 'ends', pace: 'in' }));
+  // Over the second the bars stood on as the one in hand was taken: 0.4 of spread and 0.6 of the last piece.
+  const given = staggerStarts({ gap: 0.02, order: 'ends', pace: 'in' }, 5);
+  readBars(s.root()).starts.forEach((at, i) => near(at, given[i]!, 1.1e-5));
+  await act(async () => pointer(s.bars(), 'pointerup', 90, { y: 9 }));
+  assert.equal(s.probe.commits.length, 1);
+  same(s.probe.commits[0]!.from.order, 'backward');
+});
+
+test('server: every state is drawn whole without a page, and the browser takes it over without a word', async () => {
+  const { renderToString } = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const { StaggerPad } = await import('./stagger-pad.ts');
+  const errors: unknown[] = [];
+  const had = console.error;
+  console.error = (...a: unknown[]) => void errors.push(a);
+  try {
+    for (const more of [{}, { count: 60 }, { count: 0 }, { mixed: true }, { mixed: true, count: 400 }, { disabled: 'Locked' }, { disabled: true }, { value: { gap: 0.02, order: 'random', pace: 'spring(0.6, 0.3)', seed: 4 } as Stagger }]) {
+      const part = h(StaggerPad, { value: START, count: 5, onCommit: () => {}, ...more });
+      const html = renderToString(part);
+      assert.ok(html.includes('pu-staggerpad'));
+      const host = dom.document.createElement('div');
+      host.innerHTML = html;
+      dom.document.body.append(host);
+      if (!('mixed' in more) && (more.count ?? 5) === 5) drawnIs({ root: () => host.querySelector('.pu-staggerpad')! } as unknown as Pad, more.value ?? START, 5);
+      const root = await act(async () => hydrateRoot(host, part, { onRecoverableError: (e) => errors.push(e) }));
+      act(() => root.unmount());
+      host.remove();
+    }
+  } finally {
+    console.error = had;
+  }
+  assert.deepEqual(errors, []);
+});
