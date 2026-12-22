@@ -5,7 +5,7 @@
 // drawn in part; the menu by a right click (the row chosen first), by ⇧ F10, and inside a registry's provider.
 import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
-import { frame, useTestClock, wait } from './clock.test-helper.ts';
+import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -586,6 +586,60 @@ test('a drag that lands where the row already stands commits nothing', async () 
   // b (row 1) to the lower half of a (row 0): after a, which is where b is.
   await drag('b', [40, 20]);
   assert.equal(got.move.length, 0);
+});
+
+test('a release far from the last move lands where the line showed, never where nothing was drawn; with nothing shown, nothing moves', async () => {
+  layout();
+  const got = heard();
+  mount(h(Host, { got }));
+  const tree = dom.document.querySelector('.pu-layers__tree')!;
+  const line = dom.document.querySelector<HTMLElement>('.pu-layers__drop')!;
+  // The line stands after b; the release comes at the foot of the list, with no move between.
+  await drag('a', [20, 1 * 28 + 20], false);
+  assert.equal(line.hidden, false);
+  assert.equal(line.style.top, `${2 * 28}px`, 'the line, after b');
+  act(() => pointer(tree, 'pointerup', 20, { y: 7 * 28 + 24 }));
+  await frame();
+  assert.deepEqual(got.move.map((c) => c.value), [[{ id: 'a', parent: null, index: 1 }]], 'after b, not after f');
+  // A move whose frame never came was not drawn either.
+  await drag('a', [20, 1 * 28 + 20], false);
+  act(() => pointer(tree, 'pointermove', 20, { y: 7 * 28 + 24 }));
+  act(() => pointer(tree, 'pointerup', 20, { y: 7 * 28 + 24 }));
+  await frame();
+  assert.deepEqual(got.move[1]!.value, [{ id: 'a', parent: null, index: 1 }]);
+  // The ring round a group: into it, wherever the release is.
+  await drag('a', [20, 5 * 28 + 14], false);
+  assert.ok(rowEl('H')!.hasAttribute('data-into'));
+  act(() => pointer(tree, 'pointerup', 20, { y: 2 }));
+  await frame();
+  assert.deepEqual(got.move[2]!.value, [{ id: 'a', parent: 'H', index: 0 }]);
+  // Over its own children the line is hidden: nothing is shown, and a release elsewhere moves nothing.
+  await drag('G', [100, 5 * 28 + 14], false);
+  assert.equal(line.hidden, true);
+  act(() => pointer(tree, 'pointerup', 20, { y: 2 }));
+  // Pressed, moved and released inside one frame: nothing was ever shown.
+  await drag('a', [], false);
+  act(() => pointer(tree, 'pointermove', 20, { y: 100 }));
+  act(() => pointer(tree, 'pointerup', 20, { y: 7 * 28 + 24 }));
+  await frame();
+  assert.equal(got.move.length, 3, 'nothing more');
+  assert.equal(got.select.length, 0, 'and it chose nothing');
+});
+
+test('the ring round a group is drawn in the frame that takes the line away, never a frame after it', async () => {
+  layout();
+  mount(h(Host, { got: heard() }));
+  await drag('a', [20], false);
+  const line = dom.document.querySelector<HTMLElement>('.pu-layers__drop')!;
+  const seen: boolean[] = [];
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointermove', 20, { y: 5 * 28 + 14 }));
+  await act(async () => {
+    // The frame itself: read before React's own queue has a turn.
+    runFrame();
+    seen.push(Boolean(line.hidden), rowEl('H')!.hasAttribute('data-into'));
+  });
+  assert.deepEqual(seen, [true, true]);
+  act(() => pointer(dom.document.querySelector('.pu-layers__tree')!, 'pointerup', 20, { y: 5 * 28 + 14 }));
 });
 
 test('a drag resting 600 ms over a folded group opens it', async () => {

@@ -246,6 +246,24 @@ test('a drag two places down commits once with from; Esc puts it back; a locked 
   assert.equal(g.move.length, 1, 'a locked tile drags nowhere');
 });
 
+test('a release far from the last move lands where the line showed; with no line shown, nothing moves', async () => {
+  layout();
+  const g = got();
+  mount(h(Rail, { got: g }));
+  const list = dom.document.querySelector('.pu-layersrail__tiles')!;
+  await drag('a', [20, 2 * 28 + 2], false);
+  assert.equal(dom.document.querySelector<HTMLElement>('.pu-layersrail__drop')!.style.top, `${2 * 28}px`);
+  act(() => pointer(list, 'pointerup', 20, { y: 5 * 28 }));
+  await frame();
+  assert.deepEqual(g.move.map((c) => c.value), [[{ id: 'a', parent: null, index: 1 }]], 'under the group, not at the foot');
+  await drag('a', [], false);
+  act(() => pointer(list, 'pointermove', 20, { y: 60 }));
+  act(() => pointer(list, 'pointerup', 20, { y: 5 * 28 }));
+  await frame();
+  assert.equal(g.move.length, 1);
+  assert.deepEqual(g.select, []);
+});
+
 test('the keys: ↑ ↓ choose, ⇧ adds, Home and End, ⌥ ↓ moves one place (one commit), ↵ chooses and opens the panel', () => {
   layout();
   const g = got();

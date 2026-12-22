@@ -13,9 +13,11 @@
 // are reached by its keys and its menu, never by ⇥. Every row says its level, its group's size and its place, so a
 // list drawn in part is counted whole.
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { nextGesture } from './gesture.ts';
+import { isDragging } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { LayerRow, type LayerRowProps } from './layer-row.ts';
 import {
@@ -351,7 +353,7 @@ export function Layers(props: LayersProps): JSX.Element {
   };
 
   // ----------------------------------------------------------------------------------------------- the drag
-  const pressed = useRef<{ id: string | null; refused: boolean; top: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
+  const pressed = useRef<{ pointerId: number; id: string | null; refused: boolean; top: number; scale: number; pitch: number; clientY: number; drop: DropAt | null; timer: ReturnType<typeof setTimeout> | undefined; frame: number; edge: number } | null>(null);
   const swallowClick = useRef(false);
   const lastPointer = useRef<string>('mouse');
   const placeLine = (drop: DropAt | null, at: number, depth: number): void => {
@@ -396,7 +398,9 @@ export function Layers(props: LayersProps): JSX.Element {
     const was = p.drop;
     p.drop = next;
     const into = next?.where === 'into' ? next.target : null;
-    if ((was?.where === 'into' ? was.target : null) !== into) setDrag((now) => (now ? { ...now, into } : now));
+    // The ring round a group is drawn at once, in the frame that hides the line: what a release commits (p.drop) is
+    // what the page shows.
+    if ((was?.where === 'into' ? was.target : null) !== into) flushSync(() => setDrag((now) => (now ? { ...now, into } : now)));
     // Resting over a folded group opens it.
     if (was?.target !== next?.target || was?.where !== next?.where) {
       clearTimeout(p.timer);
@@ -470,7 +474,10 @@ export function Layers(props: LayersProps): JSX.Element {
       // Where the pointer is on the screen, from the drag's own point (the tree's box at the press, in its pixels): a
       // sheet round the tree may keep the moves themselves from reaching the page.
       const p = pressed.current;
-      if (p) p.clientY = p.top + at.y * p.scale;
+      // The point of the release itself (the pointer's drag is over by then), or a move that never had its frame: no
+      // line was drawn there, so it aims at nothing new. The drop lands where the line last showed.
+      if (!p || !isDragging(p.pointerId)) return;
+      p.clientY = p.top + at.y * p.scale;
       retarget();
     },
     onEnd: (at, moved) => {
@@ -505,6 +512,7 @@ export function Layers(props: LayersProps): JSX.Element {
     const old = pressed.current;
     if (old) clearTimeout(old.timer);
     pressed.current = {
+      pointerId: event.pointerId,
       id: row?.dataset.id ?? null,
       refused: Boolean(target.closest('.pu-layerrow__twist, .pu-layerrow__act, input')),
       top: box.top,

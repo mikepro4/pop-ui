@@ -14,6 +14,7 @@ import { announce } from './announce.ts';
 import { DockRailContext } from './dock-slot.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
+import { isDragging } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { countLayers, flagged, indexTree, inTreeOrder, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
@@ -236,7 +237,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   };
 
   // A drag of a tile along the column; the line between tiles says where it lands.
-  const pressed = useRef<{ id: string | null; locked: boolean; clientY: number; top: number; to: number; pitch: number; scale: number } | null>(null);
+  const pressed = useRef<{ pointerId: number; id: string | null; locked: boolean; clientY: number; top: number; to: number; pitch: number; scale: number } | null>(null);
   const swallowClick = useRef(false);
   const placeTo = (): void => {
     const p = pressed.current;
@@ -264,13 +265,15 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     },
     onMove: (at) => {
       const p = pressed.current;
-      if (p) p.clientY = p.top + at.y * p.scale;
+      // The point of the release itself, or a move that never had its frame: no line was drawn there (as in Layers).
+      if (!p || !isDragging(p.pointerId)) return;
+      p.clientY = p.top + at.y * p.scale;
       placeTo();
     },
     onEnd: (at, moved) => {
       const p = pressed.current;
-      if (moved && p && p.id !== null) {
-        swallowClick.current = true;
+      if (moved && p && p.id !== null) swallowClick.current = true;
+      if (moved && p && p.id !== null && p.to >= 0) {
         const from = nodes.findIndex((n) => n.id === p.id);
         const to = p.to > from ? p.to - 1 : p.to;
         if (to !== from) commitMove(p.id, p.to > from ? p.to - 1 : p.to, at.gesture);
@@ -408,12 +411,13 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
             const id = tileOf(event.target);
             if (id !== null && id !== focusedOwn) setFocused(id);
           },
-          onPointerDownCapture: (event: { target: EventTarget; clientY: number; button: number }) => {
+          onPointerDownCapture: (event: { target: EventTarget; clientY: number; button: number; pointerId: number }) => {
             const el = list.current;
             if (!el || event.button !== 0) return;
             const box = el.getBoundingClientRect();
             const id = tileOf(event.target);
             pressed.current = {
+              pointerId: event.pointerId,
               id,
               locked: Boolean(id !== null && index.get(id)?.node.locked),
               clientY: event.clientY,

@@ -10,8 +10,8 @@ let clockAt = 1000;
 const queued = new Map<number, FrameRequestCallback>();
 let next = 1;
 
-/** One frame: the clock moves 16 ms and what asked for a frame runs. */
-function runFrame(): void {
+/** One frame: the clock moves 16 ms and what asked for a frame runs. Alone, for a test that reads the page within it. */
+export function runFrame(): void {
   clockAt += FRAME_MS;
   const due = [...queued.values()];
   queued.clear();
