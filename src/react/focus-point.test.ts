@@ -5,9 +5,10 @@ import { useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
-import type { FocusValue } from './focus-point.ts';
+import { renderToString } from 'react-dom/server';
+import { Focus, type FocusValue } from './focus-point.ts';
 import { typeInto } from './consumers.test-helper.ts';
-import { drag, down, lay, mountFocus, move, press, START, up } from './focus.test-helper.ts';
+import { drag, down, lay, mountFocus, move, press, RATIO, START, up } from './focus.test-helper.ts';
 import { cleanup, press as click, rightClick, sizeAll } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 
@@ -369,6 +370,29 @@ test('the names of two kept boxes that start close do not lie on each other, as 
     const s = mountFocus('C', { ...START, x }, { boxes: [1.6, 1] });
     assert.deepEqual(Array.from(s.t.host.querySelectorAll<HTMLElement>('.pu-focuspoint__shape')).map((el) => `${el.style.insetInlineStart} ${el.style.top}`), ['3px 3px', second], `${dir} ${x}`);
     cleanup();
+  }
+});
+
+test('the page turned the other way under it: the names stand apart by its new direction at the next drawing', (t) => {
+  t.after(sizeAll('pu-focuspoint__shape', 28, 14));
+  t.after(() => dom.document.documentElement.removeAttribute('dir'));
+  // The point at the left of the crop: both boxes start there, and only a page read from the left has their names meet.
+  const s = mountFocus('C', { ...START, x: 0.2 }, { boxes: [1.6, 1] });
+  const second = (): string => s.t.host.querySelectorAll<HTMLElement>('.pu-focuspoint__shape')[1]!.style.insetInlineStart;
+  for (const [dir, start] of [['ltr', '33px'], ['rtl', '3px'], ['ltr', '33px']] as const) {
+    dom.document.documentElement.setAttribute('dir', dir);
+    s.set({});
+    assert.equal(second(), start, dir);
+  }
+});
+
+test('drawn on the server: with a crop its shade, its ring and its body are there to see; with none they are hidden before a script runs', () => {
+  const parts = ['pu-focuspoint__shade', 'pu-focuspoint__crop', 'pu-focuspoint__body'];
+  for (const crop of [START.crop!, null]) {
+    const html = renderToString(h(Focus, { picture: null, ratio: RATIO, value: { ...START, crop }, onCommit: () => {} }));
+    const page = dom.document.createElement('div');
+    page.innerHTML = html;
+    assert.deepEqual(parts.map((name) => page.querySelector<HTMLElement>(`.${name}`)!.hidden), parts.map(() => crop === null), crop ? 'a crop' : 'none');
   }
 });
 

@@ -169,8 +169,10 @@ function Marks(props: MarksProps): JSX.Element {
       const name = el.firstElementChild as HTMLElement | null;
       return [i, { width: name?.offsetWidth ?? 0, height: name?.offsetHeight ?? 0 }] as const;
     }));
-    names.current = { rtl: isRtl(shade.current), sizes };
+    names.current.sizes = sizes;
   }, [boxes.map(shapeName).join(' '), geometry.width, geometry.height]);
+  // The page's direction at every drawing: an application that turns its page draws again.
+  useBrowserLayoutEffect(() => void (names.current.rtl = isRtl(shade.current)));
 
   const paint = (value: FocusValue): void => {
     const { geometry: geo, props: p, words: w, well: box } = latest.current;
