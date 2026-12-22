@@ -170,10 +170,8 @@ export function Talk(props: TalkProps): JSX.Element {
       width = scroller.clientWidth;
       if (width) again();
     });
-    let here = true;
-    if (doc.fonts?.status === 'loading') void doc.fonts.ready.then(() => here && again());
+    if (doc.fonts?.status === 'loading') void doc.fonts.ready.then(again);
     return () => {
-      here = false;
       unwatch();
       follower.stop();
       talk.follower = null;
@@ -277,7 +275,7 @@ export function Talk(props: TalkProps): JSX.Element {
     const article = target.closest<HTMLElement>('.pu-talk__turn');
     const at = Array.prototype.indexOf.call(box.current!.children, article);
     const key = keys[at];
-    if (!article || key === undefined || typedFieldAt(target)) return false;
+    if (!article || key === undefined) return false;
     const change = rowOf(target, '.pu-talk__changes');
     const reply = rowOf(target, '.pu-talk__replies');
     // A finger held on words selects them, and one on a button is that button's.

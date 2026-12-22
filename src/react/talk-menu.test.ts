@@ -74,6 +74,19 @@ const rightPress = (target: Element, selects?: () => void): MouseEvent => {
   return rightClick(target);
 };
 
+/** A finger held on something for half a second. */
+const hold = (target: Element): void => {
+  fire(target, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 40 }));
+  act(() => mock.timers.tick(460));
+};
+const lift = (target: Element): void => fire(target, new dom.PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, clientX: 40, clientY: 40 }));
+/** The contextmenu a phone sends of its own. */
+const phones = (target: Element): boolean => {
+  const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch', clientX: 40, clientY: 40 });
+  fire(target, event);
+  return event.defaultPrevented;
+};
+
 test('the right button on a turn: the lines are that turn’s, each tells its id, and the browser has nothing to show', async (c) => {
   const kept = clipboard(c);
   const t = talk();
@@ -143,8 +156,15 @@ test('a row of work has the menu of the turn it stands in; a field in a turn of 
   assert.equal(rightPress(t.at('.pu-jobs__title')).defaultPrevented, true);
   assert.deepEqual(lines(), ['Copy']);
   typeKey(menu()!, 'Escape');
-  assert.equal(rightPress(t.at('input')).defaultPrevented, false);
+  const field = t.at('input');
+  assert.equal(rightPress(field).defaultPrevented, false);
   assert.ok(!menu());
+  assert.equal(typeKey(field, 'ContextMenu').defaultPrevented, false);
+  assert.ok(!menu());
+  hold(field);
+  assert.equal(phones(field), false);
+  assert.ok(!menu());
+  lift(field);
 });
 
 const select = (from: Element, to: Element = from): void => {
@@ -225,19 +245,6 @@ test('a turn that changes while its menu is open is told as it is now', async (c
 });
 
 // ------------------------------------------------------------------------------------------------------ a finger
-
-/** A finger held on something for half a second. */
-const hold = (target: Element): void => {
-  fire(target, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 40 }));
-  act(() => mock.timers.tick(460));
-};
-const lift = (target: Element): void => fire(target, new dom.PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, clientX: 40, clientY: 40 }));
-/** The contextmenu a phone sends of its own. */
-const phones = (target: Element): boolean => {
-  const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch', clientX: 40, clientY: 40 });
-  fire(target, event);
-  return event.defaultPrevented;
-};
 
 test('a finger held on a turn opens its lines as a sheet; on words it is left to select them, on a button to press it', () => {
   doc.documentElement.setAttribute('data-density', 'touch');

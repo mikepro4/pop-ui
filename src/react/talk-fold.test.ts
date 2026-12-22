@@ -15,10 +15,13 @@ useTestClock();
 /** A line is 20 px, and holds as many words as the talk is wide in tens of pixels. */
 const LINE = 20;
 let width = 300;
+/** How wide the page's font is, beside the one that stands in for it. */
+let font = 1;
 const undo: (() => void)[] = [];
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
   width = 300;
+  font = 1;
   const style = dom.document.createElement('style');
   style.textContent = `.pu-talk__text { line-height: ${LINE}px; }`;
   dom.document.head.append(style);
@@ -39,7 +42,7 @@ afterEach(() => {
   mock.timers.reset();
 });
 /** How tall the words of an element are, all of them. */
-const tall = (el: Element): number => LINE * Math.ceil((el.textContent ?? '').split(' ').filter(Boolean).length / (width / 30));
+const tall = (el: Element): number => LINE * Math.ceil((el.textContent ?? '').split(' ').filter(Boolean).length / (width / (30 * font)));
 /** `count` lines at 300 px: ten words each. */
 const lines = (count: number): string => 'word '.repeat(count * 10).trim();
 const answer = (id: string, count: number, state: TurnOf<'answer'>['state'] = 'done'): Turn => ({ kind: 'answer', id, by: 'Ada', state, text: lines(count) });
@@ -240,6 +243,18 @@ test('it is measured again where a line holds fewer words, and not before it can
   hidden.view = 401;
   hidden.run(2);
   assert.deepEqual([fold(hidden.turn(0)), fold(hidden.turn(1))], ['folded', undefined]);
+});
+
+test('and once more when the page’s own font has come', async (t) => {
+  let come = (): void => undefined;
+  const had = Object.getOwnPropertyDescriptor(dom.document, 'fonts');
+  Object.defineProperty(dom.document, 'fonts', { configurable: true, value: { status: 'loading', ready: new Promise<void>((done) => void (come = done)) } });
+  t.after(() => (had ? Object.defineProperty(dom.document, 'fonts', had) : delete (dom.document as unknown as Record<string, unknown>)['fonts']));
+  const s = stage([answer('a1', 12), answer('a2', 3)]);
+  assert.equal(fold(s.turn(0)), undefined);
+  font = 1.25;
+  await act(async () => come());
+  assert.deepEqual([fold(s.turn(0)), fold(s.turn(1))], ['folded', undefined], '15 lines in it, and 4');
 });
 
 test('begun again it is whole, and folds as any other when it is done', () => {
