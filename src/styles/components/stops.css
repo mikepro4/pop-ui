@@ -177,6 +177,13 @@
     }
   }
 
+  /* Where none can be pulled off, one of two or of a part that is off, its swipe down is the page's too. */
+  .pu-stops__stop:first-child:nth-last-child(-n + 2),
+  .pu-stops__stop:first-child:nth-last-child(-n + 2) ~ .pu-stops__stop,
+  .pu-stops[data-state="disabled"] .pu-stops__stop {
+    touch-action: pan-y;
+  }
+
   .pu-stops__lane[data-dragging] > .pu-stops__stop {
     cursor: inherit;
   }

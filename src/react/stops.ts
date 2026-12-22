@@ -105,6 +105,8 @@ const DENSE = 16;
 const MANY = 8;
 /** How near a stop a press takes hold of it (px): a finger's, a mouse's. */
 const REACH = { touch: 22, mouse: 12 } as const;
+/** How far aside a finger goes before the stop it holds moves (px): a drag's own slop for one. */
+const ASIDE = 8;
 /** Two presses on the bar this near in time (ms), and within REACH of each other, are one: the second adds nothing. */
 const TWICE_MS = 320;
 /** The system's own swipes begin this near a side of the screen (px). */
@@ -601,8 +603,9 @@ export function Stops(props: StopsProps): JSX.Element {
     return false;
   };
 
-  /** The stop a drag has hold of, its place as it was taken, and how far off the lane it is let go to be taken away. */
-  const grip = useRef<{ index: number; at: number; far: number } | null>(null);
+  /** The stop a drag has hold of, its place as it was taken, how far off the lane it is let go to be taken away, and whether
+   *  the pointer has gone aside. A finger that has not, or less than down, moves it nowhere: a thumb drifts as it swipes. */
+  const grip = useRef<{ index: number; at: number; far: number; aside: boolean } | null>(null);
   const farOff = (track: HTMLElement): number => parseFloat(getComputedStyle(track).getPropertyValue('--pu-stops-off')) || 32;
   /** `y`: the pointer under the lane's top. */
   const carry = (at: DragAt, y: number): void => {
@@ -610,7 +613,8 @@ export function Stops(props: StopsProps): JSX.Element {
     const track = lane.current;
     const hold = grip.current;
     if (l?.gesture !== at.gesture || !track || !hold) return;
-    const along = hold.at + at.dx / (track.offsetWidth || 1);
+    hold.aside ||= Math.abs(at.dx) >= Math.max(ASIDE, at.dy);
+    const along = hold.at + (hold.aside ? at.dx / (track.offsetWidth || 1) : 0);
     const held = moveStop(l.work, l.index, along);
     // Off the lane under it, or off the bar over it; a finger's by how far down it has pulled, and never up.
     const past = at.pointerType === 'touch' ? at.dy : Math.max(y - track.offsetHeight, -track.offsetTop - y);
@@ -630,7 +634,7 @@ export function Stops(props: StopsProps): JSX.Element {
       const place = share((at.x - track.offsetLeft) / (track.offsetWidth || 1));
       const made = mayAdd(place, 'mouse', pressed.current.at) ? added(place) : null;
       if (!made || !run.begin(at.gesture, words.addStop, made.index, { letGo: barDrag.cancel, added: { stops: made.stops, was: chosenNow(), stood: stood.current } })) return false;
-      grip.current = { index: made.index, at: place, far: farOff(track) };
+      grip.current = { index: made.index, at: place, far: farOff(track), aside: true };
       run.tell(made.stops, at.gesture);
       choose(made.index, true);
       giveKeys(true);
@@ -654,7 +658,7 @@ export function Stops(props: StopsProps): JSX.Element {
       if (latest.current.props.mixed) return;
       const near = nearestTo(share(at.x / (track.offsetWidth || 1)), () => REACH[at.pointerType === 'touch' ? 'touch' : 'mouse']);
       if (near < 0) return;
-      grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track) };
+      grip.current = { index: near, at: orderStops(standing())[near]![0], far: farOff(track), aside: at.pointerType !== 'touch' };
       choose(near);
       giveKeys(true);
     },

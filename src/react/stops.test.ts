@@ -5,6 +5,7 @@ import { dom, implicitCapture, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, press, rightClick, sizeAll, type Mounted } from './render.test-helper.ts';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
+import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState } from 'react';
@@ -1403,6 +1404,42 @@ test('a finger’s swipe up from a stop is the page’s: nothing moves, nothing 
   assert.ok(!stop(1).hasAttribute('data-off'));
   await lift('.pu-stops__lane', [0.6, -200], touch);
   assert.deepEqual([to.commits.length, places()], [1, [0, 0.6, 1]]);
+});
+
+test('a finger’s swipe down from a stop moves it by nothing its thumb drifts, and leaves no step; gone aside, the stop follows', async () => {
+  finger();
+  implicitCapture(at('.pu-stops__lane'), stop(1));
+  at('.pu-stops__lane').style.setProperty('--pu-stops-off', '60px');
+  const heard = (): unknown[] => [to.inputs.length, to.commits.length, to.cancels.length, value === THREE];
+  for (const [down, aside] of [[6, 7], [24, 0], [24, 7], [40, -9], [55, 14], [59, -30]] as const) {
+    const way = [0.3, 0.6, 1].map((part) => [0.5 + (aside * part) / 200, 22 + down * part] as const);
+    await drag('.pu-stops__lane', [[0.5, 22], ...way], 'up', touch);
+    assert.deepEqual(heard(), [0, 0, 0, true], `${down} px down, ${aside} aside`);
+  }
+  // Pulled off and brought back, whatever it drifted: as it was.
+  await drag('.pu-stops__lane', [[0.5, 22], [0.53, 90], [0.53, 40]], 'up', touch);
+  assert.deepEqual(heard(), [2, 0, 1, true]);
+  // Down first, then further aside than down: carried from there on, however far down it then is.
+  await drag('.pu-stops__lane', [[0.5, 22], [0.5, 42], [0.59, 42]], 'none', touch);
+  assert.deepEqual(heard(), [2, 0, 1, true]);
+  for (const point of [[0.6, 42], [0.62, 70]] as const) {
+    await act(async () => pointer(at('.pu-stops__lane'), 'pointermove', 100 + point[0] * 200, { y: 120 + point[1], ...touch }));
+    await frame();
+    assert.equal(places()[1], point[0]);
+  }
+  await lift('.pu-stops__lane', [0.62, 70], touch);
+  assert.deepEqual([to.commits.length, places()], [1, [0, 0.62, 1]]);
+});
+
+test('where no stop can be pulled off, one of two or of a part that is off, its swipe down is the page’s', () => {
+  const css = readFileSync(new URL('../styles/components/stops.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  const rule = /([^{}]+)\{\s*touch-action: pan-y;\s*\}/.exec(css)![1]!.trim();
+  const free = (): boolean[] => [...dom.document.querySelectorAll('.pu-stops__stop')].map((el) => el.matches(rule));
+  for (const [props, of] of [[{}, [false, false, false]], [{ start: [THREE[0]!, THREE[2]!] }, [true, true]], [{ disabled: 'Locked' }, [true, true, true]]] as const) {
+    show(props);
+    assert.deepEqual(free(), of);
+    cleanup();
+  }
 });
 
 test('a second finger is a cancel, and a hold opens the menu and adds nothing as it lifts', async () => {
