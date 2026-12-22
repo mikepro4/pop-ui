@@ -886,6 +886,25 @@ test('the place typed is kept between its neighbours; an end’s is not typed', 
   assert.ok(field().disabled);
 });
 
+test('the place’s field says how far it goes, to its neighbours, wherever those are; at that limit a step on is none', async () => {
+  show({ start: [[0, '#101418'], [0.3, '#ffffff'], [0.7, '#d2467a'], [1, '#f0c04a']], selected: 1 });
+  const field = (): HTMLInputElement => at('.pu-stops__edit .pu-value input') as HTMLInputElement;
+  const told = (): (string | null)[] => ['min', 'now', 'max', 'text'].map((one) => field().getAttribute(`aria-value${one}`));
+  assert.deepEqual(told(), ['0.1', '30', '69.9', '30 percent']);
+  await focus(field());
+  await typeInto(field(), '90');
+  key('Enter');
+  assert.deepEqual([told(), places()], [['0.1', '69.9', '69.9', '69.9 percent'], [0, 0.699, 0.7, 1]]);
+  for (let i = 0; i < 3; i += 1) tapKey('ArrowUp');
+  key('Enter');
+  assert.deepEqual([told()[1], field().value, to.inputs.length, to.commits.length], ['69.9', '69.9', 0, 1]);
+  // The one after it moved elsewhere: so far, and no further.
+  await act(async () => setValue([[0, '#101418'], [0.699, '#ffffff'], [0.9, '#d2467a'], [1, '#f0c04a']]));
+  assert.deepEqual([chosen(), told()], [1, ['0.1', '69.9', '89.9', '69.9 percent']]);
+  tapKey('ArrowUp');
+  assert.deepEqual([told()[1], to.inputs.length], ['70.9', 1]);
+});
+
 test('the bin takes the chosen away; with two it says why it cannot', () => {
   show({ selected: 1 });
   const bin = (): HTMLElement => at('.pu-stops__edit .pu-iconbutton');
