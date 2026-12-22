@@ -626,7 +626,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           'aria-valuenow': Math.max(0, places.indexOf(detent as Detent)),
           'aria-valuetext': messages.detents[detent],
           onKeyDown: onGrabKey,
-          // A hold on the grabber moves the sheet: no menu of the phone's (its callout, a selection) or of ours.
+          // A finger's hold on the grabber moves the sheet: no menu of the phone's (its callout, a selection) or of ours.
           onContextMenu: preventMenu,
         }),
     head,
@@ -654,7 +654,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
                   onClick: () => {
                     if (latest.current.open) close();
                   },
-                  // The scrim stands for nothing: a hold or a right click on it opens no menu, the phone's or ours.
+                  // The scrim stands for nothing: a finger's hold on it opens no menu, the phone's or ours.
                   onContextMenu: preventMenu,
                 })
               : null,
@@ -667,8 +667,15 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   return createElement(Fragment, null, createElement('span', { ref: home, hidden: true, 'data-pu-sheet-home': '' }), drawn);
 }
 
-/** A contextmenu on the grabber or the scrim: prevented, so neither a phone's menu nor a provider's opens there. */
-const preventMenu = (event: { preventDefault(): void }): void => event.preventDefault();
+/**
+ * A finger's or a pen's contextmenu on the grabber or the scrim (a phone's own long press, told by the event's
+ * pointerType, as the long press and the provider tell it): prevented, so the phone shows no menu there and a provider
+ * opens none either. A mouse's right click is left as it is: the provider's rule answers it, or the browser.
+ */
+const preventMenu = (event: { nativeEvent: Event; preventDefault(): void }): void => {
+  const kind = (event.nativeEvent as Event & { pointerType?: string }).pointerType;
+  if (kind === 'touch' || kind === 'pen') event.preventDefault();
+};
 
 type StackProps = { root: SheetPage; done?: string | false; onDone?(): void };
 
