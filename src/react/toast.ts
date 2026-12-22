@@ -7,8 +7,9 @@
 //
 //   - It takes nothing from what is being done. No focus as it comes, none from a mouse; a press already on its way when
 //     it came, or moved, does nothing on it; a press on it closes no menu and no sheet.
-//   - ⌘ Z is the last act's own while its toast shows, once a press, and goes on to the application where the toast
-//     cannot undo it now, in a field with words of its own, and in a dialog opened since.
+//   - ⌘ Z is the last act's own while its toast shows, once a press, whatever comes of it: no older act goes in its
+//     place. It goes on to the application where that act is a step of a history with others over it (the last of them is
+//     what the key means), in a field with words of its own, and in a dialog opened since.
 //   - F6 goes to the newest line from anywhere and back again. Whatever closes it, the keyboard is where it was before.
 //   - A reader hears each line once: a moment after it comes, and again only when it changes or is said anew.
 //
@@ -30,6 +31,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
+  type TouchEvent as ReactTouchEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, InfoIcon, WarningIcon } from '../icons/icons.ts';
@@ -203,10 +205,11 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
       } else if (!event.repeat && matchKeys(event, '⌘ Z', platformOf(doc)) && textUndoOf(target) !== 'own') {
         const line = stack.undoable();
         const over = modalsIn(doc).at(-1);
+        if (!line || (over && !line.under.includes(over)) || newsOf.get(line.options.undo!)?.covered()) return;
         // One press never undoes twice: neither the application's history too, nor another act as the key is held.
-        if (!line || (over && !line.under.includes(over)) || !undo(line)) return;
         take();
         guardHeldKey(event);
+        undo(line);
       }
     };
     const away = (): void => stack.hold('away', doc.visibilityState === 'hidden');
@@ -260,7 +263,8 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
 
   // -------------------------------------------------------------------------------------------- a pointer on them
   const came = useRef<{ x: number; y: number } | null>(null);
-  const early = useRef(false);
+  /** When the press that is on them began; null for none. */
+  const pressed = useRef<number | null>(null);
   const lifted = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const inFlight = (): boolean => Date.now() - stack.movedAt() < IN_FLIGHT_MS;
   const pointers = {
@@ -276,7 +280,7 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
     },
     onPointerLeave: (): void => stack.hold('pointer', false),
     onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
-      early.current = inFlight();
+      pressed.current = Date.now();
       clearTimeout(lifted.current);
       stack.hold('press', true);
       onceLifted(event.currentTarget.ownerDocument.defaultView, () => {
@@ -286,10 +290,19 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
       if (event.pointerType !== 'mouse') markAnswered(event.pointerId);
       event.stopPropagation();
     },
-    // A press takes the keyboard from nothing.
-    onMouseDown: (event: ReactMouseEvent): void => event.preventDefault(),
+    // A press takes the keyboard from nothing, and closes no layer of the application's that listens for one beside it.
+    onMouseDown: (event: ReactMouseEvent): void => {
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    onTouchStart: (event: ReactTouchEvent): void => event.stopPropagation(),
     onClickCapture: (event: ReactMouseEvent): void => {
-      if (!early.current || !byPointer(event.nativeEvent)) return;
+      const began = pressed.current;
+      pressed.current = null;
+      if (!byPointer(event.nativeEvent)) return;
+      // A finger's click lands on what is there as it lifts. With no press here it was meant for what stood there before,
+      // as it was where they moved under it or a moment before. (A reader's click names no pointer.)
+      if (began === null ? !(event.nativeEvent as PointerEvent).pointerType : stack.movedAt() <= began - IN_FLIGHT_MS) return;
       event.preventDefault();
       event.stopPropagation();
     },
@@ -369,7 +382,7 @@ type ItemProps = {
   said: number;
   place: number;
   closed: boolean;
-  /** ⌘ Z is its Undo. */
+  /** Its act is the last one: ⌘ Z is its Undo. */
   keyed: boolean;
   words: OverlaysMessages;
   stack: ToastStack;
@@ -378,13 +391,19 @@ type ItemProps = {
 };
 
 function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave }: ItemProps): JSX.Element {
-  const { title, tone = 'neutral', loading = false, action } = line.options;
-  const back = line.options.undo;
+  const { options, answer } = line;
+  const back = options.undo && answer !== 'never';
+  const action = options.undo ? undefined : options.action;
+  const waits = answer === 'waited';
+  const byKey = keyed && answer === null;
+  // Its undo undid nothing: why, in its place.
+  const why = answer === 'later' ? words.undoLater : answer === 'never' ? words.notUndone : undefined;
+  const { title, tone = 'neutral', loading = false } = why === undefined ? options : { title: why, tone: 'warning' as const };
   const id = `${useId()}-line`;
   const platform = useKeyPlatform();
   const item = useRef<HTMLLIElement | null>(null);
   const text = useRef<HTMLSpanElement | null>(null);
-  if (back && action && developing()) warnOnce(`a toast has one thing to press: "${title}" has an undo and an action, and shows its Undo alone.`);
+  if (options.undo && options.action && developing()) warnOnce(`a toast has one thing to press: "${options.title}" has an undo and an action, and shows its Undo alone.`);
 
   // Said once it has stood for a moment, so that a reader has met the line before its words come into it, and a rush of
   // lines is heard as the few that stay.
@@ -443,9 +462,7 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
   };
   const act = (event: ReactMouseEvent): void => {
     guardSecondPress(event.nativeEvent);
-    if (undo(line) || !back) return;
-    // What came after it stands over it, or it cannot be done at all any more.
-    stack.show({ id: line.id, title: newsOf.get(back)?.done() ? words.undoLater : words.notUndone, tone: 'warning' });
+    undo(line);
   };
 
   const Icon = ICONS[tone];
@@ -494,9 +511,9 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
       ? createElement(Tooltip, {
           label: words.undo,
           kind: 'label',
-          ...(keyed ? {} : { open: false }),
+          ...(byKey ? {} : { open: false }),
           keys: '⌘ Z',
-          children: createElement(Button, { tone: 'quiet', className: 'pu-toast__act', 'aria-describedby': id, 'aria-keyshortcuts': keyed ? ariaKeys('⌘ Z', platform) : undefined, onClick: act, children: words.undo }),
+          children: createElement(Button, { tone: 'quiet', className: 'pu-toast__act', loading: waits, 'aria-describedby': id, 'aria-keyshortcuts': byKey ? ariaKeys('⌘ Z', platform) : undefined, onClick: act, children: words.undo }),
         })
       : action
         ? createElement(Button, { tone: 'quiet', className: 'pu-toast__act', 'aria-describedby': id, onClick: act, children: action.label })

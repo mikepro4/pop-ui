@@ -8,6 +8,8 @@
 //   - Time stands still while something is on the stack (a pointer, a press, the keyboard) and while the page is hidden,
 //     and a line has 1.5 s at least as it goes on. While something is on it nothing comes into it either, so that nothing
 //     moves under a pointer: what is said meanwhile comes after, the last three of it.
+//   - A line goes once its act is undone. While an undo is waited for it stays as it is; one that undid nothing keeps its
+//     line, which says why: others stand over it (and it may be pressed again), or it can no longer be undone.
 import { newsOf } from './undo-step.ts';
 
 export type ToastTone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
@@ -19,11 +21,12 @@ export type ToastOptions = {
   /** ms. Default 5000, or 8000 with an action or undo, and for a failure. 0 stays until closed. */
   duration?: number;
   /**
-   * Puts that very act back: draws Undo and lets ⌘ Z do the same while the toast shows. Answer `false` when it can no
-   * longer be done, and the toast says so. With useHistory give what `record` or `push` gave back; `history.undo` itself
-   * would undo whatever came last.
+   * Puts that very act back: draws Undo and lets ⌘ Z do the same while the toast shows. One that takes time gives back a
+   * promise, and the toast waits for it. `false`, at once or in the end, or an error: it can no longer be done, and the
+   * toast says so. With useHistory give what `record` or `push` gave back; `history.undo` itself would undo whatever came
+   * last.
    */
-  undo?: () => void;
+  undo?: () => unknown;
   /** One other action, instead of undo. */
   action?: { label: string; run(): void };
   /** Work goes on ("Exporting"): a spinner in place of the icon, and it stays until its result comes under the same id. */
@@ -49,6 +52,10 @@ export type ToastLine = {
   place: number;
   /** How many times it has been said: shown, then written over or said again. */
   said: number;
+  /** The how many-th of all that was shown or written over: the last act's is the highest, wherever its line stands. */
+  nth: number;
+  /** What its undo came to, where that is not done: it is waited for; the later changes go first; it can no longer be. */
+  answer: 'waited' | 'later' | 'never' | null;
   /** When it is taken away, once it has closed. */
   gone: number | null;
   /** The modal surfaces open as it was shown: over a newer one, ⌘ Z is not its own. */
@@ -67,9 +74,10 @@ export type ToastStack = Toasts & {
   /** Whether a pointer, a press or the keyboard is on it. */
   held(): boolean;
   close(line: ToastLine): void;
-  /** Runs its undo or its action, once, and closes it. False when the act can no longer be undone: the line stays. */
+  /** Runs its undo or its action and closes it. False while an undo is waited for, and where it undid nothing: the line
+   *  stays. */
   press(line: ToastLine): boolean;
-  /** The line whose act ⌘ Z undoes: the last one said with an undo, shown or still waiting. */
+  /** The line of the last act that may still be undone, shown or still waiting: ⌘ Z is its own. */
   undoable(): ToastLine | undefined;
   /** When what stands under a pointer last changed. */
   movedAt(): number;
@@ -91,6 +99,8 @@ const timeOf = ({ duration, undo, action, tone, loading }: ToastOptions): number
   return ms > 0 ? ms : Infinity;
 };
 
+const isPromise = (answer: unknown): answer is PromiseLike<unknown> => typeof (answer as PromiseLike<unknown> | null | undefined)?.then === 'function';
+
 /** Whether `b` says again what `a` says: the same act, or the same words with nothing to press. */
 const again = (a: ToastOptions, b: ToastOptions): boolean =>
   b.undo ? a.undo === b.undo : !a.undo && !a.action && !b.action && a.id === undefined && a.title === b.title && a.tone === b.tone && !a.loading === !b.loading;
@@ -104,12 +114,15 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   const unwatch = new WeakMap<ToastLine, () => void>();
   let version = 0;
   let made = 0;
+  let shown = 0;
   let running = false;
   let since = 0;
   let moved = 0;
   let clock: ReturnType<typeof setTimeout> | undefined;
 
   const open = (): ToastLine[] => drawn.filter((line) => line.gone === null);
+  /** Its time does not pass: it stays until it is closed, or until its undo has answered. */
+  const stays = (line: ToastLine): boolean => line.left === Infinity || line.answer === 'waited';
   const held = (): boolean => holds.size > (holds.has('away') ? 1 : 0);
 
   const changed = (): void => {
@@ -124,7 +137,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   /** Takes what has passed off the time of every line. */
   const count = (): void => {
     const at = Date.now();
-    if (holds.size === 0) for (const line of open()) line.left -= at - since;
+    if (holds.size === 0) for (const line of open()) if (!stays(line)) line.left -= at - since;
     since = at;
   };
 
@@ -133,7 +146,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     clearTimeout(clock);
     if (!running) return;
     const at = Date.now();
-    const next = Math.min(...drawn.map((line) => (line.gone !== null ? line.gone - at : holds.size ? Infinity : line.left)));
+    const next = Math.min(...drawn.map((line) => (line.gone !== null ? line.gone - at : holds.size || stays(line) ? Infinity : line.left)));
     if (next < Infinity) clock = setTimeout(turn, Math.min(Math.max(next, 0), TIMER_MOST));
   };
   const turn = (): void => {
@@ -165,8 +178,8 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     }
   };
 
-  /** Which of these gives way to one more: the oldest, those that stay until they are closed last. */
-  const eldest = (lines: readonly ToastLine[]): ToastLine => lines.find((line) => line.left < Infinity) ?? lines[0]!;
+  /** Which of these gives way to one more: the oldest, those that stay last. */
+  const eldest = (lines: readonly ToastLine[]): ToastLine => lines.find((line) => !stays(line)) ?? lines[0]!;
 
   const add = (line: ToastLine): void => {
     const up = open();
@@ -189,18 +202,49 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     next.forEach(add);
   };
 
+  /** What its undo came to, said on the line itself, its time over again. */
+  const say = (line: ToastLine, answer: ToastLine['answer'], ms: number): void => {
+    count();
+    Object.assign(line, { answer, left: ms, said: line.said + 1 });
+    moved = Date.now();
+    changed();
+  };
+
   const press = (line: ToastLine): boolean => {
     const { options } = line;
+    const { undo, action } = options;
     if (line.gone !== null) return true;
-    let refused = false;
+    if (line.answer === 'waited') return false;
+    // What it ran may have written the answer over the line ("The layer is back"): that stays.
+    const mine = (): boolean => line.options === options && line.gone === null;
+    const end = (done: boolean): void => {
+      if (!mine()) return;
+      if (done) close(line);
+      else if (undo && newsOf.get(undo)?.covered()) say(line, 'later', Math.max(timeOf(options), LONG_MS));
+      else say(line, 'never', SHORT_MS);
+    };
+    let answer: unknown = !undo;
     try {
-      if (options.undo) refused = (options.undo as () => unknown)() === false;
-      else options.action?.run();
+      if (undo) answer = undo();
+      else action?.run();
     } finally {
-      // What it ran may have written the answer over it ("The layer is back"): that stays.
-      if (!refused && line.options === options) close(line);
+      // One that throws has undone nothing, and its error is the application's to hear.
+      if (!isPromise(answer)) end(answer !== false);
     }
-    return !refused;
+    if (!isPromise(answer)) return answer !== false;
+    if (mine()) {
+      count();
+      line.answer = 'waited';
+      changed();
+    }
+    answer.then(
+      (said) => end(said !== false),
+      (error) => {
+        end(false);
+        throw error;
+      },
+    );
+    return false;
   };
 
   return {
@@ -211,20 +255,25 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
       count();
       if (line) {
         if (line.options.title !== options.title || options.undo || options.action) moved = Date.now();
-        Object.assign(line, { options, said: line.said + 1, under: modals() });
+        Object.assign(line, { options, said: line.said + 1, under: modals(), answer: null });
         forget(line);
       } else {
         made += 1;
-        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, said: 1, gone: null, under: modals() };
+        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, said: 1, nth: 0, answer: null, gone: null, under: modals() };
         if (held()) {
           waiting.push(line);
           if (waiting.length > MOST) close(eldest(waiting.slice(0, MOST)));
         } else add(line);
       }
       line.left = timeOf(options);
+      line.nth = shown += 1;
       // Its act undone some other way (the application's own Undo button, a menu): there is nothing left for it to say.
+      // What stood over it undone: it says its own words again.
       const mine = line;
-      const stop = options.undo && newsOf.get(options.undo)?.undone(() => close(mine));
+      const stop = options.undo && newsOf.get(options.undo)?.watch((undone) => {
+        if (undone) close(mine);
+        else if (mine.answer === 'later') say(mine, null, timeOf(options));
+      });
       if (stop) unwatch.set(line, stop);
       changed();
       return line.id;
@@ -250,7 +299,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     held,
     close,
     press,
-    undoable: () => [...open(), ...waiting].findLast((line) => line.options.undo),
+    undoable: () => [...open(), ...waiting].filter((line) => line.options.undo && line.answer !== 'never').sort((a, b) => a.nth - b.nth).at(-1),
     movedAt: () => moved,
     moved: () => void (moved = Date.now()),
     run() {

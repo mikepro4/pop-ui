@@ -51,8 +51,8 @@ export type HistoryOptions = {
 type Store = { steps: readonly Step[]; index: number; applying: boolean };
 
 /** What an undo given out stands for: its step now (a commit of the same gesture moves it on), and who waits to hear
- *  that it is undone. */
-type Mark = { step: Step; heard: Set<() => void> };
+ *  that it is undone (true), or that nothing is done over it any more (false). */
+type Mark = { step: Step; heard: Set<(undone: boolean) => void> };
 
 export function useHistory(options: HistoryOptions = {}): History {
   const messages = useMessages();
@@ -78,8 +78,8 @@ export function useHistory(options: HistoryOptions = {}): History {
         return true;
       };
       newsOf.set(undoIt, {
-        done: () => store.current.steps.slice(0, store.current.index).includes(mark.step),
-        undone: (heard) => {
+        covered: () => store.current.steps.slice(0, Math.max(0, store.current.index - 1)).includes(mark.step),
+        watch: (heard) => {
           mark.heard.add(heard);
           return () => void mark.heard.delete(heard);
         },
@@ -119,7 +119,11 @@ export function useHistory(options: HistoryOptions = {}): History {
       }
       const words = latest.current.messages[how](step.label);
       announce(words, where());
-      if (how === 'undo') for (const heard of [...(marks.get(step)?.heard ?? [])]) heard();
+      if (how === 'undo') {
+        const under = now.steps[now.index - 1];
+        for (const heard of [...(marks.get(step)?.heard ?? [])]) heard(true);
+        for (const heard of [...((under && marks.get(under)?.heard) ?? [])]) heard(false);
+      }
       changed();
     };
 

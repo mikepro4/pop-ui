@@ -187,25 +187,33 @@ test('an undo given out follows its gesture as it goes on, and says no once its 
   t.unmount();
 });
 
-test('who shows a step is told when it is undone, by whatever undoes it, and whether it is still done', () => {
+test('who shows a step is told when it is undone, by whatever undoes it, and when all that was done over it is; and whether anything is now', () => {
   const t = mount();
   let undo!: UndoStep;
   act(() => void (undo = t.history.record(commit(1, 0, 'scrub:16'), () => {})));
   const news = newsOf.get(undo)!;
-  let heard = 0;
-  const stop = news.undone(() => void (heard += 1));
-  assert.equal(news.done(), true);
-  act(() => void t.history.record(commit(2, 1, 'scrub:17'), () => {}));
-  assert.equal(news.done(), true, 'under another step it still is');
+  const heard: boolean[] = [];
+  const stop = news.watch((undone) => void heard.push(undone));
+  assert.equal(news.covered(), false);
+  act(() => {
+    t.history.record(commit(2, 1, 'scrub:17'), () => {});
+    t.history.record(commit(3, 2, 'scrub:18'), () => {});
+  });
+  assert.equal(news.covered(), true);
   act(() => void t.history.undo());
-  assert.equal(heard, 0, 'the other one was undone, not this');
+  assert.deepEqual([heard, news.covered()], [[], true], 'one of the two is still over it');
   act(() => void t.history.undo());
-  assert.deepEqual([heard, news.done()], [1, false]);
+  assert.deepEqual([heard, news.covered()], [[false], false]);
+  act(() => void t.history.undo());
+  assert.deepEqual([heard, news.covered()], [[false, true], false], 'nothing is over what is undone');
   act(() => void t.history.redo());
-  assert.equal(news.done(), true);
+  assert.equal(news.covered(), false);
+  act(() => void t.history.redo());
+  assert.equal(news.covered(), true, 'done again over it');
+  act(() => void t.history.undo());
   stop();
   act(() => void undo());
-  assert.equal(heard, 1, 'and no more once it has stopped listening');
+  assert.deepEqual(heard, [false, true, false], 'and no more once it has stopped listening');
   t.unmount();
 });
 
