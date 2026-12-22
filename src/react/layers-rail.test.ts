@@ -3,14 +3,15 @@
 // commit, Esc none, a locked tile drags nowhere); the keys; the menu (chosen first) with show and lock; past 40 tiles
 // drawn in part with the focused tile kept.
 import { dom, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, rightClick } from './render.test-helper.ts';
+import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState } from 'react';
 import { LayersRail, type LayersRailProps } from './layers-rail.ts';
-import type { LayerNode, LayerPlace } from './layer-tree-model.ts';
+import { holdAt } from './hold.ts';
+import type { LayerFlag, LayerNode, LayerPlace } from './layer-tree-model.ts';
 import type { Commit } from './types.ts';
 import { TextIcon, GroupIcon } from '../icons/icons.ts';
 
@@ -78,7 +79,7 @@ const NODES: LayerNode[] = [
   { id: 'L', kind: 'text', name: 'Locked', locked: true },
   { id: 'f', kind: 'text', name: 'Foxtrot' },
 ];
-type Got = { select: [string[], string][]; move: Commit<readonly LayerPlace[]>[]; opened: number; hide: [string, Commit<boolean>][]; lock: [string, Commit<boolean>][] };
+type Got = { select: [string[], string][]; move: Commit<readonly LayerPlace[]>[]; opened: number; hide: Commit<readonly LayerFlag[]>[]; lock: Commit<readonly LayerFlag[]>[] };
 const got = (): Got => ({ select: [], move: [], opened: 0, hide: [], lock: [] });
 
 function Rail(props: { got: Got; nodes?: LayerNode[]; selected?: string[]; more?: Partial<LayersRailProps> }) {
@@ -95,8 +96,8 @@ function Rail(props: { got: Got; nodes?: LayerNode[]; selected?: string[]; more?
     onAdd: () => undefined,
     onFind: () => undefined,
     onMove: (c) => props.got.move.push(c),
-    onHide: (id, c) => props.got.hide.push([id, c]),
-    onLock: (id, c) => props.got.lock.push([id, c]),
+    onHide: (c) => props.got.hide.push(c),
+    onLock: (c) => props.got.lock.push(c),
     ...props.more,
   });
 }
@@ -211,6 +212,27 @@ test('the keys: ↑ ↓ choose, ⇧ adds, Home and End, ⌥ ↓ moves one place 
   assert.equal(g.opened, 1);
 });
 
+test('a locked tile is not moved from the rail by the keys either, nor lifted by a finger’s hold', async () => {
+  layout();
+  const g = got();
+  mount(h(Rail, { got: g }));
+  click(tile('L'));
+  act(() => tile('L').focus());
+  press(tile('L'), 'ArrowUp', { altKey: true });
+  press(tile('L'), 'ArrowDown', { altKey: true });
+  assert.equal(g.move.length, 0, '⌥ ↑ ↓ moves nothing');
+  act(() => pointer(tile('L'), 'pointerdown', 20, { y: 3 * 28 + 14, pointerType: 'touch', pointerId: 5 }));
+  await waitReal(500);
+  assert.equal(tile('L').hasAttribute('data-lifted'), false, 'not drawn lifted');
+  act(() => pointer(dom, 'pointerup', 20, { y: 3 * 28 + 14, pointerType: 'touch', pointerId: 5 }));
+  // An unlocked one is.
+  act(() => pointer(tile('f'), 'pointerdown', 20, { y: 4 * 28 + 14, pointerType: 'touch', pointerId: 6 }));
+  await waitReal(500);
+  assert.equal(tile('f').hasAttribute('data-lifted'), true);
+  act(() => pointer(dom, 'pointerup', 20, { y: 4 * 28 + 14, pointerType: 'touch', pointerId: 6 }));
+  assert.equal(holdAt(6, 20, 4 * 28 + 14), 'none', 'the lift is let go with the finger');
+});
+
 test('a right click chooses the tile first and opens its layer’s menu: show and lock, each one commit', () => {
   layout();
   const g = got();
@@ -220,10 +242,10 @@ test('a right click chooses the tile first and opens its layer’s menu: show an
   const lines = m.all('[role="menu"] [role^="menuitem"]');
   assert.deepEqual(lines.map((l) => l.querySelector('.pu-menu__word')?.textContent), ['Show', 'Lock']);
   click(lines[0]!);
-  assert.deepEqual(g.hide.map(([id, c]) => [id, c.value, c.from]), [['b', false, true]]);
+  assert.deepEqual(g.hide.map((c) => [c.value, c.from, c.label]), [[[{ id: 'b', on: false }], [{ id: 'b', on: true }], 'Show']], 'one commit in the tree’s shape: a list of one');
   m.unmount();
   const n = mount(h(Rail, { got: g, more: { menu: false } }));
-  assert.equal(tile('a').getAttribute('data-menu'), null, 'outside a provider it names no kind');
+  assert.ok(tile('a').getAttribute('data-menu') === null, 'outside a provider it names no kind');
   n.unmount();
 });
 

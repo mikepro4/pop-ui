@@ -33,6 +33,35 @@ test('a long press round a lifted row that lets the same hold go does not take t
   forgetLift(3);
 });
 
+let outerHandlers: ReturnType<typeof useLongPress>['handlers'] | null = null;
+function Outer() {
+  // A hold of its own still being timed for the same pointer (a slow one), on an element of the page.
+  const { handlers } = useLongPress(() => undefined, { ms: 5000 });
+  outerHandlers = handlers;
+  return h('div', { id: 'slow' });
+}
+function Pair(props: { outer: boolean }) {
+  const inner = useLongPress(() => undefined, { onLift: () => undefined });
+  return h('div', null, h('div', { id: 'lifter', ...inner.handlers }, 'row'), props.outer ? h(Outer) : null);
+}
+
+test('a long press unmounted while it times a hold does not take away the lift another made for the same pointer', async () => {
+  const m = mount(h(Pair, { outer: true }));
+  const row = dom.document.getElementById('lifter')!;
+  const slow = dom.document.getElementById('slow')!;
+  act(() => pointer(row, 'pointerdown', 40, { y: 40, pointerType: 'touch', pointerId: 4 }));
+  // The same press heard by the slow one too.
+  act(() =>
+    outerHandlers!.onPointerDown({ pointerId: 4, isPrimary: true, button: 0, pointerType: 'touch', clientX: 40, clientY: 40, currentTarget: slow, target: slow } as never),
+  );
+  await wait(500);
+  assert.equal(holdAt(4, 40, 40), 'lifted');
+  m.render(h(Pair, { outer: false }));
+  assert.equal(holdAt(4, 40, 40), 'lifted', 'still lifted after the slow one went');
+  act(() => pointer(dom, 'pointerup', 40, { y: 40, pointerType: 'touch', pointerId: 4 }));
+  forgetLift(4);
+});
+
 function Held() {
   const [detent, setDetent] = useState<Detent | 'closed'>('half');
   return h(Sheet, { title: 'Layers', detent, onDetent: setDetent, children: h('div', { id: 'rows' }, 'rows') });

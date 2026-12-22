@@ -183,7 +183,7 @@
     flex: 1 1 auto;
     min-inline-size: 0;
     overflow: hidden;
-    font-weight: 450;
+    font-weight: var(--pu-weight-name);
     text-overflow: ellipsis;
     white-space: nowrap;
 
@@ -256,7 +256,7 @@
     background: var(--pu-ground-sunken);
     color: var(--pu-ink-1);
     font: inherit;
-    font-weight: 450;
+    font-weight: var(--pu-weight-name);
     user-select: text;
     -webkit-user-select: text;
   }

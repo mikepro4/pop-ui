@@ -397,6 +397,7 @@
     "--pu-warning-soft",
     "--pu-weight-body",
     "--pu-weight-label",
+    "--pu-weight-name",
     "--pu-weight-title",
     "--pu-well",
     "--pu-well-hover",

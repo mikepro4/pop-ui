@@ -37,7 +37,7 @@ export type { FrameMessages } from '../react/frame-messages.ts';
 // The layers: the tree, its row, and the rail it folds to. Their words are LAYERS_MESSAGES, replaced through
 // MessagesProvider's `layers`.
 export { Layers } from '../react/layer-tree.ts';
-export type { KindHue, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag, LayersProps } from '../react/layer-tree.ts';
+export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag, LayersProps } from '../react/layer-tree.ts';
 export { LayerRow } from '../react/layer-row.ts';
 export type { LayerRowProps } from '../react/layer-row.ts';
 export { LayersRail } from '../react/layers-rail.ts';

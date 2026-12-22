@@ -142,7 +142,7 @@ test('at the threshold every row is drawn in the flow; one more and only the win
   const a = api();
   const m = mount(h(List, { count: 40, api: a }));
   assert.equal(drawn().length, 40);
-  assert.equal(m.find('.vr-list')!.getAttribute('data-virtual'), null);
+  assert.ok(m.find('.vr-list')!.getAttribute('data-virtual') === null);
   assert.equal(m.find<HTMLElement>('#r3')!.style.position, '', 'in the flow: no place of its own');
   assert.equal(a.current!.virtual, false);
   m.render(h(List, { count: 41, api: a }));
@@ -235,7 +235,7 @@ test('a pinned row stays in the page wherever the window is, and keeps the keybo
   assert.deepEqual(drawn().slice(0, 2), [0, 494], 'in order: the pinned row, then the window');
   // Without the pin it goes.
   m.render(h(List, { count: 1000, api: a }));
-  assert.equal(m.find('#r0'), null);
+  assert.ok(m.find('#r0') === null);
 });
 
 test('scrollToIndex: nearest does not move for a row in view and moves the least for one out of it; third and start', async () => {

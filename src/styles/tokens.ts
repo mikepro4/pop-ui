@@ -61,6 +61,7 @@ export const TOKENS = [
   '--pu-weight-body',
   '--pu-weight-label',
   '--pu-weight-title',
+  '--pu-weight-name',
   '--pu-width-text',
   '--pu-icon-grid',
   '--pu-icon-stroke',

@@ -38,6 +38,19 @@ export type LayerNode = {
   marks?: LayerMarks;
 };
 
+/** A layer's switch (hidden, locked) as one act left it, or found it: a commit of hide or lock carries a list of these. */
+export type LayerFlag = { id: string; on: boolean };
+
+/**
+ * One act on the switch of several layers (⇧ ⌘ H on the chosen rows, the eye on one): every one turned on, unless every
+ * one is on already, then every one off. The value and the `from` list every layer in the same order, each with its own
+ * state after and before (a layer that was already so is listed too), so one undo puts each back as it was.
+ */
+export function flagged(ids: readonly string[], now: (id: string) => boolean): { value: LayerFlag[]; from: LayerFlag[]; on: boolean } {
+  const on = !ids.every(now);
+  return { value: ids.map((id) => ({ id, on })), from: ids.map((id) => ({ id, on: now(id) })), on };
+}
+
 /** Where a layer stands: its group (null at the top) and its place among the group's children. */
 export type LayerPlace = { id: string; parent: string | null; index: number };
 

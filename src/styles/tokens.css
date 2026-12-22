@@ -124,6 +124,8 @@
     --pu-weight-body: 400;
     --pu-weight-label: 500;
     --pu-weight-title: 600;
+    /* A name in a list of things (a layer's row): between the body and a label. */
+    --pu-weight-name: 450;
     --pu-width-text: 100%;
 
     /* Icons are drawn on a 16 px grid with a 1.5 px line, and shown at that size unless the scope's small, middle or

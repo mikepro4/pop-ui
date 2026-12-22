@@ -14,7 +14,7 @@ import { announce } from './announce.ts';
 import { Spinner } from './button.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
-import { countLayers, indexTree, moveLayers, placesOf, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
+import { countLayers, flagged, indexTree, moveLayers, placesOf, type LayerFlag, type LayerKind, type LayerNode, type LayerPlace } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
@@ -41,9 +41,9 @@ export type LayersRailProps = {
   onFind?(): void;
   /** A tile dragged to another place among the top level: one commit a drop. */
   onMove?(commit: Commit<readonly LayerPlace[]>): void;
-  /** Hide or show, lock or unlock a tile's layer from its menu: one commit each. */
-  onHide?(id: string, commit: Commit<boolean>): void;
-  onLock?(id: string, commit: Commit<boolean>): void;
+  /** Hide or show, lock or unlock a tile's layer from its menu: one commit each, in Layers' shape (a list of one). */
+  onHide?(commit: Commit<readonly LayerFlag[]>): void;
+  onLock?(commit: Commit<readonly LayerFlag[]>): void;
   /** The tile under the pointer or the keyboard: outline its layer on the picture. */
   onHover?(id: string | null): void;
   /** The tools' keys, for their tooltips: { open: "⌥ ⌘ 1", add: "A", find: "⌘ F" }. */
@@ -213,7 +213,8 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
   const commitMove = (id: string, to: number, gesture: string): void => {
     const onMove = latest.current.onMove;
     const from = nodes.findIndex((n) => n.id === id);
-    if (!onMove || from < 0) return;
+    // A locked layer is not moved from the rail, by a drag or by the keys: that needs the panel.
+    if (!onMove || from < 0 || index.get(id)?.node.locked) return;
     const target = to >= nodes.length ? nodes[nodes.length - 1] : nodes[to];
     if (!target || target.id === id) return;
     const next = moveLayers(nodes, [id], { target: target.id, where: to >= nodes.length || to > from ? 'after' : 'before' });
@@ -337,8 +338,12 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
     if (props.menu === false) return false;
     const out: MenuEntry[] = [];
     const gesture = (): string => nextGesture('menu');
-    if (props.onHide) out.push({ id: 'hide', label: node.hidden ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => latest.current.onHide?.(node.id, { value: !node.hidden, from: Boolean(node.hidden), gesture: gesture(), label: node.hidden ? words.show : words.hide }) });
-    if (props.onLock) out.push({ id: 'lock', label: node.locked ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => latest.current.onLock?.(node.id, { value: !node.locked, from: Boolean(node.locked), gesture: gesture(), label: node.locked ? words.unlock : words.lock }) });
+    const one = (now: boolean, on: string, off: string) => {
+      const { value, from } = flagged([node.id], () => now);
+      return { value, from, gesture: gesture(), label: now ? off : on };
+    };
+    if (props.onHide) out.push({ id: 'hide', label: node.hidden ? words.show : words.hide, keys: '⇧ ⌘ H', onSelect: () => latest.current.onHide?.(one(Boolean(node.hidden), words.hide, words.show)) });
+    if (props.onLock) out.push({ id: 'lock', label: node.locked ? words.unlock : words.lock, keys: '⇧ ⌘ L', onSelect: () => latest.current.onLock?.(one(Boolean(node.locked), words.lock, words.unlock)) });
     return out;
   };
 

@@ -30,8 +30,10 @@ import {
   moveLayers,
   nudgeLayers,
   placesOf,
+  flagged,
   within,
   type DropAt,
+  type LayerFlag,
   type LayerKind,
   type LayerNode,
   type LayerPlace,
@@ -45,7 +47,7 @@ import type { Commit } from './types.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
 import { useVirtualRows } from './use-virtual-rows.ts';
 
-export type { KindHue, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag } from './layer-tree-model.ts';
+export type { KindHue, LayerFlag, LayerKind, LayerMarks, LayerNode, LayerPlace, LayerTag } from './layer-tree-model.ts';
 
 export type LayersProps = {
   nodes: readonly LayerNode[];
@@ -59,8 +61,14 @@ export type LayersProps = {
   onRename?(id: string, commit: Commit<string>): void;
   /** value: where the moved layers stand now; from: where they stood. */
   onMove?(commit: Commit<readonly LayerPlace[]>): void;
-  onHide?(id: string, commit: Commit<boolean>): void;
-  onLock?(id: string, commit: Commit<boolean>): void;
+  /**
+   * Hidden or shown: one commit for each act, however many layers it changes (the eye: its row; ⇧ ⌘ H or the menu:
+   * every chosen row). `value` lists each layer with its state after, `from` with its own state before, in one order: a
+   * list of one for one row. Every one is hidden unless every one is hidden already, then every one is shown.
+   */
+  onHide?(commit: Commit<readonly LayerFlag[]>): void;
+  /** Locked or unlocked, as onHide: one commit for each act, a list of every layer it changes. */
+  onLock?(commit: Commit<readonly LayerFlag[]>): void;
   /** Solo is a way of looking, not a change: not a commit. */
   solo?: string | null;
   onSolo?(id: string | null): void;
@@ -104,6 +112,8 @@ function scrollingBox(own: HTMLElement | null): HTMLElement | null {
 /** A kind the consumer did not map: its own key as its name, a plain icon, the group's hue. */
 const unmapped = (key: string): LayerKind => ({ name: key, icon: LayersIcon, hue: 'group' });
 
+/** Two taps on a name this close (ms) are a double tap: under a finger, a rename. */
+const DOUBLE_TAP = 350;
 /** How long a drag rests over a folded group before it opens. */
 const OPEN_AFTER = 600;
 /** The most a drag near the tree's top or foot scrolls it in a frame. */
@@ -272,25 +282,18 @@ export function Layers(props: LayersProps): JSX.Element {
   };
 
   // ------------------------------------------------------------------------------------------- the changes
+  // One act, one commit, every layer it changes in it (each with its own state before), so one undo puts all back.
   const hideAll = (ids: readonly string[]): void => {
     const onHide = latest.current.onHide;
     if (!onHide || !ids.length) return;
-    const to = !ids.every((id) => index.get(id)?.node.hidden);
-    const gesture = nextGesture('set');
-    for (const id of ids) {
-      const from = Boolean(index.get(id)?.node.hidden);
-      if (from !== to) onHide(id, { value: to, from, gesture, label: to ? words.hide : words.show });
-    }
+    const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node.hidden));
+    onHide({ value, from, gesture: nextGesture('set'), label: on ? words.hide : words.show });
   };
   const lockAll = (ids: readonly string[]): void => {
     const onLock = latest.current.onLock;
     if (!onLock || !ids.length) return;
-    const to = !ids.every((id) => index.get(id)?.node.locked);
-    const gesture = nextGesture('set');
-    for (const id of ids) {
-      const from = Boolean(index.get(id)?.node.locked);
-      if (from !== to) onLock(id, { value: to, from, gesture, label: to ? words.lock : words.unlock });
-    }
+    const { value, from, on } = flagged(ids, (id) => Boolean(index.get(id)?.node.locked));
+    onLock({ value, from, gesture: nextGesture('set'), label: on ? words.lock : words.unlock });
   };
   const saidMove = (next: readonly LayerNode[], id: string): void => {
     const after = indexTree(next).get(id);
@@ -631,6 +634,9 @@ export function Layers(props: LayersProps): JSX.Element {
     const el = (target as Element | null)?.closest?.<HTMLElement>('.pu-layerrow[role="treeitem"]');
     return el && tree.current?.contains(el) ? (el.dataset.id ?? null) : null;
   };
+  // Under a finger a rename is a double tap on the name (two taps on one row's name within DOUBLE_TAP ms); a second
+  // single tap does nothing, so a tap to check a row or the start of a scroll never raises the keyboard.
+  const lastTap = useRef<{ id: string; at: number } | null>(null);
   const onClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     if (swallowClick.current) {
       swallowClick.current = false;
@@ -638,15 +644,29 @@ export function Layers(props: LayersProps): JSX.Element {
     }
     const id = rowOf(event.target);
     if (id === null || renaming === id) return;
-    // Under a finger a tap on the one chosen row renames it.
-    if (lastPointer.current === 'touch' && selected.length === 1 && selected[0] === id && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
-      startRename(id);
-      return;
+    const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey;
+    if (lastPointer.current === 'touch') {
+      const onName = Boolean((event.target as Element).closest('.pu-layerrow__name'));
+      const was = lastTap.current;
+      const now = performance.now();
+      lastTap.current = onName ? { id, at: now } : null;
+      if (plain && onName && was && was.id === id && now - was.at <= DOUBLE_TAP) {
+        lastTap.current = null;
+        startRename(id);
+        return;
+      }
     }
     setFocused(id);
+    // A press on the one chosen row changes nothing: no choice is sent again.
+    if (plain && selected.length === 1 && selected[0] === id) {
+      anchor.current = id;
+      return;
+    }
     choose(id, event);
   };
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    // A finger's double tap is heard by its taps, on the name only (above).
+    if (lastPointer.current === 'touch') return;
     const id = rowOf(event.target);
     if (id !== null && !(event.target as Element).closest('.pu-layerrow__twist, .pu-layerrow__act')) startRename(id);
   };
