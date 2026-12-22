@@ -580,6 +580,19 @@ test('a rename left for another control keeps the name and leaves the keyboard t
   await rename('a', 'Apple');
   act(() => byId('elsewhere').focus());
   same(dom.document.activeElement, byId('elsewhere'));
+  // As a browser does it: while the field is being left nothing has the keyboard yet, and a row that took it then would
+  // keep it from what was pressed.
+  await rename('a', 'Apricot');
+  let taken = 0;
+  rowEl('a')!.focus = () => void (taken += 1);
+  Object.defineProperty(dom.document, 'activeElement', { configurable: true, get: () => dom.document.body });
+  try {
+    fire(fieldNow()!, new dom.FocusEvent('focusout', { bubbles: true, relatedTarget: byId('elsewhere') }));
+  } finally {
+    delete (dom.document as { activeElement?: unknown }).activeElement;
+  }
+  assert.ok(fieldNow() === null, 'ended');
+  assert.equal(taken, 0);
   await rename('b', 'Berry');
   click(byId('open'));
   same(dom.document.activeElement, m.find('.pu-layers__input'));
@@ -589,7 +602,7 @@ test('a rename left for another control keeps the name and leaves the keyboard t
   await rename('d', 'Dune');
   press(fieldNow()!, 'Enter');
   assert.equal(active(), 'd');
-  assert.deepEqual(names(got), ['a: Alpha → Apple', 'b: Bravo → Berry', 'f: Foxtrot → Fig', 'd: Delta → Dune']);
+  assert.deepEqual(names(got), ['a: Alpha → Apple', 'a: Alpha → Apricot', 'b: Bravo → Berry', 'f: Foxtrot → Fig', 'd: Delta → Dune']);
 });
 
 test('the registry’s own Rename line puts its row into renaming, and the menu closing does not end it', async () => {

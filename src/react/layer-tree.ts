@@ -464,6 +464,7 @@ export function Layers(props: LayersProps): JSX.Element {
     }
     // Another row is being renamed already: this one only gives up its name.
     if (askedNow.current !== id) return;
+    broughtIn.current = null;
     setRenaming(null);
     // Left for another control (a field elsewhere, the find): the keyboard stays where it went.
     if (!wentTo.current) wantFocus.current = true;
