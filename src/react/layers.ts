@@ -257,6 +257,12 @@ export function openedFrom(surface: Element, focused: Element): HTMLElement | nu
   return at as HTMLElement | null;
 }
 
+/** What opened the layer that `node` stands in, when it stands in one that says so: where focus can go once both are gone. */
+export function openedBy(node: Element): Element | null {
+  const layer = stacks.get(node.ownerDocument)?.entries.findLast((entry) => entry.read().surface()?.contains(node));
+  return layer?.read().opener?.() ?? null;
+}
+
 /** How many layers are open in `doc` (for tests, and for a part that defers to an open one). */
 export function layersOpen(doc: Document): number {
   return stacks.get(doc)?.entries.length ?? 0;

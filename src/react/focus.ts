@@ -180,6 +180,20 @@ export function leaveFocus(surface: HTMLElement | null | undefined): void {
   surface.focus({ preventScroll: true });
 }
 
+/** ⇥ pressed inside `root`, a modal surface: after its last stop comes its first, and before its first its last. */
+export function holdTab(event: { key: string; shiftKey: boolean; defaultPrevented: boolean; preventDefault(): void }, root: HTMLElement): void {
+  if (event.key !== 'Tab' || event.defaultPrevented) return;
+  const stops = focusables(root);
+  const at = root.ownerDocument.activeElement;
+  const k = stops.findIndex((stop) => stop === at);
+  // What has the focus may be no stop itself (the surface, a list's option): then what stands after it, or before it.
+  const side = event.shiftKey ? 2 /* DOCUMENT_POSITION_PRECEDING */ : 4; /* DOCUMENT_POSITION_FOLLOWING */
+  const more = k < 0 ? Boolean(at && root.contains(at) && stops.some((stop) => at.compareDocumentPosition(stop) & side)) : event.shiftKey ? k > 0 : k < stops.length - 1;
+  if (more) return;
+  event.preventDefault();
+  stops[event.shiftKey ? stops.length - 1 : 0]?.focus();
+}
+
 /** Whether focus is in `el`, or was lost with it (on the body or nowhere). */
 export function focusIsIn(doc: Document, el: Element | null): boolean {
   const at = doc.activeElement;

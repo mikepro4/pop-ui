@@ -119,6 +119,10 @@ export type SheetSteer = {
   /** The system's Back closes it though it is not modal: it stays while the page under it is used, and Back would
    *  otherwise leave the page. */
   takesBack?: boolean;
+  /** A press on a modal sheet's scrim, in place of closing it. */
+  scrim?(): void;
+  /** What the sheet's own element says of itself over what a sheet says: another role, a heading of its own that names it. */
+  says?: Readonly<Record<string, string | undefined>>;
 };
 export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -173,7 +177,7 @@ export function resisted(height: number, low: number, high: number): number {
 }
 
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
-const lessMotion = (view: Window | null | undefined): boolean => Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+export const lessMotion = (view: Window | null | undefined): boolean => Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const isField = (el: Element | null): boolean => Boolean(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el as HTMLElement).isContentEditable));
 
 // Whether this render is on the client after hydration: a sheet is drawn at the end of the body only then, so a server
@@ -195,7 +199,7 @@ function scrolledUnder(pressed: Element, body: Element | null): boolean {
 }
 
 /** The theme, density, direction and language in force at `from`, as attributes for a part drawn elsewhere. */
-function scopeAt(from: Element | null): Record<string, string> {
+export function scopeAt(from: Element | null): Record<string, string> {
   const out: Record<string, string> = {};
   if (!from) return out;
   for (const name of ['data-theme', 'data-density', 'dir', 'lang']) {
@@ -206,7 +210,7 @@ function scopeAt(from: Element | null): Record<string, string> {
 }
 
 /** What opened each open sheet, by its element: where focus goes when a sheet opened from it outlives it. */
-const openers = new WeakMap<Element, Opener>();
+export const openers = new WeakMap<Element, Opener>();
 
 function SheetBase(props: SheetProps): JSX.Element | null {
   const {
@@ -633,6 +637,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       'data-side': aside ? 'end' : undefined,
       'data-pu-sheet': '',
       style: { '--pu-sheet-bottom': `${bottom}px` } as Record<string, string>,
+      ...steer?.says,
       ...ownEvents({ onKeyDown }),
     },
     aside
@@ -676,7 +681,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
                   onClick: () => {
                     if (!latest.current.open) return;
                     leaveFocus(sheet.current);
-                    close();
+                    if (steering.current?.scrim) steering.current.scrim();
+                    else close();
                   },
                   // The scrim stands for nothing: a finger's hold on it opens no menu, the phone's or ours.
                   onContextMenu: preventMenu,
