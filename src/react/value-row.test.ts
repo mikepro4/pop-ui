@@ -468,3 +468,41 @@ test('⇧ F10 on a line of the diamond’s menu does not open the row’s menu, 
   await act(async () => key(line, 'keydown', 'Escape'));
   t.unmount();
 });
+
+// K with the keyboard on a consumer's own control.
+async function pressK(control: ReturnType<typeof h>, more: Record<string, unknown> = {}, presses: { repeat?: boolean; metaKey?: boolean }[] = [{}]) {
+  let keys = 0;
+  const t = mountTree(h(ValueRow.Custom, { label: 'Own', onKey: () => void (keys += 1), ...more, children: control }));
+  const el = t.q('.pu-value-row__control > *');
+  await act(async () => el.focus());
+  const prevented: boolean[] = [];
+  for (const press of presses) {
+    const event = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'k', ...press });
+    await act(async () => void el.dispatchEvent(event));
+    prevented.push(event.defaultPrevented);
+  }
+  t.unmount();
+  return { keys, prevented };
+}
+
+test('Custom: K on a control that takes no letters is the row’s key, once however long it is held', async () => {
+  assert.deepEqual(await pressK(h('button', null, 'Own'), {}, [{}, { repeat: true }, { repeat: true }]), { keys: 1, prevented: [true, false, false] });
+  assert.deepEqual(await pressK(h('input', { type: 'checkbox' })), { keys: 1, prevented: [true] });
+  assert.deepEqual(await pressK(h('button', null, 'Own'), {}, [{ metaKey: true }]), { keys: 0, prevented: [false] });
+});
+
+test('Custom: K typed into a text, a list or editable words of the consumer’s own is the letter', async () => {
+  for (const [what, control] of Object.entries({
+    input: h('input', null),
+    textarea: h('textarea', null),
+    select: h('select', null, h('option', null, 'Kind')),
+    contenteditable: h('div', { contentEditable: true, suppressContentEditableWarning: true, tabIndex: 0 }, 'Words'),
+  }))
+    assert.deepEqual(await pressK(control), { keys: 0, prevented: [false] }, what);
+});
+
+test('Custom: K in a row that is off makes no key, nor where the control answered it itself', async () => {
+  assert.equal((await pressK(h('button', null, 'Own'), { disabled: true })).keys, 0);
+  assert.equal((await pressK(h('button', null, 'Own'), { disabled: 'Locked' })).keys, 0);
+  assert.equal((await pressK(h('button', { onKeyDown: (event: { preventDefault(): void }) => event.preventDefault() }, 'Own'))).keys, 0);
+});

@@ -22,8 +22,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { announce } from './announce.ts';
-import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
+import { FIELD_COMMANDS, fieldWords, refusedWords, relabel } from './field-commands.ts';
+import { useFrameMessages } from './frame-messages.ts';
 import { forgetAnswer, isDragging, swallowNextClick, wasAnswered } from './hold.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { Menu, type MenuEntry, type MenuItem } from './menu.ts';
@@ -114,7 +114,7 @@ const FIELD_ID = 'pu-field';
 
 // ------------------------------------------------------------------------------------------------- the field
 
-export { typedFieldAt };
+export { FIELD_COMMANDS, typedFieldAt };
 
 /** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
 function keyboardPoint(element: Element): { x: number; y: number } {
@@ -122,120 +122,6 @@ function keyboardPoint(element: Element): { x: number; y: number } {
   const x = isRtl(element) ? box.right - 16 : box.left + 16;
   return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
 }
-
-type Typed = HTMLInputElement | HTMLTextAreaElement;
-const isTyped = (el: Element): el is Typed => el.localName === 'input' || el.localName === 'textarea';
-
-/** The text chosen in a field (or the page's selection inside an editable element). */
-function chosenText(field: HTMLElement): string {
-  if (isTyped(field)) {
-    try {
-      return field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
-    } catch {
-      // A number field has no selection to read.
-      return '';
-    }
-  }
-  return field.ownerDocument.getSelection()?.toString() ?? '';
-}
-
-/** Puts `text` in place of what is chosen in a field, and tells the page (and React) the field changed. */
-function replaceChosen(field: HTMLElement, text: string): void {
-  if (field.closest('[inert]') || (isTyped(field) && (field.readOnly || field.disabled))) return;
-  if (isTyped(field)) {
-    try {
-      field.setRangeText(text, field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, 'end');
-    } catch {
-      // A number field: no range to set; the whole value is replaced.
-      field.value = text;
-    }
-  } else {
-    const selection = field.ownerDocument.getSelection();
-    const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
-    if (!range || !field.contains(range.commonAncestorContainer)) return;
-    range.deleteContents();
-    const node = field.ownerDocument.createTextNode(text);
-    range.insertNode(node);
-    range.setStartAfter(node);
-    range.collapse(true);
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-  }
-  field.dispatchEvent(new (field.ownerDocument.defaultView!.Event)('input', { bubbles: true }));
-}
-
-function clipboardOf(element: Element): Clipboard | undefined {
-  return element.ownerDocument.defaultView?.navigator?.clipboard;
-}
-
-function fieldElement(target: MenuTarget): HTMLElement | null {
-  return typedFieldAt(target.element);
-}
-
-/** Always defined, usable in any menu: field.cut, field.copy, field.paste, field.select-all. */
-export const FIELD_COMMANDS: Readonly<Record<string, Command>> = {
-  'field.cut': {
-    label: 'Cut',
-    keys: '⌘ X',
-    enabled: (t) => {
-      const field = fieldElement(t);
-      return Boolean(field && chosenText(field) && !(isTyped(field) && (field.readOnly || field.type === 'password')));
-    },
-    run: (t) => {
-      const field = fieldElement(t);
-      if (!field) return;
-      const text = chosenText(field);
-      void clipboardOf(field)?.writeText(text).then(
-        () => replaceChosen(field, ''),
-        () => undefined,
-      );
-    },
-  },
-  'field.copy': {
-    label: 'Copy',
-    keys: '⌘ C',
-    enabled: (t) => {
-      const field = fieldElement(t);
-      return Boolean(field && chosenText(field) && !(isTyped(field) && field.type === 'password'));
-    },
-    run: (t) => {
-      const field = fieldElement(t);
-      if (field) void clipboardOf(field)?.writeText(chosenText(field)).catch(() => undefined);
-    },
-  },
-  'field.paste': {
-    label: 'Paste',
-    keys: '⌘ V',
-    enabled: (t) => {
-      const field = fieldElement(t);
-      return Boolean(field && !(isTyped(field) && field.readOnly));
-    },
-    run: (t) => {
-      const field = fieldElement(t);
-      if (!field) return;
-      const refused = (): void => announce(refusedWords.get(field.ownerDocument)?.() ?? 'Paste with the keys', field.ownerDocument);
-      const reading = clipboardOf(field)?.readText?.();
-      if (!reading) {
-        refused();
-        return;
-      }
-      reading.then((text) => replaceChosen(field, text), refused);
-    },
-  },
-  'field.select-all': {
-    label: 'Select all',
-    keys: '⌘ A',
-    run: (t) => {
-      const field = fieldElement(t);
-      if (!field) return;
-      if (isTyped(field)) field.select();
-      else field.ownerDocument.getSelection()?.selectAllChildren(field);
-    },
-  },
-};
-
-/** What Paste says when the browser keeps the clipboard, by document: given by the provider from the words in force. */
-const refusedWords = new WeakMap<Document, () => string>();
 
 // ---------------------------------------------------------------------------------------------- the registry
 
@@ -792,14 +678,4 @@ export function useContextMenu(): { open(element: Element, at?: { x: number; y: 
 /** Whether a provider is above: a part that would answer a press itself defers to it. */
 export function useMenuProvider(): boolean {
   return useContext(ProviderContext) !== null;
-}
-
-/** The field's four lines in the words in force. */
-function fieldWords(words: FrameMessages): Readonly<Record<string, string>> {
-  return { 'field.cut': words.cut, 'field.copy': words.copy, 'field.paste': words.paste, 'field.select-all': words.selectAll };
-}
-
-/** Lines whose id has words of its own (the field's) take them. */
-function relabel(lines: readonly MenuEntry[], words: Readonly<Record<string, string>>): readonly MenuEntry[] {
-  return lines.map((entry) => ('type' in entry || !(entry.id in words) ? entry : { ...entry, label: words[entry.id]! }));
 }

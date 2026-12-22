@@ -2,6 +2,7 @@
 // of the values and their hooks; each later family adds its own field when it lands. A family whose words only its
 // own parts need keeps them in a module of its own and takes a replacement here (`ease`: the easing parts';
 // `timeline`: the timeline's; `picture`: the picture's parts'; `frame`: the editor's frame).
+import type { ChoiceMessages } from './choice-messages.ts';
 import type { EaseMessages } from './ease-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
@@ -70,6 +71,8 @@ export type Messages = {
   layers?: Partial<LayersMessages>;
   /** The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions); theirs are in looking-messages.ts. */
   looking?: Partial<LookingMessages>;
+  /** The words of choosing and typing (Segmented, Select, Switch, Checkbox, the text fields); theirs are in choice-messages.ts. */
+  choices?: Partial<ChoiceMessages>;
 };
 
 export const MESSAGES: Messages = {

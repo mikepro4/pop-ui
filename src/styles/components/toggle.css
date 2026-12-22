@@ -1,0 +1,299 @@
+/*
+ * Switch and Checkbox. The native checkbox lies unseen over its drawn track or box, in a target of the scope's height;
+ * what is drawn follows the checkbox itself (:checked), so it is right before any script runs. The label is part of
+ * the target, 8 px from the control (before it, with the control at the line's far end, when the label is first).
+ *
+ *   off        the track at fill 3 with its thumb in ink 2 at the start; the box at fill 3 with an even ring of ink 3
+ *   on         the accent fill; the thumb white at the end; a white tick
+ *   mixed      a switch's thumb in the middle of a track that is off; a box on the accent fill with a white dash
+ *   hover      the track or box one step up
+ *   pressed    the thumb 2 px wider; the box gives by the scope's press scale
+ *   focus      the ring inside the track's or the box's edge: the accent when off, white on the accent
+ *   disabled   the control at 40%, the label in the disabled ink
+ *   keyed      a switch that is on takes the key colour in place of the accent, its thumb dark
+ *   error      an even 1 px ring of the danger colour inside the track or the box (the focus ring over it)
+ *   loading    a still well of the track's or the box's size
+ *
+ * The track is a true pill and the thumb a true circle, whatever corner the theme draws.
+ */
+
+@layer pop-ui.components {
+  .pu-toggle__line {
+    display: flex;
+    align-items: flex-start;
+    justify-self: start;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  [data-label-first] > .pu-toggle__line {
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+
+  .pu-toggle__lead {
+    display: block;
+    min-width: 0;
+  }
+
+  .pu-toggle__end {
+    display: block;
+    flex: none;
+  }
+
+  .pu-toggle__target {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: var(--pu-value-height);
+  }
+
+  /* With no words beside it, the target is a finger's by itself, the control at its start. */
+  .pu-toggle__end:only-child > .pu-toggle__target {
+    justify-items: start;
+    min-width: var(--pu-target);
+  }
+
+  [data-label-first] > .pu-toggle__line > .pu-toggle__end:only-child {
+    margin-inline-start: auto;
+  }
+
+  .pu-toggle__input {
+    position: absolute;
+    inset: 0;
+    z-index: var(--pu-z-raised);
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  .pu-toggle__text {
+    display: grid;
+    gap: 2px;
+    align-content: center;
+    min-height: var(--pu-value-height);
+    min-width: 0;
+  }
+
+  .pu-toggle__label {
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / 1.35 var(--pu-font-sans);
+  }
+
+  [data-disabled] > .pu-toggle__line .pu-toggle__label {
+    color: var(--pu-ink-off);
+  }
+
+  [data-disabled] > .pu-toggle__line .pu-toggle__target {
+    opacity: 0.4;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the switch */
+
+  .pu-switch__track {
+    position: relative;
+    display: block;
+    width: var(--pu-switch-w);
+    height: var(--pu-switch-h);
+    border-radius: calc(var(--pu-switch-h) / 2);
+    corner-shape: round;
+    background: var(--pu-fill-3);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-switch__thumb {
+    --pu-switch-thumb: calc(var(--pu-switch-h) - 4px);
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    width: var(--pu-switch-thumb);
+    height: var(--pu-switch-thumb);
+    border-radius: calc(var(--pu-switch-h) / 2);
+    corner-shape: round;
+    background: var(--pu-ink-2);
+    transition:
+      inset-inline-start var(--pu-duration-fast) var(--pu-ease-out),
+      width var(--pu-duration-press) var(--pu-ease-out),
+      background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-toggle__input:checked + .pu-switch__track {
+    background: var(--pu-accent-fill);
+  }
+
+  .pu-toggle__input:checked + .pu-switch__track > .pu-switch__thumb {
+    inset-inline-start: calc(100% - var(--pu-switch-thumb) - 2px);
+    background: var(--pu-on-accent);
+  }
+
+  .pu-switch[data-keyed] .pu-toggle__input:checked + .pu-switch__track {
+    background: var(--pu-key-mark);
+  }
+
+  .pu-switch[data-keyed] .pu-toggle__input:checked + .pu-switch__track > .pu-switch__thumb {
+    background: var(--pu-over-ground);
+  }
+
+  .pu-switch[data-state="mixed"] .pu-switch__thumb {
+    inset-inline-start: calc(50% - var(--pu-switch-thumb) / 2);
+  }
+
+  .pu-toggle__line:hover > .pu-toggle__end .pu-toggle__input:not(:checked, :disabled, [aria-disabled]) + .pu-switch__track {
+    background: linear-gradient(var(--pu-well-hover), var(--pu-well-hover)), var(--pu-fill-3);
+  }
+
+  .pu-switch:not([data-keyed]) > .pu-toggle__line:hover .pu-toggle__input:checked:not(:disabled, [aria-disabled]) + .pu-switch__track {
+    background: var(--pu-accent-fill-hover);
+  }
+
+  /* Pressed, the thumb is 2 px wider toward where it will go. */
+  .pu-toggle__line:active .pu-toggle__input:not(:disabled, [aria-disabled]) + .pu-switch__track > .pu-switch__thumb {
+    width: calc(var(--pu-switch-thumb) + 2px);
+  }
+
+  .pu-toggle__line:active .pu-toggle__input:checked:not(:disabled, [aria-disabled]) + .pu-switch__track > .pu-switch__thumb {
+    inset-inline-start: calc(100% - var(--pu-switch-thumb) - 4px);
+  }
+
+  /* -------------------------------------------------------------------------------------------- the checkbox */
+
+  .pu-checkbox__box {
+    display: grid;
+    place-items: center;
+    width: var(--pu-checkbox-box);
+    height: var(--pu-checkbox-box);
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-fill-3);
+    box-shadow: inset 0 0 0 1px var(--pu-ink-3);
+    transition:
+      background-color var(--pu-duration-fast) var(--pu-ease-colour),
+      scale var(--pu-duration-press) var(--pu-ease-out);
+  }
+
+  .pu-toggle__input:is(:checked, :indeterminate) + .pu-checkbox__box {
+    background: var(--pu-accent-fill);
+    box-shadow: none;
+    color: var(--pu-on-accent);
+  }
+
+  .pu-toggle__line:hover .pu-toggle__input:not(:checked, :indeterminate, :disabled, [aria-disabled]) + .pu-checkbox__box {
+    background: linear-gradient(var(--pu-well-hover), var(--pu-well-hover)), var(--pu-fill-3);
+  }
+
+  .pu-toggle__line:hover .pu-toggle__input:is(:checked, :indeterminate):not(:disabled, [aria-disabled]) + .pu-checkbox__box {
+    background: var(--pu-accent-fill-hover);
+  }
+
+  .pu-toggle__line:active .pu-toggle__input:not(:disabled, [aria-disabled]) + .pu-checkbox__box {
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-checkbox__tick {
+    display: none;
+    width: 12px;
+    height: 12px;
+  }
+
+  .pu-toggle__input:checked:not(:indeterminate) + .pu-checkbox__box > .pu-checkbox__tick {
+    display: block;
+  }
+
+  .pu-checkbox__dash {
+    display: none;
+    width: 8px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+
+  .pu-toggle__input:indeterminate + .pu-checkbox__box > .pu-checkbox__dash {
+    display: block;
+  }
+
+  .pu-checkbox-group {
+    display: grid;
+    gap: var(--pu-tool-gap);
+    justify-items: start;
+  }
+
+  /* --------------------------------------------------------------------------------------------------- focus */
+
+  .pu-switch[data-wrong] .pu-switch__track,
+  .pu-checkbox[data-wrong] .pu-checkbox__box {
+    box-shadow: inset 0 0 0 1px var(--pu-danger);
+  }
+
+  /* The unseen checkbox has the focus; its track or box shows the ring inside its edge. */
+  .pu-toggle__input:focus-visible + .pu-switch__track,
+  .pu-toggle__input:focus-visible + .pu-checkbox__box {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  .pu-toggle__input[data-pu-focus="on-accent"]:focus-visible + .pu-switch__track,
+  .pu-toggle__input[data-pu-focus="on-accent"]:focus-visible + .pu-checkbox__box {
+    box-shadow: var(--pu-focus-ring-on-accent);
+  }
+
+  /* ------------------------------------------------------------------------------------------------- loading */
+
+  .pu-switch[data-state="loading"] .pu-switch__track,
+  .pu-checkbox[data-state="loading"] .pu-toggle__input + .pu-checkbox__box {
+    background: var(--pu-fill-2);
+    box-shadow: none;
+  }
+
+  .pu-switch[data-state="loading"] .pu-switch__thumb,
+  .pu-checkbox[data-state="loading"] .pu-toggle__input + .pu-checkbox__box > * {
+    visibility: hidden;
+  }
+
+  /* A contrast theme takes the fills away: an edge round each, on in the system's highlight. */
+  @media (forced-colors: active) {
+    .pu-switch__track,
+    .pu-checkbox__box {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+
+    .pu-switch__thumb {
+      background: ButtonText;
+      forced-color-adjust: none;
+    }
+
+    .pu-toggle__input:is(:checked, :indeterminate) + .pu-checkbox__box,
+    .pu-switch .pu-toggle__input:checked + .pu-switch__track {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+
+    .pu-switch .pu-toggle__input:checked + .pu-switch__track > .pu-switch__thumb {
+      background: HighlightText;
+    }
+
+    .pu-switch[data-state="loading"] .pu-toggle__input + .pu-switch__track,
+    .pu-checkbox[data-state="loading"] .pu-toggle__input + .pu-checkbox__box {
+      background: Canvas;
+    }
+
+    .pu-switch[data-wrong] .pu-switch__track,
+    .pu-checkbox[data-wrong] .pu-checkbox__box {
+      outline-width: 2px;
+      outline-offset: -2px;
+    }
+
+    .pu-toggle__input:focus-visible + .pu-switch__track,
+    .pu-toggle__input:focus-visible + .pu-checkbox__box {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    [data-disabled] > .pu-toggle__line .pu-toggle__label {
+      color: GrayText;
+    }
+  }
+}

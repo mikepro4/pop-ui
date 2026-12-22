@@ -7,6 +7,7 @@ import {
   Fragment,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -18,12 +19,14 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
-import type { MenuEntry } from './menu.ts';
+import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
+import { RowContext, type RowAround } from './row-context.ts';
 import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { LongPressHandlers } from './use-long-press.ts';
@@ -101,6 +104,8 @@ type Shell = {
   tap?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
   /** The row in its one-line touch form, whose tap opens the Dial. */
   dial?: boolean;
+  /** K with the keyboard on the control is the row's key (a number's track calls it itself). */
+  keysControl?: boolean;
   /** Drawn after the row: the sheet with its Dial. */
   extra?: ReactNode;
 };
@@ -151,6 +156,12 @@ function useKeyUnderPointer(onKey: (() => void) | undefined, off: boolean) {
     },
     onPointerLeave: leave,
   };
+}
+
+/** K with nothing held beside it, anywhere but in text being typed or a native list, which take the letter. */
+function isRowKey(event: ReactKeyboardEvent<HTMLElement>): boolean {
+  const target = event.target as Element;
+  return (event.key === 'k' || event.key === 'K') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && target.localName !== 'select' && !typedFieldAt(target);
 }
 
 function drawRow(shell: Shell): JSX.Element {
@@ -210,7 +221,13 @@ function drawRow(shell: Shell): JSX.Element {
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
           // In a text field being typed in, inside a provider, the provider's menu holds the field's lines and then the
           // row's; outside one the menu keys open the row's (the keyboard's only way to it).
-          if (!inside(event) || !isMenuKey(event) || event.defaultPrevented || (own.joined && field.typing(event))) return;
+          if (!inside(event) || event.defaultPrevented) return;
+          if (shell.keysControl && parts.onKey && !off && isRowKey(event)) {
+            event.preventDefault();
+            parts.onKey();
+            return;
+          }
+          if (!isMenuKey(event) || (own.joined && field.typing(event))) return;
           event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
           own.show(placeAt(at), at);
@@ -427,6 +444,27 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
   });
 }
 
+/** One step of the way to a line: its id, and which it is of the lines of its level that share that id. */
+type Step = { id: string; nth: number; of: number };
+
+const sharing = (entries: readonly MenuEntry[], id: string): MenuItem[] => entries.filter((entry): entry is MenuItem => !('type' in entry) && entry.id === id);
+
+/**
+ * The line at the end of a way through a menu and its submenus: ids are a level's own, so two submenus may each hold an
+ * "auto". Nothing when the way is not there any more, or as many lines no longer share an id as did.
+ */
+function lineAt(entries: readonly MenuEntry[], way: readonly Step[]): MenuItem | undefined {
+  let level: readonly MenuEntry[] = entries;
+  let found: MenuItem | undefined;
+  for (const { id, nth, of } of way) {
+    const same = sharing(level, id);
+    found = same.length === of ? same[nth] : undefined;
+    if (!found) return undefined;
+    level = found.items ?? [];
+  }
+  return found;
+}
+
 /** The row's housing around a control of your own: the name resets it on a double-click and scrubs nothing. */
 function CustomRow(props: CustomRowProps): JSX.Element {
   const messages = useMessages();
@@ -437,9 +475,31 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   const keyLine: MenuEntry[] = props.onKey
     ? [{ id: 'key', label: props.keyed === 'here' ? messages.deleteKeyframe : messages.addKeyframe, keys: 'K', disabled: !!props.disabled, onSelect: props.onKey }]
     : [];
-  const lines: readonly MenuEntry[] = Array.isArray(props.menu)
+  // A text field of the row may be being typed in as the menu opens over it: a line of the row's begins from what was
+  // typed, so that is committed first, as its own step.
+  const [typing] = useState<RowAround['typing']>(() => new Set());
+  const settled = (entries: readonly MenuEntry[], above: readonly Step[] = []): readonly MenuEntry[] =>
+    entries.map((entry) => {
+      if ('type' in entry) return entry;
+      const same = sharing(entries, entry.id);
+      const way = [...above, { id: entry.id, nth: same.indexOf(entry), of: same.length }];
+      const run = (): void => {
+        // The commit is drawn before the line runs, and the line that runs is the one drawn then: a callback made
+        // before it would still hold the value from before.
+        flushSync(() => {
+          for (const keep of typing) keep();
+        });
+        const now = lineAt(latestEntries.current, way) ?? entry;
+        if (!isOff(now)) now.onSelect?.();
+      };
+      return { ...entry, ...(entry.onSelect ? { onSelect: run } : {}), ...(entry.items ? { items: settled(entry.items, way) } : {}) };
+    });
+  const entries: readonly MenuEntry[] = Array.isArray(props.menu)
     ? props.menu
     : [{ id: 'reset', label: messages.resetToDefault, disabled: !!props.disabled || !props.onReset, onSelect: () => props.onReset?.() }, ...keyLine];
+  const latestEntries = useRef(entries);
+  latestEntries.current = entries;
+  const lines = settled(entries);
   const off = !!props.disabled;
   let state: ValueState = off ? 'disabled' : props.keyed === 'here' ? 'keyed' : props.keyed === 'some' ? 'between' : 'rest';
   if (state === 'rest' && props.linked) state = 'linked';
@@ -448,6 +508,16 @@ function CustomRow(props: CustomRowProps): JSX.Element {
   const own = useRowMenu(root, props.menu === false ? false : lines, props.label, focusable, false);
   // A text field of the consumer's control is always a field.
   const field = useFieldTyping(() => null);
+  // What a control of POP UI's reads of the row it stands in: its name, what the row says, keyed, off, its menu.
+  const said = describe(props, changed, messages);
+  const latestLines = useRef(lines);
+  latestLines.current = props.menu === false ? [] : lines;
+  const { keyed = 'none', disabled = false } = props;
+  const says = said !== '';
+  const around = useMemo<RowAround>(
+    () => ({ nameId, saidId: says ? aboutId : undefined, keyed, disabled, lines: () => latestLines.current, typing }),
+    [nameId, aboutId, says, keyed, disabled, typing],
+  );
   return drawRow({
     parts: props,
     state,
@@ -455,9 +525,10 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     messages,
     nameId,
     aboutId,
-    said: describe(props, changed, messages),
+    said,
+    keysControl: true,
     name: off || !props.onReset ? {} : { onDoubleClick: () => props.onReset?.() },
-    control: props.children,
+    control: h(RowContext.Provider, { value: around }, props.children),
     rootRef: (element: HTMLDivElement | null) => {
       root.current = element;
       const outer = props.ref;

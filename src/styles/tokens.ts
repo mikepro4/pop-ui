@@ -333,6 +333,11 @@ export const TOKENS = [
   '--pu-layersrail-tile',
   '--pu-layersrail-gap',
   '--pu-layersrail-inner',
+  '--pu-segmented-pad',
+  '--pu-switch-w',
+  '--pu-switch-h',
+  '--pu-checkbox-box',
+  '--pu-textarea-least',
   '--pu-ink-3',
   '--pu-well',
   '--pu-well-hover',
@@ -446,6 +451,16 @@ export const TOKENS = [
   '--pu-librarybrowser-most-dense',
   '--pu-librarybrowser-gap',
   '--pu-librarybrowser-cols',
+  '--pu-segmented-inset',
+  '--pu-select-pad',
+  '--pu-select-most',
+  '--pu-switch-thumb',
+  '--pu-field-pad',
+  '--pu-textarea-rows',
+  '--pu-field-lines',
+  '--pu-textarea-line',
+  '--pu-textarea-pad',
+  '--pu-field-beside',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];
