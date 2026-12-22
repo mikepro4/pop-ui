@@ -142,8 +142,10 @@ function FontList(props: ListProps): JSX.Element {
     if (opened.current || !pitch || !sc || !el) return;
     opened.current = true;
     if (props.begun || chosenAt < 0) return;
+    // How far down the rows begin, read once, before anything is scrolled: the popover is drawn a little smaller while it
+    // opens, and thousands of rows of scroll measured so would be a screen out.
+    const above = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
     const middle = (): void => {
-      const above = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
       sc.scrollTop = Math.max(0, Math.round(above + (chosenAt + 0.5) * pitch - sc.clientHeight / 2));
     };
     middle();

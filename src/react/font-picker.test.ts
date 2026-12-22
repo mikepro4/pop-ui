@@ -142,6 +142,28 @@ test('a sheet that grows as it opens keeps the chosen family in its middle, unti
   resize.undo();
 });
 
+test('measured again while the popover is still opening, drawn smaller than it is, the chosen family is in the middle all the same', () => {
+  const proto = dom.HTMLElement.prototype;
+  const rect = proto.getBoundingClientRect;
+  const tall = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')!;
+  const at = 0.97;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const r = rect.call(this);
+    if (this.classList.contains('pu-fontpicker__rows')) return { ...r, top: r.top * at } as DOMRect;
+    return this.classList.contains('pu-fontpicker__scroll') ? ({ ...r, top: 0, height: 320 * at } as DOMRect) : r;
+  };
+  Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pu-fontpicker__scroll') ? 320 : tall.get!.call(this); } });
+  const resize = fakeResize();
+  const list = many(1000);
+  setup('C', list, {}, list[900]!.family);
+  press(field());
+  resize.fire(one('.pu-fontpicker__scroll'));
+  assert.equal(one('.pu-fontpicker__scroll').scrollTop, 900 * 32 + 16 - 160);
+  resize.undo();
+  proto.getBoundingClientRect = rect;
+  Object.defineProperty(proto, 'offsetHeight', tall);
+});
+
 // -------------------------------------------------------------------------------------------------------- faces
 
 type Load = { family: string; done(name: string | null): Promise<void>; fail(): Promise<void>; cancelled: boolean };
