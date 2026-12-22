@@ -12,9 +12,9 @@
 // (`form="popover"`), the same browser is a small surface for picking one thing beside what opened it.
 //
 // Under the search one line of chips narrows the open kind to one of its groups, and a row for each of its filters cuts
-// that another way (library-strip.ts); the thing that is on now has a ring, and the browser opens at it. What it shows
-// is worked out in library-model.ts, which rows are drawn in library-window.ts, and the second press of a double press
-// is stopped in second-press.ts.
+// that another way (library-strip.ts); the thing that is on now has a ring, and the browser opens at it. A tile is drawn in
+// library-tile.ts and a thing's details in library-details.ts; what is shown is worked out in library-model.ts, which rows
+// are drawn in library-window.ts, and the second press of a double press is stopped in second-press.ts.
 //
 // In a sheet too low for all of it (a phone turned) the title, the kinds and those lines scroll away with the grid, and
 // the search stays over it.
@@ -33,11 +33,10 @@ import {
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, CloseIcon, FilterIcon, SearchIcon } from '../icons/icons.ts';
+import { CloseIcon, FilterIcon, SearchIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
@@ -48,15 +47,16 @@ import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import { endKey, ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
-import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, showsAbout, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
+import { Details } from './library-details.ts';
+import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
+import { LibraryTile } from './library-tile.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
-import { LiveLimit, useLive, type PictureState } from './live-limit.ts';
+import { LiveLimit, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
 import { askKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { MenuEntry } from './menu-lines.ts';
-import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
 import { useInsets, type Insets } from './safe-area.ts';
@@ -1341,213 +1341,6 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         createElement('div', { ref: setPane, className: 'pu-librarybrowser__scroll', tabIndex: -1 }, notFound ?? gridEl, notThere, detailsView),
         footEl,
       ),
-    ),
-  );
-}
-
-// ----------------------------------------------------------------------------------------------------- a tile
-
-type TileProps<T extends LibraryItem> = {
-  item: T;
-  kindLabel: string;
-  stop: boolean;
-  /** The thing that is on now. */
-  isOn: boolean;
-  shape: Shape;
-  touch: boolean;
-  added: boolean;
-  bookmarked: boolean;
-  canBookmark: boolean;
-  words: LookingMessages;
-  /** Why it cannot be added yet, in words; null when it can. */
-  coming: string | null;
-  lines: readonly MenuEntry[] | false;
-  renderPicture: LibraryBrowserProps<T>['renderPicture'];
-  onFocus(): void;
-  onPress(event: ReactMouseEvent): void;
-  onAdd(keepOpen: boolean, event?: ReactMouseEvent): void;
-  onDetails(): void;
-  onBookmark(): void;
-};
-
-/** One item in the grid: a gridcell, its picture flat in its well, its name (a press: the details) and about. */
-function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
-  const { item, words, shape, coming } = t;
-  const id = useId();
-  // A row of small starts holds a picture and a name; the popover's cards too, whose name needs the whole line.
-  const small = shape === 'compact' || shape === 'small';
-  const cell = useRef<HTMLDivElement | null>(null);
-  const [focused, setFocused] = useState(false);
-  // The pointer on it: its own, so a pointer that comes and goes draws this tile again and no other.
-  const [hot, setHot] = useState(false);
-  const { live, ref: liveRef } = useLive(!t.touch && !coming && (hot || focused), { near: true });
-  const off = coming === null ? {} : { disabled: coming };
-  const own: MenuEntry[] = [
-    { id: 'add', label: item.opens ? words.open : words.add, keys: '↵', ...off, onSelect: () => t.onAdd(false) },
-    ...(item.opens ? [] : [{ id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', ...off, onSelect: () => t.onAdd(true) }]),
-    { id: 'details', label: words.details, keys: 'Space', ...off, onSelect: () => t.onDetails() },
-    ...(t.canBookmark ? [{ id: 'bookmark', label: t.bookmarked ? words.bookmarked : words.bookmark, keys: 'B', checked: t.bookmarked, onSelect: () => t.onBookmark() }] : []),
-  ];
-  const more = t.lines === false ? [] : t.lines;
-  const owned = useOwnMenu(cell, more.length ? [...own, { type: 'separator' }, ...more] : own, 'library-item', { name: item.name });
-  const stopInner = (event: ReactMouseEvent): void => event.stopPropagation();
-  // Its second line: what it is, or why it is not here yet when that was said in words.
-  const about = showsAbout(shape) ? ((typeof item.coming === 'string' ? item.coming : item.about) ?? null) : null;
-  return createElement(
-    'div',
-    {
-      ref: cell,
-      role: 'gridcell',
-      className: 'pu-librarybrowser__tile',
-      'data-item': item.id,
-      'data-hot': hot || undefined,
-      'data-added': t.added || undefined,
-      'data-live': live || undefined,
-      'data-current': t.isOn || undefined,
-      'data-coming': coming === null ? undefined : '',
-      'aria-current': t.isOn ? 'true' : undefined,
-      'aria-disabled': coming === null ? undefined : true,
-      'aria-selected': t.stop,
-      'aria-labelledby': `${id}-name ${id}-kind`,
-      'aria-describedby': [coming !== null && `${id}-coming`, about !== null && typeof item.coming !== 'string' && `${id}-about`].filter(Boolean).join(' ') || undefined,
-      tabIndex: t.stop ? 0 : -1,
-      // Only what happens on the tile itself: a press on a line of its menu (drawn at the end of the body, inside this
-      // tile in React's tree) is the menu's, never the tile's add.
-      ...ownEvents({
-      ...owned.handlers,
-      onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
-        if (isMenuKey(event) && event.target === event.currentTarget) {
-          event.preventDefault();
-          event.stopPropagation();
-          owned.show(placeAt(event.currentTarget), event.currentTarget);
-        }
-      },
-      onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
-        // While the grid scrolls, what passes under a resting pointer is not hovered.
-        if (event.pointerType !== 'touch' && !event.currentTarget.closest('[data-scrolling]')) setHot(true);
-      },
-      onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
-        owned.handlers.onPointerLeave(event);
-        setHot(false);
-      },
-      onFocus: (event: { target: EventTarget; currentTarget: EventTarget }) => {
-        if (event.target !== event.currentTarget) return;
-        setFocused(true);
-        t.onFocus();
-      },
-      onBlur: () => setFocused(false),
-      onClick: (event: ReactMouseEvent) => t.onPress(event),
-      }),
-    },
-    createElement(
-      'div',
-      { className: coming === null ? 'pu-librarybrowser__well' : 'pu-librarybrowser__well pu-skeleton', ref: liveRef },
-      coming === null ? createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, t.renderPicture(item, { live, near: true, large: false })) : null,
-      t.added ? createElement('span', { className: 'pu-librarybrowser__tick', 'data-pu-round': '', 'aria-hidden': true }, createElement(CheckIcon)) : null,
-    ),
-    createElement(
-      'div',
-      { className: 'pu-librarybrowser__meta' },
-      createElement(
-        'div',
-        { className: 'pu-librarybrowser__line' },
-        createElement(
-          'button',
-          { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', title: item.name, onClick: (event: ReactMouseEvent) => {
-            // What only opens something is a whole tile of one act; so is a start, whose name is its picture's caption.
-            if (item.opens || shape === 'compact') return;
-            stopInner(event);
-            t.onDetails();
-          } },
-          item.isNew ? createElement('span', { className: 'pu-librarybrowser__new', 'data-pu-round': '', 'aria-label': words.isNew }) : null,
-          createElement('span', { id: `${id}-name`, className: 'pu-librarybrowser__word' }, item.name),
-        ),
-        createElement(
-          'span',
-          { className: 'pu-librarybrowser__end' },
-          item.facts && shape !== 'compact' ? createElement('span', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
-          t.touch || small || coming !== null
-            ? null
-            : createElement(
-                'span',
-                { className: 'pu-librarybrowser__acts' },
-                t.canBookmark
-                  ? createElement(IconButton, {
-                      icon: t.bookmarked ? BookmarkFilledIcon : BookmarkIcon,
-                      label: t.bookmarked ? words.bookmarked : words.bookmark,
-                      keys: 'B',
-                      pressed: t.bookmarked,
-                      tabIndex: -1,
-                      onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-                        stopInner(event);
-                        t.onBookmark();
-                      },
-                    })
-                  : null,
-                shape === 'dense'
-                  ? null
-                  : createElement(Button, {
-                      tone: 'quiet',
-                      tabIndex: -1,
-                      keys: '↵',
-                      onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-                        stopInner(event);
-                        t.onAdd(false, event);
-                      },
-                      children: item.opens ? words.open : words.add,
-                    }),
-              ),
-        ),
-      ),
-      about === null ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, about),
-      coming === null ? null : createElement('span', { id: `${id}-coming`, hidden: true }, coming),
-      createElement('span', { id: `${id}-kind`, hidden: true }, t.kindLabel),
-    ),
-    owned.menu,
-  );
-}
-
-// ------------------------------------------------------------------------------------------------- the details
-
-type DetailsProps<T extends LibraryItem> = {
-  item: T;
-  kindLabel: string;
-  words: LookingMessages;
-  touch: boolean;
-  renderPicture: LibraryBrowserProps<T>['renderPicture'];
-  renderDetails: LibraryBrowserProps<T>['renderDetails'];
-  onLike: LibraryBrowserProps<T>['onLike'];
-  refEl: { current: HTMLDivElement | null };
-  onBack(): void;
-  onAdd(event: ReactMouseEvent): void;
-};
-
-/** One thing large, in place of the grid: Back, its picture live, its name, about and facts, and Add. */
-function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element {
-  const { item, words } = d;
-  const { live, ref: liveRef } = useLive(true, { near: true });
-  return createElement(
-    'div',
-    { ref: d.refEl, role: 'region', 'aria-label': item.name, tabIndex: -1, className: 'pu-librarybrowser__details' },
-    createElement(
-      'div',
-      { className: 'pu-librarybrowser__detailshead', onKeyDownCapture: pressOnce },
-      createElement(IconButton, { icon: ChevronLeftIcon, label: words.back, keys: 'Esc', onClick: () => d.onBack() }),
-      createElement('span', { className: 'pu-librarybrowser__crumb' }, d.kindLabel),
-    ),
-    createElement(
-      'div',
-      { className: 'pu-librarybrowser__large', ref: liveRef },
-      d.renderDetails ? d.renderDetails(item, { live, near: true, large: true }) : createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, d.renderPicture(item, { live, near: true, large: true })),
-    ),
-    createElement('h2', { className: 'pu-librarybrowser__title' }, item.name),
-    item.about ? createElement('p', { className: 'pu-librarybrowser__text' }, item.about) : null,
-    item.facts ? createElement('p', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
-    createElement(
-      'div',
-      { className: 'pu-librarybrowser__detailsfoot', onKeyDownCapture: pressOnce },
-      d.onLike ? createElement(Button, { tone: 'quiet', keys: '⌘ ↵', onClick: () => d.onLike?.(item), children: words.moreLikeIt }) : null,
-      createElement(Button, { tone: 'chosen', keys: '↵', ...(item.coming ? { disabled: true } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => d.onAdd(event), children: item.opens ? words.open : words.add }),
     ),
   );
 }
