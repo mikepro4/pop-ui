@@ -38,6 +38,7 @@
 @import "./components/transport.css";
 @import "./components/timeline.css";
 @import "./components/beats.css";
+@import "./components/markers.css";
 @import "./components/frame.css";
 @import "./components/handle.css";
 @import "./components/lights.css";

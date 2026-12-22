@@ -20,8 +20,11 @@ export type { KeyEasingSlot, KeyPopoverProps } from '../react/key-popover.ts';
 export { FoldStrip } from '../react/fold-strip.ts';
 export type { FoldStripProps, StripSpan } from '../react/fold-strip.ts';
 export type { TimelineMessages } from '../react/timeline-messages.ts';
-// What stands on a timeline's moments: a tempo's beats, with their arithmetic, which needs neither React nor a page.
-// Their words are MOMENTS_MESSAGES, replaced through MessagesProvider's `moments`.
+// What stands on a timeline's moments: markers and the span that loops; a tempo's beats, with their arithmetic, which
+// needs neither React nor a page. Their words are MOMENTS_MESSAGES, replaced through MessagesProvider's `moments`.
+export { Markers } from '../react/markers.ts';
+export type { Marker, MarkersActs, MarkersProps, WorkArea } from '../react/markers.ts';
+export type { MarkerField } from '../react/marker-popover.ts';
 export { Beats } from '../react/beats.ts';
 export type { BeatsProps } from '../react/beats.ts';
 export { beatsIn, nearestBeat, offBeat } from '../time/beats.ts';

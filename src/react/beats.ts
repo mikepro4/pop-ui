@@ -1,7 +1,7 @@
 'use client';
 // Beats: a tempo on the timeline. The ruler draws its ticks and numbers its bars (the Timeline reads them from here),
 // one repeating paint carries them faintly through every lane, whatever is dragged holds to them, and each cut given is
-// marked on the ruler as on the beat or off it. The mathematics is in the time entry (beatsIn, nearestBeat, offBeat);
+// marked on the ruler as on the beat or off it. The mathematics is in time/beats.ts, apart from React and the page;
 // finding a tempo in a sound is the application's.
 import { createElement as h, Fragment, useContext, useRef, type CSSProperties, type JSX } from 'react';
 import { nearestBeat, offBeat, readTempo, type Tempo } from '../time/beats.ts';

@@ -37,6 +37,9 @@ export function madeLong(marker: Marker, long: number): Marker {
   return long > SAME ? { ...rest, long: stored(long) } : rest;
 }
 
+/** The longest a marker can be: up to the end of the length, or as long as it is already where it runs past it. */
+export const longest = (marker: Marker, length: number): number => stored(Math.max(length - marker.t, marker.long ?? 0));
+
 /** A marker in a hue; undefined takes its hue away. */
 export function hued(marker: Marker, hue: Marker['hue']): Marker {
   const { hue: _was, ...rest } = marker;
@@ -105,6 +108,13 @@ export function withEnd(area: WorkArea, end: 'from' | 'to', t: number, fps: numb
   return { from: Math.min(still, gives), to: Math.max(still, gives) };
 }
 
+/** Which end of the span now is the one that was taken hold of: past the other end, it has become that one. */
+export function movedEnd(began: WorkArea, end: 'from' | 'to', now: WorkArea): 'from' | 'to' {
+  const still = end === 'from' ? began.to : began.from;
+  if (Math.abs(now.to - still) < SAME) return 'from';
+  return Math.abs(now.from - still) < SAME ? 'to' : end;
+}
+
 /** The whole span moved: as long as it was, and no farther than the length lets it. */
 export function movedArea(area: WorkArea, by: number, fps: number, length: number): WorkArea {
   const from = momentOf(area.from + clamp(by, -area.from, length - area.to), fps, length);
@@ -130,7 +140,7 @@ export type Tab = {
 /** Flags nearer than this stand on one moment to the eye, and their marks side by side. */
 const ONE_PX = 3;
 /** The least room a word is worth drawing in, and what a tab near the lanes' end should have to stand after its line. */
-const WORD_PX = 28;
+const WORD_PX = 34;
 const TAIL_PX = 56;
 /** A mark's width, with the gap after it. */
 export const NUB_PX = 9;
@@ -167,5 +177,8 @@ export function tabsOf(markers: readonly Marker[], pps: number, length: number):
   return tabs;
 }
 
-/** A tab in the room it has: a mark, once that is too little for a word. */
-const shared = (tab: Tab, room: number, pps: number): Tab => ({ ...tab, room, nub: tab.nub || room * pps - tab.step * NUB_PX < WORD_PX });
+/** A tab in the room it has, `aside` pixels from its line: a mark, once that is too little for a word. */
+const shared = (tab: Tab, room: number, pps: number, aside = 0): Tab => ({ ...tab, room, nub: tab.nub || room * pps - tab.step * NUB_PX - aside < WORD_PX });
+
+/** A tab that stands `aside` pixels from its line, clear of something over it; null where there is no room for a mark. */
+export const asideOf = (tab: Tab, aside: number, pps: number): Tab | null => (tab.room * pps - tab.step * NUB_PX - aside < NUB_PX ? null : shared(tab, tab.room, pps, aside));

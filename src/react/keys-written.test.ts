@@ -27,6 +27,7 @@ import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
@@ -55,6 +56,9 @@ function Told(): null {
   return null;
 }
 const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } }, menus: { window: ['none'] }, window: 'window' });
+/** A Timeline with a marker and a span that loops. */
+const marked = (): ReactNode =>
+  h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' }), h(Markers, { key: 'm', markers: [{ id: 'm', t: 1.5, name: 'Lands' }], onMarkersCommit: noop, workArea: { from: 0.5, to: 1 }, onWorkAreaCommit: noop })] } as never);
 
 type Stage = {
   part: string;
@@ -87,6 +91,8 @@ const STAGES: Stage[] = [
   { part: 'Timeline, the ruler', files: ['timeline-lines.ts', 'timeline.ts'], at: '[data-pu-key="b"]', menu: '[data-pu-ruler]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [BAR, { kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' })] } as never) },
   { part: 'Timeline, a name', menuOnly: true, files: ['timeline-lines.ts', 'timeline-rows.ts'], at: '[data-pu-name]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 0.5, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop } as never) },
   { part: 'Timeline, a row’s diamond', files: ['timeline-rows.ts'], menuOnly: true, at: '[data-pu-name]', menu: '[data-pu-name] .pu-keyframe', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop } as never) },
+  { part: 'Markers, a flag', files: ['markers.ts'], menuOnly: true, at: '.pu-markers__tab', tree: () => marked() },
+  { part: 'Markers, the ruler', files: ['markers.ts', 'timeline-lines.ts'], menuOnly: true, at: '.pu-timeline__ruler', tree: () => marked() },
   { part: 'Transport in a Timeline', files: ['transport.ts'], at: '[data-pu-key="b"]', menu: 'none', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 0.5, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: h(Timeline.Transport, { playing: false, onPlay: noop, loop: false, onLoop: noop }) } as never) },
   { part: 'Layers', files: ['layer-tree.ts', 'layer-row.ts'], at: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: { t: { name: 'Text', icon: Icon, hue: 1 } }, selected: ['a'], onSelect: noop, onRename: noop, onHide: noop, onLock: noop, onDelete: noop, path: true } as never) },
   { part: 'Card', files: ['card.ts'], at: '.pu-card__press', tree: () => h(Card, { name: 'Box', picture: () => null, onOpen: noop, onRename: noop }) },

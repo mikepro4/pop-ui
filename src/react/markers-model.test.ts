@@ -2,7 +2,7 @@
 // and leaves the others alone, a span that is turned about and never under a frame, and flags that share the ruler.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areaIn, changed, endOf, hued, inPlaceOf, madeLong, markersIn, momentOf, movedArea, nextName, NUB_PX, putBack, sameArea, tabsOf, withEnd, type Marker, type WorkArea } from './markers-model.ts';
+import { areaIn, asideOf, changed, endOf, hued, inPlaceOf, longest, madeLong, markersIn, momentOf, movedArea, movedEnd, nextName, NUB_PX, putBack, sameArea, tabsOf, withEnd, type Marker, type WorkArea } from './markers-model.ts';
 
 const RATES = [23.976, 24, 25, 29.97, 30, 59.94, 60, 120];
 const mark = (id: string, t: number, more: Partial<Marker> = {}): Marker => ({ id, t, name: id.toUpperCase(), ...more });
@@ -61,12 +61,15 @@ test('a length and a hue are there or not at all: a moment again has no length o
   assert.ok(!('hue' in hued({ ...a, hue: 4 }, undefined)));
   assert.equal(endOf(a), 1);
   assert.equal(endOf({ ...a, long: 0.5 }), 1.5);
+  assert.equal(endOf({ ...a, long: -0.5 }), 1, 'a length under nought, from data that was not checked, is none');
+  assert.deepEqual([longest(mark('a', 2), 3.36), longest(mark('a', 2, { long: 5 }), 3), longest(mark('a', 4), 3)], [1.36, 5, 0], 'with no dust; and what runs past the end already is as long as it is');
 });
 
 test('the markers of a length are those inside it, by their moments; two of one frame as they are given', () => {
   const list = [mark('late', 5), mark('b', 2), mark('first', 0), mark('a', 2), mark('end', 4), mark('nowhere', NaN), mark('early', -1)];
   assert.deepEqual(markersIn(list, 4).map((m) => m.id), ['first', 'b', 'a', 'end']);
   assert.deepEqual(markersIn(list, 5).map((m) => m.id), ['first', 'b', 'a', 'end', 'late'], 'there again when the scene is longer');
+  assert.equal(markersIn([mark('end', momentOf(17 / 3, 24, 17 / 3))], 17 / 3).length, 1, 'one at an end that is stored a millionth past it');
 });
 
 test('one that goes leaves its place to the next, else to the one before', () => {
@@ -109,7 +112,25 @@ test('an end of the span goes to a frame, turns the span about past the other en
     const kept = withEnd(one, 'to', one.to, fps, 4);
     assert.ok(sameArea(kept, one), `${fps}: a frame long is let be`);
   }
+  // A frame between two moments as they are stored may be a millionth short of one, and one moment may be two numbers.
+  assert.deepEqual(withEnd({ from: 0, to: 0.066667 }, 'from', 0.1, 30, 4), { from: 0.066667, to: 0.1 }, 'a frame past the other end is past it');
+  assert.equal(withEnd({ from: 0, to: 2 / 30 }, 'from', 2 / 30, 30, 4).from, 0.033333, 'the same moment, given as a fraction: no span of nothing');
   assert.deepEqual(withEnd({ from: 0.1, to: 2 }, 'to', 3, 24, 4), { from: 0.1, to: 3 }, 'an end that is not moved stays as it was given, off its frame too');
+});
+
+test('an end taken past the other has become that one, whatever is dragged and however far', () => {
+  const area: WorkArea = { from: 1, to: 3 };
+  for (const [end, t, now] of [
+    ['from', 0.5, 'from'],
+    ['from', 2.9, 'from'],
+    ['from', 3, 'from'],
+    ['from', 3.5, 'to'],
+    ['to', 3.5, 'to'],
+    ['to', 1, 'to'],
+    ['to', 0.5, 'from'],
+    ['to', 0, 'from'],
+  ] as const)
+    assert.equal(movedEnd(area, end, withEnd(area, end, t, 24, 4)), now, `${end} at ${t}`);
 });
 
 test('the whole span moves as long as it was, and stops at the ends of the length', () => {
@@ -124,6 +145,8 @@ test('the whole span moves as long as it was, and stops at the ends of the lengt
     assert.equal(Math.round((area.to - area.from) * fps), frames, `${fps}: as long as it was`);
   }
   assert.ok(sameArea({ from: 1, to: 2 }, { from: 1, to: 2 }) && !sameArea({ from: 1, to: 2 }, null) && sameArea(null, null));
+  assert.ok(!sameArea({ from: 1, to: 2 }, { from: 1, to: 2.5 }) && !sameArea({ from: 1, to: 2 }, { from: 0.5, to: 2 }));
+  assert.ok(sameArea({ from: 1, to: 2 }, { from: 1.000001, to: 1.999999 }), 'a millionth is how it is stored, not a change');
 });
 
 test('each name has the room up to the next flag; with none for a word it is a mark, and those of one moment stand side by side', () => {
@@ -137,7 +160,7 @@ test('each name has the room up to the next flag; with none for a word it is a m
   const same = tabsOf(at(1, 1, 1.01, 3), 100, 4);
   assert.deepEqual(same.map((x) => [x.step, x.nub]), [[0, true], [1, true], [2, false], [0, false]]);
   assert.equal(same[2]!.room, 2);
-  assert.ok(same[2]!.room * 100 - 2 * NUB_PX > 28);
+  assert.ok(same[2]!.room * 100 - 2 * NUB_PX > 34);
   const crowd = tabsOf(at(...Array.from({ length: 12 }, () => 2)), 100, 4);
   assert.deepEqual(crowd.map((x) => x.step), [0, 1, 2, 3, 4, 5, 6, 7, 7, 7, 7, 7], 'past eight they lie on one another');
 });
@@ -149,7 +172,17 @@ test('near the end of the lanes a name stands before its line, and shares the ga
   assert.deepEqual(a, { room: 0.5, nub: false, before: false, step: 0 }, 'half the gap for each');
   assert.deepEqual(tabsOf(at(4), 100, 4)[0], { room: 4, nub: false, before: true, step: 0 }, 'all the room there is, when it is alone');
   assert.equal(tabsOf(at(3.5), 100, 4)[0]!.before, false, 'room enough after it');
+  assert.deepEqual([3.55, 3.57].map((t) => tabsOf(at(t), 100, 4)[0]!.before), [false, true], '56 pixels are enough, with the lanes’ margin');
   const close = tabsOf(at(3.9, 4), 100, 4);
   assert.deepEqual(close.map((x) => [x.before, x.nub]), [[false, true], [false, true]], 'no more room before it than after: it stays, a mark');
   assert.deepEqual(tabsOf([], 100, 4), []);
+});
+
+test('a name that stands aside for what is over it keeps the room that is left: a mark, or nothing at all', () => {
+  const [tab] = tabsOf([mark('a', 1), mark('b', 2)], 100, 4) as [ReturnType<typeof tabsOf>[number]];
+  assert.deepEqual(asideOf(tab, 20, 100), tab, 'eighty pixels: a word');
+  assert.deepEqual(asideOf(tab, 70, 100), { ...tab, nub: true }, 'thirty: a mark');
+  assert.ok(asideOf(tab, 95, 100) === null, 'five: it stays where it is');
+  assert.deepEqual(asideOf({ ...tab, step: 2 }, 20, 100), { ...tab, step: 2 }, 'the marks before it take their share');
+  assert.equal(asideOf({ ...tab, step: 2 }, 50, 100)?.nub, true);
 });

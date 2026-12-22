@@ -1,0 +1,329 @@
+// Markers and the span that loops under a finger, which reaches farther than what it touches is wide: a tap is of the
+// nearest thing, a drag takes what is chosen, or a grip, and on anything else it is the playhead's; a hold opens the menu
+// a right click does; and what a browser makes of a tap afterwards takes the keyboard nowhere.
+import { dom, key, pointer } from './dom.test-helper.ts';
+import { wait } from './clock.test-helper.ts';
+import { cleanup } from './render.test-helper.ts';
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, createElement as h, type ReactNode } from 'react';
+import { down, focused, laid, mark, move, open, PPS, said, tap, up, xAt, type Given, type Page } from './markers.test-helper.ts';
+
+let relay: (() => void) | null = null;
+afterEach(() => {
+  relay?.();
+  relay = null;
+  cleanup();
+});
+
+const touch = { pointerType: 'touch' };
+/** Below the ruler, 28 px tall here, and still within a finger's reach of it. */
+const UNDER = { ...touch, y: 40 };
+const last = <T>(list: readonly T[]): T => list.at(-1)!;
+const scope = (page: ReactNode): ReactNode => h('div', { 'data-density': 'touch' }, page);
+/** A page under a finger, with everything on its ruler laid out. */
+async function phone(given: Given = {}): Promise<Page> {
+  relay = laid();
+  const p = open({ wrap: scope, ...given });
+  await wait(5);
+  return p;
+}
+const ruler = (p: Page): HTMLElement => p.m.find('.pu-timeline__ruler')!;
+const lane = (p: Page): HTMLElement => p.m.find('[data-pu-lane="opacity"]')!;
+const chosen = (p: Page): string[] => p.m.all('.pu-markers__flag[data-chosen], .pu-workarea[data-chosen]').map((el) => el.dataset.puMarker ?? 'loop');
+const sheet = (p: Page): boolean => p.m.find('.pu-sheet .pu-markerpopover') !== null;
+const words = (): string[] => [...dom.document.querySelectorAll('.pu-sheetmenu__word')].map((el) => el.textContent!);
+const drag = async (el: Element, from: number, to: number, more: object = touch): Promise<void> => {
+  await down(el, from, more);
+  await move((from + to) / 2, more);
+  await move(to, more);
+  await up(to, more);
+};
+
+test('a tap chooses a flag and brings the playhead to it; a tap on the one that is chosen opens its sheet', async () => {
+  const p = await phone({ markers: [mark('a', 1, { name: 'Lands' }), mark('b', 2.5)] });
+  const rings: unknown[] = [];
+  const focus = p.tab('a').focus;
+  p.tab('a').focus = function (this: HTMLElement, options?: FocusOptions) {
+    rings.push((options as { focusVisible?: boolean }).focusVisible);
+    focus.call(this, options);
+  };
+  await tap(p.tab('a'), xAt(1) + 6, touch);
+  assert.deepEqual(rings, [false], 'and no ring for a hand, though nothing had the focus before');
+  assert.deepEqual(chosen(p), ['a']);
+  assert.deepEqual(p.told.times, [[1, 'jump']]);
+  assert.equal(focused(), 'a');
+  assert.ok(!sheet(p));
+  // Its name stands beside the playhead's flag now; a finger on the name opens it.
+  await wait(520);
+  assert.deepEqual(words(), [], 'a finger that has lifted holds nothing: no menu comes of it');
+  await tap(p.tab('a'), xAt(1) + 34, touch);
+  assert.ok(sheet(p));
+  assert.equal(p.told.times.length, 1, 'and moves nothing');
+  assert.equal(p.told.markers.length + p.told.inputs.length, 0);
+});
+
+test('two quick taps in one place open the flag that was there: the playhead that came to it is not what the second one is of', async () => {
+  const p = await phone({ markers: [mark('a', 1, { name: 'Lands' }), mark('b', 2.5)], timeline: { defaultZoom: 2 } });
+  const zoom = (): number => parseFloat(p.m.find('.pu-timeline__sheet')!.style.getPropertyValue('--pu-timeline-pps'));
+  const was = zoom();
+  await tap(p.tab('a'), xAt(1) + 6, touch);
+  await tap(p.m.find('.pu-timeline__flag')!, xAt(1) + 8, touch);
+  assert.ok(sheet(p));
+  assert.equal(p.told.times.length, 1);
+  assert.ok(was > 0 && zoom() === was, 'nor a double tap of the lanes, which would fit them');
+  p.m.unmount();
+  // Two taps on two flags are one on each, however near each other they are.
+  const q = await phone({ markers: [mark('a', 1), mark('b', 1.1)] });
+  await tap(q.tab('a'), xAt(1) + 3, touch);
+  await tap(q.tab('b'), xAt(1.1) + 24, touch);
+  assert.deepEqual(chosen(q), ['b']);
+  assert.ok(!sheet(q));
+});
+
+test('after a tap the mouse events a browser makes of it take the focus nowhere: it stays on the flag, or in the sheet that opened', async () => {
+  const lift = (el: Element, cancelable: boolean): Event => {
+    const event = new dom.Event('touchend', { bubbles: true, cancelable });
+    el.dispatchEvent(event);
+    return event;
+  };
+  const click = (el: Element): Event => {
+    const event = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    el.dispatchEvent(event);
+    return event;
+  };
+  const p = await phone({ markers: [mark('a', 1), mark('b', 2.5)] });
+  await tap(p.tab('a'), xAt(1) + 6, touch);
+  await act(async () => assert.ok(lift(p.tab('a'), true).defaultPrevented, 'stopped at its source'));
+  // Where the browser lets nothing be stopped, the click is, and the focus put back.
+  await tap(p.tab('b'), xAt(2.5) + 6, touch);
+  await act(async () => {
+    lift(p.tab('b'), false);
+    (dom.document.activeElement as HTMLElement).blur();
+    assert.ok(click(p.m.find('.pu-timeline__flag')!).defaultPrevented);
+  });
+  assert.equal(focused(), 'b');
+  assert.equal(p.told.times.length, 2);
+  await wait(520);
+  await tap(p.tab('b'), xAt(2.5) + 34, touch);
+  assert.ok(sheet(p));
+  await act(async () => {
+    lift(p.tab('b'), false);
+    click(p.tab('b'));
+  });
+  await wait(20);
+  assert.ok(sheet(p), 'the click does not fall on what is behind it');
+  assert.ok(dom.document.activeElement!.closest('.pu-sheet'));
+});
+
+test('a drag moves only the flag that is chosen, with its time in the loupe; from any other it scrubs the playhead', async () => {
+  const p = await phone({ markers: [mark('a', 1), mark('b', 2.5)], time: 0, props: { snap: false } });
+  await drag(p.tab('a'), xAt(1) + 6, xAt(1.5) + 6);
+  assert.equal(p.told.markers.length + p.told.inputs.length, 0);
+  assert.deepEqual(p.told.times.map(([, how]) => how), ['scrub']);
+  assert.deepEqual(chosen(p), [], 'and chooses nothing');
+
+  await tap(p.tab('b'), xAt(2.5) + 6, touch);
+  p.set({ time: 0 });
+  await down(p.tab('b'), xAt(2.5) + 6, touch);
+  await move(xAt(2.5) + 6 + 5, touch);
+  assert.equal(p.told.inputs.length, 0, 'eight pixels of slop');
+  await move(xAt(2.5) + 6 + PPS / 2, touch);
+  const loupe = p.m.find('.pu-timeline__loupe')!;
+  assert.ok(!loupe.hidden);
+  assert.equal(loupe.textContent, '3.00 s');
+  await up(xAt(2.5) + 6 + PPS / 2, touch);
+  assert.ok(loupe.hidden);
+  assert.deepEqual(p.told.markers.map((c) => [c.label, c.value.map((m) => m.t)]), [['Move marker', [1, 3]]]);
+  assert.equal(said(), 'Move marker, 3.00 seconds');
+});
+
+test('of flags whose targets overlap a tap is of the nearest, and of the playhead’s own flag when that is it: then the press is the ruler’s', async () => {
+  const p = await phone({ markers: [mark('a', 1), mark('b', 1.125), mark('c', 3)], time: 3.9 });
+  // Two marks, 23 px apart: each has 44 px to the touch, and the one drawn last lies over the other's.
+  await tap(p.tab('b'), xAt(1) + 11, touch);
+  assert.deepEqual(chosen(p), ['a']);
+  p.set({ time: 3.9 });
+  await tap(p.tab('a'), xAt(1.125) - 4, touch);
+  assert.deepEqual(chosen(p), ['b']);
+  assert.deepEqual(p.told.times, [[1, 'jump'], [1.125, 'jump']]);
+  // The playhead 12 px before c, whose target reaches under its flag.
+  p.set({ time: 3 - 12 / PPS });
+  await wait(520);
+  await tap(p.m.find('.pu-timeline__flag')!, xAt(3) - 4, touch);
+  assert.equal(last(p.told.times)[1], 'scrub');
+  assert.deepEqual(chosen(p), []);
+  assert.equal(p.told.markers.length, 0);
+});
+
+test('a grip of the loop is taken as it is, within 28 px of it; one under a name is still in reach: a tap is of the name, a drag of the grip', async () => {
+  const p = await phone({ area: { from: 1, to: 2 }, props: { snap: false } });
+  // Eleven pixels to the left of a grip 6 px wide.
+  await drag(ruler(p), xAt(1) - 3 - 11, xAt(0.5) - 3 - 11);
+  assert.deepEqual(p.told.areas.map((c) => [c.label, c.value]), [['Loop start', { from: 0.5, to: 2 }]]);
+  await drag(ruler(p), xAt(2) + 3 + 11, xAt(2.5) + 3 + 11);
+  assert.deepEqual(last(p.told.areas).value, { from: 0.5, to: 2.5 });
+  // Farther off, it is the ruler's.
+  await drag(ruler(p), xAt(2.5) + 3 + 30, xAt(3) + 33);
+  assert.equal(p.told.areas.length, 2);
+  assert.equal(p.told.times.length, 1);
+  p.m.unmount();
+
+  const q = await phone({ area: { from: 1, to: 2 }, markers: [mark('a', 2, { name: 'Lands' })], props: { snap: false } });
+  await drag(q.tab('a'), xAt(2) + 8, xAt(2.5) + 8);
+  assert.deepEqual(q.told.areas.map((c) => c.value), [{ from: 1, to: 2.5 }]);
+  assert.equal(q.told.markers.length, 0, 'the name over it was not chosen');
+  q.set({ area: { from: 1, to: 2 } });
+  await tap(q.tab('a'), xAt(2) + 8, touch);
+  assert.deepEqual(chosen(q), ['a']);
+  // Chosen, the name is the nearer of the two.
+  q.set({ time: 0 });
+  await drag(q.tab('a'), xAt(2) + 8, xAt(3) + 8);
+  assert.deepEqual(q.told.markers.map((c) => c.value[0]!.t), [3]);
+});
+
+test('the whole loop goes with a finger once it is chosen: until then a finger inside it scrubs', async () => {
+  const p = await phone({ area: { from: 1, to: 3 }, props: { snap: false } });
+  await drag(p.loop('area'), xAt(2), xAt(2.5));
+  assert.equal(p.told.areas.length, 0);
+  assert.deepEqual(p.told.times.map(([, how]) => how), ['scrub']);
+  await tap(p.loop('from'), xAt(1) - 3, touch);
+  assert.deepEqual(chosen(p), ['loop']);
+  assert.equal(last(p.told.times)[0], 1);
+  p.set({ time: 0 });
+  await drag(p.loop('area'), xAt(2), xAt(2.5));
+  assert.deepEqual(p.told.areas.map((c) => [c.label, c.value]), [['Move the loop range', { from: 1.5, to: 3.5 }]]);
+});
+
+test('a finger reaches a flag from under the ruler too, over a lane with nothing on it: only then is the page kept from scrolling', async () => {
+  const p = await phone({ markers: [mark('a', 2.5), mark('k', 1)], props: { snap: false } });
+  const lands = (el: Element): boolean => {
+    const event = new dom.Event('touchstart', { bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await down(lane(p), xAt(2.5) + 6, UNDER);
+  assert.ok(!lands(lane(p)), 'nothing chosen: a drag there scrolls');
+  await up(xAt(2.5) + 6, UNDER);
+  assert.deepEqual(chosen(p), ['a']);
+  p.set({ time: 0 });
+  await wait(520);
+  await down(lane(p), xAt(2.5) + 6, UNDER);
+  assert.ok(lands(lane(p)), 'a drag there moves it');
+  await move(xAt(3) + 6, UNDER);
+  await up(xAt(3) + 6, UNDER);
+  assert.deepEqual(p.told.markers.map((c) => c.value[0]!.t), [3]);
+  assert.equal(p.told.times.length, 1);
+  // One that is not chosen: a finger that sets out from there is the page's, and scrubs nothing.
+  await drag(lane(p), xAt(1) + 6, xAt(1.5) + 6, UNDER);
+  assert.deepEqual([p.told.times.length, p.told.scrubs.length, p.told.markers.length], [1, 0, 1]);
+  // Seventeen pixels under it, and on a key, a finger is the lane's.
+  for (const [el, y] of [[lane(p), 45], [p.m.find('[data-pu-key="k"]')!, 40]] as const) {
+    await down(el, xAt(1) + 6, { ...touch, y });
+    assert.ok(!lands(el));
+    await up(xAt(1) + 6, { ...touch, y });
+    assert.ok(!chosen(p).includes('k'), `at ${y}`);
+  }
+  // And with a mouse the lane is the lane's.
+  await tap(lane(p), xAt(1) + 6, { y: 34 });
+  assert.ok(!chosen(p).includes('k'));
+});
+
+test('a second finger gives a drag up: one cancel, and nothing kept of it', async () => {
+  const p = await phone({ markers: [mark('a', 2)], area: { from: 1, to: 1.5 }, time: 0, props: { snap: false } });
+  await drag(p.loop('to'), xAt(1.5) + 3, xAt(1.5) + 3);
+  await down(p.loop('to'), xAt(1.5) + 3, touch);
+  await move(xAt(2.5) + 3, touch);
+  assert.equal(last(p.told.spans)!.to, 2.5);
+  await act(async () => pointer(ruler(p), 'pointerdown', xAt(3), { ...touch, pointerId: 2 }));
+  assert.deepEqual(p.told.cancels, [{ from: 1, to: 1.5 }]);
+  assert.deepEqual(p.now().area, { from: 1, to: 1.5 });
+  assert.ok(!p.root().hasAttribute('data-dragging'));
+  await move(xAt(3.5), touch);
+  await act(async () => pointer(dom, 'pointerup', xAt(3), { ...touch, pointerId: 2 }));
+  await up(xAt(3.5), touch);
+  assert.equal(p.told.areas.length + p.told.markers.length, 0);
+  assert.equal(p.told.cancels.length, 1);
+});
+
+test('a second finger is the view’s: one that lands on a flag chooses nothing, and brings the playhead nowhere', async () => {
+  const p = await phone({ markers: [mark('a', 2)] });
+  await down(lane(p), xAt(1), { ...touch, y: 60 });
+  await act(async () => pointer(p.tab('a'), 'pointerdown', xAt(2) + 6, { ...touch, pointerId: 2, y: 8 }));
+  await act(async () => pointer(p.tab('a'), 'pointerup', xAt(2) + 6, { ...touch, pointerId: 2, y: 8 }));
+  await up(xAt(1), { ...touch, y: 60 });
+  assert.deepEqual([chosen(p), p.told.times.length, sheet(p)], [[], 0, false]);
+});
+
+test('a finger held beside a flag, or under it, has the menu of the nearest; one deleted by it leaves the keyboard to the next', async () => {
+  const p = await phone({ markers: [mark('a', 1), mark('b', 1.125), mark('c', 3)] });
+  const title = (): string => p.m.find('.pu-sheet__title')!.textContent!;
+  const hold = async (el: Element, x: number, more: { y?: number } = {}): Promise<void> => {
+    await down(el, x, { ...touch, ...more });
+    await wait(480);
+    await up(x, { ...touch, ...more });
+  };
+  // On the target of b, which lies over that of a, and nearer to a.
+  await hold(p.tab('b'), xAt(1) + 11);
+  assert.match(title(), /^A · 1\.00/);
+  await act(async () => p.m.find<HTMLElement>('.pu-sheet__done')!.click());
+  await wait(400);
+  // Asked for by the keys on the very element that was pressed, the menu is its own.
+  act(() => p.tab('b').focus());
+  await act(async () => key(p.tab('b'), 'keydown', 'F10', { shiftKey: true }));
+  assert.match(title(), /^B · 1\.13/);
+  await act(async () => p.m.find<HTMLElement>('.pu-sheet__done')!.click());
+  await wait(400);
+  p.m.unmount();
+  const q = await phone({ markers: [mark('a', 1), mark('b', 2), mark('c', 3)] });
+  assert.ok(dom.document.activeElement === dom.document.body, 'nothing has the keyboard');
+  await hold(lane(q), xAt(2) + 6, { y: 40 });
+  assert.match(q.m.find('.pu-sheet__title')!.textContent!, /^B · 2\.00/, 'from under the ruler too');
+  await act(async () => q.m.find<HTMLElement>('.pu-sheet__done')!.click());
+  await wait(400);
+  await hold(q.tab('b'), xAt(2) + 6);
+  await act(async () => q.m.all('.pu-sheetmenu__line').find((el) => el.textContent!.includes('Delete marker'))!.click());
+  await wait(500);
+  assert.deepEqual(last(q.told.markers).value.map((m) => m.id), ['a', 'c']);
+  assert.equal(focused(), 'c');
+});
+
+test('a finger held on a flag opens the menu a right click does, chooses it and moves nothing; on the ruler it adds a marker there', async () => {
+  const p = await phone({ markers: [mark('a', 2, { name: 'Lands' })], area: { from: 0.5, to: 1 }, time: 0 });
+  await down(p.tab('a'), xAt(2) + 6, touch);
+  await wait(480);
+  assert.deepEqual(words(), ['Rename', 'Colour', 'Long…', 'Delete marker']);
+  assert.deepEqual(chosen(p), ['a']);
+  await move(xAt(3), touch);
+  await up(xAt(3), touch);
+  assert.deepEqual(words(), ['Rename', 'Colour', 'Long…', 'Delete marker'], 'the menu stays');
+  assert.equal(p.told.times.length + p.told.markers.length + p.told.inputs.length + p.told.scrubs.length, 0);
+  // Rename asks for the name: its field has the keyboard, and the phone's comes up.
+  await act(async () => (p.m.all('.pu-sheetmenu__line')[0] as HTMLElement).click());
+  await wait(500);
+  assert.ok(sheet(p));
+  assert.ok(dom.document.activeElement === p.m.find('[data-pu-field="name"] input'));
+  await act(async () => p.m.find<HTMLElement>('.pu-sheet__done')!.click());
+  await wait(400);
+  assert.equal(focused(), 'a');
+
+  await act(async () => pointer(ruler(p), 'pointerdown', xAt(3), touch));
+  await wait(480);
+  assert.deepEqual(words().slice(0, 4), ['Add a marker here', 'Loop from here', 'Loop to here', 'Clear the loop range']);
+  await act(async () => pointer(dom, 'pointerup', xAt(3), touch));
+  await act(async () => (p.m.all('.pu-sheetmenu__line')[0] as HTMLElement).click());
+  assert.deepEqual(last(p.told.markers).value.map((m) => m.t), [2, 3]);
+});
+
+test('drawn to be looked at only, a finger on a flag brings the playhead to it, and a drag from it scrubs', async () => {
+  const p = await phone({ markers: [mark('a', 2)], area: { from: 1, to: 1.5 }, readonly: true });
+  await tap(p.tab('a'), xAt(2) + 6, touch);
+  assert.deepEqual(p.told.times, [[2, 'jump']]);
+  await wait(520);
+  await tap(p.tab('a'), xAt(2) + 34, touch);
+  assert.ok(!sheet(p));
+  p.set({ time: 0 });
+  await drag(p.tab('a'), xAt(2) + 6, xAt(3));
+  assert.deepEqual(last(p.told.times), [3, 'scrub']);
+  assert.equal(p.told.inputs.length + p.told.spans.length, 0);
+});

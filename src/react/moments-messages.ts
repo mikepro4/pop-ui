@@ -26,6 +26,9 @@ export type MomentsMessages = {
   markerLong: (seconds: string) => string;
   /** Said of a moment that stands on a marker, after its time: "0.90 s · at Lands". */
   atMarker: (name: string) => string;
+  /** The same of a moment that stands on an end of the span that loops. */
+  atLoopStart: string;
+  atLoopEnd: string;
   /** Under a name rested on: its moment, and how long it is. */
   tipAt: (seconds: string) => string;
   tipLong: (seconds: string) => string;
@@ -78,6 +81,8 @@ export const MOMENTS_MESSAGES: MomentsMessages = {
   markerEnd: (name) => `${name}, its end`,
   markerLong: (seconds) => `${seconds} seconds long`,
   atMarker: (name) => `at ${name}`,
+  atLoopStart: 'at the loop start',
+  atLoopEnd: 'at the loop end',
   tipAt: (seconds) => `At ${seconds} s`,
   tipLong: (seconds) => `Long ${seconds} s`,
   markerName: 'Name',

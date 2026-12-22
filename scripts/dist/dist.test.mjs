@@ -1042,3 +1042,36 @@ test('a chat says nothing of its own but its messages: no example of what to ask
   const rest = await without(`export * from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export { RestOptions, LibraryBrowser, ListItem, Inspector } from ${JSON.stringify(path.join(dist, 'draft/index.js'))};`);
   for (const text of [CHAT_MESSAGES.typeYourOwn, CHAT_MESSAGES.copyFailed, CHAT_MESSAGES.undoDone, 'pu-talk']) assert.ok(!rest.includes(text), text);
 });
+
+test('what stands on a timeline’s moments, from dist: markers, the span that loops and the beats render on a server, the beats’ arithmetic is alone, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['Markers', 'Beats', 'beatsIn', 'nearestBeat', 'offBeat']) assert.equal(typeof draft[name], 'function', name);
+  const html = renderToString(
+    h(draft.Timeline, { length: 4, fps: 24, time: 0, onTime() {}, rows: [] },
+      h(draft.Timeline.Ruler),
+      h(draft.Beats, { tempo: { bpm: 120 }, cuts: [{ t: 2.5, label: 'Street in' }] }),
+      h(draft.Markers, { markers: [{ id: 'm', t: 1, name: 'Lands', hue: 4 }], onMarkersCommit() {}, workArea: { from: 0.5, to: 3 }, onWorkAreaCommit() {} }),
+    ),
+  );
+  assert.match(html, /aria-label="Lands, marker at 1\.00 seconds"/);
+  assert.match(html, /role="slider"[^>]*aria-label="Loop from"[^>]*aria-valuenow="0\.5"/);
+  assert.equal((html.match(/class="pu-workarea__shade"/g) ?? []).length, 2);
+  assert.match(html, /class="pu-beats__grid"/);
+  assert.match(html, /aria-label="Street in, on the beat"/);
+  assert.deepEqual(draft.beatsIn(0, 0.5, { bpm: 120 }), [{ t: 0, n: 1, bar: true }, { t: 0.5, n: 2, bar: false }]);
+  for (const f of ['time/beats.js', 'react/snap.js', 'react/markers-model.js']) assert.ok(!/\bdocument\b|\bwindow\b|from ['"]react/.test(read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `dist/${f} needs a page`);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
+  // carries parts the Timeline has too: beside a Timeline (87923) Beats add 1.5 kB and Markers 21.6, of which the fields
+  // of their popover (ValueRow, TextField, Swatch) are 9.2.
+  const ceilings = { Markers: 77300, Beats: 33600, 'Timeline, Markers, Beats': 117900, 'beatsIn, nearestBeat, offBeat': 500 };
+  for (const [names, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${names} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default [${names}];`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
+  }
+});
