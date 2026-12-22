@@ -1,0 +1,84 @@
+// The layers' stylesheet read as text: square rows with a real line along their top (the same at every state, the
+// first row's room kept but unseen), a row's measures from the density scope, actions that keep their room, a true
+// circle at the drop line's start, the lifted row's sideways move gone under less motion and reversed right to left,
+// and an indicator for every state that matters in a contrast theme.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
+import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+
+const sheets = loadSheets();
+const blocks = sheets.find((s) => s.file === 'components/layers.css')!.blocks;
+const rule = (selector: string, under?: string): Block[] =>
+  blocks.filter((b) => selectors(b.prelude).includes(selector) && (under === undefined || b.path.includes(under)));
+const decl = (selector: string, prop: string, under?: string): string | undefined => {
+  for (const b of rule(selector, under)) for (const d of b.decls) if (d.prop === prop) return d.value;
+  return undefined;
+};
+
+test('a row is square, its line a real top border of --pu-layers-row-line at every state, its height the scope’s', () => {
+  assert.equal(decl('.pu-layerrow', 'border-radius'), '0');
+  assert.equal(decl('.pu-layerrow', 'border-width'), 'var(--pu-hairline) 0 0', 'the top side only');
+  assert.equal(decl('.pu-layerrow', 'border-style'), 'solid');
+  assert.equal(decl('.pu-layerrow', 'border-color'), 'var(--pu-layers-row-line)');
+  assert.equal(decl('.pu-layerrow', 'box-sizing'), 'border-box', 'the line inside the row’s height, so every row is as tall');
+  assert.equal(decl('.pu-layerrow', 'block-size'), 'var(--pu-layerrow-h)');
+  // No state changes the line or rounds the row.
+  for (const b of blocks)
+    if (b.path.some((p) => p.includes('pu-layerrow')))
+      for (const d of b.decls) {
+        if (d.prop === 'border-radius' && b.path.join(' ').includes('.pu-layerrow') && !b.path.join(' ').match(/__/)) assert.equal(d.value, '0', b.prelude);
+      }
+  const first = blocks.find((b) => b.prelude.includes('[aria-level="1"][aria-posinset="1"]'))!;
+  assert.deepEqual(first.decls.map((d) => `${d.prop}: ${d.value}`), ['border-color: transparent'], 'the first row keeps the room, unseen');
+});
+
+test('the line is one token, the theme’s line by default, worked out wherever a theme or a scope is set', () => {
+  const derived = props(blockOf(sheets, PRELUDE.derived));
+  assert.equal(derived.get('--pu-layers-row-line'), 'var(--pu-line)');
+});
+
+test('every scope sets the row’s measures: 28, 32 and 52 px rows; 20, 20 and 44 px actions 2, 2 and 8 apart; shown at rest only under a finger', () => {
+  const want = {
+    compact: ['28px', '20px', '2px', 'hidden', '20px', '40px', '28px'],
+    comfortable: ['32px', '20px', '2px', 'hidden', '20px', '40px', '28px'],
+    touch: ['52px', '44px', '8px', 'visible', '44px', '52px', '44px'],
+  } as const;
+  for (const [scope, values] of Object.entries(want)) {
+    const map = props(blockOf(sheets, PRELUDE[scope as keyof typeof want]));
+    const names = ['--pu-layerrow-h', '--pu-layerrow-act', '--pu-layerrow-act-gap', '--pu-layerrow-acts', '--pu-layerrow-twist-hit', '--pu-layersrail-w', '--pu-layersrail-tile'];
+    assert.deepEqual(names.map((n) => map.get(n)), [...values], scope);
+  }
+});
+
+test('the actions keep their room at every state: hidden by visibility, never taken out of the flow', () => {
+  assert.equal(decl('.pu-layerrow__act', 'visibility'), 'var(--pu-layerrow-acts)');
+  for (const b of blocks) if (b.path.some((p) => p.includes('__act'))) assert.ok(!b.decls.some((d) => d.prop === 'display' && d.value === 'none'), b.prelude);
+  assert.ok(blocks.some((b) => b.prelude.includes('.pu-layerrow:hover .pu-layerrow__act') && b.decls.some((d) => d.prop === 'visibility' && d.value === 'visible')));
+});
+
+test('a long press holds the row: no selection, no callout; a swipe before the hold scrolls the list', () => {
+  for (const s of ['.pu-layerrow', '.pu-layersrail__tile']) {
+    assert.equal(decl(s, 'user-select'), 'none', s);
+    assert.equal(decl(s, '-webkit-touch-callout'), 'none', s);
+    assert.equal(decl(s, 'touch-action'), 'pan-y', s);
+  }
+  assert.equal(decl('.pu-layers__tree', 'touch-action'), 'pan-y');
+  assert.equal(decl('.pu-layers__scroller', 'overscroll-behavior'), 'contain', 'its scroll never carries on to the page');
+});
+
+test('less motion: a lifted row does not move sideways; right to left it moves the other way', () => {
+  const still = rule('.pu-layerrow[data-lifted]', '@media (prefers-reduced-motion: reduce)');
+  assert.equal(still[0]?.decls.find((d) => d.prop === 'translate')?.value, 'none');
+  assert.ok(blocks.some((b) => b.prelude.includes('[data-lifted]:dir(rtl)') && b.decls.some((d) => d.prop === 'translate' && d.value.includes('-1'))));
+});
+
+test('a contrast theme: the chosen row and tile, the row a drop goes into or that is carried, and both drop lines show', () => {
+  const forced = '@media (forced-colors: active)';
+  assert.equal(decl('.pu-layerrow[data-chosen]', 'background', forced), 'Highlight');
+  assert.equal(decl('.pu-layersrail__tile[data-chosen]', 'background', forced), 'Highlight');
+  assert.match(decl('.pu-layerrow[data-into]', 'outline', forced) ?? '', /Highlight/);
+  assert.match(decl('.pu-layerrow[data-lifted]', 'outline', forced) ?? '', /Highlight/);
+  assert.equal(decl('.pu-layers__drop', 'background', forced), 'Highlight');
+  assert.equal(decl('.pu-layersrail__drop', 'background', forced), 'Highlight');
+});
