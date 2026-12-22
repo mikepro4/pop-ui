@@ -1069,6 +1069,8 @@ export function Stops(props: StopsProps): JSX.Element {
           palette,
           alpha,
           disabled: off,
+          // The stop is seen while its colour is chosen: beside the whole part, or under a finger over the picker's sheet.
+          beside: root,
           onSheet: (sheet: HTMLElement) => bringOver(stage.current!, sheet),
           onInput: (to: LinkedColour, gesture: string) => {
             const of = run.begin(gesture, words.changeStop, index);

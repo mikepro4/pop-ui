@@ -31,7 +31,7 @@ import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { followed, resolveColour, usePalette, type LinkedColour } from './palette-context.ts';
 import { isMenuKey, placeAt, useOwnMenu, type OwnMenu } from './part-menu.ts';
-import { joinRefs } from './parts.ts';
+import { joinRefs, type Anchor } from './parts.ts';
 import { useScreenPick } from './screen-pick.ts';
 import { Swatch } from './swatch.ts';
 import type { GestureKind, ValueEvents } from './types.ts';
@@ -182,9 +182,11 @@ export function ColourValue(props: ColourValueProps): JSX.Element {
   return h(ColourValueBase, props);
 }
 
-/** ColourValue as a part that shows one colour of several in it holds it: a handle on it, which one it is now, and its picker's
- *  sheet, told as it opens. */
-export function ColourValueBase(props: ColourValueProps & { handle?: { current: ColourHandle | null }; subject?: string; onSheet?: (sheet: HTMLElement) => () => void }): JSX.Element {
+/** ColourValue as a part that shows one colour of several in it holds it: a handle on it, which one it is now, what its picker
+ *  stands beside (that part, so that it covers nothing of it), and its picker's sheet, told as it opens. */
+export function ColourValueBase(
+  props: ColourValueProps & { handle?: { current: ColourHandle | null }; subject?: string; beside?: Anchor; onSheet?: (sheet: HTMLElement) => () => void },
+): JSX.Element {
   const { label, alpha = false, bare = false, resetValue } = props;
   const words = useColourMessages();
   const messages = useMessages();
@@ -316,7 +318,7 @@ export function ColourValueBase(props: ColourValueProps & { handle?: { current: 
       if (!next) closedAt.current = performance.now();
       setOpen(next);
     },
-    anchor: field,
+    anchor: props.beside ?? field,
     palette,
     used: props.used,
     recent: props.recent,

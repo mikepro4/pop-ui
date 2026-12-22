@@ -2,7 +2,7 @@
 // place's field, each one commit or one cancel; one gesture at a time; a value kept exactly as given until something in it
 // is changed; a finger's taps, holds and drags; and inside Lights.
 import { dom, implicitCapture, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, placeAt, press, rightClick, type Mounted } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, sizeAll, type Mounted } from './render.test-helper.ts';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -792,6 +792,28 @@ test('↵ and a double click open the chosen stop’s picker, and Esc gives the 
   same(dom.document.activeElement, stop(1));
   fire(stop(1), new dom.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
   assert.ok(find('.pu-popover .pu-colourpicker') !== null);
+});
+
+test('its picker covers nothing of the part, wherever that stands in the window: the stop is seen as its colour is chosen', () => {
+  const restore = sizeAll('pu-popover', 240, 363);
+  const sides = new Set<string | null>();
+  try {
+    for (let top = 20; top < dom.innerHeight - 100; top += 40) {
+      show({ selected: 1 });
+      placeAt(at('.pu-stops'), { left: 90, top, width: 250, height: 76 });
+      placeAt(at('.pu-colourvalue__field'), { left: 90, top: top + 52, width: 150, height: 24 });
+      press(at('.pu-colourvalue__field'));
+      const picker = at('.pu-popover');
+      const from = parseFloat(picker.style.top);
+      const to_ = from + (parseFloat(picker.style.maxHeight) || 363);
+      assert.ok(from >= top + 76 || to_ <= top, `${top} down: from ${from} to ${to_}`);
+      sides.add(picker.getAttribute('data-side'));
+      cleanup();
+    }
+  } finally {
+    restore();
+  }
+  assert.deepEqual([...sides], ['bottom', 'top']);
 });
 
 test('I picks the chosen stop’s colour from the screen', async () => {
