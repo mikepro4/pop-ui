@@ -215,3 +215,19 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// Where one is in an application: its side, whole or a rail, beside its main area, and a phone's bar of places in its
+// stead; and over that bar, what can be done with the thing in hand. Their words are PLACES_MESSAGES, replaced through
+// MessagesProvider's `places`. Scrollbars is for a whole page, and only where it asks.
+export { SideNav } from '../react/side-nav.ts';
+export type { SideNavGroup, SideNavItem, SideNavProps } from '../react/side-nav.ts';
+export { SideNavShell, useSideNavShell } from '../react/side-nav-shell.ts';
+export type { SideNavRange, SideNavShellProps } from '../react/side-nav-shell.ts';
+export { TabBar } from '../react/tab-bar.ts';
+export type { TabBarItem, TabBarProps } from '../react/tab-bar.ts';
+export { ToolRail } from '../react/tool-rail.ts';
+export type { Tool, ToolRailProps } from '../react/tool-rail.ts';
+export { Scrollbars, useSidewaysWheel } from '../react/scrollbars.ts';
+export type { ScrollbarsProps } from '../react/scrollbars.ts';
+export type { PlaceState } from '../react/nav-place.ts';
+export { PLACES_MESSAGES } from '../react/places-messages.ts';
+export type { PlacesMessages } from '../react/places-messages.ts';

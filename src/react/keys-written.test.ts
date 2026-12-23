@@ -31,12 +31,14 @@ import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { Stops } from './stops.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
+import { ToolRail } from './tool-rail.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -116,6 +118,8 @@ const STAGES: Stage[] = [
   { part: 'Palette', files: ['palette.ts'], at: '.pu-palette__list', menu: '.pu-palette__row', tree: () => h(Palette, { label: 'P', editable: true, value: ['a', 'b'].map((id) => ({ id, name: id, value: '#112233' })), onCommit: noop }) },
   { part: 'ChoiceTurn', files: ['choice-turn.ts'], at: '.pu-restoptions__option', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, onKeep: noop, onRefer: noop }) },
   { part: 'ChoiceTurn, Full screen', files: ['choice-turn.ts'], at: '.pu-choice__window .pu-restoptions__option', within: '.pu-choice__window', menu: 'none', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, full: true, onKeep: noop, onRefer: noop }) },
+  { part: 'SideNav, a place', files: ['side-nav.ts'], at: '[data-place]', tree: () => h(SideNav, { label: 'S', current: 'a', groups: [{ id: 'g', items: [{ id: 'a', label: 'A', icon: Icon, onRename: noop }] }] }) },
+  { part: 'ToolRail, a level down', files: ['tool-rail.ts'], menu: 'none', at: '.pu-toolrail__chip', ready: () => act(() => dom.document.querySelector<HTMLElement>('.pu-toolrail__chip')!.click()), tree: () => h(ToolRail, { label: 'T', tools: [{ id: 'a', label: 'A', icon: Icon, tools: [{ id: 'b', label: 'B', icon: Icon }] }], onPick: noop }) },
 ];
 
 /** What is written and is no key, a press with ⌥: nothing is told of it as of a key. */
