@@ -568,8 +568,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     LiveLimit: 600,
     // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured.
     Card: 28300,
-    // Each option's menu, and the quiet buttons of its foot: 26475 measured.
-    RestOptions: 29100,
+    // Each option's menu, and the quiet buttons of its foot: 26475 measured. What it carries has grown since, to 29008; a
+    // button that stays the same element as its reason comes makes it 29112.
+    RestOptions: 32000,
     // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured. With the line of
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
     // list of every group (Select), the filters and the views in one well (Segmented): 50817. With what it says and lets
