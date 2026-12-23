@@ -135,3 +135,10 @@ test('a contrast theme: open, chosen and the keys each their own outline, the mo
   assert.equal(decl('.pu-scenes__ready', 'background', forced), 'CanvasText');
   assert.equal(decl('.pu-minimap:not([aria-disabled]) > .pu-minimap__window', 'outline', forced), '2px solid CanvasText');
 });
+
+test('under a picture, a scene’s words have room of their own and the tile’s inks, with no shade', () => {
+  const under = '.pu-scenes[data-names="under"]';
+  assert.equal(decl(`${under} .pu-scenes__picture`, 'bottom'), decl(`${under} .pu-scenes__tile > .pu-scenes__foot`, 'height'));
+  assert.equal(decl(`${under} .pu-scenes__tile > .pu-scenes__foot`, 'background'), 'none');
+  for (const ink of ['name', 'number', 'said']) assert.equal(decl(`${under} .pu-scenes__tile[data-pictured]`, `--pu-scenes-${ink}`), decl('.pu-scenes__tile', `--pu-scenes-${ink}`));
+});

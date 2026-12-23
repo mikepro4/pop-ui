@@ -570,7 +570,22 @@
     transition: none;
   }
 
+  /* The line under the rows: a name and a lane as a row's, in the flow, so it may be taller than one. */
+  .pu-timeline__foot {
+    position: relative;
+    display: flex;
+    min-height: var(--pu-timeline-row);
+    box-shadow: inset 0 1px var(--pu-line);
+  }
+
+  .pu-timeline__foot > .pu-timeline__name {
+    height: auto;
+    padding-inline-start: 4px;
+    box-shadow: inset 0 1px var(--pu-line);
+  }
+
   .pu-timeline__twist {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
@@ -579,6 +594,17 @@
     border-radius: var(--pu-radius-sm);
     color: var(--pu-ink-3);
     cursor: default;
+  }
+
+  /* A finger's target round the sign, from the row's start on. It moves nothing. */
+  .pu-timeline__twist::before {
+    position: absolute;
+    top: calc(50% - var(--pu-target) / 2);
+    left: -4px;
+    display: var(--pu-touch-only);
+    width: var(--pu-target);
+    height: var(--pu-target);
+    content: "";
   }
 
   .pu-timeline__twist[data-empty] {

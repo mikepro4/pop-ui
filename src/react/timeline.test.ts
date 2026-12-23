@@ -1505,3 +1505,39 @@ test('in a contrast theme the play strip’s track has an edge; under a finger t
   assert.match(forced, /\.pu-foldstrip__span:not\(\[data-open\]\) \{[^}]*outline: 1px solid GrayText;/);
   assert.match(css, /\n  \.pu-timeline__strip \{\n    display: var\(--pu-desk-only\);/);
 });
+
+test('what it stands in folds it and says its length: the fold button with its hairline, and the corner’s length, are left out', () => {
+  const page = (extra: Partial<TimelineProps>) => mount(h(Timeline, { length: 4, fps: FPS, time: 0, rows: ROWS, onTime() {}, ...extra }, h(Timeline.Ruler)));
+  const parts = (m: ReturnType<typeof mount>): number[] => ['.pu-timeline__fold', '.pu-timeline__end > .pu-timeline__divider', '.pu-timeline__length', '.pu-timeline__corner .pu-timeline__label'].map((one) => m.all(one).length);
+  assert.deepEqual(parts(page({})), [1, 1, 1, 1]);
+  cleanup();
+  assert.deepEqual(parts(page({ foldButton: false, cornerLength: false })), [0, 0, 0, 1]);
+});
+
+test('a group’s row has its icon as a bar’s has', () => {
+  const m = mount(h(Timeline, { length: 4, fps: FPS, time: 0, onTime() {}, rows: [{ kind: 'group', id: 'g', name: 'Words', icon: h('svg', { id: 'sign' }), open: true }, ...ROWS] }));
+  assert.equal(m.find('[data-pu-name="g"] .pu-timeline__icon #sign') !== null, true);
+});
+
+test('a line of your own under the rows: its name in the names’ column, its lane yours, and no press on it the timeline’s', async () => {
+  const log: string[] = [];
+  const foot = { name: 'Voice', lane: h('button', { id: 'line', onClick: () => void log.push('pressed') }, 'Hello') };
+  const m = mount(h(Timeline, { length: 4, fps: FPS, time: 0, rows: ROWS, defaultSelected: ['a'], onTime: () => void log.push('time'), onSelect: () => void log.push('select'), foot }));
+  const line = m.find('.pu-timeline__foot')!;
+  assert.deepEqual([line.getAttribute('role'), line.getAttribute('aria-label'), line.querySelector('.pu-timeline__title')!.textContent], ['group', 'Voice', 'Voice']);
+  assert.equal(m.all('[role="treegrid"] .pu-timeline__foot').length, 0, 'the grid has only rows');
+  const lane = line.querySelector('.pu-timeline__lane')!;
+  await act(async () => pointer(lane, 'pointerdown', xAt(1)));
+  await act(async () => (pointer(dom, 'pointermove', xAt(3)), frame()));
+  assert.equal(m.find('.pu-timeline__marquee')!.hidden, true, 'nothing is drawn round');
+  await act(async () => pointer(dom, 'pointerup', xAt(3)));
+  await act(async () => m.find<HTMLButtonElement>('#line')!.click());
+  assert.deepEqual(log, ['pressed']);
+});
+
+test('the sign that opens a row is a finger’s target of its own, from the row’s start on, and the sign stays as small as it is', () => {
+  const blocks = loadSheets().flatMap((s) => s.blocks).filter((b) => b.file === 'components/timeline.css');
+  const value = (prelude: string, prop: string) => blocks.find((b) => b.prelude === prelude)?.decls.find((d) => d.prop === prop)?.value;
+  assert.deepEqual(['display', 'width', 'height'].map((side) => value('.pu-timeline__twist::before', side)), ['var(--pu-touch-only)', 'var(--pu-target)', 'var(--pu-target)']);
+  assert.deepEqual(['width', 'height'].map((side) => value('.pu-timeline__twist', side)), ['20px', '20px']);
+});

@@ -118,6 +118,11 @@
     transition: opacity var(--pu-duration-sheet-close) var(--pu-ease-colour);
   }
 
+  /* No dimming: it only takes the press beside the sheet. */
+  .pu-sheet__scrim[data-clear] {
+    background: none;
+  }
+
   .pu-sheet-layer[data-closing] > .pu-sheet__scrim {
     opacity: 0;
     pointer-events: none;

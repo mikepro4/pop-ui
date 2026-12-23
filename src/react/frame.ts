@@ -30,7 +30,7 @@ import { useMessages } from './messages-provider.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
-import { useLatest } from './use-pointer-drag.ts';
+import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useTouchView } from './use-touch-view.ts';
 import { useTrackpad } from './use-trackpad.ts';
 import { isMenuKey, partMenu, placeAt, useMenuPlace } from './value.ts';
@@ -42,6 +42,9 @@ export type FrameProps = {
   /** Draws its loading state (skeleton rows, or the picture's well breathing) until the consumer's data or renderer is ready; everything that already works keeps working. */
   loading?: boolean;
   title: string;
+  /** false: no head, where what it stands in already shows the name. The title is still its accessible name; `actions` are not
+   *  drawn. */
+  head?: boolean;
   /** IconButtons, 24 px, 2 px apart. */
   actions?: ReactNode;
   /** The consumer's picture: a still, a canvas, a map, a graph (PlainLights for lights). */
@@ -54,6 +57,12 @@ export type FrameProps = {
   onView?(view: View): void;
   /** A press or a double press on the picture where no handle is, in shares of the picture. */
   onPicture?(at: { x: number; y: number }, how: 'press' | 'double', mods: Mods): void;
+  /** A drag on the picture where no handle is: at most once a frame. Two fingers are still the view's. */
+  onPictureDrag?(drag: PictureDrag): void;
+  /** It is let go. */
+  onPictureDragEnd?(drag: PictureDrag): void;
+  /** Esc, or two fingers for the view: nothing else is told of that drag. */
+  onPictureDragCancel?(gesture: string): void;
   /** The exact numbers the handles move. */
   foot?: ReactNode;
   /** The handles. */
@@ -67,6 +76,9 @@ export type FrameProps = {
   disabled?: boolean | string;
   ref?: Ref<HTMLElement>;
 };
+
+/** A drag on a frame's picture: where it began and where it is, in shares of the picture. `gesture` is one for each drag. */
+export type PictureDrag = { from: { x: number; y: number }; at: { x: number; y: number }; mods: Mods; gesture: string };
 
 /**
  * What a control built on the frame may ask of it, beyond the public props: to draw its own head, and to take the
@@ -89,7 +101,8 @@ const KEY_ZOOM = 1.25;
 const WHEEL_END = 180;
 
 export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
-  const { title, actions, picture, ratio = 16 / 9, foot, children, menu, label, loading = false, disabled = false, bare = false, takeView } = props;
+  const { title, actions, picture, ratio = 16 / 9, foot, children, menu, label, loading = false, disabled = false, takeView } = props;
+  const bare = props.bare === true || props.head === false;
   const messages = useMessages();
   const titleId = useId();
   const root = useRef<HTMLElement | null>(null);
@@ -275,7 +288,30 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     yieldInside: true,
   });
 
+  // A drag where no handle is, and no text being typed over the picture. Its places are read through the view as it is then.
+  const onGround = useRef(false);
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const dragAt = (d: DragAt): PictureDrag => {
+    const { view: v, size: s } = latest.current;
+    const { toShares } = geometryOf(v, s.width, s.height);
+    from.current ??= toShares({ x: d.x - d.dx, y: d.y - d.dy });
+    return { from: from.current, at: toShares(d), mods: { shift: d.shiftKey, alt: d.altKey, meta: d.metaKey }, gesture: d.gesture };
+  };
+  const pictureDrag = usePointerDrag<HTMLDivElement>({
+    disabled: off || !(props.onPictureDrag || props.onPictureDragEnd),
+    accept: () => onGround.current && !fingers.current,
+    onStart: () => {
+      from.current = null;
+      pressed.current = null;
+    },
+    onMove: (d) => latest.current.props.onPictureDrag?.(dragAt(d)),
+    onEnd: (d, moved) => void (moved && latest.current.props.onPictureDragEnd?.(dragAt(d))),
+    onCancel: (gesture) => latest.current.props.onPictureDragCancel?.(gesture),
+  });
+  const boxRef = useMemo(() => joinRefs<HTMLDivElement | null>(box, pictureDrag.ref), [pictureDrag.ref]);
+
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    onGround.current = empty(event.target) && !typedFieldAt(event.target as Element);
     lastType.current = event.pointerType;
     hold.handlers.onPointerDown(event);
     if (event.button !== 0 || !empty(event.target) || !event.isPrimary) return;
@@ -346,7 +382,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
   const well = h(
     'div',
     {
-      ref: box,
+      ref: boxRef,
       className: 'pu-frame__picture',
       'data-surface': '',
       tabIndex: -1,

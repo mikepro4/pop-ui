@@ -279,3 +279,8 @@ test('the list that holds the long press keeps a held finger from selecting its 
   assert.match(own, /^ {4}user-select: none;$/m);
   assert.match(own, /^ {4}-webkit-touch-callout: none;$/m);
 });
+
+test('a count already written for its reader is shown and said as it is', () => {
+  const m = mount(h(Tabs, { label: 'Views', tabs: [{ id: 'all', label: 'All', count: '1,000' }], value: 'all' }));
+  assert.deepEqual([m.find('.pu-tabs__count')!.textContent, m.find('[role="tab"]')!.getAttribute('aria-label')], ['1,000', 'All, 1,000']);
+});

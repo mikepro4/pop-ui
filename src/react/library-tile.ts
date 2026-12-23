@@ -16,6 +16,7 @@ import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { ownEvents } from './parts.ts';
 import { RenameField, type Typed } from './rename-field.ts';
+import { Tooltip } from './tooltip.ts';
 
 type TileProps<T extends LibraryItem> = {
   item: T;
@@ -60,6 +61,10 @@ type TileProps<T extends LibraryItem> = {
 export const bookmarkButton = (on: boolean, words: LookingMessages, onClick: (event: ReactMouseEvent) => void, tabIndex = 0): ReactNode =>
   createElement(IconButton, { icon: on ? BookmarkFilledIcon : BookmarkIcon, label: on ? words.bookmarked : words.bookmark, keys: 'B', pressed: on, tabIndex, onClick });
 
+/** Whether a tile's name or its line of about is cut. */
+const cutIn = (cell: Element | null): boolean =>
+  Array.from(cell?.querySelectorAll('.pu-librarybrowser__word, .pu-librarybrowser__about') ?? []).some((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+
 /** One item in the grid: a gridcell, its picture flat in its well, its name (a press: the details) and about. */
 export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
   const { item, words, shape, coming, plays, playing, why, renaming } = t;
@@ -70,6 +75,9 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   const [focused, setFocused] = useState(false);
   // The pointer on it: its own, so a pointer that comes and goes draws this tile again and no other.
   const [hot, setHot] = useState(false);
+  // Whether its words are cut, read as it is come to; and whether the pointer is on a control of its own, which tells its name.
+  const [cut, setCut] = useState(false);
+  const [onOwn, setOnOwn] = useState(false);
   const { live, ref: liveRef } = useLive(!t.touch && !coming && (hot || focused), { near: true });
   const notAdded = coming ?? why;
   const off = notAdded === null ? {} : { disabled: notAdded };
@@ -114,7 +122,11 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   // Its facts end the first line; beside an Add of its own in a narrow tile they begin the second, and its name has the first.
   const facts = item.facts && shape !== 'compact' ? createElement('span', { className: 'pu-librarybrowser__facts' }, item.facts) : null;
   const below = facts !== null && plays && (small || (t.touch && shape !== 'list'));
-  return createElement(
+  // What a rest on it tells, as a tile of Tiles does: its name, and why it is not to be had or what it is. Only where the tile
+  // itself does not say all of that.
+  const more = coming ?? why ?? item.about;
+  const tells = !t.touch && !renaming && !said && !onOwn && (cut || (more ?? null) !== about);
+  const tile = createElement(
     'div',
     {
       ref: cell,
@@ -154,7 +166,9 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
         // While the grid scrolls, what passes under a resting pointer is not hovered.
         if (event.pointerType !== 'touch' && !event.currentTarget.closest('[data-scrolling]')) setHot(true);
+        setCut(cutIn(event.currentTarget));
       },
+      onPointerOver: (event: ReactPointerEvent<HTMLDivElement>) => setOnOwn((event.target as Element).closest('.pu-librarybrowser__acts, .pu-librarybrowser__take') !== null),
       onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
         owned.handlers.onPointerLeave(event);
         setHot(false);
@@ -162,6 +176,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       onFocus: (event: { target: EventTarget; currentTarget: EventTarget }) => {
         if (event.target !== event.currentTarget) return;
         setFocused(true);
+        setCut(cutIn(cell.current));
         t.onFocus();
       },
       onBlur: () => setFocused(false),
@@ -191,7 +206,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
           ? createElement(RenameField, { id: `${id}-name`, className: 'pu-librarybrowser__naming', name: item.name, label: words.rename, onEnd: t.onNamed, goesOn: t.goesOn, of: item.id })
           : createElement(
               'button',
-              { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', title: item.name, onClick: (event: ReactMouseEvent) => {
+              { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', onClick: (event: ReactMouseEvent) => {
                 // What only opens something is a whole tile of one act; so is a start, whose name is its picture's caption.
                 if (item.opens || shape === 'compact') return;
                 stopInner(event);
@@ -229,4 +244,5 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
     inWell ? null : said,
     owned.menu,
   );
+  return createElement(Tooltip, { label: item.name, ...(more ? { more } : {}), kind: 'label', ...(tells ? {} : { open: false }), children: tile });
 }
