@@ -16,6 +16,7 @@ import { inItsPlace } from './focus.ts';
 import { useHandOver } from './hand-over.ts';
 import type { KindHue } from './layer-tree-model.ts';
 import type { MenuEntry } from './menu.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { useOwnMenu } from './part-menu.ts';
 import { drawIcon, useBrowserLayoutEffect, warnOnce, type Anchor, type IconLike } from './parts.ts';
 import { Popover } from './popover.ts';
@@ -207,7 +208,7 @@ function Needs(props: ReadinessListProps & { name: string; root: RefObject<HTMLD
       onBlur: (event: { relatedTarget: Element | null }) => {
         if (needAt(event.relatedTarget) === null) redraw();
       },
-      onContextMenu: (event: ReactMouseEvent) => event.preventDefault(),
+      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => neverTheBrowsers(event, true),
     },
     part
       ? h('div', { className: 'pu-readylist__part' }, h(Segmented<'all' | 'part'>, { label: name, options: [{ value: 'all', label: words.everything }, { value: 'part', label: part.label }], value: only ? 'part' : 'all', onCommit: ({ value }) => setOnly(value === 'part'), fill: true }))

@@ -14,6 +14,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
 } from 'react';
+import { whyTip } from './choice.ts';
 import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet } from './dial-sheet.ts';
@@ -24,7 +25,6 @@ import { useNumbersMessages } from './numbers-messages.ts';
 import { joinRefs } from './parts.ts';
 import { useInRow, useRow } from './row-context.ts';
 import { goRound } from './sums.ts';
-import { Tooltip } from './tooltip.ts';
 import { turnCore } from './turn.ts';
 import type { ValueEvents, ValueSpec } from './types.ts';
 import { drawValue, isMenuKey, useValueControl, useValueMenu, valueState, type Controlled, type Keyed, type ValueProps } from './value.ts';
@@ -268,7 +268,7 @@ export function Angle(props: AngleProps): JSX.Element {
     h(
       'div',
       shell,
-      reason && !loading ? h(Tooltip, { label: reason, kind: 'label', children: face }) : face,
+      whyTip(reason, face, loading),
       drawValue(spec, control, { inRow, onMenuKey: menu.onMenuKey, ...(said ? { describedBy: said } : {}) }, { reason: reasonId }),
       hidden,
     ),

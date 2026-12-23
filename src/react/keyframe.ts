@@ -22,7 +22,7 @@ import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { Tooltip } from './tooltip.ts';
 import { joinRefs } from './parts.ts';
-import { placeAt, useOwnMenu } from './part-menu.ts';
+import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import type { Keyed } from './value.ts';
 
 /**
@@ -84,13 +84,14 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     ...menuOf.attributes,
     ref: joinRefs<HTMLButtonElement | null>(own, props.ref),
     onClick: () => onToggle?.(),
-    // Its own menu, never the row's around it.
+    // Its own menu, never also the row's around it; with none, the press goes on to that.
     onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => {
-      event.stopPropagation();
+      if (menuOf.opens('pointer')) event.stopPropagation();
       press.onContextMenu(event);
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-      if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      if (isMenuKey(event)) {
+        if (!menuOf.opens('keyboard')) return;
         event.preventDefault();
         event.stopPropagation();
         menuOf.show(placeAt(event.currentTarget), event.currentTarget);

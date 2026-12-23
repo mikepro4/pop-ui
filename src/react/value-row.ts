@@ -229,8 +229,9 @@ function drawRow(shell: Shell): JSX.Element {
             return;
           }
           if (!isMenuKey(event) || (own.joined && field.typing(event))) return;
-          event.preventDefault();
           const at = shell.focusable() ?? event.currentTarget;
+          if (!own.opens('keyboard', at)) return;
+          event.preventDefault();
           own.show(placeAt(at), at);
         },
         onPointerDownCapture: field.onPointerDownCapture,
@@ -281,8 +282,8 @@ function drawRow(shell: Shell): JSX.Element {
 
 /**
  * The row's menu: its lines, opened by a right click, a finger or a pen held still, ⇧ F10 or the Menu key (main's
- * useLongPress), and given to a context-menu provider as a value's when there is one. A press that lands on the diamond
- * is the diamond's: it has a menu of its own.
+ * useLongPress), and given to a context-menu provider as a value's when there is one. The diamond has a menu of its own,
+ * and answers a press on it first.
  */
 function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly MenuEntry[] | false, label: string, focusable: () => HTMLElement | null, number: boolean, beforeHold?: () => void): OwnMenu {
   return useOwnMenu(element, lines, 'value', {
@@ -292,7 +293,6 @@ function useRowMenu(element: RefObject<HTMLDivElement | null>, lines: readonly M
     // gets the field's lines and then the row's.
     ownFields: number,
     fields: true,
-    accepts: (target) => !target.closest?.('.pu-keyframe'),
     before: (how) => {
       if (how === 'touch') beforeHold?.();
     },
@@ -354,7 +354,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
       inRow: true,
       ...(props.onKey ? { onKey: props.onKey } : {}),
       onMenuKey: (element) => {
-        if (own.joined && typedFieldAt(element)) return false;
+        if ((own.joined && typedFieldAt(element)) || !own.opens('keyboard', element)) return false;
         own.show(placeAt(element), element);
         return true;
       },
@@ -407,7 +407,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
           ...(props.onInput ? { onInput: props.onInput } : {}),
           onCommit: control.commit,
           onCancel: control.cancel,
-          ...(menuOff && !own.joined
+          ...(!own.opens('touch')
             ? {}
             : {
                 onMenu: () => {

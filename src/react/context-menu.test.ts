@@ -4,7 +4,7 @@
 import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, rightClick, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useOwnMenu, type MenuDefinition, type MenuTarget } from './context-menu.ts';
@@ -345,6 +345,8 @@ test('two fingers are the view’s, at rest too: a second one ends the hold, whe
   await wait(500);
   assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate'], 'one finger by itself opens it');
   finger(title, 'pointerup', 46);
+  // What a phone may still say of that hold as it lifts is over.
+  await wait(120);
 });
 
 test('beforeOpen runs before the lines are worked out: a count of 3 after selecting three', () => {
@@ -526,6 +528,38 @@ test('a press forgets a stale answered hold: a pen whose id comes again still op
   await wait(500);
   assert.ok(menu(), 'the old answer does not hold the new press');
   pointer(title, 'pointerup', 20, { pointerType: 'pen', pointerId: 5 });
+});
+
+test('a phone that says for itself that a finger is held still: the menu opens once, of what was pressed, with one tick, whichever comes first and wherever the word lands', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let ticks = 0;
+  Object.defineProperty(dom.navigator, 'vibrate', { configurable: true, value: () => (ticks += 1) > 0 });
+  try {
+    // What lies beside it, for a finger that rolls.
+    app(true, h('i', { id: 'beside' }));
+    const title = dom.document.getElementById('title')!;
+    const beside = dom.document.getElementById('beside')!;
+    for (const [i, after] of [300, 460].entries()) {
+      const at = { pointerType: 'touch', pointerId: 40 + i };
+      act(() => pointer(title, 'pointerdown', 20, at));
+      act(() => mock.timers.tick(after));
+      const said = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, ...at });
+      act(() => void beside.dispatchEvent(said));
+      assert.deepEqual([said.defaultPrevented, words().slice(0, 2)], [true, ['Layer · Title', 'Duplicate']], `the phone’s word after ${after} ms`);
+      const opened = menu();
+      act(() => mock.timers.tick(1000));
+      assert.equal(ticks, 1);
+      assert.equal(dom.document.querySelectorAll('[data-pu-menu-level="0"]').length, 1);
+      assert.ok(opened?.isConnected, 'and it is not opened again');
+      act(() => pointer(title, 'pointerup', 20, at));
+      act(() => void dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      act(() => mock.timers.tick(1000));
+      ticks = 0;
+    }
+  } finally {
+    delete (dom.navigator as { vibrate?: unknown }).vibrate;
+    mock.timers.reset();
+  }
 });
 
 test('a part’s own hold inside a provider opens one menu, the part’s (the hold is marked answered)', async () => {

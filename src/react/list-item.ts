@@ -43,7 +43,7 @@ import { diamond } from './keyframe.ts';
 import { moveLayers, stepLayers, type LayerNode } from './layer-tree-model.ts';
 import { byPointer } from './lift-guard.ts';
 import { useListsMessages } from './lists-messages.ts';
-import { controlAt, typedFieldAt } from './menu-host.ts';
+import { controlAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu } from './part-menu.ts';
@@ -735,7 +735,7 @@ function Item(props: ListItemProps): JSX.Element {
   // still release opens the menu. On a control inside it the hold is that control's, whether it answers it or not.
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => latest.current.list?.lift(id) } : {}),
-    accept: (at) => (movable || hasMenu) && !ofControl(at.target),
+    accept: (at) => !ofControl(at.target) && (movable || owned.opens('touch', at.target)),
     yieldInside: true,
   });
   // A press on the ⋯ of an open menu closes it (the menu's own press outside does) and does not open it again.
@@ -790,9 +790,8 @@ function Item(props: ListItemProps): JSX.Element {
       onPointerEnter: look,
       onFocus: look,
       onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-        // A part inside that answered, a menu drawn elsewhere, and text being typed are left alone.
-        if (event.defaultPrevented || !row.current?.contains(event.target as Node) || typedFieldAt(event.target as Element)) return;
-        hold.handlers.onContextMenu(event);
+        // What is pressed in a menu drawn elsewhere is not the item's.
+        if (row.current?.contains(event.target as Node)) owned.handlers.onContextMenu(event);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
         // From the item or any button of it (a provider answers by itself); a control keeps its own.

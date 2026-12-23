@@ -4,8 +4,9 @@ import { contextMenu, dom, drawAt, frame, pointer, watchWindowListeners } from '
 import { same } from './safe-assert.test-helper.ts';
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { askedBy } from './hold.ts';
 import { useLongPress, type LongPressAt, type LongPressOptions } from './use-long-press.ts';
 import { usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 
@@ -190,6 +191,88 @@ test('a contextmenu that names no pointer (a plain MouseEvent) is a mouse’s: h
   act(() => void t.row.dispatchEvent(finger));
   assert.deepEqual([finger.defaultPrevented, t.heard.long.length], [false, 1], 'a finger’s is asked about, and left to the system');
   t.unmount();
+});
+
+test('a phone’s own word for a hold is heard by all that time the press, the one inside first, wherever it lands: taken, it goes no further; taken by none, it goes on as a finger’s', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const told: string[] = [];
+  let takes: string[] = [];
+  const Part = ({ name, children }: { name: string; children?: ReactNode }) => {
+    const { handlers } = useLongPress((at) => void told.push(`${name}, a ${at.pointerType}`), { accept: () => takes.includes(name), yieldInside: true });
+    return createElement('div', { id: name, style: { userSelect: 'none' }, ...handlers }, children);
+  };
+  const host = dom.document.createElement('div');
+  const beside = dom.document.createElement('button');
+  dom.document.body.append(host, beside);
+  const root = createRoot(host);
+  act(() => root.render(createElement(Part, { name: 'round' }, createElement(Part, { name: 'inside' }))));
+  const heard: string[] = [];
+  beside.addEventListener('contextmenu', (event) => void heard.push(askedBy(event)));
+  /** A finger held still on the part inside; the phone's word, given to what lies beside both, 300 or 460 ms after the press. */
+  const hold = (after: number, pointerType?: string): boolean => {
+    const at = { ...touch, pointerId: (id += 1) };
+    act(() => pointer(host.querySelector('#inside')!, 'pointerdown', 100, at));
+    act(() => mock.timers.tick(after));
+    const said = pointerType === undefined ? new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true }) : new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType });
+    act(() => void beside.dispatchEvent(said));
+    act(() => mock.timers.tick(1000));
+    act(() => pointer(host.querySelector('#inside')!, 'pointerup', 100, at));
+    act(() => mock.timers.tick(100));
+    return said.defaultPrevented;
+  };
+  let id = 70;
+  try {
+    for (const [taken, by] of [[['inside', 'round'], 'inside'], [['round'], 'round']] as const)
+      for (const after of [300, 460])
+        for (const type of ['touch', undefined]) {
+          takes = [...taken];
+          assert.equal(hold(after, type), true, 'never the browser’s own');
+          assert.deepEqual([told.splice(0), heard.splice(0)], [[`${by}, a touch`], []], `${after} ms, named ${type}`);
+        }
+    takes = [];
+    for (const type of ['touch', undefined]) {
+      assert.equal(hold(300, type), false, 'the system’s');
+      assert.deepEqual([told.splice(0), heard.splice(0)], [[], ['touch']], 'and still a finger’s, for what hears it next');
+    }
+    assert.equal(hold(300, 'mouse'), false);
+    assert.deepEqual(heard.splice(0), ['mouse'], 'a mouse’s right click meanwhile is its own');
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    beside.remove();
+    mock.timers.reset();
+  }
+});
+
+test('what a phone says of a hold that was answered is stopped wherever it lands, until 80 ms after the lift; a pen’s other button, with nothing held, asks at once', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const heard: string[] = [];
+  const hear = (event: Event): void => void heard.push((event as PointerEvent).pointerType);
+  dom.document.body.addEventListener('contextmenu', hear);
+  const say = (pointerType: string, on: Element = dom.document.body): boolean => {
+    const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType });
+    act(() => void on.dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  try {
+    const t = mount();
+    act(() => pointer(t.row, 'pointerdown', 100, touch));
+    mock.timers.tick(450);
+    assert.deepEqual([say('touch'), say('touch'), heard.length], [true, true, 0], 'as often as it says so');
+    assert.deepEqual([say('mouse'), heard.splice(0)], [false, ['mouse']], 'a mouse’s is a right click');
+    act(() => pointer(t.row, 'pointerup', 100, touch));
+    mock.timers.tick(79);
+    assert.deepEqual([say('touch'), heard.length], [true, 0], 'a touch screen on a desk says it as the finger lifts');
+    mock.timers.tick(1);
+    assert.deepEqual([say('touch'), heard.splice(0)], [false, ['touch']], 'a new one is a new one');
+    assert.equal(t.heard.long.length, 1);
+    assert.equal(say('pen', t.row), true);
+    assert.deepEqual(t.heard.long.map((at) => at.pointerType), ['touch', 'pen']);
+    t.unmount();
+  } finally {
+    dom.document.body.removeEventListener('contextmenu', hear);
+    mock.timers.reset();
+  }
 });
 
 test('the click after a long press is stopped, wherever it falls; the next real click is not', () => {

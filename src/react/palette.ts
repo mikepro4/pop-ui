@@ -734,7 +734,7 @@ function Row(props: RowProps): JSX.Element {
   const movable = editable && !compact;
   const hold = useLongPress((at) => own.show(placeOf(at), at.target), {
     ...(movable ? { onLift: () => ways.lift(colour.id) } : {}),
-    accept: () => movable || hasMenu,
+    accept: (at) => movable || own.opens('touch', at.target),
   }).handlers;
   useBrowserLayoutEffect(() => {
     if (!hasMenu) return;
@@ -772,9 +772,7 @@ function Row(props: RowProps): JSX.Element {
       'data-over': props.over ?? undefined,
       ...own.attributes,
       ...hold,
-      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-        if (!event.defaultPrevented) hold.onContextMenu(event);
-      },
+      onContextMenu: own.handlers.onContextMenu,
       onPointerEnter: () => {
         const name = row.current?.querySelector('.pu-palette__name');
         setCut(Boolean(name && name.scrollWidth > name.clientWidth));

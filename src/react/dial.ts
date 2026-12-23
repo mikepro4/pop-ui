@@ -25,10 +25,11 @@ import { Sheet } from './sheet.ts';
 import { decimalsOf, goRound, nextMark, precisionOf, readTyped, roundTo, settleValue, stepFactor, writeValue } from './sums.ts';
 export { nextMark };
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { placeOf as pressPlace, useOwnMenu } from './part-menu.ts';
 import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
-import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
+import { useLatest, usePointerDrag, type DragAt, type DragEngineOptions } from './use-pointer-drag.ts';
 import { useValueInside } from './use-value.ts';
 import type { Controlled, Keyed } from './value.ts';
 
@@ -458,10 +459,12 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- the drag
   const secondUp = useRef<(() => void) | null>(null);
-  const drag = usePointerDrag<HTMLDivElement>({
+  const turning: DragEngineOptions = {
     axis: 'x',
     units: 'px',
     disabled: off,
+    // A hold that was answered, by its own menu or by what is round it, turns nothing as the finger goes on.
+    onLapse: () => {},
     onPress: () => {
       // A finger landing on a running ruler stops it there: the run commits, a new gesture begins.
       if (run.current) stopRun('commit');
@@ -552,7 +555,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
         secondUp.current = null;
       };
     },
-  });
+  };
+  const drag = usePointerDrag<HTMLDivElement>(turning);
   if (props.letGo)
     props.letGo.current = () => {
       stopRun('cancel');
@@ -639,17 +643,17 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   // A long press on the name or the figure, or a right click: the value's menu. Inside a context-menu provider, a
   // dial with no onMenu names its kind (data-menu="value"), and the registry's value menu answers there.
   const owned = useOwnMenu(root, onMenu ? [] : false, 'value', { name: label });
+  /** Whether asking for a menu here opens one. A dial that is off asks for none: what is round it answers. */
+  const asks = (how: 'pointer' | 'touch', at: Element): boolean => (onMenu ? !off : owned.opens(how, at));
   const { handlers: hold } = useLongPress(
     (at) => {
       // Not while the ruler is dragged or runs: a second finger resting on the name is the fine finger, not a menu (nor
       // the menu of what is round the dial, so the hold is answered all the same).
       if (live.current || run.current) return;
-      if (onMenu) {
-        if (!off) onMenu();
-      } else if (owned.joined) owned.show(pressPlace(at), at.target);
+      if (onMenu) onMenu();
+      else owned.show(pressPlace(at), at.target);
     },
-    // A dial that is off asks for no menu: a hold on it is let go by, for what is round it.
-    { accept: () => (onMenu ? !off : owned.joined) },
+    { accept: (at) => asks('touch', at.target) },
   );
   const menuHandlers = onMenu || owned.joined
     ? ownEvents({
@@ -658,7 +662,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
         onPointerUp: hold.onPointerUp,
         onPointerCancel: hold.onPointerCancel,
         onPointerLeave: hold.onPointerLeave,
-        onContextMenu: hold.onContextMenu,
+        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => (asks('pointer', event.target as Element) ? hold.onContextMenu(event) : neverTheBrowsers(event)),
       })
     : {};
 

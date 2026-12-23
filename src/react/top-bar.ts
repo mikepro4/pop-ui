@@ -34,6 +34,7 @@ import { useFrameMessages } from './frame-messages.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu, type MenuEntry } from './menu.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, drawIcon, joinProps, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
@@ -381,15 +382,17 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (provider || event.defaultPrevented) return;
     if ((event.target as Element).closest('button, a[href], input, [role="menu"]')) return;
+    // With no line in the main menu there is none here: what is round the bar answers.
+    if (!mainLines.length) return neverTheBrowsers(event);
     event.preventDefault();
     setSurface({ x: event.clientX, y: event.clientY, how: 'pointer' });
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (provider || event.target !== event.currentTarget || !isMenuKey(event)) return;
+    if (provider || !mainLines.length || event.target !== event.currentTarget || !isMenuKey(event)) return;
     event.preventDefault();
     setSurface(placeAt(event.currentTarget));
   };
-  const surfaceMenu = surface ? partMenu(mainLines, surface, messages.menuOf(barLabel), root.current, () => setSurface(null)) : null;
+  const surfaceMenu = surface && mainLines.length ? partMenu(mainLines, surface, messages.menuOf(barLabel), root.current, () => setSurface(null)) : null;
 
   // Renaming ends with one commit, or none: Esc, the same words, or no words at all (an empty title is not a title).
   // Ended by ↵ or Esc, the keyboard goes back to the title; ended by a press elsewhere, it stays where it went.
@@ -462,20 +465,27 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const statusNode = visiting ? h('span', { className: 'pu-topbar__unsaved' }, words.notSaved) : status !== undefined ? h('span', { className: 'pu-topbar__status' }, status) : null;
   const saveNode = visiting ? h(Button, { key: 'save', tone: 'chosen', keys: '⌘ S', onClick: visiting.onSave, children: words.saveToProject }) : null;
 
-  const mainMenu = h(Menu, {
-    label: words.mainMenu,
-    items: mainLines,
-    trigger: h(MainMenuButton, { logo, label: words.mainMenu, more: shedNames.length ? words.holds(shedNames.join(', ')) : undefined }),
-  });
+  // With no line in it there is no main menu: the consumer's mark alone, and nothing to press.
+  const mainMenu = mainLines.length
+    ? h(Menu, {
+        label: words.mainMenu,
+        items: mainLines,
+        trigger: h(MainMenuButton, { logo, label: words.mainMenu, more: shedNames.length ? words.holds(shedNames.join(', ')) : undefined }),
+      })
+    : logo !== undefined
+      ? h('span', { className: 'pu-topbar__logo' }, logo)
+      : null;
 
   if (touch) {
     // The phone's bar: back, the title with its state under it, More (the adds, what is not in the bar, the main
     // menu), the first kept action (or Save to my project when visiting). 44 px targets.
-    const more = h(Menu, {
-      label: words.more,
-      items: mainLines,
-      trigger: h(IconButton, { icon: MoreIcon, label: words.more, side: 'bottom' }),
-    });
+    const more = mainLines.length
+      ? h(Menu, {
+          label: words.more,
+          items: mainLines,
+          trigger: h(IconButton, { icon: MoreIcon, label: words.more, side: 'bottom' }),
+        })
+      : null;
     // The title and its state under it are one target (a press renames), 44 px tall. The state is drawn over that button
     // and not in it: a control of its own there (a badge that opens a list) takes its own presses.
     const under = visiting ? words.notSaved : status;

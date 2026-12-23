@@ -20,6 +20,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -34,10 +35,10 @@ import { useFrameMessages, type FrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import type { MenuEntry } from './menu.ts';
 import type { PanelDock, PanelProps } from './panel.ts';
-import { useHostedMenu } from './menu-host.ts';
+import { neverTheBrowsers, typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { cx, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { Tooltip } from './tooltip.ts';
-import { usePointerDrag } from './use-pointer-drag.ts';
+import { usePointerDrag, type DragEngineOptions } from './use-pointer-drag.ts';
 import { PanelBottomIcon, PanelLeftIcon, PanelRightIcon } from '../icons/icons.ts';
 
 /** Each docked panel's size and fold, by its id. */
@@ -529,8 +530,8 @@ function Dock(props: DockProps): JSX.Element {
   const slotValue = useMemo<DockSlot>(() => ({ id, side: dock.side, direction, folded: shape.folded, foldButton }), [id, dock.side, direction, shape.folded, words, keys]);
 
   // The rail's menu (the panel's own, or fold and rest) is given to a context-menu provider when there is one; with
-  // none, a right click on the rail opens nothing, and never the browser's.
-  const railLines: readonly MenuEntry[] = loose ? [] : Array.isArray(docked.menu) ? docked.menu : edgeLines(words, title, dock.rest, true, () => fold(false), () => apply(id, { size: dock.rest, folded: false }), keys);
+  // none, a right click on the rail is for what is round the group, and never opens the browser's.
+  const railLines: readonly MenuEntry[] = loose ? [] : Array.isArray(docked.menu) && docked.menu.length ? docked.menu : edgeLines(words, title, dock.rest, true, () => fold(false), () => apply(id, { size: dock.rest, folded: false }), keys);
   const railRef = useRef<HTMLDivElement | null>(null);
   const railHost = useHostedMenu(railRef, railLines, 'panel', title);
   const rail = h(
@@ -540,8 +541,8 @@ function Dock(props: DockProps): JSX.Element {
       className: 'pu-dock__rail',
       inert: !shape.folded || undefined,
       'data-pu-surface': '',
-      onContextMenu: (event: { preventDefault(): void }) => {
-        if (!railHost) event.preventDefault();
+      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+        if (!railHost && !typedFieldAt(event.target as Element)) neverTheBrowsers(event, true);
       },
     },
     h(IconButton, { icon, label: words.open(title), ...(keys ? { keys } : {}), side: 'bottom', className: 'pu-dock__toggle', onClick: () => fold(false) }),
@@ -595,8 +596,8 @@ type EdgeProps = {
 
 /**
  * The edge: a separator in the gap, dragged, double-clicked, keyed. Its menu (fold or open, back to rest) and the rail's
- * are given to a context-menu provider when there is one. Without one, a right click on an edge or a rail opens
- * nothing and still keeps the browser's menu away, by decision: what that menu would hold is already one gesture away
+ * are given to a context-menu provider when there is one. Without one, an edge or a rail has no menu (a right click is
+ * for what is round the group) and still keeps the browser's away, by decision: what it would hold is one gesture away
  * (the fold button, ↵ on the edge and a double click do the same things), and the browser's own menu has nothing for
  * an edge.
  */
@@ -638,7 +639,7 @@ function Edge(props: EdgeProps): JSX.Element {
     unmark();
   };
 
-  const { ref: dragRef } = usePointerDrag<HTMLDivElement>({
+  const resizing: DragEngineOptions = {
     // An edge has one axis: a drag on it resizes along that axis however it starts (a press that sets off more down
     // than across still drags), so no lock to the axis at the start.
     axis: 'both',
@@ -701,14 +702,17 @@ function Edge(props: EdgeProps): JSX.Element {
       putBack();
       apply(id, {});
     },
-  });
+    // The same for a press that came to nothing: a hold that opened its menu resizes nothing as the finger goes on.
+    onLapse: () => apply(id, {}),
+  };
+  const { ref: dragRef } = usePointerDrag<HTMLDivElement>(resizing);
 
   // Unmounted in the middle of a drag: the marks it left on the page go with it.
   useEffect(() => () => unmark(), []);
 
   const lines = edgeLines(words, title, dock.rest, shape.folded, () => apply(id, { folded: !shape.folded }, true), () => apply(id, { size: dock.rest, folded: false }), keys);
-  // Its menu (fold or open, back to rest) is given to a context-menu provider when there is one; with none, a right
-  // click on it opens nothing, and never the browser's: the fold button and a double-click do the same.
+  // Its menu (fold or open, back to rest) is given to a context-menu provider when there is one; with none it has none,
+  // and never the browser's: the fold button and a double-click do the same.
   const host = useHostedMenu(edge, lines, 'edge', title);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -754,8 +758,8 @@ function Edge(props: EdgeProps): JSX.Element {
       'aria-valuetext': said,
       onKeyDown,
       onDoubleClick: () => apply(id, { size: dock.rest, folded: false }),
-      onContextMenu: (event: { preventDefault(): void }) => {
-        if (!host) event.preventDefault();
+      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+        if (!host) neverTheBrowsers(event, true);
       },
     },
     h('span', { ref: tag, className: 'pu-dock__tag', 'aria-hidden': true }),

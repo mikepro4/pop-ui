@@ -27,9 +27,10 @@ import type { HowSeen } from './canvas-surface.ts';
 import { CanvasViewZoom } from './canvas-zoom.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { FIT, type View } from './frame-view.ts';
+import { askedBy } from './hold.ts';
 import { heardIn, hearKeys } from './layers.ts';
 import { askKeys } from './match-keys.ts';
-import { controlAt, typedFieldAt } from './menu-host.ts';
+import { controlAt, neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { isHushed } from './quiet-keys.ts';
@@ -310,7 +311,11 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
           ...ownEvents({
             ...press,
             onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-              if (!event.defaultPrevented && presses.mine(event.target)) press.onContextMenu(event);
+              if (event.defaultPrevented || !presses.mine(event.target)) return;
+              if (ground.joined || presses.dragging) return press.onContextMenu(event);
+              // With no provider the picture has no menu: what is under a right click is chosen, and what is round it answers.
+              if (askedBy(event.nativeEvent) === 'mouse') presses.menu({ x: event.clientX, y: event.clientY, how: 'pointer' });
+              neverTheBrowsers(event, true);
             },
             onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
               if (keys === 'within') answer(event.nativeEvent);

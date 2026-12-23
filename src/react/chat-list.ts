@@ -43,7 +43,7 @@ import { keyboardOf, matchKeys } from './match-keys.ts';
 import { MayBeCut } from './may-be-cut.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
-import { isMenuKey, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
+import { isMenuKey, placeAt, useOwnMenu, type OwnMenu } from './part-menu.ts';
 import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Spinner } from './spinner.ts';
@@ -204,7 +204,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
   };
 
   // ---------------------------------------------------------------------------------------------- the keys
-  const menus = useRef(new Map<string, (place: MenuPlace, target?: Element | null) => void>()).current;
+  const menus = useRef(new Map<string, Pick<OwnMenu, 'opens' | 'show'>>()).current;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const { key, repeat, nativeEvent: native } = event;
     if (event.defaultPrevented || isMethodKey(native)) return;
@@ -220,7 +220,9 @@ export function ChatList(props: ChatListProps): JSX.Element {
     if (onNew && matchKeys(native, '⇧ ⌘ J', page)) takes(() => begin(native));
     else if (inHand && isMenuKey(event)) {
       const row = rowEl(inHand);
-      if (row) takes(() => menus.get(inHand.key)?.(placeAt(row), row));
+      const menu = menus.get(inHand.key);
+      // A row with no menu leaves the key to what is round the list.
+      if (row && menu?.opens('keyboard', row)) takes(() => menu.show(placeAt(row), row));
     } else if (inHand && onDelete && !(inField && query) && matchKeys(native, '⌘ ⌫', page)) takes(() => onDelete(inHand.chat.id));
     else if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
       // Whatever else is held beside a key, it is the text's or the application's.
@@ -378,7 +380,7 @@ type ListWays = {
   words: ChatMessages;
   touch: boolean;
   /** How each chat's menu is opened by the keys, which are the list's. */
-  menus: Map<string, (place: MenuPlace, target?: Element | null) => void>;
+  menus: Map<string, Pick<OwnMenu, 'opens' | 'show'>>;
   /** What can be done to a chat. */
   acts: readonly Act[];
   /** The application's own lines for a chat's menu. */
@@ -452,9 +454,9 @@ const Row = memo(function Row({ name: key, chat, i, place, count, top, measured,
   }, [list, row]);
   const own = useOwnMenu(el, lines.length ? lines : false, 'chat-row', { name, from: list.home });
   useBrowserLayoutEffect(() => {
-    menus.set(key, own.show);
+    menus.set(key, { opens: own.opens, show: own.show });
     return () => void menus.delete(key);
-  }, [menus, key, own.show]);
+  }, [menus, key, own.opens, own.show]);
   const rowRef = useMemo(() => joinRefs<HTMLDivElement | null>(el, measured), [measured]);
   /** The button a press began on: one that came only with the press, under a finger, was not pressed. And whether this
    *  row's name was being typed then: such a press keeps that, and is over. */

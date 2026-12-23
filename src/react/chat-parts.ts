@@ -230,7 +230,7 @@ export function useChatMenu(own: ChatOwn, lines: readonly MenuEntry[]): { handle
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
         const target = event.target as HTMLElement;
-        if (event.defaultPrevented || !isMenuKey(event) || typedFieldAt(target)) return;
+        if (event.defaultPrevented || !isMenuKey(event) || typedFieldAt(target) || !menu.opens('keyboard', target)) return;
         event.preventDefault();
         menu.show(placeAt(target), own.root.current);
       },

@@ -98,8 +98,9 @@ export function Card(props: CardProps): JSX.Element {
     keepPressKeys(event);
     if (off || loading) return;
     if (isMenuKey(event)) {
+      if (!article.current || !owned.opens('keyboard')) return;
       event.preventDefault();
-      if (article.current) owned.show(placeAt(article.current), article.current);
+      owned.show(placeAt(article.current), article.current);
       return;
     }
     if (event.key === 'F2' && onRename) {

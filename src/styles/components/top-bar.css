@@ -105,6 +105,15 @@
     max-block-size: 20px;
   }
 
+  /* With no main menu the mark stands where it does in the button, and with no mark either the place's name does. */
+  .pu-topbar__start > .pu-topbar__logo {
+    padding-inline: 4px;
+  }
+
+  .pu-topbar__start > .pu-topbar__place:first-child {
+    padding-inline-start: 4px;
+  }
+
   .pu-topbar__chevron,
   .pu-topbar__plus {
     display: flex;

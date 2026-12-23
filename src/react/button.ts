@@ -117,6 +117,8 @@ export function Button(props: ButtonProps): JSX.Element {
   };
   const element = renderPart(render, 'button', own, { tone, loading, disabled: off });
   const word = typeof children === 'string' ? children : '';
-  const tip = keys || more || reason ? createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}), ...(more && !reason ? { more } : {}), kind: 'label', children: element }) : element;
+  // Its tooltip is there whether it has something to say or not (whyTip in choice.ts says why).
+  const quiet = !(keys || more || reason);
+  const tip = createElement(Tooltip, { label: reason ?? word, ...(keys && !reason ? { keys, ...(otherKeys ? { otherKeys } : {}) } : {}), ...(more && !reason ? { more } : {}), kind: 'label', ...(quiet ? { open: false } : {}), children: element });
   return createElement(Fragment, null, tip, about.node);
 }

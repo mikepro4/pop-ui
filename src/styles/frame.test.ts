@@ -45,6 +45,11 @@ test('the phone bar’s title and its state are one 44 px target', () => {
   assert.equal(decl('&[data-under] > .pu-topbar__title', 'padding-block-end'), 'calc(1.2 * var(--pu-type-sm))');
 });
 
+test('with no main menu, what stands first in the bar begins where the mark in its button does', () => {
+  const first = [decl('.pu-topbar__menu', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__logo', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__place:first-child', 'padding-inline-start')];
+  assert.deepEqual(first, ['4px', '4px', '4px']);
+});
+
 test('Add… off: 40%, GrayText in a contrast theme, and it answers neither the pointer nor a press', () => {
   assert.equal(decl('&[data-disabled]', 'opacity'), '0.4');
   const add = blocks.filter((b) => b.path.some((p) => p.includes('.pu-topbar__add')));
