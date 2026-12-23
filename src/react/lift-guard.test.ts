@@ -43,8 +43,8 @@ const lift = (cancelable: boolean) => {
   dom.document.body.dispatchEvent(event);
   return event;
 };
-const click = (on: Element) => {
-  const event = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+const click = (on: Element, type: 'mousedown' | 'click' = 'click') => {
+  const event = new dom.MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 });
   on.dispatchEvent(event);
   return event;
 };
@@ -198,7 +198,7 @@ test('a pointer that goes down again was never heard to lift: the guard comes of
   s.done();
 });
 
-test('asked as the finger lifts, and again as its click comes, whether to hold them: a no lets that one go on, and what the press does may be done only between the two', () => {
+test('asked as the finger lifts, and again as its mousedown and its click come, whether to hold them: a no lets that one go on, and what the press does may be done only between them', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const s = stage();
@@ -213,6 +213,9 @@ test('asked as the finger lifts, and again as its click comes, whether to hold t
         if (finger) assert.equal(lift(true).defaultPrevented, atLift, where);
         // A lift that was stopped makes no click: one that comes then is another's.
         const stopped = finger && atLift;
+        assert.equal(guard.active(), !stopped, where);
+        // The mousedown gives focus: held to the same, with the click still to come.
+        assert.equal(click(s.page, 'mousedown').defaultPrevented, atLift && !stopped, where);
         assert.equal(guard.active(), !stopped, where);
         hold = atClick;
         assert.equal(click(s.page).defaultPrevented, atClick && !stopped, where);
@@ -245,6 +248,22 @@ test('what was pressed may have left the page by the lift, and its touchend come
     assert.equal(end(s.page), false, 'a later touch there is its own');
     dom.document.body.append(s.page);
   }
+  watch.stop();
+  s.done();
+});
+
+test('another finger lifted meanwhile is not the lift, where what this one pressed is known: its touchend goes on, and the guard waits for its own', () => {
+  const s = stage();
+  const watch = attachedListeners();
+  const end = (on: Element) => on.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: true }));
+  const words = s.page.appendChild(dom.document.createElement('span'));
+  const guard = guardLift(dom, { held: 7, on: s.page });
+  up(8);
+  assert.equal(end(s.inside), true, 'another finger’s');
+  assert.equal(guard.active(), true);
+  up(7);
+  assert.equal(end(words), false, 'its own, on something in it');
+  assert.deepEqual([guard.active(), watch.byType()], [false, {}]);
   watch.stop();
   s.done();
 });
