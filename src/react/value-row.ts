@@ -20,6 +20,7 @@ import {
   type SyntheticEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
@@ -367,6 +368,7 @@ function ValueRowBase(props: ValueRowProps): JSX.Element {
       ref: readout,
       type: 'button',
       className: 'pu-value-row__readout',
+      ...pressKeys,
       'aria-label': `${props.label}: ${v.said}`,
       'aria-describedby': said ? aboutId : undefined,
       'aria-haspopup': 'dialog',

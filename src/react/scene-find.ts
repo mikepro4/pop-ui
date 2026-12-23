@@ -4,11 +4,11 @@
 // the field with what it keeps as rows. What is typed is the field's: no key of it reaches a page's own.
 import { createElement as h, useId, useRef, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { HashIcon, SearchIcon } from '../icons/icons.ts';
-import { Button } from './button.ts';
+import { Button, pressKeys } from './button.ts';
 import { lengthWords } from './film-words.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
 import { keyboardOf } from './match-keys.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { goesNoFurther, useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
 import type { ActRun, Scene } from './scene-places.ts';
 import type { ScenesMessages } from './scenes-messages.ts';
@@ -45,14 +45,14 @@ export function FindField(props: FindFieldProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
     const native = event.nativeEvent;
     // Letters still being composed are the keyboard's own, its ↵ and Esc with them.
-    if (native.isComposing || event.keyCode === 229) return event.stopPropagation();
+    if (native.isComposing || event.keyCode === 229) return goesNoFurther(event);
     const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
     const act = plain ? { Enter: props.onGo, Escape: props.onLeave, ArrowUp: () => props.onWalk(-1), ArrowDown: () => props.onWalk(1) }[event.key] : undefined;
     if (act) {
       event.preventDefault();
       event.stopPropagation();
       act();
-    } else if (keepsKey(native, keyboardOf(event.currentTarget.ownerDocument))) event.stopPropagation();
+    } else if (keepsKey(native, keyboardOf(event.currentTarget.ownerDocument))) goesNoFurther(event);
   };
   return h(
     'div',
@@ -137,6 +137,7 @@ function Numbers(props: Pick<SceneSheetsProps, 'scenes' | 'open' | 'acts' | 'onG
               key: i,
               type: 'button',
               className: 'pu-scenes__key',
+              ...pressKeys,
               'aria-label': said(i),
               'aria-current': scenes[i]!.id === props.open || undefined,
               onFocus: () => {
