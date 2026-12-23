@@ -1131,13 +1131,13 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   assert.match(html, /class="pu-zoom__number">100%/);
   assert.ok(!html.includes('pu-selection'), 'where a box stands is known once the page is measured');
   for (const f of ['canvas-math', 'canvas-transform', 'canvas-held', 'hit-test', 'press-rules']) assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read(`react/${f}.js`).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `dist/react/${f}.js needs a page`);
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling under a tenth over: 37286,
-  // 37226, 11589 and 1466. The view carries the button, the menu with its sheet of lines, the wheel, the fingers and the
-  // hold (27.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view it adds 10.8 kB,
-  // and TurnHandle 1.0 to the two.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling under a tenth over: 39489,
+  // 39217, 12918 and 1514. The view carries the button, the menu with its sheet of lines, the wheel, the fingers, the keys'
+  // one matcher and the hold (29.8 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view
+  // it adds 11.1 kB, and TurnHandle 1.0 to the two.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 39900, SelectionBox: 40100, TurnHandle: 12700, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 40300, SelectionBox: 40100, TurnHandle: 13500, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
