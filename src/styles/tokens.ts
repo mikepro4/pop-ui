@@ -699,6 +699,17 @@ export const TOKENS = [
   '--pu-tabbar-icon',
   '--pu-tabbar-type',
   '--pu-tabbar-dot',
+  '--pu-toolrail-start',
+  '--pu-toolrail-end',
+  '--pu-toolrail-radius',
+  '--pu-toolrail-icon',
+  '--pu-toolrail-type',
+  '--pu-toolrail-more',
+  '--pu-toolrail-chosen',
+  '--pu-toolrail-where',
+  '--pu-toolrail-apart',
+  '--pu-toolrail-fades',
+  '--pu-toolrail-from',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

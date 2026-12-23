@@ -5,7 +5,7 @@
 //
 // A place with an address is a link (nav-place.ts); one that opens a sheet is a button that says whether it is open. The
 // one that is current, or open, has a pill of fill behind its icon: never a line at its edge.
-import { createElement as h, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
+import { createElement as h, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { Badge } from './badge.ts';
 import { neverTheBrowsers } from './choice.ts';
 import { useFootRow } from './foot-row.ts';
@@ -53,6 +53,8 @@ export type TabBarProps = {
 };
 
 const MOST = 5;
+/** How far a finger may go and still be a press (px): past it the browser makes no click. */
+const SLOP = 10;
 
 export function TabBar(props: TabBarProps): JSX.Element {
   const { value, open = null, onSelect } = props;
@@ -69,6 +71,15 @@ export function TabBar(props: TabBarProps): JSX.Element {
   const registered = useRegistered();
   // A link held by a finger is the system's, which shows where it goes; one with a menu in the page's registry is that's.
   const row = useFootRow(root, 'data-place', (item) => !item.matches('a[href]') && !registered(item, item));
+  /** Where a finger came down on an item. Its fill shows at once: the browser's own :active may wait, to see a swipe. */
+  const came = useRef({ x: 0, y: 0 });
+  const touched = (event: ReactPointerEvent<HTMLElement>): void => {
+    const { currentTarget: item, type, clientX: x, clientY: y } = event;
+    if (event.pointerType === 'mouse') return;
+    if (type === 'pointerdown') came.current = { x, y };
+    const still = item.hasAttribute('data-down') && Math.hypot(x - came.current.x, y - came.current.y) < SLOP;
+    item.toggleAttribute('data-down', type === 'pointerdown' || (type === 'pointermove' && still));
+  };
   /** The item whose word is cut: its tooltip says it whole. */
   const [cut, setCut] = useState<string | null>(null);
   const reached = (item: TabBarItem): boolean => item.disabled !== true;
@@ -100,6 +111,10 @@ export function TabBar(props: TabBarProps): JSX.Element {
       tabIndex: item === stop ? 0 : reached(item) ? -1 : undefined,
       onPointerEnter: look,
       onFocus: look,
+      onPointerDown: touched,
+      onPointerMove: touched,
+      onPointerUp: touched,
+      onPointerCancel: touched,
       onClick: (event: ReactMouseEvent<HTMLElement>) => {
         if (off) {
           event.preventDefault();

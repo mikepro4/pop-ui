@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { isRtl } from './float.ts';
 import { focusIsIn, isFocusable } from './focus.ts';
+import { byKeys } from './nav-place.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { useLongPress } from './use-long-press.ts';
 
@@ -18,8 +19,13 @@ export type FootRow = {
   named: string | null;
   /** Shows a name for its moment. */
   name(id: string): void;
-  /** The one that has the keyboard once the row is next drawn: the first of what has just opened. */
-  want(id: string): void;
+  /**
+   * The one that has the keyboard once the row is next drawn: the first of what has just opened. After a press of a finger
+   * or a mouse (`pressed`) no ring is drawn round it; with `lost`, only where what had the keyboard is gone.
+   */
+  want(id: string, how?: { pressed?: boolean; lost?: boolean }): void;
+  /** The same after the row was hidden and is shown again with no new drawing: call it as its size changes. */
+  settle(): void;
   handlers: {
     onFocus(event: ReactFocusEvent<HTMLElement>): void;
     onBlur(event: ReactFocusEvent<HTMLElement>): void;
@@ -32,7 +38,8 @@ export type FootRow = {
   };
 };
 
-/** `mark` is the attribute each of the row carries with its id; `names` says whether a hold on one is for its name. */
+/** `mark` is the attribute each of the row carries with its id (empty on the way back, which Home passes by); `names` says
+ *  whether a hold on one is for its name. */
 export function useFootRow(row: RefObject<HTMLElement | null>, mark: string, names: (one: Element) => boolean): FootRow {
   const all = (): HTMLElement[] => Array.from(row.current?.querySelectorAll<HTMLElement>(`[${mark}]`) ?? []);
   const at = (el: EventTarget | null): Element | null => (el as Element).closest(`[${mark}]`);
@@ -51,56 +58,65 @@ export function useFootRow(row: RefObject<HTMLElement | null>, mark: string, nam
   });
 
   const [inHand, setInHand] = useState<string | null>(null);
-  /** The one with the keyboard, and where it stands in the row. */
-  const last = useRef<{ id: string; index: number } | null>(null);
-  const wanted = useRef<string | null>(null);
+  /** The one with the keyboard, where it stands in the row, and whether a ring shows that. */
+  const last = useRef<{ id: string; index: number; ring: boolean } | null>(null);
+  const wanted = useRef<{ id: string; pressed?: boolean; lost?: boolean } | null>(null);
   // After every drawing: the one asked for has the keyboard, and so has the one in the place of what had it and is gone,
-  // or is off now.
-  useBrowserLayoutEffect(() => {
+  // or is off now; one drawn anew under the same id, or shown again after it was hidden, has it again.
+  const settle = (): void => {
     const ones = all();
     const find = (id: string): number => ones.findIndex((one) => one.getAttribute(mark) === id);
     /** The first from there that can have it, else the nearest before. */
-    const give = (from: number): void => [...ones.slice(from), ...ones.slice(0, from).reverse()].find(isFocusable)?.focus({ preventScroll: true });
+    const give = (from: number, ring: boolean): void =>
+      [...ones.slice(from), ...ones.slice(0, from).reverse()].find(isFocusable)?.focus({ preventScroll: true, focusVisible: ring } as FocusOptions);
     const ask = wanted.current;
     wanted.current = null;
-    if (ask !== null) return give(Math.max(0, find(ask)));
+    if (ask && !ask.lost) return give(Math.max(0, find(ask.id)), !ask.pressed);
     const was = last.current;
     if (!was) return;
     const index = find(was.id);
     if (index >= 0) was.index = index;
-    if (isFocusable(ones[index])) return;
-    const { ownerDocument: doc } = row.current!;
-    if (focusIsIn(doc, null) || doc.activeElement === ones[index]) give(Math.min(was.index, ones.length - 1));
-  });
+    const doc = row.current!.ownerDocument;
+    const has = doc.activeElement === ones[index];
+    if ((has && isFocusable(ones[index])) || !(has || focusIsIn(doc, null))) return;
+    give(index >= 0 ? index : ask ? Math.max(0, find(ask.id)) : Math.min(was.index, ones.length - 1), was.ring);
+  };
+  useBrowserLayoutEffect(settle);
 
   return {
     inHand,
     named,
     name: setNamed,
-    want: (id) => {
-      wanted.current = id;
+    want: (id, how) => {
+      // What a press asked for stands: that the drawing after it finds something gone adds nothing.
+      if (!how?.lost || !wanted.current) wanted.current = { id, ...how };
     },
+    settle,
     handlers: {
       onFocus: (event) => {
         const one = at(event.target);
         const id = one?.getAttribute(mark) ?? null;
-        last.current = id === null ? null : { id, index: all().indexOf(one as HTMLElement) };
+        last.current = id === null ? null : { id, index: all().indexOf(one as HTMLElement), ring: byKeys(event.target) };
         setInHand(id);
       },
       onBlur: (event) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
         setInHand(null);
-        // A window left for another comes back to it; anything else that takes the keyboard has it.
-        if (event.relatedTarget || event.target.ownerDocument.activeElement !== event.target) last.current = null;
+        // A window left for another comes back to it, and a row hidden under a sheet has it again when it is shown; anything
+        // else that takes the keyboard has it.
+        const { target } = event;
+        if (event.relatedTarget || (target.ownerDocument.activeElement !== target && target.getClientRects().length > 0)) last.current = null;
       },
       onKeyDown: (event) => {
+        // A key held down is one press: ↵ kept down would press again whatever has the keyboard by then.
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) return;
         const ones = all().filter(isFocusable);
         const from = ones.indexOf(event.target as HTMLElement);
         if (from < 0) return;
         event.preventDefault();
         const step = (event.key === 'ArrowRight') !== isRtl(event.currentTarget) ? 1 : -1;
-        const to = event.key === 'Home' ? 0 : event.key === 'End' ? ones.length - 1 : from + step;
+        const to = event.key === 'Home' ? Math.max(0, ones.findIndex((one) => one.getAttribute(mark))) : event.key === 'End' ? ones.length - 1 : from + step;
         // Past an end a fresh press goes round; a key held down stops there.
         const next = ones[to] ?? (event.repeat ? undefined : ones[to < 0 ? ones.length - 1 : 0]);
         next?.focus({ preventScroll: true });
