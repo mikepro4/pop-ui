@@ -20,6 +20,10 @@ export type Step = { label: string; undo(): void; redo(): void; gesture?: string
  * Undoes one step, that very one, and says whether it did. False, with nothing changed, while other steps are done over
  * it, and once it has been undone some other way or is no longer kept. For a toast's Undo: `history.undo` would undo
  * whatever came last.
+ *
+ * An undo that waits for a server calls it first: after the wait other steps stand over it, what was being typed among
+ * them, and it undoes nothing. Where the act changed the very value that is typed over, ⌘ Z gives the act's value back,
+ * and the older one is out of reach.
  */
 export type UndoStep = () => boolean;
 

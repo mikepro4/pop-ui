@@ -30,6 +30,10 @@ export type ValueEvents<T> = {
    * commit, and begins its next gesture from it, for up to 400 ms while you give nothing new; the first different
    * value you give is drawn. An answer that leaves your value as it was (a limit you were already at, a rounding back,
    * a refusal) looks like silence to it: return `false` from `onCommit` for it, and the part goes back at once.
+   *
+   * Bind it to the thing that is drawn, never to what is chosen now: the press that keeps a name may choose another thing
+   * first, and that one would be renamed. A name may come for a thing that is gone: its adding was undone while the name
+   * was typed. Ignore it, or ⇧ ⌘ Z cannot bring the thing back.
    */
   onCommit: (commit: Commit<T>) => void;
   /**

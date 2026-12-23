@@ -24,7 +24,8 @@ export type ToastOptions = {
    * Puts that very act back: draws Undo and lets ⌘ Z do the same while the toast shows. One that takes time gives back a
    * promise, and the toast waits for it. `false`, at once or in the end, or an error: it can no longer be done, and the
    * toast says so. With useHistory give what `record` or `push` gave back; `history.undo` itself would undo whatever came
-   * last.
+   * last. An undo that waits for a server calls the history's step first: after the wait other steps stand over it, what
+   * was being typed among them, and it undoes nothing.
    */
   undo?: () => unknown;
   /** One other action, instead of undo. */

@@ -55,6 +55,29 @@ export function Glow() {
 
 What is not there yet: the parts are not at the definition of done (no page of docs per part, no written spec of each in the repository, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
 
+## Undo, and words still being typed
+
+A text that is being typed is kept by the press that leaves it, on another layer as on a toast's Undo. Four rules for what you write:
+
+- Bind a commit to the thing that is drawn, never to what is chosen now: the press that keeps a name may choose another thing first, and that one would be renamed.
+- A name may come for a thing that is gone: its adding was undone while the name was typed. Ignore it, or ⇧ ⌘ Z cannot bring the thing back.
+- An undo that waits for a server calls the history's step first: after the wait other steps stand over it, what was being typed among them, and it undoes nothing.
+- Where the act changed the very value that is typed over, ⌘ Z gives the act's value back, and the older one is out of reach.
+
+```tsx
+<TextField label="Name" value={layer.name} onCommit={(c) => {
+  if (!store.has(layer.id)) return; // Gone with an undo. `layer` is the one drawn here.
+  history.record(c, (name) => store.rename(layer.id, name));
+  store.rename(layer.id, c.value);
+}} />
+
+const step = history.push({ label: 'Delete', undo: () => store.add(layer), redo: () => store.remove(layer.id) });
+toast.show({ title: 'Layer deleted', undo: async () => {
+  if (!step()) return false; // First, while it is the last act.
+  await server.restore(layer.id);
+} });
+```
+
 ## What is coming
 
 - The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.
