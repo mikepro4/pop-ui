@@ -358,6 +358,12 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     accepts: (_, how) => how !== 'touch',
   });
 
+  /** A key that would scroll the page scrolls the dialog, or nothing. What is opened from it answers for its own. */
+  const holdScroll = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const el = surface.current;
+    if (el?.contains(event.target as Node)) holdScrollKey(event.nativeEvent, [scroller(el), el]);
+  };
+
   // Every key and press made in it, and in what is opened from it, on the way in and on the way out.
   const heard = {
     ...ITS_OWN,
@@ -402,13 +408,15 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       mine.click = { event: event.nativeEvent, at: Date.now() };
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>): void => {
-      const el = surface.current;
-      const here = el?.contains(event.target as Node) ? el : null;
-      if (here && form === 'window') holdTab(event, here);
+      if (form === 'window' && surface.current?.contains(event.target as Node)) holdTab(event, surface.current);
       endKey(event);
-      // Nothing bound in it took it (a panel's Space, its arrows). React's event was made before, and does not say so.
-      if (here) holdScrollKey(event.nativeEvent, [scroller(here), here]);
+      // A panel's arrows are the panel's: it scrolls by what nothing bound in it took.
+      holdScroll(event);
       endHere(event);
+    },
+    onKeyPress: (event: ReactKeyboardEvent<HTMLElement>): void => {
+      holdScroll(event);
+      event.stopPropagation();
     },
     onContextMenu: (event: ReactMouseEvent<HTMLElement>): void => {
       if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event);

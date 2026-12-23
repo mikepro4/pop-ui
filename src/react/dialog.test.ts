@@ -333,6 +333,15 @@ test('the page does not scroll under it: a wheel and a key with nowhere to go in
   assert.equal(wheel(q('#other'), { deltaY: 40 }).defaultPrevented, false);
 });
 
+test('a key in what is opened from it is answered there: ⇥ goes on in it, and nothing of the dialog scrolls', () => {
+  const size = h(Popover, { label: 'Size', trigger: h('button', { type: 'button', id: 'size' }, 'Size'), children: ['one', 'two'].map((id) => h('button', { type: 'button', id, key: id }, id)) });
+  opened({ dialog: { children: size } });
+  press(q('#size'));
+  act(() => q('#one').focus());
+  assert.deepEqual([typeKey(q('#one'), 'Tab').defaultPrevented, typeKey(q('#one'), 'PageDown').defaultPrevented], [false, false]);
+  same(active(), q('#one'));
+});
+
 test('why a try failed comes over buttons that stand still: the window is told how tall it is, and grows up by as much', () => {
   let tall = 32;
   const page = sizes({ 'pu-dialog__error': () => tall });
@@ -374,6 +383,32 @@ test('its body scrolls by the keys when it is longer than its room, and a line s
   box.scrollTop = 500;
   assert.deepEqual(more(), [true, true, false]);
 });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`Space presses a button of the application’s in it, and where nobody uses it scrolls the body and never the page, which hears nothing of either (${density})`, () => {
+    opened({ density, dialog: { footer: h('button', { type: 'button', id: 'plain' }, 'Save') } });
+    const heard: string[] = [];
+    const listen = (event: Event) => heard.push(event.type);
+    for (const type of ['keydown', 'keypress']) dom.addEventListener(type, listen);
+    const box = q(density === 'touch' ? '.pu-sheet__body' : '.pu-dialog__body');
+    /** What of a press of Space is kept from the browser (it presses by the first and the last of these, and scrolls by the other), and how far the body went. */
+    const space = (on: Element): unknown[] => {
+      box.scrollTop = 0;
+      const held = ['keydown', 'keypress', 'keyup'].filter((type) => {
+        // React asks a keypress for its letter by this.
+        const event = Object.assign(new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: ' ' }), { charCode: 32 });
+        fire(on, event);
+        return event.defaultPrevented;
+      });
+      return [...held, box.scrollTop];
+    };
+    assert.deepEqual([space(q('#plain')), space(dialog())], [[0], ['keypress', 0]], 'with nothing to scroll');
+    box.style.overflowY = 'auto';
+    for (const [name, value] of [['scrollHeight', 900], ['clientHeight', 400]] as const) Object.defineProperty(box, name, { configurable: true, value });
+    assert.deepEqual([space(q('#plain')), space(dialog())], [[0], ['keypress', 350]]);
+    assert.deepEqual(heard, []);
+    for (const type of ['keydown', 'keypress']) dom.removeEventListener(type, listen);
+  });
 
 test('typed text is kept once, before the way out is told; Esc is the field’s first', () => {
   const log: unknown[] = [];

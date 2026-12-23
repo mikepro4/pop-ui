@@ -91,6 +91,8 @@
     min-height: 0;
     margin-top: calc(-1 * var(--pu-dialog-why));
     overflow: hidden;
+    /* A key with nowhere to go in it stops here, in a frame too: the page under it holds still. */
+    overscroll-behavior: contain;
     border-radius: var(--pu-radius-xl);
     background: var(--pu-ground-raised);
     box-shadow: var(--pu-shadow-float);
@@ -256,7 +258,6 @@
   @container (height < 320px) {
     .pu-dialog {
       overflow-y: auto;
-      overscroll-behavior: contain;
       touch-action: pan-y;
     }
 

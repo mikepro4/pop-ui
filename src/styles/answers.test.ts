@@ -78,6 +78,12 @@ test('why a try failed is drawn over a dialog’s buttons, which stand still: th
   assert.equal(decl('.pu-dialog__error[aria-hidden="true"]', 'visibility'), 'hidden');
 });
 
+test('what scrolls in a dialog, or has nowhere to go in it, stops at its edge, in both its forms', () => {
+  for (const [file, surface] of [['dialog', '.pu-dialog'], ['sheet', '.pu-sheet']] as const) {
+    assert.deepEqual([reader(file).decl(surface, 'overflow'), reader(file).decl(surface, 'overscroll-behavior')], ['hidden', 'contain']);
+  }
+});
+
 test('one dialog gives way to another: the scrim that comes begins where the page is, and the one that goes is seen no more, or stays to its end', () => {
   for (const [file, closed, name] of [['dialog', '.pu-dialog-layer[data-state="closed"] > .pu-dialog__scrim', '--pu-dialog-dim'], ['sheet', '.pu-sheet-layer[data-closing] > .pu-sheet__scrim', '--pu-sheet-dim']] as const) {
     const { blocks, decl } = reader(file);
