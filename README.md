@@ -59,7 +59,7 @@ A part that stays in its place while what it edits changes, as an inspector's ro
 <ValueRow key={`${layer.id} glow`} label="Glow" value={layer.glow} step={0.01} resetValue={0} onCommit={(c) => setGlow(layer.id, c)} />
 ```
 
-A number typed and not yet kept, or a dial let go with speed, is kept by the next press or key, before what was pressed hears its click. Where your page chooses, removes or closes something with neither (a timer, somebody else's change, an assistant's act), or hears the press before the part does, it asks for that first:
+A number typed and not yet kept is kept by the next press on anything else, and a dial let go with speed by that or by the next key, before what was pressed hears its click. Where your page chooses, removes, closes or saves something with neither (a timer, somebody else's change, an assistant's act), hears the press before the part does, or acts on a key it hears itself (a ⌘ S of its own), it asks for that first:
 
 ```tsx
 import { keepEdits } from '@mikepro4/pop-ui/react';

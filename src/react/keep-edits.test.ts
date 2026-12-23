@@ -200,6 +200,21 @@ test('what a hand still holds goes on, and a word an input method is building is
   assert.deepEqual(told, ['kept 4 to 9']);
 });
 
+test('a Dial waits for no word: thrown while an input method is still at one in a field, it is kept as it is asked, and the word as it ends', async () => {
+  mount(h('div', null, onPhone(h(Glow)), h(Typed)));
+  await wait(32);
+  type(number(), '9', true);
+  // A finger's drag leaves the keyboard, and the word, where they are.
+  await GOES_ON['a flick']!();
+  await wait(32);
+  const stands = shown();
+  assert.deepEqual([ends(), running()], [[], true]);
+  act(() => keepEdits(doc));
+  assert.deepEqual([ends(), running()], [[`kept 50 to ${stands}`], false], 'as it returns');
+  fire(number(), new dom.CompositionEvent('compositionend', { bubbles: true }));
+  assert.deepEqual(ends(), [`kept 50 to ${stands}`, 'kept 4 to 9'], 'as the word ends');
+});
+
 // ----------------------------------------------------------------------------------------------- where it is called
 
 /** Runs `act`, and gives what React said against it. */

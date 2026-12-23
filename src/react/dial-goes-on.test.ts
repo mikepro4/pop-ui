@@ -12,14 +12,14 @@ import { pressDown, pressWhere } from './press-where.test-helper.ts';
 import { after, afterEach, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Fragment, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Angle } from './angle.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { Dial, STEP_RUN_MS } from './dial.ts';
 import { Pair } from './pair.ts';
 import { Popover } from './popover.ts';
-import { Sheet, type Detent } from './sheet.ts';
+import { Sheet, SheetSteerContext, type Detent } from './sheet.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { Toaster, useToast, type ToastOptions, type Toasts } from './toast.ts';
@@ -336,6 +336,56 @@ test('Esc takes a running scale back, and its sheet stays; the next Esc closes i
   await wait(LATER);
   assert.ok(!isOpen());
   assert.deepEqual(said(), ['cancel', 'closed']);
+});
+
+test('the Esc that takes a running scale back is nobody else’s: no key of the page’s hears it, and the browser does nothing for it', async () => {
+  const { probe } = alone();
+  await flick();
+  await wait(48);
+  const hears = (event: Event): void => void heard.push((event as KeyboardEvent).key);
+  dom.addEventListener('keydown', hears, true);
+  doc.addEventListener('keydown', hears);
+  try {
+    assert.ok(typeKey(doc.body, 'Escape').defaultPrevented);
+    assert.deepEqual([heard, probe.value, running()], [[], 50, false]);
+    assert.ok(!typeKey(doc.body, 'Escape').defaultPrevented);
+    assert.deepEqual(heard, ['Escape', 'Escape'], 'the next is the page’s');
+  } finally {
+    dom.removeEventListener('keydown', hears, true);
+    doc.removeEventListener('keydown', hears);
+  }
+});
+
+test('the system’s Back that goes back a page inside a sheet: what goes on in the page it leaves is kept first', async () => {
+  window_.CloseWatcher = Watcher;
+  try {
+    for (const [what, goOn] of Object.entries(GOES_ON)) {
+      const steps: number[][] = [];
+      const Pages = (): ReactNode => {
+        const [value, setValue] = useState(50);
+        const [inner, setInner] = useState(true);
+        const back = (): boolean => {
+          if (inner) heard.push('back');
+          flushSync(() => setInner(false));
+          return inner;
+        };
+        const dial = h(Dial, { ...GLOW, value, onInput: setValue, onCommit: (c: Commit<number>) => (heard.push('commit'), steps.push([c.from, c.value]), setValue(c.value)) });
+        return h('div', { 'data-density': 'touch' }, h(SheetSteerContext.Provider, { value: { back } }, h(InSheet, null as never, inner ? dial : `Glow ${value}`)));
+      };
+      mount(h(Pages));
+      await wait(32);
+      await goOn();
+      await wait(48);
+      act(() => backs.at(-1)!.onclose!());
+      assert.deepEqual([heard, isOpen(), $('.pu-dial') === null], [['commit', 'back'], true, true], what);
+      await wait(LATER);
+      assert.equal(steps.length, 1, what);
+      cleanup();
+      heard = [];
+    }
+  } finally {
+    delete window_.CloseWatcher;
+  }
 });
 
 test('in StrictMode: a flick, then Done: one commit', async () => {
@@ -664,6 +714,56 @@ test('it is drawn before what was pressed hears the press, on a page that applie
   }
 });
 
+test('what the page draws as it is kept is not pressed by the finger that kept it; what was pressed is, where it still is', async () => {
+  // A line of tools in which Undo comes first with the first change, and a finger on the first word of the line: a tap's
+  // click goes to what stands there once it has lifted.
+  const first = (): HTMLElement => $('#tools b');
+  const { getBoundingClientRect } = dom.Element.prototype;
+  const tapFirst = (): void => {
+    const on = first();
+    const by = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 5 };
+    for (const type of ['pointerdown', 'pointerup']) fire(on, new dom.PointerEvent(type, by));
+    const end = new dom.Event('touchend', { bubbles: true, cancelable: true });
+    fire(on, end);
+    if (!end.defaultPrevented) click(first());
+  };
+  doc.elementFromPoint = first;
+  // What has left the page has no place on it.
+  dom.Element.prototype.getBoundingClientRect = function (this: Element) {
+    return this.isConnected ? new dom.DOMRect(100, 100, 80, 44) : new dom.DOMRect();
+  };
+  try {
+    for (const [what, goOn] of Object.entries(GOES_ON))
+      for (const [draws, pressed, then] of [['Undo', [], 'Undo'], ['nothing', ['Delete'], 'Delete'], ['Delete anew', ['Delete'], 'Delete'], ['its word anew', ['Delete'], 'Delete']] as const) {
+        const Page = (): ReactNode => {
+          const [value, setValue] = useState(50);
+          const [changed, change] = useState(false);
+          const anew = (part: string): string => (changed && draws === part ? 'anew' : 'as it was');
+          const tool = (name: string): ReactNode => h('button', { type: 'button', key: name + anew('Delete anew'), onClick: () => heard.push(name) }, h('b', { key: anew('its word anew') }, name));
+          return h(
+            'div',
+            { 'data-density': 'touch' },
+            h('div', { id: 'tools' }, changed && draws === 'Undo' ? tool('Undo') : null, tool('Delete')),
+            h(Dial, { ...GLOW, value, onInput: setValue, onCommit: (c: Commit<number>) => (heard.push('commit'), setValue(c.value), change(true)) }),
+          );
+        };
+        mount(h(Page));
+        await wait(32);
+        await goOn();
+        await wait(48);
+        tapFirst();
+        assert.deepEqual(heard, ['commit', ...pressed], `${what}, ${draws} drawn`);
+        tapFirst();
+        assert.deepEqual(heard, ['commit', ...pressed, then], `${what}, ${draws} drawn: the next tap`);
+        cleanup();
+        heard = [];
+      }
+  } finally {
+    delete (doc as Partial<Document>).elementFromPoint;
+    dom.Element.prototype.getBoundingClientRect = getBoundingClientRect;
+  }
+});
+
 /** Something goes on in a Dial, and a toast has stood over its page for a moment. Its guards read the day's clock too. */
 async function toasted(what: string, say: (record: (label: string) => () => boolean) => ToastOptions) {
   mock.timers.reset();
@@ -763,6 +863,55 @@ test('a pen’s flick, of which some browsers make a click on the ruler: it runs
   assert.deepEqual(steps(), [[50, probe.inputs.at(-1)!]]);
 });
 
+test('two hands on one: the steps go on while the ruler is let go with speed. Each ends in its own commit, and what still goes on is kept by a press', async () => {
+  const { probe, m } = alone();
+  await wait(32);
+  const listeners = watchListeners();
+  try {
+    const ruler = $('.pu-dial__ruler');
+    await act(async () => pointer(ruler, 'pointerdown', 600, FINGER));
+    for (const x of [590, 570, 550, 530]) {
+      if (x === 550) pressWhere(step(1), 'touch');
+      await act(async () => pointer(ruler, 'pointermove', x, FINGER));
+      await frame();
+    }
+    await act(async () => pointer(ruler, 'pointerup', 530, { ...FINGER, buttons: 0 }));
+    await wait(LATER);
+    assert.deepEqual([probe.commits.length, running()], [1, true], 'the steps have ended, the scale runs');
+    pressWhere(doc.body, 'mouse');
+    assert.deepEqual([probe.commits.length, running(), listeners.live()], [2, false, 0]);
+    assert.notEqual(probe.commits[0]!.gesture, probe.commits[1]!.gesture);
+    await wait(LATER);
+    assert.deepEqual([probe.commits.length, probe.cancels.length], [2, 0]);
+    m.unmount();
+  } finally {
+    listeners.stop();
+  }
+});
+
+test('in a shadow root: plus pressed twice is one run, and a press beside it in there ends it', async () => {
+  const host = doc.body.appendChild(doc.createElement('div'));
+  const root = host.attachShadow({ mode: 'open' });
+  const probe: Heard = { inputs: [], commits: [], cancels: [], value: 50 };
+  mount(createPortal(h('div', { 'data-density': 'touch' }, h('p', null, 'Beside'), h(Alone, { probe })), root));
+  await wait(32);
+  const press = (selector: string): void => {
+    const on = [...root.querySelectorAll(selector)].at(-1)!;
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      const event = new dom.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerType: 'mouse', detail: 1 });
+      // As a browser has it: to the window, what an event came to in there is the root's host.
+      Object.defineProperty(event, 'target', { get: () => (event.currentTarget === dom ? host : on) });
+      fire(on, event);
+    }
+  };
+  press('.pu-dial__step');
+  press('.pu-dial__step');
+  assert.deepEqual([probe.value, probe.commits.length], [52, 0]);
+  press('p');
+  assert.deepEqual(probe.commits.map((c) => [c.from, c.value]), [[50, 52]]);
+  host.remove();
+});
+
 test('nothing is listened to at rest: before it goes on, once it is kept, taken back or at rest, and when the Dial goes', async () => {
   const listeners = watchListeners();
   try {
@@ -787,6 +936,13 @@ test('nothing is listened to at rest: before it goes on, once it is kept, taken 
     await flick();
     m.unmount();
     assert.equal(listeners.live(), none, 'gone');
+    for (const [what, goOn] of Object.entries(GOES_ON)) {
+      const again = alone();
+      await wait(32);
+      await goOn();
+      again.m.unmount();
+      assert.equal(listeners.live(), none, `${what}: gone with it`);
+    }
   } finally {
     listeners.stop();
   }

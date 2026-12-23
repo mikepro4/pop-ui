@@ -18,6 +18,7 @@ import { Glyph } from './glyphs.ts';
 import { Keyframe } from './keyframe.ts';
 import { OVER_LAYERS } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
+import { stopMovedClick } from './moved-click.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
 import { decimalsOf, goRound, nextMark, precisionOf, readTyped, roundTo, settleValue, stepFactor, writeValue } from './sums.ts';
@@ -295,26 +296,33 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     endSteps();
   };
   // (Some browsers make a click of a pen's flick. It lands on the Dial, and ends nothing.)
-  const listed = useTyping({ keep: keepOn, holds: (at) => Boolean(root.current?.contains(at)) });
+  const listed = useTyping({ keep: keepOn, holds: (at) => Boolean(root.current?.contains(at)), runs: true });
   /** Stops listening for what ends it; null while nothing goes on. */
   const goesOn = useRef<(() => void) | null>(null);
   const goOn = (view: Window): void => {
+    // Two hands may have both going on: it listens once, until the last of them has ended.
+    if (goesOn.current) return;
     const next = (event: Event): void => {
       const { key } = event as KeyboardEvent;
       const at = event.composedPath()[0] as Element;
-      /** The minus or the plus, pressed once more while they go on; or its name, which does nothing (a link in its sentence may). */
+      /** The minus or the plus, pressed once more while they go on; or its name, where a tap does nothing (on a link in its sentence it may). */
       const own = at.matches?.('.pu-dial__name, .pu-dial__name > *') ? at : stepRun.current && at.closest?.('.pu-dial__step');
       const again = own?.closest('.pu-dial') === root.current && (!key || key === 'Enter' || key === ' ');
       if (key === 'Escape' && run.current) {
         event.preventDefault();
         event.stopImmediatePropagation();
         stopRun('cancel');
-      } else if (!again && !at.closest?.(`[${OVER_LAYERS}]`)) flushSync(keepOn);
+      } else if (!again && !at.closest?.(`[${OVER_LAYERS}]`)) {
+        // What the page draws for it may stand under the finger by the click of this very press.
+        if (!key) stopMovedClick(view, event as PointerEvent);
+        flushSync(keepOn);
+      }
     };
     view.addEventListener('pointerdown', next, true);
     view.addEventListener('keydown', next, true);
     listed.begin(root.current);
     goesOn.current = () => {
+      if (run.current || stepRun.current) return;
       view.removeEventListener('pointerdown', next, true);
       view.removeEventListener('keydown', next, true);
       listed.end();
@@ -564,11 +572,11 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       const r = run.current;
       run.current = null;
       r?.view.cancelAnimationFrame(r.frame);
-      goesOn.current?.();
       live.current = null;
       secondUp.current?.();
       if (stepRun.current) clearTimeout(stepRun.current.timer);
       stepRun.current = null;
+      goesOn.current?.();
       if (typeTimer.current) clearTimeout(typeTimer.current);
     },
     [],

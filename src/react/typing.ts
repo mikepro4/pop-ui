@@ -38,6 +38,8 @@ export type Typing = {
   keep(): void;
   /** Whether an element is the typing's own (its field, its unit, its menu): a press there goes on with it. */
   holds(at: Element): boolean;
+  /** It is no text, and goes on by itself (dial.ts): it waits for no word of an input method's. */
+  runs?: true;
 };
 
 /** How long after a finger's lift its click may come (ms): a phone may first wait 350 ms for a second tap. */
@@ -91,11 +93,10 @@ const outside = (page: Page, at: Element | null): Typing[] => (at?.closest(`[${O
 
 /** Keeps those still going on, each drawn before anything else is heard: what was pressed then reads what was kept. */
 function keep(page: Page, left: readonly Typing[]): void {
-  if (page.building) {
-    page.after = [...page.after, ...left];
-    return;
+  for (const typing of left) {
+    if (page.building && !typing.runs) page.after = [...page.after, typing];
+    else if (page.typings.has(typing)) flushSync(typing.keep);
   }
-  for (const typing of left) if (page.typings.has(typing)) flushSync(typing.keep);
 }
 
 /**
@@ -189,7 +190,7 @@ export function useTyping(typing: Typing): { begin(field: Element | null, buildi
   const latest = useRef(typing);
   latest.current = typing;
   const [kit] = useState(() => {
-    const own: Typing = { keep: () => latest.current.keep(), holds: (at) => latest.current.holds(at) };
+    const own: Typing = { ...typing, keep: () => latest.current.keep(), holds: (at) => latest.current.holds(at) };
     let page: Page | undefined;
     return {
       begin(field: Element | null, building = false): void {
@@ -238,10 +239,12 @@ export function keepAllTyped(doc: Document): void {
  * field, and what a `Dial` goes on with by itself (a scale let go with speed, a run of minus and plus). It is told and drawn
  * by the time this returns. What a hand still holds goes on, and a word an input method is building is kept as it ends.
  *
- * The next press or key does as much, where the part hears it before your page has acted. Call this first where your page
- * acts with neither (a timer, somebody else's change, an assistant's act), or hears a press sooner than the part does (a
- * listener of its own on the window); then choose, remove or close. What your own variables hold is still from the last
- * drawing: set your state from what it is by then, `setAll((all) => …)`.
+ * The next press on anything else does as much, and for a `Dial` the next key, where the part hears it before your page has
+ * acted. Call this first where your page acts with neither (a timer, somebody else's change, an assistant's act), hears a
+ * press sooner than the part does (a listener of its own on the window), or acts on a key it hears itself (a ⌘ S that saves:
+ * of all keys, only the field's own and one that runs a command of `useKeys` keep what is typed); then choose, remove, close
+ * or save. What your own variables hold is still from the last drawing: set your state from what it is by then,
+ * `setAll((all) => …)`.
  *
  * Call it in an event's handler, React's too, or in a timer; not in a render, nor in an effect, where React draws nothing:
  * there it is told, and drawn only once the effects are over. With nothing going on, and with no document (on a server), it

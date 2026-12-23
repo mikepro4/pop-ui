@@ -249,6 +249,22 @@ test('what was pressed may have left the page by the lift, and its touchend come
   s.done();
 });
 
+test('another finger lifted meanwhile is not the lift, where what this one pressed is known: its touchend goes on, and the guard waits for its own', () => {
+  const s = stage();
+  const watch = attachedListeners();
+  const end = (on: Element) => on.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: true }));
+  const words = s.page.appendChild(dom.document.createElement('span'));
+  const guard = guardLift(dom, { held: 7, on: s.page });
+  up(8);
+  assert.equal(end(s.inside), true, 'another finger’s');
+  assert.equal(guard.active(), true);
+  up(7);
+  assert.equal(end(words), false, 'its own, on something in it');
+  assert.deepEqual([guard.active(), watch.byType()], [false, {}]);
+  watch.stop();
+  s.done();
+});
+
 test('a hold whose pointer is unknown waits for the touchend however long it is held', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

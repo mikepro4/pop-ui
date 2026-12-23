@@ -109,6 +109,8 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     listen('pointerdown', () => off());
   };
   const touchEnd = (event: TouchEvent): void => {
+    // Another finger's: a touch ends where it began.
+    if (pressed && !event.composedPath().includes(pressed)) return;
     forget('touchend');
     if (event.cancelable && (!when || when())) {
       event.preventDefault();
