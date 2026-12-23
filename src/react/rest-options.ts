@@ -25,7 +25,7 @@ import {
 } from 'react';
 import { CheckIcon, UndoIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
-import { Button } from './button.ts';
+import { Button, keepPressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { drawPicture, useLive, type PictureSlot } from './live-limit.ts';
@@ -33,7 +33,7 @@ import { useLookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { useEscWhileShown } from './tiles.ts';
+import { hasMoved, useEscWhileShown, type Point } from './tiles.ts';
 import { joinRefs, ownEvents } from './parts.ts';
 import { guardSecondPress } from './second-press.ts';
 import { Tooltip } from './tooltip.ts';
@@ -89,13 +89,6 @@ function byKeys(el: Element): boolean {
 }
 
 const isOff = (option: RestOption): boolean => option.disabled !== undefined && option.disabled !== false;
-
-type Point = { x: number; y: number };
-
-/** Whether the pointer itself has gone somewhere since it was at `from`: Safari also tells a move of no distance, as
- *  things move under it. (A browser that does not say how far, an older one of a tablet or a phone, says where.) */
-const hasMoved = ({ movementX, movementY, clientX, clientY, isTrusted }: PointerEvent, from: Point): boolean =>
-  Boolean(movementX || movementY) || Math.hypot(clientX - from.x, clientY - from.y) >= 1 || !isTrusted;
 
 let unrested = false;
 /** Gives an option the focus without resting on it: focus that comes back to it as something that stood over it closes. */
@@ -177,7 +170,9 @@ function Option(props: OptionProps): JSX.Element {
           event.stopPropagation();
           if (element.current) owned.show(placeAt(element.current), element.current);
         }
+        keepPressKeys(event);
       },
+      onKeyUp: keepPressKeys,
     },
     createElement(
       'span',
@@ -198,7 +193,7 @@ function Option(props: OptionProps): JSX.Element {
   return createElement(
     'div',
     { className: 'pu-restoptions__cell' },
-    tip ? createElement(Tooltip, { label: option.name, more: tip, kind: 'label', children: button }) : button,
+    createElement(Tooltip, { label: option.name, ...(tip ? { more: tip } : { open: false }), kind: 'label', children: button }),
     owned.menu,
   );
 }

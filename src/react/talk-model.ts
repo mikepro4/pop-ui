@@ -79,7 +79,7 @@ export function keysOf(things: readonly { id: string }[]): string[] {
   return things.map(({ id }) => {
     const before = seen.get(id) ?? 0;
     seen.set(id, before + 1);
-    return before ? `${id}\u0000${before}` : id;
+    return before ? `${id}\n${before}` : id;
   });
 }
 

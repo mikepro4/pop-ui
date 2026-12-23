@@ -145,6 +145,22 @@ test('the chips that do not all fit have the list of every group at the end of t
   line.room = 1000;
 });
 
+test('groups under headings are under them in that list too; those after the last of a heading are parted from it, and under none', () => {
+  line.room = 100;
+  const under = [{ id: 'g0', label: 'All' }, { id: 'g1', label: 'Tall', under: 'Shapes' }, { id: 'g2', label: 'Wide', under: 'Shapes' }, { id: 'g3', label: 'Dark', under: 'Tones' }, { id: 'g4', label: 'The rest' }];
+  mount(h(Page, { more: { kinds: [{ id: 'boxes', label: 'Boxes', groups: under, filters: [{ id: 'made', label: 'Made of', options: under }] }] } }));
+  press(every()!);
+  const list = q('[role="listbox"]')!;
+  const named = (option: Element) => {
+    const its = option.closest('[role="group"]')?.getAttribute('aria-labelledby');
+    return its ? dom.document.getElementById(its)!.textContent : null;
+  };
+  assert.deepEqual(all('[role="option"]', list).map((o) => [o.querySelector('.pu-menu__word')!.textContent, named(o)]), [['All', null], ['Tall', 'Shapes'], ['Wide', 'Shapes'], ['Dark', 'Tones'], ['The rest', null]]);
+  assert.equal(all('.pu-menu__separator', list).length, 1);
+  assert.deepEqual(text(all('.pu-chips__under', rows()[0]!)), ['Shapes', 'Tones', ''], 'a filter’s options as well');
+  line.room = 1000;
+});
+
 test('where they all fit there is no list; it comes and goes with the room, and has a search past twelve groups', async () => {
   const told = new Set<() => void>();
   const view = dom as unknown as { ResizeObserver?: unknown };
@@ -558,6 +574,42 @@ test('a chip that goes with its kind leaves the keyboard on the first tile of th
   same(dom.document.activeElement, field());
 });
 
+test('the list of every group open, and the application opens another kind or looks something up: the list goes, and the keyboard in it is on the first tile, never on the page; closed by Esc or by a choice it is on its button', () => {
+  line.room = 200;
+  try {
+    for (const touch of [false, true])
+      for (const now of [{ kind: 'rings' }, { query: 'item' }] as const) {
+        const m = mount(h(Page, { touch, more: { kinds: kinds(20) } }));
+        const at = () => dom.document.activeElement;
+        const listed = () => at()!.closest('[data-pu-select]') !== null;
+        const where = `${touch ? 'a finger' : 'a desk'}, ${JSON.stringify(now)}`;
+        press(every()!);
+        assert.ok(listed(), `${where}: the keyboard is in the list`);
+        typeKey(at()!, 'Escape');
+        same(at(), every(), where);
+        press(every()!);
+        press(all('[role="option"]')[3]!);
+        same(at(), every(), where);
+        press(every()!);
+        assert.ok(listed(), where);
+        m.render(h(Page, { touch, more: { kinds: kinds(20), ...now } }));
+        assert.ok(q('[data-pu-select]') === null, `${where}: the list has gone`);
+        // Under a finger the list is a sheet, which gives it to the browser's own as it goes.
+        if (touch) assert.ok(at()!.closest('.pu-librarybrowser-sheet') !== null, where);
+        else assert.equal(at()?.getAttribute('data-item'), 'b1', where);
+        cleanup();
+      }
+    // Left before that by itself, it is nobody's, and is not taken back.
+    const m = mount(h(Page, { more: { kinds: kinds(20) } }));
+    press(every()!);
+    act(() => (dom.document.activeElement as HTMLElement).blur());
+    m.render(h(Page, { more: { kinds: kinds(20), kind: 'rings' } }));
+    same(dom.document.activeElement, dom.document.body);
+  } finally {
+    line.room = 1000;
+  }
+});
+
 // --------------------------------------------------------------------------------------------- the switch of view
 
 test('the views are three signs in one well, a radio group: at the end of the line at a desk, in the search’s row under a finger', () => {
@@ -625,14 +677,21 @@ test('in a low sheet the title, the kinds and the lines are in what scrolls with
       assert.equal(q('.pu-sheet')!.getAttribute('aria-label'), 'Library');
       const done = q('.pu-sheet__done');
       assert.equal(done !== null, form === 'popover', 'a turned popover has no grabber: it is closed by its Done');
+      assert.equal(q('.pu-sheet')!.getAttribute('data-side'), done ? 'end' : null, 'and it stands at the side');
       if (done) press(done);
       assert.deepEqual(g.opens, done ? [false] : []);
     });
-  tall(844, () => {
-    mount(h(Page, { touch: true }));
-    assert.ok(!q('.pu-librarybrowser__body')!.hasAttribute('data-low'));
-    assert.ok(q('.pu-sheet__head') !== null && q('.pu-librarybrowser__titlerow') === null);
-  });
+  for (const form of ['window', 'popover'] as const)
+    tall(844, () => {
+      const g = got();
+      mount(h(Page, { got: g, touch: true, more: { form } }));
+      assert.ok(!q('.pu-librarybrowser__body')!.hasAttribute('data-low'));
+      assert.ok(q('.pu-sheet__head') !== null && q('.pu-librarybrowser__titlerow') === null);
+      const done = q('.pu-sheet__head .pu-sheet__done');
+      assert.equal(done !== null, form === 'popover', 'a popover has its Done in the head');
+      if (done) press(done);
+      assert.deepEqual(g.opens, done ? [false] : []);
+    });
 });
 
 test('a sheet is low by the room it has: under 480 px, with the safe top and the 12 px over it taken off; at a desk nothing is', () => {
@@ -696,9 +755,10 @@ test('the Done of a low sheet keeps what is being typed in the foot, as the shee
       const [name, setName] = useState('Title');
       return h(TextField, { label: 'Name', value: name, onCommit: (c) => { kept.push(c.value); setName(c.value); } });
     };
+    const hows: unknown[] = [];
     function Closes(): ReactNode {
       const [open, setOpen] = useState(true);
-      return h(Page, { got: g, touch: true, more: { form: 'popover', title: 'Pick a box', foot: h(Foot), open, onOpenChange: setOpen } });
+      return h(Page, { got: g, touch: true, more: { form: 'popover', title: 'Pick a box', foot: h(Foot), open, onOpenChange: (next, how) => { hows.push(how); setOpen(next); } } });
     }
     mount(h(Closes));
     const typed = q<HTMLInputElement>('.pu-librarybrowser__foot input')!;
@@ -710,6 +770,7 @@ test('the Done of a low sheet keeps what is being typed in the foot, as the shee
     press(q('.pu-librarybrowser__titlerow .pu-sheet__done')!);
     assert.deepEqual(kept, ['Titles']);
     assert.ok(q('.pu-librarybrowser__body') === null, 'and it closes');
+    assert.deepEqual(hows, ['button']);
   });
 });
 
@@ -772,6 +833,33 @@ test('in a low sheet the details open right under the search, from the very top 
       main.scrollTop = 0;
       set(390);
       assert.equal(main.scrollTop, 190, 'and turned back');
+    });
+  } finally {
+    undo();
+    grid.height = 600;
+  }
+});
+
+test('in a low sheet a kind come back to stands where it was left, what is over the grid still scrolled away', () => {
+  const undo = lowLayout();
+  grid.height = 340;
+  try {
+    tall(390, () => {
+      mount(h(Page, { touch: true }));
+      const main = q('.pu-librarybrowser__main')!;
+      const scrolled = (to: number) => act(() => {
+        main.scrollTop = to;
+        main.dispatchEvent(new dom.Event('scroll'));
+      });
+      const kind = (i: number) => press(all('.pu-chips[aria-label="Kinds"] .pu-chips__chip')[i]!);
+      scrolled(1430);
+      kind(1);
+      assert.equal(main.scrollTop, 190, 'another starts right under the search');
+      scrolled(90);
+      kind(0);
+      assert.equal(main.scrollTop, 1430);
+      kind(1);
+      assert.equal(main.scrollTop, 190, 'the lines over the grid are not brought back');
     });
   } finally {
     undo();

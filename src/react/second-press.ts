@@ -21,8 +21,9 @@ const quiet = (event: Event): void => {
   event.stopImmediatePropagation();
 };
 
-/** After a click that a pointer made: stops the quick presses that follow it in the same place. */
-export function guardSecondPress(first: MouseEvent): void {
+/** After a click that a pointer made: stops the quick presses that follow it in the same place. `ms`: how soon after the last
+ *  one is still one of them, less where a hand goes on in one place by right. */
+export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;
   const { clientX: x, clientY: y } = first;
   // A click made by a script names no place, and nothing comes quickly after it by hand.
@@ -36,7 +37,7 @@ export function guardSecondPress(first: MouseEvent): void {
   };
   const rest = (): void => {
     clearTimeout(timer);
-    timer = setTimeout(off, SECOND_MS);
+    timer = setTimeout(off, ms);
   };
   const heard = (event: Event): void => {
     // The very click that armed it is still on its way (its dblclick, if any, comes with the second).

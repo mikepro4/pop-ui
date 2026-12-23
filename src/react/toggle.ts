@@ -17,6 +17,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { keepPressKeys } from './button.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { nextGesture } from './gesture.ts';
 import { Glyph } from './glyphs.ts';
@@ -103,10 +104,10 @@ function useToggle(props: ToggleBaseProps, partly: boolean, kind: 'switch' | 'ch
         if (event.key !== ' ') return;
         byKey.current = true;
         // The key is the control's: an application's Play on Space does not also run.
-        event.stopPropagation();
+        keepPressKeys(event);
       },
       onKeyUp: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-        if (event.key === ' ') event.stopPropagation();
+        if (event.key === ' ') keepPressKeys(event);
       },
       onBlur: () => {
         byKey.current = false;

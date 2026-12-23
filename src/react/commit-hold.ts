@@ -51,6 +51,8 @@ export function sameData(a: unknown, b: unknown): boolean {
 export type CommitHold<T> = {
   /** Inside <HoldCommits>: the hold is on for this part. Outside, false, and every other member does nothing. */
   inside: boolean;
+  /** The longest a silent application is waited for (ms): what <HoldCommits> was given, HOLD_MOST outside it. */
+  most: number;
   /**
    * What the part draws and begins a gesture from, given `given`: the latest held commit's value while the application
    * is silent, else `given`. Read it with every value given (each render).
@@ -103,6 +105,7 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
   };
   return {
     inside: true,
+    most,
     read(given) {
       const k = on();
       if (!k) end();
@@ -144,6 +147,7 @@ export function commitHold<T>(options: { same?: (a: T, b: T) => boolean; clock?:
 /** No hold (outside <HoldCommits>): a part follows what it is given. Nothing is kept, compared or timed. */
 const NONE: CommitHold<never> = {
   inside: false,
+  most: HOLD_MOST,
   read: (given) => given,
   keep: () => {},
   answer: () => {},

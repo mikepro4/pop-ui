@@ -24,7 +24,7 @@ let undoLayout: (() => void) | null = null;
  * size, and the list `listTop` px below the scroller's top (in the scroller's own pixels). The scroller keeps its
  * scrollTop as a browser does.
  */
-function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: number): void } {
+function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: number): void; setTop(px: number): void } {
   const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
   const kept = new Map<string, PropertyDescriptor | undefined>();
   const find = (name: string): PropertyDescriptor | undefined => {
@@ -75,7 +75,7 @@ function layout(row: number, view = 540, scale = 1, listTop = 0): { setRow(px: n
       else delete proto[name];
     }
   };
-  return { setRow: (px) => void (rowPx = px) };
+  return { setRow: (px) => void (rowPx = px), setTop: (px) => void (listTop = px) };
 }
 
 type ListProps = {
@@ -84,6 +84,7 @@ type ListProps = {
   threshold?: number;
   gap?: number;
   ownList?: boolean;
+  above?: number | string;
   stickyFor?: (first: number) => number | null;
   api: { current: VirtualRows | null; renders: number };
 };
@@ -99,6 +100,7 @@ function List(props: ListProps) {
     ...(props.threshold !== undefined ? { threshold: props.threshold } : {}),
     ...(props.gap !== undefined ? { gap: props.gap } : {}),
     ...(props.stickyFor ? { stickyFor: props.stickyFor } : {}),
+    ...(props.above !== undefined ? { above: props.above } : {}),
   });
   props.api.current = rows;
   props.api.renders += 1;
@@ -304,4 +306,32 @@ test('indexAt: the row under a point of the list, rows not drawn included, or -1
   assert.equal(a.current!.indexAt(28 * 900 + 3), 900);
   assert.equal(a.current!.indexAt(-1), -1);
   assert.equal(a.current!.indexAt(28 * 1000), -1);
+});
+
+test('one of several lists in a scroller, wholly out of sight, draws the one row that is measured; within a margin of it, its margin', async () => {
+  // Six rows of 28 either side are 168 px: this list begins 169 px under what is seen.
+  const { setTop } = layout(28, 540, 1, 540 + 169);
+  mount(h(List, { count: 1000, ownList: true, api: api() }));
+  assert.deepEqual(drawn(), [0]);
+  await scrollTo(1);
+  assert.deepEqual(drawn(), [0, 1, 2, 3, 4, 5, 6], 'a pixel nearer, the first rows are there before they are seen');
+  // And as far over it: its last row, which is measured like any.
+  const rows = 1000 * 28;
+  await scrollTo(540 + 169 + rows + 168);
+  assert.deepEqual(drawn(), [993, 994, 995, 996, 997, 998, 999]);
+  await scrollTo(540 + 169 + rows + 169);
+  assert.deepEqual(drawn(), [999]);
+  setTop(0);
+});
+
+test('it is read again when what stands over it is another, though nothing of its own has changed', async () => {
+  const { setTop } = layout(28, 540, 1, 5000);
+  const m = mount(h(List, { count: 1000, ownList: true, above: 'ten rows', api: api() }));
+  assert.deepEqual(drawn(), [0]);
+  // The list over it has lost its rows, and this one has come up into view.
+  setTop(0);
+  m.render(h(List, { count: 1000, ownList: true, above: 'ten rows', api: api() }));
+  assert.deepEqual(drawn(), [0], 'as far as it can know, nothing has moved');
+  m.render(h(List, { count: 1000, ownList: true, above: 'none', api: api() }));
+  assert.deepEqual(drawn(), Array.from({ length: 26 }, (_, i) => i));
 });

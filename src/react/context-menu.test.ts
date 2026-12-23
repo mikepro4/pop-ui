@@ -4,7 +4,7 @@
 import { dom, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, rightClick, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useRef, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus, FIELD_COMMANDS, useOwnMenu, type MenuDefinition, type MenuTarget } from './context-menu.ts';
@@ -75,6 +75,7 @@ function page(): HTMLElement {
         </div>
         <div data-layer class="key-too" data-name="Both" id="both"></div>
         <div data-menu="panel" data-menu-name="Named" id="named"><span id="in-named"></span></div>
+        <div data-menu="layer" data-menu-name="Two" data-menu-count="2" id="counted"></div>
         <div data-menu="nothing" id="unknown"></div>
         <input id="field" value="Hello world">
         <input id="check" type="checkbox">
@@ -97,6 +98,7 @@ test('the resolver: the deepest match wins; a tie goes to data-menu, then the ea
     assert.equal(at('key'), 'thing key ◇ 1 key', 'the deeper element wins');
     assert.equal(at('both'), 'thing layer Both 1 both', 'equal depth: the earlier rule');
     assert.equal(at('in-named'), 'thing panel Named 1 named', 'data-menu names the menu');
+    assert.equal(at('counted'), 'thing layer Two 2 counted', 'and may say how many things it stands for');
     assert.equal(at('unknown'), 'surface panel  1 div', 'a data-menu of no menu is passed over');
     assert.equal(at('panel-text'), 'surface panel  1 div');
     assert.equal(at('nowhere'), 'window window  1 html');
@@ -312,6 +314,41 @@ test('a long press of a finger opens the menu (its lift chooses nothing); a mous
   pointer(title, 'pointerup', 40, { pointerType: 'touch', pointerId: 9 });
 });
 
+test('two fingers are the view’s, at rest too: a second one ends the hold, wherever it lands, and none begins while two are down', async () => {
+  const box = { current: null as HTMLElement | null };
+  mount(h('div', null, h('div', { id: 'scope', ref: box }, h(ContextMenuProvider, { registry: defineMenus(definition()), scope: box, children: h('div', { 'data-layer': '', 'data-name': 'Title', id: 'title' }) })), h('p', { id: 'beside' })));
+  const [title, beside] = ['title', 'beside'].map((id) => dom.document.getElementById(id)!) as [HTMLElement, HTMLElement];
+  const finger = (el: HTMLElement, type: string, pointerId: number, x = 20): void => pointer(el, type, x, { pointerType: 'touch', pointerId });
+  // The second beside the first, then outside what the menus are for: a pinch round its edge.
+  for (const second of [title, beside]) {
+    finger(title, 'pointerdown', 41);
+    await wait(120);
+    finger(second, 'pointerdown', 42, 60);
+    await wait(500);
+    assert.ok(menu() === null, 'two at rest');
+    // One of them is lifted and put down again: they are two still.
+    finger(second, 'pointerup', 42, 60);
+    finger(title, 'pointerdown', 43, 60);
+    await wait(500);
+    assert.ok(menu() === null, 'two again');
+    finger(title, 'pointerup', 41);
+    finger(title, 'pointerup', 43, 60);
+  }
+  // The first of them outside.
+  finger(beside, 'pointerdown', 44);
+  finger(title, 'pointerdown', 45);
+  await wait(500);
+  assert.ok(menu() === null, 'the second alone in the scope');
+  finger(beside, 'pointercancel', 44);
+  finger(title, 'pointercancel', 45);
+  finger(title, 'pointerdown', 46);
+  await wait(500);
+  assert.deepEqual(words().slice(0, 2), ['Layer · Title', 'Duplicate'], 'one finger by itself opens it');
+  finger(title, 'pointerup', 46);
+  // What a phone may still say of that hold as it lifts is over.
+  await wait(120);
+});
+
 test('beforeOpen runs before the lines are worked out: a count of 3 after selecting three', () => {
   const seen: number[] = [];
   app(true, null, (t) => {
@@ -491,6 +528,38 @@ test('a press forgets a stale answered hold: a pen whose id comes again still op
   await wait(500);
   assert.ok(menu(), 'the old answer does not hold the new press');
   pointer(title, 'pointerup', 20, { pointerType: 'pen', pointerId: 5 });
+});
+
+test('a phone that says for itself that a finger is held still: the menu opens once, of what was pressed, with one tick, whichever comes first and wherever the word lands', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let ticks = 0;
+  Object.defineProperty(dom.navigator, 'vibrate', { configurable: true, value: () => (ticks += 1) > 0 });
+  try {
+    // What lies beside it, for a finger that rolls.
+    app(true, h('i', { id: 'beside' }));
+    const title = dom.document.getElementById('title')!;
+    const beside = dom.document.getElementById('beside')!;
+    for (const [i, after] of [300, 460].entries()) {
+      const at = { pointerType: 'touch', pointerId: 40 + i };
+      act(() => pointer(title, 'pointerdown', 20, at));
+      act(() => mock.timers.tick(after));
+      const said = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, ...at });
+      act(() => void beside.dispatchEvent(said));
+      assert.deepEqual([said.defaultPrevented, words().slice(0, 2)], [true, ['Layer · Title', 'Duplicate']], `the phone’s word after ${after} ms`);
+      const opened = menu();
+      act(() => mock.timers.tick(1000));
+      assert.equal(ticks, 1);
+      assert.equal(dom.document.querySelectorAll('[data-pu-menu-level="0"]').length, 1);
+      assert.ok(opened?.isConnected, 'and it is not opened again');
+      act(() => pointer(title, 'pointerup', 20, at));
+      act(() => void dom.document.body.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      act(() => mock.timers.tick(1000));
+      ticks = 0;
+    }
+  } finally {
+    delete (dom.navigator as { vibrate?: unknown }).vibrate;
+    mock.timers.reset();
+  }
 });
 
 test('a part’s own hold inside a provider opens one menu, the part’s (the hold is marked answered)', async () => {

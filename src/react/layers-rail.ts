@@ -20,6 +20,7 @@ import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { ProgressRing } from './progress-ring.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
@@ -109,9 +110,10 @@ function RailTile(props: TileProps): JSX.Element {
   latest.current = props;
   const owned = useOwnMenu(self, props.lines, 'layer', { name: node.name, before: () => latest.current.onMenu() });
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
-    onLift: () => latest.current.onLift(),
-    // A tile that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
-    accept: () => latest.current.lifts || Boolean(latest.current.lines && latest.current.lines.length) || owned.joined,
+    ...(props.lifts ? { onLift: () => latest.current.onLift() } : {}),
+    // A tile that cannot be carried and has no menu, of its own or a provider's, has nothing to answer a hold with: the
+    // hold is let go by.
+    accept: (at) => latest.current.lifts || owned.opens('touch', at.target),
   });
   const inside = node.children ? countLayers(node.children) : 0;
   const m = node.marks ?? {};
@@ -139,23 +141,20 @@ function RailTile(props: TileProps): JSX.Element {
       tabIndex: props.focused ? 0 : -1,
       ...owned.attributes,
       ...hold.handlers,
-      onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-        if (!event.defaultPrevented) hold.handlers.onContextMenu(event);
-      },
+      onContextMenu: owned.handlers.onContextMenu,
       onKeyDown: owned.handlers.onKeyDown,
     },
-    h('span', { className: 'pu-layersrail__inner', 'aria-hidden': true }, drawIcon(kind.icon)),
+    h('span', { className: 'pu-layersrail__inner', 'aria-hidden': true }, drawIcon(node.icon ?? kind.icon)),
     inside ? h('span', { className: 'pu-layersrail__count', 'data-pu-round': '', 'aria-hidden': true }, inside) : null,
     m.failed !== undefined
       ? h('span', { className: 'pu-layersrail__mark', 'data-mark': 'failed', 'data-pu-round': '', 'aria-hidden': true })
       : m.keyed
         ? h('span', { className: 'pu-layersrail__mark', 'data-mark': 'keyed', 'aria-hidden': true })
         : null,
-    m.loading === 'waiting'
-      ? h('span', { className: 'pu-layersrail__waiting', 'aria-hidden': true }, h(Spinner, { size: 'sm' }))
-      : m.loading !== undefined
-        ? h('span', { className: 'pu-layersrail__ring', 'data-pu-round': '', 'aria-hidden': true, style: { '--pu-layerrow-share': Math.min(1, Math.max(0, m.loading)) } as CSSProperties })
-        : null,
+    // Its share goes round its picture; while none is known, the spinner turns in the middle of it.
+    m.loading !== undefined
+      ? h('span', { className: 'pu-layersrail__waiting', 'aria-hidden': true }, m.loading === 'waiting' ? h(Spinner, { size: 'sm' }) : h(ProgressRing, { value: m.loading }))
+      : null,
   );
   return h(Fragment, null, h(Tooltip, { label: node.name, more: said, side: 'end', kind: 'label', children: tile }), owned.menu);
 }

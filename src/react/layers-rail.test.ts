@@ -187,6 +187,21 @@ test('in a docked panel’s rail one button opens the layers, the dock’s own; 
   assert.equal(outside.all('.pu-layersrail__tools, .pu-layersrail__rule').length, 0);
 });
 
+test('what a layer loads goes round its picture: a spinner in the middle while nobody knows how much, then the ring of its share', () => {
+  layout();
+  const g = got();
+  const nodes: LayerNode[] = [
+    { id: 'w', kind: 'text', name: 'Waits', marks: { loading: 'waiting' } },
+    { id: 's', kind: 'text', name: 'Comes', marks: { loading: 0.4 } },
+    { id: 'n', kind: 'text', name: 'Here' },
+  ];
+  mount(h(Rail, { got: g, nodes }));
+  const at = (id: string): HTMLElement | null => tile(id).querySelector<HTMLElement>('.pu-layersrail__waiting');
+  assert.deepEqual([at('w')!.children.length, at('w')!.querySelector('.pu-spinner') !== null], [1, true]);
+  assert.deepEqual([at('s')!.children.length, at('s')!.querySelector<HTMLElement>('.pu-ring')!.style.getPropertyValue('--pu-ready-share')], [1, '0.4']);
+  assert.ok(at('n') === null);
+});
+
 test('a press chooses (replace), ⇧ adds, the command key toggles; a group is chosen when a layer inside it is, and says its count', () => {
   layout();
   const g = got();
@@ -465,4 +480,12 @@ test('a double-click on the rail’s ground opens the panel; on a tile it does n
   assert.equal(g.opened, 1);
   fire(tile('a'), new dom.MouseEvent('dblclick', { bubbles: true }));
   assert.equal(g.opened, 1);
+});
+
+test('a layer’s own icon stands on its tile in the place of its kind’s', () => {
+  layout();
+  const star = h('svg', { 'data-star': '' });
+  mount(h(Rail, { got: got(), nodes: [{ id: 'a', kind: 'text', name: 'Alpha' }, { id: 'b', kind: 'text', name: 'Bravo', icon: star }, { id: 'G', kind: 'group', name: 'Sky', icon: star, children: [{ id: 'c', kind: 'text', name: 'Charlie' }] }] }));
+  assert.deepEqual(['a', 'b', 'G'].map((id) => tile(id).querySelectorAll('.pu-layersrail__inner [data-star]').length), [0, 1, 1]);
+  assert.equal(tile('b').querySelectorAll('.pu-layersrail__inner svg').length, 1, 'its kind’s is not there too');
 });

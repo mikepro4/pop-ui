@@ -462,6 +462,7 @@
     flex: 1;
     height: var(--pu-range-groove);
     border-radius: 2px;
+    corner-shape: round;
     background: var(--pu-well-hover);
   }
 

@@ -262,6 +262,60 @@ test('it is not folded over words of it that are selected, nor over a link of it
   assert.equal(hidden.left(), 0);
 });
 
+test('nor over words of it that a selection only runs through, from the turn above it to the one below', () => {
+  const s = stage([SHORT, answer('a1', 30, 'arriving'), answer('a2', 3)]);
+  s.give([SHORT, answer('a1', 30), answer('a2', 3)]);
+  s.run(30);
+  mock.timers.tick(500);
+  assert.equal(fold(s.turn(1)), 'open');
+  const range = dom.document.createRange();
+  range.setStart(text(s.turn(0)), 0);
+  range.setEnd(text(s.turn(2)), 1);
+  dom.document.getSelection()!.addRange(range);
+  s.give([SHORT, answer('a1', 30), answer('a2', 3), answer('a3', 12), answer('a4', 12)]);
+  act(() => s.scroll(10_000));
+  s.run(2);
+  act(() => mock.timers.tick(500));
+  s.run(2);
+  assert.ok(s.y(s.turn(1)) + s.turn(1).getBoundingClientRect().height < 100, 'it is out of view');
+  assert.equal(fold(s.turn(1)), 'open');
+});
+
+test('done with nothing of it in view but its foot, it is not folded there either', () => {
+  const after = [answer('a2', 12), answer('a3', 12)];
+  const s = stage([SHORT, answer('a1', 30, 'arriving'), ...after]);
+  const foot = (): number => s.y(s.turn(1)) + s.turn(1).getBoundingClientRect().height;
+  act(() => s.scroll(foot() - 110));
+  s.run(2);
+  mock.timers.tick(500);
+  assert.equal(foot(), 110);
+  assert.ok(text(s.turn(1)).getBoundingClientRect().bottom < 100, 'its words are out of view');
+  s.give([SHORT, answer('a1', 30), ...after]);
+  s.run(2);
+  assert.equal(fold(s.turn(1)), 'open');
+});
+
+test('taken away while it waits for a scroll to end, it is left alone', () => {
+  const after = [answer('a2', 12), answer('a3', 12)];
+  const s = stage([SHORT, answer('a1', 30, 'arriving'), ...after]);
+  act(() => s.scroll(-400));
+  s.run(2);
+  s.give([SHORT, answer('a1', 30), ...after]);
+  s.run(2);
+  mock.timers.tick(500);
+  act(() => void wheel(s.log, { deltaY: 290 }));
+  act(() => s.scroll(290));
+  s.run();
+  assert.ok(s.y(s.turn(1)) + s.turn(1).getBoundingClientRect().height < 100, 'it is out of view');
+  assert.equal(fold(s.turn(1)), 'open');
+  s.give([SHORT, ...after]);
+  s.run();
+  // (What a timer throws, its clock throws.)
+  for (let i = 0; i < 5; i += 1) act(() => mock.timers.tick(160));
+  s.run(2);
+  assert.equal(s.looking(), 0);
+});
+
 test('one observer looks after all that wait, and a browser that has none leaves them open', () => {
   const s = stage([answer('a1', 14, 'arriving'), answer('a2', 14, 'arriving'), answer('a3', 14, 'arriving')], { foldAt: 6 });
   act(() => s.scroll(-250));

@@ -54,7 +54,7 @@ export function frame(): Promise<void> {
 type Keys = { shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean };
 
 /** A pointer event. `buttons` is 1 (the primary held) for a press and a move, 0 otherwise, as a browser sends them. */
-export function pointer(target: Element | Window, type: string, x: number, more: Keys & { pointerId?: number; pointerType?: string; button?: number; buttons?: number; y?: number } = {}): void {
+export function pointer(target: Element | Window, type: string, x: number, more: Keys & { pointerId?: number; pointerType?: string; button?: number; buttons?: number; y?: number; isPrimary?: boolean } = {}): void {
   const held = type === 'pointerdown' || type === 'pointermove' ? 1 : 0;
   const { pointerId = 1, pointerType = 'mouse', button = 0, buttons = held, y = 10, ...keys } = more;
   const event = new dom.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId, pointerType, button, buttons, clientX: x, clientY: y, isPrimary: pointerId === 1, ...keys });
