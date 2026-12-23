@@ -2,7 +2,7 @@
 // Full screen, where the same options speak in the place of those under it: a preview told once and taken back once.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, hover, mount, moveOnto, press, rightClick, typeKey } from './render.test-helper.ts';
-import { afterEach, beforeEach, mock, test } from 'node:test';
+import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { hydrateRoot } from 'react-dom/client';
@@ -278,6 +278,137 @@ test('a press beside the window closes it; one that closes a menu of it does onl
   choose('Refer to this');
   assert.deepEqual(heard.filter((one) => one.startsWith('refer')), ['refer c']);
   assert.ok(!over());
+});
+
+/** What of a press reaches a thing of the page, by the names of its events. */
+function underneath(t: TestContext): string[] {
+  const got: string[] = [];
+  const thing = doc.createElement('div');
+  thing.id = 'under';
+  doc.body.append(thing);
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) thing.addEventListener(type, () => void got.push(type));
+  t.after(() => thing.remove());
+  return got;
+}
+/** A press as a browser makes it, each part of it on what lies there by then; what it answers is whether the focus may go. */
+function parts(on: () => Element, at: { clientX: number; clientY: number }, to: () => Element = on): boolean {
+  const more = { bubbles: true, cancelable: true, button: 0, ...at };
+  fire(on(), new dom.PointerEvent('pointerdown', { ...more, pointerType: 'mouse', pointerId: 1, buttons: 1 }));
+  const down = new dom.MouseEvent('mousedown', { ...more, buttons: 1, detail: 1 });
+  fire(on(), down);
+  const from = on();
+  fire(to(), new dom.PointerEvent('pointerup', { ...more, pointerType: 'mouse', pointerId: 1 }));
+  fire(to(), new dom.MouseEvent('mouseup', { ...more, detail: 1 }));
+  // Where it began on one thing and ends on another, what holds them both hears of the click.
+  let both: Element = from;
+  while (!both.contains(to())) both = both.parentElement!;
+  fire(both, new dom.MouseEvent('click', { ...more, detail: 1 }));
+  return !down.defaultPrevented;
+}
+
+test('a press on the dim closes it as it ends there: nothing of it is the page’s, a second quick one neither, and the keyboard is on what opened it', (t) => {
+  const got = underneath(t);
+  mount(h(Grounds, {}));
+  const button = fullscreen();
+  act(() => button.focus());
+  press(button, { clientX: 200, clientY: 200 });
+  mock.timers.tick(600);
+  const layer = doc.querySelector<HTMLElement>('.pu-choice__layer')!;
+  fire(layer, new dom.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, button: 0, clientX: 9, clientY: 9 }));
+  assert.ok(over(), 'it has only begun');
+  assert.ok(over()!.contains(on()));
+  const there = (): Element => doc.querySelector('.pu-choice__layer') ?? doc.getElementById('under')!;
+  assert.equal(parts(there, { clientX: 9, clientY: 9 }), false, 'and the focus stays where it was');
+  assert.ok(!over());
+  assert.ok(on() === button);
+  parts(there, { clientX: 10, clientY: 9 });
+  assert.deepEqual(got, []);
+  mock.timers.tick(600);
+  parts(there, { clientX: 10, clientY: 9 });
+  assert.equal(got.length, 5, 'half a second later the page is pressed as ever');
+});
+
+test('begun in the window and let go on the dim, as words are selected, or the other way round, a press closes nothing', () => {
+  mount(h(Grounds, { note: '8 made' }));
+  press(fullscreen(), { clientX: 200, clientY: 200 });
+  const layer = (): Element => doc.querySelector('.pu-choice__layer')!;
+  const words = (): Element => doc.querySelector('.pu-choice__window .pu-choice__note')!;
+  mock.timers.tick(600);
+  parts(words, { clientX: 60, clientY: 60 }, layer);
+  assert.ok(over());
+  parts(layer, { clientX: 5, clientY: 60 }, words);
+  assert.ok(over());
+  assert.equal(parts(words, { clientX: 60, clientY: 60 }), true, 'its words can be selected');
+  assert.ok(over());
+});
+
+test('the second press of a double press on its Close, or on the option that is kept, is not one on the page that comes there', (t) => {
+  const got = underneath(t);
+  mount(h(Grounds, {}));
+  for (const what of [() => doc.querySelector('.pu-choice__close')!, () => option('b', over()!)]) {
+    press(fullscreen(), { clientX: 200, clientY: 200 });
+    mock.timers.tick(600);
+    parts(() => (over() ? what() : doc.getElementById('under')!), { clientX: 700, clientY: 40 });
+    assert.ok(!over());
+    parts(() => doc.getElementById('under')!, { clientX: 701, clientY: 40 });
+    assert.deepEqual(got, []);
+    mock.timers.tick(600);
+  }
+});
+
+test('the options are made anew while it is open: it closes, the keyboard is on their group, and it does not open by itself as others come', () => {
+  for (const [density, keys] of [['compact', true], ['compact', false], ['touch', false]] as const) {
+    heard = [];
+    const page = (more: Partial<ChoiceTurnProps>): JSX.Element => h('div', { 'data-density': density }, h(Grounds, { onFull: (full: boolean) => void heard.push(`full ${full}`), ...more }));
+    const m = mount(page({}));
+    if (keys) {
+      focusByKeys(option('b'));
+      typeKey(option('b'), 'f');
+    } else {
+      act(() => fullscreen().focus());
+      press(fullscreen(), { clientX: 200, clientY: 200 });
+    }
+    assert.equal(turn().getAttribute('data-full'), 'true');
+    heard = [];
+    m.render(page({ options: [], loading: 3 }));
+    act(() => mock.timers.tick(600));
+    assert.ok(!over() && !doc.querySelector('.pu-choice__sheet'));
+    assert.deepEqual(heard.filter((one) => one.startsWith('full')), ['full false'], 'told once');
+    assert.ok(on() === turn().querySelector('.pu-restoptions'), `${density}: ${on().className}`);
+    assert.equal(on().getAttribute('aria-label'), TEXT);
+    m.render(page({}));
+    assert.ok(!turn().hasAttribute('data-full'));
+    m.unmount();
+  }
+});
+
+test('to be open from the first, it opens once its options are here', () => {
+  const m = mount(h(Grounds, { options: [], loading: 3, defaultFull: true }));
+  assert.ok(!over());
+  m.render(h(Grounds, { defaultFull: true }));
+  assert.ok(over());
+});
+
+test('Full screen has the theme, the density and the direction of the turn it is the larger form of', () => {
+  mount(h('div', { 'data-theme': 'light', 'data-density': 'comfortable', dir: 'rtl' }, h(Grounds, {})));
+  press(fullscreen(), { clientX: 10, clientY: 10 });
+  const layer = doc.querySelector('.pu-choice__layer')!;
+  assert.deepEqual(['data-theme', 'data-density', 'dir'].map((name) => layer.getAttribute(name)), ['light', 'comfortable', 'rtl']);
+});
+
+test('opened once more and left by Esc, the keyboard is on what opened it, not on what was kept the time before', () => {
+  mount(h(Grounds, {}));
+  focusByKeys(option('a'));
+  typeKey(option('a'), 'f');
+  typeKey(on(), 'ArrowRight');
+  press(on(), { clientX: 500, clientY: 300 });
+  assert.ok(on() === option('b'));
+  mock.timers.tick(600);
+  focusByKeys(fullscreen());
+  typeKey(fullscreen(), 'f');
+  assert.ok(over());
+  typeKey(on(), 'Escape');
+  assert.ok(on() === fullscreen());
 });
 
 test('the menu of an option keeps it, refers to it and shows it larger; with no `onRefer` the second line is not there', () => {
