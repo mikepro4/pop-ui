@@ -97,6 +97,8 @@ export type DialogWays = {
 };
 
 const FIT: readonly Detent[] = ['fit'];
+/** What a browser lights up as a finger comes down on it. */
+const LIGHTS = 'a, button, input, label, select, summary, textarea';
 
 /**
  * An event that goes no further up React's tree, which hands on what happens in the dialog, drawn at the end of the body,
@@ -290,9 +292,10 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       if (turn.current) turn.current.press = { event, here: isHere(event.target) && !early };
       setTimeout(stay, 0);
     };
-    // Nor does one that answers nothing look taken: no button lights up under it. It may still pull the sheet down.
+    // Nor does one that answers nothing look taken: no button lights up under it. Anywhere else it scrolls, and pulls the
+    // sheet down, as ever.
     const touched = (event: TouchEvent): void => {
-      if (event.cancelable && onItsWay() && isHere(event.target)) event.preventDefault();
+      if (event.cancelable && onItsWay() && isHere(event.target) && (event.target as Element).closest(LIGHTS)) event.preventDefault();
     };
     const deaf = (): void => doc.removeEventListener('touchstart', touched, true);
     doc.addEventListener('pointerdown', pressed, true);

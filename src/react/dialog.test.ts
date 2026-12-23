@@ -878,17 +878,18 @@ for (const density of ['compact', 'touch'] as const)
     const listens = () => heard.byType()['document touchstart'];
     const m = mount(h(Page, { log, density, start: true, keep: true }));
     await pass(30);
-    assert.deepEqual(taps(q('.pu-dialog__text'), q('#save')), [false, false]);
+    assert.deepEqual(taps(q('.pu-dialog__text'), q('#save')), [true, false]);
     assert.deepEqual(taps(q('#save'), q('#save')), [false, false]);
-    assert.deepEqual(taps(q(scrim), q(scrim)), [false, false]);
+    assert.deepEqual(taps(q(scrim), q(scrim)), [true, false]);
     assert.deepEqual(taps(q('#save'), q('#save'), 'pen'), [true, false]);
     await pass(IN_FLIGHT_MS - 31);
-    assert.deepEqual([stopped(dialog()), stopped(m.host), stopped(dialog(), false)], [true, false, false], 'one beside it, and one that cannot be, are left alone');
+    assert.deepEqual([q('#save'), q('.pu-dialog__text'), q('#other')].map((on) => stopped(on)), [true, false, false], 'on its words it may scroll, and beside it is not its own');
+    assert.equal(stopped(q('#save'), false), false, 'nor is one that cannot be');
     assert.deepEqual(taps(q('.pu-dialog__close'), q('.pu-dialog__close')), [false, false], '349 ms after it came');
     assert.deepEqual(log, []);
     // A page so busy that its timers are late: the time counts.
     mock.timers.setTime(Date.now() + 1);
-    assert.deepEqual([stopped(dialog()), listens()], [false, 1]);
+    assert.deepEqual([stopped(q('#save')), listens()], [false, 1]);
     await pass(0);
     assert.equal(listens(), undefined, 'from then on no finger waits for this');
     heard.stop();
