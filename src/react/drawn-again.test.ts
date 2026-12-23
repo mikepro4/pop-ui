@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, lazy, startTransition, StrictMode, Suspense, useState, type ReactElement, type ReactNode, type Ref } from 'react';
 import { Angle } from './angle.ts';
 import { Badge } from './badge.ts';
+import { Beats } from './beats.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { Button } from './button.ts';
 import { Card } from './card.ts';
@@ -40,6 +41,7 @@ import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem, ListItems } from './list-item.ts';
+import { Markers } from './markers.ts';
 import { Menu } from './menu.ts';
 import { Pair } from './pair.ts';
 import { Palette } from './palette.ts';
@@ -121,10 +123,15 @@ const NODES = [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 
 const TABS = [{ id: 'a', label: 'Design' }, { id: 'b', label: 'Motion' }];
 const OPTIONS = [{ id: 'o', name: 'Dusk', why: 'Softer', picture: h('i') }, { id: 'p', name: 'Noon', why: 'Harder', picture: h('i') }];
 
+/** What stands on a timeline's moments, in one. */
+const moments = (n: number, part: ReactElement): ReactElement =>
+  h(Timeline, { length: 2, fps: 24, time: n / 24, onTime: () => on(), rows: [{ kind: 'bar', id: 'title', name: 'Title', hue: 1, from: 0, to: 2 }] } as never, h(Timeline.Ruler), part);
+
 /** Every part that gives a page its element, by name: drawn for the `n`th time, with functions of its own each time. */
 const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Angle: (n, ref) => h(Angle, { label: 'Turn', value: n, resetValue: 0, onCommit: () => on(), ref } as never),
   Badge: (n, ref) => h(Badge, { children: `${n}`, ref } as never),
+  Beats: (n) => moments(n, h(Beats, { tempo: { bpm: 100 + n, first: 0, perBar: 4 }, cuts: [{ t: n / 24, label: 'cut in' }] } as never)),
   BezierPad: (_, ref) => h(BezierPad, { ...ease, onInput: () => on(), ref } as never),
   Button: (n, ref) => h(Button, { onClick: () => on(), ref, children: `Save ${n}` } as never),
   Card: (n, ref) => h(Card, { name: `Item ${n}`, picture, ref } as never),
@@ -156,6 +163,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   LibraryBrowser: (n) => h(LibraryBrowser, { open: true, onOpenChange: on, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: on, items: [{ id: 'i', kind: 'k', name: `Box ${n}` }], renderPicture: () => null, onAdd: () => on() } as never),
   Lights: (n, ref) => h(Lights, { value: { ...LIGHTS, turn: n }, selected: ['a'], onSelect: () => on(), onInput: () => on(), onCommit: () => on(), ref } as never),
   ListItem: (n, ref) => h(ListItems, { label: 'Lights', order: ['a', 'b'], selected: ['b'], onMove: () => on() } as never, h(ListItem, { key: 'a', id: 'a', label: `Light ${n}`, ref } as never), h(ListItem, { key: 'b', id: 'b', label: 'Light 2', onRemove: () => on() } as never)),
+  Markers: (n, ref) => moments(n, h(Markers, { markers: [{ id: 'm', t: n / 24, name: 'Lands' }], workArea: { from: 0.5, to: 1 + n / 100 }, onMarkersCommit: () => on(), onWorkAreaCommit: () => on(), ref } as never)),
   Menu: (n) => h(Menu, { label: 'More', open: true, onOpenChange: on, items: [{ id: 'a', label: `Reset ${n}`, onSelect: on }], trigger: h('button', { type: 'button' }, 'More') } as never),
   Pair: (n, ref) => h(Pair, { label: 'Size', value: [40 + n, 50], sides: [{ label: 'Width', prefix: 'W', step: 1, resetValue: 1 }, { label: 'Height', prefix: 'H', step: 1, resetValue: 1 }], onCommit: () => on(), ref } as never),
   Palette: (n, ref) => h(Palette, { value: [{ id: 'a', name: `Sky ${n}`, value: '#3cb4c8' }, { id: 'b', name: 'Wheat', value: '#e8d5b0' }], onCommit: () => on(), ref } as never),
@@ -199,7 +207,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 

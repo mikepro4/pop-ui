@@ -436,7 +436,7 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
     // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before; with what a modal popover does at a press
-    // beside it: 40520, 40211 before. A drag tells of a press that came to nothing: SIZE. Its ceiling is held close over
+    // beside it: 40520, 40211 before. A drag tells of a press that came to nothing: 40666. Its ceiling is held close over
     // that, not a tenth.
     'react/index.js': { EaseLibrary: 40800 },
   };
