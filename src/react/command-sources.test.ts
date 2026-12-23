@@ -149,7 +149,7 @@ test('what it said of the words before stands meanwhile, as far as it answers th
   assert.deepEqual(log, ['Hotel'], 'and is run as any other');
 });
 
-test('a source that had nothing does not come and go as it is asked again, and that there is nothing is said only once each has answered', async () => {
+test('a source that had nothing does not come and go as it is asked again, and that there is nothing is said only once each has answered; what is there is read meanwhile', async () => {
   const pages = slow('pages', 'Pages');
   shown(quick('files', 'Files', 'A title'), pages.source);
   await pages.asked[0]!.give();
@@ -157,9 +157,10 @@ test('a source that had nothing does not come and go as it is asked again, and t
   await typeInto(field(), 'ti');
   assert.deepEqual(listed(), ['Files: A title']);
   const list = q('[role="listbox"]');
-  assert.equal(list.getAttribute('aria-busy'), 'true', 'a reader can ask whether that is all');
+  assert.ok(pages.asked[1] && !list.hasAttribute('aria-busy'), 'a reader may leave out all that a busy list holds');
   await typeInto(field(), 'tim');
   assert.deepEqual(listed(), ['Pages: ·']);
+  assert.equal(list.getAttribute('aria-busy'), 'true');
   await pass(1000);
   assert.ok(q('.pu-command__none') === null && said() === '');
   await pages.asked[2]!.give();

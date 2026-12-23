@@ -496,8 +496,9 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
         ref: list,
         id: `${id}-list`,
         className: 'pu-command__list',
-        // A listbox holds an option, or says that one is to come: with neither it is none.
-        ...(stops.length || coming ? { role: 'listbox', 'aria-label': label, 'aria-busy': coming || undefined } : {}),
+        // A listbox holds an option, or says that one is to come: with neither it is none. Busy only until the first is there: a
+        // reader may leave out all that a busy list holds.
+        ...(stops.length || coming ? { role: 'listbox', 'aria-label': label, 'aria-busy': !stops.length || undefined } : {}),
         onScroll,
         ...menu.handlers,
         ...menu.attributes,

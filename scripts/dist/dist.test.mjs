@@ -1094,7 +1094,7 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     scorePaletteItem: 1510,
-    // Dialog, Chips, the keys and a menu, which are 41242 together, and over them the finding, the sources and the panel: 49816
+    // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel: 49791
     // measured. Its ceiling is held close over that, not a tenth.
     CommandPalette: 51000,
   };
