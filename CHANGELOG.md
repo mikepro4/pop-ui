@@ -253,7 +253,7 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, the
 - A toast's Undo undoes its own act, and only while that is the newest step: with other changes over it, it says to undo those first.
 - In a browser without CSS's `text-box` the word of a `Badge` may stand up to a pixel low in its pill.
 - `Tabs`, `Chips` and `LayersRail` draw their own counts, as before; they do not use `Badge` yet.
-- `Palette` measures 71.7 kB gzip, for it opens `ColourPicker` and `Confirm`; beside those, `ListItem`, `EmptyState` and the provider (70.9 kB by themselves) it adds 7.0, where its spec aimed at 1.
+- `Palette` measures 72.1 kB gzip, for it opens `ColourPicker` and `Confirm`; beside those, `ListItem`, `EmptyState` and the provider (71.3 kB by themselves) it adds 6.9, where its spec aimed at 1.
 - Once every colour of a `Palette` is in a group, none can be carried out of the groups again: a place for those of no group is drawn only where one stands.
 - A name that a narrow `Palette` cuts is whole in its tooltip, which a mouse brings and the keys do not.
 
