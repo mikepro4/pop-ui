@@ -667,6 +667,20 @@ test('a press beside something opened from it closes that and does nothing more:
   assert.deepEqual(log, ['save'], 'the next press is one of its own');
 });
 
+test('closed by the application while the keyboard is in something opened from it: the keyboard is back where it was before the dialog at once, and stays there', async () => {
+  const api: { current: Api | null } = { current: null };
+  opened({ api, dialog: { children: h(Popover, { label: 'Size', trigger: h('button', { type: 'button', id: 'size' }, 'Size'), children: h('button', { type: 'button', id: 'in-size' }, '1080') }) } });
+  act(() => q('#size').focus());
+  press(q('#size'));
+  await pass(500);
+  assert.equal(active().id, 'in-size');
+  act(() => api.current!.set(false));
+  assert.equal(active().id, 'opener');
+  await pass(500);
+  assert.equal(there('[data-pu-dialog], #in-size'), false);
+  assert.equal(active().id, 'opener');
+});
+
 test('a click whose press began while something modal stood over the dialog is no press on it', async () => {
   const log: unknown[] = [];
   opened({ log });
