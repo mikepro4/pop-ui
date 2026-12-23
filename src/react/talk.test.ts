@@ -637,3 +637,15 @@ test('while a window over the page keeps the talk out of hearing, the page’s o
     dom.document.querySelector('[data-pop-ui-announcer]')!.remove();
   }
 });
+
+test('a talk that is gone hears of no menu that opens on the page after it', () => {
+  const s = stage(HISTORY);
+  let asked = 0;
+  s.log.contains = () => (asked++, false);
+  s.give(HISTORY, { key: 'another' } as Partial<TalkProps>);
+  assert.ok(!s.log.isConnected);
+  asked = 0;
+  rightClick(s.turns()[1]!, 120, 200);
+  assert.ok(menu());
+  assert.equal(asked, 0);
+});

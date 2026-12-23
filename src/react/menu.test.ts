@@ -499,25 +499,28 @@ test('opened at a point, it closes when what the point was over goes from under 
     h(
       'div',
       null,
+      h('div', { id: 'list' }),
       h('div', { id: 'row' }, h('div', { id: 'code' }), h('div', { id: 'strip' })),
       h(Menu, { label: 'Row', items: lines([]), open: shown, anchor: { ...at, ...(from ? { from: dom.document.getElementById('row') } : {}) }, onOpenChange: (open: boolean) => void (shown = open) }),
     );
   const found = Object.getOwnPropertyDescriptor(dom.document, 'elementFromPoint');
   for (const from of [true, false]) {
-    for (const [what, closes] of [['row', true], ['code', true], ['strip', false], ['late', false]] as const) {
+    for (const [what, closes] of [['row', true], ['code', true], ['strip', false], ['list', false], ['late', false]] as const) {
       shown = false;
       const m = mount(page(from));
       const row = m.find('#row')!;
       placeAt(row, { left: 100, top: 300, width: 400, height: 80 });
       placeAt(m.find('#code')!, { left: 120, top: 304, width: 200, height: 40 });
       placeAt(m.find('#strip')!, { left: 340, top: 304, width: 100, height: 40 });
+      // The row stays over a list that scrolls under it, and is no part of it (a bar over a grid).
+      placeAt(m.find('#list')!, { left: 0, top: 0, width: 800, height: 700 });
       // With nothing named, what the point was over is asked of the page.
       dom.document.elementFromPoint = () => (from ? null : row);
       shown = true;
       m.render(page(from));
       assert.ok(panel());
       if (what === 'row') placeAt(row, { left: 100, top: 280, width: 400, height: 80 });
-      fire(what === 'code' || what === 'strip' ? m.find(`#${what}`)! : dom.document, new dom.Event('scroll'));
+      fire(what === 'row' || what === 'late' ? dom.document : m.find(`#${what}`)!, new dom.Event('scroll'));
       assert.equal(shown, !closes, `${what}, ${from ? 'from it' : 'a bare point'}`);
       m.unmount();
     }
@@ -739,4 +742,58 @@ test('the window losing focus closes it and gives focus back as Esc does; a fram
   await blur(false);
   assert.deepEqual(seen, [false]);
   n.unmount();
+});
+
+test('on a phone what the browser moves a script may move on in that frame: the menu goes along still; and below the window its trigger is out of sight too', () => {
+  const off = fingerScreen();
+  const sized = sizeAll('pu-menu', 220, 120);
+  const frames: FrameRequestCallback[] = [];
+  const { requestAnimationFrame, cancelAnimationFrame, innerHeight } = dom;
+  dom.requestAnimationFrame = (run) => frames.push(run);
+  dom.cancelAnimationFrame = () => {};
+  try {
+    const m = withTrigger([]);
+    const trigger = m.find('#trigger')!;
+    placeAt(trigger, { left: 100, top: 300, width: 80, height: 24 });
+    typeKey(trigger, 'ArrowDown');
+    fire(dom.document, new dom.Event('scroll'));
+    placeAt(trigger, { left: 100, top: 250, width: 80, height: 24 });
+    act(() => frames.pop()!(0));
+    assert.equal(panel()?.style.top, '280px');
+    placeAt(trigger, { left: 100, top: innerHeight + 10, width: 80, height: 24 });
+    fire(dom.document, new dom.Event('scroll'));
+    same(panel(), null);
+    m.unmount();
+  } finally {
+    Object.assign(dom, { requestAnimationFrame, cancelAnimationFrame });
+    sized();
+    off();
+  }
+});
+
+test('open at one point and then at another: it closes with what is under the second, and not with what was under the first', () => {
+  let shown = false;
+  const page = (at: string | null) =>
+    h(
+      'div',
+      null,
+      h('div', { id: 'one' }),
+      h('div', { id: 'two' }),
+      h(Menu, { label: 'Row', items: lines([]), open: shown, anchor: { x: 140, y: at === 'two' ? 410 : 310, from: at ? dom.document.getElementById(at) : null }, onOpenChange: (open: boolean) => void (shown = open) }),
+    );
+  const m = mount(page(null));
+  const to = (id: string, top: number): void => placeAt(m.find(`#${id}`)!, { left: 100, top, width: 400, height: 80 });
+  to('one', 300);
+  to('two', 400);
+  shown = true;
+  m.render(page('one'));
+  m.render(page('two'));
+  assert.ok(panel());
+  to('one', 280);
+  fire(dom.document, new dom.Event('scroll'));
+  assert.ok(shown);
+  to('two', 380);
+  fire(dom.document, new dom.Event('scroll'));
+  assert.ok(!shown);
+  m.unmount();
 });

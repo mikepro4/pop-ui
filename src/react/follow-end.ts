@@ -149,7 +149,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   };
   const step = (time: number): void => {
     frame = 0;
-    if (!following || held()) return;
+    if (!following) return;
     const left = Math.min(away(), reach) * Math.exp(-(last ? time - last : 16) / GLIDE);
     last = time;
     if (left < 0.5) {
@@ -209,8 +209,9 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   };
   /** The same after a change that nobody has scrolled by: what stands noted is not sought again. */
   const remember = (): void => {
-    if (stands(read) && (!following || held())) gap = away();
-    else note();
+    if (!stands(read) || (following && !held())) return note();
+    if (!stands(next)) next = mark(turnOf(read.element)?.nextElementSibling);
+    gap = away();
   };
   /** Whether turns have come between the first of all and the one after it, with both in view: older ones, under a row that
    *  stays at the very top ("Reading older ones…"). It is what follows the row that is read then. */
@@ -306,7 +307,10 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     if (moved) ended();
   };
   const onWheel = (event: WheelEvent): void => {
-    if (event.deltaY < 0 && !event.ctrlKey && !event.shiftKey) goingUp();
+    if (event.ctrlKey || event.shiftKey) return;
+    if (event.deltaY < 0) goingUp();
+    // (A long first step down, not known to be a hand's, would be taken for the page's own.)
+    else if (event.deltaY > 0) goesOn();
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!event.defaultPrevented && (UP.has(event.key) || (event.key === ' ' && event.shiftKey))) goingUp();

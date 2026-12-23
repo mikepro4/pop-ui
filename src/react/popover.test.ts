@@ -528,6 +528,8 @@ test('held to its room, its body scrolls: its own scroll does not place it again
   Object.defineProperty(box, 'style', { configurable: true, get: () => watched });
   body.scrollTop = 200;
   box.style.left = '5px';
+  // Nor where its anchor has moved unheard: what a person scrolls does not go from under their hand.
+  placeAt(m.find('#trigger')!, { left: 130, top: 400, width: 40, height: 24 });
   act(() => {
     body.dispatchEvent(new dom.Event('scroll'));
   });
@@ -594,4 +596,20 @@ test('held to its room, a part keeps the scroll of a scroller deep inside it acr
   standBeside(part, { left: 10, top: 10, right: 20, bottom: 20 }, { side: 'bottom' }, true);
   assert.equal(deepTop, 0, 'closed: its listener is gone and nothing is put back');
   part.remove();
+});
+
+test('its anchor scrolled off and back again to where it was: it is beside it each time', async () => {
+  const restore = sizeAll('pu-popover', 200, 100);
+  const m = form();
+  const trigger = m.find('#trigger')!;
+  placeAt(trigger, { left: 100, top: 100, width: 40, height: 24 });
+  press(trigger);
+  for (const top of [60, 100, 140, 100]) {
+    placeAt(trigger, { left: 100, top, width: 40, height: 24 });
+    act(() => void dom.dispatchEvent(new dom.Event('scroll')));
+    await wait(40);
+    assert.equal(surface()!.style.top, `${top + 30}px`);
+  }
+  restore();
+  m.unmount();
 });
