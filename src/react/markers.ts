@@ -180,6 +180,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
   /** The flag that ⇥ comes to. */
   const [stop, setStop] = useState<string | null>(null);
   const choose = (id: string | null): void => {
+    handed.current = null;
     setChosen((was) => (was && was.id === id ? was : { id }));
     if (id !== null) setStop(id);
   };
@@ -425,6 +426,9 @@ function Owner(props: MarkersProps): JSX.Element | null {
   };
   /** The piece that has, or last had, the keyboard; the flags as they stood while it was there; whether it is on it still. */
   const memory = useRef<{ spot: Spot; order: readonly string[]; on: boolean } | null>(null);
+  /** The pieces that went with the keyboard on them, the last one last, and the flag that has it in their place: until a
+   *  person goes on to another, or chooses one. */
+  const handed = useRef<{ from: readonly Spot[]; to: Element } | null>(null);
   /** What has the keyboard in the place of a piece that has gone: of an end its flag, of a flag the next, else the one
    *  before it, and with none left the ruler. */
   const inPlace = (): HTMLElement | null => {
@@ -432,15 +436,31 @@ function Owner(props: MarkersProps): JSX.Element | null {
     if (!was) return null;
     const { spot, order: stood } = was;
     const next = spot.id === null ? undefined : isThere(spot.id) ? spot.id : inPlaceOf(spot.id, stood, isThere);
-    return pieceOf(spot) ?? (next === undefined ? null : pieceOf({ piece: 'flag', id: next })) ?? root()?.querySelector<HTMLElement>('.pu-timeline__ruler') ?? null;
+    const flag = next === undefined ? null : pieceOf({ piece: 'flag', id: next });
+    if (flag) handed.current = { from: [...(handed.current?.from ?? []), spot], to: flag };
+    return flag ?? root()?.querySelector<HTMLElement>('.pu-timeline__ruler') ?? null;
   };
-  /** After each drawing: a piece has gone with the keyboard on it, whoever took it away. */
+  /**
+   * After each drawing. A piece has gone with the keyboard on it, whoever took it away: the one in its place has it. One
+   * that went so has come back (an undo): it has it again, so that what is drawn as chosen is what the keys are of.
+   */
   const regain = (): void => {
     const was = memory.current;
     const doc = root()?.ownerDocument;
     if (!was || !doc) return;
     if (was.spot.id !== null && order.includes(was.spot.id)) was.order = order;
-    if (was.on && !pieceOf(was.spot) && focusIsIn(doc, null)) inPlace()?.focus({ preventScroll: true });
+    const gone = handed.current;
+    if (gone && doc.activeElement === gone.to && !steps.live()) {
+      const back = gone.from.findIndex((spot) => pieceOf(spot) !== null);
+      if (back < 0) return;
+      const to = pieceOf(gone.from[back]!)!;
+      handed.current = { from: gone.from.slice(0, back), to };
+      to.focus({ preventScroll: true });
+    } else if (was.on && !pieceOf(was.spot) && focusIsIn(doc, null)) {
+      // Handed on once: the ruler may be left since for nothing at all.
+      was.on = false;
+      inPlace()?.focus({ preventScroll: true });
+    }
   };
 
   // -------------------------------------------------------------------------------------------------- the pointer
@@ -726,7 +746,8 @@ function Owner(props: MarkersProps): JSX.Element | null {
       const marker = editable && spot && spot.id !== null ? markerOf(shown, spot.id) : undefined;
       if (!marker) return null;
       choose(marker.id);
-      memory.current ??= { spot: { piece: 'flag', id: marker.id }, order, on: false };
+      // Its menu may take it away: the keyboard goes to the one in its place, not to where it was before.
+      if (memory.current?.spot.id !== marker.id) memory.current = { spot: { piece: 'flag', id: marker.id }, order, on: false };
       return { on: 'marker', marker: marker.id, t: marker.t };
     },
     title(target: TimelineTarget): string | null {
@@ -889,6 +910,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
         onFocus: (event: ReactFocusEvent) => {
           const spot = spotOf(event.target);
           if (!spot) return;
+          if (handed.current?.to !== event.target) handed.current = null;
           memory.current = { spot, order, on: true };
           if (spot.id !== null) setStop(spot.id);
         },

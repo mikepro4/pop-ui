@@ -403,6 +403,15 @@ test('a marker that leaves with the keyboard on it hands it to the next, else to
   await wait(20);
   assert.ok(!p.m.find('[role="menu"]'), 'its menu goes with it');
   assert.equal(focused(), 'c');
+  // With its menu open by the other button, while another had the keyboard: the one in its place, not that one.
+  const four = [...three, mark('d', 3.5)];
+  p.set({ markers: four });
+  act(() => p.tab('d').focus());
+  rightClick(p.tab('b'), xAt(2) + 6, 8);
+  assert.ok(p.m.find('[role="menu"]'));
+  p.set({ markers: [four[0]!, four[2]!, four[3]!] });
+  await wait(20);
+  assert.equal(focused(), 'c');
   p.set({ markers: three });
   act(() => p.tab('b').focus());
   await strike('Enter');
@@ -416,6 +425,98 @@ test('a marker that leaves with the keyboard on it hands it to the next, else to
   p.set({ markers: [three[0]!] });
   await wait(20);
   assert.ok(dom.document.activeElement === p.m.find('.pu-timeline__ruler'));
+});
+
+test('a marker that comes back has the keyboard it went with, however many went and however they were deleted: ⌫ takes the one that is drawn as chosen', async () => {
+  const three = [mark('a', 1), mark('b', 2), mark('c', 3)];
+  const p = open({ markers: three });
+  const ids = (): string[] => last(p.told.markers).value.map((m) => m.id);
+  const chosen = (): (string | null)[] => p.m.all('.pu-markers__flag[data-chosen]').map((el) => el.getAttribute('data-pu-marker'));
+  await tap(p.tab('a'), xAt(1) + 6);
+  await strike('Backspace');
+  assert.deepEqual([focused(), chosen()], ['b', []]);
+  p.set({ markers: three });
+  assert.deepEqual([focused(), chosen()], ['a', ['a']]);
+  await strike('Backspace');
+  assert.deepEqual(ids(), ['b', 'c'], 'the one that is drawn as chosen');
+  // Two deleted come back one after the other, each as it went.
+  await strike('Backspace');
+  assert.deepEqual([ids(), focused()], [['c'], 'c']);
+  p.set({ markers: three.slice(1) });
+  assert.equal(focused(), 'b');
+  p.set({ markers: three });
+  assert.deepEqual([focused(), chosen()], ['a', ['a']]);
+  // Both at once: it is as it was before either went, and the keyboard comes by no other.
+  await strike('Backspace');
+  await strike('Backspace');
+  assert.deepEqual([ids(), focused()], [['c'], 'c']);
+  const came: unknown[] = [];
+  const hear = (event: Event): void => void came.push((event.target as Element).closest('[data-pu-marker]')?.getAttribute('data-pu-marker'));
+  p.root().addEventListener('focusin', hear);
+  p.set({ markers: three });
+  p.root().removeEventListener('focusin', hear);
+  assert.deepEqual([came, focused(), chosen()], [['a'], 'a', ['a']]);
+  // By its menu, whatever had the keyboard before, and by the bin of its popover.
+  act(() => p.tab('c').focus());
+  await down(p.tab('a'), xAt(1) + 6, { button: 2 });
+  await act(async () => p.tab('a').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: xAt(1) + 6, clientY: 8 })));
+  await up(xAt(1) + 6);
+  await act(async () => p.m.all('[role="menuitem"]').find((el) => el.textContent!.includes('Delete marker'))!.click());
+  await wait(20);
+  assert.deepEqual([ids(), focused()], [['b', 'c'], 'b'], 'the next to the one that went');
+  p.set({ markers: three });
+  assert.deepEqual([focused(), chosen()], ['a', ['a']]);
+  await strike('Enter');
+  await act(async () => p.m.find('.pu-popover button[aria-label="Delete marker"]')!.click());
+  await wait(20);
+  assert.equal(focused(), 'b');
+  p.set({ markers: three });
+  assert.deepEqual([focused(), chosen()], ['a', ['a']]);
+});
+
+test('what comes back takes the keyboard from nobody who has gone on: to another flag, there and back, to one chosen since, or to the ruler', async () => {
+  const three = [mark('a', 1), mark('b', 2), mark('c', 3)];
+  const p = open({ markers: three });
+  /** The first is chosen and deleted, and the second has the keyboard. */
+  const without = async (): Promise<void> => {
+    p.set({ markers: three });
+    await wait(520);
+    await tap(p.tab('a'), xAt(1) + 6);
+    await strike('Backspace');
+    assert.deepEqual([last(p.told.markers).value.map((m) => m.id), focused()], [['b', 'c'], 'b']);
+  };
+  await without();
+  await strike('ArrowDown');
+  assert.equal(focused(), 'c');
+  p.set({ markers: three });
+  assert.equal(focused(), 'c');
+  await without();
+  await strike('ArrowDown');
+  await strike('ArrowUp');
+  p.set({ markers: three });
+  assert.equal(focused(), 'b');
+  // Chosen where the keyboard was already.
+  await without();
+  await tap(p.tab('b'), xAt(2) + 6);
+  p.set({ markers: three });
+  assert.equal(focused(), 'b');
+  await strike('Backspace');
+  assert.deepEqual(last(p.told.markers).value.map((m) => m.id), ['a', 'c']);
+  // The last one went, and the ruler had it: that is a control of its own, which may be in use since.
+  p.set({ markers: [three[0]!] });
+  await tap(p.tab('a'), xAt(1) + 6);
+  await strike('Backspace');
+  const ruler = p.m.find('.pu-timeline__ruler')!;
+  assert.ok(dom.document.activeElement === ruler);
+  p.set({ markers: [three[0]!] });
+  assert.ok(dom.document.activeElement === ruler);
+  await strike('Backspace');
+  assert.deepEqual(last(p.told.markers).value, [], 'the one that is drawn as chosen, from there too');
+  // It was handed on once: left for nothing, the keyboard is not taken again by what is drawn next.
+  act(() => ruler.blur());
+  p.set({ time: 2 });
+  await wait(20);
+  assert.ok(dom.document.activeElement === dom.document.body);
 });
 
 test('a chosen marker answers ⌫ and Esc from anywhere in the timeline, unless keys are chosen: then those do', async () => {
