@@ -10,20 +10,22 @@ import { CONSUMERS, equalData, holds, inHold, judge, judgeTwo, newProbe, settle,
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Fragment, StrictMode, type ReactNode } from 'react';
+import { act, createElement as h, Fragment, StrictMode, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { ColourValue } from './colour-value.ts';
-import { HOLD_MOST } from './commit-hold.ts';
+import { HOLD_MOST, HoldCommits } from './commit-hold.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { rememberOpener, returnFocus } from './focus.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Palette, type PaletteProps } from './palette.ts';
-import { PaletteProvider, resolveColour, usePalette, type LinkedColour, type PaletteColour } from './palette-context.ts';
+import { letGo, PaletteProvider, resolveColour, usePalette, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { PALETTE_MESSAGES as WORDS } from './palette-messages.ts';
 import { Swatch } from './swatch.ts';
 import type { Commit } from './types.ts';
+import { useHistory, type History } from './use-history.ts';
+import { useLongPress } from './use-long-press.ts';
 
 type Colours = readonly PaletteColour[];
 const COLOURS: Colours = [
@@ -1041,6 +1043,71 @@ test('yes deletes it in one commit, and the keyboard is on the list, with the ne
   assert.equal(app.commits.length, 1);
 });
 
+/** An application that keeps the palette and what follows it in one document, and lets go of what followed a colour that
+ *  went, in one record of both. `late`: how long its store takes to answer (ms). */
+type Doc = { colours: Colours; fills: readonly (LinkedColour & { layer: string })[] };
+const DOC: Doc = {
+  colours: COLOURS.map((colour) => (colour.id === 'b' ? { ...colour, value: '#e8d5b080' } : colour)),
+  fills: [{ layer: 'one', value: '#ff0000', link: 'b' }, { layer: 'two', value: '#00ff00', link: 'a' }, { layer: 'three', value: '#0000ff', link: 'gone before' }, { layer: 'four', value: '#123456' }],
+};
+const DOC_FACE = { doc: DOC, commits: 0, history: null as unknown as History, drawn: () => DOC_FACE.doc.fills.map((fill) => resolveColour(fill, DOC_FACE.doc.colours)).join(' ') };
+function Document({ late, ...more }: { late: number } & Partial<PaletteProps>) {
+  const [doc, setDoc] = useState(DOC);
+  const history = useHistory();
+  Object.assign(DOC_FACE, { doc, history });
+  return h(PaletteProvider, {
+    colours: doc.colours,
+    children: h(Palette, {
+      ...more,
+      label: 'Brand',
+      editable: true,
+      value: doc.colours,
+      usedBy: (id: string) => doc.fills.filter((fill) => fill.link === id).length,
+      onCommit: (commit: Commit<Colours>) => {
+        DOC_FACE.commits += 1;
+        const from: Doc = { colours: commit.from, fills: doc.fills };
+        const value: Doc = { colours: commit.value, fills: doc.fills.map((fill) => letGo(fill, commit)) };
+        if (late) setTimeout(() => setDoc(value), late);
+        else setDoc(value);
+        history.record({ ...commit, from, value }, setDoc);
+      },
+    } as PaletteProps),
+  });
+}
+
+for (const [store, late, held] of [['that answers at once', 0, false], ['that answers late', 60, false], ['that answers late, its commits held', 60, true]] as const)
+  test(`what followed a deleted colour keeps the one it was drawn with, by letGo: one commit, one step, and one undo gives back the link (a store ${store})`, async () => {
+    DOC_FACE.commits = 0;
+    const document = h(Document, { late, followersKeep: true });
+    mount(held ? h(HoldCommits, null, document) : document);
+    const before = DOC_FACE.drawn();
+    assert.equal(before, '#e8d5b080 #3cb4c8 #0000ff #123456');
+    toList();
+    hit('ArrowDown');
+    hit('Backspace');
+    assert.equal(dom.document.getElementById(question().getAttribute('aria-describedby')!)!.textContent, '1 value follows it. It keeps the colour it has now.');
+    click(answers()[1]!);
+    await pass(1);
+    assert.equal(DOC_FACE.drawn(), before);
+    await pass(60);
+    await rest();
+    assert.equal(names(), 'Sky Navy Brick');
+    assert.equal(DOC_FACE.drawn(), before, 'nothing in the picture has changed');
+    assert.deepEqual(DOC_FACE.doc.fills, [{ layer: 'one', value: '#e8d5b080' }, ...DOC.fills.slice(1)], 'its link is gone, and all else it holds is there');
+    assert.deepEqual([DOC_FACE.commits, DOC_FACE.history.steps.length], [1, 1]);
+    await act(async () => void DOC_FACE.history.undo());
+    assert.ok(equalData(DOC_FACE.doc, DOC), 'one undo: the colour, its place and the link');
+    await act(async () => void DOC_FACE.history.redo());
+    assert.equal(DOC_FACE.drawn(), before);
+  });
+
+test('letGo hands back the very value it was given where the colour it follows is still there, or was not before', () => {
+  const { colours, fills } = DOC;
+  const recoloured = colours.map((colour) => ({ ...colour, value: '#000000', name: `${colour.name} 2` }));
+  for (const value of [[...colours].reverse(), recoloured, colours.slice(0, 2)]) for (const fill of fills) assert.ok(letGo(fill, { from: colours, value }) === fill, fill.layer);
+  assert.deepEqual(letGo({ value: '#ff0000', link: 'b' }, { from: colours, value: [] }), { value: '#e8d5b080' });
+});
+
 test('what the application opens from the list gives the keyboard to the button too, once the list has gone', () => {
   show({}, { start: COLOURS.slice(0, 1) });
   toList();
@@ -1590,6 +1657,18 @@ test('its words are the application’s, with those it shares with the other col
   app = newProbe<Colours>('E', COLOURS.slice(0, 1));
   mount(h(MessagesProvider, { messages: { colour: { addAColour: 'Ajouter', uses: (n: number) => `${n} fois`, palette: 'Nuancier' } }, children: h(App, { label: undefined, usedBy: () => 2 }) }));
   assert.deepEqual([plus().textContent, rows()[0]!.getAttribute('aria-label'), list().getAttribute('aria-label')], ['Ajouter', 'Sky, #3CB4C8, 2 fois', 'Nuancier']);
+});
+
+test('what the question says is the words’ whole, their stops with them: nothing is put between or after two sentences', () => {
+  const usedBy = (count: number, written: string, kept: boolean) => `${written}個の値が使っています。${kept ? '今の色を保ちます。' : '元の色に戻ります。'}`;
+  for (const [followersKeep, want] of [[true, '2個の値が使っています。今の色を保ちます。'], [false, '2個の値が使っています。元の色に戻ります。']] as const) {
+    app = newProbe<Colours>('E', COLOURS);
+    const m = mount(h(MessagesProvider, { messages: { colour: { usedBy } }, children: h(App, { usedBy: () => 2, followersKeep }) }));
+    toList();
+    hit('Backspace');
+    assert.equal(dom.document.getElementById(question().getAttribute('aria-describedby')!)!.textContent, want);
+    m.unmount();
+  }
 });
 
 test('a server draws the same, and the browser takes it over without a word', () => {

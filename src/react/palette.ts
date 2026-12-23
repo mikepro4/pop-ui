@@ -67,9 +67,12 @@ export type PaletteProps = Controlled<readonly PaletteColour[]> &
     groups?: readonly PaletteGroup[];
     /** How many values follow a colour: drawn in its row, and said before it is deleted. */
     usedBy?(id: string): number;
+    /** What follows a deleted colour keeps the one it was drawn with: your onCommit gives each value through letGo. The
+     *  question then says so; left out, it says that each goes back to the colour it had when it was linked. */
+    followersKeep?: boolean;
     /** Colours can be added, renamed, recoloured, put in order and deleted. Left out: shown and chosen only. */
     editable?: boolean;
-    /** Ids for new colours. Default crypto.randomUUID. */
+    /** Ids for new colours. Default crypto.randomUUID. Never one that was used before: a value may still follow it. */
     newId?(): string;
     /** compact: a row of swatches, each named in its tooltip, for a place with no room for a list. A colour is renamed and
      *  carried in the list only. */
@@ -130,7 +133,7 @@ function anId(): string {
 }
 
 export function Palette(props: PaletteProps): JSX.Element {
-  const { groups, usedBy, layout = 'list', loading = false } = props;
+  const { groups, usedBy, layout = 'list', loading = false, followersKeep = false } = props;
   const editable = Boolean(props.editable) && !loading;
   const compact = layout === 'compact';
   const words = usePaletteMessages();
@@ -544,7 +547,7 @@ export function Palette(props: PaletteProps): JSX.Element {
   const question = h(Confirm, {
     open: over?.on === 'question',
     title: words.askDelete(shown.question?.name ?? ''),
-    text: `${words.usedBy(shown.count, wholeCount(shown.count, language))}.${shown.count ? ` ${words.afterDelete(shown.count)}` : ''}`,
+    text: words.usedBy(shown.count, wholeCount(shown.count, language), followersKeep),
     confirm: words.delete,
     danger: true,
     onAnswer: (yes) => {

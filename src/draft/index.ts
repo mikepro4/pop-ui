@@ -118,7 +118,7 @@ export type { ColourOffers, ColourPickerProps } from '../react/colour-picker.ts'
 export type { PickFromScreen } from '../react/screen-pick.ts';
 export { ColourValue } from '../react/colour-value.ts';
 export type { ColourValueProps } from '../react/colour-value.ts';
-export { PaletteProvider, resolveColour, usePalette } from '../react/palette-context.ts';
+export { PaletteProvider, letGo, resolveColour, usePalette } from '../react/palette-context.ts';
 export type { LinkedColour, PaletteColour } from '../react/palette-context.ts';
 export { COLOUR_MESSAGES } from '../react/colour-messages.ts';
 export type { ColourMessages } from '../react/colour-messages.ts';

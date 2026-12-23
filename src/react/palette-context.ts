@@ -41,3 +41,16 @@ export function followed(colour: LinkedColour, palette: readonly PaletteColour[]
 export function resolveColour(colour: LinkedColour, palette: readonly PaletteColour[]): string {
   return followed(colour, palette)?.value ?? colour.value;
 }
+
+/**
+ * A value once a commit of the palette is done: one that followed a colour the commit took away has the colour it was drawn
+ * with, and follows none; any other is handed back as it is. Give each of yours through it as you keep the commit, and
+ * nothing in the picture changes as a colour is deleted. Keep both in ONE record of your history: two of them, under the
+ * commit's gesture, are one step of undo that gives back the colour and not the links.
+ */
+export function letGo<T extends LinkedColour>(colour: T, commit: { from: readonly PaletteColour[]; value: readonly PaletteColour[] }): T {
+  const had = followed(colour, commit.from);
+  if (!had || followed(colour, commit.value)) return colour;
+  const { link: _, ...own } = colour;
+  return { ...own, value: had.value } as T;
+}

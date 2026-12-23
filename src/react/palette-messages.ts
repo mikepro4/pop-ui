@@ -25,11 +25,10 @@ export type PaletteMessages = {
   more: (name: string) => string;
   /** How many values follow a colour, at the end of its row. `written` is the count as the page's language writes it. */
   uses: (count: number, written: string) => string;
-  /** The question before a colour in use goes: how many follow it (none, where the last let go of it since), and what
-   *  becomes of them. */
+  /** The question before a colour in use goes; and what it says of that: how many follow it (none, where the last let go
+   *  of it since), and what becomes of them (`kept`: each keeps the colour it has now, as the application says). */
   askDelete: (name: string) => string;
-  usedBy: (count: number, written: string) => string;
-  afterDelete: (count: number) => string;
+  usedBy: (count: number, written: string, kept: boolean) => string;
   /** A palette that holds no colour yet, what to do about it, and a group that holds none. */
   noColoursYet: string;
   addTheFirst: string;
@@ -51,8 +50,10 @@ export const PALETTE_MESSAGES: PaletteMessages = {
   more: (name) => `More for ${name}`,
   uses: (count, written) => `${written} ${count === 1 ? 'use' : 'uses'}`,
   askDelete: (name) => `Delete ${name}?`,
-  usedBy: (count, written) => (count === 0 ? 'No value follows it' : count === 1 ? '1 value follows it' : `${written} values follow it`),
-  afterDelete: (count) => `${count === 1 ? 'It' : 'Each'} goes back to the colour it had when it was linked.`,
+  usedBy: (count, written, kept) =>
+    count === 0
+      ? 'No value follows it.'
+      : `${count === 1 ? '1 value follows it. It' : `${written} values follow it. Each`} ${kept ? 'keeps the colour it has now' : 'goes back to the colour it had when it was linked'}.`,
   noColoursYet: 'No colours yet',
   addTheFirst: 'Add one, use it anywhere, and change it everywhere at once.',
   emptyGroup: 'No colours',
