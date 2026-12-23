@@ -454,7 +454,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
       }),
       h(
         'button',
-        { type: 'button', className: 'pu-command__esc', tabIndex: -1, 'aria-label': typed ? words.clearSearch : closeWord, onClick: () => (typed ? type('') : close()) },
+        { type: 'button', className: 'pu-command__esc', tabIndex: -1, 'aria-label': typed ? words.clearSearch : closeWord, 'aria-keyshortcuts': touch ? undefined : 'Escape', onClick: () => (typed ? type('') : close()) },
         touch ? h(Glyph, { name: 'cross' }) : h(KeyTiles, { keys: 'Esc', className: 'pu-command__keys' }),
       ),
     ),
