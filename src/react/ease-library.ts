@@ -26,6 +26,7 @@ import { toCSS } from '../time/css.ts';
 import { EASE_GROUPS, PRESETS } from '../time/presets.ts';
 import type { Ease, EaseGroup, EasePreset } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { lessMotion } from './ease-draw.ts';
 import { EaseGlyph } from './ease-glyph.ts';
@@ -403,7 +404,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
       { ref: body, className: 'pu-easelibrary__body', onPointerLeave: () => layout !== 'sheet' && setActive(null) },
       h('div', { id: `${id}-list`, role: 'listbox', 'aria-label': label, className: 'pu-easelibrary__list', ...(loading && shelf === 'yours' ? { 'aria-busy': true } : {}) }, content),
       shelf === 'yours' && props.onSave && value !== undefined && !naming
-        ? h('button', { type: 'button', className: 'pu-easelibrary__keep-as', onClick: () => startNaming({ what: 'keep' }) }, words.keepAs)
+        ? h('button', { type: 'button', className: 'pu-easelibrary__keep-as', ...pressKeys, onClick: () => startNaming({ what: 'keep' }) }, words.keepAs)
         : null,
       naming
         ? h('input', {
@@ -460,6 +461,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
           key: s,
           type: 'button',
           className: 'pu-easelibrary__shelf',
+          ...pressKeys,
           'aria-pressed': shelf === s,
           onClick: () => {
             setShelf(s);
@@ -511,6 +513,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
               {
                 type: 'button',
                 className: 'pu-easelibrary__pick',
+                ...pressKeys,
                 'aria-label': n,
                 'aria-pressed': value === ease,
                 'data-chosen': value === ease ? '' : undefined,
@@ -532,7 +535,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
           },
           // Under a finger the field would raise the keyboard over the list: it is one tap away.
           initialFocus: touch ? 'first' : { get current() { return root.current?.ownerDocument.querySelector<HTMLElement>(`[data-pu-library-of="${id}"] .pu-easelibrary__find`) ?? null; } },
-          trigger: h('button', { type: 'button', className: 'pu-easelibrary__all' }, words.allEasings(presets.length)),
+          trigger: h('button', { type: 'button', className: 'pu-easelibrary__all', ...pressKeys }, words.allEasings(presets.length)),
           children: h('div', { 'data-pu-library-of': id }, h(EaseLibrary, { ...withoutRef(props), layout: 'dock' })),
         }),
       ),
@@ -556,6 +559,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
                   key: g,
                   type: 'button',
                   className: 'pu-easelibrary__chip',
+                  ...pressKeys,
                   'aria-pressed': group === g,
                   onClick: () => {
                     setShelf('all');
@@ -572,6 +576,7 @@ export function EaseLibrary(props: EaseLibraryProps): JSX.Element {
             {
               type: 'button',
               className: 'pu-easelibrary__keep',
+              ...pressKeys,
               disabled: shown === null,
               onClick: () => {
                 const item = flat.find((x) => x.id === shown);

@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from '../icons/icons.ts';
+import { keepPressKeys } from './button.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
@@ -533,7 +534,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     };
     const press = key === 'Enter' || key === ' ';
     if (!open) {
-      if (off || loading || event.metaKey || event.ctrlKey || !(press || key === 'ArrowDown' || key === 'ArrowUp')) return;
+      if (event.metaKey || event.ctrlKey || !(press || key === 'ArrowDown' || key === 'ArrowUp')) return;
+      // Off, it takes the key that would press it all the same, as any button does.
+      if (off || loading) return keepPressKeys(event);
       take();
       if (!event.repeat) openList(true);
       return;

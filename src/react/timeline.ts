@@ -30,6 +30,7 @@ import { keysNear, speedAt, valueAt } from '../time/track.ts';
 import { easeAt } from '../time/ease.ts';
 import type { Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { FoldStrip, type FoldStripProps } from './fold-strip.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
@@ -2498,7 +2499,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
                   h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onClick: () => lens.zoomBy(1 / ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   h(
                     Tooltip,
-                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', onClick: lens.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
+                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', ...pressKeys, onClick: lens.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
                   ),
                   h(IconButton, { icon: glyph('plus'), label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onClick: () => lens.zoomBy(ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   ),

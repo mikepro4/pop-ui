@@ -57,6 +57,9 @@ export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
   goesNoFurther(event);
 }
 
+/** The same for a button that a part draws by itself and that hears no other key: spread into its props. */
+export const pressKeys = { onKeyDown: keepPressKeys, onKeyUp: keepPressKeys };
+
 /** The sentence and the reason a part's tooltip shows, also given as its accessible description. */
 export function describe(id: string, more: string | undefined, reason: string | undefined): { describedBy?: string; node: ReactNode } {
   const words = [reason, more].filter(Boolean).join('. ');

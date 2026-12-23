@@ -40,7 +40,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, CloseIcon, FilterIcon, SearchIcon } from '../icons/icons.ts';
 import type { IconComponent } from '../icons/icon.ts';
 import { announce } from './announce.ts';
-import { Button } from './button.ts';
+import { Button, pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
@@ -1114,6 +1114,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
                   {
                     type: 'button',
                     className: 'pu-librarybrowser__kind',
+                    ...pressKeys,
                     'aria-current': k.id === kind ? 'true' : undefined,
                     'aria-label': k.label,
                     'data-pu-kind-hue': k.hue ? String(k.hue) : undefined,
@@ -1175,6 +1176,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
           ? createElement('button', {
               type: 'button',
               className: 'pu-sheet__done',
+              ...pressKeys,
               // As the sheet's own Done: what is being typed is left first, so it is kept.
               onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
                 leaveFocus(event.currentTarget.closest<HTMLElement>('.pu-sheet'));

@@ -21,6 +21,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { keepPressKeys } from './button.ts';
 import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu.ts';
 import { SkeletonRows } from './skeleton.ts';
@@ -171,6 +172,7 @@ function SectionBase(props: SectionProps): JSX.Element {
     hold.onContextMenu(event);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    keepPressKeys(event);
     if (!hasMenu || !isMenuKey(event)) return;
     event.preventDefault();
     owned.show(placeAt(event.currentTarget), event.currentTarget);
@@ -208,7 +210,7 @@ function SectionBase(props: SectionProps): JSX.Element {
       'aria-expanded': open,
       'aria-controls': bodyId,
       'aria-disabled': disabled || undefined,
-      ...ownEvents({ onClick: toggle, onKeyDown }),
+      ...ownEvents({ onClick: toggle, onKeyDown, onKeyUp: keepPressKeys }),
     },
     createElement('span', { className: 'pu-section__chevron' }, createElement(Glyph, { name: 'chevron-right' })),
     createElement('span', { className: 'pu-section__title', dir: 'auto' }, title),

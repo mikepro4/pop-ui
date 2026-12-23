@@ -13,15 +13,12 @@ import { EaseRow } from './ease-row.ts';
 import { FontPicker } from './font-picker.ts';
 import { Frame } from './frame.ts';
 import { Inspector } from './inspector.ts';
-import { Keyframe } from './keyframe.ts';
 import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Palette } from './palette.ts';
-import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
-import { Checkbox, Switch } from './toggle.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -184,12 +181,8 @@ test('a key that a part leaves to the browser ends there, for a page that listen
   const opened = (): void => press(at('.pu-select__field'));
   const colour = { value: '#3cb4c8' };
   const text = h(TextField, { label: 'Name', defaultValue: 'Frame', onCommit: noop });
-  // `up`: its release is the part's too, which is when a browser presses a button with Space.
-  const parts: readonly { part: ReactNode; at: string; its: readonly Press[]; up?: boolean; before?(): unknown }[] = [
-    { part: h(Segmented, { label: 'Side', defaultValue: 'a', options: ['a', 'b'], onCommit: noop }), at: '[role="radio"]', its: [space, enter], up: true },
-    { part: h(Keyframe, { state: 'none', label: 'Glow', onToggle: noop }), at: '.pu-keyframe', its: [space, enter], up: true },
-    { part: h(Switch, { label: 'Loop', defaultValue: false, onCommit: noop }), at: '.pu-toggle__input', its: [space], up: true },
-    { part: h(Checkbox, { label: 'Loop', defaultValue: false, onCommit: noop }), at: '.pu-toggle__input', its: [space], up: true },
+  // (What ↵ and Space press has a table of its own: press-keys.test.ts.)
+  const parts: readonly { part: ReactNode; at: string; its: readonly Press[]; before?(): unknown }[] = [
     // (↵ in a form sends it, which is the browser's.)
     { part: h('form', null, text), at: 'input', its: [letter, space, copy, paste, composing, enter] },
     { part: text, at: 'input', its: [undo], before: () => typeInto(at('input') as HTMLInputElement, 'Frames') },
@@ -199,7 +192,7 @@ test('a key that a part leaves to the browser ends there, for a page that listen
     { part: h(ColourValue, { label: 'Ground', defaultValue: colour, onCommit: noop }), at: 'button', its: [copy, paste] },
     { part: h(Palette, { label: 'Brand', defaultValue: [{ id: 'a', name: 'Sky', ...colour }], onCommit: noop }), at: '.pu-palette__list', its: [copy] },
   ];
-  for (const { part, at: selector, its, up, before } of parts) {
+  for (const { part, at: selector, its, before } of parts) {
     const page: string[] = [];
     const hear = ({ type: kind, key }: { type: string; key?: string }): void => void page.push(`${kind} ${key}`);
     const m = mount(h('div', { onKeyDown: hear, onKeyUp: hear }, part));
@@ -211,10 +204,7 @@ test('a key that a part leaves to the browser ends there, for a page that listen
     const all = (does: 'addEventListener' | 'removeEventListener'): void => places.forEach((place) => ['keydown', 'keyup'].forEach((kind) => place[does](kind, hear)));
     all('addEventListener');
     try {
-      for (const one of its) {
-        assert.ok(!type(target, one).defaultPrevented, `${selector}: ${one[1]} is the browser’s`);
-        if (up) type(target, one, { up: true });
-      }
+      for (const one of its) assert.ok(!type(target, one).defaultPrevented, `${selector}: ${one[1]} is the browser’s`);
       assert.equal(page.join(', '), '', selector);
       type(target, save);
       assert.ok(page.length > 1 && page.every((heard) => heard === 'keydown s'), `${selector}: any other goes on, to what is round it and to the page`);

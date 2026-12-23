@@ -8,6 +8,7 @@
 // ruler's aria-valuenow, the readout's name) is cut to twelve significant digits first, which keeps every digit a
 // person can type and drops only the noise.
 import { createElement as h, useRef, useState, type JSX } from 'react';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { Sheet } from './sheet.ts';
@@ -36,6 +37,7 @@ export function DialField(given: ValueProps): JSX.Element {
         ref: readout,
         type: 'button',
         className: 'pu-dialfield__readout',
+        ...pressKeys,
         'aria-label': `${props.label}: ${figure}${props.unit ? ` ${props.unit}` : ''}`,
         'aria-haspopup': 'dialog',
         'aria-expanded': open,

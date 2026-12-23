@@ -30,7 +30,7 @@ import {
 } from 'react';
 import { GripIcon, MoreIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
-import { keepPressKeys } from './button.ts';
+import { pressKeys } from './button.ts';
 import { HOLD_MOST, useCommitHold } from './commit-hold.ts';
 import { scrollByEdge, scrollerRound, showRow } from './drag-scroll.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
@@ -562,8 +562,6 @@ export function ListItems(props: ListItemsProps): JSX.Element {
     if (event.defaultPrevented || !hit || (hit.part !== 'row' && hit.part !== 'grip') || event.nativeEvent.isComposing) return;
     const { key } = event;
     const { id } = hit;
-    // ↵ and Space press the grip and go no further: an application's Play on Space does not also run.
-    if (hit.part === 'grip') keepPressKeys(event);
     if (event.metaKey || event.ctrlKey) return;
     const all = order.filter((x) => entries.has(x) && (entries.get(x)?.disabled !== true || x === id));
     const here = all.indexOf(id);
@@ -812,7 +810,7 @@ function Item(props: ListItemProps): JSX.Element {
             kind: 'label',
             children: h(
               'button',
-              { type: 'button', className: 'pu-listitem__grip', tabIndex: -1, 'aria-label': words.reorder(label), 'aria-keyshortcuts': `${ariaKeys('⌥ ↑', platform)} ${ariaKeys('⌥ ↓', platform)}` },
+              { type: 'button', className: 'pu-listitem__grip', ...pressKeys, tabIndex: -1, 'aria-label': words.reorder(label), 'aria-keyshortcuts': `${ariaKeys('⌥ ↑', platform)} ${ariaKeys('⌥ ↓', platform)}` },
               h(GripIcon, { size: 'sm' }),
             ),
           })

@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { ChevronDownIcon, PlusIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { keepPressKeys, pressKeys } from './button.ts';
 import { Chips } from './chips.ts';
 import { caption, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
@@ -420,6 +421,7 @@ function FontList(props: ListProps): JSX.Element {
           {
             type: 'button',
             className: 'pu-fontpicker__upload',
+            ...pressKeys,
             onClick: () => {
               show(null);
               onUpload();
@@ -534,6 +536,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
   // ------------------------------------------------------------------------------------------------- the field
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented) return;
+    keepPressKeys(event);
     if (isMenuKey(event)) {
       event.preventDefault();
       owned.show(placeAt(event.currentTarget), event.currentTarget);
@@ -565,6 +568,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
       'data-mixed': mixed || undefined,
       disabled: native,
       onKeyDown,
+      onKeyUp: keepPressKeys,
     },
   },
     h('span', { id: `${id}-words`, className: 'pu-select__words', 'data-quiet': quiet || undefined }, quiet ? written : h(FaceName, { key: value, family: value, name: written, near: true, loadFace: props.loadFace, className: 'pu-fontpicker__own' })),
