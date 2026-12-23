@@ -198,7 +198,7 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, the
   - The rail of kinds is one stop of ⇥, on the open one; ↑ and ↓, Home and End open the next, so those past the ninth have a key too. Each kind was a stop of its own.
   - While `loading` it says nothing of a search, where it said "0 found" of what had not come yet; what is found is said as it comes.
   - The details, the grid and the window, which the browser gives the keyboard to and which are no controls, have no focus ring, in a contrast theme either.
-  - ⌘ ↵ is heard only where you give `onLike`, and B where you give `onBookmark`: where you do not they are yours to bind. ⌘ ↵ added the thing in hand, and B did nothing.
+  - ⌘ ↵ is heard only where you give `onLike`, and B where you give `onBookmark`; else they are left to you (one of your `actions` may have them). ⌘ ↵ added the thing in hand there, and B did nothing and went no further.
   - In the popover and under a finger a tile keeps its facts under the pointer and with the keyboard on it: they gave way there to buttons it does not have. Right to left, Back in the details points the other way.
   - A complete `LookingMessages` of your own needs its new words: `groups`, `nothingHere`, `nothingWith`, `showAll`, `allGroups`, `count`, `listen`, `stop`, `before`, `after`, `beforeAfter`, `shareBefore` and `delete`.
 - After `v0.2.0-rc.2`: `Chips` with `scroll` and one choice brings the chosen chip into view as it is drawn, when another is chosen from outside, and when the row changes size; it did so only for a press and the keyboard. A chip, or a `Panel`'s tab, too wide for its row is shown from its start; it was from its end, its first letters cut.
