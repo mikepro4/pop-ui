@@ -9,8 +9,8 @@ import { typedFieldAt } from './menu-host.ts';
 
 /**
  * A press beside the surface leaves the focus where it is. One that closes what was opened from the surface (a menu, a list,
- * a popover), with the focus in that, gives it back to what had it in the surface; under a finger not to a text field, whose
- * keyboard would come up with nobody asking.
+ * a popover), with the focus in that, gives it back to what had it in the surface, or to the surface itself: where that takes it
+ * no more, and under a finger where it is a text field, whose keyboard would come up with nobody asking.
  *
  * Begun once the surface is on the stack of layers, which hears each press first. Returns the way to stop.
  */
@@ -29,8 +29,9 @@ export function keepFocusIn(surface: HTMLElement): () => void {
     // Once what it closes is gone, and the browser has moved the focus to what was pressed in the surface.
     setTimeout(() => {
       if (!surface.isConnected || !focusIsIn(doc, null)) return;
-      const back = last.isConnected && (event.pointerType === 'mouse' || !typedFieldAt(last));
-      (back ? last : surface).focus({ preventScroll: true });
+      if (event.pointerType === 'mouse' || !typedFieldAt(last)) last.focus({ preventScroll: true });
+      // It has gone, or takes it no more: turned off, or hidden.
+      if (focusIsIn(doc, null)) surface.focus({ preventScroll: true });
     }, 0);
   };
   surface.addEventListener('focusin', came);

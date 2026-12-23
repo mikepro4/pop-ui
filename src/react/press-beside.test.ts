@@ -2,7 +2,7 @@
 // browser gives the press to what the surface stands in, and takes the focus there: the page would hear the next key with
 // the surface still open over it. The keyboard stays; and it comes back to what had it when the press closes something
 // opened from the surface, with the focus in it.
-import { dom } from './dom.test-helper.ts';
+import { dom, hidingTakesFocus } from './dom.test-helper.ts';
 import { cleanup, fire, mount, press, typeKey, wait, watchListeners } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -119,6 +119,41 @@ test('a text that had the keyboard has it again after a mouse, and not after a f
     same(active(), finger ? q('[aria-label="Library"]') : q('#value'), finger ? 'a finger' : 'a mouse');
   }
   p.end();
+});
+
+test('what had the keyboard there may take it no more, turned off or hidden by what was chosen meanwhile, or gone: the popover itself has it', async () => {
+  const back = hidingTakesFocus();
+  let set: (now: { disabled?: boolean; hidden?: boolean; gone?: boolean }) => void = () => {};
+  function Settings(): ReactNode {
+    const [{ gone, ...more }, setNow] = useState<Parameters<typeof set>[0]>({});
+    const [open, setOpen] = useState(false);
+    set = setNow;
+    return h(Popover, {
+      label: 'Library',
+      modal: true,
+      defaultOpen: true,
+      anchor: { x: 0, y: 0 },
+      children: [
+        gone ? null : h('button', { key: 'c', type: 'button', id: 'colour', onClick: () => setOpen(true), ...more }, 'Colour'),
+        h(Popover, { key: 'p', label: 'Colour', anchor: { x: 0, y: 0 }, open, onOpenChange: setOpen, children: h('input', { id: 'hex' }) }),
+      ],
+    });
+  }
+  try {
+    for (const now of [{ disabled: true }, { hidden: true }, { gone: true }]) {
+      const m = mount(h(Settings));
+      act(() => q('#colour')!.focus());
+      press(q('#colour')!);
+      act(() => q('#hex')!.focus());
+      act(() => set(now));
+      await pressAt(doc.body);
+      same(q('[aria-label="Colour"]'), null);
+      same(active(), q('[aria-label="Library"]'), Object.keys(now).join());
+      m.unmount();
+    }
+  } finally {
+    back();
+  }
 });
 
 test('modal or not is asked while it is open', async () => {
