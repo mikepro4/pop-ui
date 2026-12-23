@@ -39,6 +39,10 @@ import { Inspector } from './inspector.ts';
 import { InspectorRail } from './inspector-rail.ts';
 import { JobRows } from './job-rows.ts';
 import { Keyframe } from './keyframe.ts';
+import { PLAIN_LOOKS } from '../looks/plain-looks.ts';
+import { iconByName } from './icon-by-name.ts';
+import { Label } from './label.ts';
+import { Plate } from './plate.ts';
 import { Layers } from './layer-tree.ts';
 import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
@@ -184,6 +188,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   InspectorRail: (n, ref) => h(InspectorRail, { subject: { kind: 'one', name: `Title ${n}` }, tabs: TABS, renderTab: () => null, onOpen: () => on(), ref } as never),
   JobRows: (n) => h(JobRows, { jobs: [{ id: 'j', title: 'Boats', state: 'making', progress: n / 40 }, { id: 'k', title: `Sea ${n}`, state: 'failed', action: 'Again' }], onStop: () => on(), onAction: () => on() } as never),
   Keyframe: (n, ref) => h(Keyframe, { state: n % 2 ? 'none' : 'here', label: 'Glow', onToggle: () => on(), ref } as never),
+  Label: (n, ref) => h(Label, { look: PLAIN_LOOKS[0]!.look, iconFor: iconByName, onClick: () => on(), children: `Try ${n}`, ref } as never),
   Layers: (_, ref) => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['g'], onSelect: () => on(), onMove: () => on(), onRename: () => on(), ref } as never),
   LayersRail: (_, ref) => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: [], onSelect: () => on(), onOpen: () => on(), ref } as never),
   LibraryBrowser: (n) => h(LibraryBrowser, { open: true, onOpenChange: on, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: on, items: [{ id: 'i', kind: 'k', name: `Box ${n}` }], renderPicture: () => null, onAdd: () => on() } as never),
@@ -194,6 +199,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   Minimap: (n) => h(Minimap, { spans: [{ id: 'x', from: 0, to: 2 }], length: 8, view: { from: n / 24, to: 4 }, onView: () => on() } as never),
   Pair: (n, ref) => h(Pair, { label: 'Size', value: [40 + n, 50], sides: [{ label: 'Width', prefix: 'W', step: 1, resetValue: 1 }, { label: 'Height', prefix: 'H', step: 1, resetValue: 1 }], onCommit: () => on(), ref } as never),
   Palette: (n, ref) => h(Palette, { value: [{ id: 'a', name: `Sky ${n}`, value: '#3cb4c8' }, { id: 'b', name: 'Wheat', value: '#e8d5b0' }], onCommit: () => on(), ref } as never),
+  Plate: (n, ref) => h(Plate, { look: PLAIN_LOOKS[0]!.look, children: `Pro ${n}`, ref } as never),
   Panel: (n, ref) => h(Panel, { id: 'p', title: `Light ${n}`, children: 'rows', ref } as never),
   PanelGroup: (n, ref) =>
     h(PanelGroup, {
