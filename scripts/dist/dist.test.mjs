@@ -934,13 +934,13 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its button and its tooltip, the spinner, the family's words: 10172 measured, 1.5 kB of it Steps alone.
+    // Its button and its tooltip, the spinner, the family's words: 10173 measured, 1.5 kB of it Steps alone.
     Steps: 10900,
-    // Its button; the tooltip of a title that is cut, and its menu: 29610 measured, 2.7 kB of it JobRows alone.
+    // Its button; the tooltip of a title that is cut, and its menu: 29640 measured, 2.7 kB of it JobRows alone.
     JobRows: 31600,
-    // RestOptions (28845), and over it the window, the strip under a finger and the words: 34924 measured.
+    // RestOptions (28864), and over it the window, the strip under a finger and the words: 34957 measured.
     ChoiceTurn: 36200,
-    // The three above are kinds of its turns, and it carries them: 46733 measured, 8.3 kB of it the talk alone.
+    // The three above are kinds of its turns, and it carries them: 46766 measured, 8.3 kB of it the talk alone.
     Talk: 47600,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
