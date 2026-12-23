@@ -2,12 +2,13 @@
 // registry's `extend` lines for its kind; with menu={false} it names its kind (data-menu) and the registry's menu of
 // that name answers. Outside a provider each part keeps its own menu (its own tests say how).
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { cleanup, mount, placeAt, press, rightClick, wait } from './render.test-helper.ts';
+import { cleanup, mount, placeAt, press, rightClick, typeKey, wait } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, type ReactNode } from 'react';
+import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
 import { ContextMenuProvider, defineMenus, useOwnMenu, type MenuDefinition, type MenuTarget } from './context-menu.ts';
+import type { MenuEntry } from './menu.ts';
 import { Value, type ValueProps } from './value.ts';
 import { ValueRow, type ValueRowProps } from './value-row.ts';
 import { Keyframe } from './keyframe.ts';
@@ -476,6 +477,50 @@ test('a menu opening inside a provider draws again only the part it is for, whic
   assert.equal(probe.getAttribute('data-open'), 'true', 'its open is true while its menu is');
   escape();
   assert.equal(probe.getAttribute('data-open'), 'false');
+});
+
+test('outside a provider a part’s menu keeps the lines it opened with, its submenus’ too: none comes in, one that is gone is off, and each is told and run as it is now', () => {
+  const took: string[] = [];
+  const line = (id: string, more: object = {}): MenuEntry => ({ id, label: id, onSelect: () => took.push(id), ...more });
+  const order = (...ids: string[]): MenuEntry => line('Order', { items: ids.map((id) => line(id)) });
+  let give!: (lines: readonly MenuEntry[]) => void;
+  function Row(): ReactNode {
+    const ref = useRef<HTMLDivElement | null>(null);
+    const [lines, setLines] = useState<readonly MenuEntry[]>([line('Add')]);
+    give = (now) => act(() => setLines(now));
+    // Its press chooses it first, and it has more lines then.
+    const { handlers, menu: own } = useOwnMenu(ref, lines, undefined, { name: 'Row', before: () => setLines([line('Add'), order('Front', 'Back')]) });
+    return h('div', { ref, id: 'row', ...handlers }, 'row', own);
+  }
+  mount(h(Row));
+  const level = (at: number) => Array.from(dom.document.querySelectorAll<HTMLElement>(`[data-pu-menu-level="${at}"] [data-pu-line]`));
+  const said = (at: number) => level(at).map((one) => `${one.querySelector('.pu-menu__word')!.textContent}${one.getAttribute('aria-disabled') === 'true' ? ', off' : ''}`);
+  rightClick(dom.document.getElementById('row')!);
+  assert.deepEqual(said(0), ['Add', 'Order'], 'what its own press brought is there');
+  typeKey(dom.document.activeElement!, 'End');
+  typeKey(dom.document.activeElement!, 'ArrowRight');
+  assert.deepEqual(said(1), ['Front', 'Back']);
+
+  // Lines come in above each, and one says something else by now.
+  give([line('New'), line('Add', { label: 'Add above' }), order('Middle', 'Front', 'Back')]);
+  assert.deepEqual([said(0), said(1)], [['Add above', 'Order'], ['Front', 'Back']]);
+  give([line('New'), line('Add'), order('Middle', 'Front')]);
+  assert.deepEqual([said(0), said(1)], [['Add', 'Order'], ['Front', 'Back, off']]);
+  press(level(1)[1]!);
+  assert.deepEqual(took, []);
+  assert.equal(menus(), 1, 'a line that is off does nothing');
+  // The line of a submenu goes, and all that stands in it.
+  give([line('New'), line('Add')]);
+  assert.deepEqual([said(0), said(1)], [['Add', 'Order, off'], ['Front, off', 'Back, off']]);
+  give([line('New'), line('Add'), order('Middle', 'Front')]);
+  press(level(1)[0]!);
+  assert.deepEqual(took, ['Front'], 'back again, it is on again');
+  assert.equal(menus(), 0);
+
+  // The next opening has what is there by then.
+  give([line('New'), line('Add')]);
+  act(() => key(dom.document.getElementById('row')!, 'keydown', 'F10', { shiftKey: true }));
+  assert.deepEqual(said(0), ['Add', 'Order']);
 });
 
 test('from the keyboard a joined part’s menu stands at what has the keyboard, not at the part', () => {
