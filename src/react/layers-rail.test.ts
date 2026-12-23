@@ -466,3 +466,11 @@ test('a double-click on the rail’s ground opens the panel; on a tile it does n
   fire(tile('a'), new dom.MouseEvent('dblclick', { bubbles: true }));
   assert.equal(g.opened, 1);
 });
+
+test('a layer’s own icon stands on its tile in the place of its kind’s', () => {
+  layout();
+  const star = h('svg', { 'data-star': '' });
+  mount(h(Rail, { got: got(), nodes: [{ id: 'a', kind: 'text', name: 'Alpha' }, { id: 'b', kind: 'text', name: 'Bravo', icon: star }, { id: 'G', kind: 'group', name: 'Sky', icon: star, children: [{ id: 'c', kind: 'text', name: 'Charlie' }] }] }));
+  assert.deepEqual(['a', 'b', 'G'].map((id) => tile(id).querySelectorAll('.pu-layersrail__inner [data-star]').length), [0, 1, 1]);
+  assert.equal(tile('b').querySelectorAll('.pu-layersrail__inner svg').length, 1, 'its kind’s is not there too');
+});
