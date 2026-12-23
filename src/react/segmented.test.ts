@@ -207,17 +207,46 @@ test('uncontrolled it keeps the choice; plain strings are their own words; a for
   assert.deepEqual([commits, chosen(), m.find<HTMLInputElement>('input[type="hidden"]')!.value], [['em'], 'em', 'em']);
 });
 
-test('an icon’s segment is named by its name; more than four options warn once', () => {
+test('an icon’s segment is named by its name; five options are few enough, and more warn once', () => {
   const warned = mock.method(console, 'warn', () => {});
   try {
-    const options = ['a', 'b', 'c', 'd', 'e'].map((value) => ({ value, icon: h('i'), name: `Side ${value}` }));
-    const m = mount(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
-    m.render(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
+    const options = ['a', 'b', 'c', 'd', 'e', 'f'].map((value) => ({ value, icon: h('i'), name: `Side ${value}` }));
+    const m = mount(h(Segmented, { label: 'Side', defaultValue: 'a', options: options.slice(0, 5), onCommit() {} }));
     assert.equal(segments()[1]!.getAttribute('aria-label'), 'Side b');
+    assert.equal(warned.mock.callCount(), 0);
+    m.render(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
+    m.render(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
     assert.equal(warned.mock.callCount(), 1);
-    assert.match(String(warned.mock.calls[0]!.arguments[0]), /Segmented "Side" has 5 options.*Select/);
+    assert.match(String(warned.mock.calls[0]!.arguments[0]), /Segmented "Side" has 6 options.*Select/);
   } finally {
     warned.mock.restore();
+  }
+});
+
+test('a segment’s key is said, and shown in its tooltip with its name, as the platform writes it; a word with none has no tooltip', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const os = dom.document.documentElement.getAttribute('data-os');
+  try {
+    for (const [on, aria, tiles] of [['mac', 'Meta+1', ['⌘', '1']], ['windows', 'Control+1', ['Ctrl', '1']]] as const) {
+      dom.document.documentElement.setAttribute('data-os', on);
+      mount(h(Chooser, { heard: heard(), options: [{ value: 'fill', label: 'Fill', keys: '⌘ 1' }, { value: 'fit', label: 'Fit' }] }));
+      assert.deepEqual(segments().map((s) => s.getAttribute('aria-keyshortcuts')), [aria, null], on);
+      const rest = (s: Element): void => {
+        fire(s, new dom.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+        act(() => mock.timers.tick(400));
+      };
+      rest(segments()[1]!);
+      assert.ok(dom.document.querySelector('.pu-tooltip') === null, on);
+      rest(segments()[0]!);
+      const tip = dom.document.querySelector('.pu-tooltip')!;
+      assert.equal(tip.querySelector('.pu-tooltip__name')!.textContent, 'Fill');
+      assert.deepEqual([...tip.querySelectorAll('.pu-key-tile')].map((x) => x.textContent), tiles);
+      cleanup();
+    }
+  } finally {
+    mock.timers.reset();
+    if (os === null) dom.document.documentElement.removeAttribute('data-os');
+    else dom.document.documentElement.setAttribute('data-os', os);
   }
 });
 

@@ -167,6 +167,26 @@ test('a row of work has the menu of the turn it stands in; a field in a turn of 
   lift(field);
 });
 
+test('on a link in a turn the browser shows its own menu, by the mouse, the key or a finger; beside the link it is the turn’s', () => {
+  const page: string[] = [];
+  const link = (text: string): ReactNode => h('p', null, text, ' ', h('a', { href: 'https://example.org/a' }, h('b', null, 'the page')), h('a', { id: 'no-address' }, ' without'));
+  const t = talk({ renderText: link }, (all) => h('div', { onContextMenu: () => page.push('menu'), onKeyDown: () => page.push('key') }, all));
+  const words = t.at('.pu-talk__text a b');
+  assert.equal(rightPress(words).defaultPrevented, false);
+  assert.ok(!menu());
+  assert.deepEqual(page, [], 'nor does the page round it hear of one');
+  const at = t.at('.pu-talk__text a');
+  focusByKeys(at);
+  assert.equal(typeKey(at, 'ContextMenu').defaultPrevented, false);
+  assert.ok(!menu());
+  hold(words);
+  assert.equal(phones(words), false);
+  assert.ok(!menu());
+  lift(words);
+  assert.equal(rightPress(t.at('#no-address')).defaultPrevented, true, 'one that leads nowhere is words');
+  assert.deepEqual(lines(), ['Copy', 'Undo this']);
+});
+
 const select = (from: Element, to: Element = from): void => {
   const range = doc.createRange();
   range.setStart(from.firstChild!, 0);
@@ -311,4 +331,16 @@ test('inside a provider its lines are its own tier: the registry’s for a turn 
   assert.deepEqual(lines(), ['Go to it', '-', 'Copy', 'Undo this', '-', 'Report it']);
   typeKey(doc.activeElement!, 'Escape');
   assert.ok(doc.activeElement === change);
+});
+
+test('nor does a registry open one over the browser’s on a link; the key opens the turn’s there, for that one is the page’s', () => {
+  const registry = defineMenus({ commands: { panels: { label: 'Reset the panels', run: () => undefined } }, menus: { window: ['panels'] }, window: 'window' });
+  const t = talk({ renderText: (text) => h('p', null, h('a', { href: '#a' }, text)) }, (all) => h(ContextMenuProvider, { registry, children: all }));
+  const link = t.at('.pu-talk__text a');
+  assert.equal(rightPress(link).defaultPrevented, false);
+  act(() => mock.timers.tick(1000));
+  assert.ok(!menu());
+  focusByKeys(link);
+  assert.equal(typeKey(link, 'ContextMenu').defaultPrevented, true);
+  assert.deepEqual(lines(), ['Copy', 'Undo this']);
 });

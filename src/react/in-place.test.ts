@@ -3,7 +3,7 @@
 import { dom } from './dom.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { act, createElement as h, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { rememberOpener, returnFocus } from './focus.ts';
 import { useInPlace } from './in-place.ts';
 import { cleanup, focusByKeys, mountTree } from './render.test-helper.ts';
@@ -11,7 +11,17 @@ import { keysOf } from './talk-model.ts';
 
 afterEach(cleanup);
 
-function setup(first: string[], { home = false, buttons = 2 } = {}) {
+/** A part of the application's that takes the keyboard as the things of the row change. */
+function Takes({ to, now }: { to: string; now: string }): ReactNode {
+  const was = useRef(now);
+  useLayoutEffect(() => {
+    if (was.current !== now) dom.document.getElementById(to)!.focus();
+    was.current = now;
+  }, [now]);
+  return null;
+}
+
+function setup(first: string[], { home = false, buttons = 2, takes = '' } = {}) {
   let set: (ids: string[]) => void = () => {};
   function Row(): ReactNode {
     const [ids, setIds] = useState(first);
@@ -23,7 +33,7 @@ function setup(first: string[], { home = false, buttons = 2 } = {}) {
       buttons === 1
         ? h('button', { key: keys[i], 'data-key': keys[i], id: keys[i] })
         : h('span', { key: keys[i], 'data-key': keys[i] }, h('i', null, id), Array.from({ length: buttons }, (_, n) => h('button', { key: n, id: `${keys[i]} ${n}` })));
-    return h('div', null, h('button', { id: 'before' }), h('button', { id: 'home' }), h('div', { ...place, ref: row, id: 'row' }, ids.map(thing)));
+    return h('div', null, h('button', { id: 'before' }), h('button', { id: 'home' }), h('div', { ...place, ref: row, id: 'row' }, ids.map(thing)), takes && h(Takes, { to: takes, now: ids.join() }));
   }
   mountTree(h(Row));
   return { set: (ids: string[]) => set(ids), at: (): string | undefined => dom.document.activeElement?.id, on: (id: string) => focusByKeys(dom.document.getElementById(id)!) };
@@ -79,6 +89,13 @@ test('a keyboard that is somewhere else is left there, though it was here before
   });
   r.set([]);
   assert.equal(r.at(), 'home');
+});
+
+test('given to something else as the thing goes, before the row hears of it, the keyboard stays there', () => {
+  const r = setup(['a', 'b'], { takes: 'before' });
+  r.on('a 0');
+  r.set(['b']);
+  assert.equal(r.at(), 'before');
 });
 
 test('a window that loses the keyboard has not left the thing', () => {

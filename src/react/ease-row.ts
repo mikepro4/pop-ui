@@ -40,6 +40,7 @@ import { guardLift, type LiftGuard } from './lift-guard.ts';
 import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
 import type { Commit } from './types.ts';
+import { keepTyped } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag } from './use-pointer-drag.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useMenuPlace } from './value.ts';
@@ -143,6 +144,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       // A finger that lifts within its slop tapped: the sheet opens now, whether or not the browser sends a click after
       // it (a click that does come finds it open and changes nothing).
       if (!moved && at.pointerType === 'touch') {
+        keepTyped(button.current);
         const view = root.current?.ownerDocument.defaultView;
         lift.current?.off();
         if (view) lift.current = guardLift(view, { inside: () => root.current?.ownerDocument.querySelector(`[data-pu-row-sheet="${nameId}"]`)?.closest('.pu-sheet') ?? null });
@@ -299,10 +301,14 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   };
 
   // -------------------------------------------------------------------------------------------- the menu
-  const { handlers: hold } = useLongPress((at) => {
-    if (at.pointerType !== 'mouse') drag.cancel();
-    if (props.menu !== false) menu.open(placeOf(at));
-  });
+  const { handlers: hold } = useLongPress(
+    (at) => {
+      if (at.pointerType !== 'mouse') drag.cancel();
+      if (props.menu !== false) menu.open(placeOf(at));
+    },
+    // A menu with no lines is none: a hold is let go by.
+    { accept: () => !props.menu || props.menu.length > 0 },
+  );
   const lines: readonly MenuEntry[] =
     props.menu
       ? props.menu

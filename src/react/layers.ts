@@ -30,20 +30,39 @@ export type LayerHandlers = {
   passive?: boolean;
   /** Esc reached it as the top layer. Left out, Esc passes on to the layer below. */
   escape?(event: KeyboardEvent): void;
-  /** A press landed outside it, and outside every layer above it. */
+  /** A press landed outside it, and outside every layer above it: it closes, now or a moment later. Left out, a press
+   *  outside leaves it open. */
   outside?(event: PointerEvent): void;
 };
 
 /** Written on something inside a layer's surface: Esc is that layer's at once, not a tooltip's shown over it first. */
 export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
+/** Written on what stands over every layer and belongs to none (the toasts): a press in it is outside no layer. */
+export const OVER_LAYERS = 'data-pu-over-layers';
+
 type Entry = { read: () => LayerHandlers };
 
-/** The presses that a layer over another one heard as outside it (a tooltip, which any press sends away, aside). */
-const closers = new WeakSet<Event>();
+/** What a press on a node has met on its way down the stack: whether a layer heard it as outside it (a tooltip, which any
+ *  press sends away, aside), and the one that held it, if one did. */
+type Way = { node: Node; heard?: boolean; held?: Entry };
+const ways = new WeakMap<Event, Way>();
 
-/** Whether a press closed a layer: asked by what stands under that layer, while the press goes on. */
-export const closedALayer = (press: Event): boolean => closers.has(press);
+/**
+ * Whether a press was outside a layer that stands over what asks, and landed in no other one over it: that layer is to
+ * close, and the press does nothing more under it. Asked while the press goes on, by a layer as it hears the press, or
+ * by what stands in a layer, given as `under`, once the layers have heard it.
+ *
+ * It is settled by the press: an application may close its layer a moment later. A layer that a press outside leaves
+ * open (a palette beside the grid) gives no `outside`, and the press is as any other.
+ */
+export function pressedAway(press: Event, under?: Element | null): boolean {
+  const way = ways.get(press);
+  if (!way?.heard) return false;
+  // Landed in its surface, that is: what opened a layer holds a press too.
+  const over = way.held?.read().surface();
+  return !(under && over?.contains(way.node) && !over.contains(under));
+}
 
 type Stack = {
   entries: Entry[];
@@ -52,6 +71,8 @@ type Stack = {
   made: Map<Element, string | null>;
   /** While a modal layer is open: the body's children, watched, so one added later is made inert too. */
   bodyWatch: MutationObserver | null;
+  /** Who is told when a layer opens or closes. */
+  heard: Set<() => void>;
 };
 
 const stacks = new WeakMap<Document, Stack>();
@@ -59,7 +80,7 @@ const stacks = new WeakMap<Document, Stack>();
 function stackFor(doc: Document): Stack {
   let stack = stacks.get(doc);
   if (!stack) {
-    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null };
+    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null, heard: new Set() };
     stacks.set(doc, stack);
   }
   return stack;
@@ -94,13 +115,20 @@ function listen(doc: Document, stack: Stack): void {
     if (!node || typeof node.nodeType !== 'number') return;
     // Read the order first: a layer that closes as it hears the press leaves the stack while we walk it.
     const order = stack.entries.slice().reverse();
-    let closed = false;
+    const way: Way = { node };
+    ways.set(event, way);
+    // (The document itself, pressed by a script, stands in nothing.)
+    const over = (node as Partial<Element>).closest?.(`[${OVER_LAYERS}]`);
     for (const entry of order) {
       const layer = entry.read();
-      if (closed) closers.add(event);
-      if (!layer.passive && layer.holds(node)) break;
+      // Only the tooltips hear it: any press sends them away.
+      if (over && !layer.passive) continue;
+      if (!layer.passive && layer.holds(node)) {
+        way.held = entry;
+        break;
+      }
       layer.outside?.(event);
-      if (layer.outside && !layer.passive) closed = true;
+      if (layer.outside && !layer.passive) way.heard = true;
       if (layer.modal) break;
     }
   };
@@ -169,6 +197,23 @@ function order(stack: Stack): void {
     const el = layer.stack?.() ?? layer.surface();
     if (el && el.style.getPropertyValue('--pu-layer') !== String(index)) el.style.setProperty('--pu-layer', String(index));
   });
+  for (const changed of stack.heard) changed();
+}
+
+/** Calls `changed` whenever a layer opens or closes in `doc`. Returns the way to stop. */
+export function watchLayers(doc: Document, changed: () => void): () => void {
+  const { heard } = stackFor(doc);
+  heard.add(changed);
+  return () => void heard.delete(changed);
+}
+
+/** The layers open in `doc`, the lowest first, tooltips aside: the surface of each, and its place on the stack. */
+export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean; at: number }[] {
+  return (stacks.get(doc)?.entries ?? []).flatMap((entry, at) => {
+    const layer = entry.read();
+    const surface = layer.passive ? null : layer.surface();
+    return surface ? [{ surface, modal: layer.modal === true, at }] : [];
+  });
 }
 
 function join(doc: Document, entry: Entry): () => void {
@@ -236,6 +281,12 @@ export function openedFrom(surface: Element, focused: Element): HTMLElement | nu
     at = i < 0 ? null : (above.splice(i, 1)[0]!.opener?.() ?? null);
   }
   return at as HTMLElement | null;
+}
+
+/** What opened the layer that `node` stands in, when it stands in one that says so: where focus can go once both are gone. */
+export function openedBy(node: Element): Element | null {
+  const layer = stacks.get(node.ownerDocument)?.entries.findLast((entry) => entry.read().surface()?.contains(node));
+  return layer?.read().opener?.() ?? null;
 }
 
 /** How many layers are open in `doc` (for tests, and for a part that defers to an open one). */

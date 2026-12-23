@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowDownIcon } from '../icons/icons.ts';
+import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { watchSize } from './float.ts';
@@ -35,10 +36,14 @@ import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, type RenderProp } from './parts.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Skeleton } from './skeleton.ts';
-import { keysOf, type TalkHandlers, type Turn } from './talk-model.ts';
-import { changesOf, copyWords, isDrawn, nameOfTurn, TurnView, type Given, type TalkShared, type TalkWays } from './talk-turns.ts';
+import { keysOf, sentence, type TalkHandlers, type Turn } from './talk-model.ts';
+import { newsOf } from './talk-news.ts';
+import { wordsIn } from './talk-text.ts';
+import { changesOf, copyWords, isDrawn, nameOfTurn, repliesOf, TurnView, type Given, type TalkShared, type TalkWays } from './talk-turns.ts';
 
 export type TalkProps = TalkHandlers & {
+  /** The turns of one talk, the oldest first. Another talk is another `Talk`: give each a `key`, or a turn of one is taken
+   *  for the turn of the other that has the same `id`. */
   turns: readonly Turn[];
   /** What assistive technology calls the list. Left out, it is `messages.chat.chat`. */
   label?: string;
@@ -46,9 +51,12 @@ export type TalkProps = TalkHandlers & {
   empty?: ReactNode;
   /** An answer longer than this many lines is held at them. Default 12. */
   foldAt?: number;
-  /** Draws the words of whoever answers, for a consumer who reads more in them than the talk does (talk-text.ts). */
+  /** Draws the words of whoever answers, for a consumer who reads more in them than the talk does (talk-text.ts). It is
+   *  asked once for the same words: another function in its place draws no turn again. What it throws takes the whole
+   *  talk with it, up to the nearest error boundary of the page: catch in it what a half written text can do. */
   renderText?(text: string, turn: string): ReactNode;
-  /** Adds lines at the end of a turn's menu. With `false` that turn has no menu at all. */
+  /** Adds lines at the end of a turn's menu. With `false` that turn has no menu at all. (On a link in a turn the browser
+   *  shows its own, which copies the address or opens it.) */
   menu?(turn: Turn): readonly MenuEntry[] | false;
   /** The turns are on their way: three still ones stand for them until the first is here. */
   loading?: boolean;
@@ -87,26 +95,26 @@ function useGiven(ways: TalkWays): Given {
 const NEAR = 40;
 /** What was said is taken out of the page again after this long (ms), when it has been heard. */
 const HEARD = 7000;
+/** What is said under a window of the page waits this long (ms) for what else ends in the same moment. */
+const TOGETHER = 150;
 /** Keys that scroll the list. */
 const SCROLLS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 /** The menu's lines while none is asked for: it has some. */
 const SOME: readonly MenuEntry[] = [{ id: 'copy', label: '' }];
 
-const goesOn = (turn: Turn): boolean => turn.kind === 'steps' || (turn.kind === 'answer' && turn.state === 'arriving');
-
 /** What a screen reader hears of a turn that is done: whose it is, its words as they are drawn, and how it ended. */
 function spokenOf(turn: Turn, drawn: Element | undefined, words: ChatMessages): string {
   if (turn.kind === 'said' || turn.kind === 'steps') return '';
   if (turn.kind === 'custom') return turn.label;
-  const text = (drawn?.querySelector<HTMLElement>('.pu-talk__text')?.innerText ?? '').replace(/\s+/g, ' ').trim();
+  const text = wordsIn(drawn?.querySelector('.pu-talk__text'));
   let after = '';
-  if (turn.kind === 'question') after = turn.replies.filter(Boolean).join(', ');
+  if (turn.kind === 'question') after = repliesOf(turn).join(', ');
   else if (turn.kind === 'choices') after = turn.note ?? '';
   else if (turn.kind === 'answer') {
     if (turn.state === 'failed' || turn.state === 'stopped') after = turn.reason || words.ended[turn.state];
     else if (changesOf(turn).length) after = words.changesSaid(changesOf(turn).length);
   }
-  return text || after ? words.spoken(words.said(turn.by), text, after || undefined) : '';
+  return text || after ? words.spoken(words.said(turn.by), after ? sentence(text) : text, after || undefined) : '';
 }
 
 /** What a menu was asked for on: a turn, and in it a change, a reply, or the words a person had selected. */
@@ -117,6 +125,8 @@ function selectable(target: Element): boolean {
   const style = target.ownerDocument.defaultView!.getComputedStyle(target);
   return onWords(target) && (style.userSelect || style.webkitUserSelect) !== 'none';
 }
+
+const linkAt = (target: Element): Element | null => target.closest('a[href]');
 
 /** Where among its brothers the row of a list stands that `target` is in, if it is in one of `list`. */
 function rowOf(target: Element, list: string): number {
@@ -144,7 +154,7 @@ export function Talk(props: TalkProps): JSX.Element {
   const log = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const { drawn, keys } = useMemo(() => {
-    const some = turns.filter(isDrawn);
+    const some = (turns ?? []).filter(isDrawn);
     return { drawn: some, keys: keysOf(some) };
   }, [turns]);
   const arriving = drawn.some((turn) => turn.kind === 'answer' && turn.state === 'arriving');
@@ -178,21 +188,18 @@ export function Talk(props: TalkProps): JSX.Element {
     };
   }, [talk]);
 
-  const before = useRef<{ keys: readonly string[]; last: Turn | undefined } | null>(null);
+  const [news] = useState(newsOf);
+  /** The turns that have ended and are still to be heard, by where they stand. */
+  const ended = useRef<readonly number[]>([]);
   useBrowserLayoutEffect(() => {
-    const was = before.current;
-    const last = drawn.at(-1);
-    before.current = { keys, last };
-    if (!was) return;
-    let from = keys.length;
-    while (from > 0 && !was.keys.includes(keys[from - 1]!)) from -= 1;
-    const come = drawn.slice(from);
+    const { came, ended: now } = news(drawn, keys);
+    ended.current = now;
     // Another talk in its place, or the first turns of this one: it opens at its end.
-    if (!from) talk.follower!.toEndNow();
+    if (came === 'other') talk.follower!.toEndNow();
     // The person has just said it.
-    else if (come.some((turn) => turn.kind === 'said')) talk.follower!.toEnd();
-    else if (come.length || (last?.kind === 'answer' && (was.last?.kind !== 'answer' || last.text !== was.last.text || last.state !== was.last.state))) talk.follower!.came();
-  }, [drawn, keys, talk]);
+    else if (came === 'said') talk.follower!.toEnd();
+    else if (came === 'more') talk.follower!.came();
+  }, [drawn, keys, news, talk]);
 
   const toLatest = (event: ReactMouseEvent<HTMLButtonElement>): void => {
     // Words come under the pointer at once: a double press is one press.
@@ -203,30 +210,28 @@ export function Talk(props: TalkProps): JSX.Element {
 
   // ----------------------------------------------------------------------------------------- what is heard of it
   const heard = useRef<HTMLDivElement | null>(null);
-  const hush = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  /** The turns as they were last heard: whether each was still going on. */
-  const known = useRef<ReadonlyMap<string, boolean> | null>(null);
+  /** What a window over the page keeps from being heard here. */
+  const waiting = useRef<string[]>([]);
   useEffect(() => {
-    const was = known.current;
-    known.current = new Map(keys.map((key, i) => [key, goesOn(drawn[i]!)]));
-    if (!was) return;
-    const said: string[] = [];
-    let after = false;
-    keys.forEach((key, i) => {
-      const turn = drawn[i]!;
-      const went = was.get(key);
-      // It has just ended, or it is new after turns that were here: not one of a talk that was opened or read back.
-      if (!goesOn(turn) && (went || (went === undefined && after))) said.push(spokenOf(turn, box.current!.children[i], words));
-      after ||= went !== undefined;
-    });
-    const line = said.filter(Boolean).join(' ');
+    const line = ended.current
+      .map((i) => spokenOf(drawn[i]!, box.current!.children[i], words))
+      .filter(Boolean)
+      .join(' ');
+    ended.current = [];
     if (!line) return;
     const region = heard.current!;
-    region.replaceChildren(Object.assign(region.ownerDocument.createElement('p'), { textContent: line }));
-    clearTimeout(hush.current);
-    hush.current = setTimeout(() => region.replaceChildren(), HEARD);
+    const doc = region.ownerDocument;
+    if (region.closest('[inert], [aria-hidden="true"]')) {
+      // Then the page's own line says it, which holds one thing at a time: what ends together is said together.
+      waiting.current.push(line);
+      if (waiting.current.length === 1) setTimeout(() => announce(waiting.current.splice(0).join(' '), doc), TOGETHER);
+      return;
+    }
+    // Beside what was said a moment ago, which may not have been heard yet: each line leaves by itself.
+    const p = Object.assign(doc.createElement('p'), { textContent: line });
+    region.append(p);
+    setTimeout(() => p.remove(), HEARD);
   }, [drawn, keys, words]);
-  useEffect(() => () => clearTimeout(hush.current), []);
 
   // ------------------------------------------------------------------------------------- the menu of any of it
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -251,7 +256,7 @@ export function Talk(props: TalkProps): JSX.Element {
       if (to && given.has('onGoTo')) thing.push({ id: 'go', label: words.goToIt, onSelect: () => ways.onGoTo?.(id, to) });
     }
     if (turn.kind === 'question' && turn.answered === undefined) {
-      const one = turn.replies.filter(Boolean)[reply];
+      const one = repliesOf(turn)[reply];
       if (one && given.has('onReply')) thing.push({ id: 'reply', label: words.sendIt, onSelect: () => ways.onReply?.(id, one) });
     }
     const text = picked || ('text' in turn ? turn.text : '');
@@ -316,6 +321,12 @@ export function Talk(props: TalkProps): JSX.Element {
     onBlur: place.onBlur,
     onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
       if (event.defaultPrevented || typedFieldAt(event.target as Element)) return;
+      if (linkAt(event.target as Element)) {
+        // The browser's own menu, which nobody else on the page answers for: a registry leaves what it never hears.
+        event.stopPropagation();
+        event.nativeEvent.stopImmediatePropagation();
+        return;
+      }
       const { pointerType } = event.nativeEvent as globalThis.MouseEvent & { pointerType?: string };
       if (pointerType === 'touch' || pointerType === 'pen' || note(event.target as Element, 'pointer')) owned.handlers.onContextMenu(event);
       else leave(event);
@@ -324,6 +335,8 @@ export function Talk(props: TalkProps): JSX.Element {
       const at = event.target as Element;
       if (event.defaultPrevented || typedFieldAt(at)) return;
       if (isMenuKey(event)) {
+        // The browser's own here too. (Inside a registry, which answers the page's keys, it is the turn's.)
+        if (linkAt(at)) return;
         if (!note(at, 'keyboard')) return leave(event);
         event.preventDefault();
         event.stopPropagation();
@@ -367,7 +380,7 @@ export function Talk(props: TalkProps): JSX.Element {
           : empty,
     ),
   );
-  const root = renderPart(render, 'div', { className: 'pu-talk', children: [list, h('div', { key: 'ring', className: 'pu-talk__ring' }), h(Latest, { key: 'latest', hear, words, press: toLatest }), h('div', { key: 'heard', ref: heard, className: 'pu-talk__heard', role: 'status', 'aria-live': 'polite', 'aria-atomic': true })] }, { arriving });
+  const root = renderPart(render, 'div', { className: 'pu-talk', children: [list, h('div', { key: 'ring', className: 'pu-talk__ring' }), h(Latest, { key: 'latest', hear, words, press: toLatest }), h('div', { key: 'heard', ref: heard, className: 'pu-talk__heard', role: 'status', 'aria-live': 'polite', 'aria-atomic': false })] }, { arriving });
   // Its menu beside it, not in it: what happens in the menu is no press on the talk.
   return h(Fragment, null, root, owned.menu);
 }

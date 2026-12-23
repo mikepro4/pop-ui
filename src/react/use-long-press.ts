@@ -4,6 +4,7 @@
 // follows belongs to a drag (usePointerDrag with afterHold), and a still release opens the menu.
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { forgetAnswer, forgetLift, holdAt, isDragging, markAnswered, markLifted, swallowNextClick, wasAnswered } from './hold.ts';
+import { keepTyped } from './typing.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
 type Kind = 'mouse' | 'pen' | 'touch';
@@ -37,7 +38,8 @@ export type LongPressOptions = {
   onLift?: (at: LongPressAt) => void;
   /**
    * Whether a hold reached here is this element's. False lets it go by unanswered (no tick, no click swallowed, not
-   * marked answered), so what is round it (a context-menu provider) may answer it. A right click is not asked.
+   * marked answered), so what is round it (a row's menu, a context-menu provider) may answer it: say false wherever
+   * onLong would show nothing. A right click is not asked.
    */
   accept?: (at: LongPressAt) => boolean;
   /** A hold that a part inside answered first (its own menu, on the same pointer) is let go by, unanswered here. */
@@ -115,11 +117,18 @@ export function useLongPress(
       p.timer = undefined;
       // A drag of the same pointer has already started: the press was a drag, not a hold. A part inside answered it,
       // or it is not this element's: it is let go by.
-      const o = latest.current;
-      if (isDragging(p.pointerId) || (o.yieldInside && wasAnswered(p.pointerId)) || (o.accept && !o.accept(p.at))) {
+      const { yieldInside, accept } = latest.current;
+      if (isDragging(p.pointerId) || (yieldInside && wasAnswered(p.pointerId)) || (accept && !accept(p.at))) {
         end();
         return;
       }
+      // It acts now, and no click follows it: what is typed elsewhere is kept first, which may take away what is held.
+      keepTyped(p.at.target);
+      if (!p.at.target.isConnected) {
+        end();
+        return;
+      }
+      const o = latest.current;
       fired.current = true;
       markAnswered(p.pointerId);
       p.view.navigator?.vibrate?.(10);

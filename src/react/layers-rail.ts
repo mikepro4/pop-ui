@@ -94,6 +94,8 @@ type TileProps = {
   posInSet: number;
   lines: readonly MenuEntry[] | false;
   onMenu(): void;
+  /** It may be carried: the rail is reordered here, and the tile is not locked. */
+  lifts: boolean;
   onLift(): void;
   style: CSSProperties;
   index: number;
@@ -108,7 +110,8 @@ function RailTile(props: TileProps): JSX.Element {
   const owned = useOwnMenu(self, props.lines, 'layer', { name: node.name, before: () => latest.current.onMenu() });
   const hold = useLongPress((at) => owned.show(placeOf(at), at.target), {
     onLift: () => latest.current.onLift(),
-    accept: () => true,
+    // A tile that cannot be carried and has no menu has nothing to answer a hold with: the hold is let go by.
+    accept: () => latest.current.lifts || Boolean(latest.current.lines && latest.current.lines.length) || owned.joined,
   });
   const inside = node.children ? countLayers(node.children) : 0;
   const m = node.marks ?? {};
@@ -447,6 +450,7 @@ export function LayersRail(props: LayersRailProps): JSX.Element {
               setFocused(node.id);
               if (!chosen.has(node.id)) latest.current.onSelect([node.id], 'replace');
             },
+            lifts: Boolean(props.onMove) && !node.locked,
             onLift: () => lift(node.id),
             style,
             index: i,

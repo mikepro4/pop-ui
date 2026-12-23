@@ -444,8 +444,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const value = run.current ? run.current.from : given;
   const mixed = run.current ? run.current.mixed : givenMixed;
   const seek = useTypeahead();
-  const all = options.filter(isOption);
-  const searches = search === 'auto' ? all.length > SEARCH_PAST : search;
+  // Settled as the list opens, for as long as it is open: a field that came or went with the options would take the
+  // keyboard with it, and leave what was typed in it filtering unseen.
+  const [searches, setSearches] = useState(false);
   const left = found(options, query);
   const usable = left.filter((i) => !(options[i] as SelectOption<T>).disabled);
   const ticked = mixed ? undefined : value;
@@ -482,6 +483,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
   const openList = (byKeys: boolean): void => {
     if (off || loading) return;
     setQuery('');
+    setSearches(search === 'auto' ? options.filter(isOption).length > SEARCH_PAST : search);
     setOpen(true);
     leads.current = 'keys';
     // From the keyboard with nothing chosen, the first option is in hand.

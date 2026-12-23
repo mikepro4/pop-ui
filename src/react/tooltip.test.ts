@@ -6,7 +6,7 @@ import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { same } from './safe-assert.test-helper.ts';
 import { act, createElement as h } from 'react';
-import { Tooltip } from './tooltip.ts';
+import { TIP_CLEARS, Tooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';
 
 afterEach(cleanup);
@@ -273,4 +273,21 @@ test('what comes under a pointer that has only pressed says nothing; pointed at,
   } finally {
     mock.timers.reset();
   }
+});
+
+test('in a bar that asks for it a tooltip over a control clears the whole bar, and stays over the control', () => {
+  const restore = sizeAll('pu-tooltip', 80, 24);
+  const at = (side: 'top' | 'bottom' | 'right') => {
+    const m = mount(h('div', { id: 'bar', [TIP_CLEARS]: '' }, h(Tooltip, { label: 'Undo', side, children: h('button', { type: 'button', id: 'b' }) })));
+    placeAt(m.find('#bar')!, { left: 300, top: 294, width: 300, height: 36 });
+    placeAt(m.find('#b')!, { left: 500, top: 296, width: 40, height: 24 });
+    focusByKeys(m.find('#b')!);
+    const { left, top } = tip()!.style;
+    m.unmount();
+    return [left, top];
+  };
+  assert.deepEqual(at('top'), ['480px', '262px'], '8 px over the bar');
+  assert.deepEqual(at('bottom'), ['480px', '338px'], '8 px under it');
+  assert.deepEqual(at('right'), ['548px', '296px'], 'to the side it is the control’s own');
+  restore();
 });

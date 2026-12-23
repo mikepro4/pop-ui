@@ -29,11 +29,12 @@ import { MayBeCut } from './may-be-cut.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import type { IconLike } from './parts.ts';
 import type { RestOption } from './rest-options.ts';
-import { guardSecondPress, pressOnce } from './second-press.ts';
+import { guardSecondPress, pressOnce, quietAsItGoes } from './second-press.ts';
 import { Steps } from './steps.ts';
 import { LongText } from './talk-fold.ts';
 import { keysOf, type Attachment, type ChangeLine, type TalkHandlers, type Turn, type TurnOf } from './talk-model.ts';
 import { PlainText } from './talk-text.ts';
+import { useAim } from './use-aim.ts';
 
 /** What a turn asks the consumer for, besides its handlers. */
 export type TalkWays = TalkHandlers & {
@@ -61,6 +62,9 @@ const says = (text: string | undefined): boolean => Boolean(text?.trim());
 /** The changes an answer tells of, once it has ended. (Under words that still arrive they would move with each line.) */
 export const changesOf = (turn: TurnOf<'answer'>): readonly ChangeLine[] => (turn.state === 'arriving' ? [] : (turn.changes ?? []).filter((change) => change.label));
 
+/** The replies a person can give. (Here, and for every list of a turn: a server may leave out one that is empty.) */
+export const repliesOf = (turn: TurnOf<'question'>): readonly string[] => (turn.replies ?? []).filter(Boolean);
+
 /** Whether there is anything of it to draw: a kind this version does not know is left out, and so is an empty turn. */
 export function isDrawn(turn: Turn | null | undefined): turn is Turn {
   switch (turn?.kind) {
@@ -69,11 +73,11 @@ export function isDrawn(turn: Turn | null | undefined): turn is Turn {
     case 'answer':
       return says(turn.text) || Boolean(turn.state !== 'done' || turn.undoable || turn.undone || changesOf(turn).length || turn.steps?.length);
     case 'question':
-      return says(turn.text) || turn.replies.some(Boolean);
+      return says(turn.text) || repliesOf(turn).length > 0;
     case 'choices':
-      return says(turn.text) || Boolean(turn.note || turn.options.length);
+      return says(turn.text) || Boolean(turn.note || turn.options?.length);
     case 'jobs':
-      return says(turn.text) || turn.jobs.length > 0;
+      return says(turn.text) || Boolean(turn.jobs?.length);
     case 'steps':
     case 'custom':
       return true;
@@ -118,18 +122,23 @@ function useText({ turn: { id }, given, talk }: Pick<ViewProps, 'turn' | 'given'
   return useMemo(() => (says(text) ? (given.has('renderText') ? talk.ways.renderText?.(text, id) : h(PlainText, { text })) : null), [text, id, given, talk]);
 }
 
-/** A button of a turn's: one press of a double press, and one of a key held down. */
-function act(label: string, run: () => void, look: { icon?: IconLike; tone?: 'quiet' } = {}): JSX.Element {
+type ActProps = { label: string; run(): void; icon?: IconLike; tone?: 'quiet' };
+/** A button of a turn's. A double press of it is one press, and so is a key held down; and a press meant for Undo this
+ *  is none on Redo this, which the same button says once an application that is slow has followed. */
+function Act({ label, run, ...look }: ActProps): JSX.Element {
+  const { hands, meant } = useAim(label);
   return h(Button, {
     ...look,
-    onKeyDownCapture: pressOnce,
+    ...hands,
     onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+      if (!meant(event.nativeEvent)) return;
       guardSecondPress(event.nativeEvent);
       run();
     },
     children: label,
   });
 }
+const act = (label: string, run: () => void, look: Pick<ActProps, 'icon' | 'tone'> = {}): JSX.Element => h(Act, { label, run, ...look });
 
 /** How long Copy says how it went (ms). What went wrong takes longer to read than a tick. */
 const TICK = 1400;
@@ -265,7 +274,8 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
     state === 'failed' || state === 'stopped'
       ? h(
           'div',
-          { key: 'end', className: 'pu-talk__end' },
+          // It goes as the answer begins again, and what stands under it comes up to where Try again was.
+          { key: 'end', ref: quietAsItGoes, className: 'pu-talk__end' },
           h('p', { className: 'pu-talk__reason' }, h(state === 'failed' ? WarningIcon : StopIcon, { size: 'sm' }), h('span', { dir: 'auto' }, turn.reason || words.ended[state])),
           on || undo(words.undoDone) ? h('div', { className: 'pu-talk__acts' }, on, undo(words.undoDone, 'quiet')) : null,
         )
@@ -276,7 +286,7 @@ function Answer(props: ViewProps<TurnOf<'answer'>>): JSX.Element[] {
           { key: 'foot', className: 'pu-talk__foot', 'data-open': open || undefined },
           says(turn.text) ? h(CopyButton, { turn, words, talk }) : null,
           steps.length ? h(Steps, { steps, over: state, onOpenChange: setOpen }) : null,
-          turn.took || turn.foot ? h('span', { className: 'pu-talk__meta' }, turn.took ? h('span', null, turn.took) : null, turn.foot ? h('span', { dir: 'auto' }, turn.foot) : null) : null,
+          turn.took || turn.foot ? h('span', { className: 'pu-talk__meta' }, turn.took ? h('span', { className: 'pu-talk__took' }, turn.took) : null, turn.foot ? h('span', { dir: 'auto' }, turn.foot) : null) : null,
         )
       : null,
   ].filter((part) => part !== null);
@@ -286,7 +296,7 @@ function Question(props: ViewProps<TurnOf<'question'>>): JSX.Element[] {
   const { turn, words, given, talk } = props;
   const text = useText(props, turn.text);
   const { answered } = turn;
-  const replies = turn.replies.filter(Boolean);
+  const replies = repliesOf(turn);
   const mine = answered === undefined ? -1 : replies.indexOf(answered);
   const reply = (one: string, i: number): JSX.Element => {
     const inside = [
@@ -350,7 +360,7 @@ function Jobs(props: ViewProps<TurnOf<'jobs'>>): JSX.Element[] {
   const text = useText(props, turn.text);
   return [
     text ? h('div', { key: 'text', className: 'pu-talk__text' }, text) : null,
-    turn.jobs.length
+    turn.jobs?.length
       ? h(JobRows, {
           key: 'jobs',
           jobs: turn.jobs,

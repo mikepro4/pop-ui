@@ -37,6 +37,7 @@ import { holdBackStep } from './back-step.ts';
 import { isDragging } from './hold.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
+import { keepTyped } from './typing.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
 export type Detent = 'peek' | 'half' | 'full' | 'fit';
@@ -120,6 +121,15 @@ export type SheetSteer = {
   takesBack?: boolean;
   /** Esc is not the sheet's at all: it stays at its height, and what is under it hears the key. */
   still?: boolean;
+  /** A press on a modal sheet's scrim, in place of closing it. */
+  scrim?(): void;
+  /** What the sheet's own element says of itself over what a sheet says: another role, a heading of its own that names it. */
+  says?: Readonly<Record<string, string | undefined>>;
+  /** Fitted, it takes the height of what it holds at once as that changes: the buttons at its foot stay under the finger. */
+  firm?: boolean;
+  /** How dim the page is as it comes, from 0 to 1; and closed, whether it stays as dim as it is, for what comes next. */
+  dim?: number;
+  stays?: boolean;
 };
 export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -174,7 +184,7 @@ export function resisted(height: number, low: number, high: number): number {
 }
 
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
-const lessMotion = (view: Window | null | undefined): boolean => Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+export const lessMotion = (view: Window | null | undefined): boolean => Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const isField = (el: Element | null): boolean => Boolean(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el as HTMLElement).isContentEditable));
 
 // Whether this render is on the client after hydration: a sheet is drawn at the end of the body only then, so a server
@@ -187,14 +197,16 @@ const onServer = (): boolean => false;
 type Press = { on: Element; from: number; onList: boolean; onBar: boolean; samples: { y: number; t: number }[]; startX: number; startY: number; pointerId: number };
 
 /** Whether what was pressed in the sheet's body is scrolled from its top, the body itself or a list with a scroll of its
- *  own inside it: a pull down is then that list's scroll. */
+ *  own inside it: a pull down is then that list's scroll. (Not a box that hides what does not fit it: a script may have
+ *  moved that, a finger cannot.) */
 function scrolledUnder(pressed: Element, body: Element | null): boolean {
-  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement) if (el.scrollTop > 0) return true;
+  for (let el: Element | null = pressed; el && body?.contains(el); el = el.parentElement)
+    if (el.scrollTop > 0 && el.ownerDocument.defaultView?.getComputedStyle(el).overflowY !== 'hidden') return true;
   return false;
 }
 
 /** The theme, density, direction and language in force at `from`, as attributes for a part drawn elsewhere. */
-function scopeAt(from: Element | null): Record<string, string> {
+export function scopeAt(from: Element | null): Record<string, string> {
   const out: Record<string, string> = {};
   if (!from) return out;
   for (const name of ['data-theme', 'data-density', 'dir', 'lang']) {
@@ -205,7 +217,7 @@ function scopeAt(from: Element | null): Record<string, string> {
 }
 
 /** What opened each open sheet, by its element: where focus goes when a sheet opened from it outlives it. */
-const openers = new WeakMap<Element, Opener>();
+export const openers = new WeakMap<Element, Opener>();
 
 function SheetBase(props: SheetProps): JSX.Element | null {
   const {
@@ -261,6 +273,12 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const viewport = insets.height || view?.innerHeight || 0;
   const h = detentHeights({ viewport, safeTop: insets.top, safeBottom: insets.bottom, bottom, modal, given: givenHeights, fit: fit || viewport });
   const heightOf = (d: Detent | 'closed'): number => (d === 'closed' ? 0 : h[d]);
+  // Fitted, before the screen's edges are read and what it holds is measured: its height is its content's for the moment
+  // (its stylesheet). Any other would be laid out as focus moves in, and the sheet would go from it to its own while it
+  // rises: past its place and back.
+  const known = insets.height > 0;
+  const unmeasured = detent === 'fit' && fit === 0;
+  if (!present && fit) setFit(0);
   // The detents allowed, lowest first by their heights now.
   const places = useMemo(() => detents.slice().sort((a, b) => h[a] - h[b]), [detents.join(' '), h.peek, h.half, h.full, h.fit]);
   const lowest = places[0] ?? 'half';
@@ -294,13 +312,13 @@ function SheetBase(props: SheetProps): JSX.Element | null {
 
   // ------------------------------------------------------------------------------------- the drag
   const press = useRef<Press | null>(null);
-  const latest = useLatest({ detent, heightOf, places, closable, lowest, go, write, open, aside });
+  const latest = useLatest({ detent, heightOf, unmeasured, places, closable, lowest, go, write, open, aside });
   const [engine] = useState(() =>
     createPointerDrag(
       () => ({
         axis: 'y',
         slop: 8,
-        onStart: (at: DragAt) => {
+        accept: (at: DragAt) => {
           const p = press.current;
           const l = latest.current;
           if (!p) return false;
@@ -308,8 +326,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           // sheet stays where it is.
           if (isDragging(p.pointerId)) return false;
           // At full or fit the body scrolls: a drag there moves the sheet only down, and only from the top of the list.
-          if (p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || scrolledUnder(p.on, body.current))) return false;
-          return true;
+          return !(p.onList && (l.detent === 'full' || l.detent === 'fit') && (at.dy < 0 || scrolledUnder(p.on, body.current)));
         },
         onMove: (at: DragAt) => {
           const p = press.current;
@@ -327,8 +344,9 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           press.current = null;
           if (!p || !l.open) return;
           if (!moved) {
-            // A tap on the grabber goes up one detent, and from the top back to half.
+            // A tap on the grabber goes up one detent, and from the top back to half. What is typed is kept first.
             if (!p.onBar) return;
+            keepTyped(p.on);
             const i = l.places.indexOf(l.detent as Detent);
             const up = l.places[i + 1] ?? (l.places.includes('half') ? 'half' : l.places[0]);
             if (up) l.go(up);
@@ -370,15 +388,15 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     engine.press(event, el);
   };
   // Safari scrolls (and cancels the pointer) on a pull down at the top of a list that scrolls: while the sheet is
-  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's. (A pull is more down than
-  // sideways: a swipe along a strip in the body goes down a little too, and is the strip's.)
+  // dragged, and for a pull down from the top of its body, the touch's moves are the sheet's. A finger that goes more
+  // across than down swipes a line of chips that stands there, however far a thumb drops on its way: that is the line's.
   const onTouchMove = (event: TouchEvent): void => {
     const p = press.current;
     const el = sheet.current;
-    if (!p || !el || !event.cancelable) return;
-    const across = Math.abs((event.touches[0]?.clientX ?? p.startX) - p.startX);
-    const down = (event.touches[0]?.clientY ?? p.startY) - p.startY;
-    if (el.hasAttribute('data-dragging') || (p.onList && down > across && !scrolledUnder(p.on, body.current))) event.preventDefault();
+    const at = event.touches[0];
+    if (!p || !el || !at || !event.cancelable) return;
+    const down = at.clientY - p.startY > Math.abs(at.clientX - p.startX);
+    if (el.hasAttribute('data-dragging') || (p.onList && down && !scrolledUnder(p.on, body.current))) event.preventDefault();
   };
   const handlers = useLatest({ onDown, onTouchMove });
   const sheetRef = useCallback(
@@ -467,7 +485,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     openers.set(el, opener.current);
     // At its height at once: it is laid out in its final box and shown rising by a transform (its stylesheet), and
     // focus moves in at once, so a keyboard and a screen reader are inside it from the first moment.
-    if (!latest.current.aside) write(latest.current.heightOf(latest.current.detent), false);
+    if (!latest.current.aside && !latest.current.unmeasured) write(latest.current.heightOf(latest.current.detent), false);
     const land = steering.current?.land;
     if (land) land(el)?.focus({ preventScroll: true });
     else if (modal) {
@@ -490,7 +508,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     if (!el || el.hasAttribute('data-dragging')) return;
     if (open) {
       el.removeAttribute('data-closing');
-      if (!aside) write(heightOf(detent), false);
+      if (!aside && !unmeasured) write(heightOf(detent), false);
     } else if (present) {
       el.setAttribute('data-closing', '');
     }
@@ -513,11 +531,21 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const hasHead = (stackHead ? stackHead.title : title) !== undefined || Boolean(stackHead?.onBack ?? onBack);
   useBrowserLayoutEffect(() => {
     const el = inner.current;
-    if (!present || !detents.includes('fit') || !el) return;
-    const measure = (): void => setFit(Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom));
+    if (!known || !detents.includes('fit') || !el) return;
+    const measure = (): void => {
+      const tall = Math.ceil(el.offsetHeight + GRAB + (hasHead ? HEAD : 0) + PAD + PAD + insets.bottom);
+      setFit(tall);
+      const l = latest.current;
+      const surface = sheet.current;
+      if (!steering.current?.firm || !surface || l.detent !== 'fit' || l.unmeasured || surface.hasAttribute('data-dragging')) return;
+      // Written before this frame is drawn, and laid out with no transition to it.
+      write(Math.min(tall, l.heightOf('full')), true);
+      void surface.offsetHeight;
+      surface.removeAttribute('data-dragging');
+    };
     measure();
     return watchSize([el], measure);
-  }, [present, detents.join(' '), hasHead, insets.bottom]);
+  }, [known, detents.join(' '), hasHead, insets.bottom]);
 
   // The keyboard came up (or the window shrank) with a field of the sheet focused: the field stays in view. The sheet's
   // height then moves to its new room over its transition, which can carry the field out of view again: it is
@@ -630,8 +658,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
       'data-detent': aside ? 'full' : detent === 'closed' ? undefined : detent,
       'data-modal': modal || undefined,
       'data-side': aside ? 'end' : undefined,
+      'data-unmeasured': unmeasured || undefined,
       'data-pu-sheet': '',
       style: { '--pu-sheet-bottom': `${bottom}px` } as Record<string, string>,
+      ...steer?.says,
       ...ownEvents({ onKeyDown }),
     },
     aside
@@ -670,12 +700,15 @@ function SheetBase(props: SheetProps): JSX.Element | null {
               ? createElement('div', {
                   className: 'pu-sheet__scrim',
                   'aria-hidden': true,
+                  'data-stays': steer?.stays || undefined,
+                  style: steer?.dim ? ({ '--pu-sheet-dim': steer.dim } as Record<string, number>) : undefined,
                   // A press on the scrim keeps focus where it is; its click (after the finger lifts) closes.
                   onMouseDown: (event: { preventDefault(): void }) => event.preventDefault(),
                   onClick: () => {
                     if (!latest.current.open) return;
                     leaveFocus(sheet.current);
-                    close();
+                    if (steering.current?.scrim) steering.current.scrim();
+                    else close();
                   },
                   // The scrim stands for nothing: a finger's hold on it opens no menu, the phone's or ours.
                   onContextMenu: preventMenu,

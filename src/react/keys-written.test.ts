@@ -7,14 +7,17 @@ import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { act, createElement as h, type ReactNode } from 'react';
+import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
 import { Composer } from './composer.ts';
+import { Confirm } from './confirm.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { CurveEditor } from './curve-editor.ts';
+import { Dialog } from './dialog.ts';
 import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
 import { ariaKeys } from './key-format.ts';
@@ -22,11 +25,16 @@ import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { Palette } from './palette.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { SpringPad } from './spring-pad.ts';
+import { StaggerPad } from './stagger-pad.ts';
+import { Stops } from './stops.ts';
 import { Suggestions } from './suggestions.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
+import { Toaster, useToast } from './toast.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -38,6 +46,14 @@ const BAR = { kind: 'bar', id: 'bar', name: 'Title', hue: 1, from: 0, to: 2 };
 const NODES = [{ id: 'a', kind: 't', name: 'Title' }, { id: 'g', kind: 't', name: 'Group', children: [{ id: 'b', kind: 't', name: 'Glow' }] }];
 const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture: () => null }));
 const LIGHT = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 16 / 9, reading: 'sequence' as const, sequence: [[0, '#000000'], [1, '#ffffff']] as [number, string][], lights: ['a', 'b'].map((id, i) => ({ id, x: 0.3 + i * 0.3, y: 0.5, rx: 0.2, ry: 0.2, angle: 0, strength: 0.8 })) };
+
+/** Says that something was done as it comes. */
+function Told(): null {
+  const toasts = useToast();
+  useEffect(() => void toasts.show({ title: 'Glow deleted', undo: noop }), []);
+  return null;
+}
+const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } }, menus: { window: ['none'] }, window: 'window' });
 
 type Stage = {
   part: string;
@@ -59,6 +75,9 @@ type Stage = {
 const STAGES: Stage[] = [
   { part: 'EaseRow', files: ['ease-menu.ts'], at: '.pu-easerow__glyph', tree: () => h(EaseRow, { ease: 'out', onCommit: noop }) },
   { part: 'BezierPad', files: [], at: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
+  { part: 'SpringPad', files: ['ease-menu.ts'], at: '.pu-springpad [role="slider"]', menu: '.pu-springpad__graph', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', onCommit: noop }) },
+  { part: 'StaggerPad', files: ['stagger-pad.ts'], at: '.pu-staggerpad__bars', tree: () => h(StaggerPad, { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop }) },
+  { part: 'StaggerPad, its curve', files: ['stagger-pad.ts'], at: '.pu-staggerpad .pu-bezierpad__handle', menu: '.pu-staggerpad .pu-bezierpad__pad', tree: () => h(StaggerPad, { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop }) },
   { part: 'CurveEditor', files: ['curve-editor.ts'], keyboard: true, at: '.pu-curves [data-pu-key]', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: noop }) },
   { part: 'CurveEditor, its ground', files: ['curve-editor.ts'], at: '.pu-curves [data-pu-key]', menu: '.pu-curves__svg', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, onCommit: noop }) },
   { part: 'Timeline, a key', files: ['timeline-lines.ts', 'timeline.ts'], at: '[data-pu-key="b"]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], defaultSelected: ['b'], onKeysCommit: noop } as never) },
@@ -78,6 +97,7 @@ const STAGES: Stage[] = [
   { part: 'ValueRow', files: ['value-row.ts', 'keyframe.ts'], at: '[role="slider"]', menu: '.pu-value-row__name', tree: () => h(ValueRow, { label: 'Glow', look: 'track', value: 1, min: 0, max: 2, step: 1, resetValue: 0, keyed: 'none', onKey: noop, onCommit: noop }) },
   { part: 'TextField', files: [], at: '.pu-textfield__input', menu: 'none', tree: () => h(TextField, { label: 'T', value: 'x', expand: true, onCommit: noop }) },
   { part: 'ColourValue', files: ['colour-value.ts'], at: '.pu-colour-value [tabindex="0"], .pu-swatch', tree: () => h(ColourValue, { label: 'Fill', value: { value: '#112233' }, onCommit: noop, pickFromScreen: async () => false } as never) },
+  { part: 'Stops', files: ['stops.ts'], at: '.pu-stops__stop[aria-selected="true"]', tree: () => h(Stops, { label: 'Fill', selected: 1, value: [[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
@@ -85,6 +105,10 @@ const STAGES: Stage[] = [
   { part: 'Composer, while an answer is made', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { working: true, onStop: noop, onSend: noop }) },
   { part: 'Suggestions', files: ['suggestions.ts'], at: '.pu-suggestions__chip', tree: () => h(Suggestions, { items: [{ id: 'a', text: 'Do it' }], onPick: noop, onDraft: noop, onDismiss: noop }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
+  { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
+  { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
+  { part: 'Toaster', files: ['toast.ts'], at: '.pu-toast .pu-iconbutton', menu: 'none', tree: () => h(Toaster, { children: h(Told) }) },
+  { part: 'Palette', files: ['palette.ts'], at: '.pu-palette__list', menu: '.pu-palette__row', tree: () => h(Palette, { label: 'P', editable: true, value: ['a', 'b'].map((id) => ({ id, name: id, value: '#112233' })), onCommit: noop }) },
   { part: 'ChoiceTurn', files: ['choice-turn.ts'], at: '.pu-restoptions__option', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, onKeep: noop, onRefer: noop }) },
   { part: 'ChoiceTurn, Full screen', files: ['choice-turn.ts'], at: '.pu-choice__window .pu-restoptions__option', within: '.pu-choice__window', menu: 'none', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, full: true, onKeep: noop, onRefer: noop }) },
 ];
@@ -103,13 +127,14 @@ const ELSEWHERE: Record<string, string> = {
   'editor-shell.ts': 'its keys are matched from the same string they are written from',
 };
 
-/** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. */
+/** `own`: written on something that is no button (a key of the Timeline): it is that thing's own key. A list says once the keys
+ *  of whichever of its options has the keyboard. */
 type Written = { what: string; tiles: string[]; aria: string | null; own?: number };
 
 function read(stage: Stage): Written[] {
   const out: Written[] = [];
   if (!stage.menuOnly) for (const [i, el] of Array.from(dom.document.querySelectorAll(`${stage.within ?? ''} [aria-keyshortcuts]`)).entries()) {
-    for (const aria of el.getAttribute('aria-keyshortcuts')!.split(' ')) out.push({ what: el.getAttribute('aria-label') ?? el.textContent ?? '', tiles: [], aria, ...(el.localName === 'button' || el.localName === 'input' ? {} : { own: i }) });
+    for (const aria of el.getAttribute('aria-keyshortcuts')!.split(' ')) out.push({ what: el.getAttribute('aria-label') ?? el.textContent ?? '', tiles: [], aria, ...(el.localName === 'button' || el.localName === 'input' || el.getAttribute('role') === 'listbox' ? {} : { own: i }) });
   }
   if (stage.menu === 'none') return out;
   const on = dom.document.querySelector<HTMLElement>(stage.menu ?? stage.at)!;
@@ -197,7 +222,7 @@ for (const os of ['mac', 'windows'] as const)
     });
 
 test('⌃ ⌘ C off a Mac: the easing parts say Ctrl C, which they answer; the Timeline, whose Ctrl C copies the keys, writes no key', () => {
-  for (const [part, want] of [['EaseRow', 'Ctrl C'], ['BezierPad', 'Ctrl C'], ['CurveEditor', 'Ctrl C'], ['Timeline, a key', '']] as const) {
+  for (const [part, want] of [['EaseRow', 'Ctrl C'], ['BezierPad', 'Ctrl C'], ['SpringPad', 'Ctrl C'], ['CurveEditor', 'Ctrl C'], ['Timeline, a key', '']] as const) {
     dom.document.documentElement.setAttribute('data-os', 'windows');
     const stage = STAGES.find((s) => s.part === part)!;
     mount(stage.tree());

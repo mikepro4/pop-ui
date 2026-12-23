@@ -71,7 +71,9 @@
     min-width: 0;
     min-height: var(--pu-composer-line);
     padding-block: var(--pu-composer-line-pad);
-    padding-inline: 10px var(--pu-composer-line-pad);
+    /* It begins where the field's text does. */
+    padding-inline: var(--pu-composer-pad-inline);
+    padding-inline-end: var(--pu-composer-line-pad);
     border-radius: var(--pu-radius-xl);
     background: var(--pu-well);
     color: var(--pu-ink-2);
@@ -114,13 +116,17 @@
     margin-inline-start: calc(var(--pu-tool-gap) - var(--pu-composer-gap));
   }
 
-  /* Why nothing is sent is read whole. Its button has a ground, which never touches the line's edge. */
+  /* Why nothing is sent is read whole. Its button has a ground, which never touches the line's edge; where it would leave
+     the words no more than a few letters a line, it stands under them. */
   .pu-composer__held {
     --pu-composer-line-pad: max(4px, (var(--pu-composer-line) - var(--pu-button-h)) / 2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
     color: var(--pu-ink-1);
   }
 
   .pu-composer__held > .pu-composer__words {
+    flex-basis: min(100%, 11em);
     padding-block: 3px;
     overflow: visible;
     white-space: normal;
@@ -128,7 +134,7 @@
   }
 
   .pu-composer__held:not(:has(> .pu-button)) {
-    padding-inline-end: 10px;
+    padding-inline: var(--pu-composer-pad-inline);
   }
 
   /* -------------------------------------------------------------------------------------------------- the box */
@@ -316,12 +322,13 @@
     cursor: var(--pu-cursor-arrow);
   }
 
+  /* (Neither is ever narrower than the widest thing in it: that would lie over the other.) */
   .pu-composer__side,
   .pu-composer__end {
     display: flex;
     gap: inherit;
     align-items: center;
-    min-width: 0;
+    min-width: min-content;
   }
 
   /* On one line with Send; tools that do not fit stand in a second one, over the first. */
@@ -331,11 +338,11 @@
     margin-inline: calc((var(--pu-icon-md) - var(--pu-iconbutton)) / 2) auto;
   }
 
-  /* Who answers has what the tools leave, and so gives way before they do: its second word is cut, never its name. */
+  /* Who answers has all that the tools leave, and gives way before they do: down to its sign, before one of them goes to a
+     second line. */
   .pu-composer__end {
     flex: 1 1 0;
     justify-content: flex-end;
-    min-width: min-content;
     min-height: var(--pu-composer-send);
   }
 

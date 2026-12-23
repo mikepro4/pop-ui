@@ -41,6 +41,14 @@ test('every rule is scoped to POP UI’s own classes (or is a step of its own ke
   }
 });
 
+test('a name read its own way (dir="auto") stands at the start of its row: in the spelling Chrome knows, then in everyone’s', () => {
+  const BOTH = ['-webkit-match-parent', 'match-parent'];
+  const aligned = (b: Block): string[] => b.decls.filter((d) => d.prop === 'text-align').map((d) => d.value);
+  for (const name of ['.pu-layerrow__name', '.pu-layerrow__field', '.pu-listitem__name', '.pu-panel__title', '.pu-dial__label']) assert.deepEqual(rule(name).flatMap(aligned), BOTH, name);
+  // Neither spelling alone, in any sheet: a browser that does not know it is left with the end its words begin at.
+  for (const b of blocks) if (aligned(b).some((v) => v.endsWith('match-parent'))) assert.deepEqual(aligned(b), BOTH, `${b.file}: ${b.prelude}`);
+});
+
 test('a menu line is one line, and the menu is as wide as its longest line, up to the window less 16 px', () => {
   assert.equal(decl('.pu-menu__line', 'white-space'), 'nowrap');
   assert.equal(decl('.pu-menu', 'width'), 'max-content');
@@ -139,11 +147,12 @@ test('no coloured line along one edge of a rounded shape: no one-sided borders, 
     }
 });
 
-test('a press gives only by the scope’s token (nothing scales under a thumb); opening scales by the motion token', () => {
+test('a press gives only by the scope’s token (nothing scales under a thumb); opening and closing scale by the motion tokens', () => {
   for (const b of blocks)
     for (const d of b.decls)
       if (d.prop === 'scale' || d.prop === 'transform') {
-        const token = b.path.some((p) => p.startsWith('@keyframes')) ? 'var(--pu-open-scale)' : 'var(--pu-press-scale)';
+        const where = b.path.join(' ');
+        const token = /@(keyframes|starting-style)/.test(where) ? 'var(--pu-open-scale)' : /\[data-state="closed"\]$/.test(where) ? 'var(--pu-close-scale)' : 'var(--pu-press-scale)';
         assert.ok(d.value === (d.prop === 'scale' ? token : `scale(${token})`), `${b.prelude}: ${d.prop}: ${d.value}`);
       }
 });
@@ -316,6 +325,8 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   for (const s of ['.pu-bezierpad__numbers', '.pu-curves__numbers', '.pu-curves__speeds', '.pu-easerow__numbers', '.pu-easelibrary__numbers'])
     assert.equal(decl(s, 'direction'), 'ltr', s);
   assert.match(decl('.pu-curves__mode', 'height') ?? '', /var\(--pu-target\)/);
+  assert.equal(decl('.pu-easelibrary[data-layout="strip"] .pu-easelibrary__all', 'height'), decl('.pu-easelibrary__pick', 'height'), 'a strip’s last button is as tall as its picks');
+  assert.equal(decl('.pu-sheet .pu-easelibrary[data-layout="dock"]', 'width'), '100%', 'a strip’s library is as wide as its sheet');
   assert.match(decl('.pu-curves__mode', 'min-width') ?? '', /var\(--pu-target\)/);
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });

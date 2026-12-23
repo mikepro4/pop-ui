@@ -131,7 +131,8 @@ export type LightsProps = {
   /** Paths like "lights:<id>:rx" ("lights:l7:rx"), "zoom", "turn": a light's by its id, never its place in the list. */
   keyed?(path: string): Keyed;
   onKey?(path: string): void;
-  /** The sequence's editor until Stops ships (0.5); without it the bar only shows. */
+  /** The sequence's editor (the draft's Stops); without it the bar only shows. Given the lights' tones as its ticks, Stops
+   *  takes the bar's place. */
   renderSequence?(sequence: LightsValue['sequence']): ReactNode;
   /** A light's colour editor until ColourValue ships (0.5); without it the swatch only shows. The ground's colour is asked for with the id "ground". */
   renderColour?(id: string, colour: string): ReactNode;
@@ -434,11 +435,12 @@ type Control = {
   now(): LightsValue;
   session(): Session | null;
   input(next: LightsValue, gesture: string, label: string, what: string): void;
-  commit(gesture: string): void;
+  /** The gesture's one commit, and what the application answers. */
+  commit(gesture: string): unknown;
   /** Ends a gesture with no commit; `to` is what is drawn after it (default the value it began from). */
   cancel(gesture: string, to?: LightsValue): void;
-  /** A change of its own, one commit (a tool, a line of a menu, a list's switch). */
-  apply(next: LightsValue | null, label: string, what: string, kind?: 'set' | 'key' | 'menu'): void;
+  /** A change of its own, one commit (a tool, a line of a menu, a list's switch), and what the application answers. */
+  apply(next: LightsValue | null, label: string, what: string, kind?: 'set' | 'key' | 'menu'): unknown;
   choose(ids: readonly string[]): void;
   chosen(): readonly string[];
   /** The ids among these whose lights are not locked: the only ones a tool or a grip changes. */
@@ -611,7 +613,7 @@ function Overlay(props: OverlayProps): JSX.Element {
 
   // Drag the empty picture with a pointer: shift the whole (under a finger two fingers do it, and one scrolls on).
   const shift = usePointerDrag<HTMLDivElement>({
-    onStart: (at) => at.pointerType !== 'touch' && latest.current.scene.geometry.width > 0 && !latest.current.scene.geometry.twoFingers(),
+    accept: (at) => at.pointerType !== 'touch' && latest.current.scene.geometry.width > 0 && !latest.current.scene.geometry.twoFingers(),
     onMove: (at) => {
       const { scene: sc } = latest.current;
       const s = control.session();
@@ -918,6 +920,8 @@ function List(props: ListProps): JSX.Element {
         const cells: Cell[] = ['name', 'amount', ...(props.onLock ? (['lock'] as const) : []), 'eye'];
         const rtl = isRtl(event.currentTarget);
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+          // Its strength is a number, and answered with its own menu.
+          if (event.defaultPrevented) return;
           event.preventDefault();
           acts.openMenu(id, placeAt(event.currentTarget), event.currentTarget);
           return;
@@ -948,15 +952,13 @@ function List(props: ListProps): JSX.Element {
           acts.pick(id, event.shiftKey);
         }
       },
-      strength(id: string, n: number, gesture: string, done: boolean): void {
+      strength(id: string, n: number, gesture: string, done: boolean): unknown {
         const v = latest.current.value;
         const name = nameOf(v, id, latest.current.words);
         const next = changeLights(control.now(), [id], (x) => ({ ...x, strength: n }));
-        if (!done) control.input(next, gesture, latest.current.words.strength, name);
-        else if (control.session()?.gesture === gesture) {
-          control.input(next, gesture, latest.current.words.strength, name);
-          control.commit(gesture);
-        } else control.apply(next, latest.current.words.strength, name, 'set');
+        if (done && control.session()?.gesture !== gesture) return control.apply(next, latest.current.words.strength, name, 'set');
+        control.input(next, gesture, latest.current.words.strength, name);
+        return done ? control.commit(gesture) : undefined;
       },
       cancel(gesture: string): void {
         control.cancel(gesture);
@@ -1011,7 +1013,8 @@ type RowActs = {
   key(event: ReactKeyboardEvent<HTMLElement>, id: string, cell: Cell): void;
   pick(id: string, add: boolean): void;
   openMenu(id: string, place: MenuPlace, from: HTMLElement | null): void;
-  strength(id: string, n: number, gesture: string, done: boolean): void;
+  /** One light's strength; `done` ends the gesture. What the application answers its commit. */
+  strength(id: string, n: number, gesture: string, done: boolean): unknown;
   cancel(gesture: string): void;
   on(id: string, on: boolean): void;
   lock(id: string, on: boolean): void;
@@ -1157,7 +1160,7 @@ type NumbersProps = {
 
 /** One number of the panel, drawn again only when its own number (or its state) changes. */
 const NumberRow = memo(
-  function NumberRow(props: { spec: NumberSpec; value: number; mixed: boolean; keyed: Keyed | undefined; onKey: (() => void) | undefined; acts: { set(spec: NumberSpec, n: number, gesture: string, done: boolean): void; cancel(gesture: string): void } }): JSX.Element {
+  function NumberRow(props: { spec: NumberSpec; value: number; mixed: boolean; keyed: Keyed | undefined; onKey: (() => void) | undefined; acts: { set(spec: NumberSpec, n: number, gesture: string, done: boolean): unknown; cancel(gesture: string): void } }): JSX.Element {
     const { spec, acts } = props;
     return h(
       'div',
@@ -1252,18 +1255,16 @@ function Numbers(props: NumbersProps): JSX.Element {
 
   const acts = useMemo(
     () => ({
-      set(spec: NumberSpec, n: number, gesture: string, done: boolean): void {
+      set(spec: NumberSpec, n: number, gesture: string, done: boolean): unknown {
         const { ids: list, what: w } = latest.current;
         const inLight = latestSpecs.current.onLight;
         const s = control.session();
         const now = control.now();
         // The whole's limits read from where the gesture began, so a shift past its limit there may be brought back.
         const next = inLight ? changeLights(now, list, (l) => ({ ...l, [spec.field]: n })) : wholeInLimits({ ...now, [spec.field]: n }, latest.current.ratio, s && s.gesture === gesture ? s.from : now);
-        if (!done) control.input(next, gesture, spec.label, w);
-        else if (control.session()?.gesture === gesture) {
-          control.input(next, gesture, spec.label, w);
-          control.commit(gesture);
-        } else control.apply(next, spec.label, w, 'set');
+        if (done && s?.gesture !== gesture) return control.apply(next, spec.label, w, 'set');
+        control.input(next, gesture, spec.label, w);
+        return done ? control.commit(gesture) : undefined;
       },
       cancel(gesture: string): void {
         control.cancel(gesture);
@@ -1474,17 +1475,21 @@ export function Lights(props: LightsProps): JSX.Element {
       },
       commit(gesture) {
         const s = session.current;
-        if (!s || s.gesture !== gesture) return;
+        if (!s || s.gesture !== gesture) return undefined;
         store.write(s.value, false);
         end();
         // A gesture that came back where it began commits nothing: it is told as a cancel (one commit or one cancel).
         if (sameValue(s.value, s.from)) {
           latest.current.props.onCancel?.(s.back(), gesture);
-          return;
+          return undefined;
         }
         kept.keep({ value: s.value, from: s.from });
-        kept.answer(latest.current.props.onCommit({ value: s.value, from: s.from, gesture, label: s.label }));
+        const answer: unknown = latest.current.props.onCommit({ value: s.value, from: s.from, gesture, label: s.label });
+        kept.answer(answer);
+        // What the application refused has not moved: a gesture that ended this one begins where it began.
+        if (answer === false) store.write(s.from, false);
         say(s.label, s.what);
+        return answer;
       },
       cancel(gesture, to) {
         const s = session.current;
@@ -1497,15 +1502,18 @@ export function Lights(props: LightsProps): JSX.Element {
       apply(next, label, what, kind = 'set') {
         // Nothing to change (a line or a switch naming the state it is already in, a tool with nothing to do): nothing
         // is committed, and a gesture going on goes on.
-        if (!next || sameValue(next, now())) return;
+        if (!next || sameValue(next, now())) return undefined;
         if (session.current) c.commit(session.current.gesture);
         const from = now();
         const gesture = nextGesture(kind);
         store.write(next, false);
         kept.keep({ value: next, from });
-        kept.answer(latest.current.props.onCommit({ value: next, from, gesture, label }));
+        const answer: unknown = latest.current.props.onCommit({ value: next, from, gesture, label });
+        kept.answer(answer);
+        if (answer === false) store.write(from, false);
         say(label, what);
         redraw((n) => n + 1);
+        return answer;
       },
       choose(next) {
         const { props: p, chosen: was } = latest.current;

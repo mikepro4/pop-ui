@@ -105,6 +105,17 @@ test('a slash typed first in the field opens Add’s lines over it, the first li
   }
 });
 
+test('it opens on a slash typed while a message that was sent still stands in the field, which that takes out', () => {
+  // (An application that empties its value once its server has answered.)
+  const c = open({ onSend: (() => true) as never });
+  c.type('go');
+  c.key('Enter');
+  c.type('/');
+  assert.deepEqual([c.text(), lit(c)], ['/', 'A layer']);
+  c.type('li');
+  assert.deepEqual([c.text(), names()], ['/li', ['Link', 'From the library']]);
+});
+
 test('it reads as the page does, not as the words in the field', async () => {
   const c = chat({ addMenu: lines() }, 'at once', { round: (n) => h('div', { dir: 'rtl' }, n) });
   c.focus();

@@ -25,6 +25,7 @@ export type ValueRangeProps = Omit<ValueSpec, 'value' | 'resetValue' | 'min' | '
   ValueEvents<readonly [number, number]> & {
     min: number;
     max: number;
+    /** What a double-click on the track and the menu return both ends to. NaN: there is nothing to go back to, and Reset is off. */
     resetValue: readonly [number, number];
     /** The least distance between the ends. Default 0. */
     gap?: number;
@@ -165,11 +166,13 @@ export function ValueRange(props: ValueRangeProps): JSX.Element {
   const why = error ?? reason;
   // A reason of the row's is in what the row says already.
   const ownWhy = error ?? (typeof props.disabled === 'string' ? props.disabled : undefined);
+  // NaN at either end, as for every number: there is nothing to go back to.
+  const resets = resetValue.every(Number.isFinite);
   const resetBoth = (): void => {
-    if (!off) two.set(resetValue, messages.reset(label));
+    if (!off && resets) two.set(resetValue, messages.reset(label), mixed);
   };
   const cancel = (): void => [from, to, span].forEach((part) => part.v.cancel());
-  const lines: MenuEntry[] = [{ id: 'reset', label: messages.resetToDefault, disabled: off || (two.value[0] === resetValue[0] && two.value[1] === resetValue[1]), onSelect: resetBoth }];
+  const lines: MenuEntry[] = [{ id: 'reset', label: messages.resetToDefault, disabled: off || !resets || (!mixed && two.value[0] === resetValue[0] && two.value[1] === resetValue[1]), onSelect: resetBoth }];
   const own = useOwnMenu(root, inRow ? [] : lines, 'value', {
     name: label,
     accepts: () => !loading,

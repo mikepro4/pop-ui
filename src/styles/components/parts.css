@@ -60,8 +60,9 @@
     }
   }
 
-  /* Its label, and a key's spoken name: heard, not seen. */
+  /* Its label, a key's spoken name and what a badge means: heard, not seen. */
   .pu-spinner__said,
+  .pu-badge__said,
   .pu-keyhint__said {
     position: absolute;
     width: 1px;

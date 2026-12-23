@@ -1,7 +1,7 @@
 // JobRows: a state in a word, one act in one place, a progress that React never draws, and a press that counts for what
 // the button was when it went down.
 import { dom, key, pointer } from './dom.test-helper.ts';
-import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-helper.ts';
+import { cleanup, fire, mount, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type JSX, type ReactNode } from 'react';
@@ -160,7 +160,15 @@ test('a job that changes its state under a press does not turn it into the next 
   act(() => pointer(button, 'pointerdown', 300, { y: 20 }));
   m.render(tree('making'));
   click({ detail: 1 });
-  assert.deepEqual(heard, ['do', 'do', 'stop']);
+  assert.deepEqual(heard.splice(0), ['do', 'do', 'stop']);
+  // Down on Stop, and let go of elsewhere: nothing of that is remembered for the next press.
+  act(() => button.focus());
+  act(() => key(button, 'keydown', ' '));
+  act(() => button.blur());
+  m.render(tree('failed', 'Try again'));
+  mock.timers.tick(1000);
+  click({ detail: 0 });
+  assert.deepEqual(heard, ['do']);
 });
 
 test('the second press of a double press, and a held ↵, do not press what came in its place', () => {
@@ -285,7 +293,7 @@ test('while the jobs are not known it draws as many still rows, and says it is b
   assert.equal(m.find('.pu-jobs')!.children.length, 0);
 });
 
-test('mistakes of the data are drawn soberly: an id twice, a state nobody knows', () => {
+test('mistakes of the data are drawn soberly: an id twice, a state nobody knows, no jobs at all', () => {
   const errors: unknown[] = [];
   const real = console.error;
   console.error = (...all: unknown[]) => void errors.push(all[0]);
@@ -296,6 +304,7 @@ test('mistakes of the data are drawn soberly: an id twice, a state nobody knows'
   } finally {
     console.error = real;
   }
+  assert.equal(rows(mount(h(JobRows, {} as unknown as JobRowsProps)).host).length, 0);
 });
 
 test('drawn on a server and taken over without a word', async () => {
@@ -318,4 +327,42 @@ test('drawn on a server and taken over without a word', async () => {
   } finally {
     console.error = real;
   }
+});
+
+test('a job fails by itself: a press on its way to Stop is not one on what its button does then, for half a second', () => {
+  const heard: string[] = [];
+  const tree = (state: JobState) => h(JobRows, { jobs: [{ id: 'a', title: 'Cut', state, action: 'Try again' }], onStop: () => heard.push('stop'), onAction: () => heard.push('again') });
+  const m = mount(tree('making'));
+  const button = acts(m.host)[0]!;
+  placeAt(button, { left: 280, top: 10, width: 60, height: 24 });
+  m.render(tree('failed'));
+  press(button, { clientX: 300, clientY: 20 });
+  mock.timers.tick(300);
+  press(button, { clientX: 300, clientY: 20 });
+  assert.deepEqual(heard, []);
+  mock.timers.tick(300);
+  press(button, { clientX: 300, clientY: 20 });
+  assert.deepEqual(heard, ['again']);
+});
+
+test('a job is cleared away by itself: a press on its way to its Stop does not stop the job that stands there then', () => {
+  const heard: string[] = [];
+  const job = (id: string) => ({ id, title: `Cut ${id}`, state: 'making' as const });
+  const tree = (...ids: string[]) => h(JobRows, { jobs: ids.map(job), onStop: (id: string) => heard.push(id) });
+  const m = mount(tree('a', 'b'));
+  const [first, second] = acts(m.host) as [HTMLButtonElement, HTMLButtonElement];
+  placeAt(first, { left: 280, top: 10, width: 60, height: 24 });
+  placeAt(second, { left: 280, top: 50, width: 60, height: 24 });
+  m.render(tree('b'));
+  placeAt(second, { left: 280, top: 10, width: 60, height: 24 });
+  press(second, { clientX: 300, clientY: 20 });
+  mock.timers.tick(400);
+  press(second, { clientX: 300, clientY: 20 });
+  assert.deepEqual(heard, []);
+  // A key is pressed on what has the focus, and that is no other job's button.
+  fire(second, new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+  assert.deepEqual(heard.splice(0), ['b']);
+  mock.timers.tick(200);
+  press(second, { clientX: 300, clientY: 20 });
+  assert.deepEqual(heard, ['b']);
 });

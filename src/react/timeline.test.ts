@@ -12,6 +12,7 @@ import { act, createElement as h, Profiler, useState, type ReactNode } from 'rea
 import { applyMoves } from '../time/moves.ts';
 import type { KeyMove } from '../time/types.ts';
 import { Timeline, type TimelineProps, type TimelineRow } from './timeline.ts';
+import { typeInto } from './consumers.test-helper.ts';
 import { useHistory } from './use-history.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
@@ -1170,6 +1171,63 @@ test('a run of which the popover moves one key is drawn as its keys while it mov
   assert.equal(log.commits.length, 0);
   assert.equal(keyEl(m, 'b').getAttribute('data-pu-run'), 'a b', 'the run again at rest');
   assert.equal(keyEl(m, 'b').style.getPropertyValue('translate'), '');
+});
+
+test('the card of several keys that differ: a value typed is theirs all, also the first one’s; a reset sets nothing, for a keyframe has none', async () => {
+  const card = [h(Timeline.Ruler, { key: 'r' }), h(Timeline.KeyPopover, { key: 'kp', row: 'opacity', keys: ['a', 'b', 'c'], open: true, onOpenChange() {} })];
+  const { log } = harness({}, card);
+  await act(async () => void dom.document.querySelector('.pu-keypopover .pu-value-row__name')!.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  assert.equal(log.commits.length, 0);
+  const value = dom.document.querySelector<HTMLInputElement>('.pu-keypopover input')!;
+  await act(async () => value.focus());
+  await typeInto(value, '0');
+  await act(async () => key(value, 'keydown', 'Enter'));
+  assert.deepEqual(log.commits.map((c) => c.value.map((move) => [move.key, move.v])), [[['a', 0], ['b', 0], ['c', 0]]]);
+  cleanup();
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  try {
+    const touched = harness({}, card);
+    await act(async () => dom.document.querySelector<HTMLElement>('.pu-keypopover .pu-value-row__readout')!.click());
+    const reset = dom.document.querySelector<HTMLButtonElement>('.pu-dial__reset')!;
+    assert.equal(reset.disabled, true);
+    const figure = dom.document.querySelector<HTMLElement>('.pu-dial__figure')!;
+    await act(async () => {
+      figure.click();
+      figure.click();
+    });
+    assert.equal(touched.log.commits.length, 0);
+  } finally {
+    dom.document.documentElement.removeAttribute('data-density');
+  }
+});
+
+test('the card’s dial, dragged on a page that applies every input: it follows the pointer, step by step', async () => {
+  dom.document.documentElement.setAttribute('data-density', 'touch');
+  try {
+    const told: number[] = [];
+    const rowsOf = (v: number): TimelineRow[] => ROWS.map((r) => (r.kind === 'track' ? { ...r, keys: r.keys.map((k) => (k.id === 'a' ? { ...k, v } : k)) } : r));
+    function Page() {
+      const [v, setV] = useState(20);
+      const onKeysInput = (moves: readonly KeyMove[]): void => {
+        told.push(moves[0]!.v!);
+        setV(moves[0]!.v!);
+      };
+      return h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime() {}, rows: rowsOf(v), selected: ['a'], onSelect() {}, onKeysInput, onKeysCommit() {} }, [h(Timeline.Ruler, { key: 'r' }), h(Timeline.KeyPopover, { key: 'kp', row: 'opacity', keys: ['a'], open: true, onOpenChange() {} })]);
+    }
+    mount(h(Page));
+    await act(async () => dom.document.querySelector<HTMLElement>('.pu-keypopover .pu-value-row__readout')!.click());
+    const ruler = dom.document.querySelector<HTMLElement>('.pu-dial__ruler')!;
+    await act(async () => pointer(ruler, 'pointerdown', 150));
+    for (const x of [142, 134, 126, 118]) {
+      await act(async () => {
+        pointer(ruler, 'pointermove', x);
+        await frame();
+      });
+    }
+    assert.deepEqual(told, [21, 22, 23, 24]);
+  } finally {
+    dom.document.documentElement.removeAttribute('data-density');
+  }
 });
 
 test('a part’s preview and its commit: under one gesture one commit and no cancel; a commit that changes nothing is that gesture’s cancel', async () => {

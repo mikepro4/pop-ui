@@ -295,6 +295,25 @@ test('while an answer is made, Send is Stop in the same place, and Send again wi
   assert.equal(c.is(), 'Send');
 });
 
+test('while a message that was sent still stands in the field nothing is typed there: Send is Stop, and ↑ asks for the last one', () => {
+  // An application that empties its value once its server has answered, and it has not.
+  const c = chat({ onSend: (() => (c.set({ working: true }), true)) as never, onEditLast: () => 'the last one' });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  assert.deepEqual([c.text(), c.is(), c.button().getAttribute('aria-disabled')], ['go', 'Stop', null]);
+  pass(SECOND_MS);
+  pressOn(c.button());
+  assert.deepEqual([c.heard.stops, words(c)], [1, ['go']]);
+  c.type('o');
+  assert.deepEqual([c.text(), c.is()], ['o', 'Send after this answer'], 'and what is typed is the next one');
+  c.key('Backspace');
+  c.type('on');
+  c.key('Enter');
+  c.key('ArrowUp');
+  assert.equal(c.text(), 'the last one');
+});
+
 test('without onStop there is no Stop, and a text is sent after the answer', () => {
   const c = chat({ working: true, onStop: undefined });
   assert.deepEqual([c.is(), c.button().getAttribute('aria-disabled')], ['Send after this answer', 'true']);
@@ -414,6 +433,34 @@ test('Esc stops, once, from the field and from any button of the composer, and i
   c.key('Escape');
   c.key('Escape');
   assert.deepEqual([c.heard.stops, c.heard.keys], [stops, ['Escape']], 'with nothing to stop, a button’s Esc is the application’s');
+});
+
+test('an Esc aimed at Stop as the answer ends, or the second of two, leaves the keyboard in the field; half a second later it leaves', () => {
+  for (const by of ['itself', 'the first Esc'] as const) {
+    const c = chat({ working: true }, 'at once', { beside: h('button', { id: 'before' }) });
+    act(() => q('#before')!.focus());
+    c.focus();
+    if (by === 'the first Esc') c.key('Escape');
+    c.set({ working: false });
+    pass(SECOND_MS - 20);
+    c.key('Escape');
+    assert.ok(dom.document.activeElement === c.field(), by);
+    c.type('no');
+    assert.deepEqual([c.text(), c.heard.keys], ['no', []], 'what is typed next is the message’s');
+    pass(20);
+    c.key('Escape');
+    assert.ok(dom.document.activeElement === q('#before'), by);
+    tidy();
+  }
+});
+
+test('an answer that could not be stopped ends no Stop: an Esc leaves the field at once after it', () => {
+  const c = chat({ working: true, onStop: undefined }, 'at once', { beside: h('button', { id: 'before' }) });
+  act(() => q('#before')!.focus());
+  c.focus();
+  c.set({ working: false });
+  c.key('Escape');
+  assert.ok(dom.document.activeElement === q('#before'));
 });
 
 test('the ↵ that sends and the Esc of the field go no further, not even as keys that have been taken', () => {
@@ -790,6 +837,30 @@ test('a link or words let go beside the field, on the composer, go after what is
   assert.equal(c.text(), 'And at this https://example.com/b');
 });
 
+test('a picture dragged out of another page is taken wherever on it it is let go, on the field too: as a file, else by its address', () => {
+  const got: string[] = [];
+  const c = chat({ value: 'Look at', attachments: FILES });
+  const address = 'https://example.com/shots/bay.png';
+  const picture = (at = address, files = [file('bay.png')]): Data => data(files, { 'text/uri-list': at, 'text/html': `<img src="${at}">` });
+  const lets = (selector: string, what: () => Data): string => {
+    assert.ok(give(q(selector)!, 'dragover', what()).defaultPrevented, selector);
+    assert.equal(q('.pu-composer')!.getAttribute('data-over'), 'true');
+    assert.ok(give(q(selector)!, 'drop', what()).defaultPrevented, selector);
+    assert.equal(q('.pu-composer')!.getAttribute('data-over'), null);
+    return c.text();
+  };
+  // It takes no files: the address, after what is typed.
+  assert.equal(lets('.pu-composer__input', picture), `Look at ${address}`);
+  // (One that holds the thing itself is no word.)
+  assert.equal(lets('.pu-composer__input', () => picture('data:,bay')), `Look at ${address}`);
+  c.set({ value: 'Look at', onFiles: (files) => void got.push(files.map((f) => f.name).join()) });
+  for (const selector of ['.pu-composer__input', '.pu-composer__chips']) assert.equal(lets(selector, picture), 'Look at', selector);
+  assert.deepEqual(got, ['bay.png', 'bay.png']);
+  // A page may not give the file away.
+  assert.equal(lets('.pu-composer__input', () => picture(address, [])), `Look at ${address}`);
+  assert.equal(got.length, 2);
+});
+
 // ------------------------------------------------------------------------------------------ what goes with it, what waits
 
 test('chips: a picture or an icon, a name whole in the button’s own, a × that takes out one', () => {
@@ -879,6 +950,11 @@ test('what waits is said over the field; Edit puts its text under what is typed,
   assert.deepEqual([c.said(), list.scrollTop], ['Waiting: And a title', 200], 'a new one is said, once, and brought into view');
   c.set({ onWaiting: undefined });
   assert.equal(all('.pu-composer__line button').length, 0);
+  // Under a text that ends in a new line there is no empty one between.
+  c.set({ value: 'Also\n', onWaiting: () => {} });
+  pass(SECOND_MS);
+  pressOn(all('.pu-composer__line button')[0]!);
+  assert.equal(c.text(), 'Also\nThen the dust');
 });
 
 test('a line that waited and is taken out with the keyboard on it gives the keyboard to the same button of the next', () => {
@@ -896,6 +972,10 @@ test('a line that waited and is taken out with the keyboard on it gives the keyb
 
 test('a press on the box’s ground puts the caret in the field; one on its buttons leaves the keyboard where it is', () => {
   const c = chat({ attachments: FILES, onRemoveAttachment: () => {}, addMenu: ADD, end: h('span', { id: 'who' }) });
+  // (With the right button it opens a menu, or nothing.)
+  const right = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 });
+  act(() => void q('.pu-composer__row')!.dispatchEvent(right));
+  assert.ok(!right.defaultPrevented && dom.document.activeElement !== c.field());
   assert.ok(pressOn(q('.pu-composer__row')!));
   assert.ok(dom.document.activeElement === c.field());
   act(() => c.field().blur());
@@ -950,10 +1030,14 @@ test('where the browser does not size a field by its text it is measured, after 
   }
 });
 
-test('under a finger the box stands above the keyboard for as long as the field has it; at a desk nothing lifts it', () => {
+test('under a finger the box stands above the keyboard until that has gone; at a desk nothing lifts it', () => {
   const view = dom as unknown as { visualViewport?: unknown; innerHeight: number };
   const before = { visualViewport: view.visualViewport, innerHeight: view.innerHeight };
   const seen = Object.assign(new dom.EventTarget(), { height: 500, offsetTop: 0 });
+  const up = (px: number): void => {
+    seen.height = 800 - px;
+    act(() => void seen.dispatchEvent(new dom.Event('resize')));
+  };
   Object.defineProperty(dom, 'visualViewport', { configurable: true, value: seen });
   Object.defineProperty(dom, 'innerHeight', { configurable: true, writable: true, value: 800 });
   const { getBoundingClientRect } = dom.HTMLElement.prototype;
@@ -975,10 +1059,52 @@ test('under a finger the box stands above the keyboard for as long as the field 
       assert.equal(shown(11), lifted, 'fewer lines are seen: the one with the caret is, at the end of a text');
       assert.equal(room(), lifted, density);
       act(() => c.field().blur());
+      assert.equal(room(), lifted, 'left, it stays while the keyboard is up');
+      act(() => c.field().focus());
+      up(0);
       assert.equal(room(), 0, density);
+      up(300);
+      assert.equal(room(), lifted, density);
+      act(() => c.field().blur());
+      up(0);
+      up(300);
+      assert.equal(room(), 0, 'and once that has gone nothing lifts it');
       assert.equal(shown(3), 0, 'and in the middle of one it is where the browser puts it');
       tidy();
     }
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = getBoundingClientRect;
+    for (const [name, value] of Object.entries(before)) Object.defineProperty(dom, name, { configurable: true, writable: true, value });
+  }
+});
+
+test('with a phone’s keyboard up, what is pressed beside the field is still there as the finger lifts', () => {
+  const view = dom as unknown as { visualViewport?: unknown; innerHeight: number };
+  const before = { visualViewport: view.visualViewport, innerHeight: view.innerHeight };
+  const seen = Object.assign(new dom.EventTarget(), { height: 500, offsetTop: 0 });
+  Object.defineProperty(dom, 'visualViewport', { configurable: true, value: seen });
+  Object.defineProperty(dom, 'innerHeight', { configurable: true, writable: true, value: 800 });
+  const { getBoundingClientRect } = dom.HTMLElement.prototype;
+  const room = (): number => parseFloat(q('.pu-composer')?.style.getPropertyValue('--pu-above-keyboard') || '0');
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return this.className === 'pu-composer__box' ? ({ bottom: 792 - room() } as DOMRect) : getBoundingClientRect.call(this);
+  };
+  const rooms: number[] = [];
+  try {
+    const c = chat({ addMenu: ADD, held: 'Not connected', heldAction: { label: 'Connect', onPress: () => {} }, tools: h('button', { id: 'tool' }), end: h('button', { id: 'who' }) }, 'at once', {
+      beside: h('div', null, h('button', { id: 'beside' }), h('input', { id: 'other' })),
+      round: (n) => h('div', { 'data-density': 'touch' }, n),
+    });
+    const take = (el: HTMLElement): void => {
+      c.focus();
+      assert.equal(room(), 300);
+      act(() => el.focus());
+      rooms.push(room());
+    };
+    for (const el of [q('.pu-composer__side button')!, q('#tool')!, q('#who')!, q('.pu-composer__held button')!, q('#beside')!]) take(el as HTMLElement);
+    assert.deepEqual(rooms, [300, 300, 300, 300, 300]);
+    take(q('#other') as HTMLElement);
+    assert.equal(rooms.at(-1), 0, 'another field has the keyboard for itself');
   } finally {
     dom.HTMLElement.prototype.getBoundingClientRect = getBoundingClientRect;
     for (const [name, value] of Object.entries(before)) Object.defineProperty(dom, name, { configurable: true, writable: true, value });

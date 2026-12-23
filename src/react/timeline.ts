@@ -71,6 +71,7 @@ import { Playhead, Ruler, type PlayheadProps, type RulerProps } from './timeline
 import { Transport, type TransportProps } from './transport.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
+import { keepTyped } from './typing.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { createPointerDrag, useLatest, type DragAt, type PointerDragOptions } from './use-pointer-drag.ts';
 import { useTrackpad, type TrackpadPoint } from './use-trackpad.ts';
@@ -908,6 +909,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // ---------------------------------------------------------------------------------------------------- gestures
   const gesture = useRef<Gesture | null>(null);
+  /** What the press landed on: a lane of the application's own may hold a field. */
+  const pressedOn = useRef<Element | null>(null);
   const [held, setHeld] = useState<string | null>(null);
   const loupe = useRef<HTMLDivElement | null>(null);
 
@@ -1044,13 +1047,19 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             latest.current.onTimeInput?.(t);
           }
         },
-        onStart(at: DragAt) {
+        // Under a finger only what is chosen moves; anything else is the lanes' scroll.
+        accept(at: DragAt) {
           const g = gesture.current;
-          if (!g) return false;
+          const finger = at.pointerType === 'touch';
+          if (g?.kind === 'keys') return Boolean(latest.current.onKeysCommit) && !(finger && !g.pressedChosen);
+          if (g?.kind === 'bar') return !g.still && Boolean(latest.current.onBarCommit) && !(finger && !chosenRef.current.has(g.row.id));
+          return g !== null;
+        },
+        onStart(at: DragAt) {
+          const g = gesture.current!;
           if (g.kind === 'keys') {
-            if (!latest.current.onKeysCommit) return false;
-            // Under a finger only what is chosen moves; anything else is the lanes' scroll.
-            if (at.pointerType === 'touch' && !g.pressedChosen) return false;
+            // Where it stands now: a number typed for it may have been kept since the press.
+            g.grab.t0 = keyIndex.get(g.grab.id)?.key.t ?? g.grab.t0;
             const ids = g.ids.filter((id) => keyIndex.has(id));
             const moving: Moving[] = [];
             const els = new Map<string, HTMLElement>();
@@ -1077,8 +1086,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             return;
           }
           if (g.kind === 'bar') {
-            if (g.still || !latest.current.onBarCommit) return false;
-            if (at.pointerType === 'touch' && !chosenRef.current.has(g.row.id)) return false;
+            const now = rowIndex.get(g.row.id);
+            if (now?.kind === 'bar') g.row = now;
+            snapTargetsBar.current = marksFor(new Set([g.row.id]));
             g.el = sheet.current ? [...sheet.current.querySelectorAll<HTMLElement>('[data-pu-bar]')].find((el) => el.getAttribute('data-pu-bar') === g.row.id) ?? null : null;
             g.style = g.el?.getAttribute('style') ?? '';
             root.current?.setAttribute('data-drag', 'bar');
@@ -1086,12 +1096,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             setHeld(`bar:${g.row.id}`);
             return;
           }
-          if (g.kind === 'marquee') {
-            if (at.pointerType === 'touch') return false;
-            showPeek(null);
-            return;
-          }
-          return;
+          if (g.kind === 'marquee') showPeek(null);
         },
         onMove(at: DragAt) {
           const g = gesture.current;
@@ -1175,6 +1180,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           const g = gesture.current;
           gesture.current = null;
           if (!g) return;
+          // A tap acts as it lifts: what is typed is kept first.
+          if (!moved) keepTyped(pressedOn.current);
           const p = latest.current;
           if (g.kind === 'scrub') {
             live.current.scrubbing = false;
@@ -1193,7 +1200,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
               }
               // A press without travel: this key alone (a run: all of it), and the playhead to it.
               choose(g.ids.length && g.ids.includes(g.grab.id) && runIds.current.has(g.grab.id) ? g.ids : [g.grab.id]);
-              goTo(g.grab.t0, 'key');
+              goTo(calls.current.keyIndex.get(g.grab.id)?.key.t ?? g.grab.t0, 'key');
               return;
             }
             clearKeyDrag(g);
@@ -1319,6 +1326,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const adding = event.shiftKey || event.metaKey || (event.ctrlKey && platformOf(el.ownerDocument) !== 'mac');
     RULER_H$.current = el.querySelector<HTMLElement>('.pu-timeline__ruler-row')?.offsetHeight ?? 0;
     if (target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
+    // What is typed is kept before the press moves the playhead or chooses: it is of the moment and of the keys it was
+    // typed for. (A finger's press on the lanes may be a scroll, and chooses as it lifts.)
+    pressedOn.current = target;
+    if (!touch || target.closest('[data-pu-ruler]')) keepTyped(target);
     if (target.closest('[data-pu-ruler]')) {
       gesture.current = { kind: 'scrub', from: live.current.t, t: live.current.t };
       drag.press(event, el);
@@ -1365,7 +1376,6 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         } else if (!chosenRef.current.has(row.id)) choose([row.id]);
         setFocusId(`bar:${row.id}`);
       }
-      snapTargetsBar.current = marksFor(new Set([row.id]));
       gesture.current = { kind: 'bar', row, edge, el: null, style: '', span: null, sent: false, still: Boolean(row.locked), toggled };
       drag.press(event, el);
       return;
@@ -1610,9 +1620,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     setMenu({ target, x, y, how, from: (el.closest('[tabindex], button') as HTMLElement | null) ?? root.current });
     return true;
   };
-  const press = useLongPress((at: LongPressAt) => {
-    openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
-  });
+  const press = useLongPress(
+    (at: LongPressAt) => {
+      openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
+    },
+    // A row's diamond has a menu of its own, and the corner, the playhead and the ground under the rows have none: such a
+    // hold is let go by.
+    { yieldInside: true, accept: (at) => at.target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-lane], [data-pu-ruler]') !== null },
+  );
 
   // ---------------------------------------------------------------------------------------- what the keys do
   const rowsKeys = (rowId: string): string[] => {
@@ -2070,8 +2085,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
-  const calls = useRef({ rowIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys });
-  calls.current = { rowIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys };
+  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys });
+  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys };
   const stable = useMemo(
     () => ({
       rowOf: (id: string) => calls.current.rowIndex.get(id),

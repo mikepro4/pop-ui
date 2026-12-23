@@ -14,8 +14,11 @@ import type { KeyMessages } from './keys-messages.ts';
 import type { LayersMessages } from './layers-messages.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { ListsMessages } from './lists-messages.ts';
+import type { MotionMessages } from './motion-messages.ts';
 import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
+import type { OverlaysMessages } from './overlays-messages.ts';
+import type { PaletteMessages } from './palette-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -88,10 +91,15 @@ export type Messages = {
   lists?: Partial<ListsMessages>;
   /** The words of the numbers in other shapes (Angle, Pair, ValueRange); theirs are in numbers-messages.ts. */
   numbers?: Partial<NumbersMessages>;
-  /** The colour parts' words (Swatch, ColourPicker, ColourValue); theirs are in colour-messages.ts. */
-  colour?: Partial<ColourMessages>;
+  /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
+   *  palette-messages.ts. */
+  colour?: Partial<ColourMessages & PaletteMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
+  /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
+  motion?: Partial<MotionMessages>;
+  /** The words of the surfaces that answer (Dialog, Confirm, Toast); theirs are in overlays-messages.ts. */
+  overlays?: Partial<OverlaysMessages>;
   /** The words of a chat (what is said, what is typed, its window and its list); theirs are in chat-messages.ts. */
   chat?: Partial<ChatMessages>;
 };

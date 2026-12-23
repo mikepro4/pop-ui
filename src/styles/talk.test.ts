@@ -19,6 +19,8 @@ const whole = (b: Block): string[] => {
   const chain = b.path.filter((p) => !p.startsWith('@'));
   return chain.slice(1).reduce((all, p) => all.flatMap((a) => selectors(p).map((s) => (s.includes('&') ? s.replaceAll('&', a) : `${a} ${s}`))), selectors(chain[0] ?? ''));
 };
+/** What another sheet declares for a selector of its own. */
+const blocksOf = (file: string, where: string): Map<string, string> => new Map(sheets.filter((s) => s.file === `components/${file}.css`).flatMap((s) => s.blocks).filter((b) => b.prelude === where).flatMap((b) => b.decls.map((d) => [d.prop, d.value] as const)));
 const at = (where: string, under?: string): Block[] => blocks.filter((b) => whole(b).includes(where) && (under ? b.path.includes(under) : !b.path.some((p) => p.startsWith('@media'))));
 const decl = (where: string, prop: string, under?: string): string | undefined => at(where, under).flatMap((b) => b.decls).findLast((d) => d.prop === prop)?.value;
 
@@ -175,12 +177,43 @@ test('the list’s ring lies over what is said and takes no press; the pill’s 
 test('Full screen: over the page and still, its room held to what it holds; under a finger a strip that goes sideways by itself', () => {
   assert.deepEqual(['position', 'overflow', 'overscroll-behavior'].map((p) => decl('.pu-choice__layer', p)), ['fixed', 'hidden', 'contain']);
   assert.match(decl('.pu-choice__layer', 'z-index') ?? '', /^calc\(var\(--pu-z-modal\) \+ var\(--pu-layer, 0\) \* 2 \+ 1\)$/);
-  const columns = (count: string): (string | undefined)[] => ['--pu-choice-columns', '--pu-choice-rows'].map((p) => decl(`.pu-choice__window .pu-restoptions__list${count}`, p));
-  assert.deepEqual([columns(''), columns('[data-count="1"]')[0], columns('[data-count="2"]')[0], columns('[data-count="4"]')], [['3', '1'], '1', '2', ['2', '2']]);
+  assert.deepEqual(['overflow', 'overscroll-behavior'].map((p) => decl('.pu-choice__window > .pu-choice__room', p)), ['auto', 'contain']);
   const strip = '.pu-choice__sheet .pu-restoptions[data-layout] > .pu-restoptions__list[data-count]';
   assert.deepEqual(['scroll-snap-type', 'overflow', 'overscroll-behavior-x', 'touch-action'].map((p) => decl(strip, p)), ['x mandatory', 'auto hidden', 'contain', 'pan-x pan-y']);
-  // The next one is seen to be there.
-  assert.match(decl(strip, 'grid-auto-columns') ?? '', /^min\(100% - 40px, /);
+  // The next one is seen to be there, and none is lower than the room there is, nor narrower than a picture should be.
+  assert.match(decl(strip, 'grid-auto-columns') ?? '', /^min\(100% - 40px, max\(var\(--pu-choice-least\), \(100cqh - /);
+  assert.equal(decl('.pu-choice__sheet > .pu-sheet__body', 'container-type'), 'size');
+  // Its words are whole.
+  assert.equal(decl('.pu-choice__sheet > .pu-sheet__head > .pu-sheet__title', 'white-space'), 'normal');
+});
+
+test('the sentence, the note, the pictures and the names of a choice begin on one line, wherever they stand; and the last button’s word ends on one', () => {
+  const option = blocksOf('rest-options', '.pu-restoptions__option');
+  assert.deepEqual([option.get('padding'), option.get('gap')], ['2px', '6px'], 'what choice-fit.ts counts with');
+  assert.equal(decl('.pu-choice .pu-restoptions__list', 'margin-inline'), '-2px');
+  assert.equal(decl(':is(.pu-choice, .pu-choice__layer, .pu-choice__sheet) .pu-restoptions__text', 'padding-inline'), '0');
+  const large = '.pu-choice__window .pu-restoptions[data-layout] > .pu-restoptions__list[data-count]';
+  assert.deepEqual(
+    [decl('.pu-choice__title', 'margin-inline-start'), decl(large, 'margin-inline'), decl(large, 'grid-template-columns'), decl(large, 'gap')],
+    ['var(--pu-choice-from)', 'calc(var(--pu-choice-from) - 2px) -2px', 'repeat(var(--pu-choice-columns), calc(var(--pu-choice-picture) + 4px))', 'calc(var(--pu-choice-full-gap) - 4px)'],
+  );
+  assert.equal(decl('.pu-choice__window > .pu-choice__room', 'padding')?.split(' ')[1], decl('.pu-choice__head', 'padding')?.split(' ')[1]);
+  const strip = '.pu-choice__sheet .pu-restoptions[data-layout] > .pu-restoptions__list[data-count]';
+  assert.deepEqual([decl(strip, 'padding-inline'), decl('.pu-choice__sheet > .pu-sheet__head', 'padding-inline-start')], ['calc(var(--pu-edge) - 2px)', 'var(--pu-edge)']);
+
+  // The buttons stand in one row that gives up its end margin as a whole, whichever of them is last.
+  const acts = '.pu-choice .pu-restoptions__acts:has(.pu-choice__fullscreen:last-child, > .pu-button:last-child, > .pu-restoptions__extra > .pu-button[data-tone="quiet"]:last-child)';
+  assert.deepEqual([decl(acts, 'margin-inline-end'), decl(acts, 'margin-inline-end', forced)], ['max(-12px, -1 * var(--pu-button-pad))', '0']);
+  // Under a finger, in a column, the words before them have a line of their own in every state.
+  assert.equal(decl('.pu-choice .pu-restoptions[data-touch][data-layout="lead"] :is(.pu-restoptions__hint, .pu-restoptions__kept)', 'flex-basis'), '100%');
+});
+
+test('an answer’s foot: what a button gives up before its picture is its own, so that a line of words begins with the text; the seconds stay whole', () => {
+  assert.equal(decl('.pu-talk__foot', 'margin-inline'), undefined);
+  assert.equal(decl('.pu-talk__foot > .pu-talk__copy', 'margin-inline-start'), 'calc((var(--pu-icon-md) - var(--pu-iconbutton)) / 2)');
+  assert.deepEqual(['flex', 'white-space'].map((p) => decl('.pu-talk__took', p)), ['none', 'nowrap']);
+  // In a contrast theme a quiet button has a box, and that stands on the text's edge.
+  assert.deepEqual([decl('.pu-talk__more', 'margin-inline-start'), decl('.pu-talk__more', 'margin-inline-start', forced)], ['-8px', '0']);
 });
 
 test('a contrast theme: every box and button keeps an edge, the reply that was given is the system’s pair, progress is seen', () => {

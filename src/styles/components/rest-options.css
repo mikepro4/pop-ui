@@ -174,8 +174,11 @@
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.4 var(--pu-font-sans);
   }
 
+  /* As tall as an option whose why is one line, and its picture where that one's will be. */
   .pu-restoptions__cell--coming {
     gap: 6px;
+    align-content: start;
+    padding: 2px;
   }
 
   .pu-restoptions__cell--coming .pu-restoptions__picture {
@@ -185,10 +188,12 @@
 
   .pu-restoptions__line {
     width: 60%;
+    margin-block: calc((1.3 * var(--pu-type) - var(--pu-space-2)) / 2);
   }
 
   .pu-restoptions__line--short {
     width: 85%;
+    margin-block: calc((1.4 * var(--pu-type-sm) - var(--pu-space-2)) / 2 - 4px) calc((1.4 * var(--pu-type-sm) - var(--pu-space-2)) / 2);
   }
 
   .pu-restoptions__foot {
@@ -219,6 +224,7 @@
     white-space: nowrap;
   }
 
+  .pu-restoptions__acts,
   .pu-restoptions__extra {
     display: contents;
   }

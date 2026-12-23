@@ -82,7 +82,7 @@ export function Button(props: ButtonProps): JSX.Element {
     'aria-busy': loading || undefined,
     'aria-disabled': off && !native ? true : undefined,
     'aria-describedby': [rest['aria-describedby'], about.describedBy].filter(Boolean).join(' ') || undefined,
-    'aria-keyshortcuts': keys ? ariaKeys(keys, platform, otherKeys) : undefined,
+    'aria-keyshortcuts': keys ? ariaKeys(keys, platform, otherKeys) : rest['aria-keyshortcuts'],
     disabled: native || undefined,
     type: render ? undefined : (type ?? 'button'),
     onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {

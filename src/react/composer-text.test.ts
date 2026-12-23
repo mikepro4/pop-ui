@@ -4,7 +4,7 @@
 import { dom } from './dom.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, type ReactElement } from 'react';
+import { act, createElement as h, StrictMode, useState, type ReactElement } from 'react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { runFrame, useTestClock } from './clock.test-helper.ts';
@@ -42,6 +42,25 @@ function numbers(seed: number): (below: number) => number {
 }
 const words = (c: ReturnType<typeof chat>): string[] => c.heard.sent.map((m) => m.text);
 const caret = (c: ReturnType<typeof chat>): [number, number] => [c.field().selectionStart, c.field().selectionEnd];
+
+/** An application whose server has yet to answer: it empties its value as it sends, or says so itself. */
+function server(c: () => ReturnType<typeof chat>, empties = true) {
+  let ends: { ok(answer?: unknown): void; no(why: unknown): void }[] = [];
+  return {
+    onSend: (() => {
+      if (empties) c().give('');
+      return new Promise((ok, no) => void ends.push({ ok, no }));
+    }) as never,
+    fails: () => unheard(() => ends.shift()!.no('no line')),
+    answers: () => act(async () => (empties || c().give(''), ends.shift()!.ok(true))),
+    /** It has taken it, and says nothing more: its value is as it was. */
+    kept: () => act(async () => ends.shift()!.ok(true)),
+  };
+}
+
+/** (A message on its way outlives the field that sent it, and a test: each has a chat of its own.) */
+let chats = 0;
+const newChat = (): string => `chat ${(chats += 1)}`;
 
 // -------------------------------------------------------------------------------------------------- what is typed stays
 
@@ -211,27 +230,113 @@ test('an application that begins to give its value takes no letter by it, when t
 
 // ----------------------------------------------------------------------------------------------------- sent, and gone
 
-test('what is typed after a message, while the message is still in the field, stays as it leaves', () => {
+test('a message that was sent leaves the field as the next one begins, however late the application empties its value', () => {
   for (const way of WAYS) {
     const c = chat({}, way);
     c.focus();
     c.type('one');
     c.tick();
     c.key('Enter');
+    assert.equal(c.text(), way === 'late' ? 'one' : '', `${way}: an application that is late has it in the field yet`);
     c.type(' two');
-    // Where the message is still there it was typed after it: what parted the two goes with the message.
-    assert.equal(c.text(), way === 'late' ? 'one two' : ' two', way);
-    const settled = way === 'late' ? 'two' : ' two';
-    c.tick();
-    c.tick();
-    assert.equal(c.text(), settled, way);
+    // (What parted the two goes with the message.)
+    const next = way === 'late' ? 'two' : ' two';
+    assert.deepEqual([c.text(), caret(c)], [next, [next.length, next.length]], way);
     c.key('Enter');
-    assert.deepEqual(words(c), ['one', settled], way);
+    assert.deepEqual(words(c), ['one', next], way);
     c.tick();
     c.tick();
     assert.equal(c.text(), '', way);
+    if (way === 'at once' || way === 'late') assert.equal(c.value(), '', way);
     tidy();
   }
+});
+
+test('what the hand puts in where a message stands is the next message, wherever it puts it; letters taken from the message are nothing', () => {
+  type Chat = ReturnType<typeof chat>;
+  const cases: [string, number, number, (c: Chat) => void, string][] = [
+    ['a letter at its end', 8, 8, (c) => c.type('x'), 'x'],
+    ['at its head', 0, 0, (c) => c.type('x'), 'x'],
+    ['in its middle', 2, 2, (c) => c.type('x'), 'x'],
+    ['in its place, though it begins as the message does', 0, 8, (c) => c.type('g'), 'g'],
+    ['a paste in its place that begins as the message does', 0, 8, (c) => c.paste('go there now'), 'go there now'],
+    ['a paste at its end', 8, 8, (c) => c.paste('and back'), 'and back'],
+    ['the same words again, at its end', 8, 8, (c) => c.paste('go there'), 'go there'],
+    ['the same words again, by an input method, at its end', 8, 8, (c) => (c.compose(['go there']), c.finish()), 'go there'],
+    ['a paste, of a browser that does not say of what, at its end', 8, 8, (c) => c.paste('  and back', null), '  and back'],
+    ['at its head', 0, 0, (c) => c.paste('and ', null), 'and '],
+    ['at its head, though it begins as the message does', 0, 0, (c) => c.paste('go there and ', null), 'go there and '],
+    ['in its middle', 3, 3, (c) => c.paste('and ', null), 'and '],
+    ['in the place of a word of it', 3, 8, (c) => c.paste('and on', null), 'go and on'],
+    ['in its place', 0, 8, (c) => c.paste('and', null), 'and'],
+    ['words let go in its middle', 8, 8, (c) => c.drop('and ', 3), 'and '],
+    ['the same, of a browser that does not say of what', 8, 8, (c) => c.drop('and ', 3, null), 'and '],
+    ['what an extension puts at its head, and does not say', 8, 8, (c) => c.rewrite('and go there'), 'and '],
+    ['a word of an input method’s at its end', 8, 8, (c) => (c.compose(['か', 'かな']), c.finish()), 'かな'],
+    ['in its middle', 2, 2, (c) => (c.compose(['か', 'かな']), c.finish()), 'かな'],
+    ['in the place of a word of it', 3, 8, (c) => (c.compose(['か', 'かな']), c.finish()), 'かな'],
+    ['one that a browser does not say, in its middle', 2, 2, (c) => (c.compose(['か', 'かな']), c.finish('')), 'かな'],
+    ['a word that takes the message’s last one with it', 8, 8, (c) => (c.compose(['n']), c.finish('theren')), 'n'],
+    ['one that begins with the space between the two', 8, 8, (c) => (c.compose([' o', ' on']), c.finish()), 'on'],
+    ['a word that is given up', 8, 8, (c) => (c.compose(['か', '']), c.finish(), c.type('x')), 'x'],
+    ['a letter taken from its end', 8, 8, (c) => c.key('Backspace'), ''],
+    ['from its middle', 2, 2, (c) => c.key('Backspace'), ''],
+    ['all of it', 0, 8, (c) => c.clear(), ''],
+    ['a space', 8, 8, (c) => c.type(' '), ''],
+    ['a line', 8, 8, (c) => c.key('Enter', { shiftKey: true }), ''],
+    ['a line in its middle', 2, 2, (c) => c.key('Enter', { shiftKey: true }), ''],
+    ['a line in the place of a word of it', 3, 8, (c) => c.key('Enter', { shiftKey: true }), ''],
+    ['a word the browser corrects', 8, 8, (c) => c.correct('go their'), ''],
+  ];
+  for (const [what, from, to, act_, next] of cases) {
+    // An application that empties its value once its server has answered, and it has not.
+    const name = newChat();
+    const c = chat({ onSend: (() => true) as never, draftKey: name });
+    c.focus();
+    c.type('go there');
+    c.key('Enter');
+    act(() => c.field().setSelectionRange(from, to));
+    act_(c);
+    pass(400);
+    assert.deepEqual([c.text(), c.value(), dom.sessionStorage.getItem(name) ?? ''], [next, next, next], what);
+    assert.equal(c.button().getAttribute('aria-disabled'), next ? null : 'true', what);
+    c.key('Enter');
+    assert.deepEqual(words(c), next ? ['go there', next] : ['go there'], what);
+    tidy();
+  }
+});
+
+test('a message stands in the field until the next one begins: the keyboard that goes takes nothing out, nor an input method that writes nothing', () => {
+  const c = chat({ onSend: (() => true) as never });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  act(() => c.field().blur());
+  assert.deepEqual([c.text(), c.value()], ['go', 'go']);
+  c.focus();
+  c.compose([]);
+  c.finish();
+  assert.deepEqual([c.text(), c.value()], ['go', 'go']);
+});
+
+test('a message undone while it stands is no part of the next one, and what was undone before it is the hand’s own', () => {
+  const c = chat({ onSend: (() => true) as never });
+  c.focus();
+  c.paste('go there');
+  c.key('Backspace');
+  c.key('Enter');
+  c.key('z', { metaKey: true });
+  // The letter that was not sent is back, and it alone.
+  assert.deepEqual([words(c), c.text(), c.value()], [['go ther'], 'e', 'e']);
+  c.clear();
+  c.paste('one');
+  c.type(' two');
+  c.key('Enter');
+  c.key('z', { metaKey: true });
+  assert.deepEqual([c.text(), c.value()], ['', '']);
+  c.type('three');
+  c.key('Enter');
+  assert.deepEqual(words(c), ['go ther', 'one two', 'three']);
 });
 
 test('however late the application answers, and however many messages it is behind, what is typed since the last one is in the field at every moment, and alone there in the end', () => {
@@ -287,33 +392,23 @@ test('a message that has left is told once, and has nothing to do with what is t
   assert.equal(c.text(), '', 'a text the application clears is cleared whole');
 });
 
-test('letters taken from the end of a message that is still in the field leave with it', () => {
-  const c = chat({}, 'late');
-  c.focus();
-  c.type('go now');
-  c.tick();
-  c.key('Enter');
-  c.key('Backspace');
-  assert.equal(c.text(), 'go no');
-  c.tick();
-  assert.equal(c.text(), '');
-});
-
-test('a message still in the field is not sent again as it stands; with something new it is, at once', () => {
-  const of = (): Attachment[] => [{ id: 'a', label: 'a' }];
+test('a message still in the field is not sent again; something new that is put on goes without its words', () => {
+  const [first, second] = [{ id: 'a', label: 'a' }, { id: 'b', label: 'b' }];
   // An application that empties the field only when its server has answered, and has not.
-  const c = chat({ onSend: (() => true) as never, attachments: of() });
+  const c = chat({ onSend: (() => true) as never, attachments: [first] });
   c.focus();
   c.type('go');
   c.key('Enter');
   c.key('Enter');
   assert.deepEqual([words(c), c.button().getAttribute('aria-disabled')], [['go'], 'true'], 'Send has nothing to do');
-  c.set({ attachments: [...of(), { id: 'b', label: 'b' }] });
+  c.set({ attachments: [first, second] });
+  assert.deepEqual([c.text(), c.button().getAttribute('aria-disabled')], ['', null], 'what is seen is what is sent');
   c.key('Enter');
-  assert.equal(c.heard.sent.length, 2, 'something new goes with it');
+  // The words have gone. The things are those the application shows.
+  assert.deepEqual([c.heard.sent[1], c.text(), c.value()], [{ text: '', attachments: [first, second] }, '', '']);
   c.type('!');
   c.key('Enter');
-  assert.deepEqual(words(c), ['go', 'go', 'go!']);
+  assert.deepEqual(words(c), ['go', '', '!']);
   c.key('Backspace');
   c.type('!');
   assert.equal(c.button().getAttribute('aria-disabled'), null, 'typed anew, it is meant anew');
@@ -350,6 +445,9 @@ test('when nothing is said of a message for ten seconds it can be sent again; he
   named.set({ draftKey: 'k' });
   pass(300);
   assert.deepEqual([named.text(), kept()], ['go', 'go']);
+  // Nor something that is put on.
+  named.set({ attachments: [{ id: 'a', label: 'Bay.png' }] });
+  assert.equal(named.text(), 'go');
 });
 
 test('a promise is waited for: kept, the message is gone; `false`, it is back', async () => {
@@ -424,11 +522,218 @@ test('the first of two messages fails while the second is on its way: its words 
   c.key('Enter');
   c.type(' on');
   c.key('Enter');
-  assert.deepEqual(words(c), ['go', 'go on']);
+  assert.deepEqual(words(c), ['go', 'on']);
   await unheard(() => asked[0]!.no('no line'));
   assert.equal(c.text(), 'go');
   await act(async () => (c.give(''), asked[1]!.ok(true)));
   assert.deepEqual([c.text(), c.value()], ['go', 'go']);
+});
+
+test('a message that fails as it stands in the field, a text like any other again, leaves that as it has been typed on', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c, false);
+  c = chat({ onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.set({ held: 'Ada is away.' });
+  c.type(' on');
+  await fails();
+  assert.deepEqual([c.text(), c.value()], ['go on', 'go on']);
+});
+
+test('messages that fail are in the field again in the order they were written, over what was typed since, whichever fails first', async () => {
+  for (const order of [[0, 1, 2], [2, 1, 0], [1, 0, 2], [0, 2]])
+    for (const away of [false, true]) {
+      const ends: { ok(answer: unknown): void; no(why: unknown): void }[] = [];
+      const name = newChat();
+      const c = chat({ draftKey: name, onSend: (() => (c.give(''), new Promise((ok, no) => void ends.push({ ok, no })))) as never });
+      c.focus();
+      for (const text of ['one', 'two', 'three']) {
+        c.type(text);
+        c.key('Enter');
+      }
+      // (It begins with the letters of the first, and is not that.)
+      c.type('ones more');
+      if (away) c.set({ draftKey: newChat() });
+      if (!order.includes(1)) await act(async () => ends[1]!.ok(true));
+      for (const i of order) await unheard(() => ends[i]!.no('no line'));
+      if (away) c.set({ draftKey: name });
+      const all = order.includes(1) ? 'one\ntwo\nthree\nones more' : 'one\nthree\nones more';
+      assert.deepEqual([c.text(), c.value()], [all, all], `${order}${away ? ', in its draft' : ''}`);
+      tidy();
+    }
+});
+
+test('a message that fails after one of attachments alone is in the field as it was written', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails, kept } = server(() => c, false);
+  c = chat({ onSend, attachments: [{ id: 'a', label: 'Bay.png' }] });
+  c.focus();
+  c.key('Enter');
+  c.set({ attachments: [] });
+  c.type('go');
+  c.key('Enter');
+  c.give('');
+  await kept();
+  await fails();
+  assert.deepEqual([c.text(), c.value()], ['go', 'go']);
+  // One of attachments alone that fails changes no text, and none is told.
+  tidy();
+  c = chat({ onSend, attachments: [{ id: 'a', label: 'Bay.png' }] }, 'own');
+  c.focus();
+  c.key('Enter');
+  pass(6000);
+  const told = c.heard.changes.length;
+  await fails();
+  assert.deepEqual([c.text(), c.heard.changes.length], ['', told]);
+});
+
+test('an empty value that never came for one message is not waited for once the next is sent: the application’s own takes the text out', () => {
+  // (It draws what came last, and "on" came before it could draw an empty one.)
+  const c = chat({}, 400);
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.type('on');
+  pass(SENT_MS + 1000);
+  c.key('Enter');
+  pass(SENT_MS + 1000);
+  c.type('next');
+  pass(400);
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+  c.give('');
+  pass(400);
+  assert.deepEqual([c.text(), c.value()], ['', '']);
+});
+
+test('an application with one text for all its chats empties it for a message whose field has closed: what is typed in another chat stays', async () => {
+  let c: ReturnType<typeof chat>;
+  for (const first of ['the older', 'the newer']) {
+    const ends: ((answer: unknown) => void)[] = [];
+    const onSend = (() => new Promise((ok) => void ends.push(ok))) as never;
+    for (const text of ['go', 'on']) {
+      c = chat({ draftKey: newChat(), onSend });
+      c.focus();
+      c.type(text);
+      c.key('Enter');
+      c.unmount();
+    }
+    c = chat({ draftKey: newChat(), onSend });
+    c.focus();
+    c.type('next');
+    for (const end of first === 'the older' ? ends : ends.reverse()) {
+      await act(async () => (c.give(''), end(true)));
+      assert.deepEqual([c.text(), c.value()], ['next', 'next'], `${first} is answered first`);
+      pass(6000);
+    }
+    tidy();
+  }
+  const { onSend, answers } = server(() => c, false);
+  for (const text of ['go', 'on']) {
+    c = chat({ draftKey: newChat(), onSend });
+    c.focus();
+    c.type(text);
+    c.key('Enter');
+    c.unmount();
+  }
+  c = chat({ draftKey: newChat(), value: 'next', onSend });
+  c.focus();
+  for (let i = 0; i < 2; i += 1) await answers();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+  // After that its empty value is its own word, as it is long after an answer.
+  c.give('');
+  assert.deepEqual([c.text(), c.value()], ['', '']);
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  await answers();
+  pass(6000);
+  c = chat({ draftKey: newChat(), value: 'next', onSend });
+  c.give('');
+  assert.deepEqual([c.text(), c.value()], ['', '']);
+  // A text of its own is no empty value: it takes the field.
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  c = chat({ draftKey: newChat(), value: 'next', onSend });
+  c.set({ value: 'a text of its own' });
+  assert.equal(c.text(), 'a text of its own');
+  // One that comes with another chat is that chat's text.
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  c = chat({ draftKey: newChat(), value: 'a text', onSend });
+  c.set({ draftKey: newChat(), value: '' });
+  c.focus();
+  c.type('next');
+  await answers();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+});
+
+test('a chat that one field sent from and another shows, or that comes back into its own, is the same: its value is emptied for each message once', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c, false);
+  for (const by of ['another field', 'the same one']) {
+    const name = newChat();
+    const first = chat({ draftKey: name, onSend });
+    c = first;
+    c.focus();
+    for (const text of ['go', 'on']) {
+      c.type(text);
+      c.key('Enter');
+    }
+    first.set({ draftKey: newChat() });
+    if (by === 'another field') c = chat({ draftKey: name, onSend });
+    else first.set({ draftKey: name });
+    c.focus();
+    c.type('next');
+    for (let i = 0; i < 2; i += 1) {
+      await answers();
+      assert.deepEqual([c.text(), c.value()], ['next', 'next'], `${by}, ${i}`);
+    }
+    c.give('');
+    assert.deepEqual([c.text(), c.value()], ['', ''], by);
+    tidy();
+  }
+});
+
+test('a chat whose value was emptied while no field showed it owes nothing to the next one, once its message is over', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, kept } = server(() => c, false);
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  await kept();
+  c.type('next');
+  pass(6000);
+  c.give('');
+  assert.deepEqual([c.text(), c.value()], ['', '']);
+});
+
+test('an empty value that a field made anew takes for a message is given for that one alone', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c, false);
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  c = chat({ draftKey: name, onSend }, 'at once', { strict: true });
+  c.focus();
+  c.type('next');
+  await answers();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+  c.give('');
+  assert.deepEqual([c.text(), c.value()], ['', '']);
 });
 
 test('an application that is seconds behind empties its value for a message long after it has answered it', async () => {
@@ -465,6 +770,69 @@ test('an application that is seconds behind empties its value for a message long
   assert.deepEqual([c.text(), c.value()], ['a draft', 'a draft']);
 });
 
+test('an empty value is taken for the message that was answered: another that is still on its way is emptied for later, in whatever chat', async () => {
+  const ends: ((answer: unknown) => void)[] = [];
+  // An application with one text for all its chats, that empties it as a message is answered, a moment late.
+  const c = chat({ draftKey: newChat(), onSend: (() => new Promise((ok) => void ends.push(ok))) as never }, 'late');
+  c.focus();
+  for (const text of ['go', 'on']) {
+    c.type(text);
+    c.tick();
+    c.key('Enter');
+  }
+  const answers = async (i: number): Promise<void> => {
+    c.give('');
+    await act(async () => ends[i]!(true));
+    c.tick();
+  };
+  await answers(1);
+  c.set({ draftKey: newChat() });
+  pass(6000);
+  c.type('next');
+  c.tick();
+  await answers(0);
+  c.tick();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+});
+
+test('of two messages neither of which had been answered, the older one was emptied for first: the other’s empty value may still be to come', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c);
+  c = chat({ onSend }, 'late');
+  c.focus();
+  c.type('go');
+  c.tick();
+  c.key('Enter');
+  c.type('on');
+  c.key('Enter');
+  // (The empty value of the first has come, and what was told of "on". That of the second has not.)
+  c.tick(3);
+  await answers();
+  pass(6000);
+  c.type('next');
+  c.tick();
+  c.tick();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+});
+
+test('of two messages on their way the first empty value is for the older: the one for the other may be long in coming', async () => {
+  const ends: ((answer: unknown) => void)[] = [];
+  const c = chat({ onSend: (() => new Promise((ok) => void ends.push(ok))) as never });
+  c.focus();
+  for (const text of ['go', 'on']) {
+    c.type(text);
+    c.key('Enter');
+  }
+  c.type('next');
+  // (It empties its value first, and answers a moment later.)
+  for (const end of ends) {
+    c.give('');
+    await act(async () => end(true));
+    assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+    pass(10_000);
+  }
+});
+
 test('a message the hand has taken out of the field has left it: the same words typed again are not the message', async () => {
   for (const way of ['at once', 'late'] as const) {
     let ok: (answer: unknown) => void = () => {};
@@ -495,6 +863,13 @@ test('a text the application puts in while a message is on its way is not the me
   assert.equal(c.text(), 'go again');
   await act(async () => (c.give(''), ok(true)));
   assert.deepEqual([c.text(), c.value()], ['go again', 'go again'], 'which has it back');
+  // Where the value was never emptied for the message, nothing is waited for once that is over.
+  c.key('Enter');
+  c.set({ value: 'and again' });
+  await act(async () => ok(true));
+  pass(6000);
+  c.give('');
+  assert.deepEqual([c.text(), c.value()], ['', '']);
 });
 
 test('a message of attachments alone takes no text out: not that of the next one, when the application empties its value once it has answered', async () => {
@@ -508,7 +883,7 @@ test('a message of attachments alone takes no text out: not that of the next one
   assert.deepEqual([c.text(), c.value()], ['next', 'next']);
   // (One of an application whose value was empty all the time is waited for no longer than any.)
   c.clear();
-  pass(1000);
+  pass(5000);
   c.key('Enter');
   assert.equal(c.heard.sent.length, 2);
   await act(async () => ok(true));
@@ -519,15 +894,166 @@ test('a message of attachments alone takes no text out: not that of the next one
 });
 
 test('a value that is emptied only when the message has long stood in the field takes that out, and not what was typed after it', () => {
+  for (const [more, both, rest] of [
+    [' on', 'go on', 'on'],
+    ['', 'go', ''],
+  ] as const) {
+    const c = chat({ onSend: (() => true) as never });
+    c.focus();
+    c.type('go');
+    c.key('Enter');
+    pass(2 * SENT_MS);
+    // Nothing has come of it for so long that it is a text like any other.
+    c.type(more);
+    assert.equal(c.text(), both);
+    c.set({ value: '' });
+    assert.deepEqual([c.text(), c.value()], [rest, rest]);
+    // And typed at once it was the next message from its first letter on.
+    c.type('go');
+    c.key('Enter');
+    c.type(' on');
+    pass(2 * SENT_MS);
+    c.set({ value: '' });
+    assert.deepEqual([c.text(), c.value()], ['on', 'on']);
+    tidy();
+  }
+  // The caret stays among the words that do.
+  const among = chat({ onSend: (() => true) as never });
+  among.focus();
+  among.type('go');
+  among.key('Enter');
+  pass(2 * SENT_MS);
+  among.type(' there now');
+  act(() => among.field().setSelectionRange(8, 12));
+  among.set({ value: '' });
+  assert.deepEqual([among.text(), caret(among)], ['there now', [5, 9]]);
+  tidy();
+  // Taken out by hand and typed again, it is no part of what is typed.
+  for (const way of ['at once', 'late'] as const) {
+    const again = chat({ onSend: (() => true) as never }, way);
+    again.focus();
+    again.type('go');
+    again.tick();
+    again.key('Enter');
+    pass(2 * SENT_MS);
+    again.clear();
+    again.type('go on');
+    again.tick(1);
+    assert.equal(again.text(), 'go on', way);
+    again.tick();
+    again.set({ value: '' });
+    again.tick();
+    assert.deepEqual([again.text(), again.value()], ['go on', 'go on'], way);
+    tidy();
+  }
+  // Letters the hand has taken from its end meanwhile leave with it.
   const c = chat({ onSend: (() => true) as never });
   c.focus();
   c.type('go');
   c.key('Enter');
-  c.type(' on');
   pass(2 * SENT_MS);
-  assert.equal(c.text(), 'go on');
+  c.key('Backspace');
+  assert.equal(c.text(), 'g');
   c.set({ value: '' });
-  assert.deepEqual([c.text(), c.value()], ['on', 'on']);
+  assert.equal(c.text(), '');
+});
+
+test('no word is sent twice, by an application that empties its value only once it has answered, nor by one that draws no oftener than every 0.4 s, or once a second', async () => {
+  for (const way of ['at once', 400, 1000] as const)
+    for (const empties of ['as it sends', 'as it is answered'])
+      for (const before of [0, 1200]) {
+        const why = `${way}, emptied ${empties}, answered ${before ? 'before' : 'after'} the second is sent`;
+        const name = newChat();
+        let c: ReturnType<typeof chat>;
+        const { onSend, answers } = server(() => c, empties === 'as it sends');
+        c = chat({ onSend, draftKey: name }, way);
+        c.focus();
+        c.type('go');
+        pass(130);
+        c.key('Enter');
+        pass(130);
+        c.type(' on');
+        if (before) await answers();
+        pass(before);
+        c.key('Enter');
+        pass(130);
+        assert.deepEqual(words(c).map((text) => text.trim()), ['go', 'on'], why);
+        c.type('and');
+        if (!before) await answers();
+        await answers();
+        for (let i = 0; i < 8; i += 1) pass(1000);
+        // (An application that empties its value over what it was told in the same moment holds nothing till the next letter.)
+        assert.deepEqual([c.text(), dom.sessionStorage.getItem(name)], ['and', 'and'], why);
+        c.type('!');
+        pass(1000);
+        assert.equal(c.value(), 'and!', why);
+        tidy();
+      }
+});
+
+test('an application that empties its value over what it was told a moment ago is told that again', async () => {
+  // (It draws only what came last in 0.4 s: the letters typed after the message, then the empty value for that.)
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c, false);
+  c = chat({ onSend }, 400);
+  c.focus();
+  c.type('go');
+  pass(500);
+  c.key('Enter');
+  c.type('and');
+  await answers();
+  pass(500);
+  assert.equal(c.text(), 'and');
+  pass(500);
+  assert.equal(c.value(), 'and');
+});
+
+test('a word that takes an input method longer than a message is waited for is the next message’s all the same', async () => {
+  const c = chat({ onSend: (() => Promise.resolve(true)) as never });
+  c.focus();
+  c.type('go');
+  await act(async () => void c.key('Enter'));
+  c.compose(['か', 'かな']);
+  pass(6000);
+  assert.equal(c.text(), 'goかな', 'the word is let be');
+  c.finish();
+  assert.deepEqual([c.text(), c.value()], ['かな', 'かな']);
+});
+
+test('a word that a press on Send ends is sent as the application gives it back, and once', () => {
+  const sent: string[] = [];
+  function Page(): ReactElement {
+    const [value, setValue] = useState('');
+    const onSend = (({ text }: { text: string }) => sent.push(text) > 0) as never;
+    return h(Composer, { value, onChange: (text) => setValue(text.toUpperCase()), onSend });
+  }
+  const t = mountTree(h(Page));
+  const field = (): HTMLTextAreaElement => t.q<HTMLTextAreaElement>('.pu-composer__input');
+  const send = (): HTMLElement => t.q('.pu-composer__send');
+  act(() => field().focus());
+  handIn(field).compose(['g', 'go']);
+  assert.equal(field().value, 'go', 'the word is the method’s till it is ended');
+  pressOn(send(), { x: 200 });
+  assert.deepEqual([sent, field().value, send().getAttribute('aria-disabled')], [['GO'], 'GO', 'true']);
+});
+
+test('the same of a word in the middle of a message that stands there yet: the application hears of it alone only as it ends', () => {
+  const sent: string[] = [];
+  function Page(): ReactElement {
+    const [value, setValue] = useState('');
+    // (It empties its value once its server has answered, and it has not.)
+    return h(Composer, { value, onChange: (text) => setValue(text.toUpperCase()), onSend: (({ text }: { text: string }) => sent.push(text) > 0) as never });
+  }
+  const t = mountTree(h(Page));
+  const field = (): HTMLTextAreaElement => t.q<HTMLTextAreaElement>('.pu-composer__input');
+  const hand = handIn(field);
+  act(() => field().focus());
+  hand.type('one');
+  hand.key('Enter');
+  act(() => field().setSelectionRange(1, 1));
+  hand.compose(['g', 'go']);
+  pressOn(t.q('.pu-composer__send'), { x: 200 });
+  assert.deepEqual([sent, field().value], [['ONE', 'GO'], 'GO']);
 });
 
 test('what becomes of a message while an input method is at a word waits for the word', async () => {
@@ -540,6 +1066,7 @@ test('what becomes of a message while an input method is at a word waits for the
   c.type('go');
   c.key('Enter');
   c.compose(['か']);
+  assert.deepEqual([c.text(), c.value()], ['goか', 'か'], 'the application hears of the next message alone');
   await act(async () => (c.give(''), ok(true)));
   assert.equal(c.text(), 'goか');
   c.finish();
@@ -550,7 +1077,9 @@ test('what becomes of a message while an input method is at a word waits for the
   await unheard(() => no('no line'));
   assert.equal(c.text(), 'かな');
   c.finish();
-  assert.deepEqual([c.text(), c.value()], ['かな', 'かな'], 'which has it still');
+  assert.deepEqual([c.text(), c.value()], ['か\nな', 'か\nな'], 'a line of its own, as it has when a letter was typed after it');
+  c.clear();
+  c.type('go');
   // What the application had said for itself while the word was made, it has written over by emptying its value.
   c.key('Enter');
   c.compose(['ま', '']);
@@ -649,7 +1178,7 @@ test('an application that throws keeps its error, and the message stays, to be s
 
 test('whatever becomes of its messages, and whenever, no word typed is lost, and none that was taken is left in a field or a draft', async () => {
   // An application may empty its value as it sends a message, or once that is answered; and then in whatever chat it finds.
-  for (const way of ['at once', 'late', 'own'] as Way[])
+  for (const way of ['at once', 'late', 'own', 400, 1000] as const)
     for (const empties of ['as it sends', 'as it is answered', 'as it is answered, in any chat'])
       for (let seed = 1; seed <= 40; seed += 1) {
         const next = numbers(seed);
@@ -695,17 +1224,361 @@ test('whatever becomes of its messages, and whenever, no word typed is lost, and
           }
         }
         while (asked.length) await answer(next(2) === 0);
-        for (let i = 0; i < 6; i += 1) c.tick();
+        for (let i = 0; i < 6; i += 1) (c.tick(), pass(1000));
         act(() => c.field().blur());
         const kept = [c.text(), ...['a', 'b'].map((key) => dom.sessionStorage.getItem(key) ?? '')].join(' ');
         for (const word of typed) {
-          const gone = taken.some((text) => text.includes(word));
+          const gone = taken.filter((text) => text.includes(word)).length;
           assert.ok(gone || kept.includes(word), `${why}: “${word}” is lost: “${kept}”, taken “${taken.join('”, “')}”`);
-          assert.ok(!gone || failed.some((text) => text.includes(word)) || !kept.includes(word), `${why}: “${word}” was taken: “${kept}”`);
+          assert.ok(!gone || !kept.includes(word), `${why}: “${word}” was taken: “${kept}”`);
+          assert.ok(gone < 2, `${why}: “${word}” was taken twice: “${taken.join('”, “')}”`);
         }
-        if (way !== 'own') assert.equal(c.value(), c.text(), `${why}: and the application holds what is seen`);
+        if (way === 'at once' || way === 'late') assert.equal(c.value(), c.text(), `${why}: and the application holds what is seen`);
         tidy();
       }
+});
+
+// ------------------------------------------------------------- a chat that is left, and opened again, before the answer
+
+test('a message that fails while another chat is open is in its own again, though the application holds a text for each', async () => {
+  for (const anew of [false, true]) {
+    const name = newChat();
+    let c: ReturnType<typeof chat>;
+    const { onSend, fails } = server(() => c);
+    c = chat({ draftKey: name, onSend });
+    c.focus();
+    c.type('go');
+    c.key('Enter');
+    c.type('next');
+    if (anew) c.unmount();
+    else c.set({ draftKey: newChat(), value: 'for Ben' });
+    await fails();
+    if (anew) c = chat({ draftKey: name, value: 'next', onSend });
+    else c.set({ draftKey: name, value: 'next' });
+    assert.deepEqual([c.text(), c.value()], ['go\nnext', 'go\nnext'], anew ? 'in a field made anew' : 'in the same field');
+    tidy();
+  }
+});
+
+test('a message that fails once another field shows its chat is in that one, over what is typed there, and stays', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c);
+  const name = newChat();
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('next');
+  await fails();
+  assert.deepEqual([c.text(), c.value()], ['go\nnext', 'go\nnext']);
+  c.type('!');
+  pass(400);
+  assert.equal(dom.sessionStorage.getItem(name), 'go\nnext!');
+  // The field that sent it goes only when the other is there.
+  const first = c;
+  const at = c.text();
+  first.key('Enter');
+  c = chat({ draftKey: name, onSend });
+  first.unmount();
+  await fails();
+  assert.deepEqual([c.text(), c.value()], [at, at]);
+});
+
+test('a chat opened again while its message is on its way does not send that again, nor lose what is typed after it', async () => {
+  for (const anew of [false, true])
+    for (const cleared of [false, true]) {
+      const why = `${anew ? 'made anew' : 'the same field'}${cleared ? ', emptied by hand' : ''}`;
+      const name = newChat();
+      let c: ReturnType<typeof chat>;
+      const { onSend, answers } = server(() => c, false);
+      c = chat({ draftKey: name, onSend });
+      c.focus();
+      c.type('go');
+      c.key('Enter');
+      if (anew) {
+        c.unmount();
+        c = chat({ draftKey: name, value: 'go', onSend });
+      } else {
+        c.set({ draftKey: newChat(), value: '' });
+        c.set({ draftKey: name, value: 'go' });
+      }
+      const had = c.heard.sent.length;
+      c.focus();
+      c.key('Enter');
+      assert.deepEqual([c.heard.sent.length - had, c.text(), c.button().getAttribute('aria-disabled'), dom.sessionStorage.getItem(name)], [0, 'go', 'true', null], why);
+      if (cleared) c.clear();
+      c.type(' on');
+      await answers();
+      assert.deepEqual([c.text().trim(), c.value().trim()], ['on', 'on'], why);
+      tidy();
+    }
+});
+
+test('a message that is not in the field as its chat comes back has left it: what is typed there is no part of it', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c, false);
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.type(' on');
+  c.set({ draftKey: newChat() });
+  c.set({ draftKey: name });
+  assert.equal(c.text(), 'on');
+  act(() => c.field().setSelectionRange(0, 0));
+  c.type('go');
+  pass(400);
+  assert.equal(dom.sessionStorage.getItem(name), 'goon');
+  await fails();
+  assert.deepEqual([c.text(), c.value()], ['go\ngoon', 'go\ngoon']);
+});
+
+test('a chat that got its name with a message still knows it in a field made anew: emptied for it, that keeps what is typed', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c, false);
+  c = chat({ onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.set({ draftKey: name });
+  c.unmount();
+  c = chat({ draftKey: name, value: 'go', onSend });
+  assert.equal(c.button().getAttribute('aria-disabled'), 'true', 'and does not send it again');
+  c.unmount();
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('next');
+  await answers();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+});
+
+test('a message that stands in a field made anew can be sent there once its time is over, which began with its answer', async () => {
+  for (const early of [true, false])
+    for (const strict of [false, true]) {
+      const why = `answered ${early ? 'before' : 'after'}${strict ? ', under React’s strict mode' : ''}`;
+      const name = newChat();
+      let c: ReturnType<typeof chat>;
+      const { onSend, kept } = server(() => c, false);
+      c = chat({ draftKey: name, onSend }, 'at once', { strict });
+      c.focus();
+      c.type('go');
+      c.key('Enter');
+      if (early) await kept();
+      if (early) pass(3000);
+      c.unmount();
+      c = chat({ draftKey: name, value: 'go', onSend: (() => true) as never }, 'at once', { strict });
+      if (!early) await kept();
+      if (!early) pass(3000);
+      const off = (): string | null => c.button().getAttribute('aria-disabled');
+      assert.equal(off(), 'true', why);
+      pass(1900);
+      assert.equal(off(), 'true', why);
+      pass(200);
+      assert.equal(off(), null, why);
+      // The same in a field that was there already, with another chat in it.
+      c.focus();
+      c.key('Enter');
+      const other = chat({ draftKey: newChat(), onSend: (() => true) as never }, 'at once', { strict });
+      c.unmount();
+      c = other;
+      c.set({ draftKey: name, value: 'go' });
+      assert.equal(off(), 'true', why);
+      pass(10_100);
+      assert.equal(off(), null, why);
+      // Opened once that is over, it can be at once.
+      c.unmount();
+      c = chat({ draftKey: name, value: 'go', onSend }, 'at once', { strict });
+      c.focus();
+      c.key('Enter');
+      await kept();
+      c.unmount();
+      pass(5100);
+      c = chat({ draftKey: name, value: 'go', onSend }, 'at once', { strict });
+      assert.equal(off(), null, why);
+      tidy();
+    }
+});
+
+test('a field made anew knows every message of its chat that is on its way: emptied for an older one, it keeps what is typed', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c, false);
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  for (const text of ['go', 'on']) {
+    c.type(text);
+    c.key('Enter');
+  }
+  c.unmount();
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('next');
+  for (let i = 0; i < 2; i += 1) {
+    await answers();
+    assert.deepEqual([c.text(), c.value()], ['next', 'next'], `${i}`);
+  }
+});
+
+test('a message that was not taken is in a field made anew to stay, though its application’s empty value comes only there', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c);
+  c = chat({ draftKey: name, onSend }, 'late');
+  c.focus();
+  c.type('go');
+  c.tick();
+  c.key('Enter');
+  await fails();
+  c.unmount();
+  c = chat({ draftKey: name, value: 'go', onSend }, 'late');
+  c.give('');
+  c.tick();
+  c.tick();
+  assert.deepEqual([c.text(), c.value()], ['go', 'go']);
+});
+
+test('a field made anew shows what was typed after a message, and not the message that its application still gives', () => {
+  const name = newChat();
+  const onSend = (() => true) as never;
+  let c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.type('on');
+  c.unmount();
+  c = chat({ draftKey: name, value: 'go', onSend });
+  assert.deepEqual([c.text(), c.value()], ['on', 'on']);
+  c.focus();
+  c.type('ly this');
+  c.key('Enter');
+  assert.deepEqual(words(c), ['only this']);
+});
+
+test('an empty value that comes with another chat is no answer to a message: the one that is emptied for it takes nothing typed there', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, answers } = server(() => c, false);
+  c = chat({ draftKey: newChat(), onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.set({ draftKey: newChat(), value: '' });
+  c.type('next');
+  await answers();
+  assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+});
+
+test('a chat that closes in the middle of a word keeps in its draft a message that fails after that', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c);
+  const name = newChat();
+  c = chat({ draftKey: name, onSend });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.compose(['か']);
+  c.unmount();
+  await fails();
+  assert.equal(dom.sessionStorage.getItem(name), 'go\nか');
+});
+
+// ---------------------------------------------------------------------------------- a message that is not taken, or late
+
+test('a message that fails while an input method is at a word goes over what the application gave at that word, and is not lost by it', async () => {
+  let no: (error: unknown) => void = () => {};
+  const c = chat({ onSend: (() => new Promise((_, fails) => (no = fails))) as never }, 'never');
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  assert.equal(c.text(), '');
+  c.compose(['か']);
+  c.set({ value: 'from outside' });
+  await unheard(() => no('no line'));
+  assert.equal(c.text(), 'か');
+  c.finish();
+  assert.equal(c.text(), 'go\nfrom outside');
+});
+
+test('an application that empties its value and then says that it did not take the message has the text again, once', () => {
+  for (const way of ['at once', 'late'] as const) {
+    const name = newChat();
+    const c = chat({ onSend: (() => (c.give(''), false)) as never, draftKey: name }, way);
+    c.focus();
+    c.type('go there');
+    c.tick();
+    c.key('Enter');
+    pass(400);
+    c.tick();
+    c.tick();
+    assert.deepEqual([c.text(), c.value(), dom.sessionStorage.getItem(name)], ['go there', 'go there', 'go there'], way);
+    // What it was told since has come back: an empty value is its own word again.
+    c.type('!');
+    c.tick();
+    c.set({ value: '' });
+    assert.equal(c.text(), '', way);
+    tidy();
+  }
+});
+
+test('a message that has been taken is not sent again while an application that is late still shows it', async () => {
+  const name = newChat();
+  const c = chat({ onSend: (() => (c.give(''), Promise.resolve(true))) as never, draftKey: name }, 'late');
+  c.focus();
+  c.type('go');
+  c.tick();
+  await act(async () => void c.key('Enter'));
+  pass(4000);
+  c.key('Enter');
+  assert.deepEqual([c.heard.sent.length, c.button().getAttribute('aria-disabled'), dom.sessionStorage.getItem(name)], [1, 'true', null]);
+  c.tick();
+  assert.deepEqual([c.text(), c.value()], ['', '']);
+});
+
+test('a message that fails is in the field again, whatever word the next one begins with, and the caret stays among its words', async () => {
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c);
+  c = chat({ onSend });
+  c.focus();
+  c.type('yes');
+  c.key('Enter');
+  c.type('yesterday end');
+  act(() => c.field().setSelectionRange(10, 10));
+  await fails();
+  assert.equal(c.text(), 'yes\nyesterday end');
+  c.type('the ');
+  assert.equal(c.text(), 'yes\nyesterday the end');
+  // Where the application has put it back itself, it is there once.
+  for (const back of ['go and then', 'go']) {
+    c.clear();
+    c.type('go');
+    c.key('Enter');
+    c.set({ value: back });
+    await fails();
+    assert.equal(c.text(), back);
+  }
+});
+
+test('an empty text that the application was told long after a message is an echo for five seconds of its own', async () => {
+  const c = chat({ onSend: (() => (c.give(''), Promise.resolve(true))) as never }, 'late');
+  c.focus();
+  c.type('go');
+  c.tick();
+  await act(async () => void c.key('Enter'));
+  pass(2000);
+  c.type('x');
+  c.clear();
+  c.type('new');
+  // The message's own comes, and what was told after it; then, three and a half seconds after it was told, the empty one.
+  c.tick(2);
+  pass(3500);
+  c.tick(1);
+  assert.equal(c.text(), 'new');
+  c.tick();
+  assert.deepEqual([c.text(), c.value()], ['new', 'new']);
 });
 
 // ----------------------------------------------------------------------------------------------------- a text for each chat
@@ -767,6 +1640,19 @@ test('what was sent in one chat stops nothing in another: the same words are ano
   assert.equal(kept.button().getAttribute('aria-disabled'), 'true');
   kept.set({ draftKey: 'b' });
   assert.deepEqual([kept.text(), kept.button().getAttribute('aria-disabled')], ['go', null]);
+  // Once that is over, an empty value is the application's own word there.
+  pass(SENT_MS + 1000);
+  kept.give('');
+  assert.deepEqual([kept.text(), kept.value()], ['', '']);
+});
+
+test('an application that holds no value hears of the text of each chat that comes into the field, though it be the same words', () => {
+  dom.sessionStorage.setItem('b', 'go');
+  const c = chat({ draftKey: 'a' }, 'own');
+  c.focus();
+  c.paste('go');
+  c.set({ draftKey: 'b' });
+  assert.deepEqual([c.text(), c.heard.changes], ['go', ['go', 'go']]);
 });
 
 test('a chat that gets its name with its first message is the same one: the message is gone from it, and what is typed after it stays', () => {
@@ -811,6 +1697,23 @@ test('a first message that fails once its chat has a name is in the field again,
     }
 });
 
+test('all the messages of a chat that had no name yet are its own once it has one: they fail into its draft, though another is open', async () => {
+  const name = newChat();
+  let c: ReturnType<typeof chat>;
+  const { onSend, fails } = server(() => c);
+  c = chat({ onSend });
+  c.focus();
+  for (const text of ['go', 'on']) {
+    c.type(text);
+    c.key('Enter');
+  }
+  c.set({ draftKey: name });
+  c.set({ draftKey: newChat() });
+  await fails();
+  await fails();
+  assert.deepEqual([c.text(), dom.sessionStorage.getItem(name)], ['', 'go\non']);
+});
+
 test('a chat that comes with a text of the application’s own shows that one', () => {
   dom.sessionStorage.setItem('b', 'a draft');
   const c = chat({ draftKey: 'a', value: 'first' });
@@ -843,18 +1746,52 @@ test('a message refused after the chat has changed is in its own chat again, and
   }
 });
 
-test('a chat that closes while a message is on its way leaves no timer running', () => {
-  const [begun, ended] = [mock.method(globalThis, 'setTimeout'), mock.method(globalThis, 'clearTimeout')];
-  const c = chat({ onSend: (() => true) as never });
-  c.focus();
-  c.type('go');
-  c.key('Enter');
-  c.unmount();
-  const waits: unknown[] = begun.mock.calls.filter((call) => call.arguments[1] === SENT_MS).map((call) => call.result);
-  const stopped: unknown[] = ended.mock.calls.map((call) => call.arguments[0]);
-  begun.mock.restore();
-  ended.mock.restore();
-  assert.deepEqual(waits.map((timer) => stopped.includes(timer)), [true]);
+test('a chat that closes while messages are on their way leaves no timer running, in a field made anew either', () => {
+  // (Not by the runner's own mock of the two: it would put back the clock's as it was before this file's, and stop that.)
+  const { setTimeout: begin, clearTimeout: end } = globalThis;
+  const running = new Map<unknown, number>();
+  Object.assign(globalThis, {
+    setTimeout: (run: () => void, ms: number, ...more: unknown[]) => {
+      const timer = begin(run, ms, ...(more as []));
+      running.set(timer, ms);
+      return timer;
+    },
+    clearTimeout: (timer: Parameters<typeof end>[0]) => {
+      running.delete(timer);
+      end(timer);
+    },
+  });
+  // (Those that last some seconds: a message's.)
+  const waits = (): number => [...running.values()].filter((ms) => ms > 2000).length;
+  try {
+    const name = newChat();
+    let c: ReturnType<typeof chat>;
+    const { onSend } = server(() => c, false);
+    for (const send of [(() => true) as never, onSend]) {
+      c = chat({ draftKey: name, onSend: send });
+      c.focus();
+      for (const text of ['go', 'on']) {
+        c.type(text);
+        c.key('Enter');
+        assert.equal(waits(), send === onSend ? 0 : 1, 'one, for the last, once it has been answered');
+      }
+      c.unmount();
+      assert.equal(waits(), 0);
+      c = chat({ draftKey: name, value: 'on', onSend: send });
+      assert.equal(waits(), send === onSend ? 0 : 1, 'one in the field made anew');
+      c.unmount();
+      assert.equal(waits(), 0);
+    }
+  } finally {
+    Object.assign(globalThis, { setTimeout: begin, clearTimeout: end });
+  }
+});
+
+test('the clock of this file goes on after that', () => {
+  let ran = false;
+  setTimeout(() => (ran = true), 50);
+  pass(100);
+  assert.ok(ran);
 });
 
 test('a message refused after the chat has closed is found when it opens again', async () => {
@@ -952,6 +1889,29 @@ test('words put in after the text are typed as far as a browser knows, and undon
   } finally {
     if (own) doc.execCommand = own;
     else delete doc.execCommand;
+  }
+});
+
+test('words put in where a message that was sent stands yet are the next message, and it alone', () => {
+  const doc = dom.document as unknown as { execCommand?: (name: string, ui: boolean, text: string) => boolean };
+  const own = doc.execCommand;
+  for (const types of [true, false]) {
+    const c = chat({ onSend: (() => true) as never, waiting: [{ id: 'w', text: 'more' }], onWaiting: () => {} });
+    if (types) doc.execCommand = (_name, _ui, text) => (c.paste(text), true);
+    else delete doc.execCommand;
+    try {
+      c.focus();
+      c.type('go');
+      c.key('Enter');
+      pressOn(dom.document.querySelector('.pu-composer__line button')!, { x: 200 });
+      assert.deepEqual([c.text(), c.value()], ['more', 'more'], types ? 'as a browser types them' : 'put in');
+      c.key('Enter');
+      assert.deepEqual(words(c), ['go', 'more']);
+    } finally {
+      if (own) doc.execCommand = own;
+      else delete doc.execCommand;
+    }
+    tidy();
   }
 });
 

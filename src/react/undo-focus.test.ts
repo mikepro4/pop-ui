@@ -146,6 +146,32 @@ test('Focus, inside <HoldCommits> and outside: a gesture the application refused
     }
 });
 
+test('Focus: a number stepped or typed, then at once another gesture: it begins where the number was left, or where the application has it when it answered false', async () => {
+  const stepped = (i: number) => async (s: Mounted): Promise<void> => (await act(async () => s.field(i).focus()), press(s.field(i), 'ArrowUp', 0, {}, false));
+  const typed = (i: number, text: string) => async (s: Mounted): Promise<void> => (await act(async () => s.field(i).focus()), typeInto(s.field(i), text));
+  const by20 = { pointerId: 2 };
+  const along = [[10, 10], [20, 10], [30, 10]] as const;
+  const scrubbed = (i: number) => (s: Mounted): Promise<void> => drag(s.letter(i), along, { ...by20, ...tick(s.probe) });
+  const CASES: { what: string; first: (s: Mounted) => Promise<void>; second: (s: Mounted) => Promise<void>; left: FocusValue; then: (from: FocusValue) => FocusValue }[] = [
+    { what: '↑ held in X, then Y scrubbed', first: stepped(0), second: scrubbed(1), left: { ...START, x: 0.51 }, then: (v) => ({ ...v, y: 0.6 }) },
+    { what: 'X typed, then Y scrubbed', first: typed(0, '70'), second: scrubbed(1), left: { ...START, x: 0.7 }, then: (v) => ({ ...v, y: 0.6 }) },
+    { what: 'X typed, then the crop’s left scrubbed', first: typed(0, '70'), second: scrubbed(2), left: { ...START, x: 0.7 }, then: (v) => ({ ...v, crop: { ...C, left: 0.3 } }) },
+    { what: 'Y typed, then the point dragged', first: typed(1, '70'), second: (s) => drag(s.point(), [[10, 10], [30, 10], [50, 10]], { ...by20, ...tick(s.probe) }), left: { ...START, y: 0.7 }, then: (v) => ({ ...v, x: 0.6 }) },
+    { what: 'the crop’s left typed, then its right corner dragged', first: typed(2, '30'), second: (s) => drag(s.corner(2), [[10, 10], [20, 10], [30, 10]], { ...by20, ...tick(s.probe) }), left: { ...START, crop: { ...C, left: 0.3 } }, then: (v) => ({ ...v, crop: { ...v.crop!, right: 0.85 } }) },
+  ];
+  for (const held of [false, true])
+    for (const { what, first, second, left, then } of CASES)
+      for (const consumer of ['C', 'E', 'E″', 'R0', ...(held ? (['N'] as const) : [])] as const) {
+        within.held = held;
+        const s = mountFocus(consumer);
+        await first(s);
+        await second(s);
+        const from = consumer === 'R0' ? START : left;
+        assert.deepEqual(s.probe.commits.map((c) => [c.from, c.value]), [[START, left], [from, then(from)]], `${what}, ${consumer}${held ? ', held' : ''}`);
+        cleanup();
+      }
+});
+
 test('Focus in a popover, inside <HoldCommits> and outside: a number typed or stepped, then a press outside: one commit, as the field is left', async () => {
   function InPopover({ probe }: { probe: Probe<FocusValue> }): ReactNode {
     const c = useConsumer(probe);

@@ -150,6 +150,24 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* In line after the word, on its baseline. */
+  .pu-chips[data-counts="inline"] .pu-chips__chip {
+    padding: 0 var(--pu-chips-pad);
+  }
+
+  .pu-chips__text {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-inline-size: 0;
+  }
+
+  .pu-chips__text > .pu-chips__count {
+    position: static;
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Some of the things chosen have it: a dot in the room before the word, which stays where it was. */
   .pu-chips__some {
     position: absolute;
@@ -324,6 +342,8 @@
     /* The room of a letter's tail, which a line of 1 would cut. */
     padding-block: 2px;
     font-weight: var(--pu-weight-name);
+    /* At the row's start, whichever way its words are read (dir="auto"). */
+    text-align: -webkit-match-parent;
     text-align: match-parent;
     text-overflow: ellipsis;
     white-space: nowrap;

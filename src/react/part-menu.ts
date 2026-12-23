@@ -8,7 +8,6 @@
 import {
   createElement as h,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -121,9 +120,7 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
   const [shown, setShown] = useState<{ place: MenuPlace; from: HTMLElement | null } | null>(null);
   // Its lines gone while it was open (what it was opened on was taken away), it is closed: lines that come later are
   // another menu's.
-  useEffect(() => {
-    if (!has) setShown(null);
-  }, [has]);
+  if (shown && !has) setShown(null);
 
   const show = useCallback(
     (place: MenuPlace, target?: Element | null) => {
@@ -155,6 +152,9 @@ export function useOwnMenu(element: RefObject<HTMLElement | null>, lines: readon
     },
     {
       disabled: !!options.disabled,
+      // One hold, one answer: what a part inside has answered (its own menu, its name) is not also the menu of what is
+      // round it, whatever the two parts are and however deep.
+      yieldInside: true,
       // A hold that is not the part's (it has no menu here at all, or the hold is not on what it takes) is left
       // unanswered (no tick, no swallowed click), so a provider may answer it.
       accept: (at: LongPressAt) => {

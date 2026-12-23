@@ -61,3 +61,18 @@ const Paragraph = memo(function Paragraph({ text }: { text: string }): JSX.Eleme
 export function PlainText({ text }: { text: string }): JSX.Element[] {
   return paragraphsOf(text).map((paragraph, i) => h(Paragraph, { key: i, text: paragraph }));
 }
+
+/** What stands in a line, by its element: all else is a block of its own. */
+const IN_LINE = new Set('a abbr b bdi bdo cite code data del dfn em i ins kbd label mark q s samp small span strong sub sup time u var wbr'.split(' '));
+
+/** The words of what is drawn, in one line, as a screen reader is told them. Two blocks are parted, which a page's own
+ *  `innerText` does only for what it has laid out: a chat may be folded away meanwhile. */
+export function wordsIn(drawn: Element | null | undefined): string {
+  const read = (node: Node): string => {
+    if (node.nodeType === 3) return node.textContent ?? '';
+    if (node.nodeType !== 1 || (node as Element).matches('script, style, template, [hidden], [aria-hidden="true"]')) return '';
+    const words = Array.from(node.childNodes, read).join('');
+    return IN_LINE.has((node as Element).localName) ? words : ` ${words} `;
+  };
+  return drawn ? read(drawn).replace(/\s+/g, ' ').trim() : '';
+}

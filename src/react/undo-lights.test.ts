@@ -410,6 +410,26 @@ for (const c of CASES) {
     });
 }
 
+test('Lights: a number typed or stepped, answered false as its name is scrubbed, inside <HoldCommits> and outside: the scrub begins where the light stands', async () => {
+  const scrub = (l: L): Promise<void> => drag(l.probe, l.number('Across').querySelector('.pu-value-row__name')!, { x: 100, y: 10 }, [{ x: 104, y: 10 }, { x: 120, y: 10 }, { x: 140, y: 10 }]);
+  const alone = mountLights('C', { defaultSelected: ['a'] });
+  await scrub(alone);
+  const to = alone.probe.commits[0]!.value.lights[0]!.x;
+  cleanup();
+  for (const held of [false, true])
+    for (const how of ['typed', 'stepped'] as const) {
+      within.held = held;
+      const l = mountLights('R0', { defaultSelected: ['a'] });
+      const input = l.number('Across').querySelector('input')!;
+      await act(async () => input.focus());
+      if (how === 'typed') await typeInto(input, '0.5');
+      else await act(async () => key(input, 'keydown', 'ArrowUp'));
+      await scrub(l);
+      assert.deepEqual(l.probe.commits.map((c) => [c.from.lights[0]!.x, c.value.lights[0]!.x]), [[0.6, how === 'typed' ? 0.5 : 0.61], [0.6, to]], `${how}${held ? ', held' : ''}`);
+      cleanup();
+    }
+});
+
 // Before a late consumer has applied the first gesture's commit, a second gesture begins where the first ended (Lights
 // holds its commit until it is applied: commit-hold.ts), and the commit landing under it is not taken for a change.
 

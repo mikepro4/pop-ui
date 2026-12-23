@@ -7,7 +7,8 @@
  *           included): the glyph 34 by 20, the name 12 px in ink 2 (ink 1 on hover and chosen), the star at the end.
  *   sheet   tiles at least 148 px wide, 8 px apart (two a row on a phone): the glyph 128 by 56, a track with a card
  *           that runs by the easing, the name and the numbers; groups as chips over them, Keep in the head.
- *   strip   six quick picks of 36 by 28, 4 px apart, then the whole library's button (28 px tall).
+ *   strip   six quick picks of 36 by 28 (44 by 44 under a finger), 4 px apart, then the whole library's button, as tall
+ *           as they are.
  *
  *   rest      the rows' glyphs still; the chosen row on the accent at 18%
  *   hover     one step of fill, the glyph's dot running, the star shown
@@ -34,6 +35,12 @@
     max-width: 100%;
     max-height: 100%;
     background: var(--pu-ground-panel);
+  }
+
+  /* A strip's, opened under a finger: the sheet's own list, as wide as it and on its ground. */
+  .pu-sheet .pu-easelibrary[data-layout="dock"] {
+    width: 100%;
+    background: transparent;
   }
 
   /* In a sheet the sheet scrolls: the library is as tall as its tiles, and its body is no scroller of its own (a
@@ -430,6 +437,7 @@
   }
 
   .pu-easelibrary[data-layout="strip"] .pu-easelibrary__all {
+    height: max(28px, var(--pu-target));
     margin: 0;
   }
 
@@ -453,12 +461,14 @@
       outline-offset: -4px;
     }
 
-    /* The find field and the group chips are wells too: a field's edge and a button's. */
+    /* The find field, the group chips and a strip's picks and button are wells too: a field's edge and a button's. */
     .pu-easelibrary__find {
       border: 1px solid CanvasText;
     }
 
-    .pu-easelibrary__chip {
+    .pu-easelibrary__chip,
+    .pu-easelibrary__pick,
+    .pu-easelibrary__all {
       border: 1px solid ButtonText;
     }
 

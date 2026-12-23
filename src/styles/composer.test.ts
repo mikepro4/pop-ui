@@ -60,11 +60,24 @@ test('Send has one place and one size whatever it is: only its fill, its ink and
   assert.deepEqual([decl('.pu-composer__row', 'align-items'), decl('.pu-composer__row', 'justify-content')], ['flex-end', 'flex-end']);
 });
 
-test('under the field the tools have the room they need, who answers what is left of it, down to the name, and only then do tools go to a second line', () => {
+test('under the field the tools have the room they need, who answers what is left of it, down to its least, and only then do tools go to a second line; none is narrower than what is in it', () => {
   const [side, end] = ['.pu-composer__side', '.pu-composer__end'];
   // (A share of the shrinking, however small, takes a part of a pixel from the tools: that puts them in two lines.)
   assert.deepEqual([decl(end, 'flex'), decl(end, 'min-width'), decl(end, 'justify-content')], ['1 1 0', 'min-content', 'flex-end']);
-  assert.deepEqual([decl(side, 'flex'), decl(side, 'flex-wrap')], [undefined, 'wrap']);
+  assert.deepEqual([decl(side, 'flex'), decl(side, 'min-width'), decl(side, 'flex-wrap')], [undefined, 'min-content', 'wrap']);
+});
+
+test('the lines over the box begin where the field’s text does, and a reason that has no button ends there as well', () => {
+  const inline = 'var(--pu-composer-pad-inline)';
+  const [line, held] = ['.pu-composer__line', '.pu-composer__held'];
+  assert.deepEqual([decl('.pu-composer__box', 'padding-inline'), decl(line, 'padding-inline'), decl(line, 'padding-inline-end')], [inline, inline, 'var(--pu-composer-line-pad)']);
+  assert.deepEqual([decl(held, 'padding-inline'), decl(`${held}:not(:has(> .pu-button))`, 'padding-inline')], [undefined, inline]);
+});
+
+test('a button that would leave the reason a few letters a line stands under it, at the line’s end', () => {
+  assert.deepEqual([decl('.pu-composer__held', 'flex-wrap'), decl('.pu-composer__held', 'justify-content')], ['wrap', 'flex-end']);
+  assert.deepEqual([decl('.pu-composer__words', 'flex'), decl('.pu-composer__held > .pu-composer__words', 'flex-basis')], ['1 1 0', 'min(100%, 11em)']);
+  assert.equal(decl('.pu-composer__line', 'flex-wrap'), undefined, 'what waits is one line');
 });
 
 test('the field: a line with nothing in it, as tall as its text up to its lines, and then it scrolls', () => {

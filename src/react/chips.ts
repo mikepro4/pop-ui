@@ -4,6 +4,8 @@
 // Space turns the chip in hand). A chip's word stands in its middle at the same weight chosen or not, and its count
 // hangs off its top end out of the flow, so nothing about a chip moves.
 //
+// The counts may stand in line instead, after the word (`counts="inline"`), and be written another way (`writeCount`).
+//
 // The value contract: a press is one commit. With one choice a press of an arrow, its repeats while it is held, or
 // arrows held together, are one gesture (key-steps.ts): each step an input, one commit at the last release, Esc its
 // cancel. A press that changes nothing commits nothing.
@@ -67,6 +69,11 @@ export type ChipsBaseProps<T extends string = string> = {
   options: readonly ChipOption<T>[];
   /** One row that scrolls sideways instead of wrapping. */
   scroll?: boolean;
+  /** Where the counts stand: hung off the top end of the word, out of its line, so the word is in the middle of its chip
+   *  (the default); or in line after the word, where they have more figures than a corner holds. */
+  counts?: 'corner' | 'inline';
+  /** How a count is written: "2,839", "133k". Default: its figures alone. A reader hears the number itself. */
+  writeCount?(count: number): string;
   /** true, or the reason as words (then it stays focusable, the reason shown on rest). */
   disabled?: boolean | string;
   /** Options still coming: drawn as that many still wells. */
@@ -309,6 +316,8 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
             key: option.value,
             id: `${id}-${option.value}`,
             option,
+            count: option.count === undefined ? undefined : (props.writeCount?.(option.count) ?? String(option.count)),
+            inline: props.counts === 'inline',
             many,
             on: isOn(option.value),
             some: many && Boolean(option.mixed) && !isOn(option.value),
@@ -342,6 +351,7 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
         'aria-busy': loading > 0 || undefined,
         className: cx('pu-chips', props.className),
         'data-scroll': scroll || undefined,
+        'data-counts': props.counts === 'inline' ? 'inline' : undefined,
         'data-disabled': off || undefined,
         onPointerDownCapture: shown.press,
         onClick: (event: ReactMouseEvent) => {
@@ -371,6 +381,9 @@ export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Elem
 type ChipProps = {
   id: string;
   option: ChipOption;
+  /** Its count as it is written, and whether that stands in line. */
+  count: string | undefined;
+  inline: boolean;
   many: boolean;
   on: boolean;
   some: boolean;
@@ -388,7 +401,7 @@ type ChipProps = {
 };
 
 function Chip(props: ChipProps): JSX.Element {
-  const { option, id, many, on, some, off, reason, says } = props;
+  const { option, id, count, inline, many, on, some, off, reason, says } = props;
   const self = useRef<HTMLButtonElement | null>(null);
   // The chip whose word is cut (it is longer than its group), found as the pointer or the keyboard comes to it.
   const [cut, setCut] = useState(false);
@@ -402,6 +415,8 @@ function Chip(props: ChipProps): JSX.Element {
     setCut(Boolean(word && word.scrollWidth > word.clientWidth));
   };
   const about = [reason, some ? props.someWord : undefined].filter(Boolean).join(', ');
+  const word = option.label === undefined ? null : h('span', { className: 'pu-chips__word' }, option.label);
+  const tally = count === undefined ? null : h('span', { className: 'pu-chips__count', 'aria-hidden': says !== undefined || undefined }, count);
   const button = h(
     'button',
     {
@@ -419,7 +434,7 @@ function Chip(props: ChipProps): JSX.Element {
       'data-off': off || undefined,
       'data-pu-kind-hue': option.hue === undefined ? undefined : String(option.hue),
       disabled: props.native,
-      style: option.count === undefined ? undefined : ({ '--pu-chips-digits': String(option.count).length } as CSSProperties),
+      style: count === undefined || inline ? undefined : ({ '--pu-chips-digits': count.length } as CSSProperties),
       tabIndex: props.stop ? 0 : -1,
       onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
         if (reason !== undefined && event.pointerType !== 'mouse') event.stopPropagation();
@@ -448,8 +463,7 @@ function Chip(props: ChipProps): JSX.Element {
     },
     some ? h('span', { className: 'pu-chips__some', 'data-pu-round': '', 'aria-hidden': true }) : null,
     option.icon === undefined ? null : h('span', { className: 'pu-chips__icon', 'aria-hidden': true }, drawIcon(option.icon)),
-    option.label === undefined ? null : h('span', { className: 'pu-chips__word' }, option.label),
-    option.count === undefined ? null : h('span', { className: 'pu-chips__count', 'aria-hidden': says !== undefined || undefined }, option.count),
+    inline ? h('span', { className: 'pu-chips__text' }, word, tally) : h(Fragment, null, word, tally),
     about ? h('span', { id: `${id}-about`, hidden: true }, about) : null,
   );
   // Its tooltip: why it is off, the name of an icon alone, or a word that is cut. A whole word needs none.

@@ -94,6 +94,8 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   // menu={false}, the registry's button menu (it writes data-menu="button"). Left out, its surface's answers.
   const owned = useOwnMenu(element, menu === false ? false : (menu || []), 'button', { name: label, label });
   const hasMenu = lines !== null || (owned.joined && menu === false);
+  // For a hold, a menu with no lines is none.
+  const opens = hasMenu && (owned.joined || lines?.length !== 0);
 
   useEffect(() => {
     if (!named) return;
@@ -108,8 +110,8 @@ export function IconButton(props: IconButtonProps): JSX.Element {
   // A finger or a pen held still on it: its menu, or, with none, its name over it. The release after is not a press.
   const hold = useLongPress(
     (at) => {
-      if (hasMenu) owned.show({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' }, element.current);
-      else setNamed(true);
+      if (opens) owned.show({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' }, element.current);
+      else if (at.pointerType !== 'mouse') setNamed(true);
     },
     { disabled: loading },
   );

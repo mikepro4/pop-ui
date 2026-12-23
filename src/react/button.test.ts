@@ -237,3 +237,12 @@ test('IconButton: its menu takes the theme, density and direction of the place t
   );
   m.unmount();
 });
+
+test('keys it only says (another part writes them, or no tile has room): the caller’s own aria-keyshortcuts is kept', () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  const m = mount(h('div', null, h(Button, { id: 'b', 'aria-keyshortcuts': 'Meta+Enter', children: 'Go' }), h(Button, { id: 'c', 'aria-keyshortcuts': 'X', keys: '⌘ S', children: 'Save' })));
+  assert.equal(m.find('#b')!.getAttribute('aria-keyshortcuts'), 'Meta+Enter');
+  assert.ok(m.find('#b .pu-key-tile') === null);
+  assert.equal(m.find('#c')!.getAttribute('aria-keyshortcuts'), 'Meta+S', 'the keys it writes win');
+  m.unmount();
+});

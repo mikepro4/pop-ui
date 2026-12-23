@@ -43,7 +43,7 @@ const at = (): string => (dom.document.activeElement?.id || dom.document.activeE
 type Given = { [Name in keyof SuggestionsProps]?: SuggestionsProps[Name] | undefined };
 
 /** The row over a field, and what the application heard. `takes`: it takes out what is refused, and all as one is sent. */
-function next(items: readonly Suggestion[], more: Given = {}, { takes = true, density = 'compact', dir = 'ltr', round = (node: ReactNode): ReactNode => node } = {}) {
+function next(items: readonly Suggestion[], more: Given = {}, { takes = true, density = 'compact', dir = 'ltr', strict = false, round = (node: ReactNode): ReactNode => node } = {}) {
   dom.document.documentElement.setAttribute('data-os', 'mac');
   const heard: string[] = [];
   let set: (next: readonly Suggestion[]) => void = () => {};
@@ -66,7 +66,8 @@ function next(items: readonly Suggestion[], more: Given = {}, { takes = true, de
     } as SuggestionsProps;
     return h('div', { 'data-density': density, dir }, round(h(Suggestions, props)), h('textarea', { id: 'field' }));
   }
-  const t = mountTree(h(Page));
+  // (Strict mode runs the effects of a part twice only where all that is drawn with it is under it.)
+  const t = mountTree(strict ? h(StrictMode, null, h(Page)) : h(Page));
   return { ...t, heard, set: (now: readonly Suggestion[]) => act(() => set(now)), take: () => heard.splice(0) };
 }
 
@@ -427,7 +428,7 @@ test('it goes on while the step’s menu is open, wherever the pointer is; and c
 });
 
 test('under React’s strict mode nothing is said twice', () => {
-  const t = next([P, A], {}, { round: (node) => h(StrictMode, null, node) });
+  const t = next([P, A], {}, { strict: true });
   assert.deepEqual(t.take(), []);
   over(chips()[0]!);
   out(chips()[0]!, null);
@@ -542,6 +543,18 @@ test('a row that was out of sight says that there is more of it as it is shown: 
   resize.fire(row);
   assert.deepEqual([row.hasAttribute('data-over'), row.hasAttribute('data-end')], [true, false]);
   resize.undo();
+});
+
+test('a row that scrolled under a finger fades at no end once it is a desk’s, which wraps', async () => {
+  const t = next([A, B], {}, { density: 'touch' });
+  const row = q('.pu-suggestions')!;
+  Object.defineProperty(row, 'clientWidth', { value: 200 });
+  Object.defineProperty(row, 'scrollWidth', { value: 500 });
+  t.set([A, B, C]);
+  assert.ok(row.hasAttribute('data-over'));
+  // (What the page's regions become is heard a moment later.)
+  await act(async () => void row.closest('[data-density]')!.setAttribute('data-density', 'compact'));
+  assert.ok(!row.hasAttribute('data-over'));
 });
 
 // --------------------------------------------------------------------------------------------------- the server

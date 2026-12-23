@@ -153,9 +153,12 @@ export function useValueControl(props: ValueProps, core: ValueCore & { draw?: (a
   );
 
   const commitOwn = (commit: Commit<number>): void => {
-    if (latest.current.value === undefined) setOwn(commit.value);
+    const p = latest.current;
+    if (p.value === undefined) setOwn(commit.value);
     setSettled((n) => n + 1);
-    return latest.current.onCommit(commit);
+    const answer = p.onCommit(commit);
+    // A number it keeps itself has moved, whatever the application answers.
+    return p.value === undefined ? undefined : answer;
   };
   const cancelOwn = (from: number, gesture: string): void => {
     setSettled((n) => n + 1);
@@ -206,7 +209,7 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
   const off = !!props.disabled || !!props.loading;
   const clipboard = () => home()?.defaultView?.navigator.clipboard;
   return {
-    reset: { id: 'reset', label: messages.resetToDefault, disabled: off || value === props.resetValue, onSelect: () => v.reset() },
+    reset: { id: 'reset', label: messages.resetToDefault, disabled: off || !Number.isFinite(props.resetValue) || (value === props.resetValue && !props.mixed), onSelect: () => v.reset() },
     copy: {
       id: 'copy',
       label: messages.copyValue,

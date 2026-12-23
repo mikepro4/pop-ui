@@ -32,7 +32,7 @@ import { IconButton } from './icon-button.ts';
 import { keySteps } from './key-steps.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
-import { followed, resolveColour, type LinkedColour, type PaletteColour } from './palette-context.ts';
+import { followed, resolveColour, usePaletteGroups, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useScreenPick, type PickFromScreen } from './screen-pick.ts';
@@ -480,13 +480,15 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   } catch {
     // A page with no bundler has no `process`: not developing.
   }
-  const groups = new Map<string, PaletteColour[]>();
-  for (const colour of palette) if (!nameless.includes(colour)) groups.set(colour.group ?? words.palette, [...(groups.get(colour.group ?? words.palette) ?? []), colour]);
-  const group = (title: string, swatches: ReactNode[]): ReactNode =>
+  // Under the provider's groups, in their order and by their names, after what is in none; else as the colours name them.
+  const told = usePaletteGroups();
+  const groups = new Map<string, PaletteColour[]>(told.length ? [words.palette, ...told.map((one) => one.id)].map((id) => [id, []]) : []);
+  for (const colour of palette) if (!nameless.includes(colour)) groups.set(colour.group || words.palette, [...(groups.get(colour.group || words.palette) ?? []), colour]);
+  const group = (title: string, swatches: ReactNode[], key = title): ReactNode =>
     swatches.length
       ? h(
           'div',
-          { key: title, className: 'pu-colourpicker__group' },
+          { key, className: 'pu-colourpicker__group' },
           h('span', { className: 'pu-colourpicker__title', 'aria-hidden': true }, title),
           h('div', { className: 'pu-colourpicker__swatches', role: 'radiogroup', 'aria-label': title }, swatches),
         )
@@ -494,9 +496,9 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   const plain = (hex: string): ReactNode =>
     h(Swatch, { key: hex, kind: 'radio', shape: 'circle', value: hex, label: codeOf(hex), chosen: !mixed && !name && hex === reading.hex, onPress: () => choose(readingIn(hex)!) });
   const swatches = [
-    ...[...groups].map(([title, colours]) =>
+    ...[...groups].map(([id, colours]) =>
       group(
-        title,
+        told.find((one) => one.id === id)?.name ?? id,
         colours.map((colour) => {
           const follows = !mixed && given.link === colour.id;
           return h(Swatch, {
@@ -510,6 +512,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
             onPress: () => choose(readingIn(colour.value)!, colour),
           });
         }),
+        id,
       ),
     ),
     group(words.inUse, opened.used.map(plain)),
@@ -540,6 +543,9 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
     ];
   }
   const before = numbersOf(opened.reading);
+  /** What a number goes back to: what it was as the panel opened. Of several colours that is the first one's own, and while
+   *  that is the number shown there is nothing to go back to. */
+  const backTo = (was: number, now: number): number => (mixed && now === was ? NaN : was);
   const numbers = touch
     ? null
     : h(
@@ -551,7 +557,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
             label: n.label,
             prefix: n.prefix,
             value: n.value,
-            resetValue: before[i]!.value,
+            resetValue: backTo(before[i]!.value, n.value),
             step: n.step,
             min: 0,
             max: n.most,
@@ -581,6 +587,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
           const [hue, strength, light] = places(base).map((v, k) => (k === i ? n : v)) as [number, number, number];
           return atShare(hue, strength / 100, light / 100, base.a, base);
         };
+        const value = rounded(places(dialed)[i]!, 1);
         return h(DialBase, {
           key: which,
           letGo: dialled[i]!,
@@ -588,8 +595,8 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
           ...(which === 'hue' ? { bring: roundHue, most: HUE_SPAN } : {}),
           compact: true,
           label: words[which],
-          value: rounded(places(dialed)[i]!, 1),
-          resetValue: rounded(places(opened.reading)[i]!, 1),
+          value,
+          resetValue: backTo(rounded(places(opened.reading)[i]!, 1), value),
           step: 1,
           min: 0,
           max: which === 'hue' ? 360 : 100,
@@ -712,10 +719,6 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
           const running = root.current?.querySelector('.pu-dial[data-running]');
           if (running && !running.contains(event.target as Node)) run.settle();
-          // What is typed is left, and kept, before the press on a slide or a dial begins from it: the browser would
-          // move the focus only after it.
-          const typed = typedFieldAt(home()?.activeElement ?? null);
-          if (typed && root.current?.contains(typed) && (event.target as Element).closest('[data-pu-no-drag]')) typed.blur();
         },
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {

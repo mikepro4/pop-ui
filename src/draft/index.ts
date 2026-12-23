@@ -72,7 +72,7 @@ export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';
 export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryView } from '../react/library-browser.ts';
-export type { LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
+export type { LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
 export { useOverlay } from '../react/use-overlay.ts';
 export type { OverlayOptions } from '../react/use-overlay.ts';
 export { RestOptions } from '../react/rest-options.ts';
@@ -118,7 +118,7 @@ export type { ColourOffers, ColourPickerProps } from '../react/colour-picker.ts'
 export type { PickFromScreen } from '../react/screen-pick.ts';
 export { ColourValue } from '../react/colour-value.ts';
 export type { ColourValueProps } from '../react/colour-value.ts';
-export { PaletteProvider, resolveColour, usePalette } from '../react/palette-context.ts';
+export { PaletteProvider, letGo, resolveColour, usePalette } from '../react/palette-context.ts';
 export type { LinkedColour, PaletteColour } from '../react/palette-context.ts';
 export { COLOUR_MESSAGES } from '../react/colour-messages.ts';
 export type { ColourMessages } from '../react/colour-messages.ts';
@@ -168,3 +168,44 @@ export type { ChatBounds, ChatDock, ChatHousing, ChatPlace, ChatProps } from '..
 // The round button it can be folded to, and by itself in a page that keeps its chat elsewhere.
 export { ChatButton } from '../react/chat-button.ts';
 export type { ChatButtonProps, ChatButtonState } from '../react/chat-button.ts';
+// How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
+// when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
+// out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):
+// a spring by its feel, what it does on its way, and each thing's start.
+export { SpringPad } from '../react/spring-pad.ts';
+export type { SpringPadProps } from '../react/spring-pad.ts';
+export { StaggerPad } from '../react/stagger-pad.ts';
+export type { StaggerPadProps } from '../react/stagger-pad.ts';
+export { MOTION_MESSAGES } from '../react/motion-messages.ts';
+export type { MotionMessages } from '../react/motion-messages.ts';
+export { feltOf, springByFeel, springFacts } from '../time/felt.ts';
+export type { SpringFacts } from '../time/felt.ts';
+export { staggerRanks, staggerStarts } from '../time/stagger.ts';
+export type { Stagger, StaggerOrder } from '../time/stagger.ts';
+// A gradient's stops, and their sums, which need neither React nor a page.
+export { Stops } from '../react/stops.ts';
+export type { StopsProps } from '../react/stops.ts';
+export { addStop, evenStops, fewerStops, moveStop, orderStops, recolourStop, removeStop, resolveStops, sampleStops, stopsToCSS } from '../colour/stops.ts';
+export type { ColourStop } from '../colour/stops.ts';
+// The surfaces that answer: a question or a form over the page, the question with two answers before what cannot be taken
+// back, and the line that says what was done and can undo it. Their words are OVERLAYS_MESSAGES, replaced through
+// MessagesProvider's `overlays`.
+export { Dialog } from '../react/dialog.ts';
+export type { DialogProps } from '../react/dialog.ts';
+export { Confirm, useConfirm } from '../react/confirm.ts';
+export type { ConfirmOptions, ConfirmProps } from '../react/confirm.ts';
+export { Toaster, useToast } from '../react/toast.ts';
+export type { ToasterProps, ToastOptions, Toasts, ToastTone } from '../react/toast.ts';
+export { Badge } from '../react/badge.ts';
+export type { BadgeProps } from '../react/badge.ts';
+export { EmptyState } from '../react/empty-state.ts';
+export type { EmptyStateProps } from '../react/empty-state.ts';
+export { OVERLAYS_MESSAGES } from '../react/overlays-messages.ts';
+export type { OverlaysMessages } from '../react/overlays-messages.ts';
+// The consumer's named colours in a list: added, renamed, recoloured, put in order and deleted, each one act. Its words are
+// PALETTE_MESSAGES, replaced through MessagesProvider's `colour` with the other colour parts'.
+export { Palette } from '../react/palette.ts';
+export type { PaletteProps } from '../react/palette.ts';
+export type { PaletteGroup } from '../react/palette-context.ts';
+export { PALETTE_MESSAGES } from '../react/palette-messages.ts';
+export type { PaletteMessages } from '../react/palette-messages.ts';

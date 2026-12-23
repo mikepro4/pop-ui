@@ -67,17 +67,20 @@ export function pastedFiles(data: DataTransfer | null): File[] {
   return /<img\b/i.test(markup) && !markup.replace(/<!--[^]*?-->|<style[^]*?<\/style>|<[^>]*>/gi, '').trim() ? files : [];
 }
 
-/** The words of a link or of a text that is carried. */
-const wordsOf = (data: DataTransfer): string => (data.getData('text/plain') || data.getData('text/uri-list').split(/[\r\n]+/).filter((line) => line && !line.startsWith('#')).join('\n')).trim();
+/** The words of a link or of a text that is carried. (An address that is the picture itself says nothing.) */
+const wordsOf = (data: DataTransfer): string => (data.getData('text/plain') || data.getData('text/uri-list').split(/[\r\n]+/).filter((line) => line && !/^(#|data:)/i.test(line)).join('\n')).trim();
 const carriesWords = (data: DataTransfer | null): boolean => typesOf(data).some((type) => type === 'text/plain' || type === 'text/uri-list');
+/** Let go at `at`, words are put in by the browser: `at` is a field, and what is carried has words. (A picture out of a page
+ *  has an address and its markup alone, of which a field makes nothing.) */
+const isTheFields = (data: DataTransfer | null, at: EventTarget | null): boolean => !carriesFile(data) && typesOf(data).includes('text/plain') && Boolean(typedFieldAt(elementAt(at)));
 
 export type CarriedOptions = {
   /** Whether it takes files now. When it does not, nothing shows, and nothing let go on it is opened. */
   takes(): boolean;
   /** The files let go, all in one call, folders left out (none, when only folders were let go). */
   onFiles(files: File[]): void;
-  /** Words or a link let go on the part, but on a field of its own, which takes them itself. Left out, they are not the
-   *  part's. */
+  /** Words or a link let go on the part, but words on a field of its own, which takes them itself. A picture out of a page
+   *  is a file where the part takes those, else its address. Left out, none of this is the part's. */
   onWords?: ((words: string) => void) | undefined;
 };
 
@@ -121,7 +124,7 @@ export function useCarried(root: RefObject<HTMLElement | null>, options: Carried
       const data = event.dataTransfer;
       if (event.defaultPrevented || !data) return;
       // Over the part, words let go on a field of its own are the field's.
-      if (inside(event) ? !carriesFile(data) && typedFieldAt(elementAt(event.target)) : !invited.current || takesFiles(event.target)) return;
+      if (inside(event) ? isTheFields(data, event.target) : !invited.current || takesFiles(event.target)) return;
       event.preventDefault();
       data.dropEffect = 'none';
     };
@@ -159,7 +162,7 @@ export function useCarried(root: RefObject<HTMLElement | null>, options: Carried
     const takes = !file || latest.current.takes();
     if (file) invited.current = true;
     setOver(takes);
-    if (!file && typedFieldAt(elementAt(event.target))) return;
+    if (isTheFields(event.dataTransfer, event.target)) return;
     // Prevented when it takes none, too: the browser would open the file in place of the page.
     event.preventDefault();
     event.dataTransfer.dropEffect = takes ? 'copy' : 'none';
@@ -177,12 +180,15 @@ export function useCarried(root: RefObject<HTMLElement | null>, options: Carried
       if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOver(false);
     },
     onDrop: (event: ReactDragEvent<HTMLElement>) => {
-      const file = carriesFile(event.dataTransfer);
-      if (!file && (!words(event) || typedFieldAt(elementAt(event.target)))) return;
+      const { dataTransfer: data, target } = event;
+      const file = carriesFile(data);
+      if (!file && (!words(event) || isTheFields(data, target))) return;
       event.preventDefault();
       setOver(false);
-      if (!file) latest.current.onWords!(wordsOf(event.dataTransfer));
-      else if (latest.current.takes()) latest.current.onFiles(filesOf(event.dataTransfer));
+      const { takes, onFiles, onWords } = latest.current;
+      const files = !takes() ? [] : file ? filesOf(data) : pastedFiles(data);
+      if (file ? takes() : files.length) onFiles(files);
+      else if (!file) onWords!(wordsOf(data));
     },
   });
   return { over, handlers };

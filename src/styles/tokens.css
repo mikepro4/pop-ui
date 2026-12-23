@@ -250,6 +250,15 @@
     --pu-easelibrary-tile: 148px;
     --pu-curves-pad: 16px;
     --pu-curves-list: 196px;
+    /* The spring's pad: its picture's height at 320 px wide (its shape kept, and never over twice this tall), the most
+       it takes of the window's height (as the pictures of Lights and Focus, which take every touch too), and the dot
+       that runs along it. The lines of 0 and 1 follow the theme (the last rule of scopes.css). */
+    --pu-springpad-graph: 150px;
+    --pu-springpad-graph-most: 60svh;
+    --pu-springpad-dot: 7px;
+    /* The stagger's pad: the room between two pieces' bars (their height and the curve's are in scopes.css, their ink in
+       its last rule). */
+    --pu-staggerpad-bar-gap: 2px;
     /* The timeline: its head, its ruler, the room kept before 0 and after the length, a level's indent, the reach of
        snapping, a key's two rings and a bar's inset; the moment, the peek and the snap guide as the timeline writes
        them (lengths along the lanes), and the FoldStrip's playhead (a share of the strip). The sizes that change with
@@ -365,6 +374,20 @@
     --pu-range-groove: 4px;
     --pu-range-ring: rgb(0 0 0 / 0.6);
     --pu-range-over: var(--pu-raw-white);
+    /* A dialog: its three widths, each never more than the window less 32, and the room inside its edges. */
+    --pu-dialog-narrow: 400px;
+    --pu-dialog-medium: 480px;
+    --pu-dialog-wide: 640px;
+    --pu-dialog-pad: 20px;
+    /* A toast: its width at most, and the room between two. Its height, what is pressed on it and how far over the
+       window's foot it stands are the scope's (scopes.css). */
+    --pu-toast-most: 480px;
+    --pu-toast-gap: 8px;
+    /* How far past its parent's edges a hung badge reaches. */
+    --pu-badge-over: 4px;
+    /* An empty place's sentence and its picture, at their widest. */
+    --pu-empty-text: 44ch;
+    --pu-empty-picture: 560px;
     /* A talk: the leading of its words, the room between two turns and round them all, the most of its width that what
        the person said takes, the lines a long answer is held at (written by the talk), and how near its end counts as
        being at it. Its size, its lines and how its quiet buttons show change with density (scopes.css). */
@@ -384,10 +407,10 @@
     --pu-jobs-pad: 8px 10px;
     --pu-jobs-progress: 2px;
     /* Options in an answer: how wide it is before they stand in one row; at the window's size, the room between two and
-       what is kept for the words under a picture. */
+       how wide a picture is at the least before they scroll. */
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
-    --pu-choice-words: 64px;
+    --pu-choice-least: 200px;
     /* What a message is written in: how many lines its field grows to, the most of a chip's label, and the list under a
        slash (its width, and the most of its height). What changes with density is in scopes.css. */
     --pu-composer-lines: 6;
@@ -396,10 +419,7 @@
     --pu-composer-menu-most: 420px;
     /* The fade at the end of a row of next steps that scrolls. */
     --pu-suggestions-fade: 16px;
-    /* Who answers: the most of its width, the most of a name in it, the box every sign of a state stands in and a dot in
-       it. */
-    --pu-answerer-max: 150px;
-    --pu-answerer-name: 160px;
+    /* Who answers: the box every sign of a state stands in, and a dot in it. */
     --pu-answerer-ring: 9px;
     --pu-answerer-dot: 6px;
     /* A card of steps: the room round it and between its parts, how much of the colour its light is, and how much of the
