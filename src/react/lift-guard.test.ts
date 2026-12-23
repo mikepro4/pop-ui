@@ -43,8 +43,8 @@ const lift = (cancelable: boolean) => {
   dom.document.body.dispatchEvent(event);
   return event;
 };
-const click = (on: Element) => {
-  const event = new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+const click = (on: Element, type: 'mousedown' | 'click' = 'click') => {
+  const event = new dom.MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 });
   on.dispatchEvent(event);
   return event;
 };
@@ -198,7 +198,7 @@ test('a pointer that goes down again was never heard to lift: the guard comes of
   s.done();
 });
 
-test('asked as the finger lifts, and again as its click comes, whether to hold them: a no lets that one go on, and what the press does may be done only between the two', () => {
+test('asked as the finger lifts, and again as its mousedown and its click come, whether to hold them: a no lets that one go on, and what the press does may be done only between them', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const s = stage();
@@ -213,6 +213,9 @@ test('asked as the finger lifts, and again as its click comes, whether to hold t
         if (finger) assert.equal(lift(true).defaultPrevented, atLift, where);
         // A lift that was stopped makes no click: one that comes then is another's.
         const stopped = finger && atLift;
+        assert.equal(guard.active(), !stopped, where);
+        // The mousedown gives focus: held to the same, with the click still to come.
+        assert.equal(click(s.page, 'mousedown').defaultPrevented, atLift && !stopped, where);
         assert.equal(guard.active(), !stopped, where);
         hold = atClick;
         assert.equal(click(s.page).defaultPrevented, atClick && !stopped, where);

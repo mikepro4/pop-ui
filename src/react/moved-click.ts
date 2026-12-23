@@ -37,15 +37,14 @@ export function stopMovedClick(view: Window, press: PointerEvent): void {
   const control = pressedAt(on);
   const pressed = control ?? on;
   const place = pressed.getBoundingClientRect();
-  let { clientX: x, clientY: y } = press;
-  if (standsAt(view, x, y) !== on) {
-    // A finger just beside a control: the browser has given it the press, and the click will come just inside of it.
-    const near = on.getBoundingClientRect();
-    x = Math.max(near.left, Math.min(x, near.right - 1));
-    y = Math.max(near.top, Math.min(y, near.bottom - 1));
-  }
-  const moved = (): boolean => {
-    const there = standsAt(view, x, y);
+  const { clientX: x, clientY: y } = press;
+  const under = standsAt(view, x, y);
+  // A finger just beside a thing is given to it by the browser, which alone knows where in it the click will come: its corners
+  // may be round, or a link run on into the next line. Then each event says itself what it is on. (A touch's end says what it
+  // began on, so the lift goes on, and the mousedown and the click made of it are held.)
+  const beside = under !== null && under !== on;
+  const moved = (event: Event): boolean => {
+    const there = beside ? (event.composedPath()[0] as Element) : standsAt(view, x, y);
     if (!there) return false;
     const other = pressedAt(there);
     const now = other ?? there;

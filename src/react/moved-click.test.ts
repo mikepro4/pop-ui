@@ -38,26 +38,38 @@ afterEach(() => {
   doc.body.innerHTML = '';
 });
 
+/** An event comes to a thing; the window is told, as by a browser, that one in a shadow root came to the root's host. */
+const fire = (on: Element, event: Event): boolean => {
+  const { host } = on.getRootNode() as ShadowRoot;
+  if (host) Object.defineProperty(event, 'target', { get: () => (event.currentTarget === dom ? host : on) });
+  return on.dispatchEvent(event);
+};
+
 type Point = { x: number; y: number };
 const POINT: Point = { x: 100, y: 100 };
-/** A finger lands at a point; `lifts` is the rest of its tap, as Chrome makes it: the click goes to what is there by then. */
-function land(by: string = 'touch', point: Point = POINT, id = 7, root: Document | ShadowRoot = doc) {
-  const on = at(root, point.x, point.y)!;
+/** A finger lands at a point; `lifts` is the rest of its tap, as Chrome makes it: a mouse's press and the click go to what is
+ *  there by then. One that lands beside a thing is given to it (`on`), and its click comes a little way inside (`click`). */
+function land(by: string = 'touch', point: Point = POINT, id = 7, root: Document | ShadowRoot = doc, on: Element = at(root, point.x, point.y)!, click: Point = point) {
   const event = (type: string) => new dom.PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerType: by, pointerId: id, clientX: point.x, clientY: point.y });
   const hear = (press: Event): void => stopMovedClick(dom as unknown as Window, press as PointerEvent);
   dom.addEventListener('pointerdown', hear, true);
-  on.dispatchEvent(event('pointerdown'));
+  fire(on, event('pointerdown'));
   dom.removeEventListener('pointerdown', hear, true);
   // What was pressed may have left the page: its pointer's events come to the page then, its touch's to it alone.
-  const send = (type: string): void => void (on.isConnected ? on : doc.body).dispatchEvent(event(type));
+  const send = (type: string): void => void fire(on.isConnected ? on : doc.body, event(type));
   return {
-    /** Whether the click of it was heard, and by what. */
-    lifts(cancelable = true): Element | null {
+    /** Whether the click of it was heard, or where it was stopped. */
+    lifts(cancelable = true): 'heard' | 'stopped at the lift' | 'stopped at the click' {
       send('pointerup');
       const end = new dom.Event('touchend', { bubbles: true, composed: true, cancelable });
-      if (by !== 'mouse' && !on.dispatchEvent(end)) return null;
-      const under = at(root, point.x, point.y)!;
-      return under.dispatchEvent(new dom.PointerEvent('click', { bubbles: true, composed: true, cancelable: true, detail: 1, pointerType: by })) ? under : null;
+      if (by !== 'mouse' && !fire(on, end)) return 'stopped at the lift';
+      const under = at(root, click.x, click.y)!;
+      const made = { bubbles: true, composed: true, cancelable: true, detail: 1 };
+      // (A mouse has pressed before it lifts.)
+      const pressed = by === 'touch' ? fire(under, new dom.MouseEvent('mousedown', made)) : undefined;
+      const heard = fire(under, new dom.PointerEvent('click', { ...made, pointerType: by }));
+      if (by === 'touch') assert.equal(pressed, heard, 'the mousedown, which gives focus, goes on where the click does');
+      return heard ? 'heard' : 'stopped at the click';
     },
     cancels: () => send('pointercancel'),
   };
@@ -102,32 +114,43 @@ test('a click goes on where what was pressed is still under the finger, and is s
       doc.body.innerHTML = was;
       const press = land();
       draws();
-      assert.equal(press.lifts(cancelable) !== null, heard, `${what}, ${cancelable ? 'at the lift' : 'at the click'}`);
+      assert.equal(press.lifts(cancelable), heard ? 'heard' : `stopped at the ${cancelable ? 'lift' : 'click'}`, what);
     }
 });
 
 test('a finger just beside a control, which the browser gives to it: heard where that still is, stopped where another has come', () => {
-  // As Chrome tells it: the press is the control's, at the finger's own place, and the click comes just inside the control.
-  const LABEL = '<label data-at="60 80 80 44">On <input type="checkbox" data-at="240 80 44 44"></label>';
+  // As Chrome tells it: the press is the control's, at the finger's own place, and the click comes a little way inside, where
+  // only Chrome knows. A round one's box is more than can be hit, and so is that of a link that runs on into the next line.
+  const LABEL = '<label data-at="60 80 80 44">On <input type="checkbox" aria-label="On" data-at="240 80 44 44"></label>';
+  const PILL = '<button data-box="54 80 92 44" data-at="60 80 80 44">Delete</button>';
+  const LINK = '<a href="#a" data-box="0 80 390 44" data-at="60 80 80 20">Delete</a>';
+  const LINE = `${DELETE}<i data-at="60 121 80 6"></i>`;
   const beside = [
     ['above a button', DELETE, 100, 72, 100, 83],
     ['below it', DELETE, 100, 131, 100, 121],
     ['to its left', DELETE, 52, 100, 63, 100],
     ['to its right', DELETE, 148, 100, 137, 100],
     ['above the words of a label', LABEL, 100, 72, 100, 83],
+    ['off the curve of a round one', PILL, 52, 88, 61, 90],
+    ['in the corner of its box', PILL, 56, 82, 63, 86],
+    ['before a link’s first word, where its next line begins further out', LINK, 54, 90, 63, 90],
+    ['below a button whose edge a thin line of the page lies over', LINE, 100, 129, 100, 119],
   ] as const;
-  for (const [where, was, clientX, clientY, x, y] of beside)
-    for (const comes of [false, true]) {
-      doc.body.innerHTML = was;
-      const given = doc.body.firstElementChild!;
-      const by = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, clientX, clientY };
-      given.addEventListener('pointerdown', (event) => stopMovedClick(dom as unknown as Window, event as PointerEvent), { once: true });
-      given.dispatchEvent(new dom.PointerEvent('pointerdown', by));
-      if (comes) doc.body.insertAdjacentHTML('beforeend', UNDO);
-      given.dispatchEvent(new dom.PointerEvent('pointerup', by));
-      const heard = given.dispatchEvent(new dom.Event('touchend', { bubbles: true, cancelable: true })) && at(doc, x, y)!.dispatchEvent(new dom.PointerEvent('click', { ...by, detail: 1 }));
-      assert.equal(heard, !comes, `${where}, ${comes ? 'another has come' : 'nothing moves'}`);
-    }
+  const page = doc.createElement('div');
+  const root = page.attachShadow({ mode: 'open' });
+  (root as unknown as { elementFromPoint: unknown }).elementFromPoint = (x: number, y: number) => at(root, x, y);
+  page.setAttribute('data-at', '0 0 390 844');
+  for (const [where, was, left, top, x, y] of beside)
+    for (const [lies, home] of [['on the page', doc.body], ['in a shadow root', root]] as const)
+      for (const then of ['nothing moves', 'it is drawn anew', 'another has come'] as const) {
+        doc.body.replaceChildren(page);
+        root.innerHTML = '';
+        home.innerHTML = was;
+        const press = land('touch', { x: left, y: top }, 7, home === root ? root : doc, home.firstElementChild!, { x, y });
+        if (then === 'it is drawn anew') home.innerHTML = was;
+        if (then === 'another has come') home.append(Object.assign(doc.createElement('b'), { innerHTML: UNDO }));
+        assert.equal(press.lifts() === 'heard', then !== 'another has come', `${where}, ${lies}, ${then}`);
+      }
 });
 
 test('a pen’s click is held to the same, a mouse’s is not: it never goes to a neighbour', () => {
@@ -137,7 +160,7 @@ test('a pen’s click is held to the same, a mouse’s is not: it never goes to 
     const press = land(by);
     assert.equal(Object.keys(watch.byType()).length > 0, by === 'pen', by);
     doc.body.innerHTML = UNDO;
-    assert.equal(press.lifts() !== null, by === 'mouse', by);
+    assert.equal(press.lifts() === 'heard', by === 'mouse', by);
   }
   watch.stop();
 });
@@ -161,7 +184,7 @@ test('it is for that one click: another finger’s tap, the next tap, and one af
     assert.equal(tap(elsewhere), 'Play', `${end}: another finger’s tap, while it is held`);
     if (end === 'a scroll') press.cancels();
     else if (end === 'no click') doc.querySelector('button')!.dispatchEvent(new dom.PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'touch' }));
-    else assert.ok(press.lifts(end === 'its lift') === null, end);
+    else assert.equal(press.lifts(end === 'its lift'), `stopped at the ${end === 'its lift' ? 'lift' : 'click'}`);
     if (end === 'no click') mock.timers.tick(80);
     assert.equal(tap(POINT), 'Undo', `${end}: the next tap`);
     mock.timers.tick(80);
@@ -175,11 +198,11 @@ test('in a shadow root what was pressed is what lies in it, not its host; where 
   host.setAttribute('data-at', '0 0 390 844');
   const root = host.attachShadow({ mode: 'open' });
   (root as unknown as { elementFromPoint: unknown }).elementFromPoint = (x: number, y: number) => at(root, x, y);
-  for (const [comes, heard] of [[UNDO, false], [DELETE, true]] as const) {
+  for (const [comes, then] of [[UNDO, 'stopped at the lift'], [DELETE, 'heard']] as const) {
     root.innerHTML = DELETE;
     const press = land('touch', POINT, 7, root);
     root.innerHTML = comes;
-    assert.equal(press.lifts() !== null, heard, comes);
+    assert.equal(press.lifts(), then, comes);
   }
   const { elementFromPoint } = doc;
   delete (doc as Partial<Document>).elementFromPoint;
@@ -187,7 +210,7 @@ test('in a shadow root what was pressed is what lies in it, not its host; where 
     doc.body.innerHTML = DELETE;
     const press = land();
     doc.body.innerHTML = UNDO;
-    assert.ok(press.lifts() !== null);
+    assert.equal(press.lifts(), 'heard');
   } finally {
     doc.elementFromPoint = elementFromPoint;
   }
