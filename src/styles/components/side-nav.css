@@ -1,0 +1,623 @@
+/*
+ * SideNav and its shell: where one is in an application.
+ *
+ * How the side stands is worked out here, from the shell's own width (100cqi: the shell is the container and has neither
+ * padding nor border), so that a server's page is right at any width before a script has run:
+ *
+ *   whole      from --pu-sidenav-whole-from: --pu-sidenav-whole wide, every place its sign, its words and its count
+ *   a rail     under it: a square of the scope's large control and 8 px either side; the same signs at the same distance
+ *              from the edge, each with a tooltip; a 5 px dot at a sign where there is something new
+ *   no side    under --pu-sidenav-phone-under: the phone's part stands at the foot, and the main area is flush. Only in a
+ *              shell that has such a part (data-phone): in any other the rail stays, however narrow it is
+ *
+ * A bound may be any number, which a container query cannot read from a variable. So a width is written as a sum that is
+ * one or the other: the shell's width less the bound, times a million, held between two measures. The rail's look, which
+ * is more than a width, is one container query on the side's inner box, whose width is that sum. The inner box takes its
+ * new width at once and the outer one eases to it, so the places change their look once and are then uncovered.
+ *
+ *   rest       words in ink 2, signs in ink 3
+ *   hover      the well's hovered fill, both in ink 1
+ *   pressed    the press fill
+ *   focus      the ring inside the row
+ *   current    fill 3, both in ink 1; no line at an edge, no bold
+ *   disabled   the disabled ink
+ *   coming     rows of a place's height, a still sign and words
+ */
+
+@layer pop-ui.components {
+  /* ----------------------------------------------------------------------------------------------- the shell */
+
+  .pu-sidenav-shell {
+    /* Longer than any screen; nothing under the phone's bound, where a phone has a part of its own. A measure that a phone
+       does not have is min() of it and this. */
+    --pu-sidenav-apart: 1000000px;
+
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+    padding-block-start: var(--pu-safe-top);
+    container-type: inline-size;
+    background: var(--pu-ground);
+    color: var(--pu-ink-1);
+    font-family: var(--pu-font-sans);
+
+    /* Half of a 64th of a pixel is what a browser may round a width by; the script allows the same. */
+    &[data-phone] {
+      --pu-sidenav-apart: max(0px, (100cqi - var(--pu-sidenav-phone-under) + 0.0078px) * 1000000);
+    }
+  }
+
+  /* The main area's shadow ends where the shell does: at a phone, where the area is flush, there is none. */
+  .pu-sidenav-shell__row {
+    display: flex;
+    flex: 1 1 0;
+    min-block-size: 0;
+    padding: 0 var(--pu-safe-right) 0 var(--pu-safe-left);
+    overflow: clip;
+  }
+
+  .pu-sidenav-shell__side {
+    display: flex;
+    flex: none;
+    max-inline-size: var(--pu-sidenav-apart);
+    overflow: clip;
+  }
+
+  /* Whatever stands in the side's place (a SideNav is hidden by its own width already): nothing in it can be reached. (Its
+     own side: a shell in its main area has a range of its own.) */
+  .pu-sidenav-shell[data-range="phone"] > .pu-sidenav-shell__row > .pu-sidenav-shell__side {
+    visibility: hidden;
+  }
+
+  .pu-sidenav-shell__main {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    margin-block: min(var(--pu-gap), var(--pu-sidenav-apart));
+    margin-inline: 0 min(var(--pu-gap), var(--pu-sidenav-apart));
+    overflow: auto;
+    border-radius: min(var(--pu-radius-asset), var(--pu-sidenav-apart));
+    background: var(--pu-ground-panel);
+    box-shadow: var(--pu-shadow-float);
+
+    &:focus-visible {
+      box-shadow: var(--pu-shadow-float);
+    }
+  }
+
+  .pu-sidenav-shell__phone {
+    flex: none;
+    inline-size: clamp(0px, (var(--pu-sidenav-phone-under) - 100cqi - 0.0078px) * 1000000, 100cqi);
+    container: pu-sidenav-phone / inline-size;
+  }
+
+  @container pu-sidenav-phone (max-width: 1px) {
+    .pu-sidenav-shell__foot {
+      display: none;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------------ the side */
+
+  .pu-sidenav {
+    --pu-sidenav-now: var(--pu-sidenav-whole);
+
+    flex: none;
+    inline-size: var(--pu-sidenav-now);
+    block-size: 100%;
+    min-block-size: 0;
+    overflow: clip;
+    background: var(--pu-ground);
+    color: var(--pu-ink-2);
+    font-family: var(--pu-font-sans);
+
+    &[data-fit] {
+      --pu-sidenav-now: calc(var(--pu-sidenav-rail) + clamp(0px, (100cqi - var(--pu-sidenav-whole-from) + 0.0078px) * 1000000, var(--pu-sidenav-whole) - var(--pu-sidenav-rail)));
+    }
+
+    /* Forced, or a person's own fold. */
+    &[data-held="rail"] {
+      --pu-sidenav-now: var(--pu-sidenav-rail);
+    }
+
+    &[data-held="whole"] {
+      --pu-sidenav-now: var(--pu-sidenav-whole);
+    }
+  }
+
+  /* In a shell it eases only once the shell has been measured: nothing moves as a page loads. */
+  .pu-sidenav:not([data-fit]),
+  .pu-sidenav-shell[data-range] .pu-sidenav {
+    transition: inline-size var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  .pu-sidenav__box {
+    inline-size: var(--pu-sidenav-now);
+    block-size: 100%;
+    container: pu-sidenav / inline-size;
+
+    [data-fit] > & {
+      inline-size: min(var(--pu-sidenav-now), var(--pu-sidenav-apart));
+    }
+  }
+
+  .pu-sidenav__nav {
+    --pu-sidenav-edge: var(--pu-space-2);
+    /* Where every sign begins, whole or a rail: where it stands in the middle of a rail's square. */
+    --pu-sidenav-lead: calc((var(--pu-control-lg) - var(--pu-icon-md)) / 2);
+    /* What a row is as wide as, whether or not a bar stands beside it (Windows, Linux): the bar lies in the side's edge
+       and is as wide as that. */
+    --pu-sidenav-row: min(100cqi - 2 * var(--pu-sidenav-edge), 100%);
+    --pu-scrollbar: var(--pu-sidenav-edge);
+
+    display: flex;
+    flex-direction: column;
+    gap: var(--pu-space-3);
+    block-size: 100%;
+    padding: 10px var(--pu-sidenav-edge) max(10px, var(--pu-safe-bottom));
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pu-sidenav__head {
+    --pu-iconbutton: var(--pu-control-md);
+
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1);
+  }
+
+  .pu-sidenav__who {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .pu-sidenav__fold {
+    flex: none;
+    margin-inline-start: auto;
+
+    /* It faces the side it folds to. */
+    &:dir(rtl) svg {
+      rotate: y 180deg;
+    }
+  }
+
+  .pu-sidenav__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-1);
+
+    & > * {
+      min-inline-size: 0;
+    }
+  }
+
+  /* Parts of the consumer's own that belong to one form alone. Whatever display they are given, it is that of the form
+     they are for. */
+  @container pu-sidenav (max-width: 120px) {
+    .pu-sidenav [data-pu-side="whole"] {
+      display: none !important;
+    }
+  }
+
+  @container pu-sidenav (min-width: 120.01px) {
+    .pu-sidenav [data-pu-side="rail"] {
+      display: none !important;
+    }
+  }
+
+  /* ----------------------------------------------------------------------------------------------- the groups */
+
+  /* All of them scroll together when even those of a fixed height have no room; else only the one that grows does. */
+  .pu-sidenav__groups {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--pu-space-3);
+    min-block-size: 0;
+    margin-inline-end: calc(-1 * var(--pu-sidenav-edge));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+
+  .pu-sidenav__group {
+    flex: none;
+    inline-size: var(--pu-sidenav-row);
+
+    &[data-grow] {
+      display: flex;
+      flex: 1 0 0;
+      flex-direction: column;
+      /* Its heading and three places at least. */
+      min-block-size: calc(max(24px, var(--pu-target)) + 3 * var(--pu-control-lg));
+    }
+  }
+
+  .pu-sidenav__heading {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--pu-space-1);
+    block-size: max(24px, var(--pu-target));
+    padding-inline-start: var(--pu-sidenav-lead);
+  }
+
+  .pu-sidenav__label {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Under the fold button, one sign's middle on the other's. */
+  .pu-sidenav__add {
+    --pu-iconbutton: var(--pu-target);
+
+    flex: none;
+    margin-inline-end: calc((var(--pu-control-md) - var(--pu-target)) / 2);
+  }
+
+  .pu-sidenav__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    [data-grow] > & {
+      flex: 1 1 0;
+      min-block-size: 0;
+      margin-inline-end: calc(-1 * var(--pu-sidenav-edge));
+      overflow: hidden auto;
+    }
+  }
+
+  .pu-sidenav__row {
+    inline-size: var(--pu-sidenav-row);
+
+    & + & {
+      margin-block-start: 1px;
+    }
+  }
+
+  /* The place one is at is in sight before a script has run, where the browser knows how: further down than its list
+     shows, it stands at the foot with one row after it. Then the script has the lists (data-live), or the browser would
+     go on scrolling to it whenever it is another, under a hand that has only pressed a place in sight. */
+  .pu-sidenav__nav:not([data-live]) {
+    & .pu-sidenav__list {
+      scroll-padding-block-end: var(--pu-control-md);
+    }
+
+    & :is(.pu-sidenav__row, .pu-sidenav__group[data-grow]):has([aria-current]) {
+      scroll-initial-target: nearest;
+      scroll-snap-align: end;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------------- a place */
+
+  .pu-sidenav__find,
+  .pu-sidenav__item,
+  .pu-sidenav__renaming,
+  .pu-sidenav__coming {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pu-space-2);
+    inline-size: 100%;
+    block-size: var(--pu-control-md);
+    margin: 0;
+    padding-block: 0;
+    padding-inline: var(--pu-sidenav-lead) var(--pu-space-2);
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    background: transparent;
+    color: inherit;
+    font: var(--pu-weight-name) var(--pu-type) / 1.35 var(--pu-font-sans);
+    text-align: start;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: var(--pu-cursor-arrow);
+  }
+
+  .pu-sidenav__coming {
+    inline-size: var(--pu-sidenav-row);
+  }
+
+  .pu-sidenav__find,
+  .pu-sidenav__item {
+    transition:
+      color var(--pu-duration-fast) var(--pu-ease-colour),
+      background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-sidenav__find {
+    background: var(--pu-well);
+    color: var(--pu-ink-3);
+
+    &:hover {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-2);
+    }
+
+    &:active {
+      background: var(--pu-press);
+      transition: none;
+    }
+  }
+
+  .pu-sidenav__item {
+    /* A place whose menu is its own opens it under a held finger; one with none keeps the system's own on a link. */
+    &[data-own] {
+      -webkit-touch-callout: none;
+    }
+
+    &:hover {
+      background: var(--pu-well-hover);
+      color: var(--pu-ink-1);
+    }
+
+    &:active {
+      background: var(--pu-press);
+      transition: none;
+    }
+
+    &[aria-current] {
+      background: var(--pu-fill-3);
+      color: var(--pu-ink-1);
+    }
+
+    &:is([aria-disabled], :disabled) {
+      background: transparent;
+      color: var(--pu-ink-off);
+    }
+  }
+
+  .pu-sidenav__sign {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--pu-icon-md);
+    block-size: var(--pu-icon-md);
+    color: var(--pu-ink-3);
+    line-height: 1;
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    & > :is(svg, img) {
+      inline-size: var(--pu-icon-md);
+      block-size: var(--pu-icon-md);
+    }
+
+    & > img {
+      border-radius: var(--pu-radius-xs);
+      object-fit: cover;
+    }
+
+    /* The first letter of a place with no sign: a rail's alone. Among others with one it keeps their room. */
+    &[data-letter] {
+      display: none;
+    }
+
+    &[data-letter="room"] {
+      display: grid;
+      visibility: hidden;
+    }
+  }
+
+  .pu-sidenav__find > .pu-sidenav__sign,
+  .pu-sidenav__item:is(:hover, [aria-current], [aria-disabled], :disabled) > .pu-sidenav__sign {
+    color: inherit;
+  }
+
+  .pu-sidenav__word {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* Its words take their own direction (dir="auto") and still stand at the row's start. Chrome knows the value by its
+       prefix alone. */
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+
+  /* Its name's field stands where the words were, on their first letter. */
+  .pu-sidenav__field {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    inline-size: 0;
+    block-size: calc(100% - var(--pu-space-1));
+    margin-inline: calc(-1 * var(--pu-space-1));
+    padding: 0 var(--pu-space-1);
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: var(--pu-ground-sunken);
+    color: var(--pu-ink-1);
+    font: inherit;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* In lines as tall as the words', so that they stand on one baseline. */
+  .pu-sidenav__keys {
+    display: flex;
+    flex: none;
+
+    & .pu-keyhint {
+      line-height: calc(1.35 * var(--pu-type));
+    }
+  }
+
+  .pu-sidenav__count {
+    flex: none;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: calc(1.35 * var(--pu-type));
+  }
+
+  /* A true pill: with one figure, a circle. */
+  .pu-sidenav__badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-inline-size: 16px;
+    block-size: 16px;
+    padding-inline: 4px;
+    border-radius: 8px;
+    corner-shape: round;
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-title) 10px / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-sidenav__dot {
+    flex: none;
+    inline-size: var(--pu-sidenav-dot);
+    block-size: var(--pu-sidenav-dot);
+    background-color: var(--pu-accent);
+  }
+
+  .pu-sidenav__badge + .pu-sidenav__dot {
+    display: none;
+  }
+
+  /* -------------------------------------------------------------------------------------------------- a rail */
+
+  @container pu-sidenav (max-width: 120px) {
+    .pu-sidenav__head,
+    .pu-sidenav__foot {
+      flex-direction: column;
+    }
+
+    .pu-sidenav__head {
+      --pu-iconbutton: var(--pu-control-lg);
+    }
+
+    .pu-sidenav__fold {
+      margin-inline-start: 0;
+    }
+
+    .pu-sidenav__find,
+    .pu-sidenav__item,
+    .pu-sidenav__coming {
+      block-size: var(--pu-control-lg);
+      padding-inline: 0;
+      justify-content: center;
+    }
+
+    .pu-sidenav__nav:not([data-live]) .pu-sidenav__list {
+      scroll-padding-block-end: var(--pu-control-lg);
+    }
+
+    /* Where the system draws its own bar it may take room (a Mac with a mouse): a third of a rail, and the signs of the
+       list beside it would stand off all the others. POP UI's own lies in the rail's edge. */
+    :is(.pu-sidenav__groups, .pu-sidenav__list):not([data-os="windows"] *, [data-os="linux"] *) {
+      scrollbar-width: none;
+    }
+
+    .pu-sidenav__add {
+      --pu-iconbutton: var(--pu-control-lg);
+
+      margin-inline-end: 0;
+    }
+
+    .pu-sidenav__heading {
+      block-size: auto;
+      padding: 0;
+    }
+
+    /* Out of sight and still there: a place's name, a list's heading. */
+    .pu-sidenav__word,
+    .pu-sidenav__label {
+      position: absolute;
+      flex: none;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+    }
+
+    .pu-sidenav__keys,
+    .pu-sidenav__count,
+    .pu-sidenav__badge {
+      display: none;
+    }
+
+    .pu-sidenav__sign[data-letter] {
+      display: grid;
+      visibility: visible;
+      font-weight: var(--pu-weight-title);
+      text-transform: uppercase;
+    }
+
+    /* At the sign's top end, clear of it. */
+    .pu-sidenav__dot,
+    .pu-sidenav__badge + .pu-sidenav__dot {
+      position: absolute;
+      inset-block-start: calc(50% - var(--pu-icon-md) / 2 - var(--pu-sidenav-dot) / 2);
+      inset-inline-end: calc(50% - var(--pu-icon-md) / 2 - var(--pu-sidenav-dot) / 2);
+      display: block;
+    }
+  }
+
+  /* No side: nothing of it is reached or read, and its lists keep the place they were scrolled to. */
+  @container pu-sidenav (max-width: 1px) {
+    .pu-sidenav__nav {
+      visibility: hidden;
+    }
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-sidenav-shell__main {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-sidenav__find {
+      border: 1px solid ButtonText;
+    }
+
+    /* Kept as it is, or the browser lays a plate of the ground's colour under the words, and the words are that colour. */
+    .pu-sidenav__item[aria-current] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-sidenav__item[aria-current] :is(.pu-sidenav__sign, .pu-sidenav__count, .pu-sidenav__badge) {
+      background: transparent;
+      color: HighlightText;
+    }
+
+    .pu-sidenav__item:is([aria-disabled], :disabled) {
+      color: GrayText;
+    }
+
+    /* A picture is left as it is: one made of a ground's colour would be gone, and in a rail its place with it. */
+    .pu-sidenav__sign[data-picture] {
+      forced-color-adjust: none;
+    }
+
+    .pu-sidenav__badge {
+      border: 1px solid;
+    }
+
+    .pu-sidenav__dot {
+      background-color: Highlight;
+    }
+
+    .pu-sidenav__item[aria-current] .pu-sidenav__dot {
+      background-color: HighlightText;
+    }
+  }
+}
