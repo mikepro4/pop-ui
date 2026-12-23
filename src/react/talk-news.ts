@@ -3,7 +3,7 @@
 //
 // It has to remember. A turn that has left may come back (Back to here, taken back again) and is not news then; but its id
 // may also be given to another turn that comes in its place, and that one is. So of a turn that has left, its id stays and
-// a number worked out from its words: some eighty bytes, however long it was.
+// a number worked out from its words: some sixty bytes, however long it was.
 import type { Turn } from './talk-model.ts';
 
 export type News = {
