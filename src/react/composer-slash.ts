@@ -199,10 +199,13 @@ export function useSlash(options: SlashOptions): Slash {
     },
     typed(event) {
       const el = field.current;
+      const words = message.now();
+      // (A message that was sent and stood there has just left before it, and the field is drawn after this.)
+      const caret = el?.value === words ? el.selectionStart : words.length;
       // A slash the hand has typed, at the very start: a paste, an input method and the browser's undo tell of themselves by
       // another name. (Words let go on the field, or put back in it, come as typing does.)
-      if (!entries.some(isItem) || message.isAdding() || event.inputType !== 'insertText' || el?.selectionStart !== 1 || !el.value.startsWith('/')) return;
-      setOpen({ rest: el.value.slice(1), way: [] });
+      if (!entries.some(isItem) || message.isAdding() || event.inputType !== 'insertText' || caret !== 1 || !words.startsWith('/')) return;
+      setOpen({ rest: words.slice(1), way: [] });
       setLit(null);
     },
     close,

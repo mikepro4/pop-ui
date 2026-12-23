@@ -33,6 +33,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { ArrowUpIcon, ClockIcon, CloseIcon, ExpandIcon, PlusIcon, StopIcon } from '../icons/icons.ts';
 import { useAboveKeyboard } from './above-keyboard.ts';
 import { announce } from './announce.ts';
@@ -71,17 +72,24 @@ export type ComposerProps = (Controlled<string> | { value?: undefined; defaultVa
   /**
    * Told as often as the text changes: for a letter, a paste, a draft that has come back, a line of the list under "/"
    * that took the slash away. With `value` the application gives it back; what the person types is drawn at once whether
-   * it does or not, and a value that it was not told in the last five seconds takes the field's place.
+   * it does or not, and a value that it was not told in the last five seconds takes the field's place. (So a text that the
+   * application changes, to capitals say, is given back at once: later it would take what has been typed meanwhile.)
    */
   onChange?(text: string): void;
   /**
-   * A message, by ↵ or by Send: its text and its attachments, once. Never while `held`, nor with nothing to send. With
-   * `value`, the application empties the field by giving "", once for each message, as it takes it or as it has answered
-   * it (what was typed after the message stays); without it the field empties itself. A message that was not taken stays,
-   * or comes back: answer `false`, or give a promise that fails.
+   * A message, by ↵ or by Send: its text and its attachments, once. Never while `held`, nor with nothing to send.
+   *
+   * With `value`, the application empties the field by giving "", once for each message, as it takes it or within five
+   * seconds of its answer. Until then the message may stand there, but it is not sent again, and it leaves as the next one
+   * begins: what is typed after it is a message of its own. Without `value` the field empties itself.
+   *
+   * A message that was not taken is in the field again, over what was typed since: answer `false`, or give a promise of
+   * `false`. (A promise that fails does the same, and the browser reports what it failed with.) What went along with it is
+   * the application's to give back.
    */
   onSend(message: ComposerSend): void;
-  /** What is sent along with the text: a chip for each thing, first in the box. */
+  /** What is sent along with the text: a chip for each thing, first in the box. What is shown is what is sent: take off what
+   *  has gone along as the message is taken, or it goes with the next one too. */
   attachments?: readonly Attachment[];
   /** The × of a chip. Left out, the chips have none. */
   onRemoveAttachment?(id: string): void;
@@ -115,8 +123,10 @@ export type ComposerProps = (Controlled<string> | { value?: undefined; defaultVa
   placeholder?: string;
   /** The most lines the field is tall: a longer text scrolls in it. Default 6. */
   lines?: number;
-  /** Keeps what is typed for the session under this name, so that a reload finds it. Another name is another text: a name
-   *  for each chat. */
+  /** Keeps what is typed for the session under this name, so that a reload finds it. A page that shows more than one chat
+   *  needs a name for each: another name is another text, and a message that fails goes back to the chat of its name. A new
+   *  chat has none until it has one of its own: what is typed after its first message goes on under that. (A message that was
+   *  on its way as the page was loaded again is no draft: whether it was taken is the application's to ask.) */
   draftKey?: string;
   /** The field's name. Default: "Message". */
   label?: string;
@@ -149,7 +159,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const { text } = message;
 
   // ------------------------------------------------------------------------------------------- Send and Stop
-  const is = working && onStop !== undefined && !text.trim() ? 'stop' : 'send';
+  const is = working && onStop !== undefined && !message.next.trim() ? 'stop' : 'send';
   const off = is === 'send' && (held !== undefined || !message.ready);
   const drawn = useRef<{ is: typeof is; before: typeof is; since: number }>({ is, before: is, since: Number.NEGATIVE_INFINITY });
   const typing = useRef(false);
@@ -168,11 +178,12 @@ export function Composer(props: ComposerProps): JSX.Element {
       return;
     }
     // At a word of an input method's, Send ends the word first, as leaving the field does: else the word would still be
-    // the method's to put into a field that has been emptied.
+    // the method's to put into a field that has been emptied. (What the application makes of the word is drawn then, and is
+    // what is sent.)
     const el = field.current;
     if (el && message.isComposing()) {
       ending.current = true;
-      el.blur();
+      flushSync(() => el.blur());
       ending.current = false;
       el.focus({ preventScroll: true });
     }
@@ -242,7 +253,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       else leave(element);
       return;
     }
-    if (key === 'ArrowUp' && bare && !message.now()) {
+    if (key === 'ArrowUp' && bare && !message.next) {
       const last = props.onEditLast?.();
       if (typeof last === 'string' && last) {
         event.preventDefault();

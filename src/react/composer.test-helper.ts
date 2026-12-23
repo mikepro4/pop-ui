@@ -6,8 +6,9 @@
 //   late      the same, but only when the test says that time has passed (`tick`): a store, a worker, a server
 //   never     `value` stays "" whatever the field tells: the application listens and gives nothing back
 //   own       no `value`: the field keeps its own text
+//   a number  like "late", but by itself, and only what came last in so many ms: a store that draws no oftener
 import { dom } from './dom.test-helper.ts';
-import { act, createElement as h, useState, type ReactNode } from 'react';
+import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import type { ComposerProps, ComposerSend } from './composer.ts';
 import { Composer } from './composer.ts';
 import { ComposerHousingContext, type ComposerHousing } from './composer-housing.ts';
@@ -38,6 +39,8 @@ export function handIn(field: () => HTMLTextAreaElement) {
    *  by a script ends both, as in Chrome. */
   let undo: { text: string; at: number }[] = [];
   let redo: { text: string; at: number }[] = [];
+  /** The input method's word. */
+  let word = '';
   const sync = (): void => {
     if (!scripted.delete(field())) return;
     undo = [];
@@ -112,7 +115,8 @@ export function handIn(field: () => HTMLTextAreaElement) {
     type(words: string): void {
       for (const letter of words) key(letter === '\n' ? 'Enter' : letter, letter === '\n' ? { shiftKey: true } : {});
     },
-    paste: (words: string) => put(words, 'insertFromPaste'),
+    /** (`data` null: a browser may say that something was pasted, and not what.) */
+    paste: (words: string, data: string | null = words) => put(words, 'insertFromPaste', data),
     /** The whole text chosen and cut. */
     clear(): void {
       const { text, from } = place();
@@ -122,16 +126,24 @@ export function handIn(field: () => HTMLTextAreaElement) {
       redo = [];
       tell('', 0, 'deleteByCut', null);
     },
+    /** A word the browser corrects by itself: `text` is what there is then. */
+    correct: (text: string): void => tell(text, text.length, 'insertReplacementText', null),
     /** The word of an input method, as it stands so far; it takes the place of the one before it. */
     compose(words: readonly string[]): void {
       sync();
+      word = words.at(-1) ?? '';
       const { text, from } = place();
       act(() => void field().dispatchEvent(new dom.Event('compositionstart', { bubbles: true })));
       undo.push({ text, at: from });
       for (const word of words) tell(text.slice(0, from) + word + text.slice(from), from + word.length, 'insertCompositionText', word, true);
     },
-    /** Its word is finished. */
-    finish: () => act(() => void field().dispatchEvent(new dom.Event('compositionend', { bubbles: true }))),
+    /** Its word is finished. (Some take the word before it into theirs, and say so.) */
+    finish: (said = word) =>
+      act(() => {
+        const event = new dom.Event('compositionend', { bubbles: true });
+        Object.defineProperty(event, 'data', { value: said });
+        field().dispatchEvent(event);
+      }),
     /** How many steps the browser could undo now. */
     steps: (): number => {
       sync();
@@ -192,6 +204,11 @@ export function pressOn(el: Element, more: Press = {}): boolean {
 const listening = new Set<() => void>();
 /** For afterEach: nothing of a test is left, its drafts neither. */
 export function tidy(): void {
+  // (An application may have to empty its value yet for a message whose field has closed. It does so now: the next test's
+  // owes nothing.)
+  cleanup();
+  const c = chat({ value: 'x' });
+  while (c.value()) c.give('');
   cleanup();
   for (const stop of listening) stop();
   listening.clear();
@@ -200,11 +217,13 @@ export function tidy(): void {
   if (region) region.textContent = '';
 }
 
-/** A chat's field in a page, and all that the page heard of it. */
-export function chat(props: Given = {}, way: Way = 'at once', more: { housing?: ComposerHousing; round?: (node: ReactNode) => ReactNode; beside?: ReactNode; os?: 'mac' | 'windows' } = {}) {
+/** A chat's field in a page, and all that the page heard of it. (`strict`: the page is under React's strict mode, which runs
+ *  the effects of a part twice only where all that is drawn with it is.) */
+export function chat(props: Given = {}, way: Way | number = 'at once', more: { housing?: ComposerHousing; round?: (node: ReactNode) => ReactNode; beside?: ReactNode; os?: 'mac' | 'windows'; strict?: boolean } = {}) {
   dom.document.documentElement.setAttribute('data-os', more.os ?? 'mac');
   const heard = { sent: [] as ComposerSend[], changes: [] as string[], stops: 0, keys: [] as string[] };
   const late: (() => void)[] = [];
+  let last: (() => void) | undefined;
   let set: (next: Given) => void = () => {};
   let house: (next: ComposerHousing | undefined) => void = () => {};
   let give: (next: string) => void = () => {};
@@ -223,6 +242,15 @@ export function chat(props: Given = {}, way: Way = 'at once', more: { housing?: 
     const answer = (next: string): void => {
       if (way === 'at once') setText(next);
       else if (way === 'late') late.push(() => setText(next));
+      else if (typeof way === 'number') {
+        // (The clock moves inside `act`.)
+        if (!last)
+          setTimeout(() => {
+            last?.();
+            last = undefined;
+          }, way);
+        last = () => setText(next);
+      }
     };
     give = answer;
     const all = {
@@ -250,7 +278,7 @@ export function chat(props: Given = {}, way: Way = 'at once', more: { housing?: 
   };
   dom.addEventListener('keydown', listen);
   listening.add(() => dom.removeEventListener('keydown', listen));
-  const t = mountTree(h(Page));
+  const t = mountTree(more.strict ? h(StrictMode, null, h(Page)) : h(Page));
   const field = (): HTMLTextAreaElement => t.q<HTMLTextAreaElement>('.pu-composer__input');
   return {
     ...t,

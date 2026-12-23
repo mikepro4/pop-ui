@@ -295,6 +295,25 @@ test('while an answer is made, Send is Stop in the same place, and Send again wi
   assert.equal(c.is(), 'Send');
 });
 
+test('while a message that was sent still stands in the field nothing is typed there: Send is Stop, and ↑ asks for the last one', () => {
+  // An application that empties its value once its server has answered, and it has not.
+  const c = chat({ onSend: (() => (c.set({ working: true }), true)) as never, onEditLast: () => 'the last one' });
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  assert.deepEqual([c.text(), c.is(), c.button().getAttribute('aria-disabled')], ['go', 'Stop', null]);
+  pass(SECOND_MS);
+  pressOn(c.button());
+  assert.deepEqual([c.heard.stops, words(c)], [1, ['go']]);
+  c.type('o');
+  assert.deepEqual([c.text(), c.is()], ['o', 'Send after this answer'], 'and what is typed is the next one');
+  c.key('Backspace');
+  c.type('on');
+  c.key('Enter');
+  c.key('ArrowUp');
+  assert.equal(c.text(), 'the last one');
+});
+
 test('without onStop there is no Stop, and a text is sent after the answer', () => {
   const c = chat({ working: true, onStop: undefined });
   assert.deepEqual([c.is(), c.button().getAttribute('aria-disabled')], ['Send after this answer', 'true']);
