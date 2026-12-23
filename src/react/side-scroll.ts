@@ -6,28 +6,33 @@ import { useEffect, useMemo, useRef, type DependencyList, type RefObject } from 
 import { isRtl } from './float.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
-/** Marks a scrolling row at its end (the fade then goes), in either direction. */
+/** Marks a scrolling row at its end (the fade then goes), in either direction. Empty room that the row keeps after its last
+ *  thing, given as its scroll-padding there, is its end already. */
 export function markEnd(box: HTMLElement): void {
   const travel = box.scrollWidth - box.clientWidth;
   const at = Math.abs(box.scrollLeft);
-  const end = travel <= 1 || at >= travel - 1;
+  const room = parseFloat(box.ownerDocument.defaultView?.getComputedStyle(box).scrollPaddingInlineEnd ?? '') || 0;
+  const end = travel <= 1 || at >= travel - 1 - room;
   if (end !== box.hasAttribute('data-end')) box.toggleAttribute('data-end', end);
 }
 
 /** Whether a row holds more than its room. */
 export const overflows = (box: HTMLElement): boolean => box.scrollWidth > box.clientWidth + 1;
 
-/** `item` shown whole inside the row, clear of the fade (`fade` names its token), or from its start where the row is too
- *  narrow for that; measured as drawn, so it holds in a right-to-left row and whatever margin the row stands at. */
+/** `item` shown whole inside the row, clear of the fade (`fade` names its token) and of the row's own room at its start, or
+ *  from its start where the row is too narrow for that; measured as drawn, so it holds in a right-to-left row and whatever
+ *  margin the row stands at. */
 export function showWhole(box: HTMLElement, item: Element, fade: string): void {
   if (!overflows(box)) return;
   const view = box.getBoundingClientRect();
   const it = item.getBoundingClientRect();
-  const room = parseFloat(box.ownerDocument.defaultView?.getComputedStyle(box).getPropertyValue(fade) ?? '') || 0;
+  const style = box.ownerDocument.defaultView?.getComputedStyle(box);
+  const room = parseFloat(style?.getPropertyValue(fade) ?? '') || 0;
+  const start = parseFloat(style?.paddingInlineStart ?? '') || 0;
   const rtl = isRtl(box);
   // The fade stands at the end the row scrolls toward: room is kept for it there.
-  const left = view.left + (rtl ? room : 0);
-  const right = view.right - (rtl ? 0 : room);
+  const left = view.left + (rtl ? room : start);
+  const right = view.right - (rtl ? start : room);
   if (it.width > right - left) box.scrollLeft += rtl ? it.right - right : it.left - left;
   else if (it.left < left) box.scrollLeft -= left - it.left;
   else if (it.right > right) box.scrollLeft += it.right - right;
