@@ -464,6 +464,15 @@ test('the keys that scroll the list are not the page’s too; what is typed in a
   assert.deepEqual(heard.splice(0), ['End']);
 });
 
+test('nor are they where React’s root is the document itself, and the page listens on it too', () => {
+  const s = stage(HISTORY);
+  const heard: string[] = [];
+  // (The root of this test is a box: what listens on that very box, once it is drawn, is the page.)
+  s.host.addEventListener('keydown', (event) => heard.push((event as KeyboardEvent).key));
+  for (const name of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', 'k']) typeKey(s.log, name);
+  assert.deepEqual(heard, ['k']);
+});
+
 test('End goes to the latest, and follows it', () => {
   const s = stage(HISTORY);
   act(() => s.scroll(-500));

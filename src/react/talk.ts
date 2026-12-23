@@ -348,8 +348,10 @@ export function Talk(props: TalkProps): JSX.Element {
         return;
       }
       if (!SCROLLS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      // They scroll the list, and are not also a shortcut of the page round it.
+      // They scroll the list, and are not also a shortcut of the page round it. (React hears them at its root, and where that is
+      // the document, the page listens there too.)
       event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
       if (event.key !== 'End') return;
       event.preventDefault();
       talk.follower?.toEnd();
