@@ -104,7 +104,8 @@ export function Ruler(props: RulerProps): JSX.Element | null {
     backgroundPosition: `${INSET}px 100%`,
     backgroundRepeat: 'no-repeat',
   };
-  const said = words.atFrame(seconds(tl.time), Math.round(tl.time * fps));
+  // What stands at the moment is in its value: the playhead scrubbed or stepped to a marker is said to be there.
+  const said = [words.atFrame(seconds(tl.time), Math.round(tl.time * fps)), ...tl.says(tl.time)].join(', ');
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const step = event.shiftKey ? 10 / fps : 1 / fps;
     const now = tl.bus.now();

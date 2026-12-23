@@ -187,6 +187,8 @@ export type TimelineShared = {
   /** Says a commit of the part's own aloud as the Timeline says its own: its label, the moment it came to, and what
    *  there is to say of that moment ("Move marker, 2.50 seconds, on the beat"). */
   say(label: string, t: number): void;
+  /** What the parts on the moments have to say of a moment ("at Lands", "on the beat"), for what tells a moment itself. */
+  says(t: number): readonly string[];
 };
 
 export const TimelineContext = createContext<TimelineShared | null>(null);

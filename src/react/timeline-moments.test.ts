@@ -95,7 +95,10 @@ function editor(brought: TimelineAddition | ReactElement | null, extra: Partial<
           told.keys.push(c.value[0]!.t);
           setRows((now) => applyMoves(now, c.value) as TimelineRow[]);
         },
-        onBarCommit: (c) => void told.bars.push(c.value.from),
+        onBarCommit: (c) => {
+          told.bars.push(c.value.from);
+          setRows((now) => now.map((row) => (row.kind === 'bar' && row.id === c.value.row ? { ...row, from: c.value.from, to: c.value.to } : row)));
+        },
         ...extra,
       },
       h(Timeline.Ruler),
@@ -217,6 +220,42 @@ test('a key and a bar hold to what a part brings beside their own; what it says 
   assert.equal(m.find('[data-held] [data-pu-tag]')!.textContent, '1.00 s · on the half');
   await act(async () => pointer(dom, 'pointerup', xAt(0.75) + 0.5 * PPS + 4));
   assert.deepEqual(told.bars, [1]);
+  assert.equal(said(), 'Move bar, 1.00 seconds, on the half', 'a bar says where it has come to as a key does');
+  // By the edge that was moved; and where there is nothing to say of a moment, what was done is all that is said.
+  const pull = async (on: Element, from: number, to: number): Promise<string> => {
+    await act(async () => pointer(on, 'pointerdown', xAt(from)));
+    await move(xAt(from) + 20);
+    await move(xAt(to));
+    await act(async () => pointer(dom, 'pointerup', xAt(to)));
+    return said();
+  };
+  const title = (): Element => m.find('[data-pu-bar="title"]')!;
+  assert.equal(await pull(title().querySelector('[data-edge="end"]')!, 2, 2.5), 'Bar end, 2.50 seconds, on the half');
+  assert.equal(await pull(title().querySelector('[data-edge="start"]')!, 1, 0.5), 'Bar start, 0.50 seconds, on the half');
+  // By the arrows the same. (Each step says other words than the one before: the same are written a moment later.)
+  const step = async (name: string): Promise<string> => {
+    await act(async () => (title() as HTMLElement).focus());
+    await act(async () => {
+      key(title(), 'keydown', name);
+      key(title(), 'keyup', name);
+    });
+    return said();
+  };
+  assert.deepEqual([await step('ArrowRight'), await step('ArrowLeft')], ['Move bar', 'Move bar, 0.50 seconds, on the half']);
+  assert.equal(await pull(title(), 0.75, 0.75 + 5 / FPS), 'Move bar');
+});
+
+test('the ruler says of the playhead’s moment what there is to say of it, wherever it was brought from', async () => {
+  const half = (t: number): number => Math.round(t * 2) / 2;
+  const { m } = editor({ targets: (t) => [{ kind: 'beat', t: half(t) }], says: (t) => (Math.abs(t - half(t)) < 1e-9 ? 'on the half' : null) });
+  const ruler = m.find('.pu-timeline__ruler')!;
+  await act(async () => pointer(ruler, 'pointerdown', xAt(2.5) - 5));
+  await act(async () => pointer(dom, 'pointerup', xAt(2.5) - 5));
+  assert.equal(ruler.getAttribute('aria-valuetext'), '2.50 seconds, frame 60, on the half');
+  await act(async () => key(ruler, 'keydown', 'ArrowRight'));
+  assert.equal(ruler.getAttribute('aria-valuetext'), '2.54 seconds, frame 61');
+  await act(async () => key(ruler, 'keydown', 'ArrowLeft'));
+  assert.equal(ruler.getAttribute('aria-valuetext'), '2.50 seconds, frame 60, on the half');
 });
 
 /** A part that brings beats of three to a bar, the first of them at `from`, at the Timeline's tempo; `heard` is what it was given back. */

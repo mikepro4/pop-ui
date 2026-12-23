@@ -1053,6 +1053,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const tagSays = (t: number): string => sayings(t).map((said) => ` · ${said}`).join('');
   /** A commit said aloud with where it came to. */
   const say = (label$: string, t: number): void => announce([`${label$}, ${seconds(t)} ${messages.units.s ?? ''}`.trim(), ...sayings(t)].join(', '), root.current?.ownerDocument);
+  /** A bar's: where it came to is said when there is something to say of it. */
+  const sayBar = (label$: string, t: number): void => (sayings(t).length ? say(label$, t) : announce(label$, root.current?.ownerDocument));
   const snapRef = useRef(snapping);
   snapRef.current = snapping;
 
@@ -1322,7 +1324,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             }
             const label$ = g.edge === 'move' ? words.moveBar : g.edge === 'start' ? words.barStart : words.barEnd;
             p.onBarCommit?.({ value: span, from, gesture: at.gesture, label: label$ });
-            announce(label$, root.current?.ownerDocument);
+            sayBar(label$, g.edge === 'end' ? span.to : span.from);
             return;
           }
           if (g.kind === 'marquee') {
@@ -2017,7 +2019,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     const bar = n.bar && rowIndex.has(n.bar.value.row) && n.bar.value.from !== n.bar.from.from ? n.bar : null;
     if (bar) {
       p.onBarCommit?.({ value: bar.value, from: bar.from, gesture: n.gesture, label: words.moveBar });
-      announce(words.moveBar, root.current?.ownerDocument);
+      sayBar(words.moveBar, bar.value.from);
     }
   };
   const onKeyUp = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -2261,6 +2263,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       pull: (what: Dragged, moving: ReadonlySet<string>, within: HTMLElement) => calls.current.pull(what, moving, within),
       scrub: (press: PointerEvent) => calls.current.scrub(press),
       say: (label$: string, t: number) => calls.current.say(label$, t),
+      says: sayings,
     }),
     [],
   );
