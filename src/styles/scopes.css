@@ -246,6 +246,15 @@
     --pu-answerer-pad: 7px 8px;
     /* The circle a step's number stands in. */
     --pu-stepscard-number: 22px;
+    /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+       the round button that opens it. */
+    --pu-chat-head: 40px;
+    --pu-chat-line: 28px;
+    --pu-chat-window: flex;
+    --pu-chatbutton-size: 40px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 40px;
+    --pu-chatlist-naming: 12px;
     /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
        room from the box to the read-out, which stands clear of the squares. */
     --pu-selection-handle: 8px;
@@ -467,6 +476,15 @@
     --pu-suggestions-pad: 12px;
     --pu-answerer-pad: 10px 11px;
     --pu-stepscard-number: 22px;
+    /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+       the round button that opens it. */
+    --pu-chat-head: 44px;
+    --pu-chat-line: 32px;
+    --pu-chat-window: flex;
+    --pu-chatbutton-size: 48px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 48px;
+    --pu-chatlist-naming: 13px;
     /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
        room from the box to the read-out, which stands clear of the squares. */
     --pu-selection-handle: 8px;
@@ -689,6 +707,15 @@
     --pu-suggestions-pad: 16px;
     --pu-answerer-pad: 13px 14px;
     --pu-stepscard-number: 32px;
+    /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+       the round button that opens it. */
+    --pu-chat-head: 44px;
+    --pu-chat-line: 44px;
+    --pu-chat-window: none;
+    --pu-chatbutton-size: 56px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 56px;
+    --pu-chatlist-naming: 16px;
     /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
        room from the box to the read-out, which stands clear of the squares. */
     --pu-selection-handle: 13px;
@@ -909,6 +936,15 @@
       --pu-suggestions-pad: 16px;
       --pu-answerer-pad: 13px 14px;
       --pu-stepscard-number: 32px;
+      /* A chat's window: its head, and the line over its folded field; under a finger there is no window, but a sheet. And
+         the round button that opens it. */
+      --pu-chat-head: 44px;
+      --pu-chat-line: 44px;
+      --pu-chat-window: none;
+      --pu-chatbutton-size: 56px;
+      /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+      --pu-chatlist-row: 56px;
+      --pu-chatlist-naming: 16px;
       /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
          room from the box to the read-out, which stands clear of the squares. */
       --pu-selection-handle: 13px;

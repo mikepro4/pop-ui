@@ -16,6 +16,8 @@ import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
+import { Chat } from './chat.ts';
+import { ChatList } from './chat-list.ts';
 import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
@@ -242,6 +244,15 @@ const STAGES: Stage[] = [
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
   { part: 'ValueRange', file: 'value-range.ts', on: '.pu-range', keys: '.pu-range__end', opens: 'row', tree: () => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], onCommit: noop }) },
   { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { ...NUMBER, look: 'track' }) },
+  { part: 'ChatList, a chat', file: 'chat-list.ts', on: '.pu-chatlist__row', keys: null, tree: () => h(ChatList, { label: 'Own', chats: [{ id: 'a', title: 'Opening', group: 'today' }], groups: [], onOpen: noop, onRename: noop }) },
+  {
+    part: 'Chat, its head',
+    file: 'chat-parts.ts',
+    on: '.pu-chat__head',
+    keys: null,
+    desk: true,
+    tree: () => h(Chat, { label: 'Own', title: 'Opening', housing: 'floating', onHousing: noop, composer: h(Composer, { onSend: noop }), children: null } as never),
+  },
 ];
 /** Parts in other states, where a finger rests on every kind of place too: off, only read, or given a menu with no lines. */
 const STATES: Pick<Stage, 'part' | 'tree'>[] = [
