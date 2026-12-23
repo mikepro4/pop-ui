@@ -9,13 +9,15 @@ import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useContext, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { AREA, areaOf, click, down, drag, drawnAt, FITTED, FRAME, layArea, move, onPage, rest, turnWheel, up } from './canvas.test-helper.ts';
+import { AREA, areaOf, click, down, drag, drawnAt, FITTED, FRAME, layArea, lookFor, move, onPage, rest, turnWheel, up } from './canvas.test-helper.ts';
 import { CanvasContext, type CanvasKit } from './canvas-context.ts';
+import { fromPage, toUnits, type Look, type Point } from './canvas-math.ts';
 import { ORDER, type Grab, type Spot, type Taker } from './canvas-press.ts';
 import { CanvasView, type HowSeen } from './canvas-view.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import type { View } from './frame-view.ts';
+import { fakeResize } from './frame.test-helper.ts';
 import { Popover } from './popover.ts';
 import { TextField } from './text-field.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -32,6 +34,8 @@ afterEach(() => {
 });
 
 const near = (a: number, b: number, by = 1e-6): boolean => Math.abs(a - b) <= by;
+/** The place of the frame that is drawn at a place of the page. */
+const onUnits = (at: Point, look: Look): Point => toUnits(fromPage(at, AREA), look);
 const gestureNow = (): string | null => dom.document.documentElement.getAttribute('data-pu-gesture');
 const FINGER = { pointerType: 'touch', pointerId: 5 };
 const OTHER = { pointerType: 'touch', pointerId: 6 };
@@ -536,19 +540,124 @@ async function beside(kept: (s: Stage) => void): Promise<Stage> {
 }
 const WAYS = { 'a mouse, pressed': [{}, 0], 'a mouse, dragged': [{}, 60], 'a finger, pressed': [FINGER, 0], 'a finger, dragged': [FINGER, 60] } as const;
 
-test('a press is on what was seen there; it acts when what was typed is kept, on a picture that stands still', async () => {
+test('a press is on what was seen there; it acts when what was typed is kept, on a picture that stands still: a zoom among that comes as the hand lets go', async () => {
   for (const [name, [how, by]] of Object.entries(WAYS)) {
     const s = await beside(() => s.kit.surface.zoomTo(2));
     const asked: Spot[] = [];
     s.take({ press: (spot) => (s.heard.push('asked'), asked.push(spot), noted(s, 'thing', { begin: () => void s.heard.push(`begins at ${drawnAt().scale}`) })) });
     const [seen, to] = [onPage({ x: 700, y: 400 }), { x: onPage({ x: 700, y: 400 }).x + by, y: 300 }];
     await (by ? drag([seen, to], how) : click(seen, how));
-    assert.deepEqual(s.heard.slice(0, 4), ['asked', 'kept', 'begins at 2', by ? 'thing start' : 'thing tap'], name);
+    assert.deepEqual(s.heard.slice(0, 4), ['asked', 'kept', 'begins at 1', by ? 'thing start' : 'thing tap'], name);
     assert.ok(asked.length === 1 && near(asked[0]!.at.x, 700) && near(asked[0]!.at.y, 400), name);
-    // What is dragged stays under the pointer, wherever the zoom has taken it.
-    if (by) assert.ok(near(onPage(s.spots.at(-1)!.at).x, to.x) && near(onPage(s.spots.at(-1)!.at).y, to.y), name);
+    // What is dragged goes as far as the hand does.
+    if (by) assert.ok(near(s.spots.at(-1)!.at.x, 700 + by) && near(s.spots.at(-1)!.at.y, 400 + to.y - seen.y), name);
+    await wait(400);
+    assert.equal(drawnAt().scale, 2, name);
     cleanup();
   }
+});
+
+test('while a hand is on the picture only it moves the picture: a view, or a zoom, that its press has brought waits until it lets go, however it does', async () => {
+  const VIEW: View = { zoom: 3 / FITTED, x: 0.3, y: 0.6 };
+  const ASKED: Record<string, [ask: (s: Stage) => void, then: View]> = {
+    'a view given': [(s) => s.show(VIEW), VIEW],
+    'a zoom': [(s) => s.kit.surface.zoomTo(2), { zoom: 2 / FITTED, x: 0.5, y: 0.5 }],
+    'a step of the zoom': [(s) => s.kit.surface.step(false), { zoom: 0.75 / FITTED, x: 0.5, y: 0.5 }],
+    'the whole picture': [(s) => s.kit.surface.fit(), { zoom: 1, x: 0.5, y: 0.5 }],
+    'what is chosen': [(s) => assert.ok(s.kit.surface.zoomToSelection()), { zoom: 8 / FITTED, x: 0.5, y: 0.5 }],
+  };
+  for (const [what, [ask, then]] of Object.entries(ASKED))
+    for (const [name, [how, by]] of Object.entries(WAYS))
+      for (const esc of by ? [false, true] : [false]) {
+        const words = `${what}, ${name}${esc ? ', Esc' : ''}`;
+        const s = stage();
+        s.kit.surface.selection(() => ({ x: 950, y: 530, w: 20, h: 20 }));
+        s.take({ press: () => noted(s, 'thing', { begin: () => ask(s) }) });
+        const [was, from] = [drawnAt(), { x: 500, y: 300 }];
+        await down(from, how);
+        if (by) await move({ x: from.x + 4 + by, y: from.y }, how);
+        await frame();
+        assert.deepEqual([drawnAt(), s.views.length], [was, 0], words);
+        // As far as the hand, and no further.
+        if (by) assert.ok(near(s.spots.at(-1)!.at.x, onUnits(from, was).x + 4 + by), words);
+        if (esc) await act(async () => key(areaOf(), 'keydown', 'Escape'));
+        else await up({ x: from.x + (by && 4 + by), y: from.y }, how);
+        await wait(500);
+        const [now, to] = [drawnAt(), lookFor(then)];
+        assert.ok(near(now.scale, to.scale, 1e-3) && near(now.x, to.x, 1) && near(now.y, to.y, 1), `${words}: ${JSON.stringify([now, to])}`);
+        if (esc) await up(from, how);
+        cleanup();
+      }
+});
+
+test('a view given once something is dragged is the application’s own scrolling: it is there at once, and what was asked for before it is forgotten', async () => {
+  const s = stage();
+  s.take({ press: () => noted(s, 'thing', { begin: () => s.kit.surface.zoomTo(4) }) });
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+  const [was, before] = [drawnAt(), s.spots.at(-1)!];
+  await act(async () => s.show({ zoom: 1 / FITTED, x: 0.55, y: 0.5 }));
+  await frame();
+  assert.ok(near(drawnAt().x, was.x - 96) && near(s.spots.at(-1)!.at.x, before.at.x + 96), 'what is dragged goes on under the pointer');
+  await up({ x: 340, y: 300 });
+  await wait(500);
+  assert.ok(near(drawnAt().scale, 1) && near(drawnAt().x, was.x - 96), JSON.stringify(drawnAt()));
+});
+
+test('what waits for the hand: a zoom, though a wheel moves the picture under it; the last view that was given, and none where the first is given back', async () => {
+  const VIEW: View = { zoom: 3 / FITTED, x: 0.3, y: 0.6 };
+  const first = lookFor({ zoom: 1 / FITTED, x: 0.5, y: 0.5 });
+  for (const [name, [how, by]] of Object.entries(WAYS)) {
+    const play = async (begins: (s: Stage) => void, meanwhile: (s: Stage) => unknown): Promise<Stage> => {
+      const s = stage();
+      s.take({ press: () => noted(s, 'thing', { begin: () => begins(s) }) });
+      await down({ x: 500, y: 300 }, how);
+      if (by) await move({ x: 504 + by, y: 300 }, how);
+      await act(async () => void (await meanwhile(s)));
+      await up({ x: 500 + (by && 4 + by), y: 300 }, how);
+      await wait(500);
+      return s;
+    };
+    const wheel = async (): Promise<void> => {
+      turnWheel({ deltaX: 40, deltaY: 0, x: 500, y: 300 });
+      await wait(300);
+    };
+    const s = await play((s) => s.kit.surface.zoomTo(2), wheel);
+    assert.deepEqual(s.views.map(([, by]) => by), ['pan', 'keys'], name);
+    assert.ok(near(drawnAt().scale, 2) && near(drawnAt().x, 500 - 2 * (500 - first.x + 40), 1), `${name}: ${JSON.stringify(drawnAt())}`);
+    cleanup();
+    if (by) continue;
+    await play(() => {}, (s) => (s.show(VIEW), s.show({ ...VIEW, zoom: 2 / FITTED })));
+    assert.ok(near(drawnAt().scale, 2), `${name}: the last`);
+    cleanup();
+    await play(() => {}, (s) => (s.show(VIEW), s.show({ zoom: 1 / FITTED, x: 0.5, y: 0.5 })));
+    assert.deepEqual(drawnAt(), first, `${name}: none`);
+    cleanup();
+    await play(() => {}, (s) => (s.kit.surface.zoomTo(4), s.show(VIEW)));
+    assert.ok(near(drawnAt().scale, 3), `${name}: a view given after a zoom takes its place`);
+    cleanup();
+    await play(() => {}, (s) => (s.show(VIEW), s.kit.surface.step(false)));
+    assert.ok(near(drawnAt().scale, 2), `${name}: a zoom after a view goes on from it`);
+    cleanup();
+  }
+});
+
+test('a panel that comes while a wheel moves the picture under a drag: it is fitted to what is left as the hand lets go, all the same', async () => {
+  const resize = fakeResize();
+  const s = stage({ view: { zoom: 3 / FITTED, x: 0.5, y: 0.5 } });
+  s.take({ press: () => noted(s, 'thing') });
+  await drag([{ x: 300, y: 300 }, { x: 340, y: 300 }], {}, false);
+  laid.now.width -= 300;
+  resize.fire();
+  await frame();
+  const was = drawnAt();
+  turnWheel({ deltaX: 60, deltaY: 0, x: 340, y: 300 });
+  await wait(300);
+  assert.ok(near(drawnAt().x, was.x - 60, 1), 'the hand has it');
+  await up({ x: 340, y: 300 });
+  await wait(500);
+  // What was in the middle of the area it was pressed in is in the middle of what is left.
+  assert.ok(near(drawnAt().x, was.x - 60 - 150, 1), JSON.stringify([was, drawnAt()]));
+  resize.undo();
 });
 
 test('a part that goes as what was typed is kept does nothing more with the press', async () => {

@@ -93,6 +93,12 @@ export type Surface = {
   release(): void;
   /** What still eases is there. */
   land(): void;
+  /** A hand is on the picture: until `unpin`, only that hand moves it. What the press chose may open a panel beside the
+   *  picture, or a sheet under it: the picture stays where it is in the page, under the hand, and is fitted to its new area
+   *  as the hand lets go. A zoom that is asked for waits as long; a view that is given, until something is dragged
+   *  (`drags`): from then on the application may scroll the picture, and what is dragged stays under the hand. */
+  pin(drags: () => boolean): void;
+  unpin(): void;
 
   attach(area: HTMLElement, over: HTMLElement): () => void;
   /** What React gives, after each drawing of the view. */
@@ -137,6 +143,10 @@ export function createSurface(first: View = FIT): Surface {
    *  as near as it may stand, so what is under a finger is under it again as soon as it can be. A wheel has no such place. */
   let hand: { look: Look; about: Point } | null = null;
   let glide: { from: Look; to: Look; start: number | null } | null = null;
+  /** While a hand is on the picture: the frame and the area it was pinned in, whether either has another size by now, how far
+   *  the picture's corner has been moved in the area to stay where it was in the page; and what was given meanwhile, and the
+   *  zoom asked for after it. */
+  let pinned: { frame: Size; area: Area; drags: () => boolean; late: boolean; by: Point; given: View | null; then: (() => void) | null } | null = null;
   let frameAsked = 0;
   /** The frame in which the area has been measured, until it is over. */
   let measuredIn = 0;
@@ -216,8 +226,23 @@ export function createSurface(first: View = FIT): Surface {
       look = lookOf(view, frame, area);
       paintNow();
       publish();
-    } else if (before.width !== next.width || before.height !== next.height) refit({ frame, area: before });
-    else if (drawn) drawn = { ...drawn, area };
+    } else if (before.width !== next.width || before.height !== next.height) {
+      if (pinned) stay({ x: (before.left - next.left) / next.scaleX, y: (before.top - next.top) / next.scaleY });
+      else refit({ frame, area: before });
+    } else if (drawn) drawn = { ...drawn, area };
+  };
+  /** Under a hand the picture is where it was in the page, though the area's corner is not. */
+  const stay = (by: Point): void => {
+    pinned!.late = true;
+    pinned!.by = { x: pinned!.by.x + by.x, y: pinned!.by.y + by.y };
+    // The end of a change of size is said once it is seen.
+    if (going?.by === 'resize') clearTimeout(going.timer);
+    put({ ...look!, x: look!.x + by.x, y: look!.y + by.y });
+  };
+  /** Whether a zoom that is asked for waits: only the hand that is on the picture moves it. */
+  const waits = (zoom: () => void): boolean => {
+    if (pinned) pinned.then = zoom;
+    return pinned !== null;
   };
   /** The area or the frame has another size: a fitted view stays fitted, any other keeps its scale and its middle. */
   const refit = (before: { frame: Size; area: Area }): void => {
@@ -327,18 +352,18 @@ export function createSurface(first: View = FIT): Surface {
 
     step(up) {
       const from = aim();
-      if (from && area) go(zoomLook(from, nextScale(from.scale, up, fitScale(frame, area), limits), middle(), frame, area, limits), 'keys');
+      if (from && area && !waits(() => surface.step(up))) go(zoomLook(from, nextScale(from.scale, up, fitScale(frame, area), limits), middle(), frame, area, limits), 'keys');
     },
     zoomTo(scale, about) {
       const from = aim();
-      if (from && area && scale > 0) go(zoomLook(from, scale, about ? toPixels(about, from) : middle(), frame, area, limits), 'keys');
+      if (from && area && scale > 0 && !waits(() => surface.zoomTo(scale, about))) go(zoomLook(from, scale, about ? toPixels(about, from) : middle(), frame, area, limits), 'keys');
     },
     fit() {
-      if (area) go(lookOf(FIT, frame, area), 'fit');
+      if (area && !waits(surface.fit)) go(lookOf(FIT, frame, area), 'fit');
     },
     zoomToSelection() {
       const box = surface.selected();
-      if (box && area) go(lookAt(box, frame, area, limits), 'keys');
+      if (box && area && !waits(surface.zoomToSelection)) go(lookAt(box, frame, area, limits), 'keys');
       return box !== null;
     },
     selection(box, first = false) {
@@ -404,6 +429,20 @@ export function createSurface(first: View = FIT): Surface {
       glide = null;
       paintNow();
     },
+    pin(drags) {
+      if (area) pinned = { frame, area, drags, late: false, by: { x: 0, y: 0 }, given: null, then: null };
+    },
+    unpin() {
+      const was = pinned;
+      pinned = null;
+      if (!was || !area || !look) return;
+      if (was.late) {
+        look = { ...look, x: look.x - was.by.x, y: look.y - was.by.y };
+        refit(was);
+      }
+      if (was.given) surface.show(was.given);
+      was.then?.();
+    },
 
     attach(element, over) {
       const window = element.ownerDocument.defaultView;
@@ -419,7 +458,7 @@ export function createSurface(first: View = FIT): Surface {
         window.cancelAnimationFrame(frameAsked);
         window.cancelAnimationFrame(measuredIn);
         clearTimeout(going?.timer);
-        page = area = look = drawn = going = glide = hand = null;
+        page = area = look = drawn = going = glide = hand = pinned = null;
         frameAsked = measuredIn = 0;
         tellAll();
       };
@@ -430,8 +469,10 @@ export function createSurface(first: View = FIT): Surface {
       limits = nextLimits;
       frame = nextFrame;
       if (!area || !look) return;
-      if (before.width !== frame.width || before.height !== frame.height) refit({ frame: before, area });
-      else if (limited && !sameLook(holdLook(look, frame, area, limits), look)) {
+      if (before.width !== frame.width || before.height !== frame.height) {
+        if (pinned) stay({ x: 0, y: 0 });
+        else refit({ frame: before, area });
+      } else if (limited && !sameLook(holdLook(look, frame, area, limits), look)) {
         // Limits that do not hold the view where it is: it is shown held to them, as a view given past them is.
         put(holdLook(look, frame, area, limits));
         view = viewOf(look, frame, area);
@@ -440,7 +481,15 @@ export function createSurface(first: View = FIT): Surface {
     },
     show(given) {
       const next = area ? heldView(given, frame, area, limits) : given;
+      // What was given before it counts no more. The view that was told, back again, does nothing else.
+      if (pinned) pinned.given = null;
       if (area && look && sameView(next, view)) return;
+      if (pinned && !pinned.drags()) {
+        pinned = { ...pinned, given, then: null };
+        return;
+      }
+      // It is meant for the area as it is by now.
+      if (pinned) surface.pin(pinned.drags);
       view = next;
       if (!area) return;
       put(lookOf(view, frame, area));

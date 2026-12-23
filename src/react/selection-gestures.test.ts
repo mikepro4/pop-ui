@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { fakeResize } from './frame.test-helper.ts';
-import { areaOf, click, down, drawnAt, FITTED, FRAME, layArea, move, onPage, press, rest, said, turnWheel, up } from './canvas.test-helper.ts';
+import { AREA, areaOf, click, down, drawnAt, FITTED, FRAME, layArea, lookFor, move, onPage, press, rest, said, turnWheel, up } from './canvas.test-helper.ts';
 import type { Box, Point } from './canvas-math.ts';
 import { SnapContext, type SnapEdges, type Snapper } from './canvas-snap.ts';
 import type { HandleAt } from './canvas-transform.ts';
+import { FIT } from './frame-view.ts';
 import { createBoxHitTest, type BoxThing, type HitTest } from './hit-test.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 import { at, box, BOXES, boxSeen, FINGER, group, handlesSeen, mountPicture, NEST, pull, readout, round, type Picture } from './selection.test-helper.ts';
@@ -58,6 +59,82 @@ test('forty pixels at half the size are eighty units: an input a frame, one comm
   assert.deepEqual([back.dx, back.boxes], [-80, { title: box(200, 200, 400) }]);
   assert.match(gesture, /^drag:/);
   assert.equal(label, 'Move');
+});
+
+test('a press that opens something beside the picture: what it takes goes as far as the hand does, from where it stands by then', async () => {
+  // An inspector at the right, or a list at the left, takes 300 of the 1,000 px as the press chooses: a fitted picture is fitted
+  // anew, any other keeps its middle, and both stand elsewhere under a hand that has not moved.
+  for (const consumer of ['C', 'E'] as const)
+    for (const view of [FIT, { zoom: 0.5 / FITTED, x: 0.5, y: 0.5 }])
+      for (const left of [0, 300]) {
+        const words = `${consumer}, zoom ${view.zoom.toFixed(2)}, ${left ? 'at the left' : 'at the right'}`;
+        const open = (ids: string[], take: (ids: readonly string[]) => void): void => {
+          take(ids);
+          Object.assign(laid.now, { left: AREA.left + left, width: AREA.width - 300 });
+          resize.fire();
+        };
+        const p = mountPicture(consumer, {}, { view, choose: open });
+        const from = onPage(at(300, 220), laid.now);
+        await down(from);
+        const { scale } = drawnAt();
+        // A click that slips by four pixels is four pixels, not the way the picture has gone.
+        await move(at(from.x + 4, from.y));
+        assert.ok(Math.abs(p.inputs.at(-1)!.dx * scale - 4) <= scale && p.inputs.at(-1)!.dy === 0, `${words}: ${p.inputs.at(-1)!.dx}, ${p.inputs.at(-1)!.dy}`);
+        await move(at(from.x + 60, from.y + 30));
+        await up(at(from.x + 60, from.y + 30));
+        const { dx, dy } = p.commits[0]!.value;
+        assert.ok(Math.abs(dx * scale - 60) <= scale && Math.abs(dy * scale - 30) <= scale, `${words}: ${dx}, ${dy}`);
+        cleanup();
+        Object.assign(laid.now, AREA);
+      }
+  // A wheel is the hand's own: what it has under it comes along.
+  const p = mountPicture('E', {});
+  const from = onPage(at(300, 220));
+  await down(from);
+  const was = drawnAt();
+  turnWheel({ deltaX: 50, deltaY: 0, x: from.x, y: from.y });
+  await frame();
+  await move(at(from.x + 4, from.y));
+  const gone = was.x - drawnAt().x;
+  assert.ok(gone > 5 && Math.abs(p.inputs.at(-1)!.dx * was.scale - gone - 4) <= was.scale, `${gone}, ${p.inputs.at(-1)!.dx}`);
+  await up(at(from.x + 4, from.y));
+  await wait(400);
+});
+
+test('a sheet or a panel that comes in the middle of a drag, in steps: the picture stays under the hand, and is fitted to what is left of its area as the hand lets go', async () => {
+  // A panel that slides in, a page that turns, a phone's keyboard that goes: they come while the thing is in the hand already.
+  const COMES = { 'a sheet under it': [{ height: 520 }, { height: 430 }, { height: 360 }], 'a list at its left': [{ left: AREA.left + 120, width: 880 }, { left: AREA.left + 300, width: 700 }] };
+  for (const consumer of ['C', 'E'] as const)
+    for (const [what, steps] of Object.entries(COMES))
+      for (const how of [{}, FINGER])
+        for (const view of [FIT, { zoom: 0.5 / FITTED, x: 0.5, y: 0.5 }]) {
+          const words = `${consumer}, ${what}, ${how === FINGER ? 'a finger' : 'a mouse'}, zoom ${view.zoom.toFixed(2)}`;
+          const p = mountPicture(consumer, TITLE, { view });
+          const from = onPage(at(300, 220));
+          const { scale } = drawnAt();
+          const seen = (): Point => onPage(at(1000, 500), laid.now);
+          const was = seen();
+          await down(from, how);
+          await move(at(from.x + 20, from.y), how);
+          const told = p.inputs.length;
+          for (const step of steps) {
+            Object.assign(laid.now, step);
+            resize.fire();
+            await frame();
+            assert.ok(Math.abs(seen().x - was.x) < 0.51 && Math.abs(seen().y - was.y) < 0.51 && drawnAt().scale === scale, `${words}: ${JSON.stringify([was, seen()])}`);
+          }
+          assert.equal(p.inputs.length, told, `${words}: the hand has not moved`);
+          await move(at(from.x + 60, from.y + 30), how);
+          await up(at(from.x + 60, from.y + 30), how);
+          assert.deepEqual([p.commits.length, p.cancels.length], [1, 0], words);
+          const { dx, dy } = p.commits[0]!.value;
+          assert.ok(Math.abs(dx * scale - 60) <= scale && Math.abs(dy * scale - 30) <= scale, `${words}: ${dx}, ${dy}`);
+          await wait(300);
+          const [now, to] = [drawnAt(), view === FIT ? lookFor(FIT, FRAME, laid.now) : { scale, x: laid.now.width / 2 - 960 * scale, y: laid.now.height / 2 - 540 * scale }];
+          assert.ok(Math.abs(now.scale - to.scale) < 1e-6 && Math.abs(now.x - to.x) < 0.51 && Math.abs(now.y - to.y) < 0.51, `${words}: ${JSON.stringify([now, to])}`);
+          cleanup();
+          Object.assign(laid.now, AREA);
+        }
 });
 
 test('⇧ keeps a move to one way, the longer, as the hand goes and as the key is pressed and let go', async () => {
