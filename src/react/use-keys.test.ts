@@ -489,6 +489,18 @@ test('Space goes on playing after a press on the picture; a control walked to by
   assert.deepEqual(heard(), []);
 });
 
+test('a slider that is drawn on a button is no button: dragged and left, it leaves Space and ↵ to the page', () => {
+  mount([h('button', { key: 's', id: 's', type: 'button', role: 'slider' }), h('div', { key: 'p', id: 'picture' }), h(Keys, { key: 'k', bind: [says('Space', 'play'), says('↵', 'open')] })]);
+  press(find('#picture'));
+  type(at('#s'), ['', ' ', 'Space']);
+  type(at('#s'), ['', 'Enter', 'Enter']);
+  assert.deepEqual(heard(), ['play', 'open']);
+  // Walked to by ⇥, it keeps Space, as every control does.
+  type(at('#s'), ['', 'Tab', 'Tab'], { up: true });
+  type(at('#s'), ['', ' ', 'Space']);
+  assert.deepEqual(heard(), []);
+});
+
 test('a browser’s own controls keep the keys that move them: a slider its arrows, a list its letters', () => {
   mount([
     h('input', { key: 'r', id: 'r', type: 'range' }),
