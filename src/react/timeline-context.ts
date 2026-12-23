@@ -59,13 +59,16 @@ export type TimeBus = {
 };
 
 /**
- * Where the Timeline draws a part given to it as a child. `moments`: on the ruler's row beneath the playhead's flag,
- * through the lanes under the rows, and over them (markers, the span that loops, beats); one instance in each place
- * (PlaceContext says which), and one that draws nothing while there is no ruler to stand on, so its acts and its keys
- * go on. A part says so on its component (`timelinePlace`), so the Timeline imports none of them; a component of yours
- * that draws one says the same.
+ * Where the Timeline draws a part given to it as a child: a part says so on its component (`timelinePlace`), so the
+ * Timeline imports none of them, and a component of yours that draws one says the same. With none it is drawn after
+ * everything else.
+ * `moments`: on the ruler's row beneath the playhead's flag, through the lanes under the rows, and over them (markers,
+ * the span that loops, beats); one instance in each place (PlaceContext says which), and one that draws nothing while
+ * there is no ruler to stand on, so its acts and its keys go on.
+ * `view`: in place of the rows (the scenes of a film).
+ * `over`: over the ruler, beside the names and as wide as the lanes, while there are lanes (a map of the whole of them).
  */
-export type TimelinePlace = 'moments';
+export type TimelinePlace = 'moments' | 'view' | 'over';
 
 /** A tempo as the ruler draws it: beats a minute, where beat 1 falls in the timeline's own seconds, beats to a bar. */
 export type TimelineBeats = { bpm: number; first: number; perBar: number };
@@ -116,6 +119,40 @@ export type TimelinePull = {
   end(): void;
 };
 
+/**
+ * A view drawn in place of the Timeline's rows (the scenes of a film, the curves of a track). While one stands the
+ * Timeline draws neither its ruler nor its lanes; the zoom in its head, and the zoom's keys, are the view's; and the
+ * keys that act on rows have nothing to act on. Its rows, their choice, its zoom and its moment wait for their return.
+ */
+export type TimelineView = {
+  /** How near it is drawn (1: the whole of it in its room), and the nearest it goes. */
+  zoom: number;
+  most: number;
+  /** Nearer or farther by a factor (− and +), and the whole of it (⇧ 1). */
+  zoomBy(factor: number): void;
+  fit(): void;
+  /** What the folded head draws for it, where the Timeline is given no strip of its own. */
+  strip?: ReactNode;
+};
+
+/**
+ * The lanes as they stand in view, for a part that maps the whole of them: read and moved outside React, in the pixels
+ * of the lanes themselves (their two margins of 12 px among them).
+ */
+export type TimelineLanes = {
+  /** Where the view starts on the lanes, how much of them it shows, and how wide they are drawn. */
+  start(): number;
+  room(): number;
+  width(): number;
+  /** Moves the view to start there, as near as it goes. */
+  go(start: number): void;
+  /** Nearer or farther by a factor, a place of the lanes held where it is in the view; `rest`, once it is over. */
+  zoomBy(factor: number, about: number): void;
+  rest(): void;
+  /** Hears them each time they scroll, are drawn at another zoom or have another room. */
+  listen(heard: () => void): () => void;
+};
+
 /** What the Timeline gives every part inside it. */
 export type TimelineShared = {
   messages: Messages;
@@ -129,6 +166,9 @@ export type TimelineShared = {
   model: TimeModel;
   /** Pixels a second at rest (React's), for what is worked out once per render. */
   pps: number;
+  /** How near the lanes are drawn, at rest (1: the whole length in their room). */
+  zoom: number;
+  lanes: TimelineLanes;
   look: 'bars' | 'blocks' | 'dope';
   chosen: ReadonlySet<string>;
   /** Keys and bars can be moved, added and eased. */
@@ -146,8 +186,11 @@ export type TimelineShared = {
   toggleKeyHere(row: string): void;
   /** A twist pressed. `all`: ⌥ Click, every row at once. */
   twist(row: string, all: boolean): void;
-  /** The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. */
-  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void;
+  /**
+   * The playhead to a moment ('scrub' | 'jump' | 'step' | 'key'), told to the consumer. A view that has just opened
+   * another scene says how long that one is (`within`): the length given is still the one before it.
+   */
+  goTo(t: number, how: 'scrub' | 'jump' | 'step' | 'key', within?: number): void;
   /** A scrub's live moment: the playhead, the flag and the clock, outside React. */
   show(t: number): void;
   /** Keys before and after the playhead on any row (or a row), for the transport and the diamond's menu. */
@@ -178,6 +221,17 @@ export type TimelineShared = {
   transport: { current: TransportControl | null };
   /** The rows as given (a part that reads them draws again when they change). */
   rows: readonly TimelineRow[];
+  /** Folded to its head: a view draws nothing but its strip. */
+  folded: boolean;
+  /**
+   * A view stands in place of the rows. It says so itself, in a layout effect, and again when its zoom or its strip
+   * changes; the function given back ends it (nothing, if another has taken its place meanwhile).
+   */
+  stand(view: TimelineView): () => void;
+  /** Opens the menu of what was held there as a right click on it does: a view's own ruler has the ruler's. */
+  menuAt(on: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold'): void;
+  /** What a view leaves for its return (its zoom, how far along it was), by its own name, for the Timeline's life. */
+  kept: Map<string, unknown>;
   /** Where the Timeline is in its document, for parts that write the moment themselves. */
   root(): HTMLElement | null;
   /** A part on the moments joins the Timeline, in a layout effect; the function given back takes it out again. */

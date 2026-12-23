@@ -51,6 +51,8 @@ export const SHEETS = [
   'components/timeline.css',
   'components/beats.css',
   'components/markers.css',
+  'components/scenes.css',
+  'components/minimap.css',
   'components/frame.css',
   'components/handle.css',
   'components/lights.css',

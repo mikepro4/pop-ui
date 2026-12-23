@@ -43,6 +43,7 @@ import { Lights } from './lights.ts';
 import { ListItem, ListItems } from './list-item.ts';
 import { Markers } from './markers.ts';
 import { Menu } from './menu.ts';
+import { Minimap } from './minimap.ts';
 import { Pair } from './pair.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
@@ -51,6 +52,7 @@ import { PictureField } from './picture-field.ts';
 import { PlainLights } from './plain-lights.ts';
 import { Popover } from './popover.ts';
 import { RestOptions } from './rest-options.ts';
+import { ScenesView } from './scenes-view.ts';
 import { Scrollbars } from './scrollbars.ts';
 import { Section } from './section.ts';
 import { Segmented } from './segmented.ts';
@@ -170,6 +172,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   ListItem: (n, ref) => h(ListItems, { label: 'Lights', order: ['a', 'b'], selected: ['b'], onMove: () => on() } as never, h(ListItem, { key: 'a', id: 'a', label: `Light ${n}`, ref } as never), h(ListItem, { key: 'b', id: 'b', label: 'Light 2', onRemove: () => on() } as never)),
   Markers: (n, ref) => moments(n, h(Markers, { markers: [{ id: 'm', t: n / 24, name: 'Lands' }], workArea: { from: 0.5, to: 1 + n / 100 }, onMarkersCommit: () => on(), onWorkAreaCommit: () => on(), ref } as never)),
   Menu: (n) => h(Menu, { label: 'More', open: true, onOpenChange: on, items: [{ id: 'a', label: `Reset ${n}`, onSelect: on }], trigger: h('button', { type: 'button' }, 'More') } as never),
+  Minimap: (n) => h(Minimap, { spans: [{ id: 'x', from: 0, to: 2 }], length: 8, view: { from: n / 24, to: 4 }, onView: () => on() } as never),
   Pair: (n, ref) => h(Pair, { label: 'Size', value: [40 + n, 50], sides: [{ label: 'Width', prefix: 'W', step: 1, resetValue: 1 }, { label: 'Height', prefix: 'H', step: 1, resetValue: 1 }], onCommit: () => on(), ref } as never),
   Palette: (n, ref) => h(Palette, { value: [{ id: 'a', name: `Sky ${n}`, value: '#3cb4c8' }, { id: 'b', name: 'Wheat', value: '#e8d5b0' }], onCommit: () => on(), ref } as never),
   Panel: (n, ref) => h(Panel, { id: 'p', title: `Light ${n}`, children: 'rows', ref } as never),
@@ -187,6 +190,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   PlainLights: (n, ref) => h(PlainLights, { value: { ...LIGHTS, turn: n }, ratio: 1.78, ref } as never),
   Popover: (n, ref) => h(Popover, { label: 'Key', open: true, onOpenChange: on, trigger: h('button', { type: 'button' }, 'Key'), children: `words ${n}`, ref } as never),
   RestOptions: (n, ref) => h(RestOptions, { label: 'Others', options: [{ id: 'o', name: `Item ${n}`, why: 'Softer', picture: h('i') }], onKeep: () => on(), ref } as never),
+  ScenesView: (n, ref) => h(Timeline, { length: 4, fps: 24, time: n / 24, onTime: () => on(), rows: [] } as never, h(ScenesView, { scenes: [{ id: 'a', name: `The harbour ${n}`, seconds: 4 }, { id: 'b', name: 'Out at sea', seconds: 0.2 }, { id: 'c', name: 'Home', seconds: 12 }], open: 'a', onOpen: () => on(), onLengthCommit: () => on(), onOrderCommit: () => on(), acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }], ref } as never, h(Minimap))),
   Scrollbars: (n) => h('div', null, h(Scrollbars), h('div', { 'data-wheel': 'x' }, `Strip ${n}`)),
   Section: (n, ref) => h(Section, { title: `Glow ${n}`, children: 'rows', ref } as never),
   Segmented: (_, ref) => h(Segmented, { label: 'Fit', value: 'fill', options: ['fill', 'crop'], onCommit: () => on(), ref } as never),
@@ -217,7 +221,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Scrollbars', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'Minimap', 'Scrollbars', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 

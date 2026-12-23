@@ -31,6 +31,7 @@ import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { ScenesView } from './scenes-view.ts';
 import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
@@ -61,6 +62,7 @@ const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } },
 /** A Timeline with a marker and a span that loops. */
 const marked = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' }), h(Markers, { key: 'm', markers: [{ id: 'm', t: 1.5, name: 'Lands' }], onMarkersCommit: noop, workArea: { from: 0.5, to: 1 }, onWorkAreaCommit: noop })] } as never);
+const FILM = { scenes: ['a', 'b', 'c'].map((id, i) => ({ id, name: `Scene ${id}`, seconds: 2 + i })), open: 'b', acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }], onOpen: noop, onAdd: noop, onRename: noop, onDuplicate: noop, onRemove: noop, onSplit: noop, onLengthCommit: noop, onOrderCommit: noop };
 
 type Stage = {
   part: string;
@@ -108,6 +110,8 @@ const STAGES: Stage[] = [
   { part: 'ColourValue', files: ['colour-value.ts'], at: '.pu-colour-value [tabindex="0"], .pu-swatch', tree: () => h(ColourValue, { label: 'Fill', value: { value: '#112233' }, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Stops', files: ['stops.ts'], at: '.pu-stops__stop[aria-selected="true"]', tree: () => h(Stops, { label: 'Fill', selected: 1, value: [[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
+  { part: 'ScenesView in a Timeline', files: ['scenes-view.ts', 'timeline.ts'], keyboard: true, at: '.pu-scenes__strip', tree: () => h(Timeline, { length: 3, fps: 24, time: 1, onTime: noop, rows: [] }, h(ScenesView, FILM)) },
+  { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },
