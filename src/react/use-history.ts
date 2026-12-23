@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { announce } from './announce.ts';
 import { textUndoOf } from './fields.ts';
 import { isHushed } from './quiet-keys.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Commit } from './types.ts';
 import { newsOf } from './undo-step.ts';
@@ -168,7 +168,7 @@ export function useHistory(options: HistoryOptions = {}): History {
     const doc = 'documentElement' in target ? target : target.ownerDocument;
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing) return;
-      const platform = platformOf(doc);
+      const platform = keyboardOf(doc);
       const undo = matchKeys(event, '⌘ Z', platform);
       const redo = !undo && (matchKeys(event, '⇧ ⌘ Z', platform) || (platform !== 'mac' && matchKeys(event, '⌘ Y', platform)));
       if (!undo && !redo) return;

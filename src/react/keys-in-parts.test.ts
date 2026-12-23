@@ -6,11 +6,13 @@ import { type } from './typist.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
+import { CurveEditor } from './curve-editor.ts';
 import { EaseRow } from './ease-row.ts';
 import { Frame } from './frame.ts';
 import { Inspector } from './inspector.ts';
 import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
+import { Timeline } from './timeline.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -106,6 +108,23 @@ test('an easing: ⌃ ⌘ C on a Mac, Ctrl C off one, and not the other way round
     type(at('.pu-easerow__glyph'), [held, 'c', 'KeyC', 67]);
     await act(async () => undefined);
     assert.equal(copied.length, heard, `${os}: ${held} C`);
+    cleanup();
+  }
+});
+
+test('a timeline and a curve editor: [ and ] on a German and a French PC, which write them with AltGr', () => {
+  on('windows');
+  const keys = [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }];
+  const said: string[] = [];
+  const told = ({ label }: { label: string }): void => void said.push(label);
+  const parts: readonly (readonly [ReactNode, string])[] = [
+    [h(Timeline, { length: 2, fps: 24, time: 0, onTime: noop, rows: [{ kind: 'track', id: 'o', name: 'Opacity', keys }], selected: ['b'], onSelect: noop, onKeysInput: noop, onKeysCommit: told, onKeysCancel: noop, newId: () => 'n' } as never, h(Timeline.Ruler)), '[data-pu-key]'],
+    [h(CurveEditor, { tracks: [{ id: 'o', name: 'Opacity', unit: '%', keys }], length: 2, fps: 24, defaultSelected: ['b'], onInput: noop, onCommit: told, onCancel: noop } as never), '.pu-curves__svg'],
+  ];
+  for (const [part, selector] of parts) {
+    mount(part);
+    for (const [held, key, code] of [['AltGr', ']', 'Digit9'], ['AltGr', '[', 'Digit8'], ['Ctrl Alt AltGr', ']', 'Minus'], ['AltGr', '[', 'Digit5'], ['Ctrl AltGr', ']', 'Digit9']] as const) type(at(selector), [held, key, code]);
+    assert.deepEqual(said.splice(0), ['Stronger', 'Softer', 'Stronger', 'Softer'], selector);
     cleanup();
   }
 });

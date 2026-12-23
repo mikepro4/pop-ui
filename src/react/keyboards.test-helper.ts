@@ -36,6 +36,9 @@ export const BOARDS: readonly Board[] = [
       ['⇧', '!', 'Digit1', '⇧ !  !  ⇧ 1'],
       ['⇧⌘', '1', 'Digit1', '⇧ ⌘ 1  ⇧ ⌘ !  ⌘ !'],
       ['⌥', '¡', 'Digit1', '⌥ 1'],
+      // With ⌃ as well it types what it types with neither.
+      ['⌃⌥', '1', 'Digit1', '⌃ ⌥ 1'],
+      ['⌃⌥', '.', 'Period', '⌃ ⌥ .'],
       ['⇧', '?', 'Slash', '⇧ ?  ?  ⇧ /'],
       ['⌘', '/', 'Slash', '⌘ /'],
       ['⇧⌘', '/', 'Slash', '⇧ ⌘ /  ⇧ ⌘ ?  ⌘ ?'],
@@ -122,13 +125,18 @@ export const BOARDS: readonly Board[] = [
       ['⇪ Shift', '&', 'Digit1', '⇧ &  &  ⇧ 1'],
       ['Ctrl', 'z', 'KeyW', '⌘ Z', 90],
       ['Ctrl Alt', 'c', 'KeyC', '⌥ ⌘ C', 67],
+      // A sign written with AltGr is that sign, whatever key it is on; a letter or a dead key is nobody's.
+      ['AltGr', '#', 'Digit3', '#'],
+      ['AltGr', '{', 'Digit4', '{'],
+      ['AltGr', '[', 'Digit5', '['],
+      ['AltGr', '@', 'Digit0', '@'],
+      ['AltGr', ']', 'Minus', ']'],
+      ['AltGr', '}', 'Equal', '}'],
       ['AltGr', '€', 'KeyE', '', 69],
-      ['AltGr', '@', 'Digit0', ''],
-      ['AltGr', '{', 'Digit4', ''],
       ['AltGr', 'Dead', 'Digit2', ''],
       ['AltGr', 'AltGraph', 'AltRight', ''],
       ['Ctrl Alt AltGr', '€', 'KeyE', '', 69],
-      ['Ctrl Alt AltGr', '[', 'Digit5', ''],
+      ['Ctrl Alt AltGr', '[', 'Digit5', '['],
     ],
   },
   {
@@ -156,9 +164,46 @@ export const BOARDS: readonly Board[] = [
     rows: [
       ['Ctrl', 'z', 'KeyY', '⌘ Z', 90],
       ['Ctrl Alt', 'ü', 'BracketLeft', '⌥ ⌘ ['],
-      ['AltGr', '[', 'Digit8', ''],
-      ['AltGr', '@', 'KeyQ', '', 81],
-      ['Ctrl Alt AltGr', '@', 'KeyQ', '', 81],
+      ['AltGr', '{', 'Digit7', '{'],
+      ['AltGr', '[', 'Digit8', '['],
+      ['AltGr', ']', 'Digit9', ']'],
+      ['AltGr', '}', 'Digit0', '}'],
+      ['AltGr', '@', 'KeyQ', '@', 81],
+      ['AltGr', 'µ', 'KeyM', '', 77],
+      ['Ctrl Alt AltGr', '@', 'KeyQ', '@', 81],
+      // The key beside the left Shift, which writes its third sign with AltGr; Alt is held beside it.
+      ['Alt', '<', 'IntlBackslash', '⌥ <'],
+      ['AltGr', '|', 'IntlBackslash', '|'],
+    ],
+  },
+  {
+    board: 'Italian on a Mac',
+    on: 'mac',
+    from: 'MAC',
+    rows: [
+      ['', 'è', 'BracketLeft', '['],
+      ['⌥', '[', 'BracketLeft', '⌥ [  ['],
+      // The key of +, with ⌘ too: ] is written no other way.
+      ['', '+', 'BracketRight', '+'],
+      ['⌥', ']', 'BracketRight', '⌥ ]  ]'],
+      ['⌥⌘', ']', 'BracketRight', '⌥ ⌘ ]  ⌘ ]'],
+      ['⌥⇧', '{', 'BracketLeft', '⌥ ⇧ [  ⌥ ⇧ {  ⌥ {  {'],
+      ['⌥', '@', 'Semicolon', '⌥ ;  @'],
+    ],
+  },
+  {
+    board: 'Spanish on a Mac',
+    on: 'mac',
+    from: 'MAC',
+    rows: [
+      ['⌥⌘', ']', 'BracketRight', '⌥ ⌘ ]  ⌘ ]'],
+      ['⌥', '{', 'Quote', "⌥ '  {"],
+      // The sign that ⇧ types there on a US keyboard, and ⌥ here.
+      ['⌥', '@', 'Digit2', '⌥ 2  @'],
+      ['⌥⌘', '@', 'Digit2', '⌥ ⌘ 2  ⌘ @'],
+      // The key beside the left ⇧, º, which no US keyboard has.
+      ['⌥', '\\', 'IntlBackslash', '⌥ \\  \\'],
+      ['⌥⌘', '\\', 'IntlBackslash', '⌥ ⌘ \\  ⌘ \\'],
     ],
   },
   {
@@ -204,6 +249,11 @@ export const BOARDS: readonly Board[] = [
       ['⌥', 'ђ', 'KeyZ', '⌥ Z', 90],
       ['', 'х', 'BracketLeft', '['],
       ['⇧', '?', 'Slash', '⇧ ?  ?  ⇧ /'],
+      ['⌥', '@', 'Digit2', '⌥ 2  @'],
+      // With ⌘ it types as a US keyboard does, with ⌥ or without: ⌥ is held, and this is not ⌘ −.
+      ['⌥⌘', '-', 'Minus', '⌥ ⌘ −'],
+      ['⌥⌘', '1', 'Digit1', '⌥ ⌘ 1'],
+      ['⌥⇧⌘', '+', 'Equal', '⌥ ⇧ ⌘ =  ⌥ ⇧ ⌘ +  ⌥ ⌘ +'],
     ],
   },
   {
@@ -285,6 +335,18 @@ export const BOARDS: readonly Board[] = [
     ],
   },
   {
+    board: 'Letters of A to Z on a Japanese (JIS) Mac',
+    on: 'mac',
+    from: 'MAC',
+    rows: [
+      // Its own two keys: ¥, where ⌥ writes \, and _.
+      ['⇧', '|', 'IntlYen', '⇧ |  |'],
+      ['⌥', '\\', 'IntlYen', '⌥ \\  \\'],
+      ['⌥⌘', '\\', 'IntlYen', '⌥ ⌘ \\  ⌘ \\'],
+      ['', '_', 'IntlRo', '_'],
+    ],
+  },
+  {
     board: 'An input method at work in a text',
     on: 'mac',
     from: 'METHOD',
@@ -329,8 +391,11 @@ export const BOARDS: readonly Board[] = [
     from: 'LINUX',
     rows: [
       ['Ctrl', 'a', 'KeyQ', '⌘ A', 65],
-      ['AltGr', '[', 'Digit5', ''],
+      ['AltGr', '[', 'Digit5', '['],
       ['AltGr', 'æ', 'KeyQ', '', 65],
+      // Held beside it by hand: a chord with AltGr is nobody's.
+      ['Ctrl AltGr', '[', 'Digit5', ''],
+      ['Win AltGr', '[', 'Digit5', ''],
       ['', '*', 'Backslash', '*'],
     ],
   },

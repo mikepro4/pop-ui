@@ -5,7 +5,7 @@ import { createContext, createElement as h, useCallback, useContext, useMemo, us
 import { keyNamed, heldAs, strokesOf } from './key-names.ts';
 import type { Group } from './key-registry.ts';
 import type { KeyTable } from './key-table.ts';
-import { platformOf, type KeyPress } from './match-keys.ts';
+import { keyboardOf, type KeyPress } from './match-keys.ts';
 import { warnOnce } from './parts.ts';
 
 export type KeysApp = {
@@ -48,7 +48,7 @@ export function useRunCommand(): (command: string) => boolean {
         } catch {}
         return false;
       }
-      const platform = platformOf();
+      const platform = keyboardOf();
       const mac = platform === 'mac';
       const stroke = strokesOf((mac ? undefined : row.other) ?? row.keys)[0];
       const [ctrlKey, altKey, shiftKey, metaKey] = heldAs(stroke?.held ?? [], mac) ?? [false, false, false, false];

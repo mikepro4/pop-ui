@@ -710,9 +710,10 @@ test('the keyboard is beside the keys from 960 px on, while two columns stand be
 });
 
 test('the keyboard does not come and go as a search finds longer rows and shorter ones, one group of them or none', async () => {
-  const undo = laidOut({ 'pu-keyssheet': () => [1008, 392], 'pu-keyssheet__side': () => [470, 392], 'pu-keyssheet__body': () => [1008, 348], 'pu-keyssheet__group': (group) => [group.textContent!.includes('Zoom') ? 280 : 200, 100] });
+  // Two of 260 have room beside it, but not with what stands between them.
+  const undo = laidOut({ 'pu-keyssheet': () => [1008, 392], 'pu-keyssheet__side': () => [470, 392], 'pu-keyssheet__body': () => [1008, 348], 'pu-keyssheet__group': (group) => [group.textContent!.includes('Zoom') ? 260 : 200, 100] });
   try {
-    const m = mount(page({ start: true }));
+    const m = mount([h('style', { key: 's' }, '.pu-keyssheet__columns { column-gap: 24px }'), h('div', { key: 'p' }, page({ start: true }))]);
     assert.equal(drawn(m), 'none');
     for (const words of ['dup', 'zoom', 'nothing at all', '']) {
       await typeInto(search(), words);

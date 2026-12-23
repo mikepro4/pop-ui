@@ -2,10 +2,11 @@
 // the list and takes it off again, and a press draws nothing.
 //
 // A press is heard once, after the page: a part under it that answered it has called preventDefault. What is left goes
-//   1. to nobody, when it is no key: an input method's, AltGr's, or the repeat of a press that nobody here took;
+//   1. to nobody, when it is no key: an input method's, a letter of AltGr's, or the repeat of a press that nobody here took;
 //   2. to what has the keyboard, when that keeps it (key-owners.ts), and to the layer on top (heardIn in layers.ts);
 //   3. to the panel that has the keyboard, the innermost first. With the keyboard on the page itself, or on what the last press
-//      gave it to round the panel, to the panel that was pressed last;
+//      gave it to round the panel, to the panel that was pressed last. A press in what stood over the page and has closed is
+//      forgotten: who was in the timeline before a dialog is in it after;
 //   4. to the window.
 // In one place the one drawn last is asked first. The first that takes the press ends it; one that says false passes it on.
 //
@@ -13,8 +14,8 @@
 // press up as a page with one does. The document has one listener of each kind, however many are bound, and none at rest.
 import type { RefObject } from 'react';
 import { controlKeeps, textAt, textKeeps } from './key-owners.ts';
-import { heardIn, standsIn } from './layers.ts';
-import { isKept, isLetter, namesAsked, namesOf, platformOf, type Platform } from './match-keys.ts';
+import { heardIn, layerAmong, standsIn } from './layers.ts';
+import { isKept, isLetter, keyboardOf, namesAsked, namesOf, type Platform } from './match-keys.ts';
 import { controlAt } from './menu-host.ts';
 import { hushedSince, isHushed, nextTurn } from './quiet-keys.ts';
 import type { KeyBinding } from './use-keys.ts';
@@ -49,6 +50,15 @@ export type Bound = Spelling & { group: Group; name: string };
 /** A key that is down and was taken: its repeats are its binding's, and so is the moment it comes up. */
 type Hold = { bound: Bound; binding: KeyBinding; meta: boolean; over: boolean };
 
+/** A press of a pointer. */
+type Press = {
+  /** What it landed in, from the innermost out. */
+  path: readonly Element[];
+  turn: number;
+  /** What it is a press in for as long as it stands: a layer over the page, or what was pressed itself. */
+  within: Element;
+};
+
 type Ears = {
   doc: Document;
   platform: Platform;
@@ -56,8 +66,12 @@ type Ears = {
   names: Map<string, readonly Bound[]>;
   /** By the key's place, or by its name where a browser says no place. */
   down: Map<string, Hold>;
-  /** What the last press of a pointer landed in, and when. */
-  pressed: { path: readonly Element[]; turn: number };
+  /** The last press on the page itself, then the last in each thing that stands over it: a layer, or a surface that has the
+   *  keys to itself (useQuietKeys). */
+  presses: readonly Press[];
+  /** What may be the Ctrl of an AltGr, not heard yet. */
+  waiting: (() => void)[];
+  timer: ReturnType<typeof setTimeout> | undefined;
   /** The keyboard was moved by ⇥ since the last press of a pointer, or there has been no press yet. */
   walked: boolean;
   /** How often the window has lost the keyboard. */
@@ -70,6 +84,9 @@ type Ears = {
 export const NO_PLACE = 'data-pu-no-place';
 /** A held key by itself: "⌘ Hold". */
 const HELD_ALONE = /^[CASM]+:$/;
+/** Windows sends the left Ctrl just before AltGr's own press. So off a Mac that key by itself is heard this much later, or with
+ *  whatever comes sooner: another key, a press of the pointer, its own way up. With AltGr it never is. */
+const ALTGR_MS = 50;
 
 const all = new WeakMap<Document, Ears>();
 
@@ -118,11 +135,31 @@ function letGo(ears: Ears, which: (hold: Hold, id: string) => boolean): void {
   }
 }
 
+/** What waited is heard now, or, when AltGr has come, never. */
+function settle(ears: Ears, heard = true): void {
+  clearTimeout(ears.timer);
+  ears.timer = undefined;
+  for (const hearNow of ears.waiting.splice(0)) if (heard) hearNow();
+}
+
+const isThere = (element: Element): boolean => element.isConnected;
+/** Still there, and not folded away. */
+const stands = (element: Element): boolean => element.isConnected && !element.closest('[hidden], [inert]');
+
+/** Whether a press still says where the person is: what it was in stands, or a panel with keys that it was in too. */
+const counts = ({ groups }: Ears, { path, within }: Press, still = stands): boolean => still(within) || [...groups.keys()].some(({ place }) => !!place?.current && path.includes(place.current) && still(place.current));
+
+/** What the person pressed last, from the innermost out. A press before the keys went quiet is under the surface that has them. */
+function lastPressed(ears: Ears): readonly Element[] {
+  const last = ears.presses.findLast((press) => counts(ears, press));
+  return last && last.turn > hushedSince(ears.doc) ? last.path : standsIn(ears.doc.documentElement);
+}
+
 type Found = Bound & { rank: number };
 
 /** Whom a press may reach, in order. Worked out only for a press that something is bound to. */
 function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): readonly Bound[] {
-  const { doc, platform, pressed } = ears;
+  const { doc, platform } = ears;
   const at = sourceOf(event, doc);
   // What had the keyboard is gone with this very press (⇥ closes a menu): it has been answered.
   if (at && !at.isConnected) return [];
@@ -132,7 +169,7 @@ function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): re
   if (kept === true) return [];
   // A press gives the keyboard to the nearest thing round it that takes it (a sheet, a popover, a <main>): it is still where
   // it was pressed.
-  const last = pressed.turn > hushedSince(doc) ? pressed.path : standsIn(doc.documentElement);
+  const last = lastPressed(ears);
   const path = at && !last.includes(at) ? standsIn(at) : last;
   // ⇥ is for going from one thing to the next: what is bound to it at the window holds nobody who goes by it, whatever it
   // brought the keyboard to, and never the keyboard on a control.
@@ -144,7 +181,7 @@ function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): re
     const panel = bound.group.place.current;
     if (!panel || (only && !only.some((surface) => surface.contains(panel)))) return -1;
     // A panel folded away after it was pressed hears no more.
-    return panel.closest('[hidden], [inert]') ? -1 : path.indexOf(panel);
+    return stands(panel) ? path.indexOf(panel) : -1;
   };
   return found
     .map((bound) => ({ bound, depth: depthOf(bound) }))
@@ -153,10 +190,11 @@ function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): re
     .map(({ bound }) => bound);
 }
 
-function hear(ears: Ears, event: KeyboardEvent, capture: boolean): void {
+/** `late`: it has waited for AltGr, and none came. */
+function hear(ears: Ears, event: KeyboardEvent, capture: boolean, late = false): void {
   if (event.defaultPrevented) return;
   const { doc, down, groups } = ears;
-  const platform = platformOf(doc);
+  const platform = keyboardOf(doc);
   if (platform !== ears.platform) {
     ears.platform = platform;
     for (const group of [...groups.keys()]) index(ears, group);
@@ -182,6 +220,11 @@ function hear(ears: Ears, event: KeyboardEvent, capture: boolean): void {
 
   const found = namesOf(event, platform).flatMap((name, rank) => (ears.names.get(name) ?? []).filter(({ group }) => group.capture === capture).map((bound): Found => ({ ...bound, rank })));
   if (!found.length) return;
+  if (platform !== 'mac' && event.code === 'ControlLeft' && !late) {
+    ears.waiting.push(() => hear(ears, event, capture, true));
+    ears.timer ??= setTimeout(() => settle(ears), ALTGR_MS);
+    return;
+  }
   const asked = new Set<KeyBinding>();
   for (const bound of whoHears(ears, event, found)) {
     const binding = bindingOf(bound);
@@ -201,9 +244,10 @@ function hear(ears: Ears, event: KeyboardEvent, capture: boolean): void {
 function listen(doc: Document): Ears {
   const view = doc.defaultView;
   let early = false;
-  /** What a new press ends: its own last one (under ⌘ a Mac never says that a key came up), and a hold of the Ctrl that
-   *  Windows sends just before AltGr. */
+  /** What a new press ends: its own last one (under ⌘ a Mac never says that a key came up); and AltGr the Ctrl that Windows
+   *  sends before it, heard by now on a slow machine. */
   const begin = (event: KeyboardEvent): void => {
+    settle(ears, event.key !== 'AltGraph');
     if (!event.repeat) letGo(ears, (hold, id) => id === idOf(event) || (event.key === 'AltGraph' && HELD_ALONE.test(hold.bound.name)));
   };
   /** ⇥ moved the keyboard, unless something bound here took it. */
@@ -221,6 +265,7 @@ function listen(doc: Document): Ears {
   };
   // Heard on its way down, so that a part that stops it there leaves no key held.
   const up = (event: KeyboardEvent): void => {
+    settle(ears);
     walk(event);
     const bare = event.key === 'Meta' && !event.metaKey;
     letGo(ears, (hold, id) => id === idOf(event) || (bare && hold.meta));
@@ -228,23 +273,34 @@ function listen(doc: Document): Ears {
     if (bare) for (const hold of ears.down.values()) end(ears, hold);
   };
   const press = (event: Event): void => {
+    settle(ears);
     ears.walked = false;
     const at = sourceOf(event, doc);
-    if (!at?.closest(`[${NO_PLACE}]`)) ears.pressed = { path: standsIn(at ?? doc.documentElement), turn: nextTurn() };
+    if (at?.closest(`[${NO_PLACE}]`)) return;
+    const path = standsIn(at ?? doc.documentElement);
+    const layer = layerAmong(doc, path);
+    const since = hushedSince(doc);
+    // On the page it is the only one. Over it those before it are kept, the last in each layer and the last before the keys went
+    // quiet: they count again as this one goes. (What is inert under a modal layer will be live again.)
+    const before = ears.presses.filter((one) => counts(ears, one, isThere) && (layer ? one.within !== layer : one.turn < since));
+    ears.presses = [...before, { path, within: layer ?? path[0]!, turn: nextTurn() }];
   };
   // A key let go in another window is not heard to come up.
   const away = (): void => {
+    settle(ears, false);
     ears.left += 1;
     letGo(ears, () => true);
   };
 
   const ears: Ears = {
     doc,
-    platform: platformOf(doc),
+    platform: keyboardOf(doc),
     groups: new Map(),
     names: new Map(),
     down: new Map(),
-    pressed: { path: [], turn: 0 },
+    presses: [],
+    waiting: [],
+    timer: undefined,
     walked: true,
     left: 0,
     tend: () => {
@@ -311,14 +367,9 @@ export function unbind(doc: Document, group: Group): void {
   ears.tend();
 }
 
-/** A sign that is typed with ⇧ is one key with the ⇧ written and without. */
-const bothWays = (name: string): string[] => {
-  const [, held, sign] = /^(C?A?)S?(M?:[~!@#$%^&*()_+{}|:"<>?])$/.exec(name) ?? [];
-  return sign ? [`${held}${sign}`, `${held}S${sign}`] : [name];
-};
-
-/** Each key of a group with the others that one press would mean too. For the developer's check. */
-export function besides(doc: Document, group: Group): { bound: Bound; others: readonly Bound[] }[] {
+/** Each key of a group with the others that one press would mean too, by the names that `alike` says a name goes with. For the
+ *  developer's check. */
+export function besides(doc: Document, group: Group, alike: (name: string) => readonly string[]): { bound: Bound; others: readonly Bound[] }[] {
   const ears = all.get(doc);
-  return (ears?.groups.get(group) ?? []).map((bound) => ({ bound, others: bothWays(bound.name).flatMap((name) => ears!.names.get(name) ?? []).filter((other) => other !== bound) }));
+  return (ears?.groups.get(group) ?? []).map((bound) => ({ bound, others: alike(bound.name).flatMap((name) => ears!.names.get(name) ?? []).filter((other) => other !== bound) }));
 }

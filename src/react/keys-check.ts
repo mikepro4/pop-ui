@@ -4,16 +4,18 @@ import { asOne } from './key-names.ts';
 import { besides, type Bound, type Group } from './key-registry.ts';
 import { isSettled, respelled } from './key-table.ts';
 import type { KeysApp } from './keys-provider.ts';
-import { isKept, namesAsked, platformOf } from './match-keys.ts';
+import { isKept, keyboardOf, namesAsked } from './match-keys.ts';
+import { pressesOf } from './one-press.ts';
 import { warnOnce } from './parts.ts';
 
 const nameOf = ({ group, at, keys, command }: Bound): string => group.list()[at]?.name ?? command ?? keys;
+const runOf = ({ group, at }: Bound): unknown => group.list()[at]?.run;
 
 /** Whether two groups answer in one place: at the window, or in one panel. */
 const together = (a: Group, b: Group): boolean => (a.place && b.place ? a.place === b.place || (a.place.current !== null && a.place.current === b.place.current) : a.place === b.place);
 
 export function checkKeys(doc: Document, group: Group, app: KeysApp | null): void {
-  const platform = platformOf(doc);
+  const platform = keyboardOf(doc);
   for (const { keys: written, command, name, enabled } of group.list()) {
     if (enabled === false) continue;
     if (command !== undefined) {
@@ -38,11 +40,14 @@ export function checkKeys(doc: Document, group: Group, app: KeysApp | null): voi
       else if (other === undefined && !hasOtherForm(keys)) warnOnce(`${said} answers on a Mac only: elsewhere ⌃ and ⌘ are both Ctrl. Give it another spelling there, in the table of keys (other).`);
     }
   }
-  for (const { bound, others } of besides(doc, group)) {
+  for (const { bound, others } of besides(doc, group, (name) => pressesOf(name).flat())) {
     for (const other of others) {
-      if ((other.group === group && other.at === bound.at) || !together(group, other.group) || (app && isSettled(app.table, bound.keys))) continue;
+      if ((other.group === group && other.at === bound.at) || !together(group, other.group)) continue;
+      if (app && [bound, other].some(({ keys }) => isSettled(app.table, keys))) continue;
+      // One act bound to both spellings of a press is no mistake.
+      if (runOf(bound) === runOf(other)) continue;
       const [first, last] = [other, bound].sort((a, b) => a.group.turn - b.group.turn || a.at - b.at) as [Bound, Bound];
-      const which = asOne(first.keys) === asOne(last.keys) ? `“${first.keys}” is bound twice` : `“${first.keys}” and “${last.keys}” are one key here, and are bound`;
+      const which = asOne(first.keys) === asOne(last.keys) ? `“${first.keys}” is bound twice` : `“${first.keys}” and “${last.keys}” are one press here, and are bound`;
       warnOnce(`${which} ${group.place ? 'in one panel' : 'at the window'}: ${nameOf(first)} and ${nameOf(last)}. ${first.group === last.group ? 'The first in the list' : 'The one drawn last'} is asked first. Give one another key or a place of its own, or settle it in the table of keys.`);
     }
   }

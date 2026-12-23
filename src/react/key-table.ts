@@ -5,6 +5,7 @@ import { foldWords } from './fold-words.ts';
 import { formatKeys, hasOtherForm, SPOKEN_KEYS, type SpokenKeys } from './key-format.ts';
 import { asOne, keyNamed, NAMED, strokesOf, tilesOf } from './key-names.ts';
 import { isKept, namesAsked, type Platform } from './match-keys.ts';
+import { pressesOf } from './one-press.ts';
 
 /** One way of pressing, as the table writes it. */
 export type KeyRow = {
@@ -23,8 +24,9 @@ export type KeyRow = {
   note?: string;
 };
 
-/** Rows of one key in one place, on purpose: the decision, and how they are told apart. */
+/** Rows of one press in one place, on purpose: the decision, and how they are told apart. */
 export type KeySettled = {
+  /** As one of the rows writes it. */
   keys: string;
   /** The places it is shared in. Left out, every place it stands in. */
   where?: readonly string[];
@@ -52,6 +54,7 @@ export type KeyClash = {
   why:
     | 'twice in one place'
     | 'also everywhere'
+    | 'two spellings of one press'
     | 'one key off a Mac'
     | 'kept by the browser'
     | 'no Windows spelling'
@@ -92,8 +95,15 @@ export function respelled(keys: string): string {
   return tiles.join(' ');
 }
 
-/** A row's key off a Mac, to compare with another's; undefined when it has none there. */
-const elsewhere = ({ keys, other }: KeyRow): string | undefined => namesAsked(keys, 'windows', other).join(' ') || undefined;
+/** The presses a row is, on the keyboard the table is written for: "?" is the one of "⇧ /". A gesture is itself. */
+function pressesOfRow({ keys, other }: KeyRow, platform: Platform): readonly string[] {
+  const names = namesAsked(respelled(keys), platform, other);
+  return names.length ? [...new Set(names.flatMap(pressesOf).map((press) => press.join(' ')))] : [asOne(keys)];
+}
+
+/** Rows that one press reaches: in one place, or a place's with those that answer everywhere. */
+type Met = { rows: readonly KeyRow[]; where: string; also: boolean };
+const isIn = (some: readonly KeyRow[], all: readonly KeyRow[]): boolean => some.every((row) => all.includes(row));
 
 /** The clashes of a definition, without throwing: for the test of a table of your own, or a page about it. */
 export function keyClashes(definition: KeyTableDefinition): readonly KeyClash[] {
@@ -109,30 +119,38 @@ export function keyClashes(definition: KeyTableDefinition): readonly KeyClash[] 
     if (row.other === undefined && !hasOtherForm(respelled(row.keys))) tell('no Windows spelling', row);
   }
 
-  /** How many rows of a key one place may hold: two and more only as something settled says so. */
-  const allowed = (keys: string, where: string): number =>
-    Math.max(1, ...settled.filter((one) => asOne(one.keys) === asOne(keys) && (!one.where || one.where.includes(where))).map((one) => one.rows ?? 2));
-  const gathered = (keyOf: (row: KeyRow) => string | undefined): Map<string, KeyRow[]> => {
+  const gathered = (keysOf: (row: KeyRow) => readonly string[]): Map<string, KeyRow[]> => {
     const found = new Map<string, KeyRow[]>();
-    for (const row of rows) {
-      const key = keyOf(row);
-      if (key !== undefined) found.set(`${row.where}\n${key}`, [...(found.get(`${row.where}\n${key}`) ?? []), row]);
-    }
+    for (const row of rows) for (const key of keysOf(row)) found.set(`${row.where}\n${key}`, [...(found.get(`${row.where}\n${key}`) ?? []), row]);
     return found;
   };
-  // By its signs, and then by what it is off a Mac, where ⌃ D and ⌘ D are one press.
-  for (const [keyOf, twice, also] of [[(row: KeyRow) => asOne(row.keys), 'twice in one place', 'also everywhere'], [elsewhere, 'one key off a Mac', 'one key off a Mac']] as const) {
-    const byKey = gathered(keyOf);
-    for (const [key, found] of byKey) {
-      const [first] = found as [KeyRow];
-      const spelled = (list: readonly KeyRow[]): boolean => twice === 'twice in one place' || new Set(list.map((row) => asOne(row.keys))).size > 1;
-      if (found.length > allowed(first.keys, first.where) && spelled(found)) tell(twice, ...found);
-      if (first.where === everywhere) continue;
-      const anywhere = byKey.get(`${everywhere}\n${key.slice(key.indexOf('\n') + 1)}`) ?? [];
-      if (anywhere.length && allowed(first.keys, first.where) < 2 && spelled([...found, ...anywhere])) tell(also, ...found, ...anywhere);
-    }
-  }
-  for (const found of gathered((row) => row.command).values()) if (found.length > 1) tell('one command, two rows', ...found);
+  /** The rows that meet in a press, each lot once, with the presses that reach fewer of them. */
+  const meetings = (platform: Platform): readonly Met[] => {
+    const byPress = gathered((row) => pressesOfRow(row, platform));
+    const all = [...byPress].flatMap(([key, found]): Met[] => {
+      const { where } = found[0]!;
+      const anywhere = where === everywhere ? [] : (byPress.get(`${everywhere}${key.slice(key.indexOf('\n'))}`) ?? []);
+      return [...(found.length > 1 ? [{ rows: found, where, also: false }] : []), ...(anywhere.length ? [{ rows: [...found, ...anywhere], where, also: true }] : [])];
+    });
+    return all.filter((one, i) => !all.some((other, j) => other.also === one.also && isIn(one.rows, other.rows) && (other.rows.length > one.rows.length || j < i)));
+  };
+  /** How many rows of a press one place may hold: two and more only as something settled says so. */
+  const allowed = ({ rows: found, where }: Met): number =>
+    Math.max(1, ...settled.filter((one) => found.some((row) => asOne(row.keys) === asOne(one.keys)) && (!one.where || one.where.includes(where))).map((one) => one.rows ?? 2));
+  const judge = (met: Met, spelled: KeyClash['why']): void => {
+    const { rows: found, also } = met;
+    if (also ? allowed(met) > 1 : found.length <= allowed(met)) return;
+    if (new Set(found.map((row) => asOne(row.keys))).size === 1) tell(also ? 'also everywhere' : 'twice in one place', ...found);
+    // One command written both ways is no clash.
+    else if (found.some((row) => row.command === undefined || row.command !== found[0]!.command)) tell(spelled, ...found);
+  };
+  const onMac = meetings('mac');
+  for (const met of onMac) judge(met, 'two spellings of one press');
+  // And then what is one press only off a Mac, where ⌃ D and ⌘ D are.
+  for (const met of meetings('other')) if (!onMac.some((one) => isIn(met.rows, one.rows))) judge(met, 'one key off a Mac');
+
+  for (const found of gathered((row) => (row.command === undefined ? [] : [row.command])).values())
+    if (found.length > 1 && !onMac.some((met) => isIn(found, met.rows))) tell('one command, two rows', ...found);
   return clashes;
 }
 
@@ -140,13 +158,16 @@ export function keyClashes(definition: KeyTableDefinition): readonly KeyClash[] 
 function said({ keys, where, rows, why }: KeyClash): string {
   const acts = rows.map((row) => `“${row.does}”${row.where === where ? '' : ` (${row.where})`}`).join(' and ');
   const at = `“${keys}” in ${where}`;
+  const spelled = [...new Set(rows.map((row) => `“${row.keys}”`))].join(' and ');
   switch (why) {
     case 'twice in one place':
       return `${at} is there twice: ${acts}. Say in settled how they are told apart, or give one another key.`;
     case 'also everywhere':
       return `${at} also answers everywhere: ${acts}. Say in settled which one wins, or give one another key.`;
+    case 'two spellings of one press':
+      return `${spelled} in ${where} are one press: ${acts}. Say in settled how they are told apart, or give one another key.`;
     case 'one key off a Mac':
-      return `${rows.map((row) => `“${row.keys}”`).join(' and ')} are one key off a Mac: ${acts}. Give one its own spelling there (other).`;
+      return `${spelled} are one key off a Mac: ${acts}. Give one its own spelling there (other).`;
     case 'kept by the browser':
       return `${at} (${acts}) is kept by the browser, which never gives it to a page${isKept(keys, 'mac') ? '' : '; off a Mac give it its own spelling (other)'}.`;
     case 'no Windows spelling':

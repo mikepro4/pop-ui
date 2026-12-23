@@ -345,3 +345,9 @@ export function standsIn(node: Element): readonly Element[] {
   }
   return [...path, body, page];
 }
+
+/** The surface of the outermost layer in what `standsIn` found: what stands on the page there, and goes as it closes. */
+export function layerAmong(doc: Document, path: readonly Element[]): Element | undefined {
+  const surfaces = (stacks.get(doc)?.entries ?? []).map((entry) => entry.read().surface() as Element | null);
+  return path.findLast((element) => surfaces.includes(element));
+}

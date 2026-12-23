@@ -50,15 +50,23 @@ test('a place’s key that answers everywhere too is refused, unless it is settl
   assert.equal(refusal(table(both, { settled: [{ keys: '⌘ A', decision: 'The inner place first.', by: 'place' }] })), '');
   assert.deepEqual(clashes(row('← →', 'Move it', 'Picture'), row('← →', 'Fold', 'Layers')), []);
   assert.deepEqual(clashes(...both), ['also everywhere: ⌘ A in Layers'], 'told once');
+  // Settled for two in one place, and there is one for everywhere besides: the inner place still goes first, and a third is one too many.
+  const settled = [{ keys: '⌘ A', decision: 'By what is picked, the inner place first.', by: 'picked' }] as const;
+  const three = [row('⌘ A', 'Choose this lot', 'Layers'), ...both];
+  assert.equal(refusal(table(three, { settled })), '');
+  assert.match(refusal(table([row('⌘ A', 'Choose none', 'Layers'), ...three], { settled })), /^[^-]*- “⌘ A” in Layers is there twice: “Choose none” and “Choose this lot” and “Choose every layer”[^-]*$/);
 });
 
 test('spaces and case do not make another key', () => {
   assert.deepEqual(clashes(row('⌥ ⌘ 1', 'One'), row('⌥⌘1', 'Two')), ['written out of order: ⌥⌘1 in Everywhere', 'twice in one place: ⌥ ⌘ 1 in Everywhere']);
   assert.deepEqual(clashes(row('⌘ d', 'One'), row('⌘ D', 'Two')), ['twice in one place: ⌘ d in Everywhere']);
+  // A gesture is one as it is written; keys that are many are told of once.
+  assert.deepEqual(clashes(row('⇧ Click', 'One'), row('⇧ Click', 'Two')), ['twice in one place: ⇧ Click in Everywhere']);
+  assert.deepEqual(clashes(row('1 … 9', 'One'), row('1 … 9', 'Two')), ['twice in one place: 1 … 9 in Everywhere']);
 });
 
 test('what the browser keeps is refused: on a Mac, and what becomes it elsewhere', () => {
-  for (const keys of ['⌘ N', '⌘ T', '⌘ W', '⌘ Q', '⇧ ⌘ T']) assert.match(refusal(table([row(keys, 'It')])), /is kept by the browser, which never gives it to a page\./, keys);
+  for (const keys of ['⌘ N', '⇧ ⌘ N', '⌘ T', '⌘ W', '⇧ ⌘ W', '⌘ Q', '⇧ ⌘ T', '⌃ ⇥', '⌃ ⇧ ⇥']) assert.match(refusal(table([row(keys, 'It')])), /is kept by the browser, which never gives it to a page\./, keys);
   assert.match(refusal(table([row('⌃ ⇧ T', 'Test')])), /kept by the browser, which never gives it to a page; off a Mac give it its own spelling/);
   assert.deepEqual(clashes(row('⌃ ⇧ T', 'Test', 'Everywhere', { other: 'Alt Shift T' })), []);
   assert.deepEqual(clashes(row('⇧ ⌘ Q', 'One'), row('⌥ ⌘ N', 'Two'), row('T', 'Three')), []);
@@ -83,6 +91,38 @@ test('two rows that Ctrl makes one key off a Mac are refused, unless one has a s
   assert.deepEqual(clashes(row('⌃ D', 'Down a line', 'Layers'), row('⌘ D', 'Double')), ['one key off a Mac: ⌃ D in Layers']);
   // Told once, by its signs, when it is one key on a Mac already.
   assert.deepEqual(clashes(row('⌘ D', 'One'), row('⌘ D', 'Two')), ['twice in one place: ⌘ D in Everywhere']);
+  // Settled on a Mac, and a third comes to it off one.
+  const settled = [{ keys: '⌘ D', decision: 'By what is picked.', by: 'picked' }] as const;
+  assert.match(refusal(table([row('⌘ D', 'One'), row('⌘ D', 'Two'), row('⌃ D', 'Three')], { settled })), /^The table of keys does not hold together:\n- “⌘ D” and “⌃ D” are one key off a Mac: “One” and “Two” and “Three”/);
+  // One command there is no clash of keys, whatever else it is.
+  assert.deepEqual(clashes(row('⌃ D', 'One', 'Layers', { command: 'go' }), row('⌘ D', 'One', 'Layers', { command: 'go' })), ['one command, two rows: ⌃ D in Layers']);
+});
+
+test('two spellings of one press are refused as that: on the keyboard the table is written for, ? is ⇧ /', () => {
+  assert.match(refusal(table([row('?', 'Show every key'), row('⇧ /', 'Search')])), /“\?” and “⇧ \/” in Everywhere are one press: “Show every key” and “Search”\. Say in settled how they are told apart, or give one another key\./);
+  for (const [one, two] of [['⌘ +', '⌘ ='], ['⇧ ⌘ =', '⌘ +'], ['⇧ 1', '!'], ['⌃ ⇧ /', '⌃ ?'], ['⌥ ⇧ [', '⌥ {'], ['⌫', 'Backspace'], ['⌘ −', '⌘ -'], ['1 … 9', '3'], ['← →', '→'], ['Space', 'Space Drag']] as const)
+    assert.deepEqual(clashes(row(one, 'One'), row(two, 'Two')), [`two spellings of one press: ${one} in Everywhere`], `${one} and ${two}`);
+  for (const [one, two] of [['/', '?'], ['⌘ =', '⇧ ⌘ ='], ['1', '⇧ 1'], ['1', '⌥ 1'], ['⌥ 1', '⌥ !'], ['⌫', '⌦'], ['A', '⇧ A'], ['1 … 3', '4'], ['⌥ Click', '⌥ Drag']] as const) assert.deepEqual(clashes(row(one, 'One'), row(two, 'Two')), [], `${one} and ${two}`);
+  assert.match(refusal(table([row('?', 'Show every key'), row('⇧ /', 'Search', 'Layers')])), /“⇧ \/” and “\?” in Layers are one press: “Search” and “Show every key” \(Everywhere\)/);
+  assert.deepEqual(clashes(row('⇧ /', 'One', 'Picture'), row('?', 'Two', 'Layers')), [], 'in two places it is none');
+  // Each lot of rows once, however many presses they share, with the one that has most of them.
+  assert.deepEqual(clashes(row('1 … 9', 'One'), row('3 … 5', 'Two'), row('4', 'Three'), row('8', 'Four')), ['two spellings of one press: 1 … 9 in Everywhere', 'two spellings of one press: 1 … 9 in Everywhere']);
+});
+
+test('one command written both ways is no clash, nor are two rows of it; settled by either spelling, two commands pass and a third does not', () => {
+  const both = (where: string, more: Partial<KeyRow> = {}): KeyRow[] => [row('⌘ +', 'Zoom in', 'Picture', { command: 'in' }), row('⌘ =', 'Zoom in', where, { command: 'in', ...more })];
+  assert.deepEqual(clashes(...both('Picture')), []);
+  assert.deepEqual(clashes(...both('Everywhere')), []);
+  assert.deepEqual(clashes(...both('Picture', { command: 'other' })), ['two spellings of one press: ⌘ + in Picture']);
+  assert.deepEqual(clashes(...both('Picture'), row('F5', 'Zoom in', 'Picture', { command: 'in' })), ['one command, two rows: ⌘ + in Picture'], 'another key of it is another row');
+  assert.deepEqual(clashes(row('⌘ D', 'One', 'Layers', { command: 'go' }), row('⌘ D', 'One', 'Layers', { command: 'go' })), ['twice in one place: ⌘ D in Layers']);
+
+  const two = [row('?', 'Show every key'), row('⇧ /', 'Search')];
+  for (const keys of ['?', '⇧ /']) {
+    const settled = [{ keys, decision: 'The search, while the list has the keyboard.', by: 'focus' }] as const;
+    assert.equal(refusal(table(two, { settled })), '', keys);
+    assert.match(refusal(table([...two, row('⇧ ?', 'Help')], { settled })), /“\?” and “⇧ \/” and “⇧ \?” in Everywhere are one press/, keys);
+  }
 });
 
 test('a place or a group nobody declared, and a command with two rows in one place', () => {
@@ -309,6 +349,16 @@ test('two bindings of a key that the table settles are told of by nobody', () =>
   cleanup();
   mount(h(Keys, { bind: two }));
   assert.equal(told.length, 1);
+  cleanup();
+  told = [];
+  // By either spelling of the press, whichever is bound first.
+  const help = defineKeys(table([row('?', 'Every key'), row('⇧ /', 'Search')], { settled: [{ keys: '⇧ /', decision: 'By where the keyboard is.', by: 'focus' }] }));
+  const spelled = [{ keys: '?', run: () => {} }, { keys: '⇧ /', run: () => {} }];
+  for (const bind of [spelled, [...spelled].reverse()]) {
+    mount(h(KeysProvider, { table: help, children: h(Keys, { bind }) }));
+    assert.deepEqual(told, []);
+    cleanup();
+  }
 });
 
 test('a button runs what the key runs: the same handler, the newest, once; false when nothing did', () => {

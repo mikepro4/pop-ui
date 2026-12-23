@@ -5,8 +5,8 @@
 // The held keys must be exactly those written. A letter is what the key types; its place on a US keyboard counts only
 // where ⌥ on a Mac, a dead key or another alphabet hides the letter. A digit or a sign is what the key types, however it
 // is typed ("?" is ⇧ and another key on most keyboards), and then its place: a digit's always (French digits are typed
-// with ⇧), a sign's when ⇧ or ⌥ is held or something else hides it. What an input method is given, and what AltGr
-// writes, is nobody's key.
+// with ⇧), a sign's when ⇧ or ⌥ is held or something else hides it. A sign written with AltGr is that sign. What an
+// input method is given, and all else that AltGr writes, is nobody's key.
 import { osOf } from '../styles/os.ts';
 import { heldAs, keyNamed, strokesOf, US_SIGNS } from './key-names.ts';
 
@@ -42,7 +42,7 @@ export type KeyPress = {
 };
 
 /** Whether a page's keyboard has ⌘: a Mac's, and an iPad's as a Mac's. By data-os on <html> when it is set, else by what the
- *  browser says. What writes a key asks no more than this, and what hears one asks it first: they never differ. */
+ *  browser says. What writes a key asks no more than this, and neither does what hears one: they never differ. */
 export function hasCommand(page: Document): boolean {
   const os = page.documentElement.getAttribute('data-os');
   if (os) return os === 'mac' || os === 'ios';
@@ -50,7 +50,13 @@ export function hasCommand(page: Document): boolean {
   return /mac|iphone|ipad|ipod/i.test(nav?.platform || nav?.userAgent || '');
 }
 
-/** The page's platform for keys. */
+/** A page's keyboard as a press is matched on it: a Mac's, or any other. */
+export function keyboardOf(doc?: Document): Platform {
+  const page = doc ?? (typeof document === 'undefined' ? undefined : document);
+  return page && hasCommand(page) ? 'mac' : 'other';
+}
+
+/** The page's platform by its name, for what calls the keys as it does (Win on Windows). */
 export function platformOf(doc?: Document): Platform {
   const page = doc ?? (typeof document === 'undefined' ? undefined : document);
   if (!page) return 'other';
@@ -85,13 +91,16 @@ const SHIFTED = /^[~!@#$%^&*()_+{}|:"<>?]$/;
 /** Turkish has two of them, i and ı, with İ and I over them: each is the letter I. */
 const letterOf = (key: string): string => (key === 'ı' || key === 'İ' ? 'i' : key.toLowerCase());
 
-/** The names a press answers to, the surest first; none for a press that is an input method's or AltGr's. */
+/** The names a press answers to, the surest first; none for a press that is an input method's, or a letter or a chord of
+ *  AltGr's. */
 export function namesOf(press: KeyFacts, platform: Platform): readonly string[] {
   const { ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta } = press;
   // A browser that fills a form in for a person sends a keydown that says nothing.
   const { key = 'Unidentified', code = '' } = press as Partial<KeyFacts>;
   const mac = platform === 'mac';
-  if (isComposed(press) || withAltGr(press, platform) || key === 'AltGraph') return [];
+  if (isComposed(press) || key === 'AltGraph') return [];
+  // A German or a French PC writes its brackets with AltGr. It is Ctrl and Alt there or neither: one of them by itself is held.
+  if (withAltGr(press, platform)) return SIGN.test(key) && ctrl === alt && !meta ? [chord(false, false, false, false, key)] : [];
   // A held key pressed by itself: some browsers count it as held already, and some do not.
   if (key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta') return [chord(ctrl || key === 'Control', alt || key === 'Alt', shift || key === 'Shift', meta || key === 'Meta', '')];
   // A key that types nothing is told by a word of ASCII; what is typed may be more than one character (Hebrew's points).
@@ -118,10 +127,12 @@ export function namesOf(press: KeyFacts, platform: Platform): readonly string[] 
   };
 
   // With ⌥ on a Mac every key types something else: the key itself, and then a sign that is typed no other way there
-  // (a German [ is ⌥ and 5).
+  // (a German [ is ⌥ and 5). But with ⌘ or ⌃ most keyboards type what a US one does, with ⌥ or without: such a sign on its own
+  // key says no more than that ⌥ is held. Not a bracket's, which Italy and Spain write with ⌥ on that key.
   if (mac && alt && (plain || known)) {
     place();
-    if (/^\d$/.test(typed) || SIGN.test(typed)) add(typed, false, false);
+    const own = (meta || ctrl) && !/[[\]]/.test(typed) && (typed === plain || (shift && typed === shifted));
+    if (!own && (/^\d$/.test(typed) || SIGN.test(typed))) add(typed, false, false);
     return names;
   }
   add(typed);
@@ -132,6 +143,8 @@ export function namesOf(press: KeyFacts, platform: Platform): readonly string[] 
   }
   // The number pad types without ⇧, and has a + of its own.
   if (code.startsWith('Numpad')) return names;
+  // A key that no US keyboard has (º in Spain, ¥ in Japan: ⌥ writes their \ there): what it types is all there is to go by.
+  if (mac && alt && code.startsWith('Intl')) add(typed, false, false);
   // ⇧ went into the sign that was typed: it is not a key held beside it. With ⌘ most Macs type as if ⇧ were up ("/" for
   // ⇧ ⌘ /), and then it is held; but for the signs that need it, and on the keys of the comma and the period, where a
   // French keyboard has its . and /, and a German one its ; under ⇧.
@@ -158,12 +171,10 @@ export function namesAsked(keys: string, platform: Platform, other?: string): re
   return names;
 }
 
-/** What a browser never gives a page: a new window, a new tab, closing either, quitting, and the closed tab back. */
-const KEPT = ['⌘ N', '⌘ T', '⌘ W', '⌘ Q', '⇧ ⌘ T'];
-export const isKept = (keys: string, platform: Platform, other?: string): boolean => {
-  const asked = namesAsked(keys, platform, other);
-  return KEPT.some((kept) => asked.includes(namesAsked(kept, platform)[0]!));
-};
+/** What a browser never gives a page: a new window or a private one, a new tab, closing either, the closed tab back, going from
+ *  tab to tab, and quitting. */
+const KEPT = { mac: /^(?:S?M:[ntw]|CS?:Tab|M:q)$/, other: /^(?:CS?:(?:[ntw]|Tab)|C:q)$/ };
+export const isKept = (keys: string, platform: Platform, other?: string): boolean => namesAsked(keys, platform, other).some((name) => KEPT[platform === 'mac' ? 'mac' : 'other'].test(name));
 
 /** Whether a name is one character with neither ⌘ nor ⌃ held: what a person types or dictates, and may turn off as keys. */
 export const isLetter = (name: string): boolean => /^A?S?:[^ ]$/u.test(name);
@@ -177,7 +188,7 @@ export function matchKeys(press: KeyFacts, keys: string, platform: Platform): bo
 /** A press read once and asked for one key after another, on the system of its page: `const is = askKeys(event, doc)`,
  *  then `is('⌘ A')`. A key with a spelling of its own off a Mac is asked with both: `is('⌃ ⌘ C', 'Ctrl C')`. */
 export function askKeys(press: KeyFacts, doc?: Document): (keys: string, other?: string) => boolean {
-  const platform = platformOf(doc);
+  const platform = keyboardOf(doc);
   const names = namesOf(press, platform);
   return (keys, other) => namesAsked(keys, platform, other).some((name) => names.includes(name));
 }

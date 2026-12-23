@@ -34,7 +34,7 @@ import { FoldStrip, type FoldStripProps } from './fold-strip.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyPopover, type KeyPopoverProps } from './key-popover.ts';
-import { askKeys, platformOf } from './match-keys.ts';
+import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
@@ -1323,7 +1323,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!el || event.button !== 0) return;
     const target = event.target as Element;
     const touch = event.pointerType === 'touch';
-    const adding = event.shiftKey || event.metaKey || (event.ctrlKey && platformOf(el.ownerDocument) !== 'mac');
+    const adding = event.shiftKey || event.metaKey || (event.ctrlKey && !hasCommand(el.ownerDocument));
     RULER_H$.current = el.querySelector<HTMLElement>('.pu-timeline__ruler-row')?.offsetHeight ?? 0;
     if (target.closest('[data-pu-name], [data-pu-twist], button, input')) return;
     // What is typed is kept before the press moves the playhead or chooses: it is of the moment and of the keys it was
