@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, drawIcon, endHere, renderPart, type IconLike, type RenderProp } from './parts.ts';
+import { cx, drawIcon, goesNoFurther, renderPart, type IconLike, type RenderProp } from './parts.ts';
 import { Spinner } from './spinner.ts';
 import { Tooltip } from './tooltip.ts';
 
@@ -50,7 +50,7 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
 
 /** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. */
 export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
-  if (event.key === ' ' || event.key === 'Enter') endHere(event);
+  if (event.key === ' ' || event.key === 'Enter') goesNoFurther(event);
 }
 
 /** The sentence and the reason a part's tooltip shows, also given as its accessible description. */

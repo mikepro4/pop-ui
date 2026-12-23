@@ -32,7 +32,7 @@ import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { followed, resolveColour, usePalette, type LinkedColour } from './palette-context.ts';
 import { isMenuKey, placeAt, useOwnMenu, type OwnMenu } from './part-menu.ts';
-import { endHere, joinRefs, type Anchor } from './parts.ts';
+import { goesNoFurther, joinRefs, type Anchor } from './parts.ts';
 import { useScreenPick } from './screen-pick.ts';
 import { Swatch } from './swatch.ts';
 import type { GestureKind, ValueEvents } from './types.ts';
@@ -267,7 +267,7 @@ export function ColourValueBase(
       props.onKey();
     } else if (is('⌘ C') || is('⌘ V')) {
       // The key is the colour's: an application's own Copy or Paste does not also run.
-      endHere(event);
+      goesNoFurther(event);
       if (is('⌘ V')) onClipboardKey(doc, 'paste', (clipboard) => take(clipboard.getData('text/plain'), 'key'));
       else if (!props.mixed) onClipboardKey(doc, 'copy', (clipboard) => clipboard.setData('text/plain', code()));
     }

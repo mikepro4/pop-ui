@@ -38,7 +38,7 @@ import { keyboardOf, matchKeys } from './match-keys.ts';
 import { controlAt, MenuHostContext } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
-import { drawIcon, endHere, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
+import { drawIcon, goesNoFurther, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
 import { Popover } from './popover.ts';
 import type { RowAround } from './row-context.ts';
 import { keepsKey } from './text-keys.ts';
@@ -216,7 +216,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
     const { key } = event;
     // A key of an input method's (Safari sends the ↵ that ends a word after the word has ended, as key 229).
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || session.isComposing()) {
-      endHere(event);
+      goesNoFurther(event);
       return;
     }
     if (isMenuKey(event)) {
@@ -227,7 +227,7 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
       return;
     }
     if (key === 'Enter' && latest.current.onEnter(event)) {
-      endHere(event);
+      goesNoFurther(event);
       return;
     }
     if (key === 'Escape') {
@@ -245,10 +245,10 @@ function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
     const redo = matchKeys(press, '⇧ ⌘ Z', os) || (os !== 'mac' && matchKeys(press, '⌘ Y', os));
     if (redo || matchKeys(press, '⌘ Z', os)) {
       // The browser undoes the typing first; with nothing typed the key is the application's.
-      if (session.open() || (redo && undone.current)) endHere(event);
+      if (session.open() || (redo && undone.current)) goesNoFurther(event);
       return;
     }
-    if (keepsKey(press, os)) endHere(event);
+    if (keepsKey(press, os)) goesNoFurther(event);
   };
 
   return {

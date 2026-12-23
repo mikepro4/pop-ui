@@ -22,7 +22,7 @@ import { useMessages } from './messages-provider.ts';
 import { Tooltip } from './tooltip.ts';
 import { joinRefs } from './parts.ts';
 import { placeAt, useOwnMenu } from './part-menu.ts';
-import { endHere } from './parts.ts';
+import { goesNoFurther } from './parts.ts';
 import type { Keyed } from './value.ts';
 
 /**
@@ -97,10 +97,10 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
         return;
       }
       // ↵ and Space press it, and go no further: an application's Play on Space does not also run.
-      if (event.key === ' ' || event.key === 'Enter') endHere(event);
+      if (event.key === ' ' || event.key === 'Enter') goesNoFurther(event);
     },
     onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-      if (event.key === ' ' || event.key === 'Enter') endHere(event);
+      if (event.key === ' ' || event.key === 'Enter') goesNoFurther(event);
     },
     onPointerDown: press.onPointerDown,
     onPointerMove: press.onPointerMove,

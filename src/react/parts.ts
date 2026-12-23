@@ -99,7 +99,7 @@ export function ownEvents<H extends Record<string, ((event: never) => void) | un
  * link. (What a part does itself it prevents, which tells the page as much.) React hears events at its root. Where that is the
  * document, the page listens there beside it, and a stop of React's alone keeps nothing from it.
  */
-export function endHere(event: { stopPropagation(): void; nativeEvent: Event }): void {
+export function goesNoFurther(event: { stopPropagation(): void; nativeEvent: Event }): void {
   event.stopPropagation();
   event.nativeEvent.stopImmediatePropagation();
 }

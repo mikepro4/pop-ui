@@ -50,7 +50,7 @@ import type { LinkedColour, PaletteColour, PaletteGroup } from './palette-contex
 import { usePaletteMessages } from './palette-messages.ts';
 import { freeName, moveColour, placeBeside, sectionsOf, type Place } from './palette-model.ts';
 import { isMenuKey, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
-import { cx, endHere, joinRefs, useBrowserLayoutEffect } from './parts.ts';
+import { cx, goesNoFurther, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Swatch } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
@@ -473,7 +473,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     if (matchKeys(event.nativeEvent, '⌘ C', keyboardOf(page()))) {
       // Left to the browser, which makes a copy of it; an application's own Copy does not also run.
       if (here === null) return;
-      endHere(event);
+      goesNoFurther(event);
       onClipboardKey(page(), 'copy', (clipboard) => clipboard.setData('text/plain', written(find(here)?.value ?? '')));
       return;
     }

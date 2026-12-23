@@ -40,7 +40,7 @@ import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
-import { drawIcon, endHere, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
+import { drawIcon, goesNoFurther, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
@@ -563,7 +563,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     } else if (key.length === 1 && plainKey) {
       if (typing) {
         // Typed into the search field, and heard by nothing else.
-        endHere(event);
+        goesNoFurther(event);
         return;
       }
       take();
