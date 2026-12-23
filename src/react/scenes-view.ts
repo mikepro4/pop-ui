@@ -7,13 +7,15 @@
 //
 // One axis (scene-places.ts) says where a moment is and which moment is at a place, for everything here. What follows
 // a hand is written straight to the elements (scene-stage.ts, scene-hands.ts); React draws the same where it rests.
-import { createElement as h, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
+import { Children, createElement as h, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref } from 'react';
 import { FitIcon, PlusIcon } from '../icons/icons.ts';
+import type { Tempo } from '../time/beats.ts';
 import type { TimeClock } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { HOLD_MOST, useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
+import { FilmLaneContext, laneThing, OverStripContext, type CutRule, type FilmLane, type FilmPlace } from './film-lane.ts';
 import { aboutWords, lengthWords, whenWords } from './film-words.ts';
 import { FoldStrip } from './fold-strip.ts';
 import { nextGesture } from './gesture.ts';
@@ -95,6 +97,8 @@ export type ScenesViewProps = {
   find?: boolean | 'auto';
   /** Your own snapping: the moment a cut or the playhead is drawn to, given the one under the hand (seconds of the film). */
   snap?: SceneSnap;
+  /** The film's beat, in the seconds it plays: a TransitionLane sets each cut against it, and a cut moved near a beat lands on it. */
+  tempo?: Tempo;
   /** Changes a scene's menu: given POP UI's lines, returns the ones to show, or null for none. */
   menu?(scene: Scene, lines: readonly MenuEntry[]): readonly MenuEntry[] | null;
   /** The live moment of a scrub, in seconds of the film: in a Timeline too, whose own is the open scene's. */
@@ -106,7 +110,7 @@ export type ScenesViewProps = {
   clock?: TimeClock;
   /** Its accessible name. */
   label?: string;
-  /** A Minimap: under the strip, over it under a finger. */
+  /** A TransitionLane, over the seams of the strip; a Minimap: under the strip, over it under a finger. */
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
@@ -131,6 +135,9 @@ function cssPx(el: Element, name: string, fallback: number): number {
   const n = parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue(name) ?? '');
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
+
+/** Whether a child says of itself (`filmPlace` on its component) that it is drawn over the strip. */
+const isOver = (child: ReactNode): boolean => isValidElement(child) && (child.type as { filmPlace?: FilmPlace }).filmPlace === 'strip';
 
 type Placed = { places: ScenePlaces; zoom: number; most: number };
 const placedNow = (stage: FilmStage): Placed => ({ places: stage.camera.places, zoom: stage.camera.zoom, most: stage.camera.most });
@@ -346,19 +353,28 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   const orders = props.onOrderCommit !== undefined && count > 1;
   /** A gesture that began from a commit the store has not taken yet is put back to what the store holds. */
   const began = useRef<(() => readonly { id: string; seconds: number }[]) | null>(null);
-  const tellLength = ({ scene, seconds }: SceneLength, from: number, how: 'input' | 'commit' | 'cancel', gesture: string): void => {
-    began.current ??= kept.start(lasting);
-    if (how === 'input') return latest.current.onLengthInput?.({ scene, seconds }, gesture);
-    const before = began.current;
+  const tellLengths: FilmLane['tell'] = (lengths, how, send) => {
+    const before = (began.current ??= kept.start(lasting));
+    const was = (id: string): number | undefined => before().find((s) => s.id === id)?.seconds;
+    if (how === 'input') return void send(was);
     began.current = null;
-    if (how === 'cancel') {
-      latest.current.onLengthCancel?.({ scene, seconds: before().find((s) => s.id === scene)?.seconds ?? from }, gesture);
-    } else {
-      kept.keep({ value: lasting.map((s) => (s.id === scene ? { ...s, seconds } : s)), from: lasting });
-      kept.answer(latest.current.onLengthCommit?.({ value: { scene, seconds }, from: { scene, seconds: from }, gesture, label: words.sceneLength }));
+    if (how === 'cancel') send(was);
+    else {
+      const to = new Map(lengths.map(({ scene, seconds }) => [scene, seconds]));
+      kept.keep({ value: lasting.map((s) => (to.has(s.id) ? { ...s, seconds: to.get(s.id)! } : s)), from: lasting });
+      kept.answer(send(was));
     }
     redraw();
   };
+  const tellLength = ({ scene, seconds }: SceneLength, from: number, how: 'input' | 'commit' | 'cancel', gesture: string): void =>
+    tellLengths([{ scene, seconds }], how, (was) => {
+      const { onLengthInput, onLengthCommit, onLengthCancel } = latest.current;
+      if (how === 'input') return onLengthInput?.({ scene, seconds }, gesture);
+      if (how === 'cancel') return onLengthCancel?.({ scene, seconds: was(scene) ?? from }, gesture);
+      return onLengthCommit?.({ value: { scene, seconds }, from: { scene, seconds: from }, gesture, label: words.sceneLength });
+    });
+  /** What a lane over the strip asks of the scenes' ends. */
+  const rule = useRef<CutRule | null>(null);
   /** Where each scene was drawn as another order was given, for them to settle from. */
   const settle = useRef<Map<string, number> | null>(null);
   const tellOrder = (ids: readonly string[] | null, moved: readonly number[], gesture: string): void => {
@@ -412,6 +428,9 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     second,
     language,
     taken,
+    get rule() {
+      return rule.current;
+    },
     onPress: (i, how) => {
       if (how === 'toggle') return toggle(i);
       if (how === 'run') return runTo(i);
@@ -674,18 +693,49 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
   useTouchView(
     scroller,
     {
-      start: () => hands.cancel(),
+      start: () => {
+        stage.two = true;
+        hands.cancel();
+      },
       pan: (dx) => stage.scrollTo(stage.scroll() - dx),
       zoom: (factor, where) => stage.zoomTo(camera.zoom * factor, { ...camera.under(stage.scroll() + where.x), at: where.x }),
-      end: rest,
-      // The second tap is the view's: the moment stays where the first one put it.
+      end: () => {
+        stage.two = false;
+        rest();
+      },
+      // The second tap is the view's: the moment stays where the first one put it. On what stands over the strip it is that thing's.
       doubleTap: () => {
+        if (onLane.current) return;
         hands.cancel();
         zoomTo(1);
       },
     },
     { disabled: folded },
   );
+
+  // ------------------------------------------------------------------------------------------- a lane over the strip
+  /** The last press was on something of a lane's. */
+  const onLane = useRef(false);
+  const overStrip = useRef<HTMLDivElement | null>(null);
+  const told = useLatest(tellLengths);
+  const ways = useMemo<Pick<FilmLane, 'busy' | 'rule' | 'tell' | 'take'>>(
+    () => ({
+      busy: () => hands.busy || at.current.map,
+      rule: (next) => {
+        rule.current = next;
+      },
+      tell: (...lengths) => told.current(...lengths),
+      take: (give) => {
+        give(overStrip.current);
+        return () => give(null);
+      },
+    }),
+    [hands, told],
+  );
+  const { open, tempo, snap } = props;
+  const lane = useMemo<FilmLane>(() => ({ ...ways, stage, scenes, open, places, fps, tempo, snap, touch, second, language }), [ways, stage, scenes, open, places, fps, tempo, snap, touch, second, language]);
+  const held = Children.toArray(props.children);
+  const over = held.filter(isOver);
 
   // ------------------------------------------------------------------------------------------- the elements
   const measure = useCallback(() => {
@@ -721,7 +771,14 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
     const watch = win?.ResizeObserver ? new win.ResizeObserver(resized) : undefined;
     watch?.observe(sc);
     const down = (event: PointerEvent): void => {
-      if ((event.target as Element).closest('[data-pu-more], [data-pu-act]')) return;
+      const target = event.target as Element;
+      const thing = laneThing(target);
+      onLane.current = thing !== null;
+      if (target.closest('[data-pu-more], [data-pu-act]')) return;
+      // The first of two may be on what a lane draws, where nothing here heard it.
+      if (stage.two && event.pointerType === 'touch') return;
+      // What a lane draws has its own hands; but a finger that travels over a thing not yet chosen takes the moment along.
+      if (thing && (event.pointerType !== 'touch' || thing.hasAttribute('data-chosen'))) return;
       hands.press(event, sc);
     };
     const lost = (event: PointerEvent): void => hands.lost(event);
@@ -736,6 +793,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
       // Not of a strip that has not begun: React's strict mode takes one away as soon as it is there, and puts it back.
       if (begun.current) left.current = { zoom: camera.zoom, scroll: stage.scroll(), open: latest.current.open };
       hands.cancel();
+      stage.two = false;
       watch?.disconnect();
       sc.removeEventListener('pointerdown', down);
       sc.removeEventListener('lostpointercapture', lost);
@@ -1046,6 +1104,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
             'aria-hidden': true,
           }),
         ),
+        held.length ? h('div', { ref: overStrip, className: 'pu-scenes__over' }, h(FilmLaneContext.Provider, { value: lane }, h(OverStripContext.Provider, { value: true }, over))) : null,
         count ? null : h('p', { className: 'pu-scenes__empty' }, words.noScenes),
         h('span', {
           ref: draws.playhead,
@@ -1053,9 +1112,9 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
           'aria-hidden': true,
         }),
       ),
-      h(SceneTip, { area: scroller, read: tipOf, quiet: menu !== null || ask !== null, held: () => hands.busy }),
+      h(SceneTip, { area: scroller, of: '[data-pu-scene], [data-pu-act]', read: tipOf, quiet: menu !== null || ask !== null, held: () => hands.busy }),
     ),
-    h('div', { className: 'pu-scenes__map' }, h(MapContext.Provider, { value: map }, props.children)),
+    h('div', { className: 'pu-scenes__map' }, h(MapContext.Provider, { value: map }, h(FilmLaneContext.Provider, { value: lane }, held.filter((child) => !isOver(child))))),
     menu && menuScene !== undefined ? partMenu(linesFor(menuScene), menu.place, messages.menuOf(scenes[menuScene]!.name || String(menuScene + 1)), menu.from, () => setMenu(null)) : null,
     menu && menuAct ? partMenu([{ id: 'fit', label: words.fitAct, keys: '↵', onSelect: () => fitAct(menuAct) }], menu.place, messages.menuOf(menuAct.act.name), menu.from, () => setMenu(null)) : null,
     ask && askAt !== undefined
@@ -1067,7 +1126,7 @@ function ScenesViewBase(props: ScenesViewProps): JSX.Element | null {
           touch,
           anchor: { get current() { return stage.tiles.get(indexOf.get(ask.id) ?? -1) ?? strip.current; } },
           fps,
-          least: lengthOnFrame(scenes, askAt, 0, fps),
+          least: lengthOnFrame(scenes, askAt, 0, fps, rule.current?.least(askAt)),
           second,
           language,
           words,

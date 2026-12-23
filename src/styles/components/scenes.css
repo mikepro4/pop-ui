@@ -21,8 +21,8 @@
   .pu-scenes {
     position: relative;
     z-index: 0;
-    /* Its own stacking context: the acts and tiles 0, the open one 1, the one under the pointer 2, carried ones 3, the
-       playhead 4, the ruler with its flag 5, the length in hand 6. */
+    /* Its own stacking context: the acts and tiles 0, the open one 1, the one under the pointer 2, carried ones and what
+       a lane draws over the strip 3, the playhead 4, the ruler with its flag 5, the length in hand 6. */
     isolation: isolate;
     display: grid;
     /* What the timeline has left under its head; where the timeline is as tall as what it holds, a height of its own. */
@@ -262,11 +262,13 @@
     -webkit-touch-callout: none;
   }
 
-  /* The whole room of the view even with no scene in it: its ruler's line and what it says stand there. */
+  /* The whole room of the view even with no scene in it: its ruler's line and what it says stand there. Under the ruler
+     the acts, where there are any, and the strip with what stands over it, in one cell. */
   .pu-scenes__sheet {
     position: relative;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: 100%;
     min-width: 100%;
     height: 100%;
   }
@@ -454,8 +456,21 @@
 
   .pu-scenes__strip {
     position: relative;
-    flex: 1 1 auto;
+    grid-area: 3 / 1;
     min-height: 0;
+  }
+
+  /* What a lane draws over the strip takes its own presses; between its things the strip is as it was. */
+  .pu-scenes__over {
+    position: relative;
+    z-index: 3;
+    grid-area: 3 / 1;
+    min-height: 0;
+    pointer-events: none;
+  }
+
+  .pu-scenes__sheet[data-carrying] > .pu-scenes__over {
+    visibility: hidden;
   }
 
   /* The ring of the keys is on the tile they are on, not round the whole strip. */
