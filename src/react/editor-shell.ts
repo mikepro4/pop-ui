@@ -112,7 +112,7 @@ export function useEditorShell(): ShellApi {
   const drawn = (): void => void (drawing.current = false);
   useBrowserLayoutEffect(drawn);
   // No effect follows a drawing that React throws away, nor one in which it finds nothing new.
-  if (typeof document !== 'undefined') queueMicrotask(drawn);
+  queueMicrotask(drawn);
   return useMemo(() => {
     if (!shell) return { form: 'desk', picture: { current: null }, folded: () => false, fold: () => {}, bare: false };
     return { ...shell.api, folded: (id) => (drawing.current ? shell.api.folded(id) : shell.asked(id)) };

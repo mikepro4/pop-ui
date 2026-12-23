@@ -98,6 +98,17 @@ test('each fold and each size of a layout waits for its own answer, whatever is 
   assert.deepEqual(a.now(), { layers: { size: 250, folded: false }, inspector: open }, 'answered: what it gives next counts at once');
 });
 
+test('and no longer for being told again with another’s', () => {
+  let time = 0;
+  const shape = (folded: boolean) => ({ size: 240, folded });
+  const a = askedLayoutOf({ layers: shape(false), inspector: shape(false) }, () => time);
+  a.ask({ layers: shape(true), inspector: shape(false) });
+  time = HOLD_MOST - 1;
+  a.ask({ ...a.now(), inspector: shape(true) });
+  time = HOLD_MOST;
+  assert.deepEqual(a.now(), { layers: shape(false), inspector: shape(true) });
+});
+
 test('a panel asked to be left out is left out, until the application gives it for good', () => {
   let time = 0;
   const layers = { size: 240, folded: false };
