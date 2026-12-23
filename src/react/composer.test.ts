@@ -454,6 +454,15 @@ test('an Esc aimed at Stop as the answer ends, or the second of two, leaves the 
   }
 });
 
+test('an answer that could not be stopped ends no Stop: an Esc leaves the field at once after it', () => {
+  const c = chat({ working: true, onStop: undefined }, 'at once', { beside: h('button', { id: 'before' }) });
+  act(() => q('#before')!.focus());
+  c.focus();
+  c.set({ working: false });
+  c.key('Escape');
+  assert.ok(dom.document.activeElement === q('#before'));
+});
+
 test('the ↵ that sends and the Esc of the field go no further, not even as keys that have been taken', () => {
   const heard: string[] = [];
   const c = chat({ working: true }, 'at once', { round: (n) => h('div', { onKeyDown: (e: { key: string }) => void heard.push(e.key) }, n) });

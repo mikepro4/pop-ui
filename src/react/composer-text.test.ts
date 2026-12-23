@@ -269,8 +269,12 @@ test('what the hand puts in where a message stands is the next message, wherever
     ['in its middle', 3, 3, (c) => c.paste('and ', null), 'and '],
     ['in the place of a word of it', 3, 8, (c) => c.paste('and on', null), 'go and on'],
     ['in its place', 0, 8, (c) => c.paste('and', null), 'and'],
+    ['words let go in its middle', 8, 8, (c) => c.drop('and ', 3), 'and '],
+    ['the same, of a browser that does not say of what', 8, 8, (c) => c.drop('and ', 3, null), 'and '],
+    ['what an extension puts at its head, and does not say', 8, 8, (c) => c.rewrite('and go there'), 'and '],
     ['a word of an input method’s at its end', 8, 8, (c) => (c.compose(['か', 'かな']), c.finish()), 'かな'],
     ['in its middle', 2, 2, (c) => (c.compose(['か', 'かな']), c.finish()), 'かな'],
+    ['in the place of a word of it', 3, 8, (c) => (c.compose(['か', 'かな']), c.finish()), 'かな'],
     ['one that a browser does not say, in its middle', 2, 2, (c) => (c.compose(['か', 'かな']), c.finish('')), 'かな'],
     ['a word that takes the message’s last one with it', 8, 8, (c) => (c.compose(['n']), c.finish('theren')), 'n'],
     ['one that begins with the space between the two', 8, 8, (c) => (c.compose([' o', ' on']), c.finish()), 'on'],
@@ -281,6 +285,7 @@ test('what the hand puts in where a message stands is the next message, wherever
     ['a space', 8, 8, (c) => c.type(' '), ''],
     ['a line', 8, 8, (c) => c.key('Enter', { shiftKey: true }), ''],
     ['a line in its middle', 2, 2, (c) => c.key('Enter', { shiftKey: true }), ''],
+    ['a line in the place of a word of it', 3, 8, (c) => c.key('Enter', { shiftKey: true }), ''],
     ['a word the browser corrects', 8, 8, (c) => c.correct('go their'), ''],
   ];
   for (const [what, from, to, act_, next] of cases) {
@@ -647,6 +652,14 @@ test('an application with one text for all its chats empties it for a message wh
   c = chat({ draftKey: newChat(), value: 'next', onSend });
   c.give('');
   assert.deepEqual([c.text(), c.value()], ['', '']);
+  // A text of its own is no empty value: it takes the field.
+  c.focus();
+  c.type('go');
+  c.key('Enter');
+  c.unmount();
+  c = chat({ draftKey: newChat(), value: 'next', onSend });
+  c.set({ value: 'a text of its own' });
+  assert.equal(c.text(), 'a text of its own');
   // One that comes with another chat is that chat's text.
   c.focus();
   c.type('go');
@@ -800,6 +813,24 @@ test('of two messages neither of which had been answered, the older one was empt
   c.tick();
   c.tick();
   assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+});
+
+test('of two messages on their way the first empty value is for the older: the one for the other may be long in coming', async () => {
+  const ends: ((answer: unknown) => void)[] = [];
+  const c = chat({ onSend: (() => new Promise((ok) => void ends.push(ok))) as never });
+  c.focus();
+  for (const text of ['go', 'on']) {
+    c.type(text);
+    c.key('Enter');
+  }
+  c.type('next');
+  // (It empties its value first, and answers a moment later.)
+  for (const end of ends) {
+    c.give('');
+    await act(async () => end(true));
+    assert.deepEqual([c.text(), c.value()], ['next', 'next']);
+    pass(10_000);
+  }
 });
 
 test('a message the hand has taken out of the field has left it: the same words typed again are not the message', async () => {
@@ -1004,6 +1035,25 @@ test('a word that a press on Send ends is sent as the application gives it back,
   assert.equal(field().value, 'go', 'the word is the method’s till it is ended');
   pressOn(send(), { x: 200 });
   assert.deepEqual([sent, field().value, send().getAttribute('aria-disabled')], [['GO'], 'GO', 'true']);
+});
+
+test('the same of a word in the middle of a message that stands there yet: the application hears of it alone only as it ends', () => {
+  const sent: string[] = [];
+  function Page(): ReactElement {
+    const [value, setValue] = useState('');
+    // (It empties its value once its server has answered, and it has not.)
+    return h(Composer, { value, onChange: (text) => setValue(text.toUpperCase()), onSend: (({ text }: { text: string }) => sent.push(text) > 0) as never });
+  }
+  const t = mountTree(h(Page));
+  const field = (): HTMLTextAreaElement => t.q<HTMLTextAreaElement>('.pu-composer__input');
+  const hand = handIn(field);
+  act(() => field().focus());
+  hand.type('one');
+  hand.key('Enter');
+  act(() => field().setSelectionRange(1, 1));
+  hand.compose(['g', 'go']);
+  pressOn(t.q('.pu-composer__send'), { x: 200 });
+  assert.deepEqual([sent, field().value], [['ONE', 'GO'], 'GO']);
 });
 
 test('what becomes of a message while an input method is at a word waits for the word', async () => {

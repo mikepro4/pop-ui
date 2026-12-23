@@ -46,11 +46,11 @@ export function handIn(field: () => HTMLTextAreaElement) {
     undo = [];
     redo = [];
   };
-  const tell = (text: string, at: number, inputType: string, data: string | null, isComposing = false): void => {
+  const tell = (text: string, at: number, inputType: string, data: string | null, isComposing = false, from = at): void => {
     const el = field();
     act(() => {
       values.set!.call(el, text);
-      el.setSelectionRange(at, at);
+      el.setSelectionRange(from, at);
       const event = new dom.Event('input', { bubbles: true });
       for (const [name, value] of Object.entries({ inputType, data, isComposing })) Object.defineProperty(event, name, { value });
       el.dispatchEvent(event);
@@ -117,6 +117,16 @@ export function handIn(field: () => HTMLTextAreaElement) {
     },
     /** (`data` null: a browser may say that something was pasted, and not what.) */
     paste: (words: string, data: string | null = words) => put(words, 'insertFromPaste', data),
+    /** Words let go in it, `at` a place: a browser leaves them selected there. (`data` as in `paste`.) */
+    drop(words: string, at: number, data: string | null = words): void {
+      sync();
+      const { text } = place();
+      undo.push({ text, at });
+      redo = [];
+      tell(text.slice(0, at) + words + text.slice(at), at + words.length, 'insertFromDrop', data, false, at);
+    },
+    /** What an extension of the browser's makes of the text: not a word of what it did, and the caret at the end. */
+    rewrite: (text: string): void => tell(text, text.length, '', null),
     /** The whole text chosen and cut. */
     clear(): void {
       const { text, from } = place();
@@ -132,10 +142,10 @@ export function handIn(field: () => HTMLTextAreaElement) {
     compose(words: readonly string[]): void {
       sync();
       word = words.at(-1) ?? '';
-      const { text, from } = place();
+      const { text, from, to } = place();
       act(() => void field().dispatchEvent(new dom.Event('compositionstart', { bubbles: true })));
       undo.push({ text, at: from });
-      for (const word of words) tell(text.slice(0, from) + word + text.slice(from), from + word.length, 'insertCompositionText', word, true);
+      for (const word of words) tell(text.slice(0, from) + word + text.slice(to), from + word.length, 'insertCompositionText', word, true);
     },
     /** Its word is finished. (Some take the word before it into theirs, and say so.) */
     finish: (said = word) =>

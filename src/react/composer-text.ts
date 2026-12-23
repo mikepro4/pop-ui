@@ -123,7 +123,8 @@ function putAt(stood: string, all: string, at: number): string | undefined {
 }
 
 /** What the hand has put into the field where a message stands, by the text there is now and the caret in it: nothing where
- *  it only took letters of the message away, had them corrected, or put a line under it. */
+ *  it only took letters of the message away, had them corrected, or put a line under it. (`at`: where the selection ends. What
+ *  is let go in a field is left selected.) */
 function putIn(stood: string, all: string, { data, inputType = '' }: { data?: string | null | undefined; inputType?: string } = {}, at = all.length): string {
   const put = inputType.startsWith('insert');
   if (put ? /Replacement|Line|Paragraph/.test(inputType) : inputType.startsWith('delete') || stood.startsWith(all) || stood.endsWith(all)) return '';
@@ -547,7 +548,7 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
     // The word is the next message's: the one it was written beside leaves.
     const last = sent.current;
     if (last?.shut && last.stands && now.current !== last.words) {
-      begin(putIn(last.words, now.current, { data }, field.current?.selectionStart).trimStart());
+      begin(putIn(last.words, now.current, { data }, field.current?.selectionEnd).trimStart());
       agree();
     }
     // (A value of the application's own first: it takes the place of the text, and a message that failed goes over that.)
@@ -592,7 +593,7 @@ export function useMessageText(options: TextOptions, field: RefObject<HTMLTextAr
       value: text,
       onChange(event) {
         const how = event.nativeEvent as InputEvent;
-        typed(event.currentTarget.value, how, event.currentTarget.selectionStart);
+        typed(event.currentTarget.value, how, event.currentTarget.selectionEnd);
         // (A browser does not say that a word has ended when a script has emptied the field under it.)
         if (composing.current && how.isComposing === false) wordEnds();
       },

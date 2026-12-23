@@ -495,7 +495,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       away.current = ending.current || el.ownerDocument.activeElement === el;
       if (away.current) return;
       // (Another field keeps the keyboard up, for itself.)
-      setInHand(seen > 0 && !typedFieldAt(to as Element | null) && 'leaving');
+      setInHand(!typedFieldAt(to as Element | null) && 'leaving');
       list.close();
     },
   });
