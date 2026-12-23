@@ -53,6 +53,7 @@ export const SHEETS = [
   'components/beats.css',
   'components/markers.css',
   'components/scenes.css',
+  'components/transitions.css',
   'components/minimap.css',
   'components/frame.css',
   'components/handle.css',

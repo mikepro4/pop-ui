@@ -54,6 +54,7 @@ import type { Turn } from './talk-model.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
 import { ToolRail } from './tool-rail.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
 import { Value } from './value.ts';
@@ -133,6 +134,9 @@ const MOMENTS = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Ruler), h(Markers, { ...MARKS, onMarkersCommit: noop, onWorkAreaCommit: noop }));
 const FILM = { scenes: ['a', 'b', 'c'].map((id) => ({ id, name: `Scene ${id}`, seconds: 2 })), open: 'b', onOpen: noop, acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }] };
 const SCENES = (): ReactNode => h(ScenesView, FILM, h(Minimap));
+const JOINS = { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Own' }], selected: 'a' } as const;
+const TRANSITIONS = (): ReactNode => h(ScenesView, FILM, h(TransitionLane, { ...JOINS, onJoinsCommit: noop, onCutCommit: noop }));
+const TRANSITIONS_SHOWN = (): ReactNode => h(ScenesView, FILM, h(TransitionLane, JOINS));
 const CURVES_IN_TIME = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(CurvesView, { tracks: [TRACK], defaultSelected: ['b'], library: false, onCommit: noop }));
 const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 1, onTime: noop, rows: [] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(ScenesView, { ...FILM, onOrderCommit: noop, onLengthCommit: noop }, h(Minimap)));
 const STAGES: Stage[] = [
@@ -212,6 +216,9 @@ const STAGES: Stage[] = [
   { part: 'Toast, a line that is whole', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'none', right: 'none', tree: TOAST },
   { part: 'ToolRail', file: 'foot-row.ts', on: '.pu-toolrail__chip', keys: null, opens: 'name', right: 'row', tree: () => h(ToolRail, { label: 'Tools', tools: [TOOL], onPick: noop }) },
   { part: 'ToolRail, beside its tools', file: 'foot-row.ts', on: '.pu-toolrail', keys: null, opens: 'row', tree: () => h(ToolRail, { label: 'Tools', tools: [TOOL], onPick: noop }) },
+  { part: 'TransitionLane', file: 'transition-lane.ts', on: '[data-pu-join="a"]', tree: TRANSITIONS },
+  { part: 'TransitionLane, the edge of the one that is chosen', file: 'transition-lane.ts', on: '[data-pu-join="a"] [data-pu-edge]', tree: TRANSITIONS },
+  { part: 'TransitionLane that is only shown, a plain cut', file: 'transition-lane.ts', on: '[data-pu-join="b"]', opens: 'row', right: 'none', tree: TRANSITIONS_SHOWN },
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
   { part: 'ValueRange', file: 'value-range.ts', on: '.pu-range', keys: '.pu-range__end', opens: 'row', tree: () => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], onCommit: noop }) },
   { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { ...NUMBER, look: 'track' }) },
@@ -263,6 +270,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Timeline, a menu with no lines', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop, menu: () => [] } as never, h(Timeline.Ruler)) },
   { part: 'Timeline, its markers only read', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Ruler), h(Markers, MARKS)) },
   { part: 'TabBar, a link, news and a reason', tree: () => h(TabBar, { items: [{ ...PLACE, href: '/a' }, { ...PLACE, id: 'b', badge: 2 }, { ...PLACE, id: 'c', disabled: 'Not now' }], value: 'a', onSelect: noop }) },
+  { part: 'TransitionLane, a menu with no lines', tree: () => h(ScenesView, FILM, h(TransitionLane, { ...JOINS, onJoinsCommit: noop, onCutCommit: noop, menu: () => [] })) },
   { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
   { part: 'ToolRail, what it is for, a way down and one to take away', tree: () => h(ToolRail, { label: 'Tools', where: PLACE, tools: [{ ...TOOL, tools: [TOOL] }, { ...PLACE, id: 'b', disabled: 'Not now' }, { ...PLACE, id: 'c', tone: 'danger' }], onPick: noop }) },
 ];

@@ -41,6 +41,7 @@ import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
 import { ToolRail } from './tool-rail.ts';
+import { TransitionLane } from './transition-lane.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -114,6 +115,7 @@ const STAGES: Stage[] = [
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'ScenesView in a Timeline', files: ['scenes-view.ts', 'timeline.ts'], keyboard: true, at: '.pu-scenes__strip', tree: () => h(Timeline, { length: 3, fps: 24, time: 1, onTime: noop, rows: [] }, h(ScenesView, FILM)) },
   { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
+  { part: 'TransitionLane', files: ['transition-lines.ts'], menuOnly: true, keyboard: true, at: '[data-pu-join="a"]', tree: () => h(ScenesView, FILM, h(TransitionLane, { joins: [{ scene: 'a', kind: 'k', frames: 12, ease: 'in-out' }], kinds: [{ id: 'k', name: 'Dissolve' }], onJoinsCommit: noop, onCutCommit: noop, onPlay: noop })) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },

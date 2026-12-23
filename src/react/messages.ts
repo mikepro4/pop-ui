@@ -22,6 +22,7 @@ import type { OverlaysMessages } from './overlays-messages.ts';
 import type { PaletteMessages } from './palette-messages.ts';
 import type { ScenesMessages } from './scenes-messages.ts';
 import type { PlacesMessages } from './places-messages.ts';
+import type { TransitionsMessages } from './transitions-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -112,6 +113,8 @@ export type Messages = {
   scenes?: Partial<ScenesMessages>;
   /** The words of SideNav, TabBar and ToolRail; theirs are in places-messages.ts. */
   places?: Partial<PlacesMessages>;
+  /** The words of the transitions over a film's strip; theirs are in transitions-messages.ts. */
+  transitions?: Partial<TransitionsMessages>;
 };
 
 export const MESSAGES: Messages = {

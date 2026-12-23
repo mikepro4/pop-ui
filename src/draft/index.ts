@@ -251,3 +251,12 @@ export type { ScrollbarsProps } from '../react/scrollbars.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';
+
+// The transitions between a film's scenes, on the cuts of a ScenesView's strip: how long each is, where its cut falls
+// and how it eases; the kinds, and what plays, are yours. Its words are TRANSITIONS_MESSAGES, replaced through
+// MessagesProvider's `transitions`.
+export { TransitionLane } from '../react/transition-lane.ts';
+export type { CutMove, Join, JoinKind, TransitionLaneProps } from '../react/transition-lane.ts';
+export { joinMost } from '../react/transition-math.ts';
+export { TRANSITIONS_MESSAGES } from '../react/transitions-messages.ts';
+export type { TransitionsMessages } from '../react/transitions-messages.ts';
