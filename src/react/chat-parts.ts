@@ -14,6 +14,7 @@ import {
   type RefObject,
 } from 'react';
 import { ChevronDownIcon, MinusIcon } from '../icons/icons.ts';
+import { pressKeys } from './button.ts';
 import type { useCarried } from './carried-files.ts';
 import { ChatButton } from './chat-button.ts';
 import type { ChatMessages } from './chat-messages.ts';
@@ -101,7 +102,7 @@ export function ChatHead({ own, drag, children }: { own: ChatOwn; drag?: Record<
           onOpenChange: list.set,
           anchor: under,
           offset: 4,
-          trigger: h('button', { type: 'button', className: 'pu-chat__title', 'data-list': '' }, name, h('span', { className: 'pu-chat__more', 'aria-hidden': true }, h(ChevronDownIcon))),
+          trigger: h('button', { type: 'button', className: 'pu-chat__title', ...pressKeys, 'data-list': '' }, name, h('span', { className: 'pu-chat__more', 'aria-hidden': true }, h(ChevronDownIcon))),
           children: h('div', { ref: measured, className: 'pu-chat__list' }, h(ChatListContext.Provider, { value: { done } }, props.list)),
         }),
     h('span', { ref: under, className: 'pu-chat__under' }),
@@ -160,6 +161,7 @@ export function LastLine({ own }: { own: ChatOwn }): JSX.Element | null {
       {
         type: 'button',
         className: 'pu-chat__line',
+        ...pressKeys,
         'data-working': working ? '' : undefined,
         'aria-label': `${words.open}: ${said}`,
         'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,

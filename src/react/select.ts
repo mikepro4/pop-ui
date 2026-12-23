@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from '../icons/icons.ts';
+import { keepPressKeys } from './button.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
@@ -40,7 +41,7 @@ import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
-import { drawIcon, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
+import { drawIcon, goesNoFurther, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
@@ -535,7 +536,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     };
     const press = key === 'Enter' || key === ' ';
     if (!open) {
-      if (off || loading || event.metaKey || event.ctrlKey || !(press || key === 'ArrowDown' || key === 'ArrowUp')) return;
+      if (event.metaKey || event.ctrlKey || !(press || key === 'ArrowDown' || key === 'ArrowUp')) return;
+      // Off, it takes the key that would press it all the same, as any button does.
+      if (off || loading) return keepPressKeys(event);
       take();
       if (!event.repeat) openList(true);
       return;
@@ -565,7 +568,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     } else if (key.length === 1 && plainKey) {
       if (typing) {
         // Typed into the search field, and heard by nothing else.
-        event.stopPropagation();
+        goesNoFurther(event);
         return;
       }
       take();

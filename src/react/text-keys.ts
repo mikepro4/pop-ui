@@ -56,12 +56,6 @@ function nameOf(press: TextPress): string {
  *  has ended, as key 229. */
 export const isMethodKey = (press: { isComposing: boolean; keyCode: number }): boolean => press.isComposing || press.keyCode === 229;
 
-/** The key ends here. A page may listen where React does: its root is the document itself in a Next.js application, for one. */
-export function goesNoFurther(event: { stopPropagation(): void; nativeEvent: Event }): void {
-  event.stopPropagation();
-  event.nativeEvent.stopImmediatePropagation();
-}
-
 /** Whether the key is the text's. */
 export function keepsKey(press: TextPress, platform: Platform): boolean {
   // A sign written with AltGr is the text's, whatever is held to write it.

@@ -154,7 +154,7 @@ test('two a row under 560 px of the turn itself, one row from there on; folded a
 
 /** Lays the window's words out as a browser would: what is said over the pictures takes another line in a narrow place,
  *  and the words of an option a line for every so many letters of a picture's width. */
-function layOut(t: TestContext, page: { width: number; height: number }): { resize(to: { width: number; height: number }): void; watched(): number } {
+function layOut(t: TestContext, page: { width: number; height: number }): { resize(to: { width: number; height: number }): void; grew(): void; watched(): number } {
   const px = (name: string): number => parseFloat(over()!.style.getPropertyValue(name)) || 0;
   const room = (): number => page.height - (page.width - px('--pu-choice-from') < 700 ? 90 : 60);
   const lines = (words: Element): number => Math.ceil((words.lastElementChild!.textContent!.length * 6) / (px('--pu-choice-picture') || page.width));
@@ -165,6 +165,8 @@ function layOut(t: TestContext, page: { width: number; height: number }): { resi
   ];
   const real = (dom as unknown as { ResizeObserver: unknown }).ResizeObserver;
   const all = new Set<() => void>();
+  /** Who watches how tall the options are, all of them. */
+  const lists = new Set<() => void>();
   Object.defineProperty(dom, 'ResizeObserver', { configurable: true, writable: true, value: class {
     call: () => void;
     constructor(call: () => void) {
@@ -172,9 +174,11 @@ function layOut(t: TestContext, page: { width: number; height: number }): { resi
     }
     observe(el: Element): void {
       if (el.classList.contains('pu-choice__room')) all.add(this.call);
+      if (el.classList.contains('pu-restoptions__list')) lists.add(this.call);
     }
     disconnect(): void {
       all.delete(this.call);
+      lists.delete(this.call);
     }
   } });
   t.after(() => {
@@ -183,6 +187,9 @@ function layOut(t: TestContext, page: { width: number; height: number }): { resi
   });
   return {
     watched: () => all.size,
+    grew() {
+      for (const call of lists) act(call);
+    },
     resize(to) {
       Object.assign(page, to);
       for (const call of all) act(call);
@@ -213,6 +220,23 @@ test('Full screen gives every option whole, with the largest pictures there is r
   assert.equal(written(), '4 318px 0px');
   typeKey(over()!, 'Escape');
   assert.equal(page.watched(), 0);
+});
+
+test('the words of its options arrive while it is open: the pictures give them their room, as if it had been opened with them', (t) => {
+  const page = layOut(t, { width: 1344, height: 860 });
+  const m = mount(h(Grounds, { options: many(5, 'One') }));
+  press(fullscreen(), { clientX: 200, clientY: 200 });
+  const short = written();
+  const long = many(5, 'word '.repeat(160).trim());
+  m.render(h(Grounds, { options: long }));
+  page.grew();
+  const grown = written();
+  m.unmount();
+  act(() => mock.timers.tick(600));
+  mount(h(Grounds, { options: long }));
+  press(fullscreen(), { clientX: 200, clientY: 200 });
+  assert.notEqual(grown, short);
+  assert.equal(grown, written());
 });
 
 test('words that take more lines under narrower pictures, and a sentence that does over them, come to rest', (t) => {

@@ -8,6 +8,7 @@ import { useTimelineWords, type TimelineMessages } from './timeline-messages.ts'
 import { useEaseWords } from './use-ease-words.ts';
 import { EaseGlyph } from './ease-glyph.ts';
 import type { Anchor } from './parts.ts';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { Popover } from './popover.ts';
 import { Sheet, type Detent } from './sheet.ts';
@@ -129,6 +130,7 @@ export function KeyPopover(props: KeyPopoverProps): JSX.Element | null {
               key: id,
               type: 'button',
               className: 'pu-keypopover__pick',
+              ...pressKeys,
               // A preset's name as the easing parts say it (a translation of theirs reaches here), else the timeline's.
               'aria-label': easeWords.easeNames[preset] ?? words.picks[id],
               'aria-pressed': sameEase === ease,

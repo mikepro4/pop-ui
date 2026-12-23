@@ -32,11 +32,10 @@ import { isRtl } from './float.ts';
 import { useInPlace, type InPlace } from './in-place.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useOwnMenu } from './part-menu.ts';
-import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { goesNoFurther, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { useOverflow, useReveal, useSideScroll } from './side-scroll.ts';
 import { keysOf, type Suggestion } from './talk-model.ts';
-import { goesNoFurther } from './text-keys.ts';
 import { byKeyboard, Tooltip } from './tooltip.ts';
 
 export type SuggestionsProps = {

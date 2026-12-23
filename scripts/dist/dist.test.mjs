@@ -485,6 +485,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // 28108, 27789 before; and 40789 with the one matcher of keys. The row
     // again, with the names of its tooltips' keys and with what the field of its name leaves to the application
     // (text-keys.ts): 29160. All three with what a scroll is to a menu and a tooltip: 29829, 41488 and 32267; 29330, 40960
+    // and 31803 before. The tree with ↵ and Space held by each button that they press: 41873, 41683 before.
+    // With a name that gives way to one given meanwhile, and ⇥ out of it: 41959 for the tree.
     // and 31803 before. With the second line of a menu's line: 30081, 41760 and 32624.
     // The tree with keys that delete only by themselves and never what a find leaves out: 41818, 41683 before.
     // and 31803 before. With a name that gives way to one given meanwhile, and ⇥ out of it: 41959 for the tree.
@@ -598,9 +600,11 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // fitted to its lines and layers that tell the toasts of themselves, groups under headings and a place come back to:
     // 57330. With its keys told by the one matcher, what the field of a name leaves to the application (text-keys.ts) and
     // which keys a layer lets through: 59181. With a name that goes on where its tile is laid anew, a sound still to come as
+    // another falls silent, and a place passed by left as it was: 60511. With ↵ and Space held by each
+    // button that they press: 60990; its room is some 4 per cent over that.
     // another falls silent, and a place passed by left as it was: 60511; with the
     // second line of a menu's line, 60986. Some 4 per cent of room, as EaseLibrary's.
-    LibraryBrowser: 63300,
+    LibraryBrowser: 63400,
     // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5156 measured.
     BeforeAfter: 5600,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
@@ -1273,10 +1277,10 @@ test('a picture and what is chosen on it, from dist: drawn on a server, the arit
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling under a tenth over: 39649,
   // 39231, 12918 and 1515. The view carries the button, the menu with its sheet of lines, the wheel, the fingers, the keys'
   // one matcher and the hold (29.9 kB of it); SelectionBox the presses, the drag and the menus. On a page that has the view
-  // it adds 11.1 kB, and TurnHandle 1.0 to the two.
+  // it adds 11.1 kB, and TurnHandle 1.0 to the two. The view's is raised for the keys that end at a button: 40338.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { CanvasView: 40300, SelectionBox: 40100, TurnHandle: 13500, createBoxHitTest: 1620 };
+  const ceilings = { CanvasView: 41900, SelectionBox: 40100, TurnHandle: 13500, createBoxHitTest: 1620 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

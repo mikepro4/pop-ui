@@ -37,7 +37,7 @@ import { flushSync } from 'react-dom';
 import { ArrowUpIcon, ClockIcon, CloseIcon, ExpandIcon, PlusIcon, StopIcon } from '../icons/icons.ts';
 import { useAboveKeyboard } from './above-keyboard.ts';
 import { announce } from './announce.ts';
-import { Button } from './button.ts';
+import { Button, pressKeys } from './button.ts';
 import { pastedFiles, useCarried } from './carried-files.ts';
 import { useChatMessages } from './chat-messages.ts';
 import { neverTheBrowsers } from './choice.ts';
@@ -59,10 +59,10 @@ import { controlAt, typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
-import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce, SECOND_MS } from './second-press.ts';
 import { keysOf, type Attachment } from './talk-model.ts';
-import { goesNoFurther, isMethodKey, keepsKey } from './text-keys.ts';
+import { isMethodKey, keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Controlled } from './value.ts';
 
@@ -467,6 +467,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       {
         type: 'button',
         className: 'pu-composer__send',
+        ...pressKeys,
         'aria-label': sendName,
         'aria-disabled': off || undefined,
         'aria-describedby': is === 'send' ? heldId : undefined,

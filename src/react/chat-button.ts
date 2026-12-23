@@ -4,6 +4,7 @@
 // are in its name too. A press gives its place to the chat, so a second one of the same hand reaches nothing there.
 import { createElement as h, type JSX, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
 import { ChatIcon } from '../icons/icons.ts';
+import { pressKeys } from './button.ts';
 import { useChatMessages } from './chat-messages.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { drawIcon, type IconLike } from './parts.ts';
@@ -40,6 +41,7 @@ export function ChatButton({ state = 'idle', onPress, label, keys = '⌘ J', ico
         ref,
         type: 'button',
         className: 'pu-chatbutton',
+        ...pressKeys,
         'data-state': state,
         'aria-label': name,
         'aria-keyshortcuts': keys ? ariaKeys(keys, platform) : undefined,

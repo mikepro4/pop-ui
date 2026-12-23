@@ -35,13 +35,13 @@ import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, drawIcon, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
+import { cx, drawIcon, joinProps, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useTyping } from './typing.ts';
 import { ArrowLeftIcon, ChevronDownIcon, MoreIcon, PlusIcon } from '../icons/icons.ts';
-import { Button, describe } from './button.ts';
+import { Button, describe, pressKeys } from './button.ts';
 
 /** A kind added all day, beside Add…: one press adds it. */
 export type TopBarAdd = {
@@ -178,7 +178,7 @@ function MainMenuButton(props: { logo: ReactNode; label: string; more: string | 
     kind: 'label',
     children: h(
       'button',
-      { ...given, ref, type: 'button', className: 'pu-topbar__menu', 'aria-label': label },
+      { ...joinProps(pressKeys, given), ref, type: 'button', className: 'pu-topbar__menu', 'aria-label': label },
       logo !== undefined ? h('span', { className: 'pu-topbar__logo' }, logo) : null,
       h('span', { className: 'pu-topbar__chevron', 'aria-hidden': true }, h(ChevronDownIcon, {})),
     ),
@@ -456,7 +456,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
           label: title,
           more: words.rename(title),
           side: 'bottom',
-          children: h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, title),
+          children: h('button', { type: 'button', className: 'pu-topbar__title', ...pressKeys, 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, title),
         })
       : h('span', { className: 'pu-topbar__title', 'aria-label': titleName, role: 'heading', 'aria-level': 1 }, title));
   const statusNode = visiting ? h('span', { className: 'pu-topbar__unsaved' }, words.notSaved) : status !== undefined ? h('span', { className: 'pu-topbar__status' }, status) : null;
@@ -487,7 +487,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
         'div',
         { className: 'pu-topbar__named', 'data-under': underNode ? '' : undefined },
         onRename
-          ? h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, line)
+          ? h('button', { type: 'button', className: 'pu-topbar__title', ...pressKeys, 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, line)
           : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, line),
         underNode,
       );
@@ -517,6 +517,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
           {
             type: 'button',
             className: 'pu-topbar__add',
+            ...pressKeys,
             'aria-haspopup': 'dialog',
             'aria-expanded': add.open ?? false,
             'aria-label': addWord ? undefined : (add.label ?? words.add),

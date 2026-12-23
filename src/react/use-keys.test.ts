@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { renderToString } from 'react-dom/server';
+import { Button } from './button.ts';
 import { registerField } from './fields.ts';
 import { useLayer } from './layers.ts';
 import { isKept, type KeyPress } from './match-keys.ts';
@@ -453,16 +454,18 @@ test('Space and ↵ press what has the keyboard; the rest of the keys pass a but
     h('div', { key: 's', id: 's', role: 'switch', 'aria-checked': false, tabIndex: 0 }),
     h('details', { key: 'd' }, h('summary', { id: 'd', tabIndex: 0 }, 'More')),
     h('div', { key: 'p', id: 'p', tabIndex: 0 }),
+    h(Button, { key: 'B', id: 'own', children: 'Share' }),
+    h(Button, { key: 'L', id: 'own-link', render: h('a', { href: '#x' }), children: 'Projects' }),
     h(Keys, { key: 'k', bind: [says('Space', 'play'), says('↵', 'open'), says('K', 'key'), says('⌘ ↵', 'send')] }),
   ]);
-  for (const id of ['#b', '#a', '#c', '#s', '#d']) {
+  for (const id of ['#b', '#a', '#c', '#s', '#d', '#own', '#own-link']) {
     type(at(id), ['', ' ', 'Space']);
     type(at(id), ['', 'Enter', 'Enter']);
     assert.deepEqual(heard(), [], id);
     type(at(id), ['', 'k', 'KeyK', 75]);
     type(at(id), ['⌘', 'Enter', 'Enter']);
     // ⌘ ↵ opens a link beside the page.
-    assert.deepEqual(heard(), id === '#a' ? ['key'] : ['key', 'send'], id);
+    assert.deepEqual(heard(), at(id).matches('a') ? ['key'] : ['key', 'send'], id);
   }
   type(at('#p'), ['', ' ', 'Space']);
   type(at('#p'), ['', 'Enter', 'Enter']);
@@ -482,6 +485,18 @@ test('Space goes on playing after a press on the picture; a control walked to by
   assert.deepEqual(heard(), ['play']);
   // Quick fingers: Space is down before ⇥ is up.
   type(find('#s'), ['', 'Tab', 'Tab']);
+  type(at('#s'), ['', ' ', 'Space']);
+  assert.deepEqual(heard(), []);
+});
+
+test('a slider that is drawn on a button is no button: dragged and left, it leaves Space and ↵ to the page', () => {
+  mount([h('button', { key: 's', id: 's', type: 'button', role: 'slider' }), h('div', { key: 'p', id: 'picture' }), h(Keys, { key: 'k', bind: [says('Space', 'play'), says('↵', 'open')] })]);
+  press(find('#picture'));
+  type(at('#s'), ['', ' ', 'Space']);
+  type(at('#s'), ['', 'Enter', 'Enter']);
+  assert.deepEqual(heard(), ['play', 'open']);
+  // Walked to by ⇥, it keeps Space, as every control does.
+  type(at('#s'), ['', 'Tab', 'Tab'], { up: true });
   type(at('#s'), ['', ' ', 'Space']);
   assert.deepEqual(heard(), []);
 });

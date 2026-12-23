@@ -513,18 +513,22 @@ test('opened at a point, it closes when what the point was over goes from under 
       'div',
       null,
       h('div', { id: 'list' }),
-      h('div', { id: 'row' }, h('div', { id: 'code' }), h('div', { id: 'strip' })),
+      h('div', { id: 'row' }, ['code', 'strip', 'side', 'head', 'foot'].map((id) => h('div', { id, key: id }))),
       h(Menu, { label: 'Row', items: lines([]), open: shown, anchor: { ...at, ...(from ? { from: dom.document.getElementById('row') } : {}) }, onOpenChange: (open: boolean) => void (shown = open) }),
     );
   const found = Object.getOwnPropertyDescriptor(dom.document, 'elementFromPoint');
   for (const from of [true, false]) {
-    for (const [what, closes] of [['row', true], ['code', true], ['strip', false], ['list', false], ['late', false]] as const) {
+    for (const [what, closes] of [['row', true], ['code', true], ['strip', false], ['side', false], ['head', false], ['foot', false], ['list', false], ['late', false]] as const) {
       shown = false;
       const m = mount(page(from));
       const row = m.find('#row')!;
       placeAt(row, { left: 100, top: 300, width: 400, height: 80 });
       placeAt(m.find('#code')!, { left: 120, top: 304, width: 200, height: 40 });
+      // The point is over the code: these stand after it, before it, above it and below it in the row.
       placeAt(m.find('#strip')!, { left: 340, top: 304, width: 100, height: 40 });
+      placeAt(m.find('#side')!, { left: 100, top: 304, width: 16, height: 40 });
+      placeAt(m.find('#head')!, { left: 100, top: 300, width: 400, height: 4 });
+      placeAt(m.find('#foot')!, { left: 100, top: 348, width: 400, height: 32 });
       // The row stays over a list that scrolls under it, and is no part of it (a bar over a grid).
       placeAt(m.find('#list')!, { left: 0, top: 0, width: 800, height: 700 });
       // With nothing named, what the point was over is asked of the page.

@@ -28,9 +28,8 @@ import { foldWords } from './fold-words.ts';
 import { useLayer } from './layers.ts';
 import { LineInside } from './menu-line.ts';
 import { isItem, isOff, saysMore, type MenuEntry, type MenuItem } from './menu-lines.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { goesNoFurther, useBrowserLayoutEffect } from './parts.ts';
 import { guardSecondPress } from './second-press.ts';
-import { goesNoFurther } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 
 /** Its distance from the box it stands over. */

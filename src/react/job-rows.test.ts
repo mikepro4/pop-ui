@@ -345,6 +345,22 @@ test('a job fails by itself: a press on its way to Stop is not one on what its b
   assert.deepEqual(heard, ['again']);
 });
 
+test('a job has just come: its button can be pressed from the first moment', () => {
+  const heard: string[] = [];
+  const real = dom.HTMLElement.prototype.getBoundingClientRect;
+  // Its place is known as it comes, or nothing would be guarded at all.
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return this.classList.contains('pu-jobs__act') ? ({ left: 280, right: 340, top: 10, bottom: 34, width: 60, height: 24, x: 280, y: 10 } as DOMRect) : real.call(this);
+  };
+  try {
+    const m = mount(h(JobRows, { jobs: [{ id: 'a', title: 'Cut', state: 'making' }], onStop: (id: string) => heard.push(id) }));
+    press(acts(m.host)[0]!, { clientX: 300, clientY: 20 });
+    assert.deepEqual(heard, ['a']);
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = real;
+  }
+});
+
 test('a job is cleared away by itself: a press on its way to its Stop does not stop the job that stands there then', () => {
   const heard: string[] = [];
   const job = (id: string) => ({ id, title: `Cut ${id}`, state: 'making' as const });

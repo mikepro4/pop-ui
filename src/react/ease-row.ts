@@ -21,6 +21,7 @@ import { PRESETS } from '../time/presets.ts';
 import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { BezierPad } from './bezier-pad.ts';
+import { keepPressKeys } from './button.ts';
 import { bendStart, bent, stepped, type BendStart } from './ease-bend.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { readerOf } from './ease-draw.ts';
@@ -267,6 +268,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
     steps.heed(event);
+    keepPressKeys(event);
     if (isMenuKey(event)) {
       if (props.menu === false) return;
       event.preventDefault();
@@ -349,6 +351,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
           steps.heed(event);
           steps.release(event.key);
+          keepPressKeys(event);
         },
         onClick: () => {
           // A drag's release is not a press, and a finger's tap has opened the sheet already.
