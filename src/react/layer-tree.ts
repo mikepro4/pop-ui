@@ -999,7 +999,7 @@ function StickyHead(props: { row: TreeRow; kind: LayerKind; onPress(): void }): 
       'div',
       { className: 'pu-layerrow', 'data-sticky': '', 'data-pu-kind-hue': String(kind.hue), style: { '--pu-layerrow-depth': row.depth } as CSSProperties },
       h('span', { className: 'pu-layerrow__twist', 'data-open': '' }, h(ChevronRightIcon, { size: 'sm', className: 'pu-layerrow__chevron' })),
-      h('span', { className: 'pu-layerrow__kind' }, drawIcon(kind.icon)),
+      h('span', { className: 'pu-layerrow__kind' }, drawIcon(row.node.icon ?? kind.icon)),
       h('span', { className: 'pu-layerrow__name', dir: 'auto' }, row.node.name),
     ),
   );

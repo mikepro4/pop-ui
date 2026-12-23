@@ -1,0 +1,193 @@
+/*
+ * BeforeAfter: two pictures of one thing over each other, parted by a line. It fills what it stands in (its height too,
+ * where that has one, else the pictures give it) and takes its corners from there.
+ *
+ *   sides     before from its start to the line, after from the line to its end, each drawn over the whole of it and cut
+ *             at the line, so the two never lie over each other
+ *   line      2 px of a handle's white with a hair of the dark round it, read on white, on black and on anything
+ *             between; at its top, before on one side of it and after on the other, small words on the plates of a sign
+ *             over a picture, which leave the picture with their side
+ *   handle    a round 28 px one in the middle of the line (0.8 of a finger's target there), a chevron to either side; at
+ *             an end of the picture it stays whole inside it. The whole picture takes the press
+ *   focus     from the keyboard: the even accent ring round the handle, apart from it
+ *   follow    on a tile: no handle, and no line where one side alone is seen; the line is under the pointer
+ *   motion    put somewhere else by a press or a key it goes there on the out curve in 140 ms (90 under a pointer it
+ *             follows); dragged, it is where the pointer is
+ */
+
+@layer pop-ui.components {
+  .pu-beforeafter {
+    --pu-beforeafter-grip: max(28px, var(--pu-handle-hit) * 0.8);
+    /* Where the line is, a share from its start: written by the part. */
+    --pu-beforeafter-at: 0.5;
+
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-beforeafter__side {
+    display: grid;
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 0;
+    clip-path: inset(0 calc((1 - var(--pu-beforeafter-at)) * 100%) 0 0);
+    transition: clip-path var(--pu-duration-fast) var(--pu-ease-out);
+  }
+
+  .pu-beforeafter__side + .pu-beforeafter__side {
+    clip-path: inset(0 0 0 calc(var(--pu-beforeafter-at) * 100%));
+  }
+
+  .pu-beforeafter:dir(rtl) > .pu-beforeafter__side {
+    clip-path: inset(0 0 0 calc((1 - var(--pu-beforeafter-at)) * 100%));
+  }
+
+  .pu-beforeafter:dir(rtl) > .pu-beforeafter__side + .pu-beforeafter__side {
+    clip-path: inset(0 calc(var(--pu-beforeafter-at) * 100%) 0 0);
+  }
+
+  .pu-beforeafter__side > :where(img, video, canvas, svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pu-beforeafter__slider {
+    position: absolute;
+    inset: 0;
+    cursor: var(--pu-cursor-resize-ew);
+    /* A swipe along it is the line's; one up or down it still scrolls. */
+    touch-action: pan-y;
+  }
+
+  /* As wide as the picture, its start edge at the line. */
+  .pu-beforeafter__line {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    translate: calc(var(--pu-beforeafter-at) * 100%) 0;
+    transition:
+      translate var(--pu-duration-fast) var(--pu-ease-out),
+      opacity var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-beforeafter:dir(rtl) .pu-beforeafter__line {
+    translate: calc(var(--pu-beforeafter-at) * -100%) 0;
+  }
+
+  .pu-beforeafter[data-whole] .pu-beforeafter__line {
+    opacity: 0;
+  }
+
+  .pu-beforeafter__line::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -1px;
+    width: 2px;
+    background: var(--pu-canvas-handle);
+    box-shadow: 0 0 0 0.5px var(--pu-handle-dark);
+    content: "";
+  }
+
+  .pu-beforeafter__word {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: calc(100% + 7px);
+    padding: 2px 6px;
+    border-radius: var(--pu-radius-xs);
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    white-space: nowrap;
+  }
+
+  .pu-beforeafter__word + .pu-beforeafter__word {
+    inset-inline: 7px auto;
+  }
+
+  /* On the line but for the last of its own half at either end, where it stays inside the picture. */
+  .pu-beforeafter__grip {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: clamp(
+      var(--pu-beforeafter-grip) / 2 + 4px - var(--pu-beforeafter-at) * 100%,
+      0px,
+      100% - var(--pu-beforeafter-grip) / 2 - 4px - var(--pu-beforeafter-at) * 100%
+    );
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--pu-beforeafter-grip);
+    height: var(--pu-beforeafter-grip);
+    margin-block-start: calc(var(--pu-beforeafter-grip) / -2);
+    margin-inline-start: calc(var(--pu-beforeafter-grip) / -2);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-canvas-handle);
+    box-shadow:
+      0 0 0 1.5px var(--pu-handle-dark),
+      var(--pu-handle-shadow);
+    color: var(--pu-handle-dark);
+    transition: inset-inline-start var(--pu-duration-fast) var(--pu-ease-out);
+  }
+
+  /* Its two arrows point away from the line whichever way the page reads. */
+  .pu-beforeafter:dir(rtl) .pu-beforeafter__grip {
+    flex-direction: row-reverse;
+  }
+
+  .pu-beforeafter[data-follow="over"] > :is(.pu-beforeafter__side, .pu-beforeafter__line) {
+    transition-duration: var(--pu-duration-press);
+  }
+
+  /* Dragged, it is where the pointer is. */
+  .pu-beforeafter:has(> .pu-beforeafter__slider[data-dragging]) :is(.pu-beforeafter__side, .pu-beforeafter__line, .pu-beforeafter__grip) {
+    transition-duration: 0ms;
+  }
+
+  .pu-beforeafter__grip > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin-inline: -1px;
+  }
+
+  .pu-beforeafter__slider:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-beforeafter__slider:focus-visible .pu-beforeafter__grip {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: calc(1.5px + var(--pu-focus-gap));
+  }
+
+  @media (forced-colors: active) {
+    .pu-beforeafter__line::before {
+      background: CanvasText;
+    }
+
+    .pu-beforeafter__word,
+    .pu-beforeafter__grip {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .pu-beforeafter__slider:focus-visible {
+      outline: none;
+    }
+
+    .pu-beforeafter__slider:focus-visible .pu-beforeafter__grip {
+      outline: 2px solid Highlight;
+    }
+  }
+}
