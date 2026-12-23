@@ -170,11 +170,14 @@ export type Part<T> = {
   most: number;
   /** null while they are still coming. */
   rows: readonly T[] | null;
+  /** While they are: what it said of the words before these. What of it answers these too stands meanwhile. */
+  before?: readonly T[] | null | undefined;
   /** They stand in the order they come in. */
   ranked?: boolean | undefined;
   /** It could not be searched. */
   failed?: boolean | undefined;
-  /** 0: it answered as it was asked. Any other answered later, and this counts which was first. */
+  /** Its place among the others: 0, it answered as it was asked; of those that answer later, which did so first; Infinity, one that
+   *  has not yet. */
   came: number;
   /** What was run lately stands in place of it. */
   commands?: boolean | undefined;
@@ -192,7 +195,8 @@ export const RECENT = ':recent';
  * row is the best answer there is. With none, what was run lately stands in place of the commands.
  *
  * What comes late stands under what was there, in the order it came, and what is still coming under that: nothing that is there
- * already is moved.
+ * already is moved. Asked anew, a section keeps its place, and in it what it said before, as far as that answers the new words too:
+ * a source that takes a moment does not blink at each letter.
  */
 export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title }: { typed: string; within: string | null; recent: readonly string[]; title: string }): readonly Standing<T>[] {
   const words = asked(typed);
@@ -206,12 +210,15 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     if (lately.length) given = given.filter(({ commands }) => !commands).map((part) => ({ ...part, rows: part.rows?.filter((row) => !at.has(row.id)) ?? null }));
   }
   const standing = given.map((part, at) => {
-    const { rows, ranked } = part;
+    const { rows, before, ranked } = part;
     const most = within === null ? part.most : Math.max(ALONE, part.most);
-    const shown = ranked ? (rows ?? []).slice(0, most) : rank(rows ?? [], words, recent, most).map(({ item }) => item);
-    const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, words, pressed(words))))) : 0;
+    const answers = (row: T): number => scoreOf(row, words, pressed(words));
+    const all = rows ?? (words ? (before ?? []) : []);
+    const shown = ranked ? (rows ? all : all.filter(answers)).slice(0, most) : rank(all, words, recent, most).map(({ item }) => item);
+    const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : answers(row)))) : 0;
     return { id: part.id, title: part.title, rows: shown, coming: rows === null && !part.failed, failed: Boolean(part.failed), came: part.came, best, at };
   });
-  standing.sort((a, b) => Number(a.coming) - Number(b.coming) || a.came - b.came || b.best - a.best || a.at - b.at);
+  // (Of two that are both still coming the first is no number, and the rest decides.)
+  standing.sort((a, b) => a.came - b.came || b.best - a.best || a.at - b.at);
   return [...(lately.length ? [{ id: RECENT, title, rows: lately, coming: false, failed: false }] : []), ...standing.filter((one) => one.rows.length || one.coming || one.failed)];
 }

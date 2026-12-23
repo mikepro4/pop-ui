@@ -1,0 +1,587 @@
+'use client';
+// CommandPalette: one field over the window for doing and going. A few letters find a command of the application's menus, by its
+// name, its initials or its very key, or a thing the application lists (a layer, a page); ↵ runs it.
+//
+// It is a dialog that holds a combobox: the keyboard stays in the field, and the row in hand is what a reader hears as the arrows
+// move. Nothing that comes late moves that row. Before anything runs the palette has closed and the keyboard is back where it
+// was, so a command acts on what had it, as that thing's own menu does, and a dialog that it opens goes back there.
+//
+// What answers the words, and in what order, is in command-find.ts; asking the application's sources, in command-sources.ts.
+import {
+  createElement as h,
+  Fragment,
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { SearchIcon } from '../icons/icons.ts';
+import { announce } from './announce.ts';
+import { Chips, FindBeside } from './chips.ts';
+import { marksIn, standSections, type Part } from './command-find.ts';
+import { useCommandMessages, type CommandMessages } from './command-messages.ts';
+import { useSources, type PaletteItem, type PaletteSource } from './command-sources.ts';
+import { keyboardPoint, lineOf, useContextMenu, type MenuRegistry, type MenuTarget } from './context-menu.ts';
+import { DialogBase } from './dialog.ts';
+import { FIELD_COMMANDS, fieldLines, fieldWords } from './field-commands.ts';
+import { revealIn, scopeAt } from './float.ts';
+import { focusIsIn } from './focus.ts';
+import { useFrameMessages } from './frame-messages.ts';
+import { Glyph } from './glyphs.ts';
+import { saidKeys } from './key-format.ts';
+import { keyTiles, useKeyPlatform, usePlatform } from './key-hint.ts';
+import { useKeyMessages } from './keys-messages.ts';
+import { askKeys, isComposed } from './match-keys.ts';
+import type { MenuEntry } from './menu-lines.ts';
+import { typedFieldAt } from './menu-host.ts';
+import { useMessages } from './messages-provider.ts';
+import { isMenuKey, partMenu, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
+import { drawIcon, useBrowserLayoutEffect } from './parts.ts';
+import { KeyTiles, Tooltip } from './tooltip.ts';
+import { useKeys } from './use-keys.ts';
+import { useLatest } from './use-pointer-drag.ts';
+import { goBack, wayBack } from './way-back.ts';
+
+export type { PaletteItem, PaletteSource } from './command-sources.ts';
+export { scorePaletteItem } from './command-find.ts';
+
+export type CommandPaletteProps = {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** Its commands, run on what had the keyboard when it opened. Default: the ContextMenuProvider's; null for none. */
+  registry?: MenuRegistry | null;
+  /** Where each command lives, by id: { duplicate: 'Edit' }. */
+  where?: Readonly<Record<string, string>>;
+  /** What else it finds: layers, pages. */
+  sources?: readonly PaletteSource[];
+  /** Ids run lately, the newest first: what stands first before anything is typed. */
+  recent?: readonly string[];
+  /** After a row has run: keep its id in `recent`. */
+  onRun?(item: PaletteItem): void;
+  /** One line, always last while words are typed, that ⌘ ↵ runs from any row. Where the words go is yours to decide. */
+  trailing?(words: string): PaletteItem | null;
+  /** What stands in the empty field. Default messages.overlays.findBy. */
+  placeholder?: string;
+  /** Its name. Default messages.overlays.palette. */
+  label?: string;
+  /** Its own keys, bound at the window; they close it too. Default "⌘ K"; false binds none. */
+  keys?: readonly string[] | false;
+};
+
+/** A row: the application's, or a command worked out for what had the keyboard. */
+type Line = PaletteItem & {
+  checked?: boolean;
+  danger?: boolean;
+  /** A command's: worked out once more, as it is run. */
+  anew?(): Line;
+};
+
+/** What the arrows go through: a row, or a section that could not be searched, by its source. */
+type Stop = { key: string; line?: Line; failed?: string };
+
+const OWN_KEYS = ['⌘ K'];
+const NONE: readonly never[] = [];
+/** The section of the commands and the line that is always last, by ids no source has. */
+const COMMANDS = ':commands';
+const TRAIL = ':trail';
+/** How many commands stand with the other sections. */
+const MOST = 6;
+/** The places held for rows still to come. */
+const PLACES = 3;
+/** What is found is said once typing rests this long. */
+const SAY_MS = 300;
+/** How long the line that says where a command lives is there (--pu-command-told). */
+const TOLD_MS = 1000;
+
+/** The registry's commands as rows, each worked out for `had`. Those of a text only while one had the keyboard. */
+function commandsOf(registry: MenuRegistry, had: Element, where: CommandPaletteProps['where'], names: Readonly<Record<string, string>>): Line[] {
+  const target: MenuTarget = { ...registry.resolve(had), at: keyboardPoint(had), how: 'keyboard' };
+  return [...registry.commands].flatMap(([id, command]) => {
+    if (id in FIELD_COMMANDS && target.tier !== 'field') return [];
+    const anew = (): Line => {
+      const { icon, onSelect, label, ...said } = lineOf(id, command, target);
+      const lives = where?.[id];
+      return { ...said, label: names[id] ?? label, ...(icon ? { icon: icon as ReactElement } : {}), ...(lives ? { where: lives } : {}), run: onSelect, anew };
+    };
+    return [anew()];
+  });
+}
+
+export function CommandPalette(props: CommandPaletteProps): JSX.Element {
+  const { open, onOpenChange, keys = OWN_KEYS } = props;
+  const words = useCommandMessages();
+  const menus = useContextMenu();
+  const label = props.label ?? words.palette;
+  const home = useRef<HTMLSpanElement | null>(null);
+  const panel = useRef<HTMLDivElement | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  const now = useLatest(props);
+
+  // What has the keyboard, read while the page is still as it was. Each opening begins with an empty field.
+  const drawn = useRef(false);
+  const opening = useRef<{ count: number; had: Element | null }>({ count: 0, had: null });
+  if (open && !drawn.current && typeof document !== 'undefined') {
+    const doc = home.current?.ownerDocument ?? document;
+    opening.current = { count: opening.current.count + 1, had: doc.activeElement ?? doc.body };
+  }
+
+  // What is to be run once it has closed, and never before: at once with an application that closes it as it is asked to, or as
+  // it does so later. One that keeps it open has refused, and what is pressed next is another matter.
+  const due = useRef<(() => void) | null>(null);
+  const gone = useRef(false);
+  const go = (): void => {
+    const run = due.current;
+    due.current = null;
+    run?.();
+  };
+  useBrowserLayoutEffect(() => {
+    drawn.current = open;
+    if (!open && due.current) queueMicrotask(go);
+  }, [open]);
+  useBrowserLayoutEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (due.current) setTimeout(go, 0);
+    };
+  }, []);
+
+  const [told, setTold] = useState<string | null>(null);
+  const close = (): void => {
+    due.current = null;
+    onOpenChange(false);
+  };
+  const run = (line: Line, isRow: boolean): void => {
+    const at = field.current!;
+    const doc = at.ownerDocument;
+    const way = wayBack(at);
+    due.current = () => {
+      if (line.anew && line.where) {
+        // Said first: what the command itself has to say comes in its place.
+        announce(words.livesIn(line.where), doc);
+        setTold(words.livesIn(line.where));
+      }
+      // What had the keyboard may go with what is run.
+      setTimeout(() => focusIsIn(doc, null) && goBack(doc, way), 0);
+      line.run();
+      if (isRow) now.current.onRun?.(line);
+    };
+    flushSync(() => onOpenChange(false));
+    if (gone.current || !now.current.open) go();
+  };
+
+  const own = [{ keys: keys || NONE, name: label, run: () => (open ? close() : onOpenChange(true)) }];
+  useKeys(own);
+  // While it is open only what is bound inside it is heard.
+  useKeys(own, { place: panel, enabled: open });
+
+  const shared = { props, label, words, registry: props.registry === undefined ? menus.registry : props.registry, had: opening.current.had, field, run, close, forget: () => void (due.current = null) };
+  return h(
+    Fragment,
+    null,
+    h('span', { ref: home, hidden: true, 'data-pu-command-home': '' }),
+    h(DialogBase, {
+      open,
+      onClose: close,
+      title: label,
+      initialFocus: field,
+      ref: panel,
+      whole: { look: 'pu-command', draw: (touch) => h(Found, { key: opening.current.count, ...shared, touch }) },
+    }),
+    told === null ? null : h(Told, { words: told, home, onGone: () => setTold(null) }),
+  );
+}
+
+/** Where the command that has just run is found without the palette: for a second, where the palette stood. */
+function Told({ words, home, onGone }: { words: string; home: RefObject<HTMLElement | null>; onGone(): void }): JSX.Element {
+  useEffect(() => {
+    const timer = setTimeout(onGone, TOLD_MS);
+    return () => clearTimeout(timer);
+  }, [words]);
+  return createPortal(h('div', { className: 'pu-command__told', 'aria-hidden': true, ...scopeAt(home.current) }, h('span', { dir: 'auto' }, words)), home.current?.ownerDocument.body ?? document.body) as unknown as JSX.Element;
+}
+
+type FoundProps = {
+  props: CommandPaletteProps;
+  label: string;
+  words: CommandMessages;
+  registry: MenuRegistry | null;
+  /** What had the keyboard as it opened. */
+  had: Element | null;
+  field: RefObject<HTMLInputElement | null>;
+  touch: boolean;
+  run(line: Line, isRow: boolean): void;
+  close(): void;
+  /** What was to be run is not wanted any more. */
+  forget(): void;
+};
+
+/** What stands in it for one opening: the field, the sections as chips, the rows. */
+function Found({ props, label, words, registry, had, field, touch, run, close, forget }: FoundProps): JSX.Element {
+  const { where, recent = NONE, trailing } = props;
+  const sources = props.sources ?? NONE;
+  const { close: closeWord, menuOf } = useMessages();
+  const texts = useFrameMessages();
+  const platform = useKeyPlatform();
+  const id = useId();
+  const all = useRef<HTMLDivElement | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
+  const rows = useRef<HTMLDivElement | null>(null);
+  const page = (): Document => field.current!.ownerDocument;
+
+  const [typed, setTyped] = useState('');
+  const said = typed.trim();
+  const { parts, ask, again } = useSources(sources, () => field.current?.ownerDocument.defaultView);
+  const [round, workOutAnew] = useReducer((n: number) => n + 1, 0);
+  const commands = useMemo(() => (registry && had ? commandsOf(registry, had, where, fieldWords(texts)) : NONE), [registry, had, where, texts, round]);
+  const titles = useMemo(() => [...(commands.length ? [{ id: COMMANDS, title: words.commands }] : []), ...sources.map(({ id: one, title }) => ({ id: one, title }))], [commands.length > 0, sources, words]);
+  /** The sections to choose from, every one first; none where there is only one. */
+  const choices: readonly (string | null)[] = titles.length > 1 ? [null, ...titles.map((one) => one.id)] : NONE;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const within = choices.includes(chosen) ? chosen : null;
+  const narrowed = titles.find((one) => one.id === within)?.title;
+
+  const sections = useMemo(() => {
+    const own: Part<Line> = { id: COMMANDS, title: words.commands, rows: commands, most: MOST, came: 0, commands: true };
+    return standSections<Line>(commands.length ? [own, ...parts] : parts, { typed: said, within, recent, title: words.recent });
+  }, [commands, parts, said, within, recent, words]);
+  const trail = said && trailing ? trailing(said) : null;
+  const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, line }))));
+  const found = stops.filter(({ line }) => line).length;
+  if (trail) stops.push({ key: TRAIL, line: trail });
+  const placeOf = new Map(stops.map(({ key }, i) => [key, i]));
+  const coming = sections.some((one) => one.coming);
+  /** Whether a row has an icon since it opened: the words then stand clear of it in every row, whatever is typed. */
+  const iconed = useRef(false);
+  iconed.current ||= [...commands, ...stops.map(({ line }) => line)].some((line) => line?.icon !== undefined || line?.picture !== undefined);
+
+  // The row in hand: the one the arrows or the pointer took, for as long as the words are the same; else the best there is. Kept by
+  // its key, so that it is the same row when others come.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const asked = `${within ?? ''}\n${said}`;
+  const taken = useRef({ asked: '', key: '', byKeys: false });
+  const kept = taken.current.asked === asked ? stops.findIndex(({ key }) => key === taken.current.key) : -1;
+  const best = stops.findIndex(({ key, line }) => line && !line.disabled && key !== TRAIL);
+  const at = kept >= 0 ? kept : best >= 0 || coming ? best : trail ? stops.length - 1 : stops.length ? 0 : -1;
+  const hand = stops[at];
+  useBrowserLayoutEffect(() => {
+    if (kept < 0) taken.current = { asked, key: hand?.key ?? '', byKeys: false };
+  });
+  const take = ({ key }: Stop, byKeys: boolean): void => {
+    taken.current = { asked, key, byKeys };
+    redraw();
+  };
+  const numbers = useRef(new Map<string, number>()).current;
+  const idOf = (key: string): string => {
+    if (!numbers.has(key)) numbers.set(key, numbers.size);
+    return `${id}-${numbers.get(key)}`;
+  };
+  const stopAt = (target: Element): number => Number(target.closest('[data-at]')?.getAttribute('data-at') ?? -1);
+  const drawnAt = (index: number): HTMLElement | null => list.current?.querySelector(`[data-at="${index}"]`) ?? null;
+
+  const type = (next: string): void => {
+    setTyped(next);
+    ask(next.trim());
+  };
+  const press = ({ key, line, failed }: Stop): void => {
+    if (failed !== undefined) return again(failed);
+    const fresh = line!.anew?.() ?? line!;
+    if (!fresh.disabled) return run(fresh, key !== TRAIL);
+    if (typeof fresh.disabled === 'string') announce(fresh.disabled, page());
+    // Turned off since the palette opened: it is shown so.
+    if (!line!.disabled) workOutAnew();
+  };
+  const step = (by: 1 | -1, held: boolean): void => {
+    const { length } = stops;
+    let to = at < 0 && by < 0 ? length - 1 : at + by;
+    if (!length || (held && (to < 0 || to >= length))) return;
+    to = (to + length) % length;
+    take(stops[to]!, true);
+    const row = drawnAt(to);
+    const box = rows.current!;
+    if (!row || !box.contains(row)) return;
+    // The first of a section comes with its title.
+    const title = row.previousElementSibling;
+    if (title && !title.hasAttribute('data-at')) revealIn(box, title as HTMLElement);
+    revealIn(box, row);
+  };
+
+  const copy = (): void => void page().defaultView?.navigator.clipboard?.writeText(stops[at]?.line?.label ?? '').catch(() => undefined);
+  const menu = useOwnMenu(
+    list,
+    [
+      { id: 'run', label: words.run, keys: '↵', ...(hand?.line?.disabled ? { disabled: hand.line.disabled } : {}), onSelect: () => hand && press(hand) },
+      { id: 'copy-name', label: words.copyName, onSelect: copy },
+    ],
+    'command',
+    {
+      name: hand?.line?.label ?? label,
+      accepts: (target) => {
+        const stop = stops[stopAt(target)];
+        // Its lines are of the row in hand: this one, from now on.
+        if (stop?.line && stop.key !== hand?.key) flushSync(() => take(stop, false));
+        return Boolean(stop?.line);
+      },
+      from: () => field.current,
+    },
+  );
+  // Outside a provider the text's own four lines are the field's to show.
+  const [textMenu, setTextMenu] = useState<{ place: MenuPlace; lines: readonly MenuEntry[] } | null>(null);
+  const onContextMenu = (event: ReactMouseEvent<HTMLInputElement>): void => {
+    // A finger's hold in a text is the system's.
+    const kind = (event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType;
+    if (menu.joined || kind === 'touch' || kind === 'pen') return;
+    event.preventDefault();
+    setTextMenu({ place: { x: event.clientX, y: event.clientY, how: 'pointer' }, lines: fieldLines(event.currentTarget, texts, () => texts.pasteByKeys(keyTiles('⌘ V', platform).join(' '))) });
+  };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const { nativeEvent: native, repeat } = event;
+    if (event.defaultPrevented || event.target !== field.current || isComposed(native)) return;
+    const is = askKeys(native, page());
+    const walk = (by: 1 | -1): void => void (choices.length && !repeat && setChosen(choices[(choices.indexOf(within) + by + choices.length) % choices.length]!));
+    const row = isMenuKey(event) && hand?.line ? drawnAt(at) : null;
+    const nth = choices.findIndex((_, i) => i < 9 && is(`⌘ ${i + 1}`));
+    const answer =
+      is('Esc') && typed ? () => type('')
+      : is('↓') ? () => step(1, repeat)
+      : is('↑') ? () => step(-1, repeat)
+      : is('⇥') ? () => walk(1)
+      : is('⇧ ⇥') ? () => walk(-1)
+      : is('↵') ? () => void (!repeat && hand && press(hand))
+      : is('⌘ ↵') ? () => void (!repeat && trail && press({ key: TRAIL, line: trail }))
+      : is('⌫') && !typed && within !== null && !repeat ? () => setChosen(null)
+      : nth >= 0 ? () => setChosen(choices[nth]!)
+      : row ? () => menu.show(placeAt(row), row)
+      : undefined;
+    if (!answer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    answer();
+  };
+
+  // Where the pointer was last seen: a row that comes under one that rests is not taken.
+  const seen = useRef<{ x: number; y: number } | null>(null);
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
+    // (Its menu open, the row stays the one that the menu is of.)
+    if (event.pointerType === 'touch' || menu.open) return;
+    const { clientX: x, clientY: y } = event;
+    const moved = event.movementX !== 0 || event.movementY !== 0 || (seen.current !== null && (seen.current.x !== x || seen.current.y !== y));
+    seen.current = { x, y };
+    const to = moved ? stopAt(event.target as Element) : -1;
+    if (to >= 0 && (to !== at || taken.current.byKeys)) take(stops[to]!, false);
+  };
+
+  // At a desk the keyboard is in the field, whatever gives it to the panel round it.
+  useBrowserLayoutEffect(() => {
+    const surface = all.current?.closest<HTMLElement>('.pu-command');
+    if (!surface) return;
+    const inField = (event: FocusEvent): void => void (event.target === surface && field.current?.focus({ preventScroll: true }));
+    surface.addEventListener('focusin', inField);
+    return () => surface.removeEventListener('focusin', inField);
+  }, []);
+  // As wide as its longest row, and never narrower than it was: it does not breathe as rows come and go.
+  const widest = useRef(0);
+  useBrowserLayoutEffect(() => {
+    const surface = all.current?.closest<HTMLElement>('.pu-command');
+    if (!surface || surface.offsetWidth <= widest.current) return;
+    widest.current = surface.offsetWidth;
+    surface.style.setProperty('--pu-command-grown', `${widest.current}px`);
+  });
+  useBrowserLayoutEffect(() => {
+    if (rows.current) rows.current.scrollTop = 0;
+  }, [asked]);
+  const failed = sections.filter((one) => one.failed).map((one) => words.notSearched(one.title));
+  const count = found ? words.found(found) : coming || failed.length ? '' : said ? words.noneFound(said) : words.found(0);
+  const news = said || narrowed ? [narrowed, count, ...failed].filter(Boolean).join(', ') : '';
+  useEffect(() => {
+    if (!news) return;
+    const timer = setTimeout(() => announce(news, page()), SAY_MS);
+    return () => clearTimeout(timer);
+  }, [news, said]);
+
+  // ------------------------------------------------------------------------------------------------ what is drawn
+  const optionAt = (key: string): OptionProps => ({ id: idOf(key), at: placeOf.get(key)!, of: stops.length, inHand: hand?.key === key });
+  const drawn = (line: Line, key: string, keys = line.keys, otherKeys = line.otherKeys): ReactNode =>
+    h(Row, { key: line.id, ...optionAt(key), line, keys: touch ? undefined : keys, otherKeys, typed: said, byKeys: hand?.key === key && taken.current.byKeys, touch });
+  const panel = h(
+    'div',
+    {
+      ref: all,
+      className: 'pu-command__all',
+      'data-icons': iconed.current || undefined,
+      onKeyDownCapture: forget,
+      onPointerDownCapture: forget,
+      onKeyDown,
+      // Whatever is pressed, the keyboard stays in the field.
+      onMouseDown: (event: ReactMouseEvent) => void (typedFieldAt(event.target as Element) || event.preventDefault()),
+    },
+    h(
+      'div',
+      { className: 'pu-command__find' },
+      h(SearchIcon, { size: 'md', className: 'pu-command__sign' }),
+      narrowed === undefined ? null : h('span', { id: `${id}-within`, className: 'pu-command__within', dir: 'auto' }, narrowed),
+      h('input', {
+        ref: field,
+        className: 'pu-command__field',
+        type: 'text',
+        role: 'combobox',
+        value: typed,
+        placeholder: props.placeholder ?? words.findBy,
+        'aria-label': label,
+        'aria-describedby': narrowed === undefined ? undefined : `${id}-within`,
+        'aria-expanded': stops.length > 0,
+        'aria-controls': `${id}-list`,
+        'aria-autocomplete': 'list',
+        'aria-activedescendant': hand && idOf(hand.key),
+        autoComplete: 'off',
+        autoCapitalize: 'none',
+        autoCorrect: 'off',
+        spellCheck: false,
+        enterKeyHint: 'go',
+        onChange: (event: { currentTarget: HTMLInputElement }) => type(event.currentTarget.value),
+        onContextMenu,
+      }),
+      h(
+        'button',
+        { type: 'button', className: 'pu-command__esc', tabIndex: -1, 'aria-label': typed ? words.clearSearch : closeWord, onClick: () => (typed ? type('') : close()) },
+        touch ? h(Glyph, { name: 'cross' }) : h(KeyTiles, { keys: 'Esc', className: 'pu-command__keys' }),
+      ),
+    ),
+    choices.length
+      ? h(
+          'div',
+          { className: 'pu-command__chips', 'data-density': touch ? undefined : 'compact' },
+          h(FindBeside.Provider, {
+            value: true,
+            children: h(Chips<string>, {
+              label: words.sections,
+              scroll: true,
+              options: [{ value: '', label: words.allSections }, ...titles.map((one) => ({ value: one.id, label: one.title }))],
+              value: within ?? '',
+              onCommit: ({ value }: { value: string }) => setChosen(value || null),
+            }),
+          }),
+        )
+      : null,
+    h(
+      'div',
+      {
+        ref: list,
+        id: `${id}-list`,
+        className: 'pu-command__list',
+        role: 'listbox',
+        'aria-label': label,
+        'aria-busy': coming || undefined,
+        ...menu.handlers,
+        ...menu.attributes,
+        onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+          menu.handlers.onPointerMove(event);
+          onPointerMove(event);
+        },
+        onClick: (event: ReactMouseEvent) => {
+          const stop = stops[stopAt(event.target as Element)];
+          if (stop) press(stop);
+        },
+      },
+      h(
+        'div',
+        { ref: rows, className: 'pu-command__rows' },
+        sections.map((one) => {
+          const titled = `${idOf(one.id)}-title`;
+          return h(
+            'div',
+            { key: one.id, role: 'group', 'aria-labelledby': titled, className: 'pu-command__section' },
+            h('div', { id: titled, className: 'pu-command__title', dir: 'auto' }, one.title),
+            one.failed
+              ? h(Failed, { key: 'failed', ...optionAt(`${one.id}\n`), words: words.notSearched(one.title), again: words.tryAgain })
+              : one.rows.map((line) => drawn(line, `${one.id}\n${line.id}`)),
+            one.coming ? Array.from({ length: Math.max(1, PLACES - one.rows.length) }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, h('span', { className: 'pu-skeleton' }))) : null,
+          );
+        }),
+        said && !sections.length ? h('div', { className: 'pu-command__none' }, h('span', { dir: 'auto' }, words.noneFound(said))) : null,
+      ),
+      trail ? h('div', { className: 'pu-command__trail' }, drawn(trail, TRAIL, '⌘ ↵', undefined)) : null,
+    ),
+  );
+  return h(Fragment, null, panel, menu.menu, textMenu ? partMenu(textMenu.lines, textMenu.place, menuOf(texts.text), field.current, () => setTextMenu(null)) : null);
+}
+
+type OptionProps = {
+  id: string;
+  /** Its place among them all, and how many there are. */
+  at: number;
+  of: number;
+  inHand: boolean;
+};
+
+const optionOf = ({ id, at, of, inHand }: OptionProps): Record<string, unknown> => ({
+  id,
+  role: 'option',
+  className: 'pu-command__row',
+  'aria-selected': inHand,
+  'aria-posinset': at + 1,
+  'aria-setsize': of,
+  'data-at': at,
+  'data-marked': inHand || undefined,
+});
+
+/** A section whose source failed: one line, which asks it again. */
+function Failed({ words, again, ...option }: OptionProps & { words: string; again: string }): JSX.Element {
+  return h('div', { ...optionOf(option), 'data-failed': '' }, h('span', { className: 'pu-command__label', dir: 'auto' }, words), ' ', h('span', { className: 'pu-command__again' }, again));
+}
+
+type RowProps = OptionProps & {
+  line: Line;
+  keys: string | undefined;
+  otherKeys: string | undefined;
+  typed: string;
+  /** The arrows took it: why it is off is shown at once. */
+  byKeys: boolean;
+  touch: boolean;
+};
+
+const Row = memo(function Row({ line, keys, otherKeys, typed, byKeys, touch, ...option }: RowProps): JSX.Element {
+  const { label, where, icon, picture, hue, disabled, danger, checked } = line;
+  const platform = usePlatform();
+  const names = useKeyMessages();
+  const why = typeof disabled === 'string' ? disabled : undefined;
+  const beside = touch ? (why ?? where) : where;
+  const written: ReactNode[] = [];
+  let from = 0;
+  for (const [start, end] of marksIn(label, typed)) {
+    written.push(label.slice(from, start), h('span', { key: start, className: 'pu-command__letters' }, label.slice(start, end)));
+    from = end;
+  }
+  const row = h(
+    'div',
+    {
+      ...optionOf(option),
+      'aria-label': [label, keys && saidKeys(keys, platform, otherKeys, names), where].filter(Boolean).join(', '),
+      'aria-disabled': Boolean(disabled) || undefined,
+      'aria-checked': checked,
+      'aria-describedby': why && `${option.id}-why`,
+      'data-danger': danger || undefined,
+    },
+    picture !== undefined || icon !== undefined
+      ? h('span', { className: 'pu-command__icon', 'data-picture': picture !== undefined || undefined, 'data-pu-kind-hue': hue === undefined ? undefined : String(hue), 'aria-hidden': true }, picture ?? drawIcon(icon))
+      : null,
+    h('span', { className: 'pu-command__label', dir: 'auto' }, ...written, label.slice(from)),
+    checked ? h('span', { className: 'pu-command__tick', 'aria-hidden': true }, h(Glyph, { name: 'check' })) : null,
+    beside ? h('span', { className: 'pu-command__where', dir: 'auto' }, beside) : null,
+    keys ? h(KeyTiles, { keys, other: otherKeys, className: 'pu-command__keys' }) : null,
+    why ? h('span', { id: `${option.id}-why`, hidden: true }, why) : null,
+  );
+  return why && !touch ? h(Tooltip, { label: why, kind: 'label', side: 'end', ...(option.inHand ? (byKeys ? { open: true } : {}) : { open: false }), children: row }) : row;
+});

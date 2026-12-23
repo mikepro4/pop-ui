@@ -122,7 +122,7 @@ test('ten thousand rows are read once: each letter after the first asks what was
 const part = (id: string, labels: readonly string[] | null, more: Partial<Part<Findable>> = {}): Part<Findable> => ({ id, title: id, most: 4, rows: labels?.map((label) => row(label)) ?? null, came: 0, ...more });
 type Asked = { typed?: string; within?: string | null; recent?: readonly string[] };
 const stood = (parts: readonly Part<Findable>[], { typed = '', within = null, recent = [] }: Asked = {}): string[] =>
-  standSections(parts, { typed, within, recent, title: 'Recent' }).map((one) => `${one.title}: ${one.coming ? 'coming' : one.failed ? 'failed' : one.rows.map(({ label }) => label).join(', ')}`);
+  standSections(parts, { typed, within, recent, title: 'Recent' }).map((one) => `${one.title}: ${[...one.rows.map(({ label }) => label), ...(one.coming ? ['coming'] : []), ...(one.failed ? ['failed'] : [])].join(', ')}`);
 
 test('each section shows its most, and its own alone twelve of it, or more where it says more', () => {
   const pages = part('Pages', Array.from({ length: 30 }, (_, i) => `Page ${i + 10}`));
@@ -155,8 +155,20 @@ test('what comes late stands under what was there, in the order it came, however
   const second = part('Pages', ['Home'], { came: 2 });
   const first = part('Layers', ['A home'], { came: 1 });
   const failed = part('Files', [], { failed: true, came: 3 });
-  const coming = part('People', null);
+  const coming = part('People', null, { came: Infinity });
   assert.deepEqual(stood([coming, failed, second, first, now], { typed: 'home' }), ['Commands: Go home', 'Layers: A home', 'Pages: Home', 'Files: failed', 'People: coming']);
+});
+
+test('while a section is asked anew, what it said before stands, in its place, as far as it answers these words too', () => {
+  const commands = part('Commands', ['Go home']);
+  const pages = part('Pages', null, { before: [row('Hotel'), row('A home'), row('Home')], came: 1 });
+  const people = part('People', ['Homer'], { came: 2 });
+  assert.deepEqual(stood([people, pages, commands], { typed: 'hom' }), ['Commands: Go home', 'Pages: Home, A home, coming', 'People: Homer']);
+  assert.deepEqual(stood([{ ...pages, ranked: true }], { typed: 'hom' }), ['Pages: A home, Home, coming'], 'in the order it came in');
+  assert.deepEqual(stood([{ ...pages, ranked: true, most: 1 }], { typed: 'hom' }), ['Pages: A home, coming']);
+  assert.deepEqual(stood([pages], { typed: 'x' }), ['Pages: coming']);
+  assert.deepEqual(stood([pages]), ['Pages: coming'], 'with the words gone, it is not what stands there before any');
+  assert.deepEqual(stood([{ ...pages, rows: [row('Homes')] }], { typed: 'hom' }), ['Pages: Homes'], 'and once it has answered it is gone');
 });
 
 test('nothing typed: what was run lately, the newest first, in place of the commands; then each source, without what stands above', () => {

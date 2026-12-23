@@ -120,7 +120,7 @@ const FIELD_ID = 'pu-field';
 export { FIELD_COMMANDS, typedFieldAt };
 
 /** ⇧ F10 or the Menu key: where the menu stands at the element, 16 px in from its start and 4 px above its foot. */
-function keyboardPoint(element: Element): { x: number; y: number } {
+export function keyboardPoint(element: Element): { x: number; y: number } {
   const box = element.getBoundingClientRect();
   const x = isRtl(element) ? box.right - 16 : box.left + 16;
   return { x: Math.round(x), y: Math.round(Math.max(box.top, box.bottom - 4)) };
@@ -139,6 +139,21 @@ function nameFrom(element: Element, how: MenuRule['name']): string {
   if (how === '') return (element.textContent ?? '').trim();
   if (how.startsWith('@')) return element.getAttribute(how.slice(1)) ?? '';
   return (element.querySelector(how)?.textContent ?? '').trim();
+}
+
+/** A command as a line, worked out for what it would act on: in a menu, and in the palette. */
+export function lineOf(id: string, command: Command, target: MenuTarget): MenuItem & { onSelect(): void } {
+  let label = typeof command.label === 'function' ? command.label(target) : command.label;
+  if (command.more && !label.endsWith('…')) label += '…';
+  const on = command.enabled ? command.enabled(target) : true;
+  const item: ReturnType<typeof lineOf> = { id, label, onSelect: () => command.run(target) };
+  if (command.keys) item.keys = command.keys;
+  if (command.otherKeys) item.otherKeys = command.otherKeys;
+  if (command.icon !== undefined) item.icon = drawIcon(command.icon);
+  if (command.danger) item.danger = true;
+  if (on !== true) item.disabled = typeof on === 'string' ? on : true;
+  if (command.checked) item.checked = command.checked(target);
+  return item;
 }
 
 /** Drops separators that lead, trail or double, and a group label with nothing under it. */
@@ -219,18 +234,7 @@ export function defineMenus(definition: MenuDefinition): MenuRegistry {
         out.push(sub);
       } else {
         const command = commands.get(line);
-        if (!command) continue;
-        let label = typeof command.label === 'function' ? command.label(target) : command.label;
-        if (command.more && !label.endsWith('…')) label += '…';
-        const on = command.enabled ? command.enabled(target) : true;
-        const item: MenuItem = { id: line, label, onSelect: () => command.run(target) };
-        if (command.keys) item.keys = command.keys;
-        if (command.otherKeys) item.otherKeys = command.otherKeys;
-        if (command.icon !== undefined) item.icon = drawIcon(command.icon);
-        if (command.danger) item.danger = true;
-        if (on !== true) item.disabled = typeof on === 'string' ? on : true;
-        if (command.checked) item.checked = command.checked(target);
-        out.push(item);
+        if (command) out.push(lineOf(line, command, target));
       }
     }
     return out;
