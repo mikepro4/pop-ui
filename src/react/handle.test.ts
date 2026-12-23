@@ -339,6 +339,7 @@ test('a drag on a zoomed frame moves by the view: 40 px at zoom 2 is 40 ÷ (400 
 });
 
 test('a pinch (a wheel with Control) zooms about the pointer, keeps the page’s zoom, and tells onView once at its end', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
   const views: View[] = [];
   const t = setup({}, { onView: (v) => void views.push(v) });
   const picture = t.q('.pu-frame__picture');

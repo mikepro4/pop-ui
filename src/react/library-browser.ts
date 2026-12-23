@@ -53,6 +53,7 @@ import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
 import { LiveLimit, useLive, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
+import { askKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
@@ -1006,6 +1007,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     // ends a word after the word has ended, as key 229).
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const p = latest.current.props;
+    const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
     const mod = event.metaKey || event.ctrlKey;
     if (event.key === 'Escape' && (b.form === 'popover' || touch)) {
       // A list or a menu opened from the browser is over it: this Esc is that one's.
@@ -1015,15 +1017,16 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       }
       return;
     }
-    if (mod && event.key.toLowerCase() === 'f') {
+    if (is('⌘ F')) {
       event.preventDefault();
       field.current?.focus();
       field.current?.select();
       return;
     }
-    if (mod && ['1', '2', '3'].includes(event.key)) {
+    const view = VIEWS.findIndex((_, i) => is(`⌘ ${i + 1}`));
+    if (view !== -1) {
       event.preventDefault();
-      setView(VIEWS[Number(event.key) - 1]!);
+      setView(VIEWS[view]!);
       return;
     }
     if (isTyping(event.target)) {
@@ -1034,8 +1037,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       }
       return;
     }
-    if (!mod && !event.altKey && /^[1-9]$/.test(event.key)) {
-      const next = p.kinds[Number(event.key) - 1];
+    const nth = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((n) => is(String(n)));
+    if (nth) {
+      const next = p.kinds[nth - 1];
       if (next) {
         event.preventDefault();
         chooseKind(next.id);
@@ -1072,7 +1076,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!event.repeat) showDetails(item);
-    } else if ((event.key === 'b' || event.key === 'B') && !mod) {
+    } else if (is('B')) {
       event.preventDefault();
       if (!event.repeat) bookmark(item);
     } else if (arrow) {

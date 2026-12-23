@@ -8,7 +8,7 @@ import { cleanup, fire, mount, rightClick, wait as waitReal } from './render.tes
 import { frame, runFrame, useTestClock, wait } from './clock.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, mock, test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useState } from 'react';
 import { Layers, type LayersProps } from './layer-tree.ts';
@@ -24,6 +24,8 @@ import type { Commit } from './types.ts';
 
 useTestClock();
 let undoLayout: (() => void) | null = null;
+// ⌘ is pressed here: the page is a Mac's.
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => {
   cleanup();
   undoLayout?.();

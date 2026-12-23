@@ -278,7 +278,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
       return;
     }
     if (off) return;
-    if (isPlain(event) && !event.shiftKey && (event.key === 'e' || event.key === 'E')) {
+    if (isKeys(event, EASE_KEYS.library, doc())) {
       event.preventDefault();
       openLibrary();
       return;

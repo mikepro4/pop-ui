@@ -26,7 +26,7 @@ import { codeOf, sameSeen, sayColour } from './colour-panel.ts';
 import { PickerView, type ColourOffers } from './colour-picker.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { followed, resolveColour, usePalette, type LinkedColour } from './palette-context.ts';
@@ -275,7 +275,7 @@ export function ColourValueBase(
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const doc = home();
     if (!doc || off || event.repeat) return;
-    const os = platformOf(doc);
+    const os = keyboardOf(doc);
     const is = (keys: string): boolean => matchKeys(event.nativeEvent, keys, os);
     if (is('I')) {
       event.preventDefault();

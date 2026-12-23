@@ -5,7 +5,7 @@ import { parseEase } from '../time/ease.ts';
 import { toCSS } from '../time/css.ts';
 import type { Ease } from '../time/types.ts';
 import { announce } from './announce.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { askKeys, type KeyFacts } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import type { EaseMessages } from './ease-messages.ts';
 
@@ -14,14 +14,10 @@ export const EASE_KEYS = { library: 'E', copy: '⌃ ⌘ C', paste: '⌃ ⌘ V' }
 /** Copy and paste off a Mac, where ⌃ and ⌘ are one key: what isKeys answers there, and so what is written there. */
 export const EASE_KEYS_ELSEWHERE = { copy: 'Ctrl C', paste: 'Ctrl V' } as const;
 
-/**
- * Whether a key press is `keys`. ⌃ ⌘ is a Mac's pair; elsewhere both are Ctrl, written once ("Ctrl C"), so there the
- * press is Ctrl with the letter.
- */
-export function isKeys(event: { key: string; code?: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, keys: string, doc?: Document): boolean {
-  const platform = platformOf(doc);
-  const asked = platform !== 'mac' && keys.includes('⌃') && keys.includes('⌘') ? keys.replace('⌃ ', '') : keys;
-  return matchKeys({ code: '', ...event }, asked, platform);
+/** Whether a press is `keys`, on the system of its page: copy and paste by the spelling they have there. */
+export function isKeys(press: KeyFacts, keys: string, doc?: Document): boolean {
+  const pair = (['copy', 'paste'] as const).find((act) => EASE_KEYS[act] === keys);
+  return askKeys(press, doc)(keys, pair && EASE_KEYS_ELSEWHERE[pair]);
 }
 
 /** A plain letter or sign, with no ⌘, ⌃ or ⌥ held. */

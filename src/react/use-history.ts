@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { announce } from './announce.ts';
 import { textUndoOf } from './fields.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { isHushed } from './quiet-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Commit } from './types.ts';
 import { newsOf } from './undo-step.ts';
@@ -167,12 +168,14 @@ export function useHistory(options: HistoryOptions = {}): History {
     const doc = 'documentElement' in target ? target : target.ownerDocument;
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing) return;
-      const platform = platformOf(doc);
+      const platform = keyboardOf(doc);
       const undo = matchKeys(event, '⌘ Z', platform);
       const redo = !undo && (matchKeys(event, '⇧ ⌘ Z', platform) || (platform !== 'mac' && matchKeys(event, '⌘ Y', platform)));
       if (!undo && !redo) return;
       // Editable text keeps its own undo, unless it is a POP UI field with nothing uncommitted.
       if (textUndoOf(event.target instanceof Element ? event.target : null) === 'own') return;
+      // Under a surface with keys of its own (useQuietKeys) the document's are deaf.
+      if (keys === true && isHushed(doc, undo ? '⌘ Z' : '⇧ ⌘ Z')) return;
       const now = store.current;
       // Nothing to undo or redo: the key goes on.
       if (undo ? now.index === 0 : now.index >= now.steps.length) return;

@@ -46,7 +46,7 @@ import { markAnswered, onceLifted, swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { layersIn, OVER_LAYERS, watchLayers } from './layers.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useOverlaysMessages, type OverlaysMessages } from './overlays-messages.ts';
 import { developing, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
@@ -202,7 +202,7 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
         if (event.repeat) return;
         if (inside) leave();
         else enter();
-      } else if (!event.repeat && matchKeys(event, '⌘ Z', platformOf(doc)) && textUndoOf(target) !== 'own') {
+      } else if (!event.repeat && matchKeys(event, '⌘ Z', keyboardOf(doc)) && textUndoOf(target) !== 'own') {
         const line = stack.undoable();
         const over = modalsIn(doc).at(-1);
         if (!line || (over && !line.under.includes(over)) || newsOf.get(line.options.undo!)?.covered()) return;

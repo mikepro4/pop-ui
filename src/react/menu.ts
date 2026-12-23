@@ -170,6 +170,7 @@ function MenuList(props: ListProps): JSX.Element {
     holds: (node) => Boolean(panel.current?.contains(node) || props.alsoHolds?.(node)),
     surface: () => panel.current,
     opener: () => props.opener(),
+    keys: true,
     escape: () => back(),
     outside: () => dismiss(),
   });
