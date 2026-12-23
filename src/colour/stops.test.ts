@@ -312,6 +312,8 @@ test('a gradient as tools write it: a radial’s size and place, a prefix, comme
     'background: radial-gradient(50% 50% at 50% 50%, #D9D9D9 0%, #737373 100%);',
     'radial-gradient(120px at center, #D9D9D9, #737373)',
     'radial-gradient(120px 80px, #D9D9D9, #737373)',
+    'radial-gradient(120px var(--tall) at 0 0, #D9D9D9, #737373)',
+    'radial-gradient(120px circle at center, #D9D9D9, #737373)',
     'radial-gradient(calc(50% - 1em) at 0 0, #D9D9D9, #737373)',
     'radial-gradient(farthest-corner at top left in oklch longer hue, #D9D9D9, #737373)',
     '-webkit-linear-gradient(left, #D9D9D9 0%, #737373 100%)',
@@ -346,16 +348,28 @@ test('an SVG’s gradient is read as it stands there, its places and opacities w
   // Kept between 0 and 1, and none before the one written before it; an opacity is of the colour's own.
   assert.deepEqual(stopsFrom('<stop offset="-20%" stop-color="#f00"/><stop offset="0.6" stop-color="#0f0"/><stop offset="0.3" stop-color="#00f"/><stop offset="140%" stop-color="#ffffff80" stop-opacity="50%"/>'), [[0, '#ff0000'], [0.6, '#00ff00'], [0.601, '#0000ff'], [1, '#ffffff40']]);
   assert.deepEqual(stopsFrom('<stop offset="0.1" stop-color="red"/><stop offset="0.7" stop-color="transparent"/>'), [[0, '#ff0000'], [0.1, '#ff0000'], [0.7, '#ff000000'], [1, '#ff000000']]);
-  // One that is not told whole, among others that are; and one alone, though codes stand beside it.
+  // By SVG's own rules: a stop that names no colour is black, and an opacity left empty is none; a word of JSX's in its braces.
+  const greys: ColourStop[] = [[0, '#000000'], [1, '#ffffff']];
+  for (const svg of ['<linearGradient id="a"><stop/><stop offset="1" stop-color="white"/></linearGradient>', '<stop stop-opacity=""/><stop offset="1" stop-color="#fff" stop-opacity=""/>', `<stop offset={'0%'} stopColor={'#000'} /><stop offset={"1"} stopColor={\`#fff\`} stopOpacity={'1'} />`, `<stop style={{stopColor:"rgb(0, 0, 0)",stopOpacity:1}}/><stop offset={1} style={{ stopOpacity: '1', stopColor: '#fff' }}/>`])
+    assert.deepEqual(stopsFrom(svg), greys, svg);
+  for (const half of ['stop-opacity=".5"', 'style="stop-opacity:50%"', "style={{ stopOpacity: '.5' }}", 'stopOpacity={0.5}'])
+    assert.deepEqual(stopsFrom(`<stop ${half}/><stop offset="1" stop-opacity="0"/>`), [[0, '#00000080'], [1, '#00000000']], half);
+  // One that is not told whole, among others that are; and one alone, though codes stand beside it. What names no colour is not
+  // told where its colour may stand in a class, a sheet or what is spread into it.
   const more = '<stop offset="0.4" stop-color="#0f0"/><stop offset="1" stop-color="#fff"/>';
-  for (const no of [`<stop class="a"/>${more}`, `<stop stop-color="var(--a, #f00)"/>${more}`, `<stop style={{ stopColor: '#f00' }}/>${more}`, `<stop offset="{at}" stop-color="#f00"/>${more}`, `<stop offset=0.2 stop-color=#f00>${more}`, `<stop stop-color="#f00" stop-opacity="var(--o)"/>${more}`, '<stop stop-color="#f00"/><path fill="#0f0"/><path fill="#00f"/>'])
+  for (const no of [`<stop class="a"/>${more}`, `<stop className={a} />${more}`, `<stop {...one} />${more}`, `<style>#a { stop-color: red }</style><stop id="a"/>${more}`, `<stop-sign></stop-sign>${more.replace('0.4', '0')}`.replace(/<stop offset="1".*/, ''), `<stop stop-color="var(--a, #f00)"/>${more}`, `<stop style={{ stopColor: brand }}/>${more}`, `<stop style={one}/>${more}`, `<stop offset="{at}" stop-color="#f00"/>${more}`, `<stop offset=0.2 stop-color=#f00>${more}`, `<stop stop-color="#f00" stop-opacity="var(--o)"/>${more}`, '<stop stop-color="#f00"/><path fill="#0f0"/><path fill="#00f"/>'])
     assert.equal(stopsFrom(no), null, no);
 });
 
 test('stops with their places and nothing round them are a gradient’s; one code with a share is none', () => {
   for (const text of ['#101418 0%, #3cb4c8 30%, #f0c04a 100%', '90deg, #101418, rgb(60 180 200) 30%, #f0c04a', '#101418 0%;\n#3cb4c8 30%;\n#f0c04a 100%;'])
     assert.deepEqual(stopsFrom(text), [[0, '#101418'], [0.3, '#3cb4c8'], [1, '#f0c04a']], text);
-  assert.deepEqual([stopsFrom('#ff0000 40%'), stopsFrom('linear-gradient(#ff0000 40%)')], [null, null]);
+  // Each place before its colour, as a person may write it and no CSS does: read all the same, and not without its first.
+  for (const text of ['0% #101418, 30% #3cb4c8, 100% #f0c04a', 'linear-gradient(90deg, 0% #101418, #3cb4c8 30%, #f0c04a)', 'radial-gradient(60px 20% at 0 0, 0 #101418, 30% rgb(60 180 200), #f0c04a)'])
+    assert.deepEqual(stopsFrom(text), [[0, '#101418'], [0.3, '#3cb4c8'], [1, '#f0c04a']], text);
+  assert.deepEqual(stopsFrom('linear-gradient(0% 40% red, blue)'), [[0, '#ff0000'], [0.4, '#ff0000'], [1, '#0000ff']]);
+  for (const no of ['linear-gradient(0% brand, #0f0 50%, #00f)', 'linear-gradient(0% #f00 foo, #0f0 50%, #00f)']) assert.equal(stopsFrom(no), null, no);
+  assert.deepEqual([stopsFrom('#ff0000 40%'), stopsFrom('40% #ff0000'), stopsFrom('linear-gradient(#ff0000 40%)')], [null, null, null]);
   assert.deepEqual(stopsFrom('Rust #ff0000 60%, moss #00ff00 30%, sky #0000ff 10%'), [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']], 'shares of something else');
 });
 
@@ -390,6 +404,10 @@ test('no text holds the page: thousands of colours are read, and thinned, in the
     `<stop${' stop-color'.repeat(3_600)}>`,
     `<stop stop-color${' '.repeat(39_900)}>`,
     `<stop stop-color=${' '.repeat(39_900)}>`,
+    `<stop${' stop-color=(('.repeat(2_800)}/>`,
+    `<stop style={{${'stopColor:'.repeat(3_900)}}}/>`,
+    '<stop/>'.repeat(5_700),
+    `linear-gradient(${'0,'.repeat(19_980)}0)`,
     '<a'.repeat(19_990),
     `<${'a'.repeat(39_900)}`,
     '<!--->'.repeat(6_600),

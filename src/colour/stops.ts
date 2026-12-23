@@ -420,11 +420,14 @@ function cssColour(text: string): string | null {
   return read && toHex(read);
 }
 
-/** An SVG gradient's stop, and what it tells: in its style, which a browser takes first, or as attributes, JSX's too. */
-const SVG_STOP = /<(?:\w+:)?stop\b([^>]*)/gi;
-const SVG_OFFSET = [/\soffset\s*=\s*["'{]?([^"'}]*)/i];
-const SVG_COLOUR = [/[\s"';]stop-?color\s*:([^;"']*)/i, /\sstop-?color\s*=\s*["'{]?([^"'}]*)/i];
-const SVG_OPACITY = [/[\s"';]stop-?opacity\s*:([^;"']*)/i, /\sstop-?opacity\s*=\s*["'{]?([^"'}]*)/i];
+/** An SVG gradient's stop, and where it tells a thing: in its style, which a browser takes first, or as an attribute. JSX's too,
+ *  with its names, its braces and its quotes. */
+const SVG_STOP = /<(?:\w+:)?stop(?![\w-])([^>]*)/gi;
+const svgSays = (name: string): readonly RegExp[] =>
+  [`[\\s"'\`;,{]${name}\\s*:`, `\\s${name}\\s*=\\s*\\{?`].map((start) => new RegExp(`${start}\\s*["'\`]?((?:\\([^)]*\\)|[^;,"'\`}()])*)`, 'i'));
+const [SVG_OFFSET, SVG_COLOUR, SVG_OPACITY] = [svgSays('offset'), svgSays('stop-?color'), svgSays('stop-?opacity')];
+/** Where what a stop does not say itself may still be told: its class, a style that is JSX's own word, or what is spread into it. */
+const SVG_ELSEWHERE = /\sclass(?:name)?\s*=|\sstyle\s*=\s*\{(?!\s*\{)|\{\s*\.\.\./i;
 
 /** What would stand in the brackets for a text's first SVG gradient, its stops written as CSS writes them: empty when one of
  *  them is not told whole (its colour is a class's, or a variable's), null when the text has none. */
@@ -433,10 +436,13 @@ function insideSvg(text: string): string | null {
   const from = plain.search(SVG_STOP);
   if (from < 0) return null;
   const [first = ''] = plain.slice(from).split(/<\/?(?:\w+:)?(?:linear|radial)gradient\b/i, 1);
+  const sheet = /<style\b/i.test(plain);
   const stops = Array.from(first.matchAll(SVG_STOP), ([, tag = '']): string | null => {
-    const told = (where: readonly RegExp[], none: string): string => where.map((one) => one.exec(tag)?.[1]!.trim()).find((words) => words !== undefined) ?? none;
+    const told = (where: readonly RegExp[]): string | undefined => where.map((one) => one.exec(tag)?.[1]!.trim()).find((words) => words !== undefined);
     const share = (words: string): number => Math.min(1, Math.max(0, Number(words.replace(/%$/, '')) / (words.endsWith('%') ? 100 : 1)));
-    const [at, colour, seen] = [share(told(SVG_OFFSET, '0')), told(SVG_COLOUR, ''), share(told(SVG_OPACITY, '1'))];
+    // One that names no colour is black, by SVG's own rule; an offset or an opacity left empty is as none.
+    const colour = told(SVG_COLOUR) ?? (sheet || SVG_ELSEWHERE.test(tag) ? '' : 'black');
+    const [at, seen] = [share(told(SVG_OFFSET) || '0'), share(told(SVG_OPACITY) || '1')];
     const read = parseColour(cssColour(colour) ?? '');
     const shown = read ? toHex({ ...read, a: read.a * seen }) : colour.toLowerCase() === 'transparent' ? colour : null;
     return shown && `${shown} ${tidy(at * 100)}%`;
@@ -474,8 +480,15 @@ function placeOf(text = ''): Written {
  * rest would be another gradient.
  */
 function fromGradient(inside: string): ColourStop[] {
-  const parts = partsOf(inside, /,/).map((part) => partsOf(part, /\s/));
-  while (parts[0] && (PRELUDE.test(parts[0][0]!) || placeOf(parts[0][0]) !== undefined)) parts.shift();
+  const all = partsOf(inside, /,/).map((part) => {
+    const words = partsOf(part, /\s/);
+    // A list written by hand may have each place before its colour, `0% red`, where CSS has it after. (With a variable there it
+    // is a size, of a gradient's beginning.)
+    const at = words.findIndex((word) => placeOf(word) === undefined);
+    return at < 1 || ANYTHING.test(words[at]!) ? words : [...words.slice(at), ...words.slice(0, at)];
+  });
+  const first = all.findIndex(([word]) => !PRELUDE.test(word!) && placeOf(word) === undefined);
+  const parts = first < 0 ? [] : all.slice(first);
   const read: { at: number | null; unit: string; hex: string | null }[] = [];
   for (const [colour = '', ...written] of parts) {
     // A place alone is a hint of where two mix, not a stop: the two are mixed evenly here.
