@@ -176,17 +176,17 @@ test('nothing to send is not sent: no text, a blank one; what goes with it is so
   assert.deepEqual(c.heard.sent, [{ text: '', attachments: FILES }]);
 });
 
-test('⌘ ↵ and ⌃ ↵ send in every scope; with nothing to send they are the application’s', () => {
-  const c = chat({}, 'at once', { round: (n) => h('div', { 'data-density': 'touch' }, n) });
-  c.focus();
-  c.key('Enter', { metaKey: true });
-  assert.deepEqual(c.heard.keys, ['⌘Enter']);
-  c.type('a');
-  c.key('Enter', { metaKey: true });
-  c.type('b');
-  c.key('Enter', { ctrlKey: true });
-  assert.deepEqual(words(c), ['a', 'b']);
-  assert.deepEqual(c.heard.keys, ['⌘Enter'], 'what the field answers, the application does not hear');
+test('⌘ ↵ sends in every scope, Ctrl ↵ off a Mac; with nothing to send it is the application’s', () => {
+  for (const [os, held, said] of [['mac', { metaKey: true }, '⌘Enter'], ['windows', { ctrlKey: true }, '⌃Enter']] as const) {
+    const c = chat({}, 'at once', { os, round: (n) => h('div', { 'data-density': 'touch' }, n) });
+    c.focus();
+    c.key('Enter', held);
+    assert.deepEqual(c.heard.keys, [said], os);
+    c.type('a');
+    c.key('Enter', held);
+    assert.deepEqual([words(c), c.heard.keys], [['a'], [said]], 'what the field answers, the application does not hear');
+    tidy();
+  }
 });
 
 test('under a finger ↵ makes a line and Send sends; the keyboard says so', () => {
@@ -473,6 +473,27 @@ test('the ↵ that sends and the Esc of the field go no further, not even as key
   c.set({ working: false });
   c.key('Escape');
   assert.deepEqual([words(c), c.heard.stops, heard], [['go'], 1, []]);
+});
+
+test('nor does what the field keeps reach a page that listens where React does, as where its root is the document itself', () => {
+  const c = chat({ working: true });
+  const page: string[] = [];
+  // (The root here is a box. What listens on that box, once it is drawn, stands where the page would.)
+  c.host.addEventListener('keydown', (event) => page.push((event as KeyboardEvent).key));
+  c.focus();
+  c.type('go');
+  c.key('ArrowLeft');
+  c.key('に', { isComposing: true });
+  c.key('z', { metaKey: true });
+  c.key('Enter');
+  c.key('Escape');
+  act(() => c.button().focus());
+  c.set({ working: true });
+  c.key('Escape');
+  assert.deepEqual(page, []);
+  c.focus();
+  c.key('k', { metaKey: true });
+  assert.deepEqual(page, ['k'], 'and the rest is the application’s');
 });
 
 // --------------------------------------------------------------------------------------------------------------- held

@@ -36,6 +36,7 @@ import { ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { useOverflow, useReveal, useSideScroll } from './side-scroll.ts';
 import { keysOf, type Suggestion } from './talk-model.ts';
+import { goesNoFurther } from './text-keys.ts';
 import { byKeyboard, Tooltip } from './tooltip.ts';
 
 export type SuggestionsProps = {
@@ -186,7 +187,7 @@ function Row(props: { given: SuggestionsProps; steps: readonly Step[]; row: RefO
     const erase = given.onDismiss !== undefined && (key === 'Backspace' || key === 'Delete');
     if (!erase && !/^(Arrow(Left|Right)|Home|End)$/.test(key)) return;
     event.preventDefault();
-    event.stopPropagation();
+    goesNoFurther(event);
     if (erase) {
       if (event.repeat) return;
       // Held, it goes on to nothing: not to the next step, nor to the words of the field that the keyboard goes back to.

@@ -218,18 +218,22 @@ test('a request that was not taken can be made again at once', () => {
   assert.equal(picks, 2);
 });
 
-test('↵ and Space on a step are its own: the application’s shortcuts do not hear them; what is not its own they do', () => {
-  const heard: string[] = [];
-  const listen = (event: KeyboardEvent): void => void heard.push(event.key);
-  dom.addEventListener('keydown', listen);
-  next([A], { onDismiss: undefined }, { takes: false });
-  focusByKeys(chips()[0]!);
-  for (const name of [' ', 'Enter', 'ArrowRight']) key(name);
-  assert.deepEqual(heard, []);
-  for (const name of ['Backspace', 'k', 'Tab', 'Escape']) key(name);
-  key('ArrowRight', { altKey: true });
-  dom.removeEventListener('keydown', listen);
-  assert.deepEqual(heard, ['Backspace', 'k', 'Tab', 'Escape', 'ArrowRight'], 'nothing can be refused here, so ⌫ is not taken');
+test('↵ and Space on a step are its own: the application’s shortcuts do not hear them, at the window or where React’s root is; what is not its own they do', () => {
+  for (const atRoot of [false, true]) {
+    const heard: string[] = [];
+    const listen = (event: Event): void => void heard.push((event as KeyboardEvent).key);
+    const t = next([A], { onDismiss: undefined }, { takes: false });
+    const page: EventTarget = atRoot ? t.host : dom;
+    page.addEventListener('keydown', listen);
+    focusByKeys(chips()[0]!);
+    for (const name of [' ', 'Enter', 'ArrowRight']) key(name);
+    assert.deepEqual(heard, []);
+    for (const name of ['Backspace', 'k', 'Tab', 'Escape']) key(name);
+    key('ArrowRight', { altKey: true });
+    page.removeEventListener('keydown', listen);
+    assert.deepEqual(heard, ['Backspace', 'k', 'Tab', 'Escape', 'ArrowRight'], 'nothing can be refused here, so ⌫ is not taken');
+    t.unmount();
+  }
 });
 
 // ------------------------------------------------------------------------------------------------------ the keys

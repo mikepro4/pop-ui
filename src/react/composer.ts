@@ -53,7 +53,7 @@ import { growField, growsItself } from './grow-field.ts';
 import { IconButton } from './icon-button.ts';
 import { useInPlace } from './in-place.ts';
 import { ariaKeys, keyTiles, useKeyPlatform } from './key-hint.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { MayBeCut } from './may-be-cut.ts';
 import { controlAt, typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { Menu, type MenuEntry } from './menu.ts';
@@ -62,7 +62,7 @@ import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce, SECOND_MS } from './second-press.ts';
 import { keysOf, type Attachment } from './talk-model.ts';
-import { isMethodKey, keepsKey } from './text-keys.ts';
+import { goesNoFurther, isMethodKey, keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Controlled } from './value.ts';
 
@@ -208,7 +208,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
 
   // ------------------------------------------------------------------------------------------------ the field
-  const os = (): ReturnType<typeof platformOf> => platformOf(field.current?.ownerDocument);
+  const os = (): ReturnType<typeof keyboardOf> => keyboardOf(field.current?.ownerDocument);
   const [menu, setMenu] = useState<{ at: MenuPlace; lines: readonly MenuEntry[] } | null>(null);
   const host = useHostedMenu(field, addMenu, 'message', label, { fields: true });
   const openMenu = (at: MenuPlace, element: HTMLTextAreaElement): void => {
@@ -231,24 +231,24 @@ export function Composer(props: ComposerProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
     const { key, currentTarget: element, nativeEvent: press } = event;
     if (isMethodKey(press)) {
-      event.stopPropagation();
+      goesNoFurther(event);
       return;
     }
     if (isMenuKey(event)) {
       if (host) return;
       event.preventDefault();
-      event.stopPropagation();
+      goesNoFurther(event);
       openMenu(placeAt(element), element);
       return;
     }
     if (list.key(event)) return;
-    const chord = event.metaKey || event.ctrlKey;
-    const bare = !chord && !event.altKey && !event.shiftKey;
-    if (key === 'Enter' && !event.shiftKey && !event.altKey && (chord || !touch)) {
+    const bare = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+    const chord = matchKeys(press, '⌘ ↵', os());
+    if (chord || (bare && !touch && matchKeys(press, '↵', os()))) {
       // With nothing to send, a chord is the application's.
       if (chord && !message.ready) return;
       event.preventDefault();
-      event.stopPropagation();
+      goesNoFurther(event);
       if (event.repeat) return;
       guardHeldKey(press);
       send();
@@ -257,7 +257,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (key === 'Escape') {
       // Never the chat's: one Esc does one thing, and held it does it once.
       event.preventDefault();
-      event.stopPropagation();
+      goesNoFurther(event);
       if (event.repeat) return;
       if (working && onStop) onStop();
       // (Aimed at Stop as the answer ended, it does nothing: the keyboard would go, and with it what is typed next.)
@@ -274,10 +274,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     const redo = matchKeys(press, '⇧ ⌘ Z', os()) || (os() !== 'mac' && matchKeys(press, '⌘ Y', os()));
     if (redo || matchKeys(press, '⌘ Z', os())) {
-      if (message.undoes(redo)) event.stopPropagation();
+      if (message.undoes(redo)) goesNoFurther(event);
       return;
     }
-    if (keepsKey(press, os())) event.stopPropagation();
+    if (keepsKey(press, os())) goesNoFurther(event);
   };
 
   // As tall as its text, up to its lines: by the browser where it sizes a field by its text, else measured.
@@ -363,7 +363,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
       if (event.key !== 'Escape' || event.defaultPrevented || !working || !onStop) return;
       event.preventDefault();
-      event.stopPropagation();
+      goesNoFurther(event);
       if (!event.repeat) onStop();
     },
     onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
