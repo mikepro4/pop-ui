@@ -186,7 +186,7 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, the
 - `Pair`'s `error` is one sentence for both numbers: the ring is round the number outside its own limits, or round both when neither is.
 - In a page that reads right to left a `ValueRange`'s track and an `Angle`'s dial are not mirrored, as a `Value`'s track is not.
 - A `ColourPicker`'s value is sRGB as hex: no Display P3, and CSS's colour names are not read as a code or in a palette (a named colour that cannot be read is left out, with a warning in development).
-- With the parts it holds, `ColourPicker` measures 57.7 kB gzip and `ColourValue` 62.2; of it 11.2 and 13.0 are over a `ValueRow` and a `TextField`. Their spec aimed at 4 and 0.8 over the parts they stand on.
+- With the parts it holds, `ColourPicker` measures 59.2 kB gzip and `ColourValue` 63.7; of it 11.1 and 13.0 are over a `ValueRow` and a `TextField`. Their spec aimed at 4 and 0.8 over the parts they stand on.
 - `PictureField`, `Focus` and `FontPicker` measure 28.9, 55.5 and 41.8 kB gzip alone, for each carries the parts it is built on (the menu with its sheet of lines; the `Frame`, its handles and `Pair` with the `Dial`; the popover, the chips and `Select`); beside those they add 4.1, 7.0 and 5.4 kB.
 - `PictureField` offers no strip of your recent pictures: a line of its `menu` can open one.
 - A file let go on a text edited in place (`contenteditable`) is left to its editor, though it has been over a `PictureField`: where no editor takes it, Chrome opens it in a tab, as it does on a page with no field.
@@ -199,7 +199,7 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, the
 - `Stops`' bar and its lane read from left to right in every page.
 - Under a finger the picker's sheet may stand over stops of the bar it was opened from: where the page has no room to scroll (a short page, a sheet of your own that holds the bar) and on a phone held sideways, where the sheet is at the side. Its Done, Esc and the system's Back uncover them.
 - Between two colours, the 33 samples `Stops` and `stopsToCSS` paint with are less than 3% of lightness (OKLab) apart, but near black: between black, or a colour near it, and another a step may be larger, 8.47% at the most (black to `#cccccc`, of every two of 4,096 colours), for there one level of 8 bits is up to 6.7% by itself.
-- `Stops` measures 75.4 kB gzip with the `ColourValue`, the picker and the `Value` it holds: 13.2 kB over a `ColourValue` alone, its sums and CSS's colour names among them (`Lights` has the names already). Its spec aimed at 3.
+- `Stops` measures 77.3 kB gzip with the `ColourValue`, the picker and the `Value` it holds: 13.6 kB over a `ColourValue` alone, its sums and CSS's colour names among them (`Lights` has the names already). Its spec aimed at 3.
 
 ## 0.1.0 (2026-12-22)
 

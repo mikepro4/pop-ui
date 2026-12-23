@@ -416,8 +416,10 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
       Value: 32900,
     },
-    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured.
-    'react/index.js': { EaseLibrary: 38500 },
+    // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
+    // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
+    // Its ceiling is held close over that, not a tenth.
+    'react/index.js': { EaseLibrary: 38700 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -766,8 +768,8 @@ test('a gradient’s stops, from dist: the part renders on a server, its sums ar
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // With the ColourValue, its picker and the Value it stands on (62220), and CSS's colour names, for a
-    // gradient pasted: 75450 measured.
+    // With the ColourValue, its picker and the Value it stands on (63700), and CSS's colour names, for a gradient
+    // pasted: 77250 measured. The ceiling was set a tenth over 75450, before a press kept what is typed (typing.ts).
     Stops: 83000,
     // The sums that read, order and mix: 3180 measured; the CSS with them, and the fewest stops that tell a renderer's
     // own reading: 3940.
