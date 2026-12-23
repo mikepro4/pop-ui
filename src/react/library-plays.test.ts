@@ -24,8 +24,8 @@ const KINDS: LibraryKind[] = [
 const HUMS: LibraryItem[] = Array.from({ length: 8 }, (_, i) => ({ id: `h${i + 1}`, kind: 'hums', name: `Hum ${i + 1}`, about: 'A low hum', facts: '0:04' }));
 const BOXES: LibraryItem[] = Array.from({ length: 4 }, (_, i) => ({ id: `b${i + 1}`, kind: 'boxes', name: `Box ${i + 1}` }));
 
-type Got = { asked: (string | null)[]; added: [string, boolean][]; drawn: Map<string, boolean>; end(): void };
-const got = (): Got => ({ asked: [], added: [], drawn: new Map(), end: () => {} });
+type Got = { asked: (string | null)[]; added: [string, boolean][]; drawn: Map<string, boolean>; end(): void; starts(id: string): void };
+const got = (): Got => ({ asked: [], added: [], drawn: new Map(), end: () => {}, starts: () => {} });
 
 type More = Partial<LibraryBrowserProps<LibraryItem>>;
 /** An editor that plays what it is asked to: at once, or (`slow`) never says that it does. */
@@ -36,6 +36,7 @@ function Editor(props: { g: Got; more?: More; touch?: boolean; slow?: boolean; a
   const [playing, setPlaying] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   g.end = () => act(() => setPlaying(null));
+  g.starts = (id) => act(() => setPlaying(id));
   return h(
     'div',
     props.touch ? { 'data-density': 'touch' } : null,
@@ -269,6 +270,35 @@ test('quiet is asked for, once, as another kind, group, filter or search is show
   press(take('h1')!);
   assert.deepEqual([g.asked, g.added.length], [['h1'], 1], 'what was not added goes on');
   assert.deepEqual(heardNow(), ['h1']);
+});
+
+test('added late, what is heard goes on until it was added; what was asked for in the meantime goes on after it, and so does what was not added', async () => {
+  const cases: readonly (readonly [string, readonly (string | null)[], unknown?])[] = [
+    ['h1 add', ['h1', null]],
+    ['h1 add', ['h1'], false],
+    ['h1 add', ['h1'], { whyNot: 'The layer is locked' }],
+    ['h1 add h2', ['h1', 'h2']],
+    ['add h1', ['h1']],
+    ['h1 add h1 h1', ['h1', null, 'h1']],
+    ['slow h1 add', ['h1', null]],
+    ['slow h1 add starts', ['h1', null]],
+    ['slow h1 add h2 starts', ['h1', 'h2']],
+  ];
+  let at = 0;
+  for (const [steps, asked, answer] of cases) {
+    const g = got();
+    let give = (_: unknown): void => {};
+    mount(h(Editor, { g, slow: steps.startsWith('slow'), more: { onAdd: () => new Promise((resolve) => (give = resolve)) } }));
+    for (const step of steps.split(' ')) {
+      if (step === 'add') press(take('h1')!);
+      else if (step === 'starts') g.starts('h1');
+      else if (step !== 'slow') press(well(step), { clientX: (at += 40) });
+    }
+    assert.equal(g.asked.filter((it) => it === null).length, steps.endsWith('h1 h1') ? 1 : 0, `${steps}: not before the answer`);
+    await act(async () => give(answer));
+    assert.deepEqual(g.asked, asked, `${steps}, then ${JSON.stringify(answer)}`);
+    cleanup();
+  }
 });
 
 test('ended by itself, it asks for nothing; and what the application plays with another kind is for that kind', () => {

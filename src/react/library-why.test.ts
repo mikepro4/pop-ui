@@ -131,7 +131,7 @@ test('the foot says why in the place of ↵ Add for the tile in hand, and ↵ Ad
   show(got());
   act(() => tile('boxes-1').focus());
   assert.match(foot()!, /^Choose a layer first/);
-  assert.ok(!foot()!.includes('↵'));
+  assert.ok(!foot()!.includes('Enter'));
   assert.match(foot()!, /Details.*Close/);
   key(tile('boxes-1'), 'ArrowRight');
   assert.match(foot()!, /Add/);

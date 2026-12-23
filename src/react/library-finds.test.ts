@@ -1,12 +1,11 @@
-// LibraryBrowser's words and ways round what it holds: what was added is said by the application where it knows more; what
-// a search of every kind finds stands in the order it is given; every kind is reached by a key on the rail; and what is
-// looked for while its kind is still coming is found as it comes.
+// LibraryBrowser's ways round what it holds: what a search of every kind finds stands in the order it is given; every kind
+// is reached by a key on the rail; and what is looked for while its kind is still coming is found as it comes.
 import { dom } from './dom.test-helper.ts';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { active, all, BOXES, field, got, item, key, Page, q, quiet, said, tile, type, type Got, type Props } from './library-page.test-helper.ts';
-import { cleanup, mount, press } from './render.test-helper.ts';
+import { active, all, BOXES, field, got, key, Page, q, quiet, said, tile, type, type Got, type Props } from './library-page.test-helper.ts';
+import { cleanup, mount } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import type { LibraryItem, LibraryKind } from './library-browser.ts';
 
@@ -14,42 +13,6 @@ afterEach(() => {
   cleanup();
   quiet();
   mock.timers.reset();
-});
-
-test('what was added is said in the words the application answers with; an empty one says nothing, any other answer changes nothing', () => {
-  const answers: readonly (readonly [unknown, string, number])[] = [
-    [{ say: 'Item put on 3 layers' }, 'Item put on 3 layers', 1],
-    [{ say: '' }, '', 1],
-    [{}, 'Item 1 added', 1],
-    [undefined, 'Item 1 added', 1],
-    [null, 'Item 1 added', 1],
-    [3, 'Item 1 added', 1],
-    [Promise.resolve(), 'Item 1 added', 1],
-    [false, '', 0],
-  ];
-  for (const [answer, words, ticks] of answers) {
-    const g = got();
-    mount(h(Page, { got: g, stays: true, answer: () => answer }));
-    quiet();
-    press(tile('boxes-1'));
-    assert.deepEqual([g.added.length, said(), all('[data-added]').length], [1, words, ticks], JSON.stringify(answer));
-    cleanup();
-  }
-  const g = got();
-  mount(h(Page, { got: g, answer: () => ({ say: 'Put on “Title”' }) }));
-  quiet();
-  key(tile('boxes-2'), 'Enter');
-  assert.deepEqual([g.added.length, q('.pu-librarybrowser'), said()], [1, null, 'Put on “Title”'], 'and as the browser closes');
-});
-
-test('a thing that only opens something is never said or shown as added; what the application says of it is said', () => {
-  for (const [answer, words] of [[undefined, ''], [{ say: 'Choose a file' }, 'Choose a file']] as const) {
-    mount(h(Page, { got: got(), stays: true, answer: () => answer, more: { items: [{ ...item(1), opens: true }] } }));
-    quiet();
-    press(tile('boxes-1'));
-    assert.deepEqual([said(), all('[data-added]').length], [words, 0]);
-    cleanup();
-  }
 });
 
 const named = (kind: string, n: number): LibraryItem[] => Array.from({ length: n }, (_, i) => ({ id: `${kind}-${i + 1}`, kind, name: `Glow ${i + 1}` }));

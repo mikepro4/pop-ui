@@ -97,10 +97,6 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     off();
     regain?.();
   };
-  // A mouse's own comes before its lift: this one a browser has made up for a finger, just before the click.
-  const madeUp = (event: Event): void => {
-    if (when?.()) stop(event);
-  };
   const pressAgain = (event: PointerEvent): void => {
     if (event.pointerId === held) off();
   };
@@ -110,7 +106,8 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     lifted = true;
     clearTimeout(timer);
     timer = setTimeout(off, ms);
-    listen('mousedown', madeUp);
+    // A mouse's own comes before its lift: this one a browser has made up for a finger, just before the click.
+    if (when) listen('mousedown', (event) => when() && stop(event));
     listen('click', click as EventListener);
     listen('pointerdown', off);
   };

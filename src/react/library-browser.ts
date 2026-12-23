@@ -168,9 +168,19 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   /** What else can be done with a thing, as buttons beside Add in its details: lines of a menu, each with its key there,
    *  and off with its reason. (The same lines may stand in its `menu`.) */
   actions?(item: T): readonly MenuItem[];
-  /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. Answer `false` when nothing was added: nothing is then
-   *  shown or said as added. Answer `{ say: 'Glow put on 3 layers' }` to give the words yourself, or an empty `say` where you
-   *  say it elsewhere; a thing that only `opens` has no others. */
+  /**
+   * A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. It is shown and said as you answer, and not before: with
+   * nothing, or with `{ say: 'Glow put on 3 layers' }` in your own words (an empty `say` where you say it elsewhere; a thing
+   * that only `opens` has no others). With `false` nothing was added, and with `{ whyNot: 'The layer is locked' }` why not is
+   * said where it was asked. Where you know later, answer with a promise of one of these: until it comes the tile is as it
+   * was. (One that fails has added nothing, and is yours to hear of.)
+   *
+   * @example
+   * onAdd={async (item) => {
+   *   const put = await layers.putOn(item);
+   *   return put.done ? { say: `${item.name} put on ${put.count} layers` } : { whyNot: put.reason };
+   * }}
+   */
   onAdd(item: T, keepOpen: boolean): void;
   /**
    * Why a thing cannot be added now, in words ("Choose a layer first"); nothing when it can. Asked of the tiles that are
@@ -540,6 +550,8 @@ type Shown<T> = { scope: string; view: LibraryView; at: string; low: boolean; le
 /** The details asked for: of which item, in which scope, and where its row stood, under the top of what was seen of a
  *  grid laid out so (`at`). */
 type Asked = { id: string; scope: string; under: number; at: string };
+/** What the application answers to an Add. */
+type Answer = false | { say?: string; whyNot?: string | null } | null | undefined;
 
 const placeOf = (current: string | LibraryPlace | null | undefined): LibraryPlace | null => (typeof current === 'string' ? { id: current } : (current ?? null));
 
@@ -568,8 +580,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const [asked, setDetails] = useState<Asked | null>(null);
   const [inHand, setInHand] = useState<{ id: string; scope: string } | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  /** What was asked of a thing and cannot be done now, and why: said where it was asked. */
-  const [noted, setNoted] = useState<{ id: string; why: string } | null>(null);
+  /** What was asked of a thing and was not done, and why: said where it was asked. `told` by the application's answer. */
+  const [noted, setNoted] = useState<{ id: string; why: string; told: boolean } | null>(null);
   /** One's own, whose name is being typed. */
   const [naming, setNaming] = useState<string | null>(null);
   const [laid, setLaid] = useState<{ room: number; rule: GridRule }>({ room: 0, rule: RULE });
@@ -968,10 +980,12 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   /** Why it cannot be added now; null when it can. */
   const whyNot = (item: T): string | null => (item.coming ? null : latest.current.props.whyNot?.(item) || null);
   /** Says once why what was just asked of a thing is not done. */
-  const note = (item: T, why: string): void => {
-    setNoted({ id: item.id, why });
+  const note = (item: T, why: string, told = false): void => {
+    setNoted({ id: item.id, why, told });
     announce(`${item.name}, ${why}`, doc());
   };
+  /** That, while it is so: as the application answered, or as what was asked for is still off for that reason. */
+  const notedOf = (item: T, off?: readonly unknown[]): string | null => (noted?.id === item.id && (noted.told || (off ?? [whyNot(item)]).includes(noted.why)) ? noted.why : null);
   useEffect(() => {
     if (!noted) return;
     const timer = setTimeout(() => setNoted(null), NOTED_MS);
@@ -989,14 +1003,24 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       return;
     }
     const where = doc();
+    const sound = heard.now();
     guardRest(by);
-    const answer = latest.current.props.onAdd(item, keepOpen) as unknown as false | { say?: string } | undefined;
-    if (answer === false) return;
-    if (!item.opens) {
-      heard.quiet();
-      setAdded(item.id);
-    }
-    announce(answer?.say ?? (item.opens ? '' : words.added(item.name)), where);
+    setNoted(null);
+    const answered = (answer: Answer): void => {
+      if (answer === false) return;
+      if (answer?.whyNot) {
+        note(item, answer.whyNot, true);
+        return;
+      }
+      if (!item.opens) {
+        heard.quiet(sound);
+        setAdded(item.id);
+      }
+      announce(answer?.say ?? (item.opens ? '' : words.added(item.name)), where);
+    };
+    const answer = latest.current.props.onAdd(item, keepOpen) as unknown as Answer & Partial<PromiseLike<Answer>>;
+    if (answer?.then) void answer.then(answered);
+    else answered(answer);
   };
   useEffect(() => {
     if (!added) return;
@@ -1405,7 +1429,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       words,
       coming: item.coming ? whyComing(item) : null,
       why: whyNot(item),
-      noted: noted?.id === item.id && noted.why === whyNot(item),
+      noted: notedOf(item),
       renaming: naming === item.id && !details && canRename(item),
       lines: props.menu ? props.menu(item) : [],
       renderPicture,
@@ -1538,7 +1562,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const keysSaid = !touch && form === 'window';
   const inRow = activeRow >= 0 ? rows[activeRow] : undefined;
   const its = inRow?.kind === 'items' ? inRow.items.find((item) => item.id === active) : firstOf(rows);
-  const itsWhy = its ? whyNot(its) : null;
+  const itsWhy = its ? (notedOf(its) ?? whyNot(its)) : null;
+  const actions = (open && props.actions?.(open)) ?? [];
   const where = keysSaid || props.foot ? createElement('div', { className: 'pu-librarybrowser__where' }, props.foot) : null;
   const atEnd = open
     ? createElement(DetailsActs, {
@@ -1546,8 +1571,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         words,
         keys: keysSaid,
         why: whyNot(open),
-        noted: noted?.id === open.id ? noted.why : null,
-        actions: props.actions?.(open) ?? [],
+        said: notedOf(open, actions.map((action) => action.disabled)) ?? whyNot(open),
+        actions,
         onAct: (action: MenuItem, event: ReactMouseEvent) => act(open, action, event),
         ...(props.onLike ? { onLike: () => latest.current.props.onLike?.(open) } : {}),
         onAdd: (event: ReactMouseEvent) => add(open, false, event),

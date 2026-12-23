@@ -14,19 +14,22 @@ export type Heard<T> = {
   scope: string;
 };
 
-/** A press on a thing plays it, and stops it when it is the one heard; `quiet` stops what is heard, if anything is. */
-export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(item: T): void; quiet(): void } {
+/**
+ * A press on a thing plays it, and stops it when it is the one heard. `now` is what is heard or was asked for (null for
+ * nothing), and `quiet` stops it, not what was asked for since.
+ */
+export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(item: T): void; now(): object | null; quiet(what: object | null): void } {
   const { playing, items, scope } = heard;
   const latest = useRef(heard);
   latest.current = heard;
-  /** Something is heard, or was asked for and may be heard yet, and quiet was not asked for since. */
-  const on = useRef(false);
+  /** Something is heard, or was asked for and may be heard yet, and quiet was not asked for since: another for each ask. */
+  const on = useRef<object | null>(null);
   const ask = (item: T | null): void => {
-    on.current = item !== null;
+    on.current = item && {};
     latest.current.onPlay?.(item);
   };
-  const quiet = (): void => {
-    if (on.current) ask(null);
+  const quiet = (what = on.current): void => {
+    if (what && what === on.current) ask(null);
   };
   const was = useRef<{ scope: string; playing: string | null; here: boolean }>({ scope, playing: null, here: false });
   useBrowserLayoutEffect(() => {
@@ -34,9 +37,9 @@ export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(ite
     const here = playing !== null && items.some((item) => item.id === playing);
     was.current = { scope, playing, here };
     // The application's own word comes first: what it plays with another kind is for that kind.
-    if (playing !== before.playing) on.current = playing !== null;
+    if (playing !== before.playing) on.current = playing === null ? null : (on.current ?? {});
     else if (scope !== before.scope || (before.here && !here)) quiet();
   }, [scope, items, playing]);
-  useBrowserLayoutEffect(() => quiet, []);
-  return { press: (item) => ask(item.id === playing ? null : item), quiet };
+  useBrowserLayoutEffect(() => () => quiet(), []);
+  return { press: (item) => ask(item.id === playing ? null : item), now: () => on.current, quiet };
 }

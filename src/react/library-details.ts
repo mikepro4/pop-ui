@@ -124,9 +124,10 @@ type ActsProps = {
   words: LookingMessages;
   /** The keys are written beside Add: at a desk, over the whole window. */
   keys: boolean;
-  /** Why it cannot be added now; and why what was just asked of it is not done. */
+  /** Why it cannot be added now. */
   why: string | null;
-  noted: string | null;
+  /** That, or why what was just asked of it was not done: beside Add. */
+  said: string | null;
   actions: readonly MenuItem[];
   onAct(action: MenuItem, event: ReactMouseEvent): void;
   onLike?(): void;
@@ -135,9 +136,7 @@ type ActsProps = {
 
 /** What can be done with the thing that is large, at the end of the browser's foot: the application's own, and Add. */
 export function DetailsActs(a: ActsProps): JSX.Element {
-  const { item, words, why } = a;
-  // Why Add is off stands beside it, and at a press on another that is off, why that one is.
-  const said = a.actions.some((action) => action.disabled === a.noted) ? a.noted : why;
+  const { item, words, why, said } = a;
   return createElement(
     'div',
     { className: 'pu-librarybrowser__detailsfoot', onKeyDownCapture: pressOnce },

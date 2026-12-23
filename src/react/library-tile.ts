@@ -34,9 +34,10 @@ type TileProps<T extends LibraryItem> = {
   words: LookingMessages;
   /** Why it is not here yet, in words; null when it is. */
   coming: string | null;
-  /** Why it cannot be added now, in words; null when it can. And that was just asked, and is said over it. */
+  /** Why it cannot be added now, in words; null when it can. */
   why: string | null;
-  noted: boolean;
+  /** It was just asked for and not added: why, said over it. */
+  noted: string | null;
   /** Its name is being typed. */
   renaming: boolean;
   lines: readonly MenuEntry[] | false;
@@ -104,7 +105,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   };
   // Over its picture, or over all of it where that is small.
   const inWell = shape !== 'list' && shape !== 'compact';
-  const said = t.noted ? createElement('span', { className: 'pu-librarybrowser__note', 'aria-hidden': true }, why) : null;
+  const said = t.noted ? createElement('span', { className: 'pu-librarybrowser__note', 'aria-hidden': true }, t.noted) : null;
   // Its second line: what it is, or why it is not here yet when that was said in words.
   const about = showsAbout(shape) ? ((typeof item.coming === 'string' ? item.coming : item.about) ?? null) : null;
   return createElement(
