@@ -696,6 +696,9 @@ export const TOKENS = [
   '--pu-sidenav-edge',
   '--pu-sidenav-lead',
   '--pu-sidenav-row',
+  '--pu-tabbar-icon',
+  '--pu-tabbar-type',
+  '--pu-tabbar-dot',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

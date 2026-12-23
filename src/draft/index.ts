@@ -217,10 +217,14 @@ export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
 // Where one is in an application: its side, whole or a rail, beside its main area. Their words are PLACES_MESSAGES,
 // replaced through MessagesProvider's `places`.
+// Where one is in an application: its side, whole or a rail, beside its main area, and a phone's bar of places in its
+// stead. Their words are PLACES_MESSAGES, replaced through MessagesProvider's `places`.
 export { SideNav } from '../react/side-nav.ts';
 export type { SideNavGroup, SideNavItem, SideNavProps } from '../react/side-nav.ts';
 export { SideNavShell, useSideNavShell } from '../react/side-nav-shell.ts';
 export type { SideNavRange, SideNavShellProps } from '../react/side-nav-shell.ts';
+export { TabBar } from '../react/tab-bar.ts';
+export type { TabBarItem, TabBarProps } from '../react/tab-bar.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';

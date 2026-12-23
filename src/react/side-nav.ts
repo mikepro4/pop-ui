@@ -10,12 +10,15 @@
 // A place with an address is a link (nav-place.ts). The arrows walk through every place of the side; ⇥ stops once in a group.
 import { createElement as h, Fragment, memo, useContext, useEffect, useId, useRef, useState, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type TouchEvent as ReactTouchEvent } from 'react';
 import { announce } from './announce.ts';
+import { Badge } from './badge.ts';
+import { writeCount } from './count-words.ts';
 import { revealIn, watchSize } from './float.ts';
 import { focusables, focusIsIn, inItsPlace, isFocusable } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { KeyHint } from './key-tiles.ts';
+import { useLanguage } from './language.ts';
 import { RenameField } from './layer-row.ts';
 import { controlAt, typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
@@ -170,6 +173,7 @@ type PlaceProps = {
   folded: boolean;
   /** Others of its group have an icon: it keeps their room before its words. */
   room: boolean;
+  language: string;
   render: RenderProp<PlaceState> | undefined;
   kit: Kit;
 };
@@ -271,9 +275,9 @@ const Place = memo(function Place(props: PlaceProps): JSX.Element {
       null,
       signNode,
       h('span', { className: 'pu-sidenav__word', dir: 'auto' }, label),
-      typeof badge === 'number' && badge ? h('span', { className: 'pu-sidenav__badge', 'aria-hidden': true }, badge) : null,
+      typeof badge === 'number' && badge > 0 ? h('span', { className: 'pu-sidenav__badge', 'aria-hidden': true }, h(Badge, { count: badge })) : null,
       news ? h('span', { className: 'pu-sidenav__dot', 'data-pu-round': '', 'aria-hidden': true }) : null,
-      count === undefined ? null : h('span', { className: 'pu-sidenav__count', 'aria-hidden': true }, count),
+      count === undefined ? null : h('span', { className: 'pu-sidenav__count', 'aria-hidden': true }, writeCount(count, props.language)),
     ),
   };
   // Its tooltip: in a rail, all that it says; else words that are cut, or why it is off. Whole words need none.
@@ -296,6 +300,7 @@ function SideNavPart(props: SideNavProps): JSX.Element {
   const { label, head, find, groups, current, foot, foldKeys } = props;
   const words = usePlacesMessages();
   const platform = useKeyPlatform();
+  const language = useLanguage();
   const made = useId();
   const nav = useRef<HTMLElement | null>(null);
   const inner = useRef<HTMLDivElement | null>(null);
@@ -628,7 +633,7 @@ function SideNavPart(props: SideNavProps): JSX.Element {
                 'ul',
                 { role: 'list', className: 'pu-sidenav__list', 'aria-labelledby': group.label ? heading : undefined, 'aria-busy': loading > 0 || undefined },
                 items.map((item) =>
-                  h('li', { key: item.id, className: 'pu-sidenav__row' }, h(Place, { item, current: item.id === here, stop: item === stop, folded, room, render: props.render, kit })),
+                  h('li', { key: item.id, className: 'pu-sidenav__row' }, h(Place, { item, current: item.id === here, stop: item === stop, folded, room, language, render: props.render, kit })),
                 ),
                 Array.from({ length: loading }, (_, i) =>
                   h(

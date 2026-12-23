@@ -464,20 +464,9 @@
     line-height: calc(1.35 * var(--pu-type));
   }
 
-  /* A true pill: with one figure, a circle. */
   .pu-sidenav__badge {
-    display: grid;
+    display: flex;
     flex: none;
-    place-items: center;
-    min-inline-size: 16px;
-    block-size: 16px;
-    padding-inline: 4px;
-    border-radius: 8px;
-    corner-shape: round;
-    background: var(--pu-fill-2);
-    color: var(--pu-ink-2);
-    font: var(--pu-weight-title) 10px / 1 var(--pu-font-sans);
-    font-variant-numeric: tabular-nums;
   }
 
   .pu-sidenav__dot {
@@ -594,8 +583,7 @@
       color: HighlightText;
     }
 
-    .pu-sidenav__item[aria-current] :is(.pu-sidenav__sign, .pu-sidenav__count, .pu-sidenav__badge) {
-      background: transparent;
+    .pu-sidenav__item[aria-current] :is(.pu-sidenav__sign, .pu-sidenav__count) {
       color: HighlightText;
     }
 
@@ -606,10 +594,6 @@
     /* A picture is left as it is: one made of a ground's colour would be gone, and in a rail its place with it. */
     .pu-sidenav__sign[data-picture] {
       forced-color-adjust: none;
-    }
-
-    .pu-sidenav__badge {
-      border: 1px solid;
     }
 
     .pu-sidenav__dot {
