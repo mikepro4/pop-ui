@@ -51,9 +51,12 @@ export type TalkProps = TalkHandlers & {
   empty?: ReactNode;
   /** An answer longer than this many lines is held at them. Default 12. */
   foldAt?: number;
-  /** Draws the words of whoever answers, for a consumer who reads more in them than the talk does (talk-text.ts). */
+  /** Draws the words of whoever answers, for a consumer who reads more in them than the talk does (talk-text.ts). It is
+   *  asked once for the same words: another function in its place draws no turn again. What it throws takes the whole
+   *  talk with it, up to the nearest error boundary of the page: catch in it what a half written text can do. */
   renderText?(text: string, turn: string): ReactNode;
-  /** Adds lines at the end of a turn's menu. With `false` that turn has no menu at all. */
+  /** Adds lines at the end of a turn's menu. With `false` that turn has no menu at all. (On a link in a turn the browser
+   *  shows its own, which copies the address or opens it.) */
   menu?(turn: Turn): readonly MenuEntry[] | false;
   /** The turns are on their way: three still ones stand for them until the first is here. */
   loading?: boolean;
@@ -122,6 +125,8 @@ function selectable(target: Element): boolean {
   const style = target.ownerDocument.defaultView!.getComputedStyle(target);
   return onWords(target) && (style.userSelect || style.webkitUserSelect) !== 'none';
 }
+
+const linkAt = (target: Element): Element | null => target.closest('a[href]');
 
 /** Where among its brothers the row of a list stands that `target` is in, if it is in one of `list`. */
 function rowOf(target: Element, list: string): number {
@@ -316,6 +321,12 @@ export function Talk(props: TalkProps): JSX.Element {
     onBlur: place.onBlur,
     onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
       if (event.defaultPrevented || typedFieldAt(event.target as Element)) return;
+      if (linkAt(event.target as Element)) {
+        // The browser's own menu, which nobody else on the page answers for: a registry leaves what it never hears.
+        event.stopPropagation();
+        event.nativeEvent.stopImmediatePropagation();
+        return;
+      }
       const { pointerType } = event.nativeEvent as globalThis.MouseEvent & { pointerType?: string };
       if (pointerType === 'touch' || pointerType === 'pen' || note(event.target as Element, 'pointer')) owned.handlers.onContextMenu(event);
       else leave(event);
@@ -324,6 +335,8 @@ export function Talk(props: TalkProps): JSX.Element {
       const at = event.target as Element;
       if (event.defaultPrevented || typedFieldAt(at)) return;
       if (isMenuKey(event)) {
+        // (Where a registry answers the page's keys, it answers this one on a link too.)
+        if (!owned.joined && linkAt(at)) return;
         if (!note(at, 'keyboard')) return leave(event);
         event.preventDefault();
         event.stopPropagation();
