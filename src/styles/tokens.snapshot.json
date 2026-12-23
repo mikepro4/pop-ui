@@ -11,8 +11,6 @@
     "--pu-angle-gap",
     "--pu-angle-needle",
     "--pu-answerer-dot",
-    "--pu-answerer-max",
-    "--pu-answerer-name",
     "--pu-answerer-pad",
     "--pu-answerer-ring",
     "--pu-bezierpad-box",

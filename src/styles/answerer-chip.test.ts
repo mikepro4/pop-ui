@@ -1,6 +1,6 @@
-// The stylesheet of who answers read as text: one box for the sign of every state, so that the name never moves; the
-// name whole, what follows it cut first; a state's word not held to the most a detail is; true circles; still under less
-// motion; every state told apart in a contrast theme.
+// The stylesheet of who answers read as text: one box for the sign of every state, so that the name never moves; all the
+// room there is for its words, of which the name has its own first; no narrower than its sign and its chevron; true
+// circles; still under less motion; every state told apart in a contrast theme.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
@@ -15,12 +15,11 @@ const decl = (where: string, prop: string, under?: string): string | undefined =
 const chip = '.pu-answerer';
 const sign = '.pu-answerer__sign';
 const dot = '.pu-answerer__sign:empty::before';
-const answers = `${chip}:is([data-state="connected"], [data-state="working"])`;
 const columns = (): string[] => decl(chip, 'grid-template-columns')!.match(/(?:[^\s(]|\((?:[^()]|\([^()]*\))*\))+/g)!;
 
-test('its measures: at most 150 px with a detail, a dot of 6 in a box of 9, and the scope’s room round them', () => {
+test('its measures: a dot of 6 in a box of 9, and the scope’s room round them', () => {
   const root = props(blockOf(sheets, ':root'));
-  assert.deepEqual(['--pu-answerer-max', '--pu-answerer-ring', '--pu-answerer-dot'].map((name) => root.get(name)), ['150px', '9px', '6px']);
+  assert.deepEqual(['--pu-answerer-ring', '--pu-answerer-dot'].map((name) => root.get(name)), ['9px', '6px']);
   const want = { compact: ['7px 8px', '24px', '20px'], comfortable: ['10px 11px', '32px', '32px'], touch: ['13px 14px', '36px', '44px'] } as const;
   for (const [name, values] of Object.entries(want)) {
     const map = props(blockOf(sheets, PRELUDE[name as keyof typeof want]));
@@ -54,11 +53,11 @@ test('a dot is a true circle in the middle of its box; hollow where nothing answ
   assert.deepEqual([decl(hollow, 'background'), decl(hollow, 'box-shadow')], ['none', 'inset 0 0 0 var(--pu-icon-stroke) var(--pu-ink-3)']);
 });
 
-test('the name has the room it needs before what follows it has any; only a detail is held to the chip’s most, a state’s word is read whole', () => {
-  assert.deepEqual(columns().slice(1), ['max-content', 'minmax(0, auto)', 'auto']);
-  assert.equal(decl(chip, 'min-width'), 'min-content');
-  assert.deepEqual([decl('.pu-answerer__after', 'min-width'), decl('.pu-answerer__after', 'text-overflow')], ['0', 'ellipsis']);
-  assert.deepEqual([decl(chip, 'max-width'), decl(answers, 'max-width')], ['100%', 'var(--pu-answerer-max)']);
+test('it is as wide as its words in every state, where there is room; the name has its own before what follows it has any, and both can be cut to nothing', () => {
+  assert.deepEqual(columns().slice(1), ['minmax(0, auto)', 'minmax(0, 1fr)', 'auto']);
+  for (const words of ['.pu-answerer__name', '.pu-answerer__after']) assert.deepEqual(['min-width', 'overflow', 'text-overflow', 'max-width'].map((prop) => decl(words, prop)), ['0', 'hidden', 'ellipsis', undefined], words);
+  const wide = blocks.flatMap((b) => b.decls.filter((d) => /^(min-|max-)?(width|inline-size)$/.test(d.prop)).map((d) => [b.prelude, d.prop, d.value].join(' '))).filter((one) => /^\.pu-answerer(?!__)/.test(one) && !one.includes('__'));
+  assert.deepEqual(wide, [`${chip} min-width min-content`, `${chip} max-width 100%`]);
   assert.equal(decl('.pu-answerer__opens', 'grid-column'), '4', 'with nothing after the name, its chevron is still the last');
 });
 

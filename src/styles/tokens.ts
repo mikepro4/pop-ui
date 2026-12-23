@@ -244,8 +244,6 @@ export const TOKENS = [
   '--pu-composer-menu',
   '--pu-composer-menu-most',
   '--pu-suggestions-fade',
-  '--pu-answerer-max',
-  '--pu-answerer-name',
   '--pu-answerer-ring',
   '--pu-answerer-dot',
   '--pu-stepscard-pad',

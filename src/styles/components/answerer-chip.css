@@ -1,8 +1,8 @@
 /*
  * AnswererChip: who answers, as a pill on the well: a sign of its state in a box of one size, the name, what follows it
- * after a middle dot, and a chevron where a press opens something. The name begins at one place in every state and is
- * read whole; what follows it is cut first, down to nothing. A detail is held to the chip's most. A state's word is not,
- * as it says what is to be done: it is cut only where the place itself has no room.
+ * after a middle dot, and a chevron where a press opens something. It takes the room its words need, and nothing is cut
+ * while the place has that. Where it has less, what follows the name is cut first, down to nothing, and then the name,
+ * down to the sign and the chevron: so it lies over nothing beside it. The name begins at one place in every state.
  *
  *   connected       a dot in the colour of what went well
  *   working         a whole ring in the accent, its light going round: the Spinner
@@ -15,7 +15,7 @@
 @layer pop-ui.components {
   .pu-answerer {
     display: inline-grid;
-    grid-template-columns: calc(var(--pu-answerer-ring) + 6px) max-content minmax(0, auto) auto;
+    grid-template-columns: calc(var(--pu-answerer-ring) + 6px) minmax(0, auto) minmax(0, 1fr) auto;
     align-items: center;
     min-width: min-content;
     max-width: 100%;
@@ -39,10 +39,6 @@
       background-color var(--pu-duration-fast) var(--pu-ease-colour),
       color var(--pu-duration-fast) var(--pu-ease-colour),
       scale var(--pu-duration-press) var(--pu-ease-out);
-  }
-
-  .pu-answerer:is([data-state="connected"], [data-state="working"]) {
-    max-width: var(--pu-answerer-max);
   }
 
   .pu-answerer:is([data-state="not-connected"], [data-state="update"]) {
@@ -94,14 +90,8 @@
     height: 100%;
   }
 
-  /* (One so long that Send would have no room is cut in the end. It has no margin of its own: a name read the other way
-     than the page would have it on its other side.) */
-  .pu-answerer__name {
-    max-width: var(--pu-answerer-name);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
+  /* (The name has no margin of its own: one read the other way than the page would have it on its other side.) */
+  .pu-answerer__name,
   .pu-answerer__after {
     min-width: 0;
     overflow: hidden;
