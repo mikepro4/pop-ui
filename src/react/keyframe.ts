@@ -20,6 +20,7 @@ import {
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { Tooltip } from './tooltip.ts';
+import { joinRefs } from './parts.ts';
 import { placeAt, useOwnMenu } from './part-menu.ts';
 import type { Keyed } from './value.ts';
 
@@ -80,12 +81,7 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
     'aria-keyshortcuts': k ? 'K' : undefined,
     disabled,
     ...menuOf.attributes,
-    ref: (element: HTMLButtonElement | null) => {
-      own.current = element;
-      const outer = props.ref;
-      if (typeof outer === 'function') outer(element);
-      else if (outer) outer.current = element;
-    },
+    ref: joinRefs<HTMLButtonElement | null>(own, props.ref),
     onClick: () => onToggle?.(),
     // Its own menu, never the row's around it.
     onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => {

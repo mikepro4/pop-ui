@@ -9,7 +9,7 @@ type Row = { id: string; keys?: readonly Key[] };
 type Reader = Pick<TimeModel, 'valueAt'>;
 
 /** Times are stored to a millionth of a second. */
-const stored = (t: number): number => Math.round(t * 1e6) / 1e6 + 0;
+export const stored = (t: number): number => Math.round(t * 1e6) / 1e6 + 0;
 
 const byTime = (a: Key, b: Key): number => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 

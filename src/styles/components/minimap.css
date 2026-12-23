@@ -1,0 +1,164 @@
+/*
+ * A map of the whole length: a band of the well in the middle of its target, what the length holds on it (scenes as
+ * parts in the tones of their acts, bars as threads in their hues), a window ringed evenly all round over the part in
+ * view, and the moment as a line. Time runs left to right in every direction of the page. Where the window and the
+ * line stand is written by the part that draws them, as shares of the map.
+ */
+
+@layer pop-ui.components {
+  .pu-minimap {
+    /* Written on the element by the part: where the view starts and how much it shows, and what the lanes keep at an end. */
+    --pu-minimap-from: 0%;
+    --pu-minimap-width: 100%;
+    --pu-minimap-margin: 0%;
+
+    position: relative;
+    height: var(--pu-minimap-height);
+    /* What moves in it at the rate of the screen lays out nothing outside. */
+    contain: layout style;
+    direction: ltr;
+    cursor: var(--pu-cursor-arrow);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pu-minimap[data-dragging] {
+    cursor: var(--pu-cursor-grabbing);
+  }
+
+  .pu-minimap:focus-visible {
+    box-shadow: none;
+  }
+
+  .pu-minimap__band {
+    position: absolute;
+    inset: calc((var(--pu-minimap-height) - var(--pu-minimap-band)) / 2) 0;
+    border-radius: 3px;
+    background: var(--pu-well);
+  }
+
+  /* The focus ring is round the band, not round the whole target, and over what is on it. */
+  .pu-minimap:focus-visible > .pu-minimap__band {
+    z-index: 1;
+    box-shadow: 0 0 0 var(--pu-focus-width) var(--pu-accent);
+    background: none;
+  }
+
+  .pu-minimap__spans {
+    position: absolute;
+    top: calc((var(--pu-minimap-height) - var(--pu-minimap-band)) / 2 + 1px);
+    left: var(--pu-minimap-margin);
+    width: calc(100% - 2 * var(--pu-minimap-margin));
+    height: calc(var(--pu-minimap-band) - 2px);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+
+  /* Threads stand on up to eight rows, a little higher than the band. */
+  .pu-minimap__spans[data-threads] {
+    top: calc((var(--pu-minimap-height) - var(--pu-minimap-band)) / 2 - 1px);
+    height: calc(var(--pu-minimap-band) + 2px);
+    border-radius: 0;
+  }
+
+  .pu-minimap__spans > path {
+    fill: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) 70%, transparent);
+  }
+
+  .pu-minimap__spans > [data-tone="a"] {
+    fill: var(--pu-minimap-tone-a);
+  }
+
+  .pu-minimap__spans > [data-tone="b"] {
+    fill: var(--pu-minimap-tone-b);
+  }
+
+  .pu-minimap__spans > [data-tone="rest"] {
+    fill: var(--pu-ink-3);
+  }
+
+  .pu-minimap__spans > [data-tone="open"] {
+    fill: var(--pu-accent);
+  }
+
+  .pu-minimap__spans > [data-dim] {
+    opacity: 0.3;
+  }
+
+  /* As wide as the part in view, and never too narrow to be taken hold of. */
+  .pu-minimap__window {
+    position: absolute;
+    top: calc((var(--pu-minimap-height) - var(--pu-minimap-band)) / 2 - 3px);
+    left: min(var(--pu-minimap-from), 100% - 6px);
+    width: max(var(--pu-minimap-width), 6px);
+    height: calc(var(--pu-minimap-band) + 6px);
+    border-radius: 4px;
+    background: rgb(var(--pu-ink-rgb) / 0.06);
+    box-shadow: inset 0 0 0 1.5px var(--pu-minimap-window);
+    cursor: var(--pu-cursor-grab);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-minimap__window:hover,
+  .pu-minimap[data-dragging] > .pu-minimap__window {
+    background: rgb(var(--pu-ink-rgb) / 0.1);
+  }
+
+  .pu-minimap[data-dragging] > .pu-minimap__window {
+    cursor: inherit;
+  }
+
+  /* The whole is in view: the window is over all of it, says so quietly, and has nowhere to go. */
+  .pu-minimap[aria-disabled] > .pu-minimap__window {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    cursor: inherit;
+  }
+
+  .pu-minimap__playhead {
+    --pu-minimap-at: 0%;
+
+    position: absolute;
+    top: calc((var(--pu-minimap-height) - var(--pu-minimap-band)) / 2 - 5px);
+    left: min(var(--pu-minimap-at), 100% - 1px);
+    width: 1px;
+    height: calc(var(--pu-minimap-band) + 10px);
+    background: var(--pu-ink-1);
+    pointer-events: none;
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-minimap__band {
+      outline: 1px solid GrayText;
+      outline-offset: -1px;
+    }
+
+    .pu-minimap:focus-visible > .pu-minimap__band {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .pu-minimap__spans > path {
+      fill: GrayText;
+    }
+
+    .pu-minimap__spans > [data-tone="open"] {
+      fill: Highlight;
+    }
+
+    .pu-minimap:not([aria-disabled]) > .pu-minimap__window {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+    }
+
+    .pu-minimap__playhead {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

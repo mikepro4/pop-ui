@@ -298,9 +298,41 @@
     --pu-timeline-height: 280px;
     --pu-timeline-height-least: 120px;
     --pu-timeline-height-most: 720px;
+    /* The pixels a second the timeline writes on its lanes, by which everything in them is placed. The beats a Beats
+       part brings, in seconds, written there as well: a beat's length, and the first moment from 0 where a bar begins;
+       how many beats apart its bars' lines are drawn, and the dot of a cut. */
+    --pu-timeline-pps: 0px;
+    --pu-beats-step: 0;
+    --pu-beats-phase: 0;
+    --pu-beats-bars: 4;
+    --pu-beats-dot: 5px;
+    /* The Markers part. A flag's line on the ruler, its tab's type, how wide a name may be, the mark in place of a name
+       (with the gap after it), how much of the hue a tab takes and how strong the line through the lanes is. What it
+       writes on a flag: the seconds of room its name has, the seconds it is long, how many marks stand before its own,
+       and how far it stands aside for the playhead's flag. */
+    --pu-markers-line: 1.5px;
+    --pu-markers-tab: 10px;
+    --pu-markers-most: 160px;
+    --pu-markers-nub: 9px;
+    --pu-markers-tint: 22%;
+    --pu-markers-lane: 0.38;
+    --pu-markers-room: 0;
+    --pu-markers-long: 0;
+    --pu-markers-step: 0;
+    --pu-markers-aside: 0px;
     /* The FoldStrip's playhead ring and its knob's shadow under a finger. */
     --pu-foldstrip-head-ring: rgb(0 0 0 / 0.5);
     --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    /* The film's strip: a tile's corner, the room between two tiles, an act's height, the shade under the words on a
+       picture, the band of what is ready, and how much of a scene that Find leaves out still shows. The least a scene
+       is drawn and the places of its parts change with density (scopes.css); the open act's fill follows the accent
+       (the last rule of scopes.css). */
+    --pu-scenes-tile-radius: 8px;
+    --pu-scenes-gap: 2px;
+    --pu-scenes-acts: 22px;
+    --pu-scenes-shade: rgb(0 0 0 / 0.72);
+    --pu-scenes-band: 3px;
+    --pu-scenes-dim: 0.22;
     /* The transport: room between its targets and its clock's width; the key's popover. */
     --pu-transport-gap: 8px;
     --pu-transport-clock: 104px;
@@ -434,6 +466,22 @@
     --pu-stepscard-pad: 14px;
     --pu-stepscard-glow: 22%;
     --pu-stepscard-next: 12%;
+    /* Where one is in an application. The side: its width whole (a rail's comes of the scope: scopes.css), the widths of
+       its shell from which it stands whole and under which the phone's part takes its place, and the dot of something
+       new in a rail. The tab bar, a phone's alone and so the same in every scope: its height over the home strip, and the
+       pill behind an icon. The tool rail, the same: its height, a chip of it, the fade at its end, and how far its tools
+       travel as a level opens. */
+    --pu-sidenav-whole: 232px;
+    --pu-sidenav-whole-from: 1220px;
+    --pu-sidenav-phone-under: 640px;
+    --pu-sidenav-dot: 5px;
+    --pu-tabbar-h: 49px;
+    --pu-tabbar-pill-w: 56px;
+    --pu-tabbar-pill-h: 30px;
+    --pu-toolrail-h: 64px;
+    --pu-toolrail-chip: 44px;
+    --pu-toolrail-fade: 28px;
+    --pu-toolrail-slide: 24px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -545,6 +593,11 @@
     --pu-kind-group: rgb(var(--pu-ink-rgb) / 0.55);
     --pu-kind-tint: 20%;
 
+    /* A timeline's lanes outside the span that loops; how much of its hue is in the mark of a flag with no room for its
+       name, which is seen on either ground. */
+    --pu-workarea-shade: rgb(0 0 0 / 0.28);
+    --pu-markers-mark: 62%;
+
     /* Over a picture: it stands on the work, so it is the same in both themes. */
     --pu-over-ground: rgb(0 0 0 / 0.6);
     --pu-over-ink: var(--pu-raw-white);
@@ -635,6 +688,9 @@
     --pu-kind-7: var(--pu-raw-hue-7-deep);
     --pu-kind-group: rgb(var(--pu-ink-rgb) / 0.5);
     --pu-kind-tint: 20%;
+
+    --pu-workarea-shade: rgb(var(--pu-ink-rgb) / 0.08);
+    --pu-markers-mark: 82%;
 
     --pu-over-ground: rgb(0 0 0 / 0.6);
     --pu-over-ink: var(--pu-raw-white);

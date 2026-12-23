@@ -329,6 +329,13 @@ test('the easing parts: a sheet of tiles is no scroller of its own, numbers read
   assert.equal(decl('.pu-bezierpad__numbers', 'min-height'), 'var(--pu-value-height)', 'the numbers keep their room');
 });
 
+test('a key’s popover is of one width at a desk, and as wide as its sheet under a finger, with the sheet’s own inset and none besides', () => {
+  assert.equal(decl('.pu-keypopover', 'width'), 'min(var(--pu-keypopover-width), calc(100vw - 32px))');
+  assert.equal(decl('.pu-sheet .pu-keypopover', 'width'), '100%');
+  assert.equal(decl('.pu-sheet .pu-keypopover', '--pu-row-inset'), '0px');
+  assert.equal(decl('.pu-sheet .pu-keypopover', '--pu-row-key'), '0px', 'its rows have no diamond, and keep no room for one');
+});
+
 test('one key colour in the timeline: the name column’s Keyframe draws in the lanes’ key colour', () => {
   const blocks = sheets.find((s) => s.file === 'components/timeline.css')!.blocks;
   const own = blocks.find((b) => b.prelude === '.pu-timeline__name .pu-keyframe');
@@ -336,4 +343,11 @@ test('one key colour in the timeline: the name column’s Keyframe draws in the 
   assert.ok(own.decls.some((d) => d.prop === '--pu-key-mark' && d.value === 'var(--pu-timeline-key-mark)'), 'its mark reads the lanes’ token');
   const mark = blocks.find((b) => b.prelude === '.pu-timeline__mark')!;
   assert.ok(mark.decls.some((d) => d.prop === 'background' && d.value === 'var(--pu-timeline-key-mark)'), 'and so do the lanes’ marks');
+});
+
+test('a sheet and its title take the keyboard only to hold it: neither draws a ring round itself', () => {
+  const held = (of: string): string | undefined =>
+    blocks.find((b) => b.file === 'components/sheet.css' && b.path.at(-1) === '&:focus-visible' && b.path.at(-2) === of)?.decls.find((d) => d.prop === 'box-shadow')?.value;
+  assert.equal(held('.pu-sheet'), 'var(--pu-shadow-sheet)');
+  assert.equal(held('.pu-sheet__title'), 'none');
 });
