@@ -307,7 +307,7 @@ test('one that is off comes last and says why, at rest under the pointer and at 
 test('what the arrows brought beside a row stays as the list comes to that row, and goes as it is scrolled by hand: nothing hangs in the air', async () => {
   opened({}, 'opener');
   await typeInto(field(), 'e');
-  const box = q('.pu-command__rows');
+  const box = q('[role="listbox"]');
   box.getBoundingClientRect = () => ({ top: 0, bottom: 60, height: 60 }) as DOMRect;
   Object.defineProperty(box, 'offsetHeight', { value: 60 });
   const row = rowOf('Delete it');
@@ -633,7 +633,7 @@ test('↑ and ↓ go through every row and round; held, they stop at the ends; t
 
 test('the list follows the row in hand, with the room round the rows, and the first of a section with its title; new words are read from the top', async () => {
   opened({ sources: SOURCES });
-  const box = q('.pu-command__rows');
+  const box = q('[role="listbox"]');
   // A list 120 px tall, its titles of 28 px and its rows of 34 one under the other.
   const HEIGHT = 120;
   Object.defineProperty(box, 'offsetHeight', { value: HEIGHT });
@@ -662,6 +662,30 @@ test('the list follows the row in hand, with the room round the rows, and the fi
   await typeInto(field(), 'l');
   assert.equal(box.scrollTop, 0);
   assert.ok(!scrolled());
+});
+
+test('the line that is always last stands over the foot of the list: a row comes up clear of it, and it moves nothing itself', async () => {
+  opened({ sources: SOURCES, trailing: (words) => ({ id: 'ask', label: `Search for ${words}`, run: () => {} }) });
+  await typeInto(field(), 'l');
+  const box = q('[role="listbox"]');
+  const [HEIGHT, FOOT] = [160, 46];
+  Object.defineProperty(box, 'offsetHeight', { value: HEIGHT });
+  box.getBoundingClientRect = () => ({ top: 0, bottom: HEIGHT, height: HEIGHT }) as DOMRect;
+  Object.defineProperty(q('.pu-command__trail'), 'offsetHeight', { value: FOOT });
+  let y = 0;
+  for (const one of box.querySelectorAll<HTMLElement>('.pu-command__title, .pu-command__section > .pu-command__row')) {
+    const [top, height] = [y, one.matches('.pu-command__title') ? 28 : 34];
+    one.getBoundingClientRect = () => ({ top: top - box.scrollTop, bottom: top + height - box.scrollTop, height }) as DOMRect;
+    y += height;
+  }
+  const last = rows().at(-1)!;
+  last.getBoundingClientRect = () => ({ top: HEIGHT - FOOT + 6, bottom: HEIGHT - 6, height: 34 }) as DOMRect;
+  type(field(), UP);
+  assert.deepEqual([inHand(), box.scrollTop], [wordsOf(last), 0], 'in sight as it is');
+  type(field(), UP);
+  assert.deepEqual([inHand(), box.scrollTop], [wordsOf(rows().at(-2)), y + 6 + FOOT - HEIGHT]);
+  type(field(), DOWN);
+  assert.deepEqual([inHand(), box.scrollTop], [wordsOf(last), y + 6 + FOOT - HEIGHT]);
 });
 
 test('a key pressed on a section’s chip or on the tile at the field’s end, where a reader’s cursor may be, is that button’s', async () => {
@@ -785,6 +809,24 @@ test('a modal dialog by its name, holding a combobox over a listbox of options i
   afresh();
   opened({ label: 'Find anything', placeholder: 'Commands and pages' });
   assert.deepEqual([palette()!.getAttribute('aria-label'), field().getAttribute('aria-label'), field().placeholder], ['Find anything', 'Find anything', 'Commands and pages']);
+});
+
+test('the listbox holds every option, the line that is always last too; it is none while it has none, and then the field says that nothing is open', async () => {
+  const trailing = (words: string): PaletteItem => ({ id: 'ask', label: `Search for ${words}`, run: () => {} });
+  const box = (): HTMLElement => q(`[id="${field().getAttribute('aria-controls')}"]`);
+  for (const props of [{}, { trailing }]) {
+    opened(props);
+    await typeInto(field(), 'ali');
+    assert.equal(box().getAttribute('role'), 'listbox');
+    assert.ok(rows().length > 1 && rows().every((row) => box().contains(row)));
+    const was = box();
+    await typeInto(field(), 'alzz');
+    assert.ok(box() === was, 'the same box: what it is called is all that changes');
+    const { length } = rows();
+    assert.equal(length, 'trailing' in props ? 1 : 0);
+    assert.deepEqual([box().getAttribute('role'), box().getAttribute('aria-label'), field().getAttribute('aria-expanded')], length ? ['listbox', 'Find', 'true'] : [null, null, 'false']);
+    afresh();
+  }
 });
 
 test('each option has an id of its own, that is no other’s and holds whatever its row is called', async () => {

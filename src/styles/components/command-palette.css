@@ -9,7 +9,8 @@
  *   row        34 px, one line: its icon or picture (20 px), its name, where it lives, its keys. The sign and the icons
  *              stand on one line down the panel, and so do the words typed and the names. Where no row has an icon the
  *              names stand under the sections' titles. In a window narrower than a row, where it lives gives way first
- *   last       the application's own line, under a hairline at the foot, in view however long the list is
+ *   last       the application's own line, under a hairline at the foot, in view however long the list is: it stands over
+ *              the rows, which go under it
  *
  *   hover      the row in hand, by the pointer or the arrows: the well's hover fill, as in a menu
  *   pressed    the pressed fill
@@ -165,22 +166,20 @@
   /* ------------------------------------------------------------------------------------------- what is found */
 
   /* Where a bar takes room it is kept, so that nothing moves sideways as a longer list is found. */
-  .pu-command__rows,
-  .pu-command__trail {
+  .pu-command__list {
+    overflow: hidden auto;
+    overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
 
-  .pu-command__rows {
-    flex: 0 1 auto;
-    min-height: 0;
-    padding: 0 var(--pu-command-inset) var(--pu-command-inset);
-    overflow: hidden auto;
-    overscroll-behavior: contain;
+  /* What has gone up goes under a line. (With no chips the field's own is there.) */
+  .pu-command__chips + .pu-command__list[data-scrolled] {
+    box-shadow: 0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line);
   }
 
-  /* What has gone up goes under a line. (With no chips the field's own is there.) */
-  .pu-command__chips + .pu-command__list > .pu-command__rows[data-scrolled] {
-    box-shadow: 0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line);
+  .pu-command__rows {
+    flex: 1 0 auto;
+    padding: 0 var(--pu-command-inset) var(--pu-command-inset);
   }
 
   .pu-command__section {
@@ -371,12 +370,26 @@
 
   /* It says again what is typed: were it to make the panel wider, the panel would grow with every letter. */
   .pu-command__trail {
+    position: sticky;
+    bottom: 0;
     flex: none;
     width: 0;
     min-width: 100%;
     padding: var(--pu-command-inset);
     overflow: hidden;
-    box-shadow: 0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line);
+    background-color: var(--pu-ground-raised);
+  }
+
+  /* Its line, from edge to edge: at its top, and as high beside it where a bar takes room, for what is in the list ends there. */
+  .pu-command__trail,
+  .pu-command__list:has(> .pu-command__trail) {
+    background-image: linear-gradient(var(--pu-line), var(--pu-line));
+    background-repeat: no-repeat;
+    background-size: 100% var(--pu-hairline);
+  }
+
+  .pu-command__list:has(> .pu-command__trail) {
+    background-position: 0 calc(100% - var(--pu-command-row) - 2 * var(--pu-command-inset) + var(--pu-hairline));
   }
 
   /* --------------------------------------------------------------------------------------- where it lives */
@@ -441,8 +454,7 @@
   .pu-command-sheet {
     & .pu-sheet__inner,
     & .pu-command__all,
-    & .pu-command__list,
-    & .pu-command__rows {
+    & .pu-command__list {
       flex: 1;
       min-height: 0;
     }
@@ -476,8 +488,12 @@
       padding-inline: 16px;
     }
 
-    & .pu-command__rows {
+    & .pu-command__list {
       touch-action: pan-y;
+    }
+
+    & .pu-command__trail {
+      background-color: var(--pu-ground-sheet);
     }
 
     & .pu-command__list > :last-child {
@@ -533,18 +549,18 @@
     }
 
     /* The lines that part the field and the last line from what is found: neither a shadow nor a gradient is drawn there. */
-    .pu-command__find,
-    .pu-command__trail {
+    .pu-command__find {
       position: relative;
+    }
 
-      &::after {
-        position: absolute;
-        inset-inline: 0;
-        bottom: 0;
-        height: 1px;
-        background: CanvasText;
-        content: "";
-      }
+    .pu-command__find::after,
+    .pu-command__trail::after {
+      position: absolute;
+      inset-inline: 0;
+      bottom: 0;
+      height: 1px;
+      background: CanvasText;
+      content: "";
     }
 
     .pu-command__trail::after {

@@ -238,7 +238,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
   const id = useId();
   const all = useRef<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
-  const rows = useRef<HTMLDivElement | null>(null);
+  const last = useRef<HTMLDivElement | null>(null);
   const page = (): Document => field.current!.ownerDocument;
 
   const [typed, setTyped] = useState('');
@@ -312,12 +312,13 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
     to = (to + length) % length;
     take(stops[to]!, true);
     const row = drawnAt(to);
-    const box = rows.current!;
-    if (row && box.contains(row)) {
+    const box = list.current!;
+    // (The line that is always last is in sight, over the foot of the others.)
+    if (row && !last.current?.contains(row)) {
       // The first of a section comes with its title.
       const title = row.previousElementSibling;
       if (title && !title.hasAttribute('data-at')) revealIn(box, title as HTMLElement);
-      revealIn(box, row, INSET);
+      revealIn(box, row, INSET, last.current?.offsetHeight);
     }
     stood.current = box.scrollTop;
   };
@@ -413,7 +414,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
     surface.style.setProperty('--pu-command-grown', `${widest.current}px`);
   });
   useBrowserLayoutEffect(() => {
-    if (rows.current) rows.current.scrollTop = 0;
+    if (list.current) list.current.scrollTop = 0;
   }, [asked]);
   const failed = sections.filter((one) => one.failed).map((one) => words.notSearched(one.title));
   const count = found ? words.found(found) : coming || failed.length ? '' : said ? words.noneFound(said) : words.found(0);
@@ -495,9 +496,9 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
         ref: list,
         id: `${id}-list`,
         className: 'pu-command__list',
-        role: 'listbox',
-        'aria-label': label,
-        'aria-busy': coming || undefined,
+        // A listbox holds an option, or says that one is to come: with neither it is none.
+        ...(stops.length || coming ? { role: 'listbox', 'aria-label': label, 'aria-busy': coming || undefined } : {}),
+        onScroll,
         ...menu.handlers,
         ...menu.attributes,
         onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
@@ -511,7 +512,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
       },
       h(
         'div',
-        { ref: rows, className: 'pu-command__rows', onScroll },
+        { className: 'pu-command__rows' },
         sections.map((one) => {
           const titled = `${idOf(one.id)}-title`;
           return h(
@@ -526,7 +527,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
         }),
         said && !sections.length ? h('div', { className: 'pu-command__none' }, h('span', { dir: 'auto' }, words.noneFound(said))) : null,
       ),
-      trail ? h('div', { className: 'pu-command__trail' }, drawn(trail, TRAIL, '⌘ ↵', undefined)) : null,
+      trail ? h('div', { ref: last, className: 'pu-command__trail' }, drawn(trail, TRAIL, '⌘ ↵', undefined)) : null,
     ),
   );
   return h(Fragment, null, panel, menu.menu, textMenu ? partMenu(textMenu.lines, textMenu.place, menuOf(texts.text), field.current, () => setTextMenu(null)) : null);

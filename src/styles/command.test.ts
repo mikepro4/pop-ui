@@ -50,9 +50,30 @@ test('it grows from its top, which stands still: nearer the window’s where tha
   assert.equal(rows, `${top} minmax(0, auto) minmax(16px, 1fr)`);
   assert.equal(decl('.pu-command__told', 'top'), `calc(var(--pu-safe-top) + ${top})`);
   assert.equal(decl('.pu-command', 'transform-origin'), 'top center');
-  // The field and the last line stand; what is between them gives way, and scrolls.
+  // The field stands; the list gives way, and scrolls.
   for (const part of ['.pu-command__find', '.pu-command__chips', '.pu-command__trail']) assert.equal(decl(part, 'flex'), 'none', part);
-  assert.deepEqual([decl('.pu-command__rows', 'min-height'), decl('.pu-command__rows', 'overflow'), decl('.pu-command__rows', 'scrollbar-gutter')], ['0', 'hidden auto', 'stable']);
+  assert.deepEqual([decl('.pu-command__list', 'min-height'), decl('.pu-command__list', 'overflow'), decl('.pu-command__list', 'scrollbar-gutter')], ['0', 'hidden auto', 'stable']);
+});
+
+test('the line that is always last stands at the foot of the list, on the ground of what holds it: the rows go under it', () => {
+  assert.deepEqual([decl('.pu-command__trail', 'position'), decl('.pu-command__trail', 'bottom')], ['sticky', '0']);
+  // (What a sticky box stands over is seen through a ground that lets it through, or that is another's.)
+  for (const [part, file, on] of [['.pu-command__trail', 'dialog', '.pu-dialog'], ['.pu-command-sheet .pu-command__trail', 'sheet', '.pu-sheet']] as const) {
+    assert.ok(reader(file)(on, 'background'), on);
+    assert.equal(decl(part, 'background-color'), reader(file)(on, 'background'), part);
+  }
+  for (const theme of THEMES) for (const scope of SCOPES) for (const name of ['--pu-ground-raised', '--pu-ground-sheet']) assert.equal(colourOf(context(sheets, theme, scope), name).a, 1, `${name}, ${theme}, ${scope}`);
+  // However few the rows are, a full sheet has it at its foot.
+  assert.equal(decl('.pu-command__rows', 'flex'), '1 0 auto');
+});
+
+test('its line goes from edge to edge: beside it too, where a bar takes room and what is in the list ends before the panel does', () => {
+  const list = '.pu-command__list:has(> .pu-command__trail)';
+  const line = 'linear-gradient(var(--pu-line), var(--pu-line))';
+  for (const part of ['.pu-command__trail', list]) assert.deepEqual(['image', 'size', 'repeat'].map((name) => decl(part, `background-${name}`)), [line, '100% var(--pu-hairline)', 'no-repeat'], part);
+  // As high over the foot as the last line is tall: a row, with the room round it.
+  assert.deepEqual([decl('.pu-command__row', 'min-height'), decl('.pu-command__trail', 'padding')], ['var(--pu-command-row)', 'var(--pu-command-inset)']);
+  assert.equal(decl(list, 'background-position'), '0 calc(100% - var(--pu-command-row) - 2 * var(--pu-command-inset) + var(--pu-hairline))');
 });
 
 test('a row is one line, cut at its end; in hand and pressed it has the fills of a menu’s line; why it is off is read whole under a finger', () => {
@@ -111,8 +132,8 @@ test('what is written in the direction of its own words leaves no room to one si
 });
 
 test('what has scrolled up under the chips goes under a line; the row in hand keeps the room round the rows, which the script keeps as it scrolls', () => {
-  assert.equal(decl('.pu-command__chips + .pu-command__list > .pu-command__rows[data-scrolled]', 'box-shadow'), '0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line)');
-  assert.equal(decl('.pu-command__rows', 'box-shadow'), undefined);
+  assert.equal(decl('.pu-command__chips + .pu-command__list[data-scrolled]', 'box-shadow'), '0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line)');
+  assert.equal(decl('.pu-command__list', 'box-shadow'), undefined);
   assert.equal(decl('.pu-command__rows', 'padding'), '0 var(--pu-command-inset) var(--pu-command-inset)');
   assert.equal(decl('.pu-command__all', '--pu-command-inset'), `${/const INSET = (\d+);/.exec(script)?.[1]}px`);
 });
@@ -140,7 +161,7 @@ test('in a contrast theme the row in hand, the section it is narrowed to and the
   assert.equal(decl('.pu-command__row[aria-disabled]', 'color', forced), 'GrayText');
   // Neither a shadow nor a gradient is drawn there: the lines at the field and at the last row are boxes of the system's ink.
   for (const [part, edge, other] of [['.pu-command__find', 'bottom', undefined], ['.pu-command__trail', 'top', 'auto']] as const) {
-    assert.equal(decl(part, 'position', forced), 'relative', part);
+    assert.equal(decl(part, 'position', forced) ?? decl(part, 'position'), part === '.pu-command__find' ? 'relative' : 'sticky', part);
     const line = (prop: string): string | undefined => decl(`${part}::after`, prop, forced);
     assert.deepEqual([line('background'), line('height'), line('inset-inline'), line(edge)], ['CanvasText', '1px', '0', '0'], part);
     if (other) assert.equal(line('bottom'), other, part);
