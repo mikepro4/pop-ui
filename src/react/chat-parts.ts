@@ -19,7 +19,7 @@ import { ChatButton } from './chat-button.ts';
 import type { ChatMessages } from './chat-messages.ts';
 import type { ChatWindow, WindowAsk } from './chat-window.ts';
 import type { ChatProps } from './chat.ts';
-import { ComposerHousingContext, type ComposerHousing } from './composer-housing.ts';
+import { ChatListContext, ComposerHousingContext, type ComposerHousing } from './composer-housing.ts';
 import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { typedFieldAt, type MenuHow } from './menu-host.ts';
@@ -61,6 +61,8 @@ export type ChatOwn = {
   /** Files held over the chat, and let go on it, are the field's. */
   carried: ReturnType<typeof useCarried>['handlers'];
   list: { open: boolean; set(open: boolean): void };
+  /** Where a message is typed. */
+  field(): HTMLElement | null;
 };
 
 /** As much of an answer as a line and a voice are for. */
@@ -83,6 +85,11 @@ export function ChatHead({ own, drag, children }: { own: ChatOwn; drag?: Record<
     el.style.setProperty('--pu-chat-list-w', `${under.current!.offsetWidth}px`);
     el.style.setProperty('--pu-chat-list-h', `${(frame as HTMLElement).offsetHeight}px`);
   };
+  /** What is typed next is for the chat that was opened. (Under a finger nothing raises a keyboard but a tap on a field.) */
+  const done = (): void => {
+    if (!own.touch) own.field()?.focus({ preventScroll: true });
+    list.set(false);
+  };
   return h(
     'div',
     { ...drag, className: 'pu-chat__head' },
@@ -95,7 +102,7 @@ export function ChatHead({ own, drag, children }: { own: ChatOwn; drag?: Record<
           anchor: under,
           offset: 4,
           trigger: h('button', { type: 'button', className: 'pu-chat__title', 'data-list': '' }, name, h('span', { className: 'pu-chat__more', 'aria-hidden': true }, h(ChevronDownIcon))),
-          children: h('div', { ref: measured, className: 'pu-chat__list' }, props.list),
+          children: h('div', { ref: measured, className: 'pu-chat__list' }, h(ChatListContext.Provider, { value: { done } }, props.list)),
         }),
     h('span', { ref: under, className: 'pu-chat__under' }),
     h(

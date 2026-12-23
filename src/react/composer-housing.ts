@@ -1,6 +1,7 @@
 'use client';
-// What the window round a chat tells the field in it. Without one (a composer by itself, in a page of the application's),
-// there is nothing to tell.
+// What the window round a chat and the parts the application puts in it tell each other: the field in its foot, and the
+// list of chats its title opens. Without one (a composer, or a list, by itself in a page of the application's) there is
+// nothing to tell.
 import { createContext, type ReactNode, type RefObject } from 'react';
 
 export type ComposerHousing = {
@@ -19,3 +20,11 @@ export type ComposerHousing = {
 };
 
 export const ComposerHousingContext = createContext<ComposerHousing | null>(null);
+
+/** What the list of chats tells the window. */
+export type ChatListHousing = {
+  /** A chat was opened, or a new one begun: the list has done what it was opened for. */
+  done(): void;
+};
+
+export const ChatListContext = createContext<ChatListHousing | null>(null);

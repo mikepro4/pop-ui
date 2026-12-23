@@ -1,0 +1,536 @@
+'use client';
+// ChatList: the other chats, in what a chat's title opens or in a column of a page. A search, New chat, then the chats in
+// their groups, each with what it is about and when. They are the application's: nothing is fetched or kept here, and an
+// act (another name, a pin, a chat taken away) is told and shows once `chats` come back changed.
+//
+// - The keyboard stays in the search, and the chat in hand is named by it (aria-activedescendant). So a letter goes to the
+//   search by itself, and a word of an input method's too, which is off where the keyboard is in no text.
+// - What opens from a chat, its menu or the field for its name, gives the keyboard back to the search, whether that chat is
+//   still there or not. That field may not stand inside an option: it is laid over the row.
+// - Two thousand are drawn in part (useVirtualRows), each group a list of its own in one scroller.
+// - The buttons over a row are the pointer's. Under a finger they are lines of the menu that a hold opens.
+import {
+  createElement as h,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react';
+import { CloseIcon, PenIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon } from '../icons/icons.ts';
+import { announce } from './announce.ts';
+import { rowAfter, rowsFound, rowsOf, sectionsOf, type ChatGroup, type ChatRow, type ChatSection, type ChatSummary } from './chat-list-model.ts';
+import { useChatMessages, type ChatMessages } from './chat-messages.ts';
+import { neverTheBrowsers } from './choice.ts';
+import { ChatListContext } from './composer-housing.ts';
+import { useTouchScope } from './density.ts';
+import { IconButton } from './icon-button.ts';
+import { ariaKeys, useKeyPlatform } from './key-hint.ts';
+import { KeyHint } from './key-tiles.ts';
+import { RenameField } from './layer-row.ts';
+import { matchKeys, platformOf } from './match-keys.ts';
+import { MayBeCut } from './may-be-cut.ts';
+import { typedFieldAt } from './menu-host.ts';
+import type { MenuEntry } from './menu.ts';
+import { isMenuKey, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
+import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
+import { Spinner } from './spinner.ts';
+import { isMethodKey, keepsKey } from './text-keys.ts';
+import { Tooltip } from './tooltip.ts';
+import { useVirtualRows } from './use-virtual-rows.ts';
+
+export type { ChatGroup, ChatSummary } from './chat-list-model.ts';
+
+export type ChatListProps = {
+  /** The chats, those of a group in the order they are drawn in. */
+  chats: readonly ChatSummary[];
+  /** The groups in their order. One with no chat in it is not drawn; a chat of none of them stands last, under no label. */
+  groups: readonly ChatGroup[];
+  /** The chat that is open now. */
+  current?: string | null;
+  onOpen(id: string): void;
+  /** Left out, there is no New chat. */
+  onNew?(): void;
+  /** Told of the name as it was typed, without the room round it; not of an empty one, nor of the one it has. */
+  onRename?(id: string, title: string): void;
+  /** Ask before you take it away, if you like: the list waits for nothing. */
+  onDelete?(id: string): void;
+  onPin?(id: string, pinned: boolean): void;
+  query?: string;
+  defaultQuery?: string;
+  onQuery?(query: string): void;
+  /** What a search leaves. Default: every word of it is in the title or in `about`, whatever its case and accents. */
+  filter?(chat: ChatSummary, query: string): boolean;
+  /** More lines for a chat's menu, after its own. */
+  menu?(chat: ChatSummary): readonly MenuEntry[];
+  /** They are still coming: still rows stand where they will be. Those that are here already stay. */
+  loading?: boolean;
+  /** Its name to assistive technology. Default "Chats". */
+  label?: string;
+  ref?: Ref<HTMLDivElement>;
+};
+
+/** How many are found is said once the typing has rested this long. */
+const SAY_MS = 500;
+/** Up to this many are all drawn. */
+const ALL = 40;
+const EITHER_SIDE = 5;
+const COMING = 6;
+
+export function ChatList(props: ChatListProps): JSX.Element {
+  const { chats, groups, onNew, onRename, onDelete, onPin, filter } = props;
+  const words = useChatMessages();
+  const housing = useContext(ChatListContext);
+  const platform = useKeyPlatform();
+  const id = useId();
+  const root = useRef<HTMLDivElement | null>(null);
+  const top = useRef<HTMLLabelElement | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  const body = useRef<HTMLDivElement | null>(null);
+  const touch = useTouchScope(() => root.current);
+  // What scrolls: the list's own box; in a sheet the sheet's body, whose pull at the top is the sheet's.
+  const scroller = useRef<HTMLElement | null>(null);
+  useBrowserLayoutEffect(() => {
+    scroller.current = body.current!.closest<HTMLElement>('.pu-sheet__body') ?? body.current;
+  });
+
+  const [own, setOwn] = useState(props.defaultQuery ?? '');
+  const query = props.query ?? own;
+  const rows = useMemo(() => rowsOf(chats), [chats]);
+  const sections = useMemo(() => sectionsOf(rowsFound(rows, query, filter), groups), [rows, query, filter, groups]);
+  const shown = useMemo(() => sections.flatMap((section) => section.rows), [sections]);
+
+  // The chat in hand, for as long as the search says what it said. When it goes, the next one is, else the one before.
+  const [hand, setHand] = useState<{ key: string; query: string } | null>(null);
+  const was = useRef(shown);
+  const latest = useRef(rows);
+  latest.current = rows;
+  const inHand = hand?.query === query ? (shown.find((row) => row.key === hand.key) ?? rowAfter(hand.key, was.current, shown)) : undefined;
+  // The one whose name is being typed. With its row the field goes too.
+  const [naming, setNaming] = useState<string | null>(null);
+  const named = shown.find((row) => row.key === naming);
+  if (naming !== null && !named) setNaming(null);
+
+  const optionId = (row: ChatRow): string => `${id}${encodeURIComponent(row.key)}`;
+  const rowEl = (row: ChatRow): HTMLElement | null => body.current?.ownerDocument.getElementById(optionId(row)) ?? null;
+  const moved = useRef(false);
+  const go = (row: ChatRow | undefined): void => {
+    moved.current = row !== undefined;
+    setHand(row ? { key: row.key, query } : null);
+  };
+  useBrowserLayoutEffect(() => {
+    was.current = shown;
+    if (hand && inHand?.key !== hand.key) setHand(inHand ? { key: inHand.key, query } : null);
+    const el = moved.current && inHand ? rowEl(inHand) : null;
+    moved.current = false;
+    if (el) reveal(scroller.current, top.current, el);
+  });
+
+  // How many there are, for whoever cannot see them.
+  const asked = query.trim();
+  const coming = props.loading && !chats.length;
+  const toSay = !asked || coming ? '' : shown.length ? words.chatsCount(shown.length) : words.noneFound(asked);
+  useEffect(() => {
+    if (!toSay) return;
+    const timer = setTimeout(() => announce(toSay, root.current?.ownerDocument), SAY_MS);
+    return () => clearTimeout(timer);
+  }, [asked, toSay]);
+
+  // ---------------------------------------------------------------------------------------------- the acts
+  /** Where the keyboard goes back to. A phone's own is not raised for it. */
+  const home = (): HTMLElement | null => (touch ? body.current : field.current);
+  const ask = (next: string): void => {
+    // The rows keep the room they had, so that nothing jumps with every letter.
+    const box = body.current!;
+    if (!next) box.style.flexBasis = '';
+    else if (!query) box.style.flexBasis = `${box.offsetHeight}px`;
+    if (scroller.current) scroller.current.scrollTop = 0;
+    setOwn(next);
+    if (next !== query) props.onQuery?.(next);
+  };
+  /** The list has done what it was opened for. A second press, or a key still held, is not for what stands there next. */
+  const leave = (by: MouseEvent | KeyboardEvent): void => {
+    if (by.type === 'keydown') guardHeldKey(by as KeyboardEvent);
+    else if (housing) guardSecondPress(by as MouseEvent);
+    housing?.done();
+  };
+  const open = (row: ChatRow, by: MouseEvent | KeyboardEvent): void => {
+    props.onOpen(row.chat.id);
+    leave(by);
+  };
+  const begin = (by: MouseEvent | KeyboardEvent): void => {
+    onNew?.();
+    leave(by);
+  };
+  const rename = (row: ChatRow): void => {
+    go(row);
+    setNaming(row.key);
+  };
+  const renamed = (row: ChatRow, name: string | null, held = false): void => {
+    // (Kept by a press elsewhere, the keyboard still in its field, it stays there until that is left.)
+    if (!held) {
+      // Ended by a key: the keyboard has gone on before the field goes, which a browser would tell as one that is lost.
+      if (body.current?.querySelector('.pu-chatlist__naming :focus')) home()?.focus({ preventScroll: true });
+      setNaming(null);
+    }
+    // (The field may have gone with its chat.)
+    if (name && name !== nameOf(row.chat, words) && latest.current.some(({ key }) => key === row.key)) onRename?.(row.chat.id, name);
+  };
+  /** A name being typed is kept by a press on another chat, as by any that takes the keyboard. */
+  const settle = (): void => {
+    if (naming === null) return;
+    const at = root.current?.ownerDocument.activeElement as HTMLElement | null;
+    if (touch) at?.blur();
+    else field.current?.focus({ preventScroll: true });
+  };
+
+  // ---------------------------------------------------------------------------------------------- the keys
+  const menus = useRef(new Map<string, (place: MenuPlace, target?: Element | null) => void>()).current;
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const { key, repeat, nativeEvent: native } = event;
+    if (event.defaultPrevented || isMethodKey(native)) return;
+    const target = event.target as Element;
+    const inField = target === field.current;
+    const page = platformOf(target.ownerDocument);
+    const at = inHand ? shown.indexOf(inHand) : -1;
+    /** The key is the list's; held, it is one press. */
+    const takes = (act: () => void): void => {
+      event.preventDefault();
+      if (!repeat) act();
+    };
+    if (onNew && matchKeys(native, '⇧ ⌘ J', page)) takes(() => begin(native));
+    else if (inHand && isMenuKey(event)) {
+      const row = rowEl(inHand);
+      if (row) takes(() => menus.get(inHand.key)?.(placeAt(row), row));
+    } else if (inHand && onDelete && matchKeys(native, '⌘ ⌫', page)) takes(() => onDelete(inHand.chat.id));
+    else if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+      // Whatever else is held beside a key, it is the text's or the application's.
+    } else if (key === 'ArrowDown' || (key === 'ArrowUp' && inHand)) {
+      event.preventDefault();
+      if (!inField) field.current?.focus({ preventScroll: true });
+      // Up from the first is back in the search.
+      go(key === 'ArrowUp' ? shown[at - 1] : (shown[at + 1] ?? inHand));
+    } else if (inHand && (key === 'Home' || key === 'End')) {
+      event.preventDefault();
+      go(shown.at(key === 'Home' ? 0 : -1));
+    } else if (inHand && onRename && key === 'F2') takes(() => rename(inHand));
+    else if (key === 'Enter' && inField) {
+      // What is typed finds a chat, and the first of those is the likeliest.
+      const row = inHand ?? (asked ? shown[0] : undefined);
+      takes(() => row && open(row, native));
+    } else if (key === 'Escape' && query) {
+      event.preventDefault();
+      guardHeldKey(native);
+      ask('');
+    }
+    // The caret's own keys are the text's again.
+    else if (inHand && query && (key === 'ArrowLeft' || key === 'ArrowRight')) go(undefined);
+    else if (!inField && key.length === 1 && key !== ' ') field.current?.focus({ preventScroll: true });
+    // And what a text does with a key is nothing to the application.
+    if (inField && keepsKey(native, page)) event.stopPropagation();
+  };
+
+  // ---------------------------------------------------------------------------------------------- drawing
+  const linesOf = ({ key, chat }: ChatRow): readonly MenuEntry[] => {
+    const row = { key, chat };
+    const lines: MenuEntry[] = [];
+    if (onRename) lines.push({ id: 'rename', label: words.rename, keys: 'F2', onSelect: () => rename(row) });
+    if (onPin) lines.push({ id: 'pin', label: chat.pinned ? words.unpin : words.pin, onSelect: () => onPin(chat.id, !chat.pinned) });
+    if (onDelete) lines.push({ id: 'delete', label: words.delete, keys: '⌘ ⌫', danger: true, onSelect: () => onDelete(chat.id) });
+    const more = props.menu?.(chat) ?? [];
+    return [...lines, ...(lines.length && more.length ? [{ type: 'separator' } as const] : []), ...more];
+  };
+  const list: ListWays = {
+    words,
+    count: shown.length,
+    current: props.current ?? null,
+    hand: inHand?.key,
+    naming,
+    touch,
+    menus,
+    optionId,
+    linesOf,
+    home,
+    settle,
+    open: (row, event) => open(row, event.nativeEvent),
+    rename: onRename && rename,
+    // Another chat comes under the pointer, and is not pressed by the same hand's second press.
+    pin: onPin && ((row, event) => {
+      guardSecondPress(event.nativeEvent);
+      onPin(row.chat.id, !row.chat.pinned);
+    }),
+    remove: onDelete && ((row, event) => {
+      guardSecondPress(event.nativeEvent);
+      onDelete(row.chat.id);
+    }),
+  };
+  const listId = `${id}list`;
+  const rootRef = useMemo(() => joinRefs<HTMLDivElement | null>(root, props.ref), [props.ref]);
+  return h(
+    'div',
+    {
+      ref: rootRef,
+      className: 'pu-chatlist',
+      'data-in-hand': inHand ? '' : undefined,
+      // (Not of a menu that stands over it, which is its own.)
+      ...ownEvents({
+        onKeyDown,
+        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+          if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event);
+        },
+      }),
+    },
+    h(
+      'label',
+      { ref: top, className: 'pu-chatlist__search' },
+      h(SearchIcon, { size: 'sm' }),
+      h('input', {
+        ref: field,
+        type: 'text',
+        role: 'combobox',
+        className: 'pu-chatlist__field',
+        value: query,
+        placeholder: words.findChat,
+        dir: query ? 'auto' : undefined,
+        'aria-label': words.findChat,
+        'aria-autocomplete': 'list',
+        'aria-expanded': shown.length > 0,
+        'aria-controls': shown.length ? listId : undefined,
+        'aria-activedescendant': inHand && optionId(inHand),
+        autoComplete: 'off',
+        autoCapitalize: 'off',
+        spellCheck: false,
+        enterKeyHint: 'search',
+        onChange: (event: { currentTarget: HTMLInputElement }) => ask(event.currentTarget.value),
+      }),
+      query
+        ? h(IconButton, {
+            icon: CloseIcon,
+            label: words.clearFind,
+            tabIndex: -1,
+            // The keyboard is left where it is, a phone's too.
+            onMouseDown: (event: ReactMouseEvent) => event.preventDefault(),
+            onClick: () => ask(''),
+          })
+        : null,
+    ),
+    onNew
+      ? h(
+          'button',
+          { type: 'button', className: 'pu-chatlist__new', 'aria-keyshortcuts': ariaKeys('⇧ ⌘ J', platform), onKeyDownCapture: pressOnce, onClick: (event: ReactMouseEvent<HTMLElement>) => begin(event.nativeEvent) },
+          h(PlusIcon, { size: 'sm' }),
+          h('span', { className: 'pu-chatlist__word' }, words.newChat),
+          touch ? null : h('span', { className: 'pu-chatlist__key', 'aria-hidden': true }, h(KeyHint, { keys: '⇧ ⌘ J' })),
+        )
+      : null,
+    h(
+      'div',
+      // No stop of the keyboard's: the search moves through it.
+      { ref: body, className: 'pu-chatlist__body', tabIndex: -1 },
+      coming || shown.length
+        ? h(
+            'div',
+            { id: listId, role: 'listbox', className: 'pu-chatlist__rows', 'aria-label': props.label ?? words.chats, 'aria-busy': coming || undefined },
+            coming
+              ? Array.from({ length: COMING }, (_, i) => h('div', { key: i, className: 'pu-chatlist__row', 'data-index': i, 'data-coming': '', 'aria-hidden': true }, h('span', { className: 'pu-skeleton' }), h('span', { className: 'pu-skeleton' })))
+              : sections.map((section, i) => h(Group, { key: section.label === undefined ? '' : `.${section.id}`, section, above: `${i} ${section.from}`, scroller, list })),
+          )
+        : h('p', { className: 'pu-chatlist__none', dir: 'auto' }, asked ? words.noneFound(asked) : words.noChats),
+      named ? h(Naming, { key: named.key, name: nameOf(named.chat, words), label: words.rename, row: () => rowEl(named), onEnd: (name, held) => renamed(named, name, held) }) : null,
+    ),
+  );
+}
+
+/** What a chat is called. */
+const nameOf = (chat: ChatSummary, words: ChatMessages): string => chat.title.trim() || words.newChat;
+
+/** Brings a row whole into view, with the label over the first of a group. In a sheet the search lies over the rows. */
+function reveal(box: HTMLElement | null, search: HTMLElement | null, row: HTMLElement): void {
+  if (!box || !search) return;
+  const view = box.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  const from = row.dataset['index'] === '0' ? row.closest('.pu-chatlist__group')!.getBoundingClientRect().top : top;
+  const over = Math.max(view.top, search.getBoundingClientRect().bottom) - from;
+  if (over > 0) box.scrollTop -= over;
+  else if (bottom > view.bottom) box.scrollTop += bottom - view.bottom;
+}
+
+// ------------------------------------------------------------------------------------------------ the chats of one group
+
+/** What the rows have of their list. */
+type ListWays = {
+  words: ChatMessages;
+  count: number;
+  current: string | null;
+  hand: string | undefined;
+  naming: string | null;
+  touch: boolean;
+  /** How each chat's menu is opened by the keys, which are the list's. */
+  menus: Map<string, (place: MenuPlace, target?: Element | null) => void>;
+  optionId(row: ChatRow): string;
+  linesOf(row: ChatRow): readonly MenuEntry[];
+  home(): HTMLElement | null;
+  settle(): void;
+  open(row: ChatRow, event: ReactMouseEvent<HTMLElement>): void;
+  rename: ((row: ChatRow) => void) | undefined;
+  pin: ((row: ChatRow, event: ReactMouseEvent<HTMLElement>) => void) | undefined;
+  remove: ((row: ChatRow, event: ReactMouseEvent<HTMLElement>) => void) | undefined;
+};
+
+function Group({ section, above, scroller, list }: { section: ChatSection; above: string; scroller: RefObject<HTMLElement | null>; list: ListWays }): JSX.Element {
+  const { rows, label, from } = section;
+  const box = useRef<HTMLDivElement | null>(null);
+  // What the keyboard is on stays drawn wherever the list is scrolled.
+  const kept = [list.hand, list.naming].flatMap((key) => (key == null ? [] : [rows.findIndex((row) => row.key === key)])).filter((i) => i >= 0);
+  const drawn = useVirtualRows({ count: rows.length, scroller, list: box, overscan: EITHER_SIDE, threshold: list.count > ALL ? 0 : ALL, pinned: kept, above });
+  return h(
+    'div',
+    { className: 'pu-chatlist__group', ...(label === undefined ? { role: 'presentation' } : { role: 'group', 'aria-label': label }) },
+    label === undefined ? null : h('div', { className: 'pu-chatlist__label', dir: 'auto', 'aria-hidden': true }, label),
+    h(
+      'div',
+      { ref: box, role: 'presentation', ...drawn.listProps },
+      drawn.indices.map((i) => {
+        const { style, ref } = drawn.rowProps(i);
+        const row = rows[i]!;
+        return h(Row, { key: row.key, row, i, place: from + i + 1, top: style.top as number | undefined, measured: ref, list });
+      }),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ one chat
+
+type RowProps = {
+  row: ChatRow;
+  /** Its place in its group, and (from 1) in the list. */
+  i: number;
+  place: number;
+  /** Where it stands in a long list. */
+  top: number | undefined;
+  measured: ((element: HTMLElement | null) => void) | undefined;
+  list: ListWays;
+};
+
+const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps): JSX.Element {
+  const { chat, key } = row;
+  const { words, touch, menus } = list;
+  const el = useRef<HTMLDivElement | null>(null);
+  const name = nameOf(chat, words);
+  const naming = list.naming === key;
+  const lines = list.linesOf(row);
+  const own = useOwnMenu(el, lines.length ? lines : false, 'chat-row', { name, from: list.home });
+  useBrowserLayoutEffect(() => {
+    menus.set(key, own.show);
+    return () => void menus.delete(key);
+  }, [menus, key, own.show]);
+  const rowRef = useMemo(() => joinRefs<HTMLDivElement | null>(el, measured), [measured]);
+  /** The button a press began on: one that came only with the press, under a finger, was not pressed. And whether this
+   *  row's name was being typed then: such a press keeps that, and is over. */
+  const began = useRef<{ act: Element | null; naming: boolean }>({ act: null, naming: false });
+  const actAt = (target: EventTarget): HTMLElement | null => (target as Element).closest<HTMLElement>('[data-act]');
+  const acts: [act: 'pin' | 'rename' | 'remove', icon: typeof PinIcon, label: string, keys?: string][] = [];
+  if (list.pin) acts.push(['pin', PinIcon, chat.pinned ? words.unpin : words.pin]);
+  if (list.rename) acts.push(['rename', PenIcon, words.rename, 'F2']);
+  if (list.remove) acts.push(['remove', TrashIcon, words.delete, '⌘ ⌫']);
+  const { onPointerDownCapture, ...handlers } = {
+    ...own.handlers,
+    onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
+      began.current = { act: actAt(event.target), naming };
+    },
+    // The keyboard stays where it is.
+    onMouseDown: (event: ReactMouseEvent<HTMLElement>) => {
+      event.preventDefault();
+      list.settle();
+    },
+    onClick: (event: ReactMouseEvent<HTMLElement>) => {
+      const act = actAt(event.target);
+      if (act && act === began.current.act) list[act.dataset['act'] as 'pin' | 'rename' | 'remove']?.(row, event);
+      // The second of a double press is no second one.
+      else if (event.detail < 2 && !began.current.naming) list.open(row, event);
+    },
+    onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => {
+      if (!touch && (event.target as Element).closest('.pu-chatlist__name')) list.rename?.(row);
+    },
+  };
+  const current = chat.id === list.current;
+  return h(
+    Fragment,
+    null,
+    h(
+      'div',
+      {
+        ref: rowRef,
+        id: list.optionId(row),
+        role: 'option',
+        className: 'pu-chatlist__row',
+        'aria-label': [name, chat.about, chat.when, chat.working && words.chatMarks.working, chat.unread && words.chatMarks.unread].filter(Boolean).join(', '),
+        'aria-selected': current,
+        'aria-current': current ? 'true' : undefined,
+        'aria-setsize': list.count,
+        'aria-posinset': place,
+        'data-index': i,
+        'data-unread': chat.unread ? '' : undefined,
+        'data-working': chat.working ? '' : undefined,
+        'data-renaming': naming ? '' : undefined,
+        'data-hand': list.hand === key ? '' : undefined,
+        'data-open': own.open ? '' : undefined,
+        style: top === undefined ? undefined : { position: 'absolute', insetInline: 0, top },
+        ...own.attributes,
+        onPointerDownCapture,
+        ...ownEvents(handlers),
+      },
+      h(
+        'span',
+        { className: 'pu-chatlist__first' },
+        h(MayBeCut, { label: name, children: h('span', { className: 'pu-chatlist__name', dir: 'auto' }, name) }),
+        h('span', { className: 'pu-chatlist__mark' }, chat.working ? h(Spinner, { size: 'sm' }) : null),
+      ),
+      meta(chat),
+      acts.length && !touch && !naming
+        ? h(
+            'span',
+            { className: 'pu-chatlist__acts', 'aria-hidden': true },
+            acts.map(([act, icon, label, keys]) =>
+              h(Tooltip, { key: act, label, ...(keys ? { keys } : {}), kind: 'label', ...(own.open ? { open: false } : {}), children: h('span', { className: 'pu-chatlist__act', 'data-act': act }, h(icon)) }),
+            ),
+          )
+        : null,
+    ),
+    own.menu,
+  );
+});
+
+/** What it is about, and when: the first gives way to the second. */
+function meta({ about, when }: ChatSummary): ReactNode {
+  const parts = [about && h('span', { key: 'about', className: 'pu-chatlist__about', dir: 'auto' }, about), when && h('span', { key: 'when', className: 'pu-chatlist__when', dir: 'auto' }, when)].filter(Boolean);
+  return parts.length ? h('span', { className: 'pu-chatlist__meta' }, parts) : null;
+}
+
+/** The field a chat is given its name in, over the one it has: beside the list, whose options may hold no field. */
+function Naming(props: { name: string; label: string; row(): HTMLElement | null; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
+  const field = useRef<HTMLDivElement | null>(null);
+  useBrowserLayoutEffect(() => {
+    const el = field.current;
+    const line = props.row()?.querySelector<HTMLElement>('.pu-chatlist__first');
+    if (!el || !line) return;
+    let [x, y] = [0, 0];
+    for (let at: HTMLElement | null = line; at && at !== el.offsetParent; at = at.offsetParent as HTMLElement | null) {
+      x += at.offsetLeft;
+      y += at.offsetTop;
+    }
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${line.offsetWidth}px`, height: `${line.offsetHeight}px` });
+  });
+  return h('div', { ref: field, className: 'pu-chatlist__naming' }, h(RenameField, { name: props.name, label: props.label, empty: 'cancel', onEnd: props.onEnd }));
+}

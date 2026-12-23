@@ -139,10 +139,11 @@ export type ChatMessages = {
   unpin: string;
   noChats: string;
   noneFound: (query: string) => string;
+  clearFind: string;
   /** Said as a search settles: "3 chats". */
   chatsCount: (count: number) => string;
   /** A chat's marks as a screen reader hears them after its name. */
-  chatMarks: Readonly<Record<'current' | 'unread' | 'working', string>>;
+  chatMarks: Readonly<Record<'unread' | 'working', string>>;
 };
 
 const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`);
@@ -234,8 +235,9 @@ export const CHAT_MESSAGES: ChatMessages = {
   unpin: 'Unpin',
   noChats: 'No chats yet',
   noneFound: (query) => `No chat matches “${query}”`,
+  clearFind: 'Clear the search',
   chatsCount: (count) => counted(count, 'chat'),
-  chatMarks: { current: 'current', unread: 'new answer', working: 'working' },
+  chatMarks: { unread: 'new answer', working: 'working' },
 };
 
 /** The records inside the family: a state's word replaced leaves the others of its record as they are. */

@@ -261,6 +261,7 @@ export function Chat(props: ChatProps): JSX.Element {
     housing: composerHousing,
     carried,
     list: { open: listOpen, set: setList },
+    field,
   };
   return h(
     Fragment,
