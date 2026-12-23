@@ -150,6 +150,31 @@ test('a pinch keeps the point under it, from 50% to 400%, and is told once when 
   assert.equal(said(), `${Math.round(drawnAt().scale * 100)}%`, 'the zoom is said once, at the end');
 });
 
+test('an area of a part of a pixel: a zoom keeps what is under the pointer, and under two fingers, to the end', async () => {
+  const half = { view: { zoom: 0.5 / FITTED, x: 0.5, y: 0.5 } };
+  for (const width of [1000.4, 1000.5, 999.6]) {
+    laid.now.width = width;
+    const told = stage(half);
+    const at = { x: AREA.left + 950, y: 200 };
+    const under = told.now().toFrame(at);
+    for (let i = 0; i < 30; i += 1) {
+      turnWheel({ ctrlKey: true, deltaY: -7, ...at });
+      await frame();
+    }
+    const now = told.now().toScreen(under);
+    assert.ok(Math.hypot(now.x - at.x, now.y - at.y) < 0.05, `${width}: by a wheel it has gone ${now.x - at.x} px`);
+    cleanup();
+
+    const other = stage(half);
+    const [a, b] = [other.now().toFrame({ x: 950, y: 200 }), other.now().toFrame({ x: 1000, y: 200 })];
+    await fingers([[{ x: 950, y: 200 }, { x: 1000, y: 200 }], [{ x: 800, y: 200 }, { x: 1000, y: 200 }], [{ x: 500, y: 200 }, { x: 1000, y: 200 }]]);
+    const [nowA, nowB] = [other.now().toScreen(a), other.now().toScreen(b)];
+    // At rest the picture's corner is on a whole pixel: half of one at most.
+    assert.ok(Math.abs(nowA.x - 500) < 0.6 && Math.abs(nowB.x - 1000) < 0.6, `${width}: by two fingers ${nowA.x - 500} and ${nowB.x - 1000} px`);
+    cleanup();
+  }
+});
+
 test('Safari’s own pinch zooms too, and never the page', async () => {
   const told = stage();
   assert.ok(gesture(areaOf(), 'gesturestart', 1, 540, 320).defaultPrevented);

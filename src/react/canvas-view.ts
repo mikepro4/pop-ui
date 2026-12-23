@@ -131,7 +131,13 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
   }, [surface, presses]);
 
   // --------------------------------------------------------------------------------------- the wheel and the fingers
-  useTrackpad(area, area, (factor, at) => surface.zoomBy(factor, at, true));
+  /** The wheel and the fingers count the area as so many whole pixels wide; it may be 1000.4, and a zoom would run away from
+   *  the pointer by that part of it at every step. */
+  const inArea = (at: Point): Point => {
+    const [el, now] = [area.current, surface.drawn()];
+    return el && now ? { x: (at.x * now.area.width) / el.offsetWidth, y: (at.y * now.area.height) / el.offsetHeight } : at;
+  };
+  useTrackpad(area, area, (factor, at) => surface.zoomBy(factor, inArea(at), true));
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -150,8 +156,11 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
       presses.fingers(true);
       if (presses.pinched) surface.hold();
     },
-    pan: (dx, dy) => void (presses.pinched && surface.pan(dx, dy)),
-    zoom: (factor, at) => void (presses.pinched && surface.zoomBy(factor, at)),
+    pan(dx, dy) {
+      const by = inArea({ x: dx, y: dy });
+      if (presses.pinched) surface.pan(by.x, by.y);
+    },
+    zoom: (factor, at) => void (presses.pinched && surface.zoomBy(factor, inArea(at))),
     end() {
       if (presses.pinched) surface.rest();
       presses.fingers(false);
