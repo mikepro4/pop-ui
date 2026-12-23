@@ -483,7 +483,7 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
   // Under the provider's groups, in their order and by their names, after what is in none; else as the colours name them.
   const told = usePaletteGroups();
   const groups = new Map<string, PaletteColour[]>(told.length ? [words.palette, ...told.map((one) => one.id)].map((id) => [id, []]) : []);
-  for (const colour of palette) if (!nameless.includes(colour)) groups.set(colour.group ?? words.palette, [...(groups.get(colour.group ?? words.palette) ?? []), colour]);
+  for (const colour of palette) if (!nameless.includes(colour)) groups.set(colour.group || words.palette, [...(groups.get(colour.group || words.palette) ?? []), colour]);
   const group = (title: string, swatches: ReactNode[], key = title): ReactNode =>
     swatches.length
       ? h(

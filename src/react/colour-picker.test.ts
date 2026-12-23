@@ -283,6 +283,7 @@ test('the provider’s groups name the headings and put them in order: those in 
     { id: 'b', name: 'Dawn', value: '#f0c0a0', group: 'y' },
     { id: 'c', name: 'Dusk', value: '#101418', group: 'Night' },
     { id: 'd', name: 'Clay', value: '#a06040' },
+    { id: 'g', name: 'Sand', value: '#e0d0b0', group: '' },
     { id: 'e', name: 'Fern', value: '#5a7a42', group: 'x' },
     { id: 'f', name: 'Rose', value: '#d08080', group: 'z' },
   ];
@@ -294,7 +295,7 @@ test('the provider’s groups name the headings and put them in order: those in 
   mount(h(PaletteProvider, { colours, groups, children: h(One, { palette: undefined }) }));
   console.error = error;
   const drawn = [...dom.document.querySelectorAll('.pu-colourpicker__named [role="radiogroup"]')].map((g) => [g.getAttribute('aria-label'), [...g.querySelectorAll('.pu-swatch')].map((el) => el.getAttribute('aria-label')).join(' ')]);
-  assert.deepEqual(drawn, [['Palette', 'Clay'], ['Skies', 'Dawn'], ['Greens', 'Moss Fern'], ['Skies', 'Rose'], ['Night', 'Dusk']]);
+  assert.deepEqual(drawn, [['Palette', 'Clay Sand'], ['Skies', 'Dawn'], ['Greens', 'Moss Fern'], ['Skies', 'Rose'], ['Night', 'Dusk']]);
   assert.equal(wrong.length, 0, String(wrong[0] ?? ''));
 });
 
