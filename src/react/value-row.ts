@@ -23,6 +23,7 @@ import { flushSync } from 'react-dom';
 import { useTouchScope } from './density.ts';
 import { Dial } from './dial.ts';
 import { KeyListens, Keyframe } from './keyframe.ts';
+import { heardIn, hearKeys } from './layers.ts';
 import { askKeys } from './match-keys.ts';
 import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
@@ -127,32 +128,30 @@ function describe(parts: RowParts, changed: boolean, messages: Messages, error?:
     .join(' ');
 }
 
-/** Listens for K on the window while the pointer is over the row; a key typed into a text field stays the field's. */
+/** Listens for K anywhere while the pointer is over the row, but for one that a layer over the row keeps; a key typed into a text
+ *  field stays the field's. */
 function useKeyUnderPointer(onKey: (() => void) | undefined, off: boolean) {
-  const view = useRef<{ window: Window; listener: (event: KeyboardEvent) => void } | null>(null);
+  const stop = useRef<(() => void) | undefined>(undefined);
   const latest = useRef(onKey);
   latest.current = onKey;
   const leave = () => {
-    if (!view.current) return;
-    view.current.window.removeEventListener('keydown', view.current.listener);
-    view.current = null;
+    stop.current?.();
+    stop.current = undefined;
   };
   useEffect(() => leave, []);
   return {
-    onPointerEnter: (event: { currentTarget: Element }) => {
+    onPointerEnter: ({ currentTarget: row }: { currentTarget: Element }) => {
       if (off || !latest.current) return;
       leave();
-      const window = event.currentTarget.ownerDocument.defaultView;
-      if (!window) return;
-      const listener = (key: KeyboardEvent) => {
-        if (key.repeat || key.defaultPrevented || !askKeys(key, window.document)('K')) return;
+      const doc = row.ownerDocument;
+      stop.current = hearKeys(doc, (key) => {
+        if (key.repeat || key.defaultPrevented || !askKeys(key, doc)('K')) return;
         const target = key.target as HTMLElement | null;
         if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+        if (!heardIn(doc, key, target)(row)) return;
         key.preventDefault();
         latest.current?.();
-      };
-      window.addEventListener('keydown', listener);
-      view.current = { window, listener };
+      });
     },
     onPointerLeave: leave,
   };

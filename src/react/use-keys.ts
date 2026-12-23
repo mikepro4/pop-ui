@@ -8,9 +8,10 @@ import { bind, unbind, type Group, type Spelling } from './key-registry.ts';
 import type { KeyTable } from './key-table.ts';
 import { checkKeys } from './keys-check.ts';
 import { KeysContext } from './keys-provider.ts';
+import { nextTurn } from './layers.ts';
 import type { KeyPress } from './match-keys.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
-import { hush, nextTurn } from './quiet-keys.ts';
+import { hush } from './quiet-keys.ts';
 
 /** true or nothing: the press is taken, by this binding alone, and the browser does nothing with it. false: it had nothing to
  *  act on, and the press goes on to the next binding, and then to the browser. What is typed in a field of POP UI's is kept,
@@ -48,7 +49,8 @@ export type KeyBinding = (
 
 export type UseKeysOptions = {
   /** The window (default), or a panel: its keys answer while the keyboard is inside it, or, with the keyboard on the page
-   *  itself, while the last press was. While a modal layer, a menu or a list is open, only the panels inside it hear keys. */
+   *  itself, while the last press was. While a modal layer, a menu or a list is open, only the panels inside it hear keys;
+   *  and Esc, ⇥ and ↵ stay that layer's own. */
   place?: 'window' | RefObject<HTMLElement | null>;
   /** Heard before the page's own listeners, on the way down. Default false. */
   capture?: boolean;

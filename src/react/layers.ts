@@ -8,6 +8,8 @@
 //   a modal one is reached. A passive layer (a tooltip) hears it too but never holds it, so a press on a control whose
 //   tooltip shows still reaches the menu or the popover under it.
 // - While a modal layer is open, everything in the page beside the path to it and to the layers above it is inert.
+// - Its keys are its own as well. What it lets through is said once, for every such layer: `endKey` for whoever listens on
+//   the page, `heardIn` for what is bound with useKeys.
 //
 // A part joins with useLayer while it is open. Its handlers are read when an event comes, never captured, so a part
 // that re-renders with new callbacks keeps its place in the stack. The document hears two listeners while any layer
@@ -44,7 +46,16 @@ export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 /** Written on what stands over every layer and belongs to none (the toasts): a press in it is outside no layer. */
 export const OVER_LAYERS = 'data-pu-over-layers';
 
-type Entry = { read: () => LayerHandlers };
+/** Keys held beside another: an application may be watching them, and they do nothing by themselves. */
+const BESIDE = /^(?:Shift|Control|Alt|Meta)$/;
+
+let turns = 0;
+/** One count for what must be told apart by which came first: a layer, what is bound, a press, a quiet, a step done. */
+export const nextTurn = (): number => (turns += 1);
+
+type Entry = { read: () => LayerHandlers; /** When it opened, as nextTurn counts. */ since: number };
+/** Whether it has the keyboard to itself. */
+const hasKeys = ({ read }: Entry): boolean => Boolean(read().modal || read().keys);
 
 /** What a press on a node has met on its way down the stack: whether a layer heard it as outside it (a tooltip, which any
  *  press sends away, aside), and the one that held it, if one did. */
@@ -76,6 +87,8 @@ type Stack = {
   bodyWatch: MutationObserver | null;
   /** Who is told when a layer opens or closes. */
   heard: Set<() => void>;
+  /** Who hears the keys that a layer keeps from the page (hearKeys). */
+  ears: Set<(event: KeyboardEvent) => void>;
 };
 
 const stacks = new WeakMap<Document, Stack>();
@@ -83,7 +96,7 @@ const stacks = new WeakMap<Document, Stack>();
 function stackFor(doc: Document): Stack {
   let stack = stacks.get(doc);
   if (!stack) {
-    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null, heard: new Set() };
+    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null, heard: new Set(), ears: new Set() };
     stacks.set(doc, stack);
   }
   return stack;
@@ -257,7 +270,7 @@ export function useLayer(active: boolean, handlers: LayerHandlers, doc?: () => D
     if (!active) return;
     const home = where.current?.() ?? latest.current.surface()?.ownerDocument ?? (typeof document === 'undefined' ? null : document);
     if (!home) return;
-    return join(home, { read: () => latest.current });
+    return join(home, { read: () => latest.current, since: nextTurn() });
   }, [active]);
   // A layer that turns modal, or stops being modal, while open keeps its place; only the inert parts change.
   const modal = handlers.modal === true;
@@ -316,18 +329,50 @@ export function isCovered(node: Element): boolean {
 }
 
 /**
- * Where a key pressed at `at` is heard, as far as the layers go: the surfaces inside which alone what is bound hears it, or
- * null, anywhere. Esc is the layer's that would answer it; ⇥ stays in the layer it is pressed in; and one that has the keyboard
- * to itself (a modal layer, a menu, a list) leaves nothing to what is bound under it.
+ * Which keys a layer that has the keyboard to itself lets through to the page that waits under it. Esc goes on, which the stack
+ * gives to the layer on top; so does a key held beside others, and every release. Any other ends here, once what is bound in
+ * the layer has heard it.
+ *
+ * Asked by each modal layer in a keydown of React's at its own edge: all that is drawn in it, and in what was opened from it, has
+ * answered by then. One layer in another, the inner one's edge is the edge.
  */
-export function heardIn(doc: Document, key: string, at: Element | null): readonly HTMLElement[] | null {
-  const layers = (stacks.get(doc)?.entries ?? []).map((entry) => entry.read());
-  if (key === 'Escape' && layers.findLast((layer) => layer.escape || layer.modal)?.escape) return [];
-  const holds = key === 'Tab' && at ? layers.findLast((layer) => !layer.passive && layer.surface()?.contains(at)) : undefined;
-  if (holds) return [holds.surface()!];
-  const from = layers.findLastIndex((layer) => layer.modal || layer.keys);
-  return from < 0 ? null : layers.slice(from).flatMap((layer) => layer.surface() ?? []);
+export function endKey({ nativeEvent: event }: { nativeEvent: KeyboardEvent }): void {
+  if (event.cancelBubble || event.key === 'Escape' || BESIDE.test(event.key)) return;
+  for (const hear of [...(stacks.get((event.target as Node).ownerDocument!)?.ears ?? [])]) hear(event);
+  event.stopPropagation();
 }
+
+/** Calls `hear` with every key pressed in `doc`, as a listener there does, and with those that a layer keeps from the page: whether
+ *  one is for it there, heardIn says. Returns the way to stop. */
+export function hearKeys(doc: Document, hear: (event: KeyboardEvent) => void): () => void {
+  const { ears } = stackFor(doc);
+  ears.add(hear);
+  doc.addEventListener('keydown', hear);
+  return () => {
+    ears.delete(hear);
+    doc.removeEventListener('keydown', hear);
+  };
+}
+
+/**
+ * Who hears a key pressed at `at`, as far as the layers go: whether what is bound in a place does or, given none, what is bound at
+ * the window. A layer that has the keyboard to itself (a modal one, a menu, a list) leaves nothing to what stands under it. And
+ * three keys are a layer's own, whatever is bound in it: Esc, of the one that would answer it; ⇥, of the one it is pressed in; and
+ * ↵, which presses what has the keyboard, of one that has it to itself.
+ */
+export function heardIn(doc: Document, { key, ctrlKey, metaKey }: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>, at: Element | null): (place?: Element) => boolean {
+  const entries = stacks.get(doc)?.entries ?? [];
+  const layers = entries.map(({ read }) => read());
+  const from = entries.findLastIndex(hasKeys);
+  const own =
+    (key === 'Escape' && layers.findLast((layer) => layer.escape || layer.modal)?.escape) ||
+    (key === 'Tab' && (from >= 0 || (at && layers.some((layer) => !layer.passive && layer.surface()?.contains(at))))) ||
+    (key === 'Enter' && !ctrlKey && !metaKey && from >= 0);
+  return (place) => !own && (from < 0 || (!!place && layers.slice(from).some((layer) => layer.surface()?.contains(place))));
+}
+
+/** When the layer that has the keyboard to itself opened, as nextTurn counts; 0 with none. What was done before it is under it. */
+export const coveredSince = (doc: Document): number => stacks.get(doc)?.entries.findLast(hasKeys)?.since ?? 0;
 
 /** Everything that `node` stands in, itself first, from the innermost out. A layer, drawn at the end of the body, stands in
  *  what opened it: a keyframe's popover is in the timeline. The page itself comes last. */
