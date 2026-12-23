@@ -1,0 +1,113 @@
+/*
+ * Plate: the painted surface of a look (Plate, and the ground of every Label). Written from PLATE_RULES in
+ * src/looks/look-css.ts, which is also what a page pastes: change them there, then here; a test holds the two the same.
+ * Every value that differs from look to look is a custom property on the element, so no look adds a rule. The step a state
+ * takes lies over the fills and under the words. The line and the ring are masks over a paint, so they take gradients and
+ * follow the corners, over glass as over a colour.
+ */
+
+@layer pop-ui.components {
+  @property --pu-plate-step {
+    syntax: "<color>";
+    inherits: false;
+    initial-value: transparent;
+  }
+
+  .pu-plate {
+    --pu-plate-step: transparent;
+    --pu-plate-hairline: 1px;
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: var(--pu-plate-least);
+    min-height: var(--pu-plate-least);
+    aspect-ratio: var(--pu-plate-ratio);
+    padding: var(--pu-plate-pad-y) var(--pu-plate-pad-x);
+    border: 0;
+    border-radius: var(--pu-plate-radius);
+    corner-shape: var(--pu-plate-corner);
+    background: linear-gradient(var(--pu-plate-step) 0 0), var(--pu-plate-fills);
+    box-shadow: var(--pu-plate-shadow);
+    -webkit-backdrop-filter: var(--pu-plate-glass);
+    backdrop-filter: var(--pu-plate-glass);
+    color: var(--pu-plate-ink);
+    font: var(--pu-plate-weight) var(--pu-plate-size) / 1.2 var(--pu-plate-face);
+    letter-spacing: var(--pu-plate-tracking);
+    text-transform: var(--pu-plate-case);
+    text-decoration: none;
+    print-color-adjust: exact;
+  }
+
+  .pu-plate::before,
+  .pu-plate::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: var(--pu-plate-line-width);
+    border: var(--pu-plate-dash);
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--pu-plate-line) border-box;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .pu-plate::after {
+    inset: calc(-1 * var(--pu-plate-reach));
+    padding: var(--pu-plate-ring-width);
+    border: 0;
+    border-radius: calc(var(--pu-plate-radius) + var(--pu-plate-reach));
+    background: var(--pu-plate-ring) border-box;
+  }
+
+  .pu-plate:is(button, a) {
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: --pu-plate-step var(--pu-duration-fast, 140ms) ease-out, scale var(--pu-duration-press, 90ms) ease-out;
+  }
+
+  .pu-plate:is(button, a):hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+    --pu-plate-step: var(--pu-plate-hover);
+  }
+
+  .pu-plate:is(button, a):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+    --pu-plate-step: var(--pu-plate-down);
+    scale: var(--pu-press-scale);
+  }
+
+  .pu-plate:is(button, a):focus-visible {
+    box-shadow: var(--pu-plate-shadow);
+    outline: 1.5px solid var(--pu-plate-focus);
+    outline-offset: calc(var(--pu-plate-reach) + 2px);
+  }
+
+  .pu-plate:is(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  @media (forced-colors: active) {
+    .pu-plate {
+      background: ButtonFace;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      color: ButtonText;
+    }
+
+    .pu-plate::before {
+      padding: 0;
+      border: 1px solid ButtonText;
+      background: none;
+    }
+
+    .pu-plate::after {
+      display: none;
+    }
+  }
+}

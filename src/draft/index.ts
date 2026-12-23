@@ -255,3 +255,19 @@ export type { ScrollbarsProps } from '../react/scrollbars.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';
+// A look: how a label is painted, as plain data (stored, pasted, checked for contrast, written out as CSS and as JSX, all
+// without React or a page); Plate, any element painted by one; and Label, words that are a tag, a button or a link by what
+// they are given.
+export { LOOK_MOST, LOOK_RANGES, parseLook, readLook } from '../looks/look.ts';
+export type { Look, LookColour, LookFault, LookFill, LookGlass, LookIcon, LookLine, LookPaint, LookRing, LookShadow, LookShape, LookStop, LookWords } from '../looks/look.ts';
+export { readable, sampleLook, stepOf } from '../looks/look-sums.ts';
+export type { Readable } from '../looks/look-sums.ts';
+export { lookCss, lookJsx, lookVars, PLATE_RULES } from '../looks/look-css.ts';
+export type { LookVars } from '../looks/look-css.ts';
+export { PLAIN_LOOKS } from '../looks/plain-looks.ts';
+export type { PlainLook } from '../looks/plain-looks.ts';
+export { Plate } from '../react/plate.ts';
+export type { PlateProps } from '../react/plate.ts';
+export { Label } from '../react/label.ts';
+export type { LabelBase, LabelProps } from '../react/label.ts';
+export { iconByName } from '../react/icon-by-name.ts';

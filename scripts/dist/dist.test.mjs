@@ -548,6 +548,30 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
   }
 });
 
+test('looks, from dist: they are read, checked and written with no page and no React; the parts render on a server; each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  const { look } = draft.PLAIN_LOOKS[0];
+  assert.deepEqual(draft.parseLook(JSON.stringify(look)), look);
+  assert.ok(draft.readable(look, '#ffffff').passes);
+  const html = renderToString(h(draft.Plate, { look, render: h('section') }, h(draft.Label, { look, iconFor: draft.iconByName, href: '/start' }, 'Get started')));
+  assert.match(html, /^<section class="pu-plate" style="--pu-plate-fills:linear-gradient\(#17171a 0 0\)/);
+  assert.match(html, /<a class="pu-plate pu-label"[^>]* href="\/start"/);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  // Reading a colour in every spelling and mixing in OKLab are most of the first five; the Tooltip of a reason is most of
+  // what a Label has over a Plate. 3985, 3207, 6308, 5921, 12291, 7535 and 1034 measured, in this order.
+  const ceilings = { readLook: 4380, readable: 3530, lookCss: 6940, Plate: 6510, Label: 13500, iconByName: 8290, PLAIN_LOOKS: 1140 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('choosing by looking, from dist: the parts render on a server, and each is within its ceiling (React outside)', async () => {
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');

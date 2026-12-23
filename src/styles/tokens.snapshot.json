@@ -393,6 +393,8 @@
     "--pu-picturefield-acts",
     "--pu-picturefield-row",
     "--pu-picturefield-tile",
+    "--pu-plate-hairline",
+    "--pu-plate-step",
     "--pu-press",
     "--pu-press-scale",
     "--pu-radius-2xl",
