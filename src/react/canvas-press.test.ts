@@ -11,12 +11,12 @@ import { act, createElement as h, useContext, useState, type ReactNode } from 'r
 import { flushSync } from 'react-dom';
 import { AREA, areaOf, click, down, drag, drawnAt, FITTED, FRAME, layArea, lookFor, move, onPage, rest, turnWheel, up } from './canvas.test-helper.ts';
 import { CanvasContext, type CanvasKit } from './canvas-context.ts';
-import { fromPage, toUnits, type Look, type Point } from './canvas-math.ts';
+import { fromPage, toUnits, type Look, type Point, type Size } from './canvas-math.ts';
 import { ORDER, type Grab, type Spot, type Taker } from './canvas-press.ts';
 import { CanvasView, type HowSeen } from './canvas-view.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
-import type { View } from './frame-view.ts';
+import { FIT, type View } from './frame-view.ts';
 import { fakeResize } from './frame.test-helper.ts';
 import { Popover } from './popover.ts';
 import { TextField } from './text-field.ts';
@@ -41,18 +41,20 @@ const FINGER = { pointerType: 'touch', pointerId: 5 };
 const OTHER = { pointerType: 'touch', pointerId: 6 };
 const PEN = { pointerType: 'pen', pointerId: 9 };
 
-type Stage = { kit: CanvasKit; heard: string[]; spots: Spot[]; views: [View, HowSeen][]; take(taker: Partial<Taker>): () => void; show(view: View): void };
+type Stage = { kit: CanvasKit; heard: string[]; spots: Spot[]; views: [View, HowSeen][]; take(taker: Partial<Taker>): () => void; show(view: View): void; frame(size: Size): void };
 /** A view, and a way to add takers to it. */
 function stage(more: { view?: View; children?: ReactNode; wrap?: (node: ReactNode) => ReactNode } = {}): Stage {
-  const out: Stage = { kit: null as unknown as CanvasKit, heard: [], spots: [], views: [], take: (taker) => out.kit.presses.take({ order: ORDER.things, ...taker }), show: () => {} };
+  const out: Stage = { kit: null as unknown as CanvasKit, heard: [], spots: [], views: [], take: (taker) => out.kit.presses.take({ order: ORDER.things, ...taker }), show: () => {}, frame: () => {} };
   function Inside(): null {
     out.kit = useContext(CanvasContext)!;
     return null;
   }
   function Stage(): ReactNode {
     const [view, setView] = useState<View>(more.view ?? { zoom: 1 / FITTED, x: 0.5, y: 0.5 });
+    const [size, setSize] = useState<Size>(FRAME);
     out.show = (next) => flushSync(() => setView(next));
-    return h(CanvasView, { frame: FRAME, view, onView: (next, how) => (out.views.push([next, how]), setView(next)), children: [h(Inside, { key: 'i' }), more.children] });
+    out.frame = (next) => flushSync(() => setSize(next));
+    return h(CanvasView, { frame: size, view, onView: (next, how) => (out.views.push([next, how]), setView(next)), children: [h(Inside, { key: 'i' }), more.children] });
   }
   mount((more.wrap ?? ((node) => node))(h(Stage)));
   return out;
@@ -657,6 +659,38 @@ test('a panel that comes while a wheel moves the picture under a drag: it is fit
   await wait(500);
   // What was in the middle of the area it was pressed in is in the middle of what is left.
   assert.ok(near(drawnAt().x, was.x - 60 - 150, 1), JSON.stringify([was, drawnAt()]));
+  resize.undo();
+});
+
+test('a frame that gets another size under a press stands where it did, as large, until the hand lets go', async () => {
+  const s = stage({ view: FIT });
+  s.take({ press: () => noted(s, 'thing') });
+  await down({ x: 500, y: 300 });
+  const [was, taller] = [drawnAt(), { width: 1920, height: 4320 }];
+  act(() => s.frame(taller));
+  assert.deepEqual(drawnAt(), was);
+  await up({ x: 500, y: 300 });
+  await wait(300);
+  assert.ok(near(drawnAt().scale, lookFor(FIT, taller).scale) && drawnAt().scale < was.scale / 2, 'and is fitted by then');
+});
+
+test('an area that goes on changing as a press comes is said once, as the hand lets go', async () => {
+  const resize = fakeResize();
+  const s = stage();
+  s.take({ press: () => noted(s, 'thing') });
+  const narrower = async (): Promise<void> => {
+    laid.now.width -= 100;
+    resize.fire();
+    await frame();
+  };
+  await narrower();
+  await down({ x: 500, y: 300 });
+  await narrower();
+  await wait(400);
+  assert.equal(s.views.length, 0);
+  await up({ x: 500, y: 300 });
+  await wait(400);
+  assert.deepEqual(s.views.map(([, how]) => how), ['resize']);
   resize.undo();
 });
 
