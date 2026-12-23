@@ -371,6 +371,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const snapping = props.snapping ?? snapOwn;
   const [foldedOwn, setFoldedOwn] = useState(false);
   const folded = props.folded ?? foldedOwn;
+  /** No lane is drawn: what stands on the moments is not seen, and its keys and its lines would change what nobody sees. */
+  const bare = folded;
   const [namesOwn, setNamesOwn] = useState<number | null>(null);
   const namesGiven = props.names ?? namesOwn;
   const [rulerFormat, setRulerFormat] = useState<'seconds' | 'timecode'>('seconds');
@@ -1935,7 +1937,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       checked.timecode = rulerFormat === 'timecode';
     }
     const reasons: Record<string, string> = target.on === 'key' ? { 'paste-easing': words.noEasingCopied } : {};
-    const own = [...additions.current].flatMap((a) => a.lines?.(target) ?? []);
+    const own = bare ? [] : [...additions.current].flatMap((a) => a.lines?.(target) ?? []);
     const bound = bindLines(timelineLines(target, words, messages), act, editable, checked, reasons);
     const lines: MenuEntry[] = own.length && bound.length ? [...own, { type: 'separator' }, ...bound] : [...own, ...bound];
     return [...(latest.current.menu?.(target, lines) ?? lines)];
@@ -2075,7 +2077,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       event.stopPropagation();
       fn();
     };
-    if (fromParts((a) => a.onKey?.(event, is) || null)) return run(() => undefined);
+    if (!bare && fromParts((a) => a.onKey?.(event, is) || null)) return run(() => undefined);
     const now = live.current.t;
     const step = (event.shiftKey ? 10 : 1) / fps;
     // Space plays from anywhere in the timeline; a focused button keeps its own key.
@@ -2601,7 +2603,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             children: h('span', { className: 'pu-timeline__tipat', 'aria-hidden': true, style: { left: `${tip.box.left}px`, top: `${tip.box.top}px`, width: `${tip.box.width}px`, height: `${tip.box.height}px` } as CSSProperties }),
           })
         : null,
-      folded || !sorted.ruler ? sorted.moments : null,
+      bare || !sorted.ruler ? sorted.moments : null,
       sorted.rest,
     ),
   );

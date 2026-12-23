@@ -1067,7 +1067,7 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
-  // carries parts the Timeline has too: beside a Timeline (87923) Beats add 1.5 kB and Markers 21.6, of which the fields
+  // carries parts the Timeline has too: beside a Timeline (87907) Beats add 1.5 kB and Markers 21.7, of which the fields
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   const ceilings = { Markers: 77300, Beats: 33600, 'Timeline, Markers, Beats': 117900, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {

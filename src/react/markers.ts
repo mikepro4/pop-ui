@@ -73,6 +73,9 @@ export type { Marker, WorkArea } from './markers-model.ts';
  * What an application calls for keys or buttons of its own (POP UI binds no key on the page: M, B and N are heard inside
  * the Timeline only; bind them with `useKeys` to have them anywhere: what the Timeline has heard is not heard again).
  * Each is one commit, and does nothing without the commit it needs. `t` is left out for the playhead.
+ *
+ * While the Timeline draws no lane (it is folded) nothing of the markers is seen: their keys are the page's, the
+ * menu has none of their lines, and what is asked for here is done all the same.
  */
 export type MarkersActs = {
   /** Adds a marker, chooses it and opens its popover at its name. While it plays (the `playing` of the Timeline's clock,

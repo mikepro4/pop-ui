@@ -94,11 +94,13 @@ export type TimelineAddition = {
   giveUp?(): void;
   /** What of its own an element is, for the menu of a right click, ⇧ F10 or a hold; asked before the Timeline looks. */
   target?(el: Element): TimelineTarget | null;
-  /** Its lines in the menu of what was landed on: above the Timeline's own, with a line between them. */
+  /** Its lines in the menu of what was landed on: above the Timeline's own, with a line between them. Asked for only
+   *  while the lanes are drawn. */
   lines?(target: TimelineTarget): readonly MenuEntry[];
   /** The name of the menu of something of its own (its sheet's title, under a finger). */
   title?(target: TimelineTarget): string | null;
-  /** A key pressed in the Timeline, heard before the Timeline's own table (as `is` reads it); true when it was the part's. */
+  /** A key pressed in the Timeline, heard before the Timeline's own table (as `is` reads it); true when it was the part's.
+   *  With no lane drawn it is not asked: such a key is the page's. */
   onKey?(event: ReactKeyboardEvent<HTMLElement>, is: (keys: string) => boolean): boolean;
 };
 

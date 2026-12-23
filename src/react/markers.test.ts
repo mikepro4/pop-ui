@@ -770,6 +770,43 @@ test('an application’s own M, B and ⌫, bound on the page: a press is heard o
   assert.deepEqual([counts(), p.now().markers.some((m) => m.id === 'a')], [[4, 1, 3], false], 'and inside it, by the timeline alone');
 });
 
+test('folded, nothing of them is seen: M, B and N are the page’s, ⌫ takes none away, the strip’s menu has none of their lines, and the acts go on', async () => {
+  const heard: string[] = [];
+  const Keys = (): ReactNode => {
+    useKeys(['M', 'B', 'N'].map((keys) => ({ keys, run: () => void heard.push(keys) })));
+    return null;
+  };
+  const p = open({ time: 1, markers: [mark('a', 2)], area: { from: 0.5, to: 3 }, wrap: (page) => h(Fragment, null, page, h(Keys)) });
+  const counts = (): number[] => [p.told.markers.length, p.told.areas.length, heard.length];
+  const fold = p.m.find('.pu-timeline__fold')!;
+  act(() => fold.focus());
+  type(fold, ['', 'b', 'KeyB', 66]);
+  assert.deepEqual(counts(), [0, 1, 0], 'the timeline’s, while its lanes are drawn');
+  await act(async () => fold.click());
+  assert.ok(!p.m.find('.pu-timeline__body'), 'folded');
+  type(fold, ['', 'm', 'KeyM', 77]);
+  type(fold, ['', 'b', 'KeyB', 66]);
+  type(fold, ['', 'n', 'KeyN', 78]);
+  assert.deepEqual([counts(), heard], [[0, 1, 3], ['M', 'B', 'N']]);
+  // One chosen by an act is not taken away unseen.
+  await act(async () => p.acts.edit('a'));
+  type(fold, ['', 'Backspace', 'Backspace']);
+  assert.deepEqual(counts(), [0, 1, 3]);
+  rightClick(p.m.find('[data-pu-strip]')!);
+  const lines = p.m.all('[role^="menuitem"]').map((el) => el.textContent!);
+  assert.ok(lines.length && !lines.some((line) => /marker|loop/i.test(line)), lines.join());
+  act(() => key(dom.document.activeElement!, 'keydown', 'Escape'));
+  await act(async () => p.acts.add(3));
+  await act(async () => p.acts.loopTo(2));
+  assert.deepEqual([p.now().markers.map((m) => m.t), p.now().area], [[2, 3], { from: 1, to: 2 }], 'what the application asks for is done');
+  // The lanes again: what was added stands there, and the keys are the timeline’s.
+  await act(async () => fold.click());
+  assert.equal(p.m.all('.pu-markers__tab').length, 2);
+  act(() => fold.focus());
+  type(fold, ['', 'n', 'KeyN', 78]);
+  assert.deepEqual(counts(), [1, 3, 3]);
+});
+
 test('each flag is a button named with its moment, in a group; what it says of itself is under it after a rest, and no peek over it', async () => {
   const p = open({ markers: [mark('a', 0.9, { name: 'Lands', long: 0.5, hue: 4 }), mark('b', 2)], area: { from: 0.4, to: 2.6 } });
   const tab = p.tab('a');
