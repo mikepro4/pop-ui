@@ -275,6 +275,31 @@ test('⌘ Z waits under an open menu too; a history bound to an element in a lay
   }
 });
 
+test('⌘ Z in a question over a dialog leaves what was done in the dialog, which takes it back as the question goes', () => {
+  let history!: History;
+  function Editor({ children }: { children?: ReactNode }): ReactNode {
+    history = useHistory({ keys: true });
+    return children;
+  }
+  const page = (question?: ReactNode): ReactNode => h(Editor, null, dialog([h(Panel, { key: 'p', id: 'dialog' }), h('div', { key: 'q' }, question)]));
+  const m = mount(page());
+  act(() => void history.push({ label: 'Glow', undo: () => void ran.push('undone'), redo: () => {} }));
+  m.render(page(dialog(h(Panel, { id: 'question' }))));
+  type(at('#question-ground'), undo);
+  assert.deepEqual(heard(), []);
+  m.render(page());
+  type(at('#dialog-ground'), undo);
+  assert.deepEqual(heard(), ['undone']);
+});
+
+test('a key that something in a sheet answered by itself is still heard by a part that draws the sheet, and said to be answered', () => {
+  const parent = (event: { key: string; defaultPrevented: boolean }): void => void ran.push(`parent ${event.key}${event.defaultPrevented ? ', answered' : ''}`);
+  const part = h('div', { id: 'part', tabIndex: 0, onKeyDown: (event: { key: string; preventDefault(): void }) => event.key === 'k' && event.preventDefault() });
+  mount(h('div', { onKeyDown: parent }, h(Sheet, { modal: true, label: 'Layers', detents: ['full'], detent: 'full', onDetent: left, children: part })));
+  for (const keys of [K, ['', 'j', 'KeyJ', 74]] as const) type(at('#part'), keys);
+  assert.deepEqual(heard(), ['parent k, answered', 'parent j']);
+});
+
 test('in a dialog as on the page: what has the keyboard answers first, a text keeps its letters, and a key held is one press until it comes up', () => {
   const bind: KeyBinding[] = [says('→', 'panel →'), says('K', 'panel K'), says('⌘ K', 'panel ⌘ K'), { keys: 'P', run: () => void ran.push('panel P'), release: () => void ran.push('panel P up') }];
   mount(h(Page, null, dialog(h(Panel, { id: 'dialog', bind }, [
