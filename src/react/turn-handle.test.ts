@@ -123,6 +123,15 @@ for (const consumer of ['CL', 'L'] as const)
     assert.deepEqual(t.probe.commits.map((c) => c.value), [30, 50]);
   });
 
+test('TurnHandle, inside <HoldCommits>, under CL (late): turned once round, 370° is not the 10° still given: a second turn goes on from it', async () => {
+  within.held = true;
+  const t = mountTurn('CL', 10);
+  await pull(t, [gone(10), gone(130), gone(250), gone(370)]);
+  await pull(t, [gone(10), gone(30)]);
+  holds(await judgeTwo(t.probe), 'CL');
+  assert.deepEqual(t.probe.commits.map((c) => c.value), [370, 390]);
+});
+
 test('the turning arrow is over its four zones only, and faces as they do once the box is turned', async () => {
   const t = mountTurn('E');
   const over = async (place: Point): Promise<string | null> => (await rest(onPage(place)), cursor());

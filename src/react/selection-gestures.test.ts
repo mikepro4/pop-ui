@@ -137,6 +137,20 @@ test('a sheet or a panel that comes in the middle of a drag, in steps: the pictu
         }
 });
 
+test('an application slow to take what is chosen: two selections are on their way as a drag begins, and either may come in the middle of it', async () => {
+  const waiting: (() => void)[] = [];
+  const p = mountPicture('E', TITLE, { choose: (ids, take) => void waiting.push(() => take(ids)) });
+  await click(onPage(at(850, 250)));
+  const from = onPage(at(1250, 550));
+  await down(from);
+  for (const [i, take] of [() => {}, ...waiting].entries()) {
+    await act(async () => take());
+    await move(at(from.x + 10 * (i + 1), from.y));
+  }
+  await up(at(from.x + 30, from.y));
+  assert.deepEqual([p.selected(), p.cancels.length, p.commits.map(({ value }) => [value.ids, value.dx])], [['badge'], 0, [[['badge'], 60]]]);
+});
+
 test('⇧ keeps a move to one way, the longer, as the hand goes and as the key is pressed and let go', async () => {
   const p = mountPicture('E', TITLE);
   const from = onPage(at(300, 220));

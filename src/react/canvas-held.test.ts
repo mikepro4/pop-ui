@@ -58,6 +58,9 @@ test('an application may answer with something of its own: a limit, a grid, wher
   for (const answer of [grid(100), grid(1000), kept]) assert.ok(gesture(answer).run(BACK), 'told to it, it is its answer whatever it is');
   assert.ok(gesture((told) => each(told, (one) => ({ ...one, x: Math.min(one.x, 400) })), 4).run(BACK), 'late: a limit lies on the way');
   assert.ok(gesture((told) => each(told, (one) => ({ ...one, turn: ((one.turn ?? 0) + 720) % 360 })), 2).run(BACK), 'a turn told round');
+  const late = gesture((told) => told, 2);
+  assert.ok(late.run([[50, 0], [100, 0], [140, 0], [153, 0]]));
+  assert.equal(late.watch.read({ ...moved(153), a: box(290, 40) }, false), 'answer', 'late, a grid of tens: told 283, the last it is told, it gives 290');
 });
 
 test('anything else is somebody else’s: however little, and also between two answers', () => {

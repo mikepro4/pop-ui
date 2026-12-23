@@ -114,6 +114,10 @@ test('several resized as one: each keeps its place in the box, and a turned one 
   const twice = resizeOf(even, { ...even.box, w: even.box.w * 2, h: even.box.h * 2 }, 'se', false);
   assert.deepEqual([twice.boxes!.a!.w, twice.boxes!.a!.h, twice.boxes!.a!.turn], [80, 20, 30]);
   assert.ok(near(boundsOf(Object.values(twice.boxes!))!.w, even.box.w * 2, 0.02));
+  // A hair among things made very small is still something, and grows with them again.
+  const small = resizeOf(several({ a: { x: 0, y: 0, w: 1000, h: 100 }, hair: { x: 400, y: 0, w: 1, h: 100 } }), { x: 0, y: 0, w: 1, h: 100 }, 'e', false).boxes!;
+  assert.deepEqual([small.a!.w, small.hair!.w], [1, 0.01]);
+  assert.equal(resizeOf(several(small), { x: 0, y: 0, w: 1000, h: 100 }, 'e', false).boxes!.hair!.w, 10);
 });
 
 test('one alone gets the very box it was pulled to, along its own axes', () => {
