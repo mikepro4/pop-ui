@@ -13,8 +13,10 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Angle } from './angle.ts';
+import { Button } from './button.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { Dial, TYPE_WAIT_MS } from './dial.ts';
+import { Dialog } from './dialog.ts';
 import { EaseLibrary } from './ease-library.ts';
 import { EditorShell, useEditorShell } from './editor-shell.ts';
 import { Focus } from './focus-point.ts';
@@ -33,6 +35,7 @@ import { Section } from './section.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
 import { TextField, Textarea } from './text-field.ts';
+import { Toaster, useToast, type ToastOptions, type Toasts } from './toast.ts';
 import { Switch } from './toggle.ts';
 import { TopBar } from './top-bar.ts';
 import type { Commit } from './types.ts';
@@ -390,6 +393,7 @@ const PLACES: Record<string, { around(field: ReactNode): ReactNode; pressed: rea
   'a popover': { around: (field) => h('div', null, h(Popover, { label: 'P', defaultOpen: true, trigger: h('button', { type: 'button', id: 'trigger' }), children: h('div', null, X(), field) }), h('p', { id: 'beside' })), pressed: ['#x', '.pu-popover__body', '#trigger', '#beside'] },
   'a sheet': { around: (field) => h(Sheet, { modal: true, closable: true, title: 'S', defaultDetent: 'half', children: h('div', null, X(), field) }), pressed: ['#x', '.pu-sheet__body', '.pu-sheet__title', '.pu-sheet__grab', '.pu-sheet__scrim'] },
   'a sheet beside the page': { around: (field) => h('div', null, X(), h(Sheet, { title: 'S', defaultDetent: 'half', children: field })), pressed: ['#x', '.pu-sheet__body', '.pu-sheet__title'] },
+  'a dialog': { around: (field) => h(Dialog, { open: true, onClose() {}, title: 'New preset', footer: X(), children: field }), pressed: ['#x', '.pu-dialog__body', '.pu-dialog__title', '.pu-dialog__close', '.pu-dialog__scrim'] },
   'an inspector': {
     around: (field) => h(Inspector, { id: 'i', tabs: [{ id: 'design', label: 'Design', icon: () => h('svg') }], tab: 'design', onTab() {}, subject: { kind: 'one', name: 'Title', icon: () => h('svg') }, children: h(Section, { title: 'Glow', children: h('div', null, X(), field) }) } as never),
     pressed: ['#x', '.pu-section__toggle', '.pu-panel__body'],
@@ -954,6 +958,183 @@ test('an easing’s name typed in the library is saved once by a press elsewhere
   assert.ok(doc.querySelector('.pu-easelibrary__naming') === null);
   act(() => (doc.activeElement as HTMLElement).blur());
   assert.deepEqual(saved, ['Soft']);
+});
+
+// ------------------------------------------------------------------------------------------- what comes over the page
+
+/** What the application was told, but for the inputs. */
+const told = (): string[] => heard.filter((x) => x !== 'input');
+/** A press on a toast takes the keyboard from nothing. Its ways, each in its turn: every field and every kind of consumer
+ *  meets each, without all of them together. */
+const HELD = WAYS.filter((way) => way.focus !== 'moves');
+const inTurn = (n: number): (typeof WAYS)[number] => HELD[n % HELD.length]!;
+
+const useClock = (): void => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  timed = true;
+};
+/** The page gone, and time with it: what a press leaves behind it for a moment (no second click) is over. */
+const over = (): void => {
+  cleanup();
+  mock.timers.tick(10_000);
+  mock.timers.reset();
+  timed = false;
+  heard = [];
+};
+/** A field with letters in it, and a toast over its page that has stood there for a moment. */
+async function toasted(kind: Kind, consumer: Consumer, say: (record: (label: string) => () => boolean) => ToastOptions) {
+  useClock();
+  doc.documentElement.setAttribute('data-os', 'mac');
+  let toasts!: Toasts;
+  const Reads = (): ReactNode => ((toasts = useToast()), null);
+  const typed = await type(kind, consumer, (field) => h(Toaster, null, h(Reads), field));
+  const record = (label: string) => typed.probe.history().record({ value: 'done', from: 'undone', gesture: label, label }, (v) => void heard.push(`${label} ${v}`));
+  await act(async () => void toasts.show(say(record)));
+  await act(async () => mock.timers.tick(400));
+  heard = [];
+  return typed;
+}
+
+for (const held of [false, true])
+  test(`a toast’s Undo pressed while a text is typed: its very act is undone, and the text is kept after it, once${held ? ', inside <HoldCommits>' : ''}`, async () => {
+    for (const [k, kind] of KINDS_OF_FIELD.entries())
+      for (const [c, consumer] of CONSUMERS.entries()) {
+        const way = inTurn(k + c);
+        const { probe, part } = await toasted(kind, consumer, (record) => ({ title: 'Layer deleted', undo: record('Delete') }));
+        await press($('.pu-toast__act'), way);
+        const what = `${kind}, ${consumer}, ${way.name}`;
+        assert.deepEqual(told(), ['Delete undone', 'commit'], what);
+        same(doc.activeElement, part.field(), `${what}: the field goes on with the keyboard`);
+        act(() => part.field().blur());
+        holds(await judge(probe, { reference: part.end }), what);
+        assert.equal(probe.cancels.length, 0, what);
+        over();
+      }
+  });
+
+test('an Undo that takes away what is typed in, or gives its field to another thing: the text is kept for what it was typed for', async () => {
+  for (const own of [true, false])
+    for (const by of ['mouse', 'finger'] as const) {
+      const all: Record<string, [string, number]> = { a: ['Fill', 10], b: ['Glow', 20] };
+      let toasts!: Toasts;
+      let choose!: (id: string) => void;
+      const Fields = (): ReactNode => {
+        const [id, set] = useState('a');
+        choose = set;
+        toasts = useToast();
+        const [name, width] = all[id]!;
+        // A field of each thing's own, or one that says whatever is chosen.
+        const key = own ? id : 'one';
+        return h('div', null, h(TextField, { key: `n${key}`, label: 'Name', value: name, onCommit: (c) => void (all[id]![0] = c.value) }), h(Value, { ...NUMBER, key: `w${key}`, value: width, onCommit: (c: Commit<number>) => void (all[id]![1] = c.value) } as never));
+      };
+      for (const [at, field, text] of [[0, '.pu-textfield__input', 'Dust'], [1, '.pu-value__input', '55']] as const) {
+        useClock();
+        mount(h(Toaster, null, h(Fields)));
+        act(() => $(field).focus());
+        await typeInto($(field), text);
+        await act(async () => void toasts.show({ title: 'Layer deleted', undo: () => choose('b') }));
+        await act(async () => mock.timers.tick(400));
+        await press($('.pu-toast__act'), { by });
+        assert.equal(String(all.a![at]), text, `${field}, ${by}, ${own ? 'its own' : 'one for all'}`);
+        assert.equal($<HTMLInputElement>(field).value, at ? '20' : 'Glow', 'the other’s own');
+        act(() => (doc.activeElement as HTMLElement).blur());
+        assert.deepEqual(all.b, ['Glow', 20], 'and nothing of it is changed');
+        over();
+      }
+    }
+});
+
+test('an Undo that is waited for: the text is kept as it is pressed, once, whatever comes of it', async () => {
+  for (const kind of KINDS_OF_FIELD)
+    for (const answer of [true, false]) {
+      let come!: (done: boolean) => void;
+      const { probe, part } = await toasted(kind, 'E', () => ({ title: 'Layer deleted', undo: () => new Promise<boolean>((done) => void (come = done)) }));
+      await press($('.pu-toast__act'));
+      assert.deepEqual(told(), ['commit'], kind);
+      await act(async () => come(answer));
+      act(() => part.field().blur());
+      assert.deepEqual(told(), ['commit'], `${kind}: and nothing more`);
+      holds(await judge(probe, { reference: part.end }), kind);
+      over();
+    }
+});
+
+test('a toast’s action pressed while a text is typed: it is told once the text is kept', async () => {
+  for (const [k, kind] of KINDS_OF_FIELD.entries()) {
+    const way = inTurn(k);
+    const { probe, part } = await toasted(kind, 'E', () => ({ title: 'Layer deleted', action: { label: 'Show', run: () => void heard.push('shown') } }));
+    await press($('.pu-toast__act'), way);
+    assert.deepEqual(told(), ['commit', 'shown'], `${kind}, ${way.name}`);
+    holds(await judge(probe, { reference: part.end }), `${kind}, ${way.name}`);
+    over();
+  }
+});
+
+test('a press on a toast that does nothing to the page leaves the typing as it is: its words, its cross, an Undo that others stand over or that fails', async () => {
+  const later = (record: (label: string) => () => boolean): ToastOptions => {
+    const undo = record('Delete');
+    record('Move');
+    return { title: 'Layer deleted', undo };
+  };
+  const cases: [string, string, (record: (label: string) => () => boolean) => ToastOptions][] = [
+    ['its words', '.pu-toast__line', () => ({ title: 'Layer deleted' })],
+    ['its cross', '.pu-toast .pu-iconbutton', () => ({ title: 'Layer deleted' })],
+    ['others stand over it', '.pu-toast__act', later],
+    ['it fails', '.pu-toast__act', () => ({ title: 'Layer deleted', undo: () => false })],
+  ];
+  for (const [n, [name, on, say]] of cases.entries())
+    for (const [k, kind] of KINDS_OF_FIELD.entries()) {
+      const way = inTurn(n + k);
+      const { probe, part } = await toasted(kind, 'E', say);
+      await press($(on), way);
+      await act(async () => mock.timers.tick(CLICK_WAIT));
+      const what = `${name}, ${kind}, ${way.name}`;
+      assert.deepEqual(told(), [], what);
+      act(() => part.field().blur());
+      assert.deepEqual([told(), probe.commits.length], [['commit'], 1], `${what}: kept as it is left`);
+      over();
+    }
+});
+
+test('⌘ Z in a field with letters in it is the letters’ own while a toast stands over the page; once they are kept it is the toast’s', async () => {
+  for (const kind of KINDS_OF_FIELD) {
+    const { probe, part } = await toasted(kind, 'E', () => ({ title: 'Exported', undo: () => void heard.push('undone') }));
+    const undoKey = (on: Element): KeyboardEvent => typeKey(on, 'z', { metaKey: true });
+    // A number's field takes its letters back by itself; a text's leaves that to the browser, which does nothing here.
+    const back = undoKey(part.field()).defaultPrevented;
+    assert.deepEqual(told().filter((x) => x !== 'cancel'), [], kind);
+    act(() => part.field().blur());
+    assert.equal(probe.commits.length, back ? 0 : 1, kind);
+    assert.deepEqual(probe.value(), back ? part.start : part.end, kind);
+    heard = [];
+    undoKey(doc.body);
+    assert.deepEqual(told(), ['undone'], kind);
+    undoKey(doc.body);
+    assert.deepEqual(told(), ['undone'], `${kind}: once`);
+    over();
+  }
+});
+
+test('a dialog that comes by itself over what is typed in takes the keyboard: the text is kept as it does, once, before any button of it is told', async () => {
+  for (const [k, kind] of KINDS_OF_FIELD.entries())
+    for (const [c, consumer] of CONSUMERS.entries()) {
+      const by = (k + c) % 2 ? 'finger' : 'mouse';
+      let come!: () => void;
+      const Asks = (): ReactNode => {
+        const [open, set] = useState(false);
+        come = () => set(true);
+        return h(Dialog, { open, onClose: () => set(false), title: 'Export', footer: h(Button, { id: 'x', onClick: () => heard.push('pressed'), children: 'Export' }) });
+      };
+      useClock();
+      const { probe, part } = await type(kind, consumer, (field) => h('div', null, field, h(Asks)));
+      act(() => come());
+      const what = `${kind}, ${consumer}, ${by}`;
+      assert.deepEqual(told(), ['commit'], what);
+      await press($('#x'), { by });
+      assert.deepEqual(told(), ['commit', 'pressed'], what);
+      holds(await judge(probe, { reference: part.end }), what);
+      over();
+    }
 });
 
 // ----------------------------------------------------------------------------------------------------- nothing left

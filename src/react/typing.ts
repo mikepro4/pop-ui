@@ -17,10 +17,14 @@
 //   text is kept and drawn, and what follows begins from it.
 // - a screen reader's click, which has no press, by where it lands. A script's is nobody's, and keeps nothing.
 //
+// What stands over every layer (a toast) is no other place of the page: a press on it keeps nothing by itself, and what it
+// does asks for what is typed when that is right (toast.ts).
+//
 // The field goes on with the keyboard wherever the browser leaves it, and what is typed next is another typing. A word an
 // input method is building is never cut: a text asked for in the middle of one is kept as the word ends.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { OVER_LAYERS } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
 
 /** What is typed in a field, from its first letter until it is kept or put back. */
@@ -78,7 +82,7 @@ function onScrollbar(at: Element | null, event: MouseEvent): boolean {
 }
 
 /** The typings that `at` is outside of. */
-const outside = (page: Page, at: Element | null): Typing[] => [...page.typings].filter((typing) => !at || !typing.holds(at));
+const outside = (page: Page, at: Element | null): Typing[] => (at?.closest(`[${OVER_LAYERS}]`) ? [] : [...page.typings].filter((typing) => !at || !typing.holds(at)));
 
 /** Keeps those still going on, each drawn before anything else is heard: what was pressed then reads what was kept. */
 function keep(page: Page, left: readonly Typing[]): void {

@@ -55,6 +55,7 @@ import { Spinner } from './spinner.ts';
 import { layersSeen, standClear } from './toast-place.ts';
 import { toastStack, type ToastLine, type Toasts, type ToastStack, type ToastTone } from './toast-stack.ts';
 import { TIP_CLEARS, Tooltip } from './tooltip.ts';
+import { keepTyped } from './typing.ts';
 import { newsOf } from './undo-step.ts';
 import { useLongPress } from './use-long-press.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
@@ -462,7 +463,13 @@ function ToastItem({ line, said, place, closed, keyed, words, stack, undo, leave
   };
   const act = (event: ReactMouseEvent): void => {
     guardSecondPress(event.nativeEvent);
+    // A text being typed on the page has the keyboard still, and is kept by this press as by any other there: before an
+    // action hears of it, but after an Undo, for kept first it would stand over the very act. Not later either: what it is
+    // typed in may go, or be another's, with what is undone. An Undo that undid nothing leaves the typing as it is.
+    const page = event.currentTarget.ownerDocument.body;
+    if (action) keepTyped(page);
     undo(line);
+    if (line.answer === null || line.answer === 'waited') keepTyped(page);
   };
 
   const Icon = ICONS[tone];
