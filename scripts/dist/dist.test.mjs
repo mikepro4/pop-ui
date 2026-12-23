@@ -563,7 +563,7 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
   const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
-  for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser', 'BeforeAfter', 'useOverlay']) assert.equal(typeof draft[name], 'function', name);
+  for (const name of ['Tiles', 'StyleTiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser', 'BeforeAfter', 'useOverlay']) assert.equal(typeof draft[name], 'function', name);
   const html = renderToString(
     h(draft.LiveLimit, null,
       h(draft.Tiles, { label: 'Colour', value: 'a', onCommit() {}, items: [{ id: 'a', name: 'Item 1' }, { id: 'b', name: 'Item 2' }] }),
@@ -588,7 +588,10 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   const ceilings = {
     // A radio group and its tooltips, the steps of its keys and the hold of a late store's commits: 8697 measured
     // (6784 before the keys and the hold). With the keys' names, and what a scroll is to a tooltip: 9755, 9422 before.
-    Tiles: 10100,
+    // With a rest that waits for the pointer to move by itself: 10193, and some 4 per cent of room.
+    Tiles: 10600,
+    // 46107 measured: Tiles, TextField, Chips and Button, which carry nearly all of it.
+    StyleTiles: 50700,
     // The budget of live pictures alone: 522 measured.
     LiveLimit: 600,
     // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured. They have grown since, to

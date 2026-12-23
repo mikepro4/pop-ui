@@ -53,6 +53,7 @@
 @import "./components/inspector.css";
 @import "./components/layers.css";
 @import "./components/tiles.css";
+@import "./components/style-tiles.css";
 @import "./components/card.css";
 @import "./components/before-after.css";
 @import "./components/rest-options.css";
