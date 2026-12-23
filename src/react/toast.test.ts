@@ -541,6 +541,52 @@ test('an undo that answers later is waited for: its line stays with its button a
   same(active(), q('#one'));
 });
 
+test('an undo that is never done keeps ⌘ Z from the act before its own, not from a later one, toast or not; nor from anything for more than 8 s', async () => {
+  const t = stage({ keys: true });
+  const applied: string[] = [];
+  const step = (label: string) => act(() => void t.history.record({ value: 'on', from: 'off', gesture: label, label }, (v) => void applied.push(`${label} ${v}`)));
+  const taken = (): boolean => {
+    const { defaultPrevented } = undoKey();
+    letGo();
+    return defaultPrevented;
+  };
+  const begin = async () => {
+    t.show({ title: 'Sent', undo: () => new Promise(() => {}) });
+    await pass(400);
+    taken();
+    assert.equal(undoOf('Sent').getAttribute('aria-busy'), 'true');
+  };
+  step('Older');
+  let first = 0;
+  t.show({ title: 'First', duration: 0, undo: () => void (first += 1) });
+  await begin();
+  assert.deepEqual([taken(), applied], [true, []]);
+  step('Newer');
+  taken();
+  assert.deepEqual([applied, lines()], [['Newer off'], ['First', 'Sent']]);
+  taken();
+  assert.deepEqual([applied, first], [['Newer off', 'Older off'], 0], 'its own is being undone');
+  // One done again is a later one too.
+  t.dismiss();
+  await pass(400);
+  await begin();
+  undoKey(dom.document.body, { shiftKey: true });
+  taken();
+  assert.deepEqual(applied.slice(2), ['Older on', 'Older off']);
+  // Of a history that is not ours nothing is known: the key goes on to it after a while. (What the application undoes
+  // by itself meanwhile is no later act.)
+  t.dismiss();
+  await pass(400);
+  act(() => void t.history.redo());
+  await begin();
+  act(() => void t.history.undo());
+  await pass(7999);
+  assert.equal(taken(), true);
+  await pass(1);
+  assert.equal(taken(), false);
+  assert.deepEqual(lines(), ['Sent']);
+});
+
 test('an undo that answers later with false, or fails, has undone nothing: the line says so; one closed or written over meanwhile says nothing more', async () => {
   const t = stage();
   let done!: (said?: unknown) => void;

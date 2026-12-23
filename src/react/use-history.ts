@@ -11,7 +11,7 @@ import { isHushed } from './quiet-keys.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Commit } from './types.ts';
-import { newsOf } from './undo-step.ts';
+import { newsOf, steps } from './undo-step.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
 export type Step = { label: string; undo(): void; redo(): void; gesture?: string };
@@ -111,6 +111,7 @@ export function useHistory(options: HistoryOptions = {}): History {
       const over = kept.length - Math.max(1, latest.current.limit);
       now.steps = over > 0 ? kept.slice(over) : kept;
       now.index = now.steps.length;
+      steps.done += 1;
       changed();
       return undoOf(mark);
     };
@@ -129,7 +130,7 @@ export function useHistory(options: HistoryOptions = {}): History {
         const under = now.steps[now.index - 1];
         for (const heard of [...(marks.get(step)?.heard ?? [])]) heard(true);
         for (const heard of [...((under && marks.get(under)?.heard) ?? [])]) heard(false);
-      }
+      } else steps.done += 1;
       changed();
     };
 

@@ -10,7 +10,7 @@
 //     moves under a pointer: what is said meanwhile comes after, the last three of it.
 //   - A line goes once its act is undone. While an undo is waited for it stays as it is; one that undid nothing keeps its
 //     line, which says why: others stand over it (and it may be pressed again), or it can no longer be undone.
-import { newsOf } from './undo-step.ts';
+import { newsOf, steps } from './undo-step.ts';
 
 export type ToastTone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
 
@@ -58,6 +58,8 @@ export type ToastLine = {
   nth: number;
   /** What its undo came to, where that is not done: it is waited for; the later changes go first; it can no longer be. */
   answer: 'waited' | 'later' | 'never' | null;
+  /** While its undo is waited for: whether ⌘ Z is still its own. */
+  keeps?: () => boolean;
   /** When it is taken away, once it has closed. */
   gone: number | null;
   /** The modal surfaces open as it was shown: over a newer one, ⌘ Z is not its own. */
@@ -79,7 +81,8 @@ export type ToastStack = Toasts & {
   /** Runs its undo or its action and closes it. False while an undo is waited for, and where it undid nothing: the line
    *  stays. */
   press(line: ToastLine): boolean;
-  /** The line of the last act that may still be undone, shown or still waiting: ⌘ Z is its own. */
+  /** The line of the last act that may still be undone, shown or still waiting: ⌘ Z is its own. While its undo is waited
+   *  for it is so until a history has done a later step, and for 8 s: one that never ends does not keep it. */
   undoable(): ToastLine | undefined;
   /** All of them have moved: the stack was raised, or let down. */
   moved(): void;
@@ -236,7 +239,8 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     if (!isPromise(answer)) return answer !== false;
     if (mine()) {
       count();
-      Object.assign(line, { answer: 'waited', left: Infinity });
+      const [done, until] = [steps.done, Date.now() + LONG_MS];
+      Object.assign(line, { answer: 'waited', left: Infinity, keeps: () => steps.done === done && Date.now() < until });
       changed();
     }
     answer.then(
@@ -301,7 +305,10 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     held,
     close,
     press,
-    undoable: () => [...open(), ...waiting].filter((line) => line.options.undo && line.answer !== 'never').sort((a, b) => a.nth - b.nth).at(-1),
+    undoable() {
+      const last = [...open(), ...waiting].filter((line) => line.options.undo && line.answer !== 'never').sort((a, b) => a.nth - b.nth).at(-1);
+      return last?.answer === 'waited' && !last.keeps?.() ? undefined : last;
+    },
     moved: () => open().forEach((line) => void (line.moved = Date.now())),
     run() {
       running = true;
