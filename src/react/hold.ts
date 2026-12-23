@@ -4,7 +4,7 @@
 // when the hold becomes a carry, which a drag that waits for the hold (afterHold) then takes. Kept by pointer id,
 // outside React; every entry is removed when its pointer lifts, is cancelled, or its hook unmounts.
 
-import { guardLift, type LiftGuard, type LiftGuardOptions } from './lift-guard.ts';
+import { guardLift, sameHold, type LiftGuard, type LiftGuardOptions } from './lift-guard.ts';
 
 type Lifted = { x: number; y: number; slop: number; carried: boolean };
 
@@ -12,6 +12,51 @@ const lifted = new Map<number, Lifted>();
 const dragging = new Set<number>();
 /** Pointers whose hold a part answered itself (its own menu, its name): a page-wide recogniser leaves them alone. */
 const answered = new Set<number>();
+/** The contextmenus a phone sent for a hold that no part took, and that went on to the page. */
+const untaken = new WeakSet<Event>();
+
+/**
+ * Times a hold: `reached` is called once, `ms` after the press, or as soon as the phone says for itself that the finger is
+ * held still. Android sends a contextmenu for that, sooner or later than our time as its maker set it, to whatever is under
+ * the finger by then. The two are one event, and it is heard here, at the window: by every part that times the press,
+ * wherever it lands, in the order they heard the press (a part inside, then what is round it, a context-menu provider last).
+ * When one of them has taken the hold it goes no further; when none has, it goes on. Returns what stops the timing.
+ */
+export function timeHold(view: Window, pointerId: number, ms: number, reached: () => void): () => void {
+  const stop = (): void => {
+    clearTimeout(timer);
+    view.removeEventListener('contextmenu', said, true);
+  };
+  const end = (): void => {
+    stop();
+    reached();
+  };
+  const said = (event: Event): void => {
+    // A mouse's right click is its own, whatever a finger does meanwhile.
+    if ((event as PointerEvent).pointerType === 'mouse') return;
+    end();
+    if (answered.has(pointerId)) sameHold(event);
+    else untaken.add(event);
+  };
+  const timer = setTimeout(end, ms);
+  view.addEventListener('contextmenu', said, true);
+  return stop;
+}
+
+/** What asked for a menu: a finger or a pen held still (not every browser names it in the event), else a mouse, whose are
+ *  ⌃ click, ⇧ F10 and the Menu key too. */
+export function askedBy(event: Event): 'mouse' | 'pen' | 'touch' {
+  const type = (event as PointerEvent).pointerType;
+  return type === 'touch' || type === 'pen' ? type : untaken.has(event) ? 'touch' : 'mouse';
+}
+
+/** A part answers this pointer's hold, still down: a tick, and nothing else answers the same press: not what is round it, nor
+ *  the lift, nor the phone's own word for it if that comes only now. */
+export function answerHold(view: Window, pointerId: number): LiftGuard {
+  markAnswered(pointerId);
+  view.navigator?.vibrate?.(10);
+  return guardLift(view, { held: pointerId, ms: 80, hold: true });
+}
 
 /** A part's own long press answered this pointer's hold. Forgotten when the pointer next goes down. */
 export function markAnswered(pointerId: number): void {

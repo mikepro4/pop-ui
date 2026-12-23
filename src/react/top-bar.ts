@@ -14,6 +14,7 @@ import {
   createElement as h,
   Fragment,
   useContext,
+  useId,
   useRef,
   useState,
   type JSX,
@@ -33,14 +34,15 @@ import { useFrameMessages } from './frame-messages.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu, type MenuEntry } from './menu.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
-import { cx, drawIcon, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
+import { cx, drawIcon, joinProps, useBrowserLayoutEffect, warnOnce, type IconLike } from './parts.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useTyping } from './typing.ts';
 import { ArrowLeftIcon, ChevronDownIcon, MoreIcon, PlusIcon } from '../icons/icons.ts';
-import { Button } from './button.ts';
+import { Button, describe, pressKeys } from './button.ts';
 
 /** A kind added all day, beside Add…: one press adds it. */
 export type TopBarAdd = {
@@ -84,8 +86,8 @@ export type TopBarProps = {
   /** Opened from somebody's link: Not saved instead of status, and Save to my project at the end. */
   visiting?: { from?: string; onSave(): void };
   /** Add…, the middle's one filled button. Left out: no middle. `onAdd` is given the button itself, to open a library
-   *  or a menu at it. */
-  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string };
+   *  or a menu at it. `disabled`: true, or the reason (a frame that takes nothing), said in its tooltip. */
+  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string; disabled?: boolean | string };
   adds?: readonly TopBarAdd[];
   /** The consumer's choice of mode (a Segmented): it stands at the end and never moves. */
   mode?: ReactNode;
@@ -177,7 +179,7 @@ function MainMenuButton(props: { logo: ReactNode; label: string; more: string | 
     kind: 'label',
     children: h(
       'button',
-      { ...given, ref, type: 'button', className: 'pu-topbar__menu', 'aria-label': label },
+      { ...joinProps(pressKeys, given), ref, type: 'button', className: 'pu-topbar__menu', 'aria-label': label },
       logo !== undefined ? h('span', { className: 'pu-topbar__logo' }, logo) : null,
       h('span', { className: 'pu-topbar__chevron', 'aria-hidden': true }, h(ChevronDownIcon, {})),
     ),
@@ -189,6 +191,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const words = useFrameMessages();
   const messages = useMessages();
   const provider = useMenuProvider();
+  const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const titleButton = useRef<HTMLButtonElement | null>(null);
   const shellForm = useContext(ShellFormContext);
@@ -379,15 +382,17 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const onContextMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     if (provider || event.defaultPrevented) return;
     if ((event.target as Element).closest('button, a[href], input, [role="menu"]')) return;
+    // With no line in the main menu there is none here: what is round the bar answers.
+    if (!mainLines.length) return neverTheBrowsers(event);
     event.preventDefault();
     setSurface({ x: event.clientX, y: event.clientY, how: 'pointer' });
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (provider || event.target !== event.currentTarget || !isMenuKey(event)) return;
+    if (provider || !mainLines.length || event.target !== event.currentTarget || !isMenuKey(event)) return;
     event.preventDefault();
     setSurface(placeAt(event.currentTarget));
   };
-  const surfaceMenu = surface ? partMenu(mainLines, surface, messages.menuOf(barLabel), root.current, () => setSurface(null)) : null;
+  const surfaceMenu = surface && mainLines.length ? partMenu(mainLines, surface, messages.menuOf(barLabel), root.current, () => setSurface(null)) : null;
 
   // Renaming ends with one commit, or none: Esc, the same words, or no words at all (an empty title is not a title).
   // Ended by ↵ or Esc, the keyboard goes back to the title; ended by a press elsewhere, it stays where it went.
@@ -454,34 +459,48 @@ export function TopBar(props: TopBarProps): JSX.Element {
           label: title,
           more: words.rename(title),
           side: 'bottom',
-          children: h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, title),
+          children: h('button', { type: 'button', className: 'pu-topbar__title', ...pressKeys, 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, title),
         })
       : h('span', { className: 'pu-topbar__title', 'aria-label': titleName, role: 'heading', 'aria-level': 1 }, title));
   const statusNode = visiting ? h('span', { className: 'pu-topbar__unsaved' }, words.notSaved) : status !== undefined ? h('span', { className: 'pu-topbar__status' }, status) : null;
   const saveNode = visiting ? h(Button, { key: 'save', tone: 'chosen', keys: '⌘ S', onClick: visiting.onSave, children: words.saveToProject }) : null;
 
-  const mainMenu = h(Menu, {
-    label: words.mainMenu,
-    items: mainLines,
-    trigger: h(MainMenuButton, { logo, label: words.mainMenu, more: shedNames.length ? words.holds(shedNames.join(', ')) : undefined }),
-  });
+  // With no line in it there is no main menu: the consumer's mark alone, and nothing to press.
+  const mainMenu = mainLines.length
+    ? h(Menu, {
+        label: words.mainMenu,
+        items: mainLines,
+        trigger: h(MainMenuButton, { logo, label: words.mainMenu, more: shedNames.length ? words.holds(shedNames.join(', ')) : undefined }),
+      })
+    : logo !== undefined
+      ? h('span', { className: 'pu-topbar__logo' }, logo)
+      : null;
 
   if (touch) {
     // The phone's bar: back, the title with its state under it, More (the adds, what is not in the bar, the main
     // menu), the first kept action (or Save to my project when visiting). 44 px targets.
-    const more = h(Menu, {
-      label: words.more,
-      items: mainLines,
-      trigger: h(IconButton, { icon: MoreIcon, label: words.more, side: 'bottom' }),
-    });
-    // The title and its state under it are one target (a press renames), 44 px tall.
+    const more = mainLines.length
+      ? h(Menu, {
+          label: words.more,
+          items: mainLines,
+          trigger: h(IconButton, { icon: MoreIcon, label: words.more, side: 'bottom' }),
+        })
+      : null;
+    // The title and its state under it are one target (a press renames), 44 px tall. The state is drawn over that button
+    // and not in it: a control of its own there (a badge that opens a list) takes its own presses.
     const under = visiting ? words.notSaved : status;
     const underNode = under !== undefined && under !== null ? h('span', { className: 'pu-topbar__under' }, under) : null;
+    const line = h('span', { className: 'pu-topbar__line' }, title);
     const name =
       titleField ??
-      (onRename
-        ? h('button', { type: 'button', className: 'pu-topbar__title', 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, h('span', { className: 'pu-topbar__line' }, title), underNode)
-        : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, h('span', { className: 'pu-topbar__line' }, title), underNode));
+      h(
+        'div',
+        { className: 'pu-topbar__named', 'data-under': underNode ? '' : undefined },
+        onRename
+          ? h('button', { type: 'button', className: 'pu-topbar__title', ...pressKeys, 'aria-label': titleName, ref: titleButton, onClick: () => setRenaming(true) }, line)
+          : h('div', { className: 'pu-topbar__title', role: 'heading', 'aria-level': 1, 'aria-label': titleName }, line),
+        underNode,
+      );
     return h(
       'div',
       { ref: root, className: cx('pu-topbar', className), role: 'region', 'aria-label': barLabel, 'data-phone': '', 'data-visiting': visiting ? '' : undefined, 'data-menu': 'bar', 'data-menu-name': barLabel },
@@ -493,26 +512,38 @@ export function TopBar(props: TopBarProps): JSX.Element {
   }
 
   const addWord = !left('addWord');
+  // Off with a reason, it keeps the keyboard and says why, as a Button does.
+  const addOff = add?.disabled ?? false;
+  const why = typeof addOff === 'string' ? addOff : undefined;
+  const said = describe(`${id}-add`, undefined, why);
   const addButton = add
     ? h(Tooltip, {
-        label: add.label ?? words.add,
-        ...(add.keys ? { keys: add.keys } : {}),
+        label: why ?? add.label ?? words.add,
+        ...(add.keys && !why ? { keys: add.keys } : {}),
         side: 'bottom',
-        kind: addWord ? 'description' : 'label',
+        kind: addWord && !why ? 'description' : 'label',
         children: h(
           'button',
           {
             type: 'button',
             className: 'pu-topbar__add',
+            ...pressKeys,
             'aria-haspopup': 'dialog',
             'aria-expanded': add.open ?? false,
             'aria-label': addWord ? undefined : (add.label ?? words.add),
+            'aria-describedby': said.describedBy,
+            'aria-disabled': why === undefined ? undefined : true,
+            disabled: addOff === true,
+            'data-disabled': addOff !== false || undefined,
             'data-word': addWord || undefined,
             'data-pu-focus': 'on-accent',
-            onClick: (event: ReactMouseEvent<HTMLButtonElement>) => add.onAdd(event.currentTarget),
+            onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+              if (addOff === false) add.onAdd(event.currentTarget);
+            },
           },
           h('span', { className: 'pu-topbar__plus', 'aria-hidden': true }, h(PlusIcon, {})),
           addWord ? h('span', { className: 'pu-topbar__word' }, add.label ? `${add.label}…` : words.addMore) : null,
+          said.node,
         ),
       })
     : null;

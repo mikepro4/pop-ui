@@ -23,6 +23,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { keepPressKeys } from './button.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
@@ -349,6 +350,7 @@ export function Tiles(props: TilesProps): JSX.Element {
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     steps.heed(event);
+    keepPressKeys(event);
     if (event.key === 'Escape') {
       if (steps.cancel()) {
         event.preventDefault();
@@ -492,6 +494,7 @@ export function Tiles(props: TilesProps): JSX.Element {
         onKeyUp: (event: ReactKeyboardEvent<HTMLDivElement>) => {
           steps.heed(event);
           steps.release(event.key);
+          keepPressKeys(event);
         },
         onBlur: (event: { relatedTarget: EventTarget | null }) => {
           const to = event.relatedTarget as Node | null;

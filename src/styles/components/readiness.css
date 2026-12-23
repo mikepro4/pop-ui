@@ -1,0 +1,533 @@
+/*
+ * What a large piece still waits for: the badge in the place of its saved dot, and the list of everything it needs.
+ *
+ * The badge: a button of the scope's small control (24, 32, 44): a ring at the small icon's size, 6 px, then its words at
+ * the small type. Its mark's room is the same whatever stands in it, so the words never move under it; the words' size is
+ * odd in a control of an even one, so they stand half a pixel low, and the mark with them.
+ *
+ *   loading    the ring in ink 2 filling on its track, "14 of 39"
+ *   playable   the ring in ink 3, "Ready to play · 31 of 43"
+ *   offline    the ring in ink 3, "Offline · 3 of 5"
+ *   failed     a dot of 6 px in place of the ring (8 under a finger), the words with it, in the danger colour
+ *   hover      one step of fill; the fill chosen while its list is open
+ *
+ * In a phone's bar the ring stands alone at the end of the name, in a finger's target, and its words under the name.
+ *
+ * The list: as wide as --pu-ready-list and at most --pu-ready-most tall, its rows from edge to edge of its surface,
+ * straight, with a hairline between them: a picture of 24 by 18, the name and where it is used, the size, how it goes. In
+ * its sheet a row is of two lines, and the foot stays in sight as the rows go by. What stands over a row is a whole
+ * number of pixels high, its lines of type too, so that every row is drawn as the one before it.
+ */
+
+@layer pop-ui.components {
+  .pu-readybadge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .pu-readybadge__button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    block-size: max(var(--pu-control-sm), var(--pu-target));
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--pu-radius-control);
+    corner-shape: var(--pu-corner-shape);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  button.pu-readybadge__button {
+    cursor: var(--pu-cursor-arrow);
+
+    &:hover {
+      background: var(--pu-fill-2);
+    }
+
+    &:active {
+      background: var(--pu-press);
+    }
+
+    &[aria-expanded="true"] {
+      background: var(--pu-fill-chosen);
+    }
+  }
+
+  .pu-readybadge__button > :is(.pu-ring, .pu-readybadge__dot) {
+    translate: 0 0.5px;
+  }
+
+  .pu-readybadge:is([data-state="playable"], [data-state="offline"]) .pu-ring {
+    color: var(--pu-ink-3);
+  }
+
+  .pu-readybadge[data-state="failed"] .pu-readybadge__button {
+    color: var(--pu-danger);
+  }
+
+  .pu-readybadge__dot {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--pu-icon-sm);
+    block-size: var(--pu-icon-sm);
+
+    &::before {
+      inline-size: 50%;
+      block-size: 50%;
+      border-radius: var(--pu-radius-round);
+      corner-shape: round;
+      background: currentColor;
+      content: "";
+    }
+  }
+
+  .pu-readybadge__under {
+    display: none;
+  }
+
+  /* In a phone's bar, where the state of a piece is written under its name. Both go on into the empty room of the ring's
+     target: the name to 6 px from the ring, and what stands lower than its middle, to its edge. */
+  .pu-topbar__named:has(.pu-readybadge__button) {
+    padding-inline-end: calc((max(var(--pu-control-sm), var(--pu-target)) + var(--pu-icon-sm)) / 2 + 2px);
+
+    & > .pu-topbar__under {
+      padding-inline-end: 0;
+    }
+  }
+
+  /* Said of the whole line, for the dots of one that is cut. */
+  .pu-topbar__under:has(> .pu-readybadge[data-state="failed"]) {
+    color: var(--pu-danger);
+  }
+
+  .pu-topbar__under > .pu-readybadge {
+    display: contents;
+
+    & > .pu-readybadge__button {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      justify-content: center;
+      inline-size: max(var(--pu-control-sm), var(--pu-target));
+      margin-block: auto;
+      padding: 0;
+    }
+
+    /* No ground says that its list is open: it would lie under the end of the name, and with everything here, where the ring
+       has gone, stand alone as an empty box. */
+    & > .pu-readybadge__button[aria-expanded="true"] {
+      background: transparent;
+    }
+
+    & > .pu-readybadge__button > :is(.pu-ring, .pu-readybadge__dot) {
+      translate: none;
+    }
+
+    & > .pu-readybadge__button > .pu-readybadge__words {
+      display: none;
+    }
+
+    & > .pu-readybadge__under {
+      display: inline;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* They open the list as the ring does; a badge that opens nothing leaves the press to the name. */
+    &:has(> button) > .pu-readybadge__under {
+      pointer-events: auto;
+    }
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the list */
+
+  .pu-popover:has(> .pu-popover__body > .pu-readylist) {
+    width: min(var(--pu-ready-list), calc(100vw - 16px));
+    max-width: none;
+    max-height: min(var(--pu-ready-most), calc(100vh - 16px));
+  }
+
+  /* Its rows go to the edges of its surface, over its own padding. */
+  .pu-popover__body:has(> .pu-readylist) {
+    display: flex;
+    flex-direction: column;
+    margin: 0 calc(-1 * var(--pu-panel-pad)) calc(-1 * var(--pu-panel-pad));
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .pu-readylist {
+    --pu-readylist-inset: calc(var(--pu-panel-pad) + 4px);
+
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type) / 1.2 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+
+    /* It has the keyboard as it opens, and the ring is for what is chosen in it. */
+    &:focus-visible {
+      box-shadow: none;
+    }
+  }
+
+  .pu-readylist__title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+
+  .pu-readylist__name {
+    flex: none;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pu-readylist__kinds {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-readylist__part {
+    flex: none;
+    padding: 0 var(--pu-panel-pad) 8px;
+  }
+
+  .pu-readylist__rows {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* The rows are put in order anew as the load goes on: what is looked at stays where it is scrolled to. */
+    overflow-anchor: none;
+  }
+
+  .pu-readylist__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 10px var(--pu-readylist-inset) 6px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / calc(var(--pu-type-sm) + 3px) var(--pu-font-sans);
+  }
+
+  .pu-readylist__count {
+    font-weight: var(--pu-weight-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pu-readylist__item {
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    /* One that could not load is held for its menu, by what is written under it too. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .pu-readylist__row {
+    display: grid;
+    /* What is said of how it goes takes the room its words need, in any language. */
+    grid-template-columns: 24px minmax(0, 1fr) auto minmax(120px, auto);
+    column-gap: 10px;
+    /* All that is written in it stands on one line, the smaller type on the name's; what is drawn, beside their middle. */
+    align-items: baseline;
+    align-content: center;
+    box-sizing: border-box;
+    min-block-size: var(--pu-ready-row);
+    padding-inline: var(--pu-readylist-inset);
+    border-radius: 0;
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+
+    &[data-picks] {
+      cursor: var(--pu-cursor-arrow);
+      transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+    }
+
+    &[data-picks]:hover {
+      background: var(--pu-well);
+    }
+
+    &[data-picks]:active {
+      background: var(--pu-press);
+    }
+  }
+
+  /* A piece may need over a thousand of a kind: past those that are seen at once, what is in a row out of sight is not laid
+     out. The row stands all the same, as tall as its scope says. */
+  .pu-readylist__item:nth-child(n + 25) > .pu-readylist__row {
+    content-visibility: auto;
+  }
+
+  .pu-readylist__picture {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    inline-size: 24px;
+    block-size: 18px;
+    /* Taller than the words beside it, it takes no more of the row's height than they do. */
+    margin-block: -4px;
+    overflow: hidden;
+    border-radius: var(--pu-radius-xs);
+    color: var(--pu-kind, var(--pu-ink-3));
+  }
+
+  .pu-readylist__what {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    min-inline-size: 0;
+  }
+
+  .pu-readylist__called,
+  .pu-readylist__used {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The name has the room it needs, and where it is used what is left: a name that is a hair too long is cut by a letter
+     or two, for the dots. */
+  .pu-readylist__called {
+    flex: none;
+    max-inline-size: 100%;
+    color: var(--pu-ink-1);
+  }
+
+  .pu-readylist__used {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+  }
+
+  .pu-readylist__size {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  /* The bars stand in one column, and the words end in one. */
+  .pu-readylist__state {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: flex-end;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    white-space: nowrap;
+
+    &:is([data-state="loading"], [data-state="preparing"]) {
+      color: var(--pu-ink-2);
+    }
+
+    &[data-state="failed"] {
+      color: var(--pu-danger);
+    }
+  }
+
+  .pu-readylist__bar {
+    position: relative;
+    flex: none;
+    align-self: center;
+    inline-size: var(--pu-ready-bar);
+    block-size: 3px;
+    margin-inline-end: auto;
+    overflow: hidden;
+    border-radius: 1.5px;
+    corner-shape: round;
+    background: var(--pu-ring-track);
+
+    &::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: calc(var(--pu-ready-p) * 100%);
+      border-radius: inherit;
+      corner-shape: round;
+      background: var(--pu-ink-2);
+      content: "";
+      transition: inline-size var(--pu-duration-fast) linear;
+    }
+
+    /* Here, and being made ready: full, and breathing once a second. */
+    &[data-whole]::before {
+      animation: pu-breathe calc(var(--pu-duration-pulse) * 0.3125) var(--pu-ease-colour) infinite alternate;
+    }
+  }
+
+  .pu-readylist__why {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--pu-readylist-inset) 8px calc(var(--pu-readylist-inset) + 34px);
+  }
+
+  .pu-readylist__reason {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    color: var(--pu-ink-2);
+    font: var(--pu-font-caption);
+    line-height: calc(var(--pu-type-sm) + 4px);
+  }
+
+  .pu-readylist__acts {
+    --pu-button-h: max(var(--pu-control-sm), var(--pu-target));
+
+    display: flex;
+    flex: none;
+    gap: 6px;
+  }
+
+  .pu-readylist__foot {
+    flex: none;
+    padding: 9px var(--pu-readylist-inset);
+    border-width: var(--pu-hairline) 0 0;
+    border-style: solid;
+    border-color: var(--pu-line);
+    border-radius: 0;
+    color: var(--pu-ink-3);
+    font: var(--pu-font-caption);
+    font-variant-numeric: tabular-nums;
+    line-height: calc(var(--pu-type-sm) + 4px);
+  }
+
+  /* In its sheet the title stands alone, in the middle: how many there are of a kind is said over its rows. */
+  .pu-sheet__title .pu-readylist__kinds {
+    display: none;
+  }
+
+  /* In its sheet, whose own body scrolls. */
+  .pu-popover-sheet > .pu-readylist {
+    --pu-readylist-inset: var(--pu-edge);
+
+    margin-inline: calc(-1 * var(--pu-edge));
+
+    & > .pu-readylist__part {
+      padding-inline: var(--pu-edge);
+    }
+
+    & > .pu-readylist__rows {
+      overflow: visible;
+    }
+
+    & > .pu-readylist__foot {
+      position: sticky;
+      inset-block-end: calc(-1 * (var(--pu-safe-bottom) + 8px));
+      margin-block-end: calc(-1 * (var(--pu-safe-bottom) + 8px));
+      padding-block-end: calc(var(--pu-safe-bottom) + 12px);
+      background: var(--pu-ground-sheet);
+    }
+
+    /* The rows go by under the foot: what a key brings into view, a row or a button of one, is brought clear of it. */
+    & :is(.pu-readylist__row, .pu-readylist__acts > *) {
+      scroll-margin-block-end: calc(var(--pu-safe-bottom) + var(--pu-type-sm) + 30px);
+    }
+
+    & .pu-readylist__row {
+      grid-template: "picture called called state" auto "picture used size state" auto / 24px minmax(0, auto) minmax(min-content, 1fr) auto;
+      column-gap: 0;
+      row-gap: 3px;
+    }
+
+    & .pu-readylist__picture {
+      grid-area: picture;
+    }
+
+    & .pu-readylist__what {
+      display: contents;
+    }
+
+    /* Over two columns, whose widths are what stands under it: a long name is cut, and makes neither wider. */
+    & .pu-readylist__called {
+      grid-area: called;
+      contain: inline-size;
+      margin-inline-start: 12px;
+    }
+
+    & .pu-readylist__used {
+      grid-area: used;
+      margin-inline-start: 12px;
+    }
+
+    & .pu-readylist__size {
+      grid-area: size;
+      margin-inline-start: 12px;
+      text-align: start;
+    }
+
+    & .pu-readylist__state {
+      grid-area: state;
+      align-self: center;
+      min-inline-size: 122px;
+      margin-inline-start: 12px;
+
+      /* It stands beside two lines: words that are long in a language take both, and leave the name its room. */
+      &[data-state="failed"] {
+        inline-size: min-content;
+        text-align: end;
+        white-space: normal;
+        word-break: keep-all;
+      }
+    }
+
+    /* Three pixels in an even row: on whole ones, half a pixel under its middle, and drawn in no two places. */
+    & .pu-readylist__bar {
+      margin-block-start: 1px;
+    }
+
+    & .pu-readylist__why {
+      column-gap: calc(10px + var(--pu-button-pad));
+      padding-inline-start: calc(var(--pu-edge) + 36px);
+    }
+
+    /* On a line of their own under the reason: the word of the one with no ground begins where the reason does. */
+    & .pu-readylist__acts > [data-tone="quiet"] {
+      margin-inline-start: calc(-1 * var(--pu-button-pad));
+    }
+  }
+
+  /* A contrast theme takes grounds away: the dot, the bars and what is chosen are drawn in the theme's. */
+  @media (forced-colors: active) {
+    .pu-readybadge__dot::before,
+    .pu-readylist__bar::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-readylist__bar {
+      outline: 1px solid CanvasText;
+    }
+
+    .pu-readybadge__button[aria-expanded="true"] {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+  }
+}

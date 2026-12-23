@@ -5,7 +5,9 @@
 import type { ChatMessages } from './chat-messages.ts';
 import type { ChoiceMessages } from './choice-messages.ts';
 import type { ColourMessages } from './colour-messages.ts';
+import type { CommandMessages } from './command-messages.ts';
 import type { EaseMessages } from './ease-messages.ts';
+import type { FeedbackMessages } from './feedback-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
@@ -22,6 +24,7 @@ import type { OverlaysMessages } from './overlays-messages.ts';
 import type { PaletteMessages } from './palette-messages.ts';
 import type { ScenesMessages } from './scenes-messages.ts';
 import type { PlacesMessages } from './places-messages.ts';
+import type { CanvasMessages } from './canvas-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -100,18 +103,23 @@ export type Messages = {
   /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
    *  palette-messages.ts. */
   colour?: Partial<ColourMessages & PaletteMessages>;
+  /** The words of loading (ReadinessBadge, ReadinessList); theirs are in feedback-messages.ts. */
+  feedback?: Partial<FeedbackMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
   /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */
   motion?: Partial<MotionMessages>;
-  /** The words of the surfaces that answer (Dialog, Confirm, Toast); theirs are in overlays-messages.ts. */
-  overlays?: Partial<OverlaysMessages>;
+  /** The words of the surfaces that answer (Dialog, Confirm, Toast), and of the command palette; theirs are in overlays-messages.ts
+   *  and command-messages.ts. */
+  overlays?: Partial<OverlaysMessages & CommandMessages>;
   /** The words of a chat (what is said, what is typed, its window and its list); theirs are in chat-messages.ts. */
   chat?: Partial<ChatMessages>;
   /** The words of the Scenes view and the Minimap; theirs are in scenes-messages.ts. */
   scenes?: Partial<ScenesMessages>;
   /** The words of SideNav, TabBar and ToolRail; theirs are in places-messages.ts. */
   places?: Partial<PlacesMessages>;
+  /** The words of the parts that stand on a picture (CanvasView, SelectionBox, TurnHandle); theirs are in canvas-messages.ts. */
+  canvas?: Partial<CanvasMessages>;
 };
 
 export const MESSAGES: Messages = {

@@ -27,6 +27,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { pressKeys } from './button.ts';
 import { followScope, watchSize } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
@@ -91,7 +92,7 @@ export const CLOSE_MS = 160;
 /** How long the page stays as dim as it is once a dialog has closed, for another that comes at once, in ms. */
 export const DIM_MS = 80;
 /** The grabber's strip, the head, and the body's padding above and below its content. */
-const GRAB = 16;
+export const GRAB = 16;
 const HEAD = 44;
 const PAD = 8;
 
@@ -121,6 +122,8 @@ export type SheetSteer = {
   /** The system's Back closes it though it is not modal: it stays while the page under it is used, and Back would
    *  otherwise leave the page. */
   takesBack?: boolean;
+  /** Esc is not the sheet's at all: it stays at its height, and what is under it hears the key. */
+  still?: boolean;
   /** A press on a modal sheet's scrim, in place of closing it. */
   scrim?(): void;
   /** What the sheet's own element says of itself over what a sheet says: another role, a heading of its own that names it. */
@@ -263,6 +266,8 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   // The system's Back used by the part (a page went back): the sheet listens for the next one.
   const [backs, setBacks] = useState(0);
   const systemBack = (): void => {
+    // No press and no key comes with it: what is still in hand in the sheet is kept first, as by any other way out of it.
+    keepTyped(sheet.current);
     if (steering.current?.back?.()) setBacks((n) => n + 1);
     else latest.current.go('closed');
   };
@@ -368,6 +373,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           const l = latest.current;
           l.write(l.heightOf(l.detent), false);
         },
+        // A hold that something in it answered is not the sheet's: it stays under the menu as the finger goes on.
+        onLapse: () => {
+          press.current = null;
+        },
       }),
       'drag',
     ),
@@ -446,7 +455,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const doc = (): Document | undefined => home.current?.ownerDocument ?? layer.current?.ownerDocument;
   // Esc: a modal or closable sheet closes; another goes down to its lowest detent, and from there leaves Esc to the
   // layers below and the page.
-  const lower = modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
+  const lower = steer?.still ? undefined : modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
   const escape = lower && steer?.back ? () => steering.current?.back?.() || lower() : lower;
   useLayer(
     open && present && client,
@@ -627,14 +636,14 @@ function SheetBase(props: SheetProps): JSX.Element | null {
         'div',
         { className: 'pu-sheet__head' },
         back
-          ? createElement('button', { type: 'button', className: 'pu-sheet__back', 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
+          ? createElement('button', { type: 'button', className: 'pu-sheet__back', ...pressKeys, 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
           : createElement('span', { className: 'pu-sheet__spacer' }),
         createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, headTitle),
         doneWord === false
           ? createElement('span', { className: 'pu-sheet__spacer' })
           : createElement(
               'button',
-              { type: 'button', className: 'pu-sheet__done', onClick: () => {
+              { type: 'button', className: 'pu-sheet__done', ...pressKeys, onClick: () => {
                 leaveFocus(sheet.current);
                 if (whenDone) whenDone();
                 else go(closable || modal ? 'closed' : lowest);

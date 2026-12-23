@@ -31,6 +31,8 @@ export type LayerNode = {
   id: string;
   /** A key of kinds. */
   kind: string;
+  /** Its own icon, in the place of its kind's: a star for a shape that is a star. */
+  icon?: IconComponent | ReactElement;
   name: string;
   children?: readonly LayerNode[];
   hidden?: boolean;

@@ -53,13 +53,21 @@ export function isRtl(element: Element | null | undefined): boolean {
   return element.ownerDocument.defaultView?.getComputedStyle?.(element).direction === 'rtl';
 }
 
-/** Scrolls `box` (never the page) by the least that shows an element inside it whole. */
-export function revealIn(box: HTMLElement, element: HTMLElement): void {
+/**
+ * Scrolls `box` (never the page) by the least that shows an element inside it whole, with so many px clear over and under it.
+ * One that is taller than the room there is shown from its start, and left as it stands where its start is in sight.
+ * `foot`: how much of the box something stands over at its foot.
+ */
+export function revealIn(box: HTMLElement, element: HTMLElement, clear = 0, foot = 0): void {
   const b = box.getBoundingClientRect();
   const l = element.getBoundingClientRect();
   const scale = box.offsetHeight > 0 && b.height > 0 ? b.height / box.offsetHeight : 1;
-  if (l.top < b.top) box.scrollTop -= (b.top - l.top) / scale;
-  else if (l.bottom > b.bottom) box.scrollTop += (l.bottom - b.bottom) / scale;
+  const over = (b.top - l.top) / scale + clear;
+  const under = (l.bottom - b.bottom) / scale + clear + foot;
+  const end = b.bottom - foot * scale;
+  const tall = l.height > end - b.top;
+  if (over > 0 || (tall && l.top >= end)) box.scrollTop -= over;
+  else if (!tall && under > 0) box.scrollTop += under;
 }
 
 /** An element's edges in the window. */

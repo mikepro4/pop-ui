@@ -5,6 +5,7 @@
 import { createElement as h, Fragment, useId, useRef, type JSX, type ReactElement, type ReactNode, type Ref } from 'react';
 import { ChainIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet, type DialSheet } from './dial-sheet.ts';
 import { DialBase } from './dial.ts';
@@ -235,6 +236,7 @@ export function Pair(props: PairProps): JSX.Element {
             },
             type: 'button',
             className: 'pu-pair__row',
+            ...pressKeys,
             'aria-label': `${spec.label}: ${v.said}`,
             'aria-describedby': describedBy,
             'aria-haspopup': 'dialog',

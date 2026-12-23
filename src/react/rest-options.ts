@@ -25,7 +25,7 @@ import {
 } from 'react';
 import { CheckIcon, UndoIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
-import { Button } from './button.ts';
+import { Button, keepPressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { isRtl } from './float.ts';
 import { drawPicture, useLive, type PictureSlot } from './live-limit.ts';
@@ -170,7 +170,9 @@ function Option(props: OptionProps): JSX.Element {
           event.stopPropagation();
           if (element.current) owned.show(placeAt(element.current), element.current);
         }
+        keepPressKeys(event);
       },
+      onKeyUp: keepPressKeys,
     },
     createElement(
       'span',
@@ -191,7 +193,7 @@ function Option(props: OptionProps): JSX.Element {
   return createElement(
     'div',
     { className: 'pu-restoptions__cell' },
-    tip ? createElement(Tooltip, { label: option.name, more: tip, kind: 'label', children: button }) : button,
+    createElement(Tooltip, { label: option.name, ...(tip ? { more: tip } : { open: false }), kind: 'label', children: button }),
     owned.menu,
   );
 }

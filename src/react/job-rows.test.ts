@@ -4,11 +4,12 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { cleanup, fire, mount, placeAt, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type JSX, type ReactNode } from 'react';
+import { act, createElement as h, useState, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { CHAT_MESSAGES } from './chat-messages.ts';
 import { JobRows, type Job, type JobRowsProps, type JobState } from './job-rows.ts';
+import type { MenuEntry } from './menu-lines.ts';
 import { MessagesProvider } from './messages-provider.ts';
 
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
@@ -263,6 +264,29 @@ test('a right click on a row, and ⇧ F10 on its act, open that job’s menu, as
   assert.equal(rightClick(rows(m.host)[0]!).defaultPrevented, true);
 });
 
+test('what can be done with a job is asked as its menu is: one that had none as it was drawn may have one by now, and the other way', () => {
+  let lines = false;
+  const round: boolean[] = [];
+  const none: Record<string, [] | false> = { a: [], b: false };
+  const menu = (job: Job): MenuEntry[] | false => (lines ? [{ id: 'forget', label: 'Forget it', onSelect: noop }] : none[job.id]!);
+  const hears = { onContextMenu: (event: ReactMouseEvent) => void round.push(event.defaultPrevented) };
+  const m = mount(h('div', hears, h(JobRows, { jobs: JOBS.slice(0, 2), onStop: noop, onAction: noop, menu })));
+  for (const row of rows(m.host)) {
+    lines = false;
+    assert.equal(rightClick(row).defaultPrevented, true, 'never the browser’s');
+    assert.deepEqual([round.splice(0), m.find('.pu-menu__line') === null], [[false], true], 'the press goes on to what is round it');
+    lines = true;
+    rightClick(row);
+    assert.equal(m.find('.pu-menu__word')?.textContent, 'Forget it');
+    typeKey(m.find('.pu-menu__line')!, 'Escape');
+    round.length = 0;
+  }
+  lines = false;
+  act(() => acts(m.host)[0]!.focus());
+  assert.equal(typeKey(acts(m.host)[0]!, 'F10', { shiftKey: true }).defaultPrevented, false);
+  assert.ok(m.find('.pu-menu__line') === null);
+});
+
 test('a job cleared from its own menu, by a key or by a press, gives the keyboard to the row in its place, else the one before', () => {
   function Cleared(): JSX.Element {
     const [jobs, setJobs] = useState(JOBS);
@@ -343,6 +367,22 @@ test('a job fails by itself: a press on its way to Stop is not one on what its b
   mock.timers.tick(300);
   press(button, { clientX: 300, clientY: 20 });
   assert.deepEqual(heard, ['again']);
+});
+
+test('a job has just come: its button can be pressed from the first moment', () => {
+  const heard: string[] = [];
+  const real = dom.HTMLElement.prototype.getBoundingClientRect;
+  // Its place is known as it comes, or nothing would be guarded at all.
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return this.classList.contains('pu-jobs__act') ? ({ left: 280, right: 340, top: 10, bottom: 34, width: 60, height: 24, x: 280, y: 10 } as DOMRect) : real.call(this);
+  };
+  try {
+    const m = mount(h(JobRows, { jobs: [{ id: 'a', title: 'Cut', state: 'making' }], onStop: (id: string) => heard.push(id) }));
+    press(acts(m.host)[0]!, { clientX: 300, clientY: 20 });
+    assert.deepEqual(heard, ['a']);
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = real;
+  }
 });
 
 test('a job is cleared away by itself: a press on its way to its Stop does not stop the job that stands there then', () => {

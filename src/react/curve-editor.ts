@@ -24,6 +24,7 @@ import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
 import type { Bezier, Ease, Key, KeyMove, TimeClock, TimeModel } from '../time/types.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { sameData, useCommitHold } from './commit-hold.ts';
 import { ICONS } from './curve-icons.ts';
 import { PAD_X, placeHandles, placeKeys, rangeOf, secondsPerPx, tOf, timeLines, trackPath, unitsPerPx, vOf, xOf, yOf, type Frame, type HandleAt, type Placed, type Range } from './curve-layout.ts';
@@ -1075,7 +1076,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       'div',
       { className: 'pu-curves__modes', role: 'group', 'aria-label': words.speedGraph },
       (['value', 'speed'] as const).map((m) =>
-        h('button', { key: m, type: 'button', className: 'pu-curves__mode', 'aria-pressed': mode === m, onClick: () => setMode(m) }, m === 'value' ? words.valueGraph : words.speedGraph),
+        h('button', { key: m, type: 'button', className: 'pu-curves__mode', ...pressKeys, 'aria-pressed': mode === m, onClick: () => setMode(m) }, m === 'value' ? words.valueGraph : words.speedGraph),
       ),
     ),
     h('span', { className: 'pu-curves__divider', 'aria-hidden': true }),

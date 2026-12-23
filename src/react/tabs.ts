@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { pressKeys } from './button.ts';
 import { isRtl, watchSize } from './float.ts';
 import { useFrameMessages } from './frame-messages.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
@@ -180,6 +181,7 @@ function TabsList<T extends string = string>(props: TabsProps<T>): JSX.Element {
         role: 'tab',
         id: tabId(base, tab.id),
         className: 'pu-tabs__tab',
+        ...pressKeys,
         'aria-selected': tab.id === chosen,
         'aria-controls': viewId(base, tab.id),
         'aria-disabled': off || undefined,

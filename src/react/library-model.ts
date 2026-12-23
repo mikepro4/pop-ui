@@ -2,7 +2,7 @@
 // rows at each section's own columns, and where an arrow goes over them. Written for long lists (a hundred thousand
 // items): one pass over the items for the sections, the words of an item folded once, and a walk that reads the rows
 // round the tile in hand and no others.
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
 import { foldWords } from './fold-words.ts';
 
@@ -10,6 +10,9 @@ import { foldWords } from './fold-words.ts';
 export type LibraryKindGroup = {
   id: string;
   label: string;
+  /** The heading it stands under, in words ("Labels"): written before the first of those that share it, in the line of
+   *  chips and in the list of every one. Give them one after another. */
+  under?: string;
   /** How many things it holds. */
   count?: number;
   icon?: IconComponent | ReactElement;
@@ -29,11 +32,30 @@ export type LibraryKind = {
   /** What cuts any of its groups another way, a row each under the groups (`filterBy`, `onFilterBy`): the items that pass
    *  are yours to give. Drawn in the window and in a finger's sheet; in the popover they are yours to draw, in `foot`. */
   filters?: readonly LibraryFilter[];
+  /** Its things are heard before they are added: a press on one plays it, and a second stops it (`onPlay`, `playing`). Each
+   *  has an Add of its own at the end of its name, in every view and under a finger. */
+  plays?: boolean;
 };
 
 /** One row of filters: its name, "Made of", then its options, one of them chosen, the first to begin with (an "Anything"
  *  is an option of yours like any other). */
 export type LibraryFilter = { id: string; label: string; options: readonly LibraryKindGroup[] };
+
+/** A kind's own controls: how its things are played, or what one is made with, before it is added. */
+export type LibraryControls = {
+  /** What they are together: said to a reader, and written on the button that opens those the line has no room for ("How
+   *  it plays"). */
+  label: string;
+  /** Up to five, the one that is asked most first. */
+  items: readonly LibraryControl[];
+};
+export type LibraryControl = {
+  id: string;
+  /** Its name ("How strong"), written beside it where that button opens it. */
+  label: string;
+  /** A part with a value that you keep: a `Select`, a `Segmented`, a `Value`. */
+  control: ReactNode;
+};
 
 /** Which option of a filter is chosen: the one said, or its first. */
 export const chosenOf = (filter: LibraryFilter, by: Readonly<Record<string, string>>): string | null => by[filter.id] ?? filter.options[0]?.id ?? null;
@@ -42,7 +64,10 @@ export type LibraryItem = {
   id: string;
   kind: string;
   name: string;
+  /** One line under its name in the grid; the search reads it too. */
   about?: string;
+  /** All that is said of it, in its details; left out, `about` is said there. */
+  text?: string;
   group?: string;
   facts?: string;
   isNew?: boolean;
@@ -51,6 +76,8 @@ export type LibraryItem = {
   opens?: boolean;
   /** Still coming, or not to be added yet: true, or why in words. Drawn as loading, and not pressed. */
   coming?: boolean | string;
+  /** A person's own, brought or made by them: it can be given another name (`onRename`) and deleted (`onDelete`). */
+  own?: boolean;
 };
 
 export type LibraryView = 'large' | 'dense' | 'list';
@@ -59,6 +86,9 @@ export type LibraryView = 'large' | 'dense' | 'list';
 export type LibraryGroup = {
   id: string;
   label: string;
+  /** The heading it stands under, in words: written once, over the first of those that share it and hold anything. Give
+   *  them one after another. */
+  under?: string;
   about?: string;
   /** Drawn so whatever the view: `dense` cards, or `compact` ones (a small picture over its name: a row of starts). */
   view?: 'dense' | 'compact';
@@ -108,7 +138,10 @@ export function byWords(item: LibraryItem, query: string): boolean {
 
 // ----------------------------------------------------------------------------------------------- the sections
 
-export type Section<T> = { id: string; label?: string; about?: string; view?: 'dense' | 'compact'; items: T[] };
+export type Section<T> = { id: string; label?: string; under?: string; about?: string; view?: 'dense' | 'compact'; items: T[] };
+
+/** Whether something is written before `one`, or set apart, as it stands under another heading than the one before it. */
+export const isOver = (one: { under?: string }, before: { under?: string } | undefined): boolean => (one.under ?? '') !== (before?.under ?? '');
 
 /** Items by a key of theirs, each list in the order given. */
 function gather<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
@@ -152,7 +185,7 @@ export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: st
     const id = `group:${g.id}`;
     const list = by.get(id);
     if (!list) continue;
-    out.push({ id, label: g.label, ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: best(list) });
+    out.push({ id, label: g.label, ...(g.under ? { under: g.under } : {}), ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: best(list) });
     // A group named twice is shown once.
     by.delete(id);
   }
@@ -161,9 +194,10 @@ export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: st
 
 // --------------------------------------------------------------------------------------------------- the rows
 
-/** `key` names the row whatever its place; `like` the rows it is likely as tall as, until it is measured itself. */
+/** `key` names the row whatever its place; `like` the rows it is likely as tall as, until it is measured itself. `over`: a
+ *  heading is written over this head, or headings end here. */
 export type Row<T> =
-  | { kind: 'head'; key: string; like: string; section: Section<T> }
+  | { kind: 'head'; key: string; like: string; section: Section<T>; over: boolean }
   | { kind: 'items'; key: string; like: string; items: T[]; index: number; cols: number; shape: Shape };
 
 /** Whether a tile of this shape draws its line of about. */
@@ -172,16 +206,17 @@ export const showsAbout = (shape: Shape): boolean => shape !== 'dense' && shape 
 /** The grid as rows: a head for each named section, then its items, as many a row as its section has columns. */
 export function rowsOf<T extends LibraryItem>(sections: readonly Section<T>[], layout: number | ((section: Section<T>) => { cols: number; shape: Shape })): Row<T>[] {
   const rows: Row<T>[] = [];
-  for (const section of sections) {
+  sections.forEach((section, i) => {
     const { cols, shape } = typeof layout === 'number' ? { cols: layout, shape: 'large' as const } : layout(section);
+    const over = isOver(section, sections[i - 1]);
     // The first head of all stands right under the lines over the grid: it has less room over it than one between groups.
-    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: `${rows.length ? '' : 'first '}${section.about ? 'head, about' : 'head'}`, section });
-    for (let i = 0; i < section.items.length; i += cols) {
-      const items = section.items.slice(i, i + cols);
+    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: `${rows.length ? '' : 'first '}${over ? 'over ' : ''}${section.under ? 'under ' : ''}${section.about ? 'head, about' : 'head'}`, section, over });
+    for (let n = 0; n < section.items.length; n += cols) {
+      const items = section.items.slice(n, n + cols);
       const about = showsAbout(shape) && items.some((item) => item.about || typeof item.coming === 'string');
       rows.push({ kind: 'items', key: `${section.id} ${items[0]!.id}`, like: about ? `${shape}, about` : shape, items, index: rows.length, cols, shape });
     }
-  }
+  });
   return rows;
 }
 

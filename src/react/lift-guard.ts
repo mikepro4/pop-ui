@@ -16,9 +16,9 @@
 //   screen reader's or a switch's activation, a script's `click()`) always goes on, and leaves the guard on.
 // - A guard armed while the finger is still down waits for the lift as long as it is armed, or until the same pointer goes
 //   down again: its lift never came. One armed as a tap lifts waits for the lift no longer than the time limit.
-// - One armed for what a press may have done asks at the lift, and again at the click, whether it has (`when`): it may be
-//   done between the two. What was pressed may have left the page by then: a touch ends where it began, so it is heard
-//   there too (`on`).
+// - One armed for what a press may have done asks at the lift, and again at the mousedown and the click, whether it has
+//   (`when`): it may be done between them, or be known by them alone. What was pressed may have left the page by then: a
+//   touch ends where it began, so it is heard there too (`on`).
 
 export type LiftGuardOptions = {
   /**
@@ -33,12 +33,14 @@ export type LiftGuardOptions = {
    * that surface (its sheet's title, or the surface itself) when focus is not in it already.
    */
   regain?: () => void;
-  /** Asked as the finger lifts, and again as its click comes: answered false, that one goes on. */
-  when?: () => boolean;
+  /** Asked of the finger's lift, and again of the mousedown and the click made of it: answered false, that one goes on. */
+  when?: (event: Event) => boolean;
   /** What the finger went down on, where that may leave the page before it lifts: its touchend comes to it alone then. */
   on?: EventTarget | null;
   /** How long after the lift it waits for the click (and, for a tap, for the lift). Default a second. */
   ms?: number;
+  /** Armed by a hold that was answered: what the phone says of that same hold (sameHold) is stopped too. */
+  hold?: boolean;
 };
 
 export type LiftGuard = {
@@ -53,6 +55,16 @@ export type LiftGuard = {
 export function byPointer(event: MouseEvent): boolean {
   const type = (event as MouseEvent & { pointerType?: string }).pointerType;
   return Boolean(type) || event.detail >= 1;
+}
+
+/**
+ * A contextmenu that is a hold already answered, or a drag's: a phone sends one of its own for a finger held still. It goes
+ * no further than the window, so neither the browser nor any part answers the same press again. A mouse's is a right click.
+ */
+export function sameHold(event: Event): void {
+  if ((event as PointerEvent).pointerType === 'mouse') return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /** Puts focus back into a surface (its sheet's title, or itself) when it is not there already. */
@@ -85,14 +97,15 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     pressed?.removeEventListener(type, fn);
   };
 
+  const stop = (event: Event): void => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
   const click = (event: MouseEvent): void => {
     if (!byPointer(event)) return;
-    if (when && !when()) return off();
+    if (when && !when(event)) return off();
     const surface = inside?.() ?? null;
-    if (!surface || !surface.contains(event.target as Node | null)) {
-      event.stopPropagation();
-      event.preventDefault();
-    }
+    if (!surface || !surface.contains(event.target as Node | null)) stop(event);
     off();
     regain?.();
   };
@@ -105,12 +118,16 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     lifted = true;
     clearTimeout(timer);
     timer = setTimeout(off, ms);
+    // It gives focus to what is there (a field, and a phone's keyboard with it), so it is held to the same.
+    if (when) listen('mousedown', (event) => when(event) && stop(event));
     listen('click', click as EventListener);
     listen('pointerdown', () => off());
   };
   const touchEnd = (event: TouchEvent): void => {
+    // Another finger's: a touch ends where it began.
+    if (pressed && !event.composedPath().includes(pressed)) return;
     forget('touchend');
-    if (event.cancelable && (!when || when())) {
+    if (event.cancelable && (!when || when(event))) {
       event.preventDefault();
       off();
       return;
@@ -136,6 +153,7 @@ export function guardLift(view: Window, options: LiftGuardOptions = {}): LiftGua
     listen('pointercancel', pointerUp as EventListener);
     listen('pointerdown', pressAgain as EventListener);
   }
+  if (options.hold) listen('contextmenu', sameHold);
   if (held === undefined) timer = setTimeout(off, ms);
   return { off, active: () => on };
 }

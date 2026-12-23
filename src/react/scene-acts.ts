@@ -6,7 +6,8 @@
 //
 // Whether a word fits is the layout's to say, never a count of its letters: the words stand in a row one line high that
 // wraps, so one that does not fit whole goes to a second line, which is not seen.
-import { createElement as h, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createElement as h, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { pressKeys } from './button.ts';
 import { aboutWords } from './film-words.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
 import { isMenuKey, placeAt, placeOf, type MenuPlace } from './part-menu.ts';
@@ -134,7 +135,9 @@ export function SceneActs(props: SceneActsProps): JSX.Element {
         onPointerMove: press.handlers.onPointerMove,
         onPointerUp: press.handlers.onPointerUp,
         onPointerCancel: press.handlers.onPointerCancel,
-        onContextMenu: press.handlers.onContextMenu,
+        onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+          if (actAt(event.target) >= 0) press.handlers.onContextMenu(event);
+        },
         onFocus: (event: { target: EventTarget }) => {
           const id = ids[actAt(event.target)];
           if (id === undefined) return;
@@ -155,6 +158,7 @@ export function SceneActs(props: SceneActsProps): JSX.Element {
       const count = to - from + 1;
       const shared = {
         type: 'button' as const,
+        ...pressKeys,
         'data-pu-act': act.id,
         'data-open': n === holds || undefined,
         'aria-label': words.act(act.name, count, seconds),

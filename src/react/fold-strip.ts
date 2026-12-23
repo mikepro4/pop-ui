@@ -121,6 +121,9 @@ export function FoldStrip(props: FoldStripProps): JSX.Element {
         setScrubbing(false);
         if (g) live(g.from);
       },
+      onLapse() {
+        gesture.current = null;
+      },
       // A second finger held: the first one's moves count ten times less; lifted, the scrub carries on from where it is.
       secondPointer(at: DragAt) {
         const g = gesture.current;

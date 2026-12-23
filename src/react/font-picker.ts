@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { ChevronDownIcon, PlusIcon, SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { keepPressKeys, pressKeys } from './button.ts';
 import { Chips } from './chips.ts';
 import { caption, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
@@ -37,7 +38,7 @@ import { Glyph } from './glyphs.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { joinRefs, ownEvents, useBrowserLayoutEffect, type Align } from './parts.ts';
+import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect, type Align } from './parts.ts';
 import { usePicturesMessages } from './pictures-messages.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
@@ -215,7 +216,7 @@ function FontList(props: ListProps): JSX.Element {
       if (!event.repeat && row && row.heading === undefined) keep(row.font.family);
     }
     // What is typed here is the search's, and no shortcut of the application's.
-    if (key.length === 1 || key === 'Enter') event.stopPropagation();
+    if (key.length === 1 || key === 'Enter') goesNoFurther(event);
   };
 
   // --------------------------------------------------------------------------------------------------- the pointer
@@ -420,6 +421,7 @@ function FontList(props: ListProps): JSX.Element {
           {
             type: 'button',
             className: 'pu-fontpicker__upload',
+            ...pressKeys,
             onClick: () => {
               show(null);
               onUpload();
@@ -534,6 +536,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
   // ------------------------------------------------------------------------------------------------- the field
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented) return;
+    keepPressKeys(event);
     if (isMenuKey(event)) {
       event.preventDefault();
       owned.show(placeAt(event.currentTarget), event.currentTarget);
@@ -565,6 +568,7 @@ export function FontPicker(props: FontPickerProps): JSX.Element {
       'data-mixed': mixed || undefined,
       disabled: native,
       onKeyDown,
+      onKeyUp: keepPressKeys,
     },
   },
     h('span', { id: `${id}-words`, className: 'pu-select__words', 'data-quiet': quiet || undefined }, quiet ? written : h(FaceName, { key: value, family: value, name: written, near: true, loadFace: props.loadFace, className: 'pu-fontpicker__own' })),

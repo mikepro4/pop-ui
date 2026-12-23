@@ -4,6 +4,7 @@
 // click opens the browser's own menu, and a router draws it through the part's `render`.
 import { useCallback, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { leftToBrowser, useContextMenu } from './context-menu.ts';
+import { goesNoFurther } from './parts.ts';
 
 /** What `render` draws a place's link from. */
 export type PlaceState = { id: string; href: string; current: boolean };
@@ -69,7 +70,7 @@ export function useLinksKeepMenu(): (event: ReactMouseEvent<HTMLElement> | React
     const link = at.closest('a[href]');
     if (!link || event.defaultPrevented || registered(at, link)) return false;
     leftToBrowser.add(event.nativeEvent);
-    if (event.type === 'contextmenu') event.stopPropagation();
+    if (event.type === 'contextmenu') goesNoFurther(event);
     return true;
   };
 }

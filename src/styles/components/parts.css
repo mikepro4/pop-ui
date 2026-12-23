@@ -52,9 +52,45 @@
     }
   }
 
+  /* The Spinner's twin, for work whose share is known: the same ring, its track under it all round and what has come
+     filling it clockwise from the top. */
+  .pu-ring {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    vertical-align: -0.15em;
+
+    &[data-size="sm"] {
+      width: var(--pu-icon-sm);
+      height: var(--pu-icon-sm);
+    }
+
+    &[data-size="lg"] {
+      --pu-ring-line: 2px;
+
+      width: var(--pu-icon-lg);
+      height: var(--pu-icon-lg);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: var(--pu-radius-round);
+      corner-shape: round;
+      background: conic-gradient(currentColor calc(var(--pu-ready-share) * 1turn), var(--pu-ring-track) 0);
+      mask: radial-gradient(farthest-side, transparent calc(100% - var(--pu-ring-line) - 0.25px), #000 calc(100% - var(--pu-ring-line) + 0.25px));
+    }
+  }
+
   /* A contrast theme takes a ground's own colour away, and the ring is one: it is drawn in the theme's text. */
   @media (forced-colors: active) {
-    .pu-spinner::before {
+    .pu-spinner::before,
+    .pu-ring::before {
       forced-color-adjust: none;
       color: CanvasText;
     }

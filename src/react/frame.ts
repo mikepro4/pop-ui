@@ -22,8 +22,10 @@ import {
   type Ref,
 } from 'react';
 import { FIT, FrameContext, geometryOf, holdView, zoomAbout, type Mods, type View } from './frame-view.ts';
+import { wasAnswered } from './hold.ts';
 import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
+import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { keepTyped } from './typing.ts';
@@ -56,7 +58,8 @@ export type FrameProps = {
   foot?: ReactNode;
   /** The handles. */
   children?: ReactNode;
-  /** The menu of the picture where no handle is. */
+  /** The menu of the picture, and of a handle on it that has none of its own. With none, or no line in it, a press is for
+   *  what is round the frame; the browser's never shows on a picture. */
   menu?: readonly MenuEntry[] | false;
   /** Its accessible name when the title is not enough. */
   label?: string;
@@ -101,6 +104,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
   const reason = typeof disabled === 'string' ? disabled : undefined;
   const latest = useLatest({ props, view, size });
   const menuAt = useMenuPlace();
+  const lines = menu && menu.length ? menu : null;
 
   // The picture's laid-out size (not as a transform draws it), measured now and whenever it changes.
   useBrowserLayoutEffect(() => {
@@ -262,12 +266,13 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
   const empty = (target: EventTarget | null): boolean => !(target instanceof Element && target.closest('.pu-handle'));
 
   const hold = useLongPress((at) => menuAt.open({ x: at.x, y: at.y, how: at.pointerType === 'mouse' ? 'pointer' : 'hold' }), {
-    // On a handle, or with no menu, the hold is not the picture's: it is let go by, for the handle or for what is round
-    // the frame. Whoever answers it, a press held this long is no press on the picture as it lifts.
+    // With no menu, or in text being typed over the picture, the hold is not the picture's: it is let go by, for what is
+    // round the frame. Whoever answers it, a press held this long is no press on the picture as it lifts.
     accept: (at) => {
       pressed.current = null;
-      return Boolean(menu && menu.length) && empty(at.target);
+      return Boolean(lines) && !typedFieldAt(at.target);
     },
+    yieldInside: true,
   });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -281,7 +286,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     hold.handlers.onPointerUp(event);
     const p = pressed.current;
     pressed.current = null;
-    if (!p || p.id !== event.pointerId || hold.fired.current) return;
+    if (!p || p.id !== event.pointerId || wasAnswered(p.id)) return;
     const at = ownPixels(event);
     if (Math.hypot(at.x - p.x, at.y - p.y) > (p.touch ? 8 : PRESS_SLOP)) return;
     // The picture hears its press as it lifts, before any click: what is typed anywhere but where it was pressed (in a
@@ -296,7 +301,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
     if (event.defaultPrevented || !root.current?.contains(target)) return;
     const onHandle = Boolean(target.closest?.('.pu-handle'));
     const inPicture = Boolean(box.current?.contains(target));
-    if (isMenuKey(event) && menu && (inPicture || target === root.current) && !onHandle) {
+    if (isMenuKey(event) && lines && (inPicture || target === root.current)) {
       event.preventDefault();
       menuAt.open(placeAt(box.current ?? event.currentTarget));
       return;
@@ -358,8 +363,11 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
         },
         onPointerLeave: hold.handlers.onPointerLeave,
         onContextMenu: (event: Parameters<typeof hold.handlers.onContextMenu>[0]) => {
-          event.preventDefault();
-          if (menu && empty(event.target)) hold.handlers.onContextMenu(event);
+          // A press that asks for a menu is none on the picture. A handle's own menu has answered; text being typed is a field's.
+          pressed.current = null;
+          if (event.defaultPrevented || typedFieldAt(event.target as Element)) return;
+          if (lines) hold.handlers.onContextMenu(event);
+          else neverTheBrowsers(event, true);
         },
         onDoubleClick: (event: { target: EventTarget; clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; metaKey: boolean }) => {
           // A finger's double tap is told by the touch view: the browser's own dblclick after it is not a second one.
@@ -396,7 +404,7 @@ export function FrameBase(props: FrameProps & FrameInside): JSX.Element {
       well,
       reason ? h('p', { className: 'pu-frame__reason' }, reason) : null,
       foot ? h('div', { className: 'pu-frame__foot' }, foot) : null,
-      menuAt.place && menu ? partMenu(menu, menuAt.place, messages.menuOf(label ?? title), box.current, menuAt.close) : null,
+      menuAt.place && lines ? partMenu(lines, menuAt.place, messages.menuOf(label ?? title), box.current, menuAt.close) : null,
     ),
   );
 }

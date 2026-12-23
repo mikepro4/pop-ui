@@ -26,7 +26,9 @@ import {
 import { CopyIcon, CurveIcon, DistributeHorizontalIcon, EyeIcon, EyeOffIcon, LockIcon, PlusIcon, SplitIcon, TrashIcon, UnlockIcon } from '../icons/icons.ts';
 import { colourOfLight, fieldAt, hexOfColour, lightsToFrame, outlineOf, sequenceStops, type Light, type LightsValue, type Place } from '../lights/field.ts';
 import { announce } from './announce.ts';
+import { keepPressKeys, pressKeys } from './button.ts';
 import { useCommitHold } from './commit-hold.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { isRtl } from './float.ts';
 import { FrameBase } from './frame.ts';
 import { FrameContext, type FrameGeometry, type Mods } from './frame-view.ts';
@@ -1309,7 +1311,7 @@ function Numbers(props: NumbersProps): JSX.Element {
         value.reading === 'paint' ? swatchRow(words.ground, 'ground', hexOfColour(value.ground, 'ground')) : null,
         h(
           'button',
-          { key: 'advanced', type: 'button', className: 'pu-lights__fold', 'aria-expanded': open, onClick: () => setOpen((o) => !o) },
+          { key: 'advanced', type: 'button', className: 'pu-lights__fold', ...pressKeys, 'aria-expanded': open, onClick: () => setOpen((o) => !o) },
           h('span', { className: 'pu-lights__fold-mark', 'aria-hidden': true }),
           words.advanced,
         ),
@@ -1341,12 +1343,13 @@ const Reading = memo(function Reading(props: { value: LightsValue['reading']; wo
           tabIndex: props.value === option ? 0 : -1,
           onClick: () => props.value !== option && props.onChange.current(option),
           onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return keepPressKeys(event);
             event.preventDefault();
             const next = option === 'sequence' ? 'paint' : 'sequence';
             props.onChange.current(next);
             refs.current.get(next)?.focus();
           },
+          onKeyUp: keepPressKeys,
         },
         option === 'sequence' ? props.words.sequence : props.words.paint,
       ),
@@ -1751,7 +1754,6 @@ export function Lights(props: LightsProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
     if (!root.current?.contains(target) || isTyping(target) || target.closest('[role="menu"]')) return;
-    const command = event.metaKey || event.ctrlKey;
     const is = askKeys(event.nativeEvent, target.ownerDocument);
     const lightId = target.getAttribute('data-light');
     if (is('⌘ A')) {
@@ -1760,7 +1762,7 @@ export function Lights(props: LightsProps): JSX.Element {
     } else if (is('⌘ D')) {
       event.preventDefault();
       duplicate(targets(lightId ?? undefined));
-    } else if ((event.key === 'Backspace' || event.key === 'Delete') && !command && !event.defaultPrevented) {
+    } else if (isDeleteKey(event) && !event.defaultPrevented) {
       const list = targets(lightId ?? undefined);
       if (!list.length) return;
       event.preventDefault();

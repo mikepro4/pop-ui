@@ -10,13 +10,16 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import type { TimeClock } from '../time/types.ts';
 
+import { pressKeys } from './button.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu } from './menu.ts';
+import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords, type TimelineWords } from './timeline-messages.ts';
 import { FoldStrip } from './fold-strip.ts';
@@ -224,6 +227,9 @@ export function Transport(props: TransportProps): JSX.Element {
         latest.current.tl?.show(s.from);
         write(s.from);
       },
+      onLapse() {
+        scrub.current = null;
+      },
     })),
   );
   useEffect(() => () => drag.dispose(), [drag]);
@@ -275,7 +281,7 @@ export function Transport(props: TransportProps): JSX.Element {
       kind: 'label',
       children: h(
         'button',
-        { type: 'button', className: 'pu-transport__play', 'aria-label': playName, 'aria-keyshortcuts': 'Space', 'data-play': state, 'data-pu-play': where, onClick: press },
+        { type: 'button', className: 'pu-transport__play', ...pressKeys, 'aria-label': playName, 'aria-keyshortcuts': 'Space', 'data-play': state, 'data-pu-play': where, onClick: press },
         timeGlyph(look.icon),
         look.ring ? h(Ring, { share: ready?.share ?? 0 }) : null,
       ),
@@ -285,7 +291,7 @@ export function Transport(props: TransportProps): JSX.Element {
     ? h(Menu, {
         label: words.speed,
         items: RATES.map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: r === rate, onSelect: () => onRate(r) })),
-        trigger: h('button', { type: 'button', className: 'pu-transport__speed', 'aria-label': `${words.speed}: ${rate}×`, 'data-pu-speed': '' }, `${rate}×`),
+        trigger: h('button', { type: 'button', className: 'pu-transport__speed', ...pressKeys, 'aria-label': `${words.speed}: ${rate}×`, 'data-pu-speed': '' }, `${rate}×`),
       })
     : null;
 
@@ -346,7 +352,8 @@ export function Transport(props: TransportProps): JSX.Element {
       'data-playing': playing || undefined,
       'data-loop': loop || undefined,
       'data-pu-transport': '',
-      onContextMenu: tl ? undefined : (event: { preventDefault(): void }) => event.preventDefault(),
+      // Alone it has no menu: a right click is for what is round it (in its clock, the field's), and never the browser's.
+      onContextMenu: tl ? undefined : (event: ReactMouseEvent<HTMLElement>) => void (typedFieldAt(event.target as Element) || neverTheBrowsers(event, true)),
     },
     !settled || !touch ? h('div', { className: 'pu-transport__desk' }, desk()) : null,
     !settled || touch ? h('div', { className: 'pu-transport__strip' }, strip()) : null,

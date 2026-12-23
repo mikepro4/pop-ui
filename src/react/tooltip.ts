@@ -54,8 +54,11 @@ export type TooltipLine = string | { words: string; keys?: string; otherKeys?: s
 
 /** Along a row: how long after the last tooltip went the next one still shows without a wait. */
 const WARM_MS = 400;
-/** The tooltips showing now, and when the last one went: shared by every tooltip of the page. */
-const row = { showing: 0, wentAt: Number.NEGATIVE_INFINITY };
+/** The tooltips showing now, and when the last one went: shared by every tooltip of the page. And where a control was
+ *  pressed last: what comes under a pointer that has not moved since (a window that opens there) was not pointed at. */
+const row: { showing: number; wentAt: number; pressed: { x: number; y: number } | null } = { showing: 0, wentAt: Number.NEGATIVE_INFINITY, pressed: null };
+/** Whether the pointer is where it pressed. (An event a program makes is taken at its word.) */
+const hasStayed = ({ isTrusted, clientX, clientY }: PointerEvent): boolean => isTrusted && row.pressed?.x === clientX && row.pressed.y === clientY;
 const clock = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 const warm = (): boolean => row.showing > 0 || clock() - row.wentAt < WARM_MS;
 
@@ -77,7 +80,8 @@ export function sideOf(side: Side | 'start' | 'end', rtl: boolean): Side {
   return side;
 }
 
-function byKeyboard(el: Element): boolean {
+/** Whether an element has the focus from the keyboard, as the browser tells it. */
+export function byKeyboard(el: Element): boolean {
   try {
     return el.matches(':focus-visible');
   } catch {
@@ -118,12 +122,18 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     };
     const over = (event: PointerEvent): void => {
       const from = event.relatedTarget as Node | null;
-      if (event.pointerType === 'touch' || (from && el.contains(from))) return;
+      if (event.pointerType === 'touch' || (from && el.contains(from)) || hasStayed(event)) return;
       ask(false);
     };
     const out = (event: PointerEvent): void => {
       const to = event.relatedTarget as Node | null;
-      if (!to || !el.contains(to)) drop();
+      if (to && el.contains(to)) return;
+      if (!hasStayed(event)) row.pressed = null;
+      drop();
+    };
+    const down = (event: PointerEvent): void => {
+      row.pressed = { x: event.clientX, y: event.clientY };
+      drop();
     };
     const focusIn = (event: FocusEvent): void => {
       if (event.target instanceof Element && byKeyboard(event.target)) ask(true);
@@ -135,7 +145,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const events: [string, EventListener][] = [
       ['pointerover', over as EventListener],
       ['pointerout', out as EventListener],
-      ['pointerdown', drop],
+      ['pointerdown', down as EventListener],
       ['focusin', focusIn as EventListener],
       ['focusout', focusOut as EventListener],
     ];

@@ -28,8 +28,8 @@ export function textKeeps(text: Element, press: KeyFacts, platform: Platform): b
 
 const role = (...names: string[]): string => names.map((name) => `[role="${name}"]`).join(', ');
 const LINK = 'a[href], area[href]';
-/** Pressed by Space and ↵. */
-const PRESSED = `button, input, select, summary, audio[controls], video[controls], ${LINK}, ${role('button', 'checkbox', 'radio', 'switch', 'link', 'tab', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio')}`;
+/** Pressed by Space and ↵. A slider that is drawn on a button is moved, and has no use for either. */
+const PRESSED = `button:not([role="slider"]), input, select, summary, audio[controls], video[controls], ${LINK}, ${role('button', 'checkbox', 'radio', 'switch', 'link', 'tab', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio')}`;
 /** Moved by the keys that step. */
 const STEPPED = `input[type="range"], input[type="radio"], audio[controls], video[controls], ${role('slider', 'spinbutton')}`;
 /** Takes letters and figures though it is no text: a list goes to the line they begin, a date is written with them. */

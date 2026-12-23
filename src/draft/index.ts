@@ -81,11 +81,13 @@ export { StyleTiles } from '../react/style-tiles.ts';
 export type { StyleItem, StyleTilesProps } from '../react/style-tiles.ts';
 export { Card } from '../react/card.ts';
 export type { CardProps } from '../react/card.ts';
+export { BeforeAfter } from '../react/before-after.ts';
+export type { BeforeAfterProps } from '../react/before-after.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';
-export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryView } from '../react/library-browser.ts';
-export type { LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
+export type { LibraryAnswer, LibraryBrowserProps, LibraryItem, LibraryKind, LibraryMoreState, LibraryPictureState, LibraryView } from '../react/library-browser.ts';
+export type { LibraryControl, LibraryControls, LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
 export { useOverlay } from '../react/use-overlay.ts';
 export type { OverlayOptions } from '../react/use-overlay.ts';
 export { RestOptions } from '../react/rest-options.ts';
@@ -163,6 +165,28 @@ export { JobRows } from '../react/job-rows.ts';
 export type { Job, JobRowsProps, JobState } from '../react/job-rows.ts';
 export { CHAT_MESSAGES } from '../react/chat-messages.ts';
 export type { ChatMessages } from '../react/chat-messages.ts';
+// What is typed in it: the field a message is written in, with what goes with it.
+export { Composer } from '../react/composer.ts';
+export type { ComposerProps, ComposerSend } from '../react/composer.ts';
+// Over it, the next steps that came with an answer.
+export { Suggestions } from '../react/suggestions.ts';
+export type { SuggestionsProps } from '../react/suggestions.ts';
+// Beside Send, or in a head: who answers.
+export { AnswererChip } from '../react/answerer-chip.ts';
+export type { AnswererChipProps, AnswererState } from '../react/answerer-chip.ts';
+// In a chat's place, or anywhere: a few steps to take before something works.
+export { StepsCard } from '../react/steps-card.ts';
+export type { CardStep, CardStepState, StepsCardProps } from '../react/steps-card.ts';
+// And the window all of it stands in: a column of the page, a window over it, folded to its field, or a sheet.
+export { Chat } from '../react/chat.ts';
+export type { ChatBounds, ChatDock, ChatHousing, ChatPlace, ChatProps } from '../react/chat.ts';
+// The round button it can be folded to, and by itself in a page that keeps its chat elsewhere.
+export { ChatButton } from '../react/chat-button.ts';
+export type { ChatButtonProps, ChatButtonState } from '../react/chat-button.ts';
+
+// The chats there are: a search, New chat, and rows in groups, each opened, renamed, pinned and taken away.
+export { ChatList } from '../react/chat-list.ts';
+export type { ChatGroup, ChatListProps, ChatSummary } from '../react/chat-list.ts';
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
 // when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
 // out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):
@@ -217,6 +241,28 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// What a large piece still waits for: a store that every loader tells, the badge and the list that read it, and the ring
+// for any part that knows its share. The store needs neither React nor a page. Their words are FEEDBACK_MESSAGES,
+// replaced through MessagesProvider's `feedback`.
+export { createReadiness } from '../react/readiness-store.ts';
+export type { Need, NeedState, Readiness, ReadinessOptions, ReadinessSnapshot } from '../react/readiness-store.ts';
+export { useReadiness } from '../react/use-readiness.ts';
+export { ReadinessBadge } from '../react/readiness-badge.ts';
+export type { ReadinessBadgeProps } from '../react/readiness-badge.ts';
+export { ReadinessList } from '../react/readiness-list.ts';
+export type { ReadinessKind, ReadinessListProps } from '../react/readiness-list.ts';
+export { ProgressRing } from '../react/progress-ring.ts';
+export type { ProgressRingProps } from '../react/progress-ring.ts';
+export { FEEDBACK_MESSAGES } from '../react/feedback-messages.ts';
+export type { FeedbackMessages } from '../react/feedback-messages.ts';
+// The command palette: one field over the window for doing and going, over the commands of the menus' registry and whatever else the
+// application lists. Its words are COMMAND_MESSAGES, replaced through MessagesProvider's `overlays` with the other surfaces'. With it,
+// how well a row answers what is typed, a sum with nothing in it of React or of a page.
+export { CommandPalette } from '../react/command-palette.ts';
+export type { CommandPaletteProps, PaletteItem, PaletteSource } from '../react/command-palette.ts';
+export { scorePaletteItem } from '../react/command-find.ts';
+export { COMMAND_MESSAGES } from '../react/command-messages.ts';
+export type { CommandMessages } from '../react/command-messages.ts';
 // The whole film: its scenes on one strip under their acts, in a Timeline in place of its rows or alone; where a
 // moment stands on that strip, as pure functions; and the whole length as a map with a window over the part in view, of
 // a film's scenes, of a Timeline's lanes or of your own. Their words are SCENES_MESSAGES, replaced through
@@ -247,3 +293,26 @@ export type { ScrollbarsProps } from '../react/scrollbars.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';
+// A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
+// it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
+// groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
+export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
+export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, HowSeen } from '../react/canvas-view.ts';
+export { createBoxHitTest, outermost } from '../react/hit-test.ts';
+export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
+export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
+export type { Area, Look, Size } from '../react/canvas-math.ts';
+export { SelectionBox } from '../react/selection-box.ts';
+export type { SelectionBoxProps } from '../react/selection-box.ts';
+export { TurnHandle } from '../react/turn-handle.ts';
+export type { TurnHandleProps } from '../react/turn-handle.ts';
+export { invertTransform, transformBox } from '../react/canvas-transform.ts';
+export type { HandleAt, Transform } from '../react/canvas-transform.ts';
+export type { HowChosen } from '../react/press-rules.ts';
+// What a part that stands on a picture beside these is written to: what lines a box up as it is moved, and who a press is
+// offered to. Types alone: how such a part is given to the picture is POP UI's own so far.
+export type { SnapEdge, SnapEdges, Snapper } from '../react/canvas-snap.ts';
+export type { Cursor, Grab, Spot, Taker } from '../react/canvas-press.ts';
+export type { MenuPlace } from '../react/part-menu.ts';
+export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
+export type { CanvasMessages } from '../react/canvas-messages.ts';

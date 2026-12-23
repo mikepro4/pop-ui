@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from '../icons/icons.ts';
+import { keepPressKeys } from './button.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
@@ -40,7 +41,7 @@ import { Glyph } from './glyphs.ts';
 import { useLayer } from './layers.ts';
 import { useTypeahead } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
-import { drawIcon, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
+import { drawIcon, goesNoFurther, joinRefs, useBrowserLayoutEffect, type Align, type IconLike } from './parts.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import { Tooltip } from './tooltip.ts';
 import type { ValueEvents } from './types.ts';
@@ -144,7 +145,8 @@ const Line = memo(function Line(props: LineProps): JSX.Element {
     h('span', { className: 'pu-menu__mark', 'aria-hidden': true }, tick),
     why ? h('span', { id: `${id}-why`, hidden: true }, why) : null,
   );
-  return why ? h(Tooltip, { label: why, kind: 'label', side: tipSide, children: line }) : line;
+  // Round it at all times, quiet without a reason: one put round it later would draw it anew.
+  return h(Tooltip, { label: why ?? '', kind: 'label', side: tipSide, ...(why ? {} : { open: false }), children: line });
 });
 
 type LinesProps = {
@@ -174,13 +176,12 @@ function Lines(props: LinesProps): JSX.Element {
   const left = found(entries, query);
   const place = new Map(left.map((index, k) => [index, k + 1]));
   const icons = entries.some((entry) => isOption(entry) && entry.icon !== undefined);
-  // The entries as they stand, gathered by the label above them: a reader hears a group by its name.
+  // The entries as they stand, gathered by the label above them, up to a separator: a reader hears a group by its name.
   const groups: { label: string | undefined; index: number; nodes: ReactNode[] }[] = [{ label: undefined, index: -1, nodes: [] }];
   entries.forEach((entry, index) => {
-    const nodes = groups.at(-1)!.nodes;
     if (isOption(entry)) {
       if (!place.has(index)) return;
-      nodes.push(
+      groups.at(-1)!.nodes.push(
         h(Line, {
           key: entry.value,
           id: lineId(listId, index),
@@ -196,11 +197,14 @@ function Lines(props: LinesProps): JSX.Element {
         }),
       );
     } else if (entry.type === 'label') groups.push({ label: entry.label, index, nodes: [] });
-    // Among what a search leaves there are no parts to separate.
-    else if (!query.trim()) nodes.push(h('div', { key: `s${index}`, role: 'presentation', className: sheet ? 'pu-sheetmenu__separator' : 'pu-menu__separator' }));
+    else {
+      if (groups.at(-1)!.label !== undefined) groups.push({ label: undefined, index, nodes: [] });
+      // Among what a search leaves there are no parts to separate.
+      if (!query.trim()) groups.at(-1)!.nodes.push(h('div', { key: `s${index}`, role: 'presentation', className: sheet ? 'pu-sheetmenu__separator' : 'pu-menu__separator' }));
+    }
   });
   const drawn = groups.map((group): ReactNode => {
-    if (group.label === undefined) return h(Fragment, { key: 'top' }, group.nodes);
+    if (group.label === undefined) return h(Fragment, { key: group.index }, group.nodes);
     if (!group.nodes.length) return null;
     const id = `${lineId(listId, group.index)}-label`;
     return h(
@@ -533,7 +537,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     };
     const press = key === 'Enter' || key === ' ';
     if (!open) {
-      if (off || loading || event.metaKey || event.ctrlKey || !(press || key === 'ArrowDown' || key === 'ArrowUp')) return;
+      if (event.metaKey || event.ctrlKey || !(press || key === 'ArrowDown' || key === 'ArrowUp')) return;
+      // Off, it takes the key that would press it all the same, as any button does.
+      if (off || loading) return keepPressKeys(event);
       take();
       if (!event.repeat) openList(true);
       return;
@@ -563,7 +569,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
     } else if (key.length === 1 && plainKey) {
       if (typing) {
         // Typed into the search field, and heard by nothing else.
-        event.stopPropagation();
+        goesNoFurther(event);
         return;
       }
       take();

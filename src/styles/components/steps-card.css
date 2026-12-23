@@ -1,0 +1,218 @@
+/*
+ * StepsCard: the steps that something still wants before it works, on a raised ground that is softly lit from above. From
+ * the top: the application's picture, what to do and a line under it, the steps in rows, a quiet foot; as much between
+ * two of them as round them all. Colour is kept for how a step stands, which is also read without it: from its number or
+ * its tick, and from its words.
+ *
+ *   done      a tick on a soft circle of what went well, its words one ink back
+ *   next      the row on a tint of the accent, its number on the accent, its button (or what waits) under its words, so
+ *             that these keep the card's width
+ *   to come   its number on a grey circle, its words in ink 3
+ *   all done  the light in the colour of what went well; the steps have gone
+ *
+ * A step takes no hover: only its button does.
+ */
+
+@layer pop-ui.components {
+  .pu-stepscard {
+    --pu-stepscard-light: var(--pu-accent);
+    /* A line of its words, and one of its small ones: whole pixels, and with a step's number an even rest. */
+    --pu-stepscard-line: max(18px, var(--pu-type) + 5px);
+    --pu-stepscard-small: calc(var(--pu-type-sm) + 5px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--pu-stepscard-pad);
+    min-width: 0;
+    padding: var(--pu-stepscard-pad);
+    border-radius: var(--pu-radius-3xl);
+    background:
+      radial-gradient(120% 90px at 50% 0, color-mix(in srgb, var(--pu-stepscard-light) var(--pu-stepscard-glow), transparent), transparent 72%),
+      var(--pu-ground-raised);
+    box-shadow: inset 0 0 0 1px var(--pu-line);
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-body) var(--pu-type) / var(--pu-stepscard-line) var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  /* It has the keyboard where its button has gone and there is no other. */
+  .pu-stepscard:focus-visible {
+    box-shadow: var(--pu-focus-ring);
+  }
+
+  /* Words of the other direction stand on the card's side, beside their number. */
+  .pu-stepscard [dir="auto"] {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+
+  .pu-stepscard[data-done] {
+    --pu-stepscard-light: var(--pu-success);
+  }
+
+  .pu-stepscard__picture {
+    display: grid;
+    justify-items: center;
+    max-height: 72px;
+    overflow: hidden;
+  }
+
+  .pu-stepscard__picture > :where(img, svg, video, canvas, picture) {
+    display: block;
+    max-width: 100%;
+    max-height: inherit;
+    object-fit: contain;
+  }
+
+  .pu-stepscard__head {
+    display: grid;
+    gap: 3px;
+  }
+
+  .pu-stepscard__title {
+    color: var(--pu-ink-1);
+    font-size: calc(var(--pu-type) + 2px);
+    font-weight: var(--pu-weight-title);
+    line-height: calc(var(--pu-stepscard-line) + 2px);
+  }
+
+  .pu-stepscard__steps {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pu-stepscard__step {
+    display: grid;
+    grid-template-columns: var(--pu-stepscard-number) minmax(0, 1fr);
+    gap: 6px 10px;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: 6px 8px;
+    border-radius: var(--pu-radius-xl);
+  }
+
+  .pu-stepscard__step[data-state="next"] {
+    background: color-mix(in srgb, var(--pu-accent) var(--pu-stepscard-next), transparent);
+  }
+
+  .pu-stepscard__number {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--pu-stepscard-number);
+    height: var(--pu-stepscard-number);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-fill-2);
+    color: var(--pu-ink-3);
+    /* (An even rest over and under the line: the figure stands in the circle's middle.) */
+    font: var(--pu-weight-title) var(--pu-type-sm) / calc(var(--pu-type-sm) + 1px) var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* In the middle of the first two lines, however many there are. */
+  .pu-stepscard__step:has(> .pu-stepscard__text > .pu-stepscard__more) > .pu-stepscard__number {
+    align-self: start;
+    margin-block-start: calc((var(--pu-stepscard-line) + var(--pu-stepscard-small) - var(--pu-stepscard-number)) / 2);
+  }
+
+  [data-state="done"] > .pu-stepscard__number {
+    background: color-mix(in srgb, var(--pu-success) 22%, transparent);
+    color: var(--pu-success);
+  }
+
+  [data-state="next"] > .pu-stepscard__number {
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+  }
+
+  .pu-stepscard__number > svg {
+    display: block;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+  }
+
+  .pu-stepscard__text {
+    display: grid;
+    min-width: 0;
+  }
+
+  .pu-stepscard__name {
+    color: var(--pu-ink-1);
+    font-weight: var(--pu-weight-title);
+  }
+
+  .pu-stepscard__more {
+    font-size: var(--pu-type-sm);
+    line-height: var(--pu-stepscard-small);
+  }
+
+  [data-state="done"] > .pu-stepscard__text > .pu-stepscard__name {
+    color: var(--pu-ink-2);
+  }
+
+  [data-state="to-come"] > .pu-stepscard__text > .pu-stepscard__name,
+  .pu-stepscard__step:not([data-state="next"]) > .pu-stepscard__text > .pu-stepscard__more {
+    color: var(--pu-ink-3);
+  }
+
+  /* Its place among the steps: heard, not seen. */
+  .pu-stepscard__said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pu-stepscard__action,
+  .pu-stepscard__aside {
+    grid-column: 2;
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pu-stepscard__action > .pu-button__word {
+    overflow: hidden;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+  }
+
+  .pu-stepscard__foot {
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    line-height: var(--pu-stepscard-small);
+  }
+
+  .pu-stepscard__foot > svg {
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    margin-inline-end: 6px;
+    vertical-align: -0.2em;
+  }
+
+  @media (forced-colors: active) {
+    .pu-stepscard {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-stepscard__number {
+      border: 1px solid CanvasText;
+      color: CanvasText;
+    }
+
+    [data-state="next"] > .pu-stepscard__number {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}

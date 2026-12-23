@@ -36,7 +36,25 @@ test('the edge: a target in the gap, 12 px short of each end, 6 px (24 under tou
 });
 
 test('the phone bar’s title and its state are one 44 px target', () => {
-  assert.equal(decl('& > .pu-topbar__title', 'min-block-size'), 'var(--pu-target)');
+  assert.equal(decl('& .pu-topbar__title', 'min-block-size'), 'var(--pu-target)');
+  // The state lies over the name's button: a press goes through its words, and not through a control of its own there.
+  assert.equal(decl('.pu-topbar__under', 'pointer-events'), 'none');
+  assert.equal(decl('& :is(button, a[href], input, [role="button"])', 'pointer-events'), 'auto');
+  // Each leaves the other its line, in the same terms: the name's own size over, the state's under.
+  assert.equal(decl('.pu-topbar__under', 'margin-block-start'), 'calc(1.2 * var(--pu-type-title))');
+  assert.equal(decl('&[data-under] > .pu-topbar__title', 'padding-block-end'), 'calc(1.2 * var(--pu-type-sm))');
+});
+
+test('with no main menu, what stands first in the bar begins where the mark in its button does', () => {
+  const first = [decl('.pu-topbar__menu', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__logo', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__place:first-child', 'padding-inline-start')];
+  assert.deepEqual(first, ['4px', '4px', '4px']);
+});
+
+test('Add… off: 40%, GrayText in a contrast theme, and it answers neither the pointer nor a press', () => {
+  assert.equal(decl('&[data-disabled]', 'opacity'), '0.4');
+  const add = blocks.filter((b) => b.path.some((p) => p.includes('.pu-topbar__add')));
+  for (const b of add) for (const sel of selectors(b.prelude)) if (/:(hover|active)/.test(sel)) assert.ok(sel.endsWith(':not([data-disabled])'), sel);
+  assert.equal(decl('.pu-topbar__add[data-disabled]', 'color', /forced-colors/), 'GrayText');
 });
 
 test('a contrast theme: the edge in hand, the chosen tab and the rails keep the system’s colours', () => {
