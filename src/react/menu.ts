@@ -174,6 +174,7 @@ function MenuList(props: ListProps): JSX.Element {
     surface: () => panel.current,
     opener: () => props.opener(),
     beside: () => props.standsAt?.(),
+    keys: true,
     escape: () => back(),
     outside: () => dismiss(),
   });

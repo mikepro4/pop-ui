@@ -1,7 +1,8 @@
 // Which keys a text being typed in keeps to itself, on a Mac and elsewhere: what writes, moves the caret, chooses or
-// takes text away. A field stops these on their way to the application; every other key and chord (⌘ S, ⌘ K, a function
-// key) goes on. One table for each kind of keyboard, by the keys held beside the one pressed.
-import type { Platform } from './match-keys.ts';
+// takes text away, and undo and redo while there is something of its own to take back (the field knows). A field stops these
+// on their way to the application; every other key and chord (⌘ S, ⌘ K, a function key) goes on. One table for each kind of
+// keyboard, by the keys held beside the one pressed.
+import { withAltGr, type Platform } from './match-keys.ts';
 
 export type TextPress = {
   key: string;
@@ -25,9 +26,9 @@ const MAC: Readonly<Record<string, RegExp>> = {
   '⇧': WRITES,
   '⌥': WRITES,
   '⌥⇧': WRITES,
-  '⌘': only(`${EDITS}|[acxv]`),
+  '⌘': only(`${EDITS}|[acxvz]`),
   // ⇧ chooses as it goes; ⇧ ⌘ V and ⌥ ⇧ ⌘ V paste without the look.
-  '⇧⌘': only(`${EDITS}|v`),
+  '⇧⌘': only(`${EDITS}|[vz]`),
   '⌥⇧⌘': only('v'),
   // A Mac's text also moves and cuts by ⌃ and a letter (⌃ A, ⌃ E, ⌃ K…).
   '⌃': only(`${EDITS}|[abdefhknoptvy]`),
@@ -39,8 +40,8 @@ const ELSEWHERE: Readonly<Record<string, RegExp>> = {
   '': new RegExp(`${WRITES.source}|^Insert$`, 'u'),
   // ⇧ Insert pastes, ⇧ Delete cuts.
   '⇧': new RegExp(`${WRITES.source}|^Insert$`, 'u'),
-  '⌃': only(`${EDITS}|Insert|[acxv]`),
-  '⌃⇧': only(`${EDITS}|v`),
+  '⌃': only(`${EDITS}|Insert|[acxvyz]`),
+  '⌃⇧': only(`${EDITS}|[vz]`),
   '⌥': only('Backspace'),
 };
 
@@ -53,8 +54,8 @@ function nameOf(press: TextPress): string {
 
 /** Whether the key is the text's. */
 export function keepsKey(press: TextPress, platform: Platform): boolean {
-  // The right-hand Alt of many keyboards writes a sign, and is told as Ctrl and Alt together.
-  if (press.getModifierState?.('AltGraph') && press.key.length === 1) return true;
+  // A sign written with AltGr is the text's, whatever is held to write it.
+  if (withAltGr(press, platform) && press.key.length === 1) return true;
   const held = `${press.ctrlKey ? '⌃' : ''}${press.altKey ? '⌥' : ''}${press.shiftKey ? '⇧' : ''}${press.metaKey ? '⌘' : ''}`;
   const row = (platform === 'mac' ? MAC : ELSEWHERE)[held];
   return row !== undefined && row.test(nameOf(press));

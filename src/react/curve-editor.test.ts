@@ -210,7 +210,7 @@ test('F9 eases the chosen keys; H holds and H again puts them back; ⇧ 3 the sp
   assert.equal(keyOf(t.log.tracks(), 'b').ease, 'hold');
   await act(async () => key(b, 'keydown', 'h'));
   assert.equal(keyOf(t.log.tracks(), 'b').ease, before);
-  await act(async () => key(b, 'keydown', '#', { shiftKey: true }));
+  await act(async () => key(b, 'keydown', '#', { shiftKey: true, code: 'Digit3' }));
   assert.equal(t.root.getAttribute('data-mode'), 'speed');
   await act(async () => key(b, 'keydown', 'e'));
   assert.ok(!t.root.hasAttribute('data-library'));

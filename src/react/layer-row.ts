@@ -12,10 +12,12 @@ import { createElement as h, Fragment, useEffect, useId, useRef, type CSSPropert
 import { ChevronRightIcon, DiamondFilledIcon, EyeIcon, EyeOffIcon, LockIcon, SoloIcon, UnlockIcon } from '../icons/icons.ts';
 import { findWords, middleCut, type LayerKind, type LayerNode } from './layer-tree-model.ts';
 import { useLayersMessages, type LayersMessages } from './layers-messages.ts';
+import { keyboardOf } from './match-keys.ts';
 import type { MenuEntry } from './menu.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { Spinner } from './spinner.ts';
+import { keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -175,14 +177,18 @@ export function RenameField(props: { name: string; label: string; empty: 'cancel
       listed.begin(event.currentTarget, (event.nativeEvent as InputEvent).isComposing);
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-      // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types.
-      event.stopPropagation();
+      const { key, currentTarget: el, nativeEvent: press } = event;
       // While a composition is open (Japanese, Chinese, Korean input), ↵ and Esc are the input method's.
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Enter') {
+      const composing = press.isComposing || event.keyCode === 229;
+      const chord = press.metaKey || press.ctrlKey;
+      // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text keeps (⌘ S) is
+      // the application's, and goes on.
+      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))) event.stopPropagation();
+      if (composing) return;
+      if (key === 'Enter') {
         event.preventDefault();
-        keep(event.currentTarget);
-      } else if (event.key === 'Escape') {
+        keep(el);
+      } else if (key === 'Escape') {
         event.preventDefault();
         end(null);
       }

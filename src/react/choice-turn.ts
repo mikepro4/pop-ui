@@ -32,9 +32,9 @@ import { Glyph } from './glyphs.ts';
 import { holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
-import { ESC_BEFORE_TIPS, pressedAway, useLayer } from './layers.ts';
+import { endKey, ESC_BEFORE_TIPS, pressedAway, useLayer } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
@@ -293,7 +293,7 @@ export function ChoiceTurn(props: ChoiceTurnProps): JSX.Element {
           onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
             const { nativeEvent: press } = event;
             if (!some || event.defaultPrevented || event.repeat || press.isComposing || typedFieldAt(event.target as Element)) return;
-            if (!matchKeys(press, 'F', platformOf(event.currentTarget.ownerDocument))) return;
+            if (!matchKeys(press, 'F', keyboardOf(event.currentTarget.ownerDocument))) return;
             event.preventDefault();
             event.stopPropagation();
             open(true);
@@ -400,10 +400,11 @@ function Full({ home, name, note, count, ratio, close, goBack, land, children }:
     };
   }, []);
 
+  /** What is pressed here, or in what was opened from here, is not the page's too, which waits. */
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    // What is pressed here is not the page's too, which waits. (Esc goes on to the stack of layers.)
-    if (event.key !== 'Escape') event.stopPropagation();
-    holdTab(event, surface.current!);
+    endKey(event);
+    // Nor does what the turn is drawn in hear of it, from React. (Esc itself goes on, to the stack of layers.)
+    event.isPropagationStopped = () => true;
   };
 
   /** A press that is the dim's: what stood over the window (an option's menu) is closed by one, and no more. */
@@ -429,11 +430,11 @@ function Full({ home, name, note, count, ratio, close, goBack, land, children }:
   return createPortal(
     h(
       'div',
-      { ref: layer, className: 'pu-choice__layer', ...dim, onContextMenu: (event: ReactMouseEvent<HTMLElement>) => event.preventDefault() },
+      { ref: layer, className: 'pu-choice__layer', ...dim, onKeyDown, onContextMenu: (event: ReactMouseEvent<HTMLElement>) => event.preventDefault() },
       h('div', { className: 'pu-choice__scrim', 'aria-hidden': true }),
       h(
         'div',
-        { ref: surface, className: 'pu-choice__window', role: 'dialog', 'aria-modal': true, 'aria-label': name, tabIndex: -1, ...ownEvents({ onKeyDown, onKeyDownCapture: pressOnce }) },
+        { ref: surface, className: 'pu-choice__window', role: 'dialog', 'aria-modal': true, 'aria-label': name, tabIndex: -1, ...ownEvents({ onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => holdTab(event, surface.current!), onKeyDownCapture: pressOnce }) },
         h(
           'div',
           { className: 'pu-choice__head', [ESC_BEFORE_TIPS]: '', [ESC_WITH_PREVIEW]: '' },

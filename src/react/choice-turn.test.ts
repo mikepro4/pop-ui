@@ -4,11 +4,12 @@ import { dom, wheel } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, hover, mount, moveOnto, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useLayoutEffect, useRef, useState, type JSX } from 'react';
+import { act, createElement as h, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { ChoiceTurn, type ChoiceTurnProps } from './choice-turn.ts';
 import type { RestOption } from './rest-options.ts';
+import { useHistory, type History } from './use-history.ts';
 
 const doc = dom.document;
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
@@ -594,6 +595,44 @@ test('⇥ goes round inside the window, from an option reached by the arrows too
   typeKey(on(), 'f');
   dom.removeEventListener('keydown', listen as never);
   assert.deepEqual(page, []);
+});
+
+test('a key pressed there, or in a menu opened there, ends at its edge: neither the page nor what the turn stands in hears it, but for one held beside others and a release; ⌘ Z takes back what was done since it opened', () => {
+  const told: string[] = [];
+  const page = (event: KeyboardEvent): void => void told.push(`page ${event.type === 'keyup' ? 'up ' : ''}${event.key}`);
+  let history!: History;
+  function Editor(): JSX.Element {
+    history = useHistory({ keys: true });
+    return h('div', { onKeyDown: (event: ReactKeyboardEvent) => void told.push(`round ${event.key}`) }, h(Grounds, { onRefer() {} }));
+  }
+  const step = (label: string): void => act(() => void history.push({ label, undo: () => void told.push(`undone ${label}`), redo() {} }));
+  doc.documentElement.setAttribute('data-os', 'mac');
+  for (const type of ['keydown', 'keyup']) dom.addEventListener(type, page as never);
+  try {
+    mount(h(Editor));
+    typeKey(option('a'), 'j');
+    assert.deepEqual(told.splice(0), ['round j', 'page j']);
+    step('before');
+    act(() => option('a').focus());
+    typeKey(on(), 'f');
+    typeKey(on(), 'j');
+    typeKey(on(), 'z', { metaKey: true });
+    assert.deepEqual(told, []);
+    step('since');
+    typeKey(on(), 'z', { metaKey: true });
+    assert.deepEqual(told.splice(0), ['undone since']);
+    rightClick(option('b', over()!));
+    assert.deepEqual(lines(), ['Keep', 'Refer to this']);
+    typeKey(on(), 'Backspace');
+    assert.deepEqual(told, []);
+    typeKey(on(), 'Escape');
+    typeKey(on(), 'Shift');
+    fire(on(), new dom.KeyboardEvent('keyup', { bubbles: true, key: 'j' }));
+    assert.deepEqual(told, ['page Shift', 'page up j']);
+  } finally {
+    for (const type of ['keydown', 'keyup']) dom.removeEventListener(type, page as never);
+    doc.documentElement.removeAttribute('data-os');
+  }
 });
 
 test('the page under the window does not scroll: not by a wheel beside it, nor by one over pictures that have room', () => {

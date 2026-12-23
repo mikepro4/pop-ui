@@ -23,6 +23,8 @@ beforeEach((t) => {
 // is begun at once.
 useTestClock();
 
+// ⌘ is pressed here: the page is a Mac's.
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(cleanup);
 
 const TRACK = { label: 'Glow', look: 'track', min: 0, max: 2, step: 0.01, resetValue: 0, unit: 's' } as const;

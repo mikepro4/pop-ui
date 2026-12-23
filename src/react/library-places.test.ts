@@ -6,13 +6,15 @@ import { dom, turkishBrowser } from './dom.test-helper.ts';
 import { BOXES, KINDS, Page, RINGS, active, all, chips, chosen, field, got, heights, inView, item, key, q, room, scrollTo, scroller, tile, type, watchedSizes, type Props } from './library-page.test-helper.ts';
 import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, mock, test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, Fragment, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { byWords, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem } from './library-browser.ts';
 import { learn, NO_HEIGHTS, placesOf, type Heights } from './library-window.ts';
 
+// ⌘ is pressed here: the page is a Mac's.
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(() => cleanup());
 
 // ------------------------------------------------------------------------------------------------------- the chips

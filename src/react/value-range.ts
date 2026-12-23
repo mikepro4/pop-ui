@@ -7,6 +7,7 @@ import { createElement as h, Fragment, useId, useLayoutEffect, useMemo, useRef, 
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet } from './dial-sheet.ts';
 import { DialBase } from './dial.ts';
+import { askKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { MenuEntry } from './menu.ts';
 import { useNumbersMessages } from './numbers-messages.ts';
@@ -231,7 +232,7 @@ export function ValueRange(props: ValueRangeProps): JSX.Element {
           return;
         }
         // In a row K is the row's to hear; in this part's own sheet, drawn elsewhere, it is passed on.
-        if (dialForm && !off && (event.key === 'k' || event.key === 'K') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat) {
+        if (dialForm && !off && !event.repeat && askKeys(event.nativeEvent, event.currentTarget.ownerDocument)('K')) {
           event.preventDefault();
           row?.onKey();
           return;

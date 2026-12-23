@@ -32,6 +32,7 @@ import { IconButton } from './icon-button.ts';
 import { useInspectorMessages, type InspectorMessages } from './inspector-messages.ts';
 import { InspectorRail, type InspectorRailProps } from './inspector-rail.ts';
 import { SubjectTile, subjectWords, tabsFor, type InspectorSubject } from './inspector-subject.ts';
+import { askKeys } from './match-keys.ts';
 import { controlAt, typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { Panel, type PanelProps } from './panel.ts';
@@ -125,9 +126,9 @@ export function InspectorHousing<T extends string = string>(props: InspectorProp
   });
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (!search || event.key !== '/' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     // In a text (a name, a number's sum) it is a character.
-    if (event.nativeEvent.isComposing || typedFieldAt(event.target as Element)) return;
+    if (!search || event.defaultPrevented || typedFieldAt(event.target as Element)) return;
+    if (!askKeys(event.nativeEvent, event.currentTarget.ownerDocument)('/')) return;
     event.preventDefault();
     event.stopPropagation();
     find.slash.current = true;

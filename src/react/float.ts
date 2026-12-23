@@ -10,11 +10,23 @@ import { placeBeside, type Edges, type Placement, type Request } from './place.t
 /** The attributes a region sets for everything inside it, carried onto a floating part. */
 const SCOPE = ['data-theme', 'data-density', 'dir', 'lang'] as const;
 
+/** The nearest theme, density, direction and language in force at `from`, by their attributes. A part of many elements is
+ *  drawn with them from the start: given them once it stands, all of it is styled a second time. */
+export function scopeAt(from: Element | null | undefined): Record<string, string> {
+  const scope: Record<string, string> = {};
+  for (const name of SCOPE) {
+    const value = from?.closest(`[${name}]`)?.getAttribute(name);
+    if (value != null) scope[name] = value;
+  }
+  return scope;
+}
+
 /** Gives `part` the nearest theme, density, direction and language in force at `from`. */
 export function carryScope(from: Element | null | undefined, part: Element): void {
+  const scope = scopeAt(from);
   for (const name of SCOPE) {
-    const value = from?.closest(`[${name}]`)?.getAttribute(name) ?? null;
-    if (value === null) {
+    const value = scope[name];
+    if (value === undefined) {
       if (part.hasAttribute(name)) part.removeAttribute(name);
     } else if (part.getAttribute(name) !== value) part.setAttribute(name, value);
   }
