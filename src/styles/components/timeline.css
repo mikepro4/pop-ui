@@ -845,6 +845,7 @@
     height: 7px;
     margin-top: -3.5px;
     border-radius: 3.5px;
+    corner-shape: round;
     background: var(--pu-timeline-key-mark);
     box-shadow: 0 0 0 var(--pu-timeline-key-ring) var(--pu-ground-panel);
     content: "";
