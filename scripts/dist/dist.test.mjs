@@ -829,10 +829,10 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
   assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
   assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 29377, 30471, 30901, 32360, 1322 and
-  // 602, each under a ceiling set a tenth over the first measure. The first four carry Sheet, Button, the tooltip and the
-  // menu they join (28066 by themselves); beside those Dialog adds 4.5 kB, Confirm with useConfirm 1.1 more, and the
-  // Toaster 5.9.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 29986, 31764, 32203, 33438, 1323 and
+  // 602 with the keys' names, each under a ceiling set a tenth over the first measure. The first four carry Sheet, Button,
+  // the tooltip and the menu they join (28730 by themselves); beside those Dialog adds 4.5 kB, Confirm with useConfirm 1.8
+  // more, and the Toaster 5.6.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 660 };
@@ -909,9 +909,9 @@ test('the palette, from dist: it renders on a server inside its provider, its su
   assert.ok(!/<input|role="(dialog|alertdialog|menu)"/.test(html), 'nothing stands open over it');
   assert.deepEqual(draft.letGo({ value: '#445566', link: 'a' }, { from: colours, value: [] }), { value: '#3cb4c8' });
   assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('react/palette-model.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/react/palette-model.js needs a page');
-  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file): 72704, under a ceiling set a tenth over the
-  // first measure. It opens ColourPicker and Confirm; beside those, ListItem, EmptyState and the provider (71937 by
-  // themselves) it adds 6.9 kB.
+  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file): 73869 with the keys' names, under a ceiling
+  // set a tenth over the first measure. It opens ColourPicker and Confirm; beside those, ListItem, EmptyState and the
+  // provider (73013 by themselves) it adds 7.0 kB.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
