@@ -23,6 +23,7 @@ import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { Palette } from './palette.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
 import { SpringPad } from './spring-pad.ts';
@@ -100,6 +101,7 @@ const STAGES: Stage[] = [
   { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
   { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
   { part: 'Toaster', files: ['toast.ts'], at: '.pu-toast .pu-iconbutton', menu: 'none', tree: () => h(Toaster, { children: h(Told) }) },
+  { part: 'Palette', files: ['palette.ts'], at: '.pu-palette__list', menu: '.pu-palette__row', tree: () => h(Palette, { label: 'P', editable: true, value: ['a', 'b'].map((id) => ({ id, name: id, value: '#112233' })), onCommit: noop }) },
 ];
 
 /** Not a key a part answers, and why. */

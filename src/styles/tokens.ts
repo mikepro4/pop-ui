@@ -415,6 +415,10 @@ export const TOKENS = [
   '--pu-badge-dot',
   '--pu-empty-icon',
   '--pu-empty-side',
+  '--pu-palette-row',
+  '--pu-palette-swatch',
+  '--pu-palette-naming',
+  '--pu-palette-compact-gap',
   '--pu-ink-3',
   '--pu-well',
   '--pu-well-hover',
@@ -609,6 +613,7 @@ export const TOKENS = [
   '--pu-empty-title',
   '--pu-empty-type',
   '--pu-empty-tile',
+  '--pu-palette-press',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

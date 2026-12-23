@@ -82,6 +82,23 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, the
 - After `v0.2.0-rc.2`: `push` and `record` of `useHistory`, which gave nothing back, give the undo of that very step (`UndoStep`). It answers `true` when it undid it, and `false`, with nothing changed, while other steps stand over it and once it has been undone some other way. The commits of one gesture are one step, and any of their undos undoes it.
 - Their words, `OverlaysMessages` (`OVERLAYS_MESSAGES`), replaced through `MessagesProvider`'s new `overlays`.
 - New tokens: set by each density scope, `--pu-toast-h`, `--pu-toast-act`, `--pu-toast-act-gap`, `--pu-toast-above`, `--pu-badge-h`, `--pu-badge-on-h` (a hung one's height), `--pu-badge-pad`, `--pu-badge-type`, `--pu-badge-count`, `--pu-badge-dot`, `--pu-empty-icon` and `--pu-empty-side`; each part's own, `--pu-dialog-narrow`, `--pu-dialog-medium`, `--pu-dialog-wide`, `--pu-dialog-pad`, `--pu-dialog-away`, `--pu-toast-most`, `--pu-toast-gap`, `--pu-badge-over`, `--pu-badge-ground` (what a hung badge stands on: set it where that is not a panel), `--pu-empty-text` and `--pu-empty-picture`.
+- `Palette` (draft; after `v0.2.0-rc.2`): the list of your named colours, each a swatch, its name, its code and how many values follow it (`usedBy(id)`), under the heads of your `groups`. With `editable` a colour is added, renamed in its row, recoloured in the picker that opens beside it, put in order by a drag or by ⌥ ↑ ↓ (into another group too), and deleted. Each act is one commit of the whole palette and one step of your history; a value that follows a colour is drawn from the palette and is given nothing. A colour that values follow is asked about before it goes, with how many follow it and what becomes of them; one that nothing follows goes at once. A new one is like the one in hand, called by its number (`newColourName`, past any name in use), and its picker opens. Under a finger a tap opens a colour's picker as a sheet, a hold its menu, and a hold and a drag carry it. In a narrow place a long name is cut, and where one would have less than 4.2em the codes go, all together: a name such as Midnight is whole from 200 px at a desk and from 280 under a finger, with the longest count beside it. `layout="compact"` is a row of swatches, each named in its tooltip, for a place with no room for a list: there a colour is not renamed or dragged. `menu(colour, lines)` gives a colour lines of your own (it and `usedBy` are asked of every colour at each move of a picker: keep them cheap); `alpha` offers every colour an opacity, as `ColourValue`'s does, and without it only one that has an opacity keeps one; `loading` holds its place while the colours come; left out, `editable` leaves a list to choose from and to copy a code from. A store that answers late is wrapped in `HoldCommits`, or a second act made before it has answered is made without the first.
+- `letGo(value, commit)`: what a value, or a stop of `Stops`, is once a commit of the palette is done. One that followed a colour the commit took away has the colour it was drawn with and follows none; any other is handed back as it is. Give each of your values through it as you keep the commit and say `followersKeep`: nothing in the picture changes as a colour is deleted, the question says that each keeps the colour it has now, and one step of undo gives back the colour and what followed it. Left out, a value whose colour is gone goes back to the colour it had when it was linked, and the question says that.
+
+  ```tsx
+  const uses = new Map(doc.colours.map(({ id }) => [id, doc.fills.filter((fill) => fill.link === id).length]));
+  <Palette label="Brand" value={doc.colours} editable followersKeep usedBy={(id) => uses.get(id) ?? 0}
+    onCommit={(commit) => {
+      const from = { colours: commit.from, fills: doc.fills };
+      const value = { colours: commit.value, fills: doc.fills.map((fill) => letGo(fill, commit)) };
+      setDoc(value);
+      // ONE record of both. Two of them, under the commit's gesture, are one step that gives back the colour and not the links.
+      history.record({ ...commit, from, value }, setDoc);
+    }} />
+  ```
+- `PaletteProvider` takes `groups` (`PaletteGroup`: `id`, `name`), the same ones as `Palette`: a colour's `group` may then be the id of one, and a picker heads its colours by their names, in their order. A `group` that is the id of none is a name, as before.
+- Its words, `PaletteMessages` (`PALETTE_MESSAGES`), replaced through `MessagesProvider`'s `colour`, with the other colour parts'.
+- New tokens, set by each density scope: `--pu-palette-row`, `--pu-palette-swatch`, `--pu-palette-naming` (the letters of a name being typed: 16 px under a finger, so that a phone does not enlarge the page) and `--pu-palette-compact-gap`.
 
 ### Changed
 
@@ -236,6 +253,9 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, the
 - A toast's Undo undoes its own act, and only while that is the newest step: with other changes over it, it says to undo those first.
 - In a browser without CSS's `text-box` the word of a `Badge` may stand up to a pixel low in its pill.
 - `Tabs`, `Chips` and `LayersRail` draw their own counts, as before; they do not use `Badge` yet.
+- `Palette` measures 72.3 kB gzip, for it opens `ColourPicker` and `Confirm`; beside those, `ListItem`, `EmptyState` and the provider (71.5 kB by themselves) it adds 6.9, where its spec aimed at 1.
+- Once every colour of a `Palette` is in a group, none can be carried out of the groups again: a place for those of no group is drawn only where one stands.
+- A name that a narrow `Palette` cuts is whole in its tooltip, which a mouse brings and the keys do not.
 
 ## 0.1.0 (2026-12-22)
 

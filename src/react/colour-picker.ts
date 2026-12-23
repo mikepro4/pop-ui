@@ -80,6 +80,8 @@ type ViewProps = ColourOffers &
     subject?: string | undefined;
     /** Told the sheet it has become under a finger, once as it opens; what it answers is called as that closes. */
     onSheet?: ((sheet: HTMLElement) => () => void) | undefined;
+    /** How far it stands from its anchor (px); left out, as every popover. */
+    offset?: number | undefined;
   };
 
 /** The picker over a value whose commits someone else holds (ColourPicker, ColourValue). */
@@ -141,6 +143,7 @@ export function PickerView(props: ViewProps): JSX.Element | null {
     ...(anchor ? { anchor } : {}),
     ...(props.side ? { side: props.side } : {}),
     ...(props.align ? { align: props.align } : {}),
+    ...(props.offset === undefined ? {} : { offset: props.offset }),
     initialFocus: field,
     stays: true,
     children: panel,
