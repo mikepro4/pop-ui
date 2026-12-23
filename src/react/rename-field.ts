@@ -8,6 +8,9 @@ import { useBrowserLayoutEffect } from './parts.ts';
 import { keepsKey } from './text-keys.ts';
 import { useTyping } from './typing.ts';
 
+/** What was being typed in a field as it was taken away: the one drawn in its place, for the same thing, goes on with it. */
+export type Typed = { of: string | undefined; el: HTMLInputElement; text: string; from: number | null; to: number | null };
+
 export type RenameFieldProps = {
   /** The part's own: it stands in the place of the name, and looks as it does. */
   className: string;
@@ -20,6 +23,11 @@ export type RenameFieldProps = {
   /** The typed name, trimmed, or null when put back. `held`: a press elsewhere kept it and left the keyboard here: what is
    *  typed next ends again, and with nothing more typed, leaving the field gives null. */
   onEnd(name: string | null, held?: boolean): void;
+  /** Where the owner draws it anew for the same name (its thing was laid in another row), the owner's own: what is typed goes
+   *  from the field taken away to the one in its place, the keyboard with it, and nothing is told between them. */
+  goesOn?: { current: Typed | null };
+  /** The thing it names, for `goesOn`: no other's field goes on with what is typed here. */
+  of?: string;
 };
 
 export function RenameField(props: RenameFieldProps): JSX.Element {
@@ -43,9 +51,10 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
     },
     holds: (at) => at === input.current,
   });
+  const wentOn = useRef(false);
   useEffect(() => {
     const el = input.current;
-    if (!el) return;
+    if (!el || wentOn.current) return;
     el.focus({ preventScroll: true });
     el.select();
   }, []);
@@ -56,8 +65,25 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
   useBrowserLayoutEffect(
     () => {
       const el = input.current;
+      const { goesOn, of } = props;
+      const was = goesOn?.current?.of === of ? goesOn?.current : null;
+      if (goesOn && was) goesOn.current = null;
+      if (el && was && was.el !== el) {
+        wentOn.current = true;
+        el.value = was.text;
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(was.from, was.to);
+        if (was.text !== props.name) listed.begin(el, false);
+      }
       return () => {
-        if (el && !ended.current && !held.current) queueMicrotask(() => el.isConnected || keepNow.current(el));
+        if (!el || ended.current || held.current) return;
+        const typing: Typed = { of, el, text: el.value, from: el.selectionStart, to: el.selectionEnd };
+        if (goesOn) goesOn.current = typing;
+        queueMicrotask(() => {
+          if (el.isConnected || (goesOn && goesOn.current !== typing)) return;
+          if (goesOn) goesOn.current = null;
+          keepNow.current(el);
+        });
       };
     },
     [],

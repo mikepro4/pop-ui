@@ -8,10 +8,11 @@ import { cleanup, fire, mount, press, rightClick, typeKey } from './render.test-
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
+import { act, createElement as h, StrictMode, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LibraryBrowser, type LibraryBrowserProps, type LibraryItem } from './library-browser.ts';
 import type { MenuItem } from './menu-lines.ts';
+import { RenameField, type Typed } from './rename-field.ts';
 import type { Commit } from './types.ts';
 import { useOverlay } from './use-overlay.ts';
 
@@ -243,6 +244,57 @@ test('a press that takes no focus keeps it and leaves the field: typed in again 
   assert.ok(tile('f2') !== null && naming() === null);
 });
 
+test('what is being typed goes on, its caret where it was and none of it told, as its tile is laid in another row: a film came or went before it, the first of its row was given its own id', async () => {
+  const ways: Record<string, readonly LibraryItem[]> = {
+    'one came': [{ id: 'new', kind: 'films', name: 'Just in', own: true }, ...FILMS],
+    'one went': FILMS.slice(1),
+    'another id': [{ ...FILMS[0]!, id: 'f1-kept' }, ...FILMS.slice(1)],
+  };
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  for (const strict of [false, true]) {
+    for (const [form, more] of FORMS) {
+      for (const [way, films] of Object.entries(ways)) {
+        const name = `${way}, ${form}${strict ? ', in strict mode' : ''}`;
+        const g = got();
+        const editor = h(Editor, { g, ...more });
+        mount(strict ? h(StrictMode, null, editor) : editor);
+        focus('f2');
+        typeKey(tile('f2'), 'F2');
+        const first = naming()!;
+        assert.deepEqual([first.selectionStart, first.selectionEnd], [0, 6], `${name}: all of it is chosen`);
+        type(first, 'Har');
+        first.setSelectionRange(1, 2);
+        await act(async () => g.put(films));
+        assert.equal(first.isConnected, false, `${name}: its tile is another`);
+        same(active(), naming(), `${name}: the keyboard is in the field`);
+        assert.deepEqual([naming()!.value, naming()!.selectionStart, naming()!.selectionEnd, g.acts], ['Har', 1, 2, []], name);
+        if (way === 'one went') pressWhere(q('.pu-librarybrowser__field')!, 'mouse');
+        else {
+          type(naming()!, 'Harbour ');
+          typeKey(naming()!, 'Enter');
+        }
+        await act(async () => {});
+        assert.deepEqual(g.acts, [way === 'one went' ? 'f2 is Har' : 'f2 is Harbour'], `${name}: kept once`);
+        cleanup();
+      }
+    }
+  }
+});
+
+test('what is typed goes on in a field of the same thing and of no other: taken away for another thing’s, it is kept', async () => {
+  const told: string[] = [];
+  const goesOn: { current: Typed | null } = { current: null };
+  const one = (of: string, key = of): ReactNode => h(RenameField, { key, className: 'pu-librarybrowser__naming', name: of, label: 'Rename', of, goesOn, onEnd: (name) => void told.push(`${of} is ${name}`) });
+  const m = mount(one('a'));
+  type(naming()!, 'typed');
+  m.render(one('a', 'its new row'));
+  await act(async () => {});
+  assert.deepEqual([naming()!.value, told], ['typed', []]);
+  m.render(one('b'));
+  await act(async () => {});
+  assert.deepEqual([naming()!.value, told, goesOn.current], ['b', ['a is typed'], null]);
+});
+
 test('a press that began while its name was typed and made no click does not stand in the way of a screen reader’s', () => {
   const g = got();
   show(g);
@@ -350,6 +402,26 @@ test('deleted from its details, by ⌘ ⌫ on the page alone, they close and the
     same(active(), tile('f3'));
     cleanup();
   }
+});
+
+test('in what the application draws in its details, its picture and what it puts under the words, F2 and ⌘ ⌫ are not the browser’s; on the page’s own buttons they are', () => {
+  const g = got();
+  const one = (id: string) => () => h('button', { id, type: 'button' }, id);
+  show(g, { more: { renderDetails: one('before'), renderMore: one('look') } });
+  enlarge('f2');
+  for (const id of ['#before', '#look']) {
+    act(() => q(id)!.focus());
+    assert.deepEqual([typeKey(q(id)!, 'F2').defaultPrevented, naming() === null, typeKey(q(id)!, 'Backspace', REMOVE).defaultPrevented], [false, true, false], id);
+  }
+  assert.deepEqual(g.acts, []);
+  act(() => title()!.focus());
+  typeKey(title()!, 'F2');
+  assert.ok(naming() !== null, 'on its name');
+  typeKey(naming()!, 'Escape');
+  const back = q('.pu-librarybrowser__detailshead button')!;
+  act(() => back.focus());
+  typeKey(back, 'Backspace', REMOVE);
+  assert.deepEqual(g.acts, ['delete f2'], 'on Back');
 });
 
 test('from its menu, at a desk and under a finger, the keyboard goes to the one in its place, however late the application is', () => {

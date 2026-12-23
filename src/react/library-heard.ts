@@ -22,23 +22,31 @@ export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(ite
   const { playing, items, scope } = heard;
   const latest = useRef(heard);
   latest.current = heard;
-  /** Something is heard, or was asked for and may be heard yet, and quiet was not asked for since: another for each ask. */
-  const on = useRef<object | null>(null);
+  /** What is heard, or was asked for and may be heard yet, with no quiet asked for since: another for each ask. And whether it
+   *  is among what is shown. */
+  const on = useRef<{ id: string; here: boolean } | null>(null);
   const ask = (item: T | null): void => {
-    on.current = item && {};
+    on.current = item && { id: item.id, here: true };
     latest.current.onPlay?.(item);
   };
-  const quiet = (what = on.current): void => {
+  const quiet = (what: object | null = on.current): void => {
     if (what && what === on.current) ask(null);
   };
-  const was = useRef<{ scope: string; playing: string | null; here: boolean }>({ scope, playing: null, here: false });
+  const was = useRef<{ scope: string; playing: string | null }>({ scope, playing: null });
   useBrowserLayoutEffect(() => {
     const before = was.current;
-    const here = playing !== null && items.some((item) => item.id === playing);
-    was.current = { scope, playing, here };
+    was.current = { scope, playing };
+    const told = playing !== before.playing;
+    // One falls silent as another is asked for, which may take a while to be heard: that one is still to come.
+    if (told && playing === null && on.current?.id === before.playing) on.current = null;
+    if (told && playing !== null && on.current?.id !== playing) on.current = { id: playing, here: false };
+    const sound = on.current;
+    if (!sound) return;
+    const here = items.some((item) => item.id === sound.id);
+    const gone = sound.here && !here;
+    sound.here = here;
     // The application's own word comes first: what it plays with another kind is for that kind.
-    if (playing !== before.playing) on.current = playing === null ? null : (on.current ?? {});
-    else if (scope !== before.scope || (before.here && !here)) quiet();
+    if (gone || (scope !== before.scope && !(told && sound.id === playing))) quiet();
   }, [scope, items, playing]);
   useBrowserLayoutEffect(() => () => quiet(), []);
   return { press: (item) => ask(item.id === playing ? null : item), now: () => on.current, quiet };

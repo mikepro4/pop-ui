@@ -340,6 +340,31 @@ test('added late, what is heard goes on until it was added; what was asked for i
   }
 });
 
+test('one asked for while another is heard is still to come as that one falls silent, or before a word of it: quiet is asked for as it goes out of reach', () => {
+  const ways: Record<string, (m: ReturnType<typeof mount>, again: (more: More) => ReactNode) => void> = {
+    'another kind': () => press(all('.pu-librarybrowser__kind')[1]!),
+    Close: () => press(q('[aria-label="Close"]')!),
+    'taken away': (m) => m.render(null),
+    'its thing is gone': (m, again) => m.render(again({ items: HUMS.filter((it) => it.id !== 'h2') })),
+  };
+  for (const [way, go] of Object.entries(ways)) {
+    for (const silent of [true, false]) {
+      const g = got();
+      const again = (more: More): ReactNode => h(Editor, { g, slow: true, more });
+      const m = mount(again({}));
+      press(well('h1'));
+      g.starts('h1');
+      press(well('h2'), { clientX: 40 });
+      // An audio element is paused, and says so, before the next one has loaded.
+      if (silent) g.end();
+      assert.deepEqual(g.asked, ['h1', 'h2'], way);
+      go(m, again);
+      assert.deepEqual(g.asked, ['h1', 'h2', null], `${way}${silent ? ', the first silent by then' : ''}`);
+      cleanup();
+    }
+  }
+});
+
 test('ended by itself, it asks for nothing; and what the application plays with another kind is for that kind', () => {
   const g = got();
   mount(h(Editor, { g }));

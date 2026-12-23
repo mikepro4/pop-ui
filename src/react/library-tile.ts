@@ -15,7 +15,7 @@ import type { LookingMessages } from './looking-messages.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { ownEvents } from './parts.ts';
-import { RenameField } from './rename-field.ts';
+import { RenameField, type Typed } from './rename-field.ts';
 
 type TileProps<T extends LibraryItem> = {
   item: T;
@@ -51,6 +51,8 @@ type TileProps<T extends LibraryItem> = {
   /** One's own: its name can be typed, and it can be deleted. */
   onRename?(): void;
   onNamed(name: string | null, held?: boolean): void;
+  /** The browser's: what is typed goes on in the tile drawn in this one's place, in another row. */
+  goesOn: { current: Typed | null };
   onDelete?(): void;
 };
 
@@ -186,7 +188,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
         'div',
         { className: 'pu-librarybrowser__line' },
         renaming
-          ? createElement(RenameField, { id: `${id}-name`, className: 'pu-librarybrowser__naming', name: item.name, label: words.rename, onEnd: t.onNamed })
+          ? createElement(RenameField, { id: `${id}-name`, className: 'pu-librarybrowser__naming', name: item.name, label: words.rename, onEnd: t.onNamed, goesOn: t.goesOn, of: item.id })
           : createElement(
               'button',
               { type: 'button', tabIndex: -1, className: 'pu-librarybrowser__name', title: item.name, onClick: (event: ReactMouseEvent) => {

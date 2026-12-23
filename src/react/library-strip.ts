@@ -167,7 +167,8 @@ export const Controls = memo(function Controls({ own: { label, items } }: { own:
   look.current = () => {
     const el = line.current;
     if (!el || isOpenFrom(el)) return;
-    for (const one of el.children) widths.set(one.getAttribute('data-control'), (one as HTMLElement).offsetWidth + APART);
+    // (Beside its button a popover may keep a hidden mark of its own, which is no button.)
+    for (const one of el.children as HTMLCollectionOf<HTMLElement>) if (!one.hidden) widths.set(one.getAttribute('data-control'), one.offsetWidth + APART);
     const wide = (n: number, end = 0): number => items.slice(0, n).reduce((sum, { id }) => sum + (widths.get(id) ?? 0), end) - APART;
     let n = items.length;
     if (wide(n) > el.clientWidth) do n -= 1; while (n > 0 && wide(n, widths.get(null)) > el.clientWidth);

@@ -63,6 +63,7 @@ import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
 import { useInsets, type Insets } from './safe-area.ts';
+import type { Typed } from './rename-field.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import type { Commit } from './types.ts';
@@ -599,6 +600,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const [noted, setNoted] = useState<{ id: string; why: string; told: boolean } | null>(null);
   /** One's own, whose name is being typed. */
   const [naming, setNaming] = useState<string | null>(null);
+  /** What is typed there, while its tile is laid in another row: a thing came before it, or the columns are others. */
+  const goesOn = useRef<Typed | null>(null);
   const [laid, setLaid] = useState<{ room: number; rule: GridRule }>({ room: 0, rule: RULE });
   const [heights, setHeights] = useState<Heights>(NO_HEIGHTS);
   const bodyEl = useRef<HTMLDivElement | null>(null);
@@ -1281,7 +1284,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const space = is(SPACE);
     if (details && open) {
       const on = event.target as Element;
-      if (detailsEl.current?.contains(on) && ownKey(open, event, is)) return;
+      // In what the application draws on the page (its picture, its looks, its buttons) these two are that part's own.
+      const theirs = on.closest('.pu-librarybrowser__large, .pu-librarybrowser__more') && !on.closest('.pu-librarybrowser__hear');
+      if (detailsEl.current?.contains(on) && !theirs && ownKey(open, event, is)) return;
       // A slider in the page (a before and after) has the arrows and no use for these two; ↵ on a look chosen adds it.
       const its = on === detailsEl.current ? 'page' : detailsEl.current?.contains(on) ? on.getAttribute('role') : null;
       const pressed = enter || space;
@@ -1483,6 +1488,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       onDetails: () => showDetails(item),
       onBookmark: () => bookmark(item),
       onNamed: (to, held) => named(item, to, held),
+      goesOn,
       ...(canRename(item) ? { onRename: () => startNaming(item) } : {}),
       ...(canDelete(item) ? { onDelete: () => remove(item) } : {}),
     });

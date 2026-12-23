@@ -18,7 +18,7 @@ import { Value } from './value.ts';
 const WIDE: Record<string, number> = { style: 132, moves: 132, strength: 200, way: 120, often: 190 };
 const line = { room: 0, button: 100, read: 0 };
 for (const [name, read] of [
-  ['offsetWidth', (el: HTMLElement) => (el.dataset?.control ? WIDE[el.dataset.control] : el.parentElement?.className === 'pu-librarybrowser__controls' ? line.button : undefined)],
+  ['offsetWidth', (el: HTMLElement) => (el.dataset?.control ? WIDE[el.dataset.control] : el.parentElement?.className === 'pu-librarybrowser__controls' ? (el.hidden ? 0 : line.button) : undefined)],
   ['clientWidth', (el: HTMLElement) => (el.className === 'pu-librarybrowser__controls' ? ((line.read += 1), line.room) : undefined)],
 ] as const) {
   let owner: object | null = dom.HTMLElement.prototype;
@@ -89,6 +89,15 @@ test('as many as the line has room for stand on it, in their order, to the pixel
   for (const [px, most] of [[805, 4], [716, 4], [715, 3], [588, 3], [587, 2], [380, 2], [379, 1], [240, 1], [239, 0], [90, 0], [240, 1], [805, 4], [806, 5]] as const) {
     toRoom(px);
     assert.deepEqual([onLine(), more()?.textContent ?? null], [ALL.slice(0, most), most === 5 ? null : 'How it plays'], `${px} px`);
+  }
+});
+
+test('under a finger too, where the button’s popover keeps a hidden mark beside it', () => {
+  line.room = 715;
+  show(gotToo(), { touch: true });
+  for (const [px, most] of [[715, 3], [588, 3], [587, 2], [380, 2], [379, 1], [588, 3]] as const) {
+    toRoom(px);
+    assert.deepEqual([onLine(), more()?.textContent], [ALL.slice(0, most), 'How it plays'], `${px} px`);
   }
 });
 

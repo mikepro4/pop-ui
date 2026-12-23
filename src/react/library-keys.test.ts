@@ -150,7 +150,7 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
       assert.deepEqual([names, naming()], [['Night'], null], `${os}, ${on}`);
       cleanup();
     }
-    // In another view a tile may stand in another row, drawn anew, and its field with it: what was typed there is kept.
+    // In another view a tile may stand in another row, drawn anew, and its field with it: what was typed there goes on.
     names.length = past.length = 0;
     dom.document.documentElement.setAttribute('data-os', os);
     mount(h('div', { onKeyDown: hear }, h(Editor)));
@@ -164,7 +164,10 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
     act(() => tile('boxes-7').focus());
     type(name('Dusk'), [mod, '1', 'Digit1']);
     await act(async () => {});
-    assert.deepEqual([view(), names, naming(), here()], ['large', ['Dawn', 'Dusk'], null, 'boxes-7']);
+    same(active(), naming(), 'and so in another');
+    assert.deepEqual([view(), names, naming()!.value], ['large', ['Dawn'], 'Dusk']);
+    type(naming()!, ['', 'Enter', 'Enter']);
+    assert.deepEqual([names, naming(), here()], [['Dawn', 'Dusk'], null, 'boxes-7']);
     assert.equal(tile('boxes-7').querySelector('.pu-librarybrowser__word')!.textContent, 'Dusk');
     // ⌘ ↵ and ⌘ Esc end the name as ↵ and Esc do, and are nobody else's.
     past.length = 0;
