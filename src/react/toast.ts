@@ -139,6 +139,10 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
   /** The line the keyboard is in. */
   const at = useRef<ToastLine | null>(null);
   const elementOf = (line: ToastLine): HTMLElement | null => list.current?.querySelector<HTMLElement>(`[data-key="${line.key}"]`) ?? null;
+  const lineAt = (target: EventTarget): ToastLine | null => {
+    const key = (target as Element).closest('[data-key]')?.getAttribute('data-key');
+    return stack.lines().find((line) => String(line.key) === key) ?? null;
+  };
 
   /** The keyboard goes back to where it was before it came here. */
   const leave = useCallback((): void => {
@@ -264,7 +268,7 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
   /** When the press that is on them began; null for none. */
   const pressed = useRef<number | null>(null);
   const lifted = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const inFlight = (): boolean => Date.now() - stack.movedAt() < IN_FLIGHT_MS;
+  const inFlight = (): boolean => stack.lines().some((line) => Date.now() - line.moved < IN_FLIGHT_MS);
   const pointers = {
     onPointerEnter: (event: ReactPointerEvent): void => {
       came.current = { x: event.clientX, y: event.clientY };
@@ -300,8 +304,8 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
     onClickCapture: (event: ReactMouseEvent): void => {
       const began = pressed.current;
       // A finger's click lands on what is there as it lifts. With no press here it was meant for what stood there before,
-      // as it was where they moved under it or a moment before. (A reader's click names no pointer, nor does a key's.)
-      if (began === null ? !(event.nativeEvent as PointerEvent).pointerType : stack.movedAt() <= began - IN_FLIGHT_MS) return;
+      // as it was where its line moved under it or a moment before. (A reader's click names no pointer, nor does a key's.)
+      if (began === null ? !(event.nativeEvent as PointerEvent).pointerType : (lineAt(event.target)?.moved ?? 0) <= began - IN_FLIGHT_MS) return;
       event.preventDefault();
       event.stopPropagation();
     },
@@ -315,9 +319,8 @@ function ToastRegion({ stack, home, bottom, label }: RegionProps): JSX.Element |
 
   const keyboard = {
     onFocus: (event: ReactFocusEvent<HTMLElement>): void => {
-      const key = (event.target as Element).closest('[data-key]')?.getAttribute('data-key');
       if (!at.current) way.current = wayBack(event.relatedTarget as Element | null);
-      at.current = stack.lines().find((line) => String(line.key) === key) ?? null;
+      at.current = lineAt(event.target);
       stack.hold('keyboard', true);
     },
     onBlur: (event: ReactFocusEvent<HTMLElement>): void => {

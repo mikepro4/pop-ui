@@ -992,6 +992,57 @@ test('as one closes and another stands in its place, a press on its way does not
   assert.equal(undone, 1);
 });
 
+test('each line knows for itself when it moved: as one comes, neither it nor those it moved up are pressed at once; as one goes, a line that stood still is', async () => {
+  const t = stage();
+  const undone: string[] = [];
+  const said = (title: string) => t.show({ title, undo: () => void undone.push(title) });
+  const [, b] = [said('A'), said('B')];
+  await pass(400);
+  said('C');
+  press(undoOf('C'));
+  press(undoOf('B'));
+  assert.deepEqual([undone, lines()], [[], ['A', 'B', 'C']]);
+  await pass(700);
+  t.dismiss(b);
+  press(undoOf('A'));
+  press(undoOf('C'));
+  assert.deepEqual([undone, lines()], [['C'], ['A']], 'A moved down, and C did not');
+});
+
+test('a line written over as its work goes on is pressed all the while; not where the press would do something else by then, or put away unread how it ended', async () => {
+  const t = stage();
+  const done: string[] = [];
+  const cancel = () => ({ label: 'Cancel', run: () => void done.push('cancelled') });
+  const [undo, nothing] = [() => {}, () => false];
+  const work: ToastOptions = { id: 'x', title: 'Exporting 10%', loading: true, action: cancel() };
+  const cases: [string, ToastOptions, ToastOptions, boolean][] = [
+    ['further on', work, { ...work, title: 'Exporting 20%', action: cancel() }, true],
+    ['its words alone', { id: 'x', title: '3 left', duration: 0 }, { id: 'x', title: '2 left', duration: 0 }, true],
+    ['another thing to press', work, { ...work, action: { label: 'Show', run() {} } }, false],
+    ['done', work, { ...work, loading: false }, false],
+    ['a failure', { id: 'x', title: 'Saving', duration: 0 }, { id: 'x', title: 'Not saved', duration: 0, tone: 'danger' }, false],
+    ['another act', { id: 'x', title: 'A deleted', undo }, { id: 'x', title: 'B deleted', undo() {} }, false],
+    ['the same act once more, whose undo undid nothing', { id: 'x', title: 'A deleted', undo: nothing }, { id: 'x', title: 'A deleted', undo: nothing }, false],
+  ];
+  for (const [name, before, after, taken] of cases) {
+    t.show(before);
+    await pass(700);
+    if (before.undo === nothing) undoKey();
+    letGo();
+    await pass(700);
+    t.show(after);
+    press(closeOf(after.title));
+    assert.equal(lines().length, taken ? 0 : 1, name);
+    t.dismiss();
+    await pass(700);
+  }
+  t.show(work);
+  await pass(400);
+  t.show({ ...work, title: 'Exporting 20%', action: cancel() });
+  press(undoOf('Exporting 20%'));
+  assert.deepEqual(done, ['cancelled']);
+});
+
 test('a finger already down as a line comes under it presses nothing there as it lifts, however long it was down, nor where the lines moved meanwhile; a reader’s press, which names no pointer, does', async () => {
   const t = stage();
   let undone = 0;
@@ -1332,6 +1383,22 @@ test('a surface still on its way is read where it will rest: a sheet as risen, a
   act(() => q('#typed').focus());
   t.show({ title: 'C', duration: 0 });
   assert.equal(lift(), '69px', '8 px over 815: (750 - 90) / 0.8 under a top that will be at -10');
+  undo();
+});
+
+test('as the stack is raised, a press on its way does nothing on it', async () => {
+  const undo = placed({ '.pu-toasts': [0, 836, 400, 0], '.pu-toasts__list': [0, 788, 400, 48], '.pu-toast': [100, 788, 200, 48], '#field': [20, 780, 360, 44] });
+  const t = stage();
+  let undone = 0;
+  t.show({ title: 'A', undo: () => void (undone += 1) });
+  await pass(400);
+  act(() => q('#field').focus());
+  await frames();
+  press(undoOf('A'));
+  assert.deepEqual([lift(), undone], ['64px', 0]);
+  await pass(700);
+  press(undoOf('A'));
+  assert.equal(undone, 1);
   undo();
 });
 
