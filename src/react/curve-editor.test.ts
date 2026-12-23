@@ -234,6 +234,50 @@ test('the arrow keys move the chosen keys a frame (⇧ ten), one commit a press'
   t.unmount();
 });
 
+test('a press that comes to nothing leaves nothing behind: the graph goes on fitting what the arrows move', async () => {
+  const nothing: Record<string, (svg: Element, x: number, y: number) => Promise<void>> = {
+    'a mouse drawn over the empty graph': (svg) => drag(svg, [500, 20], [[520, 60], [560, 90]]),
+    'a key pressed as the window is left': async (svg, x, y) => {
+      await act(async () => pointer(svg, 'pointerdown', x, { y }));
+      await act(async () => void dom.dispatchEvent(new dom.Event('blur')));
+    },
+    'a second finger beside the first': async (svg, x, y) => {
+      for (const what of ['pointerdown', 'pointerup'])
+        await act(async () => {
+          pointer(svg, what, x, { y, pointerType: 'touch', pointerId: 7 });
+          pointer(svg, what, x + 90, { y, pointerType: 'touch', pointerId: 8 });
+        });
+    },
+  };
+  for (const [what, come] of Object.entries(nothing)) {
+    const t = editor({ active: 'scale', defaultSelected: ['s2'], library: false });
+    const s2 = '.pu-curves__key[data-pu-key="s2"]';
+    const [x, y] = at(s2);
+    await come(t.svg, x, y);
+    for (const type of ['keydown', 'keyup'] as const) await act(async () => key(t.host.querySelector(s2)!, type, 'ArrowUp', { shiftKey: true }));
+    assert.ok(keyOf(t.log.tracks(), 's2').v > 1, what);
+    assert.ok(Math.abs(at(s2)[1] - y) < 0.01, `${what}: the highest key at ${at(s2)[1]} for ${y}`);
+    t.unmount();
+  }
+  // Nor is a key that was pressed taken along by a mouse drawn over the graph once its values are gone.
+  const told: string[] = [];
+  let empty!: () => void;
+  function Emptied() {
+    const [tracks, setTracks] = useState<readonly CurveTrack[]>(START);
+    empty = () => setTracks([]);
+    return h(CurveEditor, { tracks, length: 2.4, fps: 24, library: false, onInput: () => void told.push('input'), onCommit: () => void told.push('commit'), onCancel: () => void told.push('cancel') });
+  }
+  const t = mountTree(h(Emptied));
+  const svg = t.q('.pu-curves__svg');
+  drawAt(svg as HTMLElement, 1, 640, 240);
+  const b = at('.pu-curves__key[data-pu-key="b"]');
+  for (const what of ['pointerdown', 'pointerup']) await act(async () => pointer(svg, what, b[0], { y: b[1] }));
+  await act(async () => empty());
+  await drag(svg, [500, 20], [[520, 60], [560, 90]]);
+  assert.deepEqual(told, []);
+  t.unmount();
+});
+
 test('a preset rested on in the docked library is drawn with the curve before it dashed; leaving restores; a press commits every chosen key', async () => {
   const t = editor({ defaultSelected: ['b', 'c'] });
   const option = dom.document.querySelector('.pu-easelibrary__option[data-pu-item="p-snap"]')!;

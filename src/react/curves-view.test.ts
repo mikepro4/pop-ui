@@ -375,16 +375,34 @@ test('a key moved by the arrows, or in hand, stays where it was put while the la
   assert.ok(Math.abs(log.commits[0]!.value[0]!.t - t) < 1e-6);
 });
 
+test('a mouse drawn over the empty graph takes nothing in hand: what the arrows then move is drawn where it was put', async () => {
+  open();
+  const svg = $('.pu-curves__svg')!;
+  await act(async () => pointer(svg, 'pointerdown', 480, { y: 20 }));
+  await act(async () => {
+    pointer(svg, 'pointermove', 540, { y: 60 });
+    await frame();
+  });
+  await act(async () => pointer(svg, 'pointerup', 540, { y: 60 }));
+  await press(mark('b'), 'ArrowRight');
+  await release(mark('b'), 'ArrowRight');
+  assert.equal(log.commits.length, 1);
+  assert.ok(Math.abs(markAt(mark('b'))[0] - (12 + (1.25 + 1 / 24) * pps())) < 0.01, `${markAt(mark('b'))[0]}`);
+});
+
 test('a key in hand stands at its moment as the lanes are zoomed under it, and goes on from there', async () => {
   open({ timeline: { defaultZoom: 4 } });
   await scrollTo(900);
   const svg = $('.pu-curves__svg')!;
   const [x, y] = markAt(mark('b'));
   await act(async () => pointer(svg, 'pointerdown', x, { y }));
+  // Nearer before the hand has moved, too: the first move goes by the scale the lanes are drawn at now.
+  wheel(svg, { ctrlKey: true, deltaY: -20, x: 500, y: 60 });
   await act(async () => {
-    pointer(svg, 'pointermove', x + 80, { y });
+    pointer(svg, 'pointermove', x + 200, { y });
     await frame();
   });
+  assert.ok(Math.abs(log.inputs[0]![0]!.t - (1.25 + 200 / pps())) < 0.5 / 24, `${log.inputs[0]![0]!.t} for ${1.25 + 200 / pps()}`);
   const stands = (): void => {
     const t = log.inputs.at(-1)![0]!.t;
     assert.ok(Math.abs(markAt(mark('b'))[0] - (12 + t * pps())) < 0.01, `${markAt(mark('b'))[0]} for ${12 + t * pps()}`);
@@ -393,11 +411,11 @@ test('a key in hand stands at its moment as the lanes are zoomed under it, and g
   wheel(svg, { ctrlKey: true, deltaY: 30, x: 500, y: 60 });
   stands();
   await act(async () => {
-    pointer(svg, 'pointermove', x + 100, { y });
+    pointer(svg, 'pointermove', x + 220, { y });
     await frame();
   });
   stands();
-  await act(async () => pointer(svg, 'pointerup', x + 100, { y }));
+  await act(async () => pointer(svg, 'pointerup', x + 220, { y }));
   assert.equal(log.commits.length, 1);
 });
 

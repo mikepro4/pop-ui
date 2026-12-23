@@ -473,6 +473,8 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
     return best;
   };
   const live = useRef<Live | null>(null);
+  /** What was pressed, until a drag begins from it: a press that comes to nothing leaves the graph as it was. */
+  const pressed = useRef<Live | null>(null);
 
   /** Snapping a key's time: onto frames, and onto other values' keys within 6 px. Returns the time and the line, if held. */
   const snapTime = (t: number, f: Frame, free: boolean, skip: ReadonlySet<string>): { t: number; x?: number } => {
@@ -566,6 +568,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
   const drag = usePointerDrag<SVGSVGElement & HTMLElement>({
     disabled: loading,
     onPress: (at) => {
+      pressed.current = null;
       if (!track) return;
       unjoined.current = [];
       const hit = hitAt(at.x, at.y);
@@ -583,8 +586,7 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
         const p = hs?.[hit.which];
         if (p) Object.assign(start, { t: tOf(f, p.x), v: vOf(f, standing, p.y) });
       }
-      live.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: { ...f }, range: standing, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
-      frozen.current = standing;
+      pressed.current = { hit, gesture: at.gesture, base, back: kept.start(base), moves: [], frame: f, range: standing, start, alt: at.altKey, scroll: scroller.current?.scrollLeft ?? 0 };
       if (hit.what === 'key') {
         setInHand(hit.id);
         if (at.altKey) return;
@@ -594,15 +596,18 @@ export function CurveEditor(props: CurveEditorProps): JSX.Element {
       }
     },
     onStart: (at) => {
-      const l = live.current;
+      const l = pressed.current;
       if (!l) return false;
       if (l.hit.what === 'graph' && at.pointerType !== 'touch') return false;
+      l.frame = frameNow();
+      live.current = l;
+      frozen.current = l.range;
       if (l.hit.what !== 'graph') setDragging(l.hit.what);
       return true;
     },
     onMove: dragMove,
     onEnd: (at, moved) => {
-      const l = live.current;
+      const l = live.current ?? pressed.current;
       if (!l) return;
       endDrag();
       if (!moved) {
