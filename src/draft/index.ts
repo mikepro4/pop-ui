@@ -79,11 +79,13 @@ export { Tiles } from '../react/tiles.ts';
 export type { TileItem, TileState, TilesProps } from '../react/tiles.ts';
 export { Card } from '../react/card.ts';
 export type { CardProps } from '../react/card.ts';
+export { BeforeAfter } from '../react/before-after.ts';
+export type { BeforeAfterProps } from '../react/before-after.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';
-export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryView } from '../react/library-browser.ts';
-export type { LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
+export type { LibraryAnswer, LibraryBrowserProps, LibraryItem, LibraryKind, LibraryMoreState, LibraryPictureState, LibraryView } from '../react/library-browser.ts';
+export type { LibraryControl, LibraryControls, LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
 export { useOverlay } from '../react/use-overlay.ts';
 export type { OverlayOptions } from '../react/use-overlay.ts';
 export { RestOptions } from '../react/rest-options.ts';
@@ -229,3 +231,64 @@ export { ProgressRing } from '../react/progress-ring.ts';
 export type { ProgressRingProps } from '../react/progress-ring.ts';
 export { FEEDBACK_MESSAGES } from '../react/feedback-messages.ts';
 export type { FeedbackMessages } from '../react/feedback-messages.ts';
+// The command palette: one field over the window for doing and going, over the commands of the menus' registry and whatever else the
+// application lists. Its words are COMMAND_MESSAGES, replaced through MessagesProvider's `overlays` with the other surfaces'. With it,
+// how well a row answers what is typed, a sum with nothing in it of React or of a page.
+export { CommandPalette } from '../react/command-palette.ts';
+export type { CommandPaletteProps, PaletteItem, PaletteSource } from '../react/command-palette.ts';
+export { scorePaletteItem } from '../react/command-find.ts';
+export { COMMAND_MESSAGES } from '../react/command-messages.ts';
+export type { CommandMessages } from '../react/command-messages.ts';
+// The whole film: its scenes on one strip under their acts, in a Timeline in place of its rows or alone; where a
+// moment stands on that strip, as pure functions; and the whole length as a map with a window over the part in view, of
+// a film's scenes, of a Timeline's lanes or of your own. Their words are SCENES_MESSAGES, replaced through
+// MessagesProvider's `scenes`.
+export { ScenesView } from '../react/scenes-view.ts';
+export type { ScenesViewProps } from '../react/scenes-view.ts';
+export type { SceneSnap, SceneSnapAt } from '../react/scene-hands.ts';
+export type { ScenePictureState, SceneReady, SceneState } from '../react/scene-tile.ts';
+export { filmT, filmX, placeScenes, sceneHits } from '../react/scene-places.ts';
+export type { Act, Scene, SceneLength, ScenePlaces } from '../react/scene-places.ts';
+export { SCENES_MESSAGES } from '../react/scenes-messages.ts';
+export type { ScenesMessages } from '../react/scenes-messages.ts';
+export { Minimap } from '../react/minimap.ts';
+export type { MinimapProps, MinimapSpan } from '../react/minimap.ts';
+// Where one is in an application: its side, whole or a rail, beside its main area, and a phone's bar of places in its
+// stead; and over that bar, what can be done with the thing in hand. Their words are PLACES_MESSAGES, replaced through
+// MessagesProvider's `places`. Scrollbars is for a whole page, and only where it asks.
+export { SideNav } from '../react/side-nav.ts';
+export type { SideNavGroup, SideNavItem, SideNavProps } from '../react/side-nav.ts';
+export { SideNavShell, useSideNavShell } from '../react/side-nav-shell.ts';
+export type { SideNavRange, SideNavShellProps } from '../react/side-nav-shell.ts';
+export { TabBar } from '../react/tab-bar.ts';
+export type { TabBarItem, TabBarProps } from '../react/tab-bar.ts';
+export { ToolRail } from '../react/tool-rail.ts';
+export type { Tool, ToolRailProps } from '../react/tool-rail.ts';
+export { Scrollbars, useSidewaysWheel } from '../react/scrollbars.ts';
+export type { ScrollbarsProps } from '../react/scrollbars.ts';
+export type { PlaceState } from '../react/nav-place.ts';
+export { PLACES_MESSAGES } from '../react/places-messages.ts';
+export type { PlacesMessages } from '../react/places-messages.ts';
+// A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
+// it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
+// groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
+export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
+export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, HowSeen } from '../react/canvas-view.ts';
+export { createBoxHitTest, outermost } from '../react/hit-test.ts';
+export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
+export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
+export type { Area, Look, Size } from '../react/canvas-math.ts';
+export { SelectionBox } from '../react/selection-box.ts';
+export type { SelectionBoxProps } from '../react/selection-box.ts';
+export { TurnHandle } from '../react/turn-handle.ts';
+export type { TurnHandleProps } from '../react/turn-handle.ts';
+export { invertTransform, transformBox } from '../react/canvas-transform.ts';
+export type { HandleAt, Transform } from '../react/canvas-transform.ts';
+export type { HowChosen } from '../react/press-rules.ts';
+// What a part that stands on a picture beside these is written to: what lines a box up as it is moved, and who a press is
+// offered to. Types alone: how such a part is given to the picture is POP UI's own so far.
+export type { SnapEdge, SnapEdges, Snapper } from '../react/canvas-snap.ts';
+export type { Cursor, Grab, Spot, Taker } from '../react/canvas-press.ts';
+export type { MenuPlace } from '../react/part-menu.ts';
+export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
+export type { CanvasMessages } from '../react/canvas-messages.ts';

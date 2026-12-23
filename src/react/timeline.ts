@@ -55,6 +55,7 @@ import {
   stretchAnchor,
   sortedKeys,
   stretchFactor,
+  tOf,
   topsOf,
   xOf,
   ZOOM_MAX,
@@ -62,7 +63,7 @@ import {
   ZOOM_STEP,
 } from './timeline-math.ts';
 import { snap, type Dragged, type Landing, type SnapTarget } from './snap.ts';
-import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelinePull, type TimelineRow, type TimelineShared, type TimelineTarget, type TrackRow } from './timeline-context.ts';
+import { isTouchScope, PlaceContext, TimelineContext, type BarRow, type BarSpan, type MomentsPart, type TimeBus, type TimelineAddition, type TimelinePlace, type TimelinePull, type TimelineRow, type TimelineShared, type TimelineTarget, type TimelineView, type TrackRow } from './timeline-context.ts';
 import { backTo, changeOf, gestureStart, noteInput, stillHeld, type GestureStart } from './timeline-change.ts';
 import { bindLines, timelineLines } from './timeline-lines.ts';
 import { at, BarPart, KeyPart, RowView, TrackPart, type Below, type BarProps, type KeyProps, type TrackProps } from './timeline-rows.ts';
@@ -341,8 +342,10 @@ function cssPx(el: Element | null, name: string, fallback: number): number {
 const NO_TARGETS: readonly SnapTarget[] = [];
 const NOTHING: ReadonlySet<string> = new Set();
 
-/** Whether a child says of itself (`timelinePlace` on its component) that it stands on the moments. */
-const onMoments = (child: ReactNode): boolean => isValidElement(child) && (child.type as MomentsPart).timelinePlace === 'moments';
+/** Where a child says of itself (`timelinePlace` on its component) that it is drawn. */
+const placeOfChild = (child: ReactNode): TimelinePlace | undefined => (isValidElement(child) ? (child.type as MomentsPart).timelinePlace : undefined);
+const onMoments = (child: ReactNode): boolean => placeOfChild(child) === 'moments';
+const isView = (child: ReactNode): boolean => placeOfChild(child) === 'view';
 
 type Clip = { from: number; rows: { row: string; keys: { dt: number; v: number; ease: Ease }[] }[] };
 
@@ -371,11 +374,17 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const snapping = props.snapping ?? snapOwn;
   const [foldedOwn, setFoldedOwn] = useState(false);
   const folded = props.folded ?? foldedOwn;
-  /** No lane is drawn: what stands on the moments is not seen, and its keys and its lines would change what nobody sees. */
-  const bare = folded;
   const [namesOwn, setNamesOwn] = useState<number | null>(null);
   const namesGiven = props.names ?? namesOwn;
   const [rulerFormat, setRulerFormat] = useState<'seconds' | 'timecode'>('seconds');
+  // A view in place of the rows. It says so itself once it is mounted, so it can be wrapped in a part of the
+  // consumer's; one that is a child of the Timeline is known from the first drawing, on a server too.
+  const [view, setView] = useState<TimelineView | null>(null);
+  const viewGiven = useMemo(() => Children.toArray(props.children).some(isView), [props.children]);
+  const standing = view !== null || viewGiven;
+  /** Neither the ruler nor the lanes are drawn: what stands on the moments is not seen, and its keys and its lines would
+   *  change what nobody sees. */
+  const bare = folded || standing;
 
   // ------------------------------------------------------------------------------------------------- measure
   const root = useRef<HTMLDivElement | null>(null);
@@ -408,7 +417,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     watch.observe(el);
     if (scroller.current) watch.observe(scroller.current);
     return () => watch.disconnect();
-  }, [measure, folded, namesGiven]);
+  }, [measure, bare, namesGiven]);
 
   const laneW = laneWidth(box.room, zoom);
   const pps = pixelsPerSecond(laneW, length);
@@ -426,7 +435,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   }, [tracks]);
 
   // ------------------------------------------------------------------------------------- the moment, outside React
-  const live = useRef({ t: props.time, pps, names: box.names, zoom, scrubbing: false });
+  const live = useRef({ t: props.time, pps, names: box.names, room: box.room, zoom, scrubbing: false });
   const busRef = useRef<ReturnType<typeof createBus> | null>(null);
   if (!busRef.current) busRef.current = createBus(() => live.current.t);
   const bus = busRef.current;
@@ -443,6 +452,20 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     sheet.current?.style.setProperty('--pu-timeline-pps', `${pps}px`);
     if (!live.current.scrubbing) show(props.time);
   }, [props.time, pps, box.names, zoom]);
+  // Whoever maps the lanes hears them where they come to rest and, outside React, as they scroll and zoom.
+  const lanesHeard = useRef(new Set<() => void>()).current;
+  const tellLanes = useCallback((): void => {
+    for (const heard of [...lanesHeard]) heard();
+  }, [lanesHeard]);
+  useBrowserLayoutEffect(() => {
+    live.current.room = box.room;
+    tellLanes();
+  }, [box.room, box.names, pps, tellLanes]);
+  useEffect(() => {
+    const sc = scroller.current;
+    sc?.addEventListener('scroll', tellLanes, { passive: true });
+    return () => sc?.removeEventListener('scroll', tellLanes);
+  }, [bare, tellLanes]);
   // A player's moment: the playhead follows it while it plays, without React.
   useEffect(() => {
     const clock = props.clock;
@@ -624,8 +647,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
 
   const goTo = useCallback(
-    (t: number, how: 'scrub' | 'jump' | 'step' | 'key'): void => {
-      const at = clamp(onFrame(t, fps), 0, length);
+    (t: number, how: 'scrub' | 'jump' | 'step' | 'key', within: number = length): void => {
+      const at = clamp(onFrame(t, fps), 0, within);
       show(at);
       latest.current.onTime(at, how);
     },
@@ -813,7 +836,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (!sc || shown.length <= 40) return;
     sc.addEventListener('scroll', updateRange, { passive: true });
     return () => sc.removeEventListener('scroll', updateRange);
-  }, [updateRange, shown.length, folded]);
+  }, [updateRange, shown.length, bare]);
 
   // A pointer resting over the rows while they scroll under it starts a hover's fade on every row that passes: work for
   // the main thread on each frame that cost a fast scroll about a fifth of its frames. For the frames a scroll runs,
@@ -840,7 +863,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (rest !== undefined) view.clearTimeout(rest);
       still();
     };
-  }, [folded]);
+  }, [bare]);
 
   // ---------------------------------------------------------------------------------------------- zoom, live
   const commitZoom = (z: number): void => {
@@ -874,6 +897,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     sc.scrollLeft = Math.max(0, names + INSET + anchor.t * p - anchor.at);
     show(live.current.t);
     bus.tellScale(p);
+    tellLanes();
   };
   // A pinch keeps the moment it began on: each step moves only the place (the fingers' middle), so nothing drifts.
   // Two fingers' first moves come one finger at a time, so the middle has already travelled when the first step
@@ -893,7 +917,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     rescale(live.current.zoom * factor, anchorAt(null));
     commitZoom(live.current.zoom);
   };
-  useTrackpad(root, scroller, (factor: number, at: TrackpadPoint) => pinchStep(factor, at.inside ? at.x : null), [folded], { onEnd: pinchEnd });
+  useTrackpad(root, scroller, (factor: number, at: TrackpadPoint) => pinchStep(factor, at.inside ? at.x : null), [bare], { onEnd: pinchEnd });
   useTouchView(
     scroller,
     {
@@ -915,7 +939,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       },
     },
     // The lanes keep pan-x pan-y: one finger scrolls them, and their two fingers are kept from the page below.
-    { disabled: folded, touchAction: 'pan-x pan-y' },
+    { disabled: bare, touchAction: 'pan-x pan-y' },
   );
   // Two fingers on the lanes are the view: their moves are kept from the page's own scroll while both are down.
   useEffect(() => {
@@ -930,7 +954,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       sc.removeEventListener('touchstart', keep);
       sc.removeEventListener('touchmove', keep);
     };
-  }, [folded]);
+  }, [bare]);
 
   // ---------------------------------------------------------------------------------------------------- gestures
   const gesture = useRef<Gesture | null>(null);
@@ -1578,7 +1602,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [drag, folded, length]);
+  }, [drag, bare, length]);
   // Unmounted mid-gesture: the engine lets go of the pointer and its listeners, and nothing is told.
   useEffect(
     () => () => {
@@ -1587,6 +1611,34 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     },
     [drag],
   );
+  // A view takes the rows' place: a drag of theirs is over (a cancel), a held arrow's nudge ends as its release would.
+  // When it goes, the lanes are drawn anew: they stand where they were left, or, if that no longer shows the moment
+  // (another scene was opened meanwhile), with the moment in the middle.
+  const leftAt = useRef<{ x: number; y: number; back: boolean }>({ x: 0, y: 0, back: false });
+  useBrowserLayoutEffect(() => {
+    const was = leftAt.current;
+    if (standing) {
+      was.back = true;
+      drag.cancel();
+      endNudge();
+      return;
+    }
+    const sc = scroller.current;
+    if (!sc) return;
+    if (was.back) {
+      sc.scrollTop = was.y;
+      sc.scrollLeft = was.x;
+      const at = xOf(live.current.t, live.current.pps) - was.x;
+      if (at < 0 || at > box.room) sc.scrollLeft = Math.max(0, was.x + at - box.room / 2);
+      was.back = false;
+    }
+    const note = (): void => {
+      was.x = sc.scrollLeft;
+      was.y = sc.scrollTop;
+    };
+    sc.addEventListener('scroll', note, { passive: true });
+    return () => sc.removeEventListener('scroll', note);
+  }, [standing, folded]);
 
   // ------------------------------------------------------------------------------------------ the names' edge
   const namesDrag = useMemo(
@@ -1611,7 +1663,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       el.removeEventListener('lostpointercapture', lost);
       namesDrag.dispose();
     };
-  }, [namesDrag, folded]);
+  }, [namesDrag, bare]);
   /** The name column's width set by a key on its edge (a separator), told at once: a key press is a whole gesture. */
   const setNames = (px: number): void => {
     const w = clamp(Math.round(px), NAMES_LEAST, NAMES_MOST);
@@ -1886,6 +1938,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     rescale(1, anchorAt(null));
     commitZoom(1);
   };
+  /** The zoom in the head, and its keys: the lanes', or that of the view in their place. */
+  const lens: Pick<TimelineView, 'zoom' | 'most' | 'zoomBy' | 'fit'> = view ?? { zoom: standing ? 1 : zoom, most: ZOOM_MAX, zoomBy, fit };
   const linesFor = (target: TimelineTarget): MenuEntry[] => {
     const act: Record<string, (() => void) | undefined> = {};
     if (target.on === 'key') {
@@ -1928,7 +1982,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       act.paste = clip.current ? () => pasteAt(words.pasteKeys) : undefined;
     }
     if (target.on === 'bar' || target.on === 'lane') act['select-all'] = () => choose([...keyIndex.keys()]);
-    if (target.on === 'bar' || target.on === 'ruler') act.fit = fit;
+    if (target.on === 'bar' || target.on === 'ruler') act.fit = lens.fit;
     const checked: Record<string, boolean> = {};
     if (target.on === 'ruler') {
       act.seconds = () => setFormat('seconds');
@@ -2090,7 +2144,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (is('⇧ L')) return run(() => transport.current?.loop());
     if (is('⇧ F10') || native.key === 'ContextMenu') {
       const b = (target as HTMLElement).getBoundingClientRect();
-      if (target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-ruler]') || fromParts((a) => a.target?.(target))) return run(() => void openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard'));
+      if (target.closest('[data-pu-key], [data-pu-bar], [data-pu-name], [data-pu-ruler], [data-pu-strip]') || fromParts((a) => a.target?.(target))) return run(() => void openMenuAt(target, b.left + b.width / 2, b.bottom + 4, 'keyboard'));
       return;
     }
     // On a row's name, the tree's keys: → opens a folded row, ← folds an open one, or goes to the row it sits under.
@@ -2117,6 +2171,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     if (native.key === 'PageUp' || native.key === 'PageDown') return run(() => goTo(now + (native.key === 'PageUp' ? -1 : 1), 'step'));
     if (native.key === 'Home' && !event.shiftKey) return run(() => goTo(0, 'jump'));
     if (native.key === 'End' && !event.shiftKey) return run(() => goTo(length, 'jump'));
+    const zoomKeys = (): void => {
+      if (is('⇧ 1')) return run(lens.fit);
+      if (is('⌘ +') || is('+')) return run(() => lens.zoomBy(ZOOM_STEP));
+      if (is('⌘ −') || is('−')) return run(() => lens.zoomBy(1 / ZOOM_STEP));
+    };
+    // With a view in the rows' place, the rest would act on rows nobody sees.
+    if (standing) return zoomKeys();
     if (is(',')) return run(() => toKey(-1, row));
     if (is('.')) return run(() => toKey(1, row));
     if (native.key === 'ArrowUp' || native.key === 'ArrowDown') {
@@ -2162,9 +2223,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (is(']')) return run(actions.stronger);
       if (is('[')) return run(actions.softer);
     }
-    if (is('⇧ 1')) return run(fit);
-    if (is('⌘ +') || is('+')) return run(() => zoomBy(ZOOM_STEP));
-    if (is('⌘ −') || is('−')) return run(() => zoomBy(1 / ZOOM_STEP));
+    zoomKeys();
   };
 
   // A double-click: a key's popover, or a key added on an empty stretch of a track's lane.
@@ -2220,6 +2279,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     let ruler: ReactElement<RulerProps> | null = null;
     let playhead: ReactElement<PlayheadProps> | null = null;
     let transportEl: ReactElement<TransportProps> | null = null;
+    const over: ReactNode[] = [];
     const rest: ReactNode[] = [];
     // Drawn in several places at once: with keys of their own, so each keeps its state while another comes and goes.
     const moments = Children.toArray(props.children).filter(onMoments);
@@ -2228,9 +2288,10 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       if (isValidElement(child) && child.type === Ruler) ruler = child as ReactElement<RulerProps>;
       else if (isValidElement(child) && child.type === Playhead) playhead = child as ReactElement<PlayheadProps>;
       else if (isValidElement(child) && child.type === Transport) transportEl = child as ReactElement<TransportProps>;
+      else if (placeOfChild(child) === 'over') over.push(child);
       else rest.push(child);
     });
-    return { ruler: ruler as ReactElement<RulerProps> | null, playhead: playhead as ReactElement<PlayheadProps> | null, transport: transportEl as ReactElement<TransportProps> | null, moments, rest };
+    return { ruler: ruler as ReactElement<RulerProps> | null, playhead: playhead as ReactElement<PlayheadProps> | null, transport: transportEl as ReactElement<TransportProps> | null, moments, over, rest };
   }, [props.children]);
   rulerElement.current = sorted.ruler;
   const format = sorted.ruler?.props.format ?? rulerFormat;
@@ -2246,14 +2307,14 @@ function TimelineBase(props: TimelineProps): JSX.Element {
 
   // What the parts call, read afresh at each call; the context object itself changes only when what the parts draw
   // from changes, so rows that scroll into view or out of it draw no other row again.
-  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say });
-  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say };
+  const calls = useRef({ rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt });
+  calls.current = { rowIndex, keyIndex, keyAt, twistRow, goTo, show, keyBefore, keyAfter, openPopover, setFormat, commitPart, previewKeys, pull, scrub, say, rescale, commitZoom, openMenuAt };
   const stable = useMemo(
     () => ({
       rowOf: (id: string) => calls.current.rowIndex.get(id),
       toggleKeyHere: (row: string) => calls.current.keyAt(row, live.current.t, true),
       twist: (row: string, all: boolean) => calls.current.twistRow(row, all),
-      goTo: (t: number, how: 'scrub' | 'jump' | 'step' | 'key') => calls.current.goTo(t, how),
+      goTo: (t: number, how: 'scrub' | 'jump' | 'step' | 'key', within?: number) => calls.current.goTo(t, how, within),
       show: (t: number) => {
         calls.current.show(t);
         latest.current.onTimeInput?.(t);
@@ -2265,6 +2326,23 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       commitKeys: (moves: readonly KeyMove[], label$: string, kind: 'type' | 'menu' | 'drag' | 'key' | 'set', to?: (c: Commit<readonly KeyMove[]>) => void, gesture?: string) => calls.current.commitPart(moves, label$, kind, to, gesture),
       previewKeys: (moves: readonly KeyMove[] | null, gesture?: string) => calls.current.previewKeys(moves, gesture),
       transport,
+      lanes: {
+        start: () => scroller.current?.scrollLeft ?? 0,
+        room: () => live.current.room,
+        width: () => laneWidth(live.current.room, live.current.zoom),
+        go: (start: number) => {
+          if (scroller.current) scroller.current.scrollLeft = Math.max(0, start);
+        },
+        zoomBy: (factor: number, about: number) => {
+          const { pps: p, names, zoom: z } = live.current;
+          calls.current.rescale(z * factor, { t: tOf(about, p), at: names + about - (scroller.current?.scrollLeft ?? 0) });
+        },
+        rest: () => calls.current.commitZoom(live.current.zoom),
+        listen: (heard: () => void) => {
+          lanesHeard.add(heard);
+          return () => void lanesHeard.delete(heard);
+        },
+      },
       root: () => root.current,
       add: (addition: TimelineAddition) => {
         additions.current.add(addition);
@@ -2282,6 +2360,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         hearers.current.add(hear);
         return () => void hearers.current.delete(hear);
       },
+      menuAt: (on: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold') => void calls.current.openMenuAt(on, x, y, how),
+      kept: new Map<string, unknown>(),
+      stand: (next: TimelineView) => {
+        setView(next);
+        return () => setView((now) => (now === next ? null : now));
+      },
     }),
     [],
   );
@@ -2297,6 +2381,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       beats,
       model,
       pps,
+      zoom,
       look,
       chosen,
       editable,
@@ -2310,8 +2395,9 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       onKeysCommit: props.onKeysCommit,
       newKeyEase,
       rows: props.rows,
+      folded,
     }),
-    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows],
+    [stable, messages, words, props.time, length, fps, props.tempo, beats, model, pps, zoom, look, chosen, editable, barsEditable, held, apart, stop, bus, props.clock, format, props.onKeysCommit, newKeyEase, props.rows, folded],
   );
 
   // The rows drawn: all up to 40, else those in view and six either side, and the focused row wherever it is.
@@ -2332,11 +2418,11 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   const glyph = timeGlyph;
   const narrow = box.width < 780;
   const narrower = box.width < 700;
-  const zoomWords = zoom <= 1.0001 ? words.fit : `${Math.round(zoom * 100)}%`;
+  const zoomWords = lens.zoom <= 1.0001 ? words.fit : `${Math.round(lens.zoom * 100)}%`;
   const tp = sorted.transport?.props;
   // Under a finger the row of tools holds Add a keyframe, Delete and Easing; the keys before and after stand there too
   // only while the head has room (from 780 px). Narrower, they are lines of More, so no target runs into another.
-  const stepsInMore = box.touch && narrow;
+  const stepsInMore = box.touch && narrow && !standing;
   const moreItems: MenuEntry[] = [
     ...(stepsInMore
       ? [
@@ -2347,12 +2433,12 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       : []),
     ...(narrower
       ? [
-          { id: 'snap', label: words.snapping, checked: snapping, onSelect: () => toggleSnap() },
-          { id: 'zoom-out', label: words.zoomOut, keys: '−', disabled: zoom <= ZOOM_MIN, onSelect: () => zoomBy(1 / ZOOM_STEP) },
-          { id: 'zoom-in', label: words.zoomIn, keys: '+', disabled: zoom >= ZOOM_MAX, onSelect: () => zoomBy(ZOOM_STEP) },
+          ...(standing ? [] : [{ id: 'snap', label: words.snapping, checked: snapping, onSelect: () => toggleSnap() }]),
+          { id: 'zoom-out', label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onSelect: () => lens.zoomBy(1 / ZOOM_STEP) },
+          { id: 'zoom-in', label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onSelect: () => lens.zoomBy(ZOOM_STEP) },
         ]
       : []),
-    { id: 'fit', label: words.fit, keys: '⇧ 1', hint: zoomWords, onSelect: fit },
+    { id: 'fit', label: words.fit, keys: '⇧ 1', hint: zoomWords, onSelect: lens.fit },
     ...(tp?.onRate ? [{ id: 'speed', label: words.speed, hint: `${tp.rate ?? 1}×`, items: [0.25, 0.5, 1, 2].map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: (tp.rate ?? 1) === r, onSelect: () => tp.onRate?.(r) })) }] : []),
   ];
   const toggleSnap = (): void => {
@@ -2392,28 +2478,29 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       : h(
           'div',
           { className: 'pu-timeline__head' },
-          h('div', { className: 'pu-timeline__start' }, props.head?.start, tools),
+          h('div', { className: 'pu-timeline__start' }, props.head?.start, standing ? null : tools),
           h('div', { className: 'pu-timeline__middle' }, sorted.transport),
           h(
             'div',
             { className: 'pu-timeline__end' },
             props.head?.end,
             folded
-              ? h('div', { className: 'pu-timeline__strip' }, props.strip ?? h(FoldStrip, {}))
+              ? h('div', { className: 'pu-timeline__strip' }, props.strip ?? view?.strip ?? h(FoldStrip, {}))
               : h(
                   'div',
                   { className: 'pu-timeline__view' },
                   h(
                   'div',
                   { className: 'pu-timeline__viewrow' },
-                  h(IconButton, { icon: glyph('snap'), label: snapping ? words.snappingOn : words.snappingOff, pressed: snapping, onClick: toggleSnap, className: 'pu-timeline__snap' }),
-                  h('span', { className: 'pu-timeline__divider', 'data-wide': '', 'aria-hidden': true }),
-                  h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: zoom <= ZOOM_MIN, onClick: () => zoomBy(1 / ZOOM_STEP), className: 'pu-timeline__zoom' }),
+                  // What snaps are the lanes' keys and bars.
+                  standing ? null : h(IconButton, { icon: glyph('snap'), label: snapping ? words.snappingOn : words.snappingOff, pressed: snapping, onClick: toggleSnap, className: 'pu-timeline__snap' }),
+                  standing ? null : h('span', { className: 'pu-timeline__divider', 'data-wide': '', 'aria-hidden': true }),
+                  h(IconButton, { icon: glyph('minus'), label: words.zoomOut, keys: '−', disabled: lens.zoom <= ZOOM_MIN, onClick: () => lens.zoomBy(1 / ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   h(
                     Tooltip,
-                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', onClick: fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
+                    { label: words.fit, keys: '⇧ 1', children: h('button', { type: 'button', className: 'pu-timeline__readout', onClick: lens.fit, 'aria-label': `${words.fit}: ${zoomWords}` }, zoomWords) },
                   ),
-                  h(IconButton, { icon: glyph('plus'), label: words.zoomIn, keys: '+', disabled: zoom >= ZOOM_MAX, onClick: () => zoomBy(ZOOM_STEP), className: 'pu-timeline__zoom' }),
+                  h(IconButton, { icon: glyph('plus'), label: words.zoomIn, keys: '+', disabled: lens.zoom >= lens.most, onClick: () => lens.zoomBy(ZOOM_STEP), className: 'pu-timeline__zoom' }),
                   ),
                 ),
             narrow ? h(Menu, { label: words.more, items: moreItems, trigger: h(IconButton, { icon: glyph('more'), label: words.more, className: 'pu-timeline__more' }) }) : null,
@@ -2423,7 +2510,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
         );
 
   const playheadEl = sorted.playhead;
-  const body = folded
+  const body = bare
     ? null
     : h(
         'div',
@@ -2570,7 +2657,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           })
         : null,
       head,
-      folded
+      bare || !sorted.over.length ? null : h('div', { className: 'pu-timeline__over' }, sorted.over),
+      bare
         ? null
         : h(
             'div',

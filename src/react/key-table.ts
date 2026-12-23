@@ -3,7 +3,8 @@
 // useKeys binds a row by its command, KeysSheet shows the rows, and a tooltip, a menu or a KeyHint writes them.
 import { foldWords } from './fold-words.ts';
 import { formatKeys, hasOtherForm, SPOKEN_KEYS, type SpokenKeys } from './key-format.ts';
-import { asOne, keyNamed, NAMED, strokesOf, tilesOf } from './key-names.ts';
+import { asOne, strokesOf, tilesOf } from './key-names.ts';
+import { callsOf, keysTyped } from './key-typed.ts';
 import { isKept, namesAsked, type Platform } from './match-keys.ts';
 import { pressesOf } from './one-press.ts';
 
@@ -187,8 +188,6 @@ const decisions = new WeakMap<KeyTable, readonly KeySettled[]>();
 /** Whether a table says how the rows of a key are told apart: two bindings of it are then no mistake. */
 export const isSettled = (table: KeyTable, keys: string): boolean => Boolean(decisions.get(table)?.some((one) => asOne(one.keys) === asOne(keys)));
 
-/** What a person may also call a key by. */
-const SHORT: Readonly<Record<string, string>> = { '⌘': 'cmd', '⌥': 'opt alt', '⌃': 'ctrl' };
 type Words = { does: string; keys: readonly string[] };
 let read: { platform: Platform; names: SpokenKeys; rows: WeakMap<KeyRow, Words> } | undefined;
 
@@ -199,17 +198,17 @@ function wordsOf(row: KeyRow, platform: Platform, names: SpokenKeys): Words {
   if (known) return known;
   const tiles = new Set([...tilesOf(row.keys), ...strokesOf(row.keys).map(({ tile }) => tile), ...formatKeys(row.keys, platform, row.other)]);
   const own = platform === 'mac' || platform === 'linux' ? names[platform] : names.windows;
-  const called = [...tiles].flatMap((tile) => [tile, ...(NAMED[tile] ?? []), keyNamed(tile) ?? '', names.mac[tile] ?? '', own[tile] ?? '', SHORT[tile] ?? '']);
-  const words = { does: foldWords(row.does), keys: [...new Set(foldWords(called.join(' ')).split(/\s+/).filter(Boolean))] };
+  const called = [...tiles].flatMap((tile) => callsOf(tile, names.mac, own));
+  const words = { does: foldWords(row.does), keys: [...new Set(foldWords(called.join(' ')).split(/\s+/))] };
   read.rows.set(row, words);
   return words;
 }
 
 /** The rows that hold what was typed: every word of it in what a row does, or every key of it among the row's keys. A single
- *  character is a whole key, a longer one the beginning of its name; "ctrl+d" and "⌘D" are two keys. */
+ *  character is a whole key, a longer one the beginning of its name. */
 export function findRows(rows: readonly KeyRow[], typed: string, platform: Platform, names: SpokenKeys = SPOKEN_KEYS): readonly KeyRow[] {
-  const words = foldWords(typed).split(/\s+/).filter(Boolean);
-  const keys = tilesOf(foldWords(typed).replace(/[⌃⌥⇧⌘⌫⌦↵⏎⎋⇥←→↑↓]/g, ' $& ').replace(/([^\s+])\+/g, '$1 '));
+  const words = tilesOf(foldWords(typed));
+  const keys = keysTyped(foldWords(typed));
   if (!words.length) return rows;
   return rows.filter((row) => {
     const said = wordsOf(row, platform, names);

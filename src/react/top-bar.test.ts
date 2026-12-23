@@ -2,7 +2,7 @@
 // menu's top; the main menu opened from the mark's button; renaming in place with one commit; visiting; the phone's
 // bar under the touch scope; no Play anywhere; its ground's menu.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount, rightClick, typeKey } from './render.test-helper.ts';
+import { cleanup, focusByKeys, mount, rightClick, typeKey } from './render.test-helper.ts';
 import { fakeResize, measure } from './frame.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -548,4 +548,38 @@ test('a part that grows with the bar’s box unchanged (a font swapped in, a lon
   resize.fire(zoom());
   assert.equal(stateOf(), 'D0');
   assert.equal(model.clash(), 0);
+});
+
+test('Add… off: with a reason it is dimmed, keeps the keyboard and says why, by its word or its plus, and a press does nothing; with none it is off as any button', () => {
+  const pressed: unknown[] = [];
+  const add = { onAdd: (button: HTMLElement) => void pressed.push(button), keys: 'A' };
+  const at = (): HTMLButtonElement => dom.document.querySelector<HTMLButtonElement>('.pu-topbar__add')!;
+  const said = (): string | undefined => dom.document.getElementById(at().getAttribute('aria-describedby') ?? '')?.textContent ?? undefined;
+  for (const width of [1440, 690]) {
+    bar(width, { add: { ...add, disabled: 'Nothing can be added to a locked frame' } });
+    assert.equal(at().hasAttribute('data-word'), width === 1440);
+    assert.deepEqual([at().disabled, at().getAttribute('aria-disabled'), at().hasAttribute('data-disabled'), said()], [false, 'true', true, 'Nothing can be added to a locked frame']);
+    act(() => at().focus());
+    same(dom.document.activeElement, at());
+    act(() => at().click());
+    assert.deepEqual(pressed, [], `${width} px`);
+    if (width === 690) assert.equal(at().getAttribute('aria-label'), 'Add', 'its name is still its own');
+    cleanup();
+  }
+  bar(1440, { add: { ...add, disabled: true } });
+  assert.deepEqual([at().disabled, at().getAttribute('aria-disabled'), said()], [true, null, undefined]);
+  cleanup();
+  bar(1440, { add: { ...add, disabled: false } });
+  assert.deepEqual([at().disabled, at().hasAttribute('data-disabled')], [false, false]);
+  act(() => at().click());
+  assert.equal(pressed.length, 1);
+});
+
+test('the tooltip of an Add… that is off says why, in the place of its name and its key', () => {
+  for (const [disabled, words] of [['Unlock the frame first', 'Unlock the frame first'], [false, 'AddA']] as const) {
+    bar(1440, { add: { onAdd: () => {}, keys: 'A', disabled } });
+    focusByKeys(dom.document.querySelector<HTMLElement>('.pu-topbar__add')!);
+    assert.equal(dom.document.querySelector('[role="tooltip"]')?.textContent, words);
+    cleanup();
+  }
 });

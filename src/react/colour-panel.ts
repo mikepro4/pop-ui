@@ -16,7 +16,6 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -715,11 +714,6 @@ export function ColourPanel(props: ColourPanelProps): JSX.Element {
         'data-linked': name !== null || undefined,
         'data-mixed': mixed || undefined,
         style: placesOf(reading),
-        // A press anywhere but on the dial whose scale is running stops it there, as a press on that dial does.
-        onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
-          const running = root.current?.querySelector('.pu-dial[data-running]');
-          if (running && !running.contains(event.target as Node)) run.settle();
-        },
         ...ownEvents({
           onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
             if (event.defaultPrevented || event.repeat || run.dragged() || typedFieldAt(event.target as Element) || !matchKeys(event.nativeEvent, 'I', keyboardOf(home()))) return;

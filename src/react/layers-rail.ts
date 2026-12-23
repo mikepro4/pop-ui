@@ -145,7 +145,7 @@ function RailTile(props: TileProps): JSX.Element {
       },
       onKeyDown: owned.handlers.onKeyDown,
     },
-    h('span', { className: 'pu-layersrail__inner', 'aria-hidden': true }, drawIcon(kind.icon)),
+    h('span', { className: 'pu-layersrail__inner', 'aria-hidden': true }, drawIcon(node.icon ?? kind.icon)),
     inside ? h('span', { className: 'pu-layersrail__count', 'data-pu-round': '', 'aria-hidden': true }, inside) : null,
     m.failed !== undefined
       ? h('span', { className: 'pu-layersrail__mark', 'data-mark': 'failed', 'data-pu-round': '', 'aria-hidden': true })

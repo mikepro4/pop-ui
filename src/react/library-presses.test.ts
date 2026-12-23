@@ -1,7 +1,8 @@
 // LibraryBrowser, what is pressed in it and over it: a tile that opens something, one still coming, an onAdd that answers
 // false; an input method's keys; one add for a double press or a held ↵; Esc with a tooltip showing; lists and overlays
-// opened from its foot, modal or not, and the press that closes them: it keeps what is being typed there first, once, and
-// does nothing more.
+// opened from its foot, modal or not, and the press that closes them, whenever the application does (as it is told, a
+// moment later, never), or leaves them open: it keeps what is being typed there first, once, and does nothing more; and
+// what stands live beside the window, a message with a button.
 import { dom } from './dom.test-helper.ts';
 import { Page, active, all, chips, field, got, item, key, q, quiet, said, tile, type } from './library-page.test-helper.ts';
 import { pressDown, pressWhere } from './press-where.test-helper.ts';
@@ -75,7 +76,7 @@ test('renderDetails is told live, as renderPicture is', () => {
   mount(h(Page, { got: got(), more: { renderDetails: (_: LibraryItem, state: PictureState & { large: boolean }) => (states.push(state), h('i')) } }));
   typeKey(field(), 'ArrowDown');
   typeKey(active()!, ' ');
-  assert.deepEqual(states.at(-1), { live: true, near: true, large: true });
+  assert.deepEqual(states.at(-1), { live: true, near: true, large: true, playing: false });
 });
 
 // ----------------------------------------------------------------------------------------------------------- the keys
@@ -324,20 +325,24 @@ const OVER = {
   'a tile’s menu': { open: () => void rightClick(tile('boxes-2')), is: () => q('[role="menu"]') !== null },
   'an overlay of the consumer’s': { open: () => press(q('#names')!), is: () => q('#own') !== null },
 } as const;
-/** `late`: the application closes the overlay, and its own Popover, only so many ms after it is told to; 0: it has taken
- *  it away by the time it answers. */
+/** `late`: the application closes the overlay, and its own Popover, only so many ms after it is told to, or never
+ *  (Infinity); 0: it has taken it away by the time it answers. */
 function OverFoot({ late, ...props }: OwnProps & { late?: number }): ReactNode {
   const [on, set] = useState(false);
   const [more, setMore] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const shut = (to: (next: boolean) => void) => void (late ? setTimeout(() => to(false), late) : late === 0 ? flushSync(() => to(false)) : to(false));
+  const shut = (to: (next: boolean) => void) => {
+    if (late === 0) flushSync(() => to(false));
+    else if (!late) to(false);
+    else if (late < Infinity) setTimeout(() => to(false), late);
+  };
   return h(
     'div',
     null,
     h(Select, { label: 'Brand', options: NAMES.slice(0, 3), defaultValue: 'n0', onCommit() {} }),
     h('button', { id: 'names', type: 'button', ref: opener, onClick: () => set((was) => !was) }, 'Names'),
     on ? h(Own, { opener, onClose: () => shut(set), ...props }) : null,
-    late ? h(Popover, { label: 'More', open: more, onOpenChange: (next) => (next ? setMore(true) : shut(setMore)), trigger: h('button', { id: 'more', type: 'button' }, 'More'), children: h('button', { id: 'inmore', type: 'button' }, 'One') }) : null,
+    late ? h(Popover, { label: 'More', open: more, ...(props.stays ? { stays: true } : {}), onOpenChange: (next) => (next ? setMore(true) : shut(setMore)), trigger: h('button', { id: 'more', type: 'button' }, 'More'), children: h('button', { id: 'inmore', type: 'button' }, 'One') }) : null,
   );
 }
 
@@ -415,12 +420,12 @@ const clockOff = () => {
 const settled = () => act(async () => void (await Promise.resolve()));
 const inBrowser = (): boolean => active()!.closest('.pu-librarybrowser, .pu-popover, .pu-sheet') !== null;
 
-test('an overlay of the consumer’s, modal or on a dimmed page of its own, round it or beside it: a press beside it closes it alone, by a mouse and by a finger, in every form, and what it uncovers is not pressed; the next press acts', () => {
+test('an overlay of the consumer’s, modal or on a dimmed page of its own, round it or beside it: a press beside it closes it alone, by a mouse and by a finger, in every form, and what it uncovers is not pressed; the next press acts. So too where the application has closed it, and drawn that, before it is done being told', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     for (const form of ['window', 'popover'] as const)
       for (const by of ['mouse', 'touch'] as const)
-        for (const shape of [{ modal: true }, { modal: true, dim: 'round' }, { modal: true, dim: 'beside' }, { dim: 'round' }] as const) {
+        for (const shape of [{}, { late: 0 }].flatMap((when) => [{ ...when, modal: true }, { ...when, modal: true, dim: 'round' }, { ...when, modal: true, dim: 'beside' }, { ...when, dim: 'round' }] as const)) {
           const g = got();
           const where = `${form}, ${by}, ${JSON.stringify(shape)}`;
           mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, foot: h(OverFoot, shape) } }));
@@ -521,6 +526,60 @@ test('an overlay that says a press beside it leaves it open, as a palette does, 
           once(tile('boxes-102'));
           assert.equal(g.added.length, 2, `${where}: the next one`);
         }
+        cleanup();
+      }
+  } finally {
+    clockOff();
+  }
+});
+
+test('a modal overlay that says a press beside it leaves it open: the press does nothing at all, to it or under it; Esc closes it, the keyboard back on what opened it, and the next press acts', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const form of ['window', 'popover'] as const)
+      for (const by of ['mouse', 'touch'] as const) {
+        const g = got();
+        const where = `${form}, ${by}`;
+        mount(h(Page, { got: g, stays: true, touch: by === 'touch', more: { form, onOpenChange: (next) => void g.opens.push(next), foot: h(OverFoot, { stays: true, modal: true }) } }));
+        const acted = () => [g.added.length, all('.pu-librarybrowser__details').length, g.opens.length];
+        act(() => q('#names')!.focus());
+        press(q('#names')!);
+        for (const on of [tile('boxes-3'), chips()[1]!, q('.pu-sheet__scrim, .pu-librarybrowser') ?? dom.document.body]) pressWhere(on, by);
+        act(() => mock.timers.tick(100));
+        assert.deepEqual([q('#own') !== null, g.groups, acted()], [true, [], [0, 0, 0]], where);
+        act(() => q('#ownfield')!.focus());
+        typeKey(q('#ownfield')!, 'Escape');
+        await settled();
+        assert.ok(q('#own') === null, where);
+        same(active(), q('#names'), where);
+        pressWhere(tile('boxes-3'), by);
+        assert.deepEqual(acted(), by === 'mouse' ? [1, 0, 0] : [0, 1, 0], `${where}: the next one`);
+        act(() => mock.timers.tick(200));
+        cleanup();
+      }
+  } finally {
+    clockOff();
+  }
+});
+
+test('a Popover of the foot that stays leaves the browser under it live; kept open by its owner without a word of that, it takes the presses beside it, the browser’s Close too, as an overlay does', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const [opener, is] of [
+      ['#more', () => q('#more')!.getAttribute('aria-expanded') === 'true'],
+      ['#names', () => q('#own') !== null],
+    ] as const)
+      for (const stays of [true, false]) {
+        const g = got();
+        const where = `${opener}, ${stays ? 'it stays' : 'only kept open'}`;
+        mount(h(Page, { got: g, stays: true, more: { onOpenChange: (next) => void g.opens.push(next), foot: h(OverFoot, { late: Infinity, ...(stays ? { stays } : {}) }) } }));
+        press(q(opener)!);
+        for (const on of [tile('boxes-3'), chips()[1]!, q('.pu-librarybrowser [aria-label="Close"]')!]) {
+          pressWhere(on, 'mouse');
+          act(() => mock.timers.tick(200));
+          assert.ok(is(), where);
+        }
+        assert.deepEqual([g.added.length, g.groups.length, g.opens.length], stays ? [1, 1, 1] : [0, 0, 0], where);
         cleanup();
       }
   } finally {

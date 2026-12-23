@@ -12,6 +12,8 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { EditorShell, useEditorShell, type EditorShellProps } from './editor-shell.ts';
 import { Panel } from './panel.ts';
+import { Layers, type LayersProps } from './layer-tree.ts';
+import { TextIcon } from '../icons/icons.ts';
 import { STORE_PREFIX } from './panel-group.ts';
 
 let undo: (() => void)[] = [];
@@ -290,6 +292,42 @@ test('the bar form: the start panel leaves the row and opens over the picture fr
   if (dom.document.querySelector('.pu-shell__float')) press('Escape', {}, dom.document.activeElement!);
   assert.ok(dom.document.querySelector('.pu-shell__float') === null);
   same(dom.document.activeElement, button);
+});
+
+test('the bar form: a field that takes the keyboard as the panel opens keeps it (a find, a name), else the first control has it; closed, what had it before', async () => {
+  dom.document.documentElement.setAttribute('data-os', 'mac');
+  boxAt(660);
+  /** An application's button opens its layers and asks something of them in the same act. */
+  let ask = (): void => undefined;
+  const Opens = () => {
+    const { fold } = useEditorShell();
+    return h('button', { type: 'button', id: 'opens', onClick: () => (ask(), fold('layers', false)) });
+  };
+  const App = (props: { asks: Partial<LayersProps> }) => {
+    const [asked, setAsked] = useState<Partial<LayersProps>>({});
+    ask = () => setAsked(props.asks);
+    const layers = h(Layers, { nodes: [{ id: 'a', kind: 't', name: 'Shape' }], kinds: { t: { name: 'Text', icon: TextIcon, hue: 1 } }, selected: ['a'], onSelect: () => undefined, onRename: () => undefined, ...asked });
+    return h(EditorShell, { bar: h(Bar), ...panels, start: h(Panel, { id: 'layers', title: 'Layers', dock: { side: 'start', min: 200, max: 360, rest: 240 }, children: layers }), children: h(Opens) });
+  };
+  const float = () => dom.document.querySelector<HTMLElement>('.pu-shell__float');
+  for (const [asks, has] of [[{ finding: true }, '.pu-layers__input'], [{ renaming: 'a' }, '.pu-layerrow__field'], [{}, 'button']] as const) {
+    const m = mount(h(App, { asks }));
+    const button = dom.document.getElementById('opens')!;
+    act(() => button.focus());
+    for (const by of ['the application', '⌥ ⌘ 1']) {
+      if (by === '⌥ ⌘ 1') press('¡', { altKey: true, metaKey: true, code: 'Digit1' }, button);
+      else act(() => button.click());
+      await act(async () => new Promise<void>((r) => dom.requestAnimationFrame(() => r())));
+      const on = dom.document.activeElement!;
+      assert.ok(float()?.contains(on) && on.matches(has), `${by}: ${has}, not ${on.outerHTML.slice(0, 80)}`);
+      act(() => float()!.querySelector('button')!.focus());
+      // The first Esc may be a tooltip's.
+      for (let i = 0; i < 2 && float(); i += 1) press('Escape', {}, dom.document.activeElement!);
+      assert.ok(float() === null);
+      same(dom.document.activeElement, button, `${by}: ${has}`);
+    }
+    m.unmount();
+  }
 });
 
 test('a server render, then the browser takes it over with no difference', async () => {

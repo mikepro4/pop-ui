@@ -273,6 +273,29 @@ test('a count hangs at the corner, given its room in figures; in line it follows
   assert.deepEqual([...chip(1).children].map((x) => x.textContent), ['Shape'], 'one with no count is its word alone');
 });
 
+test('chips under headings: each written once, before the first of those that share it and hidden from readers, who hear it with each chip; where they end, the rest are apart', () => {
+  const g = got();
+  const options: ChipOption[] = [
+    { value: 'all', label: 'All' },
+    { value: 'head', label: 'Headlines', under: 'Words' },
+    { value: 'sub', label: 'Subtitles', under: 'Words', disabled: 'None here' },
+    { value: 'small', label: 'Small', under: 'Labels' },
+    { value: 'rest', label: 'The rest' },
+  ];
+  const m = mount(h(One, { got: g, start: 'all', more: { options } }));
+  const line = () => [...m.find('.pu-chips')!.children].map((el) => (el.className === 'pu-chips__under' ? `[${el.textContent}]` : el.querySelector('.pu-chips__word')!.textContent));
+  assert.deepEqual(line(), ['All', '[Words]', 'Headlines', 'Subtitles', '[Labels]', 'Small', '[]', 'The rest']);
+  assert.ok(m.all('.pu-chips__under').every((el) => el.getAttribute('aria-hidden') === 'true'));
+  const about = (i: number) => dom.document.getElementById(chip(i).getAttribute('aria-describedby') ?? '')?.textContent;
+  assert.deepEqual([0, 1, 2, 3, 4].map(about), [undefined, 'Words', 'Words, None here', 'Labels', undefined]);
+  // The arrows go from chip to chip, past a heading.
+  act(() => chip(0).focus());
+  tap('ArrowRight');
+  assert.deepEqual(values(g), [['head', 'all']]);
+  m.render(h(One, { got: g, start: 'all', more: { options: options.slice(1, 3) } }));
+  assert.deepEqual(line(), ['[Words]', 'Headlines', 'Subtitles']);
+});
+
 test('its words are the messages’', () => {
   mount(h(MessagesProvider, { messages: { lists: { counted: (name, n) => `${name} (${n})`, some: 'einige' } }, children: h(Many, { got: got(), more: { options: [{ value: 'a', label: 'Text', count: 2, mixed: true }] } }) }));
   assert.equal(chip(0).getAttribute('aria-label'), 'Text (2)');

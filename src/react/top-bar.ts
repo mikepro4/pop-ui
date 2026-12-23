@@ -14,6 +14,7 @@ import {
   createElement as h,
   Fragment,
   useContext,
+  useId,
   useRef,
   useState,
   type JSX,
@@ -40,7 +41,7 @@ import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useTyping } from './typing.ts';
 import { ArrowLeftIcon, ChevronDownIcon, MoreIcon, PlusIcon } from '../icons/icons.ts';
-import { Button } from './button.ts';
+import { Button, describe } from './button.ts';
 
 /** A kind added all day, beside Add…: one press adds it. */
 export type TopBarAdd = {
@@ -84,8 +85,8 @@ export type TopBarProps = {
   /** Opened from somebody's link: Not saved instead of status, and Save to my project at the end. */
   visiting?: { from?: string; onSave(): void };
   /** Add…, the middle's one filled button. Left out: no middle. `onAdd` is given the button itself, to open a library
-   *  or a menu at it. */
-  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string };
+   *  or a menu at it. `disabled`: true, or the reason (a frame that takes nothing), said in its tooltip. */
+  add?: { onAdd(button: HTMLElement): void; open?: boolean; keys?: string; label?: string; disabled?: boolean | string };
   adds?: readonly TopBarAdd[];
   /** The consumer's choice of mode (a Segmented): it stands at the end and never moves. */
   mode?: ReactNode;
@@ -189,6 +190,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const words = useFrameMessages();
   const messages = useMessages();
   const provider = useMenuProvider();
+  const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const titleButton = useRef<HTMLButtonElement | null>(null);
   const shellForm = useContext(ShellFormContext);
@@ -500,12 +502,16 @@ export function TopBar(props: TopBarProps): JSX.Element {
   }
 
   const addWord = !left('addWord');
+  // Off with a reason, it keeps the keyboard and says why, as a Button does.
+  const addOff = add?.disabled ?? false;
+  const why = typeof addOff === 'string' ? addOff : undefined;
+  const said = describe(`${id}-add`, undefined, why);
   const addButton = add
     ? h(Tooltip, {
-        label: add.label ?? words.add,
-        ...(add.keys ? { keys: add.keys } : {}),
+        label: why ?? add.label ?? words.add,
+        ...(add.keys && !why ? { keys: add.keys } : {}),
         side: 'bottom',
-        kind: addWord ? 'description' : 'label',
+        kind: addWord && !why ? 'description' : 'label',
         children: h(
           'button',
           {
@@ -514,12 +520,19 @@ export function TopBar(props: TopBarProps): JSX.Element {
             'aria-haspopup': 'dialog',
             'aria-expanded': add.open ?? false,
             'aria-label': addWord ? undefined : (add.label ?? words.add),
+            'aria-describedby': said.describedBy,
+            'aria-disabled': why === undefined ? undefined : true,
+            disabled: addOff === true,
+            'data-disabled': addOff !== false || undefined,
             'data-word': addWord || undefined,
             'data-pu-focus': 'on-accent',
-            onClick: (event: ReactMouseEvent<HTMLButtonElement>) => add.onAdd(event.currentTarget),
+            onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+              if (addOff === false) add.onAdd(event.currentTarget);
+            },
           },
           h('span', { className: 'pu-topbar__plus', 'aria-hidden': true }, h(PlusIcon, {})),
           addWord ? h('span', { className: 'pu-topbar__word' }, add.label ? `${add.label}…` : words.addMore) : null,
+          said.node,
         ),
       })
     : null;

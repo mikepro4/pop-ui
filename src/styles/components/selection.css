@@ -1,0 +1,252 @@
+/*
+ * SelectionBox and TurnHandle: what stands on a picture at one size at every zoom, in the area's own pixels. A script puts
+ * the box where its thing is (a place, a width, a height and a turn); all that stands on it is placed in it from here.
+ *
+ *   box        a line of 1 px round what is chosen, just outside it: straight, no corner; under it half a pixel of dark, so
+ *              that it reads on a bright picture
+ *   handles    white squares of 8 px (13 under a finger) with a ring of dark, on the corners and in the middle of the sides
+ *   lines      round each of several, half as strong as the box's
+ *   read-out   its size in a pill 8 px under it, at rest and while it is resized; its angle while it is turned
+ *   knob       under a finger, on a stalk above the box: it turns it
+ *
+ *   small      data-small: a side is under 24 px, and the sides have no handles. The squares of a box smaller than two of
+ *              them stand round it, so that its middle is always free
+ *   over       data-over on a handle: its ring grows
+ *   pressed    data-pressed: it fills, until it is pulled
+ *   focus      from the keyboard: an even ring of 1.5 px, 2 px outside the line. Where a press has brought the keyboard
+ *              (data-by-press on the area) there is none until a key is used
+ *   moving     data-gesture: move, resize or turn
+ *   locked     data-locked: the line in ink 3 with one of the ground round it, for a picture as dark, or as bright, as the
+ *              ink; nothing on it
+ *
+ * Nothing here takes a press: the picture's area hears them all, and works out by the same numbers whose each is.
+ */
+
+@layer pop-ui.components {
+  .pu-selection,
+  .pu-turn {
+    /* How far from the middle of the box its marks stand, at the least. */
+    --pu-selection-stand: calc((var(--pu-selection-handle) + var(--pu-selection-free)) / 2);
+
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  .pu-selection {
+    box-shadow:
+      0 0 0 var(--pu-selection-line) var(--pu-canvas-select),
+      0 0 0 calc(var(--pu-selection-line) + 0.5px) var(--pu-canvas-halo);
+  }
+
+  .pu-selection[data-locked] {
+    box-shadow:
+      0 0 0 var(--pu-selection-line) var(--pu-ink-3),
+      0 0 0 calc(var(--pu-selection-line) + 1px) var(--pu-ground);
+  }
+
+  .pu-selection[hidden],
+  .pu-selection__readout[hidden] {
+    display: none;
+  }
+
+  .pu-canvas:not([data-by-press]) .pu-selection:focus-visible {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: calc(var(--pu-selection-line) + var(--pu-focus-gap));
+  }
+
+  /* ------------------------------------------------------------------------------------------- the handles */
+
+  .pu-selection__handle {
+    --pu-selection-across: 0;
+    --pu-selection-down: 0;
+
+    position: absolute;
+    top: calc(50% + var(--pu-selection-down) * max(50%, var(--pu-selection-stand)));
+    left: calc(50% + var(--pu-selection-across) * max(50%, var(--pu-selection-stand)));
+    width: var(--pu-selection-handle);
+    height: var(--pu-selection-handle);
+    margin: calc(var(--pu-selection-handle) / -2) 0 0 calc(var(--pu-selection-handle) / -2);
+    border-radius: calc(var(--pu-selection-handle) / 4);
+    corner-shape: var(--pu-corner-shape);
+    background: var(--pu-canvas-handle);
+    box-shadow:
+      0 0 0 1.5px var(--pu-handle-dark),
+      var(--pu-handle-shadow);
+  }
+
+  .pu-selection__handle[data-handle*="n"] {
+    --pu-selection-down: -1;
+  }
+
+  .pu-selection__handle[data-handle*="s"] {
+    --pu-selection-down: 1;
+  }
+
+  .pu-selection__handle[data-handle*="w"] {
+    --pu-selection-across: -1;
+  }
+
+  .pu-selection__handle[data-handle*="e"] {
+    --pu-selection-across: 1;
+  }
+
+  .pu-selection[data-small] > .pu-selection__handle:is([data-handle="n"], [data-handle="e"], [data-handle="s"], [data-handle="w"]) {
+    display: none;
+  }
+
+  .pu-selection__handle[data-over] {
+    box-shadow:
+      0 0 0 2px var(--pu-handle-dark),
+      var(--pu-handle-shadow);
+  }
+
+  .pu-selection__handle[data-pressed] {
+    background: var(--pu-canvas-select);
+  }
+
+  /* --------------------------------------------------------------------------------- round each of several */
+
+  .pu-selection__lines {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--pu-canvas-select);
+    stroke-width: 1px;
+    stroke-opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .pu-selection__lines[data-locked] {
+    stroke: var(--pu-ink-3);
+    stroke-opacity: 1;
+  }
+
+  /* Under those lines, and a pixel out of them. */
+  .pu-selection__ground {
+    stroke: var(--pu-ground);
+    stroke-width: 2px;
+  }
+
+  /* -------------------------------------------------------------------------------------------- the read-out */
+
+  .pu-selection__readout {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: var(--pu-space-1) var(--pu-space-1-5);
+    border-radius: calc(var(--pu-type-sm) / 2 + var(--pu-space-1));
+    corner-shape: round;
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: var(--pu-weight-title) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    /* A size and an angle read left to right in any page; words of the application's own by their letters. */
+    direction: ltr;
+    unicode-bidi: plaintext;
+  }
+
+  /* ----------------------------------------------------------------------------------------------- the knob */
+
+  .pu-turn__stalk,
+  .pu-turn__knob {
+    position: absolute;
+    left: 50%;
+  }
+
+  /* From the box to the knob's ring, over neither: the ring lets through what is under it. Dark at its sides alone. The
+     knob stands as far over a small box as its handles do, and the stalk is as much longer. */
+  .pu-turn__stalk {
+    bottom: calc(100% + var(--pu-turn-from, 0px));
+    width: 1px;
+    height: calc(max(50%, var(--pu-selection-stand)) - 50% + var(--pu-turn-stalk) - var(--pu-turn-knob) / 2 - 1.5px - var(--pu-turn-from, 0px));
+    margin-left: -0.5px;
+    clip-path: inset(0 -0.5px);
+    background: var(--pu-canvas-select);
+    box-shadow: 0 0 0 0.5px var(--pu-canvas-halo);
+  }
+
+  .pu-selection > .pu-turn__stalk {
+    --pu-turn-from: var(--pu-selection-line);
+  }
+
+  .pu-turn__knob {
+    bottom: calc(50% + max(50%, var(--pu-selection-stand)) + var(--pu-turn-stalk) - var(--pu-turn-knob) / 2);
+    width: var(--pu-turn-knob);
+    height: var(--pu-turn-knob);
+    margin-left: calc(var(--pu-turn-knob) / -2);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-canvas-handle);
+    box-shadow:
+      0 0 0 1.5px var(--pu-over-ground),
+      0 0 0 2.5px var(--pu-over-line);
+  }
+
+  .pu-canvas:not([data-by-press]) .pu-turn__knob:focus-visible {
+    outline: var(--pu-focus-width) solid var(--pu-accent);
+    outline-offset: calc(2.5px + var(--pu-focus-gap));
+  }
+
+  /* ---------------------------------------------------------------------------------------- contrast themes */
+
+  @media (forced-colors: active) {
+    .pu-selection {
+      outline: var(--pu-selection-line) solid Highlight;
+    }
+
+    .pu-selection[data-locked] {
+      outline-color: GrayText;
+    }
+
+    .pu-canvas:not([data-by-press]) .pu-selection:focus-visible {
+      outline: 3px solid Highlight;
+      outline-offset: 0;
+    }
+
+    .pu-selection__handle,
+    .pu-turn__knob {
+      forced-color-adjust: none;
+      box-sizing: border-box;
+      border: 2px solid CanvasText;
+      background: Canvas;
+    }
+
+    .pu-selection__handle:is([data-over], [data-pressed]) {
+      background: Highlight;
+    }
+
+    .pu-canvas:not([data-by-press]) .pu-turn__knob:focus-visible {
+      outline: 2px solid Highlight;
+    }
+
+    .pu-turn__stalk {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-selection__lines {
+      stroke: Highlight;
+      stroke-opacity: 1;
+    }
+
+    .pu-selection__lines[data-locked] {
+      stroke: GrayText;
+    }
+
+    .pu-selection__ground {
+      stroke: Canvas;
+    }
+
+    .pu-selection__readout {
+      border: 1px solid CanvasText;
+    }
+  }
+}

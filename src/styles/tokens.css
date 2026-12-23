@@ -205,6 +205,16 @@
     --pu-cursor-wait: progress;
     --pu-cursor-zoom-in: zoom-in;
     --pu-cursor-zoom-out: zoom-out;
+    /* Turning, at each of the eight ways a corner can face: no system has the arrow, so a part that turns things draws it
+       (turn-cursor.ts) and writes it here. The system's nearest until then. */
+    --pu-cursor-turn-n: alias;
+    --pu-cursor-turn-ne: alias;
+    --pu-cursor-turn-e: alias;
+    --pu-cursor-turn-se: alias;
+    --pu-cursor-turn-s: alias;
+    --pu-cursor-turn-sw: alias;
+    --pu-cursor-turn-w: alias;
+    --pu-cursor-turn-nw: alias;
 
     /* ---------------------------------------------------------------------------- tier 3: components */
 
@@ -332,6 +342,16 @@
     /* The FoldStrip's playhead ring and its knob's shadow under a finger. */
     --pu-foldstrip-head-ring: rgb(0 0 0 / 0.5);
     --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    /* The film's strip: a tile's corner, the room between two tiles, an act's height, the shade under the words on a
+       picture, the band of what is ready, and how much of a scene that Find leaves out still shows. The least a scene
+       is drawn and the places of its parts change with density (scopes.css); the open act's fill follows the accent
+       (the last rule of scopes.css). */
+    --pu-scenes-tile-radius: 8px;
+    --pu-scenes-gap: 2px;
+    --pu-scenes-acts: 22px;
+    --pu-scenes-shade: rgb(0 0 0 / 0.72);
+    --pu-scenes-band: 3px;
+    --pu-scenes-dim: 0.22;
     /* The transport: room between its targets and its clock's width; the key's popover. */
     --pu-transport-gap: 8px;
     --pu-transport-clock: 104px;
@@ -449,6 +469,45 @@
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
     --pu-choice-least: 200px;
+    /* The command palette: its least width, how tall it is at most, its corners, how long the line that says where a
+       command lives stands there once it has run, and how long a row still to come is no more than its room. How far
+       down it stands and the heights of its field and its rows are the scope's (scopes.css), how dim the page is behind
+       it the theme's. */
+    --pu-command-least: 640px;
+    --pu-command-most-h: 520px;
+    --pu-command-radius: 14px;
+    --pu-command-told: 1000ms;
+    --pu-command-wait: 120ms;
+    /* Where one is in an application. The side: its width whole (a rail's comes of the scope: scopes.css), the widths of
+       its shell from which it stands whole and under which the phone's part takes its place, and the dot of something
+       new in a rail. The tab bar, a phone's alone and so the same in every scope: its height over the home strip, and the
+       pill behind an icon. The tool rail, the same: its height, a chip of it, the fade at its end, and how far its tools
+       travel as a level opens. */
+    --pu-sidenav-whole: 232px;
+    --pu-sidenav-whole-from: 1220px;
+    --pu-sidenav-phone-under: 640px;
+    --pu-sidenav-dot: 5px;
+    --pu-tabbar-h: 49px;
+    --pu-tabbar-pill-w: 56px;
+    --pu-tabbar-pill-h: 30px;
+    --pu-toolrail-h: 64px;
+    --pu-toolrail-chip: 44px;
+    --pu-toolrail-fade: 28px;
+    --pu-toolrail-slide: 24px;
+    /* The view of a picture: where it is drawn, as the view writes it on its area (the area's pixels one unit of the
+       frame takes, and the frame's corner). */
+    --pu-view-zoom: 1;
+    --pu-view-x: 0px;
+    --pu-view-y: 0px;
+    /* What is chosen on it: the line round it, the least side of a box that has handles on its sides. Turning it: the
+       places just outside its corners and how far out their middles are, the knob a finger has instead and how far above
+       the box it stands. A handle's own sizes are the scope's (scopes.css). */
+    --pu-selection-line: 1px;
+    --pu-selection-least: 24px;
+    --pu-turn-zone: 20px;
+    --pu-turn-out: 15px;
+    --pu-turn-knob: 13px;
+    --pu-turn-stalk: 24px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -583,6 +642,9 @@
 
     /* Under the keyboard of the sheet of keys. */
     --pu-keyssheet-ground: rgb(0 0 0 / 0.25);
+
+    /* Behind the command palette, which stands alone in a whole window: darker than behind a question. */
+    --pu-command-scrim: rgb(0 0 0 / 0.58);
   }
 
   /* --------------------------------------------------------------------------------- tier 2: the light theme */
@@ -674,5 +736,7 @@
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
 
     --pu-keyssheet-ground: var(--pu-ground-sunken);
+
+    --pu-command-scrim: var(--pu-scrim);
   }
 }
