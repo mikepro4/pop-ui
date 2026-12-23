@@ -31,7 +31,7 @@ import { useCarried } from './carried-files.ts';
 import { ChatEdges, FieldEdge } from './chat-edges.ts';
 import { useChatKey } from './chat-keys.ts';
 import { useChatMessages } from './chat-messages.ts';
-import { byPointer, ChatFoot, ChatHead, keepField, LastLine, menuLines, oneLine, useChatMenu, type Asked, type ChatOwn } from './chat-parts.ts';
+import { byPointer, ChatFoot, ChatHead, FoldedButton, keepField, LastLine, menuLines, oneLine, useChatMenu, type Asked, type ChatOwn } from './chat-parts.ts';
 import { CORNERS, type ChatBounds, type ChatDock, type ChatPlace, type NamedCorner } from './chat-place.ts';
 import { ChatSheet } from './chat-sheet.ts';
 import { createChatWindow, type ChatHousing, type WindowAsk } from './chat-window.ts';
@@ -57,6 +57,9 @@ export type ChatProps = {
   onHousing?(housing: ChatHousing): void;
   /** What Open opens when the chat has been folded for as long as the page is there. Default floating. */
   openTo?: 'docked' | 'floating';
+  /** What it is folded to: its field, with the last answer over it, or a round button (ChatButton), where a page has no
+   *  room for that. What is typed stays, and is not to be seen in the button. Default field. */
+  foldTo?: 'field' | 'button';
   /** The chat's name, in its head. */
   title: string;
   /** What the title opens: the other chats (ChatList). Left out, the title is only words. */
@@ -120,6 +123,9 @@ export function Chat(props: ChatProps): JSX.Element {
   const { housing, onHousing, openTo = 'floating', keys = '⌘ J' } = props;
   const words = useChatMessages();
   const folded = housing === 'folded';
+  const round = props.foldTo === 'button';
+  /** Folded to its field: what is typed is one line, and in sight. */
+  const low = folded && !round;
   const root = useRef<HTMLElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const foot = useRef<HTMLDivElement | null>(null);
@@ -179,12 +185,13 @@ export function Chat(props: ChatProps): JSX.Element {
       return;
     }
     if (touch) return void (inside && at!.blur());
-    const gone = inside && !foot.current?.contains(at);
+    const gone = inside && !(low && foot.current?.contains(at));
     if (!gone && !(lost && why?.own)) return;
     // What had it is out of sight. By the key it goes to the field; by the pointer it is the page's; and else it goes to
     // what brings all this back.
     if (why?.by === 'pointer') at?.blur();
-    else (why?.by === 'key' ? field() : (foot.current?.querySelector<HTMLElement>('.pu-composer__open') ?? focusables(foot.current!)[0]))?.focus({ preventScroll: true });
+    else if (why?.by === 'key' && low) field()?.focus({ preventScroll: true });
+    else (el.querySelector<HTMLElement>(low ? '.pu-composer__open' : '.pu-chatbutton') ?? focusables(foot.current!)[0])?.focus({ preventScroll: true });
   }, [folded]);
 
   // Folded, the talk is out of sight, and what it says to a screen reader is not heard from there.
@@ -193,7 +200,7 @@ export function Chat(props: ChatProps): JSX.Element {
   const busy = Boolean(props.working);
   useEffect(() => {
     if (!folded) heard.current = last;
-    if (!folded || busy || !last || last === heard.current) return;
+    if (busy || !last || last === heard.current) return;
     const timer = setTimeout(() => {
       heard.current = last;
       announce(last, root.current?.ownerDocument);
@@ -221,14 +228,14 @@ export function Chat(props: ChatProps): JSX.Element {
   const least = useRef(0);
   const composerHousing = useMemo<ComposerHousing>(
     () => ({
-      folded,
+      folded: low,
       over,
       files,
-      edge: folded || touch ? null : h(FieldEdge, { foot, words, least }),
+      edge: low || touch ? null : h(FieldEdge, { foot, words, least }),
       onOpen: () => latest.current.open('press'),
       talk: () => latest.current.talk(),
     }),
-    [folded, over, touch, words],
+    [low, over, touch, words],
   );
 
   // The window outlives what it is drawn as: a chat that was a sheet for a while is where it was.
@@ -239,6 +246,7 @@ export function Chat(props: ChatProps): JSX.Element {
     words,
     label: props.label ?? words.chat,
     folded,
+    round,
     touch,
     root,
     body,
@@ -279,12 +287,12 @@ class JustBefore extends Component<{ of: string; tell(): void }> {
 
 /** The chat as a column, a window, or folded: one box, whose place chat-window.ts writes. */
 function Housing({ own, from }: { own: ChatOwn; from(): 'docked' | 'floating' }): JSX.Element {
-  const { props, words, folded, large, setLarge, root, body, foot, ask, window } = own;
+  const { props, words, folded, round, large, setLarge, root, body, foot, ask, window } = own;
   const { housing, dock } = props;
   const frame = useRef<HTMLDivElement | null>(null);
   const room = useRef<HTMLDivElement | null>(null);
   const [first] = useState({ place: props.place ?? props.defaultPlace, width: props.dockWidth ?? props.defaultDockWidth });
-  // Which way its page reads and the corner it is in: known when it stands in the page, and again when it was moved.
+  // Which way its page reads and the corner it is in: known once it stands in the page, and asked after every drawing.
   const [stands, setStands] = useState<{ mirrored: boolean; corner?: NamedCorner | undefined }>({ mirrored: false });
   const stood = (): void => {
     const now = { mirrored: window.mirrored(), corner: window.cornered() };
@@ -298,6 +306,7 @@ function Housing({ own, from }: { own: ChatOwn; from(): 'docked' | 'floating' })
   const next: WindowAsk = {
     housing,
     large: big,
+    round,
     from: from(),
     place,
     bounds: props.bounds,
@@ -306,19 +315,16 @@ function Housing({ own, from }: { own: ChatOwn; from(): 'docked' | 'floating' })
     dockWidth,
     size: words.size,
     onPlaceInput: props.onPlaceInput,
-    onPlace: (to) => {
-      props.onPlace?.(to);
-      stood();
-    },
+    onPlace: props.onPlace,
     onDockInput: props.onDockInput,
     onDockWidth: props.onDockWidth,
   };
   // All that the window's place depends on.
-  const of = JSON.stringify([housing, big, place, props.bounds, props.top, dock, dockWidth]);
+  const of = JSON.stringify([housing, big, round, place, props.bounds, props.top, dock, dockWidth]);
   useBrowserLayoutEffect(() => {
     ask.current = { ...next, from: from() };
   });
-  useBrowserLayoutEffect(() => window.attach({ root: root.current!, frame: frame.current!, body: body.current!, room: room.current! }), [window]);
+  useBrowserLayoutEffect(() => window.attach({ root: root.current!, frame: frame.current!, body: body.current!, room: room.current!, foot: foot.current! }), [window]);
   useBrowserLayoutEffect(() => window.settle(), [of]);
   useBrowserLayoutEffect(stood);
 
@@ -333,9 +339,7 @@ function Housing({ own, from }: { own: ChatOwn; from(): 'docked' | 'floating' })
     onPress: () => window.press(),
     onStart: (at) => !onControl(pressed.current) && window.take('move', at),
     onMove: (at) => window.move(at),
-    onEnd: (_at, moved) => {
-      if (moved) window.drop();
-    },
+    onEnd: () => window.drop(),
     onCancel: () => window.back(),
   });
 
@@ -359,16 +363,17 @@ function Housing({ own, from }: { own: ChatOwn; from(): 'docked' | 'floating' })
       {
         ...ownEvents({ ...own.carried, ...menu.handlers }),
         ref: rootRef,
-        role: 'complementary',
-        'aria-label': own.label,
+        // A button is no part of a page to go to.
+        ...(folded && round ? {} : { role: 'complementary', 'aria-label': own.label }),
         className: 'pu-chat',
         'data-form': 'window',
         'data-housing': housing,
+        'data-fold': folded ? (round ? 'button' : 'field') : undefined,
         'data-large': big ? '' : undefined,
         'data-side': dock?.side === 'start' ? 'start' : undefined,
         style,
         children: [
-          folded ? h(LastLine, { key: 'line', own }) : null,
+          folded ? h(round ? FoldedButton : LastLine, { key: 'line', own }) : null,
           h(
             'div',
             { key: 'frame', ref: frame, className: 'pu-chat__frame' },

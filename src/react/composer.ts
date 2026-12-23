@@ -492,7 +492,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       'data-working': working || undefined,
       'data-held': held !== undefined || undefined,
       'data-housing': folded ? 'folded' : undefined,
-      'data-over': carried.over || (housing?.over && onFiles !== undefined) || undefined,
+      'data-over': carried.over || housing?.over || undefined,
       style: props.lines === undefined ? undefined : ({ '--pu-composer-lines': props.lines } as CSSProperties),
     },
     waiting.length ? h('ul', { ...linesPlace, ref: lines, role: 'list', className: 'pu-composer__waiting', 'aria-label': words.waiting }, waiting.map(waitingLine)) : null,

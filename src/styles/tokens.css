@@ -424,6 +424,10 @@
     --pu-chat-measure: 720px;
     --pu-chat-list-most: 420px;
     --pu-chat-move: 360ms;
+    /* The round button that opens a chat: how far inside its edge the ring of work goes round, and the dot of an answer
+       that waits. */
+    --pu-chatbutton-ring-inset: 4px;
+    --pu-chatbutton-dot: 9px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -488,6 +492,8 @@
     --pu-shadow-sheet: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
     /* A chat's window is over the work for as long as a person works: it stands further off it than a menu does. */
     --pu-chat-shadow: 0 0 0 1px rgb(var(--pu-ink-rgb) / 0.1), 0 4px 12px rgb(0 0 0 / 0.3), 0 24px 64px rgb(0 0 0 / 0.55);
+    /* The round button is lifted by a shadow alone: a line of light round a dark circle is a second circle. */
+    --pu-chatbutton-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
 
     /* Inks: one ink at strengths. Ink 3 is set by the scope (scopes.css); disabled is exempt from contrast. Every
        ink holds 4.5 : 1 on every ground and fill, but one case: on what floats (a menu, a popover) ink 3 is not used
@@ -588,6 +594,7 @@
     --pu-shadow-sheet: 0 0 0 1px var(--pu-line-strong), 0 -12px 32px rgb(var(--pu-ink-rgb) / 0.12);
     --pu-chat-shadow: 0 0 0 0.5px rgb(var(--pu-ink-rgb) / 0.12), 0 4px 12px rgb(var(--pu-ink-rgb) / 0.06),
       0 24px 64px rgb(var(--pu-ink-rgb) / 0.12);
+    --pu-chatbutton-shadow: 0 2px 6px rgb(var(--pu-ink-rgb) / 0.12), 0 8px 24px rgb(var(--pu-ink-rgb) / 0.12);
 
     --pu-ink-1: var(--pu-raw-ink);
     --pu-ink-2: rgb(var(--pu-ink-rgb) / 0.72);

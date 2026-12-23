@@ -18,8 +18,11 @@ export type ChatStand = {
   glide(): Run | undefined;
   /** Where the window's frame is seen, from the holder's top left and in its own pixels. */
   seen(): Box;
-  /** How many glides there have been. */
+  /** How many glides there have been, and how many of them have neither come to their end nor been ended. */
   glides(): number;
+  running(): number;
+  /** How many watch the size of something. */
+  watching(): number;
   /** Whoever watches the size of anything is told of it, as a browser does before the next frame. */
   look(): void;
   undo(): void;
@@ -31,7 +34,7 @@ const TOP = 50;
 
 /**
  * A page with a holder of `w` by `h` in it, drawn at `scale`. The heights inside the window: a head of 40, a foot of 80,
- * and folded a line of 28 (where there is one), 6 and a field of 40.
+ * and folded a line of 28 (where there is one), 6 and a field of 40, or a round button of 40.
  */
 export function standIn({ w = 1200, h = 800, scale = 1, move = '360ms', drawn = false }: { w?: number; h?: number; scale?: number; move?: string; drawn?: boolean } = {}): ChatStand {
   const resize = fakeResize();
@@ -65,15 +68,17 @@ export function standIn({ w = 1200, h = 800, scale = 1, move = '360ms', drawn = 
   }) as typeof dom.getComputedStyle;
   let room = { w, h };
   const runs = new Map<Element, Run>();
+  const running = new Set<object>();
   let count = 0;
 
   const rootBox = (root: HTMLElement): Box => {
     const { housing } = root.dataset;
+    const round = root.dataset['fold'] === 'button';
     const size = (name: string, instead: number): number => number(root.style.getPropertyValue(name)) || instead;
-    const width = size('--pu-chat-w', housing === 'docked' ? 340 : 380);
+    const width = round ? 40 : size('--pu-chat-w', housing === 'docked' ? 340 : 380);
     if (housing === 'docked') return { x: root.dataset['side'] === 'start' ? 0 : room.w - width, y: 0, w: width, h: room.h };
     const line = root.querySelector('.pu-chat__line') ? 34 : 0;
-    const height = housing === 'folded' ? number(root.style.height) || 40 + line : size('--pu-chat-h', 560);
+    const height = round ? 40 : housing === 'folded' ? number(root.style.height) || 40 + line : size('--pu-chat-h', 560);
     const [top, right, bottom, left] = (root.style.getPropertyValue('--pu-chat-inset') || 'auto 8px 8px auto').split(' ') as [string, string, string, string];
     return { x: left === 'auto' ? room.w - number(right) - width : number(left), y: top === 'auto' ? room.h - number(bottom) - height : number(top), w: width, h: height };
   };
@@ -86,8 +91,8 @@ export function standIn({ w = 1200, h = 800, scale = 1, move = '360ms', drawn = 
       const between = (name: string): number => number(from[name]!) + (number(to[name]!) - number(from[name]!)) * run.at;
       return { x: box.x + between('left'), y: box.y + between('top'), w: between('width'), h: between('height') };
     }
-    // Folded, the frame is only the field, at the foot of the root; under way it is the whole of it.
-    return root.dataset.housing === 'folded' && !root.hasAttribute('data-moving') ? { ...box, y: box.y + box.h - 40, h: 40 } : box;
+    // Folded, the frame is only the field, at the foot of the root; under way it is the whole of it, and in a button too.
+    return root.dataset.housing === 'folded' && root.dataset['fold'] !== 'button' && !root.hasAttribute('data-moving') ? { ...box, y: box.y + box.h - 40, h: 40 } : box;
   };
   const boxOf = (el: Element): Box | null => {
     const at = el.classList;
@@ -130,7 +135,14 @@ export function standIn({ w = 1200, h = 800, scale = 1, move = '360ms', drawn = 
   own('animate', {
     writable: true,
     value(this: HTMLElement, frames: Record<string, string>[], options: { duration: number; easing: string }) {
-      const animation = { onfinish: null as (() => void) | null, cancel: () => void runs.delete(this) };
+      const animation = {
+        onfinish: null as (() => void) | null,
+        cancel: () => {
+          runs.delete(this);
+          running.delete(animation);
+        },
+      };
+      running.add(animation);
       count += 1;
       runs.set(this, { at: 0, frames, ...options, finish: () => animation.onfinish?.() });
       return animation;
@@ -147,6 +159,8 @@ export function standIn({ w = 1200, h = 800, scale = 1, move = '360ms', drawn = 
     glide: () => [...runs.values()][0],
     seen: () => frameBox(holder().querySelector<HTMLElement>('.pu-chat__frame')!),
     glides: () => count,
+    running: () => running.size,
+    watching: resize.watching,
     look: () => resize.fire(),
     undo: () => {
       for (const [on, name, had] of kept) if (had) Object.defineProperty(on, name, had); else delete (on as Record<string, unknown>)[name];

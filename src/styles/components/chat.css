@@ -7,8 +7,10 @@
  *   large      the same window in the middle, as tall as there is room; the words and the field keep to a column
  *   folded     the field alone, and over it the last answer (or the work that goes on) in one line, in a corner. The
  *              head and the talk are still there, out of sight, as large as they were
+ *   a button   (data-fold="button") folded to the round button in the corner: the field is out of sight too
  *   on its way data-moving on the root: the frame goes from where it was seen to its new place. Its talk has the size it
- *              is going to have from the first moment, so its lines break anew once
+ *              is going to have from the first moment, so its lines break anew once. Into the button it goes empty, and its
+ *              corners become the circle's
  *   an edge    hover and drag show the line of the accent; focus the same line, a little finer; a tag says the size
  *   a sheet    (data-form="sheet") under a finger: the sheet is the box, and its lowest height is folded
  *
@@ -51,7 +53,8 @@
 
   /* These are where it stands before it has been measured, and on a server: in the corner at the end of the foot. */
   .pu-chat[data-form="window"]:is([data-housing="floating"], [data-housing="folded"]) {
-    --pu-chat-inset: auto var(--pu-chat-margin) var(--pu-chat-margin) auto;
+    --pu-chat-in: var(--pu-chat-margin);
+    --pu-chat-inset: auto var(--pu-chat-in) var(--pu-chat-in) auto;
     --pu-chat-w: min(var(--pu-chat-float-w), 100% - 2 * var(--pu-chat-margin));
     --pu-chat-h: min(var(--pu-chat-float-h), 85%, 100% - 2 * var(--pu-chat-margin));
     position: absolute;
@@ -59,6 +62,10 @@
     inset: var(--pu-chat-inset);
     width: var(--pu-chat-w);
     height: var(--pu-chat-h);
+  }
+
+  .pu-chat[data-form="window"]:is([data-housing="floating"], [data-housing="folded"]):dir(rtl) {
+    --pu-chat-inset: auto auto var(--pu-chat-in) var(--pu-chat-in);
   }
 
   .pu-chat[data-in-window]:is([data-housing="floating"], [data-housing="folded"]) {
@@ -85,6 +92,9 @@
     box-shadow: 0 0 0 1px var(--pu-line-strong);
     /* What stands in it may ask how large it is: the window's size is not the page's. */
     container: pu-chat / size;
+    transition:
+      border-radius var(--pu-chat-move) var(--pu-ease-out),
+      box-shadow var(--pu-chat-move) var(--pu-ease-out);
   }
 
   .pu-chat:is([data-housing="floating"], [data-housing="folded"]) > .pu-chat__frame {
@@ -231,6 +241,9 @@
     display: grid;
     flex: none;
     gap: 6px;
+    align-self: center;
+    box-sizing: border-box;
+    width: 100%;
     padding: 0 8px 8px;
   }
 
@@ -251,11 +264,13 @@
   }
 
   .pu-chat__head,
-  .pu-chat__room {
+  .pu-chat__room,
+  .pu-chat__foot {
     transition: opacity var(--pu-duration-open) var(--pu-ease-colour);
   }
 
-  .pu-chat[data-housing="folded"] :is(.pu-chat__head, .pu-chat__room) {
+  .pu-chat[data-housing="folded"] :is(.pu-chat__head, .pu-chat__room),
+  .pu-chat[data-fold="button"] .pu-chat__foot {
     visibility: hidden;
     opacity: 0;
     transition:
@@ -266,6 +281,7 @@
   /* ---------------------------------------------------------------------------------------------------- folded */
 
   .pu-chat[data-form="window"][data-housing="folded"] {
+    --pu-chat-w: min(var(--pu-chat-dock), 100% - 2 * var(--pu-chat-margin));
     gap: var(--pu-chat-gap);
     height: auto;
   }
@@ -275,7 +291,11 @@
     flex-direction: column-reverse;
   }
 
-  .pu-chat[data-form="window"][data-housing="folded"]:not([data-moving]) > .pu-chat__frame {
+  .pu-chat[data-form="window"][data-fold="field"] > .pu-chat__frame {
+    transition: none;
+  }
+
+  .pu-chat[data-form="window"][data-fold="field"]:not([data-moving]) > .pu-chat__frame {
     position: relative;
     height: auto;
     overflow: visible;
@@ -284,7 +304,7 @@
     container-type: inline-size;
   }
 
-  .pu-chat[data-housing="folded"]:not([data-moving]) .pu-chat__head {
+  .pu-chat[data-fold="field"]:not([data-moving]) .pu-chat__head {
     position: absolute;
     inset: 0 0 auto;
   }
@@ -295,11 +315,11 @@
     height: calc(var(--pu-chat-float-h) - 140px);
   }
 
-  .pu-chat[data-housing="folded"] .pu-chat__foot {
+  .pu-chat[data-fold="field"] .pu-chat__foot {
     padding: 0;
   }
 
-  .pu-chat[data-housing="folded"] .pu-chat__foot > :not(.pu-composer, :has(.pu-composer)) {
+  .pu-chat[data-fold="field"] .pu-chat__foot > :not(.pu-composer, :has(.pu-composer)) {
     display: none;
   }
 
@@ -361,6 +381,34 @@
     color: var(--pu-ink-3);
     font: var(--pu-font-caption);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* ----------------------------------------------------------------------------------------- folded to a button */
+
+  /* The root is as large as the button. The frame lies in it unseen, and is seen while it goes into it and comes out. */
+  .pu-chat[data-form="window"][data-fold="button"] {
+    --pu-chat-in: calc(2 * var(--pu-chat-margin));
+    width: auto;
+  }
+
+  .pu-chat[data-form="window"][data-fold="button"] > .pu-chat__frame {
+    border-radius: calc(var(--pu-chatbutton-size) / 2);
+    corner-shape: round;
+    box-shadow: var(--pu-chatbutton-shadow);
+  }
+
+  .pu-chat[data-form="window"][data-fold="button"]:not([data-moving]) > .pu-chat__frame {
+    visibility: hidden;
+  }
+
+  /* As wide as it was when the chat was open (written on it), or as it would be. */
+  .pu-chat[data-form="window"][data-fold="button"] .pu-chat__foot {
+    width: var(--pu-chat-float-w);
+  }
+
+  .pu-chat > .pu-chatbutton {
+    z-index: var(--pu-z-raised);
+    animation: pu-chat-line var(--pu-duration-open) var(--pu-ease-colour);
   }
 
   /* ----------------------------------------------------------------------------------------------------- edges */
@@ -666,19 +714,25 @@
     touch-action: pan-y;
   }
 
-  .pu-chat[data-form="sheet"][data-housing="folded"] {
+  .pu-chat[data-form="sheet"][data-fold="field"] {
     gap: 8px;
     padding: 0 8px;
   }
 
-  .pu-chat[data-form="sheet"][data-housing="folded"] > .pu-chat__frame {
+  .pu-chat[data-form="sheet"][data-fold="field"] > .pu-chat__frame {
     flex: none;
     overflow: visible;
     container-type: inline-size;
   }
 
-  .pu-chat[data-form="sheet"][data-housing="folded"] .pu-chat__foot {
+  .pu-chat[data-form="sheet"][data-fold="field"] .pu-chat__foot {
     padding-inline: 0;
+  }
+
+  /* Its talk is as wide as it is when the sheet is open, so that it is where it was. */
+  .pu-chat[data-form="sheet"][data-fold="field"] .pu-chat__room {
+    left: -8px;
+    width: calc(100% + 16px);
   }
 
   .pu-chat[data-form="sheet"] > .pu-chat__line {
@@ -697,6 +751,23 @@
   .pu-chat[data-form="sheet"] .pu-composer[data-housing="folded"] > .pu-composer__box:has(> .pu-composer__input:focus) {
     background: var(--pu-well-hover);
     box-shadow: var(--pu-focus-ring);
+  }
+
+  /* Folded to a button there is no height of the sheet, and nothing of it to be seen or reached. The button stands by
+     the screen, clear of its edges and of whatever is highest at its foot. (A sheet that rose would carry it along.) */
+  .pu-chat-sheet:has(.pu-chat[data-fold="button"]) {
+    visibility: hidden;
+    transition:
+      height var(--pu-duration-sheet) var(--pu-ease-out),
+      visibility 0s var(--pu-duration-sheet);
+    animation-duration: 0s;
+  }
+
+  .pu-chat[data-form="sheet"] > .pu-chatbutton {
+    position: fixed;
+    bottom: calc(16px + max(var(--pu-safe-bottom), var(--pu-sheet-bottom), var(--pu-keyboard)));
+    inset-inline-end: calc(16px + max(var(--pu-safe-left), var(--pu-safe-right)));
+    visibility: visible;
   }
 
   /* -------------------------------------------------------------------------------------------- contrast themes */

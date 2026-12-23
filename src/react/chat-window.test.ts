@@ -13,6 +13,7 @@ function open(asked: Partial<WindowAsk> = {}, stand: ChatStand = standIn()) {
   const ask: WindowAsk = {
     housing: 'floating',
     large: false,
+    round: false,
     from: 'floating',
     place: undefined,
     bounds: undefined,
@@ -36,13 +37,15 @@ function open(asked: Partial<WindowAsk> = {}, stand: ChatStand = standIn()) {
   const frame = make('pu-chat__frame', root);
   const body = make('pu-chat__body', frame);
   const room = make('pu-chat__room', body);
+  const foot = make('pu-chat__foot', frame);
   const window = createChatWindow(() => ask);
   const draw = (): void => {
     root.dataset.housing = ask.housing;
+    root.dataset['fold'] = ask.housing === 'folded' ? (ask.round ? 'button' : 'field') : '';
     if (ask.dock?.side === 'start') root.dataset['side'] = 'start';
   };
   draw();
-  const detach = window.attach({ root, frame, body, room });
+  const detach = window.attach({ root, frame, body, room, foot });
   window.settle();
   const again = (next: Partial<WindowAsk>): void => {
     window.look();
@@ -54,7 +57,7 @@ function open(asked: Partial<WindowAsk> = {}, stand: ChatStand = standIn()) {
     detach();
     stand.undo();
   });
-  return { window, stand, ask, again, detach, root, frame, body, room, told, seen: () => stand.seen(), style: (name: string) => root.style.getPropertyValue(`--pu-chat-${name}`) };
+  return { window, stand, ask, again, detach, root, frame, body, room, foot, told, seen: () => stand.seen(), style: (name: string) => root.style.getPropertyValue(`--pu-chat-${name}`) };
 }
 const live: (() => void)[] = [];
 afterEach(() => {
@@ -154,6 +157,24 @@ describe('where a chat’s window stands', () => {
     assert.equal(start.style('inset'), 'auto auto 16px 16px');
   });
 
+  it('folds to a button at the end of the foot, wherever it was, and opens where it was', () => {
+    for (const [asked, inset] of [[{}, 'auto 16px 16px auto'], [{ dock: { side: 'start' } }, 'auto auto 16px 16px']] as const) {
+      const { again, seen, stand, style, root } = open({ place: { x: 40, y: 60, w: 400, h: 500 }, round: true, ...asked });
+      again({ housing: 'folded' });
+      stand.glide()!.finish();
+      assert.deepEqual([style('inset'), style('w')], [inset, '400px'], 'its own size is the button’s, not written on it');
+      assert.deepEqual([seen().w, seen().h, seen().y], [40, 40, 744]);
+      // The page round it changes.
+      stand.size(1000, 700);
+      assert.deepEqual([style('inset'), seen().y], [inset, 644]);
+      again({ housing: 'floating' });
+      stand.glide()!.finish();
+      assert.deepEqual(seen(), { x: 40, y: 60, w: 400, h: 500 });
+      assert.equal(root.hasAttribute('data-moving'), false);
+      for (const undo of live.splice(0)) undo();
+    }
+  });
+
   it('writes nothing while what it stands in has no size, and stands in it as soon as it is shown', () => {
     const stand = standIn({ w: 0, h: 0 });
     const { root, seen } = open({ place: PLACE }, stand);
@@ -196,6 +217,18 @@ describe('a window moved and sized by hand', () => {
     window.move(at(0));
     window.drop();
     assert.deepEqual(told.filter(([name]) => name === 'place'), []);
+  });
+
+  it('tells nothing more while the page’s edge holds it, and says its size from the first moment an edge of it is pulled', () => {
+    const { window, told } = open({ place: PLACE });
+    window.take('move', at(0));
+    for (const dx of [-400, -420, -460]) window.move(at(dx));
+    assert.deepEqual(told, [['input', { ...PLACE, x: 8 }]]);
+    window.back();
+    const tag = dom.document.createElement('span');
+    window.take('e', at(0), tag);
+    window.move(at(0));
+    assert.equal(tag.textContent, '400 × 500');
   });
 
   it('goes into a corner it is let go near to, and is told of there and not where it was let go', () => {
@@ -308,6 +341,12 @@ describe('a window moved and sized by hand', () => {
     assert.deepEqual(seen(), { x: 400, y: 100, w: 400, h: 500 });
     window.drop();
     assert.equal(told.filter(([name]) => name === 'place').length, 1);
+    // At the right it stays at the right, and the drag goes on from where it is then.
+    for (const undo of live.splice(0)) undo();
+    const far = open({ place: { x: 700, y: 100, w: 460, h: 500 } });
+    drag(far.window, 'move', -50, 0, { held: true });
+    far.stand.size(1500, 800);
+    assert.deepEqual(far.seen(), { x: 950, y: 100, w: 460, h: 500 });
   });
 
   it('is the hand’s while it is in it: an application that gives each step back does not stop it, or end it early', () => {
@@ -359,6 +398,7 @@ describe('a window moved and sized by hand', () => {
     window.drop();
     stand.size(500, 500);
     assert.equal(root.style.getPropertyValue('--pu-chat-inset'), '150px auto auto 400px');
+    assert.equal(stand.watching(), 0);
   });
 });
 
@@ -398,6 +438,16 @@ describe('a window sized by the keyboard and by a double press', () => {
     assert.deepEqual(seen(), { x: 772, y: 192, w: 420, h: 600 });
     assert.equal(stand.glides(), 0, 'a held arrow is not a row of glides');
     assert.equal(window.cornered(), 'bottom-end');
+  });
+
+  it('is at once a step larger by an arrow, and goes to its least, its most and its rest', () => {
+    const { window, stand } = open({ place: PLACE });
+    window.key('e', press('ArrowRight'));
+    assert.equal(stand.glides(), 0);
+    for (const [i, name] of ['Home', 'End', 'Enter'].entries()) {
+      window.key('e', press(name));
+      assert.equal(stand.glides(), i + 1, name);
+    }
   });
 
   it('tells nothing when a key has nothing left to change, and the key is the edge’s all the same', () => {
@@ -452,6 +502,15 @@ describe('a window sized by the keyboard and by a double press', () => {
     window.corner('bottom-end');
     assert.equal(told.length, 4);
   });
+
+  it('is in no corner while it is large, and is not sent to one', () => {
+    const { window, told, again } = open({ place: { x: 8, y: 8, w: 400, h: 500 } });
+    assert.equal(window.cornered(), 'top-start');
+    again({ large: true });
+    assert.equal(window.cornered(), undefined);
+    window.corner('bottom-end');
+    assert.deepEqual(told, []);
+  });
 });
 
 describe('a docked column', () => {
@@ -489,6 +548,17 @@ describe('a docked column', () => {
     assert.deepEqual([root.dataset['dragging'], dom.document.documentElement.getAttribute('data-pu-gesture')], ['dock', 'edge-col']);
     window.back();
     assert.deepEqual([style('w'), told], ['360px', [['dock input', 390], ['dock input', 360]]]);
+  });
+
+  it('is the hand’s while it is in it, for an application that gives each step back too', () => {
+    const { window, style, ask, again } = open({ housing: 'docked', dockWidth: 360 });
+    ask.onDockInput = (dockWidth) => again({ dockWidth });
+    window.take('dock', at(0));
+    window.move(at(-30));
+    window.move(at(-60));
+    assert.equal(style('w'), '420px');
+    window.back();
+    assert.equal(style('w'), '360px');
   });
 
   it('goes by keys to its least, its most and its rest, and says so', () => {
@@ -572,6 +642,42 @@ describe('a window on its way', () => {
     assert.deepEqual([room.style.width, room.style.height], ['', '']);
   });
 
+  it('goes into its button and comes out of it in one movement, and what is typed is as wide as it was all the while', () => {
+    const { again, stand, seen, room, foot } = open({ place: PLACE, round: true });
+    const sizes = (): string[] => [room.style.width, room.style.height, foot.style.width];
+    again({ housing: 'folded' });
+    assert.deepEqual(stand.glide()!.frames, [px(300 - 1144, 100 - 744, 400, 500), px(0, 0, 40, 40)]);
+    assert.deepEqual(sizes(), ['400px', '380px', '400px']);
+    stand.glide()!.finish();
+    assert.deepEqual(sizes(), ['400px', '380px', '400px']);
+    again({ housing: 'docked' });
+    assert.deepEqual([seen(), sizes()], [{ x: 1144, y: 744, w: 40, h: 40 }, ['340px', '680px', '340px']], 'at once as wide as it will be');
+    stand.glide()!.finish();
+    assert.deepEqual(sizes(), ['', '', '']);
+    // Between the other housings the field goes with the window's edge.
+    again({ housing: 'floating' });
+    assert.deepEqual(sizes(), ['400px', '380px', '']);
+    stand.glide()!.finish();
+    again({ round: false, housing: 'folded' });
+    assert.deepEqual(sizes(), ['400px', '380px', '']);
+    // Folded, it may be asked to be the other of the two.
+    again({ round: true });
+    assert.deepEqual([stand.glides(), sizes()], [5, ['400px', '380px', '400px']]);
+  });
+
+  it('writes only what has changed: what is written on a window has the browser look at it again', () => {
+    const { again, root } = open({ place: PLACE });
+    const written: string[] = [];
+    const write = root.style.setProperty.bind(root.style);
+    root.style.setProperty = (name: string, value: string | null) => {
+      written.push(name);
+      write(name, value);
+    };
+    again({ top: 9 });
+    again({ place: { ...PLACE, w: 420 } });
+    assert.deepEqual(written.filter((name) => name.startsWith('--pu-chat')), ['--pu-chat-w']);
+  });
+
   it('is sent on from where it is seen, and never jumps', () => {
     const { again, stand, seen } = open();
     again({ large: true });
@@ -579,7 +685,7 @@ describe('a window on its way', () => {
     const caught = seen();
     again({ housing: 'folded' });
     assert.deepEqual(seen(), caught);
-    assert.equal(stand.glides(), 2);
+    assert.deepEqual([stand.glides(), stand.running()], [2, 1]);
     stand.glide()!.at = 0.25;
     const again2 = seen();
     again({ housing: 'floating', large: false });
@@ -599,8 +705,22 @@ describe('a window on its way', () => {
     window.look();
     window.settle();
     assert.ok(stand.glide() === glide);
+    // What it stands in is told of as large as it was, which an observer does as it begins.
+    stand.look();
+    assert.ok(stand.glide() === glide);
     assert.equal(stand.glides(), 1);
     assert.equal(ask.large, false);
+    // To another place, it ends the one it was on.
+    again({ place: { x: 40, y: 40, w: 400, h: 500 } });
+    assert.deepEqual([stand.glides(), stand.running()], [2, 1]);
+  });
+
+  it('comes from nowhere when it was not to be seen before', () => {
+    const { again, stand, frame } = open({ place: PLACE });
+    const nowhere = dom.document.createElement('i').getBoundingClientRect();
+    frame.getBoundingClientRect = () => nowhere;
+    again({ housing: 'docked' });
+    assert.equal(stand.glides(), 0);
   });
 
   it('goes on from where it is seen when what it stands in changes, and is at once in a page that changes at rest', () => {
@@ -696,7 +816,7 @@ describe('what a window stands in', () => {
       root.append(el);
       return el;
     };
-    return createChatWindow(() => ({ housing: 'floating', large: false, from: 'floating' }) as WindowAsk).attach({ root, frame: part(), body: part(), room: part() });
+    return createChatWindow(() => ({ housing: 'floating', large: false, from: 'floating' }) as WindowAsk).attach({ root, frame: part(), body: part(), room: part(), foot: part() });
   };
 
   it('is the nearest thing round it that is placed itself', () => {
@@ -715,7 +835,10 @@ describe('what a window stands in', () => {
     const { addEventListener, removeEventListener } = dom;
     dom.addEventListener = ((type: string) => void added.push(type)) as typeof addEventListener;
     dom.removeEventListener = ((type: string) => void added.splice(added.indexOf(type), 1)) as typeof removeEventListener;
+    // A page that is placed itself is still the page.
+    dom.document.documentElement.style.position = 'relative';
     const detach = attached(root);
+    dom.document.documentElement.style.position = '';
     assert.equal(root.hasAttribute('data-in-window'), true);
     assert.deepEqual(added, ['resize']);
     detach();

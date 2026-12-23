@@ -5,6 +5,7 @@ import {
   createElement as h,
   useEffect,
   useRef,
+  useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -14,6 +15,7 @@ import {
 } from 'react';
 import { ChevronDownIcon, MinusIcon } from '../icons/icons.ts';
 import type { useCarried } from './carried-files.ts';
+import { ChatButton } from './chat-button.ts';
 import type { ChatMessages } from './chat-messages.ts';
 import type { ChatWindow, WindowAsk } from './chat-window.ts';
 import type { ChatProps } from './chat.ts';
@@ -39,6 +41,8 @@ export type ChatOwn = {
   words: ChatMessages;
   label: string;
   folded: boolean;
+  /** Folded, it is the round button and not the field. */
+  round: boolean;
   touch: boolean;
   /** The element with the class of the chat, and in it the talk's and the field's. */
   root: RefObject<HTMLElement | null>;
@@ -68,7 +72,7 @@ export const byPointer = (event: ReactMouseEvent): Asked => (event.detail > 0 ? 
 
 /** The title, which opens the other chats, and the head's buttons. */
 export function ChatHead({ own, drag, children }: { own: ChatOwn; drag?: Record<string, unknown>; children?: ReactNode }): JSX.Element {
-  const { props, words, folded, fold, keys, list } = own;
+  const { props, words, fold, keys, list } = own;
   const under = useRef<HTMLSpanElement | null>(null);
   const { title } = props;
   const name = h('span', { className: 'pu-chat__name', dir: 'auto' }, title);
@@ -86,7 +90,7 @@ export function ChatHead({ own, drag, children }: { own: ChatOwn; drag?: Record<
       ? h(MayBeCut, { label: title, at: '.pu-chat__name', children: h('div', { className: 'pu-chat__title' }, name) })
       : h(Popover, {
           label: words.chats,
-          open: list.open && !folded,
+          open: list.open,
           onOpenChange: list.set,
           anchor: under,
           offset: 4,
@@ -166,6 +170,24 @@ export function LastLine({ own }: { own: ChatOwn }): JSX.Element | null {
   });
 }
 
+/**
+ * What stands where the chat is folded to a button. It comes as the chat is folded, so what there was to read then has
+ * been read; another last answer, or work that has ended since, has not.
+ */
+export function FoldedButton({ own }: { own: ChatOwn }): JSX.Element {
+  const { props, keys, open } = own;
+  const busy = Boolean(props.working);
+  const last = oneLine(props.last ?? '');
+  const [read] = useState(last);
+  const [worked, setWorked] = useState(busy);
+  if (busy && !worked) setWorked(true);
+  return h(ChatButton, {
+    state: busy ? 'working' : worked || (last && last !== read) ? 'unread' : 'idle',
+    onPress: () => open('press'),
+    keys: keys ?? false,
+  });
+}
+
 /** What is typed: told what it stands in. */
 export function ChatFoot({ own }: { own: ChatOwn }): JSX.Element {
   return h('div', { ref: own.foot, className: 'pu-chat__foot' }, h(ComposerHousingContext.Provider, { value: own.housing }, own.props.composer));
@@ -189,11 +211,14 @@ export function menuLines(own: ChatOwn, more: readonly MenuEntry[] = []): MenuEn
 export function useChatMenu(own: ChatOwn, lines: readonly MenuEntry[]): { handlers: Record<string, unknown>; menu: ReactElement | null } {
   const menu = useOwnMenu(own.root, lines, 'chat', {
     name: own.label,
-    accepts: (target: Element, how: MenuHow) => (how === 'touch' ? target.closest('.pu-chat__head') !== null : !typedFieldAt(target)),
+    accepts: (target: Element, how: MenuHow) => how !== 'touch' || target.closest('.pu-chat__head') !== null,
   });
   return {
     handlers: {
       ...menu.handlers,
+      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+        if (!typedFieldAt(event.target as Element)) menu.handlers.onContextMenu(event);
+      },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
         const target = event.target as HTMLElement;
         if (event.defaultPrevented || !isMenuKey(event) || typedFieldAt(target)) return;

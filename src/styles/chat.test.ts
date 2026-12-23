@@ -18,11 +18,14 @@ const decl = (where: string, prop: string, under?: string): string | undefined =
 const root = context(sheets, 'dark', 'compact');
 const px = (token: string): number => Number.parseFloat(root.get(token) ?? 'NaN');
 const FOLDED = '.pu-chat[data-housing="folded"]';
+const LOW = '.pu-chat[data-fold="field"]';
 
 test('its measures are the arithmetic’s, for what is drawn before anything can be measured', () => {
   assert.deepEqual(['dock', 'float-w', 'float-h', 'margin'].map((name) => px(`--pu-chat-${name}`)), [DOCK.rest, FLOAT.w, FLOAT.h, MARGIN]);
   const window = '.pu-chat[data-form="window"]:is([data-housing="floating"], [data-housing="folded"])';
-  assert.equal(decl(window, '--pu-chat-inset'), 'auto var(--pu-chat-margin) var(--pu-chat-margin) auto', 'the corner at the end of the foot');
+  assert.deepEqual([decl(window, '--pu-chat-in'), decl(window, '--pu-chat-inset')], ['var(--pu-chat-margin)', 'auto var(--pu-chat-in) var(--pu-chat-in) auto'], 'the corner at the end of the foot');
+  assert.equal(decl(`${window}:dir(rtl)`, '--pu-chat-inset'), 'auto auto var(--pu-chat-in) var(--pu-chat-in)', 'which is the left one in a page that reads from the right');
+  assert.equal(decl('.pu-chat[data-form="window"][data-housing="folded"]', '--pu-chat-w'), 'min(var(--pu-chat-dock), 100% - 2 * var(--pu-chat-margin))', 'folded, as wide as the column');
   assert.deepEqual([decl(window, 'position'), decl('.pu-chat[data-in-window]:is([data-housing="floating"], [data-housing="folded"])', 'position')], ['absolute', 'fixed']);
   assert.equal(decl('.pu-chat', '--pu-chat-w'), 'var(--pu-chat-dock)');
 });
@@ -55,7 +58,7 @@ test('folded, its head and its talk are out of sight and out of reach, and still
   const hidden = `${FOLDED} :is(.pu-chat__head, .pu-chat__room)`;
   assert.deepEqual([decl(hidden, 'visibility'), decl(hidden, 'opacity')], ['hidden', '0']);
   const gone = blocks.filter((b) => b.decls.some((d) => d.prop === 'display' && d.value === 'none')).flatMap((b) => selectors(b.prelude));
-  assert.deepEqual(gone, [`${FOLDED} .pu-chat__foot > :not(.pu-composer, :has(.pu-composer))`, '.pu-chat__tag'], 'but what stands over the field');
+  assert.deepEqual(gone, [`${LOW} .pu-chat__foot > :not(.pu-composer, :has(.pu-composer))`, '.pu-chat__tag'], 'but what stands over the field');
   // As large as the talk was, or would be, whatever the folded window is.
   const room = '.pu-chat[data-form="window"][data-housing="folded"] .pu-chat__room';
   assert.deepEqual([decl(room, 'width'), decl(room, 'height')], ['var(--pu-chat-float-w)', 'calc(var(--pu-chat-float-h) - 140px)']);
@@ -100,7 +103,7 @@ test('what stands in it can ask how large it is: open by both its sides, folded 
   assert.equal(decl('.pu-chat__frame', 'container'), 'pu-chat / size');
   const low = blocks.filter((b) => b.decls.some((d) => d.prop === 'height' && d.value === 'auto') && b.prelude.includes('pu-chat__frame'));
   assert.equal(low.length, 2);
-  for (const b of low) if (b.prelude.includes('folded')) assert.equal(b.decls.find((d) => d.prop === 'container-type')?.value, 'inline-size', b.prelude);
+  assert.equal(low.filter((b) => b.prelude.includes('data-fold="field"') && b.decls.some((d) => d.prop === 'container-type' && d.value === 'inline-size')).length, 1);
 });
 
 test('the field is as tall as it was pulled, no more than half of the window, and one line where it is folded', () => {
@@ -117,6 +120,37 @@ test('the field is as tall as it was pulled, no more than half of the window, an
 test('in a corner at the top the line is under the field; at the right it is at the right', () => {
   assert.equal(decl('.pu-chat[data-corner~="top"][data-housing="folded"]', 'flex-direction'), 'column-reverse');
   assert.deepEqual([decl('.pu-chat[data-corner~="right"] > .pu-chat__line', 'margin-left'), decl('.pu-chat[data-corner~="left"] > .pu-chat__line', 'margin-right')], ['auto', 'auto']);
+});
+
+test('folded to a button it goes into the circle, empty, and nothing of it but the button is seen or reached there', () => {
+  const button = '.pu-chat[data-form="window"][data-fold="button"]';
+  assert.deepEqual([decl(button, '--pu-chat-in'), decl(button, 'width')], ['calc(2 * var(--pu-chat-margin))', 'auto'], '16 px from its corner, as large as the button');
+  assert.deepEqual(['border-radius', 'corner-shape', 'box-shadow'].map((prop) => decl(`${button} > .pu-chat__frame`, prop)), ['calc(var(--pu-chatbutton-size) / 2)', 'round', 'var(--pu-chatbutton-shadow)']);
+  assert.equal(decl(`${button}:not([data-moving]) > .pu-chat__frame`, 'visibility'), 'hidden', 'at rest; on its way it is seen');
+  const typed = '.pu-chat[data-fold="button"] .pu-chat__foot';
+  assert.deepEqual([decl(typed, 'visibility'), decl(typed, 'opacity'), decl(`${button} .pu-chat__foot`, 'width')], ['hidden', '0', 'var(--pu-chat-float-w)']);
+  // What a script writes on the foot is its whole width, and it stands in the middle of a frame that is narrower.
+  assert.deepEqual([decl('.pu-chat__foot', 'box-sizing'), decl('.pu-chat__foot', 'align-self'), decl('.pu-chat__foot', 'width')], ['border-box', 'center', '100%']);
+  // Its corners and its shadow go along, but where it is folded to its field, which has no frame.
+  assert.match(decl('.pu-chat__frame', 'transition')!, /^border-radius var\(--pu-chat-move\).+box-shadow var\(--pu-chat-move\)/);
+  assert.equal(decl('.pu-chat[data-form="window"][data-fold="field"] > .pu-chat__frame', 'transition'), 'none');
+});
+
+test('under a finger the button stands by the screen, clear of its edges and of what is at its foot, and no sheet is seen', () => {
+  const sheet = '.pu-chat-sheet:has(.pu-chat[data-fold="button"])';
+  assert.deepEqual([decl(sheet, 'visibility'), decl(sheet, 'animation-duration')], ['hidden', '0s']);
+  const round = '.pu-chat[data-form="sheet"] > .pu-chatbutton';
+  assert.deepEqual(['position', 'visibility', 'bottom', 'inset-inline-end'].map((prop) => decl(round, prop)), [
+    'fixed',
+    'visible',
+    'calc(16px + max(var(--pu-safe-bottom), var(--pu-sheet-bottom), var(--pu-keyboard)))',
+    'calc(16px + max(var(--pu-safe-left), var(--pu-safe-right)))',
+  ]);
+});
+
+test('under a finger the folded sheet’s talk is as wide as the open one’s, so that it is where it was', () => {
+  const low = '.pu-chat[data-form="sheet"][data-fold="field"]';
+  assert.deepEqual([decl(low, 'padding'), decl(`${low} .pu-chat__room`, 'left'), decl(`${low} .pu-chat__room`, 'width')], ['0 8px', '-8px', 'calc(100% + 16px)']);
 });
 
 test('under a finger the sheet’s own ground is the window’s; its head can be held, and only what is said can be selected', () => {

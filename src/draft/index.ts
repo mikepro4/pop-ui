@@ -165,3 +165,6 @@ export type { CardStep, CardStepState, StepsCardProps } from '../react/steps-car
 // And the window all of it stands in: a column of the page, a window over it, folded to its field, or a sheet.
 export { Chat } from '../react/chat.ts';
 export type { ChatBounds, ChatDock, ChatHousing, ChatPlace, ChatProps } from '../react/chat.ts';
+// The round button it can be folded to, and by itself in a page that keeps its chat elsewhere.
+export { ChatButton } from '../react/chat-button.ts';
+export type { ChatButtonProps, ChatButtonState } from '../react/chat-button.ts';

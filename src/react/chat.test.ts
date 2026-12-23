@@ -13,7 +13,7 @@ import { handIn, pointerOn, pressOn, tidy } from './composer.test-helper.ts';
 import { Composer, type ComposerProps } from './composer.ts';
 import { IconButton } from './index.ts';
 import { PlusIcon } from '../icons/icons.ts';
-import { mount, rightClick, typeKey, type Mounted } from './render.test-helper.ts';
+import { mount, rightClick, typeKey, watchListeners, type Mounted } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { SECOND_MS } from './second-press.ts';
 import { Talk } from './talk.ts';
@@ -156,10 +156,39 @@ test('its root says what it is: its housing, its size and its side, and a landma
   draw({ housing: 'docked' });
   const root = q('.pu-chat');
   assert.deepEqual([root.getAttribute('role'), root.getAttribute('aria-label'), root.dataset.housing, root.dataset['large'], root.dataset['side']], ['complementary', 'Chat', 'docked', undefined, undefined]);
+  assert.equal(root.hasAttribute('data-fold'), false);
   set({ housing: 'floating', large: true, label: 'Ada', dock: { side: 'start' } });
   assert.deepEqual([root.getAttribute('aria-label'), root.dataset.housing, root.dataset['large'], root.dataset['side']], ['Ada', 'floating', '', 'start']);
   set({ housing: 'docked' });
   assert.equal(root.dataset['large'], undefined, 'a column has one size');
+});
+
+test('to another housing, or a place or a width that is given anew, it goes from where it is seen', () => {
+  draw({ place: PLACE, dockWidth: 400 });
+  const goes = (next: Given): unknown[] => {
+    const from = stand.seen();
+    const before = stand.glides();
+    set(next);
+    assert.deepEqual([stand.glides(), stand.seen()], [before + 1, from], JSON.stringify(next));
+    stand.glide()!.finish();
+    const { x, y, w, h: tall } = stand.seen();
+    return [x, y, w, tall];
+  };
+  assert.deepEqual(goes({ place: { x: 40, y: 60, w: 400, h: 500 } }), [40, 60, 400, 500]);
+  assert.deepEqual(goes({ housing: 'docked' }), [800, 0, 400, 800]);
+  assert.deepEqual(goes({ dockWidth: 320 }), [880, 0, 320, 800]);
+});
+
+test('drawn again for anything else it is not measured: an answer that arrives draws it many times a second', () => {
+  draw({ defaultPlace: PLACE });
+  const frame = q('.pu-chat__frame');
+  let measured = 0;
+  const box = frame.getBoundingClientRect.bind(frame);
+  frame.getBoundingClientRect = () => ((measured += 1), box());
+  for (const last of ['The', 'The end', 'The end rests']) set({ last, title: last });
+  assert.equal(measured, 0);
+  set({ housing: 'docked' });
+  assert.ok(measured > 0);
 });
 
 test('its element can be drawn by the application, which is told how it stands', () => {
@@ -376,6 +405,12 @@ test('the key is deaf while the window is in the hand', async () => {
 test('a docked chat, and a large one, are not moved by their heads', async () => {
   draw({ housing: 'docked' });
   assert.equal(q('.pu-chat__head').hasAttribute('data-moves'), false);
+  const listeners = watchListeners();
+  act(() => pointer(q('.pu-chat__head'), 'pointerdown', 900, { y: 60 }));
+  const heard = listeners.live();
+  listeners.stop();
+  assert.equal(heard, 0, 'a press on one is nothing to it');
+  act(() => pointer(q('.pu-chat__head'), 'pointerup', 900, { y: 60 }));
   await dragHead(100, 40);
   assert.deepEqual(stand.seen(), { x: 860, y: 0, w: 340, h: 800 });
   set({ housing: 'floating', large: true });
@@ -586,6 +621,14 @@ test('a right click in the talk where no turn answers is the window’s, and one
   assert.ok(!menuLines().includes('Larger'));
 });
 
+test('in a field of the application’s that stands in it, both are the browser’s', () => {
+  draw({ defaultPlace: PLACE, children: h('input', { id: 'inside' }) });
+  assert.equal(rightClick(q('#inside')).defaultPrevented, false);
+  act(() => q('#inside').focus());
+  assert.equal(typeKey(q('#inside'), 'F10', { shiftKey: true }).defaultPrevented, false);
+  assert.deepEqual(menuLines(), []);
+});
+
 // ------------------------------------------------------------------------------------------------ while it is folded
 
 const LINE = 'The last scene now rests for a second and a half.';
@@ -622,6 +665,7 @@ test('while work goes on the line says its step and counts its seconds, with not
 
 test('an answer that comes while it is folded is said once, as a whole, when it has stood still for a second', () => {
   draw({ last: 'The first answer.' });
+  set({ last: 'The first answer, and more.' });
   set({ housing: 'folded' });
   pass(3000);
   assert.equal(said(), '', 'what was there when it was folded was heard in the talk');
@@ -647,6 +691,110 @@ test('an answer that comes while it is folded is said once, as a whole, when it 
   set({ housing: 'floating' });
   pass(3000);
   assert.equal(said(), '', 'open, it is the talk’s to say');
+});
+
+// ------------------------------------------------------------------------------------------------- folded to a button
+
+const round = (): HTMLElement => q('.pu-chatbutton');
+
+test('folded to a button it is only that: no landmark, no line, and its field as it was, though not to be seen', () => {
+  draw({ foldTo: 'button', last: LINE, defaultPlace: PLACE });
+  const hand = handIn(field);
+  act(() => field().focus());
+  hand.type('half a line');
+  field().setSelectionRange(5, 9);
+  log().scrollTop = 120;
+  const held = ['.pu-chat', '.pu-chat__frame', '.pu-composer__input', '.pu-talk__log', '[data-edge="field"]'].map((selector) => ({ selector, el: q(selector) }));
+  set({ housing: 'folded' });
+  const root = q('.pu-chat');
+  assert.deepEqual([root.getAttribute('role'), root.getAttribute('aria-label'), root.dataset['fold'], q('.pu-chat__line')], [null, null, 'button', null]);
+  assert.equal(q('.pu-composer').hasAttribute('data-housing'), false, 'its field is not told that it is folded: nobody sees it');
+  set({ housing: 'docked' });
+  for (const { selector, el } of held) if (selector !== '[data-edge="field"]') same(q(selector), el, selector);
+  assert.deepEqual([field().value, field().selectionStart, field().selectionEnd, log().scrollTop], ['half a line', 5, 9, 120]);
+  assert.deepEqual([root.getAttribute('role'), root.dataset['fold'], round()], ['complementary', undefined, null]);
+  set({ housing: 'folded', foldTo: 'field' });
+  assert.deepEqual([root.dataset['fold'], Boolean(q('.pu-chat__line')), q('.pu-composer').dataset['housing']], ['field', true, 'folded']);
+});
+
+test('the button opens what was folded, and shows the chat’s key where it has one', () => {
+  draw({ foldTo: 'button', housing: 'docked' });
+  pressOn(named('Fold the chat'));
+  assert.equal(round().getAttribute('aria-keyshortcuts'), 'Meta+J');
+  pressOn(round());
+  assert.deepEqual(only('housing'), ['folded'], 'the second press of a double one opens nothing');
+  pass(SECOND_MS);
+  pressOn(round());
+  assert.deepEqual(only('housing'), ['folded', 'docked']);
+  same(focused(), field());
+  set({ housing: 'folded', keys: false });
+  assert.equal(round().hasAttribute('aria-keyshortcuts'), false);
+});
+
+test('folded to it, the keyboard is on it when the chat had it, but not by the pointer', () => {
+  draw({ foldTo: 'button' });
+  act(() => field().focus());
+  key();
+  same(focused(), round(), 'by the key');
+  key();
+  same(focused(), field());
+  byKeys(named('Fold the chat'));
+  same(focused(), round(), 'by Fold’s own keys');
+  pass(SECOND_MS);
+  key();
+  pressOn(named('Fold the chat'));
+  same(focused(), dom.document.body, 'by the pointer it is the page’s');
+  set({ housing: 'floating' });
+  act(() => field().focus());
+  set({ housing: 'folded' });
+  same(focused(), round(), 'by the application, out of a field that is gone from sight');
+  set({ housing: 'floating' });
+  act(() => q('#other').focus());
+  key();
+  same(focused(), q('#other'));
+});
+
+test('it says that work goes on, and that an answer waits: one that has come since it was folded, until it is opened', () => {
+  draw({ foldTo: 'button', last: 'The first answer.' });
+  const state = (next?: Given): string => {
+    if (next) set(next);
+    return round().dataset['state']!;
+  };
+  assert.equal(state({ housing: 'folded' }), 'idle', 'what was there has been read');
+  assert.equal(state({ last: ' The first  answer.' }), 'idle');
+  assert.equal(state({ last: 'The second.' }), 'unread');
+  assert.equal(state({ working: { step: 'Easing' } }), 'working');
+  set({ housing: 'floating' });
+  set({ working: null });
+  assert.equal(state({ housing: 'folded' }), 'idle', 'opened, it has been read');
+  // Work that ends has made something, whatever the line says; also work that went on as it was folded.
+  assert.equal(state({ working: { step: 'Easing' } }), 'working');
+  assert.equal(state({ working: null }), 'unread');
+  set({ housing: 'floating', working: { step: 'Easing' } });
+  assert.equal(state({ housing: 'folded' }), 'working');
+  assert.equal(state({ working: null }), 'unread');
+  set({ housing: 'floating', last: '' });
+  assert.equal(state({ housing: 'folded' }), 'idle');
+});
+
+test('a right click on it is the chat’s own menu', () => {
+  draw({ foldTo: 'button', housing: 'folded' });
+  rightClick(round());
+  assert.deepEqual(menuLines(), ['Open the chat⌘J']);
+});
+
+test('under a finger the sheet has no height and the button stands in it; what is typed comes back with the sheet', () => {
+  draw({ foldTo: 'button', housing: 'floating', density: 'touch', last: LINE });
+  act(() => field().focus());
+  handIn(field).type('half a line');
+  set({ housing: 'folded' });
+  const sheet = q('.pu-sheet');
+  assert.deepEqual([sheet.dataset['detent'], sheet.style.getPropertyValue('--pu-sheet-h'), q('.pu-chat').dataset['fold']], ['peek', '0px', 'button']);
+  assert.ok(sheet.contains(round()));
+  same(focused(), dom.document.body, 'the screen’s keyboard goes');
+  pressOn(round());
+  assert.deepEqual([only('housing'), q('.pu-sheet').dataset['detent'], field().value, round()], [['floating'], 'half', 'half a line', null]);
+  assert.notEqual(q('.pu-sheet').style.getPropertyValue('--pu-sheet-h'), '0px');
 });
 
 // ------------------------------------------------------------------------------------------------------- the files
@@ -703,6 +851,10 @@ test('its title opens the other chats under the head, and says so; with none of 
 
 test('its list closes as it folds, stays shut while it is folded, and is the application’s to open where that says so', () => {
   draw({ list: h('p', null, 'The others'), onListOpen: (open) => void told.push(['list', open]) });
+  key();
+  key();
+  assert.deepEqual([only('housing').length, only('list')], [2, []], 'nothing is told of a list that was not open');
+  told.length = 0;
   act(() => q('.pu-chat__title').click());
   key({}, q('.pu-chat__title'));
   assert.deepEqual([only('housing'), only('list'), q('.pu-chat__list')], [['folded'], [true, false], null]);
@@ -759,6 +911,40 @@ test('the sheet is folded and opened by its own heights, and comes back to the o
   assert.equal(q('.pu-sheet').dataset['detent'], 'half');
 });
 
+test('pulled down by its head to its lowest the sheet is folded, once', () => {
+  draw({ housing: 'floating', density: 'touch' });
+  const head = q('.pu-chat__head');
+  const tall = Number.parseFloat(q('.pu-sheet').style.getPropertyValue('--pu-sheet-h'));
+  const down = (by: number): void => {
+    act(() => pointer(head, 'pointerdown', 100, { y: 400, pointerType: 'touch' }));
+    for (let i = 1; i <= 4; i += 1) act(() => (pointer(head, 'pointermove', 100, { y: 400 + (by * i) / 4, pointerType: 'touch' }), runFrame()));
+    act(() => pointer(head, 'pointerup', 100, { y: 400 + by, pointerType: 'touch' }));
+  };
+  down(20);
+  assert.deepEqual([only('housing'), q('.pu-sheet').dataset['detent']], [[], 'half']);
+  down(tall);
+  assert.deepEqual([only('housing'), q('.pu-sheet').dataset['detent']], [['folded'], 'peek']);
+});
+
+test('open at its half, the sheet leaves room for the last words over the field, however small the screen', () => {
+  draw({ housing: 'floating', density: 'touch' });
+  const tall = (): string => q('.pu-sheet').style.getPropertyValue('--pu-sheet-h');
+  const foot = (height: number): void => {
+    Object.defineProperty(q('.pu-chat__foot'), 'offsetHeight', { configurable: true, value: height });
+    stand.look();
+  };
+  foot(100);
+  assert.equal(tall(), `${(dom.innerHeight - 44) / 2}px`, 'there is room enough');
+  foot(380);
+  assert.equal(tall(), `${16 + 40 + 160 + 380}px`, 'the grabber, the head, the words and the field');
+  set({ sheet: { heights: { half: 300 } } });
+  assert.equal(tall(), '300px', 'the application’s own is kept');
+  set({ housing: 'folded' });
+  foot(600);
+  set({ sheet: {}, housing: 'floating' });
+  assert.equal(tall(), `${dom.innerHeight - 44 - 120}px`, 'measured as it opens, and never more than a full one');
+});
+
 test('Esc neither folds the sheet nor is kept from the page', () => {
   draw({ housing: 'floating', density: 'touch', sheet: { defaultDetent: 'full' } });
   assert.equal(q('.pu-sheet').dataset['detent'], 'full');
@@ -779,6 +965,7 @@ test('a finger held on its head opens its menu; held in the talk it does not', (
   hold(q('.pu-chat__head'));
   const lines = all('.pu-sheetmenu [role^="menuitem"], .pu-sheetmenu__row').map((el) => el.textContent);
   assert.ok(lines.some((line) => line?.includes('Fold the chat')) && lines.some((line) => line?.includes('Clear the talk')), JSON.stringify(lines));
+  assert.ok(!lines.some((line) => line?.includes('Larger')), 'a sheet has no larger size than its own');
 });
 
 test('with no sheet there is nothing of it under a finger, and at a desk it is as it was', () => {

@@ -49,6 +49,8 @@ export type ChatHousing = 'docked' | 'floating' | 'folded';
 export type WindowAsk = {
   housing: ChatHousing;
   large: boolean;
+  /** Folded, it is a round button and not its field. */
+  round: boolean;
   /** What it was before it was folded. */
   from: 'docked' | 'floating';
   place: ChatPlace | undefined;
@@ -67,8 +69,9 @@ export type WindowAsk = {
 /** What of the window is in the hand: its head, one of its edges or corners, or the docked column's inner edge. */
 export type Grip = 'move' | 'dock' | Pull;
 
-/** The window's elements: its root, the frame in it, and in the frame the body with the room of what is said. */
-export type WindowParts = { root: HTMLElement; frame: HTMLElement; body: HTMLElement; room: HTMLElement };
+/** The window's elements: its root, the frame in it, and in the frame the body with the room of what is said, and the
+ *  foot, where it is typed. */
+export type WindowParts = { root: HTMLElement; frame: HTMLElement; body: HTMLElement; room: HTMLElement; foot: HTMLElement };
 
 export type ChatWindow = {
   /** Its elements have come to the page. Returns what lets go of them. */
@@ -163,6 +166,8 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
   let open: { w: number; h: number } | null = null;
   /** What was last drawn: the housing, and the numbers written on the root. */
   let form = '';
+  /** It goes into the round button, is one, or comes out of it. */
+  let rounding = false;
   const written = new Map<string, string>();
   const edges = new Map<Grip, HTMLElement>();
 
@@ -216,19 +221,19 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
   const TOP_LEFT: Corner = { right: false, foot: false };
 
   const draw = (): void => {
-    const { housing, large, dock, from: before } = read();
+    const { housing, large, round, dock, from: before } = read();
     const { root } = parts!;
     if (housing === 'docked') put('--pu-chat-w', px(docked()));
     else if (!ground) return;
     else if (housing === 'folded') {
       const at = foldedPlace(
-        before === 'docked' ? null : (kept ?? keep(place(), ground)),
-        { w: track().rest, h: root.offsetHeight },
+        round || before === 'docked' ? null : (kept ?? keep(place(), ground)),
+        { w: round ? root.offsetWidth : track().rest, h: root.offsetHeight },
         ground,
         mirrored !== (dock?.side === 'start'),
       );
       hang(at.corner, at.x, at.y);
-      put('--pu-chat-w', px(at.w));
+      if (!round) put('--pu-chat-w', px(at.w));
       root.setAttribute('data-corner', `${at.corner.foot ? 'bottom' : 'top'} ${at.corner.right ? 'right' : 'left'}`);
     } else if (large) write(largePlace(ground), TOP_LEFT);
     else {
@@ -260,12 +265,14 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
   /**
    * The room of what is said. At rest it is what the window leaves it. Folded, it stays as large as it was, out of
    * sight: nothing in it is laid out anew, and it is where it was when the window opens. Under way it has at once the
-   * size it will have, so that its lines break anew once and not at every frame.
+   * size it will have, so that its lines break anew once and not at every frame. What is typed goes along with the
+   * window's own width, but into the button and out of it: there it is as wide as it was.
    */
   const fit = (size: { w: number; h: number } | null): void => {
-    const { style } = parts!.room;
-    style.width = size ? px(size.w) : '';
-    style.height = size ? px(size.h) : '';
+    const { room, foot } = parts!;
+    room.style.width = size ? px(size.w) : '';
+    room.style.height = size ? px(size.h) : '';
+    foot.style.width = size && rounding ? px(size.w) : '';
   };
   const stop = (): void => {
     going?.stop();
@@ -285,7 +292,7 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
 
   const look = (): void => {
     if (!parts) return;
-    if (read().housing !== 'folded') open = { w: parts.room.offsetWidth, h: parts.room.offsetHeight };
+    open = { w: parts.room.offsetWidth, h: parts.room.offsetHeight };
     seen = parts.frame.getBoundingClientRect();
   };
 
@@ -293,9 +300,10 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
     if (!parts) return;
     const since = seen;
     seen = null;
-    const { housing, large } = read();
-    const next = `${housing} ${large}`;
+    const { housing, large, round } = read();
+    const next = `${housing} ${housing === 'folded' ? (round ? 'round' : 'field') : large}`;
     const turned = next !== form;
+    if (turned) rounding = next.endsWith('round') || form.endsWith('round');
     form = next;
     if (hand && !holds(hand.grip)) letGo();
     measure();
@@ -407,7 +415,7 @@ export function createChatWindow(read: () => WindowAsk): ChatWindow {
     hand.at = at;
     const { grip, tag } = hand;
     const now = reached(hand);
-    if (!samePlace(now, hand.now) || !tag?.textContent) show(now);
+    if (!samePlace(now, hand.now) || tag?.textContent === '') show(now);
     // The tag is beside the pointer, along the edge that is pulled.
     if (tag && grip.length === 1) tag.style.setProperty(grip === 'n' || grip === 's' ? 'left' : 'top', px(Math.round(grip === 'n' || grip === 's' ? at.x : at.y)));
     else if (tag && grip === 'dock') tag.style.setProperty('top', px(Math.round(at.y)));

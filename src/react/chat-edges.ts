@@ -44,9 +44,7 @@ function Edge({ own, grip, focused }: { own: ChatOwn; grip: Grip; focused: boole
   const drag = usePointerDrag<HTMLDivElement>({
     onStart: (at) => window.take(grip, at, tag.current),
     onMove: (at) => window.move(at),
-    onEnd: (_at, moved) => {
-      if (moved) window.drop();
-    },
+    onEnd: () => window.drop(),
     onCancel: () => window.back(),
   });
   // Its value is written by the window, which knows its size: nothing is drawn for it.
