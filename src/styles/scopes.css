@@ -202,6 +202,10 @@
     --pu-answerer-pad: 7px 8px;
     /* The circle a step's number stands in. */
     --pu-stepscard-number: 22px;
+    /* A chat's window: its head, and the line over its folded field. Under a finger there is no window, but a sheet. */
+    --pu-chat-head: 40px;
+    --pu-chat-line: 28px;
+    --pu-chat-window: flex;
   }
 
   [data-density="comfortable"] {
@@ -373,6 +377,10 @@
     --pu-suggestions-pad: 12px;
     --pu-answerer-pad: 10px 11px;
     --pu-stepscard-number: 22px;
+    /* A chat's window: its head, and the line over its folded field. Under a finger there is no window, but a sheet. */
+    --pu-chat-head: 44px;
+    --pu-chat-line: 32px;
+    --pu-chat-window: flex;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -545,6 +553,10 @@
     --pu-suggestions-pad: 16px;
     --pu-answerer-pad: 13px 14px;
     --pu-stepscard-number: 32px;
+    /* A chat's window: its head, and the line over its folded field. Under a finger there is no window, but a sheet. */
+    --pu-chat-head: 44px;
+    --pu-chat-line: 44px;
+    --pu-chat-window: none;
   }
 
   @media (pointer: coarse) {
@@ -715,6 +727,10 @@
       --pu-suggestions-pad: 16px;
       --pu-answerer-pad: 13px 14px;
       --pu-stepscard-number: 32px;
+      /* A chat's window: its head, and the line over its folded field. Under a finger there is no window, but a sheet. */
+      --pu-chat-head: 44px;
+      --pu-chat-line: 44px;
+      --pu-chat-window: none;
     }
   }
 

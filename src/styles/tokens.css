@@ -407,6 +407,23 @@
     --pu-stepscard-pad: 14px;
     --pu-stepscard-glow: 22%;
     --pu-stepscard-next: 12%;
+    /* A chat's window. Its width as a column and its size as a window, before a person made them others, and how far it
+       stays from the edges of what it is in (the numbers of chat-place.ts, for what is drawn before it can measure).
+       Between the folded field and the line over it. An edge's target, the line it shows, how far it ends from a corner,
+       and a corner's target. The most of a column of words when it is large, and of the list of its chats. How long it
+       is on its way from one place to another. */
+    --pu-chat-dock: 340px;
+    --pu-chat-float-w: 380px;
+    --pu-chat-float-h: 560px;
+    --pu-chat-margin: 8px;
+    --pu-chat-gap: 6px;
+    --pu-chat-edge: 6px;
+    --pu-chat-edge-line: 2px;
+    --pu-chat-edge-in: 14px;
+    --pu-chat-corner: 16px;
+    --pu-chat-measure: 720px;
+    --pu-chat-list-most: 420px;
+    --pu-chat-move: 360ms;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -430,6 +447,7 @@
       --pu-duration-sheet-close: 0ms;
       --pu-duration-page: 0ms;
       --pu-duration-pulse: 0ms;
+      --pu-chat-move: 0ms;
       --pu-duration-spin: 1600ms;
       --pu-open-scale: 1;
       --pu-close-scale: 1;
@@ -468,6 +486,8 @@
     --pu-scrim: rgb(0 0 0 / 0.5);
     --pu-shadow-float: 0 0 0 1px var(--pu-line), 0 12px 32px rgb(0 0 0 / 0.5);
     --pu-shadow-sheet: 0 0 0 1px var(--pu-line), 0 -16px 40px rgb(0 0 0 / 0.45);
+    /* A chat's window is over the work for as long as a person works: it stands further off it than a menu does. */
+    --pu-chat-shadow: 0 0 0 1px rgb(var(--pu-ink-rgb) / 0.1), 0 4px 12px rgb(0 0 0 / 0.3), 0 24px 64px rgb(0 0 0 / 0.55);
 
     /* Inks: one ink at strengths. Ink 3 is set by the scope (scopes.css); disabled is exempt from contrast. Every
        ink holds 4.5 : 1 on every ground and fill, but one case: on what floats (a menu, a popover) ink 3 is not used
@@ -566,6 +586,8 @@
     --pu-shadow-float: 0 0 0 0.5px rgb(var(--pu-ink-rgb) / 0.12), 0 2px 6px rgb(var(--pu-ink-rgb) / 0.05),
       0 8px 28px rgb(var(--pu-ink-rgb) / 0.08);
     --pu-shadow-sheet: 0 0 0 1px var(--pu-line-strong), 0 -12px 32px rgb(var(--pu-ink-rgb) / 0.12);
+    --pu-chat-shadow: 0 0 0 0.5px rgb(var(--pu-ink-rgb) / 0.12), 0 4px 12px rgb(var(--pu-ink-rgb) / 0.06),
+      0 24px 64px rgb(var(--pu-ink-rgb) / 0.12);
 
     --pu-ink-1: var(--pu-raw-ink);
     --pu-ink-2: rgb(var(--pu-ink-rgb) / 0.72);

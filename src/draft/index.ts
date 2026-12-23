@@ -162,3 +162,6 @@ export type { AnswererChipProps, AnswererState } from '../react/answerer-chip.ts
 // In a chat's place, or anywhere: a few steps to take before something works.
 export { StepsCard } from '../react/steps-card.ts';
 export type { CardStep, CardStepState, StepsCardProps } from '../react/steps-card.ts';
+// And the window all of it stands in: a column of the page, a window over it, folded to its field, or a sheet.
+export { Chat } from '../react/chat.ts';
+export type { ChatBounds, ChatDock, ChatHousing, ChatPlace, ChatProps } from '../react/chat.ts';

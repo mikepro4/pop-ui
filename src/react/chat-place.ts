@@ -283,8 +283,10 @@ export function sizeByKey(
   limits: { least: number; most: number; rest: number },
   /** Which way the edge is made larger: the key that does it, and the one that does the opposite. */
   keys: { more: string; less: string },
+  /** What one press adds; with ⇧ five times as much. */
+  by = 8,
 ): number | null {
-  const step = press.shiftKey ? 40 : 8;
+  const step = press.shiftKey ? 5 * by : by;
   const wanted =
     press.key === keys.more ? size + step
     : press.key === keys.less ? size - step

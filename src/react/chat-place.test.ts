@@ -283,4 +283,5 @@ test('a key on an edge: 8 px, 40 with ⇧, its ends by Home and End, its rest by
   assert.deepEqual([by('Home'), by('End'), by('Enter')], [300, 480, 340]);
   assert.deepEqual([by('ArrowLeft', true, 470), by('ArrowRight', true, 310)], [480, 300], 'held to its ends');
   for (const key of ['ArrowUp', 'ArrowDown', ' ', 'Tab', 'Escape', 'a']) assert.equal(by(key), null, key);
+  assert.deepEqual([sizeByKey({ key: 'ArrowLeft', shiftKey: false }, 3, { least: 1, most: 20, rest: 1 }, keys, 1), sizeByKey({ key: 'ArrowLeft', shiftKey: true }, 3, { least: 1, most: 20, rest: 1 }, keys, 1)], [4, 8], 'or by lines');
 });

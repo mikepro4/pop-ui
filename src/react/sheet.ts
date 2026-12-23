@@ -88,7 +88,7 @@ export const LOOK_AHEAD = 160;
 /** How long a closing sheet stays drawn (its close), in ms. */
 export const CLOSE_MS = 160;
 /** The grabber's strip, the head, and the body's padding above and below its content. */
-const GRAB = 16;
+export const GRAB = 16;
 const HEAD = 44;
 const PAD = 8;
 
@@ -118,6 +118,8 @@ export type SheetSteer = {
   /** The system's Back closes it though it is not modal: it stays while the page under it is used, and Back would
    *  otherwise leave the page. */
   takesBack?: boolean;
+  /** Esc is not the sheet's at all: it stays at its height, and what is under it hears the key. */
+  still?: boolean;
 };
 export const SheetSteerContext = createContext<SheetSteer | null>(null);
 const StackContext = createContext<StackApi>({ push: () => {}, pop: () => {}, depth: 0 });
@@ -426,7 +428,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   const doc = (): Document | undefined => home.current?.ownerDocument ?? layer.current?.ownerDocument;
   // Esc: a modal or closable sheet closes; another goes down to its lowest detent, and from there leaves Esc to the
   // layers below and the page.
-  const lower = modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
+  const lower = steer?.still ? undefined : modal || closable ? close : detent !== lowest ? () => go(lowest) : undefined;
   const escape = lower && steer?.back ? () => steering.current?.back?.() || lower() : lower;
   useLayer(
     open && present && client,

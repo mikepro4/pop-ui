@@ -18,6 +18,8 @@ export type ChatMessages = {
   smaller: string;
   /** The name of an edge that resizes the window; its value is `size`. */
   resize: string;
+  /** The same of the edge that makes the field taller. */
+  resizeField: string;
   /** The tag beside an edge being dragged, "380 × 560"; a width alone is said with its unit, "340 px". */
   size: (width: number, height?: number) => string;
   /** The menu's four corners. `mirrored` is true where the page reads from right to left: there the start is the right. */
@@ -152,6 +154,7 @@ export const CHAT_MESSAGES: ChatMessages = {
   larger: 'Larger',
   smaller: 'Smaller',
   resize: 'Resize the chat',
+  resizeField: 'Resize the field',
   size: (width, height) => (height === undefined ? `${width} px` : `${width} × ${height}`),
   snapTo: (corner, mirrored = false) => {
     const left = corner.endsWith('start') !== mirrored;

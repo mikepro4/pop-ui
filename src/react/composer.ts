@@ -311,6 +311,15 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
     onWords: (more) => message.add(more, ' '),
   });
+  // Let go anywhere in the window it is in, files are its own.
+  useBrowserLayoutEffect(() => {
+    const files = housing?.files;
+    if (!files) return;
+    files.current = onFiles ?? null;
+    return () => {
+      files.current = null;
+    };
+  }, [housing?.files, onFiles]);
   const seen = useAboveKeyboard(root, box, touch && inHand);
   // Over a keyboard the field may be lower than it was: its last line stays in view while the caret is there.
   useBrowserLayoutEffect(() => {
@@ -483,7 +492,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       'data-working': working || undefined,
       'data-held': held !== undefined || undefined,
       'data-housing': folded ? 'folded' : undefined,
-      'data-over': carried.over || undefined,
+      'data-over': carried.over || (housing?.over && onFiles !== undefined) || undefined,
       style: props.lines === undefined ? undefined : ({ '--pu-composer-lines': props.lines } as CSSProperties),
     },
     waiting.length ? h('ul', { ...linesPlace, ref: lines, role: 'list', className: 'pu-composer__waiting', 'aria-label': words.waiting }, waiting.map(waitingLine)) : null,
@@ -507,6 +516,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     h(
       'div',
       { ...boxHandlers, ref: box, className: 'pu-composer__box' },
+      housing?.edge,
       attachments.length ? h('ul', { ...chipsPlace, ref: chips, role: 'list', className: 'pu-composer__chips', 'aria-label': words.attached }, attachments.map(chip)) : null,
       area,
       attachments.length ? h('span', { className: 'pu-composer__count' }, words.attachedCount(attachments.length)) : null,
