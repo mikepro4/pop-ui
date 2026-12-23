@@ -407,9 +407,8 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
   const theirRef = props.ref;
   const named = useCallback(
     (el: HTMLDivElement | null) => {
-      sheetEl.current = el;
       if (el && el.id !== props.id) el.id = props.id;
-      setRefs(el, theirRef);
+      return setRefs(el, sheetEl, theirRef);
     },
     [props.id, theirRef],
   );
