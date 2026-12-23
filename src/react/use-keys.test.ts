@@ -230,6 +230,11 @@ test('a panel folded away after it was pressed hears no more; the one round it d
   find('#inner').hidden = true;
   type(doc.body, ['', 'k', 'KeyK', 75]);
   assert.deepEqual(heard(), ['inner', 'outer']);
+  // Nor one that is drawn and out of reach.
+  find('#inner').hidden = false;
+  find('#inner').setAttribute('inert', '');
+  type(doc.body, ['', 'k', 'KeyK', 75]);
+  assert.deepEqual(heard(), ['outer']);
 });
 
 test('a press that gives the keyboard to what stands round a panel (a sheet, a popover, a <main>) is a press in the panel', () => {
@@ -559,12 +564,12 @@ const all = (from: Element): string[] => {
   return heard();
 };
 
-test('under a modal layer everything is deaf, the window too; what is bound inside it is heard, and Esc is the layer’s', () => {
+test('under a modal layer everything is deaf, the window too; what is bound inside it is heard, and Esc and ⇥ are the layer’s', () => {
   const m = mount(under(null));
   press(find('#below'));
   assert.deepEqual(all(doc.body), ['below K', 'window ⌘ K', 'below ⇥', 'below Esc']);
   m.render(under(h(Over, { modal: true, escape: () => void ran.push('closed') }, inside())));
-  assert.deepEqual(all(at('#ground')), ['inside K', 'inside ⇥', 'closed']);
+  assert.deepEqual(all(at('#ground')), ['inside K', 'closed']);
   assert.deepEqual(all(doc.body), ['closed'], 'with the keyboard nowhere, still nothing under it');
   // One that does not answer Esc leaves it to what is bound inside it, and to nothing under it.
   m.render(under(h(Over, { modal: true }, h(Panel, { id: 'inside', bind: [says('Esc', 'inside Esc')] }, h('div', { id: 'ground', tabIndex: 0 })))));
@@ -588,9 +593,9 @@ test('a toast or a tooltip, which takes no press, keeps no ⇥ either', () => {
   assert.deepEqual(heard(), ['window ⇥']);
 });
 
-test('over a layer that is not modal the page’s keys go on; its Esc is its own, and ⇥ stays in it', () => {
+test('over a layer that is not modal the page’s keys go on; Esc is its own, and so is ⇥ in it', () => {
   mount(under(h(Over, { escape: () => void ran.push('closed') }, inside())));
-  assert.deepEqual(all(at('#ground')), ['inside K', 'window ⌘ K', 'inside ⇥', 'closed']);
+  assert.deepEqual(all(at('#ground')), ['inside K', 'window ⌘ K', 'closed']);
   press(find('#b'));
   assert.deepEqual(all(doc.body), ['below K', 'window ⌘ K', 'below ⇥', 'closed']);
   press(doc.body);

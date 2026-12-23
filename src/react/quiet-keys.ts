@@ -1,13 +1,10 @@
 // A surface over the editor with keys of its own (a sheet, a player filling the window): while it has them, what is bound at
 // the window is deaf, but for the keys it lists. Apart from the registry, so that a history that hears its own ⌘ Z can ask.
 import { asOne } from './key-names.ts';
+import { nextTurn } from './layers.ts';
 
 type Quiet = { but: () => readonly string[]; since: number };
 const quiets = new WeakMap<Document, Set<Quiet>>();
-
-let turns = 0;
-/** One count for what must be told apart by which came first: what is bound, a press, a quiet. */
-export const nextTurn = (): number => (turns += 1);
 
 /** From now until what it returns is called, only what `but` lists is heard at the window: keys as they are written, or
  *  commands. The list is read at each press. */

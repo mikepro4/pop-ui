@@ -16,10 +16,10 @@
 // press up as a page with one does. The document has one listener of each kind, however many are bound, and none at rest.
 import type { RefObject } from 'react';
 import { controlKeeps, textAt, textKeeps } from './key-owners.ts';
-import { heardIn, layerAmong, standsIn } from './layers.ts';
+import { heardIn, hearKeys, layerAmong, nextTurn, standsIn } from './layers.ts';
 import { isKept, isLetter, keyboardOf, namesAsked, namesOf, type Platform } from './match-keys.ts';
 import { controlAt } from './menu-host.ts';
-import { hushedSince, isHushed, nextTurn } from './quiet-keys.ts';
+import { hushedSince, isHushed } from './quiet-keys.ts';
 import { keepAllTyped } from './typing.ts';
 import type { KeyBinding } from './use-keys.ts';
 
@@ -171,7 +171,7 @@ function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): re
   const at = sourceOf(event, doc);
   // What had the keyboard is gone with this very press (⇥ closes a menu): it has been answered.
   if (at && !at.isConnected) return [];
-  const only = heardIn(doc, event.key, at);
+  const hears = heardIn(doc, event, at);
   const text = at && textAt(at);
   const kept = text ? textKeeps(text, event, platform) : at !== null && controlKeeps(at, event, ears.walked);
   if (kept === true) return [];
@@ -185,9 +185,9 @@ function whoHears(ears: Ears, event: KeyboardEvent, found: readonly Found[]): re
 
   const depthOf = (bound: Found): number => {
     if (kept === 'typing' && !bindingOf(bound)?.inFields) return -1;
-    if (!bound.group.place) return only || walks || isHushed(doc, bound.keys, bound.command) ? -1 : path.length;
+    if (!bound.group.place) return !hears() || walks || isHushed(doc, bound.keys, bound.command) ? -1 : path.length;
     const panel = bound.group.place.current;
-    if (!panel || (only && !only.some((surface) => surface.contains(panel)))) return -1;
+    if (!panel || !hears(panel)) return -1;
     // A panel folded away after it was pressed hears no more.
     return stands(panel) ? path.indexOf(panel) : -1;
   };
@@ -323,14 +323,14 @@ function listen(doc: Document): Ears {
       early = asked;
       if (heard.length) return;
       all.delete(doc);
-      doc.removeEventListener('keydown', down);
+      deaf();
       doc.removeEventListener('keyup', up, true);
       doc.removeEventListener('pointerdown', press, true);
       view?.removeEventListener('blur', away);
     },
   };
   all.set(doc, ears);
-  doc.addEventListener('keydown', down);
+  const deaf = hearKeys(doc, down);
   doc.addEventListener('keyup', up, true);
   doc.addEventListener('pointerdown', press, true);
   view?.addEventListener('blur', away);

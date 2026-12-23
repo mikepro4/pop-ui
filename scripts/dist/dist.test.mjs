@@ -310,7 +310,8 @@ test('the picture’s parts from the built package, bundled and minified (React 
     Frame: 30900,
     // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before). Then the hold of a late
     // store's commits (HoldCommits, commit-hold.ts), one commit or one cancel a gesture, and a cancel's value decided
-    // as its gesture begins: 24765 measured. With the keys' names (Button): 27072.
+    // as its gesture begins: 24765 measured. What it carries has grown since, to 26558; the keys (their names in Button, and
+    // which of them a layer lets through) make it 27220.
     Handle: 29800,
     // Its rows already brought the Sheet and the menu; the sheet forms of Menu and Popover added to them, and then the
     // pinch kept from its start, Esc on a held arrow and the late commit of an ended gesture: 64407 measured (61584
@@ -390,10 +391,12 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
     Popover: 27300,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
-    // 22964 measured with that, so the ceiling is a tenth over. With the keys' names (Button): 25252.
+    // 22964 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 24745; the keys make
+    // it 25408.
     IconButton: 27800,
     // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before). It joins the menu registry too:
-    // 23227 measured with that, so the ceiling is a tenth over. With the keys' names (Button): 25853.
+    // 23227 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 25352; the keys make
+    // it 25989.
     Section: 28100,
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
@@ -611,16 +614,17 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured. With the names of an
-    // option's keys (Button): 9519.
+    // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured. What it carries has
+    // grown since, to 8972; the names of an option's keys (Button) make it 9541.
     Segmented: 10300,
     // Those, its list with the search, and the Sheet it is under a finger: 20228 measured.
     Select: 22300,
-    // The tooltip and the hold: 7488 and 7456 measured; 8265 and 8228 with the names of a tooltip's keys.
+    // The tooltip and the hold: 7488 and 7456 measured, and 8207 and 8171 since. The keys are not a tenth of a kB in them:
+    // 8293 and 8257.
     Switch: 9100,
     Checkbox: 9100,
     // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
-    // larger field: 32658 and 26552 measured. With the one matcher of keys: 36192 and 29791.
+    // larger field: 32658 and 26552 measured, and 35321 and 28883 since. With the one matcher of keys: 36352 and 29928.
     TextField: 39500,
     Textarea: 32400,
   };
@@ -687,8 +691,8 @@ test('the numbers in other shapes, from dist: they render on a server, and each 
   assert.match(html, /--pu-range-from:0.2;--pu-range-to:0.7/);
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
   // carries a Value with its menu, the Dial and the Sheet its phone form turns it in: Angle 39040, Pair 40707,
-  // ValueRange 37950 measured (a ValueRow, which carries the same, 39007; the three with it 46963). With the one matcher
-  // of keys: Angle 43284, Pair 45015, ValueRange 42169.
+  // ValueRange 37950 measured (a ValueRow, which carries the same, 39007; the three with it 46963). What they carry has
+  // grown since, to 41843, 43581 and 40724; the one matcher of keys makes them 43430, 45180 and 42297.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = { Angle: 47600, Pair: 49500, ValueRange: 46400 };
@@ -926,14 +930,14 @@ test('keys, from dist: a table is data, what binds it and shows it renders on a 
   const ceilings = {
     // What a press is, on any keyboard, and what a spelling asks for: 1807 measured.
     matchKeys: 1980,
-    // That, who hears a press, the fields and controls that keep theirs, what is typed kept first, and the developer's check:
-    // 6582 measured.
+    // That, who hears a press and what a layer lets through, the fields and controls that keep theirs, what is typed kept
+    // first, and the developer's check: 6715 measured.
     useKeys: 7200,
     // The names, and the table with its search; what does not hold together is told while developing only: 1831 measured.
     defineKeys: 2010,
     // 1297 measured.
     useRunCommand: 1420,
-    // The Chips, the Sheet, the icon buttons and their menus, KeyHint and useKeys: 35809 together; it adds 5.9 kB to them. 41720
+    // The Chips, the Sheet, the icon buttons and their menus, KeyHint and useKeys: 36016 together; it adds 5.9 kB to them. 41935
     // measured.
     KeysSheet: 45600,
   };

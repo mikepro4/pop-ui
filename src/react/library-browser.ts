@@ -47,7 +47,7 @@ import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Op
 import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
-import { ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
+import { endKey, ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
 import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, showsAbout, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
@@ -420,6 +420,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       onMouseDown: (event: ReactMouseEvent) => {
         if (event.target === event.currentTarget) event.preventDefault();
       },
+      onKeyDown: endKey,
     },
     createElement('div', { className: 'pu-librarybrowser__dim', 'aria-hidden': true }),
     createElement(

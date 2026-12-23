@@ -31,7 +31,7 @@ import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchSize, wat
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
-import { useLayer } from './layers.ts';
+import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
 import { pointEdges, type Edges } from './place.ts';
@@ -271,7 +271,10 @@ export function Popover(props: PopoverProps): JSX.Element {
           'data-state': 'open',
           'data-modal': modal || undefined,
           'data-pu-popover': '',
-          onKeyDown,
+          onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+            onKeyDown(event);
+            if (modal) endKey(event);
+          },
         },
         head,
         // A control inside it is not the control of the row it was opened from.
