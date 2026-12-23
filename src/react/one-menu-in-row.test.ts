@@ -139,7 +139,7 @@ const STAGES: Stage[] = [
   { part: 'Layers that are only read', file: 'layer-row.ts', on: '[role="treeitem"]', opens: 'row', right: 'none', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop } as never) },
   { part: 'LayersRail', file: 'layers-rail.ts', on: '.pu-layersrail__tile', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop, onHide: noop } as never) },
   { part: 'LayersRail that is only read', file: 'layers-rail.ts', on: '.pu-layersrail__tile', opens: 'row', right: 'none', tree: () => h(LayersRail, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onOpen: noop } as never) },
-  { part: 'LibraryBrowser', file: 'library-browser.ts', on: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Own' }], renderPicture: () => null, onAdd: noop } as never) },
+  { part: 'LibraryBrowser', file: 'library-tile.ts', on: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Own' }], renderPicture: () => null, onAdd: noop } as never) },
   { part: 'Lights, their ground', file: 'lights.ts', on: '.pu-lights__ground', keys: null, tree: LIGHTS },
   { part: 'Lights, the handle of one', file: 'lights.ts', on: '.pu-lights .pu-handle', tree: LIGHTS },
   { part: 'Lights, one in their list', file: 'lights.ts', on: '.pu-lights__name', keys: null, tree: LIGHTS },
