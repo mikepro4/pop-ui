@@ -65,6 +65,13 @@ export type Grab = {
   cursor?: Cursor | 'carry' | 'pan';
 };
 
+/**
+ * A part that takes presses. What it cannot do yet, and a part that draws an area or outlines what the pointer is over will want:
+ *
+ * TODO: a finger's hold is never offered to a Taker, so an area cannot be drawn by hold and drag: the ground's menu opens
+ * first.
+ * TODO: `over` is not asked again when ⌘ goes down or up over a resting pointer; an outline of what is under it needs that.
+ */
 export type Taker = {
   /** Who is asked first: see `ORDER`. */
   order: number;
