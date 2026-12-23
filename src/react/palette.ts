@@ -25,7 +25,7 @@ import { parseColour, toHex } from '../colour/colour.ts';
 import { MoreIcon, PlusIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
-import { useChoice, type Choice } from './choice.ts';
+import { neverTheBrowsers, useChoice, type Choice } from './choice.ts';
 import { codeOf } from './colour-panel.ts';
 import { PickerView } from './colour-picker.ts';
 import { onClipboard } from './colour-value.ts';
@@ -44,6 +44,7 @@ import { useLanguage } from './language.ts';
 import { RenameField } from './layer-row.ts';
 import { byPointer } from './lift-guard.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
+import { typedFieldAt } from './menu-host.ts';
 import { useTypeahead, type MenuEntry } from './menu-lines.ts';
 import type { LinkedColour, PaletteColour, PaletteGroup } from './palette-context.ts';
 import { usePaletteMessages } from './palette-messages.ts';
@@ -157,6 +158,8 @@ export function Palette(props: PaletteProps): JSX.Element {
 
   // Whether the list has the keyboard: read before the drawing changes the page.
   const ours = list.current !== null && list.current === list.current.ownerDocument.activeElement;
+  // The same of the field a name is typed in, which goes with its colour.
+  const typing = Boolean(root.current?.querySelector('.pu-palette__naming :focus'));
   // The colour in hand: the one chosen, where the keys are. When it goes, the next one is, else the one before; in another
   // palette altogether, the first, while the list has the keyboard.
   const [hand, setHand] = useState<string | null>(null);
@@ -180,9 +183,13 @@ export function Palette(props: PaletteProps): JSX.Element {
   const find = (one: string): PaletteColour | undefined => latest.current.colours.find((colour) => colour.id === one);
   const page = (): Document => root.current?.ownerDocument ?? document;
   const rowOf = (one: string): HTMLElement | null => Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []).find((row) => row.dataset.id === one) ?? null;
-  const show = (one: string): void => {
+  const show = (one: string): boolean => {
     const row = rowOf(one);
-    if (row) showRow(scrollerRound(list.current), row);
+    const box = scrollerRound(list.current);
+    const from = box?.scrollTop;
+    // A swatch's ring is wider than what is pressed of it.
+    if (row) showRow(box, row, compact ? 3 : 0);
+    return box?.scrollTop !== from;
   };
   const toList = (): void => list.current?.focus({ preventScroll: true });
 
@@ -271,6 +278,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     was.current = order;
     // The last colour has gone with the list: the keyboard goes to what makes the next.
     if (ours && !list.current) plus.current?.focus({ preventScroll: true });
+    if (typing && page().activeElement === page().body) (list.current ?? plus.current)?.focus({ preventScroll: true });
     const made = wanted.current;
     if (made && order.includes(made.id)) {
       wanted.current = null;
@@ -448,11 +456,15 @@ export function Palette(props: PaletteProps): JSX.Element {
     wanted.current = null;
     setByKeys(true);
     if (isMenuKey(event)) {
-      const open = here === null ? undefined : menus.get(here);
-      if (!open || here === null) return;
+      if (here === null || !menus.has(here)) return;
       event.preventDefault();
-      show(here);
-      open(placeAt(rowOf(here)!), rowOf(here));
+      const opens = (): void => {
+        const row = rowOf(here);
+        if (row) menus.get(here)?.(placeAt(row), row);
+      };
+      // A menu shuts as what is round it scrolls: over a row brought into sight it opens once that scroll has been told.
+      if (show(here)) page().defaultView!.requestAnimationFrame(opens);
+      else opens();
       return;
     }
     if (matchKeys(event.nativeEvent, '⌘ C', platformOf(page()))) {
@@ -492,8 +504,11 @@ export function Palette(props: PaletteProps): JSX.Element {
         if (key === 'F2' && compact) return;
         stop();
         if (repeat) return;
-        if (key === ' ' || compact && key === 'Enter') pick(here);
-        else if (key === 'Enter' || key === 'F2') rename(here);
+        // Brought into sight, as what is renamed is: its picker stands beside it.
+        if (key === ' ' || (compact && key === 'Enter')) {
+          show(here);
+          pick(here);
+        } else if (key === 'Enter' || key === 'F2') rename(here);
         else remove(here);
       }
     }
@@ -645,6 +660,9 @@ export function Palette(props: PaletteProps): JSX.Element {
       className: cx('pu-palette', props.className),
       'data-layout': layout,
       'data-empty': nothing || undefined,
+      onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+        if (!typedFieldAt(event.target as Element)) neverTheBrowsers(event);
+      },
     },
     // With no room for a list there is none for a sentence.
     !nothing ? listed : compact ? h('span', { className: 'pu-palette__none' }, words.noColoursYet) : h(EmptyState, { title: words.noColoursYet, ...(editable ? { text: words.addTheFirst } : {}) }),
@@ -762,11 +780,11 @@ function Row(props: RowProps): JSX.Element {
     compact
       ? swatch
       : [
-          h(Tooltip, { key: 'lead', label: words.change, keys: 'Space', kind: 'label', ...(editable && !props.over ? {} : { open: false }), children: h('span', { className: 'pu-palette__lead' }, swatch) }),
+          h(Tooltip, { key: 'lead', label: words.change, keys: 'Space', kind: 'label', ...(editable && !props.over && !own.open ? {} : { open: false }), children: h('span', { className: 'pu-palette__lead' }, swatch) }),
           h(
             'span',
             { key: 'words', className: 'pu-palette__words' },
-            h(Tooltip, { label: colour.name, kind: 'label', ...(cut && !props.over ? {} : { open: false }), children: h('span', { className: 'pu-palette__name', dir: 'auto' }, colour.name) }),
+            h(Tooltip, { label: colour.name, kind: 'label', ...(cut && !props.over && !own.open ? {} : { open: false }), children: h('span', { className: 'pu-palette__name', dir: 'auto' }, colour.name) }),
             h('span', { className: 'pu-palette__code', dir: 'ltr' }, code),
           ),
           props.uses === null ? null : h('span', { key: 'uses', className: 'pu-palette__uses' }, h('bdi', null, props.uses)),

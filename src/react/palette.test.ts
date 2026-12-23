@@ -1805,3 +1805,134 @@ test('nothing of it is left when it goes, or its list with the last colour: no f
     assert.equal(waiting.size, 0);
     assert.ok(!there('.pu-palette') && !there('[role="menu"]') && !there('.pu-popover'));
   }));
+
+// ------------------------------------------------------------------------------------------------- the small mends
+
+test('⇧ F10 of a colour scrolled out of sight: it is brought back, and its menu opens once that scroll has been told', async () => {
+  show();
+  const box = scrolled(56);
+  // As a browser has it: a scroll is told as the next frame begins.
+  let top = 0;
+  const set = (to: number): void => {
+    if (to !== top) dom.requestAnimationFrame(() => void box.dispatchEvent(new dom.Event('scroll')));
+    top = to;
+  };
+  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set });
+  toList();
+  box.scrollTop = 56;
+  await frame();
+  assert.equal(inHand(), 'Sky');
+  assert.ok(hit('F10', { shiftKey: true }).defaultPrevented);
+  await frame();
+  await frame();
+  assert.deepEqual([box.scrollTop, lines()], [0, ['Rename', 'Copy code', '—', 'Delete']]);
+  assert.equal(q('[role="menu"]').getAttribute('aria-label'), 'Sky menu');
+});
+
+test('the field of a name gone from under who types in it, the keyboard is the list’s, or with that gone the button’s', async () => {
+  const ways: [string, (m: Mounted) => void][] = [
+    ['taken away', () => act(() => app.set(COLOURS.filter((colour) => colour.id !== 'b')))],
+    ['no longer to be edited', (m) => m.render(h(App, { editable: false }))],
+    ['swatches', (m) => m.render(h(App, { layout: 'compact' }))],
+    ['coming again', (m) => m.render(h(App, { loading: true }))],
+  ];
+  for (const [why, go] of ways) {
+    const m = show();
+    toList();
+    hit('ArrowDown');
+    hit('Enter');
+    same(active(), field());
+    go(m);
+    await rest();
+    same(active(), list(), why);
+    m.unmount();
+  }
+  show({}, { start: COLOURS.slice(0, 1) });
+  toList();
+  hit('Enter');
+  act(() => app.set([]));
+  await rest();
+  same(active(), plus());
+});
+
+test('left by its field for something else, the keyboard is not taken back', async () => {
+  show({ beside: h('input', { id: 'else' }) });
+  toList();
+  hit('ArrowDown');
+  hit('Enter');
+  act(() => q('#else').focus());
+  await rest();
+  same(active(), q('#else'));
+  act(() => app.set(COLOURS.slice(0, 1)));
+  await rest();
+  same(active(), q('#else'));
+});
+
+test('a right click on what has no menu, a head, an empty group, the button, is never the browser’s; in a name’s field it is', async () => {
+  let kept: boolean | undefined;
+  const heard = (event: Event): void => void (kept = event.defaultPrevented);
+  // The last to hear it is the window, after all that is in the page.
+  const right = (el: Element): boolean | undefined => {
+    kept = undefined;
+    const event = rightClick(el);
+    heard(event);
+    return kept;
+  };
+  show({ groups: GROUPS }, { start: GROUPED });
+  for (const part of ['.pu-palette__head', '.pu-palette__none', '.pu-palette__foot button']) assert.equal(right(q(part)), true, part);
+  toList();
+  hit('Enter');
+  assert.equal(right(field()), false);
+});
+
+test('the codes keep their place while the opacity of the only one that has one is drawn away', async () => {
+  show({}, { start: [...COLOURS, { id: 'e', name: 'Mist', value: '#dfe6ee80' }] });
+  toList();
+  hit('End');
+  hit(' ');
+  assert.ok(list().hasAttribute('data-clear'));
+  act(() => app.set([...COLOURS, { id: 'e', name: 'Mist', value: '#dfe6ee' }]));
+  assert.ok(list().hasAttribute('data-clear'), 'while its picker is open');
+  hit('Escape', {}, picker());
+  await rest();
+  assert.ok(!there('.pu-popover'));
+  assert.ok(!list().hasAttribute('data-clear'));
+});
+
+test('Space on a colour scrolled out of sight brings it back, and its picker stands beside it', async () => {
+  show();
+  const box = scrolled(56);
+  toList();
+  box.scrollTop = 56;
+  hit(' ');
+  await rest();
+  assert.deepEqual([box.scrollTop, there('.pu-popover')], [0, true]);
+});
+
+test('a swatch brought into sight has its ring in sight too, which is wider than what is pressed of it', () => {
+  show({ layout: 'compact' });
+  const box = scrolled(56);
+  rows().forEach((el, i) => (el.getBoundingClientRect = () => ({ top: TOP + 8 + i * 28 - box.scrollTop, bottom: TOP + 28 + i * 28 - box.scrollTop }) as DOMRect));
+  toList();
+  hit('End');
+  assert.equal(box.scrollTop, 28 + 3 * 28 + 3 - 56);
+  hit('Home');
+  assert.equal(box.scrollTop, 8 - 3);
+});
+
+test('while a colour’s menu is open no tooltip of its row comes up over it: Esc closes the menu', async () => {
+  show();
+  toList();
+  const name = row('Sky').querySelector('.pu-palette__name')!;
+  Object.defineProperties(name, { scrollWidth: { configurable: true, value: 160 }, clientWidth: { configurable: true, value: 90 } });
+  hit('F10', { shiftKey: true });
+  for (const part of [row('Sky').querySelector('.pu-palette__lead')!, name]) {
+    hover(row('Sky'));
+    hover(part);
+    await pass(1000);
+    await frame();
+    assert.ok(!there('.pu-tooltip'));
+  }
+  hit('Escape');
+  assert.equal(lines().length, 0);
+});
