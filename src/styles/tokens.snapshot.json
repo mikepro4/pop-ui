@@ -18,6 +18,8 @@
     "--pu-badge-over",
     "--pu-badge-pad",
     "--pu-badge-type",
+    "--pu-beforeafter-at",
+    "--pu-beforeafter-grip",
     "--pu-bezierpad-box",
     "--pu-bezierpad-grid",
     "--pu-bezierpad-handle",

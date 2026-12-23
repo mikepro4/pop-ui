@@ -1,6 +1,6 @@
 'use client';
-// The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions): kept in a module of their own, read
-// only by those parts, so a part that is not one of them pays nothing for them. A consumer replaces any of them
+// The words of choosing by looking (Tiles, Card, LibraryBrowser, RestOptions, BeforeAfter): kept in a module of their
+// own, read only by those parts, so a part that is not one of them pays nothing for them. A consumer replaces any of them
 // through MessagesProvider's `looking`.
 import { useMemo } from 'react';
 import { useMessages } from './messages-provider.ts';
@@ -57,6 +57,11 @@ export type LookingMessages = {
   /** What a press on a thing that is heard does, and does while it is heard. */
   listen: string;
   stop: string;
+  /** BeforeAfter: the words beside its line, the name of the line, and where it stands: "50% before". */
+  before: string;
+  after: string;
+  beforeAfter: string;
+  shareBefore: (percent: number) => string;
   /** The mark of a thing new this month. */
   isNew: string;
   /** RestOptions under a finger, once one option is shown. */
@@ -111,6 +116,10 @@ export const LOOKING_MESSAGES: LookingMessages = {
   undoThis: 'Undo this',
   listen: 'Listen',
   stop: 'Stop',
+  before: 'Before',
+  after: 'After',
+  beforeAfter: 'Before and after',
+  shareBefore: (percent) => `${percent}% before`,
   isNew: 'New',
   tapAgainToKeep: 'Tap again to keep',
   sorts: {},

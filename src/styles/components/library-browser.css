@@ -25,7 +25,9 @@
  *   heard     a thing that is heard before it is added has a round Listen of 32 px in the middle of its picture (24 in a
  *             list and a popover), the accent and Stop while it is heard; and an Add of its own at the end of its words,
  *             always drawn: the word where a line has the room, a plus in a dense grid, a popover and under a finger
- *   details   in place of the grid: Back, the thing large (16:9, radius 10), its name, about and facts, Add
+ *   details   in place of the grid: Back, where the thing is from and its bookmark; the thing large (16:9, radius 10),
+ *             its name, all that is said of it and its facts, then the consumer's own part. What can be done with it, Add
+ *             last in the accent, stands at the end of the browser's foot, where the keys were
  *   low       a sheet of less than 480 px: the title, the kinds and those lines scroll away with the grid, and the
  *             search and the foot stay
  *   foot      40 px at least: the consumer's foot at the start, the keys at the end
@@ -805,7 +807,12 @@
   }
 
   .pu-librarybrowser__crumb {
-    font: var(--pu-weight-body) var(--pu-type-sm) / 1 var(--pu-font-sans);
+    flex: 1 1 auto;
+    overflow: hidden;
+    min-width: 0;
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .pu-librarybrowser__large {
@@ -824,24 +831,48 @@
     font: var(--pu-font-title);
   }
 
+  /* A line of words no longer than is easily read. */
   .pu-librarybrowser__text {
+    max-width: 68ch;
     margin: 0;
     color: var(--pu-ink-2);
     font: var(--pu-weight-body) var(--pu-type) / 1.5 var(--pu-font-sans);
+    white-space: pre-line;
   }
 
   .pu-librarybrowser__details .pu-librarybrowser__facts {
     margin: 0;
+    white-space: normal;
   }
 
+  .pu-librarybrowser__more {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin-top: 6px;
+  }
+
+  /* At the foot's end. */
   .pu-librarybrowser__detailsfoot {
     display: flex;
-    gap: 8px;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
     justify-content: flex-end;
+    min-width: 0;
+  }
+
+  /* In a popover and under a finger they have a line of their own, under what the consumer has there; a finger's share
+     its whole width. */
+  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot {
+    flex: 1 1 100%;
   }
 
   .pu-librarybrowser__body[data-touch] .pu-librarybrowser__detailsfoot .pu-button {
     --pu-button-h: var(--pu-target);
+
+    flex: 1 1 auto;
   }
 
   /* ---------------------------------------------------------------------------------------------- foot */
@@ -849,7 +880,8 @@
   .pu-librarybrowser__foot {
     display: flex;
     flex: none;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     align-items: center;
     justify-content: space-between;
     box-sizing: border-box;
@@ -863,9 +895,10 @@
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
-  /* Cut at its end alone: a letter's tail and a control's focus ring are whole. */
+  /* Cut at its end alone: a letter's tail and a control's focus ring are whole. It keeps 160 px of the line; where what
+     stands at the end leaves less, that goes under it. */
   .pu-librarybrowser__where {
-    flex: 1 1 auto;
+    flex: 1 1 160px;
     min-width: 0;
     margin-inline: -4px;
     padding-inline: 4px;
@@ -873,6 +906,10 @@
     overflow-y: visible;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .pu-librarybrowser__where:empty {
+    flex-basis: 0;
   }
 
   .pu-librarybrowser__keys {

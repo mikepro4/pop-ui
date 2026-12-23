@@ -68,6 +68,8 @@ export { Tiles } from '../react/tiles.ts';
 export type { TileItem, TileState, TilesProps } from '../react/tiles.ts';
 export { Card } from '../react/card.ts';
 export type { CardProps } from '../react/card.ts';
+export { BeforeAfter } from '../react/before-after.ts';
+export type { BeforeAfterProps } from '../react/before-after.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';

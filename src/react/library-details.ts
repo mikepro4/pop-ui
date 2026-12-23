@@ -1,37 +1,44 @@
 'use client';
-// One thing of the library browser large, in place of its grid (library-browser.ts).
-import { createElement, type JSX, type MouseEvent as ReactMouseEvent } from 'react';
-import { ChevronLeftIcon, PlayIcon, StopIcon } from '../icons/icons.ts';
+// One thing of the library browser large, in place of its grid (library-browser.ts): its picture, its name, all that is
+// said of it, and under that what the application knows of it (its looks to press, what it is made of). What can be done
+// with it stands in the browser's own foot, in view however far the page is scrolled.
+import { createElement, isValidElement, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { BookmarkFilledIcon, BookmarkIcon, ChevronLeftIcon, PlayIcon, StopIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { IconButton } from './icon-button.ts';
-import type { LibraryBrowserProps } from './library-browser.ts';
+import type { LibraryBrowserProps, LibraryMoreState } from './library-browser.ts';
 import type { LibraryItem } from './library-model.ts';
 import { useLive } from './live-limit.ts';
 import type { LookingMessages } from './looking-messages.ts';
+import type { MenuItem } from './menu-lines.ts';
 import { pressOnce } from './second-press.ts';
+import { KeyTiles } from './tooltip.ts';
 
 type DetailsProps<T extends LibraryItem> = {
   item: T;
-  kindLabel: string;
+  /** Where it is from: its kind, and its group in it. */
+  from: string;
   /** It is heard, and it is the one heard now. */
   plays: boolean;
   playing: boolean;
+  bookmarked: boolean;
   words: LookingMessages;
   touch: boolean;
   renderPicture: LibraryBrowserProps<T>['renderPicture'];
   renderDetails: LibraryBrowserProps<T>['renderDetails'];
-  onLike: LibraryBrowserProps<T>['onLike'];
+  renderMore: LibraryBrowserProps<T>['renderMore'];
   refEl: { current: HTMLDivElement | null };
   onBack(): void;
   onHear(): void;
-  onAdd(event: ReactMouseEvent): void;
+  onBookmark?(): void;
 };
 
-/** One thing large, in place of the grid: Back, its picture live, its name, about and facts, and Add. */
+/** One thing large, in place of the grid: Back and its bookmark, its picture live, its name, what it is, and more of it. */
 export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element {
-  const { item, words } = d;
+  const { item, words, renderMore } = d;
   const { live, ref: liveRef } = useLive(true, { near: true });
   const state = { live, near: true, large: true, playing: d.playing };
+  const text = item.text ?? item.about;
   return createElement(
     'div',
     { ref: d.refEl, role: 'region', 'aria-label': item.name, tabIndex: -1, className: 'pu-librarybrowser__details' },
@@ -39,7 +46,16 @@ export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element 
       'div',
       { className: 'pu-librarybrowser__detailshead', onKeyDownCapture: pressOnce },
       createElement(IconButton, { icon: ChevronLeftIcon, label: words.back, keys: 'Esc', onClick: () => d.onBack() }),
-      createElement('span', { className: 'pu-librarybrowser__crumb' }, d.kindLabel),
+      createElement('span', { className: 'pu-librarybrowser__crumb' }, d.from),
+      d.onBookmark
+        ? createElement(IconButton, {
+            icon: d.bookmarked ? BookmarkFilledIcon : BookmarkIcon,
+            label: d.bookmarked ? words.bookmarked : words.bookmark,
+            keys: 'B',
+            pressed: d.bookmarked,
+            onClick: () => d.onBookmark?.(),
+          })
+        : null,
     ),
     createElement(
       'div',
@@ -58,13 +74,51 @@ export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element 
         : null,
     ),
     createElement('h2', { className: 'pu-librarybrowser__title' }, item.name),
-    item.about ? createElement('p', { className: 'pu-librarybrowser__text' }, item.about) : null,
+    text ? createElement('p', { className: 'pu-librarybrowser__text' }, text) : null,
     item.facts ? createElement('p', { className: 'pu-librarybrowser__facts' }, item.facts) : null,
-    createElement(
-      'div',
-      { className: 'pu-librarybrowser__detailsfoot', onKeyDownCapture: pressOnce },
-      d.onLike ? createElement(Button, { tone: 'quiet', keys: '⌘ ↵', onClick: () => d.onLike?.(item), children: words.moreLikeIt }) : null,
-      createElement(Button, { tone: 'chosen', keys: '↵', ...(item.coming ? { disabled: true } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => d.onAdd(event), children: item.opens ? words.open : words.add }),
+    renderMore ? createElement(More, { touch: d.touch, render: (state) => renderMore(item, state) }) : null,
+  );
+}
+
+/** What the application draws under the words. It asks for a place among the live pictures before the large one does (a
+ *  part's own effects come before those of what holds it), so where there is one place, the large one has it. */
+function More(m: { touch: boolean; render(state: LibraryMoreState): ReactNode }): JSX.Element {
+  const { live, ref } = useLive(true, { near: true });
+  return createElement('div', { ref, className: 'pu-librarybrowser__more' }, m.render({ live, touch: m.touch }));
+}
+
+type ActsProps = {
+  item: LibraryItem;
+  words: LookingMessages;
+  /** The keys are written beside Add: at a desk, over the whole window. */
+  keys: boolean;
+  actions: readonly MenuItem[];
+  onAct(action: MenuItem, event: ReactMouseEvent): void;
+  onLike?(): void;
+  onAdd(event: ReactMouseEvent): void;
+};
+
+/** What can be done with the thing that is large, at the end of the browser's foot: the application's own, and Add. */
+export function DetailsActs(a: ActsProps): JSX.Element {
+  const { item, words } = a;
+  return createElement(
+    'div',
+    { className: 'pu-librarybrowser__detailsfoot', onKeyDownCapture: pressOnce },
+    a.onLike ? createElement(Button, { tone: 'quiet', keys: '⌘ ↵', onClick: () => a.onLike?.(), children: words.moreLikeIt }) : null,
+    a.actions.map((action) =>
+      createElement(Button, {
+        key: action.id,
+        ...(action.danger ? { tone: 'danger' as const } : {}),
+        ...(isValidElement(action.icon) ? { icon: action.icon } : {}),
+        ...(action.keys === undefined ? {} : { keys: action.keys }),
+        ...(action.otherKeys === undefined ? {} : { otherKeys: action.otherKeys }),
+        ...(action.checked === undefined ? {} : { pressed: action.checked }),
+        disabled: action.disabled ?? false,
+        onClick: (event: ReactMouseEvent<HTMLButtonElement>) => a.onAct(action, event),
+        children: action.label,
+      }),
     ),
+    createElement(Button, { tone: 'chosen', keys: '↵', ...(item.coming ? { disabled: true } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => a.onAdd(event), children: item.opens ? words.open : words.add }),
+    a.keys ? createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }) : null,
   );
 }

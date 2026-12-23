@@ -528,6 +528,8 @@ export const TOKENS = [
   '--pu-card-near',
   '--pu-card-room',
   '--pu-card-badge',
+  '--pu-beforeafter-grip',
+  '--pu-beforeafter-at',
   '--pu-restoptions-gap',
   '--pu-restoptions-ratio',
   '--pu-restoptions-tray-picture',

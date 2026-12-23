@@ -47,7 +47,7 @@ import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import { endKey, ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
-import { Details } from './library-details.ts';
+import { Details, DetailsActs } from './library-details.ts';
 import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { LibraryTile } from './library-tile.ts';
@@ -57,7 +57,7 @@ import { LiveLimit, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
 import { askKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
-import type { MenuEntry } from './menu-lines.ts';
+import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { ownEvents, useBrowserLayoutEffect, type Anchor } from './parts.ts';
 import { Popover } from './popover.ts';
 import { useInsets, type Insets } from './safe-area.ts';
@@ -70,6 +70,10 @@ export type { LibraryFilter, LibraryGroup, LibraryItem, LibraryKind, LibraryKind
 /** What a picture is told: `live`, it may play now; `near`, it is worth drawing; `large`, it is the one of the details; and
  *  `playing`, its thing is heard now. */
 export type LibraryPictureState = PictureState & { large: boolean; playing: boolean };
+
+/** What the application's own part of the details is told: `live`, one picture of it may play now, beside the large one
+ *  (each of more asks for itself, with `useLive`); `touch`, it is under a finger. */
+export type LibraryMoreState = { live: boolean; touch: boolean };
 
 export type LibraryBrowserProps<T extends LibraryItem> = {
   open: boolean;
@@ -128,7 +132,21 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   defaultView?: LibraryView;
   onView?(view: LibraryView): void;
   renderPicture(item: T, state: LibraryPictureState): ReactNode;
+  /** The picture of the details, where it is not `renderPicture`'s: a `BeforeAfter`, the look that is chosen. */
   renderDetails?(item: T, state: LibraryPictureState): ReactNode;
+  /**
+   * More of a thing in its details, under its words: its looks to press, what it is made of, what can be changed.
+   *
+   * @example
+   * <LibraryBrowser {...rest}
+   *   renderDetails={(item) => <Look of={item} look={looks[item.id]} />}
+   *   renderMore={(item) => <Tiles label="Looks" items={looksOf(item)} value={looks[item.id]} onCommit={({ value }) => choose(item.id, value)} />}
+   *   actions={(item) => [{ id: 'put', label: 'Put on “Headline”', keys: 'P', onSelect: () => putOn(item, looks[item.id]) }]} />
+   */
+  renderMore?(item: T, state: LibraryMoreState): ReactNode;
+  /** What else can be done with a thing, as buttons beside Add in its details: lines of a menu, each with its key there,
+   *  and off with its reason. (The same lines may stand in its `menu`.) */
+  actions?(item: T): readonly MenuItem[];
   /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. Answer `false` when nothing was added: nothing is then
    *  shown or said as added. */
   onAdd(item: T, keepOpen: boolean): void;
@@ -674,6 +692,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   // One after another, each drawn before the next is told: a consumer may write each over what it was last given.
   const showAll = (): void => cutBy.forEach((line) => flushSync(() => line.choose(line.options[0]!.id)));
   const kindLabel = (k: string): string => kinds.find((x) => x.id === k)?.label ?? k;
+  const groupLabel = (item: T): string | undefined => (groups?.find((g) => g.id === item.group) ?? kinds.find((k) => k.id === item.kind)?.groups?.find((g) => g.id === item.group))?.label;
   const itemOf = (itemId: string): T | undefined => {
     const row = rows[rowOf(rows, itemId)];
     return row?.kind === 'items' ? row.items.find((item) => item.id === itemId) : undefined;
@@ -876,18 +895,20 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
 
   const whyComing = (item: T): string => (typeof item.coming === 'string' ? item.coming : comingWord);
   const doc = (): Document | undefined => scroller?.ownerDocument;
+  /** Stops what comes with the same act once this one has changed what is under it: a double press's second, a held key's
+   *  repeats. */
+  const guardRest = (by?: ReactMouseEvent | ReactKeyboardEvent): void => {
+    if (!by) return;
+    if ('key' in by) guardHeldKey(by.nativeEvent);
+    else guardSecondPress(by.nativeEvent);
+  };
   const add = (item: T, keepOpen: boolean, by?: ReactMouseEvent | ReactKeyboardEvent): void => {
     if (item.coming) {
       announce(`${item.name}, ${whyComing(item)}`, doc());
       return;
     }
     const where = doc();
-    // What comes with the same act once this one has changed what is under it: a double press's second, a held key's
-    // repeats.
-    if (by) {
-      if ('key' in by) guardHeldKey(by.nativeEvent);
-      else guardSecondPress(by.nativeEvent);
-    }
+    guardRest(by);
     const answer: unknown = latest.current.props.onAdd(item, keepOpen);
     if (answer === false || item.opens) return;
     heard.quiet();
@@ -899,12 +920,18 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const timer = setTimeout(() => setAdded(null), ADDED_MS);
     return () => clearTimeout(timer);
   }, [added]);
+  /** One of the application's own, on the thing that is large. A toggle may be pressed again at once. */
+  const act = (action: MenuItem, by: ReactMouseEvent | ReactKeyboardEvent): void => {
+    if (isOff(action)) return;
+    if (action.checked === undefined) guardRest(by);
+    action.onSelect?.();
+  };
   const showDetails = (item: T, by?: ReactMouseEvent): void => {
     if (item.coming) {
       announce(`${item.name}, ${whyComing(item)}`, doc());
       return;
     }
-    if (by) guardSecondPress(by.nativeEvent);
+    guardRest(by);
     setActive(item.id);
     setDetails({ id: item.id, scope, under: (offsets[rowOf(rows, item.id)] ?? 0) - sight.top(), at });
   };
@@ -1074,9 +1101,25 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       return;
     }
     if (details && open) {
-      if (event.target !== detailsEl.current || (event.key !== ' ' && event.key !== 'Enter')) return;
+      // A slider in the page (a before and after) has the arrows and no use for these two; ↵ on a look chosen adds it.
+      const on = event.target as Element;
+      const its = on === detailsEl.current ? 'page' : detailsEl.current?.contains(on) ? on.getAttribute('role') : null;
+      const pressed = event.key === ' ' || event.key === 'Enter';
+      const ours = its === 'page' || its === 'slider' || (its === 'radio' && event.key === 'Enter');
+      if (pressed && !ours) return;
+      const action = p.actions?.(open).find((a) => a.keys !== undefined && is(a.keys, a.otherKeys));
+      const marks = is('B') && onBookmark !== undefined;
+      if (!action && !marks && !pressed) return;
       event.preventDefault();
       if (event.repeat) return;
+      if (action) {
+        act(action, event);
+        return;
+      }
+      if (marks) {
+        bookmark(open);
+        return;
+      }
       if (event.key === ' ') {
         if (plays(open) && !event.shiftKey) heard.press(open);
         else back();
@@ -1334,46 +1377,51 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const detailsView = open
     ? createElement(Details<T>, {
         item: open,
-        kindLabel: kindLabel(open.kind),
+        from: [kindLabel(open.kind), groupLabel(open)].filter(Boolean).join(' / '),
+        bookmarked: Boolean(bookmarks?.has(open.id)),
         plays: plays(open),
         playing: plays(open) && playing === open.id,
         words,
         touch,
         renderPicture,
         renderDetails: props.renderDetails,
-        onLike: props.onLike,
+        renderMore: props.renderMore,
         refEl: detailsEl,
         onBack: back,
         onHear: () => heard.press(open),
-        onAdd: (event: ReactMouseEvent) => add(open, false, event),
+        ...(onBookmark ? { onBookmark: () => bookmark(open) } : {}),
       })
     : null;
 
-  // The window's foot stands always, for its keys; a popover's and a finger's only for what the consumer puts there.
+  // The foot: the consumer's own at its start; at its end what can be done with the thing that is large, else, over the
+  // whole window at a desk, the keys of the tile in hand. In a popover and under a finger it is there for the first two.
   const keysSaid = !touch && form === 'window';
-  /** What the keys are of: the thing large, or the tile in hand. */
   const inRow = activeRow >= 0 ? rows[activeRow] : undefined;
-  const its = open ?? (inRow?.kind === 'items' ? inRow.items.find((item) => item.id === active) : firstOf(rows));
-  const footEl =
-    keysSaid || props.foot
+  const its = inRow?.kind === 'items' ? inRow.items.find((item) => item.id === active) : firstOf(rows);
+  const where = keysSaid || props.foot ? createElement('div', { className: 'pu-librarybrowser__where' }, props.foot) : null;
+  const atEnd = open
+    ? createElement(DetailsActs, {
+        item: open,
+        words,
+        keys: keysSaid,
+        actions: props.actions?.(open) ?? [],
+        onAct: act,
+        ...(props.onLike ? { onLike: () => latest.current.props.onLike?.(open) } : {}),
+        onAdd: (event: ReactMouseEvent) => add(open, false, event),
+      })
+    : keysSaid
       ? createElement(
           'div',
-          { ref: footRef, className: 'pu-librarybrowser__foot' },
-          createElement('div', { className: 'pu-librarybrowser__where' }, props.foot),
-          keysSaid
-            ? createElement(
-                'div',
-                { className: 'pu-librarybrowser__keys', 'aria-hidden': true },
-                createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }),
-                words.keysAdd,
-                createElement(KeyTiles, { keys: 'Space', className: 'pu-librarybrowser__key' }),
-                !its || !plays(its) ? words.keysDetails : playing === its.id ? words.stop : words.listen,
-                createElement(KeyTiles, { keys: 'Esc', className: 'pu-librarybrowser__key' }),
-                words.keysClose,
-              )
-            : null,
+          { className: 'pu-librarybrowser__keys', 'aria-hidden': true },
+          createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }),
+          words.keysAdd,
+          createElement(KeyTiles, { keys: 'Space', className: 'pu-librarybrowser__key' }),
+          !its || !plays(its) ? words.keysDetails : playing === its.id ? words.stop : words.listen,
+          createElement(KeyTiles, { keys: 'Esc', className: 'pu-librarybrowser__key' }),
+          words.keysClose,
         )
       : null;
+  const footEl = where || atEnd ? createElement('div', { ref: footRef, className: 'pu-librarybrowser__foot' }, where, atEnd) : null;
 
   return createElement(
     LiveLimit,

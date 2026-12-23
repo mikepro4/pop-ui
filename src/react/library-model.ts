@@ -45,7 +45,10 @@ export type LibraryItem = {
   id: string;
   kind: string;
   name: string;
+  /** One line under its name in the grid; the search reads it too. */
   about?: string;
+  /** All that is said of it, in its details; left out, `about` is said there. */
+  text?: string;
   group?: string;
   facts?: string;
   isNew?: boolean;
