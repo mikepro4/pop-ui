@@ -90,6 +90,18 @@ test('the grid is one paint: a film of ten minutes at 300 a minute draws not one
   }
 });
 
+test('the ruler’s value says that the playhead is on the beat, from the first and as the tempo changes under it', () => {
+  const m = mount(tree({ tempo: { bpm: 120 } }, { time: 1.5 }));
+  const value = (): string | null => m.find('.pu-timeline__ruler')!.getAttribute('aria-valuetext');
+  assert.equal(value(), '1.50 seconds, frame 36, on the beat');
+  m.render(tree({ tempo: { bpm: 119 } }, { time: 1.5 }));
+  assert.equal(value(), '1.50 seconds, frame 36, on the beat', 'half a frame is on it');
+  m.render(tree({ tempo: { bpm: 100 } }, { time: 1.5 }));
+  assert.equal(value(), '1.50 seconds, frame 36');
+  m.render(tree({ tempo: { bpm: 40 } }, { time: 1.5 }));
+  assert.equal(value(), '1.50 seconds, frame 36, on the beat');
+});
+
 test('in the middle of a pinch the grid fills and thins without a render', async () => {
   let renders = 0;
   const Counted = () => {

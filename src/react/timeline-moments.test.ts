@@ -10,7 +10,7 @@ import { act, createElement as h, isValidElement, useContext, useLayoutEffect, u
 import { applyMoves } from '../time/moves.ts';
 import { PlaceContext, useTimeline, type TimelineAddition, type TimelineBeats, type TimelinePull, type TimelineRow } from './timeline-context.ts';
 import { Timeline, type TimelineProps } from './timeline.ts';
-import { createPointerDrag } from './use-pointer-drag.ts';
+import { createPointerDrag, useLatest } from './use-pointer-drag.ts';
 
 afterEach(cleanup);
 // The page's time is the test's own: two taps are as near each other as the test makes them, however slow the machine.
@@ -256,6 +256,48 @@ test('the ruler says of the playhead’s moment what there is to say of it, wher
   assert.equal(ruler.getAttribute('aria-valuetext'), '2.54 seconds, frame 61');
   await act(async () => key(ruler, 'keydown', 'ArrowLeft'));
   assert.equal(ruler.getAttribute('aria-valuetext'), '2.50 seconds, frame 60, on the half');
+});
+
+test('a ruler that nothing else draws again hears what the parts say: as one comes, as it says another thing, and as it goes', () => {
+  // An element kept from one drawing to the next, as a compiler that keeps them does it.
+  const RULER = h(Timeline.Ruler);
+  const Word = Object.assign(
+    ({ word }: { word: string }) => {
+      const tl = useTimeline()!;
+      const place = useContext(PlaceContext);
+      const now = useLatest(word);
+      useLayoutEffect(() => (place === 'under' ? tl.add({ says: () => now.current }) : undefined), [tl.add, place]);
+      useLayoutEffect(() => tl.resaid());
+      return null;
+    },
+    { timelinePlace: 'moments' as const },
+  );
+  const tree = (word: string | null) => h(Timeline, { ...GIVEN, time: 1 }, RULER, word !== null && h(Word, { word }));
+  const m = mount(tree(null));
+  const value = (): string | null => m.find('.pu-timeline__ruler')!.getAttribute('aria-valuetext');
+  const plain = '1.00 seconds, frame 24';
+  assert.equal(value(), plain);
+  for (const word of ['here', 'there', null, 'here again', null]) {
+    m.render(tree(word));
+    assert.equal(value(), word === null ? plain : `${plain}, ${word}`);
+  }
+  // Who has gone hears nothing more.
+  const heard: string[] = [];
+  const Ear = Object.assign(
+    () => {
+      const tl = useTimeline()!;
+      useLayoutEffect(() => {
+        const [stop, stay] = [tl.listenResaid(() => heard.push('one')), tl.listenResaid(() => heard.push('two'))];
+        stop();
+        tl.resaid();
+        return stay;
+      }, [tl]);
+      return null;
+    },
+    { timelinePlace: 'moments' as const },
+  );
+  m.render(h(Timeline, { ...GIVEN, time: 1 }, h(Ear)));
+  assert.ok(heard.length && !heard.includes('one'), JSON.stringify(heard));
 });
 
 /** A part that brings beats of three to a bar, the first of them at `from`, at the Timeline's tempo; `heard` is what it was given back. */

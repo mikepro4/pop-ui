@@ -842,7 +842,8 @@ function Owner(props: MarkersProps): JSX.Element | null {
   useBrowserLayoutEffect(() => {
     stage.tell({ markers: list.drawn, area: loop.drawn, chosen: chosen?.id ?? null, again });
   });
-  // After every drawing: the tabs as they stand at the scale of now, and the keyboard goes on from a piece that has gone.
+  // After every drawing: the tabs as they stand at the scale of now, the keyboard goes on from a piece that has gone, and
+  // the ruler's value says what the playhead rests on now.
   // (What is in hand is drawn again over it by the parts in the lanes, which draw after this one.)
   useBrowserLayoutEffect(() => {
     if (scale.current.react !== tl.pps) scale.current = { react: tl.pps, live: tl.pps };
@@ -850,6 +851,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     strayed.current = Boolean(list.hand());
     stand(bus.now());
     regain();
+    tl.resaid();
   });
   useBrowserLayoutEffect(() => bus.listenScale((pps) => latest.current.pinched(pps)), [bus]);
   useBrowserLayoutEffect(() => bus.listen((t) => latest.current.moment(t)), [bus]);

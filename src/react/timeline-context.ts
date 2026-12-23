@@ -189,6 +189,10 @@ export type TimelineShared = {
   say(label: string, t: number): void;
   /** What the parts on the moments have to say of a moment ("at Lands", "on the beat"), for what tells a moment itself. */
   says(t: number): readonly string[];
+  /** A part on the moments tells, after each drawing of its own, that what it says of one may be another thing now. */
+  resaid(): void;
+  /** Hears of it; the function given back stops that. */
+  listenResaid(hear: () => void): () => void;
 };
 
 export const TimelineContext = createContext<TimelineShared | null>(null);

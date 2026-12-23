@@ -3,7 +3,7 @@
 // through the lanes with its flag on the ruler, and the peek line under the pointer). Both are drawn inside a
 // Timeline only. The playhead is placed by a CSS variable the Timeline writes on its root, so it moves at the rate of
 // the screen without React; the flag's text is written the same way.
-import { createElement as h, Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createElement as h, Fragment, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { beatLines, INSET, nominal, phaseOf, rulerLabel, rulerSteps, seconds, timecode } from './timeline-math.ts';
 import { at } from './timeline-rows.ts';
 import { PlaceContext, useTimeline } from './timeline-context.ts';
@@ -25,6 +25,9 @@ export type PlayheadProps = {
 
 /** The room a bar's number needs before its tick, in pixels: nearer the lanes' start it stands after it. */
 const MEASURE_ROOM = 36;
+
+/** Outside a Timeline there is nothing to hear. */
+const alone = () => () => undefined;
 
 /** The moment as the flag and the slider say it. */
 export function momentWords(t: number, fps: number, format: 'seconds' | 'timecode'): string {
@@ -55,6 +58,8 @@ export function Ruler(props: RulerProps): JSX.Element | null {
     };
   }, [tl?.bus]);
   useEffect(() => setLivePps(null), [tl?.pps]);
+  // What stands at the moment is in its value, as it is now: the parts that say it are drawn after the ruler.
+  const here = useSyncExternalStore(tl?.listenResaid ?? alone, () => tl?.says(tl.time).join(', ') ?? '', () => '');
   if (!tl) return null;
   const format = props.format ?? tl.rulerFormat;
   const { fps, length, words } = tl;
@@ -104,8 +109,7 @@ export function Ruler(props: RulerProps): JSX.Element | null {
     backgroundPosition: `${INSET}px 100%`,
     backgroundRepeat: 'no-repeat',
   };
-  // What stands at the moment is in its value: the playhead scrubbed or stepped to a marker is said to be there.
-  const said = [words.atFrame(seconds(tl.time), Math.round(tl.time * fps)), ...tl.says(tl.time)].join(', ');
+  const said = words.atFrame(seconds(tl.time), Math.round(tl.time * fps));
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const step = event.shiftKey ? 10 / fps : 1 / fps;
     const now = tl.bus.now();
@@ -133,7 +137,7 @@ export function Ruler(props: RulerProps): JSX.Element | null {
       'aria-valuemin': 0,
       'aria-valuemax': length,
       'aria-valuenow': Math.round(tl.time * 1000) / 1000,
-      'aria-valuetext': said,
+      'aria-valuetext': here ? `${said}, ${here}` : said,
       'aria-orientation': 'horizontal',
       'data-pu-ruler': '',
       'data-format': format,

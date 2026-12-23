@@ -798,6 +798,33 @@ test('each flag is a button named with its moment, in a group; what it says of i
   assert.deepEqual(tip(), ['Loop from', 'At 0.40 s']);
 });
 
+test('the ruler’s value says what the playhead rests on as it is now: from the first, and through every change under it', async () => {
+  const p = open({ markers: [mark('a', 2)], time: 2 });
+  const value = (): string | null => p.m.find('.pu-timeline__ruler')!.getAttribute('aria-valuetext');
+  const plain = '2.00 seconds, frame 48';
+  assert.equal(value(), `${plain}, at A`);
+  p.set({ markers: [mark('a', 2, { name: 'Lands' })] });
+  assert.equal(value(), `${plain}, at Lands`);
+  p.set({ markers: [mark('a', 1)] });
+  assert.equal(value(), plain);
+  p.set({ area: { from: 2, to: 3 } });
+  assert.equal(value(), `${plain}, at the loop start`);
+  p.set({ area: null });
+  assert.equal(value(), plain);
+  await act(async () => p.acts.add());
+  assert.equal(value(), `${plain}, at Marker 2`);
+  p.m.unmount();
+  // The ruler's element kept from one drawing to the next, as a compiler that keeps them does it: nothing else draws it.
+  const [ruler, playhead] = [h(Timeline.Ruler), h(Timeline.Playhead)];
+  const onTime = (): void => undefined;
+  const page = (markers: readonly Marker[]) => h(Timeline, { length: LENGTH, fps: FPS, time: 2, onTime, rows: ROWS }, ruler, playhead, h(Markers, { markers }));
+  const m = mount(page([mark('a', 2)]));
+  for (const [t, name, says] of [[2, 'Lands', ', at Lands'], [1, 'Lands', ''], [2, 'Goes', ', at Goes']] as const) {
+    m.render(page([mark('a', t, { name })]));
+    assert.equal(m.find('.pu-timeline__ruler')!.getAttribute('aria-valuetext'), plain + says);
+  }
+});
+
 test('its words are the page’s, whole sentences with the name and the number where that language has them', async () => {
   const p = open({
     markers: [mark('a', 1, { name: 'Landung' })],

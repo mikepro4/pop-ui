@@ -1049,6 +1049,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   /** What the parts on the moments bring: more to hold to, more to say of a moment. */
   const additions = useRef(new Set<TimelineAddition>());
+  const hearers = useRef(new Set<() => void>());
   /** Where a moment dragged to `raw` lands, by that rule: on what holds it, else on its nearest frame. */
   const landAt = (raw: number, at: DragAt, what: Dragged, targets: readonly SnapTarget[], moving: ReadonlySet<string>): Landing => {
     const brought = [...additions.current].flatMap((a) => a.targets?.(raw) ?? []);
@@ -1056,6 +1057,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
   };
   /** What there is to say of a moment after its time: in the tag of what is dragged to it (after a dot), or aloud. */
   const sayings = (t: number): string[] => [...additions.current].flatMap((a) => a.says?.(t) ?? []);
+  const resaid = (): void => hearers.current.forEach((hear) => hear());
   const tagSays = (t: number): string => sayings(t).map((said) => ` · ${said}`).join('');
   /** A commit said aloud with where it came to. */
   const say = (label$: string, t: number): void => announce([`${label$}, ${seconds(t)} ${messages.units.s ?? ''}`.trim(), ...sayings(t)].join(', '), root.current?.ownerDocument);
@@ -2264,12 +2266,20 @@ function TimelineBase(props: TimelineProps): JSX.Element {
       root: () => root.current,
       add: (addition: TimelineAddition) => {
         additions.current.add(addition);
-        return () => void additions.current.delete(addition);
+        return () => {
+          additions.current.delete(addition);
+          resaid();
+        };
       },
       pull: (what: Dragged, moving: ReadonlySet<string>, within: HTMLElement) => calls.current.pull(what, moving, within),
       scrub: (press: PointerEvent) => calls.current.scrub(press),
       say: (label$: string, t: number) => calls.current.say(label$, t),
       says: sayings,
+      resaid,
+      listenResaid: (hear: () => void) => {
+        hearers.current.add(hear);
+        return () => void hearers.current.delete(hear);
+      },
     }),
     [],
   );
