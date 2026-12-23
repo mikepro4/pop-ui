@@ -148,7 +148,9 @@ export function selectionTakers({ surface, presses, hand, turning, read, sizes, 
       // Drawn before anything is asked: the things are where the keys have left them.
       flushSync(leaveKeys);
       const { hit, ids } = read();
-      const again = spot.command && deep !== null && ids.includes(deep.id) && Math.hypot(deep.at.x - spot.at.x, deep.at.y - spot.at.y) <= spot.slack ? deep.id : null;
+      // The one ⌘ chose there last, while it still lies there: it may have been dragged away since.
+      const isAgain = spot.command && deep !== null && ids.includes(deep.id) && Math.hypot(deep.at.x - spot.at.x, deep.at.y - spot.at.y) <= spot.slack;
+      const again = isAgain && hit.under?.(spot.at, spot.slack).includes(deep!.id) ? deep!.id : null;
       const id = again ?? smallAt(spot) ?? pressedThing(hit, spot, ids);
       const under = again === null ? null : thingUnder(hit, spot, again);
       const round = box();

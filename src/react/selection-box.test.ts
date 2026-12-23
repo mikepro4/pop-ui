@@ -139,6 +139,24 @@ test('⌘ takes the thing itself through its groups, and pressed there again the
   assert.deepEqual(q.selected(), ['badge'], 'elsewhere it begins anew');
 });
 
+test('a pile is taken apart with ⌘ held: where the top one has been dragged away, or moved by the arrows, a press is on what lies there now', async () => {
+  const p = mountPicture('E');
+  await click(onPage(BOTH), COMMAND);
+  assert.deepEqual(p.selected(), ['badge']);
+  await pull(p, [BOTH, at(1250, 450), at(1450, 450)], COMMAND);
+  assert.equal(p.boxOf('badge').x, 1400);
+  await click(onPage(BOTH), COMMAND);
+  assert.deepEqual(p.selected(), ['photo']);
+  await pull(p, [BOTH, at(1170, 450), at(1200, 450)], COMMAND);
+  assert.deepEqual([p.boxOf('photo').x, p.boxOf('badge').x], [850, 1400], 'and what is dragged from there');
+  cleanup();
+  const q = mountPicture('C');
+  await click(onPage(BOTH), COMMAND);
+  for (let i = 0; i < 21; i += 1) await press(group(), 'ArrowRight', SHIFT);
+  await click(onPage(BOTH), COMMAND);
+  assert.deepEqual([q.boxOf('badge').x, q.selected()], [1310, ['photo']]);
+});
+
 test('⌘ pressed again acts as it is let go: what it chose can be dragged with it', async () => {
   const p = mountPicture('E');
   const on = onPage(BOTH);
