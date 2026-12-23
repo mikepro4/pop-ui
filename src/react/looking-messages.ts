@@ -54,6 +54,9 @@ export type LookingMessages = {
   /** RestOptions' foot once one is kept: "Kept Slope". */
   kept: (name: string) => string;
   undoThis: string;
+  /** What a press on a thing that is heard does, and does while it is heard. */
+  listen: string;
+  stop: string;
   /** The mark of a thing new this month. */
   isNew: string;
   /** RestOptions under a finger, once one option is shown. */
@@ -106,6 +109,8 @@ export const LOOKING_MESSAGES: LookingMessages = {
   restHint: 'Rest on one to see it. Press to keep it.',
   kept: (name) => `Kept ${name}`,
   undoThis: 'Undo this',
+  listen: 'Listen',
+  stop: 'Stop',
   isNew: 'New',
   tapAgainToKeep: 'Tap again to keep',
   sorts: {},

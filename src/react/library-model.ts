@@ -29,6 +29,9 @@ export type LibraryKind = {
   /** What cuts any of its groups another way, a row each under the groups (`filterBy`, `onFilterBy`): the items that pass
    *  are yours to give. Drawn in the window and in a finger's sheet; in the popover they are yours to draw, in `foot`. */
   filters?: readonly LibraryFilter[];
+  /** Its things are heard before they are added: a press on one plays it, and a second stops it (`onPlay`, `playing`). Each
+   *  has an Add of its own at the end of its name, in every view and under a finger. */
+  plays?: boolean;
 };
 
 /** One row of filters: its name, "Made of", then its options, one of them chosen, the first to begin with (an "Anything"

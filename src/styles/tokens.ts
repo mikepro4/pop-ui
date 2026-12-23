@@ -553,6 +553,7 @@ export const TOKENS = [
   '--pu-librarybrowser-every',
   '--pu-select-pad',
   '--pu-librarybrowser-cols',
+  '--pu-librarybrowser-hear',
   '--pu-segmented-inset',
   '--pu-select-most',
   '--pu-switch-thumb',

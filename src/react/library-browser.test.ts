@@ -301,7 +301,7 @@ test('the details: the thing large and live, Add there; Space again goes back to
   openFromOpener();
   typeKey(field(), 'ArrowDown');
   typeKey(tile('boxes-1'), ' ');
-  assert.deepEqual(pictures.get('boxes-1:large'), { live: true, near: true, large: true });
+  assert.deepEqual(pictures.get('boxes-1:large'), { live: true, near: true, large: true, playing: false });
   const region = q('[role="region"]')!;
   assert.ok(active() === region);
   typeKey(region, ' ');

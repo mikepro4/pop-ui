@@ -51,6 +51,7 @@ import { Details } from './library-details.ts';
 import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
 import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { LibraryTile } from './library-tile.ts';
+import { useHeard } from './library-heard.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
 import { LiveLimit, type PictureState } from './live-limit.ts';
 import { useLookingMessages, type LookingMessages } from './looking-messages.ts';
@@ -65,6 +66,10 @@ import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 
 export { byWords, columnsFor, rowsOf, sectionsOf, walk } from './library-model.ts';
 export type { LibraryFilter, LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
+
+/** What a picture is told: `live`, it may play now; `near`, it is worth drawing; `large`, it is the one of the details; and
+ *  `playing`, its thing is heard now. */
+export type LibraryPictureState = PictureState & { large: boolean; playing: boolean };
 
 export type LibraryBrowserProps<T extends LibraryItem> = {
   open: boolean;
@@ -122,11 +127,19 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   view?: LibraryView;
   defaultView?: LibraryView;
   onView?(view: LibraryView): void;
-  renderPicture(item: T, state: PictureState & { large: boolean }): ReactNode;
-  renderDetails?(item: T, state: PictureState & { large: boolean }): ReactNode;
+  renderPicture(item: T, state: LibraryPictureState): ReactNode;
+  renderDetails?(item: T, state: LibraryPictureState): ReactNode;
   /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. Answer `false` when nothing was added: nothing is then
    *  shown or said as added. */
   onAdd(item: T, keepOpen: boolean): void;
+  /** The thing that is heard now, by its id, of a kind whose things are heard (its `plays`); null for none. */
+  playing?: string | null;
+  /**
+   * A press on a thing that is heard, or the space bar: play it, and nothing else; or stop, with null. The browser makes no
+   * sound itself. It asks for quiet too as it closes, as another kind, group, filter or search is shown, as the thing heard
+   * is gone, and as one is added, where something is heard or was asked for. Left out, a kind's `plays` says nothing.
+   */
+  onPlay?(item: T | null): void;
   /** ⌘ ↵: ask for more like it, where the consumer can. */
   onLike?(item: T): void;
   bookmarks?: ReadonlySet<string>;
@@ -512,6 +525,12 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const active = inHand?.scope === scope ? inHand.id : null;
   const setActive = (itemId: string | null): void => setInHand(itemId === null ? null : { id: itemId, scope });
 
+  // The kinds whose things are heard before they are added: a press on one of theirs plays it.
+  const heardKinds = useMemo(() => new Set(props.onPlay ? kinds.filter((k) => k.plays).map((k) => k.id) : []), [kinds, !props.onPlay]);
+  const plays = (item: T): boolean => heardKinds.has(item.kind) && !item.opens && !item.coming;
+  const playing = props.playing ?? null;
+  const heard = useHeard<T>({ playing, onPlay: props.onPlay, items, scope });
+
   // The place that is kept in view until a person does something: the thing that is on as the browser opens (`opening`:
   // through the kind and the group it asks for), then the tile in hand when the view changes. `top` is where the grid
   // was put for it: scrolled from there, it is let go.
@@ -632,7 +651,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const base: Shape = form === 'popover' ? 'small' : view;
   /** The columns of a shape in this room: under a finger two a row, a list one, and the compact as many as fit. */
   const colsOf = (shape: Shape): number => (touch && shape !== 'compact' ? (view === 'list' && form === 'window' ? 1 : 2) : columnsFor(room, rule.card[shape], rule.gap[shape], rule.most[shape]));
-  const shapeOf = (section: Section<T>): Shape => (section.view === 'compact' ? 'compact' : section.view === 'dense' && form === 'window' ? 'dense' : base);
+  const shapeOf = (section: Section<T>): Shape => {
+    // A compact tile has no room for the sign and the Add of a thing that is heard.
+    if (section.view === 'compact' && !(section.items[0] && plays(section.items[0]))) return 'compact';
+    return section.view && form === 'window' ? 'dense' : base;
+  };
   const cols = colsOf(base);
   const across = { dense: colsOf('dense'), compact: colsOf('compact') };
   const rows = useMemo(
@@ -640,7 +663,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       const shape = shapeOf(section);
       return { shape, cols: shape === base ? cols : across[shape as 'dense' | 'compact'] };
     }),
-    [sections, base, cols, across.dense, across.compact],
+    [sections, base, cols, across.dense, across.compact, heardKinds],
   );
   const count = useMemo(() => sections.reduce((n, s) => n + s.items.length, 0), [sections]);
   /** Nothing there with nothing typed: whatever is chosen beside the first of its line, the group and the options of the
@@ -867,6 +890,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }
     const answer: unknown = latest.current.props.onAdd(item, keepOpen);
     if (answer === false || item.opens) return;
+    heard.quiet();
     setAdded(item.id);
     announce(words.added(item.name), where);
   };
@@ -1053,8 +1077,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       if (event.target !== detailsEl.current || (event.key !== ' ' && event.key !== 'Enter')) return;
       event.preventDefault();
       if (event.repeat) return;
-      if (event.key === ' ') back();
-      else if (mod && p.onLike) p.onLike(open);
+      if (event.key === ' ') {
+        if (plays(open) && !event.shiftKey) heard.press(open);
+        else back();
+      } else if (mod && p.onLike) p.onLike(open);
       else add(open, event.shiftKey, event);
       return;
     }
@@ -1078,7 +1104,9 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       else add(item, event.shiftKey, event);
     } else if (event.key === ' ') {
       event.preventDefault();
-      if (!event.repeat) showDetails(item);
+      if (event.repeat) return;
+      if (plays(item) && !event.shiftKey) heard.press(item);
+      else showDetails(item);
     } else if (is('B')) {
       event.preventDefault();
       if (!event.repeat) bookmark(item);
@@ -1194,6 +1222,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       kindLabel: kindLabel(item.kind),
       stop: item.id === current,
       isOn: item.id === on?.id,
+      plays: plays(item),
+      playing: plays(item) && playing === item.id,
       shape,
       touch,
       added: added === item.id,
@@ -1207,7 +1237,12 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         if (kept.current?.id !== item.id) kept.current = null;
         setActive(item.id);
       },
-      onPress: (event) => (touch && !item.opens ? showDetails(item, event) : add(item, false, event)),
+      onPress: (event) => {
+        if (plays(item)) heard.press(item);
+        else if (touch && !item.opens) showDetails(item, event);
+        else add(item, false, event);
+      },
+      onHear: () => heard.press(item),
       onAdd: (keepOpen, event) => add(item, keepOpen, event),
       onDetails: () => showDetails(item),
       onBookmark: () => bookmark(item),
@@ -1297,11 +1332,28 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   );
 
   const detailsView = open
-    ? createElement(Details<T>, { item: open, kindLabel: kindLabel(open.kind), words, touch, renderPicture, renderDetails: props.renderDetails, onLike: props.onLike, refEl: detailsEl, onBack: back, onAdd: (event: ReactMouseEvent) => add(open, false, event) })
+    ? createElement(Details<T>, {
+        item: open,
+        kindLabel: kindLabel(open.kind),
+        plays: plays(open),
+        playing: plays(open) && playing === open.id,
+        words,
+        touch,
+        renderPicture,
+        renderDetails: props.renderDetails,
+        onLike: props.onLike,
+        refEl: detailsEl,
+        onBack: back,
+        onHear: () => heard.press(open),
+        onAdd: (event: ReactMouseEvent) => add(open, false, event),
+      })
     : null;
 
   // The window's foot stands always, for its keys; a popover's and a finger's only for what the consumer puts there.
   const keysSaid = !touch && form === 'window';
+  /** What the keys are of: the thing large, or the tile in hand. */
+  const inRow = activeRow >= 0 ? rows[activeRow] : undefined;
+  const its = open ?? (inRow?.kind === 'items' ? inRow.items.find((item) => item.id === active) : firstOf(rows));
   const footEl =
     keysSaid || props.foot
       ? createElement(
@@ -1315,7 +1367,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
                 createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }),
                 words.keysAdd,
                 createElement(KeyTiles, { keys: 'Space', className: 'pu-librarybrowser__key' }),
-                words.keysDetails,
+                !its || !plays(its) ? words.keysDetails : playing === its.id ? words.stop : words.listen,
                 createElement(KeyTiles, { keys: 'Esc', className: 'pu-librarybrowser__key' }),
                 words.keysClose,
               )

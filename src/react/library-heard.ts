@@ -1,0 +1,42 @@
+'use client';
+// What is heard of the library browser's things (library-browser.ts). The browser makes no sound and holds none: it asks
+// the application to play one thing, or to stop, and asks once for quiet as what may be heard goes out of a person's reach:
+// the browser closes, another kind, group, filter or search is shown, the thing itself is gone, or one was added.
+import { useRef } from 'react';
+import { useBrowserLayoutEffect } from './parts.ts';
+
+export type Heard<T> = {
+  /** The one that is heard, by its id: the application's word. */
+  playing: string | null;
+  onPlay: ((item: T | null) => void) | undefined;
+  items: readonly T[];
+  /** What is shown: another one is another place. */
+  scope: string;
+};
+
+/** A press on a thing plays it, and stops it when it is the one heard; `quiet` stops what is heard, if anything is. */
+export function useHeard<T extends { id: string }>(heard: Heard<T>): { press(item: T): void; quiet(): void } {
+  const { playing, items, scope } = heard;
+  const latest = useRef(heard);
+  latest.current = heard;
+  /** Something is heard, or was asked for and may be heard yet, and quiet was not asked for since. */
+  const on = useRef(false);
+  const ask = (item: T | null): void => {
+    on.current = item !== null;
+    latest.current.onPlay?.(item);
+  };
+  const quiet = (): void => {
+    if (on.current) ask(null);
+  };
+  const was = useRef<{ scope: string; playing: string | null; here: boolean }>({ scope, playing: null, here: false });
+  useBrowserLayoutEffect(() => {
+    const before = was.current;
+    const here = playing !== null && items.some((item) => item.id === playing);
+    was.current = { scope, playing, here };
+    // The application's own word comes first: what it plays with another kind is for that kind.
+    if (playing !== before.playing) on.current = playing !== null;
+    else if (scope !== before.scope || (before.here && !here)) quiet();
+  }, [scope, items, playing]);
+  useBrowserLayoutEffect(() => quiet, []);
+  return { press: (item) => ask(item.id === playing ? null : item), quiet };
+}

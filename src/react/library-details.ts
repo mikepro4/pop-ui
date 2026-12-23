@@ -1,7 +1,7 @@
 'use client';
 // One thing of the library browser large, in place of its grid (library-browser.ts).
 import { createElement, type JSX, type MouseEvent as ReactMouseEvent } from 'react';
-import { ChevronLeftIcon } from '../icons/icons.ts';
+import { ChevronLeftIcon, PlayIcon, StopIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { IconButton } from './icon-button.ts';
 import type { LibraryBrowserProps } from './library-browser.ts';
@@ -13,6 +13,9 @@ import { pressOnce } from './second-press.ts';
 type DetailsProps<T extends LibraryItem> = {
   item: T;
   kindLabel: string;
+  /** It is heard, and it is the one heard now. */
+  plays: boolean;
+  playing: boolean;
   words: LookingMessages;
   touch: boolean;
   renderPicture: LibraryBrowserProps<T>['renderPicture'];
@@ -20,6 +23,7 @@ type DetailsProps<T extends LibraryItem> = {
   onLike: LibraryBrowserProps<T>['onLike'];
   refEl: { current: HTMLDivElement | null };
   onBack(): void;
+  onHear(): void;
   onAdd(event: ReactMouseEvent): void;
 };
 
@@ -27,6 +31,7 @@ type DetailsProps<T extends LibraryItem> = {
 export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element {
   const { item, words } = d;
   const { live, ref: liveRef } = useLive(true, { near: true });
+  const state = { live, near: true, large: true, playing: d.playing };
   return createElement(
     'div',
     { ref: d.refEl, role: 'region', 'aria-label': item.name, tabIndex: -1, className: 'pu-librarybrowser__details' },
@@ -39,7 +44,18 @@ export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element 
     createElement(
       'div',
       { className: 'pu-librarybrowser__large', ref: liveRef },
-      d.renderDetails ? d.renderDetails(item, { live, near: true, large: true }) : createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, d.renderPicture(item, { live, near: true, large: true })),
+      d.renderDetails ? d.renderDetails(item, state) : createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, d.renderPicture(item, state)),
+      // A press anywhere on the picture is its press, and leaves the keyboard where it is.
+      d.plays
+        ? createElement(IconButton, {
+            icon: d.playing ? StopIcon : PlayIcon,
+            label: d.playing ? words.stop : words.listen,
+            keys: 'Space',
+            className: 'pu-librarybrowser__hear',
+            onMouseDown: (event: ReactMouseEvent) => event.preventDefault(),
+            onClick: () => d.onHear(),
+          })
+        : null,
     ),
     createElement('h2', { className: 'pu-librarybrowser__title' }, item.name),
     item.about ? createElement('p', { className: 'pu-librarybrowser__text' }, item.about) : null,

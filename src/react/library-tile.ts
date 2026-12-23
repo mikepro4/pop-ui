@@ -1,9 +1,9 @@
 'use client';
 // One item in the library browser's grid (library-browser.ts): a gridcell of its picture, its name and a line of about.
 // What a press does is the browser's to say; the tile keeps its own hover, asks for a live picture while a person is on
-// it, and has its own menu.
+// it, and has its own menu. One whose press plays it has a sign that says so, and an Add of its own, always drawn.
 import { createElement, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { BookmarkFilledIcon, BookmarkIcon, CheckIcon } from '../icons/icons.ts';
+import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, PlayIcon, PlusIcon, StopIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { IconButton } from './icon-button.ts';
 import type { LibraryBrowserProps } from './library-browser.ts';
@@ -20,6 +20,9 @@ type TileProps<T extends LibraryItem> = {
   stop: boolean;
   /** The thing that is on now. */
   isOn: boolean;
+  /** It is heard: its press plays it. And it is the one heard now. */
+  plays: boolean;
+  playing: boolean;
   shape: Shape;
   touch: boolean;
   added: boolean;
@@ -32,6 +35,7 @@ type TileProps<T extends LibraryItem> = {
   renderPicture: LibraryBrowserProps<T>['renderPicture'];
   onFocus(): void;
   onPress(event: ReactMouseEvent): void;
+  onHear(): void;
   onAdd(keepOpen: boolean, event?: ReactMouseEvent): void;
   onDetails(): void;
   onBookmark(): void;
@@ -39,7 +43,7 @@ type TileProps<T extends LibraryItem> = {
 
 /** One item in the grid: a gridcell, its picture flat in its well, its name (a press: the details) and about. */
 export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
-  const { item, words, shape, coming } = t;
+  const { item, words, shape, coming, plays, playing } = t;
   const id = useId();
   // A row of small starts holds a picture and a name; the popover's cards too, whose name needs the whole line.
   const small = shape === 'compact' || shape === 'small';
@@ -49,15 +53,28 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   const [hot, setHot] = useState(false);
   const { live, ref: liveRef } = useLive(!t.touch && !coming && (hot || focused), { near: true });
   const off = coming === null ? {} : { disabled: coming };
+  const hear = playing ? words.stop : words.listen;
   const own: MenuEntry[] = [
+    ...(plays ? [{ id: 'hear', label: hear, keys: 'Space', onSelect: () => t.onHear() }] : []),
     { id: 'add', label: item.opens ? words.open : words.add, keys: '↵', ...off, onSelect: () => t.onAdd(false) },
     ...(item.opens ? [] : [{ id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', ...off, onSelect: () => t.onAdd(true) }]),
-    { id: 'details', label: words.details, keys: 'Space', ...off, onSelect: () => t.onDetails() },
+    { id: 'details', label: words.details, keys: plays ? '⇧ Space' : 'Space', ...off, onSelect: () => t.onDetails() },
     ...(t.canBookmark ? [{ id: 'bookmark', label: t.bookmarked ? words.bookmarked : words.bookmark, keys: 'B', checked: t.bookmarked, onSelect: () => t.onBookmark() }] : []),
   ];
   const more = t.lines === false ? [] : t.lines;
   const owned = useOwnMenu(cell, more.length ? [...own, { type: 'separator' }, ...more] : own, 'library-item', { name: item.name });
   const stopInner = (event: ReactMouseEvent): void => event.stopPropagation();
+  // The Add of one that is heard: its word where a line has the room, else its sign.
+  const taken = {
+    className: 'pu-librarybrowser__take',
+    tabIndex: -1,
+    keys: '↵',
+    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
+      stopInner(event);
+      t.onAdd(false, event);
+    },
+  };
+  const take = t.touch || shape === 'dense' || small ? createElement(IconButton, { ...taken, icon: PlusIcon, label: words.add }) : createElement(Button, { ...taken, tone: 'quiet', children: words.add });
   // Its second line: what it is, or why it is not here yet when that was said in words.
   const about = showsAbout(shape) ? ((typeof item.coming === 'string' ? item.coming : item.about) ?? null) : null;
   return createElement(
@@ -72,11 +89,13 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       'data-live': live || undefined,
       'data-current': t.isOn || undefined,
       'data-coming': coming === null ? undefined : '',
+      'data-plays': plays || undefined,
+      'data-playing': playing || undefined,
       'aria-current': t.isOn ? 'true' : undefined,
       'aria-disabled': coming === null ? undefined : true,
       'aria-selected': t.stop,
       'aria-labelledby': `${id}-name ${id}-kind`,
-      'aria-describedby': [coming !== null && `${id}-coming`, about !== null && typeof item.coming !== 'string' && `${id}-about`].filter(Boolean).join(' ') || undefined,
+      'aria-describedby': [plays && `${id}-hear`, coming !== null && `${id}-coming`, about !== null && typeof item.coming !== 'string' && `${id}-about`].filter(Boolean).join(' ') || undefined,
       tabIndex: t.stop ? 0 : -1,
       // Only what happens on the tile itself: a press on a line of its menu (drawn at the end of the body, inside this
       // tile in React's tree) is the menu's, never the tile's add.
@@ -109,7 +128,8 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
     createElement(
       'div',
       { className: coming === null ? 'pu-librarybrowser__well' : 'pu-librarybrowser__well pu-skeleton', ref: liveRef },
-      coming === null ? createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, t.renderPicture(item, { live, near: true, large: false })) : null,
+      coming === null ? createElement('div', { className: 'pu-librarybrowser__picture', 'aria-hidden': true }, t.renderPicture(item, { live, near: true, large: false, playing })) : null,
+      plays && !t.added ? createElement('span', { className: 'pu-librarybrowser__hear', 'aria-hidden': true }, createElement(playing ? StopIcon : PlayIcon)) : null,
       t.added ? createElement('span', { className: 'pu-librarybrowser__tick', 'data-pu-round': '', 'aria-hidden': true }, createElement(CheckIcon)) : null,
     ),
     createElement(
@@ -151,7 +171,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
                       },
                     })
                   : null,
-                shape === 'dense'
+                shape === 'dense' || plays
                   ? null
                   : createElement(Button, {
                       tone: 'quiet',
@@ -168,7 +188,9 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       ),
       about === null ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, about),
       coming === null ? null : createElement('span', { id: `${id}-coming`, hidden: true }, coming),
+      plays ? take : null,
       createElement('span', { id: `${id}-kind`, hidden: true }, t.kindLabel),
+      plays ? createElement('span', { id: `${id}-hear`, hidden: true }, hear) : null,
     ),
     owned.menu,
   );

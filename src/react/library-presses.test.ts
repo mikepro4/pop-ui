@@ -76,7 +76,7 @@ test('renderDetails is told live, as renderPicture is', () => {
   mount(h(Page, { got: got(), more: { renderDetails: (_: LibraryItem, state: PictureState & { large: boolean }) => (states.push(state), h('i')) } }));
   typeKey(field(), 'ArrowDown');
   typeKey(active()!, ' ');
-  assert.deepEqual(states.at(-1), { live: true, near: true, large: true });
+  assert.deepEqual(states.at(-1), { live: true, near: true, large: true, playing: false });
 });
 
 // ----------------------------------------------------------------------------------------------------------- the keys

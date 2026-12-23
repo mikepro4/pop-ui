@@ -22,6 +22,9 @@
  *             the facts and the hover actions share one cell at the line's end, so the line never changes width
  *   groups    a head per group: its name at 12 px weight 600, its count, one line of about at 11 px; each as tall as
  *             it is
+ *   heard     a thing that is heard before it is added has a round Listen of 32 px in the middle of its picture (24 in a
+ *             list and a popover), the accent and Stop while it is heard; and an Add of its own at the end of its words,
+ *             always drawn: the word where a line has the room, a plus in a dense grid, a popover and under a finger
  *   details   in place of the grid: Back, the thing large (16:9, radius 10), its name, about and facts, Add
  *   low       a sheet of less than 480 px: the title, the kinds and those lines scroll away with the grid, and the
  *             search and the foot stay
@@ -559,6 +562,31 @@
     animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
   }
 
+  /* What a press on a thing that is heard does: Listen, and Stop on the one that is heard. */
+  .pu-librarybrowser__hear {
+    --pu-librarybrowser-hear: 32px;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: var(--pu-librarybrowser-hear);
+    height: var(--pu-librarybrowser-hear);
+    margin: auto;
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+  }
+
+  .pu-librarybrowser__row:is([data-shape="list"], [data-shape="small"]) .pu-librarybrowser__hear {
+    --pu-librarybrowser-hear: 24px;
+  }
+
+  [data-playing] > * > .pu-librarybrowser__hear {
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+  }
+
   .pu-librarybrowser__meta {
     display: grid;
     gap: 2px;
@@ -646,7 +674,20 @@
     visibility: hidden;
   }
 
+  /* Its own Add, at the end of its words, beside both lines of them. */
+  .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 4px;
+  }
+
+  .pu-librarybrowser__tile[data-plays] .pu-librarybrowser__take {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: start;
+  }
+
   .pu-librarybrowser__about {
+    grid-column: 1;
     overflow: hidden;
     color: var(--pu-ink-3);
     font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);

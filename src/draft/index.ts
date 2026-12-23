@@ -71,7 +71,7 @@ export type { CardProps } from '../react/card.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';
-export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryView } from '../react/library-browser.ts';
+export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryPictureState, LibraryView } from '../react/library-browser.ts';
 export type { LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
 export { useOverlay } from '../react/use-overlay.ts';
 export type { OverlayOptions } from '../react/use-overlay.ts';
