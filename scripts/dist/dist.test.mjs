@@ -418,8 +418,11 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // over.
       Keyframe: 25900,
       // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
-      // and holds a late store's commits: 29840 measured with both, so the ceiling is a tenth over.
-      Value: 32900,
+      // and holds a late store's commits: 29840 measured with both. What it carries has grown since, to 32796 (a press
+      // that keeps what is being typed, a sheet fitted to its lines, layers that tell the toasts of themselves); a number
+      // set for several at once, and a reset with nothing to go back to, make it 32935. Its ceiling is held close over
+      // that, not a tenth.
+      Value: 33300,
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
@@ -847,11 +850,11 @@ test('how things move, from dist: the pads render on a server, what they are wor
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Its two ValueRows, the Dial they are under a finger, the buttons and their menus: 41407 by themselves; 53984
+    // Its two ValueRows, the Dial they are under a finger, the buttons and their menus: 43195 by themselves; 55809
     // measured with the pad, the easings' words and the model.
-    SpringPad: 59400,
-    // BezierPad, EaseLibrary, Segmented, ValueRow and the icon button: 61447 by themselves, 71082 measured with the pad.
-    StaggerPad: 78200,
+    SpringPad: 60900,
+    // BezierPad, EaseLibrary, Segmented, ValueRow and the icon button: 63485 by themselves, 73132 measured with the pad.
+    StaggerPad: 79900,
     // What a spring of a bounce does, and when each piece starts (with the easings it reads): 671 and 2066 measured.
     springFacts: 740,
     staggerStarts: 2270,
