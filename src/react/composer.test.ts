@@ -941,6 +941,11 @@ test('what waits is said over the field; Edit puts its text under what is typed,
   assert.deepEqual([c.said(), list.scrollTop], ['Waiting: And a title', 200], 'a new one is said, once, and brought into view');
   c.set({ onWaiting: undefined });
   assert.equal(all('.pu-composer__line button').length, 0);
+  // Under a text that ends in a new line there is no empty one between.
+  c.set({ value: 'Also\n', onWaiting: () => {} });
+  pass(SECOND_MS);
+  pressOn(all('.pu-composer__line button')[0]!);
+  assert.equal(c.text(), 'Also\nThen the dust');
 });
 
 test('a line that waited and is taken out with the keyboard on it gives the keyboard to the same button of the next', () => {
@@ -958,6 +963,10 @@ test('a line that waited and is taken out with the keyboard on it gives the keyb
 
 test('a press on the box’s ground puts the caret in the field; one on its buttons leaves the keyboard where it is', () => {
   const c = chat({ attachments: FILES, onRemoveAttachment: () => {}, addMenu: ADD, end: h('span', { id: 'who' }) });
+  // (With the right button it opens a menu, or nothing.)
+  const right = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 });
+  act(() => void q('.pu-composer__row')!.dispatchEvent(right));
+  assert.ok(!right.defaultPrevented && dom.document.activeElement !== c.field());
   assert.ok(pressOn(q('.pu-composer__row')!));
   assert.ok(dom.document.activeElement === c.field());
   act(() => c.field().blur());
