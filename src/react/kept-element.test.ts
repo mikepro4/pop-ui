@@ -3,7 +3,7 @@
 // that wraps a tooltip round its control only once there is something to say draws the control anew, and the keyboard
 // falls to the page.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
+import { cleanup, mount, press } from './render.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { useTestClock } from './clock.test-helper.ts';
 import { afterEach, test } from 'node:test';
@@ -118,3 +118,19 @@ for (const { part, draw, on, changes, types = false } of CASES)
       m.unmount();
     }
   });
+
+test('Select, an option of its open list: the same element, the list open and the keyboard in the field, as the reason it is off comes and goes', async () => {
+  const draw = (more: More): ReactNode => h(Select, { label: 'Own', value: 'a', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', ...more }] } as never);
+  const m = mount(draw({}));
+  const field = m.find('.pu-select__field')!;
+  press(field);
+  const option = (): Element | null => dom.document.querySelector('[role="option"][data-option="1"]');
+  const element = option();
+  assert.ok(element, 'its list is open');
+  for (const [now, more] of [['came', OFF], ['went', {}]] as const) {
+    await act(async () => m.render(draw(more)));
+    same(option(), element, `the reason ${now}: another element`);
+    assert.equal(element.getAttribute('aria-disabled'), now === 'came' ? 'true' : null);
+    same(dom.document.activeElement, field, `the reason ${now}: the keyboard is lost`);
+  }
+});

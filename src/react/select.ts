@@ -144,7 +144,8 @@ const Line = memo(function Line(props: LineProps): JSX.Element {
     h('span', { className: 'pu-menu__mark', 'aria-hidden': true }, tick),
     why ? h('span', { id: `${id}-why`, hidden: true }, why) : null,
   );
-  return why ? h(Tooltip, { label: why, kind: 'label', side: tipSide, children: line }) : line;
+  // Round it at all times, quiet without a reason: one put round it later would draw it anew.
+  return h(Tooltip, { label: why ?? '', kind: 'label', side: tipSide, ...(why ? {} : { open: false }), children: line });
 });
 
 type LinesProps = {
