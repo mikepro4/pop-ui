@@ -17,6 +17,7 @@ import {
   type ReactElement,
   type Ref,
 } from 'react';
+import { keepPressKeys } from './button.ts';
 import type { MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { Tooltip } from './tooltip.ts';
@@ -97,11 +98,9 @@ export function Keyframe(props: KeyframeProps): JSX.Element {
         return;
       }
       // ↵ and Space press it, and go no further: an application's Play on Space does not also run.
-      if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+      keepPressKeys(event);
     },
-    onKeyUp: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-      if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
-    },
+    onKeyUp: keepPressKeys,
     onPointerDown: press.onPointerDown,
     onPointerMove: press.onPointerMove,
     onPointerUp: press.onPointerUp,

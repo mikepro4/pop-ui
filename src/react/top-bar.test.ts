@@ -169,11 +169,24 @@ test('under the touch scope: the phone’s bar (the title and its state one targ
   bar(390, {}, { 'data-density': 'touch' });
   const el = dom.document.querySelector('.pu-topbar')!;
   assert.ok(el.hasAttribute('data-phone'));
-  assert.ok(dom.document.querySelector('.pu-topbar__title .pu-topbar__under #saved'), 'the state under the title, inside its target');
+  assert.ok(dom.document.querySelector('.pu-topbar__named > .pu-topbar__title + .pu-topbar__under #saved'), 'the state under the title, over its button and not in it');
   assert.ok(has('export'));
   assert.ok(!has('share') && !has('zoom') && !dom.document.querySelector('.pu-topbar__add'));
   act(() => (dom.document.querySelector('[aria-label="More"]') as HTMLButtonElement).click());
   assert.deepEqual(menuWords(), ['Text', 'Shape', 'Share…', 'All projects']);
+});
+
+test('under a finger a control in the state’s place is pressed for itself, and the name beside it renames: neither is in the other', () => {
+  const pressed: string[] = [];
+  bar(390, { status: h('button', { id: 'saved', onClick: () => pressed.push('state') }, 'Saved') }, { 'data-density': 'touch' });
+  const title = dom.document.querySelector<HTMLButtonElement>('.pu-topbar__title')!;
+  assert.ok(title.localName === 'button' && dom.document.querySelector('button button') === null);
+  assert.equal(title.getAttribute('aria-label'), 'Spring launch, in Harbour');
+  act(() => dom.document.getElementById('saved')!.click());
+  assert.deepEqual([pressed, dom.document.querySelector('.pu-topbar__field') === null], [['state'], true]);
+  act(() => title.click());
+  assert.ok(dom.document.querySelector('.pu-topbar__field') !== null);
+  assert.deepEqual(pressed, ['state']);
 });
 
 test('a right click on the bar’s ground opens its menu, not the browser’s; on a control, the control answers', () => {

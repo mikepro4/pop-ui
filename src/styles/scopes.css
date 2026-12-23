@@ -137,6 +137,7 @@
     --pu-bezierpad-handle: 10px;
     --pu-staggerpad-bar: 4px;
     --pu-staggerpad-pad: 150px;
+    --pu-ready-row: 30px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 28px;
@@ -373,6 +374,7 @@
     --pu-bezierpad-handle: 10px;
     --pu-staggerpad-bar: 4px;
     --pu-staggerpad-pad: 150px;
+    --pu-ready-row: 34px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 32px;
@@ -603,6 +605,7 @@
     --pu-bezierpad-handle: 16px;
     --pu-staggerpad-bar: 6px;
     --pu-staggerpad-pad: 200px;
+    --pu-ready-row: 52px;
     /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
        rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
     --pu-layerrow-h: 52px;
@@ -831,6 +834,7 @@
       --pu-bezierpad-handle: 16px;
       --pu-staggerpad-bar: 6px;
       --pu-staggerpad-pad: 200px;
+      --pu-ready-row: 52px;
       /* The layers: a row's height, its kind's tile, its two actions and the room between them, whether they show at
          rest, the twist's room and its target; the rail's width, its tiles, the room between them and the kind's tile inside. */
       --pu-layerrow-h: 52px;
@@ -1002,6 +1006,8 @@
     --pu-accent-fill: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-share), #000);
     --pu-accent-fill-hover: color-mix(in oklab, var(--pu-accent) var(--pu-accent-fill-hover-share), #000);
     --pu-key-soft: color-mix(in srgb, var(--pu-key-mark) 16%, transparent);
+    /* What is still to come, in a ring and in a bar. */
+    --pu-ring-track: rgb(var(--pu-ink-rgb) / 0.14);
     /* The timeline's colours that follow the theme: the line between two rows of one bar, a track's faint line, the
        peek line in the lanes and on the ruler, a beat, the FoldStrip's spans, and a key under the pointer (lighter). */
     --pu-timeline-row-line: rgb(var(--pu-ink-rgb) / 0.04);

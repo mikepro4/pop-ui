@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { CloseIcon, PenIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { rowAfter, rowsFound, rowsOf, sectionsOf, type ChatGroup, type ChatRow, type ChatSection, type ChatSummary } from './chat-list-model.ts';
 import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { neverTheBrowsers } from './choice.ts';
@@ -43,10 +44,10 @@ import { MayBeCut } from './may-be-cut.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
 import { isMenuKey, placeAt, useOwnMenu, type OwnMenu } from './part-menu.ts';
-import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
+import { goesNoFurther, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Spinner } from './spinner.ts';
-import { goesNoFurther, isMethodKey, keepsKey } from './text-keys.ts';
+import { isMethodKey, keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { useVirtualRows } from './use-virtual-rows.ts';
@@ -331,7 +332,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
     onNew
       ? h(
           'button',
-          { type: 'button', className: 'pu-chatlist__new', 'aria-keyshortcuts': ariaKeys('⇧ ⌘ J', platform), onKeyDownCapture: pressOnce, onClick: (event: ReactMouseEvent<HTMLElement>) => begin(event.nativeEvent) },
+          { type: 'button', className: 'pu-chatlist__new', ...pressKeys, 'aria-keyshortcuts': ariaKeys('⇧ ⌘ J', platform), onKeyDownCapture: pressOnce, onClick: (event: ReactMouseEvent<HTMLElement>) => begin(event.nativeEvent) },
           h(PlusIcon, { size: 'sm' }),
           h('span', { className: 'pu-chatlist__word' }, words.newChat),
           touch ? null : h('span', { className: 'pu-chatlist__key', 'aria-hidden': true }, h(KeyHint, { keys: '⇧ ⌘ J', look: 'text' })),

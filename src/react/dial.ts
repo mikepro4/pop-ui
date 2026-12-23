@@ -10,6 +10,7 @@
 import { createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
+import { pressKeys } from './button.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
@@ -696,6 +697,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
             ref: figureEl,
             type: 'button',
             className: 'pu-dial__figure',
+            ...pressKeys,
             'aria-label': messages.dialFigure(label, said),
             'aria-haspopup': typingMode === 'pad' ? 'dialog' : undefined,
             'aria-disabled': off || undefined,
@@ -750,16 +752,16 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
         { className: 'pu-dial__foot' },
         createElement(
           'button',
-          { type: 'button', className: 'pu-dial__step', 'aria-label': messages.less(label, byWords), disabled: off || undefined, onClick: () => bump(-1) },
+          { type: 'button', className: 'pu-dial__step', ...pressKeys, 'aria-label': messages.less(label, byWords), disabled: off || undefined, onClick: () => bump(-1) },
           createElement(MinusIcon, {}),
         ),
         createElement(
           'button',
-          { type: 'button', className: 'pu-dial__step', 'aria-label': messages.more(label, byWords), disabled: off || undefined, onClick: () => bump(1) },
+          { type: 'button', className: 'pu-dial__step', ...pressKeys, 'aria-label': messages.more(label, byWords), disabled: off || undefined, onClick: () => bump(1) },
           createElement(PlusIcon, {}),
         ),
         createElement('span', { ref: chip, className: 'pu-dial__fine', 'aria-live': 'polite' }),
-        createElement('button', { type: 'button', className: 'pu-dial__reset', disabled: off || !resets || undefined, onClick: reset }, messages.resetWord),
+        createElement('button', { type: 'button', className: 'pu-dial__reset', ...pressKeys, disabled: off || !resets || undefined, onClick: reset }, messages.resetWord),
       );
 
   const pad = createElement(NumberPad, {
@@ -922,7 +924,7 @@ function NumberPad(props: NumberPadProps & Pick<DialInside, 'bring'>): JSX.Eleme
         KEY_ROWS.flat().map((key) =>
           createElement(
             'button',
-            { key, type: 'button', className: 'pu-pad__key', 'data-key': key, 'data-done': key === 'done' || undefined, 'aria-label': names[key], onClick: () => press(key) },
+            { key, type: 'button', className: 'pu-pad__key', ...pressKeys, 'data-key': key, 'data-done': key === 'done' || undefined, 'aria-label': names[key], onClick: () => press(key) },
             faces[key]?.() ?? key,
           ),
         ),

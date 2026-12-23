@@ -12,8 +12,7 @@ import { sizeByKey } from './chat-place.ts';
 import type { Grip } from './chat-window.ts';
 import { watchSize } from './float.ts';
 import { showCursor } from './gesture.ts';
-import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
-import { goesNoFurther } from './text-keys.ts';
+import { goesNoFurther, joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { usePointerDrag } from './use-pointer-drag.ts';
 
 const FLOATING = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'] as const satisfies readonly Grip[];

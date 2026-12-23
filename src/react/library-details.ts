@@ -4,7 +4,7 @@
 // with it stands in the browser's own foot, in view however far the page is scrolled.
 import { createElement, isValidElement, useRef, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ChevronLeftIcon, PlayIcon, StopIcon } from '../icons/icons.ts';
-import { Button, type ButtonProps } from './button.ts';
+import { Button, pressKeys, type ButtonProps } from './button.ts';
 import { focusIsIn } from './focus.ts';
 import { IconButton } from './icon-button.ts';
 import type { LibraryBrowserProps, LibraryMoreState } from './library-browser.ts';
@@ -101,6 +101,7 @@ function OwnName(n: { name: string; label: string; renaming: boolean; onRename()
         ref: button,
         type: 'button',
         className: 'pu-librarybrowser__rename',
+        ...pressKeys,
         'aria-keyshortcuts': 'F2',
         onClick: (event: ReactMouseEvent) => {
           byKey.current = event.detail === 0;

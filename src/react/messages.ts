@@ -7,6 +7,7 @@ import type { ChoiceMessages } from './choice-messages.ts';
 import type { ColourMessages } from './colour-messages.ts';
 import type { CommandMessages } from './command-messages.ts';
 import type { EaseMessages } from './ease-messages.ts';
+import type { FeedbackMessages } from './feedback-messages.ts';
 import type { PictureMessages } from './picture-messages.ts';
 import type { TimelineMessages } from './timeline-messages.ts';
 import type { FrameMessages } from './frame-messages.ts';
@@ -102,6 +103,8 @@ export type Messages = {
   /** The colour parts' words (Swatch, ColourPicker, ColourValue, Stops, Palette); theirs are in colour-messages.ts and
    *  palette-messages.ts. */
   colour?: Partial<ColourMessages & PaletteMessages>;
+  /** The words of loading (ReadinessBadge, ReadinessList); theirs are in feedback-messages.ts. */
+  feedback?: Partial<FeedbackMessages>;
   /** The words of PictureField, Focus and FontPicker; theirs are in pictures-messages.ts. */
   pictures?: Partial<PicturesMessages>;
   /** The words of SpringPad and StaggerPad; theirs are in motion-messages.ts. */

@@ -1,7 +1,7 @@
 // RestOptions: rest shows (onPreview), moving on shows the next with no null between, leaving the set says null once;
 // a press keeps (onKeep, once), Undo this takes it back; the keys; a finger's tap shows and a second keeps; disabled
 // options do neither; nothing moves when one is kept; its menu.
-import { dom } from './dom.test-helper.ts';
+import { dom, key } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -181,6 +181,23 @@ test('keys: ← → move and show (the disabled skipped), Esc gives the picture 
   assert.deepEqual(h1.previews.at(-1), null);
   typeKey(option('one'), 'F10', { shiftKey: true });
   assert.deepEqual(Array.from(dom.document.querySelectorAll('[role="menuitem"] .pu-menu__word')).map((l) => l.textContent), ['Keep', 'More like this']);
+});
+
+test('↵ and Space on an option are its own: a page that listens, on the document or where React does, hears neither', () => {
+  const m = mount(h(Others, { heard: heard() }));
+  const page: string[] = [];
+  const hear = (event: Event): void => void page.push(`${event.type} ${(event as KeyboardEvent).key}`);
+  const all = [m.host, dom.document].flatMap((on) => ['keydown', 'keyup'].map((type) => [on, type] as const));
+  for (const [on, type] of all) on.addEventListener(type, hear);
+  try {
+    for (const name of [' ', 'Enter', 'k']) {
+      typeKey(option('one'), name);
+      act(() => key(option('one'), 'keyup', name));
+    }
+    assert.deepEqual(page, ['keydown k', 'keydown k', 'keyup k', 'keyup k']);
+  } finally {
+    for (const [on, type] of all) on.removeEventListener(type, hear);
+  }
 });
 
 test('a right click opens the option’s menu, never the browser’s', () => {

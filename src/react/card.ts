@@ -22,6 +22,7 @@ import {
   type Ref,
 } from 'react';
 import { MoreIcon } from '../icons/icons.ts';
+import { keepPressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { IconButton } from './icon-button.ts';
 import { drawPicture, useLive, type PictureSlot } from './live-limit.ts';
@@ -94,6 +95,7 @@ export function Card(props: CardProps): JSX.Element {
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    keepPressKeys(event);
     if (off || loading) return;
     if (isMenuKey(event)) {
       if (!article.current || !owned.opens('keyboard')) return;
@@ -130,6 +132,7 @@ export function Card(props: CardProps): JSX.Element {
         onOpen?.();
       },
       onKeyDown,
+      onKeyUp: keepPressKeys,
       onFocus: () => setOn((now) => ({ ...now, focus: true })),
       onBlur: () => setOn((now) => ({ ...now, focus: false })),
     },

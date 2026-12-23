@@ -5,6 +5,7 @@
 // limits, ⇧ and ⌥, keys and commits are Value's. Under a finger in a row, a sheet with the track whole and two Dials.
 import { createElement as h, Fragment, useId, useLayoutEffect, useMemo, useRef, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type Ref } from 'react';
 import { whyTip } from './choice.ts';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet } from './dial-sheet.ts';
 import { DialBase } from './dial.ts';
@@ -308,6 +309,7 @@ export function ValueRange(props: ValueRangeProps): JSX.Element {
             ref: sheet.button,
             type: 'button',
             className: 'pu-value-row__readout',
+            ...pressKeys,
             'aria-label': `${label}: ${mixed ? messages.mixed : words.span(from.v.said, to.v.said)}`,
             'aria-describedby': describedBy,
             'aria-haspopup': 'dialog',

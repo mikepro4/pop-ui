@@ -123,7 +123,7 @@ export function TabBar(props: TabBarProps): JSX.Element {
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
         // Space presses a link here too: in a bar it is one of the row, whatever it is made of.
-        if (event.key !== ' ' || href === undefined) return;
+        if (event.key !== ' ' || event.metaKey || event.ctrlKey || href === undefined) return;
         event.preventDefault();
         if (!event.repeat) event.currentTarget.click();
       },

@@ -16,6 +16,7 @@ import {
 } from 'react';
 import type { TimeClock } from '../time/types.ts';
 
+import { pressKeys } from './button.ts';
 import { IconButton } from './icon-button.ts';
 import { Menu } from './menu.ts';
 import { neverTheBrowsers, typedFieldAt } from './menu-host.ts';
@@ -280,7 +281,7 @@ export function Transport(props: TransportProps): JSX.Element {
       kind: 'label',
       children: h(
         'button',
-        { type: 'button', className: 'pu-transport__play', 'aria-label': playName, 'aria-keyshortcuts': 'Space', 'data-play': state, 'data-pu-play': where, onClick: press },
+        { type: 'button', className: 'pu-transport__play', ...pressKeys, 'aria-label': playName, 'aria-keyshortcuts': 'Space', 'data-play': state, 'data-pu-play': where, onClick: press },
         timeGlyph(look.icon),
         look.ring ? h(Ring, { share: ready?.share ?? 0 }) : null,
       ),
@@ -290,7 +291,7 @@ export function Transport(props: TransportProps): JSX.Element {
     ? h(Menu, {
         label: words.speed,
         items: RATES.map((r) => ({ id: `rate-${r}`, label: `${r}×`, checked: r === rate, onSelect: () => onRate(r) })),
-        trigger: h('button', { type: 'button', className: 'pu-transport__speed', 'aria-label': `${words.speed}: ${rate}×`, 'data-pu-speed': '' }, `${rate}×`),
+        trigger: h('button', { type: 'button', className: 'pu-transport__speed', ...pressKeys, 'aria-label': `${words.speed}: ${rate}×`, 'data-pu-speed': '' }, `${rate}×`),
       })
     : null;
 

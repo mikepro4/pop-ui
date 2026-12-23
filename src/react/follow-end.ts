@@ -62,8 +62,9 @@ const QUIET = 150;
 /** What has not been heard to begin is a hand's scroll no farther than this (px): a finger moves on after it rested.
  *  Farther, the page has gone somewhere by itself. */
 const FIRST = 40;
-/** The keys that scroll up; Space does with ⇧. */
+/** The keys that scroll up, and those that scroll down; Space does either, up with ⇧. */
 const UP = new Set(['ArrowUp', 'PageUp', 'Home']);
+const DOWN = new Set(['ArrowDown', 'PageDown', 'End', ' ']);
 
 /** The first thing inside `box` that is not wholly above `line`: the outermost that begins below it, or the deepest
  *  that it crosses. A bar that sticks to the view's edge (over code) goes with every scroll: it is what is under it. */
@@ -309,11 +310,13 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   const onWheel = (event: WheelEvent): void => {
     if (event.ctrlKey || event.shiftKey) return;
     if (event.deltaY < 0) goingUp();
-    // (A long first step down, not known to be a hand's, would be taken for the page's own.)
+    // (A long first step, not known to be a hand's, would be taken for the page's own.)
     else if (event.deltaY > 0) goesOn();
   };
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (!event.defaultPrevented && (UP.has(event.key) || (event.key === ' ' && event.shiftKey))) goingUp();
+    if (event.defaultPrevented) return;
+    if (UP.has(event.key) || (event.key === ' ' && event.shiftKey)) goingUp();
+    else if (DOWN.has(event.key)) goesOn();
   };
 
   /** Whether a menu is open beside something. It closes if that has moved when a scroll is heard, so for as long a scroll is
@@ -356,8 +359,9 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     view.removeEventListener('blur', letUp);
   };
   const onPointerDown = (event: PointerEvent): void => {
-    // The scroller's own bar is not what is said.
-    if (event.button !== 0 || !content.contains(event.target as Node)) return;
+    if (event.button !== 0) return;
+    // The scroller's own bar is not what is said: a press on it scrolls, by a whole view in one step where it lands beside the thumb.
+    if (!content.contains(event.target as Node)) return goesOn();
     pressed = true;
     holdAt(event.clientY);
     view.addEventListener('pointerup', letUp, true);

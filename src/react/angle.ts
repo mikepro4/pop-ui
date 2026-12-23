@@ -15,6 +15,7 @@ import {
   type Ref,
 } from 'react';
 import { whyTip } from './choice.ts';
+import { pressKeys } from './button.ts';
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet } from './dial-sheet.ts';
 import { DialBase } from './dial.ts';
@@ -188,6 +189,7 @@ export function Angle(props: AngleProps): JSX.Element {
             ref: sheet.button,
             type: 'button',
             className: 'pu-value-row__readout',
+            ...pressKeys,
             'aria-label': `${label}: ${v.said}`,
             'aria-describedby': describedBy,
             'aria-haspopup': 'dialog',

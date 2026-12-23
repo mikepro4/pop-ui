@@ -4,7 +4,7 @@
 // an empty one, unless an empty one is a name too. Drawn while its owner says so, it says how each typing ended.
 import { createElement as h, useEffect, useRef, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { keyboardOf } from './match-keys.ts';
-import { useBrowserLayoutEffect } from './parts.ts';
+import { goesNoFurther, useBrowserLayoutEffect } from './parts.ts';
 import { keepsKey } from './text-keys.ts';
 import { useTyping } from './typing.ts';
 
@@ -119,7 +119,7 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
       const chord = press.metaKey || press.ctrlKey;
       // The keys of what it stands in are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text
       // keeps (⌘ S) is the application's, and goes on; so does ⇥, which a window holds inside it.
-      if (composing || (key !== 'Tab' && (!chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))))) event.stopPropagation();
+      if (composing || (key !== 'Tab' && (!chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))))) goesNoFurther(event);
       if (composing) return;
       if (key === 'Enter') {
         event.preventDefault();

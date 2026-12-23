@@ -34,7 +34,7 @@ import { besideIn, watchLayers } from './layers.ts';
 import { controlAt, neverTheBrowsers, onWords, typedFieldAt, type MenuHow } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
-import { joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, type RenderProp } from './parts.ts';
+import { goesNoFurther, joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, type RenderProp } from './parts.ts';
 import { guardSecondPress, pressOnce } from './second-press.ts';
 import { Skeleton } from './skeleton.ts';
 import { keysOf, sentence, type TalkHandlers, type Turn } from './talk-model.ts';
@@ -328,8 +328,7 @@ export function Talk(props: TalkProps): JSX.Element {
       if (event.defaultPrevented || typedFieldAt(event.target as Element)) return;
       if (linkAt(event.target as Element)) {
         // The browser's own menu, which nobody else on the page answers for: a registry leaves what it never hears.
-        event.stopPropagation();
-        event.nativeEvent.stopImmediatePropagation();
+        goesNoFurther(event);
         return;
       }
       const { pointerType } = event.nativeEvent as globalThis.MouseEvent & { pointerType?: string };
@@ -349,10 +348,8 @@ export function Talk(props: TalkProps): JSX.Element {
         return;
       }
       if (!SCROLLS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      // They scroll the list, and are not also a shortcut of the page round it. (React hears them at its root, and where that is
-      // the document, the page listens there too.)
-      event.stopPropagation();
-      event.nativeEvent.stopImmediatePropagation();
+      // They scroll the list, and are not also a shortcut of the page round it.
+      goesNoFurther(event);
       if (event.key !== 'End') return;
       event.preventDefault();
       talk.follower?.toEnd();

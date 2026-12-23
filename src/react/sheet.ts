@@ -27,6 +27,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { pressKeys } from './button.ts';
 import { followScope, watchSize } from './float.ts';
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
@@ -635,14 +636,14 @@ function SheetBase(props: SheetProps): JSX.Element | null {
         'div',
         { className: 'pu-sheet__head' },
         back
-          ? createElement('button', { type: 'button', className: 'pu-sheet__back', 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
+          ? createElement('button', { type: 'button', className: 'pu-sheet__back', ...pressKeys, 'aria-label': messages.back, onClick: back }, createElement(Glyph, { name: 'chevron-left' }))
           : createElement('span', { className: 'pu-sheet__spacer' }),
         createElement('h2', { id: titleId, className: 'pu-sheet__title', tabIndex: -1, dir: 'auto' }, headTitle),
         doneWord === false
           ? createElement('span', { className: 'pu-sheet__spacer' })
           : createElement(
               'button',
-              { type: 'button', className: 'pu-sheet__done', onClick: () => {
+              { type: 'button', className: 'pu-sheet__done', ...pressKeys, onClick: () => {
                 leaveFocus(sheet.current);
                 if (whenDone) whenDone();
                 else go(closable || modal ? 'closed' : lowest);

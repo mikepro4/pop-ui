@@ -462,6 +462,9 @@ test('where Stop was, a drag of the page’s own is let go of as anywhere; and w
     // A press that begins there is none, down and up.
     press(page, at);
     assert.deepEqual(heard, ['pointerdown', 'pointerup']);
+    // The other button is a menu's, and nobody stops anything by it.
+    pointer(page, 'pointerdown', at.clientX, { y: at.clientY, button: 2 });
+    assert.deepEqual(heard, ['pointerdown', 'pointerup', 'pointerdown']);
 
     mock.timers.tick(1000);
     t.give([work]);

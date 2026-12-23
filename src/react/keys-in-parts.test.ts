@@ -1,20 +1,26 @@
 // The parts hear a key by the matcher and not by hand: a press on another keyboard than a US one is the key it types there,
-// and the key at the place of a US letter is not.
+// and the key at the place of a US letter is not. And a key that a part leaves to the browser ends at that part.
 import { dom } from './dom.test-helper.ts';
-import { cleanup, mount } from './render.test-helper.ts';
-import { type } from './typist.test-helper.ts';
+import { typeInto } from './consumers.test-helper.ts';
+import { cleanup, mount, press } from './render.test-helper.ts';
+import { type, type Press } from './typist.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, type ReactNode } from 'react';
+import { ColourValue } from './colour-value.ts';
 import { CanvasView } from './canvas-view.ts';
 import { FRAME, layArea } from './canvas.test-helper.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { EaseRow } from './ease-row.ts';
+import { FontPicker } from './font-picker.ts';
 import { Frame } from './frame.ts';
 import { createBoxHitTest } from './hit-test.ts';
 import { Inspector } from './inspector.ts';
 import { Layers } from './layer-tree.ts';
 import { LibraryBrowser } from './library-browser.ts';
+import { Palette } from './palette.ts';
+import { Select } from './select.ts';
+import { TextField } from './text-field.ts';
 import { SelectionBox } from './selection-box.ts';
 import { Timeline } from './timeline.ts';
 import { ValueRow } from './value-row.ts';
@@ -191,5 +197,54 @@ test('a timeline and a curve editor: [ and ] on a German and a French PC, which 
     for (const [held, key, code] of [['AltGr', ']', 'Digit9'], ['AltGr', '[', 'Digit8'], ['Ctrl Alt AltGr', ']', 'Minus'], ['AltGr', '[', 'Digit5'], ['Ctrl AltGr', ']', 'Digit9']] as const) type(at(selector), [held, key, code]);
     assert.deepEqual(said.splice(0), ['Stronger', 'Softer', 'Stronger', 'Softer'], selector);
     cleanup();
+  }
+});
+
+test('a key that a part leaves to the browser ends there, for a page that listens where React does too: on the document, where that is its root', async () => {
+  on('mac');
+  const space: Press = ['', ' ', 'Space', 32];
+  const enter: Press = ['', 'Enter', 'Enter', 13];
+  const letter: Press = ['', 's', 'KeyS', 83];
+  const copy: Press = ['⌘', 'c', 'KeyC', 67];
+  const paste: Press = ['⌘', 'v', 'KeyV', 86];
+  const save: Press = ['⌘', 's', 'KeyS', 83];
+  const undo: Press = ['⌘', 'z', 'KeyZ', 90];
+  /** A key of an input method's, in the middle of a word. */
+  const composing: Press = ['', 'Process', 'KeyS', 229];
+  const opened = (): void => press(at('.pu-select__field'));
+  const colour = { value: '#3cb4c8' };
+  const text = h(TextField, { label: 'Name', defaultValue: 'Frame', onCommit: noop });
+  // (What ↵ and Space press has a table of its own: press-keys.test.ts.)
+  const parts: readonly { part: ReactNode; at: string; its: readonly Press[]; before?(): unknown }[] = [
+    // (↵ in a form sends it, which is the browser's.)
+    { part: h('form', null, text), at: 'input', its: [letter, space, copy, paste, composing, enter] },
+    { part: text, at: 'input', its: [undo], before: () => typeInto(at('input') as HTMLInputElement, 'Frames') },
+    { part: layers(), at: '.pu-layerrow__field', its: [letter, space, copy, paste, composing], before: () => type(at('[role="treeitem"]'), ['', 'F2', 'F2']) },
+    { part: h(Select, { label: 'Size', search: true, defaultValue: 'a', options: [{ value: 'a', label: 'Small' }], onCommit: noop }), at: '.pu-select__query', its: [letter, space], before: opened },
+    { part: h(FontPicker, { label: 'Font', families: [{ family: 'Inter' }], defaultValue: 'Inter', onCommit: noop } as never), at: '.pu-fontpicker__query', its: [letter, space], before: opened },
+    { part: h(ColourValue, { label: 'Ground', defaultValue: colour, onCommit: noop }), at: 'button', its: [copy, paste] },
+    { part: h(Palette, { label: 'Brand', defaultValue: [{ id: 'a', name: 'Sky', ...colour }], onCommit: noop }), at: '.pu-palette__list', its: [copy] },
+  ];
+  for (const { part, at: selector, its, before } of parts) {
+    const page: string[] = [];
+    const hear = ({ type: kind, key }: { type: string; key?: string }): void => void page.push(`${kind} ${key}`);
+    const m = mount(h('div', { onKeyDown: hear, onKeyUp: hear }, part));
+    await before?.();
+    const target = at(selector);
+    page.length = 0;
+    // (React listens on the box it was given, and on the body for what is drawn there: a list, a sheet.)
+    const places = [m.host, dom.document.body];
+    const all = (does: 'addEventListener' | 'removeEventListener'): void => places.forEach((place) => ['keydown', 'keyup'].forEach((kind) => place[does](kind, hear)));
+    all('addEventListener');
+    try {
+      for (const one of its) assert.ok(!type(target, one).defaultPrevented, `${selector}: ${one[1]} is the browser’s`);
+      assert.equal(page.join(', '), '', selector);
+      type(target, save);
+      assert.ok(page.length > 1 && page.every((heard) => heard === 'keydown s'), `${selector}: any other goes on, to what is round it and to the page`);
+    } finally {
+      all('removeEventListener');
+    }
+    cleanup();
+    on('mac');
   }
 });

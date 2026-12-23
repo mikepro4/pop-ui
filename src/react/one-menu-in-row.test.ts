@@ -49,6 +49,9 @@ import { Minimap } from './minimap.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
+import { ReadinessBadge } from './readiness-badge.ts';
+import { ReadinessList } from './readiness-list.ts';
+import { createReadiness } from './readiness-store.ts';
 import { RestOptions } from './rest-options.ts';
 import { ScenesView } from './scenes-view.ts';
 import { Section } from './section.ts';
@@ -131,6 +134,11 @@ const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture
 const ANSWER: Turn = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It is slower now.', undoable: true, changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }] };
 const talk = (...turns: Turn[]): ReactNode => h(Talk, { turns, onUndo: acts, onGoTo: acts, onReply: acts, onBackTo: acts, onStop: acts, onJobStop: acts, onKeep: acts });
 const ANSWERED = (): ReactNode => talk(ANSWER);
+const READINESS = (): ReactNode => {
+  const store = createReadiness();
+  for (const [id, state] of [['a', 'failed'], ['b', 'failed'], ['c', 'loading']] as const) store.set({ id, name: `${id}.jpg`, kind: 'k', state, ...(state === 'failed' && { reason: 'Not found' }) });
+  return h('div', null, h(ReadinessBadge, { store, onOpen: acts }), h(ReadinessList, { store, kinds: { k: { name: 'Picture', plural: 'Pictures' } }, open: true, onClose: noop, onRetry: acts, onReplace: acts }));
+};
 const NEXT = (): ReactNode => h(Suggestions, { items: [{ id: 'a', text: 'Own' }], onPick: acts, onDraft: acts, onDismiss: acts });
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: acts, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: acts } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead));
 const STOPS = (): ReactNode => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onInput: acts, onCommit: acts });
@@ -203,6 +211,9 @@ const STAGES: Stage[] = [
   { part: 'Palette with no menu, only read', file: 'palette.ts', on: '[role="option"]', keys: null, opens: 'row', tree: () => h(Palette, { ...COLOURS, menu: () => null }) },
   { part: 'Panel', file: 'panel.ts', on: '#ground', keys: '#own', tree: () => h(Panel, { id: 'own', title: 'Own', menu: LINES, children: h('div', { id: 'ground' }) }) },
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: acts, onRemove: acts }) },
+  { part: 'ReadinessList, what could not load', file: 'readiness-list.ts', on: '[data-id="a"] .pu-readylist__row', whose: 'a.jpg menu', tree: READINESS },
+  { part: 'ReadinessList, why it could not', file: 'readiness-list.ts', on: '[data-id="b"] .pu-readylist__reason', keys: null, whose: 'b.jpg menu', tree: READINESS },
+  { part: 'ReadinessList, a button of what could not load', file: 'readiness-list.ts', on: '[data-id="b"] .pu-readylist__acts button', keys: null, whose: 'b.jpg menu', tree: READINESS },
   { part: 'RestOptions', file: 'rest-options.ts', on: '[data-option]', tree: () => h(RestOptions, { label: 'Options', options: [{ id: 'one', name: 'Own', why: 'Softer', picture: null }], onKeep: acts }) },
   { part: 'ScenesView', file: 'scenes-view.ts', on: '[data-pu-scene="a"]', keys: '.pu-scenes__strip', tree: SCENES },
   { part: 'ScenesView, an act', file: 'scene-acts.ts', on: '.pu-scenes__act', tree: SCENES },
