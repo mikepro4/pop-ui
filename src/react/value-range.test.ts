@@ -197,6 +197,34 @@ test('its menu resets both; uncontrolled it keeps its own numbers, and gives a f
   assert.deepEqual(commits.at(-1), [0, 1]);
 });
 
+test('its menu while several are shown: Reset is on also where the one given stands at it, and sets them all', async () => {
+  for (const mixed of [false, true]) {
+    const { probe, t } = range([0, 1], { mixed });
+    await act(async () => void t.q('.pu-range__groove').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 5, clientY: 5 })));
+    const reset = dom.document.querySelector<HTMLElement>('[data-pu-line="reset"]')!;
+    assert.equal(reset.getAttribute('aria-disabled') === 'true', !mixed);
+    await act(async () => reset.click());
+    assert.deepEqual(probe.commits.map((c) => [c.value, c.from]), mixed ? [[[0, 1], [0, 1]]] : []);
+    cleanup();
+  }
+});
+
+test('a reset value that is no number: nothing to go back to, by the menu, the track or that end; the other end goes back to its own', async () => {
+  for (const mixed of [false, true]) {
+    const { probe, t } = range([0.2, 0.5], { mixed, resetValue: [NaN, 1] });
+    await act(async () => void t.q('.pu-range__groove').dispatchEvent(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 5, clientY: 5 })));
+    const reset = dom.document.querySelector<HTMLElement>('[data-pu-line="reset"]')!;
+    assert.equal(reset.getAttribute('aria-disabled'), 'true');
+    await act(async () => reset.click());
+    await twice(t.q('.pu-range__groove'));
+    await twice(end(t, 0));
+    assert.equal(probe.commits.length, 0);
+    await twice(end(t, 1));
+    assert.deepEqual(probe.commits.map((c) => c.value), [[0.2, 1]]);
+    cleanup();
+  }
+});
+
 test('the part going away mid-drag is one cancel', async () => {
   const { probe, t } = range([0.2, 0.5]);
   await drag(end(t, 0), across(20), { release: false });

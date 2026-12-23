@@ -66,6 +66,14 @@ test('a contrast theme: a pair’s link that is on is Highlight, under the point
   }
 });
 
+test('a Dial’s Reset with nothing to go back to looks off by itself; in a dial that is off it is dimmed with the rest, no more', () => {
+  const dial = sheets.find((s) => s.file === 'components/dial.css')!.blocks;
+  const inks = (forced: boolean): (string | undefined)[] =>
+    dial.filter((b) => b.path.includes(FORCED) === forced && b.prelude.includes('.pu-dial__reset:disabled')).flatMap((b) => [b.prelude, b.decls.find((d) => d.prop === 'color')?.value]);
+  const off = '.pu-dial:not([data-disabled]) .pu-dial__reset:disabled';
+  assert.deepEqual([inks(false), inks(true)], [[off, 'var(--pu-ink-off)'], [off, 'GrayText']]);
+});
+
 test('a Dial with no end to its scale: its ticks are counted from the needle, in tiles of whole ticks', () => {
   const dial = sheets.find((s) => s.file === 'components/dial.css')!.blocks;
   const scale = dial.find((b) => b.prelude === '.pu-dial__ruler:not([data-bounded]) .pu-dial__scale')!.decls;

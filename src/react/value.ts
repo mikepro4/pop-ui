@@ -209,7 +209,7 @@ export function valueLines(props: ValueProps, control: ValueControl, home: () =>
   const off = !!props.disabled || !!props.loading;
   const clipboard = () => home()?.defaultView?.navigator.clipboard;
   return {
-    reset: { id: 'reset', label: messages.resetToDefault, disabled: off || value === props.resetValue, onSelect: () => v.reset() },
+    reset: { id: 'reset', label: messages.resetToDefault, disabled: off || !Number.isFinite(props.resetValue) || (value === props.resetValue && !props.mixed), onSelect: () => v.reset() },
     copy: {
       id: 'copy',
       label: messages.copyValue,

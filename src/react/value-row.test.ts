@@ -99,6 +99,9 @@ test('every state the row marks: one data-state, with keyed, linked and changed 
   const unchanged = mountTree(h(ValueRow, base({ value: 0.64, changed: false })));
   assert.equal(unchanged.q('.pu-value-row').getAttribute('data-changed'), null, 'changed may be said by the consumer');
   unchanged.unmount();
+  const none = mountTree(h(ValueRow, base({ value: 0.64, resetValue: NaN })));
+  assert.equal(none.q('.pu-value-row').getAttribute('data-changed'), null, 'nor is it changed from no reset value');
+  none.unmount();
 });
 
 test('the key slot’s column is kept on a row with no keys and no onKey', () => {

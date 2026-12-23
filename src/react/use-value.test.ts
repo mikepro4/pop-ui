@@ -418,6 +418,73 @@ test('reset: a double-click on the name commits resetValue once, labelled and an
   t.unmount();
 });
 
+test('mixed: a number typed, a reset or a paste sets them all, also to the one the value has; a click and ⇥ set nothing', async () => {
+  const t = mount(4, { label: 'Width', mixed: true, resetValue: 4 });
+  const told = (): unknown => t.log.commits.map(({ value, from, gesture, label }) => [value, from, gesture.split(':')[0], label]);
+  const type4 = async (leave: () => void): Promise<void> => {
+    await act(async () => t.input.focus());
+    await act(async () => type(t.input, '4'));
+    await act(async () => leave());
+    await act(async () => t.input.blur());
+  };
+  await act(async () => t.input.focus());
+  await act(async () => t.input.blur());
+  assert.deepEqual(told(), [], 'nothing typed');
+  await type4(() => key(t.input, 'keydown', 'Enter'));
+  assert.deepEqual(told(), [[4, 4, 'type', 'Width']], 'one commit, not another as the field is left');
+  await type4(() => t.input.blur());
+  await act(async () => void t.name.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  assert.equal(announced(), 'Width reset');
+  await act(async () => t.hook().set(4, 'Paste'));
+  assert.deepEqual(told(), [[4, 4, 'type', 'Width'], [4, 4, 'type', 'Width'], [4, 4, 'reset', 'Width reset'], [4, 4, 'set', 'Paste']]);
+  assert.equal(new Set(t.log.commits.map((c) => c.gesture)).size, 4);
+  // A step before the number typed was input: the commit is that gesture's end, and no cancel comes after it.
+  await act(async () => t.input.focus());
+  await act(async () => key(t.input, 'keydown', 'ArrowUp'));
+  assert.equal(t.log.inputs.length, 1);
+  await act(async () => type(t.input, '4'));
+  await act(async () => key(t.input, 'keydown', 'Enter'));
+  assert.deepEqual([t.log.commits.length, t.log.cancels.length], [5, 0]);
+  assert.equal(t.log.commits[4]!.gesture, t.log.inputs[0]![1]);
+  // What is no number sets nothing, and a scrub that comes back is a cancel, as ever.
+  await act(async () => type(t.input, 'four'));
+  await act(async () => key(t.input, 'keydown', 'Enter'));
+  await scrub(t.name, 100, [120, 100]);
+  assert.deepEqual([t.log.commits.length, t.log.cancels.length], [5, 1]);
+  // Another number than the one given is one commit too.
+  await act(async () => t.input.focus());
+  await act(async () => type(t.input, '7'));
+  await act(async () => key(t.input, 'keydown', 'Enter'));
+  assert.deepEqual([t.log.commits.length, t.log.commits[5]?.value, t.log.cancels.length], [6, 7, 1]);
+  t.unmount();
+  // One value: to what it has is no change, however it is set.
+  const one = mount(4, { resetValue: 4 });
+  await act(async () => one.input.focus());
+  await act(async () => type(one.input, '4'));
+  await act(async () => key(one.input, 'keydown', 'Enter'));
+  await act(async () => void one.name.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  await act(async () => one.hook().set(4));
+  assert.equal(one.log.commits.length, 0);
+  one.unmount();
+});
+
+test('a reset the application refuses is not said, one number or several, and a reset value that is no number sets nothing', async () => {
+  const twice = (el: Element): Promise<void> => act(async () => void el.dispatchEvent(new dom.MouseEvent('dblclick', { bubbles: true })));
+  for (const [mixed, resetValue] of [[true, 4], [false, 1]] as const) {
+    const asked: number[] = [];
+    const t = mount(4, { label: 'Depth', mixed, resetValue, onCommit: (c) => (asked.push(c.value), false) as unknown as void });
+    await twice(t.name);
+    assert.deepEqual(asked, [resetValue]);
+    assert.notEqual(announced(), 'Depth reset');
+    t.unmount();
+  }
+  const none = mount(4, { label: 'Depth', mixed: true, resetValue: NaN });
+  await twice(none.name);
+  assert.equal(none.log.commits.length, 0);
+  assert.notEqual(announced(), 'Depth reset');
+  none.unmount();
+});
+
 test('cancel() ends a live scrub as Esc does', async () => {
   const t = mount(0);
   await scrub(t.name, 100, [110, 130], {}, false);

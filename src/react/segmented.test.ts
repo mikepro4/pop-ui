@@ -207,15 +207,17 @@ test('uncontrolled it keeps the choice; plain strings are their own words; a for
   assert.deepEqual([commits, chosen(), m.find<HTMLInputElement>('input[type="hidden"]')!.value], [['em'], 'em', 'em']);
 });
 
-test('an icon’s segment is named by its name; more than four options warn once', () => {
+test('an icon’s segment is named by its name; five options are few enough, and more warn once', () => {
   const warned = mock.method(console, 'warn', () => {});
   try {
-    const options = ['a', 'b', 'c', 'd', 'e'].map((value) => ({ value, icon: h('i'), name: `Side ${value}` }));
-    const m = mount(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
-    m.render(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
+    const options = ['a', 'b', 'c', 'd', 'e', 'f'].map((value) => ({ value, icon: h('i'), name: `Side ${value}` }));
+    const m = mount(h(Segmented, { label: 'Side', defaultValue: 'a', options: options.slice(0, 5), onCommit() {} }));
     assert.equal(segments()[1]!.getAttribute('aria-label'), 'Side b');
+    assert.equal(warned.mock.callCount(), 0);
+    m.render(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
+    m.render(h(Segmented, { label: 'Side', defaultValue: 'a', options, onCommit() {} }));
     assert.equal(warned.mock.callCount(), 1);
-    assert.match(String(warned.mock.calls[0]!.arguments[0]), /Segmented "Side" has 5 options.*Select/);
+    assert.match(String(warned.mock.calls[0]!.arguments[0]), /Segmented "Side" has 6 options.*Select/);
   } finally {
     warned.mock.restore();
   }

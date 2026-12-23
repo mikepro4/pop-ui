@@ -1,5 +1,5 @@
 'use client';
-// Segmented: one choice of two to four short words (or icons), all of them seen at once, in segments of one width; the
+// Segmented: one choice of two to five short words (or icons), all of them seen at once, in segments of one width; the
 // chosen one a step of fill, its word no bolder than the rest, so nothing beside it ever moves. A radio group with one
 // tab stop.
 //
@@ -47,7 +47,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> &
   ValueEvents<T> & {
     /** Names the choice for a reader and is the commit's label: "Fit". Not shown. */
     label: string;
-    /** Two to four. A plain string is its own word. */
+    /** Two to five. A plain string is its own word. */
     options: readonly (T | SegmentedOption<T>)[];
     /** As wide as its container (the default inside a ValueRow.Custom), else the widest segment times the count. */
     fill?: boolean;
@@ -63,7 +63,7 @@ export type SegmentedProps<T extends string = string> = Controlled<T> &
   };
 
 /** At most this many: more is a Select. */
-const MOST = 4;
+const MOST = 5;
 
 export function Segmented<T extends string = string>(props: SegmentedProps<T>): JSX.Element {
   const { label, mixed = false, loading = false, name } = props;

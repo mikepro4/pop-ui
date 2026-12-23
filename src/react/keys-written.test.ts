@@ -26,6 +26,8 @@ import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { SpringPad } from './spring-pad.ts';
+import { StaggerPad } from './stagger-pad.ts';
 import { Stops } from './stops.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
@@ -70,6 +72,9 @@ type Stage = {
 const STAGES: Stage[] = [
   { part: 'EaseRow', files: ['ease-menu.ts'], at: '.pu-easerow__glyph', tree: () => h(EaseRow, { ease: 'out', onCommit: noop }) },
   { part: 'BezierPad', files: [], at: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
+  { part: 'SpringPad', files: ['ease-menu.ts'], at: '.pu-springpad [role="slider"]', menu: '.pu-springpad__graph', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', onCommit: noop }) },
+  { part: 'StaggerPad', files: ['stagger-pad.ts'], at: '.pu-staggerpad__bars', tree: () => h(StaggerPad, { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop }) },
+  { part: 'StaggerPad, its curve', files: ['stagger-pad.ts'], at: '.pu-staggerpad .pu-bezierpad__handle', menu: '.pu-staggerpad .pu-bezierpad__pad', tree: () => h(StaggerPad, { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop }) },
   { part: 'CurveEditor', files: ['curve-editor.ts'], keyboard: true, at: '.pu-curves [data-pu-key]', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: noop }) },
   { part: 'CurveEditor, its ground', files: ['curve-editor.ts'], at: '.pu-curves [data-pu-key]', menu: '.pu-curves__svg', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, onCommit: noop }) },
   { part: 'Timeline, a key', files: ['timeline-lines.ts', 'timeline.ts'], at: '[data-pu-key="b"]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], defaultSelected: ['b'], onKeysCommit: noop } as never) },
@@ -210,7 +215,7 @@ for (const os of ['mac', 'windows'] as const)
     });
 
 test('⌃ ⌘ C off a Mac: the easing parts say Ctrl C, which they answer; the Timeline, whose Ctrl C copies the keys, writes no key', () => {
-  for (const [part, want] of [['EaseRow', 'Ctrl C'], ['BezierPad', 'Ctrl C'], ['CurveEditor', 'Ctrl C'], ['Timeline, a key', '']] as const) {
+  for (const [part, want] of [['EaseRow', 'Ctrl C'], ['BezierPad', 'Ctrl C'], ['SpringPad', 'Ctrl C'], ['CurveEditor', 'Ctrl C'], ['Timeline, a key', '']] as const) {
     dom.document.documentElement.setAttribute('data-os', 'windows');
     const stage = STAGES.find((s) => s.part === part)!;
     mount(stage.tree());
