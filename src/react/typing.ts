@@ -25,7 +25,8 @@
 // input method is building is never cut: a text asked for in the middle of one is kept as the word ends.
 //
 // What a Dial goes on with by itself (dial.ts) is listed here too, for whatever asks with no press and no key: the
-// system's Back. The Dial hears the next press and the next key itself, as they begin.
+// system's Back, and an application that is about to act by itself (keepEdits). The Dial hears the next press and the next
+// key itself, as they begin.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { OVER_LAYERS } from './layers.ts';
@@ -230,4 +231,22 @@ export function keepTyped(at: Element | null): void {
 export function keepAllTyped(doc: Document): void {
   const page = doc.defaultView && pages.get(doc.defaultView);
   if (page) keep(page, outside(page, null));
+}
+
+/**
+ * Keeps what a person has done on a page and no press or key has ended yet, each as its one commit: what is typed in a
+ * field, and what a `Dial` goes on with by itself (a scale let go with speed, a run of minus and plus). It is told and drawn
+ * by the time this returns. What a hand still holds goes on, and a word an input method is building is kept as it ends.
+ *
+ * The next press or key does as much, where the part hears it before your page has acted. Call this first where your page
+ * acts with neither (a timer, somebody else's change, an assistant's act), or hears a press sooner than the part does (a
+ * listener of its own on the window); then choose, remove or close. What your own variables hold is still from the last
+ * drawing: set your state from what it is by then, `setAll((all) => …)`.
+ *
+ * Call it in an event's handler, React's too, or in a timer; not in a render, nor in an effect, where React draws nothing:
+ * there it is told, and drawn only once the effects are over. With nothing going on, and with no document (on a server), it
+ * does nothing.
+ */
+export function keepEdits(page: Document | undefined = typeof document === 'undefined' ? undefined : document): void {
+  if (page) keepAllTyped(page);
 }

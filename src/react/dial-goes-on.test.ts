@@ -1,7 +1,8 @@
 // What a Dial goes on with once the hand is off it, a scale let go with speed or a run of minus and plus, is kept where
 // it stands by the next act on anything else: once, to the thing it began on, and before anyone hears that act. Each part
 // that has a Dial under a finger, in its own sheet or an application's; each way out of a sheet, and out of a popover; a
-// page that gives the Dial another thing by a press, a click or a key; and its own minus and plus, which go on with it.
+// page that takes the part away, or gives it another thing, by itself; one that gives the Dial another thing by a press, a
+// click or a key; and its own minus and plus, which go on with it.
 // Time is the file's own: its frames are the test clock's, and its timers are mocked and moved on with them.
 import { dom, pointer } from './dom.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
@@ -21,7 +22,9 @@ import { Popover } from './popover.ts';
 import { Sheet, type Detent } from './sheet.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
+import { Toaster, useToast, type ToastOptions, type Toasts } from './toast.ts';
 import type { Commit } from './types.ts';
+import { keepEdits } from './typing.ts';
 import { useHistory, type History } from './use-history.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
@@ -104,6 +107,28 @@ function Picked(events: Record<string, unknown>): ReactNode {
   return h(Fragment, null, h('button', { type: 'button', ref: from, id: 'colour', onClick: () => setOpen(true) }, 'Colour'), h(ColourPicker, { open, onOpenChange: setOpen, anchor: from, ...events } as never));
 }
 const row = (): void => click($('.pu-value-row__name'));
+/** What a hand still has hold of: a gesture that has begun and has no end yet. */
+const UNDER_A_HAND: Readonly<Record<string, () => Promise<void>>> = {
+  'a finger on the ruler': async () => {
+    const ruler = $('.pu-dial__ruler');
+    await act(async () => pointer(ruler, 'pointerdown', 600, FINGER));
+    for (const x of [590, 570, 550, 530]) {
+      await act(async () => pointer(ruler, 'pointermove', x, FINGER));
+      await frame();
+    }
+  },
+  'an arrow held on the ruler': async () => {
+    const ruler = $('.pu-dial__ruler');
+    act(() => ruler.focus());
+    for (let i = 0; i < 3; i += 1) typeKey(ruler, 'ArrowRight');
+  },
+};
+/** The finger lifts, the key comes up: with the part gone, nobody's. */
+async function letGo(): Promise<void> {
+  await act(async () => pointer(dom as never, 'pointerup', 530, { ...FINGER, buttons: 0 }));
+  fire(doc.body, new dom.KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+  await wait(LATER);
+}
 const PARTS = {
   ValueRow: { start: 50, draw: (e) => h(ValueRow, { ...GLOW, ...e } as never), open: row },
   'a number of a BezierPad': { start: 'cubic-bezier(0.5, 0.2, 0.5, 0.8)', draw: ({ value, ...e }) => h(BezierPad, { ease: value, ...e } as never), open: () => click($('.pu-dialfield__readout')) },
@@ -117,9 +142,13 @@ const PARTS = {
 } satisfies Record<string, Part>;
 const partOf = (name: keyof typeof PARTS): Part => PARTS[name];
 
+/** The page takes the part away by itself, once it has asked for what goes on there. */
+let takeOff: () => void;
 function App(props: { probe: Probe<unknown>; part: Part }): ReactNode {
   const { value, onInput, onCommit, onCancel } = useConsumer(props.probe);
-  return h('div', { 'data-density': 'touch' }, props.part.draw({
+  const [there, stay] = useState(true);
+  takeOff = () => act(() => (keepEdits(doc), stay(false)));
+  return h('div', { 'data-density': 'touch' }, there && props.part.draw({
     value,
     onInput: (v: unknown) => (heard.push('input'), onInput(v)),
     onCommit: (c: Commit<unknown>) => (heard.push('commit'), onCommit(c)),
@@ -169,6 +198,77 @@ for (const name of Object.keys(PARTS) as (keyof typeof PARTS)[])
       }
     });
   }
+
+// ------------------------------------------------------------------------------------------------ the page by itself
+
+for (const name of Object.keys(PARTS) as (keyof typeof PARTS)[])
+  for (const what of Object.keys(GOES_ON)) {
+    const part = partOf(name);
+    if (part.compact && what !== 'a flick') continue;
+    test(`${name}: ${what}, then the page asks (keepEdits) and takes it away: one commit, of where it stands, under every kind of consumer`, async () => {
+      for (const [consumer, held] of [['C'], ['E'], ['N'], ['E″'], ['C', true], ['CL', true]] as const) {
+        const on = `${consumer}${held ? ' inside <HoldCommits>' : ''}`;
+        within.held = held ?? false;
+        const probe = await begin(part, what, consumer);
+        const stands = probe.inputs.at(-1);
+        const told = probe.inputs.length;
+        takeOff();
+        assert.ok(doc.querySelector('.pu-dial') === null, `${on}: gone`);
+        await wait(LATER);
+        assert.deepEqual([probe.commits.length, probe.cancels.length, probe.inputs.length], [1, 0, told], on);
+        assert.ok(equalData(probe.commits[0]!.value, stands), `${on}: where it stands`);
+        await settle(probe);
+        holds(await judge(probe), on);
+        cleanup();
+      }
+    });
+  }
+
+/** Two layers with one and the same value, and the part for the one that is chosen, by its `key`: the page chooses. */
+type Keyed = { layers: Record<string, unknown>; told: string[]; choose(asks: boolean): void };
+function OneOfTwo({ part, page }: { part: Part; page: Keyed }): ReactNode {
+  const [layers, setLayers] = useState<Record<string, unknown>>({ a: part.start, b: part.start });
+  const [chosen, choose] = useState('a');
+  page.layers = layers;
+  page.choose = (asks) =>
+    act(() => {
+      if (asks) keepEdits(doc);
+      choose('b');
+    });
+  const put = (value: unknown): void => setLayers((all) => ({ ...all, [chosen]: value }));
+  return h('div', { 'data-density': 'touch' }, part.draw({
+    key: chosen,
+    value: layers[chosen],
+    onInput: (value: unknown) => (page.told.push(`${chosen} input`), put(value)),
+    onCommit: (c: Commit<unknown>) => (page.told.push(`${chosen} commit`), put(c.value)),
+    onCancel: (from: unknown) => (page.told.push(`${chosen} cancel`), put(from)),
+  }));
+}
+for (const name of Object.keys(PARTS) as (keyof typeof PARTS)[])
+  test(`${name}, with a \`key\` of what it edits: the page chooses another thing with the same value: no number of the one ever reaches the other, and asked first it is kept`, async () => {
+    const part = partOf(name);
+    for (const asks of [false, true])
+      for (const [what, does] of [...Object.entries(GOES_ON), ...Object.entries(UNDER_A_HAND)]) {
+        if (part.compact && what === 'plus pressed twice') continue;
+        const on = `${what}${asks ? ', asked first' : ''}`;
+        const page: Keyed = { layers: {}, told: [], choose() {} };
+        mount(h(OneOfTwo, { part, page }));
+        part.open?.();
+        await wait(32);
+        await does();
+        await wait(32);
+        const { a: stands } = page.layers;
+        assert.ok(!equalData(stands, part.start), `${on}: it has moved`);
+        page.choose(asks);
+        await letGo();
+        assert.ok(page.layers.b === part.start && page.told.every((one) => one.startsWith('a')), `${on}: ${page.told.join(', ')}`);
+        if (asks && what in GOES_ON) {
+          assert.deepEqual(page.told.filter((one) => one !== 'a input'), ['a commit'], on);
+          assert.ok(equalData(page.layers.a, stands), on);
+        }
+        cleanup();
+      }
+  });
 
 // --------------------------------------------------------------------------------------------- each way out of a sheet
 
@@ -393,9 +493,9 @@ function Alone({ probe }: { probe: Heard }): ReactNode {
     onCancel: (v: number) => (probe.cancels.push(v), setValue(v)),
   });
 }
-function alone() {
+function alone(round: (page: ReactNode) => ReactNode = (page) => page) {
   const probe: Heard = { inputs: [], commits: [], cancels: [], value: 50 };
-  const m = mount(h('div', { 'data-density': 'touch' }, h(Alone, { probe })));
+  const m = mount(round(h('div', { 'data-density': 'touch' }, h(Alone, { probe }))));
   return { probe, m, steps: () => probe.commits.map((c) => [c.from, c.value]) };
 }
 /** ↵ or Space on a button, as a browser gives it: the key, and the click it makes of it. */
@@ -503,6 +603,49 @@ test('two on a page: what one goes on with is kept by a press on the other’s p
   }
 });
 
+test('a scale that runs is stopped by its own minus and plus as by any press, and they step from where it stood, on a page that applies commits alone', async () => {
+  const BY: Readonly<Record<string, (el: HTMLElement) => void>> = {
+    'a finger': (el) => pressWhere(el, 'touch'),
+    'a mouse': (el) => pressWhere(el, 'mouse'),
+    '↵': (el) => pressKey(el, 'Enter'),
+    Space: (el) => pressKey(el, ' '),
+    'a click with no press': click,
+  };
+  for (const [by, press] of Object.entries(BY))
+    for (const sign of [1, -1] as const) {
+      const steps: number[][] = [];
+      let last = 0;
+      const Page = (): ReactNode => {
+        const [value, setValue] = useState(50);
+        return h('div', { 'data-density': 'touch' }, h(Dial, { ...GLOW, value, onInput: (v: number) => void (last = v), onCommit: (c: Commit<number>) => (steps.push([c.from, c.value]), setValue(c.value)) }));
+      };
+      mount(h(Page));
+      await wait(32);
+      await flick();
+      await wait(48);
+      const stands = last;
+      press(step(sign));
+      assert.deepEqual([steps, last], [[[50, stands]], stands + sign], by);
+      await wait(LATER);
+      assert.deepEqual(steps, [[50, stands], [stands, stands + sign]], by);
+      cleanup();
+    }
+});
+
+test('a finger that lands on plus stops a scale that runs there and then, however long it is held', async () => {
+  const { probe, steps } = alone();
+  await flick();
+  await wait(48);
+  const stands = probe.inputs.at(-1)!;
+  const press = pressDown(step(1), 'touch');
+  assert.deepEqual([steps(), running()], [[[50, stands]], false]);
+  await wait(LATER);
+  assert.equal(probe.inputs.at(-1), stands, 'nothing moves under the finger');
+  press.lift();
+  await wait(LATER);
+  assert.deepEqual(steps(), [[50, stands], [stands, stands + 1]]);
+});
+
 test('it is drawn before what was pressed hears the press, on a page that applies commits alone', async () => {
   for (const [what, goOn] of Object.entries(GOES_ON)) {
     let last = 0;
@@ -518,6 +661,69 @@ test('it is drawn before what was pressed hears the press, on a page that applie
     assert.deepEqual(heard, [`reads ${last}`], what);
     cleanup();
     heard = [];
+  }
+});
+
+/** Something goes on in a Dial, and a toast has stood over its page for a moment. Its guards read the day's clock too. */
+async function toasted(what: string, say: (record: (label: string) => () => boolean) => ToastOptions) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
+  let toasts!: Toasts;
+  const Reads = (): ReactNode => ((toasts = useToast()), null);
+  const page = alone((app) => h(Toaster, null, h(Reads), app));
+  const record = (label: string) => past.record({ value: 'done', from: 'undone', gesture: label, label }, (v) => void heard.push(`${label} ${v}`));
+  await act(async () => void toasts.show(say(record)));
+  await wait(400);
+  await GOES_ON[what]!();
+  await wait(48);
+  heard = [];
+  return page;
+}
+const clearToast = (): void => {
+  cleanup();
+  mock.timers.tick(10_000);
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  heard = [];
+};
+
+test('a toast’s Undo pressed while something goes on: its very act is undone, and the number is kept after it, once', async () => {
+  const UNDO: Readonly<Record<string, (record: (label: string) => () => boolean) => ToastOptions>> = {
+    'the step’s own undo': (record) => ({ title: 'Layer deleted', undo: record('Delete') }),
+    'the history’s undo': (record) => (record('Delete'), { title: 'Layer deleted', undo: () => past.undo() }),
+  };
+  for (const what of Object.keys(GOES_ON))
+    for (const [undo, say] of Object.entries(UNDO))
+      for (const by of ['touch', 'mouse'] as const) {
+        const { probe, steps } = await toasted(what, say);
+        const on = `${what}, ${undo}, ${by}`;
+        pressWhere($('.pu-toast__act'), by);
+        const stands = probe.inputs.at(-1)!;
+        assert.deepEqual([said(), steps(), running()], [['Delete undone', 'commit'], [[50, stands]], false], on);
+        assert.ok($('.pu-toast[data-state="open"]') === null, `${on}: it has gone`);
+        await wait(LATER);
+        assert.equal(probe.commits.length, 1, on);
+        await act(async () => void past.undo());
+        assert.deepEqual([probe.value, past.index], [50, 0], `${on}: and one undo takes the number back`);
+        clearToast();
+      }
+});
+
+test('a toast’s action pressed while something goes on is told once the number is kept; a press on its words or its cross lets it go on', async () => {
+  for (const what of Object.keys(GOES_ON)) {
+    const { probe, steps } = await toasted(what, () => ({ title: 'Layer deleted', action: { label: 'Save', run: () => void heard.push(`saved ${probe.value}`) } }));
+    pressWhere($('.pu-toast__act'), 'touch');
+    assert.deepEqual([said(), steps()], [['commit', `saved ${probe.value}`], [[50, probe.inputs.at(-1)!]]], what);
+    clearToast();
+    for (const part of ['.pu-toast__line', '.pu-toast .pu-iconbutton']) {
+      const { probe: on, steps: kept } = await toasted(what, () => ({ title: 'Layer deleted' }));
+      const runs = running();
+      pressWhere($(part), 'touch');
+      assert.deepEqual([kept(), running()], [[], runs], `${what}, ${part}`);
+      for (let left = 200; left > 0 && !on.commits.length; left -= 1) await wait(16);
+      assert.deepEqual(kept(), [[50, on.inputs.at(-1)!]], `${what}, ${part}`);
+      clearToast();
+    }
   }
 });
 

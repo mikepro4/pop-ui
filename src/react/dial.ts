@@ -16,6 +16,7 @@ import { nextGesture } from './gesture.ts';
 import { MinusIcon, PlusIcon } from '../icons/icons.ts';
 import { Glyph } from './glyphs.ts';
 import { Keyframe } from './keyframe.ts';
+import { OVER_LAYERS } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { cx, joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { Sheet } from './sheet.ts';
@@ -127,7 +128,7 @@ type Live = {
   fine: number;
 };
 
-type Run = { view: Window; frame: number };
+type Run = { view: Window; el: HTMLElement; frame: number };
 type StepRun = { gesture: string; from: number; back: () => number; current: number; timer: ReturnType<typeof setTimeout> };
 
 /** What a part of POP UI's that opens the Dial for a number of its own kind (degrees) asks beyond its props. */
@@ -287,7 +288,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   // What goes on once the hand is off it, a scale let go with speed or a run of minus and plus, is kept where it stands by
   // the next act on anything but that minus and plus and the Dial's name: a press, as it begins, or a key. Kept, and drawn,
   // before anyone hears that act, which may close what the Dial stands in, or give it another thing's number. What closes a
-  // sheet with neither (the system's Back) asks for it, as for a text that is being typed (typing.ts).
+  // sheet with neither (the system's Back) asks for it, as for a text that is being typed (typing.ts). So does what a toast
+  // does, once it is right: after an Undo, for kept before it the number would stand over the very act (toast.ts).
   const keepOn = (): void => {
     stopRun('commit');
     endSteps();
@@ -300,14 +302,14 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     const next = (event: Event): void => {
       const { key } = event as KeyboardEvent;
       const at = event.composedPath()[0] as Element;
-      /** The minus or the plus, pressed once more; or its name, which does nothing (a link in its sentence may). */
-      const own = at.matches?.('.pu-dial__name, .pu-dial__name > *') ? at : at.closest?.('.pu-dial__step');
+      /** The minus or the plus, pressed once more while they go on; or its name, which does nothing (a link in its sentence may). */
+      const own = at.matches?.('.pu-dial__name, .pu-dial__name > *') ? at : stepRun.current && at.closest?.('.pu-dial__step');
       const again = own?.closest('.pu-dial') === root.current && (!key || key === 'Enter' || key === ' ');
       if (key === 'Escape' && run.current) {
         event.preventDefault();
         event.stopImmediatePropagation();
         stopRun('cancel');
-      } else if (!again) flushSync(keepOn);
+      } else if (!again && !at.closest?.(`[${OVER_LAYERS}]`)) flushSync(keepOn);
     };
     view.addEventListener('pointerdown', next, true);
     view.addEventListener('keydown', next, true);
@@ -368,21 +370,22 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   };
 
   // ---------------------------------------------------------------------------------------- the run (a flick)
-  const stopRun = (how: 'commit' | 'cancel' | 'drop'): void => {
+  const stopRun = (how: 'commit' | 'cancel'): void => {
     const r = run.current;
     const s = live.current;
     if (!r) return;
     run.current = null;
     live.current = null;
     r.view.cancelAnimationFrame(r.frame);
-    root.current?.removeAttribute('data-running');
+    r.el.removeAttribute('data-running');
     if (!s) return;
     if (how === 'commit') finish(s);
-    else if (how === 'cancel') cancel(s);
+    else cancel(s);
   };
   const startRun = (s: Live, speed: number): void => {
-    const view = root.current?.ownerDocument.defaultView;
-    if (!view) return;
+    const el = root.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return;
     let velocity = speed;
     let last = clock();
     const frame = (): void => {
@@ -400,6 +403,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       const next = valueAt(x, 1);
       s.current = next;
       if (next !== before) input(next, s.gesture, x);
+      // The page may have ended it as it heard that (keepEdits).
+      if (!run.current) return;
       ticks(before, next);
       if (Math.abs(velocity) < 0.02 || atEnd) {
         stopRun('commit');
@@ -407,8 +412,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       }
       run.current.frame = view.requestAnimationFrame(frame);
     };
-    run.current = { view, frame: view.requestAnimationFrame(frame) };
-    root.current?.setAttribute('data-running', '');
+    run.current = { view, el, frame: view.requestAnimationFrame(frame) };
+    el.setAttribute('data-running', '');
     goOn(view);
   };
 
@@ -421,10 +426,12 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     finish(r);
   };
   const bump = (sign: 1 | -1): void => {
+    // A press has stopped the scale already. A click that no press made (a screen reader's) does it here: drawn too, for
+    // the step begins from where that leaves it.
+    if (run.current) flushSync(() => stopRun('commit'));
     const l = latest.current;
     const view = root.current?.ownerDocument.defaultView;
     if (l.off || !view) return;
-    if (run.current) stopRun('commit');
     let r = stepRun.current;
     if (!r) {
       const at = startValue();
@@ -437,7 +444,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     r.current = settle(nextMark(before, sign, l.pressBy, l.countFrom ?? 0));
     input(r.current, r.gesture);
     ticks(before, r.current);
-    r.timer = setTimeout(endSteps, STEP_RUN_MS);
+    if (stepRun.current === r) r.timer = setTimeout(endSteps, STEP_RUN_MS);
   };
 
   // ------------------------------------------------------------------------------------------- the drag
