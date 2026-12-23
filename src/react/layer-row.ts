@@ -183,7 +183,7 @@ export function RenameField(props: { name: string; label: string; empty: 'cancel
       const chord = press.metaKey || press.ctrlKey;
       // The tree's keys are not the field's: ↵ keeps, Esc puts back, every other key types. A chord that no text keeps (⌘ S) is
       // the application's, and goes on.
-      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument), true)) event.stopPropagation();
+      if (composing || !chord || key === 'Enter' || key === 'Escape' || keepsKey(press, keyboardOf(el.ownerDocument))) event.stopPropagation();
       if (composing) return;
       if (key === 'Enter') {
         event.preventDefault();

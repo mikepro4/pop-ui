@@ -1171,11 +1171,11 @@ for (const held of [false, true])
         }
     });
 
-/** Bound after them, so asked first, and off as soon as the value is another. */
+/** Bound after them, so asked first, and off as soon as the value is another; beside one that stays on. */
 function Before({ value }: { value: unknown }): ReactNode {
   const now = JSON.stringify(value);
   const [first] = useState(now);
-  useKeys([{ keys: '⌘ S', run: () => void heard.push('off'), enabled: now === first }]);
+  useKeys([{ keys: '⌘ S', run: () => void heard.push('off'), enabled: now === first }, { keys: '⌘ E', run: () => {} }]);
   return null;
 }
 test('a command that is off once the text is kept does not run: the press goes on to the next', async () => {
