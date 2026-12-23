@@ -13,6 +13,8 @@ import { act, createElement as h, type ReactNode } from 'react';
 import { Angle } from './angle.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
+import { ChatList } from './chat-list.ts';
+import { Chat } from './chat.ts';
 import { ColourValue } from './colour-value.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -95,6 +97,8 @@ const PARTS: Part[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', none: LISTS, browsers: true, on: '.pu-bezierpad__handle', draw: (m) => h(BezierPad, { ease: 'out', onCommit: noop, ...m }) },
   { part: 'Card', file: 'card.ts', none: ALL, on: '.pu-card__press', draw: (m) => h(Card, { name: 'Own', picture: () => null, ...m }) },
   { part: 'Card that opens', file: 'card.ts', none: ['false'], on: '.pu-card__press', draw: (m) => h(Card, { name: 'Own', picture: () => null, onOpen: noop, ...m }) },
+  { part: 'Chat', file: 'chat.ts', none: ['left out', 'no lines'], on: '.pu-chat__head', keys: '#in', draw: (m) => h(Chat, { housing: 'docked', title: 'Own', composer: h('button', { id: 'in' }), children: null, ...m }) },
+  { part: 'ChatList, a chat', file: 'chat-list.ts', none: ['left out', 'a function that gives none'], on: '.pu-chatlist__row', keys: '.pu-chatlist__body', draw: (m) => h(ChatList, { chats: [{ id: 'a', title: 'Own', group: 'g' }], groups: [], onOpen: noop, ...m }) },
   { part: 'ColourValue', file: 'colour-value.ts', none: LISTS, on: '.pu-colourvalue__field', draw: (m) => h(ColourValue, { label: 'Own', value: { value: '#d2467a' }, onCommit: noop, ...m }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', none: LISTS, on: '.pu-colourvalue__field', draw: (m) => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: noop, ...m }) },
   { part: 'EaseRow', file: 'ease-row.ts', none: LISTS, on: '.pu-easerow__glyph', browsers: true, draw: (m) => h(EaseRow, { label: 'Own', ease: 'out', onInput: noop, onCommit: noop, ...m }) },

@@ -172,6 +172,14 @@ export function Composer(props: ComposerProps): JSX.Element {
   const message = useMessageText(props, field);
   const list = useSlash({ entries: slash ? addMenu : NOTHING, message, field, box, label: words.add });
   const { text } = message;
+  // Made in the place of another field of the same window: it goes on with what was typed there, if nobody else holds it.
+  useBrowserLayoutEffect(() => {
+    const was = housing?.typed?.current;
+    if (was?.text && was.form !== housing!.form && was.name === props.draftKey && props.value === undefined) message.put(was.text);
+  }, []);
+  useBrowserLayoutEffect(() => {
+    if (housing?.typed) housing.typed.current = { form: housing.form, name: props.draftKey, text: message.next };
+  });
 
   // ------------------------------------------------------------------------------------------- Send and Stop
   const is = working && onStop !== undefined && !message.next.trim() ? 'stop' : 'send';
@@ -348,6 +356,15 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
     onWords: (more) => message.add(more, ' '),
   });
+  // Let go anywhere in the window it is in, files are its own.
+  useBrowserLayoutEffect(() => {
+    const files = housing?.files;
+    if (!files) return;
+    files.current = onFiles ?? null;
+    return () => {
+      files.current = null;
+    };
+  }, [housing?.files, onFiles]);
   const seen = useAboveKeyboard(root, box, touch && inHand !== false);
   // A press beside the field takes the focus from it as it goes down: the box stays where it is until the keyboard has
   // gone, or what was pressed would not be under the finger any more as it lifts.
@@ -526,7 +543,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       'data-working': working || undefined,
       'data-held': held !== undefined || undefined,
       'data-housing': folded ? 'folded' : undefined,
-      'data-over': carried.over || undefined,
+      'data-over': carried.over || housing?.over || undefined,
       style: props.lines === undefined ? undefined : ({ '--pu-composer-lines': props.lines } as CSSProperties),
     },
     waiting.length ? h('ul', { ...linesPlace, ref: lines, role: 'list', className: 'pu-composer__waiting', 'aria-label': words.waiting }, waiting.map(waitingLine)) : null,
@@ -550,6 +567,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     h(
       'div',
       { ...boxHandlers, ref: box, className: 'pu-composer__box' },
+      housing?.edge,
       attachments.length ? h('ul', { ...chipsPlace, ref: chips, role: 'list', className: 'pu-composer__chips', 'aria-label': words.attached }, attachments.map(chip)) : null,
       area,
       attachments.length ? h('span', { className: 'pu-composer__count' }, words.attachedCount(attachments.length)) : null,
