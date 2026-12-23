@@ -32,7 +32,7 @@ import { ChevronDownIcon } from '../icons/icons.ts';
 import { useChoiceMessages } from './choice-messages.ts';
 import { caption, neverTheBrowsers, useChoice, useStanding, whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
-import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, keepScroll, revealIn, standBeside, watchPlace } from './float.ts';
 import { rememberOpener } from './focus.ts';
 import { foldWords } from './fold-words.ts';
 import { nextGesture } from './gesture.ts';
@@ -293,6 +293,7 @@ function SelectList(props: FormProps): JSX.Element | null {
   // As it opens, and again when lines that were coming arrive: at least the field's width, its chosen line in view,
   // over the field when there is room, else under it. Then the keyboard goes into its search field, if it has one.
   const shape = `${lines.coming}:${lines.entries.length}`;
+  const [along, setAlong] = useState(0);
   useBrowserLayoutEffect(() => {
     const el = panel.current;
     const from = field.current;
@@ -315,7 +316,7 @@ function SelectList(props: FormProps): JSX.Element | null {
       centre();
     }
     return stop;
-  }, [shape, align]);
+  }, [shape, align, along]);
   useBrowserLayoutEffect(() => {
     if (search) searchInput.current?.focus({ preventScroll: true });
   }, []);
@@ -327,14 +328,12 @@ function SelectList(props: FormProps): JSX.Element | null {
   // The field gone from under it (a scroll of what holds it, a change of the window's size): it closes, as a menu does.
   // A scroll that leaves the field where it was (the picture's own, as it wears a line) is nothing to it.
   useEffect(() => {
-    const view = doc()?.defaultView;
-    const was = field.current?.getBoundingClientRect();
     const stopKeep = panel.current ? keepScroll(panel.current) : undefined;
-    const stop = watchViewport(view, (event) => {
-      if (event.target instanceof Node && panel.current?.contains(event.target)) return;
-      const now = field.current?.getBoundingClientRect();
-      if (event.type === 'scroll' && was && now && Math.abs(now.top - was.top) < 1 && Math.abs(now.left - was.left) < 1) return;
-      close('field');
+    const stop = watchPlace(doc()?.defaultView, {
+      at: () => field.current,
+      own: (scrolled) => Boolean(panel.current?.contains(scrolled)),
+      gone: () => close('field'),
+      along: () => setAlong((n) => n + 1),
     });
     return () => {
       stop();

@@ -3,12 +3,14 @@
 // field used its own; a press outside, also on a control whose tooltip shows; placement, kept beside its anchor while
 // the page scrolls; the scope it was opened in; its trigger's states.
 import { dom, hearEsc } from './dom.test-helper.ts';
-import { hover, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
+import { focusByKeys, hover, mount, placeAt, press, sizeAll, typeKey, wait, watchListeners, cleanup } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Menu } from './menu.ts';
 import { Popover } from './popover.ts';
+import { Select } from './select.ts';
 import { Tooltip } from './tooltip.ts';
 import { layersOpen } from './layers.ts';
 
@@ -349,6 +351,76 @@ test('while open it stays beside its anchor as the page scrolls, at most once a 
   assert.equal(surface()!.style.top, '70px');
   restore();
   m.unmount();
+});
+
+test('a scroll that moves nothing it stands at does not place it again: a list elsewhere that keeps to its end', async () => {
+  const restore = sizeAll('pu-popover', 200, 100);
+  const m = form();
+  const trigger = m.find('#trigger')!;
+  placeAt(trigger, { left: 100, top: 100, width: 40, height: 24 });
+  press(trigger);
+  const box = surface()!;
+  box.style.left = '5px';
+  for (const what of [m.find('#after')!, m.host, dom.document]) act(() => void what.dispatchEvent(new dom.Event('scroll')));
+  await wait(40);
+  assert.equal(box.style.left, '5px');
+  // Moved since it was last placed, however little at a time, it is.
+  for (const top of [99.6, 99.2, 98.8]) {
+    placeAt(trigger, { left: 100, top, width: 40, height: 24 });
+    act(() => void dom.dispatchEvent(new dom.Event('scroll')));
+  }
+  await wait(40);
+  assert.deepEqual([box.style.left, box.style.top], ['100px', '129px']);
+  // A window of another size has other room for it.
+  box.style.left = '5px';
+  act(() => void dom.dispatchEvent(new dom.Event('resize')));
+  await wait(40);
+  assert.equal(box.style.left, '100px');
+  restore();
+  m.unmount();
+});
+
+test('what is open on something in a popover goes with it, by one scroll: another popover in the same frame, a menu, a list and a tooltip close', async () => {
+  const restore = sizeAll('pu-popover', 200, 100);
+  const options = [{ value: 'a', label: 'One' }];
+  const inner = {
+    popover: h(Popover, { label: 'Inner', trigger: h('button', { type: 'button', className: 'in' }, 'In'), children: h('input') }),
+    menu: h(Menu, { label: 'In', items: [{ id: 'a', label: 'One' }], trigger: h('button', { type: 'button', className: 'in' }, 'In') }),
+    list: h(Select, { label: 'In', options, value: 'a', onCommit: () => undefined }),
+    tooltip: h(Tooltip, { label: 'In', children: h('button', { type: 'button', className: 'in' }, 'In') }),
+  };
+  const open = { popover: '[aria-label="Inner"]', menu: '.pu-menu', list: '[role="listbox"]', tooltip: '[role="tooltip"]' };
+  // (`together`: both open from the first, when the one inside begins to listen before the one it is in.)
+  for (const [kind, together] of [['popover', false], ['popover', true], ['menu', false], ['list', false], ['tooltip', false]] as const) {
+    const child = together ? h(Popover, { label: 'Inner', defaultOpen: true, trigger: h('button', { type: 'button', className: 'in' }, 'In'), children: h('input') }) : inner[kind];
+    const m = mount(h(Popover, { label: 'Outer', defaultOpen: together, trigger: h('button', { type: 'button', id: 'trigger' }, 'Out'), children: child }));
+    const trigger = m.find('#trigger')!;
+    placeAt(trigger, { left: 100, top: 100, width: 40, height: 24 });
+    if (!together) press(trigger);
+    const outer = dom.document.querySelector<HTMLElement>('[aria-label="Outer"]')!;
+    const within = kind === 'list' ? outer.querySelector<HTMLElement>('.pu-select__field')! : outer.querySelector<HTMLElement>('.in')!;
+    // It stands 10 px under the popover's top, wherever that has been put.
+    within.getBoundingClientRect = () => {
+      const [left, top] = [parseFloat(outer.style.left) + 10, parseFloat(outer.style.top) + 10];
+      return { left, top, x: left, y: top, width: 40, height: 24, right: left + 40, bottom: top + 24, toJSON() {} } as DOMRect;
+    };
+    if (kind === 'tooltip') focusByKeys(within);
+    else if (!together) press(within);
+    const found = (): HTMLElement | null => dom.document.querySelector<HTMLElement>(open[kind]);
+    assert.ok(found(), kind);
+    placeAt(trigger, { left: 100, top: 40, width: 40, height: 24 });
+    const placed: string[] = [];
+    act(() => void dom.document.dispatchEvent(new dom.Event('scroll')));
+    await act(async () => {
+      await new Promise<void>((done) => dom.requestAnimationFrame(() => {
+        placed.push(outer.style.top, found()?.style.top ?? 'closed');
+        done();
+      }));
+    });
+    assert.deepEqual(placed, ['70px', kind === 'popover' ? '110px' : 'closed'], `${kind} ${together}`);
+    m.unmount();
+  }
+  restore();
 });
 
 test('placed before focus moves in (a hidden surface could not take it), modal or not', () => {

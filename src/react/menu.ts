@@ -7,7 +7,8 @@
 // was opened from, placed beside its anchor and flipped to fit; a submenu beside its line. Each level is a layer of
 // its own: Esc closes the top one, a press outside closes the levels it misses. Focus moves through the lines (the
 // line in hand has the focus), letters jump to a line, and choosing a line closes the menu, gives focus back, then
-// runs the line. A scroll outside the menu, a change of the window's size or the window losing focus closes it.
+// runs the line. What it stands at scrolled away, a change of the window's size or the window losing focus closes it; what
+// scrolls elsewhere does not.
 //
 // Under the touch scope the same menu is a sheet of lines (MenuSheet, menu-sheet.ts): a modal sheet fitted to its
 // lines, each a finger's height, its submenus pages of the sheet. The props are the same. What both forms share (the
@@ -30,7 +31,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, keepScroll, standBeside, watchPlace } from './float.ts';
 import { focusIsIn, isFocusable, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { ariaKeys, keyTiles, useKeyPlatform } from './key-hint.ts';
@@ -418,7 +419,12 @@ export function Menu(props: MenuProps): JSX.Element {
   const wasOpen = useRef(false);
   const atAnchorLanding = useRef<Landing>('menu');
   const opener = useRef<Opener>({ element: null, around: [] });
+  const point = anchor && !('current' in anchor) ? anchor : null;
+  const anchorKey = point ? `${point.x},${point.y}` : '';
+  // What a point was over that does not say so: asked as it opens, before the menu itself may lie there.
+  const over = useRef<Element | null>(null);
   if (open && !wasOpen.current) {
+    over.current = point && typeof document !== 'undefined' ? (document.elementFromPoint?.(point.x, point.y) ?? null) : null;
     // A menu opened at an anchor from the keyboard (⇧ F10 on a focused thing) lands on its first line.
     if (!trigger) atAnchorLanding.current = (openedBy ? openedBy === 'keyboard' : keyboardHasFocus()) ? 'first' : 'menu';
     const had = typeof document === 'undefined' ? null : document.activeElement;
@@ -427,7 +433,7 @@ export function Menu(props: MenuProps): JSX.Element {
     // to that element, unless what had focus was inside it.
     // Not an element the page has made inert (a row under the modal sheet its dial's menu was opened from): then what
     // had focus, inside that sheet.
-    const from = anchor && !('current' in anchor) && isFocusable(anchor.from) && !anchor.from.closest('[inert]') ? anchor.from : null;
+    const from = point && isFocusable(point.from) && !point.from.closest('[inert]') ? point.from : null;
     opener.current = rememberOpener(triggerEl.current ?? (from ? (focused && from.contains(focused) ? focused : from) : focused));
   }
   wasOpen.current = open;
@@ -439,13 +445,11 @@ export function Menu(props: MenuProps): JSX.Element {
   const triggerRef = useMemo(() => joinRefs(triggerEl, theirRef), [theirRef]);
   const told = useRef(onOpenChange);
   told.current = onOpenChange;
-  // Under the touch scope: where the menu was opened from, read as it renders (a point names its element).
-  const touch = useTouchScope(() => {
-    if (triggerEl.current) return triggerEl.current;
-    if (anchor && 'current' in anchor) return anchor.current;
-    if (anchor) return anchor.from ?? (typeof document === 'undefined' ? null : document.elementFromPoint?.(anchor.x, anchor.y)) ?? null;
-    return null;
-  });
+  /** Where it was opened from (a point names its element). */
+  const openedAt = (): Element | null =>
+    triggerEl.current ?? anchorElement(anchor) ?? (point && (point.from ?? (typeof document === 'undefined' ? null : document.elementFromPoint?.(point.x, point.y)))) ?? null;
+  // Under the touch scope, read as it renders.
+  const touch = useTouchScope(openedAt);
   // The sheet going down after a line ran or one of its ways closed it: the menu reads as closed, and a press on its
   // trigger opens a fresh sheet (`round`) rather than toggling the one going away.
   const [leaving, setLeaving] = useState(false);
@@ -475,20 +479,30 @@ export function Menu(props: MenuProps): JSX.Element {
     setOpen(false);
   };
 
-  // While open: a scroll outside the menu or a change of the window's size closes it. As it closes by any other way
-  // than a press outside (its owner set open to false), focus left inside it goes back to what had it.
+  /** What it stands at, whose going closes it. */
+  const standsAt = (): Element | null | undefined => (point ? (point.from ?? over.current) : (anchorElement(anchor) ?? triggerEl.current));
+  const [along, setAlong] = useState(0);
+  // A sheet is not a thing placed beside its anchor: a scroll behind it or a turn of the phone leaves it open.
+  useEffect(() => {
+    if (!open || touch) return;
+    const home = doc();
+    const inside = (el: Element | null | undefined): boolean => Boolean(el?.closest(`[data-pu-menu="${menuId}"]`));
+    return watchPlace(home?.defaultView, {
+      at: standsAt,
+      point,
+      own: inside,
+      gone: () => close(inside(home?.activeElement) ? 'back' : 'away'),
+      along: () => setAlong((n) => n + 1),
+    });
+  }, [open, menuId, touch, anchorKey]);
+
+  // As it closes by any other way than a press outside (its owner set open to false), focus left inside it goes back to
+  // what had it.
   useEffect(() => {
     if (!open) return;
     closing.current = null;
     const home = doc();
     const view = home?.defaultView;
-    // A sheet is not a thing placed beside its anchor: a scroll behind it or a turn of the phone leaves it open.
-    const stop = touch ? () => {} : watchViewport(view, (event) => {
-      const target = event.target as Element | null;
-      if (event.type === 'scroll' && typeof target?.closest === 'function' && target.closest(`[data-pu-menu="${menuId}"]`)) return;
-      const inside = home ? home.activeElement?.closest?.(`[data-pu-menu="${menuId}"]`) : null;
-      close(inside ? 'back' : 'away');
-    });
     // The window losing focus (to another application or window) closes it, and focus goes back as on Esc, so the
     // control is in hand when the window comes back. An element's blur is not the window's; and a frame inside the
     // page taking focus blurs the window too, but the document still has focus then: read on the next turn.
@@ -504,7 +518,6 @@ export function Menu(props: MenuProps): JSX.Element {
     return () => {
       clearTimeout(blurTimer);
       view?.removeEventListener('blur', windowBlur);
-      stop();
       if (home && closing.current === null && focusIsIn(home, null)) returnFocus(home, opener.current);
     };
     // close and giveBack read refs only.
@@ -527,14 +540,9 @@ export function Menu(props: MenuProps): JSX.Element {
     return guard.off;
   }, [open]);
 
-  const scopeFrom = (): Element | null => {
-    if (triggerEl.current) return triggerEl.current;
-    if (anchor && 'current' in anchor) return anchor.current;
-    if (anchor) return anchor.from ?? doc()?.elementFromPoint?.(anchor.x, anchor.y) ?? opener.current.element;
-    return opener.current.element;
-  };
+  const scopeFrom = (): Element | null => openedAt() ?? opener.current.element;
   const anchorEdges = (): Edges | null => {
-    if (anchor && !('current' in anchor)) return pointEdges(anchor);
+    if (point) return pointEdges(point);
     const el = anchorElement(anchor) ?? triggerEl.current;
     return el ? edgesOf(el) : null;
   };
@@ -545,12 +553,12 @@ export function Menu(props: MenuProps): JSX.Element {
         entries: items,
         level: 0,
         anchor: anchorEdges,
-        anchorKey: anchor && !('current' in anchor) ? `${anchor.x},${anchor.y}` : '',
+        anchorKey: `${anchorKey} ${along}`,
         opener: () => triggerEl.current ?? opener.current.element ?? scopeFrom(),
         scopeFrom,
         side,
         align,
-        gap: anchor && !('current' in anchor) ? 2 : 6,
+        gap: point ? 2 : 6,
         label,
         minWidth,
         loading,

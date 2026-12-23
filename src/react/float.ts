@@ -4,6 +4,7 @@
 // scale it), stand where placement says, and hear the window scroll or change size while it is open. Floating parts
 // are drawn at the end of the body, outside the region that opened them, so a theme, a density, a direction or a
 // language set on that region would otherwise not reach them.
+import { COARSE } from './density.ts';
 import { placeBeside, type Edges, type Placement, type Request } from './place.ts';
 
 /** The attributes a region sets for everything inside it, carried onto a floating part. */
@@ -122,6 +123,66 @@ export function watchViewport(view: Window | null | undefined, heard: (event: Ev
     view.removeEventListener('resize', heard);
   };
 }
+
+/** What an open part stands at, and what becomes of the part as that goes. */
+export type Standing = {
+  /** The thing it stands beside, asked anew each time: it may have been drawn again meanwhile. */
+  at(): Element | null | undefined;
+  /** Where it stands on that thing, when it was opened at a point and not beside the whole of it. */
+  point?: { x: number; y: number } | null;
+  /** Whether what scrolled is the part itself. */
+  own?(scrolled: Element): boolean;
+  /** It stands at nothing any more. */
+  gone(): void;
+  /** The browser has moved the page a little by itself: the part goes along with what it stands at. */
+  along?(): void;
+};
+
+/**
+ * What a scroll is to a part that stands beside something: nothing, unless it carried that thing off (or went on inside it,
+ * under the part's own point). So a list that keeps to its end and a panel that goes to its top by themselves leave alone
+ * what stands elsewhere. Another size of the window always counts.
+ *
+ * On a touch screen the browser itself moves the page a little, or changes the window's height, as its bar or the keyboard
+ * comes and goes. The part goes along then, for as long as what it stands at is in sight.
+ */
+export function watchPlace(view: Window | null | undefined, { at, point, own, gone, along = gone }: Standing): () => void {
+  if (!view) return () => {};
+  const finger = view.matchMedia?.(COARSE).matches;
+  const wide = view.innerWidth;
+  const stands = (): Edges | null => {
+    const el = at();
+    return el ? edgesOf(el) : null;
+  };
+  let stood = stands();
+  let frame = 0;
+  /** Tells what becomes of the part, if what it stands at has moved. `page`: the browser may have done it by itself. */
+  const ask = (moved: boolean, page: boolean | undefined): void => {
+    const now = stands();
+    if (!moved && stood && now && Math.abs(now.top - stood.top) < 1 && Math.abs(now.left - stood.left) < 1) return;
+    stood = now;
+    if (page && now && now.bottom > 0 && now.top < view.innerHeight) along();
+    else gone();
+  };
+  const stop = watchViewport(view, (event) => {
+    const inner = (event.target as Node).nodeType === 1 ? (event.target as Element) : null;
+    if (inner && own?.(inner)) return;
+    const sized = event.type === 'resize';
+    const page = finger && (sized ? view.innerWidth === wide : !inner);
+    ask(sized || Boolean(inner && point && at()?.contains(inner) && holds(edgesOf(inner), point)), page);
+    // And once more in the frame: it may stand on something that a script moves along a moment later.
+    frame ||= view.requestAnimationFrame(() => {
+      frame = 0;
+      ask(false, page);
+    });
+  });
+  return () => {
+    view.cancelAnimationFrame(frame);
+    stop();
+  };
+}
+
+const holds = (edges: Edges, { x, y }: { x: number; y: number }): boolean => x >= edges.left && x <= edges.right && y >= edges.top && y <= edges.bottom;
 
 /** Calls `changed` when any of the elements changes size, until the returned function is called. */
 export function watchSize(elements: readonly (Element | null | undefined)[], changed: () => void): () => void {

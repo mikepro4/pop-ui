@@ -3,11 +3,11 @@
 // control, at once on focus from the keyboard, never on a touch. It wraps its one child, giving it a ref and, while
 // it shows, an accessible description (no element of its own round the child, no handler of the child replaced): it
 // hears the control through listeners on the control itself. It draws itself at the end of the body, beside the
-// control on the side asked for or the one that fits, takes no press, and goes with Esc, a press, a scroll or a
-// change of the window's size.
+// control on the side asked for or the one that fits, takes no press, and goes with Esc, a press, a scroll that moves its
+// control or a change of the window's size.
 import { cloneElement, createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactElement, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { edgesOf, followScope, isRtl, standBeside, watchViewport } from './float.ts';
+import { edgesOf, followScope, isRtl, standBeside, watchPlace } from './float.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { useLayer } from './layers.ts';
 import { joinRefs, useBrowserLayoutEffect, type Align, type Side } from './parts.ts';
@@ -160,7 +160,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   }, [disabled]);
 
   // While it shows it is counted for the row, sits on the layer stack (Esc reaches it first; it holds no press) and
-  // goes when anything scrolls or the window changes size.
+  // goes when its control is scrolled from under it or the window changes size.
   // Forced open (`open`), Esc does not close it: then it leaves Esc to the layers below and the application.
   useLayer(
     shown,
@@ -173,10 +173,15 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     },
     () => control.current?.ownerDocument,
   );
+  const [along, setAlong] = useState(0);
   useEffect(() => {
     if (!shown) return;
     row.showing += 1;
-    const stop = watchViewport(control.current?.ownerDocument.defaultView, () => setAsked(false));
+    const stop = watchPlace(control.current?.ownerDocument.defaultView, {
+      at: () => control.current,
+      gone: () => setAsked(false),
+      along: () => setAlong((n) => n + 1),
+    });
     return () => {
       stop();
       row.showing -= 1;
@@ -194,7 +199,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     const { top, bottom } = edgesOf(((side === 'top' || side === 'bottom') && at.closest(`[${TIP_CLEARS}]`)) || at);
     standBeside(el, { ...edgesOf(at), top, bottom }, { side: sideOf(side, isRtl(at)), align, gap: 8, ...(fallback ? { fallback, flip: false } : {}) });
     return stop;
-  }, [shown, label, keys, otherKeys, words, side, align, fallback]);
+  }, [shown, label, keys, otherKeys, words, side, align, fallback, along]);
 
   const theirs = (children.props ?? {}) as { ref?: Ref<HTMLElement>; 'aria-describedby'?: string };
   const ref = useMemo(() => joinRefs(control, theirs.ref), [theirs.ref]);
