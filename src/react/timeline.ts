@@ -457,11 +457,18 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     root.current?.style.setProperty('--pu-timeline-at', `${xOf(t, live.current.pps)}px`);
     bus.tell(t);
   }, [bus]);
+  // Folded in the middle of a pinch, the lanes will be as near when they are back: what would hear its end goes with them.
+  useBrowserLayoutEffect(() => {
+    if (bare && pinch.current) pinchEnd();
+  }, [bare]);
+  // How near they are drawn is outside React until it is told: a moment given anew, as it plays, leaves that as it is.
   useBrowserLayoutEffect(() => {
     live.current.pps = pps;
     live.current.names = box.names;
     live.current.zoom = zoom;
     sheet.current?.style.setProperty('--pu-timeline-pps', `${pps}px`);
+  }, [pps, box.names, zoom, bare]);
+  useBrowserLayoutEffect(() => {
     if (!live.current.scrubbing) show(props.time);
   }, [props.time, pps, box.names, zoom]);
   // Whoever maps the lanes hears them where they come to rest and, outside React, as they scroll and zoom.
