@@ -105,6 +105,7 @@
     "--pu-curves-grid-strong",
     "--pu-curves-list",
     "--pu-curves-pad",
+    "--pu-curvesview-fold",
     "--pu-danger",
     "--pu-danger-soft",
     "--pu-danger-soft-hover",

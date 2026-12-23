@@ -47,6 +47,7 @@ export const SHEETS = [
   'components/spring-pad.css',
   'components/stagger-pad.css',
   'components/curve-editor.css',
+  'components/curves-view.css',
   'components/transport.css',
   'components/timeline.css',
   'components/beats.css',

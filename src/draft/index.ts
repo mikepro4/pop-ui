@@ -215,6 +215,12 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+
+// The curves of a Timeline's values, in place of its rows and in their lanes: the curve editor (in the react entry)
+// under the timeline's own ruler, playhead and zoom.
+export { CurvesView } from '../react/curves-view.ts';
+export type { CurvesViewProps } from '../react/curves-view.ts';
+
 // The whole film: its scenes on one strip under their acts, in a Timeline in place of its rows or alone; where a
 // moment stands on that strip, as pure functions; and the whole length as a map with a window over the part in view, of
 // a film's scenes, of a Timeline's lanes or of your own. Their words are SCENES_MESSAGES, replaced through

@@ -16,6 +16,7 @@ import { ColourValue } from './colour-value.ts';
 import { Confirm } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { CurveEditor } from './curve-editor.ts';
+import { CurvesView } from './curves-view.ts';
 import { Dialog } from './dialog.ts';
 import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
@@ -89,6 +90,7 @@ const STAGES: Stage[] = [
   { part: 'StaggerPad, its curve', files: ['stagger-pad.ts'], at: '.pu-staggerpad .pu-bezierpad__handle', menu: '.pu-staggerpad .pu-bezierpad__pad', tree: () => h(StaggerPad, { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop }) },
   { part: 'CurveEditor', files: ['curve-editor.ts'], keyboard: true, at: '.pu-curves [data-pu-key]', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, defaultSelected: ['b'], onCommit: noop }) },
   { part: 'CurveEditor, its ground', files: ['curve-editor.ts'], at: '.pu-curves [data-pu-key]', menu: '.pu-curves__svg', tree: () => h(CurveEditor, { tracks: TRACKS, length: 2.4, fps: 24, onCommit: noop }) },
+  { part: 'CurvesView in a Timeline', files: ['curve-editor.ts', 'timeline.ts', 'transport.ts'], keyboard: true, at: '.pu-curves [data-pu-key]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1.5, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }] } as never, h(Timeline.Ruler), h(Timeline.Transport, { playing: false, onPlay: noop, loop: false, onLoop: noop }), h(CurvesView, { tracks: TRACKS, defaultSelected: ['b'], onCommit: noop })) },
   { part: 'Timeline, a key', files: ['timeline-lines.ts', 'timeline.ts'], at: '[data-pu-key="b"]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], defaultSelected: ['b'], onKeysCommit: noop } as never) },
   { part: 'Timeline, a lane', files: ['timeline-lines.ts'], at: '[data-pu-key="b"]', menu: '[data-pu-lane]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop } as never) },
   { part: 'Timeline, a bar', files: ['timeline-lines.ts'], at: '[data-pu-key="b"]', menu: '[data-pu-bar]', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [BAR, { kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' })] } as never) },

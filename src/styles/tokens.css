@@ -250,6 +250,8 @@
     --pu-easelibrary-tile: 148px;
     --pu-curves-pad: 16px;
     --pu-curves-list: 196px;
+    /* The curves in a timeline: under this height of its body the values, the foot and the library fold. */
+    --pu-curvesview-fold: 196px;
     /* The spring's pad: its picture's height at 320 px wide (its shape kept, and never over twice this tall), the most
        it takes of the window's height (as the pictures of Lights and Focus, which take every touch too), and the dot
        that runs along it. The lines of 0 and 1 follow the theme (the last rule of scopes.css). */

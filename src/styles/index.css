@@ -35,6 +35,7 @@
 @import "./components/spring-pad.css";
 @import "./components/stagger-pad.css";
 @import "./components/curve-editor.css";
+@import "./components/curves-view.css";
 @import "./components/transport.css";
 @import "./components/timeline.css";
 @import "./components/beats.css";

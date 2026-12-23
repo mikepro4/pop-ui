@@ -95,6 +95,8 @@ export type EaseMessages = {
   speed: string;
   squeezed: string;
   noKeys: (name: string) => string;
+  /** The curves in a timeline too low for all of them: what is folded and, where its top edge is dragged, how to see it. */
+  foldedCurves: (edge: boolean) => string;
   /** A keyframe: "Opacity, keyframe at 0.70 seconds, 100%, Curve". */
   keyAt: (row: string, seconds: string, value: string, kind: string) => string;
   /** The segment in hand: "Opacity 0 to 100 % · 0.20 to 0.70 s". */
@@ -199,6 +201,7 @@ export const EASE_MESSAGES: EaseMessages = {
   speed: 'Speed',
   squeezed: 'Squeezed to land on the keyframe',
   noKeys: (name) => `No keyframes: press K on ${name} to add one`,
+  foldedCurves: (edge) => `The values, the numbers and the easings are folded: ${edge ? 'drag the top edge up' : 'they need more height'}`,
   keyAt: (row, seconds, value, kind) => `${row}, keyframe at ${seconds} seconds, ${value}, ${kind}`,
   segment: (name, from, to, unit, start, end) => `${name} ${from} to ${to}${unit ? ` ${unit}` : ''} · ${start} to ${end} s`,
   segmentSaid: (what, name, start, end) => `${what}, ${name} ${start} to ${end} seconds`,

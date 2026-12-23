@@ -146,6 +146,7 @@ export const TOKENS = [
   '--pu-easelibrary-tile',
   '--pu-curves-pad',
   '--pu-curves-list',
+  '--pu-curvesview-fold',
   '--pu-springpad-graph',
   '--pu-springpad-graph-most',
   '--pu-springpad-dot',

@@ -1,0 +1,146 @@
+/*
+ * CurvesView: the curve editor in a Timeline's lanes. No panel of its own: its parts stand in the timeline's columns,
+ * on the timeline's ground, parted by hairlines, with nothing between them and the timeline's edges.
+ *
+ *   the names' column    Value and Speed and the library's button, the tools, then the values: rows of 28 px, each with
+ *                        its eye, its tint, its name and what it is at the playhead
+ *   beside it            the easing library, 236 px of the lanes, when it is open
+ *   the lanes            the graph, under the ruler and the playhead: 12 px in at both ends, 18 px of room above and
+ *                        below the curves
+ *   under the graph      the foot: the segment in hand, its easing, its numbers
+ *
+ * The column, the library and the foot stay in view while the lanes scroll under them, over the playhead's line (the
+ * layers are the timeline's: lanes 0, overlay 1, names 3).
+ *
+ *   folded    under 196 px (--pu-curvesview-fold) the values, the library and the foot go, a line in the values' place
+ *             says so, and the graph has the whole height
+ *   empty     the value in hand has no keys: how to add one, in the middle of what is seen of the lanes
+ *
+ * Under a finger nothing of it is drawn: the timeline keeps its rows.
+ */
+
+@layer pop-ui.components {
+  .pu-curves[data-lanes] {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: var(--pu-timeline-names) var(--pu-timeline-dock) minmax(0, 1fr);
+    overflow: visible;
+    /* Its own lengths are the timeline's: cqi, and the widths its foot gives way at, are of that container. */
+    container-type: normal;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .pu-curves__side,
+  .pu-curves[data-lanes] .pu-curves__library {
+    position: sticky;
+    z-index: 3;
+    grid-row: 1 / -1;
+    min-height: 0;
+    background: var(--pu-ground-panel);
+  }
+
+  .pu-curves__side {
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    grid-column: 1;
+    overflow: hidden;
+  }
+
+  .pu-curves__side::after {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--pu-hairline);
+    background: var(--pu-line);
+    content: "";
+  }
+
+  .pu-curves[data-lanes] .pu-curves__library {
+    left: var(--pu-timeline-names);
+    display: flex;
+    grid-column: 2;
+  }
+
+  /* The tools go on under Value and Speed, as many in a line as the column has room for. */
+  .pu-curves__side .pu-curves__head {
+    justify-content: space-between;
+    padding: 0 var(--pu-space-1) 0 var(--pu-space-2);
+  }
+
+  .pu-curves__side .pu-curves__tools {
+    --pu-iconbutton: 24px;
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0 var(--pu-space-1) 6px;
+  }
+
+  .pu-curves__side .pu-curves__tools .pu-curves__divider {
+    margin: 0 3px;
+  }
+
+  .pu-curves[data-lanes] .pu-curves__list {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    background: linear-gradient(var(--pu-line), var(--pu-line)) top / 100% 1px no-repeat;
+  }
+
+  .pu-curves__value-now {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .pu-curves__folded {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: var(--pu-space-1) var(--pu-space-3) var(--pu-space-2) var(--pu-space-3);
+    overflow: hidden auto;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  .pu-curves[data-lanes] .pu-curves__graph {
+    grid-row: 1;
+    grid-column: 3;
+    min-height: 0;
+  }
+
+  .pu-curves[data-lanes] .pu-curves__svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  /* As wide as what is seen of the lanes, and staying there while they scroll. */
+  .pu-curves[data-lanes] :is(.pu-curves__empty, .pu-curves__foot) {
+    position: sticky;
+    left: calc(var(--pu-timeline-names) + var(--pu-timeline-dock));
+    width: calc(100cqi - var(--pu-timeline-names) - var(--pu-timeline-dock));
+  }
+
+  .pu-curves[data-lanes] .pu-curves__empty {
+    height: 100%;
+    color: var(--pu-ink-2);
+  }
+
+  .pu-curves[data-lanes] .pu-curves__foot {
+    z-index: 3;
+    grid-row: 2;
+    grid-column: 3;
+    justify-self: start;
+    background:
+      linear-gradient(var(--pu-line), var(--pu-line)) top / 100% 1px no-repeat,
+      var(--pu-ground-panel);
+  }
+}
