@@ -3,7 +3,7 @@
 // keys that are not the page's too, its form under a finger, one over another, its words, and a server's markup.
 import { contextMenu, dom, hearEsc, key, pointer, wheel } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
-import { runFrame, useTestClock } from './clock.test-helper.ts';
+import { FRAME_MS, runFrame, runFrames, useTestClock } from './clock.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
@@ -38,6 +38,12 @@ const count = (selector: string): number => dom.document.querySelectorAll(select
 const dialog = () => q('[data-pu-dialog]');
 const active = () => dom.document.activeElement as HTMLElement;
 const pass = (ms: number) => act(async () => mock.timers.tick(ms));
+/** It has been seen for this long, by the page's clock and by its timers. */
+const seenFor = (ms: number) =>
+  act(async () => {
+    runFrames(FRAME_MS + ms);
+    mock.timers.tick(ms);
+  });
 
 /** How tall things are, by their class: nothing is laid out here. And every size watched, told at once by `changed`. */
 function sizes(tall: Record<string, (el: HTMLElement) => number>): { changed(): void; stop(): void } {
@@ -771,7 +777,7 @@ test('closed by the application while the keyboard is in something opened from i
 test('a click whose press began while something modal stood over the dialog is no press on it', async () => {
   const log: unknown[] = [];
   opened({ log });
-  await pass(IN_FLIGHT_MS);
+  await seenFor(IN_FLIGHT_MS);
   // As a finger's tap goes: under a modal overlay the dialog takes no press, the overlay closes as the finger lands, and
   // the click is given to what is there once it has lifted.
   const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 40 };
@@ -838,7 +844,7 @@ test('a finger already down as it comes answers nothing as it lifts, wherever it
   assert.deepEqual(['#save', '.pu-dialog__close', '#name', '.pu-dialog__scrim'].map((on) => lifts(q(on))), [true, true, true, true]);
   assert.deepEqual(log, []);
   assert.equal(dialog().getAttribute('data-state'), 'open');
-  await pass(IN_FLIGHT_MS);
+  await seenFor(IN_FLIGHT_MS);
   down(q('#name'));
   assert.equal(lifts(q('#name')), false, 'a press of its own puts the caret where it lands');
   down(q('#save'));
@@ -855,10 +861,14 @@ for (const density of ['compact', 'touch'] as const)
     const log: unknown[] = [];
     const scrim = density === 'touch' ? '.pu-sheet__scrim' : '.pu-dialog__scrim';
     const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 700, detail: 1, pointerId: 6 };
+    /** When it was seen first, and how long after it (or before) a finger goes down, whenever that is heard. */
+    let seen = 0;
+    let after = 0;
+    const timed = (event: Event) => Object.defineProperty(event, 'timeStamp', { value: seen + after });
     /** A press as a browser tells it: whether its touch and the mousedown made up after it were let be. */
     const taps = (from: Element, to: Element, pointerType = 'touch') => {
-      fire(from, new dom.PointerEvent('pointerdown', { ...at, pointerType }));
-      const touch = new dom.Event('touchstart', { bubbles: true, cancelable: true });
+      fire(from, timed(new dom.PointerEvent('pointerdown', { ...at, pointerType })));
+      const touch = timed(new dom.Event('touchstart', { bubbles: true, cancelable: true }));
       if (pointerType === 'touch') fire(from, touch);
       fire(to, new dom.PointerEvent('pointerup', { ...at, pointerType }));
       const made = new dom.MouseEvent('mousedown', at);
@@ -869,7 +879,7 @@ for (const density of ['compact', 'touch'] as const)
     /** Whether a touch is asked to do nothing by itself. */
     const stopped = (on: Element, cancelable = true) => {
       let asked = false;
-      const touch = new dom.Event('touchstart', { bubbles: true, cancelable });
+      const touch = timed(new dom.Event('touchstart', { bubbles: true, cancelable }));
       touch.preventDefault = () => void (asked = true);
       fire(on, touch);
       return asked;
@@ -877,20 +887,30 @@ for (const density of ['compact', 'touch'] as const)
     const heard = attachedListeners();
     const listens = () => heard.byType()['document touchstart'];
     const m = mount(h(Page, { log, density, start: true, keep: true }));
-    await pass(30);
+    // A page busy as it comes, for longer than a finger is on its way: it is there, and nobody has seen it yet.
+    seen = performance.now();
+    after = 400;
+    assert.deepEqual(taps(q('#save'), q('#save')), [false, false], 'before its first frame');
+    act(runFrame);
+    seen = performance.now();
+    // Busy again, it hears a second later what is pressed.
+    act(() => runFrames(1000));
+    after = -200;
+    assert.deepEqual(taps(q('#save'), q('#save')), [false, false], 'down before its first frame, and heard after it');
+    after = 30;
     assert.deepEqual(taps(q('.pu-dialog__text'), q('#save')), [true, false]);
     assert.deepEqual(taps(q('#save'), q('#save')), [false, false]);
     assert.deepEqual(taps(q(scrim), q(scrim)), [true, false]);
     assert.deepEqual(taps(q('#save'), q('#save'), 'pen'), [true, false]);
-    await pass(IN_FLIGHT_MS - 31);
+    after = IN_FLIGHT_MS - 1;
     assert.deepEqual([q('#save'), q('.pu-dialog__text'), q('#other')].map((on) => stopped(on)), [true, false, false], 'on its words it may scroll, and beside it is not its own');
     assert.equal(stopped(q('#save'), false), false, 'nor is one that cannot be');
-    assert.deepEqual(taps(q('.pu-dialog__close'), q('.pu-dialog__close')), [false, false], '349 ms after it came');
+    assert.deepEqual(taps(q('.pu-dialog__close'), q('.pu-dialog__close')), [false, false], '349 ms after it was seen');
     assert.deepEqual(log, []);
-    // A page so busy that its timers are late: the time counts.
-    mock.timers.setTime(Date.now() + 1);
+    // Its timers are late as well: the time counts.
+    after = IN_FLIGHT_MS;
     assert.deepEqual([stopped(q('#save')), listens()], [false, 1]);
-    await pass(0);
+    await pass(IN_FLIGHT_MS);
     assert.equal(listens(), undefined, 'from then on no finger waits for this');
     heard.stop();
     assert.deepEqual(taps(q('#save'), q('#save')), [true, true]);
@@ -909,6 +929,39 @@ for (const density of ['compact', 'touch'] as const)
       assert.deepEqual(log, ['save'], how);
     }
   });
+
+test('after a finger’s tap that was not taken the next is, as quickly as it comes, though a browser counts it as the second of two; a mouse’s presses that go on from the one that opened it are none', async () => {
+  const log: unknown[] = [];
+  const m = mount(null);
+  const again = async (ms: number) => {
+    m.render(null);
+    await pass(SECOND_MS);
+    log.length = 0;
+    m.render(h(Page, { log, start: true, keep: true }));
+    await seenFor(ms);
+  };
+  /** What it has answered once it was pressed so, the browser's count of the presses in one place with it. */
+  const press = (detail: number, pointerType: string) => {
+    const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 700, pointerId: 6, pointerType };
+    fire(q('#save'), new dom.PointerEvent('pointerdown', at));
+    // A touch that was stopped makes no click, and is counted all the same.
+    const touch = new dom.Event('touchstart', { bubbles: true, cancelable: true });
+    if (pointerType === 'touch') fire(q('#save'), touch);
+    if (!touch.defaultPrevented) fire(q('#save'), new dom.PointerEvent('click', { ...at, detail }));
+    return log.length;
+  };
+  for (const by of ['touch', 'pen']) {
+    await again(200);
+    assert.equal(press(1, by), 0, `${by}: too early`);
+    await seenFor(IN_FLIGHT_MS);
+    assert.equal(press(2, by), 1, `${by}: the next`);
+    // Two slow ones, the first of them on what opened it.
+    await again(IN_FLIGHT_MS);
+    assert.deepEqual([press(2, by), press(3, by)], [0, 1], `${by}: the second of the two that opened it, and the next`);
+  }
+  await again(IN_FLIGHT_MS);
+  assert.deepEqual([press(2, 'mouse'), press(3, 'mouse'), press(1, 'mouse')], [0, 0, 1]);
+});
 
 test('Esc beside a tooltip of its own is the dialog’s at once', async () => {
   const log: unknown[] = [];

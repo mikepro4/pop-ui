@@ -41,13 +41,18 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
   const platform = useKeyPlatform();
   const no = useRef<HTMLButtonElement | null>(null);
   const yes = useRef<HTMLButtonElement | null>(null);
+  /** Whether it has had an answer since it opened. */
+  const answered = useRef(false);
+  if (!open) answered.current = false;
   const cancel = props.cancel ?? words.cancel;
   // While it runs again its last error is no longer said, but keeps its room: the buttons stand still, though the
   // application has let go of it.
   const why = useRef(error);
   if (!busy) why.current = error;
   const answer = (said: boolean): void => {
-    if (open && !busy) onAnswer(said);
+    if (!open || busy) return;
+    answered.current = true;
+    onAnswer(said);
   };
   const onKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const press = event.key === 'Enter' || event.key === ' ';
@@ -83,9 +88,10 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
         tone: danger ? 'danger' : 'chosen',
         loading: busy,
         'aria-keyshortcuts': danger ? undefined : ariaKeys('⌘ ↵', platform),
-        // The second press of a double click is no second answer.
+        // The second press of a double click is no second answer. (Of two taps the first may have come too early: a browser
+        // counts it all the same.)
         onClick: (event) => {
-          if (event.detail < 2) answer(true);
+          if (event.detail < 2 || !answered.current) answer(true);
         },
         children: confirm,
       }),

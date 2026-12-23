@@ -172,7 +172,13 @@ type Turn = {
    *  its way as the dialog came; and the last click a pointer made in it. */
   press: { event: PointerEvent; here: boolean } | null;
   click: { event: MouseEvent; at: number } | null;
+  /** Whether a finger's tap has answered nothing in it: the next is one of its own, as quickly as it comes, though a
+   *  browser counts it as the second of two. */
+  tapped: boolean;
 };
+
+/** By a finger, or a pen. */
+const byFinger = (press: PointerEvent | undefined): boolean => press?.pointerType === 'touch' || press?.pointerType === 'pen';
 
 export function Dialog(props: DialogProps): JSX.Element {
   return createElement(DialogBase, props);
@@ -207,6 +213,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       keys: new Map(),
       press: null,
       click: null,
+      tapped: false,
     };
   }
 
@@ -283,27 +290,40 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     if (!el.contains(doc.activeElement)) el.focus({ preventScroll: true });
     const box = scroller(el);
     if (box && box !== doc.activeElement && box.contains(doc.activeElement)) revealIn(box, doc.activeElement as HTMLElement);
-    const came = Date.now();
-    const onItsWay = (): boolean => Date.now() - came < IN_FLIGHT_MS;
+    // From the first frame that shows it to when the finger went down: a busy page draws late, and hears late what was
+    // pressed before there was anything to see.
+    const view = doc.defaultView!;
+    let seen = Infinity;
+    const onItsWay = (event: Event): boolean => event.timeStamp - seen < IN_FLIGHT_MS;
     // A press beside something opened from it (a list, a popover) closes that, and no more: its click is stopped below.
     // What had the keyboard went with it.
     const pressed = (event: PointerEvent): void => {
-      const early = /touch|pen/.test(event.pointerType) && onItsWay();
-      if (turn.current) turn.current.press = { event, here: isHere(event.target) && !early };
+      const mine = turn.current;
+      const here = isHere(event.target);
+      const early = here && byFinger(event) && onItsWay(event);
+      if (mine) {
+        mine.press = { event, here: here && !early };
+        mine.tapped ||= early;
+      }
       setTimeout(stay, 0);
     };
     // Nor does one that answers nothing look taken: no button lights up under it. Anywhere else it scrolls, and pulls the
     // sheet down, as ever.
     const touched = (event: TouchEvent): void => {
-      if (event.cancelable && onItsWay() && isHere(event.target) && (event.target as Element).closest(LIGHTS)) event.preventDefault();
+      if (event.cancelable && onItsWay(event) && isHere(event.target) && (event.target as Element).closest(LIGHTS)) event.preventDefault();
     };
     const deaf = (): void => doc.removeEventListener('touchstart', touched, true);
     doc.addEventListener('pointerdown', pressed, true);
     doc.addEventListener('touchstart', touched, { capture: true, passive: false });
-    const timer = setTimeout(deaf, IN_FLIGHT_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = view.requestAnimationFrame(() => {
+      seen = view.performance.now();
+      timer = setTimeout(deaf, IN_FLIGHT_MS);
+    });
     const stop = holdWheel(doc);
     return () => {
       doc.removeEventListener('pointerdown', pressed, true);
+      view.cancelAnimationFrame(frame);
       clearTimeout(timer);
       deaf();
       stop();
@@ -420,7 +440,8 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       // was heard here; a reader's names none.
       const elsewhere = press ? !press.here : Boolean((event.nativeEvent as PointerEvent).pointerType);
       // The first press of these two opened it; or this one began elsewhere or too early, or closed what stood over it.
-      if ((!mine.click && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
+      if ((!mine.click && !mine.tapped && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
+        mine.tapped ||= byFinger(press?.event);
         event.preventDefault();
         event.stopPropagation();
         return;

@@ -4,7 +4,7 @@
 // scroll, a drag, an input method's word. (This DOM moves no focus by itself: a press here is one that takes none,
 // unless a test says that the browser moves it, at the mousedown, as a browser does.)
 import { dom } from './dom.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { FRAME_MS, frame, runFrames, useTestClock } from './clock.test-helper.ts';
 import { cleanup, mount, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
 import { CONSUMERS, holds, inHold, judge, newProbe, settle, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { measure } from './frame.test-helper.ts';
@@ -1179,7 +1179,10 @@ test('a dialog that comes by itself over what is typed in takes the keyboard: th
       const what = `${kind}, ${consumer}, ${by}`;
       assert.deepEqual(told(), ['commit'], what);
       // Sooner, a finger meant what stood there before.
-      await act(async () => mock.timers.tick(IN_FLIGHT_MS));
+      await act(async () => {
+        runFrames(FRAME_MS + IN_FLIGHT_MS);
+        mock.timers.tick(IN_FLIGHT_MS);
+      });
       await press($('#x'), { by });
       assert.deepEqual(told(), ['commit', 'pressed'], what);
       holds(await judge(probe, { reference: part.end }), what);

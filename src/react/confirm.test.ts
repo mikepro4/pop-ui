@@ -3,7 +3,7 @@
 // time in a page whoever asks, and a no when what asked has gone.
 import { dom, key } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { FRAME_MS, frame, runFrames, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ import { Dialog } from './dialog.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { ListItem } from './list-item.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
 import { CLOSE_MS } from './sheet.ts';
 
 useTestClock();
@@ -115,6 +116,29 @@ test('one press is one answer: ↵ and Space held press once, a double click is 
   assert.deepEqual(log, [true]);
   click(0);
   assert.deepEqual(log, [true, true], 'the keyboard’s press has no count');
+});
+
+test('a finger’s yes that came too early is none, and its next is one, once, though a browser counts it as the second of two', async () => {
+  const log: unknown[] = [];
+  const m = mount(ask({ log }));
+  const tap = (detail: number) => {
+    const at = { bubbles: true, cancelable: true, clientX: 5, clientY: 5, pointerId: 3, pointerType: 'touch' };
+    fire(yes(), new dom.PointerEvent('pointerdown', at));
+    fire(yes(), new dom.PointerEvent('click', { ...at, detail }));
+    return log.length;
+  };
+  act(() => runFrames(200));
+  assert.equal(tap(1), 0);
+  act(() => runFrames(FRAME_MS + IN_FLIGHT_MS));
+  assert.deepEqual([tap(2), tap(3)], [1, 1]);
+  // Asked anew, once its last press has rested, it was said yes to by nobody.
+  m.render(ask({ log, open: false }));
+  await pass(SECOND_MS);
+  m.render(ask({ log }));
+  act(() => runFrames(200));
+  assert.equal(tap(1), 1);
+  act(() => runFrames(FRAME_MS + IN_FLIGHT_MS));
+  assert.deepEqual([tap(2), log], [2, [true, true]]);
 });
 
 test('while it runs the verb turns and no answer is taken; a failure is said over the buttons, taken down as it runs again, and said again', () => {
