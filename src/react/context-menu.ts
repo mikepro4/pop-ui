@@ -304,8 +304,8 @@ const ProviderContext = createContext<Provider | null>(null);
 const SWALLOW_MS = 400;
 const HOLD_MS = 450;
 const HOLD_SLOP = 8;
-/** The scrim of an open sheet (a sheet of lines, a modal sheet). */
-const SCRIM = '.pu-sheet__scrim';
+/** The scrim of an open sheet (a sheet of lines, a modal sheet) or of a dialog. */
+const SCRIM = '.pu-sheet__scrim, .pu-dialog__scrim';
 
 export type ContextMenuProviderProps = {
   registry: MenuRegistry;

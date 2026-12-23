@@ -38,6 +38,9 @@ export type LayerHandlers = {
 /** Written on something inside a layer's surface: Esc is that layer's at once, not a tooltip's shown over it first. */
 export const ESC_BEFORE_TIPS = 'data-pu-esc-before-tips';
 
+/** Written on what stands over every layer and belongs to none (the toasts): a press in it is outside no layer. */
+export const OVER_LAYERS = 'data-pu-over-layers';
+
 type Entry = { read: () => LayerHandlers };
 
 /** What a press on a node has met on its way down the stack: whether a layer heard it as outside it (a tooltip, which any
@@ -68,6 +71,8 @@ type Stack = {
   made: Map<Element, string | null>;
   /** While a modal layer is open: the body's children, watched, so one added later is made inert too. */
   bodyWatch: MutationObserver | null;
+  /** Who is told when a layer opens or closes. */
+  heard: Set<() => void>;
 };
 
 const stacks = new WeakMap<Document, Stack>();
@@ -75,7 +80,7 @@ const stacks = new WeakMap<Document, Stack>();
 function stackFor(doc: Document): Stack {
   let stack = stacks.get(doc);
   if (!stack) {
-    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null };
+    stack = { entries: [], stopListening: null, made: new Map(), bodyWatch: null, heard: new Set() };
     stacks.set(doc, stack);
   }
   return stack;
@@ -112,8 +117,12 @@ function listen(doc: Document, stack: Stack): void {
     const order = stack.entries.slice().reverse();
     const way: Way = { node };
     ways.set(event, way);
+    // (The document itself, pressed by a script, stands in nothing.)
+    const over = (node as Partial<Element>).closest?.(`[${OVER_LAYERS}]`);
     for (const entry of order) {
       const layer = entry.read();
+      // Only the tooltips hear it: any press sends them away.
+      if (over && !layer.passive) continue;
       if (!layer.passive && layer.holds(node)) {
         way.held = entry;
         break;
@@ -188,6 +197,23 @@ function order(stack: Stack): void {
     const el = layer.stack?.() ?? layer.surface();
     if (el && el.style.getPropertyValue('--pu-layer') !== String(index)) el.style.setProperty('--pu-layer', String(index));
   });
+  for (const changed of stack.heard) changed();
+}
+
+/** Calls `changed` whenever a layer opens or closes in `doc`. Returns the way to stop. */
+export function watchLayers(doc: Document, changed: () => void): () => void {
+  const { heard } = stackFor(doc);
+  heard.add(changed);
+  return () => void heard.delete(changed);
+}
+
+/** The layers open in `doc`, the lowest first, tooltips aside: the surface of each, and its place on the stack. */
+export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean; at: number }[] {
+  return (stacks.get(doc)?.entries ?? []).flatMap((entry, at) => {
+    const layer = entry.read();
+    const surface = layer.passive ? null : layer.surface();
+    return surface ? [{ surface, modal: layer.modal === true, at }] : [];
+  });
 }
 
 function join(doc: Document, entry: Entry): () => void {
@@ -255,6 +281,12 @@ export function openedFrom(surface: Element, focused: Element): HTMLElement | nu
     at = i < 0 ? null : (above.splice(i, 1)[0]!.opener?.() ?? null);
   }
   return at as HTMLElement | null;
+}
+
+/** What opened the layer that `node` stands in, when it stands in one that says so: where focus can go once both are gone. */
+export function openedBy(node: Element): Element | null {
+  const layer = stacks.get(node.ownerDocument)?.entries.findLast((entry) => entry.read().surface()?.contains(node));
+  return layer?.read().opener?.() ?? null;
 }
 
 /** How many layers are open in `doc` (for tests, and for a part that defers to an open one). */

@@ -365,6 +365,20 @@
     --pu-range-groove: 4px;
     --pu-range-ring: rgb(0 0 0 / 0.6);
     --pu-range-over: var(--pu-raw-white);
+    /* A dialog: its three widths, each never more than the window less 32, and the room inside its edges. */
+    --pu-dialog-narrow: 400px;
+    --pu-dialog-medium: 480px;
+    --pu-dialog-wide: 640px;
+    --pu-dialog-pad: 20px;
+    /* A toast: its width at most, and the room between two. Its height, what is pressed on it and how far over the
+       window's foot it stands are the scope's (scopes.css). */
+    --pu-toast-most: 480px;
+    --pu-toast-gap: 8px;
+    /* How far past its parent's edges a hung badge reaches. */
+    --pu-badge-over: 4px;
+    /* An empty place's sentence and its picture, at their widest. */
+    --pu-empty-text: 44ch;
+    --pu-empty-picture: 560px;
     /* A talk: the leading of its words, the room between two turns and round them all, the most of its width that what
        the person said takes, the lines a long answer is held at (written by the talk), and how near its end counts as
        being at it. Its size, its lines and how its quiet buttons show change with density (scopes.css). */

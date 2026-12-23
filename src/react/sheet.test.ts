@@ -420,6 +420,37 @@ test('render: peek, half, full and fit (its content measured), modal and not, tu
   same(grab(), null, 'turned: no grabber');
 });
 
+test('a fitted sheet rises at its own height, the home strip in it: no other is ever written on it, the second time neither', async () => {
+  const undo = sizeAll('pu-sheet__inner', 300, 200);
+  const strip = fakeInsets(0, 34);
+  const written: string[] = [];
+  const proto = dom.CSSStyleDeclaration.prototype as unknown as { setProperty(name: string, value: string): void };
+  const { setProperty } = proto;
+  proto.setProperty = function (name: string, value: string) {
+    if (name === '--pu-sheet-h') written.push(value);
+    setProperty.call(this, name, value);
+  };
+  // As focus moves in, the sheet is laid out: the height it has then is the one it would move from.
+  const laid: string[] = [];
+  const onFocus = () => void laid.push(sheet()?.hasAttribute('data-unmeasured') ? 'its content’s' : height());
+  const tree = (detent: 'fit' | 'closed') => h(Sheet, { modal: true, detents: ['fit'], detent, onDetent() {}, title: 'Glow', children: h('button', { onFocus }, 'x') });
+  const m = mount(tree('fit'));
+  assert.deepEqual([...new Set(written)], [`${200 + 16 + 44 + 8 + 8 + 34}px`]);
+  assert.deepEqual(laid, ['its content’s']);
+  assert.equal(sheet()!.hasAttribute('data-unmeasured'), false, 'and its own from then on');
+  m.render(tree('closed'));
+  await wait(400);
+  same(sheet(), null);
+  undo();
+  const now = sizeAll('pu-sheet__inner', 300, 90);
+  written.length = 0;
+  m.render(tree('fit'));
+  assert.deepEqual([...new Set(written)], [`${90 + 16 + 44 + 8 + 8 + 34}px`], 'what it holds is measured anew');
+  proto.setProperty = setProperty;
+  strip();
+  now();
+});
+
 test('drawn at the end of the body with the theme, density, direction and language of where it stands, and kept', () => {
   const m = mount(h('div', { id: 'region', 'data-theme': 'light', 'data-density': 'touch', dir: 'rtl', lang: 'he' }, h(Sheet, { defaultDetent: 'half', children: 'x' })));
   const layer = dom.document.querySelector<HTMLElement>('.pu-sheet-layer')!;

@@ -7,13 +7,16 @@ import { cleanup, mount } from './render.test-helper.ts';
 import { afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { act, createElement as h, type ReactNode } from 'react';
+import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { Confirm } from './confirm.ts';
+import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { CurveEditor } from './curve-editor.ts';
+import { Dialog } from './dialog.ts';
 import { EaseRow } from './ease-row.ts';
 import { Inspector } from './inspector.ts';
 import { ariaKeys } from './key-format.ts';
@@ -26,6 +29,7 @@ import { Popover } from './popover.ts';
 import { Stops } from './stops.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
+import { Toaster, useToast } from './toast.ts';
 import { ValueRow } from './value-row.ts';
 
 afterEach(cleanup);
@@ -37,6 +41,14 @@ const BAR = { kind: 'bar', id: 'bar', name: 'Title', hue: 1, from: 0, to: 2 };
 const NODES = [{ id: 'a', kind: 't', name: 'Title' }, { id: 'g', kind: 't', name: 'Group', children: [{ id: 'b', kind: 't', name: 'Glow' }] }];
 const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture: () => null }));
 const LIGHT = { zoom: 1, x: 0, y: 0, turn: 0, edge: 2, aspect: 16 / 9, reading: 'sequence' as const, sequence: [[0, '#000000'], [1, '#ffffff']] as [number, string][], lights: ['a', 'b'].map((id, i) => ({ id, x: 0.3 + i * 0.3, y: 0.5, rx: 0.2, ry: 0.2, angle: 0, strength: 0.8 })) };
+
+/** Says that something was done as it comes. */
+function Told(): null {
+  const toasts = useToast();
+  useEffect(() => void toasts.show({ title: 'Glow deleted', undo: noop }), []);
+  return null;
+}
+const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } }, menus: { window: ['none'] }, window: 'window' });
 
 type Stage = {
   part: string;
@@ -82,6 +94,9 @@ const STAGES: Stage[] = [
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
+  { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
+  { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
+  { part: 'Toaster', files: ['toast.ts'], at: '.pu-toast .pu-iconbutton', menu: 'none', tree: () => h(Toaster, { children: h(Told) }) },
   { part: 'ChoiceTurn', files: ['choice-turn.ts'], at: '.pu-restoptions__option', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, onKeep: noop, onRefer: noop }) },
   { part: 'ChoiceTurn, Full screen', files: ['choice-turn.ts'], at: '.pu-choice__window .pu-restoptions__option', within: '.pu-choice__window', menu: 'none', tree: () => h(ChoiceTurn, { text: 'Two of them.', options: OPTIONS, full: true, onKeep: noop, onRefer: noop }) },
 ];

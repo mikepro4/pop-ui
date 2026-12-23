@@ -19,7 +19,7 @@ export type { DragAt, PointerDragOptions } from './use-pointer-drag.ts';
 export type { TrackpadOptions, TrackpadPoint } from './use-trackpad.ts';
 export type { TouchViewHandlers, TouchViewOptions } from './use-touch-view.ts';
 export type { LongPressAt, LongPressHandlers, LongPressOptions } from './use-long-press.ts';
-export type { History, HistoryOptions, Step } from './use-history.ts';
+export type { History, HistoryOptions, Step, UndoStep } from './use-history.ts';
 export { Tooltip } from './tooltip.ts';
 export type { TooltipProps } from './tooltip.ts';
 export { Menu } from './menu.ts';

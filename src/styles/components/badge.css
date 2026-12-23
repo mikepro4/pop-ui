@@ -1,0 +1,163 @@
+/*
+ * Badge: a word, a count or a dot on something. A true pill (its ends are half circles whatever the scope's corners are),
+ * as tall as the scope says and never narrower than it is tall, so one figure stands in a circle. Its word is in the middle:
+ * the same room at both sides, and nothing else in the flow. A tone is the pill's soft ground with its words' colour; a
+ * kind, its hue tinted with the words in ink 1; a dot is the words' colour alone.
+ *
+ *   rest       the pill in its tone, its word in the middle; or the dot
+ *   on         hung off its parent's top end and out of the flow, --pu-badge-over past both edges; opaque, so that nothing
+ *              is read through it. A count's foot stands over a word in the middle of its parent, so off a low tab, or a
+ *              bare word, it hangs higher. A longer count keeps the middle that one figure has and grows both ways: it
+ *              cuts neither the word nor what stands beside it
+ *   loading    a still well of its least size
+ *
+ * It takes no state from the pointer. A hung one lets every press through to what it marks, also where the two are
+ * neighbours and not one in the other.
+ */
+
+@layer pop-ui.components {
+  .pu-badge {
+    --pu-badge-fill: var(--pu-fill-2);
+    --pu-badge-ink: var(--pu-ink-2);
+    /* What a hung badge stands on, under its fill: set it where that is not a panel. */
+    --pu-badge-ground: var(--pu-ground-panel);
+
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    block-size: var(--pu-badge-h);
+    min-inline-size: var(--pu-badge-h);
+    max-inline-size: 100%;
+    padding-inline: var(--pu-badge-pad);
+    border-radius: calc(var(--pu-badge-h) / 2);
+    corner-shape: round;
+    background: var(--pu-badge-fill);
+    color: var(--pu-badge-ink);
+    font: var(--pu-weight-label) var(--pu-badge-type) / 1 var(--pu-font-sans);
+    white-space: nowrap;
+
+    &[data-tone="key"] {
+      --pu-badge-fill: var(--pu-key-soft);
+      --pu-badge-ink: var(--pu-key);
+    }
+
+    &[data-tone="info"] {
+      --pu-badge-fill: var(--pu-info-soft);
+      --pu-badge-ink: var(--pu-info);
+    }
+
+    &[data-tone="success"] {
+      --pu-badge-fill: var(--pu-success-soft);
+      --pu-badge-ink: var(--pu-success);
+    }
+
+    &[data-tone="warning"] {
+      --pu-badge-fill: var(--pu-warning-soft);
+      --pu-badge-ink: var(--pu-warning);
+    }
+
+    &[data-tone="danger"] {
+      --pu-badge-fill: var(--pu-danger-soft);
+      --pu-badge-ink: var(--pu-danger);
+    }
+
+    &[data-pu-kind-hue] {
+      --pu-badge-fill: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-kind-tint), transparent);
+      --pu-badge-ink: var(--pu-ink-1);
+    }
+
+    /* A quarter of its height at each side: with one figure the pill is a circle. */
+    &[data-form="count"] {
+      padding-inline: calc(var(--pu-badge-h) / 4);
+      font: var(--pu-weight-title) var(--pu-badge-count) / 1 var(--pu-font-sans);
+      font-variant-numeric: tabular-nums;
+    }
+
+    &[data-form="loading"] {
+      inline-size: var(--pu-badge-h);
+      padding: 0;
+      background: none;
+    }
+
+    &[data-form="dot"] {
+      block-size: var(--pu-badge-dot);
+      min-inline-size: 0;
+      padding: 0;
+      background: none;
+    }
+
+    /* In a line of text a pill's word stands on the line; what has no word stands in the middle of it. */
+    &:is([data-form="dot"], [data-form="loading"]) {
+      vertical-align: middle;
+    }
+
+    &[data-on] {
+      position: absolute;
+      inset-block-start: calc(-1 * var(--pu-badge-over));
+      inset-inline-end: calc(-1 * var(--pu-badge-over));
+      max-inline-size: none;
+      pointer-events: none;
+    }
+
+    &[data-on]:not([data-form="dot"]) {
+      --pu-badge-h: var(--pu-badge-on-h);
+
+      /* Half of the parent, less half of a word's capitals (a third of its type), is where the foot stands. */
+      inset-block-start: min(-1 * var(--pu-badge-over), 50% - var(--pu-type) / 3 - var(--pu-badge-h));
+      inset-inline: calc(100% + var(--pu-badge-over) - var(--pu-badge-h) / 2) auto;
+      background: linear-gradient(var(--pu-badge-fill), var(--pu-badge-fill)) var(--pu-badge-ground);
+      translate: -50% 0;
+
+      &:dir(rtl) {
+        translate: 50% 0;
+      }
+    }
+
+    &[data-on][data-form="loading"] {
+      background: var(--pu-badge-ground);
+    }
+  }
+
+  .pu-badge__word {
+    display: block;
+    min-inline-size: 0;
+    overflow-x: clip;
+    text-overflow: ellipsis;
+    /* Its capitals and figures stand in the middle, not the font's line, which is uneven round them: a pill is so little
+       taller than its word that half a pixel shows. */
+    text-box: trim-both cap alphabetic;
+  }
+
+  .pu-badge__dot {
+    display: block;
+    flex: none;
+    inline-size: var(--pu-badge-dot);
+    block-size: var(--pu-badge-dot);
+    border-radius: var(--pu-radius-round);
+    corner-shape: round;
+    background: var(--pu-badge-ink);
+
+    [data-pu-kind-hue] > & {
+      background: var(--pu-kind, var(--pu-kind-group));
+    }
+  }
+
+  /* A contrast theme takes the fills away: a pill keeps an edge, a dot is the theme's text. Both are drawn as they are
+     written, or the browser lays a plate under the word that rubs out the edge. */
+  @media (forced-colors: active) {
+    .pu-badge.pu-badge:is([data-form="word"], [data-form="count"]) {
+      forced-color-adjust: none;
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .pu-badge > .pu-badge__dot.pu-badge__dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}
