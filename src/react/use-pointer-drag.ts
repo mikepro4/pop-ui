@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { nextGesture } from './gesture.ts';
 import { holdAt, markDragging } from './hold.ts';
+import { dragHasPress, keepTyped } from './typing.ts';
 import type { GestureKind } from './types.ts';
 
 /** A point of a drag, in the element's own CSS pixels (units 'px') or in shares of it (units 'share'). */
@@ -41,6 +42,12 @@ export type PointerDragOptions = {
   disabled?: boolean;
   /** The press, before the slop. */
   onPress?(at: DragAt): void;
+  /**
+   * Whether the travel is this drag's: asked as the slop is passed, before anything else. false leaves it to the browser
+   * (a finger's scroll goes on), and what is typed elsewhere on the page as it is. Anything else begins the drag: a text
+   * still being typed is then kept first, and drawn, so that `onStart` reads what was kept.
+   */
+  accept?(at: DragAt): boolean;
   /** The slop passed. Return false to refuse: nothing is captured and the browser keeps the gesture. */
   onStart?(at: DragAt): boolean | void;
   /** At most once a frame, with the latest point. */
@@ -89,6 +96,8 @@ export type PointerDrag = {
 
 type Live = {
   element: HTMLElement;
+  /** What was pressed: the element, or something in it (a field that is being typed in). */
+  on: Element;
   view: Window;
   pointerId: number;
   pointerType: DragAt['pointerType'];
@@ -140,9 +149,11 @@ function warnTouchAction(element: HTMLElement, view: Window, options: PointerDra
 
 /**
  * Makes a drag engine. `read` gives the latest options on every event, so a component can pass new callbacks on
- * every render without making a new engine. `kind` names its gestures ("drag:7", "scrub:8").
+ * every render without making a new engine. `kind` names its gestures ("drag:7", "scrub:8"). `first` is done before a
+ * drag begins, with what was pressed: what is typed anywhere else is kept (typing.ts); a value with a field of its own
+ * settles that itself.
  */
-export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag'): PointerDrag {
+export function createPointerDrag(read: () => PointerDragOptions, kind: GestureKind = 'drag', first: (pressed: Element) => void = keepTyped): PointerDrag {
   let live: Live | null = null;
   // A second finger that cancelled a drag: its own press must not start one. Forgotten when that finger lifts,
   // wherever it lifts.
@@ -237,6 +248,13 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
 
   /** The drag begins: false when it was refused. */
   const start = (s: Live, at: DragAt): boolean => {
+    if (read().accept?.(at) === false) {
+      finish(s);
+      return false;
+    }
+    first(s.on);
+    // What was kept may have taken the element away.
+    if (live !== s) return false;
     if (read().onStart?.(at) === false) {
       finish(s);
       return false;
@@ -373,6 +391,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
 
     const s: Live = {
       element,
+      on: event.target as Element,
       view,
       pointerId: event.pointerId,
       pointerType,
@@ -401,6 +420,7 @@ export function createPointerDrag(read: () => PointerDragOptions, kind: GestureK
       },
     };
     live = s;
+    dragHasPress(view);
     // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
     // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
     try {

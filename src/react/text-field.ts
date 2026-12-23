@@ -3,7 +3,8 @@
 // a row, a text longer than its field opens beside the panel in a larger one, so the panel never grows.
 //
 // The value contract: typing is one gesture (text-session.ts): inputs as the text changes, one commit at ↵ (⌘ ↵ in a
-// Textarea), ⇥ or leaving, and Esc puts the text back. The larger field is the same session, so its commit comes once.
+// Textarea), ⇥, leaving or a press elsewhere, and Esc puts the text back. The larger field is the same session, so its
+// commit comes once.
 //
 // The keys a text needs are the field's: none of them reaches an application's own keys while a person types.
 import {
@@ -34,7 +35,7 @@ import { useFrameMessages } from './frame-messages.ts';
 import { IconButton } from './icon-button.ts';
 import { keyTiles, useKeyPlatform } from './key-hint.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
-import { MenuHostContext } from './menu-host.ts';
+import { controlAt, MenuHostContext } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
 import { drawIcon, joinRefs, useBrowserLayoutEffect, type IconLike } from './parts.ts';
@@ -131,6 +132,8 @@ type WritingOptions = {
   read?(element: Typed): string;
   /** The focus leaving this session's elements for another of them. */
   stays(to: EventTarget | null): boolean;
+  /** The surface of the larger field, while it is open. */
+  larger?(): Element | null | undefined;
 };
 
 /** Whether the keyboard has gone from a text into a menu over it: a list of lines, or the sheet that holds them under a
@@ -146,7 +149,14 @@ function overIt(to: Element | null, text: Element): boolean {
 function useWriting(props: FieldBaseProps, options: WritingOptions): Writing {
   const { field, row } = options;
   const inRow = row !== null;
-  const session = useTextSession(props, field);
+  const session = useTextSession(props, field, (at) => {
+    const text = field.current;
+    if (!text) return false;
+    if (overIt(at, text) || latest.current.larger?.()?.contains(at)) return true;
+    // The well: its icon, its unit, its own buttons. A control the application put at its end is another.
+    const end = at.closest('.pu-textfield__trailing');
+    return Boolean(text.closest('.pu-textfield__well, .pu-textarea__well')?.contains(at)) && !end?.contains(controlAt(at));
+  });
   const host = useContext(MenuHostContext);
   const messages = useMessages();
   const words = useFrameMessages();
@@ -460,6 +470,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
     // A text with breaks, edited on one line, keeps them where the edit did not reach.
     read: (element) => (element === input.current ? editedLine(text, shown, element.value) : element.value),
     stays: (to) => isOpen.current || (to !== null && (to === input.current || to === large.current)),
+    larger: () => large.current?.closest('.pu-popover, .pu-sheet-layer'),
   });
   const { session, bind } = writing;
   const text = session.text;

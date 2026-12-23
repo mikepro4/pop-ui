@@ -84,7 +84,7 @@ function makeEnds<T>(read: () => Source<T>): GestureEnds<T> & { drop(): void } {
     commit(commit) {
       if (over.includes(commit.gesture)) return undefined;
       finish(commit.gesture);
-      return send(live ? { ...commit, from: live.from } : commit);
+      return send(commit);
     },
     cancel(from, gesture) {
       if (over.includes(gesture)) return;

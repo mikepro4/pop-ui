@@ -53,7 +53,7 @@ export function useTwo(options: TwoOptions): Joined {
   const hold = useCommitHold<Two>(options.view);
   const given = options.value ?? own;
   const value = hold.read(given);
-  // The commit just made, until the next render: a gesture begun before it begins from there.
+  // Where the gesture just ended left the two, until the next render: one begun before it begins from there.
   const fresh = useRef<Two | null>(null);
   fresh.current = null;
   const latest = useRef({ options, given });
@@ -64,7 +64,10 @@ export function useTwo(options: TwoOptions): Joined {
     const { options: o } = latest.current;
     if (o.value === undefined) setOwn(commit.value);
     fresh.current = commit.value;
-    return o.onCommit(commit);
+    const answer: unknown = o.onCommit(commit);
+    // What the application refused has not moved.
+    if (answer === false && o.value !== undefined) fresh.current = commit.from;
+    return answer as void;
   };
   const events: ValueEvents<Two> = {
     onInput: (at, gesture) => latest.current.options.onInput?.(at, gesture),
@@ -132,10 +135,15 @@ export function useTwo(options: TwoOptions): Joined {
           const from = ends.begun() ?? now();
           const two = spread(commit.value, from);
           const result = ends.commit({ value: two, from, gesture: commit.gesture, label: commit.label === label ? latest.current.options.label : resetLabel });
-          latest.current.options.told?.(two, from, who);
+          if (result !== false) latest.current.options.told?.(two, from, who);
           return result as void;
         },
-        onCancel: (_from, gesture) => ends.cancel(latest.current.given, gesture),
+        onCancel: (_from, gesture) => {
+          const began = ends.begun();
+          ends.cancel(latest.current.given, gesture);
+          // An application that drew its inputs has them until it draws again.
+          if (began) fresh.current = began;
+        },
         core: {
           before: () => (tools.settleOthers(who) ? pick(now()) : undefined),
           busy: () => [...joined.current].some(([name, v]) => name !== who && v.dragged()),

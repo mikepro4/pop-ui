@@ -426,6 +426,78 @@ test('a letter that never landed, however long ago it was sent: the page’s own
   assert.ok(finding(), 'it is the page’s, however long the search had been open');
 });
 
+/** A letter typed, and Esc 100 ms before it lands: a store 2 s late, whose letter then stands 1.9 s before its clearing. */
+async function lateLetter(): Promise<(ms: number) => void> {
+  const pass = clock();
+  mount(h(Page, { late: 2000 }));
+  press(findButton());
+  await typeInto(field()!, 'g');
+  pass(1900);
+  typeKey(field()!, 'Escape');
+  pass(100 + WAY_MOST + LATE_MOST - 50);
+  assert.ok(!finding(), 'the letter landed, and may be on its way still');
+  pass(50);
+  assert.ok(finding(), 'it stood too long: taken for the page’s own');
+  return pass;
+}
+
+test('a store 2 s late: the search that opened by itself after Esc closes again as the clearing lands', async () => {
+  const pass = await lateLetter();
+  pass(450);
+  assert.ok(finding(), 'the letter stands until then');
+  pass(50);
+  assert.ok(!finding(), 'closed as the clearing landed');
+  assert.ok(doc.getElementById('row-design'));
+  pass(5000);
+  assert.ok(!finding(), 'and it stays closed');
+  act(() => setQueryFrom('g'));
+  assert.ok(finding(), 'a query of the page’s own opens it at once');
+  act(() => setQueryFrom(''));
+  assert.ok(finding(), 'and is the page’s to clear');
+});
+
+test('a store 2 s late: typed in or gone into since it opened by itself, the search stays as the clearing lands', async () => {
+  let pass = await lateLetter();
+  act(() => field()!.focus());
+  await typeInto(field()!, 'gl');
+  act(() => field()!.blur());
+  pass(500);
+  assert.ok(finding(), 'typed in');
+  pass(1500);
+  assert.ok(doc.getElementById('hit'), 'and what was typed is found');
+  cleanup();
+  mock.timers.reset();
+  mock.restoreAll();
+  pass = await lateLetter();
+  act(() => field()!.focus());
+  pass(500);
+  assert.ok(finding(), 'the keyboard is in it');
+  same(active(), field());
+});
+
+test('a store 3 s late: two letters land one after the other in the search that opened by itself, and it closes as the clearing does; not when the page gave a query of its own meanwhile', async () => {
+  for (const own of [false, true]) {
+    const pass = clock();
+    mount(h(Page, { late: 3000 }));
+    press(findButton());
+    await typeInto(field()!, 'g');
+    pass(1800);
+    await typeInto(field()!, 'gl');
+    pass(1000);
+    typeKey(field()!, 'Escape');
+    pass(200 + WAY_MOST + LATE_MOST);
+    assert.ok(finding(), 'the first letter stood too long');
+    pass(500);
+    assert.equal(doc.getElementById('hit')?.textContent, 'results of gl', 'the second lands on it');
+    if (own) act(() => setQueryFrom('size'));
+    pass(900);
+    assert.equal(finding(), own);
+    cleanup();
+    mock.timers.reset();
+    mock.restoreAll();
+  }
+});
+
 test('Esc before a letter has landed: a query of the page’s own opens the search after it, one of the letters sent a moment later', async () => {
   clock();
   waiting.length = 0;

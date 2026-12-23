@@ -314,7 +314,9 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // pinch kept from its start, Esc on a held arrow and the late commit of an ended gesture: 64407 measured (61584
     // with the sheet forms alone, 59473 before them). About a tenth of room. Then the hold of a late store's commits, one
     // commit or one cancel a gesture, a cancel's value decided as its gesture begins, and the ends of a run of keys: 66331 measured.
-    Lights: 70900,
+    // What its numbers hold is kept by a press elsewhere (typing.ts, 1.0 kB for a part with a typed field, 0.2 for one with
+    // none) and a refusal carries nothing on: 71393 measured, 70154 before.
+    Lights: 78500,
     Button: 6400,
   };
   for (const [name, budget] of Object.entries(budgets)) {
@@ -375,8 +377,9 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before).
-    Menu: 20600,
+    // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
+    // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before.
+    Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
     Popover: 27300,
@@ -452,7 +455,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // The window of a long list: 1705 measured.
     'react/index.js': { useVirtualRows: 1900 },
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
-    'draft/index.js': { LayerRow: 28100, Layers: 38400, LayersRail: 32200 },
+    // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
+    // it. Its ceiling is held close over that, not a tenth.
+    'draft/index.js': { LayerRow: 28100, Layers: 38700, LayersRail: 32200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
