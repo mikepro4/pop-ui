@@ -463,31 +463,35 @@ export function usePointerDrag<E extends HTMLElement = HTMLElement>(
   options: PointerDragOptions,
 ): { ref: (element: E | null) => void; cancel(): void } {
   const latest = useLatest(options);
-  const [drag] = useState(() => createPointerDrag(() => latest.current));
+  const [{ drag, hears, held }] = useState(() => {
+    const drag = createPointerDrag(() => latest.current);
+    // The same functions for as long as the drag is there: an element that takes the ref again without having let go of it
+    // (a ref joined with another by hand, at every draw) hears each event once all the same.
+    const hears = Object.entries({
+      pointerdown: (event: PointerEvent) => drag.press(event, event.currentTarget as HTMLElement),
+      pointermove: drag.move,
+      pointerup: (event: PointerEvent) => drag.release(event),
+      pointercancel: drag.abort,
+      lostpointercapture: drag.lost,
+    }) as [string, EventListener][];
+    return { drag, hears, held: new WeakSet<E>() };
+  });
   useEffect(() => () => drag.dispose(), [drag]);
   const ref = useCallback(
     (element: E | null) => {
       if (!element) return;
-      const down = (event: PointerEvent): void => drag.press(event, element);
-      const move = (event: PointerEvent): void => drag.move(event);
-      const up = (event: PointerEvent): void => drag.release(event);
-      const abort = (event: PointerEvent): void => drag.abort(event);
-      const lost = (event: PointerEvent): void => drag.lost(event);
-      element.addEventListener('pointerdown', down);
-      element.addEventListener('pointermove', move);
-      element.addEventListener('pointerup', up);
-      element.addEventListener('pointercancel', abort);
-      element.addEventListener('lostpointercapture', lost);
+      held.add(element);
+      for (const [type, hear] of hears) element.addEventListener(type, hear);
       return () => {
-        element.removeEventListener('pointerdown', down);
-        element.removeEventListener('pointermove', move);
-        element.removeEventListener('pointerup', up);
-        element.removeEventListener('pointercancel', abort);
-        element.removeEventListener('lostpointercapture', lost);
-        drag.dispose();
+        held.delete(element);
+        for (const [type, hear] of hears) element.removeEventListener(type, hear);
+        // Let go of and taken again in one draw, by a ref that is new each time: the hand is still on it, and the drag goes on.
+        queueMicrotask(() => {
+          if (!held.has(element)) drag.dispose();
+        });
       };
     },
-    [drag],
+    [drag, hears, held],
   );
   return { ref, cancel: drag.cancel };
 }

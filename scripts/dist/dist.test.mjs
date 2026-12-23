@@ -322,8 +322,8 @@ test('the picture’s parts from the built package, bundled and minified (React 
     Lights: 78500,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
     // none: 6486 measured, 6369 before. Each press that its keys name is told to a screen reader by itself, from the
-    // matcher's own names: 7044 measured.
-    Button: 7600,
+    // matcher's own names: 7044 measured. A ref let go of as it asks to be: 7573.
+    Button: 8200,
   };
   for (const [name, budget] of Object.entries(budgets)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -624,8 +624,9 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
     // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured. What it carries has
     // grown since, to 8972; the names of an option's keys (Button) make it 9541.
     Segmented: 10300,
-    // Those, its list with the search, and the Sheet it is under a finger: 20228 measured.
-    Select: 22300,
+    // Those, its list with the search, and the Sheet it is under a finger: 20228 measured. What it carries has grown since;
+    // 22312 with a ref let go of as it asks to be.
+    Select: 24500,
     // The tooltip and the hold: 7488 and 7456 measured, and 8207 and 8171 since. The keys are not a tenth of a kB in them:
     // 8293 and 8257.
     Switch: 9100,
@@ -832,10 +833,10 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 30590, 32382, 32811, 33910, 1323 and
   // 601 with the keys' names, each under a ceiling set a tenth over the first measure. The first four carry Sheet, Button,
   // the tooltip and the menu they join (29236 by themselves); beside those Dialog adds 4.5 kB, Confirm with useConfirm 1.9
-  // more, and the Toaster 5.6.
+  // more, and the Toaster 5.6. A ref let go of as it asks to be costs each 145 bytes: EmptyState is 746 with it.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 660 };
+  const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 820 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });

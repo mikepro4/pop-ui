@@ -11,7 +11,7 @@ import { DialBase } from './dial.ts';
 import { IconButton } from './icon-button.ts';
 import { useMessages } from './messages-provider.ts';
 import { useNumbersMessages } from './numbers-messages.ts';
-import { setRefs } from './parts.ts';
+import { joinRefs } from './parts.ts';
 import { useInRow, useRow } from './row-context.ts';
 import { precisionOf, roundTo, settleValue } from './sums.ts';
 import { Tooltip } from './tooltip.ts';
@@ -281,7 +281,7 @@ export function Pair(props: PairProps): JSX.Element {
     h(
       'div',
       {
-        ref: (element: HTMLDivElement | null) => setRefs(element, root, props.ref),
+        ref: joinRefs<HTMLDivElement | null>(root, props.ref),
         className: 'pu-pair',
         role: 'group',
         'aria-label': label,

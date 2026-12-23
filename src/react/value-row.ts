@@ -28,6 +28,7 @@ import { askKeys } from './match-keys.ts';
 import { isOff, type MenuEntry, type MenuItem } from './menu-lines.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
+import { joinRefs } from './parts.ts';
 import { RowContext, type RowAround, type RowPart } from './row-context.ts';
 import { Sheet } from './sheet.ts';
 import { Tooltip, type TooltipLine } from './tooltip.ts';
@@ -535,12 +536,7 @@ function CustomRow(props: CustomRowProps): JSX.Element {
     control: h(RowContext.Provider, { value: around }, props.children),
     dial: !!part?.open,
     tap: part?.open && !off ? () => part.open?.() : undefined,
-    rootRef: (element: HTMLDivElement | null) => {
-      root.current = element;
-      const outer = props.ref;
-      if (typeof outer === 'function') outer(element);
-      else if (outer) outer.current = element;
-    },
+    rootRef: joinRefs<HTMLDivElement | null>(root, props.ref),
     focusable,
     own,
     field,

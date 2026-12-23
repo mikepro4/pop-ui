@@ -433,10 +433,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     () =>
       (el: HTMLDivElement | null): (() => void) => {
         const undo = sheetRef(el);
-        setRefs(el, theirRef);
+        const off = setRefs(el, theirRef);
         return () => {
           undo?.();
-          setRefs(null, theirRef);
+          off();
         };
       },
     [sheetRef, theirRef],
