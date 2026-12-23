@@ -34,10 +34,12 @@ import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
 import { Markers } from './markers.ts';
+import { Minimap } from './minimap.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
 import { RestOptions } from './rest-options.ts';
+import { ScenesView } from './scenes-view.ts';
 import { Section } from './section.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
@@ -123,6 +125,9 @@ const KEYS = (): ReactNode => h(KeysSheet, { open: true, onOpenChange: noop, tab
 const MARKS = { markers: [{ id: 'm', t: 0.8, name: 'Lands' }, { id: 'l', t: 1.5, name: 'Falls', long: 0.5 }], workArea: { from: 0.5, to: 2 } };
 const MOMENTS = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Ruler), h(Markers, { ...MARKS, onMarkersCommit: noop, onWorkAreaCommit: noop }));
+const FILM = { scenes: ['a', 'b', 'c'].map((id) => ({ id, name: `Scene ${id}`, seconds: 2 })), open: 'b', onOpen: noop, acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }] };
+const SCENES = (): ReactNode => h(ScenesView, FILM, h(Minimap));
+const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 1, onTime: noop, rows: [] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(ScenesView, { ...FILM, onOrderCommit: noop, onLengthCommit: noop }, h(Minimap)));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
@@ -167,6 +172,10 @@ const STAGES: Stage[] = [
   { part: 'Panel', file: 'panel.ts', on: '#ground', keys: '#own', tree: () => h(Panel, { id: 'own', title: 'Own', menu: LINES, children: h('div', { id: 'ground' }) }) },
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'RestOptions', file: 'rest-options.ts', on: '[data-option]', tree: () => h(RestOptions, { label: 'Options', options: [{ id: 'one', name: 'Own', why: 'Softer', picture: null }], onKeep: noop }) },
+  { part: 'ScenesView', file: 'scenes-view.ts', on: '[data-pu-scene="a"]', keys: '.pu-scenes__strip', tree: SCENES },
+  { part: 'ScenesView, an act', file: 'scene-acts.ts', on: '.pu-scenes__act', tree: SCENES },
+  { part: 'ScenesView, its ruler', file: 'scenes-view.ts', on: '.pu-scenes__ruler', keys: null, opens: 'row', right: 'none', tree: SCENES },
+  { part: 'ScenesView in a Timeline, its ruler', file: 'scenes-view.ts', on: '.pu-scenes__ruler', tree: SCENES_IN_TIME },
   { part: 'Section', file: 'section.ts', on: '.pu-section__toggle', tree: () => h(Section, { title: 'Own', menu: LINES, children: null }) },
   { part: 'SpringPad, its picture', file: 'spring-pad.ts', on: '.pu-springpad__graph', keys: null, tree: SPRING },
   { part: 'StaggerPad, its bars', file: 'stagger-pad.ts', on: '.pu-staggerpad__bars', tree: BARS },
@@ -205,6 +214,8 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Layers that only move', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onMove: noop } as never) },
   { part: 'Palette whose colours only move', tree: () => h(Palette, { ...COLOURS, groups: [{ id: 'Own', name: 'Grounds' }, { id: 'b', name: 'Accents' }], editable: true, menu: () => [] }) },
   { part: 'Panel, a menu with no lines', tree: () => h(Panel, { id: 'own', title: 'Own', menu: [], children: null }) },
+  { part: 'ScenesView, a menu with no lines', tree: () => h(ScenesView, { ...FILM, menu: () => [] }) },
+  { part: 'ScenesView that is ordered, a menu with no lines', tree: () => h(ScenesView, { ...FILM, menu: () => [], onOrderCommit: noop }) },
   { part: 'Section, a menu with no lines', tree: () => h(Section, { title: 'Own', menu: [], children: null }) },
   { part: 'SpringPad that is off', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop, disabled: 'Not now' }) },
   { part: 'StaggerPad that is off', tree: () => h(StaggerPad, { ...STAGGER, disabled: 'Not now' }) },
