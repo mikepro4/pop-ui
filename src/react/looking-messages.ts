@@ -49,8 +49,9 @@ export type LookingMessages = {
   count: (count: number) => string;
   /** In a card's or a tile's well when its picture could not be drawn. */
   notDrawn: string;
-  /** RestOptions' foot while nothing is kept. */
+  /** RestOptions' foot while nothing is kept: what a mouse does, and what a finger does. */
   restHint: string;
+  tapHint: string;
   /** RestOptions' foot once one is kept: "Kept Slope". */
   kept: (name: string) => string;
   undoThis: string;
@@ -114,6 +115,7 @@ export const LOOKING_MESSAGES: LookingMessages = {
   count: (count) => (count < 1e5 ? `${Math.trunc(count)}`.replace(/\B(?=(\d{3})+$)/g, ',') : count < 1e6 ? `${Math.floor(count / 1e3)}k` : `${Math.floor(count / 1e5) / 10}M`),
   notDrawn: 'Not drawn on this device',
   restHint: 'Rest on one to see it. Press to keep it.',
+  tapHint: 'Tap one to see it. Tap it again to keep it.',
   kept: (name) => `Kept ${name}`,
   undoThis: 'Undo this',
   listen: 'Listen',

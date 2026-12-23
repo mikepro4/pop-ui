@@ -37,6 +37,8 @@
 @import "./components/curve-editor.css";
 @import "./components/transport.css";
 @import "./components/timeline.css";
+@import "./components/beats.css";
+@import "./components/markers.css";
 @import "./components/frame.css";
 @import "./components/handle.css";
 @import "./components/lights.css";
@@ -63,6 +65,10 @@
 @import "./components/picture-field.css";
 @import "./components/focus-point.css";
 @import "./components/font-picker.css";
+@import "./components/steps.css";
+@import "./components/job-rows.css";
+@import "./components/choice-turn.css";
+@import "./components/talk.css";
 @import "./components/stops.css";
 @import "./components/dialog.css";
 @import "./components/toast.css";
@@ -70,3 +76,6 @@
 @import "./components/empty-state.css";
 @import "./components/palette.css";
 @import "./components/keys-sheet.css";
+@import "./components/side-nav.css";
+@import "./components/tab-bar.css";
+@import "./components/tool-rail.css";

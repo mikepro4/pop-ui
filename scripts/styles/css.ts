@@ -49,6 +49,8 @@ export const SHEETS = [
   'components/curve-editor.css',
   'components/transport.css',
   'components/timeline.css',
+  'components/beats.css',
+  'components/markers.css',
   'components/frame.css',
   'components/handle.css',
   'components/lights.css',
@@ -75,6 +77,10 @@ export const SHEETS = [
   'components/picture-field.css',
   'components/focus-point.css',
   'components/font-picker.css',
+  'components/steps.css',
+  'components/job-rows.css',
+  'components/choice-turn.css',
+  'components/talk.css',
   'components/stops.css',
   'components/dialog.css',
   'components/toast.css',
@@ -82,6 +88,9 @@ export const SHEETS = [
   'components/empty-state.css',
   'components/palette.css',
   'components/keys-sheet.css',
+  'components/side-nav.css',
+  'components/tab-bar.css',
+  'components/tool-rail.css',
 ] as const;
 
 export function stripComments(text: string): string {

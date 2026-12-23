@@ -88,6 +88,8 @@ export const TURNED_BELOW = 640;
 export const LOOK_AHEAD = 160;
 /** How long a closing sheet stays drawn (its close), in ms. */
 export const CLOSE_MS = 160;
+/** How long the page stays as dim as it is once a dialog has closed, for another that comes at once, in ms. */
+export const DIM_MS = 80;
 /** The grabber's strip, the head, and the body's padding above and below its content. */
 const GRAB = 16;
 const HEAD = 44;
@@ -431,10 +433,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
     () =>
       (el: HTMLDivElement | null): (() => void) => {
         const undo = sheetRef(el);
-        setRefs(el, theirRef);
+        const off = setRefs(el, theirRef);
         return () => {
           undo?.();
-          setRefs(null, theirRef);
+          off();
         };
       },
     [sheetRef, theirRef],
@@ -514,7 +516,7 @@ function SheetBase(props: SheetProps): JSX.Element | null {
   // Closed, it stays drawn through its close, then leaves the page.
   useEffect(() => {
     if (open || !present) return;
-    const wait = lessMotion(doc()?.defaultView) ? 0 : CLOSE_MS;
+    const wait = !lessMotion(doc()?.defaultView) ? CLOSE_MS : steering.current?.dim === undefined ? 0 : DIM_MS;
     const timer = setTimeout(() => setPresent(false), wait);
     return () => clearTimeout(timer);
   }, [open, present]);

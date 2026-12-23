@@ -79,11 +79,15 @@ type Showing = { gesture: string; from: string; back: () => string; shown: strin
 
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
+/** Written on something inside a layer: one Esc gives the picture back there and closes the layer. */
+export const ESC_WITH_PREVIEW = 'data-pu-esc-with-preview';
+
 /**
  * While `active` (a preview shows), Esc anywhere in the document calls `leave`, heard as it comes in (before any
  * part's own handler) and not stopped. It is left alone when a layer stands above the part (a menu, a popover, a
  * dialog the part is not inside): that layer's Esc comes first. A tooltip is no such layer (it only names what the
- * pointer rests on, and closes with the same Esc). Inside the top layer the Esc is the preview's alone.
+ * pointer rests on, and closes with the same Esc). Inside the top layer the Esc is the preview's alone, unless the
+ * layer says that it goes with it (ESC_WITH_PREVIEW).
  */
 export function useEscWhileShown(active: boolean, root: { current: Element | null }, leave: () => void): void {
   const latest = useRef(leave);
@@ -98,7 +102,7 @@ export function useEscWhileShown(active: boolean, root: { current: Element | nul
       // Inside the top layer (a popover, a sheet, the library browser), the preview is its innermost thing: this Esc
       // is the preview's alone, and the layer stays open.
       if (top && el && top.contains(el)) {
-        event.preventDefault();
+        if (!top.querySelector(`[${ESC_WITH_PREVIEW}]`)) event.preventDefault();
         latest.current();
         return;
       }

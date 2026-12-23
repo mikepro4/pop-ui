@@ -1,5 +1,5 @@
 // Which keys a layer that has the keyboard to itself lets through, in the real ones, at a desk and under a finger: what is
-// bound in it hears a press, once; what waits under it does not, whoever listens there and however; Esc, ⇥ and ↵ are its own;
+// bound in it hears a press, once; what waits under it does not, whoever listens there and however; Esc and ⇥ are its own;
 // and a key held beside others, and every release, is still the page's.
 import { dom } from './dom.test-helper.ts';
 import { cleanup, fire, hover, leave, mount, press } from './render.test-helper.ts';
@@ -43,6 +43,7 @@ const KEYS: readonly (readonly [keys: string, press: Press])[] = [
   ['⌫', ['', 'Backspace', 'Backspace']],
   ['⌘ D', ['⌘', 'd', 'KeyD', 68]],
   ['⌘ ↵', ['⌘', 'Enter', 'Enter']],
+  ['↵', ['', 'Enter', 'Enter']],
   // These scroll a page where nothing takes them.
   ['Space', ['', ' ', 'Space']],
   ['↓', ['', 'ArrowDown', 'ArrowDown']],
@@ -50,7 +51,6 @@ const KEYS: readonly (readonly [keys: string, press: Press])[] = [
 ];
 /** Bound there too, and the layer's. */
 const ITS_OWN: typeof KEYS = [
-  ['↵', ['', 'Enter', 'Enter']],
   ['⇥', ['', 'Tab', 'Tab']],
   ['Esc', ['', 'Escape', 'Escape']],
 ];
@@ -128,17 +128,17 @@ for (const [name, density, draw] of LAYERS) {
     assert.deepEqual(heard(), ['inside K']);
   });
 
-  test(`${name}: Esc, ⇥ and ↵ are its own, whatever is bound to them in it; a key nothing is bound to stays in it`, () => {
-    mount(h('div', { 'data-density': density }, h(Page, null, draw(h(Panel, { id: 'inside' })))));
+  test(`${name}: Esc and ⇥ are its own, whatever is bound to them in it, and ↵ a button’s that has the keyboard; a key nothing is bound to stays in it`, () => {
+    mount(h('div', { 'data-density': density }, h(Page, null, draw(h(Panel, { id: 'inside' }, h('button', { type: 'button', id: 'go' }))))));
+    assert.ok(!type(at('#go'), ['', 'Enter', 'Enter']).defaultPrevented);
     const ground = at('#inside-ground');
-    assert.ok(!type(ground, ['', 'Enter', 'Enter']).defaultPrevented, 'a focused button is pressed with it');
     type(ground, ['', 'Tab', 'Tab']);
     type(ground, ['', 'j', 'KeyJ', 74]);
     assert.deepEqual(heard(), []);
     // The keyboard on the page itself, its panel pressed last: the page's own listeners are all that hears them.
     press(ground);
-    for (const key of ['Enter', 'Tab']) type(doc.body, ['', key, key]);
-    assert.deepEqual(heard(), ['Enter', 'Tab']);
+    type(doc.body, ['', 'Tab', 'Tab']);
+    assert.deepEqual(heard(), ['Tab']);
     type(at('#inside-ground'), ['', 'Escape', 'Escape']);
     assert.deepEqual(heard(), ['left']);
   });
@@ -273,6 +273,31 @@ test('⌘ Z waits under an open menu too; a history bound to an element in a lay
     type(at('#form'), undo);
     assert.deepEqual(heard(), keys === true ? [] : ['undone']);
   }
+});
+
+test('⌘ Z in a question over a dialog leaves what was done in the dialog, which takes it back as the question goes', () => {
+  let history!: History;
+  function Editor({ children }: { children?: ReactNode }): ReactNode {
+    history = useHistory({ keys: true });
+    return children;
+  }
+  const page = (question?: ReactNode): ReactNode => h(Editor, null, dialog([h(Panel, { key: 'p', id: 'dialog' }), h('div', { key: 'q' }, question)]));
+  const m = mount(page());
+  act(() => void history.push({ label: 'Glow', undo: () => void ran.push('undone'), redo: () => {} }));
+  m.render(page(dialog(h(Panel, { id: 'question' }))));
+  type(at('#question-ground'), undo);
+  assert.deepEqual(heard(), []);
+  m.render(page());
+  type(at('#dialog-ground'), undo);
+  assert.deepEqual(heard(), ['undone']);
+});
+
+test('a key that something in a sheet answered by itself is still heard by a part that draws the sheet, and said to be answered', () => {
+  const parent = (event: { key: string; defaultPrevented: boolean }): void => void ran.push(`parent ${event.key}${event.defaultPrevented ? ', answered' : ''}`);
+  const part = h('div', { id: 'part', tabIndex: 0, onKeyDown: (event: { key: string; preventDefault(): void }) => event.key === 'k' && event.preventDefault() });
+  mount(h('div', { onKeyDown: parent }, h(Sheet, { modal: true, label: 'Layers', detents: ['full'], detent: 'full', onDetent: left, children: part })));
+  for (const keys of [K, ['', 'j', 'KeyJ', 74]] as const) type(at('#part'), keys);
+  assert.deepEqual(heard(), ['parent k, answered', 'parent j']);
 });
 
 test('in a dialog as on the page: what has the keyboard answers first, a text keeps its letters, and a key held is one press until it comes up', () => {

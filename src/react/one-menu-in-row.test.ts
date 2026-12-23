@@ -24,6 +24,7 @@ import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
 import { IconButton } from './icon-button.ts';
 import { Inspector } from './inspector.ts';
+import { JobRows } from './job-rows.ts';
 import { defineKeys } from './key-table.ts';
 import { Keyframe } from './keyframe.ts';
 import { KeysSheet } from './keys-sheet.ts';
@@ -32,18 +33,24 @@ import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
 import { RestOptions } from './rest-options.ts';
 import { Section } from './section.ts';
+import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
+import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
+import { Talk } from './talk.ts';
+import type { Turn } from './talk-model.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
+import { ToolRail } from './tool-rail.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
 import { Value } from './value.ts';
@@ -80,6 +87,8 @@ type Stage = {
    *  one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu.
    *  `none`: nothing, nor the row's menu: it stands over the page, not in the row. */
   opens?: 'own' | 'row' | 'asks' | 'name' | 'none';
+  /** The name of the menu it opens, where the part has more than one. */
+  whose?: string;
   /** What a right click opens, where that is not what a hold does. `none`: neither a menu of ours nor the browser's. */
   right?: 'row' | 'none';
   /** Drawn so at a desk alone: under a finger the part has another form. */
@@ -96,6 +105,11 @@ const EDITOR = (): ReactNode => h(CurveEditor, { ...CURVES, library: false });
 const EDITOR_AND_EASINGS = (): ReactNode => h(CurveEditor, CURVES);
 const LIGHTS = (): ReactNode => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never);
 const NAMED_HANDLE = (): ReactNode => h(Frame, { title: 'Picture' }, h(Handle, HANDLE));
+const JOB = { id: 'j', title: 'Own', state: 'making' } as const;
+const OPTIONS = ['One', 'Two'].map((name) => ({ id: name, name, why: '', picture: null }));
+const ANSWER: Turn = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 'It is slower now.', undoable: true, changes: [{ id: 'c', label: 'Slower title', where: 'Scene 1' }] };
+const talk = (...turns: Turn[]): ReactNode => h(Talk, { turns, onUndo: noop, onGoTo: noop, onReply: noop, onBackTo: noop, onStop: noop, onJobStop: noop, onKeep: noop });
+const ANSWERED = (): ReactNode => talk(ANSWER);
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
 function Says(): ReactNode {
   const { show } = useToast();
@@ -106,9 +120,14 @@ const TOAST = (): ReactNode => h(Toaster, null, h(Says));
 const SPRING = (): ReactNode => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop });
 const STAGGER = { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop } as const;
 const BARS = (): ReactNode => h(StaggerPad, STAGGER);
+const PLACE = { id: 'a', label: 'Own', icon: Icon };
+const TOOL = { ...PLACE, hint: 'What it does' };
 const COLOURS = { label: 'Own', value: [{ id: 'a', name: 'Sky', value: '#3cb4c8', group: 'Own' }], onCommit: noop };
 const TABLE = defineKeys({ places: ['Everywhere'], everywhere: 'Everywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', group: 'Edit', where: 'Everywhere' }] });
 const KEYS = (): ReactNode => h(KeysSheet, { open: true, onOpenChange: noop, table: TABLE, showOnTouch: true });
+const MARKS = { markers: [{ id: 'm', t: 0.8, name: 'Lands' }, { id: 'l', t: 1.5, name: 'Falls', long: 0.5 }], workArea: { from: 0.5, to: 2 } };
+const MOMENTS = (): ReactNode =>
+  h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Ruler), h(Markers, { ...MARKS, onMarkersCommit: noop, onWorkAreaCommit: noop }));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
@@ -133,6 +152,8 @@ const STAGES: Stage[] = [
   { part: 'IconButton', file: 'icon-button.ts', on: '.pu-iconbutton', tree: () => h(IconButton, { icon: Icon, label: 'Own', menu: LINES }) },
   { part: 'IconButton with no menu', file: 'icon-button.ts', on: '.pu-iconbutton', keys: null, opens: 'name', right: 'row', tree: () => h(IconButton, { icon: Icon, label: 'Own' }) },
   { part: 'Inspector, its subject', file: 'inspector.ts', on: '.pu-inspector__word', keys: '.pu-inspector__subject button', tree: () => h(Inspector, { subject: { kind: 'one', name: 'Own' }, menu: LINES, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, children: null } as never) },
+  { part: 'JobRows', file: 'job-rows.ts', on: '.pu-jobs__title', keys: '.pu-jobs__act', tree: () => h(JobRows, { jobs: [JOB], onStop: noop, menu: () => LINES }) },
+  { part: 'JobRows with no menu', file: 'job-rows.ts', on: '.pu-jobs__title', keys: null, opens: 'row', right: 'none', tree: () => h(JobRows, { jobs: [JOB], onStop: noop }) },
   { part: 'Keyframe', file: 'keyframe.ts', on: '.pu-keyframe', tree: () => h(Keyframe, { state: 'none', label: 'Own', onToggle: noop }) },
   { part: 'KeysSheet', file: 'keys-sheet.ts', on: '.pu-keyssheet__row', keys: null, tree: KEYS },
   { part: 'Layers', file: 'layer-row.ts', on: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onRename: noop } as never) },
@@ -152,17 +173,33 @@ const STAGES: Stage[] = [
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'RestOptions', file: 'rest-options.ts', on: '[data-option]', tree: () => h(RestOptions, { label: 'Options', options: [{ id: 'one', name: 'Own', why: 'Softer', picture: null }], onKeep: noop }) },
   { part: 'Section', file: 'section.ts', on: '.pu-section__toggle', tree: () => h(Section, { title: 'Own', menu: LINES, children: null }) },
+  { part: 'SideNav, a place', file: 'side-nav.ts', on: '.pu-sidenav__item', tree: () => h(SideNav, { label: 'Side', current: 'a', groups: [{ id: 'g', items: [{ ...PLACE, menu: LINES }] }] }) },
+  { part: 'SideNav, a place with no menu', file: 'side-nav.ts', on: '.pu-sidenav__item', opens: 'row', right: 'none', tree: () => h(SideNav, { label: 'Side', current: 'a', groups: [{ id: 'g', items: [PLACE] }] }) },
+  { part: 'SideNav, its ground', file: 'side-nav.ts', on: '.pu-sidenav__nav', keys: null, tree: () => h(SideNav, { label: 'Side', current: null, groups: [], menu: LINES }) },
   { part: 'SpringPad, its picture', file: 'spring-pad.ts', on: '.pu-springpad__graph', keys: null, tree: SPRING },
   { part: 'StaggerPad, its bars', file: 'stagger-pad.ts', on: '.pu-staggerpad__bars', tree: BARS },
   { part: 'Stops', file: 'stops.ts', on: '.pu-stops__stop', tree: () => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'Swatch', file: 'swatch.ts', on: '.pu-swatch', tree: () => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: noop, menu: LINES }) },
+  { part: 'TabBar', file: 'foot-row.ts', on: '.pu-tabbar__item', keys: null, opens: 'name', right: 'row', tree: () => h(TabBar, { items: [PLACE], value: 'a', onSelect: noop }) },
   { part: 'Tabs', file: 'tabs.ts', on: '[role="tab"]', keys: null, opens: 'name', right: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A', icon: Icon }], value: 'a', onValue: noop } as never) },
   { part: 'Tabs, beside them', file: 'tabs.ts', on: '[role="tablist"]', keys: null, opens: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A' }], value: 'a', onValue: noop } as never) },
+  { part: 'Talk, a turn', file: 'talk.ts', on: '.pu-talk__turn', tree: ANSWERED },
+  { part: 'Talk, a change in a turn', file: 'talk.ts', on: '.pu-talk__change', tree: ANSWERED },
+  { part: 'Talk, beside its turns', file: 'talk.ts', on: '.pu-talk__log', opens: 'row', right: 'none', keys: null, tree: ANSWERED },
   { part: 'Timeline', file: 'timeline.ts', on: '[data-pu-key="b"]', tree: TIMELINE },
   { part: 'Timeline, a row’s diamond', file: 'timeline.ts', on: '.pu-timeline .pu-keyframe', tree: TIMELINE },
   { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', right: 'none', tree: TIMELINE },
+  // A marker has a menu of its own. The loop's ends and its foot open the ruler's, as the ruler does.
+  { part: 'Timeline, its ruler', file: 'timeline.ts', on: '.pu-timeline__ruler', keys: null, whose: 'Timeline menu', tree: MOMENTS },
+  { part: 'Timeline, a marker', file: 'timeline.ts', on: '[data-pu-marker="m"] [data-pu-moment="flag"]', whose: 'Lands · 0.80 s', tree: MOMENTS },
+  { part: 'Timeline, the end of a long marker', file: 'timeline.ts', on: '[data-pu-marker="l"] [data-pu-moment="end"]', whose: 'Falls · 1.50 s', tree: MOMENTS },
+  { part: 'Timeline, where the loop begins', file: 'timeline.ts', on: '[data-pu-moment="from"]', whose: 'Timeline menu', tree: MOMENTS },
+  { part: 'Timeline, where the loop ends', file: 'timeline.ts', on: '[data-pu-moment="to"]', whose: 'Timeline menu', tree: MOMENTS },
+  { part: 'Timeline, the loop’s foot', file: 'timeline.ts', on: '[data-pu-moment="area"]', whose: 'Timeline menu', tree: MOMENTS },
   { part: 'Toast, a line that is cut', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'name', right: 'none', cut: true, tree: TOAST },
   { part: 'Toast, a line that is whole', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'none', right: 'none', tree: TOAST },
+  { part: 'ToolRail', file: 'foot-row.ts', on: '.pu-toolrail__chip', keys: null, opens: 'name', right: 'row', tree: () => h(ToolRail, { label: 'Tools', tools: [TOOL], onPick: noop }) },
+  { part: 'ToolRail, beside its tools', file: 'foot-row.ts', on: '.pu-toolrail', keys: null, opens: 'row', tree: () => h(ToolRail, { label: 'Tools', tools: [TOOL], onPick: noop }) },
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
   { part: 'ValueRange', file: 'value-range.ts', on: '.pu-range', keys: '.pu-range__end', opens: 'row', tree: () => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], onCommit: noop }) },
   { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { ...NUMBER, look: 'track' }) },
@@ -180,11 +217,40 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Palette whose colours only move', tree: () => h(Palette, { ...COLOURS, groups: [{ id: 'Own', name: 'Grounds' }, { id: 'b', name: 'Accents' }], editable: true, menu: () => [] }) },
   { part: 'Panel, a menu with no lines', tree: () => h(Panel, { id: 'own', title: 'Own', menu: [], children: null }) },
   { part: 'Section, a menu with no lines', tree: () => h(Section, { title: 'Own', menu: [], children: null }) },
+  {
+    part: 'SideNav, links, a name that is typed, news, and what is still to come',
+    tree: () =>
+      h(SideNav, {
+        label: 'Side',
+        current: 'a',
+        head: h('b', { className: 'who' }, 'Studio'),
+        find: { label: 'Find', onFind: noop },
+        foot: h('b', { className: 'foot' }, 'Help'),
+        menu: LINES,
+        groups: [{ id: 'g', label: 'Group', add: { label: 'New', onAdd: noop }, loading: 1, items: [{ ...PLACE, href: '/a', onRename: noop, count: 3 }, { ...PLACE, id: 'b', href: '/b', badge: 2 }, { ...PLACE, id: 'c', disabled: 'Not now' }] }],
+      }),
+  },
   { part: 'SpringPad that is off', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop, disabled: 'Not now' }) },
   { part: 'StaggerPad that is off', tree: () => h(StaggerPad, { ...STAGGER, disabled: 'Not now' }) },
   { part: 'StaggerPad over several', tree: () => h(StaggerPad, { ...STAGGER, mixed: true }) },
   { part: 'StaggerPad, ticks', tree: () => h(StaggerPad, { ...STAGGER, count: 60 }) },
+  {
+    part: 'Talk, a turn of each kind',
+    tree: () =>
+      talk(
+        { kind: 'said', id: 's', text: 'Slower, please.', attachments: [{ id: 't', label: 'Title' }] },
+        { kind: 'question', id: 'q', by: 'Ada', text: 'Which one?', replies: ['The first', 'The second'] },
+        { kind: 'choices', id: 'o', by: 'Ada', text: 'Two of them.', options: OPTIONS },
+        { kind: 'jobs', id: 'j', by: 'Ada', text: 'On their way.', jobs: [JOB] },
+        { kind: 'answer', id: 'f', by: 'Ada', state: 'failed', text: '', reason: 'It broke off.' },
+        { kind: 'steps', id: 'w', startedAt: 1, steps: [{ id: '1', label: 'Read it', state: 'now' }] },
+      ),
+  },
+  { part: 'Timeline, a menu with no lines', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop, menu: () => [] } as never, h(Timeline.Ruler)) },
+  { part: 'Timeline, its markers only read', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Ruler), h(Markers, MARKS)) },
+  { part: 'TabBar, a link, news and a reason', tree: () => h(TabBar, { items: [{ ...PLACE, href: '/a' }, { ...PLACE, id: 'b', badge: 2 }, { ...PLACE, id: 'c', disabled: 'Not now' }], value: 'a', onSelect: noop }) },
   { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
+  { part: 'ToolRail, what it is for, a way down and one to take away', tree: () => h(ToolRail, { label: 'Tools', where: PLACE, tools: [{ ...TOOL, tools: [TOOL] }, { ...PLACE, id: 'b', disabled: 'Not now' }, { ...PLACE, id: 'c', tone: 'danger' }], onPick: noop }) },
 ];
 
 /** The names shown over what is held. */
@@ -222,6 +288,7 @@ function one(stage: Stage, how: string): void {
   if (opens === 'asks' || opens === 'name' || opens === 'none') return assert.deepEqual([open, asked, names()], [[], opens === 'asks' ? 1 : 0, opens === 'name' ? 1 : 0], `${stage.part}: ${how}`);
   assert.equal(open.length, 1, `${stage.part}: ${how} opens one menu, not ${JSON.stringify(open)}`);
   assert.equal(open[0] === 'Row menu', opens === 'row', `${stage.part}: ${how} opens ${open[0]}`);
+  if (stage.whose) assert.equal(open[0], stage.whose, `${stage.part}: ${how} opens the menu of another thing`);
 }
 
 for (const density of ['compact', 'touch'] as const)

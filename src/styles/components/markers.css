@@ -1,0 +1,418 @@
+/* Markers: named moments as flags on a timeline's ruler with a faint line through its lanes, and the span that loops, a
+ * band between two grips, with the lanes outside it shaded. The flags keep to the ruler's upper half and the span's grips
+ * to its foot, so a marker at the very start of the loop leaves both to be taken hold of.
+ *
+ * Every place is a moment: the part writes its left in seconds (and its length, and the room for its name), and the
+ * timeline the pixels a second, so a pinch draws all of it anew without React.
+ *
+ *   hover     a tab one step brighter; a grip in ink 1; the foot of the span in ink 2
+ *   chosen    the tab two steps (a mark whole, and taller), its line through the lanes from 38 to 60%
+ *   held      over the other flags
+ *   focus     an even ring of the accent round the tab or the grip
+ */
+@layer pop-ui.components {
+  /* Over the ruler and under the playhead's flag. Only what can be taken hold of hears the pointer: a press anywhere else,
+     inside the loop too, is the ruler's. */
+  .pu-markers {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: clip visible;
+    pointer-events: none;
+  }
+
+  .pu-markers [data-pu-moment] {
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- the flags */
+
+  .pu-markers__flags {
+    position: absolute;
+    inset: 0;
+  }
+
+  .pu-markers__flag {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+  }
+
+  /* From below: the span's band, its grips, the end of a long marker (the span's grips over it once it is chosen), the
+     names, the one with the keyboard, the one in hand. */
+  .pu-markers__flag[data-held] {
+    z-index: 5;
+  }
+
+  /* In its hue; without one, in the ink. */
+  .pu-markers__line {
+    position: absolute;
+    top: 2px;
+    bottom: 0;
+    left: calc(var(--pu-markers-line) / -2);
+    width: var(--pu-markers-line);
+    background: var(--pu-kind, var(--pu-ink-2));
+  }
+
+  /* Against its line: square there, round at its far side. Never past the next flag, nor over the ones that share its
+     moment. */
+  .pu-markers__tab {
+    position: absolute;
+    top: 2px;
+    z-index: 3;
+    left: calc(var(--pu-markers-step) * var(--pu-markers-nub) + var(--pu-markers-aside));
+    box-sizing: border-box;
+    max-width: max(0px, min(var(--pu-markers-most), calc(var(--pu-markers-room) * var(--pu-timeline-pps) - var(--pu-markers-step) * var(--pu-markers-nub) - var(--pu-markers-aside) - 2px)));
+    height: 14px;
+    margin: 0;
+    padding: 1px 5px;
+    border: 0;
+    border-radius: 0 4px 4px 0;
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) var(--pu-markers-tint), var(--pu-ground-panel));
+    color: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) 60%, rgb(var(--pu-ink-rgb)));
+    font: 550 var(--pu-markers-tab) / 12px var(--pu-font-sans);
+    text-align: start;
+    cursor: default;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-markers__tab:hover {
+    --pu-markers-tint: 30%;
+  }
+
+  .pu-markers__flag[data-chosen] .pu-markers__tab {
+    --pu-markers-tint: 38%;
+  }
+
+  .pu-markers__tab:focus-visible,
+  .pu-markers__end:focus-visible,
+  .pu-workarea__grip:focus-visible {
+    z-index: 4;
+    box-shadow: 0 0 0 var(--pu-focus-width) var(--pu-accent);
+  }
+
+  .pu-markers__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: plaintext;
+  }
+
+  /* A name without a hue: the well, and its inks. */
+  .pu-markers__flag:not([data-pu-kind-hue], [data-nub]) .pu-markers__tab {
+    background:
+      linear-gradient(var(--pu-well), var(--pu-well)),
+      var(--pu-ground-panel);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-markers__flag:not([data-pu-kind-hue], [data-nub]) .pu-markers__tab:hover {
+    background:
+      linear-gradient(var(--pu-well-hover), var(--pu-well-hover)),
+      var(--pu-ground-panel);
+  }
+
+  .pu-markers__flag[data-chosen]:not([data-pu-kind-hue], [data-nub]) .pu-markers__tab {
+    background:
+      linear-gradient(var(--pu-fill-chosen), var(--pu-fill-chosen)),
+      var(--pu-ground-panel);
+    color: var(--pu-ink-1);
+  }
+
+  /* Near the end of the lanes: before its line, and round on that side. */
+  .pu-markers__flag[data-before] .pu-markers__tab {
+    right: calc(var(--pu-markers-step) * var(--pu-markers-nub) + var(--pu-markers-aside));
+    left: auto;
+    border-radius: 4px 0 0 4px;
+  }
+
+  /* No room for a word: a mark of its hue (of ink 2 without one), and once it is chosen whole, and as tall as a name. */
+  .pu-markers__flag[data-nub] .pu-markers__tab:not(:focus-visible) {
+    --pu-markers-tint: var(--pu-markers-mark);
+    width: calc(var(--pu-markers-nub) - 2px);
+    max-width: none;
+    height: 10px;
+    padding: 0;
+  }
+
+  .pu-markers__flag[data-nub] .pu-markers__tab:not(:focus-visible):hover,
+  .pu-markers__flag[data-nub][data-chosen] .pu-markers__tab:not(:focus-visible) {
+    --pu-markers-tint: 100%;
+  }
+
+  .pu-markers__flag[data-nub][data-chosen] .pu-markers__tab:not(:focus-visible) {
+    height: 14px;
+  }
+
+  .pu-markers__flag[data-nub] .pu-markers__tab:not(:focus-visible) .pu-markers__name {
+    display: none;
+  }
+
+  /* The one with the keyboard shows its name whole, over the others, a mark too. */
+  .pu-markers__flag .pu-markers__tab:focus-visible {
+    max-width: var(--pu-markers-most);
+  }
+
+  /* A long one: a band over its span, and at its end a grip at the ruler's foot, under the names of those it reaches. */
+  .pu-markers__span,
+  .pu-markers__end {
+    position: absolute;
+    bottom: 0;
+    display: none;
+  }
+
+  .pu-markers__span {
+    top: 2px;
+    left: 0;
+    width: calc(var(--pu-timeline-pps) * var(--pu-markers-long));
+    background: color-mix(in srgb, var(--pu-kind, var(--pu-ink-2)) 12%, transparent);
+  }
+
+  .pu-markers__end {
+    left: calc(var(--pu-timeline-pps) * var(--pu-markers-long));
+    z-index: 1;
+    width: var(--pu-workarea-grip);
+    height: var(--pu-workarea-grip-h);
+    border-radius: 2px 2px 0 0;
+    background: var(--pu-kind, var(--pu-ink-2));
+    cursor: var(--pu-cursor-resize-ew);
+  }
+
+  .pu-markers__flag[data-long] :is(.pu-markers__span, .pu-markers__end) {
+    display: block;
+  }
+
+  /* A grip is narrow to look at, and a little wider to the pointer. */
+  .pu-markers__end::before,
+  .pu-workarea__grip::before {
+    position: absolute;
+    inset: -3px -4px 0;
+    content: "";
+  }
+
+  /* The ruler's number that a name or a grip lies over: its tick stays. */
+  .pu-timeline__count[data-covered],
+  .pu-timeline__measure[data-covered] {
+    color: transparent;
+  }
+
+  /* ------------------------------------------------------------------------------------------------- in the lanes */
+
+  .pu-markers__lane {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--pu-kind, var(--pu-ink-2));
+    opacity: var(--pu-markers-lane);
+  }
+
+  .pu-markers__lane[data-chosen] {
+    --pu-markers-lane: 0.6;
+  }
+
+  .pu-workarea__shade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--pu-workarea-shade);
+  }
+
+  .pu-workarea__shade[data-pu-loop="before"] {
+    left: 0;
+  }
+
+  .pu-workarea__shade[data-pu-loop="after"] {
+    right: 0;
+  }
+
+  /* --------------------------------------------------------------------------------------- the span that loops */
+
+  /* Its band, behind the flags, ends at its two moments; the grips stand outside them, so a loop of one frame has both. */
+  .pu-workarea {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+
+  .pu-workarea::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(var(--pu-workarea-foot), var(--pu-workarea-foot)) bottom / 100% 2px no-repeat,
+      var(--pu-workarea-band);
+    content: "";
+  }
+
+  .pu-workarea__grip {
+    position: absolute;
+    bottom: 0;
+    width: var(--pu-workarea-grip);
+    height: var(--pu-workarea-grip-h);
+    border-radius: 2px 2px 0 0;
+    background: var(--pu-ink-2);
+    cursor: var(--pu-cursor-resize-ew);
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+  }
+
+  .pu-workarea__grip[data-end="from"] {
+    right: 100%;
+  }
+
+  .pu-workarea__grip[data-end="to"] {
+    left: 100%;
+  }
+
+  .pu-workarea__grip[data-pu-moment]:hover,
+  .pu-workarea[data-chosen] .pu-workarea__grip {
+    background: var(--pu-ink-1);
+  }
+
+  .pu-workarea[data-chosen] .pu-workarea__grip {
+    z-index: 2;
+  }
+
+  .pu-workarea__foot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 8px;
+    cursor: default;
+  }
+
+  .pu-workarea__foot[data-pu-moment]:hover,
+  .pu-workarea[data-chosen] .pu-workarea__foot {
+    background: linear-gradient(var(--pu-ink-2), var(--pu-ink-2)) bottom / 100% 2px no-repeat;
+  }
+
+  /* ------------------------------------------------------------------------------------------ a marker's popover */
+
+  /* Its rows stand under its title, one inset for all; none has a key, so none keeps the room of a diamond. */
+  .pu-markerpopover {
+    --pu-row-inset: 0px;
+    --pu-row-key: 0px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: min(var(--pu-keypopover-width), calc(100vw - 32px));
+    font-family: var(--pu-font-sans);
+  }
+
+  /* The rings of a swatch at an end, chosen and under the keyboard, stand in the popover's own inset, which its body would
+     cut; above, the body ends where the head does, so nothing of it lies over the head's buttons. */
+  .pu-popover__body:has(> .pu-markerpopover) {
+    margin: calc(-1 * var(--pu-focus-width)) calc(-1 * var(--pu-panel-pad)) calc(-1 * var(--pu-panel-pad));
+    padding: var(--pu-focus-width) var(--pu-panel-pad) var(--pu-panel-pad);
+  }
+
+  /* As far under the row before it as the others are, though it has no control on its first line. */
+  .pu-markerpopover > [data-pu-field="hue"] {
+    margin-top: 5px;
+  }
+
+  /* In its sheet it is as wide as the sheet is. */
+  .pu-sheet .pu-markerpopover {
+    width: 100%;
+  }
+
+  .pu-sheet .pu-markerpopover > .pu-button {
+    margin-top: 4px;
+  }
+
+  .pu-markerpopover__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pu-markerpopover__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-markerpopover__hues {
+    --pu-swatch-size: var(--pu-markers-swatch);
+    display: grid;
+    grid-template-columns: repeat(var(--pu-markers-hues), max-content);
+    /* Room for the ring round the chosen one, on every side of it. */
+    gap: 8px;
+    padding: 2px 0 4px;
+  }
+
+  .pu-sheet .pu-markerpopover__hues {
+    padding-block: 8px;
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    /* With a hue or without one: a name in an edge, and the chosen one filled. */
+    .pu-markers__tab,
+    .pu-markers__flag:not([data-pu-kind-hue], [data-nub]) .pu-markers__tab,
+    .pu-markers__flag:not([data-pu-kind-hue], [data-nub]) .pu-markers__tab:hover {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+      background: ButtonFace;
+      color: ButtonText;
+      forced-color-adjust: none;
+    }
+
+    .pu-markers__flag[data-chosen] .pu-markers__tab,
+    .pu-markers__flag[data-chosen]:not([data-pu-kind-hue], [data-nub]) .pu-markers__tab {
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-markers__flag .pu-markers__tab:focus-visible,
+    .pu-markers__end:focus-visible,
+    .pu-workarea__grip:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 1px;
+    }
+
+    /* Its colour would be the system's again, and the number seen. */
+    .pu-timeline__count[data-covered],
+    .pu-timeline__measure[data-covered] {
+      forced-color-adjust: none;
+    }
+
+    .pu-markers__line,
+    .pu-markers__lane,
+    .pu-markers__end,
+    .pu-workarea__grip {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .pu-markers__span {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-workarea::before,
+    .pu-workarea__foot[data-pu-moment]:hover,
+    .pu-workarea[data-chosen] .pu-workarea__foot {
+      background: linear-gradient(CanvasText, CanvasText) bottom / 100% 2px no-repeat;
+      forced-color-adjust: none;
+    }
+
+    /* No shade here, but where it would begin: a line through the lanes at each end of the span. */
+    .pu-workarea__shade[data-pu-loop] {
+      background: linear-gradient(GrayText, GrayText) 100% 0 / 1px 100% no-repeat;
+      forced-color-adjust: none;
+    }
+
+    .pu-workarea__shade[data-pu-loop="after"] {
+      background-position-x: 0;
+    }
+  }
+}

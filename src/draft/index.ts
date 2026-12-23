@@ -20,6 +20,17 @@ export type { KeyEasingSlot, KeyPopoverProps } from '../react/key-popover.ts';
 export { FoldStrip } from '../react/fold-strip.ts';
 export type { FoldStripProps, StripSpan } from '../react/fold-strip.ts';
 export type { TimelineMessages } from '../react/timeline-messages.ts';
+// What stands on a timeline's moments: markers and the span that loops; a tempo's beats, with their arithmetic, which
+// needs neither React nor a page. Their words are MOMENTS_MESSAGES, replaced through MessagesProvider's `moments`.
+export { Markers } from '../react/markers.ts';
+export type { Marker, MarkersActs, MarkersProps, WorkArea } from '../react/markers.ts';
+export type { MarkerField } from '../react/marker-popover.ts';
+export { Beats } from '../react/beats.ts';
+export type { BeatsProps } from '../react/beats.ts';
+export { beatsIn, nearestBeat, offBeat } from '../time/beats.ts';
+export type { Beat, Tempo } from '../time/beats.ts';
+export { MOMENTS_MESSAGES } from '../react/moments-messages.ts';
+export type { MomentsMessages } from '../react/moments-messages.ts';
 // The editor's frame: the shell, the panel group and its edges, tabs, the context menu and its registry, the bar.
 export { EditorShell, useEditorShell } from '../react/editor-shell.ts';
 export type { EditorShellProps, ShellForm, ShellKeys, ShellPhone } from '../react/editor-shell.ts';
@@ -137,6 +148,21 @@ export { FontPicker, searchFonts } from '../react/font-picker.ts';
 export type { FaceLoad, FontFamily, FontFilters, FontGroup, FontPickerProps } from '../react/font-picker.ts';
 export { PICTURES_MESSAGES } from '../react/pictures-messages.ts';
 export type { CropEdge, PicturesMessages } from '../react/pictures-messages.ts';
+// What is said in a chat: a talk and its turns, and the three parts that some turns are made of, for work that goes on,
+// a choice between pictures, and jobs that take a while. The words are CHAT_MESSAGES, replaced through
+// MessagesProvider's `chat`.
+export { Talk } from '../react/talk.ts';
+export type { TalkProps } from '../react/talk.ts';
+export { nextOf } from '../react/talk-model.ts';
+export type { Attachment, ChangeLine, Suggestion, TalkHandlers, Turn, TurnState } from '../react/talk-model.ts';
+export { Steps } from '../react/steps.ts';
+export type { StepsProps, WorkStep, WorkStepState } from '../react/steps.ts';
+export { ChoiceTurn } from '../react/choice-turn.ts';
+export type { ChoiceTurnProps } from '../react/choice-turn.ts';
+export { JobRows } from '../react/job-rows.ts';
+export type { Job, JobRowsProps, JobState } from '../react/job-rows.ts';
+export { CHAT_MESSAGES } from '../react/chat-messages.ts';
+export type { ChatMessages } from '../react/chat-messages.ts';
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
 // when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
 // out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):
@@ -191,3 +217,19 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// Where one is in an application: its side, whole or a rail, beside its main area, and a phone's bar of places in its
+// stead; and over that bar, what can be done with the thing in hand. Their words are PLACES_MESSAGES, replaced through
+// MessagesProvider's `places`. Scrollbars is for a whole page, and only where it asks.
+export { SideNav } from '../react/side-nav.ts';
+export type { SideNavGroup, SideNavItem, SideNavProps } from '../react/side-nav.ts';
+export { SideNavShell, useSideNavShell } from '../react/side-nav-shell.ts';
+export type { SideNavRange, SideNavShellProps } from '../react/side-nav-shell.ts';
+export { TabBar } from '../react/tab-bar.ts';
+export type { TabBarItem, TabBarProps } from '../react/tab-bar.ts';
+export { ToolRail } from '../react/tool-rail.ts';
+export type { Tool, ToolRailProps } from '../react/tool-rail.ts';
+export { Scrollbars, useSidewaysWheel } from '../react/scrollbars.ts';
+export type { ScrollbarsProps } from '../react/scrollbars.ts';
+export type { PlaceState } from '../react/nav-place.ts';
+export { PLACES_MESSAGES } from '../react/places-messages.ts';
+export type { PlacesMessages } from '../react/places-messages.ts';

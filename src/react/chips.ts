@@ -38,7 +38,7 @@ import type { KindHue } from './layer-tree-model.ts';
 import { useListsMessages } from './lists-messages.ts';
 import { partMenu, placeOf, type MenuPlace } from './part-menu.ts';
 import { cx, drawIcon, joinRefs, useBrowserLayoutEffect, warnOnce } from './parts.ts';
-import { overflows, showWhole, useReveal, useSideScroll } from './side-scroll.ts';
+import { overflows, showWhole, useReveal, useSideScroll, wheelTurns } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useLongPress } from './use-long-press.ts';
@@ -114,14 +114,6 @@ export const FindBeside = createContext(false);
 const isOff = (o: ChipOption): boolean => o.disabled !== undefined && o.disabled !== false;
 /** How a reader names a chip: its words, or its `name`. */
 const nameOf = (o: ChipOption): string | undefined => o.name ?? (typeof o.label === 'string' ? o.label : undefined);
-
-/** On Windows and Linux a wheel turned up or down moves a row that scrolls sideways, until its end; on a Mac a
- *  trackpad goes sideways itself. ⇧ turns it on every system. */
-function wheelTurns(event: WheelEvent, box: HTMLElement): 'within' | false {
-  if (event.ctrlKey || event.metaKey) return false;
-  const os = box.ownerDocument.documentElement.getAttribute('data-os');
-  return event.shiftKey || os === 'windows' || os === 'linux' ? 'within' : false;
-}
 
 export function Chips<T extends string = string>(props: ChipsProps<T>): JSX.Element {
   const { label, options, scroll = false, loading = 0 } = props;

@@ -1,12 +1,12 @@
 // Button and IconButton: one press one click; loading and disabled press nothing; a reason is focusable and
 // described; ↵ and Space stay the button's; a link drawn as a button; tones and states as attributes; the icon
 // button's name, keys, tooltip, toggle, menu and long press.
-import { dom } from './dom.test-helper.ts';
+import { dom, key } from './dom.test-helper.ts';
 import { fire, focusByKeys, hover, mount, press, rightClick, typeKey, wait, cleanup } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h } from 'react';
+import { act, createElement as h } from 'react';
 import { Button } from './button.ts';
 import { IconButton } from './icon-button.ts';
 
@@ -58,6 +58,19 @@ test('↵ and Space on a focused button do not also reach a Play bound on the wi
   typeKey(m.find('#b')!, ' ');
   assert.equal(heard, 0);
   dom.removeEventListener('keydown', play);
+  m.unmount();
+});
+
+test('nor a page that listens where React does, as where its root is the document itself; any other key goes on to it', () => {
+  const m = mount(h(Button, { id: 'b', children: 'Share' }));
+  const page: string[] = [];
+  // (The root here is a box. What listens on that box, once it is drawn, stands where the page would.)
+  for (const type of ['keydown', 'keyup']) m.host.addEventListener(type, (event) => page.push(`${type} ${(event as KeyboardEvent).key}`));
+  for (const name of [' ', 'Enter', 'k']) {
+    typeKey(m.find('#b')!, name);
+    act(() => key(m.find('#b')!, 'keyup', name));
+  }
+  assert.deepEqual(page, ['keydown k', 'keyup k']);
   m.unmount();
 });
 

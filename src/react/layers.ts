@@ -24,6 +24,9 @@ export type LayerHandlers = {
   surface(): HTMLElement | null;
   /** What opened it: a layer opened from inside another one stands above it, even when both open in one commit. */
   opener?(): Element | null;
+  /** What it stands beside and closes without (a menu, a list). A thing that scrolls by itself keeps still under it
+   *  (besideIn). */
+  beside?(): Element | null | undefined;
   /** The element that takes its place on the stack as --pu-layer (default: the surface), for a part whose surface and
    *  scrim stand side by side in one element. */
   stack?(): HTMLElement | null;
@@ -232,6 +235,12 @@ export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean;
   });
 }
 
+/** What a menu or a list is open beside, if that is inside `el`: it closes as that is scrolled from under it. */
+export function besideIn(el: Element): Element | undefined {
+  const all = (stacks.get(el.ownerDocument)?.entries ?? []).map((entry) => entry.read().beside?.());
+  return all.find((at) => at && el.contains(at)) ?? undefined;
+}
+
 function join(doc: Document, entry: Entry): () => void {
   const stack = stackFor(doc);
   // A layer opened from inside one already on the stack goes above it. Layers that open in the same commit join
@@ -362,17 +371,15 @@ export function hearKeys(doc: Document, hear: (event: KeyboardEvent) => void): (
 /**
  * Who hears a key pressed at `at`, as far as the layers go: whether what is bound in a place does or, given none, what is bound at
  * the window. A layer that has the keyboard to itself (a modal one, a menu, a list) leaves nothing to what stands under it. And
- * three keys are a layer's own, whatever is bound in it: Esc, of the one that would answer it; ⇥, of the one it is pressed in; and
- * ↵, which presses what has the keyboard, of one that has it to itself.
+ * two keys are a layer's own, whatever is bound in it: Esc, of the one that would answer it; and ⇥, of the one it is pressed in.
  */
-export function heardIn(doc: Document, { key, ctrlKey, metaKey }: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>, at: Element | null): (place?: Element) => boolean {
+export function heardIn(doc: Document, { key }: Pick<KeyboardEvent, 'key'>, at: Element | null): (place?: Element) => boolean {
   const entries = stacks.get(doc)?.entries ?? [];
   const layers = entries.map(({ read }) => read());
   const from = entries.findLastIndex(hasKeys);
   const own =
     (key === 'Escape' && layers.findLast((layer) => layer.escape || layer.modal)?.escape) ||
-    (key === 'Tab' && (from >= 0 || (at && layers.some((layer) => !layer.passive && layer.surface()?.contains(at))))) ||
-    (key === 'Enter' && !ctrlKey && !metaKey && from >= 0);
+    (key === 'Tab' && (from >= 0 || (at && layers.some((layer) => !layer.passive && layer.surface()?.contains(at)))));
   return (place) => !own && (from < 0 || (!!place && layers.slice(from).some((layer) => layer.surface()?.contains(place))));
 }
 

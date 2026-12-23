@@ -12,3 +12,7 @@ export type StepNews = {
 };
 
 export const newsOf = new WeakMap<() => unknown, StepNews>();
+
+/** How many steps the histories of the page have done, those done again too: a toast whose undo is waited for knows by it
+ *  of a later act. */
+export const steps = { done: 0 };

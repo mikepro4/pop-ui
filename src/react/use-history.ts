@@ -11,7 +11,7 @@ import { isHushed } from './quiet-keys.ts';
 import { keyboardOf, matchKeys } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Commit } from './types.ts';
-import { newsOf } from './undo-step.ts';
+import { newsOf, steps } from './undo-step.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
 export type Step = { label: string; undo(): void; redo(): void; gesture?: string };
@@ -20,6 +20,10 @@ export type Step = { label: string; undo(): void; redo(): void; gesture?: string
  * Undoes one step, that very one, and says whether it did. False, with nothing changed, while other steps are done over
  * it, and once it has been undone some other way or is no longer kept. For a toast's Undo: `history.undo` would undo
  * whatever came last.
+ *
+ * What a server has to hear goes in the step's own `undo` and `redo`: ⌘ Z runs them after a later change too, and once the
+ * toast has left. Where the act changed the very value that is typed over, ⌘ Z gives the act's value back, and the older
+ * one is out of reach.
  */
 export type UndoStep = () => boolean;
 
@@ -111,6 +115,7 @@ export function useHistory(options: HistoryOptions = {}): History {
       const over = kept.length - Math.max(1, latest.current.limit);
       now.steps = over > 0 ? kept.slice(over) : kept;
       now.index = now.steps.length;
+      steps.done += 1;
       changed();
       return undoOf(mark);
     };
@@ -129,7 +134,7 @@ export function useHistory(options: HistoryOptions = {}): History {
         const under = now.steps[now.index - 1];
         for (const heard of [...(marks.get(step)?.heard ?? [])]) heard(true);
         for (const heard of [...((under && marks.get(under)?.heard) ?? [])]) heard(false);
-      }
+      } else steps.done += 1;
       changed();
     };
 

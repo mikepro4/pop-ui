@@ -10,7 +10,7 @@
 //     moves under a pointer: what is said meanwhile comes after, the last three of it.
 //   - A line goes once its act is undone. While an undo is waited for it stays as it is; one that undid nothing keeps its
 //     line, which says why: others stand over it (and it may be pressed again), or it can no longer be undone.
-import { newsOf } from './undo-step.ts';
+import { newsOf, steps } from './undo-step.ts';
 
 export type ToastTone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
 
@@ -24,7 +24,8 @@ export type ToastOptions = {
    * Puts that very act back: draws Undo and lets ⌘ Z do the same while the toast shows. One that takes time gives back a
    * promise, and the toast waits for it. `false`, at once or in the end, or an error: it can no longer be done, and the
    * toast says so. With useHistory give what `record` or `push` gave back; `history.undo` itself would undo whatever came
-   * last.
+   * last. What a server has to hear goes in the step's own undo and redo: told here alone, it never hears of a ⌘ Z pressed
+   * after a later change, or once the toast has left.
    */
   undo?: () => unknown;
   /** One other action, instead of undo. */
@@ -50,12 +51,16 @@ export type ToastLine = {
   left: number;
   /** How many lines stand under it, nearer the edge. */
   place: number;
+  /** When it came, or moved, or something else came to be pressed on it. */
+  moved: number;
   /** How many times it has been said: shown, then written over or said again. */
   said: number;
   /** The how many-th of all that was shown or written over: the last act's is the highest, wherever its line stands. */
   nth: number;
   /** What its undo came to, where that is not done: it is waited for; the later changes go first; it can no longer be. */
   answer: 'waited' | 'later' | 'never' | null;
+  /** While its undo is waited for: whether ⌘ Z is still its own. */
+  keeps?: () => boolean;
   /** When it is taken away, once it has closed. */
   gone: number | null;
   /** The modal surfaces open as it was shown: over a newer one, ⌘ Z is not its own. */
@@ -77,10 +82,10 @@ export type ToastStack = Toasts & {
   /** Runs its undo or its action and closes it. False while an undo is waited for, and where it undid nothing: the line
    *  stays. */
   press(line: ToastLine): boolean;
-  /** The line of the last act that may still be undone, shown or still waiting: ⌘ Z is its own. */
+  /** The line of the last act that may still be undone, shown or still waiting: ⌘ Z is its own. While its undo is waited
+   *  for it is so until a history has done a later step, and for 8 s: one that never ends does not keep it. */
   undoable(): ToastLine | undefined;
-  /** When what stands under a pointer last changed. */
-  movedAt(): number;
+  /** All of them have moved: the stack was raised, or let down. */
   moved(): void;
   /** The clock runs while the Toaster is there. Gives back the way to stop it. */
   run(): () => void;
@@ -105,6 +110,9 @@ const isPromise = (answer: unknown): answer is PromiseLike<unknown> => typeof (a
 const again = (a: ToastOptions, b: ToastOptions): boolean =>
   b.undo ? a.undo === b.undo : !a.undo && !a.action && !b.action && a.id === undefined && a.title === b.title && a.tone === b.tone && !a.loading === !b.loading;
 
+/** Whether a press meant for `a` would do something else on `b`, or put away what nobody has read yet: how its work ended. */
+const another = (a: ToastOptions, b: ToastOptions): boolean => a.undo !== b.undo || a.action?.label !== b.action?.label || a.tone !== b.tone || !a.loading !== !b.loading;
+
 /** `linger`: how long a closing line stays drawn (ms). `modals`: the modal surfaces open now. */
 export function toastStack(linger: () => number, modals: () => readonly unknown[]): ToastStack {
   let drawn: readonly ToastLine[] = [];
@@ -117,7 +125,6 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   let shown = 0;
   let running = false;
   let since = 0;
-  let moved = 0;
   let clock: ReturnType<typeof setTimeout> | undefined;
 
   const open = (): ToastLine[] => drawn.filter((line) => line.gone === null);
@@ -125,7 +132,10 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
 
   const changed = (): void => {
     const up = open();
-    up.forEach((line, i) => (line.place = up.length - 1 - i));
+    up.forEach((line, i) => {
+      const place = up.length - 1 - i;
+      if (line.place !== place) Object.assign(line, { place, moved: Date.now() });
+    });
     drawn = drawn.slice();
     version += 1;
     for (const listener of [...heard]) listener();
@@ -161,7 +171,6 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   const shut = (line: ToastLine): void => {
     forget(line);
     line.gone = Date.now() + linger();
-    moved = Date.now();
     // What was under the pointer is not there now: a move over another line holds the stack again.
     if (holds.delete('pointer')) release();
   };
@@ -182,7 +191,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   const add = (line: ToastLine): void => {
     const up = open();
     drawn = [...drawn, line];
-    moved = Date.now();
+    line.moved = Date.now();
     if (up.length < MOST) return;
     // One is seen to leave for another; in a rush of them the ones before it are gone at once.
     drawn = drawn.filter((other) => other.gone === null || other.place < MOST);
@@ -203,8 +212,7 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
   /** What its undo came to, said on the line itself, its time over again. */
   const say = (line: ToastLine, answer: ToastLine['answer'], ms: number): void => {
     count();
-    Object.assign(line, { answer, left: ms, said: line.said + 1 });
-    moved = Date.now();
+    Object.assign(line, { answer, left: ms, said: line.said + 1, moved: Date.now() });
     changed();
   };
 
@@ -232,7 +240,8 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     if (!isPromise(answer)) return answer !== false;
     if (mine()) {
       count();
-      Object.assign(line, { answer: 'waited', left: Infinity });
+      const [done, until] = [steps.done, Date.now() + LONG_MS];
+      Object.assign(line, { answer: 'waited', left: Infinity, keeps: () => steps.done === done && Date.now() < until });
       changed();
     }
     answer.then(
@@ -252,12 +261,12 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
       let line = [...up, ...waiting].find((other) => (options.id === undefined ? again(other.options, options) : other.id === options.id));
       count();
       if (line) {
-        if (line.options.title !== options.title || options.undo || options.action) moved = Date.now();
+        if (line.answer !== null || another(line.options, options)) line.moved = Date.now();
         Object.assign(line, { options, said: line.said + 1, under: modals(), answer: null });
         forget(line);
       } else {
         made += 1;
-        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, said: 1, nth: 0, answer: null, gone: null, under: modals() };
+        line = { key: made, id: options.id ?? `toast-${made}`, options, left: 0, place: 0, moved: 0, said: 1, nth: 0, answer: null, gone: null, under: modals() };
         if (held()) {
           waiting.push(line);
           if (waiting.length > MOST) close(eldest(waiting.slice(0, MOST)));
@@ -297,9 +306,11 @@ export function toastStack(linger: () => number, modals: () => readonly unknown[
     held,
     close,
     press,
-    undoable: () => [...open(), ...waiting].filter((line) => line.options.undo && line.answer !== 'never').sort((a, b) => a.nth - b.nth).at(-1),
-    movedAt: () => moved,
-    moved: () => void (moved = Date.now()),
+    undoable() {
+      const last = [...open(), ...waiting].filter((line) => line.options.undo && line.answer !== 'never').sort((a, b) => a.nth - b.nth).at(-1);
+      return last?.answer === 'waited' && !last.keeps?.() ? undefined : last;
+    },
+    moved: () => open().forEach((line) => void (line.moved = Date.now())),
     run() {
       running = true;
       since = Date.now();

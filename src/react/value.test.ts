@@ -6,7 +6,7 @@ import { mountTree } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Profiler, useState, type ReactElement } from 'react';
+import { act, createElement as h, Profiler, StrictMode, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import type { Commit } from './types.ts';
@@ -270,6 +270,49 @@ test('a field: the prefix scrubs (inputs, one commit); typed text commits once o
   await act(async () => key(input, 'keydown', 'Enter'));
   assert.deepEqual(t.log.commits.map((c) => c.value), [30, 60]);
   t.unmount();
+});
+
+test('a field that has the keyboard as it comes hears what is typed: given it at once, in StrictMode too, and in a page from a server', async () => {
+  const kept: number[] = [];
+  function Given(props: { at?: boolean }) {
+    const home = useRef<HTMLDivElement | null>(null);
+    const [value, setValue] = useState(10);
+    useLayoutEffect(() => {
+      if (props.at) home.current!.querySelector('input')!.focus();
+    }, []);
+    const onCommit = (c: Commit<number>): void => {
+      kept.push(c.value);
+      setValue(c.value);
+    };
+    return h('div', { ref: home }, h(Value, { ...glow({ look: 'field', step: 1, unit: 'px', max: 1000 }), value, onCommit } as ValueProps));
+  }
+  const type = async (input: HTMLInputElement): Promise<void> => {
+    same(dom.document.activeElement, input);
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!;
+    await act(async () => {
+      setter.call(input, '*2');
+      input.dispatchEvent(new dom.Event('input', { bubbles: true }));
+    });
+    await act(async () => key(input, 'keydown', 'Enter'));
+    await act(async () => input.blur());
+  };
+  for (const tree of [h(Given, { at: true }), h(StrictMode, null, h(Given, { at: true }))]) {
+    const t = mountTree(tree);
+    await type(t.q<HTMLInputElement>('input'));
+    t.unmount();
+  }
+  const host = dom.document.createElement('div');
+  host.innerHTML = renderToString(h(Given));
+  dom.document.body.append(host);
+  host.querySelector('input')!.focus();
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  await act(async () => {
+    root = hydrateRoot(host, h(Given));
+  });
+  await type(host.querySelector('input')!);
+  act(() => root!.unmount());
+  host.remove();
+  assert.deepEqual(kept, [20, 20, 20]);
 });
 
 test('its menu: a right click opens it at the pointer instead of the browser’s; Reset is one commit; Esc gives focus back', async () => {

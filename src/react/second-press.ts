@@ -10,6 +10,8 @@ import { byPointer } from './lift-guard.ts';
 export const SECOND_MS = 500;
 /** How far from the first press the second may land and still be its second (px). */
 const NEAR = 12;
+/** A press this soon after a thing came, or moved, was on its way to what stood there before (ms). */
+export const IN_FLIGHT_MS = 350;
 const STOPPED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const;
 
 const armed = new WeakMap<Window, () => void>();
@@ -19,8 +21,9 @@ const quiet = (event: Event): void => {
   event.stopImmediatePropagation();
 };
 
-/** After a click that a pointer made: stops the quick presses that follow it in the same place. */
-export function guardSecondPress(first: MouseEvent): void {
+/** After a click that a pointer made: stops the quick presses that follow it in the same place. `ms`: how soon after the last
+ *  one is still one of them, less where a hand goes on in one place by right. */
+export function guardSecondPress(first: MouseEvent, ms = SECOND_MS): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;
   const { clientX: x, clientY: y } = first;
   // A click made by a script names no place, and nothing comes quickly after it by hand.
@@ -34,7 +37,7 @@ export function guardSecondPress(first: MouseEvent): void {
   };
   const rest = (): void => {
     clearTimeout(timer);
-    timer = setTimeout(off, SECOND_MS);
+    timer = setTimeout(off, ms);
   };
   const heard = (event: Event): void => {
     // The very click that armed it is still on its way (its dblclick, if any, comes with the second).
@@ -55,6 +58,43 @@ export function guardSecondPress(first: MouseEvent): void {
   rest();
 }
 
+/**
+ * What acts goes by itself, or does another thing from now on: Stop, as the work it would stop has ended. A press that was
+ * on its way to it is not one on what stands in its place then, so that place takes none for half a second. With `stays`
+ * the button is still there, and a press of it by a key or by a screen reader was meant for what it was, too.
+ *
+ * What began elsewhere hears that it is let go of there (a drag of the page's own). With the whole talk gone the place is
+ * another, and nobody was on the way to Stop in it.
+ *
+ * To be called while it has its place: for what goes, before it is taken off the page (`quietAsItGoes`).
+ */
+export function guardPlace(button: Element, stays = false): void {
+  const view = button.ownerDocument.defaultView;
+  const box = button.getBoundingClientRect();
+  if (!view || !box.width) return;
+  const talk = button.closest('.pu-talk');
+  /** Whether the press that goes on began there. */
+  let began = false;
+  const heard = (event: Event): void => {
+    const at = event as MouseEvent;
+    // (Said to go, it is here still: React tries its refs so while an application is developed.)
+    if (at.button > 0 || (!stays && button.isConnected) || talk?.isConnected === false) return;
+    const there =
+      event.type === 'click' && !byPointer(at)
+        ? button.contains(event.target as Node)
+        : at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
+    if (event.type === 'pointerdown') began = there;
+    if (there && (began || !event.type.endsWith('up'))) quiet(event);
+  };
+  for (const type of STOPPED) view.addEventListener(type, heard, true);
+  setTimeout(() => {
+    for (const type of STOPPED) view.removeEventListener(type, heard, true);
+  }, SECOND_MS);
+}
+
+/** The ref of what acts and may go by itself. */
+export const quietAsItGoes = (element: Element | null): (() => void) => () => guardPlace(element!);
+
 /** The keydown of a button that acts, in the capture phase: ↵ held presses it once, and its repeats press neither it nor
  *  what focus goes to after it. */
 export function pressOnce(event: { key: string; repeat: boolean; nativeEvent: KeyboardEvent; preventDefault(): void }): void {
@@ -63,12 +103,14 @@ export function pressOnce(event: { key: string; repeat: boolean; nativeEvent: Ke
   else guardHeldKey(event.nativeEvent);
 }
 
-/** After a press of a key that acted: stops its repeats until it is released. */
-export function guardHeldKey(first: KeyboardEvent): void {
+/** After a press of a key that acted: stops its repeats until it is released. `typed`: what it types is stopped too. It acted
+ *  at its keydown, and its letter, or its press of a button, would land on what has the focus by now. */
+export function guardHeldKey(first: KeyboardEvent, typed = false): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;
   if (!view) return;
   const off = (): void => {
     view.removeEventListener('keydown', down, true);
+    view.removeEventListener('keypress', type, true);
     view.removeEventListener('keyup', up, true);
     view.removeEventListener('blur', off);
   };
@@ -77,10 +119,14 @@ export function guardHeldKey(first: KeyboardEvent): void {
     if (event.key === first.key && event.repeat) quiet(event);
     else if (event.key === first.key) off();
   };
+  const type = (event: KeyboardEvent): void => {
+    if (event.key === first.key) quiet(event);
+  };
   const up = (event: KeyboardEvent): void => {
     if (event.key === first.key) off();
   };
   view.addEventListener('keydown', down, true);
+  if (typed) view.addEventListener('keypress', type, true);
   view.addEventListener('keyup', up, true);
   view.addEventListener('blur', off);
 }

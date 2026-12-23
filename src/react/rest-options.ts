@@ -7,6 +7,8 @@
 // Moving from one option to the next shows the next at once, with no return to the original between them; leaving the
 // whole set (the pointer, focus, Esc) says null once. Nothing moves under the pointer: the name and why are always
 // drawn, the kept tick hangs over the picture's corner out of the flow, and the foot changes its words in place.
+// An option that comes under a pointer that has not moved (the list it stands in scrolls, a window over it closes) is
+// not rested on: nobody went to it. It is as soon as the pointer moves there.
 // Under a finger, which has no rest, the first tap shows an option and a second tap on it keeps it.
 import {
   createElement,
@@ -16,6 +18,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
@@ -32,6 +35,7 @@ import { useMessages } from './messages-provider.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { useEscWhileShown } from './tiles.ts';
 import { joinRefs, ownEvents } from './parts.ts';
+import { guardSecondPress } from './second-press.ts';
 import { Tooltip } from './tooltip.ts';
 
 export type RestOption = {
@@ -59,7 +63,7 @@ export type RestOptionsProps = {
   layout?: 'row' | 'lead' | 'tray';
   /** Width over height of the pictures. Default 16 / 9. */
   ratio?: number;
-  /** The foot's words while nothing is kept. Default messages.looking.restHint. */
+  /** The foot's words while nothing is kept. Default messages.looking.restHint, and tapHint under a finger. */
   hint?: string;
   /** Beside the hint while nothing is kept: the consumer's own actions ("More like these"). */
   idle?: ReactNode;
@@ -69,7 +73,7 @@ export type RestOptionsProps = {
   keptWord?: string;
   /** Draw the foot (a tray carries it in its own head). Default true. */
   foot?: boolean;
-  /** Skeleton options while they are being made. */
+  /** Skeleton options while they are being made. Options that come one by one after them go under those that stand. */
   loading?: number;
   menu?(option: RestOption): readonly MenuEntry[] | false;
   ref?: Ref<HTMLDivElement>;
@@ -86,6 +90,24 @@ function byKeys(el: Element): boolean {
 
 const isOff = (option: RestOption): boolean => option.disabled !== undefined && option.disabled !== false;
 
+type Point = { x: number; y: number };
+
+/** Whether the pointer itself has gone somewhere since it was at `from`: Safari also tells a move of no distance, as
+ *  things move under it. (A browser that does not say how far, an older one of a tablet or a phone, says where.) */
+const hasMoved = ({ movementX, movementY, clientX, clientY, isTrusted }: PointerEvent, from: Point): boolean =>
+  Boolean(movementX || movementY) || Math.hypot(clientX - from.x, clientY - from.y) >= 1 || !isTrusted;
+
+let unrested = false;
+/** Gives an option the focus without resting on it: focus that comes back to it as something that stood over it closes. */
+export function withoutRest(give: () => void): void {
+  unrested = true;
+  try {
+    give();
+  } finally {
+    unrested = false;
+  }
+}
+
 type OptionProps = {
   option: RestOption;
   index: number;
@@ -96,7 +118,7 @@ type OptionProps = {
   keepWord: string;
   checksWord: (checks: string) => string;
   touch: boolean;
-  onRest(option: RestOption): void;
+  onRest(option: RestOption, pointer?: boolean): void;
   onPress(option: RestOption, index: number, touch: boolean): void;
 };
 
@@ -106,6 +128,8 @@ function Option(props: OptionProps): JSX.Element {
   const id = useId();
   const element = useRef<HTMLButtonElement | null>(null);
   const lastPointer = useRef('mouse');
+  /** The pointer is on it, came to it at this place, and has not moved since. */
+  const came = useRef<Point | null>(null);
   const off = isOff(option);
   const reason = typeof option.disabled === 'string' ? option.disabled : undefined;
   // The option at rest is live; once left it is a still again (it does not stay among the recently asked).
@@ -132,10 +156,16 @@ function Option(props: OptionProps): JSX.Element {
         owned.handlers.onPointerDown(event);
       },
       onPointerEnter: (event: ReactPointerEvent<HTMLButtonElement>) => {
-        if (event.pointerType !== 'touch' && !off) onRest(option);
+        came.current = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY };
+      },
+      onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => {
+        owned.handlers.onPointerMove(event);
+        if (!came.current || !hasMoved(event.nativeEvent, came.current)) return;
+        came.current = null;
+        if (!off) onRest(option, true);
       },
       onFocus: () => {
-        if (!off && lastPointer.current !== 'touch') onRest(option);
+        if (!off && !unrested && lastPointer.current !== 'touch') onRest(option);
       },
       onClick: () => {
         if (!off) onPress(option, index, lastPointer.current === 'touch' || touch);
@@ -183,6 +213,7 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
   const touch = useTouchScope(() => root.current);
   const [shown, setShown] = useState<string | null>(null);
   const shownRef = useRef<string | null>(null);
+  /** The pointer has rested on one, and has not left the set since. */
   const pointerIn = useRef(false);
   const latest = useRef(props);
   latest.current = props;
@@ -194,7 +225,10 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
     setShown(next);
     latest.current.onPreview?.(option);
   };
-  const onRest = (option: RestOption): void => show(option);
+  const onRest = (option: RestOption, pointer = false): void => {
+    if (pointer) pointerIn.current = true;
+    show(option);
+  };
   const leave = (): void => show(null);
   const onPress = (option: RestOption, index: number, byFinger: boolean): void => {
     // A finger has no rest: its first tap shows an option, a second tap on the same one keeps it.
@@ -204,6 +238,12 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
     }
     if (latest.current.kept === option.id) return;
     latest.current.onKeep(option, index);
+  };
+
+  const unkeep = (event: ReactMouseEvent<HTMLButtonElement>): void => {
+    // The button goes: the second press of a double press is not one on what stands there then.
+    guardSecondPress(event.nativeEvent);
+    latest.current.onUnkeep?.();
   };
 
   // Going away while an option is shown gives the picture back, once.
@@ -262,7 +302,14 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
     }
   };
 
+  /** How they stand is decided by how many there are as the set begins, and anew once it is a shorter one or another. One
+   *  that is added goes under those that stand: they keep their places, and the set grows only downwards. */
+  const form = useRef<{ ids: readonly string[]; count: number }>({ ids: [], count: 0 });
+  const ids = (loading ?? 0) > 0 ? [] : options.map((o) => o.id);
+  form.current = { ids, count: ids.some((id) => form.current.ids.includes(id)) ? Math.min(form.current.count, ids.length) : (loading ?? 0) > 0 ? loading! : ids.length };
+
   const keptOne = options.find((o) => o.id === kept);
+  const acts = (...children: ReactNode[]): JSX.Element => createElement('span', { key: 'a', className: 'pu-restoptions__acts' }, ...children);
   const cells =
     (loading ?? 0) > 0
       ? Array.from({ length: loading! }, (_, i) =>
@@ -303,17 +350,22 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
                 createElement(CheckIcon, { size: 'sm' }),
                 createElement('span', { className: 'pu-restoptions__said' }, keptWord ?? words.kept(keptOne.name)),
               ),
-              props.onUnkeep
-                ? createElement(Button, { key: 'u', tone: 'quiet', icon: UndoIcon, keys: '⌘ Z', onClick: () => latest.current.onUnkeep?.(), children: words.undoThis })
-                : null,
-              createElement('span', { key: 'x', className: 'pu-restoptions__extra' }, keptExtra),
+              acts(
+                props.onUnkeep
+                  ? createElement(Button, { key: 'u', tone: 'quiet', icon: UndoIcon, keys: '⌘ Z', onClick: unkeep, children: words.undoThis })
+                  : null,
+                createElement('span', { key: 'x', className: 'pu-restoptions__extra' }, keptExtra),
+              ),
             ]
           : touch && shown !== null
             ? [
                 createElement('span', { key: 'h', className: 'pu-restoptions__hint' }, words.tapAgainToKeep),
-                createElement(Button, { key: 'd', tone: 'quiet', onClick: leave, children: messages.done }),
+                acts(createElement(Button, { key: 'd', tone: 'quiet', onClick: leave, children: messages.done })),
               ]
-            : [createElement('span', { key: 'h', className: 'pu-restoptions__hint' }, hint ?? words.restHint), createElement('span', { key: 'x', className: 'pu-restoptions__extra' }, idle)],
+            : [
+                createElement('span', { key: 'h', className: 'pu-restoptions__hint' }, hint ?? (touch ? words.tapHint : words.restHint)),
+                acts(createElement('span', { key: 'x', className: 'pu-restoptions__extra' }, idle)),
+              ],
       )
     : null;
 
@@ -334,14 +386,11 @@ export function RestOptions(props: RestOptionsProps): JSX.Element {
       {
         ref: list,
         className: 'pu-restoptions__list',
-        'data-count': Math.min(4, (loading ?? 0) > 0 ? loading! : options.length),
+        'data-count': Math.min(4, form.current.count),
         // Only what happens in the list itself: an option's menu is drawn at the end of the body, inside the list in
         // React's tree, and its keys (its Esc, its arrows) are the menu's.
         ...ownEvents({
         onKeyDown,
-        onPointerEnter: () => {
-          pointerIn.current = true;
-        },
         onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
           pointerIn.current = false;
           if (event.pointerType === 'touch') return;

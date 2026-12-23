@@ -1,9 +1,9 @@
 /*
  * The timeline: a head (the consumer's start, the transport in the middle, snapping, zoom and Fold at the end), then
- * a scroller holding the sheet: the ruler's row (sticky at the top), the rows (each a name cell sticky at the left
- * over its lane) and an overlay of the playhead, the peek line, the snap guide and the marquee. The name column is
- * drawn over every lane: keys, bars, their tags and the marquee pass under it. Time runs left to right in every
- * direction of the page.
+ * a scroller holding the sheet: the ruler's row (sticky at the top), what stands on the moments under the rows, the
+ * rows (each a name cell sticky at the left over its lane) and an overlay of the playhead, the peek line, the snap
+ * guide and the marquee. The name column is drawn over every lane: keys, bars, their tags and the marquee pass under
+ * it. Time runs left to right in every direction of the page.
  *
  * Every key and bar is placed by a calc of its moment and --pu-timeline-pps (pixels a second, written on the sheet),
  * so a pinch zooms the lanes without React. The moment, the peek and the snap guide are lengths along the lanes,
@@ -356,6 +356,17 @@
     color: var(--pu-ink-3);
   }
 
+  /* A Beats part's bars are numbered before their ticks, clear of the second's own number, which stands after its, and
+     over the frames' ticks, which would cut the figures. */
+  .pu-timeline[data-beats] .pu-timeline__measure {
+    bottom: 3px;
+  }
+
+  .pu-timeline__measure[data-before] {
+    padding: 0 4px 0 0;
+    translate: -100% 0;
+  }
+
   .pu-timeline__length-mark {
     position: absolute;
     top: 6px;
@@ -420,15 +431,21 @@
     display: none;
   }
 
+  /* What stands on the moments under the rows (markers' lines, the beats' grid): drawn before them, so every key and
+     bar passes over it. The overlay, over them, holds the playhead's line and the guide. */
+  .pu-timeline__under,
   .pu-timeline__overlay {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     left: var(--pu-timeline-names);
-    z-index: 1;
     overflow: hidden;
     pointer-events: none;
+  }
+
+  .pu-timeline__overlay {
+    z-index: 1;
   }
 
   .pu-timeline__playhead,
@@ -1028,8 +1045,34 @@
     translate: 0 -50%;
   }
 
-  .pu-timeline__loupe[hidden] {
+  .pu-timeline__loupe[hidden],
+  .pu-timeline__moment[hidden] {
     display: none;
+  }
+
+  /* The time of what a part drags along the ruler (a marker, an end of the loop): over the ruler, on the head's foot;
+     where the timeline has no head, under the ruler. */
+  .pu-timeline__moment {
+    position: absolute;
+    top: var(--pu-timeline-ruler);
+    left: 0;
+    z-index: 7;
+    margin-top: 4px;
+    padding: 2px 5px;
+    border-radius: calc(var(--pu-timeline-pill) / 2);
+    background: var(--pu-accent-fill);
+    color: var(--pu-on-accent);
+    font: 600 var(--pu-timeline-count-type) / 12px var(--pu-font-sans);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+
+  .pu-timeline__head + .pu-timeline__frame > .pu-timeline__moment {
+    top: 0;
+    margin-top: 0;
+    translate: -50% calc(-100% - 2px);
   }
 
   /* -------------------------------------------------------------------------------------------- the FoldStrip */
@@ -1131,6 +1174,13 @@
     gap: 2px;
     width: min(var(--pu-keypopover-width), calc(100vw - 32px));
     font-family: var(--pu-font-sans);
+  }
+
+  /* In its sheet it is as wide as the sheet is: one inset, the sheet's, and no room kept for a key's diamond. */
+  .pu-sheet .pu-keypopover {
+    --pu-row-inset: 0px;
+    --pu-row-key: 0px;
+    width: 100%;
   }
 
   .pu-keypopover__head {

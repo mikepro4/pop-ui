@@ -2,7 +2,7 @@
 // one commit; leaving the list, Esc, ⇥, a press outside and the part going away its one cancel. The keys, type to find,
 // the search past 12 options, groups, what is off, wrong or loading; the list's place; the sheet under a finger.
 import { dom, turkishBrowser } from './dom.test-helper.ts';
-import { cleanup, fire, focusByKeys, mount, placeAt, press, rightClick, sizeAll } from './render.test-helper.ts';
+import { cleanup, fingerScreen, fire, focusByKeys, mount, placeAt, press, rightClick, sizeAll, sizeWindow } from './render.test-helper.ts';
 import { frame, useTestClock } from './clock.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -484,8 +484,38 @@ test('a scroll that moves the field closes the list; one that leaves it where it
   fire(dom.document.body, new dom.Event('scroll'));
   assert.ok(isOpen());
   placeAt(field(), { left: 100, top: 260, width: 136, height: 24 });
+  // (Moved by something else than a scroll: its own lines can still be scrolled through.)
+  fire(dom.document.querySelector('.pu-select__scroll')!, new dom.Event('scroll'));
+  assert.ok(isOpen());
   fire(dom.document.body, new dom.Event('scroll'));
   assert.equal(isOpen(), false);
+});
+
+test('on a tablet with the desk’s density the keyboard that comes for its search field does not close the list, which goes with its field', () => {
+  const to = heard();
+  const off = fingerScreen();
+  const sized = sizeAll('pu-select__list', 200, 120);
+  const list = () => dom.document.querySelector<HTMLElement>('.pu-select__list');
+  const { innerWidth, innerHeight } = dom;
+  try {
+    mount(h(Chooser, { heard: to, options: many(13), start: 'o0' }));
+    placeAt(field(), { left: 100, top: 300, width: 136, height: 24 });
+    press(field());
+    assert.equal(list()!.style.top, '328px');
+    placeAt(field(), { left: 100, top: 210, width: 136, height: 24 });
+    fire(dom.document, new dom.Event('scroll'));
+    assert.equal(list()?.style.top, '238px', 'the page scrolled to show the field');
+    placeAt(field(), { left: 100, top: 160, width: 136, height: 24 });
+    sizeWindow(innerWidth, innerHeight - 300);
+    assert.equal(list()?.style.top, '188px');
+    assert.equal(to.cancels.length, 0);
+    same(dom.document.activeElement, list()!.querySelector('input'));
+    sizeWindow(innerWidth - 200, innerHeight);
+    assert.equal(isOpen(), false, 'turned');
+  } finally {
+    sized();
+    off();
+  }
 });
 
 test('inside a popover, Esc closes the list alone, and a press on a line does not close the popover', async () => {

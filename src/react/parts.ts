@@ -28,8 +28,8 @@ export type Side = 'top' | 'right' | 'bottom' | 'left';
 export type Align = 'start' | 'center' | 'end';
 /**
  * What a floating thing is placed beside: an element, or a point in the window (a right click). A point may name the
- * element it was taken on (`from`), whose theme, density, direction and language the floating thing then takes;
- * without it, the element at the point is asked.
+ * element it was taken on (`from`), whose theme, density, direction and language the floating thing then takes, and
+ * without which a menu closes, once that is scrolled away; not named, it is the element at the point.
  */
 export type Anchor = RefObject<HTMLElement | null> | { x: number; y: number; from?: Element | null };
 
@@ -48,18 +48,31 @@ export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');
 }
 
-/** Sets one value on every ref given (callback or object); undefined and null are skipped. */
-export function setRefs<T>(value: T, ...refs: (Ref<T> | undefined)[]): void {
-  for (const ref of refs) {
-    if (!ref) continue;
-    if (typeof ref === 'function') ref(value);
-    else (ref as { current: T }).current = value;
-  }
+/**
+ * Sets one value on every ref given (callback or object); undefined and null are skipped. What it gives back lets go of
+ * them all, each as React would: by the cleanup a callback gave back, and with null where there is none.
+ */
+export function setRefs<T>(value: T, ...refs: (Ref<T> | undefined)[]): () => void {
+  const undo = refs.map((ref) => {
+    if (!ref) return undefined;
+    const own = typeof ref === 'function' ? ref(value) : void (ref.current = value);
+    return typeof own === 'function' ? own : () => void (typeof ref === 'function' ? ref(null) : (ref.current = null));
+  });
+  return () => undo.forEach((off) => off?.());
 }
 
-/** A callback ref that writes to all the refs given. */
-export function joinRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
-  return (value: T) => setRefs(value, ...refs);
+const joined = new WeakMap<object, { refs: readonly unknown[]; ref: RefCallback<never> }>();
+/**
+ * A callback ref that writes to all the refs given. It is the same one from draw to draw for as long as they are the same:
+ * React lets go of a ref that is new and takes it again, so what a page does in its own would be done at every draw.
+ */
+export function joinRefs<T>(...given: (Ref<T> | undefined)[]): RefCallback<T> {
+  const refs = given.filter((ref) => !!ref);
+  const had = refs[0] && joined.get(refs[0]);
+  if (had && had.refs.length === refs.length && refs.every((ref, i) => ref === had.refs[i])) return had.ref as RefCallback<T>;
+  const ref: RefCallback<T> = (value) => setRefs(value, ...refs);
+  if (refs[0]) joined.set(refs[0], { refs, ref });
+  return ref;
 }
 
 /**

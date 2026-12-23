@@ -118,6 +118,10 @@
     --pu-transport-play: 32px;
     --pu-timeline-edge: 6px;
     --pu-timeline-edge-place: absolute;
+    --pu-workarea-grip: 5px;
+    --pu-workarea-grip-h: 12px;
+    --pu-markers-swatch: 20px;
+    --pu-markers-hues: 8;
     --pu-touch-only: none;
     --pu-desk-only: block;
     --pu-easerow-glyph-w: 48px;
@@ -204,6 +208,18 @@
     --pu-palette-swatch: 16px;
     --pu-palette-naming: 12px;
     --pu-palette-compact-gap: 6px;
+    /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+       pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+       and takes a press before it is seen, and where its place is. */
+    --pu-talk-type: 12.5px;
+    --pu-talk-change: 26px;
+    --pu-talk-reply: 30px;
+    --pu-talk-acts: 0;
+    --pu-talk-back: 24px;
+    --pu-talk-back-place: absolute;
+    --pu-talk-back-press: none;
+    --pu-talk-said-areas: "went went" "back said";
+    --pu-jobs-row: 40px;
   }
 
   [data-density="comfortable"] {
@@ -294,6 +310,10 @@
     --pu-transport-play: 32px;
     --pu-timeline-edge: 8px;
     --pu-timeline-edge-place: absolute;
+    --pu-workarea-grip: 5px;
+    --pu-workarea-grip-h: 12px;
+    --pu-markers-swatch: 20px;
+    --pu-markers-hues: 8;
     --pu-touch-only: none;
     --pu-desk-only: block;
     --pu-easerow-glyph-w: 48px;
@@ -376,6 +396,18 @@
     --pu-palette-swatch: 20px;
     --pu-palette-naming: 13px;
     --pu-palette-compact-gap: 6px;
+    /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+       pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+       and takes a press before it is seen, and where its place is. */
+    --pu-talk-type: 14px;
+    --pu-talk-change: 32px;
+    --pu-talk-reply: 36px;
+    --pu-talk-acts: 0;
+    --pu-talk-back: 24px;
+    --pu-talk-back-place: absolute;
+    --pu-talk-back-press: none;
+    --pu-talk-said-areas: "went went" "back said";
+    --pu-jobs-row: 48px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -467,6 +499,10 @@
     --pu-transport-play: 44px;
     --pu-timeline-edge: 44px;
     --pu-timeline-edge-place: relative;
+    --pu-workarea-grip: 6px;
+    --pu-workarea-grip-h: 20px;
+    --pu-markers-swatch: 44px;
+    --pu-markers-hues: 4;
     --pu-touch-only: block;
     --pu-desk-only: none;
     --pu-easerow-glyph-w: 48px;
@@ -549,6 +585,18 @@
     --pu-palette-swatch: 24px;
     --pu-palette-naming: 16px;
     --pu-palette-compact-gap: 8px;
+    /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+       pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+       and takes a press before it is seen, and where its place is. */
+    --pu-talk-type: 15px;
+    --pu-talk-change: 44px;
+    --pu-talk-reply: 44px;
+    --pu-talk-acts: 1;
+    --pu-talk-back: 44px;
+    --pu-talk-back-place: static;
+    --pu-talk-back-press: auto;
+    --pu-talk-said-areas: "went went" ". said" "back back";
+    --pu-jobs-row: 56px;
   }
 
   @media (pointer: coarse) {
@@ -638,6 +686,10 @@
       --pu-transport-play: 44px;
       --pu-timeline-edge: 44px;
       --pu-timeline-edge-place: relative;
+      --pu-workarea-grip: 6px;
+      --pu-workarea-grip-h: 20px;
+      --pu-markers-swatch: 44px;
+      --pu-markers-hues: 4;
       --pu-touch-only: block;
       --pu-desk-only: none;
       --pu-easerow-glyph-w: 48px;
@@ -720,6 +772,18 @@
       --pu-palette-swatch: 24px;
       --pu-palette-naming: 16px;
       --pu-palette-compact-gap: 8px;
+      /* A talk: the size of its words, and how tall a change, a reply and a job's row are. Whether what comes with the
+         pointer is seen without it (--pu-talk-acts: 1). And Back to here: how tall it is, whether it stands in the flow
+         and takes a press before it is seen, and where its place is. */
+      --pu-talk-type: 15px;
+      --pu-talk-change: 44px;
+      --pu-talk-reply: 44px;
+      --pu-talk-acts: 1;
+      --pu-talk-back: 44px;
+      --pu-talk-back-place: static;
+      --pu-talk-back-press: auto;
+      --pu-talk-said-areas: "went went" ". said" "back back";
+      --pu-jobs-row: 56px;
     }
   }
 
@@ -783,6 +847,14 @@
     --pu-foldstrip-span: rgb(var(--pu-ink-rgb) / 0.08);
     --pu-foldstrip-span-hover: rgb(var(--pu-ink-rgb) / 0.11);
     --pu-timeline-grip: rgb(var(--pu-ink-rgb) / 0.85);
+    /* A Beats part: a beat's and a bar's tick on the ruler, and their lines through the lanes. */
+    --pu-beats-tick: rgb(var(--pu-ink-rgb) / 0.16);
+    --pu-beats-tick-bar: rgb(var(--pu-ink-rgb) / 0.4);
+    --pu-beats-line: rgb(var(--pu-ink-rgb) / 0.04);
+    --pu-beats-bar: rgb(var(--pu-ink-rgb) / 0.09);
+    /* The span that loops, on the ruler: its band and its foot. */
+    --pu-workarea-band: rgb(var(--pu-ink-rgb) / 0.045);
+    --pu-workarea-foot: rgb(var(--pu-ink-rgb) / 0.32);
     /* The focus ring: the full accent, 1.5 px inside the edge; white on an accent fill (base.css draws it). */
     --pu-focus-ring: inset 0 0 0 var(--pu-focus-width) var(--pu-accent);
     --pu-focus-ring-on-accent: inset 0 0 0 var(--pu-focus-width) var(--pu-on-accent);
@@ -811,5 +883,13 @@
     --pu-swatch-check-b: rgb(var(--pu-ink-rgb) / 0.04);
     --pu-colourpicker-ring: var(--pu-over-ink);
     --pu-colourpicker-ring-out: var(--pu-over-ground);
+
+    /* A talk: what an answer is written in; the corners of what the person said, and the small one at the end's foot. */
+    --pu-talk-answer-ink: rgb(var(--pu-ink-rgb) / 0.86);
+    --pu-talk-said-radius: var(--pu-radius-2xl);
+    --pu-talk-said-corner: var(--pu-radius-sm);
+
+    /* An application's side as a rail: a square of a large control and the side's 8 px either side of it. */
+    --pu-sidenav-rail: calc(var(--pu-control-lg) + var(--pu-space-4));
   }
 }
