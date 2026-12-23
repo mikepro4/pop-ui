@@ -441,7 +441,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       const elsewhere = press ? !press.here : Boolean((event.nativeEvent as PointerEvent).pointerType);
       // The first press of these two opened it; or this one began elsewhere or too early, or closed what stood over it.
       if ((!mine.click && !mine.tapped && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
-        mine.tapped ||= byFinger(press?.event);
+        mine.tapped ||= byFinger(press ? press.event : (event.nativeEvent as PointerEvent));
         event.preventDefault();
         event.stopPropagation();
         return;

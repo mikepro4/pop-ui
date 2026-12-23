@@ -7,7 +7,7 @@ import { FRAME_MS, frame, runFrames, useTestClock } from './clock.test-helper.ts
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
+import { act, createElement as h, startTransition, StrictMode, Suspense, use, useState, type ReactNode } from 'react';
 import { Confirm, useConfirm, type ConfirmOptions, type ConfirmProps } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { Dialog } from './dialog.ts';
@@ -139,6 +139,26 @@ test('a finger’s yes that came too early is none, and its next is one, once, t
   assert.equal(tap(1), 1);
   act(() => runFrames(FRAME_MS + IN_FLIGHT_MS));
   assert.deepEqual([tap(2), log], [2, [true, true]]);
+});
+
+test('a double click is one answer where the first closes the question with the page after it, which is not there yet', async () => {
+  const log: unknown[] = [];
+  let come = (): void => {};
+  const page = new Promise<void>((done) => (come = done));
+  const After = (): ReactNode => (use(page), 'The list');
+  const Page = (): ReactNode => {
+    const [open, setOpen] = useState(true);
+    const close = (y: boolean): void => (log.push(y), startTransition(() => setOpen(false)));
+    return h(Suspense, null, ask({ open, onAnswer: close }), open ? null : h(After));
+  };
+  mount(h(Page));
+  const click = (detail: number) => act(async () => void yes().dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail })));
+  await click(1);
+  assert.equal(title(), 'Replace the picture?', 'it stays until that page has come');
+  await click(2);
+  assert.deepEqual(log, [true]);
+  await act(async () => come());
+  assert.equal(title(), null);
 });
 
 test('while it runs the verb turns and no answer is taken; a failure is said over the buttons, taken down as it runs again, and said again', () => {

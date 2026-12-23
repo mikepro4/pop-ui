@@ -41,9 +41,11 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
   const platform = useKeyPlatform();
   const no = useRef<HTMLButtonElement | null>(null);
   const yes = useRef<HTMLButtonElement | null>(null);
-  /** Whether it has had an answer since it opened. */
+  /** Whether it has had an answer since it opened: as the page shows it, for a render may come to nothing. */
   const answered = useRef(false);
-  if (!open) answered.current = false;
+  useBrowserLayoutEffect(() => {
+    if (!open) answered.current = false;
+  }, [open]);
   const cancel = props.cancel ?? words.cancel;
   // While it runs again its last error is no longer said, but keeps its room: the buttons stand still, though the
   // application has let go of it.

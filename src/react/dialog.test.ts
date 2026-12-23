@@ -958,6 +958,10 @@ test('after a finger’s tap that was not taken the next is, as quickly as it co
     // Two slow ones, the first of them on what opened it.
     await again(IN_FLIGHT_MS);
     assert.deepEqual([press(2, by), press(3, by)], [0, 1], `${by}: the second of the two that opened it, and the next`);
+    // Down before it came, it lifts on an answer: no press of it was heard.
+    await again(IN_FLIGHT_MS);
+    fire(q('#save'), new dom.PointerEvent('click', { bubbles: true, cancelable: true, pointerId: 6, pointerType: by, detail: 1 }));
+    assert.deepEqual([log.length, press(2, by)], [0, 1], `${by}: down before it came, and the next`);
   }
   await again(IN_FLIGHT_MS);
   assert.deepEqual([press(2, 'mouse'), press(3, 'mouse'), press(1, 'mouse')], [0, 0, 1]);
