@@ -306,12 +306,12 @@ test('the picture’s parts from the built package, bundled and minified (React 
     drawLights: 6000,
     // Opens a menu, so it carries the sheet forms of Menu and Popover: 24144 measured with them (14778 before). With a
     // sheet fitted to its lines as it opens, and layers that tell the toasts of themselves: 26910, 26597 before. Its keys
-    // ask the one matcher, which carries the names of the keys and reads any keyboard: 28083 measured.
+    // ask the one matcher, which carries the names of the keys and reads any keyboard: 28392 measured.
     Frame: 30900,
     // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before). Then the hold of a late
     // store's commits (HoldCommits, commit-hold.ts), one commit or one cancel a gesture, and a cancel's value decided
-    // as its gesture begins: 24765 measured.
-    Handle: 27100,
+    // as its gesture begins: 24765 measured. With the keys' names (Button): 27072.
+    Handle: 29800,
     // Its rows already brought the Sheet and the menu; the sheet forms of Menu and Popover added to them, and then the
     // pinch kept from its start, Esc on a held arrow and the late commit of an ended gesture: 64407 measured (61584
     // with the sheet forms alone, 59473 before them). About a tenth of room. Then the hold of a late store's commits, one
@@ -321,7 +321,7 @@ test('the picture’s parts from the built package, bundled and minified (React 
     Lights: 78500,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
     // none: 6486 measured, 6369 before. Each press that its keys name is told to a screen reader by itself, from the
-    // matcher's own names: 6920 measured.
+    // matcher's own names: 7044 measured.
     Button: 7600,
   };
   for (const [name, budget] of Object.entries(budgets)) {
@@ -390,16 +390,16 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
     Popover: 27300,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
-    // 22964 measured with that, so the ceiling is a tenth over.
-    IconButton: 25300,
+    // 22964 measured with that, so the ceiling is a tenth over. With the keys' names (Button): 25252.
+    IconButton: 27800,
     // Opens a menu, so it carries the sheet forms: 21113 measured (11782 before). It joins the menu registry too:
-    // 23227 measured with that, so the ceiling is a tenth over. With the keys' names (Button): 25575.
+    // 23227 measured with that, so the ceiling is a tenth over. With the keys' names (Button): 25853.
     Section: 28100,
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
     // tenth over that, whichever of the two lands first. With a sheet fitted to its lines, and layers that tell the toasts
-    // of themselves: 25583, 25282 before. With the keys' names (Button): 25828.
-    Panel: 28400,
+    // of themselves: 25583, 25282 before.
+    Panel: 26300,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -422,15 +422,15 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
       // Its menu with the sheet of lines, and its typed field's sums: 27067 measured. It joins the menu registry too,
       // and holds a late store's commits: 29840 measured with both. What it carries has grown since, to 32796 (a press
       // that keeps what is being typed, a sheet fitted to its lines, layers that tell the toasts of themselves); a number
-      // set for several at once, and a reset with nothing to go back to, make it 32935. The one matcher of keys adds
-      // about a kilobyte.
+      // set for several at once, and a reset with nothing to go back to, make it 32935; and the one matcher
+      // of keys 34398.
       Value: 37200,
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
-    // 39104. Its ceiling is held close over that, not a tenth.
-    'react/index.js': { EaseLibrary: 39300 },
+    // 39438. Its ceiling is held close over that, not a tenth.
+    'react/index.js': { EaseLibrary: 39800 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -470,10 +470,10 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
     // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
     // it; with a sheet fitted to its lines, and layers that tell the toasts of themselves: 38885, 38584 before, and a row
-    // 28108, 27789 before; and 40509 with the one matcher of keys. Its ceiling is held close over that, not a tenth. The row
+    // 28108, 27789 before; and 40789 with the one matcher of keys. Its ceiling is held close over that, not a tenth. The row
     // again, with the names of its tooltips' keys and with what the field of its name leaves to the application
-    // (text-keys.ts): 28831.
-    'draft/index.js': { LayerRow: 31700, Layers: 40800, LayersRail: 32200 },
+    // (text-keys.ts): 29160.
+    'draft/index.js': { LayerRow: 31700, Layers: 41100, LayersRail: 32200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -612,15 +612,15 @@ test('choosing and typing, from dist: the parts render on a server, alone and in
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     // Its tooltips, the steps of its keys, the hold of a late store's commits, as Tiles: 8149 measured. With the names of an
-    // option's keys (Button): 9414.
+    // option's keys (Button): 9519.
     Segmented: 10300,
     // Those, its list with the search, and the Sheet it is under a finger: 20228 measured.
     Select: 22300,
-    // The tooltip and the hold: 7488 and 7456 measured.
-    Switch: 8300,
-    Checkbox: 8300,
+    // The tooltip and the hold: 7488 and 7456 measured; 8265 and 8228 with the names of a tooltip's keys.
+    Switch: 9100,
+    Checkbox: 9100,
     // The text's menu (Menu with its sheet of lines, the Sheet) and the icon buttons; TextField also the Popover of its
-    // larger field: 32658 and 26552 measured. With the one matcher of keys: 35864 and 29463.
+    // larger field: 32658 and 26552 measured. With the one matcher of keys: 36192 and 29791.
     TextField: 39500,
     Textarea: 32400,
   };
@@ -688,10 +688,10 @@ test('the numbers in other shapes, from dist: they render on a server, and each 
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
   // carries a Value with its menu, the Dial and the Sheet its phone form turns it in: Angle 39040, Pair 40707,
   // ValueRange 37950 measured (a ValueRow, which carries the same, 39007; the three with it 46963). With the one matcher
-  // of keys, ValueRange: 41630.
+  // of keys: Angle 43284, Pair 45015, ValueRange 42169.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Angle: 42900, Pair: 44800, ValueRange: 45700 };
+  const ceilings = { Angle: 47600, Pair: 49500, ValueRange: 46400 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
@@ -924,16 +924,16 @@ test('keys, from dist: a table is data, what binds it and shows it renders on a 
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
-    // What a press is, on any keyboard, and what a spelling asks for: 1805 measured.
+    // What a press is, on any keyboard, and what a spelling asks for: 1807 measured.
     matchKeys: 1980,
     // That, who hears a press, the fields and controls that keep theirs, what is typed kept first, and the developer's check:
-    // 6548 measured.
+    // 6582 measured.
     useKeys: 7200,
     // The names, and the table with its search; what does not hold together is told while developing only: 1831 measured.
     defineKeys: 2010,
-    // 1296 measured.
+    // 1297 measured.
     useRunCommand: 1420,
-    // The Chips, the Sheet, the icon buttons and their menus, KeyHint and useKeys: 35518 together; it adds 5.9 kB to them. 41419
+    // The Chips, the Sheet, the icon buttons and their menus, KeyHint and useKeys: 35809 together; it adds 5.9 kB to them. 41720
     // measured.
     KeysSheet: 45600,
   };
