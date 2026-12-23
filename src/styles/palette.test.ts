@@ -53,7 +53,7 @@ test('where there is no room for a code beside its name it goes whole, under the
   assert.deepEqual([decl(words, 'flex-wrap'), decl(words, 'overflow'), decl(words, 'align-self')], ['wrap', 'hidden', 'stretch']);
   assert.deepEqual([decl(`${words}::before`, 'block-size'), decl(`${words}::before`, 'content')], ['100%', '""'], 'the first line is as tall as the row, so the second is out of it');
   assert.equal(decl('.pu-palette__code', 'flex'), 'none');
-  assert.equal(decl('.pu-palette__name', 'flex'), '1 1 min(4em, 100%)');
+  assert.equal(decl('.pu-palette__name', 'flex'), '1 1 min(4.2em, 100%)');
   assert.equal(decl('.pu-palette__name', 'text-overflow'), 'ellipsis');
 });
 

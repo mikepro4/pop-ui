@@ -10,7 +10,8 @@
  *   carried    raised where it stands, with a shadow; where it will land, a straight line of the accent across the whole
  *              width, the rows either side of it a little apart
  *   renamed    the field stands over the name, which is not drawn under it
- *   narrow     a long name is cut; where one would have less than 4em, the codes go, whole and all together
+ *   narrow     a long name is cut; where one would have less than 4.2em (eight letters), the codes go, whole and all
+ *              together
  *   compact    16 px, 6 apart (44 px circles, 8 apart, under a finger); in hand, the ink's ring, or the accent's with the
  *              keyboard
  *   empty      what to do next, over the button that does it
@@ -150,7 +151,7 @@
     padding-inline: var(--pu-space-2);
   }
 
-  /* The name and the code on one line as tall as the row. Where there is no room for the code and 4em of a name, the code
+  /* The name and the code on one line as tall as the row. Where there is no room for the code and 4.2em of a name, the code
      goes under it, out of sight, and the name has the whole of it: half a code would read as another colour. */
   .pu-palette__words {
     display: flex;
@@ -170,7 +171,7 @@
   }
 
   .pu-palette__name {
-    flex: 1 1 min(4em, 100%);
+    flex: 1 1 min(4.2em, 100%);
     min-inline-size: 0;
     overflow: hidden;
     /* The room of a letter's tail, which a line of 1 would cut. */
