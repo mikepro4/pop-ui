@@ -810,7 +810,7 @@
     visibility: visible;
   }
 
-  /* Where there are none (a popover, a finger), the facts stay. */
+  /* Where there are none (a popover, a finger, no bookmarks where Add is not one of them), the facts stay. */
   .pu-librarybrowser__scroll:not([data-scrolling]) .pu-librarybrowser__tile:hover .pu-librarybrowser__end > .pu-librarybrowser__facts:not(:only-child),
   .pu-librarybrowser__tile:is([data-hot], :focus-within) .pu-librarybrowser__end > .pu-librarybrowser__facts:not(:only-child) {
     visibility: hidden;

@@ -103,6 +103,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
     };
     return t.touch || shape === 'dense' || small ? createElement(IconButton, { ...its, icon: PlusIcon, label: add }) : createElement(Button, { ...its, tone: 'quiet', children: add });
   };
+  const addsUnder = shape !== 'dense' && !plays;
   // Over its picture, or over all of it where that is small (after its words, so it is over their buttons too).
   const inWell = shape !== 'list' && shape !== 'compact';
   const said = t.noted ? createElement('span', { className: 'pu-librarybrowser__note', 'aria-hidden': true }, t.noted) : null;
@@ -201,7 +202,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
           'span',
           { className: 'pu-librarybrowser__end' },
           below ? null : facts,
-          t.touch || small || coming !== null
+          t.touch || small || coming !== null || !(t.canBookmark || addsUnder)
             ? null
             : createElement(
                 'span',
@@ -212,7 +213,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
                       t.onBookmark();
                     }, -1)
                   : null,
-                shape === 'dense' || plays ? null : addButton(),
+                addsUnder ? addButton() : null,
               ),
         ),
       ),

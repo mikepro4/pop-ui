@@ -168,6 +168,21 @@ test('its Add is its own, drawn in every view, in the popover and under a finger
   assert.deepEqual([g.added, g.asked], [[['b1', false]], []], 'a press on it adds it, as before');
 });
 
+test('a tile with no button under the pointer has no place for one, so its facts stay: one that is heard, and any in a dense grid, where nothing is bookmarked', () => {
+  const none = undefined as unknown as () => void;
+  const places = (kind: string, more: More): boolean[] => {
+    mount(h(Editor, { g: got(), startKind: kind, more }));
+    const has = [tile('h1'), tile('b1')].filter(Boolean).map((t) => t.querySelector('.pu-librarybrowser__acts') !== null);
+    cleanup();
+    return has;
+  };
+  for (const view of ['large', 'dense', 'list'] as const) {
+    assert.deepEqual(places('hums', { view }), [true], `${view}, with a bookmark`);
+    assert.deepEqual(places('hums', { view, onBookmark: none }), [false], `${view}, with none`);
+    assert.deepEqual(places('boxes', { view, onBookmark: none }), [view !== 'dense'], `${view}: a thing that is seen has its Add there, but in a dense grid`);
+  }
+});
+
 test('by the keys: the space bar plays and stops, held once; ↵ adds and ⇧ ↵ adds and stays; ⇧ Space shows the details, and there Space plays, ↵ adds, ⇧ Space and Esc go back', () => {
   const g = got();
   mount(h(Editor, { g }));
