@@ -390,8 +390,8 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that. What it carries has grown since, to 27254; and
     // what a scroll is to whatever stands beside something (float.ts), here and in all that has a menu or a tooltip:
-    // 27776.
-    Popover: 28600,
+    // 27776. With the keyboard kept in a modal one as something beside it is pressed: 28107, 27810 before.
+    Popover: 28900,
     // Opens a menu, so it carries the sheet forms: 20831 measured (10822 before). It joins the menu registry too:
     // 22964 measured with that, so the ceiling is a tenth over. What it carries has grown since, to 24745; the keys make
     // it 25408.
@@ -434,9 +434,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
-    // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before. Its ceiling is held close over that, not
-    // a tenth.
-    'react/index.js': { EaseLibrary: 40500 },
+    // 39438. With what a scroll is to a menu and a tooltip: 40170, 39634 before; with what a modal popover does at a press
+    // beside it: 40520, 40211 before. Its ceiling is held close over that, not a tenth.
+    'react/index.js': { EaseLibrary: 40800 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -526,8 +526,9 @@ test('the inspector, a skeleton, a spinner and a key hint, from dist: rendered o
     // Over the parts it is built of (Panel, Tabs, TextField, Popover and the menus) it adds 4.1 kB: 41437 measured. They
     // have grown since, to 44485; with what a scroll is to a menu and a tooltip: 45018.
     Inspector: 46400,
-    // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured.
-    InspectorRail: 32000,
+    // The popover of its flyouts, the icon buttons and their tooltips: 29728 measured; 31844 since, and 32141 with what a
+    // modal popover does at a press beside it.
+    InspectorRail: 33000,
     // 579, 215 and 2366 measured (a key hint carries the page's words, for the names a consumer replaces).
     Skeleton: 640,
     Spinner: 240,
@@ -584,8 +585,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     LibraryBrowser: 55900,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
     // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end
-    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3631.
-    useOverlay: 4000,
+    // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3631; 3874 since. With the
+    // keyboard kept in it as something beside it is pressed: 4324.
+    useOverlay: 4750,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;

@@ -31,6 +31,7 @@ import { edgesOf, followScope, keepScroll, revealIn, standBeside, watchPlace, wa
 import { focusables, focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { IconButton } from './icon-button.ts';
+import { keepFocusIn } from './keep-focus.ts';
 import { endKey, useLayer } from './layers.ts';
 import { useMessages } from './messages-provider.ts';
 import { anchorElement, joinRefs, setRefs, useBrowserLayoutEffect, type Align, type Anchor, type Side } from './parts.ts';
@@ -127,7 +128,8 @@ export function Popover(props: PopoverProps): JSX.Element {
       surface: () => surface.current,
       opener: () => triggerEl.current ?? anchorElement(anchor) ?? opener.current.element,
       escape: () => close('keys'),
-      // Modal: Esc or the close button only. Otherwise a press outside closes it and focus stays where it went.
+      // Modal: Esc or the close button only, and a press outside leaves it and the focus as they are (keepFocusIn). Otherwise a
+      // press outside closes it and focus stays where it went.
       ...(modal ? {} : { outside: () => close('outside') }),
     },
     doc,
@@ -176,6 +178,8 @@ export function Popover(props: PopoverProps): JSX.Element {
     }
     return stop;
   }, [open, asSheet]);
+  // Modal, it has no scrim that a press beside it could land on.
+  useBrowserLayoutEffect(() => (open && modal && surface.current ? keepFocusIn(surface.current) : undefined), [open, modal, asSheet]);
   // Placed again when the side, the alignment or the distance asked for change while open.
   useBrowserLayoutEffect(() => {
     if (open) placeLatest.current();
