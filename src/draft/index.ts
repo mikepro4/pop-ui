@@ -168,6 +168,10 @@ export type { ChatBounds, ChatDock, ChatHousing, ChatPlace, ChatProps } from '..
 // The round button it can be folded to, and by itself in a page that keeps its chat elsewhere.
 export { ChatButton } from '../react/chat-button.ts';
 export type { ChatButtonProps, ChatButtonState } from '../react/chat-button.ts';
+
+// The chats there are: a search, New chat, and rows in groups, each opened, renamed, pinned and taken away.
+export { ChatList } from '../react/chat-list.ts';
+export type { ChatGroup, ChatListProps, ChatSummary } from '../react/chat-list.ts';
 // How things move: a spring by how long it feels and how much it bounces, and a stagger, which of several things goes
 // when. Their words are MOTION_MESSAGES, replaced through MessagesProvider's `motion`. With them the sums they are worked
 // out by, with nothing in them of React or of a page (a bundler takes them alone; in plain Node this entry needs React):

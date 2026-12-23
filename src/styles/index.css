@@ -72,6 +72,7 @@
 @import "./components/steps-card.css";
 @import "./components/chat.css";
 @import "./components/chat-button.css";
+@import "./components/chat-list.css";
 @import "./components/stops.css";
 @import "./components/dialog.css";
 @import "./components/toast.css";

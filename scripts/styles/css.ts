@@ -84,6 +84,7 @@ export const SHEETS = [
   'components/steps-card.css',
   'components/chat.css',
   'components/chat-button.css',
+  'components/chat-list.css',
   'components/stops.css',
   'components/dialog.css',
   'components/toast.css',

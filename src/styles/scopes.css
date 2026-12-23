@@ -239,6 +239,9 @@
     --pu-chat-line: 28px;
     --pu-chat-window: flex;
     --pu-chatbutton-size: 40px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 40px;
+    --pu-chatlist-naming: 12px;
   }
 
   [data-density="comfortable"] {
@@ -443,6 +446,9 @@
     --pu-chat-line: 32px;
     --pu-chat-window: flex;
     --pu-chatbutton-size: 48px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 48px;
+    --pu-chatlist-naming: 13px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -648,6 +654,9 @@
     --pu-chat-line: 44px;
     --pu-chat-window: none;
     --pu-chatbutton-size: 56px;
+    /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+    --pu-chatlist-row: 56px;
+    --pu-chatlist-naming: 16px;
   }
 
   @media (pointer: coarse) {
@@ -851,6 +860,9 @@
       --pu-chat-line: 44px;
       --pu-chat-window: none;
       --pu-chatbutton-size: 56px;
+      /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
+      --pu-chatlist-row: 56px;
+      --pu-chatlist-naming: 16px;
     }
   }
 

@@ -38,7 +38,7 @@ import { IconButton } from './icon-button.ts';
 import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { KeyHint } from './key-tiles.ts';
 import { RenameField } from './layer-row.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { MayBeCut } from './may-be-cut.ts';
 import { typedFieldAt } from './menu-host.ts';
 import type { MenuEntry } from './menu.ts';
@@ -46,8 +46,9 @@ import { isMenuKey, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { guardHeldKey, guardSecondPress, pressOnce } from './second-press.ts';
 import { Spinner } from './spinner.ts';
-import { isMethodKey, keepsKey } from './text-keys.ts';
+import { goesNoFurther, isMethodKey, keepsKey } from './text-keys.ts';
 import { Tooltip } from './tooltip.ts';
+import { useLatest } from './use-pointer-drag.ts';
 import { useVirtualRows } from './use-virtual-rows.ts';
 
 export type { ChatGroup, ChatSummary } from './chat-list-model.ts';
@@ -87,6 +88,9 @@ const SAY_MS = 500;
 const ALL = 40;
 const EITHER_SIDE = 5;
 const COMING = 6;
+const ICONS = { pin: PinIcon, rename: PenIcon, delete: TrashIcon };
+/** The lines of a chat's menu; the buttons over it stand in the order Pin, Rename, Delete. */
+const LINES = ['rename', 'pin', 'delete'] as const;
 
 export function ChatList(props: ChatListProps): JSX.Element {
   const { chats, groups, onNew, onRename, onDelete, onPin, filter } = props;
@@ -95,7 +99,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
   const platform = useKeyPlatform();
   const id = useId();
   const root = useRef<HTMLDivElement | null>(null);
-  const top = useRef<HTMLLabelElement | null>(null);
+  const top = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const touch = useTouchScope(() => root.current);
@@ -202,7 +206,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
     if (event.defaultPrevented || isMethodKey(native)) return;
     const target = event.target as Element;
     const inField = target === field.current;
-    const page = platformOf(target.ownerDocument);
+    const page = keyboardOf(target.ownerDocument);
     const at = inHand ? shown.indexOf(inHand) : -1;
     /** The key is the list's; held, it is one press. */
     const takes = (act: () => void): void => {
@@ -238,43 +242,33 @@ export function ChatList(props: ChatListProps): JSX.Element {
     else if (inHand && query && (key === 'ArrowLeft' || key === 'ArrowRight')) go(undefined);
     else if (!inField && key.length === 1 && key !== ' ') field.current?.focus({ preventScroll: true });
     // And what a text does with a key is nothing to the application.
-    if (inField && keepsKey(native, page)) event.stopPropagation();
+    if (inField && keepsKey(native, page)) goesNoFurther(event);
   };
 
   // ---------------------------------------------------------------------------------------------- drawing
-  const linesOf = ({ key, chat }: ChatRow): readonly MenuEntry[] => {
-    const row = { key, chat };
-    const lines: MenuEntry[] = [];
-    if (onRename) lines.push({ id: 'rename', label: words.rename, keys: 'F2', onSelect: () => rename(row) });
-    if (onPin) lines.push({ id: 'pin', label: chat.pinned ? words.unpin : words.pin, onSelect: () => onPin(chat.id, !chat.pinned) });
-    if (onDelete) lines.push({ id: 'delete', label: words.delete, keys: '⌘ ⌫', danger: true, onSelect: () => onDelete(chat.id) });
-    const more = props.menu?.(chat) ?? [];
-    return [...lines, ...(lines.length && more.length ? [{ type: 'separator' } as const] : []), ...more];
+  const act = (what: Act, row: ChatRow): void => {
+    if (what === 'rename') rename(row);
+    else if (what === 'pin') onPin?.(row.chat.id, !row.chat.pinned);
+    else onDelete?.(row.chat.id);
   };
-  const list: ListWays = {
-    words,
-    count: shown.length,
-    current: props.current ?? null,
-    hand: inHand?.key,
-    naming,
-    touch,
-    menus,
-    optionId,
-    linesOf,
-    home,
-    settle,
-    open: (row, event) => open(row, event.nativeEvent),
-    rename: onRename && rename,
-    // Another chat comes under the pointer, and is not pressed by the same hand's second press.
-    pin: onPin && ((row, event) => {
-      guardSecondPress(event.nativeEvent);
-      onPin(row.chat.id, !row.chat.pinned);
+  const now = useLatest({ act, home, open, settle });
+  const [canPin, canRename, canDelete] = [Boolean(onPin), Boolean(onRename), Boolean(onDelete)];
+  const list = useMemo<ListWays>(
+    () => ({
+      words,
+      touch,
+      menus,
+      acts: [...(canPin ? ['pin' as const] : []), ...(canRename ? ['rename' as const] : []), ...(canDelete ? ['delete' as const] : [])],
+      more: props.menu,
+      optionId,
+      act: (what, row) => now.current.act(what, row),
+      home: () => now.current.home(),
+      open: (row, by) => now.current.open(row, by),
+      settle: () => now.current.settle(),
     }),
-    remove: onDelete && ((row, event) => {
-      guardSecondPress(event.nativeEvent);
-      onDelete(row.chat.id);
-    }),
-  };
+    [words, touch, menus, canPin, canRename, canDelete, props.menu, id, now],
+  );
+  const stands = { count: shown.length, current: props.current ?? null, hand: inHand?.key, naming };
   const listId = `${id}list`;
   const rootRef = useMemo(() => joinRefs<HTMLDivElement | null>(root, props.ref), [props.ref]);
   return h(
@@ -292,38 +286,42 @@ export function ChatList(props: ChatListProps): JSX.Element {
       }),
     },
     h(
-      'label',
-      { ref: top, className: 'pu-chatlist__search' },
-      h(SearchIcon, { size: 'sm' }),
-      h('input', {
-        ref: field,
-        type: 'text',
-        role: 'combobox',
-        className: 'pu-chatlist__field',
-        value: query,
-        placeholder: words.findChat,
-        dir: query ? 'auto' : undefined,
-        'aria-label': words.findChat,
-        'aria-autocomplete': 'list',
-        'aria-expanded': shown.length > 0,
-        'aria-controls': shown.length ? listId : undefined,
-        'aria-activedescendant': inHand && optionId(inHand),
-        autoComplete: 'off',
-        autoCapitalize: 'off',
-        spellCheck: false,
-        enterKeyHint: 'search',
-        onChange: (event: { currentTarget: HTMLInputElement }) => ask(event.currentTarget.value),
-      }),
-      query
-        ? h(IconButton, {
-            icon: CloseIcon,
-            label: words.clearFind,
-            tabIndex: -1,
-            // The keyboard is left where it is, a phone's too.
-            onMouseDown: (event: ReactMouseEvent) => event.preventDefault(),
-            onClick: () => ask(''),
-          })
-        : null,
+      'div',
+      { ref: top, className: 'pu-chatlist__top' },
+      h(
+        'label',
+        { className: 'pu-chatlist__search' },
+        h(SearchIcon, { size: 'sm' }),
+        h('input', {
+          ref: field,
+          type: 'text',
+          role: 'combobox',
+          className: 'pu-chatlist__field',
+          value: query,
+          placeholder: words.findChat,
+          dir: query ? 'auto' : undefined,
+          'aria-label': words.findChat,
+          'aria-autocomplete': 'list',
+          'aria-expanded': shown.length > 0,
+          'aria-controls': shown.length ? listId : undefined,
+          'aria-activedescendant': inHand && optionId(inHand),
+          autoComplete: 'off',
+          autoCapitalize: 'off',
+          spellCheck: false,
+          enterKeyHint: 'search',
+          onChange: (event: { currentTarget: HTMLInputElement }) => ask(event.currentTarget.value),
+        }),
+        query
+          ? h(IconButton, {
+              icon: CloseIcon,
+              label: words.clearFind,
+              tabIndex: -1,
+              // The keyboard is left where it is, a phone's too.
+              onMouseDown: (event: ReactMouseEvent) => event.preventDefault(),
+              onClick: () => ask(''),
+            })
+          : null,
+      ),
     ),
     onNew
       ? h(
@@ -331,7 +329,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
           { type: 'button', className: 'pu-chatlist__new', 'aria-keyshortcuts': ariaKeys('⇧ ⌘ J', platform), onKeyDownCapture: pressOnce, onClick: (event: ReactMouseEvent<HTMLElement>) => begin(event.nativeEvent) },
           h(PlusIcon, { size: 'sm' }),
           h('span', { className: 'pu-chatlist__word' }, words.newChat),
-          touch ? null : h('span', { className: 'pu-chatlist__key', 'aria-hidden': true }, h(KeyHint, { keys: '⇧ ⌘ J' })),
+          touch ? null : h('span', { className: 'pu-chatlist__key', 'aria-hidden': true }, h(KeyHint, { keys: '⇧ ⌘ J', look: 'text' })),
         )
       : null,
     h(
@@ -344,7 +342,7 @@ export function ChatList(props: ChatListProps): JSX.Element {
             { id: listId, role: 'listbox', className: 'pu-chatlist__rows', 'aria-label': props.label ?? words.chats, 'aria-busy': coming || undefined },
             coming
               ? Array.from({ length: COMING }, (_, i) => h('div', { key: i, className: 'pu-chatlist__row', 'data-index': i, 'data-coming': '', 'aria-hidden': true }, h('span', { className: 'pu-skeleton' }), h('span', { className: 'pu-skeleton' })))
-              : sections.map((section, i) => h(Group, { key: section.label === undefined ? '' : `.${section.id}`, section, above: `${i} ${section.from}`, scroller, list })),
+              : sections.map((section, i) => h(Group, { key: section.label === undefined ? '' : `.${section.id}`, section, above: `${i} ${section.from}`, scroller, list, ...stands })),
           )
         : h('p', { className: 'pu-chatlist__none', dir: 'auto' }, asked ? words.noneFound(asked) : words.noChats),
       named ? h(Naming, { key: named.key, name: nameOf(named.chat, words), label: words.rename, row: () => rowEl(named), onEnd: (name, held) => renamed(named, name, held) }) : null,
@@ -368,32 +366,37 @@ function reveal(box: HTMLElement | null, search: HTMLElement | null, row: HTMLEl
 
 // ------------------------------------------------------------------------------------------------ the chats of one group
 
-/** What the rows have of their list. */
+type Act = 'pin' | 'rename' | 'delete';
+
+/** What a row has of its list. It is one thing from one drawing to the next, so a row is drawn anew only for something of
+ *  its own: two rows as the hand goes from one to the other. */
 type ListWays = {
   words: ChatMessages;
-  count: number;
-  current: string | null;
-  hand: string | undefined;
-  naming: string | null;
   touch: boolean;
   /** How each chat's menu is opened by the keys, which are the list's. */
   menus: Map<string, (place: MenuPlace, target?: Element | null) => void>;
+  /** What can be done to a chat. */
+  acts: readonly Act[];
+  /** The application's own lines for a chat's menu. */
+  more: ChatListProps['menu'];
   optionId(row: ChatRow): string;
-  linesOf(row: ChatRow): readonly MenuEntry[];
+  act(what: Act, row: ChatRow): void;
   home(): HTMLElement | null;
+  open(row: ChatRow, by: MouseEvent): void;
   settle(): void;
-  open(row: ChatRow, event: ReactMouseEvent<HTMLElement>): void;
-  rename: ((row: ChatRow) => void) | undefined;
-  pin: ((row: ChatRow, event: ReactMouseEvent<HTMLElement>) => void) | undefined;
-  remove: ((row: ChatRow, event: ReactMouseEvent<HTMLElement>) => void) | undefined;
 };
 
-function Group({ section, above, scroller, list }: { section: ChatSection; above: string; scroller: RefObject<HTMLElement | null>; list: ListWays }): JSX.Element {
+/** How the list stands. */
+type Stands = { count: number; current: string | null; hand: string | undefined; naming: string | null };
+
+type GroupProps = Stands & { section: ChatSection; above: string; scroller: RefObject<HTMLElement | null>; list: ListWays };
+
+function Group({ section, above, scroller, list, count, current, hand, naming }: GroupProps): JSX.Element {
   const { rows, label, from } = section;
   const box = useRef<HTMLDivElement | null>(null);
   // What the keyboard is on stays drawn wherever the list is scrolled.
-  const kept = [list.hand, list.naming].flatMap((key) => (key == null ? [] : [rows.findIndex((row) => row.key === key)])).filter((i) => i >= 0);
-  const drawn = useVirtualRows({ count: rows.length, scroller, list: box, overscan: EITHER_SIDE, threshold: list.count > ALL ? 0 : ALL, pinned: kept, above });
+  const kept = [hand, naming].flatMap((key) => (key == null ? [] : [rows.findIndex((row) => row.key === key)])).filter((i) => i >= 0);
+  const drawn = useVirtualRows({ count: rows.length, scroller, list: box, overscan: EITHER_SIDE, threshold: count > ALL ? 0 : ALL, pinned: kept, above });
   return h(
     'div',
     { className: 'pu-chatlist__group', ...(label === undefined ? { role: 'presentation' } : { role: 'group', 'aria-label': label }) },
@@ -403,8 +406,8 @@ function Group({ section, above, scroller, list }: { section: ChatSection; above
       { ref: box, role: 'presentation', ...drawn.listProps },
       drawn.indices.map((i) => {
         const { style, ref } = drawn.rowProps(i);
-        const row = rows[i]!;
-        return h(Row, { key: row.key, row, i, place: from + i + 1, top: style.top as number | undefined, measured: ref, list });
+        const { key, chat } = rows[i]!;
+        return h(Row, { key, name: key, chat, i, place: from + i + 1, count, top: style.top as number | undefined, measured: ref, list, current: chat.id === current, hand: key === hand, naming: key === naming });
       }),
     ),
   );
@@ -413,23 +416,36 @@ function Group({ section, above, scroller, list }: { section: ChatSection; above
 // ------------------------------------------------------------------------------------------------ one chat
 
 type RowProps = {
-  row: ChatRow;
-  /** Its place in its group, and (from 1) in the list. */
+  /** The key it is drawn by. */
+  name: string;
+  chat: ChatSummary;
+  /** Its place in its group, and (from 1) in the list, which holds so many. */
   i: number;
   place: number;
+  count: number;
   /** Where it stands in a long list. */
   top: number | undefined;
   measured: ((element: HTMLElement | null) => void) | undefined;
   list: ListWays;
+  current: boolean;
+  hand: boolean;
+  naming: boolean;
 };
 
-const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps): JSX.Element {
-  const { chat, key } = row;
+const Row = memo(function Row({ name: key, chat, i, place, count, top, measured, list, current, hand, naming }: RowProps): JSX.Element {
   const { words, touch, menus } = list;
   const el = useRef<HTMLDivElement | null>(null);
+  const row = useMemo<ChatRow>(() => ({ key, chat }), [key, chat]);
   const name = nameOf(chat, words);
-  const naming = list.naming === key;
-  const lines = list.linesOf(row);
+  const said: Record<Act, [label: string, keys?: string]> = { pin: [chat.pinned ? words.unpin : words.pin], rename: [words.rename, 'F2'], delete: [words.delete, '⌘ ⌫'] };
+  const lines = useMemo(() => {
+    const own = LINES.filter((what) => list.acts.includes(what)).map((what): MenuEntry => {
+      const [label, keys] = said[what];
+      return { id: what, label, ...(keys ? { keys } : {}), ...(what === 'delete' ? { danger: true } : {}), onSelect: () => list.act(what, row) };
+    });
+    const more = list.more?.(chat) ?? [];
+    return [...own, ...(own.length && more.length ? [{ type: 'separator' } as const] : []), ...more];
+  }, [list, row]);
   const own = useOwnMenu(el, lines.length ? lines : false, 'chat-row', { name, from: list.home });
   useBrowserLayoutEffect(() => {
     menus.set(key, own.show);
@@ -440,10 +456,6 @@ const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps):
    *  row's name was being typed then: such a press keeps that, and is over. */
   const began = useRef<{ act: Element | null; naming: boolean }>({ act: null, naming: false });
   const actAt = (target: EventTarget): HTMLElement | null => (target as Element).closest<HTMLElement>('[data-act]');
-  const acts: [act: 'pin' | 'rename' | 'remove', icon: typeof PinIcon, label: string, keys?: string][] = [];
-  if (list.pin) acts.push(['pin', PinIcon, chat.pinned ? words.unpin : words.pin]);
-  if (list.rename) acts.push(['rename', PenIcon, words.rename, 'F2']);
-  if (list.remove) acts.push(['remove', TrashIcon, words.delete, '⌘ ⌫']);
   const { onPointerDownCapture, ...handlers } = {
     ...own.handlers,
     onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
@@ -456,15 +468,19 @@ const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps):
     },
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
       const act = actAt(event.target);
-      if (act && act === began.current.act) list[act.dataset['act'] as 'pin' | 'rename' | 'remove']?.(row, event);
+      if (act && act === began.current.act) {
+        const what = act.dataset['act'] as Act;
+        // Another chat comes under the pointer, and is not pressed by the same hand's second press.
+        if (what !== 'rename') guardSecondPress(event.nativeEvent);
+        list.act(what, row);
+      }
       // The second of a double press is no second one.
-      else if (event.detail < 2 && !began.current.naming) list.open(row, event);
+      else if (event.detail < 2 && !began.current.naming) list.open(row, event.nativeEvent);
     },
     onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => {
-      if (!touch && (event.target as Element).closest('.pu-chatlist__name')) list.rename?.(row);
+      if (!touch && list.acts.includes('rename') && (event.target as Element).closest('.pu-chatlist__name')) list.act('rename', row);
     },
   };
-  const current = chat.id === list.current;
   return h(
     Fragment,
     null,
@@ -478,13 +494,13 @@ const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps):
         'aria-label': [name, chat.about, chat.when, chat.working && words.chatMarks.working, chat.unread && words.chatMarks.unread].filter(Boolean).join(', '),
         'aria-selected': current,
         'aria-current': current ? 'true' : undefined,
-        'aria-setsize': list.count,
+        'aria-setsize': count,
         'aria-posinset': place,
         'data-index': i,
         'data-unread': chat.unread ? '' : undefined,
         'data-working': chat.working ? '' : undefined,
         'data-renaming': naming ? '' : undefined,
-        'data-hand': list.hand === key ? '' : undefined,
+        'data-hand': hand ? '' : undefined,
         'data-open': own.open ? '' : undefined,
         style: top === undefined ? undefined : { position: 'absolute', insetInline: 0, top },
         ...own.attributes,
@@ -498,13 +514,14 @@ const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps):
         h('span', { className: 'pu-chatlist__mark' }, chat.working ? h(Spinner, { size: 'sm' }) : null),
       ),
       meta(chat),
-      acts.length && !touch && !naming
+      list.acts.length && !touch && !naming
         ? h(
             'span',
             { className: 'pu-chatlist__acts', 'aria-hidden': true },
-            acts.map(([act, icon, label, keys]) =>
-              h(Tooltip, { key: act, label, ...(keys ? { keys } : {}), kind: 'label', ...(own.open ? { open: false } : {}), children: h('span', { className: 'pu-chatlist__act', 'data-act': act }, h(icon)) }),
-            ),
+            list.acts.map((what) => {
+              const [label, keys] = said[what];
+              return h(Tooltip, { key: what, label, ...(keys ? { keys } : {}), kind: 'label', ...(own.open ? { open: false } : {}), children: h('span', { className: 'pu-chatlist__act', 'data-act': what }, h(ICONS[what])) });
+            }),
           )
         : null,
     ),
@@ -514,23 +531,29 @@ const Row = memo(function Row({ row, i, place, top, measured, list }: RowProps):
 
 /** What it is about, and when: the first gives way to the second. */
 function meta({ about, when }: ChatSummary): ReactNode {
-  const parts = [about && h('span', { key: 'about', className: 'pu-chatlist__about', dir: 'auto' }, about), when && h('span', { key: 'when', className: 'pu-chatlist__when', dir: 'auto' }, when)].filter(Boolean);
-  return parts.length ? h('span', { className: 'pu-chatlist__meta' }, parts) : null;
+  if (!about && !when) return null;
+  return h(
+    'span',
+    { className: 'pu-chatlist__meta' },
+    about ? h('span', { className: 'pu-chatlist__about', dir: 'auto' }, about) : null,
+    about && when ? h('span', { className: 'pu-chatlist__point' }, '·') : null,
+    when ? h('span', { className: 'pu-chatlist__when', dir: 'auto' }, when) : null,
+  );
 }
 
-/** The field a chat is given its name in, over the one it has: beside the list, whose options may hold no field. */
+/** The field a chat is given its name in, over its row: beside the list, whose options may hold no field. */
 function Naming(props: { name: string; label: string; row(): HTMLElement | null; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
   const field = useRef<HTMLDivElement | null>(null);
   useBrowserLayoutEffect(() => {
     const el = field.current;
-    const line = props.row()?.querySelector<HTMLElement>('.pu-chatlist__first');
-    if (!el || !line) return;
+    const row = props.row();
+    if (!el || !row) return;
     let [x, y] = [0, 0];
-    for (let at: HTMLElement | null = line; at && at !== el.offsetParent; at = at.offsetParent as HTMLElement | null) {
+    for (let at: HTMLElement | null = row; at && at !== el.offsetParent; at = at.offsetParent as HTMLElement | null) {
       x += at.offsetLeft;
       y += at.offsetTop;
     }
-    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${line.offsetWidth}px`, height: `${line.offsetHeight}px` });
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${row.offsetWidth}px`, height: `${row.offsetHeight}px` });
   });
   return h('div', { ref: field, className: 'pu-chatlist__naming' }, h(RenameField, { name: props.name, label: props.label, empty: 'cancel', onEnd: props.onEnd }));
 }

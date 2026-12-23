@@ -455,6 +455,8 @@
        that waits. */
     --pu-chatbutton-ring-inset: 4px;
     --pu-chatbutton-dot: 9px;
+    /* In the list of chats, the dot of an answer that waits. */
+    --pu-chatlist-dot: 6px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

@@ -659,9 +659,11 @@
     overflow: hidden auto;
   }
 
+  /* (In a sheet it is the sheet's body that scrolls.) */
   .pu-popover-sheet > .pu-chat__list {
     width: auto;
     max-height: none;
+    overflow: visible;
   }
 
   /* --------------------------------------------------------------------------------------------- under a finger */
