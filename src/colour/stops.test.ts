@@ -357,8 +357,19 @@ test('an SVG’s gradient is read as it stands there, its places and opacities w
   // One that is not told whole, among others that are; and one alone, though codes stand beside it. What names no colour is not
   // told where its colour may stand in a class, a sheet or what is spread into it.
   const more = '<stop offset="0.4" stop-color="#0f0"/><stop offset="1" stop-color="#fff"/>';
-  for (const no of [`<stop class="a"/>${more}`, `<stop className={a} />${more}`, `<stop {...one} />${more}`, `<style>#a { stop-color: red }</style><stop id="a"/>${more}`, `<stop-sign></stop-sign>${more.replace('0.4', '0')}`.replace(/<stop offset="1".*/, ''), `<stop stop-color="var(--a, #f00)"/>${more}`, `<stop style={{ stopColor: brand }}/>${more}`, `<stop style={one}/>${more}`, `<stop offset="{at}" stop-color="#f00"/>${more}`, `<stop offset=0.2 stop-color=#f00>${more}`, `<stop stop-color="#f00" stop-opacity="var(--o)"/>${more}`, '<stop stop-color="#f00"/><path fill="#0f0"/><path fill="#00f"/>'])
+  for (const no of [`<stop class="a"/>${more}`, `<stop className={a} />${more}`, `<stop {...one} />${more}`, `<style>#a { stop-color: red }</style><stop id="a"/>${more}`, `<stop stop-color="var(--a, #f00)"/>${more}`, `<stop style={{ stopColor: brand }}/>${more}`, `<stop style={one}/>${more}`, `<stop offset="{at}" stop-color="#f00"/>${more}`, `<stop offset=0.2 stop-color=#f00>${more}`, `<stop stop-color="#f00" stop-opacity="var(--o)"/>${more}`, '<stop stop-color="#f00"/><path fill="#0f0"/><path fill="#00f"/>'])
     assert.equal(stopsFrom(no), null, no);
+  assert.deepEqual(stopsFrom(`<stop-sign></stop-sign>${more}`), [[0, '#00ff00'], [0.4, '#00ff00'], [1, '#ffffff']], 'another element is no stop');
+  // Nor where it is said in a framework's own way, or in what may be anything's: it is never black instead.
+  for (const no of [':stop-color="brand"', '[attr.stop-color]="from"', 'style={{ stopColor }}', 'style:stop-color={from}', 'class:warm={on}', '[class.warm]="on"', 'id="a"', 'v-bind="one"', '[ngStyle]="one"', 'style=${one}', 'data-gap="a>b" stop-color="#f00"'])
+    assert.equal(stopsFrom(`<stop ${no}/>${more}`), null, no);
+  assert.equal(stopsFrom(`<style>stop { stop-color: red }</style><stop/>${more}`), null, 'a sheet may know it by its kind');
+  // The same of its place and its opacity: named and not read, they are not 0 and whole.
+  for (const no of [':offset="at"', '[attr.offset]="at"', '{offset}', ':stop-opacity="seen"', 'style={{ stopOpacity }}'])
+    assert.equal(stopsFrom(`<stop stop-color="#f00" ${no}/>${more}`), null, no);
+  // A text cut in its last tag has not told that one.
+  for (const cut of ['', ' ', ' st', ' stop-opacity="0"', ' stop-color', ' stop-color="#f'])
+    assert.equal(stopsFrom(`${more}<stop offset="1"${cut}`), null, cut);
 });
 
 test('stops with their places and nothing round them are a gradient’s; one code with a share is none', () => {
@@ -368,7 +379,15 @@ test('stops with their places and nothing round them are a gradient’s; one cod
   for (const text of ['0% #101418, 30% #3cb4c8, 100% #f0c04a', 'linear-gradient(90deg, 0% #101418, #3cb4c8 30%, #f0c04a)', 'radial-gradient(60px 20% at 0 0, 0 #101418, 30% rgb(60 180 200), #f0c04a)'])
     assert.deepEqual(stopsFrom(text), [[0, '#101418'], [0.3, '#3cb4c8'], [1, '#f0c04a']], text);
   assert.deepEqual(stopsFrom('linear-gradient(0% 40% red, blue)'), [[0, '#ff0000'], [0.4, '#ff0000'], [1, '#0000ff']]);
-  for (const no of ['linear-gradient(0% brand, #0f0 50%, #00f)', 'linear-gradient(0% #f00 foo, #0f0 50%, #00f)']) assert.equal(stopsFrom(no), null, no);
+  for (const no of ['linear-gradient(0% brand, #0f0 50%, #00f)', 'radial-gradient(0% brand, #0f0 50%, #00f)', 'linear-gradient(0% #f00 foo, #0f0 50%, #00f)']) assert.equal(stopsFrom(no), null, no);
+  // A variable among them is a colour that is not known, though at the beginning of a radial one it may be a size.
+  for (const no of ['linear-gradient(0% var(--brand), 50% #0f0, 100% #00f)', 'linear-gradient(90deg, 0% var(--brand), 50% #0f0, 100% #00f)', 'radial-gradient(0% var(--brand), 50% #0f0, #00f)', 'linear-gradient(0% var(--brand), #0f0 50%, #00f)', 'conic-gradient(0deg var(--brand), #0f0 50%, #00f)', 'radial-gradient(circle, 0% var(--brand), #0f0 50%, #00f)'])
+    assert.equal(stopsFrom(no), null, no);
+  // Angles are places too, in a conic one. One alone is the way it runs, the comma after it left out: it is no place, and the
+  // colour beside it is not passed over.
+  assert.deepEqual(stopsFrom('conic-gradient(from 45deg, 0deg #f00, .25turn #0f0, 360deg #00f)'), [[0, '#ff0000'], [0.25, '#00ff00'], [1, '#0000ff']]);
+  for (const no of ['linear-gradient(90deg #f00, #0f0)', 'linear-gradient(90deg #f00, #0f0, #00f)', 'linear-gradient(90deg #f00, 50% #0f0, 100% #00f)', 'linear-gradient(.25turn #f00 0%, #0f0, #00f)', 'linear-gradient(to right #f00, #0f0, #00f)', 'linear-gradient(to right transparent, #0f0, #00f)'])
+    assert.equal(stopsFrom(no), null, no);
   assert.deepEqual([stopsFrom('#ff0000 40%'), stopsFrom('40% #ff0000'), stopsFrom('linear-gradient(#ff0000 40%)')], [null, null, null]);
   assert.deepEqual(stopsFrom('Rust #ff0000 60%, moss #00ff00 30%, sky #0000ff 10%'), [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']], 'shares of something else');
 });
