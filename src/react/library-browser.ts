@@ -1326,7 +1326,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       if (event.repeat) return;
       if (plays(item) && !event.shiftKey) heard.press(item);
       else showDetails(item);
-    } else if (is('B')) {
+    } else if (is('B') && onBookmark) {
       event.preventDefault();
       if (!event.repeat) bookmark(item);
     } else if (arrow) {

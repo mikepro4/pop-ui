@@ -579,9 +579,10 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // With things that are heard, a page of details with more in it, what cannot be added now, a kind's own controls: 54445;
     // with one's own things, renamed in their place by the rule a layer's name is kept by, and deleted: 56395. With a sheet
     // fitted to its lines and layers that tell the toasts of themselves, groups under headings and a place come back to:
-    // 57330. Its ceiling is held close over that, not a tenth.
-    LibraryBrowser: 57900,
-    // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5111 measured.
+    // 57330. With its keys told by the one matcher, and what the field of a name leaves to the application (text-keys.ts):
+    // 59035. Its ceiling is held close over that, not a tenth.
+    LibraryBrowser: 59600,
+    // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5156 measured.
     BeforeAfter: 5600,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
     // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end

@@ -48,6 +48,9 @@ test('B, and the key of an action, are the letter that is typed (Dvorak) or the 
       assert.deepEqual(g.done.slice(2), ['put', 'put']);
     }
     cleanup();
+    show('mac', on, { onBookmark: undefined } as unknown as Props);
+    assert.ok(!type(active(), ['', 'b', 'KeyB', 66]).defaultPrevented, `${on}: with nobody to keep bookmarks it is the application’s`);
+    cleanup();
   }
 });
 
@@ -102,9 +105,14 @@ test('the rail’s arrows are its own with nothing held; with ⇧ they go on', (
   assert.deepEqual(g.kinds, ['rings']);
 });
 
-test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next view, and what was typed is not lost; what a text keeps, and ⌘ ⌫, are the text’s', async () => {
+test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next view, and what was typed is not lost; what a text keeps, and ⌘ ⌫, are the text’s', async (t) => {
   const names: string[] = [];
   const done: string[] = [];
+  /** The keys that reach the page round the browser, where an application hears its own. */
+  const past: string[] = [];
+  const hear = (event: KeyboardEvent): void => void past.push(event.key);
+  dom.document.addEventListener('keydown', hear);
+  t.after(() => dom.document.removeEventListener('keydown', hear));
   const Editor = (): ReactNode => {
     const [named, setNamed] = useState<Readonly<Record<string, string>>>({});
     const rename = (id: string, commit: { value: string }): void => {
@@ -126,7 +134,7 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
   };
   for (const [os, mod] of [['mac', '⌘'], ['windows', 'Ctrl']] as const) {
     for (const on of PLACES) {
-      names.length = 0;
+      names.length = past.length = 0;
       dom.document.documentElement.setAttribute('data-os', os);
       mount(h(Editor));
       if (on === 'the details') press(tile('boxes-1').querySelector<HTMLElement>('.pu-librarybrowser__name')!);
@@ -135,14 +143,16 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
       for (const [key, code] of [['a', 'KeyA'], ['c', 'KeyC'], ['z', 'KeyZ'], ['Backspace', 'Backspace'], ['ArrowLeft', 'ArrowLeft']] as const) type(input, [mod, key, code]);
       type(input, ['', 'b', 'KeyB', 66]);
       same(active(), input);
-      assert.deepEqual([names, done], [[], []], `${os}, ${on}: still being typed`);
+      assert.deepEqual([names, done, past], [[], [], ['F2']], `${os}, ${on}: still being typed`);
+      type(input, [mod, 's', 'KeyS', 83]);
+      assert.deepEqual([past.splice(0), naming()?.value], [['F2', 's'], 'Night'], 'what no text keeps is the application’s');
       type(input, [mod, 'f', 'KeyF', 70]);
       same(active(), field());
       assert.deepEqual([names, naming()], [['Night'], null], `${os}, ${on}`);
       cleanup();
     }
     // In another view a tile may stand in another row, drawn anew, and its field with it: what was typed there is kept.
-    names.length = 0;
+    names.length = past.length = 0;
     dom.document.documentElement.setAttribute('data-os', os);
     mount(h(Editor));
     act(() => tile('boxes-1').focus());
@@ -157,6 +167,11 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
     await act(async () => {});
     assert.deepEqual([view(), names, naming(), here()], ['large', ['Dawn', 'Dusk'], null, 'boxes-7']);
     assert.equal(tile('boxes-7').querySelector('.pu-librarybrowser__word')!.textContent, 'Dusk');
+    // ⌘ ↵ and ⌘ Esc end the name as ↵ and Esc do, and are nobody else's.
+    past.length = 0;
+    type(name('Day'), [mod, 'Enter', 'Enter']);
+    type(name('Noon'), [mod, 'Escape', 'Escape']);
+    assert.deepEqual([names.slice(2), naming(), past], [['Day'], null, ['F2', 'F2']]);
     cleanup();
   }
 });
