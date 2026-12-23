@@ -30,10 +30,10 @@ import { createPortal, flushSync } from 'react-dom';
 import { SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Chips, FindBeside } from './chips.ts';
-import { marksBeside, marksIn, standSections, type Part, type Run } from './command-find.ts';
+import { marksBeside, marksIn, standOn, standSections, standTo, type Part, type Run, type Standing } from './command-find.ts';
 import { useCommandMessages, type CommandMessages } from './command-messages.ts';
 import { useSources, type PaletteItem, type PaletteSource } from './command-sources.ts';
-import { keyboardPoint, lineOf, useContextMenu, type MenuRegistry, type MenuTarget } from './context-menu.ts';
+import { keyboardPoint, lineOf, useMenusAbove, type MenuRegistry, type MenuTarget } from './context-menu.ts';
 import { DialogBase } from './dialog.ts';
 import { FIELD_COMMANDS, fieldLines, fieldWords } from './field-commands.ts';
 import { revealIn, scopeAt } from './float.ts';
@@ -48,7 +48,7 @@ import type { MenuEntry } from './menu-lines.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
-import { drawIcon, useBrowserLayoutEffect } from './parts.ts';
+import { drawIcon, useBrowserLayoutEffect, warnOnce } from './parts.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import type { Commit } from './types.ts';
 import { useKeys } from './use-keys.ts';
@@ -60,7 +60,9 @@ export type { PaletteItem, PaletteSource } from './command-sources.ts';
 export type CommandPaletteProps = {
   open: boolean;
   onOpenChange(open: boolean): void;
-  /** Its commands, run on what had the keyboard when it opened. Default: the ContextMenuProvider's; null for none. */
+  /** Its commands, run on what had the keyboard when it opened: that is made the selection first, as its own menu does (the
+   *  provider's beforeOpen). Default: the ContextMenuProvider's; null for none. Every one is asked of whatever it is, so one that is
+   *  for one kind of thing says by its `enabled` that it is off for the others. */
   registry?: MenuRegistry | null;
   /** Where each command lives, by id: { duplicate: 'Edit' }. */
   where?: Readonly<Record<string, string>>;
@@ -80,16 +82,21 @@ export type CommandPaletteProps = {
   keys?: readonly string[] | false;
 };
 
+type MenusAbove = ReturnType<typeof useMenusAbove>;
+
 /** A row: the application's, or a command worked out for what had the keyboard. */
 type Line = PaletteItem & {
   checked?: boolean;
   danger?: boolean;
-  /** A command's: worked out once more, as it is run. */
-  anew?(): Line;
+  /** A command's: worked out once more, as it is run; none if it throws by then. */
+  anew?(): Line | undefined;
 };
 
 /** What the arrows go through: a row, or a section that could not be searched, by its source. */
-type Stop = { key: string; line?: Line; failed?: string };
+type Stop = { key: string; within?: string; line?: Line; failed?: string };
+/** The row in hand, by its key, for some words, and its place; whether the person took it, by the arrows or not, and then what stood
+ *  down to it. */
+type Taken = { asked: string; key: string; at: number; byHand: boolean; byKeys: boolean; kept: readonly Standing<Line>[] };
 
 const OWN_KEYS = ['⌘ K'];
 const NONE: readonly never[] = [];
@@ -105,24 +112,44 @@ const TOLD_MS = 1000;
 /** The room round the rows, kept round the one in hand as the list scrolls to it (--pu-command-inset). */
 const INSET = 6;
 
-/** The registry's commands as rows, each worked out for `had`. Those of a text only while one had the keyboard. */
-function commandsOf(registry: MenuRegistry, had: Element, where: CommandPaletteProps['where'], names: Readonly<Record<string, string>>): Line[] {
-  const target: MenuTarget = { ...registry.resolve(had), at: keyboardPoint(had), how: 'keyboard' };
+/** Nothing can be offered: said once, by whatever meets it first. */
+const UNREAD = 'no command is offered, for a rule of the menus threw for what has the keyboard';
+/** What the application answers of a command, and none where it throws: one that was written for the kind of thing its menu is of is
+ *  asked here of whatever has the keyboard, and while the page is drawn. */
+function answered<T>(ask: () => T, what: () => string): T | undefined {
+  try {
+    return ask();
+  } catch (error) {
+    if (process.env.NODE_ENV !== 'production') warnOnce(`CommandPalette: ${what()}: ${error}`);
+    return undefined;
+  }
+}
+
+/** The registry's commands as rows, each worked out for what `had` the keyboard, as its menu there does. Those of a text only while
+ *  one had it. */
+function commandsOf(registry: MenuRegistry, had: Element, above: MenusAbove, where: CommandPaletteProps['where'], names: Readonly<Record<string, string>>): Line[] {
+  const found = answered(() => (above?.registry === registry ? above.read(had) : registry.resolve(had)), () => UNREAD);
+  if (!found) return [];
+  const target: MenuTarget = { ...found, at: keyboardPoint(had), how: 'keyboard' };
   return [...registry.commands].flatMap(([id, command]) => {
     if (id in FIELD_COMMANDS && target.tier !== 'field') return [];
-    const anew = (): Line => {
-      const { icon, onSelect, label, ...said } = lineOf(id, command, target);
-      const lives = where?.[id];
-      return { ...said, label: names[id] ?? label, ...(icon ? { icon: icon as ReactElement } : {}), ...(lives ? { where: lives } : {}), run: onSelect, anew };
-    };
-    return [anew()];
+    const anew = (): Line | undefined =>
+      answered(
+        () => {
+          const { icon, onSelect, label, ...said } = lineOf(id, command, target);
+          const lives = where?.[id];
+          return { ...said, label: names[id] ?? label, ...(icon ? { icon: icon as ReactElement } : {}), ...(lives ? { where: lives } : {}), run: onSelect, anew };
+        },
+        () => `the command "${id}" is not offered for “${target.name || target.menu}”, for its label, enabled or checked threw`,
+      );
+    return anew() ?? [];
   });
 }
 
 export function CommandPalette(props: CommandPaletteProps): JSX.Element {
   const { open, onOpenChange, keys = OWN_KEYS } = props;
   const words = useCommandMessages();
-  const menus = useContextMenu();
+  const menus = useMenusAbove();
   const label = props.label ?? words.palette;
   const home = useRef<HTMLSpanElement | null>(null);
   const panel = useRef<HTMLDivElement | null>(null);
@@ -187,7 +214,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
   // While it is open only what is bound inside it is heard.
   useKeys(own, { place: panel, enabled: open });
 
-  const shared = { props, label, words, registry: props.registry === undefined ? menus.registry : props.registry, had: opening.current.had, field, isOpen: () => now.current.open, run, close, forget: () => void (due.current = null) };
+  const shared = { props, label, words, registry: props.registry === undefined ? (menus?.registry ?? null) : props.registry, menus, had: opening.current.had, field, isOpen: () => now.current.open, run, close, forget: () => void (due.current = null) };
   return h(
     Fragment,
     null,
@@ -218,6 +245,7 @@ type FoundProps = {
   label: string;
   words: CommandMessages;
   registry: MenuRegistry | null;
+  menus: MenusAbove;
   /** What had the keyboard as it opened. */
   had: Element | null;
   field: RefObject<HTMLInputElement | null>;
@@ -231,8 +259,10 @@ type FoundProps = {
 };
 
 /** What stands in it for one opening: the field, the sections as chips, the rows. */
-function Found({ props, label, words, registry, had, field, touch, isOpen, run, close, forget }: FoundProps): JSX.Element {
-  const { where, recent = NONE, trailing } = props;
+function Found({ props, label, words, registry, menus, had, field, touch, isOpen, run, close, forget }: FoundProps): JSX.Element {
+  const { recent = NONE, trailing } = props;
+  // (Often written anew at each drawing, and the same.)
+  const where = useMemo(() => props.where, [JSON.stringify(props.where)]);
   const sources = props.sources ?? NONE;
   const { close: closeWord, menuOf } = useMessages();
   const texts = useFrameMessages();
@@ -247,7 +277,20 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
   const said = typed.trim();
   const { parts, ask, again } = useSources(sources, () => field.current?.ownerDocument.defaultView);
   const [round, workOutAnew] = useReducer((n: number) => n + 1, 0);
-  const commands = useMemo(() => (registry && had ? commandsOf(registry, had, where, fieldWords(texts)) : NONE), [registry, had, where, texts, round]);
+  const commands = useMemo(() => (registry && had ? commandsOf(registry, had, menus, where, fieldWords(texts)) : NONE), [registry, had, menus, where, texts, round]);
+  // It opens on a thing as that thing's own menu does: who is told of it then is told now (it is made the selection), and the commands
+  // are worked out after that. Not while React draws: a part may draw itself as it is told.
+  const met = useRef(false);
+  useBrowserLayoutEffect(() => {
+    const tell = met.current || !registry || !had ? null : answered(() => menus?.meet(had), () => UNREAD);
+    met.current = true;
+    if (!tell) return;
+    queueMicrotask(() => {
+      if (!isOpen()) return;
+      flushSync(tell);
+      flushSync(workOutAnew);
+    });
+  }, []);
   const titles = useMemo(() => [...(commands.length ? [{ id: COMMANDS, title: words.commands }] : []), ...sources.map(({ id: one, title }) => ({ id: one, title }))], [commands.length > 0, sources, words]);
   /** The sections to choose from, every one first; none where there is only one. */
   const choices: readonly (string | null)[] = titles.length > 1 ? [null, ...titles.map((one) => one.id)] : NONE;
@@ -255,12 +298,17 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
   const within = choices.includes(chosen) ? chosen : null;
   const narrowed = titles.find((one) => one.id === within)?.title;
 
-  const sections = useMemo(() => {
+  const asked = `${within ?? ''}\n${said}`;
+  const taken = useRef<Taken>({ asked: '', key: '', at: 0, byHand: false, byKeys: false, kept: NONE });
+  const byHand = taken.current.asked === asked && taken.current.byHand;
+  const kept = byHand ? taken.current.kept : NONE;
+  const stand = useMemo(() => {
     const own: Part<Line> = { id: COMMANDS, title: words.commands, rows: commands, most: MOST, came: 0, commands: true };
     return standSections<Line>(commands.length ? [own, ...parts] : parts, { typed: said, within, recent, title: words.recent });
   }, [commands, parts, said, within, recent, words]);
+  const sections = useMemo(() => standOn(kept, stand, (one) => parts.some((part) => part.id === one)), [kept, stand, parts]);
   const trail = said && trailing ? trailing(said) : null;
-  const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, line }))));
+  const stops = sections.flatMap((one): Stop[] => (one.failed ? [{ key: `${one.id}\n`, within: one.id, failed: one.id }] : one.rows.map((line) => ({ key: `${one.id}\n${line.id}`, within: one.id, line }))));
   const found = stops.filter(({ line }) => line).length;
   if (trail) stops.push({ key: TRAIL, line: trail });
   const placeOf = new Map(stops.map(({ key }, i) => [key, i]));
@@ -270,21 +318,25 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
   iconed.current ||= [...commands, ...stops.map(({ line }) => line)].some((line) => line?.icon !== undefined || line?.picture !== undefined);
 
   // The row in hand: the one the arrows or the pointer took, for as long as the words are the same; else the best there is. Kept by
-  // its key, so that it is the same row when others come.
+  // its key, so that it is the same row when others come. One that was taken so and has gone leaves nothing in hand until the next
+  // arrow, letter or pointer: ↵ never runs what has come in its place.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const asked = `${within ?? ''}\n${said}`;
-  const taken = useRef({ asked: '', key: '', byKeys: false });
   /** Where the arrows left the list. */
   const stood = useRef(0);
-  const kept = taken.current.asked === asked ? stops.findIndex(({ key }) => key === taken.current.key) : -1;
+  const same = taken.current.asked === asked ? stops.findIndex(({ key }) => key === taken.current.key) : -1;
+  const lost = byHand && same < 0;
   const best = stops.findIndex(({ key, line }) => line && !line.disabled && key !== TRAIL);
-  const at = kept >= 0 ? kept : best >= 0 || coming ? best : trail ? stops.length - 1 : stops.length ? 0 : -1;
+  const at = same >= 0 ? same : lost ? -1 : best >= 0 || coming ? best : trail ? stops.length - 1 : stops.length ? 0 : -1;
   const hand = stops[at];
   useBrowserLayoutEffect(() => {
-    if (kept < 0) taken.current = { asked, key: hand?.key ?? '', byKeys: false };
+    if (same >= 0) taken.current.at = at;
+    else if (!lost) taken.current = { asked, key: hand?.key ?? '', at, byHand: false, byKeys: false, kept: NONE };
   });
-  const take = ({ key }: Stop, byKeys: boolean): void => {
-    taken.current = { asked, key, byKeys };
+  const take = (stop: Stop, byKeys: boolean): void => {
+    const to = placeOf.get(stop.key)!;
+    // What has been gone through stays as it stood: what the hand goes back over does not change under it.
+    const reach = kept.reduce((n, one) => n + (one.failed ? 1 : one.rows.length), 0);
+    taken.current = { asked, key: stop.key, at: to, byHand: true, byKeys, kept: to < reach ? kept : standTo(sections, stop.within, stop.line) };
     redraw();
   };
   const numbers = useRef(new Map<string, number>()).current;
@@ -300,8 +352,13 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
     ask(next.trim());
   };
   const press = ({ key, line, failed }: Stop): void => {
-    if (failed !== undefined) return again(failed);
-    const fresh = line!.anew?.() ?? line!;
+    if (failed !== undefined) {
+      // Its rows come where this line stands.
+      taken.current = { ...taken.current, byHand: byHand && hand?.key !== key, kept: kept.filter((one) => one.id !== failed) };
+      return again(failed);
+    }
+    const fresh = line!.anew ? line!.anew() : line!;
+    if (!fresh) return workOutAnew();
     if (!fresh.disabled) return run(fresh, key !== TRAIL);
     if (typeof fresh.disabled === 'string') announce(fresh.disabled, page());
     // Turned off since the palette opened: it is shown so.
@@ -309,7 +366,9 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
   };
   const step = (by: 1 | -1, held: boolean): void => {
     const { length } = stops;
-    let to = at < 0 && by < 0 ? length - 1 : at + by;
+    // From the place that one that has gone had: ↓ is what stands there now.
+    const from = lost ? Math.min(taken.current.at, length) - (by > 0 ? 1 : 0) : at < 0 && by < 0 ? length : at;
+    let to = from + by;
     if (!length || (held && (to < 0 || to >= length))) return;
     to = (to + length) % length;
     take(stops[to]!, true);
@@ -337,7 +396,7 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
   const menu = useOwnMenu(
     list,
     [
-      { id: 'run', label: words.run, keys: '↵', ...(hand?.line?.disabled ? { disabled: hand.line.disabled } : {}), onSelect: () => hand && press(hand) },
+      { id: 'run', label: words.run, keys: '↵', disabled: hand?.line ? (hand.line.disabled ?? false) : true, onSelect: () => hand && press(hand) },
       { id: 'copy-name', label: words.copyName, onSelect: copy },
     ],
     'command',
@@ -346,7 +405,7 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
       accepts: (target) => {
         const stop = stops[stopAt(target)];
         // Its lines are of the row in hand: this one, from now on.
-        if (stop?.line && stop.key !== hand?.key) flushSync(() => take(stop, false));
+        if (stop?.line && !(byHand && stop.key === hand?.key)) flushSync(() => take(stop, false));
         return Boolean(stop?.line);
       },
       from: () => field.current,
@@ -379,7 +438,7 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
       : is('⌘ ↵') ? () => void (!repeat && trail && press({ key: TRAIL, line: trail }))
       : is('⌫') && !typed && within !== null && !repeat ? () => setChosen(null)
       : nth >= 0 ? () => setChosen(choices[nth]!)
-      : row ? () => menu.show(placeAt(row), row)
+      : row ? () => (take(hand!, taken.current.byKeys), menu.show(placeAt(row), row))
       : undefined;
     if (!answer) return;
     event.preventDefault();
@@ -525,7 +584,7 @@ function Found({ props, label, words, registry, had, field, touch, isOpen, run, 
             one.failed
               ? h(Failed, { key: 'failed', ...optionAt(`${one.id}\n`), words: words.notSearched(one.title), again: words.tryAgain })
               : one.rows.map((line) => drawn(line, `${one.id}\n${line.id}`)),
-            Array.from({ length: one.coming }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, h('span', { className: 'pu-skeleton' }))),
+            Array.from({ length: one.coming }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, one.over ? null : h('span', { className: 'pu-skeleton' }))),
           );
         }),
         said && !sections.length ? h('div', { className: 'pu-command__none' }, h('span', { dir: 'auto' }, words.noneFound(said))) : null,

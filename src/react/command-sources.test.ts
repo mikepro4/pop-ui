@@ -2,7 +2,7 @@
 // and that nothing which comes late moves the row in hand.
 import { dom } from './dom.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
-import { cleanup, mount, press } from './render.test-helper.ts';
+import { cleanup, fire, mount, press, rightClick } from './render.test-helper.ts';
 import { type as send, type Press } from './typist.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,8 +54,9 @@ const q = <E extends Element = HTMLElement>(selector: string): E => doc.querySel
 const all = (selector: string, from: ParentNode = doc): HTMLElement[] => Array.from(from.querySelectorAll<HTMLElement>(selector));
 const field = (): HTMLInputElement => q<HTMLInputElement>('.pu-command__field');
 const wordsOf = (one: Element): string => one.querySelector('.pu-command__label')?.textContent ?? '';
-/** Each section: its title, its rows, and a dot for each that is still to come. */
-const listed = (): string[] => all('.pu-command__section').map((one) => `${one.querySelector('.pu-command__title')!.textContent}: ${all('.pu-command__row', one).map((each) => (each.hasAttribute('data-coming') ? '·' : wordsOf(each))).join(' ')}`);
+/** Each section: its title, its rows, a dot for each that is still to come, and a line for a place that none came for. */
+const listed = (): string[] =>
+  all('.pu-command__section').map((one) => `${one.querySelector('.pu-command__title')!.textContent}: ${all('.pu-command__row', one).map((each) => (!each.hasAttribute('data-coming') ? wordsOf(each) : each.querySelector('.pu-skeleton') ? '·' : '_')).join(' ')}`);
 const inHand = (): string => all('[role="option"][data-marked]').map(wordsOf).join();
 const said = (): string => doc.querySelector('[data-pop-ui-announcer]')?.textContent ?? '';
 const pass = (ms: number): Promise<void> => act(async () => mock.timers.tick(ms));
@@ -191,6 +192,141 @@ test('nothing that comes late moves the row in hand, nor what stands before it; 
   await pages.asked[2]!.give('Title page');
   await layers.asked[2]!.give('Title');
   assert.deepEqual(listed(), ['Files: A title A subtitle', 'Layers: Title', 'Pages: Title page']);
+});
+
+/** The pointer goes to a row. */
+const over = (label: string): void => {
+  const row = all('[role="option"]').find((one) => wordsOf(one) === label)!;
+  fire(row, new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, movementX: 1 }));
+};
+/** The place of the row in hand from the top of the list, titles and places held among the rest. */
+const placeOf = (): number => all('.pu-command__title, .pu-command__row').findIndex((one) => one.hasAttribute('data-marked'));
+
+test('a row taken by hand is not moved by a source that answers again: what stood over it stays, until other words are typed', async () => {
+  for (const by of ['keys', 'pointer']) {
+    const pages = slow('pages', 'Pages');
+    const layers = slow('layers', 'Layers');
+    const m = shown(pages.source, layers.source);
+    await typeInto(field(), 'g');
+    await pages.asked[1]!.give('Glass', 'Glade', 'Gloss', 'Gold');
+    await layers.asked[1]!.give('Gloves', 'Globe', 'Grass');
+    await typeInto(field(), 'gl');
+    assert.deepEqual(listed(), ['Pages: Glass Glade Gloss ·', 'Layers: Globe Gloves ·']);
+    if (by === 'pointer') over('Gloves');
+    else for (let i = 0; i < 4; i += 1) type(DOWN);
+    assert.equal(inHand(), 'Gloves');
+    const place = placeOf();
+    await pages.asked[2]!.give('Glade');
+    assert.deepEqual(listed()[0], 'Pages: Glass Glade Gloss _', by);
+    await layers.asked[2]!.give('Glory', 'Gloves', 'Glue');
+    assert.deepEqual([inHand(), placeOf()], ['Gloves', place], by);
+    assert.deepEqual(listed()[1], 'Layers: Globe Gloves Glue Glory', 'and under it stands all that came');
+    type(ENTER);
+    assert.deepEqual(log.splice(0), ['Gloves']);
+    m.unmount();
+    await pass(1000);
+  }
+});
+
+test('what comes fills the places held over the row in hand, and no more; a section that was not there stands under it; the next letter takes it all', async () => {
+  const [pages, files, layers] = [slow('pages', 'Pages'), slow('files', 'Files'), slow('layers', 'Layers')];
+  shown(pages.source, files.source, layers.source);
+  await typeInto(field(), 'g');
+  await pages.asked[1]!.give('Glass', 'Gold');
+  await files.asked[1]!.give();
+  await layers.asked[1]!.give('Gloves', 'Globe');
+  await typeInto(field(), 'gl');
+  over('Gloves');
+  const place = placeOf();
+  await pages.asked[2]!.give('Glade', 'Gloss', 'Glue');
+  assert.deepEqual(listed(), ['Pages: Glass Glue', 'Layers: Globe Gloves']);
+  await files.asked[2]!.give('Glory');
+  assert.deepEqual(listed(), ['Pages: Glass Glue', 'Layers: Globe Gloves', 'Files: Glory']);
+  assert.deepEqual([inHand(), placeOf()], ['Gloves', place]);
+  // Up again: what has been gone through stays as it was.
+  type(UP);
+  await layers.asked[2]!.give('Gloves');
+  assert.deepEqual([listed()[1], inHand()], ['Layers: Globe Gloves', 'Globe']);
+  await typeInto(field(), 'glo');
+  assert.deepEqual(listed(), ['Pages: Gloss · ·', 'Files: Glory', 'Layers: Gloves']);
+});
+
+test('a hand that nobody has moved goes by what is best: what comes stands as it comes', async () => {
+  const pages = slow('pages', 'Pages');
+  const layers = slow('layers', 'Layers');
+  shown(pages.source, layers.source);
+  await typeInto(field(), 'g');
+  await pages.asked[1]!.give('Glass', 'Gold');
+  await layers.asked[1]!.give('Gloves');
+  await typeInto(field(), 'gl');
+  assert.equal(inHand(), 'Glass');
+  await pages.asked[2]!.give('Glade');
+  assert.deepEqual([listed(), inHand()], [['Pages: Glade', 'Layers: Gloves'], 'Glade']);
+});
+
+test('a row that has gone leaves nothing in hand, once it was taken by hand: ↵ runs nothing, and the next arrow goes on from the place it had', async () => {
+  const ALL = ['One', 'Two', 'Three', 'Four'];
+  let files = ALL;
+  const without = (label: string): void => ((files = ALL.filter((one) => one !== label)), draw());
+  const again = (): void => ((files = ALL), draw());
+  mount(h(Page, { sources: () => [quick('files', 'Files', ...files)] }));
+  for (const [key, next] of [[DOWN, 'Four'], [UP, 'Two']] as const) {
+    again();
+    over('Three');
+    without('Three');
+    assert.equal(inHand(), '');
+    assert.ok(!field().hasAttribute('aria-activedescendant'));
+    type(ENTER);
+    assert.deepEqual(log, []);
+    type(key);
+    assert.equal(inHand(), next);
+  }
+  again();
+  over('Four');
+  without('Four');
+  type(DOWN);
+  assert.equal(inHand(), 'One', 'the last of them: round');
+  type(DOWN);
+  without('Two');
+  assert.equal(inHand(), '');
+  again();
+  assert.equal(inHand(), 'Two', 'and is in hand again as it comes back');
+  without('Two');
+  await typeInto(field(), 'o');
+  assert.equal(inHand(), 'One', 'the best there is, for the next letter');
+  without('One');
+  assert.equal(inHand(), 'Two', 'and for a hand that nobody has moved');
+});
+
+test('a row whose own menu is open is in hand: with the row gone its Run is off, and runs nothing that has come in its place', () => {
+  let files = ['One', 'Two'];
+  for (const by of ['keys', 'pointer']) {
+    files = ['One', 'Two'];
+    const m = mount(h(Page, { sources: () => [quick('files', 'Files', ...files)] }));
+    assert.equal(inHand(), 'One');
+    if (by === 'keys') type(['⇧', 'F10', 'F10']);
+    else rightClick(all('[role="option"]')[0]!);
+    const run = (): HTMLElement => all('[role="menuitem"]')[0]!;
+    assert.match(run().textContent!, /^Run/);
+    files = ['Two'];
+    draw();
+    assert.deepEqual([inHand(), run().getAttribute('aria-disabled')], ['', 'true'], by);
+    press(run());
+    assert.deepEqual(log, [], by);
+    m.unmount();
+  }
+});
+
+test('a source taken away takes its rows with it, whatever is in hand', async () => {
+  const pages = slow('pages', 'Pages');
+  const files = quick('files', 'Files', 'A page');
+  let there = [files, pages.source];
+  mount(h(Page, { sources: () => there }));
+  await pages.asked[0]!.give('Home', 'Shop');
+  over('Shop');
+  there = [files];
+  draw();
+  assert.deepEqual([listed(), inHand()], [['Files: A page'], '']);
 });
 
 test('a source that fails has one line in its place, which asks it again; the others answer, and the page hears of the error', async () => {

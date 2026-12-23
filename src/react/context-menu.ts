@@ -300,6 +300,10 @@ type Opened = { key: number; target: MenuTarget; lines: readonly MenuEntry[]; la
 type Provider = MenuHost & {
   registry: MenuRegistry;
   close(): void;
+  /** What has the keyboard, as its menu reads it. */
+  read(element: Element): Omit<MenuTarget, 'at' | 'how'>;
+  /** What tells of it whoever is told as that menu opens, so that the thing is the selection; null where there is nobody. */
+  meet(element: Element): (() => void) | null;
 };
 
 const ProviderContext = createContext<Provider | null>(null);
@@ -382,6 +386,21 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
     [registry, own],
   );
 
+  /** The part that is told as a menu opens. One that only names its kind (menu={false}) is told too, whether its own menu answers or,
+   *  where the registry has none of that name, the menu of what is round it; not when a thing inside it does. */
+  const partOf = useCallback(
+    (element: Element, target: MenuTarget): HostEntry | undefined => {
+      if (target.tier === 'own') return own.get(target.element);
+      if (target.tier === 'field') return undefined;
+      for (let at: Element | null = element; at; at = at === target.element ? null : at.parentElement) {
+        const part = own.get(at);
+        if (part?.named && part.accepts?.(element, target.how) !== false) return part;
+      }
+      return undefined;
+    },
+    [own],
+  );
+
   const open = useCallback(
     (element: Element, at?: { x: number; y: number }, how: MenuTarget['how'] = at ? 'pointer' : 'keyboard', placeOn?: Element) => {
       const found = resolve(element, how);
@@ -390,17 +409,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       let target: MenuTarget = { ...found, at: place, how };
       const { props: now, words: w, menuWords: mw } = latest.current;
       // The part first (a hold ends the scrub under it), then the consumer (the thing becomes the selection).
-      // A part that only names its kind (menu={false}) is heard too, whether its own menu answers or, where the
-      // registry has none of that name, the menu of what is round it; not when a thing inside it does.
-      if (target.tier === 'own') own.get(target.element)?.before?.(how);
-      else if (target.tier !== 'field') {
-        for (let at: Element | null = element; at; at = at === target.element ? null : at.parentElement) {
-          const part = own.get(at);
-          if (!part?.named || part.accepts?.(element, how) === false) continue;
-          part.before?.(how);
-          break;
-        }
-      }
+      partOf(element, target)?.before?.(how);
       if (now.beforeOpen) {
         now.beforeOpen(target);
         // What it chose (the thing made the selection) is read again: its name and how many it stands for now.
@@ -452,9 +461,24 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       count.current += 1;
       setOpened({ key: count.current, target, lines, label, from });
     },
-    [resolve, registry, own],
+    [resolve, registry, own, partOf],
   );
   const close = useCallback(() => setOpened(null), []);
+  const meet = useCallback(
+    (element: Element): (() => void) | null => {
+      if (scope?.current && !scope.current.contains(element)) return null;
+      const target: MenuTarget = { ...resolve(element, 'keyboard')!, at: keyboardPoint(element), how: 'keyboard' };
+      const part = partOf(element, target);
+      // A menu of the window or of a surface may let go of the selection as it opens. This is none, and leaves it as it is.
+      const asks = target.tier === 'thing' || target.tier === 'own' ? latest.current.props.beforeOpen : undefined;
+      if (!part && !asks) return null;
+      return () => {
+        part?.before?.('keyboard');
+        asks?.(target);
+      };
+    },
+    [scope, resolve, partOf],
+  );
 
   // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, in the capture phase, for
   // as long as the provider is mounted; a press's move and lift are heard only while a finger is held.
@@ -605,6 +629,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       own,
       open,
       close,
+      read: (element: Element) => resolve(element, 'keyboard')!,
+      meet,
       get showing() {
         return showing.current;
       },
@@ -613,7 +639,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         return () => void watchers.delete(listener);
       },
     }),
-    [registry, own, open, close, watchers],
+    [registry, own, open, close, resolve, meet, watchers],
   );
 
   const menu = opened
@@ -684,6 +710,9 @@ export function useContextMenu(): { open(element: Element, at?: { x: number; y: 
     [provider],
   );
 }
+
+/** The provider above, for what is no menu and acts as one does on what has the keyboard. */
+export const useMenusAbove = (): Provider | null => useContext(ProviderContext);
 
 /** Whether a provider is above: a part that would answer a press itself defers to it. */
 export function useMenuProvider(): boolean {

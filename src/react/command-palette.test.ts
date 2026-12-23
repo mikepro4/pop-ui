@@ -12,9 +12,12 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, startTransition, StrictMode, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
+import { TextIcon } from '../icons/icons.ts';
 import { CommandPalette, type CommandPaletteProps, type PaletteItem } from './command-palette.ts';
-import { ContextMenuProvider, defineMenus, type MenuTarget } from './context-menu.ts';
+import { ContextMenuProvider, defineMenus, type Command, type MenuDefinition, type MenuTarget } from './context-menu.ts';
 import { Dialog } from './dialog.ts';
+import { JobRows } from './job-rows.ts';
+import { Layers } from './layer-tree.ts';
 import type { Messages } from './messages.ts';
 import { MessagesProvider } from './messages-provider.ts';
 
@@ -247,6 +250,163 @@ test('a command is worked out for what had the keyboard, and run on it once the 
   type(field(), ENTER);
   assert.deepEqual(log, ['delete on Title, Title in hand, closed']);
   same(had, q('#Title') ?? had);
+});
+
+/** An application whose commands act on what is chosen, as they do from its menus: a menu's thing is chosen as it opens. */
+const chosen = { now: ['Title'] as readonly string[], told: [] as string[] };
+const choose = (names: readonly string[]): void => void (chosen.now = names);
+const ofChosen: Command = {
+  label: () => `Delete ${chosen.now.join(', ')}`,
+  enabled: () => chosen.now.length > 0 || 'Nothing is chosen',
+  run: ({ name, tier }) => void log.push(`delete ${chosen.now.join(', ')} from ${name || tier}`),
+};
+const beforeOpen = ({ tier, name }: MenuTarget): void => {
+  chosen.told.push(tier);
+  if (!chosen.now.includes(name)) choose(name ? [name] : []);
+};
+function Chosen({ menus = {}, children, ...more }: { menus?: Partial<MenuDefinition>; children?: ReactNode; beforeOpen?: typeof beforeOpen }): ReactNode {
+  const [registry] = useState(() =>
+    defineMenus({ commands: { delete: ofChosen, paste: { label: 'Paste', run: ran('paste') } }, menus: { layer: ['delete'], window: ['paste'] }, rules: [{ match: '.layer', menu: 'layer', name: '' }], surfaces: [{ match: '#stage', menu: 'window' }], window: 'window', ...menus }),
+  );
+  const [open, setOpen] = useState(false);
+  const page = [
+    h('div', { key: 'stage', id: 'stage' }, h('button', { id: 'ground', type: 'button' }, 'Ground')),
+    ...['Title', 'Glow', 'Sky'].map((name) => h('button', { key: name, id: name, type: 'button', className: 'layer' }, name)),
+    h('input', { key: 'text', id: 'text' }),
+    h('button', { key: 'away', id: 'away', type: 'button' }, 'Away'),
+  ];
+  return h(ContextMenuProvider, { registry, ...more, children: [h('main', { key: 'page' }, page, children), h(CommandPalette, { key: 'palette', open, onOpenChange: setOpen })] });
+}
+async function openedOn(had: HTMLElement): Promise<void> {
+  focusByKeys(had);
+  type(had, K);
+  await settle();
+  assert.ok(palette() !== null);
+}
+
+test('opened on a thing it is as that thing’s own menu: it is chosen first, and what a command says, whether it is on and what it does are of that', async () => {
+  mount(h(Chosen, { beforeOpen }));
+  for (const [was, now] of [[['Title'], 'Glow'], [[], 'Glow'], [['Title', 'Glow', 'Sky', 'Fog', 'Rain'], 'Title, Glow, Sky, Fog, Rain']] as const) {
+    choose(was);
+    chosen.told.length = log.length = 0;
+    await openedOn(q('#Glow'));
+    await typeInto(field(), 'del');
+    assert.deepEqual(labels(), [`Delete ${now}`], `${was.length} chosen`);
+    assert.ok(!rows()[0]!.hasAttribute('aria-disabled'));
+    type(field(), ENTER);
+    assert.deepEqual(log, [`delete ${now} from Glow`]);
+    assert.deepEqual(chosen.told, ['thing'], 'told once');
+    await pass(500);
+  }
+});
+
+test('opened anywhere else it leaves what is chosen alone: an application that lets go of it there, for a menu, is not asked to', async () => {
+  mount(h(Chosen, { beforeOpen }));
+  choose(['Title']);
+  chosen.told.length = 0;
+  for (const id of ['away', 'ground', 'text']) {
+    await openedOn(q(`#${id}`));
+    await typeInto(field(), 'del');
+    assert.deepEqual(labels(), ['Delete Title'], id);
+    type(field(), K);
+    await pass(500);
+  }
+  assert.deepEqual(chosen.told, []);
+});
+
+test('in the layers the row that the keyboard is on is chosen, as its menu does, whatever the registry knows of layers; its name is the commands’', async () => {
+  const nodes = ['Title', 'Glow', 'Sky'].map((name) => ({ id: name, name, kind: 'text' }));
+  const layers = (menu?: false) => h(Layers, { nodes, kinds: { text: { name: 'Text', icon: TextIcon, hue: 1 } }, selected: chosen.now, onSelect: (ids) => choose(ids), onRename: () => undefined, ...(menu === false ? { menu } : {}) });
+  const called: Command = { label: ({ name }) => `Copy ${name || 'nothing'}`, run: ran('copy') };
+  const kinds: readonly (readonly [string, Partial<MenuDefinition>, false?])[] = [
+    ['the registry’s menu for a layer', { rules: [] }, false],
+    ['none', { rules: [], menus: { window: ['paste'] } }, false],
+    ['its own, with lines of the registry’s after them', { rules: [], extend: { layer: ['copy'] }, commands: { delete: ofChosen, copy: called, paste: { label: 'Paste', run: ran('paste') } } }],
+  ];
+  for (const [kind, menus, menu] of kinds) {
+    choose(['Title']);
+    log.length = 0;
+    const m = mount(h(Chosen, { menus, children: layers(menu) }));
+    const row = all('[role="treeitem"]').find((one) => one.textContent!.includes('Glow'))!;
+    await openedOn(row);
+    await typeInto(field(), menus.extend ? 'copy' : 'del');
+    assert.deepEqual(labels(), [menus.extend ? 'Copy Glow' : 'Delete Glow'], kind);
+    assert.deepEqual(chosen.now, ['Glow'], kind);
+    m.unmount();
+    await pass(500);
+  }
+});
+
+test('a part that draws itself as its menu opens does so here too, and React has nothing against it', async (t) => {
+  const errors: unknown[] = [];
+  t.mock.method(console, 'error', (...said: unknown[]) => void errors.push(said[0]));
+  const asked: string[] = [];
+  const jobs = [{ id: 'film', title: 'The film', state: 'making' as const }];
+  mount(h(Chosen, { children: h(JobRows, { jobs, menu: (job) => (asked.push(job.id), [{ id: 'own', label: 'Its own' }]) }) }));
+  const row = q('.pu-jobs__row');
+  asked.length = 0;
+  await openedOn(row);
+  assert.ok(asked.length > 0);
+  assert.deepEqual(errors, []);
+});
+
+test('a command that throws for what had the keyboard is not offered for it, and nothing comes down with it: a line of the console says which', async (t) => {
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (words: string) => void warned.push(words));
+  // Each written for its own menu's kind: of anything else it is asked in vain.
+  const key = (target: MenuTarget): string => target.element.querySelector('.key')!.id;
+  const commands: MenuDefinition['commands'] = {
+    label: { label: (target) => `Move ${key(target)}`, run: ran('label') },
+    enabled: { label: 'Ease the key', enabled: (target) => key(target) !== '', run: ran('enabled') },
+    checked: { label: 'Hold the key', checked: (target) => key(target) !== '', run: ran('checked') },
+    paste: { label: 'Paste', run: ran('paste') },
+  };
+  mount(h(Chosen, { menus: { commands, menus: { layer: ['paste'], window: ['label', 'enabled', 'checked'] } } }));
+  await openedOn(q('#Glow'));
+  assert.deepEqual(labels(), ['Paste']);
+  assert.deepEqual(warned.map((words) => /"(\w+)".*“Glow”/.exec(words)?.[1]), ['label', 'enabled', 'checked']);
+  type(field(), ENTER);
+  assert.deepEqual(log, ['paste on Glow, Glow in hand, closed']);
+});
+
+test('nor is there any where the registry itself throws for what had the keyboard; and one that has begun to throw since is gone as it is pressed', async (t) => {
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (words: string) => void warned.push(words));
+  const m = mount(h(Chosen, { menus: { rules: [{ match: '.layer', menu: 'layer', name: (element) => element.querySelector('b')!.id }] } }));
+  await openedOn(q('#Glow'));
+  assert.deepEqual([listed(), warned.length], [[], 1]);
+  m.unmount();
+  await pass(500);
+  let gone = false;
+  const breaks: Command = { label: 'Break', enabled: () => !gone || Boolean(q('#nowhere').id), run: ran('break') };
+  mount(h(Chosen, { menus: { commands: { break: breaks, delete: ofChosen, paste: { label: 'Paste', run: ran('paste') } } } }));
+  await openedOn(q('#Glow'));
+  assert.equal(inHand(), 'Break');
+  gone = true;
+  type(field(), ENTER);
+  assert.ok(palette() !== null && log.length === 0);
+  assert.ok(!labels().includes('Break'));
+});
+
+test('where each command lives, written anew at each drawing of the page, asks nothing of the commands again', async () => {
+  let asked = 0;
+  const registry = defineMenus({ commands: { copy: { label: 'Copy', enabled: () => (asked += 1) > 0, run: ran('copy') } }, menus: { window: ['copy'] }, window: 'window' });
+  let draw = (): void => {};
+  let lives = 'Edit';
+  function Page(): ReactNode {
+    const [, again] = useState(0);
+    draw = () => act(() => again((n) => n + 1));
+    return h(CommandPalette, { open: true, onOpenChange: () => undefined, registry, where: { copy: lives } });
+  }
+  mount(h(Page));
+  const once = asked;
+  draw();
+  draw();
+  assert.equal(asked, once);
+  assert.match(rows()[0]!.textContent!, /Edit/);
+  lives = 'File';
+  draw();
+  assert.match(rows()[0]!.textContent!, /File/);
 });
 
 test('with nothing in hand it is the window’s; a text’s four lines are there only for a text, in the words in force', async () => {

@@ -2,7 +2,7 @@
 // initials, then by what stands beside it; and the sections by the best row in each, what comes late under what was there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIALS, INSIDE, KEY, marksBeside, marksIn, rankRows, scorePaletteItem, standSections, STARTS, WORD, WORDS, type Findable, type Part } from './command-find.ts';
+import { INITIALS, INSIDE, KEY, marksBeside, marksIn, rankRows, scorePaletteItem, standOn, standSections, standTo, STARTS, WORD, WORDS, type Findable, type Part, type Standing } from './command-find.ts';
 
 const row = (label: string, more: Partial<Findable> = {}): Findable => ({ id: label, label, ...more });
 const LABELS = ['Bring forward', 'Bring to the front', 'Align left', 'Align right', 'Distribute evenly', 'Italic', 'Duplicate', 'Flip', 'Trim the bar', 'Lock', 'Half'];
@@ -264,6 +264,26 @@ test('what was run lately is held to six, off ones last; and is not moved by a s
   assert.deepEqual(stood([off], { recent: ['One', 'Two'] }), ['Recent: Two, One']);
   const late = part('Pages', ['Home'], { came: 1 });
   assert.deepEqual(stood([commands, late], { recent: ['Home', 'Two'] }), ['Recent: Two', 'Pages: Home']);
+});
+
+test('once a row is taken by hand what stood down to it stays: what a source says later fills the places it held there, and stands whole under that row alone', () => {
+  const stand = (id: string, labels: readonly string[], more: Partial<Standing<Findable>> = {}): Standing<Findable> => ({ id, title: id, rows: labels.map((label) => row(label)), coming: 0, failed: false, late: true, ...more });
+  const told = (all: readonly Standing<Findable>[]): string[] => all.map((one) => `${one.id}: ${[...one.rows.map(({ label }) => label), ...Array<string>(one.coming).fill(one.over ? '_' : '·'), ...(one.failed ? ['failed'] : [])].join(' ')}`);
+  const were = [stand('a', ['One', 'Two'], { late: false }), stand('b', ['Red', 'Green'], { coming: 2 }), stand('c', ['Oak', 'Elm', 'Ash'], { coming: 1 })];
+  const kept = standTo(were, 'c', were[2]!.rows[1]);
+  assert.deepEqual(told(kept), ['a: One Two', 'b: Red Green · ·', 'c: Oak Elm'], 'of its own section what is over it, and itself');
+  assert.ok(standTo(were, undefined, undefined) === were, 'the line that is always last is under them all');
+  const after = (...now: readonly Standing<Findable>[]): string[] => told(standOn(kept, now, (id) => id !== 'gone'));
+  assert.deepEqual(after(...were), told(were), 'nothing has come');
+  assert.deepEqual(after(were[0]!, stand('b', ['Blue', 'Green', 'Grey', 'Black']), stand('c', ['Fir', 'Elm'])), ['a: One Two', 'b: Red Green Blue Grey', 'c: Oak Elm Fir']);
+  assert.deepEqual(after(were[0]!, stand('b', ['Green', 'Blue'])), ['a: One Two', 'b: Red Green Blue _', 'c: Oak Elm'], 'one that has nothing for these words');
+  assert.deepEqual(after(were[0]!, stand('d', ['Tin']), were[1]!, were[2]!), [...told(were), 'd: Tin'], 'one that was not there');
+  assert.deepEqual(after(stand('a', ['Two', 'Three'], { late: false }), were[1]!, were[2]!)[0], 'a: Two Three', 'one that answers at once has what it has now');
+  assert.deepEqual(after(were[0]!, stand('b', [], { failed: true }), were[2]!)[1], 'b: Red Green _ _', 'one that fails is heard of at the next letter');
+  assert.deepEqual(told(standOn([stand('gone', ['Red']), stand('b', [], { failed: true })], [stand('b', ['Blue'])], (id) => id !== 'gone')), ['b: failed'], 'one taken away; and one that had failed, until it is asked again');
+  const again = row('Red', { disabled: true });
+  assert.ok(standOn(kept, [stand('b', [], { rows: [again] })], () => true)[0]!.rows[0] === again, 'a row that is there still is as it is now');
+  assert.ok(standOn([], were, () => true) === were);
 });
 
 test('a section with nothing in it is not there', () => {

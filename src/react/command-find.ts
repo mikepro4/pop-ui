@@ -221,7 +221,19 @@ export type Part<T> = {
   commands?: boolean | undefined;
 };
 /** A section as it is drawn, with the places it holds for rows still to come. */
-export type Standing<T> = { id: string; title: string; rows: readonly T[]; coming: number; failed: boolean };
+export type Standing<T> = {
+  id: string;
+  title: string;
+  rows: readonly T[];
+  coming: number;
+  failed: boolean;
+  /** It answers later than it is asked. */
+  late?: boolean;
+  /** The row in hand is its last here: what comes stands under that. */
+  open?: boolean;
+  /** Its source has answered, and nothing came for the places. */
+  over?: boolean;
+};
 
 /** The least a section shows once it is alone, and the most of what was run lately. */
 const ALONE = 12;
@@ -265,7 +277,7 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     const shown = rows ? shownOf(part, rows, now, true) : before && words ? shownOf(part, before.rows, now, false) : [];
     const had = !waits ? 0 : before ? shownOf(part, before.rows, asked(before.words), true).length : PLACES;
     const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, now)))) : 0;
-    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, waits, came, best, at };
+    return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, late: came > 0, waits, came, best, at };
   });
   // (Of two that are both still coming the first is no number, and the rest decides.)
   standing.sort((a, b) => a.came - b.came || b.best - a.best || a.at - b.at);
@@ -273,4 +285,35 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
   const next = standing.find((one) => one.waits);
   if (next && !there.length && !lately.length) there.push({ ...next, coming: 1 });
   return [...(lately.length ? [{ id: RECENT, title, rows: lately, coming: 0, failed: false }] : []), ...there];
+}
+
+/** The sections down to a row in hand: of its own what is over it, and itself. (Of a section with no such row, the whole.) */
+export function standTo<T>(sections: readonly Standing<T>[], within: string | undefined, row: T | undefined): readonly Standing<T>[] {
+  const at = sections.findIndex(({ id }) => id === within);
+  if (at < 0) return sections;
+  const { rows } = sections[at]!;
+  return [...sections.slice(0, at), row === undefined ? sections[at]! : { ...sections[at]!, rows: rows.slice(0, rows.indexOf(row) + 1), coming: 0, open: true }];
+}
+
+/**
+ * The sections once a row has been taken by hand: `kept` is what stood down to it then (standTo). Nothing that comes late moves that
+ * row, nor what is over it. Of a source that answers later what stood there stays, what it says now goes into the places it held, and
+ * all of it stands only under the row in hand; a section that was not there stands under them all.
+ */
+export function standOn<T extends Findable>(kept: readonly Standing<T>[], now: readonly Standing<T>[], isThere: (id: string) => boolean): readonly Standing<T>[] {
+  if (!kept.length) return now;
+  const stays = kept.flatMap((was): readonly Standing<T>[] => {
+    const is = now.find(({ id }) => id === was.id);
+    if (!was.late) return is ? [is] : [];
+    if (!isThere(was.id)) return [];
+    if (was.failed) return [was];
+    const said = is?.rows ?? [];
+    const rows = was.rows.map((row) => said.find(({ id }) => id === row.id) ?? row);
+    const more = said.filter((row) => !was.rows.some(({ id }) => id === row.id));
+    const coming = is?.coming ?? 0;
+    if (was.open) return [{ ...was, rows: [...rows, ...more], coming, open: false }];
+    const came = more.slice(0, was.coming);
+    return [{ ...was, rows: [...rows, ...came], coming: was.coming - came.length, over: !coming }];
+  });
+  return [...stays, ...now.filter(({ id }) => !kept.some((one) => one.id === id))];
 }
