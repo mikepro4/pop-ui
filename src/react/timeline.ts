@@ -2773,7 +2773,7 @@ function TimelineBase(props: TimelineProps): JSX.Element {
               onDoubleClick: () => setNames(NAMES),
             }),
             h('div', { className: 'pu-timeline__loupe', ref: loupe, hidden: true, 'aria-hidden': true }),
-            sorted.moments.length ? h('div', { className: 'pu-timeline__moment', ref: moment, hidden: true, 'aria-hidden': true }) : null,
+            sorted.moments.length || parted ? h('div', { className: 'pu-timeline__moment', ref: moment, hidden: true, 'aria-hidden': true }) : null,
           ),
       menuEl,
       popoverEl,

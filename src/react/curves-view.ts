@@ -16,7 +16,8 @@ import { PlaceContext, useTimeline, type TimelinePlace, type TimelineShared } fr
 import { valueWords } from './timeline-rows.ts';
 import { useEaseWords } from './use-ease-words.ts';
 
-export type CurvesViewProps = Omit<CurveEditorProps, 'length' | 'fps' | 'time' | 'clock' | 'zoom' | 'onZoom' | 'ref'> & {
+/** What a dragged key holds to is the Timeline's to say, by its one rule and its one switch (`snapping`). */
+export type CurvesViewProps = Omit<CurveEditorProps, 'length' | 'fps' | 'time' | 'clock' | 'zoom' | 'onZoom' | 'snap' | 'ref'> & {
   /** Below this height, in pixels, the list, the foot and the docked library fold. Default 196 (--pu-curvesview-fold). */
   foldBelow?: number;
   /** What the graph says when the value in hand has no keys. Default: that it has none, and how to add one. */

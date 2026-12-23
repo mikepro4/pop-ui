@@ -609,23 +609,69 @@ test('⇧ 1 fits the lanes, ⇧ 3 is the speed graph and back, and what holds is
   assert.equal($('.pu-curves')!.getAttribute('data-mode'), 'speed');
   await press(mark('b'), '#', { shiftKey: true, code: 'Digit3' });
   assert.equal($('.pu-curves')!.getAttribute('data-mode'), 'value');
-  const drag = async (): Promise<number> => {
-    const [x, y] = markAt(mark('b'));
-    const svg = $('.pu-curves__svg')!;
-    await act(async () => pointer(svg, 'pointerdown', x, { y }));
-    for (const to of [x + 20, x + 33.3])
-      await act(async () => {
-        pointer(svg, 'pointermove', to, { y });
-        await frame();
-      });
-    await act(async () => pointer(svg, 'pointerup', x + 33.3, { y }));
-    return log.tracks[0]!.keys.find((k) => k.id === 'b')!.t * 24;
+  // 33.3 px on: near the playhead it holds to it, and with snapping off it lands on its nearest frame.
+  await act(async () => setTime(1.4));
+  const [x] = markAt(mark('b'));
+  const lands = async (by: number): Promise<number> => {
+    await hold('b', by).then((h$) => h$.drop());
+    return log.tracks[0]!.keys.find((k) => k.id === 'b')!.t;
   };
-  const held = await drag();
-  assert.ok(Math.abs(held - Math.round(held)) < 1e-6, `on a frame: ${held}`);
+  const near = 0.15 * pps() + 3;
+  assert.ok(Math.abs((await lands(near)) - 34 / 24) < 1e-6, 'held to the playhead, on the frame it is in');
+  await act(async () => change(TRACKS));
+  assert.equal(markAt(mark('b'))[0], x);
   await act(async () => m.find<HTMLButtonElement>('.pu-timeline__snap')!.click());
-  const free = await drag();
-  assert.ok(Math.abs(free - Math.round(free)) > 0.01, `between frames: ${free}`);
+  const free = (await lands(near)) * 24;
+  assert.ok(Math.abs(free - Math.round(free)) < 1e-4, `on a frame: ${free}`);
+});
+
+/** A key in the hand, moved so far across and down: what the guide and the tag say, and its end. */
+const hold = async (id: string, dx: number, { dy = 0, ...keys }: { dy?: number; ctrlKey?: boolean; shiftKey?: boolean } = {}) => {
+  const [x, y] = markAt(mark(id));
+  const svg = $('.pu-curves__svg')!;
+  await act(async () => pointer(svg, 'pointerdown', x, { y }));
+  for (const part of [0.5, 1])
+    await act(async () => {
+      pointer(svg, 'pointermove', x + dx * part, { y: y + dy * part, ...keys });
+      await frame();
+    });
+  return { drop: () => act(async () => pointer(svg, 'pointerup', x + dx, { y: y + dy, ...keys })) };
+};
+/** What holds it, by the guide that is drawn: '' while there is none. */
+const heldBy = (): string => ($('.pu-timeline')!.style.getPropertyValue('--pu-timeline-guide-on') === '1' ? $('.pu-timeline__guide')!.dataset.to! : '');
+const nowAt = (id: string): number => log.tracks.flatMap((t) => t.keys).find((k) => k.id === id)!.t;
+
+test('a key dragged in the curves lands by the timeline’s one rule, and the guide says on what', async () => {
+  // Of the title's bar (it ends at 2), of the glow's one key, which has no row, of the playhead and of nothing.
+  const tracks: CurveTrack[] = [...TRACKS.slice(0, 2), { id: 'glow', name: 'Glow', unit: '%', keys: [{ id: 'g', t: 1.77, v: 1, ease: 'linear' }] }];
+  const rows: TimelineRow[] = [{ kind: 'bar', id: 'title', name: 'Title', from: 0, to: 2.01 }, { kind: 'track', id: 'opacity', name: 'Opacity', keys: TRACKS[0]!.keys }];
+  for (const [to, kind, keys] of [[1.77, 'key', {}], [2.01, 'edge', {}], [1.51, 'playhead', {}], [1.77, '', { ctrlKey: true }], [1.6667, '', {}]] as const) {
+    const m = open({ tracks, timeline: { rows, time: 1.51, defaultZoom: 4 } });
+    const h$ = await hold('b', (to - 1.25) * pps() + (kind ? 2 : 0), keys);
+    assert.equal(heldBy(), kind, `${to}`);
+    assert.equal($<HTMLElement>('.pu-timeline__moment')!.hidden, false, 'its moment stands over the ruler');
+    await h$.drop();
+    assert.ok(Math.abs(nowAt('b') - (kind === '' ? Math.round(to * 24) / 24 : to)) <= 1 / 48, `${to}: ${nowAt('b')}`);
+    assert.equal(heldBy(), '', 'gone with the hand');
+    assert.equal($<HTMLElement>('.pu-timeline__moment')!.hidden, true);
+    assert.equal($('.pu-timeline')!.hasAttribute('data-drag'), false);
+    m.unmount();
+  }
+});
+
+test('the guide goes by Esc and with the part, one cancel; a key dragged straight up keeps a moment between frames', async () => {
+  const between = TRACKS.map((t) => (t.id === 'opacity' ? { ...t, keys: t.keys.map((k) => (k.id === 'b' ? { ...k, t: 1.26 } : k)) } : t));
+  open({ tracks: between, timeline: { time: 1.5, defaultZoom: 4 } });
+  await hold('b', 0.24 * pps());
+  assert.equal(heldBy(), 'playhead');
+  await press(mark('b'), 'Escape');
+  assert.deepEqual([heldBy(), log.cancels, log.commits.length, nowAt('b')], ['', 1, 0, 1.26]);
+  await (await hold('b', 1, { dy: 40 })).drop();
+  assert.equal(nowAt('b'), 1.26);
+  assert.equal(log.commits.length, 1);
+  await hold('b', 0.24 * pps());
+  await act(async () => show('layers'));
+  assert.deepEqual([heldBy(), log.cancels, $('.pu-timeline')!.hasAttribute('data-drag')], ['', 2, false]);
 });
 
 test('a drag in lanes that are zoomed and scrolled keeps the key under the hand, one commit, no render a move', async () => {
