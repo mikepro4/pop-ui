@@ -72,6 +72,10 @@
 @import "./components/job-rows.css";
 @import "./components/choice-turn.css";
 @import "./components/talk.css";
+@import "./components/composer.css";
+@import "./components/suggestions.css";
+@import "./components/answerer-chip.css";
+@import "./components/steps-card.css";
 @import "./components/stops.css";
 @import "./components/dialog.css";
 @import "./components/toast.css";

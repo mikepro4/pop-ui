@@ -14,6 +14,7 @@ import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { Confirm } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
@@ -38,6 +39,7 @@ import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { Stops } from './stops.ts';
+import { Suggestions } from './suggestions.ts';
 import { TextField } from './text-field.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
@@ -120,6 +122,9 @@ const STAGES: Stage[] = [
   { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
+  { part: 'Composer', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { defaultValue: 'words', onSend: noop }) },
+  { part: 'Composer, while an answer is made', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { working: true, onStop: noop, onSend: noop }) },
+  { part: 'Suggestions', files: ['suggestions.ts'], at: '.pu-suggestions__chip', tree: () => h(Suggestions, { items: [{ id: 'a', text: 'Do it' }], onPick: noop, onDraft: noop, onDismiss: noop }) },
   { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },
   { part: 'CanvasView, its zoom', files: ['canvas-zoom.ts'], at: '.pu-canvas', open: () => act(() => dom.document.querySelector<HTMLElement>('.pu-zoom')!.click()), tree: () => h(CanvasView, { frame: { width: 100, height: 100 }, selection: { x: 0, y: 0, w: 10, h: 10 }, children: h(CanvasView.Zoom) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },

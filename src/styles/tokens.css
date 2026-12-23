@@ -469,6 +469,22 @@
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
     --pu-choice-least: 200px;
+    /* What a message is written in: how many lines its field grows to, the most of a chip's label, and the list under a
+       slash (its width, and the most of its height). What changes with density is in scopes.css. */
+    --pu-composer-lines: 6;
+    --pu-composer-chip-label: 168px;
+    --pu-composer-menu: 272px;
+    --pu-composer-menu-most: 420px;
+    /* The fade at the end of a row of next steps that scrolls. */
+    --pu-suggestions-fade: 16px;
+    /* Who answers: the box every sign of a state stands in, and a dot in it. */
+    --pu-answerer-ring: 9px;
+    --pu-answerer-dot: 6px;
+    /* A card of steps: the room round it and between its parts, how much of the colour its light is, and how much of the
+       accent the row of the next step. */
+    --pu-stepscard-pad: 14px;
+    --pu-stepscard-glow: 22%;
+    --pu-stepscard-next: 12%;
     /* The command palette: its least width, how tall it is at most, its corners, how long the line that says where a
        command lives stands there once it has run, and how long a row still to come is no more than its room. How far
        down it stands and the heights of its field and its rows are the scope's (scopes.css), how dim the page is behind

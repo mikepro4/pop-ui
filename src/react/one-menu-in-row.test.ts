@@ -10,11 +10,13 @@ import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, useEffect, type ReactNode } from 'react';
+import { AnswererChip } from './answerer-chip.ts';
 import { BezierPad } from './bezier-pad.ts';
 import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
+import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
@@ -50,8 +52,10 @@ import { Section } from './section.ts';
 import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
+import { StepsCard } from './steps-card.ts';
 import { SelectionBox } from './selection-box.ts';
 import { Stops } from './stops.ts';
+import { Suggestions } from './suggestions.ts';
 import { Swatch } from './swatch.ts';
 import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
@@ -125,6 +129,7 @@ const READINESS = (): ReactNode => {
   for (const [id, state] of [['a', 'failed'], ['b', 'failed'], ['c', 'loading']] as const) store.set({ id, name: `${id}.jpg`, kind: 'k', state, ...(state === 'failed' && { reason: 'Not found' }) });
   return h('div', null, h(ReadinessBadge, { store, onOpen: noop }), h(ReadinessList, { store, kinds: { k: { name: 'Picture', plural: 'Pictures' } }, open: true, onClose: noop, onRetry: noop, onReplace: noop }));
 };
+const NEXT = (): ReactNode => h(Suggestions, { items: [{ id: 'a', text: 'Own' }], onPick: noop, onDraft: noop, onDismiss: noop });
 const CHOSEN = { hit: createBoxHitTest([{ id: 'a', box: { x: 10, y: 10, w: 50, h: 50 } }]), selected: ['a'], onSelect: noop, onInput: noop, onCommit: noop };
 const PICTURE = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own' }, h(CanvasView.Zoom), h(SelectionBox, { ...CHOSEN, turn: true }));
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
@@ -211,6 +216,8 @@ const STAGES: Stage[] = [
   { part: 'StaggerPad, its bars', file: 'stagger-pad.ts', on: '.pu-staggerpad__bars', tree: BARS },
   { part: 'SelectionBox', file: 'selection-box.ts', on: '.pu-selection', opens: 'row', right: 'none', tree: PICTURE },
   { part: 'Stops', file: 'stops.ts', on: '.pu-stops__stop', tree: () => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onCommit: noop }) },
+  { part: 'Suggestions', file: 'suggestions.ts', on: '.pu-suggestions__chip', tree: NEXT },
+  { part: 'Suggestions, beside them', file: 'suggestions.ts', on: '.pu-suggestions', keys: null, opens: 'row', tree: NEXT },
   { part: 'Swatch', file: 'swatch.ts', on: '.pu-swatch', tree: () => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: noop, menu: LINES }) },
   { part: 'TabBar', file: 'foot-row.ts', on: '.pu-tabbar__item', keys: null, opens: 'name', right: 'row', tree: () => h(TabBar, { items: [PLACE], value: 'a', onSelect: noop }) },
   { part: 'Tabs', file: 'tabs.ts', on: '[role="tab"]', keys: null, opens: 'name', right: 'row', tree: () => h(Tabs, { label: 'Own', tabs: [{ id: 'a', label: 'A', icon: Icon }], value: 'a', onValue: noop } as never) },
@@ -240,6 +247,21 @@ const STAGES: Stage[] = [
 const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'BezierPad that is off', tree: () => h(BezierPad, { ease: 'out', onCommit: noop, disabled: 'Not now' }) },
   { part: 'Chips, one with a reason', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X', disabled: 'Not now' }], onCommit: noop }) },
+  {
+    part: 'Composer, with something of everything',
+    tree: () =>
+      h(Composer, {
+        onSend: noop,
+        attachments: [{ id: 'a', label: 'bay.png' }],
+        onRemoveAttachment: noop,
+        waiting: [{ id: 'w', text: 'Then the title' }],
+        onWaiting: noop,
+        held: 'Not connected yet.',
+        heldAction: { label: 'Connect', onPress: noop },
+        addMenu: LINES,
+        end: h(AnswererChip, { name: 'Ada', state: 'not-connected', sheet: 'Of Ada' } as never),
+      }),
+  },
   { part: 'EaseRow, a menu with no lines', tree: () => h(EaseRow, { label: 'Own', ease: 'out', onCommit: noop, menu: [] }) },
   { part: 'Focus', tree: () => h(Focus, { label: 'Own', picture: () => null, ratio: 1.5, value: { x: 0.4, y: 0.6 }, onCommit: noop } as never) },
   { part: 'Frame, a menu with no lines', tree: () => h(Frame, { title: 'Own', menu: [] }, h(Handle, { ...HANDLE, menu: [] })) },
@@ -265,6 +287,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
       }),
   },
   { part: 'SpringPad that is off', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop, disabled: 'Not now' }) },
+  { part: 'StepsCard', tree: () => h(StepsCard, { title: 'Own', steps: [{ id: 'a', title: 'Open it', state: 'next', action: 'Open' }], onAction: noop }) },
   { part: 'StaggerPad that is off', tree: () => h(StaggerPad, { ...STAGGER, disabled: 'Not now' }) },
   { part: 'StaggerPad over several', tree: () => h(StaggerPad, { ...STAGGER, mixed: true }) },
   { part: 'StaggerPad, ticks', tree: () => h(StaggerPad, { ...STAGGER, count: 60 }) },
