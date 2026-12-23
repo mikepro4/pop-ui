@@ -360,7 +360,7 @@ test('a press on the page beside the browser closes what stands over it and stop
         assert.ok(active()!.closest('.pu-librarybrowser, .pu-popover') !== null, `${where}: the keyboard on ${active()!.tagName}`);
         const down = new dom.MouseEvent('mousedown', { bubbles: true, cancelable: true });
         fire(beside, down);
-        if (form === 'window') assert.ok(down.defaultPrevented, `${where}: the press takes it from nothing`);
+        assert.ok(down.defaultPrevented, `${where}: the press takes it from nothing`);
         press(beside);
         assert.deepEqual(g.opens, form === 'window' ? [false] : [], `${where}: the next`);
         cleanup();

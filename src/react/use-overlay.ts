@@ -24,6 +24,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { followScope } from './float.ts';
 import { focusIsIn, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { swallowNextClick } from './hold.ts';
+import { keepFocusIn } from './keep-focus.ts';
 import { layersOpen, useLayer } from './layers.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 
@@ -94,6 +95,9 @@ export function useOverlay(open: boolean, surface: RefObject<HTMLElement | null>
       if (placed) el.style.zIndex = '';
     };
   }, [open]);
+  // Modal, and open after a press outside: such a press takes the keyboard from it neither. (One that closes it gives it back.)
+  const { modal, stays } = options;
+  useBrowserLayoutEffect(() => (open && modal && stays && surface.current ? keepFocusIn(surface.current) : undefined), [open, modal, stays]);
   // After the commit: the surface has left the page then, and a modal layer has made the page live again.
   useEffect(() => {
     const el = surface.current;
