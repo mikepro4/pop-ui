@@ -124,6 +124,12 @@ export function controlAt(target: Element): Element | null {
   return target.closest(CONTROLS);
 }
 
+/** What a press on `target` is on, for the person: its control, or its label's; else the row it lies in, if any. */
+export function pressedAt(target: Element): Element | null {
+  const at = target.closest(`label, li, tr, [role="row"], ${CONTROLS}`);
+  return (at?.localName === 'label' && (at as HTMLLabelElement).control) || at;
+}
+
 /** Whether a press lands on words: the element under the finger holds text of its own (a finger's hold selects it). */
 export function onWords(target: Element): boolean {
   for (const node of Array.from(target.childNodes)) if (node.nodeType === 3 && (node.textContent ?? '').trim()) return true;

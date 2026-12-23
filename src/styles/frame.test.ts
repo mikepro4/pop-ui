@@ -44,6 +44,13 @@ test('with no main menu, what stands first in the bar begins where the mark in i
   assert.deepEqual(first, ['4px', '4px', '4px']);
 });
 
+test('Add… off: 40%, GrayText in a contrast theme, and it answers neither the pointer nor a press', () => {
+  assert.equal(decl('&[data-disabled]', 'opacity'), '0.4');
+  const add = blocks.filter((b) => b.path.some((p) => p.includes('.pu-topbar__add')));
+  for (const b of add) for (const sel of selectors(b.prelude)) if (/:(hover|active)/.test(sel)) assert.ok(sel.endsWith(':not([data-disabled])'), sel);
+  assert.equal(decl('.pu-topbar__add[data-disabled]', 'color', /forced-colors/), 'GrayText');
+});
+
 test('a contrast theme: the edge in hand, the chosen tab and the rails keep the system’s colours', () => {
   const forced = blocks.filter((b) => b.path.some((p) => p.includes('forced-colors')));
   const has = (sel: string, prop: string, value: RegExp) => forced.some((b) => selectors(b.prelude).includes(sel) && b.decls.some((d) => d.prop === prop && value.test(d.value)));

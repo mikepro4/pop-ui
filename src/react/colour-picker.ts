@@ -145,7 +145,7 @@ export function PickerView(props: ViewProps): JSX.Element | null {
     ...(props.align ? { align: props.align } : {}),
     ...(props.offset === undefined ? {} : { offset: props.offset }),
     initialFocus: field,
-    stays: true,
+    stays: 'sheet',
     children: panel,
   });
 }

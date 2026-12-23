@@ -17,6 +17,7 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, 
 import { flushSync } from 'react-dom';
 import { ChevronRightIcon, CollapseIcon, LayersIcon, SearchIcon, TargetIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { scrollByEdge } from './drag-scroll.ts';
 import { nextGesture } from './gesture.ts';
 import { isDragging, onceLifted } from './hold.ts';
@@ -99,7 +100,7 @@ export type LayersProps = {
   /** Solo is a way of looking, not a change: not a commit. */
   solo?: string | null;
   onSolo?(id: string | null): void;
-  /** ⌫ on chosen rows: the consumer's delete. */
+  /** ⌫ or ⌦ by itself on chosen rows: the consumer's delete. With ⌘, ⌃, ⌥ or ⇧ held it is the application's own key. */
   onDelete?(ids: readonly string[]): void;
   /** The row under the pointer or the keyboard: outline it on the picture. */
   onHover?(id: string | null): void;
@@ -351,6 +352,8 @@ export function Layers(props: LayersProps): JSX.Element {
     const b = rowAt.get(id)!;
     return rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((r) => r.node.id);
   };
+  /** Every row; while something is looked for, what was found, and not the groups that are only on the way to it. */
+  const chooseAll = (): void => select(found ? [...found.hits] : rows.map((r) => r.node.id), 'replace');
   const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): void => {
     if (event.shiftKey && anchor.current !== null && rowAt.has(anchor.current)) select(rangeTo(id), 'range');
     else if (event.metaKey || event.ctrlKey) {
@@ -714,7 +717,7 @@ export function Layers(props: LayersProps): JSX.Element {
     }
     if (is('⌘ A')) {
       stop();
-      select(rows.map((r) => r.node.id), 'replace');
+      chooseAll();
       return;
     }
     if (is('⇧ ⌘ H')) {
@@ -776,17 +779,24 @@ export function Layers(props: LayersProps): JSX.Element {
         return;
       }
       case 'Enter':
-      case 'F2':
+      case 'F2': {
         if (event.shiftKey || meta || event.altKey) return;
         stop();
-        startRename(id);
+        // The one chosen is named, though the keyboard is on another row: an application's ⌘ D or ⌘ G chooses what it has
+        // made. Not one that a find leaves out: there the row with the keyboard is the one found.
+        const one = !chosen.has(id) && ordered.length === 1 && !(found && !rowAt.has(ordered[0]!)) ? ordered[0]! : id;
+        startRename(one);
         return;
+      }
       case 'Backspace':
-      case 'Delete':
-        if (!latest.current.onDelete || !ordered.length) return;
+      case 'Delete': {
+        if (!isDeleteKey(event) || !latest.current.onDelete || !ordered.length) return;
         stop();
-        latest.current.onDelete(ordered);
+        // Never what a find leaves out: with none of the chosen to be seen it is the row with the keyboard.
+        const seen = found ? ordered.filter((one) => rowAt.has(one)) : ordered;
+        latest.current.onDelete(seen.length ? seen : [id]);
         return;
+      }
       case 'Escape': {
         if (!selected.length) return;
         stop();
@@ -934,7 +944,7 @@ export function Layers(props: LayersProps): JSX.Element {
       'data-finding': words$.length || kindsOn.size ? '' : undefined,
       'data-dragging': drag ? '' : undefined,
     },
-    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onSelect: (ids) => select(ids, 'replace'), close: closeFind, onHeld: (held) => (inFind.current = held) }) : null,
+    finding ? h(FindBar, { key: 'find', words, query, setQuery, field: findField, nodes, kinds, kindsOn, setKindsOn, hits: found?.hits ?? null, onAll: chooseAll, close: closeFind, onHeld: (held) => (inFind.current = held) }) : null,
     h(
       'div',
       { key: 'scroll', ref: ownScroller, className: 'pu-layers__scroller' },
@@ -988,7 +998,7 @@ function StickyHead(props: { row: TreeRow; kind: LayerKind; onPress(): void }): 
       'div',
       { className: 'pu-layerrow', 'data-sticky': '', 'data-pu-kind-hue': String(kind.hue), style: { '--pu-layerrow-depth': row.depth } as CSSProperties },
       h('span', { className: 'pu-layerrow__twist', 'data-open': '' }, h(ChevronRightIcon, { size: 'sm', className: 'pu-layerrow__chevron' })),
-      h('span', { className: 'pu-layerrow__kind' }, drawIcon(kind.icon)),
+      h('span', { className: 'pu-layerrow__kind' }, drawIcon(row.node.icon ?? kind.icon)),
       h('span', { className: 'pu-layerrow__name', dir: 'auto' }, row.node.name),
     ),
   );
@@ -1004,7 +1014,7 @@ type FindBarProps = {
   kindsOn: ReadonlySet<string>;
   setKindsOn(next: ReadonlySet<string>): void;
   hits: readonly string[] | null;
-  onSelect(ids: string[]): void;
+  onAll(): void;
   close(): void;
   /** Whether the keyboard is in the bar. */
   onHeld(held: boolean): void;
@@ -1079,7 +1089,7 @@ function FindBar(props: FindBarProps): JSX.Element {
       }),
       h(
         'button',
-        { type: 'button', className: 'pu-layers__all', disabled: !hits || hits.length === 0, onClick: () => props.onSelect([...(hits ?? [])]) },
+        { type: 'button', className: 'pu-layers__all', disabled: !hits || hits.length === 0, onClick: props.onAll },
         words.selectFound,
       ),
     ),

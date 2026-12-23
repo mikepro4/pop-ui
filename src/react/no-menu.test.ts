@@ -33,7 +33,9 @@ import { Panel } from './panel.ts';
 import { PanelGroup } from './panel-group.ts';
 import { PictureField } from './picture-field.ts';
 import { RestOptions } from './rest-options.ts';
+import { ScenesView } from './scenes-view.ts';
 import { Section } from './section.ts';
+import { SideNav } from './side-nav.ts';
 import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
 import { Talk } from './talk.ts';
@@ -110,7 +112,10 @@ const PARTS: Part[] = [
   { part: 'Palette, a colour of it', file: 'palette.ts', none: ['a function that gives none', 'a function that says none'], on: '[role="option"]', keys: '.pu-palette__list', draw: (m) => h(Palette, { label: 'Own', value: [{ id: 'a', name: 'Sky', value: '#3cb4c8', group: 'Own' }], onCommit: noop, ...m }) },
   { part: 'Panel', file: 'panel.ts', none: ALL, browsers: true, on: '#ground', keys: '#own', draw: (m) => h(Panel, { id: 'own', title: 'Own', children: h('div', { id: 'ground' }), ...m }) },
   { part: 'PictureField', file: 'picture-field.ts', none: ['false'], on: '.pu-picturefield__press', draw: (m) => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: noop, ...m }) },
+  { part: 'ScenesView, a scene of it', file: 'scenes-view.ts', none: ['a function that gives none'], on: '[data-pu-scene="a"]', keys: '.pu-scenes__strip', draw: (m) => h(ScenesView, { scenes: [{ id: 'a', name: 'Own', seconds: 2 }], open: 'a', onOpen: noop, ...m }) },
   { part: 'Section', file: 'section.ts', none: ALL, browsers: true, on: '.pu-section__toggle', draw: (m) => h(Section, { title: 'Own', children: null, ...m }) },
+  { part: 'SideNav, a place', file: 'side-nav.ts', none: ['left out', 'no lines'], on: '.pu-sidenav__item', draw: (m) => h(SideNav, { label: 'Side', current: 'a', groups: [{ id: 'g', items: [{ id: 'a', label: 'Own', icon: Icon, ...m }] }] }) },
+  { part: 'SideNav, its ground', file: 'side-nav.ts', none: ['left out', 'no lines'], on: '.pu-sidenav__nav', keys: '.pu-sidenav__item', draw: (m) => h(SideNav, { label: 'Side', current: 'a', groups: [{ id: 'g', items: [{ id: 'a', label: 'Own', icon: Icon }] }], ...m }) },
   { part: 'Stops', file: 'stops.ts', none: LISTS, on: '.pu-stops__stop', draw: (m) => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onInput: noop, onCommit: noop, ...m }) },
   { part: 'Swatch', file: 'swatch.ts', none: ALL, on: '.pu-swatch', draw: (m) => h(Swatch, { value: '#3cb4c8', label: 'Own', onPress: noop, ...m }) },
   { part: 'Talk, a turn', file: 'talk.ts', none: ['a function that says false'], on: '.pu-talk__turn', draw: (m) => h(Talk, { turns: [{ kind: 'said', id: 's', text: 'Own' }], ...m }) },
@@ -124,10 +129,10 @@ const ALWAYS = ['library-browser.ts', 'rest-options.ts'];
 
 const REGISTRY = defineMenus({
   commands: { here: { label: 'Of the thing', run: noop }, place: { label: 'Of the place', run: noop } },
-  menus: { thing: ['here'], place: ['place'] },
-  surfaces: [{ match: '#place', menu: 'place' }],
-  window: 'place',
-  nouns: { thing: 'Thing', place: 'Place' },
+  menus: { thing: ['here'], ground: ['place'] },
+  surfaces: [{ match: '#place', menu: 'ground' }],
+  window: 'ground',
+  nouns: { thing: 'Thing', ground: 'Place' },
 });
 /** What is round the part, and the name of its menu. */
 const ROUND: Record<string, { menu: string | null; tree: (part: ReactNode) => ReactNode }> = {
@@ -441,10 +446,11 @@ test('a registry’s menu with no lines is no menu: what is round its thing answ
 
 test('every part that takes a menu is held to it here', () => {
   const dir = new URL('./', import.meta.url);
-  // `menu?: … | false` or `menu?(…)` among its props; a bar's is required. What a talk hands down to its turns is the talk's.
+  // `menu?: … | false` or `menu?(…)` among its props; a bar's is required. What a talk hands down to its turns is the talk's,
+  // and what the presses on a picture ask of its parts is no prop.
   const takes = readdirSync(dir).filter((file) => file.endsWith('.ts') && !file.includes('.test') && /^\s+menu(\?\(|\?: (false|readonly MenuEntry)|: readonly MenuEntry\[\];$)/m.test(readFileSync(new URL(file, dir), 'utf8')));
   assert.deepEqual(
     takes.filter((file) => !ALWAYS.includes(file)).sort(),
-    [...new Set(PARTS.map(({ file }) => file)), 'panel-group.ts', 'focus-point.ts', 'talk-turns.ts'].sort(),
+    [...new Set(PARTS.map(({ file }) => file)), 'panel-group.ts', 'focus-point.ts', 'talk-turns.ts', 'canvas-press.ts'].sort(),
   );
 });

@@ -9,7 +9,7 @@ import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, Fragment, StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { act, createElement as h, Fragment, StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Popover } from './popover.ts';
 import { Sheet } from './sheet.ts';
@@ -29,6 +29,8 @@ type PageProps = {
   heard?: (how: How) => boolean | void;
   /** It says that a press outside leaves it open. */
   says?: 'stays';
+  /** The application closes it itself as a touch ends, wherever. */
+  atTouchEnd?: boolean;
   then?: () => void;
   /** Its opener is not named, or it is gone, or off, by now. */
   opener?: 'unnamed' | 'gone' | 'off';
@@ -55,6 +57,12 @@ function Page(props: PageProps): ReactNode {
     if (open && !props.once) field.current?.focus();
     else if (!open) props.then?.();
   }, [open]);
+  useEffect(() => {
+    if (!props.atTouchEnd) return;
+    const shut = () => setOpen(false);
+    dom.addEventListener('touchend', shut);
+    return () => dom.removeEventListener('touchend', shut);
+  }, []);
   const own = h('div', { key: 'own', ref: surface, id: 'own' }, h('input', { ref: field, id: 'field', autoFocus: props.once }), h('button', { id: 'done', type: 'button', onClick: () => setOpen(false) }, 'Done'));
   const dim = { key: 'dim', id: 'dim', onClick: () => props.clicked?.('dim') };
   const drawn = !props.dim ? own : props.dim === 'round' ? h('div', dim, own) : h(Fragment, null, h('div', dim), own);
@@ -294,6 +302,32 @@ test('closed by the application while a finger is still down: a lift that comes 
       down = null;
       cleanup();
     }
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('closed by the application as the touch ends, between the finger’s lift and the mouse’s events a browser makes up after it: none of them reaches what the overlay uncovers, and a field there does not take the keyboard', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    for (const over of [{ modal: true }, { modal: true, dim: 'round' }, { dim: 'round' }] as const)
+      for (const on of ['#other', '#under'] as const) {
+        const clicked: string[] = [];
+        mount(h(Page, { ...over, heard: () => false, atTouchEnd: true, clicked: (x) => void clicked.push(x) }));
+        await open();
+        const where = `${JSON.stringify(over)}, on ${on}`;
+        const down = pressDown(q(on)!, 'touch', q('#dim') ?? undefined);
+        act(() => mock.timers.tick(50));
+        assert.ok(q('#own') !== null, `${where}: open while it is down`);
+        down.lift();
+        await settled();
+        assert.deepEqual([q('#own') === null, clicked], [true, []], where);
+        same(active(), q('#opener'), where);
+        act(() => mock.timers.tick(100));
+        pressWhere(q(on)!, 'touch');
+        same(active(), q(on), `${where}: the next tap`);
+        cleanup();
+      }
   } finally {
     mock.timers.reset();
   }

@@ -280,9 +280,18 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     },
     [form, startDock?.id, regionStart, barOpen, shapes],
   );
+  /** What had the keyboard before the start panel opened over the picture. */
+  const opener = useRef(rememberOpener(null));
   const fold = useCallback(
     (id: string, next: boolean) => {
-      if (form === 'bar' && regionStart && (startDock?.id === id || !startDock)) setBarOpen(!next);
+      if (form === 'bar' && regionStart && (startDock?.id === id || !startDock)) {
+        // Before it opens: what is in it may take the keyboard as it is drawn.
+        if (!next && !float.current) {
+          const had = root.current?.ownerDocument.activeElement;
+          opener.current = rememberOpener(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null);
+        }
+        setBarOpen(!next);
+      }
       else folders.get(id)?.(next);
     },
     [form, startDock?.id, regionStart, folders],
@@ -357,6 +366,9 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
           view.requestAnimationFrame(() => {
             const found = doc.getElementById(dock.id);
             const region = found && el.contains(found) ? found : null;
+            // What has it there already keeps it; not what stands on a rail or an edge.
+            const at = doc.activeElement;
+            if (at && region?.contains(at) && !at.closest('.pu-dock__rail, .pu-dock__edge')) return;
             const first = region ? focusables(region).find((f) => !f.closest('.pu-dock__rail, .pu-dock__edge')) : null;
             (first ?? region)?.focus({ preventScroll: true });
           });
@@ -378,18 +390,15 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
 
   // The bar form: the start panel over the picture's start side, opened from the consumer's bar. A layer of its own:
   // Esc and a press outside it (not on the bar, whose button toggles it) close it, and focus goes back.
-  const opener = useRef(rememberOpener(null));
   const floatOpen = form === 'bar' && barOpen && regionStart;
   const learnStart = useCallback((info: DockInfo | null) => {
     if (info) setReported((now) => ({ ...now, row: [...now.row.filter((d) => d.dock.side !== 'start'), info] }));
   }, []);
   useBrowserLayoutEffect(() => {
     if (!floatOpen) return;
-    const doc = root.current?.ownerDocument;
-    const had = doc?.activeElement;
-    opener.current = rememberOpener(had instanceof HTMLElement && had !== doc?.body ? had : null);
-    const first = float.current ? focusables(float.current)[0] : null;
-    first?.focus({ preventScroll: true });
+    // A field in it that took the keyboard as it was drawn (a find) keeps it.
+    const el = float.current;
+    if (el && !el.contains(el.ownerDocument.activeElement)) focusables(el)[0]?.focus({ preventScroll: true });
   }, [floatOpen]);
   const closeFloat = (give: boolean): void => {
     setBarOpen(false);

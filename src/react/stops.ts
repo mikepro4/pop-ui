@@ -42,6 +42,7 @@ import { useColourMessages } from './colour-messages.ts';
 import { codeOf } from './colour-panel.ts';
 import { ColourValueBase, type ColourHandle } from './colour-value.ts';
 import { sameData } from './commit-hold.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { useTouchScope } from './density.ts';
 import { nextGesture } from './gesture.ts';
 import { IconButton } from './icon-button.ts';
@@ -127,8 +128,6 @@ const colourOf = (stop: ColourStop): LinkedColour => (stop[2] === undefined ? { 
 const share = (at: number): number => Math.min(1, Math.max(0, at));
 /** A loop closed: its last stop takes the first's colour, and what that follows. One closed already is handed back. */
 const closed = (list: Sequence): Sequence => recolourStop(list, 0, list[0]![1], list[0]![2], true);
-/** ⌫ or ⌦ by itself: what takes a stop away, with the keyboard on the stop or on its bin. */
-const takesAway = (event: ReactKeyboardEvent): boolean => (event.key === 'Backspace' || event.key === 'Delete') && !event.metaKey && !event.ctrlKey && !event.altKey;
 /** A place as the field writes it: in percent, to a tenth. */
 const percentOf = (at: number): number => Number((at * 100).toFixed(1));
 
@@ -848,7 +847,7 @@ export function Stops(props: StopsProps): JSX.Element {
     }
     if (event.altKey) return;
     const picks = matchKeys(event.nativeEvent, 'I', keyboardOf(event.currentTarget.ownerDocument));
-    const takes = takesAway(event);
+    const takes = isDeleteKey(event);
     if (!takes && !picks && key !== 'Enter') return;
     mine();
     if (event.repeat || off || dragged) return;
@@ -1181,7 +1180,7 @@ export function Stops(props: StopsProps): JSX.Element {
           disabled: off ? true : total < 3 ? words.twoStopsLeast : false,
           onClick: () => take(index, 'set'),
           onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-            if (!takesAway(event)) return;
+            if (!isDeleteKey(event)) return;
             event.preventDefault();
             event.stopPropagation();
             if (!event.repeat) take(index, 'key');
