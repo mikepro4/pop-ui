@@ -1264,6 +1264,44 @@ test('who scrolls with something pressed, or a menu open, reads on where they co
   }
 });
 
+test('who asks for the end with something pressed, or a menu open, is at it, and it is followed from then on', () => {
+  for (const by of ['a press', 'a menu'] as const) {
+    for (const how of ['toEnd', 'toEndNow'] as const) {
+      const s = stage();
+      const last = s.content.lastElementChild!;
+      if (by === 'a press') pointer(last, 'pointerdown', 10);
+      else s.talk.hold(last);
+      word(s);
+      s.frame(2);
+      s.talk[how]();
+      for (let i = 0; i < 3; i += 1) {
+        s.frame(25);
+        assert.equal(s.left(), 0, `${by}, ${how}`);
+        word(s);
+      }
+    }
+  }
+});
+
+test('the browser goes along by itself with what comes above: that is no hand, so nothing waits for its end, and what a menu is open beside is held on', () => {
+  const s = stage(Array.from({ length: 12 }, () => 150));
+  s.scroll(600 - s.top());
+  s.frame(2);
+  mock.timers.tick(400);
+  const [between, held] = [s.content.children[5] as HTMLElement, s.content.children[6]!];
+  s.talk.hold(held);
+  const stood = held.getBoundingClientRect().top;
+  older(s, 3);
+  s.frame(2);
+  assert.equal(s.top(), 1500);
+  let ran = 0;
+  s.talk.atRest(() => (ran += 1));
+  assert.equal(ran, 1);
+  s.grow(between, 40);
+  s.frame(2);
+  assert.equal(held.getBoundingClientRect().top, stood);
+});
+
 test('all of it a little shorter, and the browser keeps the end in view by itself: that is no hand, and the end is followed on', () => {
   for (const by of [-1.5, -30]) {
     const s = stage();
