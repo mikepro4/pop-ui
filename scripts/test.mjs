@@ -245,14 +245,26 @@ function psWorks() {
   return out.status === 0 && parsePs(out.stdout).some((row) => row.pid === process.pid && row.rssKb > 0);
 }
 
-function readPs() {
+function readPs(/** @type {string[]} */ which) {
   return /** @type {Promise<Row[]>} */ (
     new Promise((done) => {
-      execFile('ps', ['-A', '-ww', '-o', 'pid=,pgid=,rss=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (error, stdout) =>
+      execFile('ps', [...which, '-ww', '-o', 'pid=,pgid=,rss=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (error, stdout) =>
         done(error ? [] : parsePs(stdout)),
       );
     })
   );
+}
+
+/**
+ * The processes of the test group. `ps` is asked for that group alone: a reading of every process on a busy machine
+ * takes it ten times as long, and every run that is going takes four a second. To `ps`, `-g` is a process group on
+ * macOS and a session on Linux; the process the runner starts leads both. A `ps` that does not know the option says
+ * nothing of the group, and then every process is read, as it always works.
+ */
+async function readGroup(/** @type {number} */ pgid) {
+  const own = (/** @type {Row[]} */ rows) => rows.filter((row) => row.pgid === pgid);
+  const asked = own(await readPs(['-g', String(pgid)]));
+  return asked.length > 0 ? asked : own(await readPs(['-A']));
 }
 
 /** Sends a signal to a whole process group; a group that is already gone is not an error. */
@@ -335,7 +347,7 @@ export function run(/** @type {string[]} */ args, /** @type {RunOptions} */ opti
         if (busy || !running || pgid === undefined) return;
         busy = true;
         const started = Date.now();
-        const rows = (await readPs()).filter((row) => row.pgid === pgid);
+        const rows = await readGroup(pgid);
         const took = Date.now() - started;
         busy = false;
         if (!running || overCap) return;
