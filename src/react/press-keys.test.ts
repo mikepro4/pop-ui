@@ -42,14 +42,17 @@ import { Section } from './section.ts';
 import { Segmented } from './segmented.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
+import { SideNav } from './side-nav.ts';
 import { Steps } from './steps.ts';
 import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
+import { TabBar } from './tab-bar.ts';
 import { Tabs } from './tabs.ts';
 import { Talk } from './talk.ts';
 import { Tiles } from './tiles.ts';
 import { Timeline, type TimelineRow } from './timeline.ts';
 import { Checkbox, Switch } from './toggle.ts';
+import { ToolRail } from './tool-rail.ts';
 import { TopBar } from './top-bar.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
@@ -80,6 +83,7 @@ const inRow = (part: ReactNode): ReactNode => h(ValueRow.Custom, { label: 'Width
 const timeline = (...inside: ReactNode[]): ReactNode => h(Timeline, { length: 2, fps: 24, time: 0, onTime: noop, rows, selected: ['b'], onSelect: noop, onKeysInput: noop, onKeysCommit: noop, onKeysCancel: noop, newId: () => 'n' }, h(Timeline.Ruler), ...inside);
 const library = (more = {}): ReactNode => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'one', label: 'Boxes' }, { id: 'two', label: 'Rings' }], kind: 'one', onKind: noop, items: [{ id: 'i', kind: 'one', name: 'Box' }], renderPicture: () => null, onAdd: noop, ...more });
 const eases = (layout: 'dock' | 'sheet' | 'strip'): ReactNode => h(EaseLibrary, { layout, value: 'out', first: [{ name: 'Slowing', ease: 'out' }], onPick: noop, onSave: noop });
+const places = [{ id: 'a', label: 'Start', icon: LockIcon }, { id: 'b', label: 'Drafts', icon: LockIcon, href: '#drafts' }];
 const menu = h(Menu, { label: 'Layer', anchor: { x: 9, y: 9 }, open: true, items: [{ id: 'a', label: 'Rename', onSelect: noop }] });
 
 type Key = ' ' | 'Enter';
@@ -91,8 +95,8 @@ type Line = {
   part: ReactNode;
   /** The keys that press it. Default: both. One that does not goes on, as it does from anything else. */
   keys?: readonly Key[];
-  /** The part answers the press by its own code and prevents it, which tells a page as much. */
-  itself?: true;
+  /** The part answers the press by its own code and prevents it, which tells a page as much: with either key, or with this one. */
+  itself?: true | Key;
   touch?: true;
   /** The window's height, where it has to be a low one. */
   low?: number;
@@ -143,6 +147,10 @@ const LINES: readonly Line[] = [
   { of: 'talk-turns', at: '.pu-talk__reply', part: h(Talk, { turns: [{ kind: 'question', id: 'q', by: 'Helper', text: 'Which one?', replies: ['This', 'That'] }], onReply: noop }) },
   { of: 'top-bar', at: '.pu-topbar__menu, .pu-topbar__title, .pu-topbar__add', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: noop, add: { onAdd: noop } }) },
   { of: 'top-bar', at: '.pu-topbar__title', part: h(TopBar, { menu: [], title: 'Spring launch', onRename: noop, form: 'phone' }) },
+  { of: 'side-nav', at: '.pu-sidenav__item, .pu-sidenav__find', part: h(SideNav, { label: 'Studio', current: 'a', find: { label: 'Find', onFind: noop }, groups: [{ id: 'g', items: places }] }) },
+  { of: 'tab-bar', at: 'button.pu-tabbar__item', part: h(TabBar, { items: places, value: 'a', onSelect: noop }) },
+  { of: 'tab-bar', at: 'a.pu-tabbar__item', part: h(TabBar, { items: places, value: 'a', onSelect: noop }), itself: ' ' },
+  { of: 'tool-rail', at: '.pu-toolrail__chip, .pu-toolrail__back', part: h(ToolRail, { label: 'Tools', tools: [{ id: 'a', label: 'Effects', icon: LockIcon, tools: [{ id: 'b', label: 'Glow', icon: LockIcon }] }], onPick: noop }), before: () => press(one('.pu-toolrail__chip')) },
   // What the parts press by themselves.
   { of: 'select', at: '.pu-select__field', part: h(Select, sizes), itself: true },
   { of: 'menu', at: '[role="menuitem"]', part: menu, itself: true },
@@ -192,10 +200,11 @@ async function faultsOf(line: Line, key: Key): Promise<string[]> {
         if (defaultPrevented || !heard.length) say('is kept from the page, and presses nothing');
         continue;
       }
-      if (defaultPrevented !== Boolean(line.itself)) say(defaultPrevented ? 'is kept from the browser, which is to press it' : 'is left to the browser');
-      if (!line.itself) type(element, pressed, { up: true });
+      const itself = line.itself === true || line.itself === key;
+      if (defaultPrevented !== itself) say(defaultPrevented ? 'is kept from the browser, which is to press it' : 'is left to the browser');
+      if (!itself) type(element, pressed, { up: true });
       if (heard.length) say(`is heard by the page (${heard.join(', ')})`);
-      if (line.itself) continue;
+      if (itself) continue;
       // With ⌘ or ⌃ held they are a command's; ↵ on a link opens it beside the page.
       const beside = key === 'Enter' && element.matches('a[href]');
       for (const held of ['⌘', '⌃'])
@@ -224,10 +233,10 @@ const here = new URL('./', import.meta.url);
 /** The parts' own sources, by name. */
 const sources = readdirSync(here).filter((file) => file.endsWith('.ts') && !file.includes('.test')).map((file) => ({ file, text: readFileSync(new URL(file, here), 'utf8') }));
 
-test('every button that a part draws by itself has its line there', () => {
+test('every button and link that a part draws by itself has its line there', () => {
   const missing: string[] = [];
   for (const { file, text } of sources)
-    for (const drawn of text.matchAll(/(?:\bh|createElement)\(\s*'button'|renderPart\(\s*render,\s*'button'/g)) {
+    for (const drawn of text.matchAll(/(?:\bh|createElement)\(\s*(?:[^'()]*\?\s*)?'(?:button|a)'|renderPart\(\s*[\w.]+,\s*'(?:button|a)'/g)) {
       // Its own props end where the next element begins.
       const name = /className: '([\w-]+)/.exec(text.slice(drawn.index + drawn[0].length).split(/(?:\bh|createElement)\(/)[0]!)?.[1];
       if (!LINES.some((line) => `${line.of}.ts` === file && (!name || line.at.includes(name)))) missing.push(`${file}: ${name ?? 'a button'}`);
@@ -237,9 +246,9 @@ test('every button that a part draws by itself has its line there', () => {
 
 test('a key that a part leaves to the browser goes no further than the part: stopPropagation alone is too late', () => {
   // Where it is meant: at the edge of a modal layer (both its keys) and of a dialog, which are drawn in the body, so that React does
-  // not hand what is pressed there to what draws them; ⇥ in a menu drawn as a sheet, kept from the sheet round it; and a key heard
-  // on its way down, before all others.
-  const meant: Record<string, number> = { 'dialog.ts': 1, 'layers.ts': 2, 'menu-sheet.ts': 1, 'stagger-pad.ts': 1 };
+  // not hand what is pressed there to what draws them; ⇥ in a menu drawn as a sheet, kept from the sheet round it; a right click on
+  // a link, in a helper that is asked of the menu key too; and a key heard on its way down, before all others.
+  const meant: Record<string, number> = { 'dialog.ts': 1, 'layers.ts': 2, 'menu-sheet.ts': 1, 'nav-place.ts': 1, 'stagger-pad.ts': 1 };
   const bare: string[] = [];
   for (const { file, text } of sources) {
     // Without its comments and its words, each line where it was.
@@ -249,7 +258,7 @@ test('a key that a part leaves to the browser goes no further than the part: sto
       if (from < 0) return [];
       // Of a key, by the last event named before it, and with no preventDefault() in the lines of its own block.
       const event = [...`${lines.slice(0, at).join('\n')}\n${line.slice(0, from)}`.matchAll(/Keyboard|Pointer|Mouse|Touch|Clipboard|Click|ContextMenu|Focus|Wheel/g)].at(-1)?.[0];
-      const block = lines.findLastIndex((other, n) => n < at && /^\s*\}/.test(other)) + 1;
+      const block = /^\s*\}/.test(line) ? at : lines.findLastIndex((other, n) => n < at && /^\s*\}/.test(other)) + 1;
       return event === 'Keyboard' && !lines.slice(block, at + 2).join('\n').includes('.preventDefault()') ? [`${file}:${at + 1}`] : [];
     });
     if (found.length !== (meant[file] ?? 0)) bare.push(...found);
