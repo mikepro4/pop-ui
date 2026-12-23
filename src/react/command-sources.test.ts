@@ -268,6 +268,28 @@ test('sources written anew at each drawing: one that answers later is asked once
   assert.deepEqual(listed(), ['Files: One Two', 'Pages: Home']);
 });
 
+test('one that answers later, taken away and given back, is asked for the words typed meanwhile; for the same words it is not asked again', async () => {
+  const pages = slow('pages', 'Pages');
+  const files = quick('files', 'Files', 'Invoice');
+  let there = [files, pages.source];
+  mount(h(Page, { sources: () => there }));
+  await typeInto(field(), 'i');
+  await pages.asked[1]!.give('Images', 'Invoices');
+  const without = (): void => ((there = [files]), draw());
+  const back = (): void => ((there = [files, pages.source]), draw());
+  without();
+  assert.deepEqual(listed(), ['Files: Invoice']);
+  back();
+  assert.deepEqual(pages.asked.map(({ words }) => words), ['', 'i']);
+  without();
+  await typeInto(field(), 'inv');
+  back();
+  assert.deepEqual(pages.asked.map(({ words }) => words), ['', 'i', 'inv']);
+  assert.deepEqual(listed(), ['Files: Invoice', 'Pages: Invoices ·'], 'and what it said of the words before stands meanwhile, as far as it answers these');
+  await pages.asked[2]!.give('Invoices', 'Invitations');
+  assert.deepEqual(listed(), ['Files: Invoice', 'Pages: Invoices Invitations']);
+});
+
 test('an answer that comes once it has closed changes nothing, and tells nobody', async () => {
   const pages = slow('pages', 'Pages');
   const m = shown(pages.source);

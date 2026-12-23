@@ -394,6 +394,22 @@ test('for a second it says where the command lives; a row of the application’s
   assert.ok(log.at(-1) === 'home' && q('.pu-command__told') === null);
 });
 
+test('closed before what was found is said, it is not said any more: neither over where the command lives, nor of a palette that is gone', async () => {
+  opened();
+  await typeInto(field(), 'dup');
+  await pass(200);
+  type(field(), ENTER);
+  assert.equal(said(), 'Lives in Edit');
+  await pass(100);
+  assert.equal(said(), 'Lives in Edit');
+  type(q('#Title'), K);
+  await typeInto(field(), 'ali');
+  await pass(200);
+  type(field(), K);
+  await pass(1000);
+  assert.equal(said(), 'Lives in Edit');
+});
+
 test('what is run is told after it has run, so that the page keeps it; nothing is told of the line that is always last', async () => {
   const kept: string[] = [];
   opened({ onRun: ({ id }) => void kept.push(`${id} after ${log.length}`), trailing: (words) => ({ id: 'ask', label: `Search for ${words}`, run: () => log.push(`ask ${words}`) }) });

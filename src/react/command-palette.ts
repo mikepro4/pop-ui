@@ -187,7 +187,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
   // While it is open only what is bound inside it is heard.
   useKeys(own, { place: panel, enabled: open });
 
-  const shared = { props, label, words, registry: props.registry === undefined ? menus.registry : props.registry, had: opening.current.had, field, run, close, forget: () => void (due.current = null) };
+  const shared = { props, label, words, registry: props.registry === undefined ? menus.registry : props.registry, had: opening.current.had, field, isOpen: () => now.current.open, run, close, forget: () => void (due.current = null) };
   return h(
     Fragment,
     null,
@@ -222,6 +222,8 @@ type FoundProps = {
   had: Element | null;
   field: RefObject<HTMLInputElement | null>;
   touch: boolean;
+  /** Whether it still is: as it goes it is drawn as it was. */
+  isOpen(): boolean;
   run(line: Line, isRow: boolean): void;
   close(): void;
   /** What was to be run is not wanted any more. */
@@ -229,7 +231,7 @@ type FoundProps = {
 };
 
 /** What stands in it for one opening: the field, the sections as chips, the rows. */
-function Found({ props, label, words, registry, had, field, touch, run, close, forget }: FoundProps): JSX.Element {
+function Found({ props, label, words, registry, had, field, touch, isOpen, run, close, forget }: FoundProps): JSX.Element {
   const { where, recent = NONE, trailing } = props;
   const sources = props.sources ?? NONE;
   const { close: closeWord, menuOf } = useMessages();
@@ -421,7 +423,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
   const news = said || narrowed ? [narrowed, count, ...failed].filter(Boolean).join(', ') : '';
   useEffect(() => {
     if (!news) return;
-    const timer = setTimeout(() => announce(news, page()), SAY_MS);
+    const timer = setTimeout(() => isOpen() && announce(news, page()), SAY_MS);
     return () => clearTimeout(timer);
   }, [news, said]);
 

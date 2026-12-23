@@ -2,7 +2,7 @@
 // initials, then by what stands beside it; and the sections by the best row in each, what comes late under what was there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIALS, INSIDE, marksBeside, marksIn, rankRows, scorePaletteItem, standSections, STARTS, WORD, WORDS, type Findable, type Part } from './command-find.ts';
+import { INITIALS, INSIDE, KEY, marksBeside, marksIn, rankRows, scorePaletteItem, standSections, STARTS, WORD, WORDS, type Findable, type Part } from './command-find.ts';
 
 const row = (label: string, more: Partial<Findable> = {}): Findable => ({ id: label, label, ...more });
 const LABELS = ['Bring forward', 'Bring to the front', 'Align left', 'Align right', 'Distribute evenly', 'Italic', 'Duplicate', 'Flip', 'Trim the bar', 'Lock', 'Half'];
@@ -16,7 +16,7 @@ test('a row answers by its start, by a word’s, inside, by its initials, then b
   assert.equal(scorePaletteItem(row('Bring forward'), 'bf'), INITIALS);
   assert.equal(scorePaletteItem(row('Bring to the front'), 'btt'), INITIALS);
   assert.equal(scorePaletteItem(row('Bring to the front'), 'tf'), 0, 'its initials from the first');
-  assert.ok(STARTS > WORD && WORD > INSIDE && INSIDE > INITIALS && INITIALS > WORDS && WORDS > 0);
+  assert.ok(STARTS > WORD && WORD > KEY && KEY > INSIDE && INSIDE > INITIALS && INITIALS > WORDS && WORDS > 0);
 });
 
 test('one letter is asked of the name alone: in what stands beside it half of forty layers would have it', () => {
@@ -33,19 +33,43 @@ test('“ali” puts Align left first, “bf” Bring forward', () => {
   assert.deepEqual(found('bf'), ['Bring forward']);
 });
 
-test('by its key, as a Mac writes it and as the others do, whatever stands between its tiles', () => {
-  const double = row('Duplicate', { keys: '⌘ D' });
-  for (const typed of ['⌘D', '⌘ d', 'ctrl+d', 'Ctrl D', 'ctrld']) assert.equal(scorePaletteItem(double, typed), WORD, typed);
-  assert.equal(scorePaletteItem(row('Zoom in', { keys: '⌘ +' }), '⌘+'), WORD);
-  assert.equal(scorePaletteItem(row('Zoom in', { keys: '⌘ +' }), 'ctrl++'), WORD);
-  assert.equal(scorePaletteItem(row('Copy the look', { keys: '⌃ ⌘ C', otherKeys: 'Ctrl Alt C' }), 'ctrl+alt+c'), WORD);
-  assert.equal(scorePaletteItem(row('Go to the start', { keys: 'Home' }), 'home'), WORD);
-  assert.equal(found('home', [row('Go to the start', { keys: 'Home' }), row('Home')])[0], 'Home', 'what is called so is before what it presses');
-  // One letter is asked of the labels: it is the key of too many things to say anything.
+test('by its very key, as people write it: by signs, by names, as a Mac has it and as the others do, in any order, whatever stands between', () => {
+  const said: readonly (readonly [Partial<Findable>, ...string[]])[] = [
+    [{ keys: '⌘ D' }, '⌘D', '⌘ d', '⌘+D', 'cmd d', 'cmd+d', 'Cmd-D', 'cmdd', 'command d', 'Ctrl D', 'ctrl+d', 'ctrl-d', 'ctrl + d', 'ctrld', 'control d'],
+    [{ keys: '⇧ ⌘ Z' }, '⇧⌘Z', '⌘⇧Z', 'cmd+shift+z', 'shift cmd z', 'Ctrl+Shift+Z', 'shift-ctrl-z'],
+    [{ keys: '⌘ +' }, '⌘+', '⌘ +', 'cmd++', 'ctrl++', 'ctrl + +', 'cmd plus'],
+    [{ keys: '⌘ −' }, '⌘-', 'cmd--', 'ctrl+-', 'cmd minus'],
+    [{ keys: '⌥ A' }, '⌥a', 'alt a', 'opt+a', 'option-a'],
+    [{ keys: '⌃ ⌘ C', otherKeys: 'Ctrl Alt C' }, 'ctrl+alt+c', 'alt ctrl c', 'ctrl cmd c'],
+    [{ keys: '⌘ [ ⌘ ]' }, 'cmd [', 'ctrl ]'],
+    [{ keys: '⌘ ↵' }, 'cmd enter', 'cmd+return', 'ctrl enter'],
+    [{ keys: '⌫' }, '⌫', 'backspace', 'delete'],
+    [{ keys: 'PgDn' }, 'pgdn', 'page down'],
+    [{ keys: 'Space' }, 'space'],
+    [{ keys: 'F2' }, 'f2'],
+    [{ keys: '⌥ ←' }, 'alt left', '⌥←', 'option+left arrow'],
+  ];
+  for (const [more, ...typed] of said) for (const words of typed) assert.equal(scorePaletteItem(row('Qqq', more), words), KEY, `${more.keys}, “${words}”`);
+});
+
+test('and not by a part of its key, nor by more than it; nor by one letter or sign, the key of too many things to say anything', () => {
+  const said: readonly (readonly [Partial<Findable>, ...string[]])[] = [
+    [{ keys: '⌘ D' }, '⌘', 'cmd', 'd', 'cmd shift d', 'cmd dd', 'shift d', 'alt d', 'command', 'commands'],
+    [{ keys: '⇧ ⌘ Z' }, 'cmd z', 'shift z', 'cmd shift'],
+    [{ keys: '⌘ S' }, 'controls', 'commands', 'cmds away'],
+    [{ keys: '⇧ S' }, 'shifts'],
+    [{ keys: 'Q' }, 'q'],
+    [{ keys: '?' }, '?'],
+    [{ keys: '1 … 5' }, '1', '3'],
+    [{}, 'cmd', 'shift', ''],
+  ];
+  for (const [more, ...typed] of said) for (const words of typed) assert.equal(scorePaletteItem(row('Xxx', more), words), 0, `${more.keys}, “${words}”`);
+});
+
+test('what is called so is before what is pressed so, and what is pressed so before what only holds the letters', () => {
+  const keys = [row('Whitespace'), row('Play', { keys: 'Space' }), row('Even space'), row('Space')];
+  assert.deepEqual(found('space', keys), ['Space', 'Even space', 'Play', 'Whitespace']);
   assert.equal(scorePaletteItem(row('Add a keyframe', { keys: 'K' }), 'k'), WORD, 'a word’s start');
-  assert.equal(scorePaletteItem(double, 'd'), STARTS);
-  assert.equal(scorePaletteItem(row('Show the grid', { keys: 'Q' }), 'q'), 0);
-  assert.equal(scorePaletteItem(double, '⌘'), 0);
 });
 
 test('several words answer in any order, in the label or beside it, as well as the worst of them', () => {
@@ -107,6 +131,10 @@ test('the letters typed are marked where they answered, in the label as it is wr
     ['Align left', '', 'Align left'],
     ['Align left', 'left arrange', 'Align [left]'],
     ['Abcde', 'bcd ab', '[Abcd]e'],
+    ['한글 이름', '하', '[한]글 이름'],
+    ['한글 이름', '글 이', '한[글 이]름'],
+    ['ΟΔΟΣ ΕΡΜΟΥ', 'οδος', '[ΟΔΟΣ] ΕΡΜΟΥ'],
+    ['Οδός Ερμού', 'ΟΔΟΣ', '[Οδός] Ερμού'],
   ];
   for (const [label, typed, is] of said) assert.equal(marked(label, typed), is, `${label}, “${typed}”`);
 });

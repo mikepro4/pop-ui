@@ -1,7 +1,9 @@
 // What a palette finds for the words typed in it, and in what order: sums, with no page. A row is read once into the texts it is
 // found by, and each letter then asks ten thousand of them in one frame.
 import { foldWords } from './fold-words.ts';
-import { formatKeys } from './key-format.ts';
+import { formatKeys, SPOKEN_KEYS } from './key-format.ts';
+import { NAMED, strokesOf } from './key-names.ts';
+import { callsOf, keysTyped } from './key-typed.ts';
 
 /** What is asked of a row. The palette's rows have more. */
 export type Findable = {
@@ -15,41 +17,55 @@ export type Findable = {
 };
 
 /** The ways a row answers, the best first; 0 is none. */
-export const STARTS = 5;
-export const WORD = 4;
+export const STARTS = 6;
+export const WORD = 5;
+export const KEY = 4;
 export const INSIDE = 3;
 export const INITIALS = 2;
 export const WORDS = 1;
 
+/** A press, by all that each of its keys is called. */
+type Press = readonly (readonly string[])[];
 /** A row's texts, folded. Its initials are read when they are first asked for: most letters find a row without them. */
-type Read = { label: string; words: string; keys: readonly string[]; initials?: string };
+type Read = { label: string; words: string; presses: readonly Press[]; initials?: string };
 const reads = new WeakMap<Findable, Read>();
 const PARTS = /[\p{L}\p{N}]+/gu;
 const IS_PART = /[\p{L}\p{N}]/u;
 /** One letter by itself. (Not a figure, nor a sign that is a word of its own: those say enough.) */
 const LETTER = /^\p{Ll}$/u;
 
-/** Words as they are compared: no case, no accents, one space between. */
-const asked = (typed: string): string => foldWords(typed).trim().split(/\s+/).join(' ');
-/** A key as it is compared, whatever is written between its tiles: "⌘ D" and "ctrl+d". */
-const pressed = (keys: string): string => keys.replace(/\s/g, '').replace(/([^+])\+(?=.)/g, '$1');
+/** What was typed: its words as they are compared (no case, no accents, one space between), and the keys that they may be. */
+type Asked = { words: string; keys: readonly string[] };
+function asked(typed: string): Asked {
+  const words = foldWords(typed).trim().split(/\s+/).join(' ');
+  return { words, keys: keysTyped(words) };
+}
 
-/** A key as a Mac writes it, and as the others do; none for a key of one letter, which is no more than a letter. */
-const written = new Map<string, readonly string[]>();
-function keysOf({ keys, otherKeys }: Findable): readonly string[] {
+/** The presses that a row's keys are, as a Mac has them and as the others do; not one of a letter or a sign alone, which is the key
+ *  of too many things to say anything. */
+const written = new Map<string, readonly Press[]>();
+function pressesOf({ keys = '', otherKeys }: Findable): readonly Press[] {
   const by = `${keys}|${otherKeys}`;
   let all = written.get(by);
   if (!all) {
-    all = keys ? [keys, formatKeys(keys, 'windows', otherKeys).join('')].map((one) => pressed(one).toLowerCase()).filter((one) => one.length > 1) : [];
+    all = [keys, formatKeys(keys, 'windows', otherKeys).join(' ')]
+      .flatMap(strokesOf)
+      .filter(({ held, tile }) => tile && (held.length || tile.length > 1 || NAMED[tile]))
+      .map(({ held, tile }) => [...held, tile].map((one) => callsOf(one, SPOKEN_KEYS.mac, SPOKEN_KEYS.windows).map((name) => foldWords(name).replace(/\s/g, ''))));
     written.set(by, all);
   }
   return all;
 }
+/** Whether the keys typed are a press: each of its keys by one of its names, of a word or two ("page down"), in any order. */
+const isPress = (typed: readonly string[], press: Press): boolean =>
+  press.length
+    ? typed.length >= press.length && [1, 2].some((n) => press.some((names, i) => names.includes(typed.slice(0, n).join('')) && isPress(typed.slice(n), press.filter((_, j) => j !== i))))
+    : !typed.length;
 
 function readOf(item: Findable): Read {
   let read = reads.get(item);
   if (!read) {
-    read = { label: foldWords(item.label), words: foldWords(`${item.words ?? ''} ${item.where ?? ''}`), keys: keysOf(item) };
+    read = { label: foldWords(item.label), words: foldWords(`${item.words ?? ''} ${item.where ?? ''}`), presses: pressesOf(item) };
     reads.set(item, read);
   }
   return read;
@@ -68,12 +84,12 @@ function placeIn(text: string, words: string): number {
   return best;
 }
 
-function scoreOf(item: Findable, words: string, key: string): number {
+function scoreOf(item: Findable, { words, keys }: Asked): number {
   const read = readOf(item);
-  const { label, words: more, keys } = read;
+  const { label, words: more, presses } = read;
   const whole = placeIn(label, words);
-  if (whole > INSIDE) return whole;
-  if (keys.includes(key)) return WORD;
+  if (whole > KEY) return whole;
+  if (presses.some((press) => isPress(keys, press))) return KEY;
   if (whole) return whole;
   // (One letter alone has been found at a word's start by now.)
   if (words.length > 1 && initialsOf(read).startsWith(words)) return INITIALS;
@@ -83,19 +99,19 @@ function scoreOf(item: Findable, words: string, key: string): number {
   return Math.min(...words.split(' ').map((word) => placeIn(label, word) || (more.includes(word) ? WORDS : 0)));
 }
 
-/** How well a row answers the words: its label's start, a word's start (or its very key), inside, its initials, then its words
- *  and numbers and where it lives. 0 is no match. */
+/** How well a row answers the words: its label's start, a word's start, its very key, inside, its initials, then its words and
+ *  numbers and where it lives. 0 is no match. */
 export function scorePaletteItem(item: Findable, words: string): number {
   const said = asked(words);
-  return said ? scoreOf(item, said, pressed(said)) : 0;
+  return said.words ? scoreOf(item, said) : 0;
 }
 
 type Found<T> = { item: T; score: number; late: number };
 
 /** The best `most` of the rows that answer, the best first. */
-function rank<T extends Findable>(items: readonly T[], words: string, recent: readonly string[], most: number): Found<T>[] {
+function rank<T extends Findable>(items: readonly T[], said: Asked, recent: readonly string[], most: number): Found<T>[] {
+  const { words } = said;
   const late = new Map(recent.map((id, i) => [id, i]));
-  const key = pressed(words);
   // What is before what: the off ones last, then by how well they answer, the newest run, the shorter label. Of two that are
   // alike the one given first stays first.
   const before = (a: Found<T>, b: Found<T>): boolean => {
@@ -105,7 +121,7 @@ function rank<T extends Findable>(items: readonly T[], words: string, recent: re
   // Kept in order as they are found, and no more of them than are shown: of ten thousand nothing is sorted.
   const found: Found<T>[] = [];
   for (const item of items) {
-    const score = words ? scoreOf(item, words, key) : STARTS;
+    const score = words ? scoreOf(item, said) : STARTS;
     if (!score) continue;
     const one = { item, score, late: words ? (late.get(item.id) ?? Infinity) : 0 };
     let at = found.length;
@@ -135,7 +151,11 @@ function lettersOf(written: string) {
     at += letter.length;
   }
   from.push(written.length);
-  const run = (word: string, place: number): Run => [from[place]!, from[place + word.length]!];
+  /** To the end of the letter that its last one is in: a syllable is folded into its parts, and what a letter carries is no letter. */
+  const run = (word: string, place: number): Run => {
+    const end = place + word.length;
+    return [from[place]!, from.find((at, i) => i >= end && at > from[end - 1]!)!];
+  };
   /** The best of its places: at the start, at a word's, or the first inside one. */
   const first = (word: string): number => {
     let inside = -1;
@@ -161,7 +181,7 @@ function lettersOf(written: string) {
 
 /** The runs of a label that the words typed are. */
 export function marksIn(label: string, typed: string): readonly Run[] {
-  const words = asked(typed);
+  const { words } = asked(typed);
   if (!words) return [];
   const { text, run, first, runsOf } = lettersOf(label);
   if (words.length > 1 && first(words) === -1) {
@@ -173,8 +193,9 @@ export function marksIn(label: string, typed: string): readonly Run[] {
 
 /** The runs in where a row lives, if that is why it answers: of the words typed, those that its name does not have. */
 export function marksBeside(item: Findable, typed: string): readonly Run[] {
-  const words = asked(typed);
-  if (!item.where || !words || scoreOf(item, words, pressed(words)) !== WORDS) return [];
+  const said = asked(typed);
+  const { words } = said;
+  if (!item.where || !words || scoreOf(item, said) !== WORDS) return [];
   const { label } = readOf(item);
   return lettersOf(item.where).runsOf(words.split(' ').filter((word) => !label.includes(word)).join(' '));
 }
@@ -220,7 +241,8 @@ export const RECENT = ':recent';
  * and one that had nothing is not there until it has.
  */
 export function standSections<T extends Findable>(parts: readonly Part<T>[], { typed, within, recent, title }: { typed: string; within: string | null; recent: readonly string[]; title: string }): readonly Standing<T>[] {
-  const words = asked(typed);
+  const now = asked(typed);
+  const { words } = now;
   let given = parts.filter(({ id }) => within === null || id === within);
   const lately: T[] = [];
   if (!words && within === null && recent.length) {
@@ -231,18 +253,18 @@ export function standSections<T extends Findable>(parts: readonly Part<T>[], { t
     if (lately.length) given = given.filter(({ commands }) => !commands).map((part) => ({ ...part, rows: part.rows?.filter((row) => !at.has(row.id)) ?? null }));
   }
   /** What of its rows is shown for some words; those that come ranked are known to answer the words that they came for. */
-  const shownOf = ({ most, ranked }: Part<T>, rows: readonly T[], said: string, came: boolean): readonly T[] => {
+  const shownOf = ({ most, ranked }: Part<T>, rows: readonly T[], said: Asked, came: boolean): readonly T[] => {
     const held = within === null ? most : Math.max(ALONE, most);
     if (!ranked) return rank(rows, said, recent, held).map(({ item }) => item);
-    return (came ? rows : rows.filter((row) => scoreOf(row, said, pressed(said)))).slice(0, held);
+    return (came ? rows : rows.filter((row) => scoreOf(row, said))).slice(0, held);
   };
   const standing = given.map((part, at) => {
     const { id, title, rows, before, came } = part;
     const failed = Boolean(part.failed);
     const waits = rows === null && !failed;
-    const shown = rows ? shownOf(part, rows, words, true) : before && words ? shownOf(part, before.rows, words, false) : [];
+    const shown = rows ? shownOf(part, rows, now, true) : before && words ? shownOf(part, before.rows, now, false) : [];
     const had = !waits ? 0 : before ? shownOf(part, before.rows, asked(before.words), true).length : PLACES;
-    const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, words, pressed(words))))) : 0;
+    const best = words ? Math.max(0, ...shown.map((row) => (row.disabled ? 0 : scoreOf(row, now)))) : 0;
     return { id, title, rows: shown, coming: Math.max(0, had - shown.length), failed, waits, came, best, at };
   });
   // (Of two that are both still coming the first is no number, and the rest decides.)

@@ -101,12 +101,12 @@ export function useSources(sources: readonly PaletteSource[], view: () => Window
   };
 
   // A list of sources is often written anew at each drawing. One that answers at once is asked again: what it has may have changed
-  // with it. One that answers later is asked once for the same words.
+  // with it. One that answers later is asked once for the same words: it may have been away while others were typed.
   useBrowserLayoutEffect(() => {
     let changed = false;
     for (const source of sources) {
       const was = answers.get(source.id);
-      if (was?.later) continue;
+      if (was?.later && was.words === asked.words) continue;
       askOne(source);
       changed ||= was?.rows !== answers.get(source.id)!.rows;
     }
