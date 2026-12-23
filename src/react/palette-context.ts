@@ -3,6 +3,7 @@
 // id, never its name, and is drawn with the palette's colour of the moment: a named colour changed moves every value
 // that follows it, with no commit of theirs.
 import { createContext, createElement, useContext, type JSX, type ReactNode } from 'react';
+import type { ColourStop } from '../colour/stops.ts';
 
 /** A colour as a value: its colour (#rrggbb, or #rrggbbaa when not opaque) and, when it follows one, the named colour's id. */
 export type LinkedColour = { value: string; link?: string };
@@ -32,9 +33,11 @@ export function usePalette(): readonly PaletteColour[] {
   return useContext(PaletteContext);
 }
 
+const namedBy = (link: string | undefined, palette: readonly PaletteColour[]): PaletteColour | undefined => (link === undefined ? undefined : palette.find((named) => named.id === link));
+
 /** The named colour a value follows, while the palette has it. */
 export function followed(colour: LinkedColour, palette: readonly PaletteColour[]): PaletteColour | undefined {
-  return colour.link === undefined ? undefined : palette.find((named) => named.id === colour.link);
+  return namedBy(colour.link, palette);
 }
 
 /** The colour a linked value is drawn with: the named colour's current colour, else its own. */
@@ -43,14 +46,16 @@ export function resolveColour(colour: LinkedColour, palette: readonly PaletteCol
 }
 
 /**
- * A value once a commit of the palette is done: one that followed a colour the commit took away has the colour it was drawn
- * with, and follows none; any other is handed back as it is. Give each of yours through it as you keep the commit, and
- * nothing in the picture changes as a colour is deleted. Keep both in ONE record of your history: two of them, under the
- * commit's gesture, are one step of undo that gives back the colour and not the links.
+ * A value, or a stop of `Stops`, once a commit of the palette is done: one that followed a colour the commit took away has
+ * the colour it was drawn with, and follows none; any other is handed back as it is. Give each of yours through it as you
+ * keep the commit, and nothing in the picture changes as a colour is deleted. Keep both in ONE record of your history: two
+ * of them, under the commit's gesture, are one step of undo that gives back the colour and not the links.
  */
-export function letGo<T extends LinkedColour>(colour: T, commit: { from: readonly PaletteColour[]; value: readonly PaletteColour[] }): T {
-  const had = followed(colour, commit.from);
-  if (!had || followed(colour, commit.value)) return colour;
-  const { link: _, ...own } = colour;
+export function letGo<T extends LinkedColour | ColourStop>(one: T, commit: { from: readonly PaletteColour[]; value: readonly PaletteColour[] }): T {
+  const link = 'value' in one ? one.link : one[2];
+  const had = namedBy(link, commit.from);
+  if (!had || namedBy(link, commit.value)) return one;
+  if (!('value' in one)) return [one[0], had.value] as readonly unknown[] as T;
+  const { link: _, ...own } = one;
   return { ...own, value: had.value } as T;
 }

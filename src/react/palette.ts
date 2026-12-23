@@ -69,8 +69,8 @@ export type PaletteProps = Controlled<readonly PaletteColour[]> &
     /** How many values follow a colour: drawn in its row, and said before it is deleted. Asked of every colour at each move
      *  of a picker, so it must be cheap: a count kept, not a walk through the document. */
     usedBy?(id: string): number;
-    /** What follows a deleted colour keeps the one it was drawn with: your onCommit gives each value through letGo. The
-     *  question then says so; left out, it says that each goes back to the colour it had when it was linked. */
+    /** What follows a deleted colour keeps the one it was drawn with: your onCommit gives each value and each stop through
+     *  letGo. The question then says so; left out, it says that each goes back to the colour it had when it was linked. */
     followersKeep?: boolean;
     /** Opacity offered and kept, for every colour. Default false: only one that has an opacity is offered it, until it is made
      *  opaque, and a code typed for any other is kept without. */

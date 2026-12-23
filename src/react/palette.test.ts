@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h, Fragment, StrictMode, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
+import { resolveStops, stopsToCSS, type ColourStop } from '../colour/stops.ts';
 import { ColourValue } from './colour-value.ts';
 import { HOLD_MOST, HoldCommits } from './commit-hold.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
@@ -22,6 +23,7 @@ import { MessagesProvider } from './messages-provider.ts';
 import { Palette, type PaletteProps } from './palette.ts';
 import { letGo, PaletteProvider, resolveColour, usePalette, type LinkedColour, type PaletteColour } from './palette-context.ts';
 import { PALETTE_MESSAGES as WORDS } from './palette-messages.ts';
+import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
 import type { Commit } from './types.ts';
 import { CLICK_WAIT } from './typing.ts';
@@ -637,7 +639,11 @@ test('the picker stands beside its row, clear of the panel, the popover or the d
 
 test('what follows a colour moves with it, from the first input on, with the palette’s one commit and none of its own', async () => {
   const heard: unknown[] = [];
-  show({ beside: h(Follower, { heard }) });
+  const tell = (what: unknown): void => void heard.push(what);
+  const stops: readonly ColourStop[] = [[0, '#000000'], [0.5, '#0b1d2a', 'a'], [1, '#ffffff']];
+  show({ beside: h(Fragment, null, h(Follower, { heard }), h(Stops, { label: 'Dusk', value: stops, onInput: tell, onCommit: tell, onCancel: tell })) });
+  const stop = () => drawnBy(all('.pu-stops__stop')[1]!);
+  assert.equal(stop(), '#3cb4c8');
   toList();
   hit(' ');
   const hue = () => q('.pu-colourpicker__hues');
@@ -648,13 +654,13 @@ test('what follows a colour moves with it, from the first input on, with the pal
   const { value } = app.value()[0]!;
   assert.notEqual(value, '#3cb4c8', 'an input, applied');
   assert.equal(app.commits.length, 0, 'the key is still held');
-  assert.deepEqual([drawnBy(follower()), drawnBy(all('.pu-swatch[aria-label="Of the ground"]')[0]!)], [value, value]);
+  assert.deepEqual([drawnBy(follower()), drawnBy(all('.pu-swatch[aria-label="Of the ground"]')[0]!), stop()], [value, value, value]);
   assert.notDeepEqual([drawnBy(follower()), q('#drawn').style.background], before);
   fire(hue(), new dom.KeyboardEvent('keyup', { bubbles: true, key: 'ArrowRight' }));
   assert.equal(app.commits.length, 1);
   assert.equal(heard.length, 0, 'the value that follows is not rewritten');
   await act(async () => void app.history().undo());
-  assert.equal(drawnBy(follower()), '#3cb4c8');
+  assert.deepEqual([drawnBy(follower()), stop()], ['#3cb4c8', '#3cb4c8']);
 });
 
 test('a gesture in the picker is about its colour alone: what else is done to the palette meanwhile is kept, by its commit and by its cancel', async () => {
@@ -1280,6 +1286,16 @@ test('letGo hands back the very value it was given where the colour it follows i
   const recoloured = colours.map((colour) => ({ ...colour, value: '#000000', name: `${colour.name} 2` }));
   for (const value of [[...colours].reverse(), recoloured, colours.slice(0, 2)]) for (const fill of fills) assert.ok(letGo(fill, { from: colours, value }) === fill, fill.layer);
   assert.deepEqual(letGo({ value: '#ff0000', link: 'b' }, { from: colours, value: [] }), { value: '#e8d5b080' });
+});
+
+test('a gradient’s stop is let go in the same way: its place, the colour it was drawn with, and no link', () => {
+  const { colours } = DOC;
+  const stops: readonly ColourStop[] = [[0, '#000000'], [0.25, '#0b1d2a', 'b'], [0.5, '#0b1d2a', 'a'], [1, '#ffffff', 'gone before']];
+  const value = colours.filter(({ id }) => id !== 'b');
+  const kept = stops.map((stop) => letGo(stop, { from: colours, value }));
+  assert.deepEqual(kept, [stops[0], [0.25, '#e8d5b080'], ...stops.slice(2)]);
+  for (const i of [0, 2, 3]) assert.ok(kept[i] === stops[i], 'any other as it is');
+  assert.equal(stopsToCSS(resolveStops(kept, value)), stopsToCSS(resolveStops(stops, colours)), 'nothing in the picture has changed');
 });
 
 test('what the application opens from the list gives the keyboard to the button too, once the list has gone', () => {
