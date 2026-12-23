@@ -189,17 +189,53 @@ test('a grip of the loop is taken as it is, within 28 px of it; one under a name
   assert.deepEqual(q.told.markers.map((c) => c.value[0]!.t), [3]);
 });
 
-test('the whole loop goes with a finger once it is chosen: until then a finger inside it scrubs', async () => {
+test('the whole loop goes with a finger by its foot, once a tap there or on a grip has chosen it; the rest of the band is the ruler’s, chosen or not', async () => {
   const p = await phone({ area: { from: 1, to: 3 }, props: { snap: false } });
-  await drag(p.loop('area'), xAt(2), xAt(2.5));
+  const foot = p.loop('area');
+  await drag(foot, xAt(2), xAt(2.5));
   assert.equal(p.told.areas.length, 0);
   assert.deepEqual(p.told.times.map(([, how]) => how), ['scrub']);
-  await tap(p.loop('from'), xAt(1) - 3, touch);
-  assert.deepEqual(chosen(p), ['loop']);
-  assert.equal(last(p.told.times)[0], 1);
+  p.set({ time: 2 });
+  await tap(foot, xAt(2), touch);
+  assert.deepEqual(chosen(p), [], 'under the playhead’s own flag the press is the ruler’s');
   p.set({ time: 0 });
-  await drag(p.loop('area'), xAt(2), xAt(2.5));
+  // The tap brings the playhead, whose flag then stands over that very place: a drag from there is the loop's all the same.
+  await tap(foot, xAt(2), touch);
+  assert.deepEqual([chosen(p), last(p.told.times)], [['loop'], [2, 'scrub']]);
+  await drag(foot, xAt(2), xAt(2.5));
   assert.deepEqual(p.told.areas.map((c) => [c.label, c.value]), [['Move the loop range', { from: 1.5, to: 3.5 }]]);
+  // Near an end it is that end's, and under a name the name's.
+  await drag(foot, xAt(3.5) - 10, xAt(3.25) - 10);
+  assert.deepEqual([last(p.told.areas).label, last(p.told.areas).value], ['Loop end', { from: 1.5, to: 3.25 }]);
+  await tap(p.loop('from'), xAt(1.5) - 3, touch);
+  assert.deepEqual([chosen(p), last(p.told.times)[0]], [['loop'], 1.5]);
+  const areas = p.told.areas.length;
+  await drag(ruler(p), xAt(2), xAt(2.5));
+  assert.equal(p.told.areas.length, areas, 'over its foot a finger scrubs, from the loop’s start too');
+  assert.equal(last(p.told.times)[1], 'scrub');
+  assert.deepEqual(chosen(p), [], 'and lets go of it, as a press on the ruler does');
+  p.set({ markers: [mark('a', 2.5)], time: 0 });
+  await tap(foot, xAt(2.5) + 6, touch);
+  assert.deepEqual(chosen(p), ['a']);
+});
+
+test('where the playhead rests on the marker that is chosen its flag is that marker’s: the finger that chose it moves it, or opens it, from the same place', async () => {
+  const p = await phone({ markers: [mark('a', 1), mark('b', 2.5)], time: 0, props: { snap: false } });
+  const pill = p.m.find('.pu-timeline__flag')!;
+  await tap(p.tab('b'), xAt(2.5) + 6, touch);
+  await wait(520);
+  await drag(pill, xAt(2.5) + 6, xAt(3) + 6);
+  assert.deepEqual(p.told.markers.map((c) => c.value[1]!.t), [3]);
+  assert.equal(p.told.times.length, 1, 'the playhead stays');
+  // The marker has left it: it is the playhead's own again.
+  await drag(pill, xAt(2.5), xAt(2));
+  assert.deepEqual([p.told.markers.length, last(p.told.times)[1], chosen(p)], [1, 'scrub', []]);
+  // A slow second tap in one place is a second tap.
+  p.set({ time: 0 });
+  await tap(p.tab('a'), xAt(1) + 6, touch);
+  await wait(520);
+  await tap(pill, xAt(1) + 6, touch);
+  assert.ok(sheet(p));
 });
 
 test('a finger reaches a flag from under the ruler too, over a lane with nothing on it: only then is the page kept from scrolling', async () => {

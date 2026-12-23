@@ -587,6 +587,9 @@ function Owner(props: MarkersProps): JSX.Element | null {
    * where it is the nearest the press is the ruler's. (The targets of near flags overlap, and a press would go to the
    * one drawn last.) A drag takes the nearest of those it can move, so a grip under a name is not out of reach. Under
    * the ruler a finger reaches them over an empty lane only.
+   *
+   * A tap brings the playhead under the finger, and what it has chosen is still what the finger is on: over a chosen
+   * marker the playhead's flag is that marker's, and the foot of a chosen span is not under it.
    */
   const reached = (event: PointerEvent): { spot: Spot; takes: Spot | null; lane: boolean } | null => {
     const el = home.current;
@@ -599,14 +602,18 @@ function Owner(props: MarkersProps): JSX.Element | null {
       const off = Math.abs(event.clientX - (box.left + box.width / 2));
       if (box.width && off <= Math.max(box.width, spot ? REACH[spot.piece] : 0) / 2) near.push({ spot, away: Math.max(0, off - box.width / 2), off });
     };
+    let foot: Spot | null = null;
     for (const piece of el.querySelectorAll('[data-pu-moment]')) {
       const spot = spotOf(piece)!;
-      // The span whole is taken once it is chosen: until then a finger inside it scrubs.
-      if (spot.piece !== 'area' || moves(spot)) weigh(piece, spot);
+      if (spot.piece !== 'area') weigh(piece, spot);
+      // The span whole goes by its foot, as it does under a mouse: the rest of the band is the ruler's.
+      else if (piece.contains(target)) foot = spot;
     }
     const playhead = root()?.querySelector('.pu-timeline__flag');
-    if (playhead) weigh(playhead, null);
+    const under = markerOf(shown, chosen?.id ?? '');
+    if (playhead && !(foot && moves(foot))) weigh(playhead, under && Math.abs(bus.now() - under.t) * fps < 0.5 ? { piece: 'flag', id: under.id } : null);
     near.sort((a, b) => a.away - b.away || a.off - b.off);
+    if (foot) near.push({ spot: foot, away: 0, off: 0 });
     const spot = near[0]?.spot;
     return spot ? { spot, takes: near.find((n) => n.spot && can(n.spot) && moves(n.spot))?.spot ?? null, lane } : null;
   };

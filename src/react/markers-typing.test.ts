@@ -111,7 +111,7 @@ const PRESSES: Record<string, { mouse: string; touch: string; press(p: Page, poi
   'another flag, with travel': { mouse: 'moved', touch: 'scrub', press: (p, pointerType) => drag(p.tab('b'), xAt(2.5) + 6, QUARTER, pointerType) },
   'a key': { mouse: 'chosen', touch: 'chosen', press: (p, pointerType) => tap(p.m.find('[data-pu-key="k"]')!, xAt(1), { pointerType }) },
   'the loop’s grip': { mouse: 'loop', touch: 'loop', press: (p, pointerType) => drag(p.loop('to'), xAt(3.5) + 3, -QUARTER, pointerType) },
-  'the loop’s foot': { mouse: 'time', touch: 'scrub', press: (p, pointerType) => tap(p.loop('area'), xAt(2), { pointerType }) },
+  'the loop’s foot': { mouse: 'time', touch: 'time', press: (p, pointerType) => tap(p.loop('area'), xAt(2), { pointerType }) },
   'the loop’s foot, with travel': { mouse: 'loop', touch: 'scrub', press: (p, pointerType) => drag(p.loop('area'), xAt(2), QUARTER, pointerType) },
 };
 
