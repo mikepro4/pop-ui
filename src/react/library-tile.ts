@@ -3,7 +3,7 @@
 // What a press does is the browser's to say; the tile keeps its own hover, asks for a live picture while a person is on
 // it, and has its own menu. One whose press plays it has a sign that says so, and an Add of its own, always drawn. The
 // name of one's own is typed in its place.
-import { createElement, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createElement, useId, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { BookmarkFilledIcon, BookmarkIcon, CheckIcon, PlayIcon, PlusIcon, StopIcon } from '../icons/icons.ts';
 import { Button } from './button.ts';
 import { IconButton } from './icon-button.ts';
@@ -53,6 +53,10 @@ type TileProps<T extends LibraryItem> = {
   onDelete?(): void;
 };
 
+/** The bookmark of a thing, as a button that stays pressed. */
+export const bookmarkButton = (on: boolean, words: LookingMessages, onClick: (event: ReactMouseEvent) => void, tabIndex = 0): ReactNode =>
+  createElement(IconButton, { icon: on ? BookmarkFilledIcon : BookmarkIcon, label: on ? words.bookmarked : words.bookmark, keys: 'B', pressed: on, tabIndex, onClick });
+
 /** One item in the grid: a gridcell, its picture flat in its well, its name (a press: the details) and about. */
 export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element {
   const { item, words, shape, coming, plays, playing, why, renaming } = t;
@@ -67,9 +71,10 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   const notAdded = coming ?? why;
   const off = notAdded === null ? {} : { disabled: notAdded };
   const hear = playing ? words.stop : words.listen;
+  const add = item.opens ? words.open : words.add;
   const own: MenuEntry[] = [
     ...(plays ? [{ id: 'hear', label: hear, keys: 'Space', onSelect: () => t.onHear() }] : []),
-    { id: 'add', label: item.opens ? words.open : words.add, keys: '↵', ...off, onSelect: () => t.onAdd(false) },
+    { id: 'add', label: add, keys: '↵', ...off, onSelect: () => t.onAdd(false) },
     ...(item.opens ? [] : [{ id: 'add-keep', label: words.addKeepOpen, keys: '⇧ ↵', ...off, onSelect: () => t.onAdd(true) }]),
     { id: 'details', label: words.details, keys: plays ? '⇧ Space' : 'Space', ...(coming === null ? {} : { disabled: coming }), onSelect: () => t.onDetails() },
     ...(t.canBookmark ? [{ id: 'bookmark', label: t.bookmarked ? words.bookmarked : words.bookmark, keys: 'B', checked: t.bookmarked, onSelect: () => t.onBookmark() }] : []),
@@ -82,18 +87,21 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   /** The press on it began while its name was being typed: it keeps the name, and does no more. */
   const named = useRef(false);
   const stopInner = (event: ReactMouseEvent): void => event.stopPropagation();
-  // The Add of one that is heard: its word where a line has the room, else its sign.
-  const taken = {
-    ...off,
-    className: 'pu-librarybrowser__take',
-    tabIndex: -1,
-    keys: '↵',
-    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-      stopInner(event);
-      t.onAdd(false, event);
-    },
+  // Its Add under the pointer, or always there on one that is heard (`take`): its word where a line has the room, else its
+  // sign.
+  const addButton = (take = ''): ReactNode => {
+    const its = {
+      ...off,
+      className: take,
+      tabIndex: -1,
+      keys: '↵',
+      onClick: (event: ReactMouseEvent) => {
+        stopInner(event);
+        t.onAdd(false, event);
+      },
+    };
+    return t.touch || shape === 'dense' || small ? createElement(IconButton, { ...its, icon: PlusIcon, label: add }) : createElement(Button, { ...its, tone: 'quiet', children: add });
   };
-  const take = t.touch || shape === 'dense' || small ? createElement(IconButton, { ...taken, icon: PlusIcon, label: words.add }) : createElement(Button, { ...taken, tone: 'quiet', children: words.add });
   // Over its picture, or over all of it where that is small.
   const inWell = shape !== 'list' && shape !== 'compact';
   const said = t.noted ? createElement('span', { className: 'pu-librarybrowser__note', 'aria-hidden': true }, why) : null;
@@ -196,38 +204,19 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
                 'span',
                 { className: 'pu-librarybrowser__acts' },
                 t.canBookmark
-                  ? createElement(IconButton, {
-                      icon: t.bookmarked ? BookmarkFilledIcon : BookmarkIcon,
-                      label: t.bookmarked ? words.bookmarked : words.bookmark,
-                      keys: 'B',
-                      pressed: t.bookmarked,
-                      tabIndex: -1,
-                      onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-                        stopInner(event);
-                        t.onBookmark();
-                      },
-                    })
+                  ? bookmarkButton(t.bookmarked, words, (event) => {
+                      stopInner(event);
+                      t.onBookmark();
+                    }, -1)
                   : null,
-                shape === 'dense' || plays
-                  ? null
-                  : createElement(Button, {
-                      ...off,
-                      tone: 'quiet',
-                      tabIndex: -1,
-                      keys: '↵',
-                      onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {
-                        stopInner(event);
-                        t.onAdd(false, event);
-                      },
-                      children: item.opens ? words.open : words.add,
-                    }),
+                shape === 'dense' || plays ? null : addButton(),
               ),
         ),
       ),
       about === null ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, about),
       coming === null ? null : createElement('span', { id: `${id}-coming`, hidden: true }, coming),
       why === null ? null : createElement('span', { id: `${id}-why`, hidden: true }, why),
-      plays ? take : null,
+      plays ? addButton('pu-librarybrowser__take') : null,
       createElement('span', { id: `${id}-kind`, hidden: true }, t.kindLabel),
       plays ? createElement('span', { id: `${id}-hear`, hidden: true }, hear) : null,
     ),

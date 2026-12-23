@@ -996,8 +996,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       heard.quiet();
       setAdded(item.id);
     }
-    const say = answer?.say ?? (item.opens ? '' : words.added(item.name));
-    if (say) announce(say, where);
+    announce(answer?.say ?? (item.opens ? '' : words.added(item.name)), where);
   };
   useEffect(() => {
     if (!added) return;

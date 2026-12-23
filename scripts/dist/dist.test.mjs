@@ -540,13 +540,14 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   const { createElement: h } = await import('react');
   const { renderToString } = await import('react-dom/server');
   const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
-  for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser', 'useOverlay']) assert.equal(typeof draft[name], 'function', name);
+  for (const name of ['Tiles', 'Card', 'LiveLimit', 'useLive', 'RestOptions', 'LibraryBrowser', 'BeforeAfter', 'useOverlay']) assert.equal(typeof draft[name], 'function', name);
   const html = renderToString(
     h(draft.LiveLimit, null,
       h(draft.Tiles, { label: 'Colour', value: 'a', onCommit() {}, items: [{ id: 'a', name: 'Item 1' }, { id: 'b', name: 'Item 2' }] }),
       h(draft.Card, { name: 'Item 1', facts: 'Box · 2 h', picture: (/** @type {{ live: boolean, near: boolean }} */ s) => h('i', { 'data-near': String(s.near) }) }),
       h(draft.RestOptions, { label: 'Others', options: [{ id: 'o', name: 'Item 1', why: 'Softer', picture: h('i') }], onKeep() {} }),
       h(draft.LibraryBrowser, { open: false, onOpenChange() {}, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind() {}, items: [], renderPicture: () => null, onAdd() {} }),
+      h(draft.BeforeAfter, { label: 'Glow', before: h('i'), after: h('b'), defaultShare: 0.25 }),
     ),
   );
   assert.match(html, /role="radiogroup" aria-label="Colour"/);
@@ -555,6 +556,7 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
   assert.match(html, /data-near="false"/, 'nothing is near on a server');
   assert.match(html, /role="group" aria-label="Others"/);
   assert.match(html, /<span hidden="" data-pu-library-home=""><\/span>/, 'a closed browser is only its place');
+  assert.match(html, /role="slider"[^>]*aria-valuetext="25% before"/);
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Card,
   // RestOptions and LibraryBrowser open menus that join the registry and take their sheet form under a finger, so they
   // carry Menu with its sheet of lines and the Sheet, as IconButton does.
@@ -574,7 +576,11 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
     // list of every group (Select), the filters and the views in one well (Segmented): 50817. With what it says and lets
     // go where nothing is there: 51436.
-    LibraryBrowser: 55900,
+    // With things that are heard, a page of details with more in it, what cannot be added now, a kind's own controls: 54445;
+    // with one's own things, renamed in their place by the rule a layer's name is kept by, and deleted: 56395.
+    LibraryBrowser: 57000,
+    // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5111 measured.
+    BeforeAfter: 5600,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
     // given back as it closes, which is the code Menu and Popover give it back by: 2949. With the guard of a press's end
     // (a long press has the same), so that a press on its dimmed page presses nothing under it: 3631.

@@ -75,17 +75,20 @@ test('what a search of every kind finds stands in the order given for it, the ki
 
 test('an order written anew each time is no new order: nothing is looked through again', () => {
   let read = 0;
+  let again: () => void = () => {};
   const filter = (): boolean => ((read += 1), true);
   function Again(): ReactNode {
     const [query, setQuery] = useState('glow');
+    const [, setTurn] = useState(0);
+    again = () => act(() => setTurn((n) => n + 1));
     return h(Page, { got: got(), startKind: 'icons', more: { kinds: MANY, items: MINE, filter, query, onQuery: setQuery, searchOrder: ['motions'] } });
   }
   const MINE = [...named('icons', 3), ...named('motions', 3)];
   mount(h(Again));
   const once = read;
   assert.ok(once >= 6);
-  act(() => tile('icons-2').focus());
-  act(() => tile('motions-1').focus());
+  again();
+  again();
   assert.equal(read, once);
   type(field(), 'glo');
   assert.ok(read > once, 'a letter is');

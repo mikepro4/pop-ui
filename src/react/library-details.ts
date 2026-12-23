@@ -3,12 +3,13 @@
 // said of it, and under that what the application knows of it (its looks to press, what it is made of). What can be done
 // with it stands in the browser's own foot, in view however far the page is scrolled.
 import { createElement, isValidElement, useRef, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { BookmarkFilledIcon, BookmarkIcon, ChevronLeftIcon, PlayIcon, StopIcon } from '../icons/icons.ts';
-import { Button } from './button.ts';
+import { ChevronLeftIcon, PlayIcon, StopIcon } from '../icons/icons.ts';
+import { Button, type ButtonProps } from './button.ts';
 import { focusIsIn } from './focus.ts';
 import { IconButton } from './icon-button.ts';
 import type { LibraryBrowserProps, LibraryMoreState } from './library-browser.ts';
 import type { LibraryItem } from './library-model.ts';
+import { bookmarkButton } from './library-tile.ts';
 import { useLive } from './live-limit.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import type { MenuItem } from './menu-lines.ts';
@@ -54,15 +55,7 @@ export function Details<T extends LibraryItem>(d: DetailsProps<T>): JSX.Element 
       { className: 'pu-librarybrowser__detailshead', onKeyDownCapture: pressOnce },
       createElement(IconButton, { icon: ChevronLeftIcon, label: words.back, keys: 'Esc', onClick: () => d.onBack() }),
       createElement('span', { className: 'pu-librarybrowser__crumb' }, d.from),
-      d.onBookmark
-        ? createElement(IconButton, {
-            icon: d.bookmarked ? BookmarkFilledIcon : BookmarkIcon,
-            label: d.bookmarked ? words.bookmarked : words.bookmark,
-            keys: 'B',
-            pressed: d.bookmarked,
-            onClick: () => d.onBookmark?.(),
-          })
-        : null,
+      d.onBookmark ? bookmarkButton(d.bookmarked, words, () => d.onBookmark?.()) : null,
     ),
     createElement(
       'div',
@@ -151,17 +144,19 @@ export function DetailsActs(a: ActsProps): JSX.Element {
     said ? createElement('span', { className: 'pu-librarybrowser__why', 'aria-hidden': true }, said) : null,
     a.onLike ? createElement(Button, { tone: 'quiet', keys: '⌘ ↵', onClick: () => a.onLike?.(), children: words.moreLikeIt }) : null,
     a.actions.map((action) => {
+      // (What a line leaves out, a button is given as undefined: the same.)
+      const { keys, otherKeys, checked: pressed, disabled = false } = action;
       const button = createElement(Button, {
         key: action.id,
-        ...(action.danger ? { tone: 'danger' as const } : {}),
-        ...(isValidElement(action.icon) ? { icon: action.icon } : {}),
-        ...(action.keys === undefined ? {} : { keys: action.keys }),
-        ...(action.otherKeys === undefined ? {} : { otherKeys: action.otherKeys }),
-        ...(action.checked === undefined ? {} : { pressed: action.checked }),
-        disabled: action.disabled ?? false,
-        onClick: (event: ReactMouseEvent<HTMLButtonElement>) => a.onAct(action, event),
+        tone: action.danger ? 'danger' : 'plain',
+        icon: isValidElement(action.icon) ? action.icon : undefined,
+        keys,
+        otherKeys,
+        pressed,
+        disabled,
+        onClick: (event: ReactMouseEvent) => a.onAct(action, event),
         children: action.label,
-      });
+      } as ButtonProps);
       // One that is off keeps its press to itself: it is heard here, to say why.
       return typeof action.disabled === 'string' ? createElement('span', { key: action.id, className: 'pu-librarybrowser__off', onClick: (event: ReactMouseEvent) => a.onAct(action, event) }, button) : button;
     }),

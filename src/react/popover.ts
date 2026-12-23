@@ -292,7 +292,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         label,
         title,
         modal,
-        stays: Boolean(props.stays),
+        stays: props.stays,
         initialFocus,
         sheet: props.sheet || undefined,
         opener: () => opener.current,
@@ -334,7 +334,7 @@ type PopoverSheetProps = {
   label: string;
   title?: ReactNode;
   modal: boolean;
-  stays: boolean;
+  stays: PopoverProps['stays'];
   initialFocus: RefObject<HTMLElement | null> | 'first' | 'none';
   sheet: Omit<SheetProps, 'children'> | undefined;
   /** What focus goes back to. */
