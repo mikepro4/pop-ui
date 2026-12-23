@@ -2,7 +2,7 @@
 // initials, then by what stands beside it; and the sections by the best row in each, what comes late under what was there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIALS, INSIDE, marksIn, rankRows, scorePaletteItem, standSections, STARTS, WORD, WORDS, type Findable, type Part } from './command-find.ts';
+import { INITIALS, INSIDE, marksBeside, marksIn, rankRows, scorePaletteItem, standSections, STARTS, WORD, WORDS, type Findable, type Part } from './command-find.ts';
 
 const row = (label: string, more: Partial<Findable> = {}): Findable => ({ id: label, label, ...more });
 const LABELS = ['Bring forward', 'Bring to the front', 'Align left', 'Align right', 'Distribute evenly', 'Italic', 'Duplicate', 'Flip', 'Trim the bar', 'Lock', 'Half'];
@@ -17,6 +17,15 @@ test('a row answers by its start, by a word’s, inside, by its initials, then b
   assert.equal(scorePaletteItem(row('Bring to the front'), 'btt'), INITIALS);
   assert.equal(scorePaletteItem(row('Bring to the front'), 'tf'), 0, 'its initials from the first');
   assert.ok(STARTS > WORD && WORD > INSIDE && INSIDE > INITIALS && INITIALS > WORDS && WORDS > 0);
+});
+
+test('one letter is asked of the name alone: in what stands beside it half of forty layers would have it', () => {
+  const logo = row('Logo', { where: 'Shape', words: 'mark 4' });
+  for (const [words, score] of Object.entries({ a: 0, ap: WORDS, é: 0, 4: WORDS, 'logo a': WORDS, 'logo ap': WORDS, 'a o': WORDS })) assert.equal(scorePaletteItem(logo, words), score, `“${words}”`);
+  const title = row('タイトル', { where: '文字のレイヤー' });
+  assert.equal(scorePaletteItem(title, '文'), WORDS, 'a sign that is a word of its own says enough');
+  assert.equal(scorePaletteItem(row('Лого', { where: 'Фигура' }), 'г'), INSIDE);
+  assert.equal(scorePaletteItem(row('Лого', { where: 'Фигура' }), 'ф'), 0);
 });
 
 test('“ali” puts Align left first, “bf” Bring forward', () => {
@@ -44,6 +53,7 @@ test('several words answer in any order, in the label or beside it, as well as t
   assert.equal(scorePaletteItem(align, 'left align'), WORD);
   assert.equal(scorePaletteItem(align, 'left arrange'), WORDS);
   assert.equal(scorePaletteItem(align, 'left up'), 0);
+  assert.equal(scorePaletteItem(row('Layer of text', { where: 'Text layer' }), 'text layer'), WORD, 'the name has both: it is no worse for having them beside it too');
 });
 
 test('case and accents are nothing: Écru by ecru, IBM and Işık by ibm and isik', () => {
@@ -72,13 +82,16 @@ test('nothing typed: every row, as they were given, whatever was run lately; and
   assert.deepEqual(found('l', all, [], 2), found('l').slice(0, 2));
 });
 
+/** A text with each of its runs in brackets. */
+const bracketed = (text: string, runs: readonly (readonly [number, number])[]): string => {
+  let out = '';
+  let at = 0;
+  for (const [from, to] of runs) (out += `${text.slice(at, from)}[${text.slice(from, to)}]`), (at = to);
+  return out + text.slice(at);
+};
+
 test('the letters typed are marked where they answered, in the label as it is written', () => {
-  const marked = (label: string, typed: string): string => {
-    let out = '';
-    let at = 0;
-    for (const [from, to] of marksIn(label, typed)) (out += `${label.slice(at, from)}[${label.slice(from, to)}]`), (at = to);
-    return out + label.slice(at);
-  };
+  const marked = (label: string, typed: string): string => bracketed(label, marksIn(label, typed));
   const said: readonly (readonly [string, string, string])[] = [
     ['Align left', 'ali', '[Ali]gn left'],
     ['Align left', 'left', 'Align [left]'],
@@ -96,6 +109,27 @@ test('the letters typed are marked where they answered, in the label as it is wr
     ['Abcde', 'bcd ab', '[Abcd]e'],
   ];
   for (const [label, typed, is] of said) assert.equal(marked(label, typed), is, `${label}, “${typed}”`);
+});
+
+test('and beside the name, where that is why the row answers: only what the name itself does not have', () => {
+  const said: readonly (readonly [string, string, string, string, Partial<Findable>?])[] = [
+    ['Logo', 'Shape', 'sha', '[Sha]pe'],
+    ['Logo', 'Shape', 'ap', 'Sh[ap]e'],
+    ['Logo', 'Shape', 'a', 'Shape'],
+    ['Logo', 'Shape', '', 'Shape'],
+    ['Shadow', 'Shape', 'sha', 'Shape'],
+    ['Logo', 'Text layer', 'text layer', '[Text layer]'],
+    ['Logo', 'Text layer', 'layer text', '[Text] [layer]'],
+    ['Logo', 'Text layer', 'logo layer', 'Text [layer]'],
+    ['Text', 'Text layer', 'text layer', 'Text [layer]'],
+    ['Title', 'Écran', 'ec', '[Éc]ran'],
+    ['Trim layer', 'The tl', 'tl', 'The tl'],
+    ['Double', 'By ctrl+d', 'ctrl+d', 'By ctrl+d', { keys: '⌘ D' }],
+    ['Logo', 'Text layer', 'tl', 'Text layer', { words: 'tl' }],
+    ['Logo', 'Text layer', 'zz', 'Text layer'],
+  ];
+  for (const [label, where, typed, is, more] of said) assert.equal(bracketed(where, marksBeside(row(label, { where, ...more }), typed)), is, `${label}, ${where}, “${typed}”`);
+  assert.deepEqual(marksBeside(row('Logo', { words: 'mark' }), 'mark'), [], 'it lives nowhere');
 });
 
 test('ten thousand rows are read once: each letter after the first asks what was read, and holds no more than it shows', () => {
@@ -181,6 +215,7 @@ test('a section that had nothing for the words before holds no place for these: 
   const first = part('Files', null, { came: Infinity });
   assert.deepEqual(stood([commands, pages, first], { typed: 'x' }), ['Files: ·, ·, ·']);
   assert.deepEqual(stood([{ ...pages, failed: true }], { typed: 'x' }), ['Pages: failed']);
+  assert.deepEqual(stood([part('Commands', ['Lock'], { commands: true }), pages], { recent: ['Lock'] }), ['Recent: Lock'], 'what was run lately is something');
 });
 
 test('nothing typed: what was run lately, the newest first, in place of the commands; then each source, without what stands above', () => {

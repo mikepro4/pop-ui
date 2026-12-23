@@ -8,17 +8,18 @@
  *   sections   All and each of them, as compact chips on one line that scrolls under a fade
  *   row        34 px, one line: its icon or picture (20 px), its name, where it lives, its keys. The sign and the icons
  *              stand on one line down the panel, and so do the words typed and the names. Where no row has an icon the
- *              names stand under the sections' titles
+ *              names stand under the sections' titles. In a window narrower than a row, where it lives gives way first
  *   last       the application's own line, under a hairline at the foot, in view however long the list is
  *
  *   hover      the row in hand, by the pointer or the arrows: the well's hover fill, as in a menu
  *   pressed    the pressed fill
  *   disabled   last in its section, in the disabled ink; why, on rest
- *   loading    rows still to come, each as tall as a row
+ *   loading    rows still to come, each as tall as a row; the bars that stand for them only after a moment
  *   failed     one quiet line in its section, with what asks again
  *   empty      one quiet line, as tall as a section with one row: the panel does not jump between the two
  *   told       once a command has run, where it lives, for a second, in the place the panel had
- *   touch      a full sheet: a field of 56 px, rows of 48, no keys; why a row is off stands under its name, whole
+ *   touch      a full sheet: a field of 56 px, rows of 48, a long name on up to three lines, no keys; why a row is off
+ *              stands under its name, whole
  */
 
 @layer pop-ui.components {
@@ -81,7 +82,6 @@
     flex: none;
     max-width: 40%;
     height: var(--pu-control-sm);
-    margin-inline-end: -4px;
     padding-inline: var(--pu-chips-pad);
     overflow: hidden;
     border-radius: var(--pu-radius-control);
@@ -114,6 +114,11 @@
     &::placeholder {
       color: var(--pu-ink-3);
     }
+  }
+
+  /* 8 px from the chip. (On the field, which has the page's direction where the chip has that of its word.) */
+  .pu-command__within + .pu-command__field {
+    margin-inline-start: -4px;
   }
 
   .pu-command__esc {
@@ -173,6 +178,11 @@
     overscroll-behavior: contain;
   }
 
+  /* What has gone up goes under a line. (With no chips the field's own is there.) */
+  .pu-command__chips + .pu-command__list > .pu-command__rows[data-scrolled] {
+    box-shadow: 0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line);
+  }
+
   .pu-command__section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -221,12 +231,14 @@
     }
 
     &[aria-disabled],
-    &[aria-disabled] :is(.pu-command__icon, .pu-command__tick, .pu-command__where, .pu-key-tile) {
+    &[aria-disabled] :is(.pu-command__icon, .pu-command__tick, .pu-command__where, .pu-command__letters, .pu-key-tile) {
       color: var(--pu-ink-off);
     }
 
+    /* Its room is there at once, its bar only once the answer takes a moment: a quick one flashes nothing. */
     &[data-coming] {
       pointer-events: none;
+      animation: pu-command-coming 0s linear var(--pu-command-wait) backwards;
     }
 
     &[data-coming]:nth-child(3n + 1) > .pu-skeleton {
@@ -234,9 +246,15 @@
     }
   }
 
+  @keyframes pu-command-coming {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* Its name stands where the others do, when they have an icon and it has none. */
-  .pu-command__all[data-icons] .pu-command__row > :first-child:not(.pu-command__icon) {
-    margin-inline-start: calc(var(--pu-command-icon) + 10px);
+  .pu-command__all[data-icons] .pu-command__row:not(:has(> .pu-command__icon)) {
+    padding-inline-start: calc(var(--pu-command-icon) + 18px);
   }
 
   .pu-command__icon {
@@ -290,19 +308,38 @@
     background: var(--pu-fill-3);
   }
 
+  /* Beside the name that it is of, and not of where that lives. */
+  .pu-command__row[aria-checked="true"] > :is(.pu-command__label, .pu-command__text) {
+    flex-grow: 0;
+  }
+
   .pu-command__tick {
     flex: none;
     width: var(--pu-icon-sm);
     height: var(--pu-icon-sm);
+    margin-inline-end: auto;
     color: var(--pu-ink-2);
   }
 
+  /* The first to give way, down to its width here or to its words' if that is less, as a flexed box does by itself; then the
+     name gives way. */
   .pu-command__where {
-    flex: none;
+    flex: 0 1000000 max-content;
+    width: 40%;
     margin-inline-start: 6px;
     color: var(--pu-ink-3);
     font-size: var(--pu-type-sm);
     font-weight: var(--pu-weight-body);
+
+    & > bdi {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    & .pu-command__letters {
+      color: var(--pu-ink-2);
+    }
   }
 
   .pu-command__row[data-failed] > .pu-command__label {
@@ -456,12 +493,13 @@
       border-radius: var(--pu-radius-control);
     }
 
-    & .pu-command__where {
-      flex: 0 1 auto;
-      min-width: 0;
-      max-width: 45%;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    /* A name cut here could be read nowhere: it goes on to a second line, and a third. */
+    & .pu-command__rows .pu-command__label {
+      display: -webkit-box;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
     }
   }
 
@@ -492,6 +530,15 @@
   @media (forced-colors: active) {
     .pu-command__told {
       border: 1px solid CanvasText;
+    }
+
+    /* The lines that part the field and the last line from what is found: a shadow is not drawn there. */
+    .pu-command__find {
+      background: linear-gradient(CanvasText, CanvasText) bottom / 100% 1px no-repeat;
+    }
+
+    .pu-command__trail {
+      background: linear-gradient(CanvasText, CanvasText) top / 100% 1px no-repeat;
     }
 
     .pu-command__within {

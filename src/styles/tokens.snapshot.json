@@ -90,6 +90,7 @@
     "--pu-command-scrim",
     "--pu-command-told",
     "--pu-command-top",
+    "--pu-command-wait",
     "--pu-control-lg",
     "--pu-control-md",
     "--pu-control-sm",

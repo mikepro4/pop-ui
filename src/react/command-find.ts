@@ -26,6 +26,8 @@ type Read = { label: string; words: string; keys: readonly string[]; initials?: 
 const reads = new WeakMap<Findable, Read>();
 const PARTS = /[\p{L}\p{N}]+/gu;
 const IS_PART = /[\p{L}\p{N}]/u;
+/** One letter by itself. (Not a figure, nor a sign that is a word of its own: those say enough.) */
+const LETTER = /^\p{Ll}$/u;
 
 /** Words as they are compared: no case, no accents, one space between. */
 const asked = (typed: string): string => foldWords(typed).trim().split(/\s+/).join(' ');
@@ -73,11 +75,12 @@ function scoreOf(item: Findable, words: string, key: string): number {
   if (whole > INSIDE) return whole;
   if (keys.includes(key)) return WORD;
   if (whole) return whole;
+  // (One letter alone has been found at a word's start by now.)
   if (words.length > 1 && initialsOf(read).startsWith(words)) return INITIALS;
-  if (more.includes(words)) return WORDS;
-  const each = words.split(' ');
+  // And of what stands beside the name it is not asked: half of all that stands there would have it.
+  if (!words.includes(' ')) return more.includes(words) && !LETTER.test(words) ? WORDS : 0;
   // Words in another order, or some in the label and some beside it: as good as the worst of them.
-  return each.length > 1 ? Math.min(...each.map((word) => placeIn(label, word) || (more.includes(word) ? WORDS : 0))) : 0;
+  return Math.min(...words.split(' ').map((word) => placeIn(label, word) || (more.includes(word) ? WORDS : 0)));
 }
 
 /** How well a row answers the words: its label's start, a word's start (or its very key), inside, its initials, then its words
@@ -117,22 +120,22 @@ function rank<T extends Findable>(items: readonly T[], words: string, recent: re
  *  as they were given. Those that are off come after the others. With nothing typed, as they were given, the off ones last. */
 export const rankRows = <T extends Findable>(items: readonly T[], typed: string, recent: readonly string[] = [], most = Infinity): readonly T[] => rank(items, asked(typed), recent, most).map(({ item }) => item);
 
-/** The runs of a label that the words typed are, to be marked: [from, to) in the label as it is written. */
-export function marksIn(label: string, typed: string): readonly (readonly [from: number, to: number])[] {
-  const words = asked(typed);
-  if (!words) return [];
-  // Folded letter by letter, so that a place in the folded text is a place in the written one.
+/** What is to be marked in a text as it is written: [from, to). */
+export type Run = readonly [from: number, to: number];
+
+/** A text folded letter by letter, so that a place in the folded text is a place in the written one; and the runs in it. */
+function lettersOf(written: string) {
   const from: number[] = [];
   let text = '';
   let at = 0;
-  for (const letter of label) {
+  for (const letter of written) {
     const folded = foldWords(letter);
     text += folded;
     for (let i = 0; i < folded.length; i += 1) from.push(at);
     at += letter.length;
   }
-  from.push(label.length);
-  const run = (word: string, place: number): readonly [number, number] => [from[place]!, from[place + word.length]!];
+  from.push(written.length);
+  const run = (word: string, place: number): Run => [from[place]!, from[place + word.length]!];
   /** The best of its places: at the start, at a word's, or the first inside one. */
   const first = (word: string): number => {
     let inside = -1;
@@ -142,24 +145,38 @@ export function marksIn(label: string, typed: string): readonly (readonly [from:
     }
     return inside;
   };
-  const whole = first(words);
-  if (whole !== -1) return [run(words, whole)];
-  if (words.length > 1) {
+  /** The words as they stand there together; else each that does, one with the next where they meet. */
+  const runsOf = (words: string): readonly Run[] =>
+    (first(words) === -1 ? words.split(' ') : [words])
+      .flatMap((word) => (first(word) === -1 ? [] : [run(word, first(word))]))
+      .sort((a, b) => a[0] - b[0])
+      .reduce<Run[]>((all, next) => {
+        const last = all.at(-1);
+        if (last && next[0] <= last[1]) all[all.length - 1] = [last[0], Math.max(last[1], next[1])];
+        else all.push(next);
+        return all;
+      }, []);
+  return { text, run, first, runsOf };
+}
+
+/** The runs of a label that the words typed are. */
+export function marksIn(label: string, typed: string): readonly Run[] {
+  const words = asked(typed);
+  if (!words) return [];
+  const { text, run, first, runsOf } = lettersOf(label);
+  if (words.length > 1 && first(words) === -1) {
     const starts = [...text.matchAll(PARTS)].map((match) => match.index);
     if (starts.map((i) => [...text.slice(i)][0]).join('').startsWith(words)) return starts.slice(0, [...words].length).map((i) => run([...text.slice(i)][0]!, i));
   }
-  const runs = words.split(' ').flatMap((word) => {
-    const place = first(word);
-    return place === -1 ? [] : [run(word, place)];
-  });
-  return runs
-    .sort((a, b) => a[0] - b[0])
-    .reduce<(readonly [number, number])[]>((all, next) => {
-      const last = all.at(-1);
-      if (last && next[0] <= last[1]) all[all.length - 1] = [last[0], Math.max(last[1], next[1])];
-      else all.push(next);
-      return all;
-    }, []);
+  return runsOf(words);
+}
+
+/** The runs in where a row lives, if that is why it answers: of the words typed, those that its name does not have. */
+export function marksBeside(item: Findable, typed: string): readonly Run[] {
+  const words = asked(typed);
+  if (!item.where || !words || scoreOf(item, words, pressed(words)) !== WORDS) return [];
+  const { label } = readOf(item);
+  return lettersOf(item.where).runsOf(words.split(' ').filter((word) => !label.includes(word)).join(' '));
 }
 
 /** What stands under a title: the commands, or what a source has said of the words. */

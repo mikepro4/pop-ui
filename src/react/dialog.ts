@@ -541,7 +541,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
           }),
         )
       : form
-        ? createElement(DialogWindow, { open, home, asked, scrim, layerClass: whole?.layer, props: { ...says, ref: theirRef, className: cx('pu-dialog', whole?.className), 'data-width': whole ? undefined : width }, children: inside })
+        ? createElement(DialogWindow, { open, home, asked, scrim, layerClass: whole?.layer, props: { ...says, ref: theirRef, className: cx('pu-dialog', whole?.className), 'data-width': width }, children: inside })
         : null,
   );
 }

@@ -1077,3 +1077,26 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
     assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
   }
 });
+
+test('the command palette, from dist: how well a row answers is a sum that a server can ask, the palette itself is only its place there, and both are within their ceilings (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  assert.equal(draft.COMMAND_MESSAGES.palette, 'Find');
+  assert.ok(!startsClient(read('react/command-find.js')));
+  assert.ok(draft.scorePaletteItem({ id: 'a', label: 'Bring forward', run() {} }, 'bf') > 0);
+  const registry = draft.defineMenus({ commands: { copy: { label: 'Copy', run() {} } }, menus: { window: ['copy'] }, window: 'window' });
+  const sources = [{ id: 'pages', title: 'Pages', find: () => [{ id: 'home', label: 'Home', run() {} }] }];
+  const html = [false, true].map((open) => renderToString(h(draft.CommandPalette, { open, onOpenChange() {}, registry, sources })));
+  assert.deepEqual(html, Array(2).fill('<span hidden="" data-pu-command-home=""></span>'));
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { scorePaletteItem: 1, CommandPalette: 1 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});

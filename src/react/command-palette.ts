@@ -24,12 +24,13 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  type UIEvent as ReactUIEvent,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { SearchIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Chips, FindBeside } from './chips.ts';
-import { marksIn, standSections, type Part } from './command-find.ts';
+import { marksBeside, marksIn, standSections, type Part, type Run } from './command-find.ts';
 import { useCommandMessages, type CommandMessages } from './command-messages.ts';
 import { useSources, type PaletteItem, type PaletteSource } from './command-sources.ts';
 import { keyboardPoint, lineOf, useContextMenu, type MenuRegistry, type MenuTarget } from './context-menu.ts';
@@ -42,7 +43,7 @@ import { Glyph } from './glyphs.ts';
 import { saidKeys } from './key-format.ts';
 import { keyTiles, useKeyPlatform, usePlatform } from './key-hint.ts';
 import { useKeyMessages } from './keys-messages.ts';
-import { askKeys, isComposed } from './match-keys.ts';
+import { askKeys } from './match-keys.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
@@ -101,6 +102,8 @@ const MOST = 6;
 const SAY_MS = 300;
 /** How long the line that says where a command lives is there (--pu-command-told). */
 const TOLD_MS = 1000;
+/** The room round the rows, kept round the one in hand as the list scrolls to it (--pu-command-inset). */
+const INSET = 6;
 
 /** The registry's commands as rows, each worked out for `had`. Those of a text only while one had the keyboard. */
 function commandsOf(registry: MenuRegistry, had: Element, where: CommandPaletteProps['where'], names: Readonly<Record<string, string>>): Line[] {
@@ -312,7 +315,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
     // The first of a section comes with its title.
     const title = row.previousElementSibling;
     if (title && !title.hasAttribute('data-at')) revealIn(box, title as HTMLElement);
-    revealIn(box, row);
+    revealIn(box, row, INSET);
   };
 
   const copy = (): void => void page().defaultView?.navigator.clipboard?.writeText(stops[at]?.line?.label ?? '').catch(() => undefined);
@@ -346,11 +349,11 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const { nativeEvent: native, repeat } = event;
-    if (event.defaultPrevented || event.target !== field.current || isComposed(native)) return;
+    if (event.defaultPrevented || event.target !== field.current) return;
     const is = askKeys(native, page());
     const walk = (by: 1 | -1): void => void (choices.length && !repeat && setChosen(choices[(choices.indexOf(within) + by + choices.length) % choices.length]!));
     const row = isMenuKey(event) && hand?.line ? drawnAt(at) : null;
-    const nth = choices.findIndex((_, i) => i < 9 && is(`⌘ ${i + 1}`));
+    const nth = choices.findIndex((_, i) => is(`⌘ ${i + 1}`));
     const answer =
       is('Esc') && typed ? () => type('')
       : is('↓') ? () => step(1, repeat)
@@ -412,7 +415,8 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
   // ------------------------------------------------------------------------------------------------ what is drawn
   const optionAt = (key: string): OptionProps => ({ id: idOf(key), at: placeOf.get(key)!, of: stops.length, inHand: hand?.key === key });
   const drawn = (line: Line, key: string, keys = line.keys, otherKeys = line.otherKeys): ReactNode =>
-    h(Row, { key: line.id, ...optionAt(key), line, keys: touch ? undefined : keys, otherKeys, typed: said, byKeys: hand?.key === key && taken.current.byKeys, touch });
+    // (The letters are marked where they found a row. The line that is always last was not found.)
+    h(Row, { key: line.id, ...optionAt(key), line, keys: touch ? undefined : keys, otherKeys, typed: key === TRAIL ? '' : said, byKeys: hand?.key === key && taken.current.byKeys, touch });
   const panel = h(
     'div',
     {
@@ -495,7 +499,12 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
       },
       h(
         'div',
-        { ref: rows, className: 'pu-command__rows' },
+        {
+          ref: rows,
+          className: 'pu-command__rows',
+          // Written to it, and not drawn anew.
+          onScroll: ({ currentTarget: box }: ReactUIEvent<HTMLElement>) => void box.toggleAttribute('data-scrolled', box.scrollTop > 0),
+        },
         sections.map((one) => {
           const titled = `${idOf(one.id)}-title`;
           return h(
@@ -550,22 +559,35 @@ type RowProps = OptionProps & {
   touch: boolean;
 };
 
+/** A text with its runs marked. */
+function marked(text: string, runs: readonly Run[]): ReactNode[] {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [from, to] of runs) {
+    out.push(text.slice(at, from), h('span', { key: from, className: 'pu-command__letters' }, text.slice(from, to)));
+    at = to;
+  }
+  return [...out, text.slice(at)];
+}
+
 const Row = memo(function Row({ line, keys, otherKeys, typed, byKeys, touch, ...option }: RowProps): JSX.Element {
   const { label, where, icon, picture, hue, disabled, danger, checked } = line;
   const platform = usePlatform();
   const names = useKeyMessages();
   const why = typeof disabled === 'string' ? disabled : undefined;
-  const written: ReactNode[] = [];
-  let from = 0;
-  for (const [start, end] of marksIn(label, typed)) {
-    written.push(label.slice(from, start), h('span', { key: start, className: 'pu-command__letters' }, label.slice(start, end)));
-    from = end;
-  }
-  const named = h('span', { className: 'pu-command__label', dir: 'auto' }, ...written, label.slice(from));
+  // A window narrower than its row cuts it: found as it is taken in hand, and then the whole of it is its tooltip.
+  const box = useRef<HTMLDivElement | null>(null);
+  const [cut, setCut] = useState(false);
+  useBrowserLayoutEffect(() => {
+    if (option.inHand && !touch) setCut([...box.current!.querySelectorAll('.pu-command__label, bdi')].some((words) => words.scrollWidth > words.clientWidth));
+  }, [option.inHand, label, where, touch]);
+  const tip = touch ? undefined : cut ? { label, more: [where, why].filter((words) => words !== undefined) } : why ? { label: why } : undefined;
+  const named = h('span', { className: 'pu-command__label', dir: 'auto' }, ...marked(label, marksIn(label, typed)));
   const reason = why ? h('span', { id: `${option.id}-why`, className: 'pu-command__why', hidden: !touch, dir: 'auto' }, why) : null;
   const row = h(
     'div',
     {
+      ref: box,
       ...optionOf(option),
       'aria-label': [label, keys && saidKeys(keys, platform, otherKeys, names), where].filter(Boolean).join(', '),
       'aria-disabled': Boolean(disabled) || undefined,
@@ -579,9 +601,9 @@ const Row = memo(function Row({ line, keys, otherKeys, typed, byKeys, touch, ...
     // Under a finger nothing shows on rest: why it is off stands under its name.
     touch && reason ? h('span', { className: 'pu-command__text' }, named, reason) : named,
     checked ? h('span', { className: 'pu-command__tick', 'aria-hidden': true }, h(Glyph, { name: 'check' })) : null,
-    where ? h('span', { className: 'pu-command__where', dir: 'auto' }, where) : null,
+    where ? h('span', { className: 'pu-command__where' }, h('bdi', null, ...marked(where, typed ? marksBeside(line, typed) : NONE))) : null,
     keys ? h(KeyTiles, { keys, other: otherKeys, className: 'pu-command__keys' }) : null,
     touch ? null : reason,
   );
-  return why && !touch ? h(Tooltip, { label: why, kind: 'label', side: 'end', ...(option.inHand ? (byKeys ? { open: true } : {}) : { open: false }), children: row }) : row;
+  return tip ? h(Tooltip, { ...tip, kind: 'label', side: 'end', fallback: 'bottom', ...(option.inHand ? (byKeys ? { open: true } : {}) : { open: false }), children: row }) : row;
 });

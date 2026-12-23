@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
-import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+import { PRELUDE, SCOPES, THEMES, blockOf, colourOf, context } from '../../scripts/styles/contrast.ts';
+import { contrast, over } from '../../scripts/styles/colour.ts';
 
 const sheets = loadSheets();
 const forced = '@media (forced-colors: active)';
@@ -22,6 +23,7 @@ function reader(file: string) {
   return (where: string, prop: string, under?: string): string | undefined => at(where, under).flatMap((b) => b.decls).findLast((d) => d.prop === prop)?.value;
 }
 const decl = reader('command-palette');
+const script = readFileSync(new URL('../react/command-palette.ts', import.meta.url), 'utf8');
 
 test('every scope sets the measures: 112 px down, a field of 52 px and rows of 34; under a finger 56 and 48', () => {
   const want = { compact: ['112px', '52px', '34px'], comfortable: ['112px', '52px', '34px'], touch: ['16px', '56px', '48px'] } as const;
@@ -63,8 +65,68 @@ test('a row is one line, cut at its end; in hand and pressed it has the fills of
   assert.deepEqual([decl('.pu-command__why', 'white-space'), decl('.pu-command__why', 'overflow-wrap'), decl('.pu-command__why', 'overflow')], ['normal', 'anywhere', undefined]);
 });
 
+test('the names stand on one line: one with no icon of its own under the others; the tick stands by the name it is of', () => {
+  const icon = decl('.pu-command__icon', 'width');
+  const [start, gap] = [decl('.pu-command__row', 'padding-inline'), decl('.pu-command__row', 'gap')];
+  assert.deepEqual([icon, start, gap], ['var(--pu-command-icon)', '8px', '10px']);
+  assert.equal(decl('.pu-command__all[data-icons] .pu-command__row:not(:has(> .pu-command__icon))', 'padding-inline-start'), 'calc(var(--pu-command-icon) + 18px)');
+  const ticked = '.pu-command__row[aria-checked="true"] > :is(.pu-command__label, .pu-command__text)';
+  assert.deepEqual([decl(ticked, 'flex-grow'), decl('.pu-command__tick', 'margin-inline-end')], ['0', 'auto']);
+});
+
+test('where there is too little room, where it lives gives way first, down to two fifths of the row; then the name; its keys never', () => {
+  // The least width that a flexed box has by itself is the smaller of its width and its words'.
+  assert.deepEqual([decl('.pu-command__where', 'flex'), decl('.pu-command__where', 'width'), decl('.pu-command__where', 'min-width'), decl('.pu-command__where', 'overflow')], ['0 1000000 max-content', '40%', undefined, undefined]);
+  assert.deepEqual([decl('.pu-command__where > bdi', 'display'), decl('.pu-command__where > bdi', 'overflow'), decl('.pu-command__where > bdi', 'text-overflow')], ['block', 'hidden', 'ellipsis']);
+  assert.deepEqual([decl('.pu-command__label', 'flex'), decl('.pu-command__text', 'flex'), decl('.pu-command__keys', 'flex')], ['1 1 auto', '1 1 auto', 'none']);
+  const name = '.pu-command-sheet .pu-command__rows .pu-command__label';
+  assert.deepEqual(['white-space', '-webkit-line-clamp', 'overflow-wrap'].map((prop) => decl(name, prop)), ['normal', '3', 'anywhere'], 'under a finger a name goes on to other lines before it is cut');
+});
+
+test('the letters found beside a name read on their mark, in the row in hand too: in the second ink, and in the disabled one where it is off', () => {
+  const quiet = '.pu-command__where .pu-command__letters';
+  assert.equal(decl(quiet, 'color'), 'var(--pu-ink-2)');
+  assert.equal(decl('.pu-command__row[aria-disabled] :is(.pu-command__icon, .pu-command__tick, .pu-command__where, .pu-command__letters, .pu-key-tile)', 'color'), 'var(--pu-ink-off)');
+  for (const theme of THEMES)
+    for (const scope of SCOPES) {
+      const map = context(sheets, theme, scope);
+      const of = (name: string) => colourOf(map, name);
+      const mark = [decl('.pu-command__row[data-marked]', 'background'), decl('.pu-command__letters', 'background')].reduce((ground, fill) => over(of(/--[\w-]+/.exec(fill!)![0]), ground), of('--pu-ground-raised'));
+      assert.ok(contrast(over(of('--pu-ink-2'), mark), mark) >= 4.5, `${theme}, ${scope}`);
+    }
+});
+
+test('what is written in the direction of its own words leaves no room to one side of it: in a page of the other direction that would be the other side', () => {
+  const drawn = [...script.matchAll(/className: '(pu-command\w*)'[^\n{}]*dir: 'auto'/g)].map((match) => match[1]!);
+  for (const part of ['pu-command__label', 'pu-command__within', 'pu-command__title', 'pu-command__why']) assert.ok(drawn.includes(part), part);
+  const { blocks } = sheets.find((s) => s.file === 'components/command-palette.css')!;
+  for (const { path, decls } of blocks) {
+    const last = path.at(-1)!;
+    if (!drawn.some((part) => selectors(last).some((one) => one.endsWith(`.${part}`)))) continue;
+    for (const { prop, value } of decls) {
+      assert.ok(!/^(?:margin|padding|inset)-inline-(?:start|end)$/.test(prop), `${last}: ${prop}`);
+      if (/^(?:margin|padding|inset)-inline$/.test(prop)) assert.ok(!/ (?![^(]*\))/.test(value), `${last}: ${prop}: ${value}`);
+    }
+  }
+});
+
+test('what has scrolled up under the chips goes under a line; the row in hand keeps the room round the rows, which the script keeps as it scrolls', () => {
+  assert.equal(decl('.pu-command__chips + .pu-command__list > .pu-command__rows[data-scrolled]', 'box-shadow'), '0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line)');
+  assert.equal(decl('.pu-command__rows', 'box-shadow'), undefined);
+  assert.equal(decl('.pu-command__rows', 'padding'), '0 var(--pu-command-inset) var(--pu-command-inset)');
+  assert.equal(decl('.pu-command__all', '--pu-command-inset'), `${/const INSET = (\d+);/.exec(script)?.[1]}px`);
+});
+
+test('a row still to come has its room at once, and its bar only when the answer takes a moment: a quick one flashes nothing', () => {
+  assert.equal(props(blockOf(sheets, PRELUDE.raw)).get('--pu-command-wait'), '120ms');
+  assert.equal(decl('.pu-command__row[data-coming]', 'animation'), 'pu-command-coming 0s linear var(--pu-command-wait) backwards');
+  const { blocks } = sheets.find((s) => s.file === 'components/command-palette.css')!;
+  const steps = blocks.filter((b) => b.path.includes('@keyframes pu-command-coming')).map((b) => [b.path.at(-1), b.decls.map((d) => `${d.prop}: ${d.value}`).join()]);
+  assert.deepEqual(steps, [['from', 'opacity: 0']]);
+});
+
 test('where a command lives is told for as long as the script keeps the line, takes no press and is under whatever the command opens', () => {
-  const kept = /const TOLD_MS = (\d+);/.exec(readFileSync(new URL('../react/command-palette.ts', import.meta.url), 'utf8'))?.[1];
+  const kept = /const TOLD_MS = (\d+);/.exec(script)?.[1];
   assert.equal(props(blockOf(sheets, PRELUDE.raw)).get('--pu-command-told'), `${kept}ms`);
   assert.equal(decl('.pu-command__told', 'animation'), 'pu-command-told var(--pu-command-told) linear both');
   assert.deepEqual([decl('.pu-command__told', 'pointer-events'), decl('.pu-command__told', 'z-index')], ['none', 'calc(var(--pu-z-modal) - 1)']);
@@ -76,4 +138,6 @@ test('in a contrast theme the row in hand, the section it is narrowed to and the
   assert.equal(decl('.pu-command__within', 'outline', forced), '1px solid CanvasText');
   assert.equal(decl('.pu-command__letters', 'text-decoration', forced), 'underline');
   assert.equal(decl('.pu-command__row[aria-disabled]', 'color', forced), 'GrayText');
+  // A shadow is not drawn there: the lines at the field and at the last row are.
+  for (const [part, side] of [['.pu-command__find', 'bottom'], ['.pu-command__trail', 'top']]) assert.equal(decl(part!, 'background', forced), `linear-gradient(CanvasText, CanvasText) ${side} / 100% 1px no-repeat`);
 });

@@ -107,6 +107,34 @@ test('an answer to words that are no longer typed is dropped, whichever comes fi
   assert.deepEqual(listed(), ['Pages: Home again']);
 });
 
+test('the same words again are not asked again; one that is given up for newer words has not failed', async () => {
+  const pages = slow('pages', 'Pages');
+  shown(pages.source);
+  await typeInto(field(), 'h');
+  await typeInto(field(), 'ho');
+  await typeInto(field(), 'ho ');
+  assert.deepEqual(pages.asked.map(({ words }) => words), ['', 'h', 'ho']);
+  // As a request does that is called off when the next one goes out.
+  await pages.asked[1]!.fail();
+  assert.deepEqual([listed(), told], [['Pages: · · ·'], []]);
+  await pages.asked[2]!.give('Home');
+  assert.deepEqual(listed(), ['Pages: Home']);
+});
+
+test('while they come, nothing is in hand, the line that is always last neither: ↵ runs nothing by chance; it is once they have nothing', async () => {
+  const pages = slow('pages', 'Pages');
+  mount(h(Page, { sources: () => [pages.source], trailing: (words) => ({ id: 'ask', label: `Search for ${words}`, run: () => void log.push(`ask ${words}`) }) }));
+  await typeInto(field(), 'ho');
+  assert.equal(inHand(), '');
+  type(ENTER);
+  assert.deepEqual(log, []);
+  await pages.asked[1]!.give();
+  assert.equal(inHand(), 'Search for ho');
+  await typeInto(field(), 'hom');
+  await pages.asked[2]!.give('Home');
+  assert.equal(inHand(), 'Home');
+});
+
 test('what it said of the words before stands meanwhile, as far as it answers the new ones: it does not blink at each letter', async () => {
   const pages = slow('pages', 'Pages');
   shown(pages.source);
@@ -192,6 +220,23 @@ test('a source that fails has one line in its place, which asks it again; the ot
   await pages.asked[1]!.give('Home');
   assert.deepEqual(listed(), ['Files: A file', 'Layers: Title', 'Pages: Home']);
   assert.ok(doc.activeElement === field());
+});
+
+test('one that fails at once stands after those that answer, however well it had answered before', async () => {
+  let breaks = false;
+  const layers: PaletteSource = {
+    id: 'layers',
+    title: 'Layers',
+    find: () => {
+      if (breaks) throw new Error('layers');
+      return [row('Title')];
+    },
+  };
+  shown(layers, quick('files', 'Files', 'A title'));
+  breaks = true;
+  await typeInto(field(), 'ti');
+  assert.deepEqual(listed(), ['Files: A title', 'Layers: Layers could not be searched']);
+  assert.equal(inHand(), 'A title');
 });
 
 test('that a source failed is said with the count, once typing rests; and it is the row in hand where there is nothing else', async () => {

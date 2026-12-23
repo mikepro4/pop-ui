@@ -1,8 +1,9 @@
 // The command palette under a finger: a full sheet, its field at the top, rows that say where they live or why they are off, a cross
 // in place of the Esc tile, and no keys.
-import { dom } from './dom.test-helper.ts';
+import { dom, frame, pointer } from './dom.test-helper.ts';
 import { typeInto } from './consumers.test-helper.ts';
 import { cleanup, fire, mount, press } from './render.test-helper.ts';
+import { type } from './typist.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
@@ -107,7 +108,33 @@ test('a row that is off says why under its name, and once more as it is pressed:
   press(row);
   await pass(1000);
   assert.equal(said(), 'Choose a layer first');
+  // Nor by the arrows of a keyboard beside a tablet.
+  type(field(), ['', 'ArrowUp', 'ArrowUp']);
+  assert.ok(row.hasAttribute('data-marked'));
+  await pass(1000);
   assert.ok(log.length === 0 && sheet.isConnected && q('[role="tooltip"]') === null);
+});
+
+test('pulled down past its middle the sheet closes; let go before that, it is as tall as it was', async () => {
+  const sheet = await opened();
+  const grab = q('.pu-sheet__grab');
+  const tall = parseFloat(sheet.style.getPropertyValue('--pu-sheet-h'));
+  assert.ok(tall > 300);
+  const pull = async (by: number): Promise<void> => {
+    act(() => pointer(grab, 'pointerdown', 200, { y: 100, pointerType: 'touch', pointerId: 7 }));
+    for (const y of [120, 100 + by]) {
+      act(() => pointer(grab, 'pointermove', 200, { y, pointerType: 'touch', pointerId: 7 }));
+      await act(async () => frame());
+    }
+    // The finger rests before it is lifted.
+    for (const until = performance.now() + 120; performance.now() < until; ) await new Promise(setImmediate);
+    act(() => pointer(grab, 'pointerup', 200, { y: 100 + by, pointerType: 'touch', pointerId: 7, buttons: 0 }));
+    await pass(1000);
+  };
+  await pull(tall * 0.4);
+  assert.deepEqual([sheet.isConnected, sheet.style.getPropertyValue('--pu-sheet-h')], [true, `${tall}px`]);
+  await pull(tall * 0.6);
+  assert.ok(q('.pu-command-sheet') === null);
 });
 
 test('a finger held on a row opens its two lines, of that row; the chips are a finger’s too', async () => {

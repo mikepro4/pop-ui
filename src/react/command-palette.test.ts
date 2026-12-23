@@ -102,10 +102,11 @@ const said = (): string => doc.querySelector('[data-pop-ui-announcer]')?.textCon
 const isOn = (element: Element | null): boolean => doc.activeElement === element;
 /** The page as a Mac has it, with nothing left of what was mounted before. */
 const afresh = (): void => (cleanup(), doc.documentElement.setAttribute('data-os', 'mac'));
-/** A key pressed and let go, or held on. */
-function type(target: Element, key: Press, more: { repeat?: boolean } = {}): KeyboardEvent {
-  const event = send(target, key, more);
-  if (!more.repeat) send(doc.activeElement ?? doc.body, key, { up: true });
+/** A key pressed, held for so many repeats, which go where the keyboard is by then, and let go. */
+function type(target: Element, key: Press, held = 0): KeyboardEvent {
+  const event = send(target, key);
+  for (let i = 0; i < held; i += 1) send(doc.activeElement ?? doc.body, key, { repeat: true });
+  send(doc.activeElement ?? doc.body, key, { up: true });
   return event;
 }
 const pass = (ms: number): Promise<void> => act(async () => mock.timers.tick(ms));
@@ -118,6 +119,8 @@ const ENTER = ['', 'Enter', 'Enter'] as const;
 const DOWN = ['', 'ArrowDown', 'ArrowDown'] as const;
 const UP = ['', 'ArrowUp', 'ArrowUp'] as const;
 const TAB = ['', 'Tab', 'Tab'] as const;
+const BACK = ['', 'Backspace', 'Backspace'] as const;
+const LAST = ['⌘', 'Enter', 'Enter'] as const;
 const over = (element: Element, more: PointerEventInit = {}): void => fire(element, new dom.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 1, movementX: 1, ...more }));
 
 /** The page, with the palette opened by its key from what has the id. */
@@ -170,10 +173,8 @@ test('its key is Ctrl K off a Mac, any other that is given, or none', () => {
 test('Esc empties the field, and again closes it; held, it is one Esc. A press on the scrim closes it at once', async () => {
   const had = opened();
   await typeInto(field(), 'ali');
-  type(field(), ESC);
-  assert.ok(palette() !== null && field().value === '');
-  type(field(), ESC, { repeat: true });
-  assert.ok(palette() !== null, 'the same press, held, does not go on to close it');
+  type(field(), ESC, 3);
+  assert.ok(palette() !== null && field().value === '', 'the same press, held, does not go on to close it');
   type(field(), ESC);
   assert.ok(palette() === null);
   same(doc.activeElement, had);
@@ -287,7 +288,8 @@ test('one that is off comes last and says why, at rest under the pointer and at 
   assert.equal(labels().at(-1), 'Delete it');
   const row = rowOf('Delete it');
   assert.equal(row.getAttribute('aria-disabled'), 'true');
-  assert.equal(q(`[id="${row.getAttribute('aria-describedby')}"]`).textContent, 'Choose a layer first');
+  const why = q(`[id="${row.getAttribute('aria-describedby')}"]`);
+  assert.ok(why.textContent === 'Choose a layer first' && why.hidden, 'a reader’s: at a desk it is not written in the row');
   type(field(), UP);
   assert.equal(inHand(), 'Delete it');
   assert.equal(q('[role="tooltip"]').textContent, 'Choose a layer first');
@@ -300,6 +302,26 @@ test('one that is off comes last and says why, at rest under the pointer and at 
   assert.ok(palette() !== null && log.length === 0);
   type(field(), UP);
   assert.ok(q('[role="tooltip"]') === null, 'gone with the hand');
+});
+
+test('a row that a narrow window cuts is read whole in its tooltip, at once by the arrows; where it lives and why it is off with it', async () => {
+  const proto = dom.HTMLElement.prototype;
+  const had = Object.getOwnPropertyDescriptor(proto, 'scrollWidth');
+  // What is written in capitals is wider than its room.
+  Object.defineProperty(proto, 'scrollWidth', { configurable: true, get(this: HTMLElement) { return /^[A-Z ]+$/.test(this.textContent ?? '') ? 400 : 0; } });
+  try {
+    const layers: PaletteItem[] = [['Whole', 'Layer'], ['A LONG NAME', 'Layer'], ['Short', 'A LONG PLACE'], ['A LONG NAME OFF', 'Layer']].map(([label, where], i) => ({ id: label!, label: label!, where: where!, ...(i === 3 ? { disabled: 'It is locked' } : {}), run: () => {} }));
+    opened({ registry: null, sources: [{ id: 'layers', title: 'Layers', find: () => layers }] });
+    const tip = (): string[] => all('[role="tooltip"] > *').map((line) => line.textContent!);
+    assert.deepEqual(tip(), []);
+    for (const lines of [['A LONG NAME', 'Layer'], ['Short', 'A LONG PLACE'], ['A LONG NAME OFF', 'Layer', 'It is locked'], []]) {
+      type(field(), DOWN);
+      assert.deepEqual(tip(), lines);
+    }
+  } finally {
+    if (had) Object.defineProperty(proto, 'scrollWidth', had);
+    else delete (proto as { scrollWidth?: number }).scrollWidth;
+  }
 });
 
 test('a command turned off since the palette opened is not run: it says why, and is shown off', async () => {
@@ -381,16 +403,43 @@ test('nothing runs under an open palette: it waits for an application that close
   type(field(), DOWN);
   await act(async () => closes!());
   assert.equal(log.length, 1, 'what was pressed next is another matter');
+
+  type(q('#Title'), K);
+  await typeInto(field(), 'dup');
+  type(field(), ENTER);
+  press(q('.pu-command__title'));
+  await act(async () => closes!());
+  assert.equal(log.length, 1, 'with the pointer too');
+});
+
+test('held, a key that runs is one press: an application that has not closed it yet is asked once', async () => {
+  const asks: boolean[] = [];
+  opened({ tell: (set, next) => (next ? set(true) : asks.push(next)), trailing: (words) => ({ id: 'ask', label: `Search for ${words}`, run: () => {} }) });
+  await typeInto(field(), 'dup');
+  type(field(), ENTER, 3);
+  assert.equal(asks.length, 1);
+  type(field(), LAST, 3);
+  assert.equal(asks.length, 2);
 });
 
 test('an application that draws it only while it is open runs what was chosen all the same', async () => {
-  const had = opened({ only: true, start: true }, 'Title');
+  opened({ only: true, start: true }, 'Title');
   await typeInto(field(), 'dup');
   type(field(), ENTER);
   assert.ok(palette() === null);
   assert.equal(log.length, 1);
   assert.match(log[0]!, /^duplicate on .*, closed$/);
-  void had;
+  // And one that takes it away a moment after it was asked to.
+  let closes!: () => void;
+  afresh();
+  opened({ only: true, start: true, tell: (set, next) => (next ? set(true) : (closes = () => set(false))) }, 'Title');
+  await typeInto(field(), 'dup');
+  type(field(), ENTER);
+  assert.equal(log.length, 1);
+  act(() => closes());
+  assert.ok(palette() === null);
+  await pass(1);
+  assert.equal(log.length, 2);
 });
 
 // ------------------------------------------------------------------------------------------------ what it finds
@@ -406,6 +455,16 @@ test('“ali” puts Align left first, “bf” Bring forward; what was run late
   assert.equal(inHand(), 'Align right');
 });
 
+test('a row found by what stands beside its name says so: the letters are marked there, under every row that is called so', async () => {
+  const layers = ['Glow', 'Shadow'].map((label): PaletteItem => ({ id: label, label, where: label === 'Glow' ? 'Shape' : 'Light', run: () => {} }));
+  opened({ sources: [{ id: 'layers', title: 'Layers', find: () => layers }] });
+  const marks = (): string[] => rows().map((row) => `${wordsOf(row)}: ${[...row.querySelectorAll('.pu-command__letters')].map((one) => `${one.closest('.pu-command__where') ? 'beside ' : ''}${one.textContent}`).join()}`);
+  await typeInto(field(), 'sha');
+  assert.deepEqual(marks(), ['Shadow: Sha', 'Glow: beside Sha']);
+  await typeInto(field(), 'p');
+  assert.ok(!labels().includes('Glow'), 'one letter is asked of names');
+});
+
 test('before anything is typed: what was run lately, else the first commands', () => {
   opened({ recent: ['left', 'duplicate', 'gone'] });
   assert.deepEqual(listed(), ['Recent: Align left, Duplicate']);
@@ -416,6 +475,8 @@ test('before anything is typed: what was run lately, else the first commands', (
 
 test('nothing found is one quiet line, said once typing has rested', async () => {
   opened();
+  await pass(1000);
+  assert.equal(said(), '', 'as it opens a reader has its name and the row in hand to say');
   await typeInto(field(), 'zz');
   assert.equal(q('.pu-command__none').textContent, 'Nothing found for “zz”');
   assert.equal(field().getAttribute('aria-expanded'), 'false');
@@ -477,11 +538,12 @@ test('⌫ in an empty field goes back to all; held on from the words, it does no
   opened({ sources: SOURCES });
   type(field(), TAB);
   await typeInto(field(), 'a');
-  assert.ok(!type(field(), ['', 'Backspace', 'Backspace']).defaultPrevented);
+  assert.ok(!send(field(), BACK).defaultPrevented);
   await typeInto(field(), '');
-  type(field(), ['', 'Backspace', 'Backspace'], { repeat: true });
+  for (const _ of [1, 2]) send(field(), BACK, { repeat: true });
+  send(field(), BACK, { up: true });
   assert.ok(q('.pu-command__within') !== null);
-  type(field(), ['', 'Backspace', 'Backspace']);
+  type(field(), BACK);
   assert.ok(q('.pu-command__within') === null);
 });
 
@@ -496,12 +558,13 @@ test('the line that is always last: while words are typed, run by ⌘ ↵ from a
   const trailing = (words: string): PaletteItem => ({ id: 'ask', label: `Search for “${words}”`, run: () => log.push(`ask ${words}`) });
   const had = opened({ trailing });
   assert.ok(!labels().some((label) => label.startsWith('Search')));
-  type(field(), ['⌘', 'Enter', 'Enter']);
+  type(field(), LAST);
   assert.ok(palette() !== null && log.length === 0);
   await typeInto(field(), 'ali');
   assert.deepEqual(labels(), ['Align left', 'Align right', 'Search for “ali”']);
   assert.equal(inHand(), 'Align left');
-  type(field(), ['⌘', 'Enter', 'Enter']);
+  assert.deepEqual(rows().map((row) => row.querySelectorAll('.pu-command__letters').length), [1, 1, 0], 'the letters are marked where they found a row');
+  type(field(), LAST);
   assert.deepEqual(log, ['ask ali']);
   assert.ok(palette() === null && isOn(had));
   type(had, K);
@@ -511,6 +574,19 @@ test('the line that is always last: while words are typed, run by ⌘ ↵ from a
   assert.equal(rowOf('Search for “zz”').getAttribute('aria-label'), 'Search for “zz”, Command Return');
   type(field(), ENTER);
   assert.deepEqual(log, ['ask ali', 'ask zz']);
+});
+
+test('a row that is off is in hand only where nothing else is: before it come the rows of another section, and the line that is always last', async () => {
+  const pages = { id: 'pages', title: 'Pages', find: () => [{ id: 'gone', label: 'Deleted pages', run: () => {} }] };
+  const trailing = (words: string): PaletteItem => ({ id: 'ask', label: `Search for ${words}`, run: () => {} });
+  for (const [props, inhand] of [[{}, 'Delete it'], [{ trailing }, 'Search for del'], [{ sources: [pages], trailing }, 'Deleted pages']] as const) {
+    opened(props, 'opener');
+    await typeInto(field(), 'del');
+    assert.ok(labels().includes('Delete it'));
+    assert.equal(inHand(), inhand);
+    afresh();
+    await pass(1000);
+  }
 });
 
 // ------------------------------------------------------------------------------------------------ the row in hand
@@ -525,16 +601,53 @@ test('↑ and ↓ go through every row and round; held, they stop at the ends; t
   type(field(), DOWN);
   assert.equal(active(), every[1]);
   assert.equal(inHand(), every[1]);
-  type(field(), UP);
-  type(field(), UP, { repeat: true });
+  type(field(), UP, 3);
   assert.equal(active(), every[0], 'held');
   type(field(), UP);
   assert.equal(active(), every.at(-1));
-  type(field(), DOWN, { repeat: true });
-  assert.equal(active(), every.at(-1), 'held');
   type(field(), DOWN);
   assert.equal(active(), every[0]);
+  type(field(), DOWN, every.length + 3);
+  assert.equal(active(), every.at(-1), 'held');
   assert.ok(isOn(field()));
+});
+
+test('the list follows the row in hand, with the room round the rows, and the first of a section with its title; new words are read from the top', async () => {
+  opened({ sources: SOURCES });
+  const box = q('.pu-command__rows');
+  // A list 120 px tall, its titles of 28 px and its rows of 34 one under the other.
+  const HEIGHT = 120;
+  Object.defineProperty(box, 'offsetHeight', { value: HEIGHT });
+  box.getBoundingClientRect = () => ({ top: 0, bottom: HEIGHT, height: HEIGHT }) as DOMRect;
+  let y = 0;
+  for (const one of box.querySelectorAll<HTMLElement>('.pu-command__title, .pu-command__row')) {
+    const [top, height] = [y, one.matches('.pu-command__title') ? 28 : 34];
+    one.getBoundingClientRect = () => ({ top: top - box.scrollTop, bottom: top + height - box.scrollTop, height }) as DOMRect;
+    y += height;
+  }
+  const [first, second, third] = labels();
+  type(field(), DOWN);
+  assert.deepEqual([inHand(), box.scrollTop], [second, 0], 'it is there already');
+  type(field(), DOWN);
+  assert.deepEqual([inHand(), box.scrollTop], [third, 28 + 3 * 34 + 6 - HEIGHT]);
+  type(field(), UP);
+  type(field(), UP);
+  assert.deepEqual([inHand(), box.scrollTop], [first, 0]);
+  type(field(), UP);
+  assert.equal(box.scrollTop, y + 6 - HEIGHT, 'round to the last');
+  const scrolled = (): boolean => (fire(box, new dom.Event('scroll')), box.hasAttribute('data-scrolled'));
+  assert.ok(scrolled());
+  await typeInto(field(), 'l');
+  assert.equal(box.scrollTop, 0);
+  assert.ok(!scrolled());
+});
+
+test('a key pressed on a section’s chip, where a reader’s cursor may be, is the chip’s: no row is run', () => {
+  opened({ sources: SOURCES });
+  const chip = all('[role="radio"]')[2]!;
+  act(() => chip.focus());
+  type(chip, ENTER);
+  assert.ok(palette() !== null && log.length === 0);
 });
 
 test('the pointer takes the row it moves to, not one that comes under it; new words put the best row in hand again', async () => {
@@ -561,7 +674,7 @@ test('a press runs the row; ↵ held from before, or an input method’s, runs n
   await typeInto(field(), 'dup');
   const composing = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', code: 'Enter', isComposing: true });
   fire(field(), composing);
-  type(field(), ENTER, { repeat: true });
+  send(field(), ENTER, { repeat: true });
   assert.ok(palette() !== null && log.length === 0);
   press(rowOf('Duplicate'));
   assert.deepEqual(log, ['duplicate on Title, Title in hand, closed']);
@@ -576,6 +689,8 @@ test('a right click on a row, and ⇧ F10 for the one in hand, open its own two 
     assert.ok(rightClick(rowOf('Align right')).defaultPrevented);
     const lines = (): string[] => all('[role="menuitem"] .pu-menu__word').map((one) => one.textContent!);
     assert.deepEqual(lines(), ['Run', 'Copy its name']);
+    over(rowOf('Align left'));
+    assert.equal(inHand(), 'Align right', 'the row that its menu is of, whatever the pointer crosses on its way there');
     press(all('[role="menuitem"]')[1]!);
     await settle();
     assert.equal(clip, 'Align right');
@@ -608,6 +723,11 @@ test('in the field a right click opens the text’s own menu, with a provider an
   opened({ provided: false });
   assert.ok(contextMenuOn(q('.pu-command__title')).defaultPrevented);
   assert.equal(all('[role="menuitem"]').length, 0);
+  for (const pointerType of ['touch', 'pen']) {
+    const held = Object.assign(new dom.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 0 }), { pointerType });
+    fire(field(), held);
+    assert.ok(!held.defaultPrevented && all('[role="menuitem"]').length === 0, `${pointerType}: the system’s own, to choose and to paste with`);
+  }
 });
 
 function contextMenuOn(target: Element): MouseEvent {

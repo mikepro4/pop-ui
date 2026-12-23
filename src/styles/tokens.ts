@@ -276,6 +276,7 @@ export const TOKENS = [
   '--pu-command-most-h',
   '--pu-command-radius',
   '--pu-command-told',
+  '--pu-command-wait',
   '--pu-ink-rgb',
   '--pu-ground',
   '--pu-ground-sunken',
