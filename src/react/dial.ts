@@ -689,7 +689,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       'div',
       { className: 'pu-dial__scale', style: span !== null && !bring ? { width: `${span}px` } : undefined },
       track ? createElement('div', { className: 'pu-dial__paint', style: { background: track } }) : null,
-      createElement('span', { className: 'pu-dial__dot', 'aria-hidden': true }),
+      resets ? createElement('span', { className: 'pu-dial__dot', 'aria-hidden': true }) : null,
     ),
     createElement('span', { className: 'pu-dial__needle', 'aria-hidden': true }),
   );

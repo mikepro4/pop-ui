@@ -405,6 +405,16 @@ test('nothing to go back to: Reset is off, a double press on the figure sets not
   assert.deepEqual(log.commits.map((c) => [c.value, c.from]), [[40, 37]]);
 });
 
+test('its reset value is marked on the scale by a dot; with nothing to go back to there is none', async () => {
+  const { renderToString } = await import('react-dom/server');
+  for (const [resetValue, dots] of [[37, 1], [NaN, 0]] as const) {
+    assert.equal(renderToString(h(Dial, { label: 'Glow', value: 37, resetValue, min: 0, max: 100, step: 1, onCommit() {} })).includes('pu-dial__dot'), dots === 1, `${resetValue}, the server’s markup`);
+    dial(newLog(), { value: 37, resetValue, min: 0, max: 100 });
+    assert.equal(dom.document.querySelectorAll('.pu-dial__dot').length, dots, `${resetValue}`);
+    cleanup();
+  }
+});
+
 test('disabled: no gesture starts, and minus and plus do nothing', async () => {
   const log = newLog();
   dial(log, { disabled: true });
