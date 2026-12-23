@@ -124,6 +124,19 @@ test('keys that act on rows do nothing while no row is seen; the moment’s own 
   assert.equal(log.keys.length, 1, 'with the rows back it is chosen still, and deleted');
 });
 
+test('a view’s own ruler opens the menu of the timeline’s; what else is in the view has none of it', async () => {
+  const m = open(h(FilmView));
+  const film = m.find('.film')!;
+  const menus = (): Element[] => [...dom.document.querySelectorAll('[role="menu"]')];
+  await act(async () => log.tl!.menuAt(film, 10, 10, 'hold'));
+  assert.equal(menus().length, 0);
+  film.setAttribute('data-pu-strip', '');
+  await act(async () => log.tl!.menuAt(film, 310, 120, 'hold'));
+  assert.equal(menus().length, 1);
+  assert.match(menus()[0]!.textContent!, /Timecode/);
+  assert.equal((menus()[0] as HTMLElement).style.left, '310px', 'at the place it is asked for');
+});
+
 test('a key dragged as a view takes the rows’ place: the drag is cancelled, and its release does nothing', async () => {
   const m = open(null, { defaultZoom: 1 });
   const el = m.find('[data-pu-key="a"]')!;

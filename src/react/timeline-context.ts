@@ -228,6 +228,8 @@ export type TimelineShared = {
    * changes; the function given back ends it (nothing, if another has taken its place meanwhile).
    */
   stand(view: TimelineView): () => void;
+  /** Opens the menu of what was held there as a right click on it does: a view's own ruler has the ruler's. */
+  menuAt(on: Element, x: number, y: number, how: 'keyboard' | 'pointer' | 'hold'): void;
   /** What a view leaves for its return (its zoom, how far along it was), by its own name, for the Timeline's life. */
   kept: Map<string, unknown>;
   /** Where the Timeline is in its document, for parts that write the moment themselves. */
