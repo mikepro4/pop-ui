@@ -332,6 +332,18 @@ test('nothing moves under a press held on what is said, and what came is caught 
   dom.dispatchEvent(new dom.FocusEvent('blur'));
   s.frame(20);
   assert.equal(s.left(), 0);
+
+  // A finger that the browser takes for a scroll: nothing is written into that, and if it goes nowhere the end comes after it.
+  pointer(last, 'pointerdown', 10, { pointerType: 'touch' });
+  word(s);
+  s.frame();
+  s.written();
+  pointer(last, 'pointercancel', 10, { pointerType: 'touch' });
+  s.frame(3);
+  assert.deepEqual(s.written(), []);
+  mock.timers.tick(200);
+  s.frame(20);
+  assert.equal(s.left(), 0);
 });
 
 test('a glide under way stops at a press and goes on after it', () => {
@@ -396,8 +408,11 @@ test('the page goes somewhere in the very frame in which what is above changes: 
     const s = stage([300, 300, 300, 300, 300, 300], { anchors });
     s.scroll(-700);
     s.frame(2);
-    s.scroller.scrollTop = 350;
-    s.grow(s.content.lastElementChild as HTMLElement, 90);
+    // In the frame's own time, so that what is laid out anew is told before the scroll is.
+    dom.requestAnimationFrame(() => {
+      s.scroller.scrollTop = 350;
+      s.grow(s.content.lastElementChild as HTMLElement, 90);
+    });
     s.frame(3);
     assert.equal(s.top(), 350, anchors ? 'anchored' : 'not anchored');
     // And it is what they read from there on.
@@ -407,6 +422,31 @@ test('the page goes somewhere in the very frame in which what is above changes: 
     s.frame(3);
     assert.equal(read.getBoundingClientRect().top, stood);
   }
+});
+
+test('let go of, what is read is held from that moment; followed again, it is forgotten', () => {
+  const s = stage(undefined, { anchors: false });
+  s.talk.letGo();
+  const read = s.content.children[2]!;
+  const stood = read.getBoundingClientRect().top;
+  s.grow(s.content.children[0] as HTMLElement, 60);
+  s.frame(2);
+  assert.equal(read.getBoundingClientRect().top, stood);
+
+  // Up a little and at rest there, it is the end again, and goes on to be.
+  const again = stage(undefined, { anchors: false });
+  again.scroll(-30);
+  again.frame();
+  mock.timers.tick(200);
+  word(again, 100);
+  again.frame(20);
+  assert.deepEqual([again.left(), again.talk.now().following], [0, true]);
+  again.written();
+  // The next hand that goes up is not put back to what was read then.
+  wheel(again.scroller, { deltaY: -8 });
+  word(again);
+  again.frame();
+  assert.deepEqual(again.written(), []);
 });
 
 test('where a browser scrolls by whole pixels the fractions do not add up: what is read stays within one, however often what is above it changes', () => {

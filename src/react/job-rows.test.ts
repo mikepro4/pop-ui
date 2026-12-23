@@ -160,7 +160,15 @@ test('a job that changes its state under a press does not turn it into the next 
   act(() => pointer(button, 'pointerdown', 300, { y: 20 }));
   m.render(tree('making'));
   click({ detail: 1 });
-  assert.deepEqual(heard, ['do', 'do', 'stop']);
+  assert.deepEqual(heard.splice(0), ['do', 'do', 'stop']);
+  // Down on Stop, and let go of elsewhere: nothing of that is remembered for the next press.
+  act(() => button.focus());
+  act(() => key(button, 'keydown', ' '));
+  act(() => button.blur());
+  m.render(tree('failed', 'Try again'));
+  mock.timers.tick(1000);
+  click({ detail: 0 });
+  assert.deepEqual(heard, ['do']);
 });
 
 test('the second press of a double press, and a held ↵, do not press what came in its place', () => {

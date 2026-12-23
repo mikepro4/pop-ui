@@ -421,6 +421,7 @@ test('and by the keyboard: Space held over the change, or pressed a moment after
   act(() => key(button, 'keydown', ' '));
   t.give([{ ...done, undone: true }]);
   mock.timers.tick(700);
+  act(() => void button.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: ' ', repeat: true })));
   act(() => key(button, 'keyup', ' '));
   click();
   assert.deepEqual(t.taken(), []);
