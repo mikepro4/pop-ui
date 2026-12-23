@@ -44,6 +44,9 @@ test('no words of a picture are selected by a press or a hold, but for those tha
 
 test('the knob’s stalk goes from the top of the box’s line to the knob’s ring: neither is drawn over', () => {
   assert.equal(decl(selection, '.pu-selection > .pu-turn__stalk', '--pu-turn-from'), 'var(--pu-selection-line)');
-  assert.equal(decl(selection, '.pu-turn__stalk', 'height'), 'calc(var(--pu-turn-stalk) - var(--pu-turn-knob) / 2 - 1.5px - var(--pu-turn-from, 0px))');
+  // From the box itself: the marks of a small one stand away from it, and the knob with them.
+  assert.equal(decl(selection, '.pu-turn__stalk', 'bottom'), 'calc(100% + var(--pu-turn-from, 0px))');
+  assert.equal(decl(selection, '.pu-turn__stalk', 'height'), 'calc(max(50%, var(--pu-selection-stand)) - 50% + var(--pu-turn-stalk) - var(--pu-turn-knob) / 2 - 1.5px - var(--pu-turn-from, 0px))');
+  assert.equal(decl(selection, '.pu-turn__knob', 'bottom'), 'calc(50% + max(50%, var(--pu-selection-stand)) + var(--pu-turn-stalk) - var(--pu-turn-knob) / 2)');
   assert.equal(decl(selection, '.pu-turn__stalk', 'clip-path'), 'inset(0 -0.5px)', 'its dark edges are at its sides alone');
 });

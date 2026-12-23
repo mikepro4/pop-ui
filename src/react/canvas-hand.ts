@@ -206,7 +206,8 @@ export function createHand(read: () => HandGiven, paint: () => void): Hand {
       } else if (due) {
         const { kind, value, leaves, before, until } = due;
         const now = given([...leaves, ...value.ids]);
-        const isTaken = leaves.some((id) => now[id] && !isSameBox(now[id], before[id]!));
+        const taken = given(leaves);
+        const isTaken = leaves.some((id) => taken[id] && !isSameBox(taken[id], before[id]!)) && !watch.isPassing(taken);
         if (isTaken || performance.now() > until) due = null;
         if (isTaken) read().say(kind, value, now);
       }

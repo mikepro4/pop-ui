@@ -822,6 +822,23 @@ test('while the picture is on its way a still well stands in its place', () => {
   assert.ok(!areaOf().hasAttribute('aria-busy') && !areaOf().querySelector('.pu-skeleton-shape'));
 });
 
+test('a picture whose size is not known yet: what is done meanwhile moves no view, and it comes fitted', async () => {
+  for (const nothing of [{ width: 0, height: 0 }, { width: 0, height: 1080 }]) {
+    const { views, set, now } = stage({ frame: nothing, loading: true });
+    turnWheel({ ctrlKey: true, deltaY: -50, x: 400, y: 200 });
+    turnWheel({ deltaX: 40, deltaY: 50, x: 400, y: 200 });
+    await wait(600);
+    await press(areaOf(), '=', { metaKey: true, code: 'Equal' });
+    await wait(600);
+    assert.ok(views.every(([view]) => view.zoom === 1 && view.x === 0.5 && view.y === 0.5), JSON.stringify(views));
+    set({ frame: FRAME, loading: false });
+    await wait(600);
+    isDrawn(FIT, 'it has come');
+    assert.deepEqual(now().view, FIT);
+    cleanup();
+  }
+});
+
 test('a scaled page and a width of half a pixel: the pointer is still where it is', async () => {
   Object.assign(laid.now, { scaleX: 0.5, scaleY: 0.5 });
   const told = stage();

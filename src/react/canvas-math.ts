@@ -79,7 +79,8 @@ export function lookOf(view: View, frame: Size, area: Size): Look {
 
 /** The view a look is: zoom 1 is fitted, x and y the middle shown in shares of the frame. A fitted one is `FIT` itself. */
 export function viewOf(look: Look, frame: Size, area: Size): View {
-  if (isFitted(look, frame, area)) return FIT;
+  // A picture that has no size yet has no middle: what is done to it meanwhile is nothing, and it comes fitted.
+  if (!(frame.width > 0 && frame.height > 0) || isFitted(look, frame, area)) return FIT;
   return {
     zoom: clean(look.scale / fitScale(frame, area)),
     x: clean((area.width / 2 - look.x) / (frame.width * look.scale)),

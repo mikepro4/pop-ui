@@ -150,14 +150,15 @@
   .pu-turn__stalk,
   .pu-turn__knob {
     position: absolute;
-    bottom: calc(50% + max(50%, var(--pu-selection-stand)) + var(--pu-turn-from, 0px));
     left: 50%;
   }
 
-  /* From the box to the knob's ring, over neither: the ring lets through what is under it. Dark at its sides alone. */
+  /* From the box to the knob's ring, over neither: the ring lets through what is under it. Dark at its sides alone. The
+     knob stands as far over a small box as its handles do, and the stalk is as much longer. */
   .pu-turn__stalk {
+    bottom: calc(100% + var(--pu-turn-from, 0px));
     width: 1px;
-    height: calc(var(--pu-turn-stalk) - var(--pu-turn-knob) / 2 - 1.5px - var(--pu-turn-from, 0px));
+    height: calc(max(50%, var(--pu-selection-stand)) - 50% + var(--pu-turn-stalk) - var(--pu-turn-knob) / 2 - 1.5px - var(--pu-turn-from, 0px));
     margin-left: -0.5px;
     clip-path: inset(0 -0.5px);
     background: var(--pu-canvas-select);
@@ -169,8 +170,7 @@
   }
 
   .pu-turn__knob {
-    --pu-turn-from: calc(var(--pu-turn-stalk) - var(--pu-turn-knob) / 2);
-
+    bottom: calc(50% + max(50%, var(--pu-selection-stand)) + var(--pu-turn-stalk) - var(--pu-turn-knob) / 2);
     width: var(--pu-turn-knob);
     height: var(--pu-turn-knob);
     margin-left: calc(var(--pu-turn-knob) / -2);

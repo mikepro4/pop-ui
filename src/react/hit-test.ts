@@ -97,6 +97,8 @@ export function createBoxHitTest(things: readonly BoxThing[], options: BoxHitOpt
     return [...all];
   };
   const boxes = new Map<string, Box | null>();
+  /** What stands in no group, in the list's order: a group whose own box was left out of it where the first thing in it is. */
+  const outer = (): string[] => [...new Set(things.flatMap(({ id, parent }) => (parent === undefined ? [id] : known.has(parent) ? [] : [parent])))];
 
   const hit: Required<HitTest> = {
     at(point, deep, slack) {
@@ -135,8 +137,8 @@ export function createBoxHitTest(things: readonly BoxThing[], options: BoxHitOpt
     nameOf: (id) => known.get(id)?.name ?? '',
     nextOf(id, back) {
       const parent = known.get(id)?.parent;
-      const mates = (parent === undefined ? things.filter((one) => one.parent === undefined) : held.get(parent)!).filter((one) => one.id === id || !(any(one.id, 'locked') || any(one.id, 'hidden')));
-      return mates[mates.findIndex((one) => one.id === id) + (back ? -1 : 1)]?.id ?? null;
+      const mates = (parent === undefined ? outer() : held.get(parent)!.map((one) => one.id)).filter((one) => one === id || !(any(one, 'locked') || any(one, 'hidden')));
+      return mates[mates.indexOf(id) + (back ? -1 : 1)] ?? null;
     },
   };
   return hit;

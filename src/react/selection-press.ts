@@ -88,10 +88,11 @@ export function selectionTakers({ surface, presses, hand, turning, read, sizes, 
       },
     };
   };
-  /** A finger's targets are wider than what is seen of them: the thing beside the box that one of them lies over. */
+  /** A finger's targets, and the places outside the corners, are wider than what is seen of them: the thing beside the
+   *  box that one of them lies over. */
   const beside = (spot: Spot): string | null => {
     const { hit, ids } = read();
-    const id = spot.touch ? pressedThing(hit, spot, ids) : null;
+    const id = spot.touch || gripOf(spot)?.kind === 'zone' ? pressedThing(hit, spot, ids) : null;
     return id !== null && !ids.includes(id) ? id : null;
   };
   const handles: Taker = {

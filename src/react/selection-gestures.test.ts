@@ -400,6 +400,18 @@ test('turned round its middle: whole degrees, tenths with ⌥, steps of fifteen 
   assert.equal(said(), 'Turned to 370 degrees');
 });
 
+test('outside a corner, where it turns: a click takes the thing that lies there, and changes nothing on the ground; a drag turns', async () => {
+  const p = mountPicture('E', { ...PHOTO, turn: true });
+  await click(onPage(at(1221, 179)));
+  assert.deepEqual([p.selected(), p.chosen.length], [['photo'], 0]);
+  // The badge lies under this one.
+  await pull(p, [ZONE, round(MIDDLE, ZONE, 30)]);
+  assert.deepEqual([p.selected(), p.commits[0]!.value.turn], [['photo'], 30]);
+  act(() => p.probe.set({ ...p.probe.value(), photo: box(800, 200, 400, 300) }));
+  await click(onPage(ZONE));
+  assert.deepEqual([p.selected(), p.commits.length], [['badge'], 1]);
+});
+
 test('turned about a point the application names, by steps of its own', async () => {
   const p = mountPicture('E', { ...PHOTO, turn: { step: 45, pivot: at(800, 200) } });
   await pull(p, [ZONE, round(at(800, 200), ZONE, 60), round(at(800, 200), ZONE, 100)], { shiftKey: true });
@@ -749,4 +761,30 @@ test('said once, after the end: where it is, its size, its turn; nothing for wha
   await act(async () => q.probe.tick());
   await wait(60);
   assert.equal(said(), 'Title, 200, 190');
+});
+
+test('an application that draws its inputs late is said when it has come to the end, and nothing of its way there; one with a limit where it stands', async () => {
+  const p = mountPicture('L', TITLE);
+  for (const x of [300, 340, 380, 420]) await (x === 300 ? down(onPage(at(x, 220))) : move(onPage(at(x, 220))));
+  await act(async () => p.probe.tick());
+  await act(async () => p.probe.tick());
+  await move(onPage(at(440, 220)));
+  await move(onPage(at(460, 220)));
+  await up(onPage(at(460, 220)));
+  const heard: string[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => p.probe.tick());
+    await wait(60);
+    heard.push(`${p.boxOf('title').x} ${said()}`);
+  }
+  assert.deepEqual(heard.at(-1), '360 Title, 360, 200');
+  assert.ok(heard.every((one) => one.startsWith('360') || one.endsWith(' ')), heard.join(' | '));
+  // Kept to a limit it was on its way past: that is where it stands.
+  cleanup();
+  dom.document.querySelector('[data-pop-ui-announcer]')?.remove();
+  const q = mountPicture('T', TITLE);
+  q.probe.shape = (boxes) => ({ ...boxes, title: { ...boxes.title!, x: Math.min(boxes.title!.x, 240) } });
+  await pull(q, [at(300, 220), at(320, 220), at(340, 220), at(380, 220)]);
+  await wait(60);
+  assert.equal(said(), 'Title, 240, 200');
 });
