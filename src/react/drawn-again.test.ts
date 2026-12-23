@@ -18,6 +18,7 @@ import { Chips } from './chips.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
 import { Dialog } from './dialog.ts';
@@ -140,6 +141,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
   ChoiceTurn: (n) => h(ChoiceTurn, { text: `Three, by light ${n}`, options: OPTIONS, onKeep: () => on(), onPreview: () => on() } as never),
   ColourPicker: (n, ref) => h(ColourPicker, { inline: true, open: true, onOpenChange: on, value: { value: `#2030${10 + n}` }, onCommit: () => on(), ref } as never),
   ColourValue: (n, ref) => h(ColourValue, { label: 'Tint', value: { value: `#2030${10 + n}` }, onCommit: () => on(), ref } as never),
+  CommandPalette: (n) => h(CommandPalette, { open: true, onOpenChange: () => on(), registry: null, sources: [{ id: 's', title: 'Layers', find: () => [{ id: 'a', label: `Glow ${n}`, icon: Icon, run: () => on() }] }], recent: ['a'], trailing: () => null } as never),
   CurveEditor: (_, ref) => h(CurveEditor, { tracks: [{ id: 'o', name: 'Opacity', unit: '%', keys: [{ id: 'a', t: 0, v: 0, ease: 'linear' }, { id: 'b', t: 1, v: 100, ease: 'out' }] }], length: 2, fps: 24, onCommit: () => on(), ref } as never),
   Dial: (n, ref) => h(Dial, { label: 'Glow', value: n, ...value, onCommit: () => on(), ref } as never),
   Dialog: (n, ref) => h(Dialog, { open: true, onOpenChange: () => on(), title: `Item ${n}`, children: 'words', ref } as never),
@@ -207,7 +209,7 @@ const PARTS: Record<string, (n: number, ref: Ref<never>) => ReactElement> = {
 };
 
 /** The parts that take no ref. */
-const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'TopBar'];
+const NO_REF = ['Beats', 'ChoiceTurn', 'ColourPicker', 'CommandPalette', 'FoldStrip', 'JobRows', 'LibraryBrowser', 'Menu', 'TopBar'];
 const said = (el: Element): string => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`;
 const TIMES = 20;
 
