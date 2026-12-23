@@ -11,6 +11,7 @@ import { act, createElement as h, StrictMode, useState, type ReactNode } from 'r
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { AREA, areaOf, click, composed, down, drag, drawnAt, fingers, FITTED, FRAME, layArea, lookFor, move, press, said, turnWheel, up } from './canvas.test-helper.ts';
+import { loadSheets, selectors } from '../../scripts/styles/css.ts';
 import { CanvasView, CanvasViewProvider, useCanvasView, type CanvasViewNow, type CanvasViewProps, type HowSeen } from './canvas-view.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { HoldCommits } from './commit-hold.ts';
@@ -739,9 +740,42 @@ test('a read-out stands outside the view, in a bar, through a provider round bot
   mount(h(CanvasViewProvider, null, h(Bar), h(CanvasView, { frame: FRAME }), null));
   const button = dom.document.querySelector<HTMLElement>('.bar .pu-zoom')!;
   assert.equal(button.textContent, 'Scale, 50%');
+  assert.equal(groundOf(button), 'transparent', 'a quiet button of the bar');
   await press(areaOf(), '0', { metaKey: true });
   await wait(300);
   assert.equal(button.textContent, 'Scale, 100%');
+});
+
+/** How heavy a selector is: its classes, attributes and states, and of what `:is()` and `:not()` hold the heaviest. */
+function weigh(selector: string): number {
+  const flat = selector.replace(/:(?:is|not)\(([^()]*)\)/g, (_, list: string) => '.'.repeat(Math.max(...list.split(',').map(weigh))));
+  return flat === selector ? (selector.match(/[.[:]/g) ?? []).length : weigh(flat);
+}
+
+/** The ground an element comes to in these states, by every sheet: the heavier selector wins, of two as heavy the later. */
+function groundOf(el: Element, ...states: string[]): string | undefined {
+  let won: { weight: number; ground: string } | undefined;
+  for (const { path, decls } of loadSheets().flatMap((sheet) => sheet.blocks)) {
+    const ground = decls.find((d) => d.prop === 'background')?.value;
+    const [layer, ...within] = path;
+    if (!ground || layer !== '@layer pop-ui.components' || within.some((one) => one.startsWith('@'))) continue;
+    for (const selector of selectors(within.reduce((outer, inner) => inner.replaceAll('&', selectors(outer).length > 1 ? `:is(${outer})` : outer)))) {
+      const now = selector.replace(/:(hover|active|focus-visible)/g, (_, state: string) => (states.includes(state) ? ':is(*)' : ':not(*)'));
+      if (!selector.includes('::') && el.matches(now) && weigh(selector) >= (won?.weight ?? 0)) won = { weight: weigh(selector), ground };
+    }
+  }
+  return won?.ground;
+}
+
+test('over the picture the read-out keeps a dark ground under its white number, whatever is done to it: a quiet button’s own does not win', async () => {
+  stage({ beside: h(CanvasView.Zoom, { key: 'zoom' }) });
+  const button = dom.document.querySelector<HTMLElement>('.pu-canvas__corner > .pu-zoom')!;
+  for (const open of [false, true]) {
+    if (open) await act(async () => button.click());
+    assert.equal(button.getAttribute('aria-expanded'), String(open));
+    for (const states of [[], ['hover'], ['active'], ['hover', 'active'], ['focus-visible']])
+      assert.match(groundOf(button, ...states) ?? 'none', /var\(--pu-over-ground\)$/, `${open ? 'open' : 'closed'}, ${states.join(' and ') || 'at rest'}`);
+  }
 });
 
 test('a provider goes round one view: with two in it, it is said while developing', () => {

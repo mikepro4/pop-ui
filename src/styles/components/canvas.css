@@ -114,7 +114,8 @@
     inset-inline-end: var(--pu-edge);
     pointer-events: auto;
 
-    & > .pu-zoom {
+    /* Its tone is named, so that a quiet button's own ground, or none, does not win over this one. */
+    & > .pu-zoom[data-tone] {
       background: var(--pu-over-ground);
       color: var(--pu-over-ink);
 
