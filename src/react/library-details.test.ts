@@ -95,6 +95,7 @@ test('what can be done with it stands at the foot’s end, Add last: in every fo
       const g = got();
       mount(h(Page, { got: g, touch, more: { items: [GLOW], ...form, ...(foot ? { foot } : {}), actions: (it) => [{ id: 'put', label: `Put ${it.name} on “Headline”` }, { id: 'swap', label: 'Replace' }] } }));
       const before = q('.pu-librarybrowser__foot')?.textContent;
+      if (!foot && name !== 'the window') assert.equal(before, undefined, `${name}: no foot over the grid, with nothing to put in it`);
       press(tile(GLOW.id).querySelector<HTMLElement>(touch ? '.pu-librarybrowser__well' : '.pu-librarybrowser__name')!);
       assert.deepEqual(acts().map(word), ['Put Item 1 on “Headline”', 'Replace', 'Add'], name);
       assert.equal(acts().at(-1)!.getAttribute('data-tone'), 'chosen');

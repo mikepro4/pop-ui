@@ -150,6 +150,13 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   /** A press or ↵: add it. ⇧ ↵ adds and keeps the browser open. Answer `false` when nothing was added: nothing is then
    *  shown or said as added. */
   onAdd(item: T, keepOpen: boolean): void;
+  /**
+   * Why a thing cannot be added now, in words ("Choose a layer first"); nothing when it can. Asked of the tiles that are
+   * drawn, each time they are, and again at the press, so it follows what is chosen in the application while the browser is
+   * open. Such a thing is drawn, looked at, played and found as any other. Its Add is off, and says why: at a press on its
+   * tile over the picture, in its details beside Add, in its menu, and in the foot where the keys are.
+   */
+  whyNot?(item: T): string | null | undefined;
   /** The thing that is heard now, by its id, of a kind whose things are heard (its `plays`); null for none. */
   playing?: string | null;
   /**
@@ -234,8 +241,9 @@ const PAD = 16;
 const MARGIN = 240;
 /** Up to this many rows every row is drawn. */
 const ALL_ROWS = 40;
-/** How long an added tile shows its tick. */
+/** How long an added tile shows its tick, and one that cannot be added why. */
 const ADDED_MS = 1000;
+const NOTED_MS = 4000;
 /** A scroll is over this long after its last frame: the grid takes the pointer again. */
 const SCROLL_REST_MS = 120;
 /** A search is said once typing rests this long. */
@@ -520,6 +528,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const [asked, setDetails] = useState<Asked | null>(null);
   const [inHand, setInHand] = useState<{ id: string; scope: string } | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  /** What was asked of a thing and cannot be done now, and why: said where it was asked. */
+  const [noted, setNoted] = useState<{ id: string; why: string } | null>(null);
   const [laid, setLaid] = useState<{ room: number; rule: GridRule }>({ room: 0, rule: RULE });
   const [heights, setHeights] = useState<Heights>(NO_HEIGHTS);
   const bodyEl = useRef<HTMLDivElement | null>(null);
@@ -902,9 +912,27 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if ('key' in by) guardHeldKey(by.nativeEvent);
     else guardSecondPress(by.nativeEvent);
   };
+  /** Why it cannot be added now; null when it can. */
+  const whyNot = (item: T): string | null => (item.coming ? null : latest.current.props.whyNot?.(item) || null);
+  /** Says once why what was just asked of a thing is not done. */
+  const note = (item: T, why: string): void => {
+    setNoted({ id: item.id, why });
+    announce(`${item.name}, ${why}`, doc());
+  };
+  useEffect(() => {
+    if (!noted) return;
+    const timer = setTimeout(() => setNoted(null), NOTED_MS);
+    return () => clearTimeout(timer);
+  }, [noted]);
   const add = (item: T, keepOpen: boolean, by?: ReactMouseEvent | ReactKeyboardEvent): void => {
     if (item.coming) {
       announce(`${item.name}, ${whyComing(item)}`, doc());
+      return;
+    }
+    const why = whyNot(item);
+    if (why) {
+      guardRest(by);
+      note(item, why);
       return;
     }
     const where = doc();
@@ -921,7 +949,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     return () => clearTimeout(timer);
   }, [added]);
   /** One of the application's own, on the thing that is large. A toggle may be pressed again at once. */
-  const act = (action: MenuItem, by: ReactMouseEvent | ReactKeyboardEvent): void => {
+  const act = (item: T, action: MenuItem, by: ReactMouseEvent | ReactKeyboardEvent): void => {
+    if (typeof action.disabled === 'string') note(item, action.disabled);
     if (isOff(action)) return;
     if (action.checked === undefined) guardRest(by);
     action.onSelect?.();
@@ -1113,7 +1142,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       event.preventDefault();
       if (event.repeat) return;
       if (action) {
-        act(action, event);
+        act(open, action, event);
         return;
       }
       if (marks) {
@@ -1274,6 +1303,8 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       canBookmark: Boolean(onBookmark),
       words,
       coming: item.coming ? whyComing(item) : null,
+      why: whyNot(item),
+      noted: noted?.id === item.id && noted.why === whyNot(item),
       lines: props.menu ? props.menu(item) : [],
       renderPicture,
       onFocus: () => {
@@ -1394,18 +1425,22 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     : null;
 
   // The foot: the consumer's own at its start; at its end what can be done with the thing that is large, else, over the
-  // whole window at a desk, the keys of the tile in hand. In a popover and under a finger it is there for the first two.
+  // whole window at a desk, the keys of the tile in hand, or why it cannot be added now. In a popover and under a finger it
+  // is there for the first two.
   const keysSaid = !touch && form === 'window';
   const inRow = activeRow >= 0 ? rows[activeRow] : undefined;
   const its = inRow?.kind === 'items' ? inRow.items.find((item) => item.id === active) : firstOf(rows);
+  const itsWhy = its ? whyNot(its) : null;
   const where = keysSaid || props.foot ? createElement('div', { className: 'pu-librarybrowser__where' }, props.foot) : null;
   const atEnd = open
     ? createElement(DetailsActs, {
         item: open,
         words,
         keys: keysSaid,
+        why: whyNot(open),
+        noted: noted?.id === open.id ? noted.why : null,
         actions: props.actions?.(open) ?? [],
-        onAct: act,
+        onAct: (action: MenuItem, event: ReactMouseEvent) => act(open, action, event),
         ...(props.onLike ? { onLike: () => latest.current.props.onLike?.(open) } : {}),
         onAdd: (event: ReactMouseEvent) => add(open, false, event),
       })
@@ -1413,8 +1448,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       ? createElement(
           'div',
           { className: 'pu-librarybrowser__keys', 'aria-hidden': true },
-          createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }),
-          words.keysAdd,
+          itsWhy ? createElement('span', { className: 'pu-librarybrowser__why' }, itsWhy) : [createElement(KeyTiles, { key: 'add', keys: '↵', className: 'pu-librarybrowser__key' }), words.keysAdd],
           createElement(KeyTiles, { keys: 'Space', className: 'pu-librarybrowser__key' }),
           !its || !plays(its) ? words.keysDetails : playing === its.id ? words.stop : words.listen,
           createElement(KeyTiles, { keys: 'Esc', className: 'pu-librarybrowser__key' }),

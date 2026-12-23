@@ -40,6 +40,8 @@
  *   on now    an even 1.5 px accent ring inside the tile's edge
  *   coming    the picture a well that breathes, the name in ink 3; not pressed
  *   added     the picture darkens and a 24 px tick stands in its middle for a second
+ *   not now   a thing that cannot be added now is drawn as any other, its Add off; asked for, why not stands over its
+ *             picture for four seconds. In the foot that stands in the place of ↵ Add, and in the details beside Add
  */
 
 @layer pop-ui.components {
@@ -564,6 +566,23 @@
     animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
   }
 
+  /* Why a thing cannot be added now, where that was asked: over its picture, or over the whole of a row and of a small
+     start, for four seconds. */
+  .pu-librarybrowser__note {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 4px 8px;
+    border-radius: inherit;
+    background: var(--pu-over-ground);
+    color: var(--pu-over-ink);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+    text-align: center;
+    text-wrap: balance;
+    animation: pu-open var(--pu-duration-open) var(--pu-ease-out);
+  }
+
   /* What a press on a thing that is heard does: Listen, and Stop on the one that is heard. */
   .pu-librarybrowser__hear {
     --pu-librarybrowser-hear: 32px;
@@ -863,9 +882,25 @@
     min-width: 0;
   }
 
+  /* Why one of them is off, beside them. */
+  .pu-librarybrowser__why {
+    overflow: hidden;
+    min-width: 0;
+    color: var(--pu-ink-2);
+    text-overflow: ellipsis;
+  }
+
+  .pu-librarybrowser__off {
+    display: contents;
+  }
+
   /* In a popover and under a finger they have a line of their own, under what the consumer has there; a finger's share
      its whole width. */
   .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot {
+    flex: 1 1 100%;
+  }
+
+  .pu-librarybrowser__body:is([data-touch], [data-form="popover"]) .pu-librarybrowser__detailsfoot > .pu-librarybrowser__why {
     flex: 1 1 100%;
   }
 

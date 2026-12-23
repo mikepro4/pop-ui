@@ -92,6 +92,9 @@ type ActsProps = {
   words: LookingMessages;
   /** The keys are written beside Add: at a desk, over the whole window. */
   keys: boolean;
+  /** Why it cannot be added now; and why what was just asked of it is not done. */
+  why: string | null;
+  noted: string | null;
   actions: readonly MenuItem[];
   onAct(action: MenuItem, event: ReactMouseEvent): void;
   onLike?(): void;
@@ -100,13 +103,16 @@ type ActsProps = {
 
 /** What can be done with the thing that is large, at the end of the browser's foot: the application's own, and Add. */
 export function DetailsActs(a: ActsProps): JSX.Element {
-  const { item, words } = a;
+  const { item, words, why } = a;
+  // Why Add is off stands beside it, and at a press on another that is off, why that one is.
+  const said = a.actions.some((action) => action.disabled === a.noted) ? a.noted : why;
   return createElement(
     'div',
     { className: 'pu-librarybrowser__detailsfoot', onKeyDownCapture: pressOnce },
+    said ? createElement('span', { className: 'pu-librarybrowser__why', 'aria-hidden': true }, said) : null,
     a.onLike ? createElement(Button, { tone: 'quiet', keys: '⌘ ↵', onClick: () => a.onLike?.(), children: words.moreLikeIt }) : null,
-    a.actions.map((action) =>
-      createElement(Button, {
+    a.actions.map((action) => {
+      const button = createElement(Button, {
         key: action.id,
         ...(action.danger ? { tone: 'danger' as const } : {}),
         ...(isValidElement(action.icon) ? { icon: action.icon } : {}),
@@ -116,9 +122,11 @@ export function DetailsActs(a: ActsProps): JSX.Element {
         disabled: action.disabled ?? false,
         onClick: (event: ReactMouseEvent<HTMLButtonElement>) => a.onAct(action, event),
         children: action.label,
-      }),
-    ),
-    createElement(Button, { tone: 'chosen', keys: '↵', ...(item.coming ? { disabled: true } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => a.onAdd(event), children: item.opens ? words.open : words.add }),
+      });
+      // One that is off keeps its press to itself: it is heard here, to say why.
+      return typeof action.disabled === 'string' ? createElement('span', { key: action.id, className: 'pu-librarybrowser__off', onClick: (event: ReactMouseEvent) => a.onAct(action, event) }, button) : button;
+    }),
+    createElement(Button, { tone: 'chosen', keys: '↵', ...(item.coming ? { disabled: true } : why ? { disabled: why } : {}), onClick: (event: ReactMouseEvent<HTMLButtonElement>) => a.onAdd(event), children: item.opens ? words.open : words.add }),
     a.keys ? createElement(KeyTiles, { keys: '↵', className: 'pu-librarybrowser__key' }) : null,
   );
 }
