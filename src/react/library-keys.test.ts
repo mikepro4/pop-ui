@@ -1,5 +1,5 @@
 // LibraryBrowser's keys are what a person's keyboard types, wherever it stands on it, with the held keys that are written
-// and no others. What is not the browser's goes on, to the page and to the application's own keys.
+// and no others. What is not the browser's goes on: to what is bound in it, and to the part of the application's that draws it.
 import { dom } from './dom.test-helper.ts';
 import { field, got, item, KINDS, Page, q, tile, type Got, type Props } from './library-page.test-helper.ts';
 import { cleanup, mount, press } from './render.test-helper.ts';
@@ -7,8 +7,9 @@ import { same } from './safe-assert.test-helper.ts';
 import { type, type Press } from './typist.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, useState, type ReactNode } from 'react';
+import { act, createElement as h, useRef, useState, type ReactNode } from 'react';
 import type { LibraryItem } from './library-browser.ts';
+import { useKeys } from './use-keys.ts';
 
 afterEach(cleanup);
 
@@ -105,14 +106,12 @@ test('the rail’s arrows are its own with nothing held; with ⇧ they go on', (
   assert.deepEqual(g.kinds, ['rings']);
 });
 
-test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next view, and what was typed is not lost; what a text keeps, and ⌘ ⌫, are the text’s', async (t) => {
+test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next view, and what was typed is not lost; what a text keeps, and ⌘ ⌫, are the text’s', async () => {
   const names: string[] = [];
   const done: string[] = [];
-  /** The keys that reach the page round the browser, where an application hears its own. */
+  /** The keys that go on past the browser, to the part that draws it. */
   const past: string[] = [];
-  const hear = (event: KeyboardEvent): void => void past.push(event.key);
-  dom.document.addEventListener('keydown', hear);
-  t.after(() => dom.document.removeEventListener('keydown', hear));
+  const hear = (event: { key: string }): void => void past.push(event.key);
   const Editor = (): ReactNode => {
     const [named, setNamed] = useState<Readonly<Record<string, string>>>({});
     const rename = (id: string, commit: { value: string }): void => {
@@ -136,7 +135,7 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
     for (const on of PLACES) {
       names.length = past.length = 0;
       dom.document.documentElement.setAttribute('data-os', os);
-      mount(h(Editor));
+      mount(h('div', { onKeyDown: hear }, h(Editor)));
       if (on === 'the details') press(tile('boxes-1').querySelector<HTMLElement>('.pu-librarybrowser__name')!);
       else act(() => tile('boxes-1').focus());
       const input = name('Night');
@@ -154,7 +153,7 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
     // In another view a tile may stand in another row, drawn anew, and its field with it: what was typed there is kept.
     names.length = past.length = 0;
     dom.document.documentElement.setAttribute('data-os', os);
-    mount(h(Editor));
+    mount(h('div', { onKeyDown: hear }, h(Editor)));
     act(() => tile('boxes-1').focus());
     const first = name('Dawn');
     type(first, [mod, '2', 'Digit2']);
@@ -172,6 +171,27 @@ test('from a name being typed, ⌘ F goes to the search and ⌘ 2 to the next vi
     type(name('Day'), [mod, 'Enter', 'Enter']);
     type(name('Noon'), [mod, 'Escape', 'Escape']);
     assert.deepEqual([names.slice(2), naming(), past], [['Day'], null, ['F2', 'F2']]);
+    cleanup();
+  }
+});
+
+test('a key bound in a part of the application’s own is heard there, under the details, over the grid and in the foot: once, and after the browser’s own', () => {
+  const heard: string[] = [];
+  const bound = ['K', 'B', '⌘ S'];
+  const Own = ({ id }: { id: string }): ReactNode => {
+    const place = useRef<HTMLDivElement>(null);
+    useKeys(bound.map((keys) => ({ keys, run: () => void heard.push(`${id} ${keys}`) })), { place });
+    return h('div', { ref: place }, h('button', { type: 'button', id }, id));
+  };
+  const parts = { foot: h(Own, { id: 'foot' }), controls: { label: 'Its own', items: [{ id: 'own', label: 'Own', control: h(Own, { id: 'controls' }) }] }, renderMore: () => h(Own, { id: 'more' }) };
+  for (const [id, on] of [['more', 'the details'], ['controls', 'a tile'], ['foot', 'a tile']] as const) {
+    const g = show('mac', on, parts as unknown as Props);
+    act(() => q(`#${id}`)!.focus());
+    type(active(), ['', 'k', 'KeyK', 75]);
+    type(active(), ['⌘', 's', 'KeyS', 83]);
+    assert.deepEqual([heard.splice(0), g.done], [[`${id} K`, `${id} ⌘ S`], []]);
+    type(active(), ['', 'b', 'KeyB', 66]);
+    assert.deepEqual([heard.splice(0), g.done], id === 'more' ? [[], ['mark boxes-1']] : [[`${id} B`], []], `${id}: in the details B is the bookmark of what they are of`);
     cleanup();
   }
 });

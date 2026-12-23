@@ -25,8 +25,8 @@ afterEach(() => {
 const FILMS: LibraryItem[] = [1, 2, 3, 4, 5].map((n) => ({ id: `f${n}`, kind: 'films', name: `Film ${n}`, about: 'A film', own: true }));
 const BOXES: LibraryItem[] = [1, 2].map((n) => ({ id: `b${n}`, kind: 'boxes', name: `Box ${n}` }));
 
-type Got = { acts: string[]; names: [string, Commit<string>][]; opens: boolean[]; close(): void; put(films: readonly LibraryItem[]): void; ask(film: LibraryItem): void };
-const got = (): Got => ({ acts: [], names: [], opens: [], close: () => {}, put: () => {}, ask: () => {} });
+type Got = { acts: string[]; names: [string, Commit<string>][]; opens: boolean[]; /** The keys that go on past the browser, to the part that draws it. */ past: string[]; close(): void; put(films: readonly LibraryItem[]): void; ask(film: LibraryItem): void };
+const got = (): Got => ({ acts: [], names: [], opens: [], past: [], close: () => {}, put: () => {}, ask: () => {} });
 /** How the application deletes: at once; asked first, in the foot or in a dialog of its own; or it says nothing and is slow. */
 type Asks = 'foot' | 'dialog' | 'slow';
 type EditorProps = { g: Got; asks?: Asks; touch?: boolean; films?: readonly LibraryItem[]; more?: Partial<LibraryBrowserProps<LibraryItem>> };
@@ -52,7 +52,7 @@ function Editor(props: EditorProps): ReactNode {
     : null;
   return h(
     'div',
-    touch ? { 'data-density': 'touch' } : null,
+    { 'data-density': touch ? 'touch' : undefined, onKeyDown: (event) => void g.past.push(event.key) },
     h('button', { id: 'opener', type: 'button' }, 'Add'),
     h(LibraryBrowser<LibraryItem>, {
       open,
@@ -156,22 +156,19 @@ test('F2, or its menu’s Rename: its name is a field with the whole of it chose
   }
 });
 
-test('a key typed in it is a letter of it, and none of the browser’s or the page’s; Esc puts the name back and closes nothing, and so do an empty name and the same one', () => {
+test('a key typed in it is a letter of it, and none of the browser’s or the application’s; Esc puts the name back and closes nothing, and so do an empty name and the same one', () => {
   for (const [form, more] of FORMS) {
     const g = got();
-    const heard: string[] = [];
-    const hear = (event: Event): void => void heard.push((event as KeyboardEvent).key);
     show(g, more);
     focus('f2');
     for (const [end, name] of [['Escape', 'Other'], ['Enter', '  '], ['Enter', 'Film 2']] as const) {
       typeKey(tile('f2'), 'F2');
-      dom.document.addEventListener('keydown', hear as never);
+      assert.deepEqual(g.past.splice(0), ['F2']);
       type(naming()!, name);
       for (const letter of ['2', 'b', ' ', 'ArrowRight', 'Backspace']) assert.equal(typeKey(naming()!, letter).defaultPrevented, false, `${form}: ${letter} is the field’s`);
       typeKey(naming()!, 'Backspace', REMOVE);
       typeKey(naming()!, end);
-      dom.document.removeEventListener('keydown', hear as never);
-      assert.deepEqual(heard, [], `${form}: nor is one a shortcut of the page round it`);
+      assert.deepEqual(g.past, [], `${form}: nor is one a shortcut of the application round it`);
       assert.ok(naming() === null, `${form}: ${end} ends it`);
       same(active(), tile('f2'));
       assert.equal(nameOf('f2'), 'Film 2');
