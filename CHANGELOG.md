@@ -93,6 +93,7 @@ A prerelease of what is below, but for the colour parts, a gradient's stops, wha
 - `letGo(value, commit)`: what a value, or a stop of `Stops`, is once a commit of the palette is done. One that followed a colour the commit took away has the colour it was drawn with and follows none; any other is handed back as it is. Give each of your values through it as you keep the commit and say `followersKeep`: nothing in the picture changes as a colour is deleted, the question says that each keeps the colour it has now, and one step of undo gives back the colour and what followed it. Left out, a value whose colour is gone goes back to the colour it had when it was linked, and the question says that.
 
   ```tsx
+  // A gradient's stops follow colours too: where you keep gradients, count them here with the fills, and give each stop through letGo below.
   const uses = new Map(doc.colours.map(({ id }) => [id, doc.fills.filter((fill) => fill.link === id).length]));
   <Palette label="Brand" value={doc.colours} editable followersKeep usedBy={(id) => uses.get(id) ?? 0}
     onCommit={(commit) => {
