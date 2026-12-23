@@ -234,8 +234,8 @@ function hear(ears: Ears, event: KeyboardEvent, capture: boolean, late = false):
   if (hearing.length && event.key !== 'Escape' && !HELD_ALONE.test(hearing[0]!.name)) guarded(doc, () => keepAllTyped(doc));
   for (const bound of hearing) {
     const binding = bindingOf(bound);
-    // One asked before it may have taken it off the page.
-    if (!binding || asked.has(binding) || !groups.has(bound.group)) continue;
+    // What was kept, or one asked before it, may have turned it off or taken it off the page.
+    if (!binding || binding.enabled === false || asked.has(binding) || !groups.has(bound.group)) continue;
     asked.add(binding);
     const { left } = ears;
     if (!run(binding)) continue;

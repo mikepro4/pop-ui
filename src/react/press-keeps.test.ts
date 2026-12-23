@@ -1171,6 +1171,24 @@ for (const held of [false, true])
         }
     });
 
+/** Bound after them, so asked first, and off as soon as the value is another. */
+function Before({ value }: { value: unknown }): ReactNode {
+  const now = JSON.stringify(value);
+  const [first] = useState(now);
+  useKeys([{ keys: '⌘ S', run: () => void heard.push('off'), enabled: now === first }]);
+  return null;
+}
+test('a command that is off once the text is kept does not run: the press goes on to the next', async () => {
+  for (const kind of KINDS_OF_FIELD) {
+    const all = beside({ '⌘ S': {} });
+    const { part } = await type(kind, 'E', (field, value) => h('div', null, all(field, value), h(Before, { value })));
+    since();
+    typeKey(part.field(), 's', { metaKey: true });
+    assert.deepEqual(since(), ['commit', `⌘ S ${JSON.stringify(part.end)}`], kind);
+    cleanup();
+  }
+});
+
 test('typed on after a command’s key: another typing, begun from what was kept; with nothing typed since, the key keeps nothing', async () => {
   for (const kind of KINDS_OF_FIELD) {
     const { probe, part } = await type(kind, 'E', beside({ '⌘ S': {} }));
