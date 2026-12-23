@@ -7,6 +7,7 @@ import { type, type Press } from './typist.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { Button } from './button.ts';
 import { Dialog } from './dialog.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Menu } from './menu.ts';
@@ -143,11 +144,13 @@ for (const [name, density, draw] of LAYERS) {
     assert.deepEqual(heard(), ['left']);
   });
 
-  test(`${name}: off a Mac ⌘ ↵ is Ctrl ↵, and goes to what is bound in it`, () => {
+  test(`${name}: off a Mac ⌘ ↵ is Ctrl ↵, and goes to what is bound in it, from a button too`, () => {
     doc.documentElement.setAttribute('data-os', 'windows');
-    mount(h('div', { 'data-density': density }, h(Page, null, draw(h(Panel, { id: 'inside' })))));
-    type(at('#inside-ground'), ['Ctrl', 'Enter', 'Enter']);
-    assert.deepEqual(heard(), ['inside ⌘ ↵']);
+    mount(h('div', { 'data-density': density }, h(Page, null, draw(h(Panel, { id: 'inside' }, h(Button, { id: 'go', children: 'Go' }))))));
+    for (const from of ['#inside-ground', '#go']) {
+      type(at(from), ['Ctrl', 'Enter', 'Enter']);
+      assert.deepEqual(heard(), ['inside ⌘ ↵'], from);
+    }
   });
 
   test(`${name}: a key held beside others goes through it, and so does every release`, () => {

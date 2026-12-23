@@ -48,9 +48,13 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'childre
 };
 
 
-/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. */
+/** Keys that press a focused button are the button's: ↵ and Space do not also reach an application's shortcut. With ⌘ or ⌃ held they
+ *  are a command's before they are a button's, and go on to it; ⌘ ↵ on a link is the link's, which opens beside the page. */
 export function keepPressKeys(event: ReactKeyboardEvent<HTMLElement>): void {
-  if (event.key === ' ' || event.key === 'Enter') goesNoFurther(event);
+  const enter = event.key === 'Enter';
+  if (!enter && event.key !== ' ') return;
+  if ((event.metaKey || event.ctrlKey) && !(enter && (event.target as Element).closest('a[href]'))) return;
+  goesNoFurther(event);
 }
 
 /** The sentence and the reason a part's tooltip shows, also given as its accessible description. */
