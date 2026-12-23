@@ -489,8 +489,8 @@ test('something opened by the reader does not pull the end into view; the end at
 });
 
 test('a change can leave a thing where it stands in the window, whatever is taken from above it, and that is what stays from then on', () => {
-  for (const anchors of [true, false]) {
-    const s = stage([300, 900, 60, 700], { anchors });
+  for (const [anchors, drawnAt] of [[true, 1], [false, 1], [true, 0.5], [false, 2]] as const) {
+    const s = stage([300, 900, 60, 700], { anchors, drawnAt });
     s.scroll(-500);
     s.frame();
     const button = s.content.children[2] as HTMLElement;
@@ -498,7 +498,7 @@ test('a change can leave a thing where it stands in the window, whatever is take
     s.talk.holding(button, () => s.grow(s.content.children[1] as HTMLElement, -640));
     assert.equal(button.getBoundingClientRect().top, stood);
     s.frame(3);
-    assert.equal(button.getBoundingClientRect().top, stood, anchors ? 'anchored' : 'not anchored');
+    assert.equal(button.getBoundingClientRect().top, stood, `${anchors ? 'anchored' : 'not anchored'}, at ${drawnAt}`);
     // What is above it changes again.
     s.grow(s.content.children[0] as HTMLElement, 70);
     s.frame(3);
