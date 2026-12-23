@@ -62,7 +62,7 @@ import { lookOf } from './swatch.ts';
 import { Tooltip } from './tooltip.ts';
 import type { Commit, GestureKind, ValueEvents } from './types.ts';
 import { keepTyped } from './typing.ts';
-import { usePointerDrag, type DragAt } from './use-pointer-drag.ts';
+import { usePointerDrag, type DragAt, type DragEngineOptions } from './use-pointer-drag.ts';
 import { Value, type Controlled } from './value.ts';
 
 type Sequence = readonly ColourStop[];
@@ -682,10 +682,12 @@ export function Stops(props: StopsProps): JSX.Element {
     choose(near);
     if (keys) giveKeys(true);
   };
-  const laneDrag = usePointerDrag<HTMLDivElement>({
+  const laneTaking: DragEngineOptions = {
     // A finger holds the stops; beside them its swipe scrolls what the lane stands in.
     touchAction: 'pan-y',
     disabled: off,
+    // A hold that was answered, by its own menu or by what is round it, carries nothing as the finger goes on.
+    onLapse: () => {},
     onPress: (at) => {
       grip.current = null;
       if (at.pointerType === 'mouse') grasp();
@@ -707,7 +709,8 @@ export function Stops(props: StopsProps): JSX.Element {
       if (moved) run.end(at.gesture);
     },
     onCancel: (gesture) => run.drop(gesture),
-  });
+  };
+  const laneDrag = usePointerDrag<HTMLDivElement>(laneTaking);
   // Bound once: a ref made anew each drawing would listen again each time.
   const laneRef = useMemo(() => joinRefs<HTMLDivElement | null>(lane, laneDrag.ref), [laneDrag.ref]);
 
@@ -772,13 +775,13 @@ export function Stops(props: StopsProps): JSX.Element {
   ];
   const menu = props.menu === undefined ? lines : props.menu;
   const byButton = useRef(false);
-  const hosted = useOwnMenu(stage, loading ? [] : menu, 'stops', {
+  const hosted = useOwnMenu(root, loading ? [] : menu, 'stops', {
     name: label,
     disabled: loading,
     before: (how) => {
       // Of a stop a finger has held: chosen, for the menu is asked of it.
       if (how === 'touch' && lane.current?.contains(pressed.current.on)) grasp(false);
-      // A hold is not a drag any more: moving on after it carries nothing.
+      // A hold is not a drag any more.
       barDrag.cancel();
       laneDrag.cancel();
     },
@@ -972,7 +975,6 @@ export function Stops(props: StopsProps): JSX.Element {
           {
             ref: stage,
             className: 'pu-stops__stage',
-            ...hosted.attributes,
             onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
               readPress(event);
               byButton.current = false;
@@ -984,8 +986,6 @@ export function Stops(props: StopsProps): JSX.Element {
               const near = stopPressed();
               if (near >= 0) choose(near);
             },
-            ...hosted.handlers,
-            onKeyDown: undefined,
             // A press has given the keyboard to its stop: the browser does not then move it to what is under the pointer.
             onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => {
               if (event.button === 0 && !off) event.preventDefault();
@@ -1035,6 +1035,16 @@ export function Stops(props: StopsProps): JSX.Element {
         hosted.open || l !== null,
       );
 
+  /** A press that may ask for its menu. A place being typed is its field's, whose menu is the browser's: a right click's, and
+   *  the one a phone asks for once a tap has selected the number. One beside the stage is of no stop pressed before. */
+  const asks =
+    <E extends ReactMouseEvent<HTMLElement>>(heard: (event: E) => void) =>
+    (event: E): void => {
+      if (typedFieldAt(event.target as Element)) return;
+      if (!stage.current?.contains(event.target as Element)) pressed.current.stop = -1;
+      heard(event);
+    };
+
   return h(
     // What stands in it is named by itself, not by a row it is in.
     RowContext.Provider,
@@ -1052,15 +1062,13 @@ export function Stops(props: StopsProps): JSX.Element {
         'data-closes': closes || undefined,
         'data-ticks': ticks !== undefined || undefined,
         'data-touch': touch || undefined,
-        // Beside the stage, and never for what is drawn elsewhere: the picker, the menu. A place being typed is its field's,
-        // whose menu is the browser's: a right click's, and the one a phone asks for once a tap has selected the number.
+        ...hosted.attributes,
+        // Beside the stage too, and never for what is drawn elsewhere: the picker, the menu.
         ...ownEvents({
-          onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
-            if (typedFieldAt(event.target as Element)) return;
-            // Of no stop pressed before.
-            if (!stage.current?.contains(event.target as Element)) pressed.current.stop = -1;
-            hosted.handlers.onContextMenu(event);
-          },
+          ...hosted.handlers,
+          onPointerDown: asks(hosted.handlers.onPointerDown),
+          onContextMenu: asks(hosted.handlers.onContextMenu),
+          onKeyDown: undefined,
         }),
       },
       h(

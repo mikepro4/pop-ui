@@ -224,6 +224,9 @@ export function Transport(props: TransportProps): JSX.Element {
         latest.current.tl?.show(s.from);
         write(s.from);
       },
+      onLapse() {
+        scrub.current = null;
+      },
     })),
   );
   useEffect(() => () => drag.dispose(), [drag]);

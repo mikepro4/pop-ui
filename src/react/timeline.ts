@@ -38,7 +38,9 @@ import { askKeys, hasCommand } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { useTimelineWords } from './timeline-messages.ts';
+import { askedBy } from './hold.ts';
 import { guardLift, type LiftGuard } from './lift-guard.ts';
+import { typedFieldAt } from './menu-host.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect } from './parts.ts';
 import { timeGlyph } from './time-glyphs.ts';
 import {
@@ -1768,10 +1770,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
     (at: LongPressAt) => {
       openMenuAt(at.target, at.x, at.y, at.pointerType === 'mouse' ? 'pointer' : 'hold');
     },
-    // A row's diamond has a menu of its own, and the corner, the playhead and the ground under the rows have none: such a
-    // hold is let go by, and one where the application gives no line.
-    { yieldInside: true, accept: (at) => menuFrom(at.target, at.x) !== null },
+    // A row's diamond has a menu of its own, and an icon of the strip of play its name; the strip's clock is a field, and the
+    // corner, the playhead and the ground under the rows have none: such a hold is let go by, and one where the application
+    // gives no line.
+    { yieldInside: true, accept: (at) => !typedFieldAt(at.target) && menuFrom(at.target, at.x) !== null },
   );
+  /** What is held, on the sheet and on the strip of play over it, opens what a right click opens there. */
+  const holds = ownEvents(press.handlers);
 
   // ---------------------------------------------------------------------------------------- what the keys do
   const rowsKeys = (rowId: string): string[] => {
@@ -2393,13 +2398,13 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           'div',
           { className: 'pu-timeline__head' },
           h('div', { className: 'pu-timeline__start' }, props.head?.start, tools),
-          h('div', { className: 'pu-timeline__middle' }, sorted.transport),
+          h('div', { className: 'pu-timeline__middle', ...holds }, sorted.transport),
           h(
             'div',
             { className: 'pu-timeline__end' },
             props.head?.end,
             folded
-              ? h('div', { className: 'pu-timeline__strip' }, props.strip ?? h(FoldStrip, {}))
+              ? h('div', { className: 'pu-timeline__strip', ...holds }, props.strip ?? h(FoldStrip, {}))
               : h(
                   'div',
                   { className: 'pu-timeline__view' },
@@ -2442,16 +2447,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
             style: sheetStyle,
             // A menu or a popover the timeline opened is drawn at the end of the page, but React carries its events up
             // through the timeline: only events from the timeline's own elements are heard.
-            ...ownEvents({
-              onDoubleClick,
-              onClick,
-              onPointerDown: press.handlers.onPointerDown,
-              onPointerMove: press.handlers.onPointerMove,
-              onPointerUp: press.handlers.onPointerUp,
-              onPointerCancel: press.handlers.onPointerCancel,
-              onContextMenu: press.handlers.onContextMenu,
-            }),
-            onPointerLeave: press.handlers.onPointerLeave,
+            ...ownEvents({ onDoubleClick, onClick }),
+            ...holds,
           },
           sorted.ruler
             ? h(
@@ -2537,11 +2534,8 @@ function TimelineBase(props: TimelineProps): JSX.Element {
           onKeyDown,
           onKeyUp,
           onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => {
-            // The transport's cluster and the folded strip answer with the ruler's menu; nothing shows the browser's.
-            const target = event.target as Element;
-            if (event.defaultPrevented) return;
-            event.preventDefault();
-            if (target.closest('[data-pu-transport], [data-pu-strip]')) openMenuAt(target, event.clientX, event.clientY, 'pointer');
+            // Nothing of it shows the browser's; what a finger holds in a field is the system's.
+            if (askedBy(event.nativeEvent) === 'mouse' || !typedFieldAt(event.target as Element)) event.preventDefault();
           },
         }),
         onFocus: noteFocus,

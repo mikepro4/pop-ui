@@ -23,7 +23,7 @@ export { nextMark };
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
 import { placeOf as pressPlace, useOwnMenu } from './part-menu.ts';
 import { useLongPress } from './use-long-press.ts';
-import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
+import { useLatest, usePointerDrag, type DragAt, type DragEngineOptions } from './use-pointer-drag.ts';
 import { useValueInside } from './use-value.ts';
 import type { Controlled, Keyed } from './value.ts';
 
@@ -413,10 +413,12 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
 
   // ------------------------------------------------------------------------------------------- the drag
   const secondUp = useRef<(() => void) | null>(null);
-  const drag = usePointerDrag<HTMLDivElement>({
+  const turning: DragEngineOptions = {
     axis: 'x',
     units: 'px',
     disabled: off,
+    // A hold that was answered, by its own menu or by what is round it, turns nothing as the finger goes on.
+    onLapse: () => {},
     onPress: () => {
       // A finger landing on a running ruler stops it there: the run commits, a new gesture begins.
       if (run.current) stopRun('commit');
@@ -507,7 +509,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
         secondUp.current = null;
       };
     },
-  });
+  };
+  const drag = usePointerDrag<HTMLDivElement>(turning);
   if (props.letGo)
     props.letGo.current = () => {
       stopRun('cancel');

@@ -368,6 +368,10 @@ function SheetBase(props: SheetProps): JSX.Element | null {
           const l = latest.current;
           l.write(l.heightOf(l.detent), false);
         },
+        // A hold that something in it answered is not the sheet's: it stays under the menu as the finger goes on.
+        onLapse: () => {
+          press.current = null;
+        },
       }),
       'drag',
     ),

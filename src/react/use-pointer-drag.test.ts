@@ -319,6 +319,60 @@ test('a second finger that cancelled a drag is forgotten when it lifts, even awa
   t.unmount();
 });
 
+test('a press whose hold was answered, by the part or by what is round it, is no drag as it goes on and no click as it lifts, for a part that hears of a lapse; a drag of an application’s own goes on as it did', async () => {
+  const { markAnswered } = await import('./hold.ts');
+  const heard: string[] = [];
+  const box = dom.document.createElement('div');
+  dom.document.body.append(box);
+  let press = (_event: PointerEvent): void => {};
+  box.addEventListener('pointerdown', (event) => press(event));
+  const goes = async (answered: boolean, to = 100): Promise<string[]> => {
+    pointer(box, 'pointerdown', 100, { pointerType: 'touch' });
+    if (answered) markAnswered(1);
+    if (to !== 100) pointer(dom, 'pointermove', to, { pointerType: 'touch' });
+    await frame();
+    pointer(dom, 'pointerup', to, { pointerType: 'touch' });
+    await frame();
+    return heard.splice(0);
+  };
+  for (const lapses of [true, false]) {
+    const drag = createPointerDrag(() => ({
+      onMove: () => void heard.push('move'),
+      onEnd: (_at, moved) => void heard.push(moved ? 'end' : 'click'),
+      onCancel: () => void heard.push('cancel'),
+      ...(lapses ? { onLapse: () => void heard.push('lapsed') } : {}),
+    }));
+    press = (event) => drag.press(event, box);
+    assert.deepEqual(await goes(true), lapses ? ['lapsed'] : ['click'], 'lifted where it was held');
+    assert.deepEqual(await goes(true, 160), lapses ? ['lapsed'] : ['move', 'end'], 'gone on');
+    assert.deepEqual([await goes(false), await goes(false, 160)], [['click'], ['move', 'end']], 'the same pointer’s next press is a new one');
+  }
+  box.remove();
+});
+
+test('what a phone says of a finger held still in the middle of its drag is the drag’s, and goes no further; before the drag, after it, and a mouse’s other button, it goes on', async () => {
+  const t = mount();
+  let heard = 0;
+  t.box.addEventListener('contextmenu', () => void (heard += 1));
+  const say = (pointerType: string): [boolean, number] => {
+    const event = new dom.PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType });
+    t.box.dispatchEvent(event);
+    return [event.defaultPrevented, heard];
+  };
+  const finger = { pointerType: 'touch' };
+  await act(async () => pointer(t.box, 'pointerdown', 100, finger));
+  assert.deepEqual(say('touch'), [false, 1], 'no drag yet: whoever answers a hold');
+  await moveTo(t.box, 140, finger);
+  assert.deepEqual([say('touch'), say('')], [[true, 1], [true, 1]]);
+  await act(async () => pointer(t.box, 'pointerup', 140, finger));
+  assert.deepEqual(say('touch'), [false, 2]);
+  await act(async () => pointer(t.box, 'pointerdown', 100));
+  await moveTo(t.box, 140);
+  assert.deepEqual([say('mouse'), say('')], [[false, 3], [false, 4]]);
+  await act(async () => pointer(t.box, 'pointerup', 140));
+  t.unmount();
+});
+
 test('afterHold: under touch nothing starts without a lift, and travel hands the gesture back; a mouse drags as usual', async () => {
   const t = mount({ afterHold: true });
   t.box.style.touchAction = 'pan-y';

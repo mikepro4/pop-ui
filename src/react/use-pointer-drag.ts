@@ -5,7 +5,8 @@
 // wait for a long press (useLongPress with onLift) to lift the thing first.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { nextGesture } from './gesture.ts';
-import { holdAt, markDragging } from './hold.ts';
+import { forgetAnswer, holdAt, markDragging, wasAnswered } from './hold.ts';
+import { sameHold } from './lift-guard.ts';
 import { dragHasPress, keepTyped } from './typing.ts';
 import type { GestureKind } from './types.ts';
 
@@ -248,6 +249,14 @@ export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKi
     read().onCancel?.(s.gesture);
   };
 
+  /** A press whose hold was answered, by the part or by what is round it (a menu, a name), is that and no more: going on, it
+   *  starts no drag, and its lift is no click. For a part that hears of a lapse; any other goes on as it did. */
+  const answered = (s: Live): boolean => {
+    if (!read().onLapse || !wasAnswered(s.pointerId)) return false;
+    lapse(s);
+    return true;
+  };
+
   const flush = (s: Live): void => {
     s.frame = 0;
     const at = s.pending;
@@ -302,6 +311,7 @@ export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKi
     const options = read();
     const at = pointOf(s, event);
     if (!s.started) {
+      if (answered(s)) return;
       const ownX = (event.clientX - s.left) / s.scaleX - s.startX;
       const ownY = (event.clientY - s.top) / s.scaleY - s.startY;
       const slop = options.slop ?? (s.pointerType === 'touch' ? 8 : 3);
@@ -332,6 +342,7 @@ export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKi
     const s = live;
     if (!s || event.pointerId !== s.pointerId) return;
     if (!s.started) {
+      if (answered(s)) return;
       const at = late ? pointAt(s, { clientX: s.left + s.startX * s.scaleX, clientY: s.top + s.startY * s.scaleY }, {}) : pointOf(s, event);
       finish(s);
       read().onEnd?.(at, false);
@@ -406,7 +417,13 @@ export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKi
       if (event.target !== view && event.target !== view.document) return;
       if (live) sendCancel(live);
     };
+    // A phone says for itself that a finger is held still, in a drag too: one begun with the press, or that rests after a
+    // few pixels. The press is the drag's, and opens no menu; a mouse's other button does, whatever its first one drags.
+    const onHeld = (event: Event): void => {
+      if (live?.started && live.pointerType !== 'mouse') sameHold(event);
+    };
     view.addEventListener('blur', onBlur);
+    view.addEventListener('contextmenu', onHeld, true);
     view.addEventListener('keydown', onKey, true);
     view.addEventListener('pointerdown', onDown, true);
     view.addEventListener('pointermove', onMove, true);
@@ -436,6 +453,7 @@ export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKi
       seen: null,
       detach: () => {
         view.removeEventListener('blur', onBlur);
+        view.removeEventListener('contextmenu', onHeld, true);
         view.removeEventListener('keydown', onKey, true);
         view.removeEventListener('pointerdown', onDown, true);
         view.removeEventListener('pointermove', onMove, true);
@@ -444,6 +462,7 @@ export function createPointerDrag(read: () => DragEngineOptions, kind: GestureKi
       },
     };
     live = s;
+    forgetAnswer(s.pointerId);
     dragHasPress(view);
     // The mode asked at the call, as a bundler replaces it and inside a try for a page with no `process` (see
     // developing() in react/parts.ts): a production bundle leaves the warning and its sentence out.
