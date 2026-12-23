@@ -59,23 +59,28 @@ What is not there yet: the parts are not at the definition of done (no page of d
 
 A text that is being typed is kept by the press that leaves it, on another layer as on a toast's Undo. Four rules for what you write:
 
-- Bind a commit to the thing that is drawn, never to what is chosen now: the press that keeps a name may choose another thing first, and that one would be renamed.
+- Bind a commit to the thing that is drawn, and choose another thing at the click, as the package's lists do. A row that chooses as the pointer goes down has the next thing drawn in the field before what was typed for the last one is kept: the wrong one is renamed or, with the thing's id as the field's `key`, the name is lost. A row that must choose that early lets the field go first: it blurs `document.activeElement`, and then chooses.
 - A name may come for a thing that is gone: its adding was undone while the name was typed. Ignore it, or ⇧ ⌘ Z cannot bring the thing back.
-- An undo that waits for a server calls the history's step first: after the wait other steps stand over it, what was being typed among them, and it undoes nothing.
+- What a server has to hear, and what to say when it refuses, goes in the step's own `undo` and `redo`; the toast is given what `push` gave back. A server that only the toast's Undo tells never hears of a ⌘ Z pressed after a later change, or once the toast has left.
 - Where the act changed the very value that is typed over, ⌘ Z gives the act's value back, and the older one is out of reach.
 
 ```tsx
+// At the click: by then the field has kept its text, for the layer it was typed for.
+const row = (one: Layer) => <li key={one.id} onClick={() => choose(one.id)}>{one.name}</li>;
+
 <TextField label="Name" value={layer.name} onCommit={(c) => {
   if (!store.has(layer.id)) return; // Gone with an undo. `layer` is the one drawn here.
   history.record(c, (name) => store.rename(layer.id, name));
   store.rename(layer.id, c.value);
 }} />
 
-const step = history.push({ label: 'Delete', undo: () => store.add(layer), redo: () => store.remove(layer.id) });
-toast.show({ title: 'Layer deleted', undo: async () => {
-  if (!step()) return false; // First, while it is the last act.
-  await server.restore(layer.id);
-} });
+const remove = (layer: Layer) => {
+  // Both tell the server, whoever runs them: the toast's Undo, ⌘ Z or ⇧ ⌘ Z.
+  const gone = () => { store.remove(layer.id); server.remove(layer.id); };
+  const back = () => { store.add(layer); server.restore(layer.id); };
+  gone();
+  toast.show({ title: 'Layer deleted', undo: history.push({ label: 'Delete', undo: back, redo: gone }) });
+};
 ```
 
 ## What is coming

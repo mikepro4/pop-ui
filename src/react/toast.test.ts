@@ -836,6 +836,41 @@ test('a line whose act was undone some other way goes with it; one that can no l
   assert.deepEqual(lines(), []);
 });
 
+test('a server told in the step’s own undo and redo hears of every way back: Undo, ⌘ Z after a later change, ⌘ Z once the line has gone, and ⇧ ⌘ Z', async () => {
+  const t = stage({ keys: true });
+  let told: string[] = [];
+  const gone = (): void => void told.push('gone');
+  const back = (): void => void told.push('back');
+  const remove = async (): Promise<void> => {
+    told = [];
+    gone();
+    act(() => void t.toasts.show({ title: 'Layer deleted', undo: t.history.push({ label: 'Delete', undo: back, redo: gone }) }));
+    await pass(400);
+  };
+  const undoes = (more: KeyMore = {}): void => (undoKey(dom.document.body, more), letGo());
+
+  await remove();
+  press(undoOf('Layer deleted'));
+  assert.deepEqual(told, ['gone', 'back'], 'by the toast');
+
+  await remove();
+  act(() => void t.history.push({ label: 'Move', undo() {}, redo() {} }));
+  undoes();
+  assert.deepEqual(told, ['gone'], 'the later change first');
+  undoes();
+  assert.deepEqual(told, ['gone', 'back'], 'then this one');
+  await pass(100);
+  assert.deepEqual(lines(), [], 'and its line has nothing left to say');
+
+  await remove();
+  await pass(8000);
+  assert.deepEqual(lines(), []);
+  undoes();
+  assert.deepEqual(told, ['gone', 'back'], 'once the line has gone');
+  undoes({ shiftKey: true });
+  assert.deepEqual(told, ['gone', 'back', 'gone'], 'and done again');
+});
+
 test('an undo that writes its answer under the same id keeps the line it wrote', async () => {
   const t = stage();
   t.show({ id: 'x', title: 'Glow deleted', undo: () => void t.toasts.show({ id: 'x', title: 'Glow is back' }) });

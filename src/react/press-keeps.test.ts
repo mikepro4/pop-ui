@@ -1065,6 +1065,33 @@ test('an Undo that takes away what is typed in, or gives its field to another th
     }
 });
 
+test('one field for what is chosen, and rows of the application’s own: a name is kept for the layer it was typed for where a row chooses at the click, or lets the field go first', async () => {
+  for (const [on, letsGo] of [['onClick', false], ['onPointerDown', true], ['onMouseDown', true]] as const)
+    for (const keyed of [false, true])
+      for (const way of WAYS.filter((one) => one.mouse !== false)) {
+        const names: Record<string, string> = { a: 'Fill', b: 'Glow' };
+        const Page = (): ReactNode => {
+          const [id, choose] = useState('a');
+          const pressed = (one: string) => (): void => {
+            if (letsGo) (doc.activeElement as HTMLElement | null)?.blur();
+            choose(one);
+          };
+          const rows = Object.keys(names).map((one) => h('div', { key: one, id: `row-${one}`, tabIndex: 0, [on]: pressed(one) }, names[one]));
+          return h('div', null, rows, h(TextField, { ...(keyed ? { key: id } : {}), label: 'Name', value: names[id]!, onCommit: (c) => void (names[id] = c.value) }));
+        };
+        mount(h(Page));
+        const field = (): HTMLInputElement => $('.pu-textfield__input');
+        act(() => field().focus());
+        await typeInto(field(), 'Dust');
+        await press($('#row-b'), way);
+        act(() => (doc.activeElement as HTMLElement).blur());
+        const what = `${on}${letsGo ? ', the field let go first' : ''}${keyed ? ', a field of each layer’s own' : ''}, ${way.name}`;
+        assert.deepEqual(names, { a: 'Dust', b: 'Glow' }, what);
+        assert.equal(field().value, 'Glow', what);
+        cleanup();
+      }
+});
+
 test('an Undo that is waited for: the text is kept as it is pressed, once, whatever comes of it', async () => {
   for (const kind of KINDS_OF_FIELD)
     for (const answer of [true, false]) {
