@@ -22,12 +22,14 @@ export type SceneCamera = {
   set(scenes: readonly Timed[], least: number, room: number): boolean;
   /**
    * Draws a scene as long as this while its end is held, every other as it was, at the scale of the press; null: over.
-   * Until then the sheet gets no narrower: the view would go back with its end, and the scene go from under the hand.
+   * With `next`, the one after it as long as that: the cut between them is held, not the film's length. While either is
+   * held the sheet gets no narrower: the view would go back with its end, and the scene go from under the hand.
    */
-  hold(scene: number, seconds: number | null): void;
+  hold(scene: number, seconds: number | null, next?: number): void;
   readonly places: ScenePlaces;
   readonly axis: FilmAxis;
-  /** The scenes as they are drawn: as given, but for the one held. */
+  /** The scenes as they were given last; and as they are drawn: as given, but for the one held. */
+  readonly given: readonly Timed[];
   readonly drawn: readonly Timed[];
   /** 1: the whole film in the view, or every scene as narrow as it may be. */
   readonly zoom: number;
@@ -60,8 +62,8 @@ export function sceneCamera(): SceneCamera {
   let least = 0;
   let room = 0;
   let zoom = 1;
-  /** The scene held by its end, how long it is drawn, and the widest the sheet has been meanwhile. */
-  let held: { scene: number; seconds: number; wide: number } | null = null;
+  /** The scene held by its end, how long it is drawn (with a cut, the one after it too), and the widest the sheet has been meanwhile. */
+  let held: { scene: number; seconds: number; next: number | undefined; wide: number } | null = null;
   let drawn: readonly Timed[] = scenes;
   let places: ScenePlaces = placeScenes([], 0, 0);
   let axis: FilmAxis = filmAxis([], places);
@@ -78,8 +80,8 @@ export function sceneCamera(): SceneCamera {
   };
   const place = (): void => {
     if (!held) return lay(placeScenes(scenes, base() * zoom, least), scenes);
-    const { scene, seconds } = held;
-    const as = scenes.map((s, i) => (i === scene ? { ...s, seconds } : s));
+    const { scene, seconds, next } = held;
+    const as = scenes.map((s, i) => (i === scene ? { ...s, seconds } : i === scene + 1 && next !== undefined ? { ...s, seconds: next } : s));
     lay(placeAt(as, places.pps, least), as);
   };
   const zoomAs = (next: number): void => {
@@ -107,9 +109,9 @@ export function sceneCamera(): SceneCamera {
       zoomAs(zoom);
       return places.total !== were.total || places.x.length !== were.x.length || places.x.some((x, i) => x !== were.x[i] || places.w[i] !== were.w[i]);
     },
-    hold(scene, seconds) {
+    hold(scene, seconds, next) {
       if (seconds !== null) {
-        held = { scene, seconds, wide: sheet() };
+        held = { scene, seconds, next, wide: sheet() };
         place();
       } else if (held) {
         held = null;
@@ -122,6 +124,9 @@ export function sceneCamera(): SceneCamera {
     },
     get axis() {
       return axis;
+    },
+    get given() {
+      return scenes;
     },
     get drawn() {
       return drawn;
