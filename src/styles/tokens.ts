@@ -272,6 +272,10 @@ export const TOKENS = [
   '--pu-choice-wide',
   '--pu-choice-full-gap',
   '--pu-choice-least',
+  '--pu-command-least',
+  '--pu-command-most-h',
+  '--pu-command-radius',
+  '--pu-command-told',
   '--pu-ink-rgb',
   '--pu-ground',
   '--pu-ground-sunken',
@@ -328,6 +332,7 @@ export const TOKENS = [
   '--pu-canvas-handle',
   '--pu-canvas-halo',
   '--pu-keyssheet-ground',
+  '--pu-command-scrim',
   '--pu-control-sm',
   '--pu-control-md',
   '--pu-control-lg',
@@ -471,6 +476,9 @@ export const TOKENS = [
   '--pu-talk-back-press',
   '--pu-talk-said-areas',
   '--pu-jobs-row',
+  '--pu-command-top',
+  '--pu-command-field',
+  '--pu-command-row',
   '--pu-ink-3',
   '--pu-well',
   '--pu-well-hover',
@@ -679,6 +687,9 @@ export const TOKENS = [
   '--pu-empty-type',
   '--pu-empty-tile',
   '--pu-palette-press',
+  '--pu-command-grown',
+  '--pu-command-icon',
+  '--pu-command-inset',
 ] as const;
 
 export type Token = (typeof TOKENS)[number];

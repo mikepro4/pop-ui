@@ -440,6 +440,13 @@
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
     --pu-choice-least: 200px;
+    /* The command palette: its least width, how tall it is at most, its corners, and how long the line that says where a
+       command lives stands there once it has run. How far down it stands and the heights of its field and its rows are the
+       scope's (scopes.css), how dim the page is behind it the theme's. */
+    --pu-command-least: 640px;
+    --pu-command-most-h: 520px;
+    --pu-command-radius: 14px;
+    --pu-command-told: 1000ms;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
@@ -574,6 +581,9 @@
 
     /* Under the keyboard of the sheet of keys. */
     --pu-keyssheet-ground: rgb(0 0 0 / 0.25);
+
+    /* Behind the command palette, which stands alone in a whole window: darker than behind a question. */
+    --pu-command-scrim: rgb(0 0 0 / 0.58);
   }
 
   /* --------------------------------------------------------------------------------- tier 2: the light theme */
@@ -665,5 +675,7 @@
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
 
     --pu-keyssheet-ground: var(--pu-ground-sunken);
+
+    --pu-command-scrim: var(--pu-scrim);
   }
 }

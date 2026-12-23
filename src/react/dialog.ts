@@ -94,10 +94,9 @@ export type DialogWays = {
   onKey?(event: ReactKeyboardEvent<HTMLElement>): void;
   /** It has closed and is drawn no more. */
   onGone?(): void;
-  /** Drawn whole by the part (the command palette), which knows whether it is a sheet: no head, no foot, its title said and not
-   *  shown, and under a finger a full sheet. `look` is the class it is found by, `look`-layer and `look`-sheet its layer's and its
-   *  sheet's. */
-  whole?: { look: string; draw(sheet: boolean): ReactNode };
+  /** Drawn whole by the part (the command palette), which is told whether it is a sheet: no head, no foot, its title said and not
+   *  shown, and under a finger a full sheet. With the classes of its window, of that window's layer and of its sheet. */
+  whole?: { className: string; layer: string; sheet: string; draw(sheet: boolean): ReactNode };
 };
 
 const FIT: readonly Detent[] = ['fit'];
@@ -536,21 +535,21 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
             detent: open ? (whole ? 'full' : 'fit') : 'closed',
             onDetent: (to) => to === 'closed' && asked('close'),
             closable: dismissible,
-            className: cx('pu-dialog-sheet', whole && `${whole.look}-sheet`),
+            className: cx('pu-dialog-sheet', whole?.sheet),
             ref: theirRef,
             children: inside,
           }),
         )
       : form
-        ? createElement(DialogWindow, { open, home, asked, scrim, look: whole?.look, props: { ...says, ref: theirRef, 'data-width': whole ? undefined : width }, children: inside })
+        ? createElement(DialogWindow, { open, home, asked, scrim, layerClass: whole?.layer, props: { ...says, ref: theirRef, className: cx('pu-dialog', whole?.className), 'data-width': whole ? undefined : width }, children: inside })
         : null,
   );
 }
 
-type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; look: string | undefined; props: Record<string, unknown>; children: ReactNode };
+type WindowProps = { open: boolean; home: RefObject<HTMLElement | null>; asked(why: Why): void; scrim: { dim: number; stays: boolean }; layerClass: string | undefined; props: Record<string, unknown>; children: ReactNode };
 
 /** The desk's form: a scrim, and the dialog in the middle of what is left of the window, a little above it. */
-function DialogWindow({ open, home, asked, scrim, look, props, children }: WindowProps): JSX.Element {
+function DialogWindow({ open, home, asked, scrim, layerClass, props, children }: WindowProps): JSX.Element {
   const layer = useRef<HTMLDivElement | null>(null);
   // A tablet with a mouse has a keyboard on its screen too: the dialog stands above it.
   useInsets(true);
@@ -567,7 +566,7 @@ function DialogWindow({ open, home, asked, scrim, look, props, children }: Windo
   return createPortal(
     createElement(
       'div',
-      { ref: layer, className: cx('pu-dialog-layer', look && `${look}-layer`), 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scopeAt(home.current) },
+      { ref: layer, className: cx('pu-dialog-layer', layerClass), 'data-state': open ? 'open' : 'closed', inert: !open || undefined, ...scopeAt(home.current) },
       createElement('div', {
         className: 'pu-dialog__scrim',
         'aria-hidden': true,
@@ -581,7 +580,7 @@ function DialogWindow({ open, home, asked, scrim, look, props, children }: Windo
         'div',
         // Out of reach by itself as it closes. The layer stack marks the whole layer inert under a question over it, and
         // takes that mark off as the question goes, whoever else has made it inert meanwhile.
-        { className: cx('pu-dialog', look), inert: !open || undefined, 'aria-modal': true, tabIndex: -1, 'data-density': 'comfortable', ...props },
+        { inert: !open || undefined, 'aria-modal': true, tabIndex: -1, 'data-density': 'comfortable', ...props },
         // What is in it is not in the row it was opened from.
         createElement(RowContext.Provider, { value: null }, children),
       ),

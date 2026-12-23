@@ -1,0 +1,516 @@
+/*
+ * CommandPalette: one field over the window for doing and going. A dialog (dialog.css) in a place and a shape of its own:
+ * 112 px under the window's top, in its middle, at least 640 px wide and as wide as its longest row, at most the window
+ * less 32; at most 520 px tall. Its field stands still: what is found makes it longer or shorter at its foot alone, and
+ * the script, which writes how wide it has been, keeps it from getting narrower.
+ *
+ *   field      52 px over a hairline: the sign, the section it is narrowed to as a chip, the words, Esc on a key's tile
+ *   sections   All and each of them, as compact chips on one line that scrolls under a fade
+ *   row        34 px, one line: its icon or picture (20 px), its name, where it lives, its keys. The sign and the icons
+ *              stand on one line down the panel, and so do the words typed and the names. Where no row has an icon the
+ *              names stand under the sections' titles
+ *   last       the application's own line, under a hairline at the foot, in view however long the list is
+ *
+ *   hover      the row in hand, by the pointer or the arrows: the well's hover fill, as in a menu
+ *   pressed    the pressed fill
+ *   disabled   last in its section, in the disabled ink; why, on rest
+ *   loading    rows still to come, each as tall as a row
+ *   failed     one quiet line in its section, with what asks again
+ *   empty      one quiet line, as tall as a section with one row: the panel does not jump between the two
+ *   told       once a command has run, where it lives, for a second, in the place the panel had
+ *   touch      a full sheet: a field of 56 px, rows of 48, no keys; why a row is off stands under its name, whole
+ */
+
+@layer pop-ui.components {
+  /* Nearer the window's top where the window is too low for all of it. */
+  .pu-command-layer {
+    grid-template-rows: clamp(16px, calc(var(--pu-viewport-h) - var(--pu-command-most-h) - 16px), var(--pu-command-top)) minmax(0, auto) minmax(16px, 1fr);
+
+    & > .pu-dialog__scrim {
+      background: var(--pu-command-scrim);
+    }
+  }
+
+  .pu-command {
+    /* Written as it is measured: the widest it has been since it opened. */
+    --pu-command-grown: 0px;
+
+    width: max-content;
+    min-width: min(100%, max(var(--pu-command-least), var(--pu-command-grown)));
+    max-width: 100%;
+    max-height: var(--pu-command-most-h);
+    margin-top: 0;
+    overflow: hidden;
+    border-radius: calc(var(--pu-command-radius) * var(--pu-radius-scale));
+    transform-origin: top center;
+  }
+
+  /* The field and the sections keep their height; what is found gives way, and scrolls. */
+  .pu-command__all,
+  .pu-command__list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .pu-command__all {
+    /* A row's own column for its icon, and from the edge of the panel to that of a row. */
+    --pu-command-icon: 20px;
+    --pu-command-inset: 6px;
+  }
+
+  /* ---------------------------------------------------------------------------------------------- the field */
+
+  .pu-command__find {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: var(--pu-command-field);
+    padding-inline: 16px 10px;
+    box-shadow: 0 var(--pu-hairline) 0 var(--pu-line);
+    color: var(--pu-ink-3);
+  }
+
+  .pu-command__sign {
+    flex: none;
+  }
+
+  /* As the chip that is chosen under it. */
+  .pu-command__within {
+    flex: none;
+    max-width: 40%;
+    height: var(--pu-control-sm);
+    margin-inline-end: -4px;
+    padding-inline: var(--pu-chips-pad);
+    overflow: hidden;
+    border-radius: var(--pu-radius-control);
+    background: var(--pu-fill-chosen);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-label) var(--pu-type) / var(--pu-control-sm) var(--pu-font-sans);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-command__field {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--pu-ink-1);
+    font: var(--pu-font-field);
+    text-overflow: ellipsis;
+    outline: none;
+    appearance: none;
+
+    /* The caret says where the keyboard is, and it never leaves. */
+    &:focus {
+      box-shadow: none;
+    }
+
+    &::placeholder {
+      color: var(--pu-ink-3);
+    }
+  }
+
+  .pu-command__esc {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--pu-radius-sm);
+    background: transparent;
+    color: var(--pu-ink-2);
+    font: var(--pu-font-label);
+    cursor: var(--pu-cursor-arrow);
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover .pu-key-tile {
+      color: var(--pu-ink-1);
+    }
+
+    &:active .pu-key-tile {
+      background: var(--pu-press);
+    }
+  }
+
+  .pu-command__keys {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  /* As wide as the panel is, and never what makes it wider. */
+  .pu-command__chips {
+    flex: none;
+    width: 0;
+    min-width: 100%;
+    padding: 8px 12px 4px;
+  }
+
+  /* ------------------------------------------------------------------------------------------- what is found */
+
+  /* Where a bar takes room it is kept, so that nothing moves sideways as a longer list is found. */
+  .pu-command__rows,
+  .pu-command__trail {
+    scrollbar-gutter: stable;
+  }
+
+  .pu-command__rows {
+    flex: 0 1 auto;
+    min-height: 0;
+    padding: 0 var(--pu-command-inset) var(--pu-command-inset);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+
+  .pu-command__section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pu-command__title {
+    padding: 10px 8px 4px;
+    overflow: hidden;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 14px var(--pu-font-sans);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-command__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: var(--pu-command-row);
+    padding-inline: 8px;
+    /* Round the panel's own corner. */
+    border-radius: calc((var(--pu-command-radius) - var(--pu-command-inset)) * var(--pu-radius-scale));
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-name) var(--pu-type) / 1.3 var(--pu-font-sans);
+    white-space: nowrap;
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+
+    &[data-marked] {
+      background: var(--pu-well-hover);
+    }
+
+    &:active:not([aria-disabled], [data-coming]) {
+      background: var(--pu-press);
+    }
+
+    &[data-danger],
+    &[data-danger] .pu-command__icon {
+      color: var(--pu-danger);
+    }
+
+    &[aria-disabled],
+    &[aria-disabled] :is(.pu-command__icon, .pu-command__tick, .pu-command__where, .pu-key-tile) {
+      color: var(--pu-ink-off);
+    }
+
+    &[data-coming] {
+      pointer-events: none;
+    }
+
+    &[data-coming]:nth-child(3n + 1) > .pu-skeleton {
+      width: 44%;
+    }
+  }
+
+  /* Its name stands where the others do, when they have an icon and it has none. */
+  .pu-command__all[data-icons] .pu-command__row > :first-child:not(.pu-command__icon) {
+    margin-inline-start: calc(var(--pu-command-icon) + 10px);
+  }
+
+  .pu-command__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--pu-command-icon);
+    height: var(--pu-command-icon);
+    border-radius: calc(5px * var(--pu-radius-scale));
+    color: var(--pu-ink-2);
+
+    & > svg {
+      width: var(--pu-icon-md);
+      height: var(--pu-icon-md);
+    }
+
+    /* A kind's tile, as in the layers. */
+    &[data-pu-kind-hue] {
+      background: color-mix(in srgb, var(--pu-kind, var(--pu-kind-group)) var(--pu-layerrow-tint), transparent);
+      color: var(--pu-kind, var(--pu-kind-group));
+
+      & > svg {
+        width: var(--pu-icon-sm);
+        height: var(--pu-icon-sm);
+      }
+    }
+
+    &[data-picture] {
+      overflow: hidden;
+
+      & > * {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+    }
+  }
+
+  .pu-command__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+  }
+
+  .pu-command__letters {
+    border-radius: calc(3px * var(--pu-radius-scale));
+    background: var(--pu-fill-3);
+  }
+
+  .pu-command__tick {
+    flex: none;
+    width: var(--pu-icon-sm);
+    height: var(--pu-icon-sm);
+    color: var(--pu-ink-2);
+  }
+
+  .pu-command__where {
+    flex: none;
+    margin-inline-start: 6px;
+    color: var(--pu-ink-3);
+    font-size: var(--pu-type-sm);
+    font-weight: var(--pu-weight-body);
+  }
+
+  .pu-command__row[data-failed] > .pu-command__label {
+    flex: 0 1 auto;
+    color: var(--pu-ink-3);
+  }
+
+  .pu-command__again {
+    flex: none;
+    font-weight: var(--pu-weight-label);
+  }
+
+  .pu-command__none {
+    display: flex;
+    align-items: center;
+    width: 0;
+    min-width: 100%;
+    min-height: calc(28px + var(--pu-command-row));
+    padding-inline: calc(var(--pu-command-icon) + 18px) 8px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type) / 1.3 var(--pu-font-sans);
+
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  /* It says again what is typed: were it to make the panel wider, the panel would grow with every letter. */
+  .pu-command__trail {
+    flex: none;
+    width: 0;
+    min-width: 100%;
+    padding: var(--pu-command-inset);
+    overflow: hidden;
+    box-shadow: 0 calc(-1 * var(--pu-hairline)) 0 var(--pu-line);
+  }
+
+  /* --------------------------------------------------------------------------------------- where it lives */
+
+  .pu-command__told {
+    position: fixed;
+    inset-inline: 16px;
+    top: calc(var(--pu-safe-top) + clamp(16px, calc(var(--pu-viewport-h) - var(--pu-command-most-h) - 16px), var(--pu-command-top)));
+    /* Under whatever the command opens. */
+    z-index: calc(var(--pu-z-modal) - 1);
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    height: var(--pu-toast-h);
+    margin-inline: auto;
+    padding-inline: 12px;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / 1.4 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: pu-command-told var(--pu-command-told) linear both;
+
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  @keyframes pu-command-told {
+    from,
+    to {
+      opacity: 0;
+    }
+
+    14%,
+    90% {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pu-command__told {
+      animation: none;
+    }
+  }
+
+  /* ----------------------------------------------------------------------------------------- under a finger */
+
+  /* Its field, its sections and its last line stay; the list between them scrolls, and not the sheet's body. */
+  .pu-command-sheet.pu-sheet .pu-sheet__body {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .pu-command-sheet {
+    & .pu-sheet__inner,
+    & .pu-command__all,
+    & .pu-command__list,
+    & .pu-command__rows {
+      flex: 1;
+      min-height: 0;
+    }
+
+    & .pu-sheet__inner {
+      display: flex;
+      flex-direction: column;
+    }
+
+    & .pu-command__all {
+      --pu-command-icon: 24px;
+      --pu-command-inset: 8px;
+    }
+
+    & .pu-command__find {
+      padding-inline: 18px 1px;
+    }
+
+    & .pu-command__esc {
+      width: 44px;
+      height: 44px;
+      padding: 15px;
+      border-radius: var(--pu-radius-control);
+
+      &:active {
+        background: var(--pu-press);
+      }
+    }
+
+    & .pu-command__chips {
+      padding-inline: 16px;
+    }
+
+    & .pu-command__rows {
+      touch-action: pan-y;
+    }
+
+    & .pu-command__list > :last-child {
+      padding-bottom: calc(var(--pu-safe-bottom) + 8px);
+    }
+
+    & .pu-command__title {
+      line-height: 18px;
+    }
+
+    & .pu-command__row {
+      padding-block: 6px;
+      border-radius: var(--pu-radius-control);
+    }
+
+    & .pu-command__where {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 45%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .pu-command__text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+
+    & > .pu-command__label {
+      flex: none;
+    }
+  }
+
+  /* Read whole: it wraps, a long word too, and is never cut. */
+  .pu-command__why {
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.3 var(--pu-font-sans);
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* --------------------------------------------------------------------------------------- a contrast theme */
+
+  @media (forced-colors: active) {
+    .pu-command__told {
+      border: 1px solid CanvasText;
+    }
+
+    .pu-command__within {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+
+    .pu-command__letters {
+      text-decoration: underline;
+    }
+
+    .pu-command__row[data-marked] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .pu-command__row[aria-disabled],
+    .pu-command__row[aria-disabled] :is(.pu-command__icon, .pu-command__where, .pu-command__why) {
+      color: GrayText;
+    }
+  }
+}

@@ -42,16 +42,15 @@ afterEach(() => {
 /** A phone's page, whose Find button opens the palette. */
 function Phone(props: Partial<CommandPaletteProps>): ReactNode {
   const [open, setOpen] = useState(false);
-  return h(
-    ContextMenuProvider,
-    { registry: MENUS },
-    h(
+  return h(ContextMenuProvider, {
+    registry: MENUS,
+    children: h(
       'main',
       { 'data-density': 'touch' },
       h('button', { id: 'find', type: 'button', onClick: () => setOpen(true) }, 'Find'),
       h(CommandPalette, { open, onOpenChange: setOpen, where: { duplicate: 'Edit', delete: 'Edit' }, ...props }),
     ),
-  );
+  });
 }
 async function opened(props: Partial<CommandPaletteProps> = {}): Promise<HTMLElement> {
   mount(h(Phone, props));
@@ -96,12 +95,15 @@ test('no key is written on its rows, nor said; where a row lives stays, and a ta
   assert.deepEqual(log, ['duplicate, closed']);
 });
 
-test('a row that is off says why where it says where it lives, and once more as it is pressed: there is no tooltip under a finger', async () => {
+test('a row that is off says why under its name, and once more as it is pressed: there is no tooltip under a finger', async () => {
   const sheet = await opened();
   const row = rowOf('Delete');
   assert.equal(row.getAttribute('aria-disabled'), 'true');
-  assert.equal(row.querySelector('.pu-command__where')!.textContent, 'Choose a layer first');
-  assert.equal(q(`[id="${row.getAttribute('aria-describedby')}"]`).textContent, 'Choose a layer first');
+  assert.deepEqual(Array.from(row.querySelector('.pu-command__text')!.children).map((line) => line.textContent), ['Delete', 'Choose a layer first']);
+  assert.equal(row.querySelector('.pu-command__where')!.textContent, 'Edit');
+  const why = q(`[id="${row.getAttribute('aria-describedby')}"]`);
+  assert.ok(why === row.querySelector('.pu-command__why') && !why.hidden);
+  assert.ok(rowOf('Duplicate').querySelector('.pu-command__text') === null, 'a row with nothing under its name is one line');
   press(row);
   await pass(1000);
   assert.equal(said(), 'Choose a layer first');

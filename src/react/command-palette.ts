@@ -196,7 +196,7 @@ export function CommandPalette(props: CommandPaletteProps): JSX.Element {
       title: label,
       initialFocus: field,
       ref: panel,
-      whole: { look: 'pu-command', draw: (touch) => h(Found, { key: opening.current.count, ...shared, touch }) },
+      whole: { className: 'pu-command', layer: 'pu-command-layer', sheet: 'pu-command-sheet', draw: (touch) => h(Found, { key: opening.current.count, ...shared, touch }) },
     }),
     told === null ? null : h(Told, { words: told, home, onGone: () => setTold(null) }),
   );
@@ -430,7 +430,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
       'div',
       { className: 'pu-command__find' },
       h(SearchIcon, { size: 'md', className: 'pu-command__sign' }),
-      narrowed === undefined ? null : h('span', { id: `${id}-within`, className: 'pu-command__within', dir: 'auto' }, narrowed),
+      narrowed === undefined ? null : h('span', { id: `${id}-within`, className: 'pu-command__within', 'data-density': touch ? undefined : 'compact', dir: 'auto' }, narrowed),
       h('input', {
         ref: field,
         className: 'pu-command__field',
@@ -556,13 +556,14 @@ const Row = memo(function Row({ line, keys, otherKeys, typed, byKeys, touch, ...
   const platform = usePlatform();
   const names = useKeyMessages();
   const why = typeof disabled === 'string' ? disabled : undefined;
-  const beside = touch ? (why ?? where) : where;
   const written: ReactNode[] = [];
   let from = 0;
   for (const [start, end] of marksIn(label, typed)) {
     written.push(label.slice(from, start), h('span', { key: start, className: 'pu-command__letters' }, label.slice(start, end)));
     from = end;
   }
+  const named = h('span', { className: 'pu-command__label', dir: 'auto' }, ...written, label.slice(from));
+  const reason = why ? h('span', { id: `${option.id}-why`, className: 'pu-command__why', hidden: !touch, dir: 'auto' }, why) : null;
   const row = h(
     'div',
     {
@@ -576,11 +577,12 @@ const Row = memo(function Row({ line, keys, otherKeys, typed, byKeys, touch, ...
     picture !== undefined || icon !== undefined
       ? h('span', { className: 'pu-command__icon', 'data-picture': picture !== undefined || undefined, 'data-pu-kind-hue': hue === undefined ? undefined : String(hue), 'aria-hidden': true }, picture ?? drawIcon(icon))
       : null,
-    h('span', { className: 'pu-command__label', dir: 'auto' }, ...written, label.slice(from)),
+    // Under a finger nothing shows on rest: why it is off stands under its name.
+    touch && reason ? h('span', { className: 'pu-command__text' }, named, reason) : named,
     checked ? h('span', { className: 'pu-command__tick', 'aria-hidden': true }, h(Glyph, { name: 'check' })) : null,
-    beside ? h('span', { className: 'pu-command__where', dir: 'auto' }, beside) : null,
+    where ? h('span', { className: 'pu-command__where', dir: 'auto' }, where) : null,
     keys ? h(KeyTiles, { keys, other: otherKeys, className: 'pu-command__keys' }) : null,
-    why ? h('span', { id: `${option.id}-why`, hidden: true }, why) : null,
+    touch ? null : reason,
   );
   return why && !touch ? h(Tooltip, { label: why, kind: 'label', side: 'end', ...(option.inHand ? (byKeys ? { open: true } : {}) : { open: false }), children: row }) : row;
 });
