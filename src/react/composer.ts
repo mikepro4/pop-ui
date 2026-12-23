@@ -55,7 +55,7 @@ import { useInPlace } from './in-place.ts';
 import { ariaKeys, keyTiles, useKeyPlatform } from './key-hint.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { MayBeCut } from './may-be-cut.ts';
-import { controlAt, useHostedMenu } from './menu-host.ts';
+import { controlAt, typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, type MenuPlace } from './part-menu.ts';
@@ -171,6 +171,15 @@ export function Composer(props: ComposerProps): JSX.Element {
   const meant = (): typeof is => (performance.now() - drawn.current.since < SECOND_MS ? drawn.current.before : drawn.current.is);
   const down = useRef<typeof is | 'nothing' | null>(null);
   const ending = useRef(false);
+  /** When there was last something to stop. */
+  const ended = useRef(Number.NEGATIVE_INFINITY);
+  const stops = working && onStop !== undefined;
+  useBrowserLayoutEffect(() => {
+    if (!stops) return;
+    return () => {
+      ended.current = performance.now();
+    };
+  }, [stops]);
 
   const send = (): void => {
     if (held) {
@@ -211,7 +220,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   const before = useRef<Opener | null>(null);
   /** The window has lost the keyboard, and not the field; or the field has, for the moment a word takes to end. */
   const away = useRef(false);
-  const [inHand, setInHand] = useState(false);
+  /** 'leaving': something beside it has the focus, and the phone's keyboard is still up. */
+  const [inHand, setInHand] = useState<boolean | 'leaving'>(false);
   const leave = (element: HTMLTextAreaElement): void => {
     if (before.current) returnFocus(element.ownerDocument, before.current);
     else housing?.talk?.()?.focus({ preventScroll: true });
@@ -250,7 +260,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       event.stopPropagation();
       if (event.repeat) return;
       if (working && onStop) onStop();
-      else leave(element);
+      // (Aimed at Stop as the answer ended, it does nothing: the keyboard would go, and with it what is typed next.)
+      else if (performance.now() - ended.current >= SECOND_MS) leave(element);
       return;
     }
     if (key === 'ArrowUp' && bare && !message.next) {
@@ -322,7 +333,12 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
     onWords: (more) => message.add(more, ' '),
   });
-  const seen = useAboveKeyboard(root, box, touch && inHand);
+  const seen = useAboveKeyboard(root, box, touch && inHand !== false);
+  // A press beside the field takes the focus from it as it goes down: the box stays where it is until the keyboard has
+  // gone, or what was pressed would not be under the finger any more as it lifts.
+  useBrowserLayoutEffect(() => {
+    if (inHand === 'leaving' && !seen) setInHand(false);
+  }, [inHand, seen]);
   // Over a keyboard the field may be lower than it was: its last line stays in view while the caret is there.
   useBrowserLayoutEffect(() => {
     const el = field.current;
@@ -474,11 +490,12 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (from ? !root.current?.contains(from) : !away.current) before.current = from && rememberOpener(from);
       away.current = false;
     },
-    onBlur: ({ currentTarget: el }: FocusEvent<HTMLTextAreaElement>) => {
+    onBlur: ({ currentTarget: el, relatedTarget: to }: FocusEvent<HTMLTextAreaElement>) => {
       message.left();
       away.current = ending.current || el.ownerDocument.activeElement === el;
       if (away.current) return;
-      setInHand(false);
+      // (Another field keeps the keyboard up, for itself.)
+      setInHand(seen > 0 && !typedFieldAt(to as Element | null) && 'leaving');
       list.close();
     },
   });

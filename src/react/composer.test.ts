@@ -435,6 +435,25 @@ test('Esc stops, once, from the field and from any button of the composer, and i
   assert.deepEqual([c.heard.stops, c.heard.keys], [stops, ['Escape']], 'with nothing to stop, a button’s Esc is the application’s');
 });
 
+test('an Esc aimed at Stop as the answer ends, or the second of two, leaves the keyboard in the field; half a second later it leaves', () => {
+  for (const by of ['itself', 'the first Esc'] as const) {
+    const c = chat({ working: true }, 'at once', { beside: h('button', { id: 'before' }) });
+    act(() => q('#before')!.focus());
+    c.focus();
+    if (by === 'the first Esc') c.key('Escape');
+    c.set({ working: false });
+    pass(SECOND_MS - 20);
+    c.key('Escape');
+    assert.ok(dom.document.activeElement === c.field(), by);
+    c.type('no');
+    assert.deepEqual([c.text(), c.heard.keys], ['no', []], 'what is typed next is the message’s');
+    pass(20);
+    c.key('Escape');
+    assert.ok(dom.document.activeElement === q('#before'), by);
+    tidy();
+  }
+});
+
 test('the ↵ that sends and the Esc of the field go no further, not even as keys that have been taken', () => {
   const heard: string[] = [];
   const c = chat({ working: true }, 'at once', { round: (n) => h('div', { onKeyDown: (e: { key: string }) => void heard.push(e.key) }, n) });
@@ -969,10 +988,14 @@ test('where the browser does not size a field by its text it is measured, after 
   }
 });
 
-test('under a finger the box stands above the keyboard for as long as the field has it; at a desk nothing lifts it', () => {
+test('under a finger the box stands above the keyboard until that has gone; at a desk nothing lifts it', () => {
   const view = dom as unknown as { visualViewport?: unknown; innerHeight: number };
   const before = { visualViewport: view.visualViewport, innerHeight: view.innerHeight };
   const seen = Object.assign(new dom.EventTarget(), { height: 500, offsetTop: 0 });
+  const up = (px: number): void => {
+    seen.height = 800 - px;
+    act(() => void seen.dispatchEvent(new dom.Event('resize')));
+  };
   Object.defineProperty(dom, 'visualViewport', { configurable: true, value: seen });
   Object.defineProperty(dom, 'innerHeight', { configurable: true, writable: true, value: 800 });
   const { getBoundingClientRect } = dom.HTMLElement.prototype;
@@ -994,10 +1017,52 @@ test('under a finger the box stands above the keyboard for as long as the field 
       assert.equal(shown(11), lifted, 'fewer lines are seen: the one with the caret is, at the end of a text');
       assert.equal(room(), lifted, density);
       act(() => c.field().blur());
+      assert.equal(room(), lifted, 'left, it stays while the keyboard is up');
+      act(() => c.field().focus());
+      up(0);
       assert.equal(room(), 0, density);
+      up(300);
+      assert.equal(room(), lifted, density);
+      act(() => c.field().blur());
+      up(0);
+      up(300);
+      assert.equal(room(), 0, 'and once that has gone nothing lifts it');
       assert.equal(shown(3), 0, 'and in the middle of one it is where the browser puts it');
       tidy();
     }
+  } finally {
+    dom.HTMLElement.prototype.getBoundingClientRect = getBoundingClientRect;
+    for (const [name, value] of Object.entries(before)) Object.defineProperty(dom, name, { configurable: true, writable: true, value });
+  }
+});
+
+test('with a phone’s keyboard up, what is pressed beside the field is still there as the finger lifts', () => {
+  const view = dom as unknown as { visualViewport?: unknown; innerHeight: number };
+  const before = { visualViewport: view.visualViewport, innerHeight: view.innerHeight };
+  const seen = Object.assign(new dom.EventTarget(), { height: 500, offsetTop: 0 });
+  Object.defineProperty(dom, 'visualViewport', { configurable: true, value: seen });
+  Object.defineProperty(dom, 'innerHeight', { configurable: true, writable: true, value: 800 });
+  const { getBoundingClientRect } = dom.HTMLElement.prototype;
+  const room = (): number => parseFloat(q('.pu-composer')?.style.getPropertyValue('--pu-above-keyboard') || '0');
+  dom.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return this.className === 'pu-composer__box' ? ({ bottom: 792 - room() } as DOMRect) : getBoundingClientRect.call(this);
+  };
+  const rooms: number[] = [];
+  try {
+    const c = chat({ addMenu: ADD, held: 'Not connected', heldAction: { label: 'Connect', onPress: () => {} }, tools: h('button', { id: 'tool' }), end: h('button', { id: 'who' }) }, 'at once', {
+      beside: h('div', null, h('button', { id: 'beside' }), h('input', { id: 'other' })),
+      round: (n) => h('div', { 'data-density': 'touch' }, n),
+    });
+    const take = (el: HTMLElement): void => {
+      c.focus();
+      assert.equal(room(), 300);
+      act(() => el.focus());
+      rooms.push(room());
+    };
+    for (const el of [q('.pu-composer__side button')!, q('#tool')!, q('#who')!, q('.pu-composer__held button')!, q('#beside')!]) take(el as HTMLElement);
+    assert.deepEqual(rooms, [300, 300, 300, 300, 300]);
+    take(q('#other') as HTMLElement);
+    assert.equal(rooms.at(-1), 0, 'another field has the keyboard for itself');
   } finally {
     dom.HTMLElement.prototype.getBoundingClientRect = getBoundingClientRect;
     for (const [name, value] of Object.entries(before)) Object.defineProperty(dom, name, { configurable: true, writable: true, value });
