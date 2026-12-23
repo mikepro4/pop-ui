@@ -20,6 +20,7 @@ import { heardIn, hearKeys, layerAmong, nextTurn, standsIn } from './layers.ts';
 import { isKept, isLetter, keyboardOf, namesAsked, namesOf, type Platform } from './match-keys.ts';
 import { controlAt } from './menu-host.ts';
 import { hushedSince, isHushed } from './quiet-keys.ts';
+import { tellError } from './tell-error.ts';
 import { keepAllTyped } from './typing.ts';
 import type { KeyBinding } from './use-keys.ts';
 
@@ -118,12 +119,7 @@ function guarded(doc: Document, run: () => void): void {
   try {
     run();
   } catch (error) {
-    const view = doc.defaultView;
-    if (view?.reportError) view.reportError(error);
-    else
-      queueMicrotask(() => {
-        throw error;
-      });
+    tellError(error, doc.defaultView);
   }
 }
 

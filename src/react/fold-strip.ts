@@ -11,7 +11,8 @@ import { useTimeline } from './timeline-context.ts';
 import { keepTyped } from './typing.ts';
 import { createPointerDrag, useLatest, type DragAt } from './use-pointer-drag.ts';
 
-export type StripSpan = { id: string; name: string; from: number; to: number };
+/** A part of the length. Parts of one `group` (the scenes of an act) stand 2 px apart, two groups 4 px. */
+export type StripSpan = { id: string; name: string; from: number; to: number; group?: string | number };
 
 export type FoldStripProps = {
   /** Read from the Timeline inside one; required outside. */
@@ -184,10 +185,13 @@ export function FoldStrip(props: FoldStripProps): JSX.Element {
 
   const index = Math.max(0, spans.findIndex((s, i, all) => time < s.to || i === all.length - 1));
   const said = words.ofSpans(seconds(time), seconds(length), index + 1, spans.length) + (spans[index]?.name ? `, ${spans[index]!.name}` : '');
-  const drawn = spans.map((s) => {
-    // 1 px in from its neighbours (2 px apart), as wide as it is long.
+  const drawn = spans.map((s, i) => {
+    // As wide as it is long, 1 px in at each side (2 px apart); 2 px in at a side where another group begins.
+    const inset = (beside: StripSpan | undefined): number => (beside && beside.group !== s.group ? 2 : 1);
+    const before = inset(spans[i - 1]);
+    const after = inset(spans[i + 1]);
     const share = (t: number): number => (clamp(t, 0, length) / Math.max(length, 1e-6)) * 100;
-    const style = { left: `calc(${share(s.from)}% + 1px)`, width: `calc(${share(s.to) - share(s.from)}% - 2px)` } as CSSProperties;
+    const style = { left: `calc(${share(s.from)}% + ${before}px)`, width: `calc(${share(s.to) - share(s.from)}% - ${before + after}px)` } as CSSProperties;
     return h('span', { key: s.id, className: 'pu-foldstrip__span', 'data-name': s.name || undefined, 'data-open': props.open === s.id || undefined, 'data-narrow': (s.to - s.from) / Math.max(length, 1e-6) < 0.004 || undefined, style });
   });
   // A span rested on says its name over the strip after 350 ms: one small label of the strip's own.

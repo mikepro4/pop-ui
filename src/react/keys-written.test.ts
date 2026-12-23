@@ -14,6 +14,7 @@ import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { CommandPalette } from './command-palette.ts';
 import { Confirm } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { CurveEditor } from './curve-editor.ts';
@@ -32,6 +33,7 @@ import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { ScenesView } from './scenes-view.ts';
 import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
@@ -62,6 +64,7 @@ const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } },
 /** A Timeline with a marker and a span that loops. */
 const marked = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' }), h(Markers, { key: 'm', markers: [{ id: 'm', t: 1.5, name: 'Lands' }], onMarkersCommit: noop, workArea: { from: 0.5, to: 1 }, onWorkAreaCommit: noop })] } as never);
+const FILM = { scenes: ['a', 'b', 'c'].map((id, i) => ({ id, name: `Scene ${id}`, seconds: 2 + i })), open: 'b', acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }], onOpen: noop, onAdd: noop, onRename: noop, onDuplicate: noop, onRemove: noop, onSplit: noop, onLengthCommit: noop, onOrderCommit: noop };
 
 type Stage = {
   part: string;
@@ -101,8 +104,10 @@ const STAGES: Stage[] = [
   { part: 'Transport in a Timeline', files: ['transport.ts'], at: '[data-pu-key="b"]', menu: 'none', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 0.5, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: h(Timeline.Transport, { playing: false, onPlay: noop, loop: false, onLoop: noop }) } as never) },
   { part: 'Layers', files: ['layer-tree.ts', 'layer-row.ts'], at: '[role="treeitem"]', tree: () => h(Layers, { nodes: NODES, kinds: { t: { name: 'Text', icon: Icon, hue: 1 } }, selected: ['a'], onSelect: noop, onRename: noop, onHide: noop, onLock: noop, onDelete: noop, path: true } as never) },
   { part: 'Card', files: ['card.ts'], at: '.pu-card__press', tree: () => h(Card, { name: 'Box', picture: () => null, onOpen: noop, onRename: noop }) },
-  { part: 'LibraryBrowser', files: ['library-browser.ts'], at: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Box' }], renderPicture: () => null, onAdd: noop, onBookmark: noop } as never) },
-  { part: 'LibraryBrowser, its details', files: ['library-browser.ts'], at: '.pu-librarybrowser__details', within: '.pu-librarybrowser__details', ready: () => void answered(dom.document.querySelector('[data-item]')!, 'Space'), menu: 'none', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Box' }], renderPicture: () => null, onAdd: noop, onLike: noop, onBookmark: noop } as never) },
+  { part: 'LibraryBrowser', files: ['library-browser.ts', 'library-tile.ts'], at: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Box', own: true }], renderPicture: () => null, onAdd: noop, onBookmark: noop, onRename: noop, onDelete: noop } as never) },
+  { part: 'LibraryBrowser, a thing that is heard', files: ['library-tile.ts'], at: '[data-item]', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Hums', plays: true }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Hum' }], renderPicture: () => null, onAdd: noop, onPlay: noop } as never) },
+  { part: 'LibraryBrowser, its details, heard', files: ['library-details.ts'], at: '.pu-librarybrowser__details', within: ':is(.pu-librarybrowser__details, .pu-librarybrowser__detailsfoot)', ready: () => void answered(dom.document.querySelector('[data-item]')!, 'Shift+Space'), menu: 'none', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Hums', plays: true }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Hum' }], renderPicture: () => null, onAdd: noop, onPlay: noop } as never) },
+  { part: 'LibraryBrowser, its details', files: ['library-browser.ts', 'library-details.ts'], at: '.pu-librarybrowser__details', within: ':is(.pu-librarybrowser__details, .pu-librarybrowser__detailsfoot)', ready: () => void answered(dom.document.querySelector('[data-item]')!, 'Space'), menu: 'none', tree: () => h(LibraryBrowser, { open: true, onOpenChange: noop, kinds: [{ id: 'k', label: 'Boxes' }], kind: 'k', onKind: noop, items: [{ id: 'i', kind: 'k', name: 'Box', own: true }], renderPicture: () => null, onAdd: noop, onLike: noop, onBookmark: noop, onRename: noop, actions: () => [{ id: 'put', label: 'Put on', keys: '⌥ ⌘ P', onSelect: noop }] } as never) },
   { part: 'Lights, their ground', files: ['lights.ts'], at: '[data-light]', menu: '.pu-lights__ground', tree: () => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never) },
   { part: 'Lights', files: ['lights.ts'], at: '[data-light]', tree: () => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never) },
   { part: 'ListItem', files: ['list-item.ts'], at: '.pu-listitem__row', tree: () => h(ListItem.List, { label: 'L', order: ['a', 'b'], onMove: noop, children: ['a', 'b'].map((id) => h(ListItem, { key: id, id, label: id, onRemove: noop })) }) },
@@ -111,12 +116,15 @@ const STAGES: Stage[] = [
   { part: 'ColourValue', files: ['colour-value.ts'], at: '.pu-colour-value [tabindex="0"], .pu-swatch', tree: () => h(ColourValue, { label: 'Fill', value: { value: '#112233' }, onCommit: noop, pickFromScreen: async () => false } as never) },
   { part: 'Stops', files: ['stops.ts'], at: '.pu-stops__stop[aria-selected="true"]', tree: () => h(Stops, { label: 'Fill', selected: 1, value: [[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'ColourPicker', files: ['colour-panel.ts'], at: '.pu-popover [role="slider"]', menu: 'none', tree: () => h(ColourPicker, { value: { value: '#112233' }, open: true, onOpenChange: noop, onCommit: noop, pickFromScreen: async () => false } as never) },
+  { part: 'ScenesView in a Timeline', files: ['scenes-view.ts', 'timeline.ts'], keyboard: true, at: '.pu-scenes__strip', tree: () => h(Timeline, { length: 3, fps: 24, time: 1, onTime: noop, rows: [] }, h(ScenesView, FILM)) },
+  { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
   { part: 'KeysSheet', files: ['keys-sheet.ts'], at: '.pu-keyssheet__close', menu: 'none', tree: () => h(KeysSheet, { open: true, onOpenChange: noop, table: defineKeys({ places: ['Anywhere'], everywhere: 'Anywhere', groups: ['Edit'], rows: [{ keys: '⌘ D', does: 'Duplicate', where: 'Anywhere', group: 'Edit' }] }) }) },
   { part: 'CanvasView, its zoom', files: ['canvas-zoom.ts'], at: '.pu-canvas', open: () => act(() => dom.document.querySelector<HTMLElement>('.pu-zoom')!.click()), tree: () => h(CanvasView, { frame: { width: 100, height: 100 }, selection: { x: 0, y: 0, w: 10, h: 10 }, children: h(CanvasView.Zoom) }) },
   { part: 'PictureField', files: ['picture-field.ts'], at: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Photo', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'Dialog', files: ['dialog.ts'], at: '.pu-dialog', menu: '.pu-dialog__title', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(Dialog, { open: true, title: 'T', onClose: noop }) }) },
+  { part: 'CommandPalette', files: ['command-palette.ts'], at: '.pu-command__field', within: '.pu-command', menu: '.pu-command__row', tree: () => h(ContextMenuProvider, { registry: NO_MENUS, children: h(CommandPalette, { open: true, onOpenChange: noop }) }) },
   { part: 'Confirm', files: ['confirm.ts'], at: '.pu-dialog', menu: 'none', tree: () => h(Confirm, { open: true, title: 'T?', confirm: 'Yes', onAnswer: noop }) },
   { part: 'Toaster', files: ['toast.ts'], at: '.pu-toast .pu-iconbutton', menu: 'none', tree: () => h(Toaster, { children: h(Told) }) },
   { part: 'Palette', files: ['palette.ts'], at: '.pu-palette__list', menu: '.pu-palette__row', tree: () => h(Palette, { label: 'P', editable: true, value: ['a', 'b'].map((id) => ({ id, name: id, value: '#112233' })), onCommit: noop }) },

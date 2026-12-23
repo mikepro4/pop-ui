@@ -16,6 +16,14 @@ export type Commit<T> = {
 /** The kinds of gesture a gesture id starts with. */
 export type GestureKind = 'scrub' | 'drag' | 'key' | 'type' | 'reset' | 'step' | 'dial' | 'flick' | 'pad' | 'menu' | 'set' | 'rest';
 
+/**
+ * What a part tells of a value. One that stays in its place while what it edits changes (an inspector's row, and another
+ * layer chosen) is given a `key` that names the thing, and not only the property, for two things may have the same number;
+ * and what it tells is written to the thing it was drawn with, not to whatever is chosen by then:
+ * `<ValueRow key={layer.id + ' glow'} value={layer.glow} onCommit={(c) => setGlow(layer.id, c)} … />`. An application that
+ * chooses, removes or closes something by itself, or hears a press before the part does, calls `keepEdits()` first: what is
+ * typed, and what a `Dial` goes on with, is kept then.
+ */
 export type ValueEvents<T> = {
   /**
    * Every move of a gesture: draw it, show others a ghost, store nothing. A part follows what you give it, at once:

@@ -79,11 +79,13 @@ export { Tiles } from '../react/tiles.ts';
 export type { TileItem, TileState, TilesProps } from '../react/tiles.ts';
 export { Card } from '../react/card.ts';
 export type { CardProps } from '../react/card.ts';
+export { BeforeAfter } from '../react/before-after.ts';
+export type { BeforeAfterProps } from '../react/before-after.ts';
 export { LiveLimit, useLive } from '../react/live-limit.ts';
 export type { PictureSlot, PictureState } from '../react/live-limit.ts';
 export { LibraryBrowser } from '../react/library-browser.ts';
-export type { LibraryBrowserProps, LibraryItem, LibraryKind, LibraryView } from '../react/library-browser.ts';
-export type { LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
+export type { LibraryAnswer, LibraryBrowserProps, LibraryItem, LibraryKind, LibraryMoreState, LibraryPictureState, LibraryView } from '../react/library-browser.ts';
+export type { LibraryControl, LibraryControls, LibraryFilter, LibraryGroup, LibraryKindGroup, LibraryPlace } from '../react/library-model.ts';
 export { useOverlay } from '../react/use-overlay.ts';
 export type { OverlayOptions } from '../react/use-overlay.ts';
 export { RestOptions } from '../react/rest-options.ts';
@@ -215,6 +217,28 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// The command palette: one field over the window for doing and going, over the commands of the menus' registry and whatever else the
+// application lists. Its words are COMMAND_MESSAGES, replaced through MessagesProvider's `overlays` with the other surfaces'. With it,
+// how well a row answers what is typed, a sum with nothing in it of React or of a page.
+export { CommandPalette } from '../react/command-palette.ts';
+export type { CommandPaletteProps, PaletteItem, PaletteSource } from '../react/command-palette.ts';
+export { scorePaletteItem } from '../react/command-find.ts';
+export { COMMAND_MESSAGES } from '../react/command-messages.ts';
+export type { CommandMessages } from '../react/command-messages.ts';
+// The whole film: its scenes on one strip under their acts, in a Timeline in place of its rows or alone; where a
+// moment stands on that strip, as pure functions; and the whole length as a map with a window over the part in view, of
+// a film's scenes, of a Timeline's lanes or of your own. Their words are SCENES_MESSAGES, replaced through
+// MessagesProvider's `scenes`.
+export { ScenesView } from '../react/scenes-view.ts';
+export type { ScenesViewProps } from '../react/scenes-view.ts';
+export type { SceneSnap, SceneSnapAt } from '../react/scene-hands.ts';
+export type { ScenePictureState, SceneReady, SceneState } from '../react/scene-tile.ts';
+export { filmT, filmX, placeScenes, sceneHits } from '../react/scene-places.ts';
+export type { Act, Scene, SceneLength, ScenePlaces } from '../react/scene-places.ts';
+export { SCENES_MESSAGES } from '../react/scenes-messages.ts';
+export type { ScenesMessages } from '../react/scenes-messages.ts';
+export { Minimap } from '../react/minimap.ts';
+export type { MinimapProps, MinimapSpan } from '../react/minimap.ts';
 // Where one is in an application: its side, whole or a rail, beside its main area, and a phone's bar of places in its
 // stead; and over that bar, what can be done with the thing in hand. Their words are PLACES_MESSAGES, replaced through
 // MessagesProvider's `places`. Scrollbars is for a whole page, and only where it asks.

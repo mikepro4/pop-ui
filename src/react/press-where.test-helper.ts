@@ -31,13 +31,15 @@ export function pressDown(el: Element | null, by: 'mouse' | 'touch', over?: Elem
   if (by === 'mouse') takeFocus(down);
   return {
     lift: () => {
-      const up = hit(el, over);
+      let up = hit(el, over);
       fire(up, event('pointerup'));
       if (by === 'touch') {
-        // The end of a touch goes to what it began on, in the page still or not. Cancelled, it makes no mouse's events.
+        // The end of a touch goes to what it began on, in the page still or not. Cancelled, it makes no mouse's events;
+        // else they go to what stands there by then.
         const end = new dom.Event('touchend', { bubbles: true, cancelable: true });
         fire(down, end);
         if (end.defaultPrevented) return;
+        up = hit(el, over);
         takeFocus(up);
       }
       // What a mouse pressed has left the page: there is no click at all.

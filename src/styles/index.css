@@ -39,6 +39,8 @@
 @import "./components/timeline.css";
 @import "./components/beats.css";
 @import "./components/markers.css";
+@import "./components/scenes.css";
+@import "./components/minimap.css";
 @import "./components/frame.css";
 @import "./components/handle.css";
 @import "./components/lights.css";
@@ -51,6 +53,7 @@
 @import "./components/layers.css";
 @import "./components/tiles.css";
 @import "./components/card.css";
+@import "./components/before-after.css";
 @import "./components/rest-options.css";
 @import "./components/library-browser.css";
 @import "./components/field.css";
@@ -75,6 +78,7 @@
 @import "./components/empty-state.css";
 @import "./components/palette.css";
 @import "./components/keys-sheet.css";
+@import "./components/command-palette.css";
 @import "./components/side-nav.css";
 @import "./components/tab-bar.css";
 @import "./components/tool-rail.css";

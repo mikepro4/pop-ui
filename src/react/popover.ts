@@ -39,6 +39,10 @@ import { pointEdges, type Edges } from './place.ts';
 import { RowContext } from './row-context.ts';
 import { Sheet, SheetSteerContext, type Detent, type SheetProps, type SheetSteer } from './sheet.ts';
 
+/** How it was closed: by Esc, by its button (or as its sheet was put away), by a press outside it, by ⇥ past its last
+ *  control. */
+type Closed = 'escape' | 'button' | 'outside' | 'tab';
+
 export type PopoverProps = {
   /** Its accessible name (and the sheet's title on a phone). */
   label: string;
@@ -46,7 +50,8 @@ export type PopoverProps = {
   title?: ReactNode;
   open?: boolean;
   defaultOpen?: boolean;
-  onOpenChange?(open: boolean): void;
+  /** To be opened, or closed, and then `how` that was asked. */
+  onOpenChange?(open: boolean, how?: Closed): void;
   /** The control that opens it; it gets aria-haspopup="dialog", aria-expanded and aria-controls. */
   trigger?: ReactElement;
   anchor?: Anchor;
@@ -60,9 +65,11 @@ export type PopoverProps = {
   initialFocus?: RefObject<HTMLElement | null> | 'first' | 'none';
   /** Its form under the touch scope; false keeps it a popover. Default: a sheet fitted to its content (detent fit). */
   sheet?: Omit<SheetProps, 'children'> | false;
-  /** As a sheet that is not modal: a press outside leaves it open (what is changed in it is seen on the picture, which
-   *  goes on being touched). Its grabber, its button, Back and Esc close it. Default false. */
-  stays?: boolean;
+  /** Not modal, a press outside leaves it open and is a press as any other where it lands: what is changed in it is seen on
+   *  the picture, which goes on being touched. Its button, its grabber, Back, Esc and ⇥ past its last control close it.
+   *  `'sheet'`: only as the sheet it is under a finger. Default false: a press outside is the one that closes it, and
+   *  does nothing more in a `LibraryBrowser` it was opened from, so say `stays` where you keep it open. */
+  stays?: boolean | 'sheet';
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
 };
@@ -96,14 +103,14 @@ export function Popover(props: PopoverProps): JSX.Element {
   wasOpen.current = open && asSheet;
 
   const setOpen = useCallback(
-    (next: boolean) => {
+    (next: boolean, how?: Closed) => {
       if (given === undefined) setOwn(next);
-      told.current?.(next);
+      told.current?.(next, how);
     },
     [given],
   );
   const doc = (): Document => surface.current?.ownerDocument ?? triggerEl.current?.ownerDocument ?? document;
-  const close = (how: 'keys' | 'outside' | 'tab'): void => {
+  const close = (how: Closed): void => {
     if (how === 'tab') {
       closing.current = 'returned';
       returnFocus(doc(), opener.current);
@@ -115,7 +122,7 @@ export function Popover(props: PopoverProps): JSX.Element {
       }, 0);
       leaveFocus(surface.current);
     }
-    setOpen(false);
+    setOpen(false, how);
   };
 
   // On the layer stack while open; declared before the focus below, so a modal one leaves the stack (the page is live
@@ -127,10 +134,10 @@ export function Popover(props: PopoverProps): JSX.Element {
       holds: (node) => Boolean(surface.current?.contains(node) || triggerEl.current?.contains(node)),
       surface: () => surface.current,
       opener: () => triggerEl.current ?? anchorElement(anchor) ?? opener.current.element,
-      escape: () => close('keys'),
+      escape: () => close('escape'),
       // Modal: Esc or the close button only, and a press outside leaves it and the focus as they are (keepFocusIn). Otherwise a
-      // press outside closes it and focus stays where it went.
-      ...(modal ? {} : { outside: () => close('outside') }),
+      // press outside closes it, unless it stays, and focus stays where it went.
+      ...(modal || props.stays === true ? {} : { outside: () => close('outside') }),
     },
     doc,
   );
@@ -256,7 +263,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         'div',
         { className: 'pu-popover__head' },
         createElement('span', { className: 'pu-popover__title' }, title),
-        createElement(IconButton, { icon: createElement(Glyph, { name: 'cross' }), label: messages.close, keys: 'Esc', onClick: () => close('keys') }),
+        createElement(IconButton, { icon: createElement(Glyph, { name: 'cross' }), label: messages.close, keys: 'Esc', onClick: () => close('button') }),
       )
     : null;
 
@@ -292,7 +299,7 @@ export function Popover(props: PopoverProps): JSX.Element {
         label,
         title,
         modal,
-        stays: props.stays ?? false,
+        stays: props.stays,
         initialFocus,
         sheet: props.sheet || undefined,
         opener: () => opener.current,
@@ -334,15 +341,15 @@ type PopoverSheetProps = {
   label: string;
   title?: ReactNode;
   modal: boolean;
-  stays: boolean;
+  stays: PopoverProps['stays'];
   initialFocus: RefObject<HTMLElement | null> | 'first' | 'none';
   sheet: Omit<SheetProps, 'children'> | undefined;
   /** What focus goes back to. */
   opener(): Opener;
   /** Besides the sheet, what a press may land on without closing it (the trigger). */
   holds(node: Node): boolean;
-  /** Closed by the sheet's ways ('keys'), by a press outside a sheet that is not modal, or by ⇥ past its last control. */
-  close(how: 'keys' | 'outside' | 'tab'): void;
+  /** Closed by the sheet's ways ('button'), by a press outside a sheet that is not modal, or by ⇥ past its last control. */
+  close(how: Closed): void;
   children: ReactNode;
   ref?: Ref<HTMLDivElement> | undefined;
 };
@@ -441,7 +448,7 @@ function PopoverSheet(props: PopoverSheetProps): JSX.Element {
       detent: open ? at : 'closed',
       onDetent: (d) => {
         onDetent?.(d);
-        if (d === 'closed') latest.current.close('keys');
+        if (d === 'closed') latest.current.close('button');
         else setAt(d);
       },
       children: createElement('div', { className: 'pu-popover-sheet', 'data-pu-popover': '', onKeyDown }, props.children),
