@@ -7,7 +7,7 @@ import { act, createElement as h, useState, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { frame, useTestClock, wait } from './clock.test-helper.ts';
 import { fakeResize } from './frame.test-helper.ts';
-import { areaOf, down, FITTED, FRAME, layArea, move, onPage, press, rest, said, up } from './canvas.test-helper.ts';
+import { areaOf, composed, down, FITTED, FRAME, layArea, move, onPage, press, rest, said, up } from './canvas.test-helper.ts';
 import type { Box, Point } from './canvas-math.ts';
 import { CanvasView } from './canvas-view.ts';
 import { holds, inHold, judge, judgeTwo, newProbe, PLAIN_CONSUMERS, settle, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
@@ -211,6 +211,7 @@ test('its keys are the picture\'s, not a field\'s in it; ⌘ let go of, the keyb
 test('what is still down after Esc turns nothing, and what a hand has the keys leave alone', async () => {
   const t = mountTurn('E');
   await press(areaOf(), 'ArrowUp', TURN_KEYS, false);
+  assert.ok(composed(areaOf(), 'Escape') && t.cancels.length === 0, 'an input method has an Esc of its own');
   assert.equal(readout(), '1°');
   await press(areaOf(), 'Escape', {}, false);
   assert.deepEqual([t.probe.value(), t.cancels.length, readout()], [0, 1, '']);
