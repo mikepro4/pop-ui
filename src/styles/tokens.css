@@ -466,6 +466,15 @@
     --pu-stepscard-pad: 14px;
     --pu-stepscard-glow: 22%;
     --pu-stepscard-next: 12%;
+    /* The command palette: its least width, how tall it is at most, its corners, how long the line that says where a
+       command lives stands there once it has run, and how long a row still to come is no more than its room. How far
+       down it stands and the heights of its field and its rows are the scope's (scopes.css), how dim the page is behind
+       it the theme's. */
+    --pu-command-least: 640px;
+    --pu-command-most-h: 520px;
+    --pu-command-radius: 14px;
+    --pu-command-told: 1000ms;
+    --pu-command-wait: 120ms;
     /* Where one is in an application. The side: its width whole (a rail's comes of the scope: scopes.css), the widths of
        its shell from which it stands whole and under which the phone's part takes its place, and the dot of something
        new in a rail. The tab bar, a phone's alone and so the same in every scope: its height over the home strip, and the
@@ -616,6 +625,9 @@
 
     /* Under the keyboard of the sheet of keys. */
     --pu-keyssheet-ground: rgb(0 0 0 / 0.25);
+
+    /* Behind the command palette, which stands alone in a whole window: darker than behind a question. */
+    --pu-command-scrim: rgb(0 0 0 / 0.58);
   }
 
   /* --------------------------------------------------------------------------------- tier 2: the light theme */
@@ -707,5 +719,7 @@
     --pu-canvas-halo: rgb(0 0 0 / 0.35);
 
     --pu-keyssheet-ground: var(--pu-ground-sunken);
+
+    --pu-command-scrim: var(--pu-scrim);
   }
 }

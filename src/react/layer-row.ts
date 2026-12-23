@@ -135,7 +135,9 @@ export function RenameField(props: { name: string; label: string; empty: 'cancel
     listed.end();
     props.onEnd(held.current ? null : name);
   };
-  const typed = (el: HTMLInputElement): string | null => el.value.trim() || (props.empty === 'commit' ? '' : null);
+  /** The name as the field was opened with it: left so, there is nothing to keep, whatever the name has become meanwhile (an undo). */
+  const opened = useRef('');
+  const typed = (el: HTMLInputElement): string | null => (el.value === opened.current ? null : el.value.trim() || (props.empty === 'commit' ? '' : null));
   const keep = (el: HTMLInputElement): void => end(typed(el));
   const listed = useTyping({
     keep: () => {
@@ -148,6 +150,7 @@ export function RenameField(props: { name: string; label: string; empty: 'cancel
   useEffect(() => {
     const el = input.current;
     if (!el) return;
+    opened.current = el.value;
     el.focus({ preventScroll: true });
     el.select();
   }, []);

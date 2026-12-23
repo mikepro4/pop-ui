@@ -245,6 +245,10 @@
     --pu-answerer-pad: 7px 8px;
     /* The circle a step's number stands in. */
     --pu-stepscard-number: 22px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   [data-density="comfortable"] {
@@ -455,6 +459,10 @@
     --pu-suggestions-pad: 12px;
     --pu-answerer-pad: 10px 11px;
     --pu-stepscard-number: 22px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -666,6 +674,10 @@
     --pu-suggestions-pad: 16px;
     --pu-answerer-pad: 13px 14px;
     --pu-stepscard-number: 32px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 16px;
+    --pu-command-field: 56px;
+    --pu-command-row: 48px;
   }
 
   @media (pointer: coarse) {
@@ -875,6 +887,10 @@
       --pu-suggestions-pad: 16px;
       --pu-answerer-pad: 13px 14px;
       --pu-stepscard-number: 32px;
+      /* The command palette: how far under the window's top it stands, its field and its rows. */
+      --pu-command-top: 16px;
+      --pu-command-field: 56px;
+      --pu-command-row: 48px;
     }
   }
 

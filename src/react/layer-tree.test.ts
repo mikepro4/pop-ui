@@ -402,6 +402,27 @@ test('rename: Esc, an empty name and the same name put it back with no commit; l
   assert.deepEqual(got.rename.map(([, c]) => c.value), ['Kept']);
 });
 
+test('a name’s field left as it was opened writes nothing, whatever the name has become meanwhile: an undo is not written back', () => {
+  layout();
+  const got = heard();
+  const named = (name: string) => TREE.map((n) => (n.id === 'b' ? { ...n, name } : n));
+  const m = mount(h(Host, { got, nodes: named(' Bravo  2') }));
+  focusRow('b');
+  for (const how of ['Enter', 'left', 'gone'] as const) {
+    m.render(h(Host, { got, nodes: named(' Bravo  2') }));
+    press(rowEl('b')!, 'F2');
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+    // Undone meanwhile, by a button that takes no keyboard.
+    m.render(h(Host, { got, nodes: named('Bravo') }));
+    if (how === 'Enter') press(field, 'Enter');
+    else if (how === 'left') act(() => field.blur());
+    else m.render(h(Host, { got, nodes: named('Bravo'), more: { renaming: null } }));
+    assert.deepEqual(got.rename, [], how);
+    assert.equal(rowEl('b')!.querySelector('.pu-layerrow__name')?.textContent, 'Bravo', how);
+    m.render(h(Host, { got, nodes: named('Bravo') }));
+  }
+});
+
 test('emptyName="commit": an emptied name is one commit of "", by ↵ and by leaving; the row shows what it is given next; Esc still puts it back', () => {
   layout();
   const got = heard();
@@ -682,6 +703,45 @@ test('a rename left for another control keeps the name and leaves the keyboard t
   press(fieldNow()!, 'Enter');
   assert.equal(active(), 'd');
   assert.deepEqual(names(got), ['a: Alpha → Apple', 'a: Alpha → Apricot', 'b: Bravo → Berry', 'f: Foxtrot → Fig', 'd: Delta → Dune']);
+});
+
+test('F2 and ↵ right after an application’s ⌘ D or ⌘ G name the one it has chosen, the copy or the group, and the keyboard goes to it', () => {
+  layout();
+  const renamed: string[] = [];
+  const draw = (nodes: LayerNode[], selected: string[], more: Partial<LayersProps> = {}) => h(Layers, { nodes, kinds: KINDS, selected, defaultOpen: ['G', 'H', 'N'], onSelect: () => undefined, onRename: (id, c) => renamed.push(`${id}: ${c.value}`), ...more });
+  const [a, b, G, f] = TREE as [LayerNode, LayerNode, LayerNode, LayerNode];
+  const m = mount(draw(TREE, ['b']));
+  const names = (key: string): string | undefined => {
+    press(dom.document.activeElement!, key);
+    const field = dom.document.querySelector<HTMLInputElement>('.pu-layerrow__field')!;
+    same(dom.document.activeElement, field);
+    const id = field.closest<HTMLElement>('[data-id]')!.dataset.id;
+    act(() => void (field.value = 'New'));
+    press(field, 'Enter');
+    same(dom.document.activeElement, rowEl(id!), 'the keyboard stays on what was named');
+    return id;
+  };
+  for (const key of ['F2', 'Enter']) {
+    focusRow('b');
+    m.render(draw([a, b, { ...b, id: 'b2' }, G, f], ['b2']));
+    assert.equal(names(key), 'b2', 'the copy');
+    m.render(draw(TREE, ['b']));
+    focusRow('b');
+    m.render(draw([a, { id: 'N', kind: 'group', name: 'New group', children: [b, f] }, G], ['N']));
+    assert.equal(names(key), 'N', 'the group, not the layer in it');
+    m.render(draw(TREE, ['b']));
+  }
+  assert.deepEqual(renamed.splice(0), ['b2: New', 'N: New', 'b2: New', 'N: New']);
+  // The row with the keyboard, where it is chosen, where nothing is, and where more than one is.
+  for (const selected of [['b', 'f'], [], ['a', 'f']]) {
+    focusRow('b');
+    m.render(draw(TREE, selected));
+    assert.equal(names('F2'), 'b', selected.join() || 'none');
+  }
+  // And one that a find has kept, where what is chosen is not among what it found.
+  m.render(draw(TREE, ['a'], { finding: true, find: 'brav' }));
+  focusRow('b');
+  assert.equal(names('F2'), 'b', 'what is chosen is not to be seen');
 });
 
 test('the registry’s own Rename line puts its row into renaming, and the menu closing does not end it', async () => {
@@ -1324,6 +1384,42 @@ test('find: ⌘ F opens the field; a name holding the words is kept with its gro
   click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Picture')!);
   assert.deepEqual(ids(), ['b']);
   assert.equal(m.find('.pu-layers__count')!.textContent, '1 found');
+});
+
+test('⌘ A while something is looked for chooses what was found, as Select all found does, and not the groups on the way to it: ⌫ then takes no more', () => {
+  layout();
+  const got = heard();
+  const m = mount(h(Host, { got, more: { defaultOpen: [], finding: true } }));
+  focusRow('a');
+  press(rowEl('a')!, 'a', { metaKey: true });
+  assert.deepEqual(got.select.at(-1), [['a', 'b', 'G', 'f'], 'replace'], 'the find is open, and nothing looked for: every row');
+  typeFind('ech');
+  assert.deepEqual(ids(), ['G', 'H', 'e']);
+  focusRow('G');
+  press(rowEl('G')!, 'a', { metaKey: true });
+  assert.deepEqual(got.select.at(-1), [['e'], 'replace']);
+  press(rowEl('G')!, 'Backspace');
+  assert.deepEqual(got.remove, [['e']]);
+  typeFind('');
+  click(m.all('.pu-layers__chip').find((c) => c.getAttribute('aria-label') === 'Group')!);
+  focusRow('G');
+  press(rowEl('G')!, 'a', { metaKey: true });
+  assert.deepEqual(got.select.at(-1), [['G', 'H'], 'replace'], 'by a kind too');
+  click(m.find('.pu-layers__all')!);
+  assert.deepEqual(got.select.at(-1), got.select.at(-2), 'the button does the same');
+});
+
+test('⌫ while something is looked for takes nothing that is not to be seen: of the chosen those shown, and with none of them shown the row with the keyboard', () => {
+  layout();
+  for (const [selected, gone] of [[['a', 'd'], ['b']], [['a', 'f'], ['f']], [['b', 'c'], ['b', 'c']]]) {
+    const got = heard();
+    const m = mount(h(Host, { got, selected: selected!, more: { finding: true, find: 'r' } }));
+    assert.deepEqual(ids(), ['b', 'G', 'c', 'H', 'f'], 'Alpha and Delta are left out');
+    focusRow('b');
+    press(rowEl('b')!, 'Backspace');
+    assert.deepEqual(got.remove, [gone]);
+    m.unmount();
+  }
 });
 
 /** The keyboard of a consumer: a button that opens and closes the tree's find from outside. */

@@ -28,10 +28,10 @@ It is not on a registry yet. Each release's package is attached to its [GitHub r
 npm install https://github.com/mikepro4/pop-ui/releases/download/v0.1.0/mikepro4-pop-ui-0.1.0.tgz
 ```
 
-The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, dialogs and toasts, what is said in a chat, an application's keys, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
+The newest drafts, merged since 0.1.0 (the layers, choosing by looking, an inspector's housing and the controls of its rows, colour, gradients, pictures and type, springs and staggers, a timeline's markers, loop and tempo, the scenes of a whole film, where one is in an application (a side, a tab bar), dialogs and toasts, what is said in a chat, an application's keys, and the hook `useVirtualRows`), are in the prerelease of 0.2, which may still change:
 
 ```sh
-npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.3/mikepro4-pop-ui-0.2.0-rc.3.tgz
+npm install https://github.com/mikepro4/pop-ui/releases/download/v0.2.0-rc.4/mikepro4-pop-ui-0.2.0-rc.4.tgz
 ```
 
 ```tsx
@@ -51,6 +51,21 @@ export function Glow() {
       onCancel={setGlow} />
   );
 }
+```
+
+A part that stays in its place while what it edits changes, as an inspector's rows do when another layer is chosen, is given a `key` that names the thing, and not only the property: two layers may have the same number, and from a number alone no part can tell one from the other. Write what it tells you to the thing it was drawn with, too, and not to whatever is chosen by then.
+
+```tsx
+<ValueRow key={`${layer.id} glow`} label="Glow" value={layer.glow} step={0.01} resetValue={0} onCommit={(c) => setGlow(layer.id, c)} />
+```
+
+A number typed and not yet kept is kept by the next press on anything else, and a dial let go with speed by that or by the next key, before what was pressed hears its click. Where your page chooses, removes, closes or saves something with neither (a timer, somebody else's change, an assistant's act), hears the press before the part does, or acts on a key it hears itself (a ⌘ S of its own), it asks for that first:
+
+```tsx
+import { keepEdits } from '@mikepro4/pop-ui/react';
+
+keepEdits(); // Each is one commit, told and drawn by the time this returns.
+choose(next);
 ```
 
 What is not there yet: the parts are not at the definition of done (no page of docs per part, no written spec of each in the repository, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
@@ -86,9 +101,9 @@ const remove = (layer: Layer) => {
 ## What is coming
 
 - The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.
-- Time in full: the transitions between scenes and the curves view (markers, a loop, a tempo, a spring pad and a stagger pad are in the prerelease above, as drafts; the scenes of a whole film and its minimap are on main and in the next prerelease).
+- Time in full: the transitions between scenes and the curves view (markers, a loop, a tempo, a film's scenes and their minimap, a spring pad and a stagger pad are in the prerelease above, as drafts).
 - The canvas: selection by a marquee, turning, snapping and guides, rulers.
-- Structure: a chat's window with its list of chats, an application's commands in one palette and where one is in it (a side list, a tab bar). The layers, an inspector's housing and rows, colour, pictures and type, dialogs and toasts are in the prerelease above, as drafts.
+- Structure: a chat's window with its list of chats. What is typed in a chat and an application's commands in one palette are on main and in the next prerelease; the layers, an inspector's housing and rows, colour, pictures and type, where one is in an application (a side list, a tab bar), dialogs and toasts are in the prerelease above, as drafts.
 - Demos, and materials that make the system easy for coding agents to use.
 
 ## What it is not
