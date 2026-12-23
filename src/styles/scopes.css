@@ -228,6 +228,10 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 40px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   [data-density="comfortable"] {
@@ -424,6 +428,10 @@
     --pu-talk-back-press: none;
     --pu-talk-said-areas: "went went" "back said";
     --pu-jobs-row: 48px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 112px;
+    --pu-command-field: 52px;
+    --pu-command-row: 34px;
   }
 
   /* The touch values are written twice: here, chosen by the attribute, and again below for a coarse pointer when
@@ -621,6 +629,10 @@
     --pu-talk-back-press: auto;
     --pu-talk-said-areas: "went went" ". said" "back back";
     --pu-jobs-row: 56px;
+    /* The command palette: how far under the window's top it stands, its field and its rows. */
+    --pu-command-top: 16px;
+    --pu-command-field: 56px;
+    --pu-command-row: 48px;
   }
 
   @media (pointer: coarse) {
@@ -816,6 +828,10 @@
       --pu-talk-back-press: auto;
       --pu-talk-said-areas: "went went" ". said" "back back";
       --pu-jobs-row: 56px;
+      /* The command palette: how far under the window's top it stands, its field and its rows. */
+      --pu-command-top: 16px;
+      --pu-command-field: 56px;
+      --pu-command-row: 48px;
     }
   }
 

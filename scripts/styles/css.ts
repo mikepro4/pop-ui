@@ -89,6 +89,7 @@ export const SHEETS = [
   'components/empty-state.css',
   'components/palette.css',
   'components/keys-sheet.css',
+  'components/command-palette.css',
   'components/side-nav.css',
   'components/tab-bar.css',
   'components/tool-rail.css',
