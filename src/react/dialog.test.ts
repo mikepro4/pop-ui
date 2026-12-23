@@ -19,7 +19,7 @@ import { layersOpen } from './layers.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
 import { RowContext, type RowAround } from './row-context.ts';
-import { SECOND_MS } from './second-press.ts';
+import { IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
 import { CLOSE_MS, Sheet } from './sheet.ts';
 import { TextField } from './text-field.ts';
 
@@ -607,9 +607,10 @@ test('a press beside something opened from it closes that and does nothing more:
   assert.deepEqual(log, ['save'], 'the next press is one of its own');
 });
 
-test('a click whose press began while something modal stood over the dialog is no press on it', () => {
+test('a click whose press began while something modal stood over the dialog is no press on it', async () => {
   const log: unknown[] = [];
   opened({ log });
+  await pass(IN_FLIGHT_MS);
   // As a finger's tap goes: under a modal overlay the dialog takes no press, the overlay closes as the finger lands, and
   // the click is given to what is there once it has lifted.
   const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 40 };
@@ -658,7 +659,7 @@ for (const density of ['compact', 'touch'] as const)
     for (const type of all) dom.removeEventListener(type, hear);
   });
 
-test('a finger already down as it comes answers nothing as it lifts, wherever it is by then, nor takes the focus from the safe answer; the next press does, and so does a reader’s, which names no pointer', () => {
+test('a finger already down as it comes answers nothing as it lifts, wherever it is by then, nor takes the focus from the safe answer; the next press does, and so does a reader’s, which names no pointer', async () => {
   const log: unknown[] = [];
   const api: { current: Api | null } = { current: null };
   const m = mount(h(Page, { log, api, keep: true }));
@@ -676,6 +677,7 @@ test('a finger already down as it comes answers nothing as it lifts, wherever it
   assert.deepEqual(['#save', '.pu-dialog__close', '#name', '.pu-dialog__scrim'].map((on) => lifts(q(on))), [true, true, true, true]);
   assert.deepEqual(log, []);
   assert.equal(dialog().getAttribute('data-state'), 'open');
+  await pass(IN_FLIGHT_MS);
   down(q('#name'));
   assert.equal(lifts(q('#name')), false, 'a press of its own puts the caret where it lands');
   down(q('#save'));
@@ -686,6 +688,65 @@ test('a finger already down as it comes answers nothing as it lifts, wherever it
   fire(q('#save'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
   assert.deepEqual(log, ['save', 'save']);
 });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`a finger that goes down as it is still coming meant what stood there before (${density}): it answers nothing, whatever it lifts on, nor is it seen to press; a mouse, a key and a reader answer at once`, async () => {
+    const log: unknown[] = [];
+    const scrim = density === 'touch' ? '.pu-sheet__scrim' : '.pu-dialog__scrim';
+    const at = { bubbles: true, cancelable: true, clientX: 40, clientY: 700, detail: 1, pointerId: 6 };
+    /** A press as a browser tells it: whether its touch and the mousedown made up after it were let be. */
+    const taps = (from: Element, to: Element, pointerType = 'touch') => {
+      fire(from, new dom.PointerEvent('pointerdown', { ...at, pointerType }));
+      const touch = new dom.Event('touchstart', { bubbles: true, cancelable: true });
+      if (pointerType === 'touch') fire(from, touch);
+      fire(to, new dom.PointerEvent('pointerup', { ...at, pointerType }));
+      const made = new dom.MouseEvent('mousedown', at);
+      fire(to, made);
+      fire(to, new dom.PointerEvent('click', { ...at, pointerType }));
+      return [!touch.defaultPrevented, !made.defaultPrevented];
+    };
+    /** Whether a touch is asked to do nothing by itself. */
+    const stopped = (on: Element, cancelable = true) => {
+      let asked = false;
+      const touch = new dom.Event('touchstart', { bubbles: true, cancelable });
+      touch.preventDefault = () => void (asked = true);
+      fire(on, touch);
+      return asked;
+    };
+    const heard = attachedListeners();
+    const listens = () => heard.byType()['document touchstart'];
+    const m = mount(h(Page, { log, density, start: true, keep: true }));
+    await pass(30);
+    assert.deepEqual(taps(q('.pu-dialog__text'), q('#save')), [false, false]);
+    assert.deepEqual(taps(q('#save'), q('#save')), [false, false]);
+    assert.deepEqual(taps(q(scrim), q(scrim)), [false, false]);
+    assert.deepEqual(taps(q('#save'), q('#save'), 'pen'), [true, false]);
+    await pass(IN_FLIGHT_MS - 31);
+    assert.deepEqual([stopped(dialog()), stopped(m.host), stopped(dialog(), false)], [true, false, false], 'one beside it, and one that cannot be, are left alone');
+    assert.deepEqual(taps(q('.pu-dialog__close'), q('.pu-dialog__close')), [false, false], '349 ms after it came');
+    assert.deepEqual(log, []);
+    // A page so busy that its timers are late: the time counts.
+    mock.timers.setTime(Date.now() + 1);
+    assert.deepEqual([stopped(dialog()), listens()], [false, 1]);
+    await pass(0);
+    assert.equal(listens(), undefined, 'from then on no finger waits for this');
+    heard.stop();
+    assert.deepEqual(taps(q('#save'), q('#save')), [true, true]);
+    assert.deepEqual(log, ['save']);
+    for (const [how, answer] of [
+      ['a mouse', () => taps(q('#save'), q('#save'), 'mouse')],
+      ['a key', () => fire(q('#save'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))],
+      ['a reader', () => fire(q('#save'), new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))],
+    ] as const) {
+      m.render(null);
+      // (The last press rests: one in its place that comes quickly is its second.)
+      await pass(SECOND_MS);
+      log.length = 0;
+      m.render(h(Page, { log, density, start: true, keep: true }));
+      answer();
+      assert.deepEqual(log, ['save'], how);
+    }
+  });
 
 test('Esc beside a tooltip of its own is the dialog’s at once', async () => {
   const log: unknown[] = [];

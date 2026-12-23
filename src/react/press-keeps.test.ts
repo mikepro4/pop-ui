@@ -33,6 +33,7 @@ import { Pair } from './pair.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { IN_FLIGHT_MS } from './second-press.ts';
 import { Section } from './section.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
@@ -1150,6 +1151,8 @@ test('a dialog that comes by itself over what is typed in takes the keyboard: th
       act(() => come());
       const what = `${kind}, ${consumer}, ${by}`;
       assert.deepEqual(told(), ['commit'], what);
+      // Sooner, a finger meant what stood there before.
+      await act(async () => mock.timers.tick(IN_FLIGHT_MS));
       await press($('#x'), { by });
       assert.deepEqual(told(), ['commit', 'pressed'], what);
       holds(await judge(probe, { reference: part.end }), what);

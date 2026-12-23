@@ -48,7 +48,7 @@ import { useMessages } from './messages-provider.ts';
 import { joinRefs, useBrowserLayoutEffect } from './parts.ts';
 import { RowContext } from './row-context.ts';
 import { useInsets } from './safe-area.ts';
-import { guardHeldKey, guardSecondPress, SECOND_MS } from './second-press.ts';
+import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
 import { CLOSE_MS, lessMotion, scopeAt, Sheet, SheetSteerContext, type Detent, type SheetSteer } from './sheet.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { goBack, keepWay, take, wayBack, type WayBack } from './way-back.ts';
@@ -159,8 +159,8 @@ type Turn = {
   at: Element | null;
   /** The keys that went down in it. */
   keys: Map<string, KeyboardEvent>;
-  /** The last press anywhere in the page, and whether it began in the dialog or on its scrim; and the last click a
-   *  pointer made in it. */
+  /** The last press anywhere in the page, and whether it was one on the dialog or its scrim: not a finger's that was on
+   *  its way as the dialog came; and the last click a pointer made in it. */
   press: { event: PointerEvent; here: boolean } | null;
   click: { event: MouseEvent; at: number } | null;
 };
@@ -259,16 +259,28 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
     if (!el.contains(doc.activeElement)) el.focus({ preventScroll: true });
     const box = scroller(el);
     if (box && box !== doc.activeElement && box.contains(doc.activeElement)) revealIn(box, doc.activeElement as HTMLElement);
+    const came = Date.now();
+    const onItsWay = (): boolean => Date.now() - came < IN_FLIGHT_MS;
     // A press beside something opened from it (a list, a popover) closes that, and no more: its click is stopped below.
     // What had the keyboard went with it.
     const pressed = (event: PointerEvent): void => {
-      if (turn.current) turn.current.press = { event, here: isHere(event.target) };
+      const early = /touch|pen/.test(event.pointerType) && onItsWay();
+      if (turn.current) turn.current.press = { event, here: isHere(event.target) && !early };
       setTimeout(stay, 0);
     };
+    // Nor does one that answers nothing look taken: no button lights up under it. It may still pull the sheet down.
+    const touched = (event: TouchEvent): void => {
+      if (event.cancelable && onItsWay() && isHere(event.target)) event.preventDefault();
+    };
+    const deaf = (): void => doc.removeEventListener('touchstart', touched, true);
     doc.addEventListener('pointerdown', pressed, true);
+    doc.addEventListener('touchstart', touched, { capture: true, passive: false });
+    const timer = setTimeout(deaf, IN_FLIGHT_MS);
     const stop = holdWheel(doc);
     return () => {
       doc.removeEventListener('pointerdown', pressed, true);
+      clearTimeout(timer);
+      deaf();
       stop();
     };
   }, [open, form]);
@@ -356,8 +368,8 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       turn.current?.keys.delete(event.nativeEvent.code || event.key);
     },
     onMouseDownCapture: (event: ReactMouseEvent<HTMLElement>): void => {
-      // Of a finger that went down elsewhere the browser makes one up as it lifts, on what is there by then: the focus
-      // stays where it is, on the answer that changes nothing.
+      // Of a finger that went down elsewhere, or too early, the browser makes one up as it lifts, on what is there by
+      // then: the focus stays where it is, on the answer that changes nothing.
       if (isHere(event.target) && !turn.current?.press?.here) event.preventDefault();
     },
     onClickCapture: (event: ReactMouseEvent<HTMLElement>): void => {
@@ -369,7 +381,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       // kept it from every press, or on the page before the dialog came. That one names its pointer and no press of it
       // was heard here; a reader's names none.
       const elsewhere = press ? !press.here : Boolean((event.nativeEvent as PointerEvent).pointerType);
-      // The first press of these two opened it; or this one began elsewhere, or closed what stood over it.
+      // The first press of these two opened it; or this one began elsewhere or too early, or closed what stood over it.
       if ((!mine.click && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
         event.preventDefault();
         event.stopPropagation();

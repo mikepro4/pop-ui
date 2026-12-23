@@ -10,6 +10,8 @@ import { byPointer } from './lift-guard.ts';
 export const SECOND_MS = 500;
 /** How far from the first press the second may land and still be its second (px). */
 const NEAR = 12;
+/** A press this soon after a thing came, or moved, was on its way to what stood there before (ms). */
+export const IN_FLIGHT_MS = 350;
 const STOPPED = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const;
 
 const armed = new WeakMap<Window, () => void>();
