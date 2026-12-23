@@ -7,8 +7,8 @@
 // under the touch scope it is a Sheet, with the sheet's drag, its Back and its keyboard; where the keyboard goes back
 // to is way-back.ts's. What is here is the window, and what a question needs that a panel does not:
 //
-//   - What was under way as it opened does not answer it (↵ held from the press that opened it, the second press of a
-//     double click, a finger already down as it came), and what closes it does not press what was under it.
+//   - What was under way as it opened does not answer it (the ↵ that opened it, held or not, the second press of a double
+//     click, a finger already down as it came), and what closes it does not press what was under it.
 //   - The page waits whole. It does not scroll under it, and a key pressed in it is not the application's too: ⌫ over
 //     "Delete 3 layers?" does not ask to delete them again. Nor is what draws it pressed with it, a row that opens at a
 //     press and asks its question in itself.
@@ -163,7 +163,8 @@ type Turn = {
   /** Where the keyboard goes after it, and what had it last in the dialog. */
   way: WayBack;
   at: Element | null;
-  /** The keys that went down in it. */
+  /** When it was opened, as events are timed; and the keys that went down in it. */
+  since: number;
   keys: Map<string, KeyboardEvent>;
   /** The last press anywhere in the page, and whether it was one on the dialog or its scrim: not a finger's that was on
    *  its way as the dialog came; and the last click a pointer made in it. */
@@ -195,8 +196,16 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   const drawn = useRef(false);
   const turn = useRef<Turn | null>(null);
   if (open && !drawn.current && typeof document !== 'undefined') {
-    const had = (home.current?.ownerDocument ?? document).activeElement;
-    turn.current = { way: wayBack(had instanceof HTMLElement && had !== had.ownerDocument.body ? had : null), at: null, keys: new Map(), press: null, click: null };
+    const doc = home.current?.ownerDocument ?? document;
+    const had = doc.activeElement;
+    turn.current = {
+      way: wayBack(had instanceof HTMLElement && had !== doc.body ? had : null),
+      at: null,
+      since: doc.defaultView?.performance.now() ?? 0,
+      keys: new Map(),
+      press: null,
+      click: null,
+    };
   }
 
   const asked = useCallback((why: Why): void => {
@@ -212,12 +221,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
   /** Whether it is on the dialog or its scrim, and not on what was opened from it. */
   const isHere = (target: EventTarget | null): boolean => Boolean(surface.current?.parentElement?.contains(target as Node));
 
-  /** Focus goes back, and what closed it goes no further: a key held on, a second press of a double click. */
+  /** Focus goes back, and what closed it goes no further: a key held on, or that closed it at its keydown and presses what
+   *  has the focus next; a second press of a double click. */
   const leave = (el: HTMLElement): void => {
     const mine = turn.current;
     if (!mine) return;
     const doc = el.ownerDocument;
-    for (const key of mine.keys.values()) guardHeldKey(key);
+    for (const key of mine.keys.values()) guardHeldKey(key, true);
     if (mine.click && Date.now() - mine.click.at < SECOND_MS) guardSecondPress(mine.click.event);
     const at = doc.activeElement;
     if (focusIsIn(doc, el) || (at && openedFrom(el, at))) goBack(doc, mine.way);
@@ -381,6 +391,13 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       }
       if (!event.repeat) keys?.set(code, event.nativeEvent);
       now.current.onKey?.(event);
+    },
+    onKeyPressCapture: (event: ReactKeyboardEvent<HTMLElement>): void => {
+      // Opened at a keydown (a row's ↵), the rest of that press lands in it: it types nothing there, and answers nothing.
+      const mine = turn.current;
+      if (!mine || mine.keys.has(event.nativeEvent.code || event.key) || event.timeStamp > mine.since) return;
+      event.preventDefault();
+      event.stopPropagation();
     },
     onKeyUpCapture: (event: ReactKeyboardEvent<HTMLElement>): void => {
       turn.current?.keys.delete(event.nativeEvent.code || event.key);

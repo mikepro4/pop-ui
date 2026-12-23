@@ -384,6 +384,58 @@ test('its body scrolls by the keys when it is longer than its room, and a line s
   assert.deepEqual(more(), [true, true, false]);
 });
 
+/** What a browser makes of a key: its keydown and, unless that was kept from it, its keypress on what has the focus by then, with the
+ *  time of the same press. What of it was kept. */
+function strike(name: string, more: { up?: boolean } = {}): string[] {
+  const make = (type: string, at?: Event) => {
+    const event = new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: name });
+    // React asks a keypress for its letter by this.
+    Object.assign(event, { charCode: name === 'Enter' ? 13 : name.charCodeAt(0) });
+    if (at) Object.defineProperty(event, 'timeStamp', { value: at.timeStamp });
+    fire(active(), event);
+    return event;
+  };
+  const down = make('keydown');
+  const typed = down.defaultPrevented ? null : make('keypress', down);
+  if (more.up !== false) make('keyup');
+  return [down, typed].filter((event) => event?.defaultPrevented).map((event) => event!.type);
+}
+
+for (const density of ['compact', 'touch'] as const)
+  test(`opened or closed at a keydown, what that very press types lands on nothing: no answer, no letter, no opener pressed again (${density})`, () => {
+    const api: { current: Api | null } = { current: null };
+    const seen: string[] = [];
+    const row = h('div', { id: 'row', tabIndex: 0, onKeyDown: () => api.current!.set(true) });
+    const field = h('input', { id: 'field', autoFocus: true, onKeyPress: (event: { key: string }) => seen.push(event.key), onKeyDown: (event: { key: string }) => event.key === 'Enter' && api.current!.set(false) });
+    mount(h(Page, { api, density, children: row, dialog: { children: field } }));
+    act(() => q('#row').focus());
+    assert.deepEqual(strike('n'), ['keypress'], 'the letter of the shortcut that opened it');
+    same(active(), q('#field'));
+    assert.deepEqual([strike('g'), strike('o'), seen], [[], [], ['g', 'o']], 'the next ones are typed');
+    // One whose keydown was stopped on its way (by a listener of the page's) is typed all the same.
+    act(runFrame);
+    const alone = Object.assign(new dom.KeyboardEvent('keypress', { bubbles: true, cancelable: true, key: 'x' }), { charCode: 120 });
+    fire(active(), alone);
+    assert.equal(alone.defaultPrevented, false);
+    assert.deepEqual(strike('Enter', { up: false }), ['keypress'], '↵ that keeps the field and closes the dialog does not press what opened it');
+    same(active(), q('#row'));
+    act(() => key(active(), 'keyup', 'Enter'));
+    act(() => q('#other').focus());
+    assert.deepEqual(strike('Enter'), [], 'the next ↵ is a press of its own');
+  });
+
+test('a letter struck while it was being drawn is typed in it', () => {
+  opened();
+  act(() => q('#name').focus());
+  const event = (type: string) => Object.assign(new dom.KeyboardEvent(type, { bubbles: true, cancelable: true, key: 'g' }), { charCode: 103 });
+  const [down, typed] = [event('keydown'), event('keypress')];
+  for (const one of [down, typed]) {
+    Object.defineProperty(one, 'timeStamp', { value: 0 });
+    fire(active(), one);
+  }
+  assert.equal(typed.defaultPrevented, false, 'its keydown was heard in it');
+});
+
 for (const density of ['compact', 'touch'] as const)
   test(`Space presses a button of the application’s in it, and where nobody uses it scrolls the body and never the page, which hears nothing of either (${density})`, () => {
     opened({ density, dialog: { footer: h('button', { type: 'button', id: 'plain' }, 'Save') } });

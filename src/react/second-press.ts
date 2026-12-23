@@ -102,12 +102,14 @@ export function pressOnce(event: { key: string; repeat: boolean; nativeEvent: Ke
   else guardHeldKey(event.nativeEvent);
 }
 
-/** After a press of a key that acted: stops its repeats until it is released. */
-export function guardHeldKey(first: KeyboardEvent): void {
+/** After a press of a key that acted: stops its repeats until it is released. `typed`: what it types is stopped too. It acted
+ *  at its keydown, and its letter, or its press of a button, would land on what has the focus by now. */
+export function guardHeldKey(first: KeyboardEvent, typed = false): void {
   const view = (first.target as Node | null)?.ownerDocument?.defaultView;
   if (!view) return;
   const off = (): void => {
     view.removeEventListener('keydown', down, true);
+    view.removeEventListener('keypress', type, true);
     view.removeEventListener('keyup', up, true);
     view.removeEventListener('blur', off);
   };
@@ -116,10 +118,14 @@ export function guardHeldKey(first: KeyboardEvent): void {
     if (event.key === first.key && event.repeat) quiet(event);
     else if (event.key === first.key) off();
   };
+  const type = (event: KeyboardEvent): void => {
+    if (event.key === first.key) quiet(event);
+  };
   const up = (event: KeyboardEvent): void => {
     if (event.key === first.key) off();
   };
   view.addEventListener('keydown', down, true);
+  if (typed) view.addEventListener('keypress', type, true);
   view.addEventListener('keyup', up, true);
   view.addEventListener('blur', off);
 }
