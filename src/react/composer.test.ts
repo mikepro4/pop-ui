@@ -828,6 +828,30 @@ test('a link or words let go beside the field, on the composer, go after what is
   assert.equal(c.text(), 'And at this https://example.com/b');
 });
 
+test('a picture dragged out of another page is taken wherever on it it is let go, on the field too: as a file, else by its address', () => {
+  const got: string[] = [];
+  const c = chat({ value: 'Look at', attachments: FILES });
+  const address = 'https://example.com/shots/bay.png';
+  const picture = (at = address, files = [file('bay.png')]): Data => data(files, { 'text/uri-list': at, 'text/html': `<img src="${at}">` });
+  const lets = (selector: string, what: () => Data): string => {
+    assert.ok(give(q(selector)!, 'dragover', what()).defaultPrevented, selector);
+    assert.equal(q('.pu-composer')!.getAttribute('data-over'), 'true');
+    assert.ok(give(q(selector)!, 'drop', what()).defaultPrevented, selector);
+    assert.equal(q('.pu-composer')!.getAttribute('data-over'), null);
+    return c.text();
+  };
+  // It takes no files: the address, after what is typed.
+  assert.equal(lets('.pu-composer__input', picture), `Look at ${address}`);
+  // (One that holds the thing itself is no word.)
+  assert.equal(lets('.pu-composer__input', () => picture('data:,bay')), `Look at ${address}`);
+  c.set({ value: 'Look at', onFiles: (files) => void got.push(files.map((f) => f.name).join()) });
+  for (const selector of ['.pu-composer__input', '.pu-composer__chips']) assert.equal(lets(selector, picture), 'Look at', selector);
+  assert.deepEqual(got, ['bay.png', 'bay.png']);
+  // A page may not give the file away.
+  assert.equal(lets('.pu-composer__input', () => picture(address, [])), `Look at ${address}`);
+  assert.equal(got.length, 2);
+});
+
 // ------------------------------------------------------------------------------------------ what goes with it, what waits
 
 test('chips: a picture or an icon, a name whole in the button’s own, a × that takes out one', () => {
