@@ -194,7 +194,8 @@
   }
 
   /* The ruler's number that a name or a grip lies over: its tick stays. */
-  .pu-timeline__count[data-covered] {
+  .pu-timeline__count[data-covered],
+  .pu-timeline__measure[data-covered] {
     color: transparent;
   }
 
@@ -380,7 +381,8 @@
     }
 
     /* Its colour would be the system's again, and the number seen. */
-    .pu-timeline__count[data-covered] {
+    .pu-timeline__count[data-covered],
+    .pu-timeline__measure[data-covered] {
       forced-color-adjust: none;
     }
 

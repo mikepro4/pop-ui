@@ -356,7 +356,12 @@
     color: var(--pu-ink-3);
   }
 
-  /* A Beats part's bars are numbered before their ticks, clear of the second's own number, which stands after its. */
+  /* A Beats part's bars are numbered before their ticks, clear of the second's own number, which stands after its, and
+     over the frames' ticks, which would cut the figures. */
+  .pu-timeline[data-beats] .pu-timeline__measure {
+    bottom: 3px;
+  }
+
   .pu-timeline__measure[data-before] {
     padding: 0 4px 0 0;
     translate: -100% 0;

@@ -357,16 +357,17 @@ function Owner(props: MarkersProps): JSX.Element | null {
     }
   };
 
-  /** A number of the ruler that a name or a grip lies over is not drawn: what showed beside them would read as another. */
+  /** A number of the ruler, a second's or a bar's, that a name or a grip lies over is not drawn: what showed beside them
+   *  would read as another. (A text's box is a little taller than its figures, at the top and at the foot.) */
   const veil = (clean = false): void => {
     const lane = home.current?.parentElement;
     if (!lane) return;
     const over = clean ? [] : [...home.current!.querySelectorAll('[data-pu-moment]:not([data-pu-moment="area"])')].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
     const text = lane.ownerDocument.createRange();
-    const numbers = [...lane.querySelectorAll('.pu-timeline__count')].map((el) => {
+    const numbers = [...lane.querySelectorAll('.pu-timeline__count, .pu-timeline__measure')].map((el) => {
       text.selectNodeContents(el);
       const box = text.getBoundingClientRect();
-      return { el, covered: over.some((by) => by.left < box.right && by.right > box.left && by.bottom > box.top + 1) };
+      return { el, covered: over.some((by) => by.left < box.right && by.right > box.left && by.bottom > box.top + 2.5 && by.top < box.bottom - 2.5) };
     });
     for (const { el, covered } of numbers) el.toggleAttribute('data-covered', covered);
   };

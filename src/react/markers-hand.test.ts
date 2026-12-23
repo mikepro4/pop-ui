@@ -8,8 +8,9 @@ import { cleanup, mount, rightClick } from './render.test-helper.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
+import { Beats } from './beats.ts';
 import { HoldCommits } from './commit-hold.ts';
-import { Markers } from './markers.ts';
+import { Markers, type MarkersProps } from './markers.ts';
 import { stageOf } from './markers-drawn.ts';
 import { down, focused, FPS, laid, LENGTH, mark, move, open, PPS, ROWS, said, strike, tap, up, xAt, type Page } from './markers.test-helper.ts';
 import type { TimeBus } from './timeline-context.ts';
@@ -469,27 +470,37 @@ test('while the playhead is on its way no name steps aside for it; before the en
   assert.equal(Math.round(parseFloat(aside('b')) * 10) / 10, 28.2);
 });
 
-test('only a number that something lies over is hidden, and none once the markers have gone from the timeline', async (t) => {
+test('only a number that something lies over is hidden, of the seconds and of the bars, and none once the markers have gone from the timeline', async (t) => {
   t.after(laid());
-  let top = 7;
+  // The numbers of the seconds in the ruler's upper half, those of the bars on its foot, each in a box a little taller
+  // than its figures, as a browser gives it.
+  let top = 6;
   const range = dom.Range.prototype as unknown as { getBoundingClientRect(): DOMRect };
   const before = range.getBoundingClientRect;
   range.getBoundingClientRect = function (this: { startContainer?: Node }) {
-    const at = Number(/\* ([-\d.e]+)\)/.exec((this.startContainer as HTMLElement).style.left)![1]!);
-    const left = xAt(at) + 3;
-    return { left, right: left + 12, top, bottom: top + 10, width: 12, height: 10 } as DOMRect;
+    const el = this.startContainer as HTMLElement;
+    const left = xAt(Number(/\* ([-\d.e]+)\)/.exec(el.style.left)![1]!)) + 3;
+    const from = el.className === 'pu-timeline__measure' ? 14 : top;
+    return { left, right: left + 12, top: from, bottom: from + 12, width: 12, height: 12 } as DOMRect;
   };
   t.after(() => void (range.getBoundingClientRect = before));
-  const page = (there: boolean) => h(Timeline, { length: LENGTH, fps: FPS, time: 0, onTime: () => undefined, rows: ROWS }, h(Timeline.Ruler), h(Timeline.Playhead), there && h(Markers, { markers: [mark('a', 1), mark('b', 2)], onMarkersCommit: () => undefined }));
-  const covered = (m: ReturnType<typeof mount>): string[] => m.all('.pu-timeline__count[data-covered]').map((el) => el.textContent!);
-  const m = mount(page(true));
-  assert.deepEqual(covered(m), ['1s', '2s']);
-  m.render(page(false));
+  const page = (given: Partial<MarkersProps> | null) =>
+    h(Timeline, { length: LENGTH, fps: FPS, time: 0, tempo: 120, onTime: () => undefined, rows: ROWS }, h(Timeline.Ruler), h(Timeline.Playhead), h(Beats), given && h(Markers, { markers: [], onMarkersCommit: () => undefined, onWorkAreaCommit: () => undefined, ...given }));
+  const covered = (m: ReturnType<typeof mount>): string[] => m.all('[data-covered]').map((el) => el.textContent!);
+  const m = mount(page({ markers: [mark('a', 1), mark('b', 2)] }));
+  assert.deepEqual(covered(m), ['1s', '2s'], 'a name covers the second under it, and not the bar on the foot');
+  // The end of a long one stands on the foot: over the bar's number, not over the second's.
+  m.render(page({ markers: [mark('a', 0.25, { long: 1.75 })] }));
+  assert.deepEqual(covered(m), ['bar 2']);
+  // The grip of a loop under a finger is as tall as both.
+  m.render(page({ workArea: { from: 0.5, to: 2 } }));
+  assert.deepEqual(covered(m), ['2s', 'bar 2']);
+  m.render(page(null));
   assert.deepEqual(covered(m), []);
   m.unmount();
   // Under a finger the names stand over the numbers, and cover none.
-  top = 17;
-  assert.deepEqual(covered(mount(page(true))), []);
+  top = 16;
+  assert.deepEqual(covered(mount(page({ markers: [mark('a', 1), mark('b', 2)] }))), []);
 });
 
 test('nothing is said of what did not happen, and each thing once', async () => {
