@@ -258,6 +258,12 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.2`: a field of numbers (`Value`, `ValueRow`) that has the keyboard as it comes hears what is typed there. In React's StrictMode, so in development only, one that a popover had just given the keyboard lost it, and in a page from a server so did one that had the keyboard before the page was taken over.
 - After `v0.2.0-rc.3`: ⇧ F10 and the menu key on a folded `Timeline`'s strip open the timeline's menu, as a right click there does. Before, nothing answered them.
 - After `v0.2.0-rc.3`: a row of `Chips` or of `Tabs` that you give room of its own at its start (`padding-inline-start`) comes back to its true start as it brings its first one into view; room kept at its end (`scroll-padding-inline-end`) counts as the end, and the fade goes there.
+- After `v0.2.0-rc.3`: ⌫ and ⌦ delete only by themselves. With ⌘, ⌃, ⌥ or ⇧ held they are your application's keys and go on to it untouched, where `Layers` and a path's `Handle` deleted with any of them, `Lights` with ⌥ and ⇧, and `ListItem.List`, `Palette`, `PictureField` and `Stops` with ⇧.
+- After `v0.2.0-rc.3`: in `Layers`, while something is looked for, ⌘ A chooses what was found and not the groups on the way to it, as Select all found does, and ⌫ deletes nothing that is not to be seen: of the chosen layers those shown, and with none of them shown the row with the keyboard.
+- After `v0.2.0-rc.3`: in `Layers`, F2 and ↵ name the one layer that is chosen, also while the keyboard is on another row (after your application's Duplicate or Group), and the keyboard goes to it. With a find that leaves the chosen layer out, they name the row with the keyboard.
+- After `v0.2.0-rc.3`: a name's field in `Layers`, `LayerRow` and `Palette` left as it was opened writes nothing. Before, a name undone while its field was open was written back. `LayerRow`'s `onRenameEnd` is told `null` for it.
+- After `v0.2.0-rc.3`: two fingers on something that has a menu open none, at rest or in a slow pinch: in a `ContextMenuProvider` a second finger ends the hold of the first, and none begins while two are down.
+- After `v0.2.0-rc.3`: `EditorShell` under 800 px or so: a panel that opens over the picture leaves the keyboard to a field in it that has taken it (a find that opens with the panel), and as it closes gives it back to what had it before it opened.
 
 ### Known issues
 
@@ -362,6 +368,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 - After `v0.2.0-rc.3`: before a script has run, a `SideNav` shows a current place that is far down its list only in a browser that knows `scroll-initial-target` (Chrome does); in any other it is brought into view as the script comes.
 - After `v0.2.0-rc.3`: a `SideNav` is whole or a rail: its edge is not dragged. A person's fold is not kept from one visit to the next.
 - After `v0.2.0-rc.3`: a chip of a `ToolRail` shows its tool's word, not the tool's value.
+- After `v0.2.0-rc.3`: two fingers held on two rows that each have a menu of their own still open one as they lift: a part counts the fingers on itself.
 
 ## 0.1.0 (2026-12-22)
 

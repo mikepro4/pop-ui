@@ -308,6 +308,8 @@ export const leftToBrowser = new WeakSet<Event>();
 const SWALLOW_MS = 400;
 const HOLD_MS = 450;
 const HOLD_SLOP = 8;
+/** What says how many fingers are down. */
+const COUNTED = ['pointerdown', 'pointerup', 'pointercancel'];
 /** The scrim of an open sheet (a sheet of lines, a modal sheet) or of a dialog. */
 const SCRIM = '.pu-sheet__scrim, .pu-dialog__scrim';
 
@@ -457,7 +459,8 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
   const close = useCallback(() => setOpened(null), []);
 
   // One contextmenu, one keydown and one pointerdown listener, on the scope or the window, in the capture phase, for
-  // as long as the provider is mounted; a press's move and lift are heard only while a finger is held.
+  // as long as the provider is mounted; a press's move and lift are heard only while a finger is held. (The fingers that are
+  // down are counted on the window.)
   useEffect(() => {
     const home = scope?.current ?? (typeof window === 'undefined' ? null : window);
     if (!home) return;
@@ -521,6 +524,18 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       forgetAnswer(held.id);
       held = null;
     };
+    // Two fingers are the view's (a pinch, a turn), at rest too, and open no menu: a second one ends the hold, wherever it
+    // comes down, and none begins while two are down.
+    const fingers = new Set<number>();
+    const count = (event: Event): void => {
+      const { type, pointerId, pointerType, isPrimary } = event as PointerEvent;
+      if (type !== 'pointerdown') fingers.delete(pointerId);
+      else if (pointerType === 'touch') {
+        // The first of its kind: whatever was counted before lifted where it could not be heard.
+        if (isPrimary) fingers.clear();
+        if (fingers.add(pointerId).size > 1) release();
+      }
+    };
     const onPointerDown = (event: Event): void => {
       const down = event as PointerEvent;
       release();
@@ -531,7 +546,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
         keyedAt = Number.NEGATIVE_INFINITY;
         heldAt = Number.NEGATIVE_INFINITY;
       }
-      if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0) return;
+      if ((down.pointerType !== 'touch' && down.pointerType !== 'pen') || down.button !== 0 || fingers.size > 1) return;
       const target = down.target as Element | null;
       if (!target || typeof target.closest !== 'function' || typedFieldAt(target) || target.closest('[data-pu-menu]') || target.closest(SCRIM)) return;
       // Timed from the end of the press's walk, after any part's own long press (which, answering first, is left
@@ -579,12 +594,14 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       };
     };
 
+    for (const type of COUNTED) view.addEventListener(type, count, true);
     home.addEventListener('contextmenu', onContextMenu, true);
     home.addEventListener('keydown', onKeyDown, true);
     home.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       release();
       for (const stop of walks) stop();
+      for (const type of COUNTED) view.removeEventListener(type, count, true);
       home.removeEventListener('contextmenu', onContextMenu, true);
       home.removeEventListener('keydown', onKeyDown, true);
       home.removeEventListener('pointerdown', onPointerDown, true);

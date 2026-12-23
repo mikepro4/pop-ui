@@ -10,6 +10,7 @@
 // not through a rotation: a handle inside a turned ancestor is not supported, and drifts by the turn.
 import { createElement as h, Fragment, useContext, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { useCommitHold } from './commit-hold.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { FrameContext, geometryOf, FIT, type FrameGeometry, type Mods } from './frame-view.ts';
 import { nextGesture } from './gesture.ts';
 import { escapedKey } from './key-steps.ts';
@@ -263,7 +264,7 @@ export function Handle(props: HandleProps): JSX.Element | null {
       return;
     }
     if (off) return;
-    if ((event.key === 'Backspace' || event.key === 'Delete') && kind === 'path' && props.onRemove) {
+    if (isDeleteKey(event) && kind === 'path' && props.onRemove) {
       event.preventDefault();
       props.onRemove();
       return;

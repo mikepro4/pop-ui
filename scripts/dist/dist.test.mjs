@@ -483,7 +483,8 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // 28108, 27789 before; and 40789 with the one matcher of keys. The row
     // again, with the names of its tooltips' keys and with what the field of its name leaves to the application
     // (text-keys.ts): 29160. All three with what a scroll is to a menu and a tooltip: 29829, 41488 and 32267; 29330, 40960
-    // and 31803 before. The tree is 41737 now; its room is for a few mends in what it carries, as EaseLibrary's is.
+    // and 31803 before. The tree with keys that delete only by themselves and never what a find leaves out: 41818, 41683 before.
+    // The tree is 41737 now; its room is for a few mends in what it carries, as EaseLibrary's is.
     'draft/index.js': { LayerRow: 31700, Layers: 43500, LayersRail: 33300 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
