@@ -254,6 +254,12 @@
     /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
     --pu-chatlist-row: 40px;
     --pu-chatlist-naming: 12px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 8px;
+    --pu-selection-hit: 20px;
+    --pu-selection-free: 6px;
+    --pu-selection-readout-gap: 8px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 112px;
     --pu-command-field: 52px;
@@ -477,6 +483,12 @@
     /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
     --pu-chatlist-row: 48px;
     --pu-chatlist-naming: 13px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 8px;
+    --pu-selection-hit: 20px;
+    --pu-selection-free: 6px;
+    --pu-selection-readout-gap: 8px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 112px;
     --pu-command-field: 52px;
@@ -701,6 +713,12 @@
     /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
     --pu-chatlist-row: 56px;
     --pu-chatlist-naming: 16px;
+    /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+       room from the box to the read-out, which stands clear of the squares. */
+    --pu-selection-handle: 13px;
+    --pu-selection-hit: 44px;
+    --pu-selection-free: 24px;
+    --pu-selection-readout-gap: 12px;
     /* The command palette: how far under the window's top it stands, its field and its rows. */
     --pu-command-top: 16px;
     --pu-command-field: 56px;
@@ -923,6 +941,12 @@
       /* The list of chats: a row of two lines, and the letters of a name being typed in one. */
       --pu-chatlist-row: 56px;
       --pu-chatlist-naming: 16px;
+      /* A handle of a selection on a picture: its square, its target, and the room always free between two of them. And the
+         room from the box to the read-out, which stands clear of the squares. */
+      --pu-selection-handle: 13px;
+      --pu-selection-hit: 44px;
+      --pu-selection-free: 24px;
+      --pu-selection-readout-gap: 12px;
       /* The command palette: how far under the window's top it stands, its field and its rows. */
       --pu-command-top: 16px;
       --pu-command-field: 56px;

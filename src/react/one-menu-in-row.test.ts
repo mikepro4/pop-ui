@@ -12,6 +12,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { AnswererChip } from './answerer-chip.ts';
 import { BezierPad } from './bezier-pad.ts';
+import { CanvasView } from './canvas-view.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
@@ -27,6 +28,7 @@ import { FontPicker } from './font-picker.ts';
 import { Focus } from './focus-point.ts';
 import { Frame } from './frame.ts';
 import { Handle } from './handle.ts';
+import { createBoxHitTest } from './hit-test.ts';
 import { IconButton } from './icon-button.ts';
 import { Inspector } from './inspector.ts';
 import { JobRows } from './job-rows.ts';
@@ -50,6 +52,7 @@ import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
 import { StaggerPad } from './stagger-pad.ts';
 import { StepsCard } from './steps-card.ts';
+import { SelectionBox } from './selection-box.ts';
 import { Stops } from './stops.ts';
 import { Suggestions } from './suggestions.ts';
 import { Swatch } from './swatch.ts';
@@ -60,6 +63,7 @@ import type { Turn } from './talk-model.ts';
 import { Timeline } from './timeline.ts';
 import { Toaster, useToast } from './toast.ts';
 import { ToolRail } from './tool-rail.ts';
+import { TurnHandle } from './turn-handle.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
 import { Value } from './value.ts';
@@ -120,6 +124,8 @@ const ANSWER: Turn = { kind: 'answer', id: 'a', by: 'Ada', state: 'done', text: 
 const talk = (...turns: Turn[]): ReactNode => h(Talk, { turns, onUndo: noop, onGoTo: noop, onReply: noop, onBackTo: noop, onStop: noop, onJobStop: noop, onKeep: noop });
 const ANSWERED = (): ReactNode => talk(ANSWER);
 const NEXT = (): ReactNode => h(Suggestions, { items: [{ id: 'a', text: 'Own' }], onPick: noop, onDraft: noop, onDismiss: noop });
+const CHOSEN = { hit: createBoxHitTest([{ id: 'a', box: { x: 10, y: 10, w: 50, h: 50 } }]), selected: ['a'], onSelect: noop, onInput: noop, onCommit: noop };
+const PICTURE = (): ReactNode => h(CanvasView, { frame: { width: 100, height: 100 }, label: 'Own' }, h(CanvasView.Zoom), h(SelectionBox, { ...CHOSEN, turn: true }));
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
 function Says(): ReactNode {
   const { show } = useToast();
@@ -145,6 +151,7 @@ const SCENES = (): ReactNode => h(ScenesView, FILM, h(Minimap));
 const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 1, onTime: noop, rows: [] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(ScenesView, { ...FILM, onOrderCommit: noop, onLengthCommit: noop }, h(Minimap)));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
+  { part: 'CanvasView', file: 'canvas-view.ts', on: '.pu-canvas', opens: 'row', right: 'none', tree: PICTURE },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
   { part: 'Chips', file: 'chips.ts', on: '.pu-chips button', keys: null, opens: 'row', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }], onCommit: noop }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
@@ -198,6 +205,7 @@ const STAGES: Stage[] = [
   { part: 'SideNav, its ground', file: 'side-nav.ts', on: '.pu-sidenav__nav', keys: null, tree: () => h(SideNav, { label: 'Side', current: null, groups: [], menu: LINES }) },
   { part: 'SpringPad, its picture', file: 'spring-pad.ts', on: '.pu-springpad__graph', keys: null, tree: SPRING },
   { part: 'StaggerPad, its bars', file: 'stagger-pad.ts', on: '.pu-staggerpad__bars', tree: BARS },
+  { part: 'SelectionBox', file: 'selection-box.ts', on: '.pu-selection', opens: 'row', right: 'none', tree: PICTURE },
   { part: 'Stops', file: 'stops.ts', on: '.pu-stops__stop', tree: () => h(Stops, { label: 'Own', value: [[0, '#000000'], [1, '#ffffff']], onCommit: noop }) },
   { part: 'Suggestions', file: 'suggestions.ts', on: '.pu-suggestions__chip', tree: NEXT },
   { part: 'Suggestions, beside them', file: 'suggestions.ts', on: '.pu-suggestions', keys: null, opens: 'row', tree: NEXT },
@@ -298,6 +306,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Timeline, a menu with no lines', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop, menu: () => [] } as never, h(Timeline.Ruler)) },
   { part: 'Timeline, its markers only read', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }] } as never, h(Timeline.Ruler), h(Markers, MARKS)) },
   { part: 'TabBar, a link, news and a reason', tree: () => h(TabBar, { items: [{ ...PLACE, href: '/a' }, { ...PLACE, id: 'b', badge: 2 }, { ...PLACE, id: 'c', disabled: 'Not now' }], value: 'a', onSelect: noop }) },
+  { part: 'TurnHandle', tree: () => h('div', { 'data-density': 'touch' }, h(CanvasView, { frame: { width: 100, height: 100 } }, h(TurnHandle, { box: { x: 10, y: 10, w: 50, h: 50 }, onInput: noop, onCommit: noop }))) },
   { part: 'Timeline, whole', tree: () => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead)) },
   { part: 'ToolRail, what it is for, a way down and one to take away', tree: () => h(ToolRail, { label: 'Tools', where: PLACE, tools: [{ ...TOOL, tools: [TOOL] }, { ...PLACE, id: 'b', disabled: 'Not now' }, { ...PLACE, id: 'c', tone: 'danger' }], onPick: noop }) },
 ];

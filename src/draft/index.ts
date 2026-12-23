@@ -277,3 +277,26 @@ export type { ScrollbarsProps } from '../react/scrollbars.ts';
 export type { PlaceState } from '../react/nav-place.ts';
 export { PLACES_MESSAGES } from '../react/places-messages.ts';
 export type { PlacesMessages } from '../react/places-messages.ts';
+// A picture looked at, and what stands on it: the view that fits, zooms and pans it, with its read-out; what is where on
+// it, as the application answers; what is chosen, moved, resized and turned; and the arithmetic of boxes, turned and in
+// groups that are. Their words are CANVAS_MESSAGES, replaced through MessagesProvider's `canvas`.
+export { CanvasView, CanvasViewProvider, CanvasViewZoom, useCanvasView } from '../react/canvas-view.ts';
+export type { CanvasViewNow, CanvasViewProps, CanvasViewZoomProps, Drawn, HowSeen } from '../react/canvas-view.ts';
+export { createBoxHitTest, outermost } from '../react/hit-test.ts';
+export type { Box, BoxHitOptions, BoxThing, HitTest, Point } from '../react/hit-test.ts';
+export { boundsOf, boxesOverlap, boxFromShares, boxHolds, boxToPixels, boxToShares, cornersOf, distanceTo, intoGroup, outOfGroup } from '../react/canvas-math.ts';
+export type { Area, Look, Size } from '../react/canvas-math.ts';
+export { SelectionBox } from '../react/selection-box.ts';
+export type { SelectionBoxProps } from '../react/selection-box.ts';
+export { TurnHandle } from '../react/turn-handle.ts';
+export type { TurnHandleProps } from '../react/turn-handle.ts';
+export { invertTransform, transformBox } from '../react/canvas-transform.ts';
+export type { HandleAt, Transform } from '../react/canvas-transform.ts';
+export type { HowChosen } from '../react/press-rules.ts';
+// What a part that stands on a picture beside these is written to: what lines a box up as it is moved, and who a press is
+// offered to. Types alone: how such a part is given to the picture is POP UI's own so far.
+export type { SnapEdge, SnapEdges, Snapper } from '../react/canvas-snap.ts';
+export type { Cursor, Grab, Spot, Taker } from '../react/canvas-press.ts';
+export type { MenuPlace } from '../react/part-menu.ts';
+export { CANVAS_MESSAGES } from '../react/canvas-messages.ts';
+export type { CanvasMessages } from '../react/canvas-messages.ts';

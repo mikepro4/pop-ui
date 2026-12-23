@@ -205,6 +205,16 @@
     --pu-cursor-wait: progress;
     --pu-cursor-zoom-in: zoom-in;
     --pu-cursor-zoom-out: zoom-out;
+    /* Turning, at each of the eight ways a corner can face: no system has the arrow, so a part that turns things draws it
+       (turn-cursor.ts) and writes it here. The system's nearest until then. */
+    --pu-cursor-turn-n: alias;
+    --pu-cursor-turn-ne: alias;
+    --pu-cursor-turn-e: alias;
+    --pu-cursor-turn-se: alias;
+    --pu-cursor-turn-s: alias;
+    --pu-cursor-turn-sw: alias;
+    --pu-cursor-turn-w: alias;
+    --pu-cursor-turn-nw: alias;
 
     /* ---------------------------------------------------------------------------- tier 3: components */
 
@@ -514,6 +524,20 @@
     --pu-toolrail-chip: 44px;
     --pu-toolrail-fade: 28px;
     --pu-toolrail-slide: 24px;
+    /* The view of a picture: where it is drawn, as the view writes it on its area (the area's pixels one unit of the
+       frame takes, and the frame's corner). */
+    --pu-view-zoom: 1;
+    --pu-view-x: 0px;
+    --pu-view-y: 0px;
+    /* What is chosen on it: the line round it, the least side of a box that has handles on its sides. Turning it: the
+       places just outside its corners and how far out their middles are, the knob a finger has instead and how far above
+       the box it stands. A handle's own sizes are the scope's (scopes.css). */
+    --pu-selection-line: 1px;
+    --pu-selection-least: 24px;
+    --pu-turn-zone: 20px;
+    --pu-turn-out: 15px;
+    --pu-turn-knob: 13px;
+    --pu-turn-stalk: 24px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular
