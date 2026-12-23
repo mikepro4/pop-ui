@@ -70,6 +70,12 @@ test('the Add of a thing that is heard stands level with its name: beside two li
   assert.deepEqual([decl(alone, 'grid-row'), decl(alone, 'align-self')], ['1', 'center']);
 });
 
+test('the facts of a row end as far from its edge as those of a card do; beside an Add of its own there is no room to add', () => {
+  const card = decl('.pu-librarybrowser__meta', 'padding')!.split(' ')[1];
+  assert.equal(decl('.pu-librarybrowser__row[data-shape="list"] .pu-librarybrowser__meta', 'padding'), '0');
+  assert.equal(decl('.pu-librarybrowser__row[data-shape="list"] .pu-librarybrowser__tile:not([data-plays]) .pu-librarybrowser__facts', 'margin-inline-end'), card);
+});
+
 test('a name typed in a row, or beside an Add, ends where its line does: its ring is on no edge of the tile and on no button', () => {
   const wide = decl('.pu-librarybrowser__naming', 'width');
   const short = ':is(.pu-librarybrowser__row[data-shape="list"], .pu-librarybrowser__tile[data-plays]) .pu-librarybrowser__naming';

@@ -911,6 +911,11 @@
     padding: 0;
   }
 
+  /* Its facts end as far from the edge as on a card; the buttons that take their place stand 4 px from it. */
+  .pu-librarybrowser__row[data-shape="list"] .pu-librarybrowser__tile:not([data-plays]) .pu-librarybrowser__facts {
+    margin-inline-end: 4px;
+  }
+
   .pu-librarybrowser__tile--coming {
     cursor: auto;
   }
