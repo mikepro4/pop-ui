@@ -86,7 +86,7 @@ const remove = (layer: Layer) => {
 ## What is coming
 
 - The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.
-- Time in full: the scenes of a whole film, a minimap, the transitions between scenes and the curves of what moves (markers, a loop, a tempo, a spring pad and a stagger pad are in the prerelease above, as drafts).
+- Time in full: the scenes of a whole film, a minimap, the transitions between scenes and the curves view (markers, a loop, a tempo, a spring pad and a stagger pad are in the prerelease above, as drafts).
 - The canvas: selection by a marquee, turning, snapping and guides, rulers.
 - Structure: what is typed in a chat, an application's commands in one palette and where one is in it (a side list, a tab bar). The layers, an inspector's housing and rows, colour, pictures and type, dialogs and toasts are in the prerelease above, as drafts.
 - Demos, and materials that make the system easy for coding agents to use.
