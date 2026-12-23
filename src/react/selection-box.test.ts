@@ -137,6 +137,9 @@ test('⌘ takes the thing itself through its groups, and pressed there again the
   assert.deepEqual(q.selected(), ['badge'], 'and round: the locked ground is not in the pile');
   await click(onPage(at(1180, 480)), COMMAND);
   assert.deepEqual(q.selected(), ['badge'], 'elsewhere it begins anew');
+  await click(onPage(at(1180, 480)));
+  await click(onPage(at(1180, 480)), COMMAND);
+  assert.deepEqual(q.selected(), ['badge'], 'and after any press without it');
 });
 
 test('a pile is taken apart with ⌘ held: where the top one has been dragged away, or moved by the arrows, a press is on what lies there now', async () => {
