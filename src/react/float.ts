@@ -134,7 +134,7 @@ export type Standing = {
   own?(scrolled: Element): boolean;
   /** It stands at nothing any more. */
   gone(): void;
-  /** The browser has moved the page a little by itself: the part goes along with what it stands at. */
+  /** The browser has moved the page a little by itself: the part goes along with what it stands at (at a point it stays there). */
   along?(): void;
 };
 
@@ -144,7 +144,7 @@ export type Standing = {
  * what stands elsewhere. Another size of the window always counts.
  *
  * On a touch screen the browser itself moves the page a little, or changes the window's height, as its bar or the keyboard
- * comes and goes. The part goes along then, for as long as what it stands at is in sight.
+ * comes and goes. The part stays open then, for as long as what it stands at is in sight, and goes along with it.
  */
 export function watchPlace(view: Window | null | undefined, { at, point, own, gone, along = gone }: Standing): () => void {
   if (!view) return () => {};
