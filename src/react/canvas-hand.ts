@@ -7,7 +7,7 @@
 // changed by somebody else, or other things are chosen, the gesture is over there and then: all that is still its own to
 // give is given back.
 import { flushSync } from 'react-dom';
-import { boxRound, isSameBox, sameIds, takeHold, watchHeld, type Boxes, type Hold } from './canvas-held.ts';
+import { boxRound, isSameBox, sameIds, sameTurn, takeHold, watchHeld, type Boxes, type Hold } from './canvas-held.ts';
 import { middleOf, type Box } from './canvas-math.ts';
 import { isStill, sameTransform, undoing, type Held, type Transform } from './canvas-transform.ts';
 import type { CommitHold } from './commit-hold.ts';
@@ -63,8 +63,9 @@ type Run = Hold & {
   rest: Boxes;
   back: () => Boxes;
   mine: readonly (readonly string[])[];
-  /** Those that were hidden when they were taken hold of. */
+  /** Those in it that were hidden, or locked, when they were taken hold of: they go with their group. */
   unseen: ReadonlySet<string>;
+  fixed: ReadonlySet<string>;
   told: Transform | null;
   to: Box;
   /** The application answers what it is told. */
@@ -95,9 +96,16 @@ export function createHand(read: () => HandGiven, paint: () => void): Hand {
     }
     return boxes;
   };
-  const isThere = ({ leaves, held, unseen }: Run, now: Boxes): boolean => {
+  const isThere = ({ leaves, held, unseen, fixed }: Run, now: Boxes): boolean => {
     const { hit } = read();
-    return leaves.every((id) => now[id] && (unseen.has(id) || !hit.hidden?.(id))) && ![...held.ids, ...leaves].some((id) => hit.locked?.(id));
+    return leaves.every((id) => now[id] && (unseen.has(id) || !hit.hidden?.(id))) && ![...held.ids, ...leaves].some((id) => !fixed.has(id) && hit.locked?.(id));
+  };
+
+  /** Whether what goes round has no box of the application's that turns with it, given as `each` now: several, or a group
+   *  whose box is only what is round its things. That box is upright, and would breathe under the hand. */
+  const isUpright = ({ held, leaves }: Run, each: Boxes): boolean => {
+    const hasTurned = (now: Boxes) => (id: string): boolean => !sameTurn(now[id]?.turn, held.boxes[id]!.turn);
+    return held.ids.length > 1 || (!held.ids.some(hasTurned(each)) && leaves.some(hasTurned(given(leaves))));
   };
 
   const hand: Hand = {
@@ -124,6 +132,7 @@ export function createHand(read: () => HandGiven, paint: () => void): Hand {
         back: hold.start(boxes),
         mine: [chosen, ...mine],
         unseen: new Set(leaves.filter((id) => hit.hidden?.(id))),
+        fixed: new Set(leaves.filter((id) => hit.locked?.(id))),
         told: null,
         to: held.box,
         answered: false,
@@ -178,12 +187,11 @@ export function createHand(read: () => HandGiven, paint: () => void): Hand {
     standing() {
       if (!run) return null;
       const { held, told, to, kind, answered } = run;
-      if (answered && !(kind === 'turn' && held.ids.length > 1)) {
-        const each = given(held.ids);
+      const each = answered ? given(held.ids) : null;
+      if (each && !(kind === 'turn' && isUpright(run, each))) {
         const box = boxRound(held.ids, each) ?? to;
         return { box, each, of: box };
       }
-      // Several that turn go round as one: an upright box of theirs would breathe under the hand.
       return kind === 'resize' && told ? { box: to, each: told.boxes!, of: to } : { box: to, each: held.boxes, of: held.box };
     },
     drawn() {

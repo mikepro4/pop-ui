@@ -19,7 +19,7 @@ export type Boxes = Readonly<Record<string, Box>>;
 /** A box kept in shares, or in a group's own axes, comes back with the dust of the way there. */
 const DUST = 1e-6;
 const near = (a: number, b: number): boolean => Math.abs(a - b) < DUST;
-const sameTurn = (a = 0, b = 0): boolean => near((((a - b) % 360) + 540) % 360, 180);
+export const sameTurn = (a = 0, b = 0): boolean => near((((a - b) % 360) + 540) % 360, 180);
 /** Whether two boxes are one: 370° is 10°, and dust is nothing. */
 export const isSameBox = (a: Box, b: Box): boolean => a === b || (near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h) && sameTurn(a.turn, b.turn));
 
