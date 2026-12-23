@@ -694,6 +694,8 @@ export const TOKENS = [
   '--pu-tiles-picture-radius',
   '--pu-tiles-ratio',
   '--pu-tiles-cols',
+  '--pu-plate-step',
+  '--pu-plate-hairline',
   '--pu-styletiles-ground',
   '--pu-styletiles-ratio',
   '--pu-styletiles-room',

@@ -198,6 +198,14 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
   - `onOpenChange(open, how)` says how it was closed: `'escape'` (a phone's Back too), `'button'` or `'outside'`, so Esc may go back to what was looked through before where the button closes. `Popover`'s says it as well, with `'tab'` for ⇥ past its last control.
 - After `v0.2.0-rc.4`: a layer's own icon: a `LayerNode` takes `icon`, which stands in the place of its kind's on its row, on its tile in the folded rail and on the head that stays over a group's rows (a star, for a shape that is a star).
 - After `v0.2.0-rc.4`: `TopBar`'s `add` takes `disabled`: `true`, or the reason (a frame that takes nothing). It stands at 40%, takes no press, keeps the keyboard, and says the reason in its tooltip, as a `Button` does.
+- After `v0.2.0-rc.5`: a look (draft, `@mikepro4/pop-ui/draft`): how a label is painted, as plain data that is stored, sent and pasted as JSON. Fills in layers (a colour, or a linear, radial or conic gradient, `[at, colour]` as `Stops` edits them), a line along the edge and a ring outside it, both of which take gradients, shadows, glass, light, the words and an icon or a dot; every length in ems of the words' size. Its type is `LabelLook`, for `Look` is where a `CanvasView` looks. It needs neither React nor a page.
+  - `readLook(text)` reads whatever somebody pasted: the look, or the field that is wrong and why; `parseLook` gives the look or null. Numbers are held to `LOOK_RANGES`; colours, in any spelling POP UI reads, are kept as hex; more than `LOOK_MOST` allows is refused and not cut; nothing else of what came is kept.
+  - `readable(look, ground)`: the words' contrast, and the icon's, with the worst colour that can lie under them: every colour a gradient passes through and not only its stops, a ground that shows through, light, a shadow inside the edge.
+  - `lookVars`, `lookCss` and `lookJsx` write it: as custom properties, as rules to paste that need nothing of POP UI (hover, press, focus and off among them), and as a `Label`. Every value is made from numbers and hex; no text of a look reaches a style. Gradients are mixed in OKLab; `sampleLook`, given to `Stops` as its `sample`, shows them so.
+  - `PLAIN_LOOKS`: ten to begin from, which between them use every field.
+- After `v0.2.0-rc.5`: `Plate` (draft): any element painted by a look, with no more elements than itself, by one stylesheet for every look there is.
+- After `v0.2.0-rc.5`: `Label` (draft): words and an icon on a plate; a span when it only says something, a button with `onClick`, a link with `href`. Its hover and its press are worked out from the look, light on a dark plate and shade on a light one, never so that the words are harder to read than they must be. The words keep the middle beside a dot, and letters set apart do not push them off it. Off with a reason, it can be reached and says it; busy, it keeps its width; under a finger it is pressed on 44 px and looks as it did. `iconFor` draws the icon a look names: `iconByName` (draft) draws any of POP UI's own and brings the whole set with it, about 7.5 kB, so a `Label` does not take it by itself.
+- After `v0.2.0-rc.5`: new tokens: `--pu-plate-step` and `--pu-plate-hairline`.
 
 ### Changed
 
@@ -360,6 +368,7 @@ A prerelease of what is below, but for the lines that begin with "After `v0.2.0-
 
 ### Known issues
 
+- After `v0.2.0-rc.5`: `readable` does not know a picture under a look's glass: give it the colour of the picture's worst part. A dashed line takes one colour, as CSS draws it.
 - `Layers` and `LayersRail` measure 38.5 and 30.7 kB gzip with what they carry (the menu with its sheet of lines, the tooltip, the icon buttons, the rule that keeps what is being typed); the spec's aim for the tree over its row and the hook was about 4 kB, and the tree adds 10.8 kB over `LayerRow`.
 - Rows of different heights are not supported by `useVirtualRows`, as its spec says for this release; it draws nothing sideways.
 - The tree itself loading has no skeleton rows of its own (a `Panel`'s `loading` draws them), and neither has the rail.
