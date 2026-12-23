@@ -46,6 +46,8 @@ const MOST = 4;
 
 /** What a source has said, as a section is made of it. */
 type Answer = Pick<Part<PaletteItem>, 'rows' | 'before' | 'failed' | 'came'> & {
+  /** What it was asked. */
+  words: string;
   /** It answers later than it is asked. */
   later: boolean;
   /** Which of those that answer later it was, the first time; 0 while it never did. Kept, so that they do not change places from
@@ -70,10 +72,10 @@ export function useSources(sources: readonly PaletteSource[], view: () => Window
   const askOne = (source: PaletteSource): void => {
     const was = answers.get(source.id);
     const turn = was?.turn ?? 0;
-    const mine: Answer = { rows: null, before: was?.rows ?? was?.before, came: turn || Infinity, turn, later: false };
+    const mine: Answer = { words: asked.words, rows: null, before: was?.rows ? { rows: was.rows, words: was.words } : was?.before, came: turn || Infinity, turn, later: false };
     answers.set(source.id, mine);
     const failed = (error: unknown): void => {
-      Object.assign(mine, { failed: true, before: null });
+      Object.assign(mine, { failed: true, before: undefined });
       tellError(error, view());
     };
     /** An answer that comes later, unless it is not asked for any more. */

@@ -49,6 +49,7 @@ import { useMessages } from './messages-provider.ts';
 import { isMenuKey, partMenu, placeAt, useOwnMenu, type MenuPlace } from './part-menu.ts';
 import { drawIcon, useBrowserLayoutEffect } from './parts.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
+import type { Commit } from './types.ts';
 import { useKeys } from './use-keys.ts';
 import { useLatest } from './use-pointer-drag.ts';
 import { goBack, wayBack } from './way-back.ts';
@@ -97,8 +98,6 @@ const COMMANDS = ':commands';
 const TRAIL = ':trail';
 /** How many commands stand with the other sections. */
 const MOST = 6;
-/** The places held for rows still to come. */
-const PLACES = 3;
 /** What is found is said once typing rests this long. */
 const SAY_MS = 300;
 /** How long the line that says where a command lives is there (--pu-command-told). */
@@ -261,7 +260,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
   const found = stops.filter(({ line }) => line).length;
   if (trail) stops.push({ key: TRAIL, line: trail });
   const placeOf = new Map(stops.map(({ key }, i) => [key, i]));
-  const coming = sections.some((one) => one.coming);
+  const coming = parts.some((part) => part.rows === null && !part.failed && (within === null || within === part.id));
   /** Whether a row has an icon since it opened: the words then stand clear of it in every row, whatever is typed. */
   const iconed = useRef(false);
   iconed.current ||= [...commands, ...stops.map(({ line }) => line)].some((line) => line?.icon !== undefined || line?.picture !== undefined);
@@ -470,7 +469,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
               scroll: true,
               options: [{ value: '', label: words.allSections }, ...titles.map((one) => ({ value: one.id, label: one.title }))],
               value: within ?? '',
-              onCommit: ({ value }: { value: string }) => setChosen(value || null),
+              onCommit: ({ value }: Commit<string | null>) => setChosen(value || null),
             }),
           }),
         )
@@ -507,7 +506,7 @@ function Found({ props, label, words, registry, had, field, touch, run, close, f
             one.failed
               ? h(Failed, { key: 'failed', ...optionAt(`${one.id}\n`), words: words.notSearched(one.title), again: words.tryAgain })
               : one.rows.map((line) => drawn(line, `${one.id}\n${line.id}`)),
-            one.coming ? Array.from({ length: Math.max(1, PLACES - one.rows.length) }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, h('span', { className: 'pu-skeleton' }))) : null,
+            Array.from({ length: one.coming }, (_, i) => h('div', { key: i, className: 'pu-command__row', 'data-coming': '', 'aria-hidden': true }, h('span', { className: 'pu-skeleton' }))),
           );
         }),
         said && !sections.length ? h('div', { className: 'pu-command__none' }, h('span', { dir: 'auto' }, words.noneFound(said))) : null,
