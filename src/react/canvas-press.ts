@@ -5,7 +5,7 @@
 //
 // One press at a time, one input a frame. Two fingers are the view's: the second takes away what the first had in hand. A
 // pen is a hand that means it: it takes the picture from the fingers of a resting palm, and they do nothing until they
-// have lifted.
+// have lifted. While a press is on the picture, only the hand moves the picture under it (surface.pin).
 //
 // What a press is on is what was seen there as it came. Then the keyboard comes to the picture, and a field elsewhere
 // keeps what is typed in it (typing.ts); what the press does begins from there, though a number that was kept has moved
@@ -250,6 +250,7 @@ export function createPresses(surface: Surface): Presses {
     p.stop();
     if (p.owner?.cursor) area?.ownerDocument.documentElement.removeAttribute('data-pu-gesture');
     for (const { grab } of p.grabs) grab.done?.();
+    surface.unpin();
     again();
   };
 
@@ -273,11 +274,9 @@ export function createPresses(surface: Surface): Presses {
     leaveTyped(area.ownerDocument.defaultView!);
     return false;
   };
-  /** The press acts. What was typed elsewhere is kept before it does, and a zoom among that is there at once. False: the
-   *  press is over by now. */
+  /** The press acts. What was typed elsewhere is kept before it does. False: the press is over by now. */
   const begin = (p: Press): boolean => {
     takeKeyboard();
-    surface.land();
     for (const { grab } of p.grabs) if (press === p) grab.begin?.();
     return press === p;
   };
@@ -293,6 +292,8 @@ export function createPresses(surface: Surface): Presses {
   const drag = createPointerDrag(() => ({
     accept: isDragged,
     onPress(at) {
+      // One whose end was never heard at all.
+      over();
       const event = coming;
       const touch = at.pointerType === 'touch';
       const from = event && spotAt({ x: event.clientX, y: event.clientY }, at, touch);
@@ -362,9 +363,8 @@ export function createPresses(surface: Surface): Presses {
         view.removeEventListener('pointercancel', lost, true);
         view.removeEventListener('blur', lost);
       };
-      // One whose end was never heard at all.
-      over();
       press = p;
+      surface.pin(() => p.owner !== null);
       rests = touch ? null : { page: { x: event.clientX, y: event.clientY }, keys: at };
       for (const taker of [...takers]) {
         const grab = taker.press?.(from);
@@ -432,6 +432,8 @@ export function createPresses(surface: Surface): Presses {
       if (press === p) over();
     },
     onCancel(gesture) {
+      // The picture goes where it has been asked to first: a hand that moved it gives it back to that.
+      surface.unpin();
       press?.owner?.cancel?.(gesture);
       over();
     },
