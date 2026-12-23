@@ -40,6 +40,9 @@ export type KeyBinding = (
   inFields?: boolean;
   /** What a developer is told of when two bindings meet in one key. Default: the command, or the keys. */
   name?: string;
+  /** Default true. Off, its press goes on to the next binding, and then to the browser. What is typed is kept before that is
+   *  asked, and may turn it on: a "Save" that is on only once something has changed runs at the first ⌘ S, with the text still
+   *  in its field. So bind it always, and turn it on and off here; one bound only while it is on is not there for that press. */
   enabled?: boolean;
 };
 
@@ -49,14 +52,14 @@ export type UseKeysOptions = {
   place?: 'window' | RefObject<HTMLElement | null>;
   /** Heard before the page's own listeners, on the way down. Default false. */
   capture?: boolean;
+  /** All of them at once, as a binding's own `enabled`. Default true. */
   enabled?: boolean;
 };
 
-/** Every key that is bound, by the binding it comes from. */
+/** Every key that is bound, by the binding it comes from: those of one that is off too, which what a press keeps may turn on. */
 function spellingsOf(bindings: readonly KeyBinding[], table: KeyTable | undefined, atWindow: boolean): Spelling[] {
   const all = table?.rows ?? [];
-  return bindings.flatMap(({ keys, command, enabled }, at): Spelling[] => {
-    if (enabled === false) return [];
+  return bindings.flatMap(({ keys, command }, at): Spelling[] => {
     if (command === undefined) return [keys].flat().map((one) => ({ at, keys: one, other: all.find((row) => row.other !== undefined && asOne(row.keys) === asOne(one))?.other }));
     const rows = all.filter((row) => row.command === command);
     const anywhere = rows.filter((row) => atWindow && row.where === table!.everywhere);
@@ -71,13 +74,13 @@ export function useKeys(bindings: readonly KeyBinding[], options: UseKeysOptions
   const { place = 'window', capture = false, enabled = true } = options;
   const app = useContext(KeysContext);
   const drawn = useRef(bindings);
-  const [group] = useState<Group>(() => ({ turn: nextTurn(), list: () => drawn.current, place: undefined, capture: false, letters: true, spellings: [] }));
+  const [group] = useState<Group>(() => ({ turn: nextTurn(), list: () => drawn.current, place: undefined, on: true, capture: false, letters: true, spellings: [] }));
   const home = useRef<Document | null>(null);
   const table = app?.table;
   const letters = app?.letters ?? true;
   const panel = place === 'window' ? undefined : place;
   // The handlers are read at each press. Only another key, or one turned on or off, binds anew.
-  const what = enabled ? JSON.stringify(bindings.map((one) => one.enabled !== false && [one.command, one.keys])) : '';
+  const what = JSON.stringify(bindings.map((one) => [one.enabled !== false, one.command, one.keys]));
 
   useBrowserLayoutEffect(() => {
     drawn.current = bindings;
@@ -87,13 +90,13 @@ export function useKeys(bindings: readonly KeyBinding[], options: UseKeysOptions
     bind((home.current = pageOf(panel)), group);
   });
   useBrowserLayoutEffect(() => {
-    const spellings = what ? spellingsOf(drawn.current, table, !panel) : [];
-    Object.assign(group, { place: panel, capture, letters, spellings });
+    const spellings = spellingsOf(drawn.current, table, !panel);
+    Object.assign(group, { place: panel, on: enabled, capture, letters, spellings });
     // With no key to bind the page is not listened to.
     if (home.current && !spellings.length) unbind(home.current, group);
     home.current = spellings.length ? pageOf(panel) : null;
     if (home.current) bind(home.current, group);
-  }, [what, panel, capture, letters, table, group]);
+  }, [what, enabled, panel, capture, letters, table, group]);
   useBrowserLayoutEffect(
     () => () => {
       if (home.current) unbind(home.current, group);
@@ -111,9 +114,9 @@ export function useKeys(bindings: readonly KeyBinding[], options: UseKeysOptions
   // After everything of this drawing is bound, so that what gives way to another in one drawing is not told as a clash.
   useEffect(() => {
     try {
-      if (process.env.NODE_ENV !== 'production' && what) checkKeys(pageOf(panel), group, app);
+      if (process.env.NODE_ENV !== 'production' && enabled) checkKeys(pageOf(panel), group, app);
     } catch {}
-  }, [what, panel, app, group]);
+  }, [what, enabled, panel, app, group]);
 }
 
 /** While mounted, nothing bound at the window is heard but the keys or commands listed: for a surface over the page with keys of

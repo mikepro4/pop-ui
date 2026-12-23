@@ -1189,6 +1189,28 @@ test('a command that is off once the text is kept does not run: the press goes o
   }
 });
 
+/** "Save", on only while there is something to save: by itself, or with all that is bound beside it. */
+function Changed({ value, whole }: { value: unknown; whole: boolean }): ReactNode {
+  const now = JSON.stringify(value);
+  const [first] = useState(now);
+  const enabled = now !== first;
+  useKeys([{ keys: '⌘ S', run: () => void heard.push(`⌘ S ${now}`), ...(whole ? {} : { enabled }) }], whole ? { enabled } : {});
+  return null;
+}
+test('a command that is on once the text is kept runs at the first press; one that is off still leaves the press to the browser', async () => {
+  for (const kind of KINDS_OF_FIELD)
+    for (const whole of [false, true])
+      for (const consumer of ['E', 'R='] as const) {
+        doc.documentElement.setAttribute('data-os', 'mac');
+        const { part, probe } = await type(kind, consumer, (field, value) => h('div', null, field, h(Changed, { value, whole })));
+        since();
+        const event = typeKey(part.field(), 's', { metaKey: true });
+        assert.deepEqual(since(), ['commit', ...(consumer === 'E' ? [`⌘ S ${JSON.stringify(part.end)}`] : [])], `${kind}, ${consumer}`);
+        assert.deepEqual([event.defaultPrevented, probe.commits.length], [consumer === 'E', 1], `${kind}, ${consumer}`);
+        cleanup();
+      }
+});
+
 test('typed on after a command’s key: another typing, begun from what was kept; with nothing typed since, the key keeps nothing', async () => {
   for (const kind of KINDS_OF_FIELD) {
     const { probe, part } = await type(kind, 'E', beside({ '⌘ S': {} }));

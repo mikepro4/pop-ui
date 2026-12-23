@@ -41,6 +41,8 @@ export type Group = {
   list(): readonly KeyBinding[];
   /** The panel its keys answer in; undefined at the window. */
   place: RefObject<HTMLElement | null> | undefined;
+  /** Whether it is on as a whole. */
+  on: boolean;
   capture: boolean;
   /** Whether a letter, a figure or a sign answers without ⌘ or ⌃. */
   letters: boolean;
@@ -99,6 +101,9 @@ function bindingOf(bound: Bound): KeyBinding | undefined {
   const list = bound.group.list();
   return isOf(list[bound.at], bound) ? list[bound.at] : list.find((binding) => isOf(binding, bound));
 }
+
+/** Whether its command is on, as it was drawn last. */
+const isOn = (bound: Bound): boolean => bound.group.on && bindingOf(bound)?.enabled !== false;
 
 const idOf = (event: KeyboardEvent): string => event.code || String(event.key).toLowerCase();
 
@@ -234,8 +239,8 @@ function hear(ears: Ears, event: KeyboardEvent, capture: boolean, late = false):
   if (hearing.length && event.key !== 'Escape' && !HELD_ALONE.test(hearing[0]!.name)) guarded(doc, () => keepAllTyped(doc));
   for (const bound of hearing) {
     const binding = bindingOf(bound);
-    // What was kept, or one asked before it, may have turned it off or taken it off the page.
-    if (!binding || binding.enabled === false || asked.has(binding) || !groups.has(bound.group)) continue;
+    // What was kept, or one asked before it, may have turned it on or off, or taken it off the page.
+    if (!binding || !isOn(bound) || asked.has(binding) || !groups.has(bound.group)) continue;
     asked.add(binding);
     const { left } = ears;
     if (!run(binding)) continue;
@@ -359,7 +364,7 @@ export function bind(doc: Document, group: Group): void {
   ears.tend();
   for (const hold of ears.down.values()) {
     const { bound } = hold;
-    if (bound.group === group && !mine.some(({ name, keys, command }) => name === bound.name && keys === bound.keys && command === bound.command)) end(ears, hold);
+    if (bound.group === group && !(isOn(bound) && mine.some(({ name, keys, command }) => name === bound.name && keys === bound.keys && command === bound.command))) end(ears, hold);
   }
 }
 
@@ -377,5 +382,5 @@ export function unbind(doc: Document, group: Group): void {
  *  developer's check. */
 export function besides(doc: Document, group: Group, alike: (name: string) => readonly string[]): { bound: Bound; others: readonly Bound[] }[] {
   const ears = all.get(doc);
-  return (ears?.groups.get(group) ?? []).map((bound) => ({ bound, others: alike(bound.name).flatMap((name) => ears!.names.get(name) ?? []).filter((other) => other !== bound) }));
+  return (ears?.groups.get(group) ?? []).filter(isOn).map((bound) => ({ bound, others: alike(bound.name).flatMap((name) => ears!.names.get(name) ?? []).filter((other) => other !== bound && isOn(other)) }));
 }

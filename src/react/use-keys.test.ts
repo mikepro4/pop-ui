@@ -1121,16 +1121,19 @@ test('drawn again with new handlers nothing is bound anew; the newest handler ru
   count.stop();
 });
 
-test('with no key to bind the page is not listened to: an empty list, a binding with no keys, one turned off, all turned off', () => {
+test('with no key to bind the page is not listened to: an empty list, a binding with no keys; one that is off has a key, and what is typed may turn it on', () => {
   const count = attachedListeners();
-  const off: readonly (readonly [readonly KeyBinding[], UseKeysOptions?])[] = [[[]], [[says([], 'no keys')]], [[says('K', 'off', { enabled: false })]], [[says('K', 'all off')], { enabled: false }]];
-  const m = mount(off.map(([bind, options], key) => h(Keys, { key, bind, ...options })));
+  const m = mount([[], [says([], 'no keys')]].map((bind, key) => h(Keys, { key, bind })));
   assert.deepEqual(count.byType(), {});
-  // And no more once what was bound is turned off.
-  m.render(h(Keys, { bind: [says('K', 'on')] }));
-  assert.equal(count.byType()['document keydown'], 1);
-  m.render(h(Keys, { bind: [says('K', 'on', { enabled: false })] }));
-  assert.deepEqual(count.byType(), {});
+  for (const [bind, options] of [[[says('K', 'off', { enabled: false })]], [[says('K', 'all off')], { enabled: false }]] as const) {
+    m.render(h(Keys, { bind, ...options }));
+    assert.equal(count.byType()['document keydown'], 1);
+    assert.ok(!type(doc.body, ['', 'k', 'KeyK', 75]).defaultPrevented);
+    assert.deepEqual(heard(), []);
+    // And no more once it is gone.
+    m.render(h(Keys, { bind: [] }));
+    assert.deepEqual(count.byType(), {});
+  }
   count.stop();
 });
 
@@ -1165,6 +1168,28 @@ test('two bindings of a key in one place are told of once, by name; in two panel
   mount(h(Twice));
   assert.equal(told.length, 1);
   assert.match(told[0]!, /“⌘ E” is bound twice in one panel: Export and Edit\. The one drawn last is asked first\./);
+});
+
+test('one that is off meets nobody in its key; it is told of once it is on', () => {
+  const [on1, on2] = [says('⌘ D', 'x', { name: 'Double' }), says('⌘ D', 'y', { name: 'Delete' })];
+  const by = {
+    'by itself': { bind: [{ ...on2, name: 'Drop', enabled: false }] },
+    'with all of its hook': { bind: [on2], enabled: false },
+  };
+  for (const [how, off] of Object.entries(by))
+    for (const first of [true, false]) {
+      const drawn = (second: { bind: readonly KeyBinding[]; enabled?: boolean }): ReactNode => {
+        const parts = [h(Keys, { key: 'a', bind: [on1] }), h(Keys, { key: 'b', ...second })];
+        return first ? parts : parts.reverse();
+      };
+      const m = mount(drawn(off));
+      assert.deepEqual(told, [], `${how}, ${first ? 'after' : 'before'} the one that is on`);
+      m.render(drawn({ bind: [{ ...on2, name: `${how} ${first}` }] }));
+      assert.equal(told.length, 1);
+      assert.match(told[0]!, /“⌘ D” is bound twice at the window/);
+      cleanup();
+      told = [];
+    }
 });
 
 test('two spellings of one press are told of too, unless they are one act', () => {
