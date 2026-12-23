@@ -349,6 +349,8 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
     holds: (node) => Boolean(sheet.current?.contains(node)),
     surface: () => sheet.current,
     stack: () => layer.current,
+    // A question asked in it whose yes closes it too gives the keyboard back along this.
+    opener: () => opener.element ?? o.home.current,
     escape: () => {
       if (!escapeRef.current()) o.close();
     },

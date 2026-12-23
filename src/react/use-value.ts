@@ -14,7 +14,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ChangeEvent,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -25,6 +24,7 @@ import { useCommitHold } from './commit-hold.ts';
 import { registerField } from './fields.ts';
 import { nextGesture } from './gesture.ts';
 import { endsRun, escapedKey } from './key-steps.ts';
+import { useLanguage } from './language.ts';
 import { useMessages } from './messages-provider.ts';
 import { decimalsOf, precisionOf, readTyped, settleValue, stepFactor, writeValue } from './sums.ts';
 import { keepTyped as keepTypedElsewhere, useTyping } from './typing.ts';
@@ -56,16 +56,6 @@ type KeyRun = Running & { down: Set<string>; joins: boolean; detach: () => void 
 
 // A typing session runs from focus to ↵, ⇥, leaving the field, a press elsewhere (typing.ts), or Esc.
 type Typing = { gesture: string; entry: number; back: () => number; current: number; sent: boolean };
-
-// The document's language, read on the client after hydration, so a server and a browser draw the same first markup.
-function subscribeToLanguage(change: () => void): () => void {
-  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return () => {};
-  const watch = new MutationObserver(change);
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  return () => watch.disconnect();
-}
-const languageNow = (): string => document.documentElement.lang || 'en';
-const languageOnServer = (): string => 'en';
 
 const STEP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
 /** The keys that step from where the value is: held together, they are one gesture. */
@@ -129,7 +119,7 @@ export function useValue(options: UseValueOptions): UseValue {
 
 export function useValueInside(options: UseValueOptions, core: ValueCore = {}): ValueInside {
   const messages = useMessages();
-  const locale = useSyncExternalStore(subscribeToLanguage, languageNow, languageOnServer);
+  const locale = useLanguage();
   const latest = useLatest({ options, messages, locale, core });
 
   const [scrubbing, setScrubbing] = useState(false);

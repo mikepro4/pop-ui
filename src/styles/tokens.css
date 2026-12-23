@@ -365,6 +365,20 @@
     --pu-range-groove: 4px;
     --pu-range-ring: rgb(0 0 0 / 0.6);
     --pu-range-over: var(--pu-raw-white);
+    /* A dialog: its three widths, each never more than the window less 32, and the room inside its edges. */
+    --pu-dialog-narrow: 400px;
+    --pu-dialog-medium: 480px;
+    --pu-dialog-wide: 640px;
+    --pu-dialog-pad: 20px;
+    /* A toast: its width at most, and the room between two. Its height, what is pressed on it and how far over the
+       window's foot it stands are the scope's (scopes.css). */
+    --pu-toast-most: 480px;
+    --pu-toast-gap: 8px;
+    /* How far past its parent's edges a hung badge reaches. */
+    --pu-badge-over: 4px;
+    /* An empty place's sentence and its picture, at their widest. */
+    --pu-empty-text: 44ch;
+    --pu-empty-picture: 560px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

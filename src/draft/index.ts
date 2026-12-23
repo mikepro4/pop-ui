@@ -140,3 +140,18 @@ export { Stops } from '../react/stops.ts';
 export type { StopsProps } from '../react/stops.ts';
 export { addStop, evenStops, fewerStops, moveStop, orderStops, recolourStop, removeStop, resolveStops, sampleStops, stopsToCSS } from '../colour/stops.ts';
 export type { ColourStop } from '../colour/stops.ts';
+// The surfaces that answer: a question or a form over the page, the question with two answers before what cannot be taken
+// back, and the line that says what was done and can undo it. Their words are OVERLAYS_MESSAGES, replaced through
+// MessagesProvider's `overlays`.
+export { Dialog } from '../react/dialog.ts';
+export type { DialogProps } from '../react/dialog.ts';
+export { Confirm, useConfirm } from '../react/confirm.ts';
+export type { ConfirmOptions, ConfirmProps } from '../react/confirm.ts';
+export { Toaster, useToast } from '../react/toast.ts';
+export type { ToasterProps, ToastOptions, Toasts, ToastTone } from '../react/toast.ts';
+export { Badge } from '../react/badge.ts';
+export type { BadgeProps } from '../react/badge.ts';
+export { EmptyState } from '../react/empty-state.ts';
+export type { EmptyStateProps } from '../react/empty-state.ts';
+export { OVERLAYS_MESSAGES } from '../react/overlays-messages.ts';
+export type { OverlaysMessages } from '../react/overlays-messages.ts';

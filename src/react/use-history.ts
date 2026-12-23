@@ -9,15 +9,25 @@ import { textUndoOf } from './fields.ts';
 import { matchKeys, platformOf } from './match-keys.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Commit } from './types.ts';
+import { newsOf } from './undo-step.ts';
 import { useLatest } from './use-pointer-drag.ts';
 
 export type Step = { label: string; undo(): void; redo(): void; gesture?: string };
 
+/**
+ * Undoes one step, that very one, and says whether it did. False, with nothing changed, while other steps are done over
+ * it, and once it has been undone some other way or is no longer kept. For a toast's Undo: `history.undo` would undo
+ * whatever came last.
+ */
+export type UndoStep = () => boolean;
+
 export type History = {
-  /** Adds a step after the current one and drops every step after it. A step of the last step's gesture joins it. */
-  push(step: Step): void;
-  /** A step made from a commit: undo applies from, redo applies value; labelled by the commit. */
-  record<T>(commit: Commit<T>, apply: (value: T) => void): void;
+  /** Adds a step after the current one and drops every step after it. A step of the last step's gesture joins it. Gives
+   *  back the undo of this step alone. */
+  push(step: Step): UndoStep;
+  /** A step made from a commit: undo applies from, redo applies value; labelled by the commit. Gives back the undo of
+   *  this step alone. */
+  record<T>(commit: Commit<T>, apply: (value: T) => void): UndoStep;
   undo(): Step | null;
   redo(): Step | null;
   canUndo: boolean;
@@ -40,6 +50,10 @@ export type HistoryOptions = {
 
 type Store = { steps: readonly Step[]; index: number; applying: boolean };
 
+/** What an undo given out stands for: its step now (a commit of the same gesture moves it on), and who waits to hear
+ *  that it is undone (true), or that nothing is done over it any more (false). */
+type Mark = { step: Step; heard: Set<(undone: boolean) => void> };
+
 export function useHistory(options: HistoryOptions = {}): History {
   const messages = useMessages();
   const { keys } = options;
@@ -55,22 +69,44 @@ export function useHistory(options: HistoryOptions = {}): History {
       return typeof k === 'object' && k?.current ? k.current.ownerDocument : undefined;
     };
 
-    const push = (step: Step): void => {
+    const marks = new WeakMap<Step, Mark>();
+    const undoOf = (mark: Mark): UndoStep => {
+      const undoIt = (): boolean => {
+        const now = store.current;
+        if (now.applying || now.steps[now.index - 1] !== mark.step) return false;
+        undo();
+        return true;
+      };
+      newsOf.set(undoIt, {
+        covered: () => store.current.steps.slice(0, Math.max(0, store.current.index - 1)).includes(mark.step),
+        watch: (heard) => {
+          mark.heard.add(heard);
+          return () => void mark.heard.delete(heard);
+        },
+      });
+      return undoIt;
+    };
+
+    const push = (step: Step): UndoStep => {
       const now = store.current;
       // An undo or a redo whose apply commits again must not record that commit: it would drop the redo steps.
-      if (now.applying) return;
+      if (now.applying) return () => false;
       const kept = now.steps.slice(0, now.index);
       const last = kept.at(-1);
+      let mark: Mark = { step, heard: new Set() };
       if (last && step.gesture !== undefined && last.gesture === step.gesture) {
         // One gesture, one step: the first undo (its first from), the latest redo (its last value).
-        kept[kept.length - 1] = { label: step.label, gesture: step.gesture, undo: last.undo, redo: step.redo };
-      } else {
-        kept.push(step);
+        mark = marks.get(last) ?? mark;
+        mark.step = { label: step.label, gesture: step.gesture, undo: last.undo, redo: step.redo };
+        kept.pop();
       }
+      kept.push(mark.step);
+      marks.set(mark.step, mark);
       const over = kept.length - Math.max(1, latest.current.limit);
       now.steps = over > 0 ? kept.slice(over) : kept;
       now.index = now.steps.length;
       changed();
+      return undoOf(mark);
     };
 
     const run = (step: Step, how: 'undo' | 'redo'): void => {
@@ -83,22 +119,29 @@ export function useHistory(options: HistoryOptions = {}): History {
       }
       const words = latest.current.messages[how](step.label);
       announce(words, where());
+      if (how === 'undo') {
+        const under = now.steps[now.index - 1];
+        for (const heard of [...(marks.get(step)?.heard ?? [])]) heard(true);
+        for (const heard of [...((under && marks.get(under)?.heard) ?? [])]) heard(false);
+      }
       changed();
+    };
+
+    const undo = (): Step | null => {
+      const now = store.current;
+      const step = now.steps[now.index - 1];
+      if (!step) return null;
+      now.index -= 1;
+      run(step, 'undo');
+      return step;
     };
 
     return {
       push,
-      record<T>(commit: Commit<T>, apply: (value: T) => void): void {
-        push({ label: commit.label, gesture: commit.gesture, undo: () => apply(commit.from), redo: () => apply(commit.value) });
+      record<T>(commit: Commit<T>, apply: (value: T) => void): UndoStep {
+        return push({ label: commit.label, gesture: commit.gesture, undo: () => apply(commit.from), redo: () => apply(commit.value) });
       },
-      undo(): Step | null {
-        const now = store.current;
-        const step = now.steps[now.index - 1];
-        if (!step) return null;
-        now.index -= 1;
-        run(step, 'undo');
-        return step;
-      },
+      undo,
       redo(): Step | null {
         const now = store.current;
         const step = now.steps[now.index];

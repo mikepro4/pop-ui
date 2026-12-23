@@ -136,11 +136,12 @@ test('no coloured line along one edge of a rounded shape: no one-sided borders, 
     }
 });
 
-test('a press gives only by the scope’s token (nothing scales under a thumb); opening scales by the motion token', () => {
+test('a press gives only by the scope’s token (nothing scales under a thumb); opening and closing scale by the motion tokens', () => {
   for (const b of blocks)
     for (const d of b.decls)
       if (d.prop === 'scale' || d.prop === 'transform') {
-        const token = b.path.some((p) => p.startsWith('@keyframes')) ? 'var(--pu-open-scale)' : 'var(--pu-press-scale)';
+        const where = b.path.join(' ');
+        const token = /@(keyframes|starting-style)/.test(where) ? 'var(--pu-open-scale)' : /\[data-state="closed"\]$/.test(where) ? 'var(--pu-close-scale)' : 'var(--pu-press-scale)';
         assert.ok(d.value === (d.prop === 'scale' ? token : `scale(${token})`), `${b.prelude}: ${d.prop}: ${d.value}`);
       }
 });

@@ -9,7 +9,7 @@ import { runFrame, useTestClock } from './clock.test-helper.ts';
 import { after, afterEach, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { act, createElement as h, type ReactNode } from 'react';
+import { act, createElement as h, useEffect, type ReactNode } from 'react';
 import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
@@ -38,6 +38,7 @@ import { Stops } from './stops.ts';
 import { Swatch } from './swatch.ts';
 import { Tabs } from './tabs.ts';
 import { Timeline } from './timeline.ts';
+import { Toaster, useToast } from './toast.ts';
 import { ValueRange } from './value-range.ts';
 import { ValueRow } from './value-row.ts';
 import { Value } from './value.ts';
@@ -71,12 +72,15 @@ type Stage = {
   /** What has the keyboard, when it is something else; null: its menu is not asked for by a key there. */
   keys?: string | null;
   /** What a hold opens. `own` (the default): one menu, the part's. `row`: the part has none there, and the row's is the
-   *  one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu. */
-  opens?: 'own' | 'row' | 'asks' | 'name';
+   *  one. `asks`: the application is asked, once, and no menu is drawn here. `name`: its name is shown, and no menu.
+   *  `none`: nothing, nor the row's menu: it stands over the page, not in the row. */
+  opens?: 'own' | 'row' | 'asks' | 'name' | 'none';
   /** What a right click opens, where that is not what a hold does. `none`: neither a menu of ours nor the browser's. */
   right?: 'row' | 'none';
   /** Drawn so at a desk alone: under a finger the part has another form. */
   desk?: boolean;
+  /** What is held has more words than room. */
+  cut?: boolean;
 };
 const NUMBER = { label: 'Own', value: 34, min: 0, max: 90, step: 1, resetValue: 12, onCommit: noop };
 const HANDLE = { kind: 'point', label: 'Own', x: 0.35, y: 0.62, onInput: noop, onCommit: noop } as const;
@@ -88,6 +92,12 @@ const EDITOR_AND_EASINGS = (): ReactNode => h(CurveEditor, CURVES);
 const LIGHTS = (): ReactNode => h(Lights, { value: LIGHT, onInput: noop, onCommit: noop } as never);
 const NAMED_HANDLE = (): ReactNode => h(Frame, { title: 'Picture' }, h(Handle, HANDLE));
 const TIMELINE = (): ReactNode => h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], defaultSelected: ['b'], onKeysCommit: noop } as never);
+function Says(): ReactNode {
+  const { show } = useToast();
+  useEffect(() => void show('Own'), [show]);
+  return null;
+}
+const TOAST = (): ReactNode => h(Toaster, null, h(Says));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
@@ -134,6 +144,8 @@ const STAGES: Stage[] = [
   { part: 'Timeline', file: 'timeline.ts', on: '[data-pu-key="b"]', tree: TIMELINE },
   { part: 'Timeline, a row’s diamond', file: 'timeline.ts', on: '.pu-timeline .pu-keyframe', tree: TIMELINE },
   { part: 'Timeline, the ground under its rows', file: 'timeline.ts', on: '.pu-timeline__rows', keys: null, opens: 'row', right: 'none', tree: TIMELINE },
+  { part: 'Toast, a line that is cut', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'name', right: 'none', cut: true, tree: TOAST },
+  { part: 'Toast, a line that is whole', file: 'toast.ts', on: '.pu-toast__line', keys: null, opens: 'none', right: 'none', tree: TOAST },
   { part: 'Value', file: 'value.ts', on: '.pu-value', keys: '.pu-value [role="slider"]', tree: () => h(Value, { ...NUMBER, look: 'track' }) },
   { part: 'ValueRange', file: 'value-range.ts', on: '.pu-range', keys: '.pu-range__end', opens: 'row', tree: () => h(ValueRange, { label: 'Own', min: 0, max: 1, step: 0.01, resetValue: [0, 1], value: [0.2, 0.5], onCommit: noop }) },
   { part: 'ValueRow', file: 'value-row.ts', on: '.pu-value-row .pu-value-row .pu-value-row__name', keys: '.pu-value-row .pu-value-row [role="slider"]', tree: () => h(ValueRow, { ...NUMBER, look: 'track' }) },
@@ -177,6 +189,7 @@ const show = (stage: Stage, density: 'compact' | 'touch'): Element => {
   mount(h('div', { 'data-density': density }, h(ValueRow.Custom, { label: 'Row', onReset: noop, onKey: noop, children: stage.tree() })));
   const on = dom.document.querySelector(stage.on);
   assert.ok(on, `${stage.part}: what is held is there`);
+  if (stage.cut) Object.defineProperty(on, 'scrollWidth', { configurable: true, value: 300 });
   return on;
 };
 
@@ -184,7 +197,7 @@ const show = (stage: Stage, density: 'compact' | 'touch'): Element => {
 function one(stage: Stage, how: string): void {
   const opens = stage.opens ?? 'own';
   const open = menus();
-  if (opens === 'asks' || opens === 'name') return assert.deepEqual([open, asked, names()], [[], opens === 'asks' ? 1 : 0, opens === 'name' ? 1 : 0], `${stage.part}: ${how}`);
+  if (opens === 'asks' || opens === 'name' || opens === 'none') return assert.deepEqual([open, asked, names()], [[], opens === 'asks' ? 1 : 0, opens === 'name' ? 1 : 0], `${stage.part}: ${how}`);
   assert.equal(open.length, 1, `${stage.part}: ${how} opens one menu, not ${JSON.stringify(open)}`);
   assert.equal(open[0] === 'Row menu', opens === 'row', `${stage.part}: ${how} opens ${open[0]}`);
 }

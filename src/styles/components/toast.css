@@ -1,0 +1,160 @@
+/*
+ * Toast: one line on the raised ground, as wide as its words, in the middle of the window's foot, over a dock or a tab bar
+ * and the phone's home strip. Three at most, the newest nearest the edge.
+ *
+ *   coming     rises 8 px into its place in 200 ms; the ones over it move up
+ *   going      100 ms; a finger's swipe carries it on down
+ *   hover      its time stands still (toast.ts); its buttons take their own fills
+ *   focus      its buttons' own rings
+ *   loading    a whole ring in place of the icon
+ *   touch      48 px tall, its buttons 44 and 8 px apart, 8 px over what stands at the foot
+ *
+ * Every one has the same height, so its place is a count of lines, and a move never lays the page out again.
+ */
+
+@layer pop-ui.components {
+  .pu-toasts {
+    /* Written by the Toaster: what the application keeps at the foot, how far the stack is raised over what is being
+       worked on, how many there are. */
+    --pu-toast-foot: 0px;
+    --pu-toast-lift: 0px;
+    --pu-toasts: 1;
+
+    position: fixed;
+    right: 0;
+    bottom: calc(var(--pu-toast-foot) + var(--pu-safe-bottom) + var(--pu-toast-above));
+    left: 0;
+    z-index: var(--pu-z-toast);
+    height: 0;
+    /* Read as the highest it may be raised. */
+    scroll-margin-top: var(--pu-safe-top);
+    pointer-events: none;
+  }
+
+  .pu-toasts__list {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: calc(var(--pu-toasts) * (var(--pu-toast-h) + var(--pu-toast-gap)) - var(--pu-toast-gap));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    translate: 0 calc(-1 * var(--pu-toast-lift));
+    transition: translate var(--pu-duration-open) var(--pu-ease-out);
+  }
+
+  .pu-toast {
+    /* Written on it: how many stand under it, and how far a finger has pulled it. Where it stands is worked out of both. */
+    --pu-toast-place: 0;
+    --pu-toast-pull: 0px;
+    --pu-toast-y: calc(var(--pu-toast-pull) - var(--pu-toast-place) * (var(--pu-toast-h) + var(--pu-toast-gap)));
+    --pu-button-h: var(--pu-toast-act);
+    --pu-iconbutton: var(--pu-toast-act);
+
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: min(var(--pu-toast-most), calc(100% - 32px));
+    height: var(--pu-toast-h);
+    margin: 0 auto;
+    padding-inline: 12px 6px;
+    border-radius: var(--pu-radius-asset);
+    background: var(--pu-ground-raised);
+    box-shadow: var(--pu-shadow-float);
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-body) var(--pu-type) / 1.4 var(--pu-font-sans);
+    font-stretch: var(--pu-width-text);
+    cursor: var(--pu-cursor-arrow);
+    user-select: none;
+    -webkit-touch-callout: none;
+    pointer-events: auto;
+    touch-action: none;
+    translate: 0 var(--pu-toast-y);
+    transition:
+      translate var(--pu-duration-open) var(--pu-ease-out),
+      opacity var(--pu-duration-open) var(--pu-ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 calc(var(--pu-toast-y) + 8px);
+    }
+
+    &[data-dragging] {
+      transition: none;
+    }
+
+    &[data-state="closed"] {
+      opacity: 0;
+      translate: 0 calc(var(--pu-toast-y) + 4px);
+      transition-duration: var(--pu-duration-close);
+      pointer-events: none;
+    }
+
+    & > .pu-spinner,
+    & > .pu-toast__icon {
+      flex: none;
+      margin-inline-end: 8px;
+    }
+  }
+
+  .pu-toast__icon {
+    display: block;
+    width: var(--pu-icon-md);
+    height: var(--pu-icon-md);
+
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .pu-toast[data-tone="success"] > & {
+      color: var(--pu-success);
+    }
+
+    .pu-toast[data-tone="danger"] > & {
+      color: var(--pu-danger);
+    }
+
+    .pu-toast[data-tone="warning"] > & {
+      color: var(--pu-warning);
+    }
+
+    .pu-toast[data-tone="info"] > & {
+      color: var(--pu-info);
+    }
+  }
+
+  /* One line, cut at its end in its own direction: the room beside it is kept by its neighbours, whose sides are the
+     toast's. */
+  .pu-toast__line {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pu-toast__line + * {
+    margin-inline-start: 8px;
+  }
+
+  .pu-toast__act {
+    margin-inline-end: var(--pu-toast-act-gap);
+  }
+
+  /* A contrast theme takes the shadow away: the box keeps an edge. */
+  @media (forced-colors: active) {
+    .pu-toast {
+      border: 1px solid CanvasText;
+    }
+  }
+}
