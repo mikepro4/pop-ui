@@ -31,6 +31,7 @@ import { codeOf } from './colour-panel.ts';
 import { PickerView } from './colour-picker.ts';
 import { Confirm } from './confirm.ts';
 import { wholeCount, writeCount } from './count-words.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { useTouchScope } from './density.ts';
 import { scrollByEdge, scrollerRound, showRow } from './drag-scroll.ts';
 import { EmptyState } from './empty-state.ts';
@@ -502,7 +503,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       if (found >= 0) {
         stop();
         go(order[found]);
-      } else if (editable && here !== null && (key === 'Enter' || key === 'F2' || key === ' ' || key === 'Backspace' || key === 'Delete')) {
+      } else if (editable && here !== null && (key === 'Enter' || key === 'F2' || key === ' ' || isDeleteKey(event))) {
         // Swatches have no room for a name to be typed in: ↵ opens the colour there, as Space does.
         if (key === 'F2' && compact) return;
         stop();

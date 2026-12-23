@@ -45,8 +45,8 @@ export function RenameField(props: RenameFieldProps): JSX.Element {
   const begun = useRef(props.name);
   const typed = (el: HTMLInputElement): string | null => {
     const text = el.value.trim();
-    // Nothing was typed, and it was given another name meanwhile: that one stands.
-    if (text === begun.current && text !== props.name) return null;
+    // Left as it was opened, there is nothing to keep, whatever the name has become meanwhile (an undo).
+    if (el.value === begun.current || text === begun.current) return null;
     return text || (props.empty === 'commit' ? '' : null);
   };
   const keep = (el: HTMLInputElement): void => end(typed(el));

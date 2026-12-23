@@ -14,6 +14,7 @@ import { BezierPad } from './bezier-pad.ts';
 import { Card } from './card.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
+import { CommandPalette } from './command-palette.ts';
 import { CurveEditor } from './curve-editor.ts';
 import { Dial } from './dial.ts';
 import { EaseLibrary } from './ease-library.ts';
@@ -34,10 +35,12 @@ import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
 import { Markers } from './markers.ts';
+import { Minimap } from './minimap.ts';
 import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
 import { RestOptions } from './rest-options.ts';
+import { ScenesView } from './scenes-view.ts';
 import { Section } from './section.ts';
 import { SideNav } from './side-nav.ts';
 import { SpringPad } from './spring-pad.ts';
@@ -128,12 +131,18 @@ const KEYS = (): ReactNode => h(KeysSheet, { open: true, onOpenChange: noop, tab
 const MARKS = { markers: [{ id: 'm', t: 0.8, name: 'Lands' }, { id: 'l', t: 1.5, name: 'Falls', long: 0.5 }], workArea: { from: 0.5, to: 2 } };
 const MOMENTS = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACK }], onKeysCommit: noop } as never, h(Timeline.Ruler), h(Markers, { ...MARKS, onMarkersCommit: noop, onWorkAreaCommit: noop }));
+const THINGS = [{ id: 'things', title: 'Things', find: () => [{ id: 'a', label: 'Own', run: noop }] }];
+const FOUND = (): ReactNode => h(CommandPalette, { open: true, onOpenChange: noop, sources: THINGS });
+const FILM = { scenes: ['a', 'b', 'c'].map((id) => ({ id, name: `Scene ${id}`, seconds: 2 })), open: 'b', onOpen: noop, acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }] };
+const SCENES = (): ReactNode => h(ScenesView, FILM, h(Minimap));
+const SCENES_IN_TIME = (): ReactNode => h(Timeline, { length: 2, fps: 24, time: 1, onTime: noop, rows: [] } as never, h(Timeline.Transport), h(Timeline.Ruler), h(Timeline.Playhead), h(ScenesView, { ...FILM, onOrderCommit: noop, onLengthCommit: noop }, h(Minimap)));
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
   { part: 'Chips', file: 'chips.ts', on: '.pu-chips button', keys: null, opens: 'row', tree: () => h(Chips, { label: 'Own', multiple: true, value: ['x'], options: [{ value: 'x', label: 'X' }], onCommit: noop }) },
   { part: 'ColourValue, bare', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { bare: true, label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
   { part: 'ColourValue, with a row of its own', file: 'colour-value.ts', on: '.pu-colourvalue__field', tree: () => h(ColourValue, { label: 'Own', value: { value: '#d2467a' }, onCommit: noop }) },
+  { part: 'CommandPalette', file: 'command-palette.ts', on: '.pu-command__row', keys: '.pu-command__field', tree: FOUND },
   { part: 'CurveEditor', file: 'curve-editor.ts', on: '.pu-curves__svg', keys: '.pu-curves [data-pu-key]', tree: EDITOR },
   { part: 'CurveEditor, a number of it', file: 'curve-editor.ts', on: '.pu-curves .pu-value', keys: '.pu-curves .pu-value [role="spinbutton"]', desk: true, tree: EDITOR },
   { part: 'CurveEditor, an easing of its library', file: 'curve-editor.ts', on: '.pu-curves [data-pu-item]', keys: null, desk: true, tree: EDITOR_AND_EASINGS },
@@ -172,6 +181,10 @@ const STAGES: Stage[] = [
   { part: 'Panel', file: 'panel.ts', on: '#ground', keys: '#own', tree: () => h(Panel, { id: 'own', title: 'Own', menu: LINES, children: h('div', { id: 'ground' }) }) },
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'RestOptions', file: 'rest-options.ts', on: '[data-option]', tree: () => h(RestOptions, { label: 'Options', options: [{ id: 'one', name: 'Own', why: 'Softer', picture: null }], onKeep: noop }) },
+  { part: 'ScenesView', file: 'scenes-view.ts', on: '[data-pu-scene="a"]', keys: '.pu-scenes__strip', tree: SCENES },
+  { part: 'ScenesView, an act', file: 'scene-acts.ts', on: '.pu-scenes__act', tree: SCENES },
+  { part: 'ScenesView, its ruler', file: 'scenes-view.ts', on: '.pu-scenes__ruler', keys: null, opens: 'row', right: 'none', tree: SCENES },
+  { part: 'ScenesView in a Timeline, its ruler', file: 'scenes-view.ts', on: '.pu-scenes__ruler', tree: SCENES_IN_TIME },
   { part: 'Section', file: 'section.ts', on: '.pu-section__toggle', tree: () => h(Section, { title: 'Own', menu: LINES, children: null }) },
   { part: 'SideNav, a place', file: 'side-nav.ts', on: '.pu-sidenav__item', tree: () => h(SideNav, { label: 'Side', current: 'a', groups: [{ id: 'g', items: [{ ...PLACE, menu: LINES }] }] }) },
   { part: 'SideNav, a place with no menu', file: 'side-nav.ts', on: '.pu-sidenav__item', opens: 'row', right: 'none', tree: () => h(SideNav, { label: 'Side', current: 'a', groups: [{ id: 'g', items: [PLACE] }] }) },
@@ -216,6 +229,8 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Layers that only move', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onMove: noop } as never) },
   { part: 'Palette whose colours only move', tree: () => h(Palette, { ...COLOURS, groups: [{ id: 'Own', name: 'Grounds' }, { id: 'b', name: 'Accents' }], editable: true, menu: () => [] }) },
   { part: 'Panel, a menu with no lines', tree: () => h(Panel, { id: 'own', title: 'Own', menu: [], children: null }) },
+  { part: 'ScenesView, a menu with no lines', tree: () => h(ScenesView, { ...FILM, menu: () => [] }) },
+  { part: 'ScenesView that is ordered, a menu with no lines', tree: () => h(ScenesView, { ...FILM, menu: () => [], onOrderCommit: noop }) },
   { part: 'Section, a menu with no lines', tree: () => h(Section, { title: 'Own', menu: [], children: null }) },
   {
     part: 'SideNav, links, a name that is typed, news, and what is still to come',
