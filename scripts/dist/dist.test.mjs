@@ -434,8 +434,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
     // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. With the keys' names (Button):
-    // 39438. Its ceiling is held close over that, not a tenth.
-    'react/index.js': { EaseLibrary: 39800 },
+    // 39438. What it carries has grown since, to 39741; the press that a part with no menu leaves to what is round it makes
+    // it 39969. Its ceiling is held close over that, not a tenth.
+    'react/index.js': { EaseLibrary: 40400 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -569,8 +570,9 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     Tiles: 9600,
     // The budget of live pictures alone: 522 measured.
     LiveLimit: 600,
-    // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured.
-    Card: 28300,
+    // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured. What it carries has grown
+    // since, to 28240; the press that a card with no menu leaves to what is round it makes it 28429.
+    Card: 31200,
     // Each option's menu, and the quiet buttons of its foot: 26475 measured. What it carries has grown since, to 29008; a
     // button that stays the same element as its reason comes makes it 29112.
     RestOptions: 32000,
