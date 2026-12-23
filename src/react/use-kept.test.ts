@@ -18,8 +18,8 @@ const set = (id: string, n: number) => (now: Rows): Rows => now.map((r) => (r.id
 const doing = (gesture: string, of: string, label = 'Move'): Doing => ({ gesture, label, of });
 
 /** A list with one consumer: it applies commits (`inputs`: each input as well), or answers as `answer` says; `hears` is
- *  what else it does as it hears an input. */
-function kept({ inputs = false, answer = () => undefined as unknown, hears }: { inputs?: boolean; answer?: (c: Commit<Rows>) => unknown; hears?: (kept: Kept<Rows>) => void } = {}) {
+ *  what else it does as it hears an input, `undoes` as it hears a cancel. */
+function kept({ inputs = false, answer = () => undefined as unknown, hears, undoes }: { inputs?: boolean; answer?: (c: Commit<Rows>) => unknown; hears?: (kept: Kept<Rows>) => void; undoes?: () => void } = {}) {
   const told: string[] = [];
   const commits: Commit<Rows>[] = [];
   const at: { kept: Kept<Rows>; give: (rows: Rows | ((now: Rows) => Rows)) => void } = {} as never;
@@ -43,6 +43,7 @@ function kept({ inputs = false, answer = () => undefined as unknown, hears }: { 
       },
       onCancel(from, gesture) {
         told.push(`cancel ${gesture}: ${words(from)}`);
+        undoes?.();
         if (inputs) give(from);
       },
       same: (a, b, of) => a.find((r) => r.id === of)?.n === b.find((r) => r.id === of)?.n,
@@ -201,6 +202,33 @@ test('a refusal is told as one, and leaves nothing: the next begins from what is
   act(() => void at.kept.commit(set('a', 6), doing('set:2', 'a')));
   assert.deepEqual(told, ['commit set:1 Move a: a1 b2 > a5 b2', 'ended set:1 a', 'commit set:2 Move a: a1 b2 > a6 b2', 'ended set:2 a']);
   assert.equal(m.host.textContent, 'a1 b2');
+});
+
+test('a store that throws has not taken it: its error is its own to hear, the gesture is over, and what is drawn is what it gives', () => {
+  const fails = (): void => {
+    if (broken) throw new Error('the store');
+  };
+  let broken = true;
+  for (const holds of [false, true]) {
+    broken = true;
+    const { Part, told, at } = kept({ answer: fails, undoes: fails });
+    const m = mount(holds ? h(HoldCommits, { ms: 600_000 }, h(Part)) : h(Part));
+    for (const [gesture, end, word] of [['drag:1', () => at.kept.finish(), 'commit drag:1 Move a: a1 b2 > a5 b2'], ['drag:2', () => at.kept.cancel(), 'cancel drag:2: a1 b2']] as const) {
+      act(() => void at.kept.input(set('a', 5), doing(gesture, 'a')));
+      act(() => {
+        assert.throws(end, /the store/);
+        assert.equal(at.kept.now(), ROWS);
+        assert.equal(at.kept.hand(), null);
+      });
+      assert.deepEqual(told.slice(-2), [word, `ended ${gesture} a`]);
+      assert.equal(m.host.textContent, 'a1 b2');
+    }
+    broken = false;
+    act(() => assert.ok(at.kept.commit(set('a', 6), doing('set:3', 'a'))));
+    assert.equal(told.at(-2), 'commit set:3 Move a: a1 b2 > a6 b2');
+    assert.equal(told.filter((line) => line.startsWith('commit')).length, 2);
+    cleanup();
+  }
 });
 
 test('taken off the page in hand: one cancel; a commit a slow store has not given back is drawn, and the next begins from it', () => {

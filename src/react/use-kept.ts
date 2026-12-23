@@ -75,6 +75,24 @@ export function useKept<T>(source: KeptSource<T>): Kept<T> {
       if (ahead.current === left) ahead.current = null;
     });
   };
+  const ended = (): void => {
+    const { of, gesture } = doing.current;
+    over.current = [...over.current.slice(-7), gesture];
+    latest.current.source.ended(of, gesture);
+    draw((n) => n + 1);
+  };
+  /** Tells the application of an end. What it throws is its own to hear, and the gesture is over all the same: nothing
+   *  was taken, and what it gives is drawn. */
+  const tell = <R>(end: () => R): R => {
+    try {
+      return end();
+    } catch (error) {
+      ahead.current = null;
+      hold.answer(false);
+      ended();
+      throw error;
+    }
+  };
   const ends = useGestureEnds<T>({
     get label() {
       return doing.current.label;
@@ -91,7 +109,7 @@ export function useKept<T>(source: KeptSource<T>): Kept<T> {
         const { of } = doing.current;
         hand.current = null;
         leave(commit.value);
-        const answer = source.onCommit({ ...commit, from: source.back(commit.value, commit.from, of) }, of);
+        const answer = tell(() => source.onCommit({ ...commit, from: source.back(commit.value, commit.from, of) }, of));
         went.current = answer !== false;
         if (!went.current) ahead.current = null;
         return answer as void;
@@ -104,15 +122,10 @@ export function useKept<T>(source: KeptSource<T>): Kept<T> {
         // What has been taken away does not come back with a cancel.
         const back = (now: T, before: T): T => (source.has(now, of) ? source.back(now, before, of) : now);
         if (began) leave(back(drawn, began.from));
-        source.onCancel?.(back(source.given, from), gesture);
+        tell(() => source.onCancel?.(back(source.given, from), gesture));
       },
     },
-    ended() {
-      const { of, gesture } = doing.current;
-      over.current = [...over.current.slice(-7), gesture];
-      latest.current.source.ended(of, gesture);
-      draw((n) => n + 1);
-    },
+    ended,
   });
   const cancel = (gesture?: string): void => {
     const h = hand.current;
