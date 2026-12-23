@@ -13,7 +13,8 @@ import { useBrowserLayoutEffect } from './parts.ts';
 import { hush, nextTurn } from './quiet-keys.ts';
 
 /** true or nothing: the press is taken, by this binding alone, and the browser does nothing with it. false: it had nothing to
- *  act on, and the press goes on to the next binding, and then to the browser. */
+ *  act on, and the press goes on to the next binding, and then to the browser. What is typed in a field of POP UI's is kept,
+ *  and drawn, before it is called: it reads the value as it is then. Not at Esc, which puts back what was typed. */
 export type KeyHandler = (press: KeyPress) => boolean | void;
 
 export type KeyBinding = (

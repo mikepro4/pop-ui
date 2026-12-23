@@ -24,7 +24,7 @@ const at = (selector: string): HTMLElement => {
   act(() => el.focus());
   return el;
 };
-const layers = () => h(Layers, { nodes: [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 't', name: 'Title' }] }], kinds: { t: { name: 'Text', icon: Icon, hue: 1 } }, selected: ['g'], onSelect: noop } as never);
+const layers = () => h(Layers, { nodes: [{ id: 'g', kind: 't', name: 'Group', children: [{ id: 'a', kind: 't', name: 'Title' }] }], kinds: { t: { name: 'Text', icon: Icon, hue: 1 } }, selected: ['g'], onSelect: noop, onRename: noop } as never);
 const finding = (): boolean => dom.document.querySelector('.pu-layers input') !== null;
 
 test('a list of layers: ⌘ F is the key that types F (Dvorak), not the one where a US keyboard has it', () => {
@@ -48,6 +48,38 @@ test('a list of layers: ⌥ L where ⌥ writes another sign; Ctrl Alt L typed wi
   mount(layers());
   type(at('[role="treeitem"]'), ['AltGr', 'ł', 'KeyL', 76]);
   assert.equal(open(), many);
+});
+
+test('a layer’s name being typed keeps what a text keeps; a chord of the application’s goes on, past the tree and its own keys', () => {
+  const past: string[] = [];
+  const hear = (event: KeyboardEvent): void => void past.push(`${event.ctrlKey ? '⌃' : ''}${event.metaKey ? '⌘' : ''}${event.key}`);
+  dom.document.addEventListener('keydown', hear);
+  try {
+    for (const [os, mod] of [['mac', '⌘'], ['windows', 'Ctrl']] as const) {
+      on(os);
+      mount(layers());
+      type(at('[role="treeitem"]'), ['', 'F2', 'F2']);
+      const name = at('.pu-layerrow__field');
+      past.length = 0;
+      const texts: readonly (readonly [string, string, string, number?])[] = [['', 's', 'KeyS', 83], ['', ' ', 'Space'], ['', 'ArrowDown', 'ArrowDown'], ['', 'Home', 'Home'], ['', 'F5', 'F5'], ['⇧', 'F10', 'F10'], [mod, 'a', 'KeyA', 65], [mod, 'c', 'KeyC', 67], [mod, 'z', 'KeyZ', 90], [`⇧${mod}`, 'z', 'KeyZ', 90], [mod, 'ArrowLeft', 'ArrowLeft'], [mod, 's', 'KeyS', 229], ...(os === 'mac' ? [] : [[mod, 'y', 'KeyY', 89] as const])];
+      for (const press of texts) type(name, press);
+      assert.deepEqual(past, [], os);
+      type(name, [mod, 's', 'KeyS', 83]);
+      type(name, [mod, 'f', 'KeyF', 70]);
+      assert.deepEqual(past.splice(0), os === 'mac' ? ['⌘s', '⌘f'] : ['⌃s', '⌃f']);
+      assert.ok(!dom.document.querySelector('.pu-layers__input'), 'the tree’s own ⌘ F is not for a text');
+      for (const key of ['Enter', 'Escape']) {
+        type(at('[role="treeitem"]'), ['', 'F2', 'F2']);
+        past.length = 0;
+        type(at('.pu-layerrow__field'), [mod, key, key]);
+        assert.ok(!dom.document.querySelector('.pu-layerrow__field'), `${key} ends it`);
+        assert.deepEqual(past, []);
+      }
+      cleanup();
+    }
+  } finally {
+    dom.document.removeEventListener('keydown', hear);
+  }
 });
 
 test('a library: a French keyboard types its digits with ⇧; 2 is that key, with ⇧ and without', () => {

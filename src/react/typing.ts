@@ -19,6 +19,7 @@
 //
 // What stands over every layer (a toast) is no other place of the page: a press on it keeps nothing by itself, and what it
 // does asks for what is typed when that is right (toast.ts).
+// A key of the application's that runs a command (useKeys) keeps all of it, before it runs (keepAllTyped).
 //
 // The field goes on with the keyboard wherever the browser leaves it, and what is typed next is another typing. A word an
 // input method is building is never cut: a text asked for in the middle of one is kept as the word ends.
@@ -220,4 +221,10 @@ export function keepTyped(at: Element | null): void {
   const view = at?.ownerDocument.defaultView;
   const page = view && pages.get(view);
   if (page) keep(page, outside(page, at));
+}
+
+/** The same for a key, which is pressed on nothing: whatever is typed in a page is kept, and drawn. */
+export function keepAllTyped(doc: Document): void {
+  const page = doc.defaultView && pages.get(doc.defaultView);
+  if (page) keep(page, outside(page, null));
 }

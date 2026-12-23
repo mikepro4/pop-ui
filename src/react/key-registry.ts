@@ -9,6 +9,8 @@
 //      forgotten: who was in the timeline before a dialog is in it after;
 //   4. to the window.
 // In one place the one drawn last is asked first. The first that takes the press ends it; one that says false passes it on.
+// What is typed in a field and not kept yet is kept, and drawn, before the first of them is asked, as by a press of the pointer
+// (typing.ts): what runs reads it.
 //
 // What is bound is found by the names of the press (match-keys.ts) in one table, so a page with hundreds of keys looks a
 // press up as a page with one does. The document has one listener of each kind, however many are bound, and none at rest.
@@ -18,6 +20,7 @@ import { heardIn, layerAmong, standsIn } from './layers.ts';
 import { isKept, isLetter, keyboardOf, namesAsked, namesOf, type Platform } from './match-keys.ts';
 import { controlAt } from './menu-host.ts';
 import { hushedSince, isHushed, nextTurn } from './quiet-keys.ts';
+import { keepAllTyped } from './typing.ts';
 import type { KeyBinding } from './use-keys.ts';
 
 /** One spelling of a binding. */
@@ -226,7 +229,10 @@ function hear(ears: Ears, event: KeyboardEvent, capture: boolean, late = false):
     return;
   }
   const asked = new Set<KeyBinding>();
-  for (const bound of whoHears(ears, event, found)) {
+  const hearing = whoHears(ears, event, found);
+  // Esc, heard before the text has it, is to put back what was typed; and a key by itself (⌘) may be the first of the text's ⌘ Z.
+  if (hearing.length && event.key !== 'Escape' && !HELD_ALONE.test(hearing[0]!.name)) guarded(doc, () => keepAllTyped(doc));
+  for (const bound of hearing) {
     const binding = bindingOf(bound);
     // One asked before it may have taken it off the page.
     if (!binding || asked.has(binding) || !groups.has(bound.group)) continue;

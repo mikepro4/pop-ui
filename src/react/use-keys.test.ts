@@ -3,6 +3,7 @@
 // costs: one listener a document, one look-up a press, and nothing drawn.
 import { dom } from './dom.test-helper.ts';
 import { BOARDS } from './keyboards.test-helper.ts';
+import { typeInto } from './consumers.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 import { cleanup, fire, mount, press } from './render.test-helper.ts';
 import { type, type Press } from './typist.test-helper.ts';
@@ -17,6 +18,7 @@ import { isKept, type KeyPress } from './match-keys.ts';
 import { Menu } from './menu.ts';
 import { Popover } from './popover.ts';
 import { Select } from './select.ts';
+import { TextField } from './text-field.ts';
 import { useHistory } from './use-history.ts';
 import { useKeys, useQuietKeys, type KeyBinding, type UseKeysOptions } from './use-keys.ts';
 
@@ -379,6 +381,63 @@ test('a text may have keys of its own: bound in it, and for texts', () => {
   type(at('#i'), ['', 'Enter', 'Enter']);
   type(at('#i'), ['', 'ArrowDown', 'ArrowDown']);
   assert.deepEqual(heard(), ['find']);
+});
+
+/** A field over the application's text, and keys that say what they read of it. */
+function Writing({ bind, refuses = false, quiet = false }: { bind: readonly (readonly [keys: string, name: string, more?: Partial<KeyBinding>])[]; refuses?: boolean; quiet?: boolean }): ReactNode {
+  const [text, setText] = useState('Title');
+  useKeys(bind.map(([keys, name, more]) => ({ keys, run: () => (ran.push(`${name}: ${text}`), name !== 'passes'), ...more }) as KeyBinding));
+  const kept = (value: string): void => {
+    ran.push(`kept ${value}`);
+    if (refuses) throw new Error('not saved');
+    setText(value);
+  };
+  return h('div', null, h(TextField, { label: 'Name', id: 'i', value: text, onCommit: ({ value }) => kept(value) }), quiet ? h(Quiet, { but: [] }) : null);
+}
+function Quiet({ but }: { but: readonly string[] }): null {
+  useQuietKeys(but);
+  return null;
+}
+const writes = (text: string): Promise<void> => typeInto(at('#i') as HTMLInputElement, text);
+
+test('what is typed is kept before a command’s key is heard, once, whoever takes the press; what nobody hears keeps nothing', async () => {
+  mount(h(Writing, { bind: [['⌘ K', 'passes'], ['⌘ K', 'takes'], ['⌘ J', 'passes'], ['⌘ Hold', 'held', { inFields: true }], ['B', 'letter'], ['F2', 'for texts', { inFields: true }]] }));
+  await writes('Titles');
+  // ⌘ by itself may be the first of the text's own ⌘ Z; the rest of these run nothing in a text, or are bound to nothing.
+  type(at('#i'), ['⌘', 'Meta', 'MetaLeft']);
+  type(at('#i'), ['', 'b', 'KeyB', 66]);
+  type(at('#i'), ['⌘', 'l', 'KeyL', 76]);
+  type(at('#i'), ['⌘', 'z', 'KeyZ', 90]);
+  assert.deepEqual(heard(), ['held: Title']);
+  type(at('#i'), ['⌘', 'k', 'KeyK', 75]);
+  assert.deepEqual(heard(), ['kept Titles', 'passes: Titles', 'takes: Titles']);
+  await writes('Titles 2');
+  type(at('#i'), ['⌘', 'j', 'KeyJ', 74]);
+  assert.deepEqual(heard(), ['kept Titles 2', 'passes: Titles 2'], 'nor taken: kept all the same');
+  await writes('Titles 3');
+  type(at('#i'), ['', 'F2', 'F2']);
+  assert.deepEqual(heard(), ['kept Titles 3', 'for texts: Titles 3']);
+  cleanup();
+  on('mac');
+  mount(h(Writing, { quiet: true, bind: [['⌘ K', 'deaf']] }));
+  await writes('Titles');
+  type(at('#i'), ['⌘', 'k', 'KeyK', 75]);
+  assert.deepEqual(heard(), []);
+});
+
+test('an application that fails as it is given what was typed is heard of where errors are, and the key’s command still runs', async () => {
+  const errors: unknown[] = [];
+  const before = dom.reportError;
+  dom.reportError = (error: unknown) => void errors.push(error);
+  try {
+    mount(h(Writing, { refuses: true, bind: [['⌘ S', 'saved']] }));
+    await writes('Titles');
+    assert.ok(type(at('#i'), ['⌘', 's', 'KeyS', 83]).defaultPrevented);
+    assert.deepEqual(heard(), ['kept Titles', 'saved: Title']);
+    assert.deepEqual(errors.map((error) => (error as Error).message), ['not saved']);
+  } finally {
+    dom.reportError = before;
+  }
 });
 
 test('Space and ↵ press what has the keyboard; the rest of the keys pass a button by', () => {

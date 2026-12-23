@@ -44,6 +44,9 @@ const ELSEWHERE: Readonly<Record<string, RegExp>> = {
   '⌥': only('Backspace'),
 };
 
+/** Undo and redo: the text's while it has something of its own to take back. */
+const UNDOES = { mac: /^⇧?⌘z$/, other: /^⌃(?:⇧?z|y)$/ };
+
 /** The key by its name; a letter that a layout or ⌥ wrote as another sign, by its place on the keyboard. */
 function nameOf(press: TextPress): string {
   if (/^[\x20-\x7e]$/.test(press.key)) return press.key.toLowerCase();
@@ -51,11 +54,12 @@ function nameOf(press: TextPress): string {
   return place ? place[1]!.toLowerCase() : press.key;
 }
 
-/** Whether the key is the text's. */
-export function keepsKey(press: TextPress, platform: Platform): boolean {
+/** Whether the key is the text's. `undoes`: so are undo and redo, for something typed is still its own. */
+export function keepsKey(press: TextPress, platform: Platform, undoes = false): boolean {
   // A sign written with AltGr is the text's, whatever is held to write it.
   if (withAltGr(press, platform) && press.key.length === 1) return true;
   const held = `${press.ctrlKey ? '⌃' : ''}${press.altKey ? '⌥' : ''}${press.shiftKey ? '⇧' : ''}${press.metaKey ? '⌘' : ''}`;
   const row = (platform === 'mac' ? MAC : ELSEWHERE)[held];
-  return row !== undefined && row.test(nameOf(press));
+  const name = nameOf(press);
+  return (row !== undefined && row.test(name)) || (undoes && UNDOES[platform].test(held + name));
 }

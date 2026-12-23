@@ -41,6 +41,7 @@ import { TopBar } from './top-bar.ts';
 import type { Commit } from './types.ts';
 import { CLICK_WAIT, useTyping } from './typing.ts';
 import { useHistory, type History } from './use-history.ts';
+import { useKeys, type KeyBinding } from './use-keys.ts';
 import { useOverlay } from './use-overlay.ts';
 import { Value } from './value.ts';
 import { ValueRow } from './value-row.ts';
@@ -1135,6 +1136,98 @@ test('a dialog that comes by itself over what is typed in takes the keyboard: th
       holds(await judge(probe, { reference: part.end }), what);
       over();
     }
+});
+
+// ------------------------------------------------------------------------------------------ a key that runs a command
+
+/** The application's commands beside the field, bound at the window: each says what the value was as it ran. */
+function Commands({ value, bind, capture = false }: { value: unknown; bind: Record<string, Partial<KeyBinding>>; capture?: boolean }): ReactNode {
+  useKeys(Object.entries(bind).map(([keys, more]) => ({ keys, run: () => void heard.push(`${keys} ${JSON.stringify(value)}`), ...more }) as KeyBinding), { capture });
+  return null;
+}
+/** On a Mac, a field beside those commands. */
+const beside = (bind: Record<string, Partial<KeyBinding>>, capture = false) => {
+  doc.documentElement.setAttribute('data-os', 'mac');
+  return (field: ReactNode, value: unknown): ReactNode => h('div', null, field, h(Commands, { value, bind, capture }));
+};
+/** What was heard but the inputs, since the last time of asking. */
+const since = (): string[] => heard.splice(0).filter((x) => x !== 'input');
+
+for (const held of [false, true])
+  for (const kind of KINDS_OF_FIELD)
+    test(`${kind}, typed, then the key of a command pressed: one commit before it runs, and it reads what was kept${held ? ', inside <HoldCommits>' : ''}`, async () => {
+      for (const consumer of CONSUMERS)
+        for (const capture of [false, true]) {
+          const { probe, part } = await type(kind, consumer, beside({ '⌘ S': {} }, capture));
+          const what = `${kind}, ${consumer}${capture ? ', heard on its way down' : ''}`;
+          since();
+          const event = typeKey(part.field(), 's', { metaKey: true });
+          assert.deepEqual(since(), ['commit', `⌘ S ${JSON.stringify(consumer === 'N' ? part.start : part.end)}`], what);
+          assert.ok(event.defaultPrevented, `${what}: nothing of the browser’s`);
+          same(doc.activeElement, part.field(), `${what}: the field goes on with the keyboard`);
+          assert.equal(probe.cancels.length, 0, what);
+          holds(await judge(probe, { reference: part.end }), what);
+          cleanup();
+        }
+    });
+
+test('typed on after a command’s key: another typing, begun from what was kept; with nothing typed since, the key keeps nothing', async () => {
+  for (const kind of KINDS_OF_FIELD) {
+    const { probe, part } = await type(kind, 'E', beside({ '⌘ S': {} }));
+    since();
+    typeKey(part.field(), 's', { metaKey: true });
+    typeKey(part.field(), 's', { metaKey: true });
+    await typeInto(part.field(), part.more);
+    typeKey(part.field(), 's', { metaKey: true });
+    const [end, then] = [part.end, part.then].map((value) => `⌘ S ${JSON.stringify(value)}`);
+    assert.deepEqual(since(), ['commit', end, end, 'commit', then], kind);
+    const [one, two] = probe.commits as Commit<unknown>[];
+    assert.deepEqual([one!.from, two!.from], [part.start, part.end], kind);
+    assert.notEqual(one!.gesture, two!.gesture, kind);
+    cleanup();
+  }
+});
+
+test('⌘ Z, Esc and a letter are the field’s while letters stand in it, whatever is bound to them: nothing runs, and nothing is kept', async () => {
+  for (const kind of KINDS_OF_FIELD)
+    for (const [keys, key, more] of [['⌘ Z', 'z', { metaKey: true }], ['⇧ ⌘ Z', 'z', { metaKey: true, shiftKey: true }], ['S', 's', {}], ['Esc', 'Escape', {}]] as const) {
+      const { probe, part } = await type(kind, 'E', beside({ [keys]: { inFields: keys !== 'S' } }));
+      since();
+      typeKey(part.field(), key, more);
+      assert.deepEqual(since().filter((x) => x !== 'cancel'), [], `${kind}, ${keys}`);
+      if (keys === 'Esc') assert.deepEqual(probe.value(), part.start, `${kind}: put back`);
+      cleanup();
+    }
+  // Heard on its way down, before the text has it, Esc still keeps nothing: the field puts back what was typed.
+  for (const kind of KINDS_OF_FIELD) {
+    const { probe, part } = await type(kind, 'E', beside({ Esc: { inFields: true } }, true));
+    since();
+    typeKey(part.field(), 'Escape');
+    assert.deepEqual(since().filter((x) => x !== 'cancel').map((x) => x.split(' ')[0]), ['Esc'], kind);
+    assert.deepEqual([probe.commits.length, probe.value()], [0, part.start], kind);
+    cleanup();
+  }
+});
+
+test('⌘ ↵ keeps what is typed, by the field itself; from a TextField it goes on to the command that has it', async () => {
+  const goesOn: readonly Kind[] = ['TextField', 'TextField in a row', 'a colour’s code'];
+  for (const kind of KINDS_OF_FIELD) {
+    const { probe, part } = await type(kind, 'E', beside({ '⌘ ↵': {} }));
+    since();
+    typeKey(part.field(), 'Enter', { metaKey: true });
+    assert.deepEqual(since().map((x) => x.split(' ↵')[0]), ['commit', ...(goesOn.includes(kind) ? ['⌘'] : [])], kind);
+    holds(await judge(probe, { reference: part.end }), kind);
+    cleanup();
+  }
+  // Heard on its way down it is the command's in every field, and what is typed is kept once all the same.
+  for (const kind of KINDS_OF_FIELD) {
+    const { probe, part } = await type(kind, 'E', beside({ '⌘ ↵': {} }, true));
+    since();
+    typeKey(part.field(), 'Enter', { metaKey: true });
+    assert.deepEqual(since(), ['commit', `⌘ ↵ ${JSON.stringify(part.end)}`], kind);
+    holds(await judge(probe, { reference: part.end }), kind);
+    cleanup();
+  }
 });
 
 // ----------------------------------------------------------------------------------------------------- nothing left
