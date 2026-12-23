@@ -304,8 +304,9 @@ test('the picture’s parts from the built package, bundled and minified (React 
   const budgets = {
     PlainLights: 8100,
     drawLights: 6000,
-    // Opens a menu, so it carries the sheet forms of Menu and Popover: 24144 measured with them (14778 before).
-    Frame: 26600,
+    // Opens a menu, so it carries the sheet forms of Menu and Popover: 24144 measured with them (14778 before). With a
+    // sheet fitted to its lines as it opens, and layers that tell the toasts of themselves: 26910, 26597 before.
+    Frame: 27700,
     // Opens a menu, so it carries the sheet forms: 22710 measured with them (14838 before). Then the hold of a late
     // store's commits (HoldCommits, commit-hold.ts), one commit or one cancel a gesture, and a cancel's value decided
     // as its gesture begins: 24765 measured.
@@ -318,7 +319,7 @@ test('the picture’s parts from the built package, bundled and minified (React 
     // none) and a refusal carries nothing on: 71393 measured, 70154 before.
     Lights: 78500,
     // Its tooltip clears the whole of a bar it stands in, and a press on what stands over every layer (a toast) is outside
-    // none: 6466 measured, 6354 before.
+    // none: 6486 measured, 6369 before.
     Button: 7100,
   };
   for (const [name, budget] of Object.entries(budgets)) {
@@ -381,7 +382,7 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
   const ceilings = {
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
     // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before. The sheet is fitted to its lines as it
-    // opens, and its layer tells the toasts of itself: 20693 measured, 20492 before.
+    // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before.
     Menu: 22700,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
@@ -394,8 +395,9 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     Section: 25600,
     // Opens a menu, so it carries the sheet forms; it already had the Sheet: 21016 measured (19076 before). It joins
     // the menu registry too: 23190 measured with the lift's one guard and the registry both in, so the ceiling is a
-    // tenth over that, whichever of the two lands first.
-    Panel: 25500,
+    // tenth over that, whichever of the two lands first. With a sheet fitted to its lines, and layers that tell the toasts
+    // of themselves: 25583, 25282 before.
+    Panel: 26300,
   };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'react/index.js'))}; export default ${name};`;
@@ -421,8 +423,9 @@ test('the parts that grew with the sheet forms and had no ceiling, bundled and m
     },
     // Its menus, its sheet of tiles under a finger and the Dial in a sheet: 34983 measured; 38487 once a press kept what
     // is being typed (typing.ts). A hold beside its easings, which has no menu there, is left to what is round it: 38553.
-    // Its ceiling is held close over that, not a tenth.
-    'react/index.js': { EaseLibrary: 38700 },
+    // A sheet fitted to its lines, and layers that tell the toasts of themselves: 38846. Its ceiling is held close over
+    // that, not a tenth.
+    'react/index.js': { EaseLibrary: 39200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -461,8 +464,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     'react/index.js': { useVirtualRows: 1900 },
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
     // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
-    // it. Its ceiling is held close over that, not a tenth.
-    'draft/index.js': { LayerRow: 28100, Layers: 38700, LayersRail: 32200 },
+    // it. Its ceiling is held close over that, not a tenth. With a sheet fitted to its lines, and layers that tell the
+    // toasts of themselves: 38885, 38584 before, and a row 28108, 27789 before.
+    'draft/index.js': { LayerRow: 29000, Layers: 39200, LayersRail: 32200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -803,12 +807,12 @@ test('the surfaces that answer, from dist: the parts render on a server, and eac
   assert.match(html, /<div role="group" aria-labelledby="([^"]+)" class="pu-empty" data-place="panel"><h3 id="\1"[^>]*>No keys yet<\/h3>/);
   assert.match(html, /<span hidden="" data-pu-dialog-home=""><\/span>/, 'an open question is only its place until the browser takes over');
   assert.match(html, /<span hidden="" data-pu-toaster-home=""><\/span>/);
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28457,
-  // 29569, 29970, 31725, 1324 and 601. The first four carry Sheet, Button, the tooltip and the menu they join (27666 by
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 28859,
+  // 29945, 30348, 32140, 1323 and 601. The first four carry Sheet, Button, the tooltip and the menu they join (28021 by
   // themselves); beside those Dialog adds 4.0 kB, Confirm with useConfirm 1.1 more, and the Toaster 5.6.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
-  const ceilings = { Dialog: 31300, Confirm: 32500, useConfirm: 33000, Toaster: 34900, Badge: 1450, EmptyState: 660 };
+  const ceilings = { Dialog: 31700, Confirm: 32900, useConfirm: 33400, Toaster: 35300, Badge: 1450, EmptyState: 660 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
