@@ -25,7 +25,7 @@ import {
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
-import { useAsked } from './asked.ts';
+import { askedLayoutOf, useAsked } from './asked.ts';
 import { densityAt } from './density.ts';
 import { heldTo, lastStep, shapeAt, stepFor, type DockShape, type RoomOf } from './dock-room.ts';
 import { DockRailContext, DockRegisterContext, DockSlotContext, PANEL_MENU, type DockInfo, type DockSlot } from './dock-slot.ts';
@@ -260,7 +260,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     };
   }
   /** The shapes a person asked for last, else those drawn. */
-  const asked = useAsked<PanelLayout>(shape);
+  const asked = useAsked<PanelLayout>(shape, askedLayoutOf);
   const latest = useRef({ onLayout, docks, storageKey, given });
   latest.current = { onLayout, docks, storageKey, given };
 

@@ -25,7 +25,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
-import { useAsked } from './asked.ts';
+import { askedLayoutOf, askedOf, useAsked } from './asked.ts';
 import { densityAt } from './density.ts';
 import { boundsOf, lastStep, PHONE_UNDER, stepFor, type RoomOf } from './dock-room.ts';
 import { DockRegisterContext, DockSlotContext, ShellFormContext, type DockInfo, type DockSlot } from './dock-slot.ts';
@@ -94,7 +94,8 @@ type ShellApi = {
   form: ShellForm;
   picture: RefObject<HTMLElement | null>;
   /** Whether a panel is folded: as it is drawn, while your component renders; in a press, as it was asked for last. So
-   *  `fold(id, !folded(id))` turns it over at every press, as quickly as they come. */
+   *  `fold(id, !folded(id))` turns it over at every press, as quickly as they come. Your component is the one that calls
+   *  `useEditorShell`: a button of your bar that is a component of its own calls it itself. */
   folded(id: string): boolean;
   fold(id: string, folded: boolean): void;
   bare: boolean;
@@ -108,9 +109,10 @@ export function useEditorShell(): ShellApi {
   const shell = useContext(ShellContext);
   const drawing = useRef(true);
   drawing.current = true;
-  useBrowserLayoutEffect(() => {
-    drawing.current = false;
-  });
+  const drawn = (): void => void (drawing.current = false);
+  useBrowserLayoutEffect(drawn);
+  // No effect follows a drawing that React throws away, nor one in which it finds nothing new.
+  if (typeof document !== 'undefined') queueMicrotask(drawn);
   return useMemo(() => {
     if (!shell) return { form: 'desk', picture: { current: null }, folded: () => false, fold: () => {}, bare: false };
     return { ...shell.api, folded: (id) => (drawing.current ? shell.api.folded(id) : shell.asked(id)) };
@@ -122,6 +124,9 @@ export { PHONE_UNDER };
 const PHONE_SHORT = 500;
 /** The picture's least along a row, its air included. */
 const LEAST_ROW = 560;
+/** How long what one group told goes on being told with the other's while the application has not answered it (ms). Longer
+ *  than a press waits: left out while it is on its way, the first group's change would be undone by the other's. */
+const ANSWER_MOST = 2000;
 
 /** A region's dock, flattened for the shell: the panel's numbers, its id and its name in words. */
 type ShellDock = PanelDock & { id: string; title: string };
@@ -240,7 +245,7 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   }, [auto, phoneAllowed, hasStart, rowRoom.current.docks.map((d) => `${d.id}:${d.min}:${d.rest}:${d.max}`).join(' ')]);
 
   const form = room.form;
-  const askedBare = useAsked(bare);
+  const askedBare = useAsked(bare, askedOf<boolean>);
   const setBare = useCallback(
     (next: boolean) => {
       askedBare.ask(next);
@@ -251,7 +256,11 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
   );
 
   // What the groups tell the shell, and what the shell tells them.
-  const askedLayout = useAsked<PanelLayout>(layout ? { ...shapes, ...layout } : { ...defaultLayout, ...shapes });
+  /** What the application holds where it gives no `layout`: what it gave at first, then what it was told last. */
+  const kept = useRef<PanelLayout>(defaultLayout ?? {});
+  const askedLayout = useAsked<PanelLayout>(layout ?? kept.current, (given) => askedLayoutOf(given, undefined, ANSWER_MOST));
+  /** The panels their own group has told of. */
+  const toldOf = useRef(new Set<string>()).current;
   const latest = useRef({ onLayout });
   latest.current = { onLayout };
   const folders: GroupLink['folders'] = useRef(new Map()).current;
@@ -281,12 +290,17 @@ export function EditorShell(props: EditorShellProps): JSX.Element {
     }),
     [room.tight, JSON.stringify(keysOf), folders],
   );
-  // One group tells of its own panels: the application hears of every panel, the others as it was told of them last, or
-  // as it holds them.
+  // One group tells of its own panels, and the application hears of the other's with them: as it was told of them last, or
+  // as it holds them. One that it neither was told of nor holds is left out: the room alone made its shape, and given back
+  // it would keep that shape when there is room again. As the shell runs short of width, so is one that it gave open: it
+  // was given for more room, and the room folds it.
   const joinedLayout = useCallback((next: PanelLayout, why: LayoutWhy) => {
-    const drawn = Object.fromEntries([...folders].map(([id, one]) => [id, one.asked()]));
-    const all: PanelLayout = { ...drawn, ...askedLayout.now(), ...next };
+    const short = why === 'room' && roomRef.current.tight;
+    const others = Object.entries(askedLayout.now()).filter(([id, one]) => !short || one.folded || toldOf.has(id));
+    const all: PanelLayout = { ...Object.fromEntries(others), ...next };
+    for (const id of Object.keys(next)) toldOf.add(id);
     askedLayout.ask(all);
+    kept.current = all;
     latest.current.onLayout?.(all, why);
   }, []);
 

@@ -8,7 +8,7 @@ import { FRAME_MS, runFrame, useTestClock } from './clock.test-helper.ts';
 import { fakeResize, measure } from './frame.test-helper.ts';
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement as h, useState, type ReactNode } from 'react';
+import { createElement as h, startTransition, use, useState, type ReactNode } from 'react';
 import { HOLD_MOST } from './commit-hold.ts';
 import { EditorShell, useEditorShell } from './editor-shell.ts';
 import { Panel, type PanelDock } from './panel.ts';
@@ -45,10 +45,16 @@ afterEach(() => {
 });
 
 let drawBar: () => void = () => {};
+/** The bar is given a word of its own; it waits for good for the one it has not got. */
+let sayBar: (word: string) => void = () => {};
+const never = new Promise<void>(() => {});
 function Bar(): ReactNode {
   const { folded, fold } = useEditorShell();
   const [, draw] = useState(0);
+  const [word, say] = useState('');
   drawBar = () => draw((n) => n + 1);
+  sayBar = say;
+  if (word === 'one still to come') use(never);
   return [
     ...IDS.map((id) => h('button', { key: id, type: 'button', id: `bar-${id}`, 'aria-pressed': !folded(id), onClick: () => fold(id, !folded(id)) }, id)),
     h('button', { key: 'every', type: 'button', id: 'bar-every', onClick: () => IDS.forEach((id) => fold(id, true)) }, 'Only the picture'),
@@ -80,10 +86,11 @@ function editor(keeps: Keeps, start: PanelLayout, props: Record<string, unknown>
     told,
     /** What it was told of one panel's fold, each time. */
     folds: (id: Id) => told.map((layout) => layout[id]?.folded),
-    /** The application gives the next thing it was told, or all of them one after another. */
-    async answer(most = Infinity): Promise<void> {
+    /** The application gives the next thing it was told, or all of them one after another: as it was told, or as it
+     *  keeps it. */
+    async answer(most = Infinity, keep = (layout: PanelLayout) => layout): Promise<void> {
       for (let i = 0; i < most && given < told.length; i += 1) {
-        give(told[given++]!);
+        give(keep(told[given++]!));
         await rest();
       }
     },
@@ -92,6 +99,11 @@ function editor(keeps: Keeps, start: PanelLayout, props: Record<string, unknown>
 
 const slot = (id: Id) => dom.document.getElementById(id)!.closest<HTMLElement>('.pu-dock')!;
 const isFolded = (id: Id) => slot(id).hasAttribute('data-folded');
+/** The panels docked now that are folded, and those that are open. */
+const docked = () => {
+  const here = IDS.filter((id) => dom.document.getElementById(id));
+  return { folded: here.filter(isFolded), open: here.filter((id) => !isFolded(id)) };
+};
 /** What the bar says of a panel. */
 const barSays = (id: Id) => (dom.document.getElementById(`bar-${id}`)!.getAttribute('aria-pressed') === 'true' ? 'open' : 'folded');
 /** Takes this one away: another follows in the same test. */
@@ -112,6 +124,25 @@ async function real(on: Element, event: Event): Promise<void> {
 /** Everything React has left for later is done. */
 async function rest(): Promise<void> {
   for (let i = 0; i < 12; i += 1) await new Promise((done) => setImmediate(done));
+}
+/** So much time goes by. */
+function pass(ms: number): void {
+  for (let at = 0; at < ms; at += FRAME_MS) runFrame();
+}
+/** A window that is as wide as this now, and as each of these is asked for: at once, as when it is laid beside another. */
+function windowOf(width: number): { to(width: number): Promise<void> } {
+  const resize = fakeResize();
+  undo.push(resize.undo);
+  wide(width);
+  return {
+    async to(next) {
+      wide(next);
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+      resize.fire();
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+      await rest();
+    },
+  };
 }
 const type = (key: string, more: Record<string, unknown> = {}, on: Element = dom.document.body) => real(on, new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...more }));
 const byKey = (id: Id, more: Record<string, unknown> = {}) => type('¡', { code: `Digit${KEYS[id]}`, altKey: true, metaKey: true, ...more });
@@ -172,7 +203,7 @@ test('an application that refuses is asked anew once 400 ms have gone by with no
   await byButton('layers');
   await rest();
   assert.equal(isFolded('layers'), false);
-  for (let at = 0; at < HOLD_MOST; at += FRAME_MS) runFrame();
+  pass(HOLD_MOST);
   await byKey('layers');
   assert.deepEqual(app.folds('layers'), [true, false, true]);
 });
@@ -237,10 +268,11 @@ test('what is told holds every panel at each change, at its own size: also a pan
   }
 });
 
-test('and a panel that is not drawn yet, or not now: what is kept coming back at the start, the shell opened in its bar form', async () => {
+test('and one that is not drawn now: what is kept coming back at the start, the shell opened in its bar form', async () => {
   dom.localStorage.setItem(`${STORE_PREFIX}twice:middle`, JSON.stringify({ step: 0, layout: { layers: { size: 220, folded: true } } }));
   const restored = editor('its own', all(false), { defaultLayout: undefined, storageKey: 'twice' });
-  assert.deepEqual(restored.told.map((layout) => Object.keys(layout).sort()), [[...IDS].sort()]);
+  // The timeline, which nobody has spoken of, is not told as somebody's choice.
+  assert.deepEqual(restored.told.map((layout) => Object.keys(layout).sort()), [['inspector', 'layers']]);
   assert.deepEqual(restored.told[0]!.layers, { size: 220, folded: true });
   gone();
   wide(660);
@@ -255,34 +287,121 @@ test('and a panel that is not drawn yet, or not now: what is kept coming back at
 });
 
 test('the room folds both groups at once: what is told second holds the first, however late the application', async () => {
-  const resize = fakeResize();
-  undo.push(resize.undo);
+  const view = windowOf(1440);
   const app = editor('given late', all(false));
-  wide(880);
-  env.IS_REACT_ACT_ENVIRONMENT = true;
-  resize.fire();
-  env.IS_REACT_ACT_ENVIRONMENT = false;
+  await view.to(880);
   assert.equal(app.told.length, 2);
   await app.answer();
   assert.deepEqual(IDS.map(isFolded), [true, true, true]);
 });
 
 test('a panel the room has asked to fold, and that still stands open, is folded by its key: a person turns over what is seen', async () => {
-  const resize = fakeResize();
-  undo.push(resize.undo);
+  const view = windowOf(1440);
   const app = editor('given late', all(false));
-  wide(880);
-  env.IS_REACT_ACT_ENVIRONMENT = true;
-  resize.fire();
-  env.IS_REACT_ACT_ENVIRONMENT = false;
+  await view.to(880);
   await byKey('layers');
   assert.equal(app.folds('layers').at(-1), true);
 });
 
-test('a fold that was refused is not asked for again with the next panel’s', async () => {
+test('a fold that was refused is not asked for again with the next panel’s, two seconds later', async () => {
   const app = editor('never given', all(false));
   await byKey('timeline');
-  for (let at = 0; at < HOLD_MOST; at += FRAME_MS) runFrame();
+  pass(2000);
   await byKey('layers');
   assert.deepEqual([app.folds('timeline'), app.folds('layers')], [[true, false], [false, true]]);
+});
+
+test('and where the application is only slower than 400 ms, it is folded with it', async () => {
+  const app = editor('given late', all(false));
+  await byKey('layers');
+  pass(450);
+  await byKey('timeline');
+  await app.answer();
+  assert.deepEqual(docked().folded, ['layers', 'timeline']);
+});
+
+test('what only the room folded or opened is not told as the application’s own: with room again each panel is as the room makes it, also where what was told is given back, now or at the next visit', async () => {
+  for (const [widths, folded] of [[[660, 1440], false], [[1440, 600, 800], true]] as const)
+    for (const keeps of ['its own', 'given at once', 'given late'] as const) {
+      const what = `${keeps}, ${widths.join(' to ')}`;
+      const view = windowOf(widths[0]);
+      const app = editor(keeps, {});
+      for (const width of widths.slice(1)) {
+        if (keeps === 'given late') await app.answer();
+        await view.to(width);
+      }
+      if (keeps === 'given late') await app.answer();
+      const wanted = [folded, folded, folded];
+      assert.deepEqual(IDS.map(isFolded), wanted, what);
+      const last = app.told.at(-1) ?? {};
+      gone();
+      editor(keeps, last);
+      await rest();
+      assert.deepEqual(IDS.map(isFolded), wanted, `${what}, and opened again`);
+      gone();
+    }
+});
+
+test('short of width the room folds also what the application gave open, for more room: where the shell starts there, and where it comes back from its phone’s form', async () => {
+  for (const widths of [[660], [800], [600, 800], [1440, 660], [1440, 600, 800], [1440, 480, 720]])
+    for (const keeps of ['given at once', 'given late'] as const) {
+      const view = windowOf(widths[0]!);
+      const app = editor(keeps, all(false));
+      for (const width of widths.slice(1)) await view.to(width);
+      if (keeps === 'given late') await app.answer();
+      await rest();
+      assert.deepEqual(docked().open, [], `${keeps}, ${widths.join(' to ')}`);
+      gone();
+    }
+});
+
+test('and what a person made of a panel stays as they made it, through the phone’s form and back', async () => {
+  const view = windowOf(1440);
+  editor('given at once', all(false));
+  await type('ArrowLeft', {}, slot('inspector').querySelector('.pu-dock__edge')!);
+  await byKey('layers');
+  await view.to(600);
+  await view.to(1440);
+  assert.deepEqual(docked(), { folded: ['layers'], open: ['inspector', 'timeline'] });
+  assert.equal(slot('inspector').style.getPropertyValue('--pu-dock-size'), '308px');
+});
+
+test('no fold is lost to an application that is late and gives back each panel with a mark of its own, or its size rounded', async () => {
+  const each = (change: (one: PanelLayout[string]) => PanelLayout[string]) => (layout: PanelLayout) => Object.fromEntries(Object.entries(layout).map(([id, one]) => [id, change(one)]));
+  const mark = { by: 'me' };
+  for (const [as, tall] of [
+    [each((one) => ({ ...one, ...mark })), 200],
+    [each((one) => ({ ...one, size: Math.round(one.size) })), 200.4],
+    [each((one) => ({ ...one, size: Math.round(one.size / 50) * 50 })), 230],
+  ] as const) {
+    const app = editor('given late', { layers: { size: 260.4, folded: false }, inspector: { size: 300, folded: false }, timeline: { size: tall, folded: false } });
+    await byKey('layers');
+    await byKey('timeline');
+    await app.answer(1, as);
+    await byKey('inspector');
+    await app.answer(Infinity, as);
+    assert.deepEqual(docked().open, []);
+    gone();
+  }
+  // And its mark is still there where a panel of the other side is told of.
+  const app = editor('given late', all(false));
+  await byKey('layers');
+  await app.answer(1, each((one) => ({ ...one, ...mark })));
+  await byKey('timeline');
+  assert.deepEqual(app.told.at(-1), { layers: { size: 260, folded: true, ...mark }, inspector: { size: 300, folded: false, ...mark }, timeline: { size: 200, folded: true } });
+});
+
+test('a drawing of the bar that came to nothing (a word it has already, one it still waits for) changes nothing of the presses after it', async () => {
+  for (const words of [['a word', 'a word'], ['one still to come']]) {
+    const app = editor('given late', all(false));
+    for (const word of words) {
+      if (word === 'one still to come') startTransition(() => sayBar(word));
+      else sayBar(word);
+      await rest();
+    }
+    await byButton('layers');
+    await byButton('layers');
+    assert.deepEqual(app.folds('layers'), [true, false], words.join(', '));
+    gone();
+  }
 });

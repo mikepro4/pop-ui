@@ -2,7 +2,7 @@
 // at once when it gives one.
 import './dom.test-helper.ts';
 import { cleanup, mount } from './render.test-helper.ts';
-import { askedOf, useAsked, type Asked } from './asked.ts';
+import { askedLayoutOf, askedOf, useAsked, type Asked } from './asked.ts';
 import { HOLD_MOST } from './commit-hold.ts';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,13 +51,20 @@ test('a press between two answers goes on from the last one asked for', () => {
   assert.equal(p.now(), true);
 });
 
-test('an answer that is something else counts at once, and for good', () => {
-  const a = askedOf('a', () => 0);
-  a.ask('b');
-  a.give('c');
-  assert.equal(a.now(), 'c');
-  a.give('a');
-  assert.equal(a.now(), 'a');
+test('an answer that is something else counts at once, and for good; a size within a pixel is what was asked for', () => {
+  const size = askedOf(240, () => 0);
+  size.ask(280);
+  size.give(260);
+  assert.equal(size.now(), 260);
+  size.give(240);
+  assert.equal(size.now(), 240);
+  size.ask(280.4);
+  size.ask(300);
+  size.give(280);
+  assert.equal(size.now(), 300, 'the first, rounded: the second is still to come');
+  size.give(299.1);
+  size.give(280);
+  assert.equal(size.now(), 280);
 });
 
 test('nothing new for 400 ms from the last press is a refusal: what is drawn counts again', () => {
@@ -78,32 +85,46 @@ test('nothing new for 400 ms from the last press is a refusal: what is drawn cou
   assert.equal(p.now(), true, 'both are given, and nothing refused is waited for');
 });
 
-test('layouts are compared by what is in them', () => {
-  const at = (folded: boolean) => ({ layers: { size: 240, folded } });
-  const a = askedOf(at(false), () => 0);
-  a.ask(at(true));
-  a.give(at(false));
-  assert.deepEqual(a.now(), at(true));
-  a.give(at(true));
-  a.give(at(false));
-  assert.deepEqual(a.now(), at(false));
+test('each fold and each size of a layout waits for its own answer, whatever is made of the others', () => {
+  const shut = { size: 240, folded: true };
+  const open = { size: 264, folded: false };
+  const a = askedLayoutOf({ layers: { size: 240, folded: false }, inspector: open }, () => 0);
+  a.ask({ layers: shut, inspector: open });
+  // The layers drawn again as they were, the inspector at another size, and a word of the application's own in each.
+  a.give({ layers: { size: 240, folded: false, at: 1 }, inspector: { size: 300, folded: false, at: 2 } } as never);
+  assert.deepEqual(a.now(), { layers: { ...shut, at: 1 }, inspector: { size: 300, folded: false, at: 2 } });
+  a.give({ layers: { size: 250, folded: true }, inspector: open });
+  a.give({ layers: { size: 250, folded: false }, inspector: open });
+  assert.deepEqual(a.now(), { layers: { size: 250, folded: false }, inspector: open }, 'answered: what it gives next counts at once');
+});
+
+test('a panel asked to be left out is left out, until the application gives it for good', () => {
+  let time = 0;
+  const layers = { size: 240, folded: false };
+  const a = askedLayoutOf({ layers }, () => time);
+  a.ask({ timeline: { size: 200, folded: true } });
+  assert.deepEqual(a.now(), { timeline: { size: 200, folded: true } });
+  a.give({ layers });
+  assert.deepEqual(Object.keys(a.now()), ['timeline'], 'not answered yet');
+  time = HOLD_MOST;
+  assert.deepEqual(a.now(), { layers });
 });
 
 test('a render that React throws away is no answer', async () => {
-  let asked!: Asked<string>;
-  let give!: (value: string) => void;
+  let asked!: Asked<number>;
+  let give!: (value: number) => void;
   const never = new Promise<void>(() => {});
   function App(): ReactNode {
-    const [value, setValue] = useState('a');
+    const [value, setValue] = useState(1);
     give = setValue;
-    asked = useAsked(value);
-    if (value === 'c') use(never);
+    asked = useAsked(value, askedOf<number>);
+    if (value === 3) use(never);
     return null;
   }
   mount(h(App));
-  asked.ask('b');
-  await act(async () => startTransition(() => give('c')));
-  assert.equal(asked.now(), 'b');
-  await act(async () => give('d'));
-  assert.equal(asked.now(), 'd');
+  asked.ask(2);
+  await act(async () => startTransition(() => give(3)));
+  assert.equal(asked.now(), 2);
+  await act(async () => give(4));
+  assert.equal(asked.now(), 4);
 });
