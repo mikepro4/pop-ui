@@ -43,7 +43,7 @@ import { ariaKeys, useKeyPlatform } from './key-hint.ts';
 import { useLanguage } from './language.ts';
 import { RenameField } from './layer-row.ts';
 import { byPointer } from './lift-guard.ts';
-import { matchKeys, platformOf } from './match-keys.ts';
+import { keyboardOf, matchKeys } from './match-keys.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { useTypeahead, type MenuEntry } from './menu-lines.ts';
 import type { LinkedColour, PaletteColour, PaletteGroup } from './palette-context.ts';
@@ -470,7 +470,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       else opens();
       return;
     }
-    if (matchKeys(event.nativeEvent, '⌘ C', platformOf(page()))) {
+    if (matchKeys(event.nativeEvent, '⌘ C', keyboardOf(page()))) {
       // Left to the browser, which makes a copy of it; an application's own Copy does not also run.
       if (here === null) return;
       event.stopPropagation();
