@@ -3,17 +3,18 @@
 // time in a page whoever asks, and a no when what asked has gone.
 import { dom, key } from './dom.test-helper.ts';
 import { cleanup, fire, focusByKeys, mount, press, rightClick, typeKey } from './render.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { FRAME_MS, frame, runFrames, useTestClock } from './clock.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement as h, StrictMode, useState, type ReactNode } from 'react';
+import { act, createElement as h, startTransition, StrictMode, Suspense, use, useState, type ReactNode } from 'react';
 import { Confirm, useConfirm, type ConfirmOptions, type ConfirmProps } from './confirm.ts';
 import { ContextMenuProvider, defineMenus } from './context-menu.ts';
 import { Dialog } from './dialog.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { ListItem } from './list-item.ts';
 import { MessagesProvider } from './messages-provider.ts';
+import { IN_FLIGHT_MS, SECOND_MS } from './second-press.ts';
 import { CLOSE_MS } from './sheet.ts';
 
 useTestClock();
@@ -33,11 +34,11 @@ const buttons = () => [...dom.document.querySelectorAll<HTMLButtonElement>('[dat
 const no = () => buttons()[0]!;
 const yes = () => buttons()[1]!;
 const title = () => dom.document.querySelector('[data-pu-dialog][data-state="open"] .pu-dialog__title')?.textContent ?? null;
-/** The question goes: a task after its answer it closes, and 100 ms later the next one's turn comes. */
+/** The question goes: a task after its answer it closes, and 160 ms later the next one's turn comes. */
 const gone = async () => {
   await pass(1);
   assert.equal(title(), null, 'not before this one has gone');
-  await pass(100);
+  await pass(CLOSE_MS);
 };
 
 const registry = defineMenus({ commands: { paste: { label: 'Paste', run() {} } }, menus: { window: ['paste'] }, window: 'window' });
@@ -115,6 +116,49 @@ test('one press is one answer: ↵ and Space held press once, a double click is 
   assert.deepEqual(log, [true]);
   click(0);
   assert.deepEqual(log, [true, true], 'the keyboard’s press has no count');
+});
+
+test('a finger’s yes that came too early is none, and its next is one, once, though a browser counts it as the second of two', async () => {
+  const log: unknown[] = [];
+  const m = mount(ask({ log }));
+  const tap = (detail: number) => {
+    const at = { bubbles: true, cancelable: true, clientX: 5, clientY: 5, pointerId: 3, pointerType: 'touch' };
+    fire(yes(), new dom.PointerEvent('pointerdown', at));
+    fire(yes(), new dom.PointerEvent('click', { ...at, detail }));
+    return log.length;
+  };
+  act(() => runFrames(200));
+  assert.equal(tap(1), 0);
+  act(() => runFrames(FRAME_MS + IN_FLIGHT_MS));
+  assert.deepEqual([tap(2), tap(3)], [1, 1]);
+  // Asked anew, once its last press has rested, it was said yes to by nobody.
+  m.render(ask({ log, open: false }));
+  await pass(SECOND_MS);
+  m.render(ask({ log }));
+  act(() => runFrames(200));
+  assert.equal(tap(1), 1);
+  act(() => runFrames(FRAME_MS + IN_FLIGHT_MS));
+  assert.deepEqual([tap(2), log], [2, [true, true]]);
+});
+
+test('a double click is one answer where the first closes the question with the page after it, which is not there yet', async () => {
+  const log: unknown[] = [];
+  let come = (): void => {};
+  const page = new Promise<void>((done) => (come = done));
+  const After = (): ReactNode => (use(page), 'The list');
+  const Page = (): ReactNode => {
+    const [open, setOpen] = useState(true);
+    const close = (y: boolean): void => (log.push(y), startTransition(() => setOpen(false)));
+    return h(Suspense, null, ask({ open, onAnswer: close }), open ? null : h(After));
+  };
+  mount(h(Page));
+  const click = (detail: number) => act(async () => void yes().dispatchEvent(new dom.MouseEvent('click', { bubbles: true, cancelable: true, detail })));
+  await click(1);
+  assert.equal(title(), 'Replace the picture?', 'it stays until that page has come');
+  await click(2);
+  assert.deepEqual(log, [true]);
+  await act(async () => come());
+  assert.equal(title(), null);
 });
 
 test('while it runs the verb turns and no answer is taken; a failure is said over the buttons, taken down as it runs again, and said again', () => {
@@ -234,7 +278,7 @@ test('one question at a time in a page, whoever asks: the next comes when the on
 
 for (const density of ['compact', 'touch'] as const)
   test(`between two questions of a line the page stays as dim as it is (${density}); after the last of them it is as it was`, async () => {
-    const [scrims, name, ms] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim', CLOSE_MS] : ['.pu-dialog__scrim', '--pu-dialog-dim', 100];
+    const [scrims, name] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog__scrim', '--pu-dialog-dim'];
     const a = { ask: null as Ask | null };
     const log: unknown[] = [];
     mount(h('div', { 'data-density': density }, h(Asker, { into: a })));
@@ -244,15 +288,40 @@ for (const density of ['compact', 'touch'] as const)
     await act(async () => press(yes()));
     await pass(1);
     assert.ok(q(scrims).hasAttribute('data-stays'));
-    await pass(ms);
+    await pass(CLOSE_MS);
     assert.equal(title(), 'Two?');
     assert.equal(count(scrims), 1);
     assert.equal(q(scrims).style.getPropertyValue(name), '1');
     await act(async () => press(yes()));
     await pass(1);
     assert.equal(q(scrims).hasAttribute('data-stays'), false);
-    await pass(ms);
+    await pass(CLOSE_MS);
     assert.equal(count(scrims), 0);
+  });
+
+for (const density of ['compact', 'touch'] as const)
+  test(`a question asked a moment after the last answer (${density}): the page stays as dim as it is by then until its turn comes`, async () => {
+    const [scrims, name] = density === 'touch' ? ['.pu-sheet__scrim', '--pu-sheet-dim'] : ['.pu-dialog__scrim', '--pu-dialog-dim'];
+    for (const dim of ['1', '0.4']) {
+      const [a, b] = [{ ask: null as Ask | null }, { ask: null as Ask | null }];
+      const log: unknown[] = [];
+      const m = mount(h('div', { 'data-density': density }, h(Asker, { into: a }), h(Asker, { into: b })));
+      await put(a, 'One', log);
+      await act(async () => press(yes()));
+      await pass(1);
+      await pass(30);
+      assert.equal(q(scrims).hasAttribute('data-stays'), false);
+      await put(b, 'Two', log);
+      assert.ok(q(scrims).hasAttribute('data-stays'));
+      q(scrims).style.opacity = dim;
+      await pass(CLOSE_MS - 31);
+      assert.equal(title(), null);
+      await pass(1);
+      assert.equal(title(), 'Two?');
+      assert.equal(q(scrims).style.getPropertyValue(name), dim);
+      m.unmount();
+      await pass(CLOSE_MS);
+    }
   });
 
 for (const density of ['compact', 'touch'] as const)

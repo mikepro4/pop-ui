@@ -4,7 +4,7 @@
 // scroll, a drag, an input method's word. (This DOM moves no focus by itself: a press here is one that takes none,
 // unless a test says that the browser moves it, at the mousedown, as a browser does.)
 import { dom } from './dom.test-helper.ts';
-import { frame, useTestClock } from './clock.test-helper.ts';
+import { FRAME_MS, frame, runFrames, useTestClock } from './clock.test-helper.ts';
 import { cleanup, mount, rightClick, typeKey, watchListeners } from './render.test-helper.ts';
 import { CONSUMERS, holds, inHold, judge, newProbe, settle, typeInto, useConsumer, within, type Consumer, type Probe } from './consumers.test-helper.ts';
 import { measure } from './frame.test-helper.ts';
@@ -33,6 +33,7 @@ import { Pair } from './pair.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
 import { Popover } from './popover.ts';
+import { IN_FLIGHT_MS } from './second-press.ts';
 import { Section } from './section.ts';
 import { Select } from './select.ts';
 import { Sheet } from './sheet.ts';
@@ -1064,6 +1065,33 @@ test('an Undo that takes away what is typed in, or gives its field to another th
     }
 });
 
+test('one field for what is chosen, and rows of the application’s own: a name is kept for the layer it was typed for where a row chooses at the click, or lets the field go first', async () => {
+  for (const [on, letsGo] of [['onClick', false], ['onPointerDown', true], ['onMouseDown', true]] as const)
+    for (const keyed of [false, true])
+      for (const way of WAYS.filter((one) => one.mouse !== false)) {
+        const names: Record<string, string> = { a: 'Fill', b: 'Glow' };
+        const Page = (): ReactNode => {
+          const [id, choose] = useState('a');
+          const pressed = (one: string) => (): void => {
+            if (letsGo) (doc.activeElement as HTMLElement | null)?.blur();
+            choose(one);
+          };
+          const rows = Object.keys(names).map((one) => h('div', { key: one, id: `row-${one}`, tabIndex: 0, [on]: pressed(one) }, names[one]));
+          return h('div', null, rows, h(TextField, { ...(keyed ? { key: id } : {}), label: 'Name', value: names[id]!, onCommit: (c) => void (names[id] = c.value) }));
+        };
+        mount(h(Page));
+        const field = (): HTMLInputElement => $('.pu-textfield__input');
+        act(() => field().focus());
+        await typeInto(field(), 'Dust');
+        await press($('#row-b'), way);
+        act(() => (doc.activeElement as HTMLElement).blur());
+        const what = `${on}${letsGo ? ', the field let go first' : ''}${keyed ? ', a field of each layer’s own' : ''}, ${way.name}`;
+        assert.deepEqual(names, { a: 'Dust', b: 'Glow' }, what);
+        assert.equal(field().value, 'Glow', what);
+        cleanup();
+      }
+});
+
 test('an Undo that is waited for: the text is kept as it is pressed, once, whatever comes of it', async () => {
   for (const kind of KINDS_OF_FIELD)
     for (const answer of [true, false]) {
@@ -1150,6 +1178,11 @@ test('a dialog that comes by itself over what is typed in takes the keyboard: th
       act(() => come());
       const what = `${kind}, ${consumer}, ${by}`;
       assert.deepEqual(told(), ['commit'], what);
+      // Sooner, a finger meant what stood there before.
+      await act(async () => {
+        runFrames(FRAME_MS + IN_FLIGHT_MS);
+        mock.timers.tick(IN_FLIGHT_MS);
+      });
       await press($('#x'), { by });
       assert.deepEqual(told(), ['commit', 'pressed'], what);
       holds(await judge(probe, { reference: part.end }), what);

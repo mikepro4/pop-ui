@@ -96,6 +96,22 @@ test('a key that acted: its repeats are stopped until it is let go, and another 
   all.stop();
 });
 
+test('a key that acted at its keydown: what it types is stopped as well until it is let go, on request alone', () => {
+  const all = attachedListeners();
+  const down = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' });
+  dom.document.body.dispatchEvent(down);
+  const types = (name: string): boolean => !under.dispatchEvent(new dom.KeyboardEvent('keypress', { bubbles: true, cancelable: true, key: name }));
+  guardHeldKey(down);
+  assert.equal(types('Enter'), false, 'a button that acts is pressed by it');
+  key(under, 'keyup', 'Enter');
+  guardHeldKey(down, true);
+  assert.deepEqual([types('a'), types('Enter')], [false, true]);
+  key(under, 'keydown', 'Enter');
+  assert.equal(types('Enter'), false, 'a press anew');
+  assert.deepEqual(all.byType(), {});
+  all.stop();
+});
+
 test('↵ held on a button that acts presses it once', () => {
   const press = (repeat: boolean, name = 'Enter') => {
     const nativeEvent = new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name, repeat });

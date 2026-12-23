@@ -18,6 +18,11 @@ export function runFrame(): void {
   for (const fn of due) fn(clockAt);
 }
 
+/** The frames of `ms`, one by one, on the file's clock alone. */
+export function runFrames(ms: number): void {
+  for (let at = 0; at < ms; at += FRAME_MS) runFrame();
+}
+
 const real = { raf: dom.requestAnimationFrame, caf: dom.cancelAnimationFrame, now: performance.now.bind(performance) };
 
 /** Installs the file's clock before its tests and takes it away after them. Frames run only when a test asks. */

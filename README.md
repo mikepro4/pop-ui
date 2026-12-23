@@ -55,6 +55,34 @@ export function Glow() {
 
 What is not there yet: the parts are not at the definition of done (no page of docs per part, no written spec of each in the repository, no audit), there are no screenshots in real browsers in the tests, and no run on a real phone or with a screen reader is recorded. [CHANGELOG.md](CHANGELOG.md) says it all, with what to change when you upgrade and the known issues.
 
+## Undo, and words still being typed
+
+A text that is being typed is kept by the press that leaves it, on another layer as on a toast's Undo. Four rules for what you write:
+
+- Bind a commit to the thing that is drawn, and choose another thing at the click, as the package's lists do. A row that chooses as the pointer goes down has the next thing drawn in the field before what was typed for the last one is kept: the wrong one is renamed or, with the thing's id as the field's `key`, the name is lost. A row that must choose that early lets the field go first: it blurs `document.activeElement`, and then chooses.
+- A name may come for a thing that is gone: its adding was undone while the name was typed. Ignore it, or ⇧ ⌘ Z cannot bring the thing back.
+- What a server has to hear, and what to say when it refuses, goes in the step's own `undo` and `redo`; the toast is given what `push` gave back. A server that only the toast's Undo tells never hears of a ⌘ Z pressed after a later change, or once the toast has left.
+- Where the act changed the very value that is typed over, ⌘ Z gives the act's value back, and the older one is out of reach.
+
+```tsx
+// At the click: by then the field has kept its text, for the layer it was typed for.
+const row = (one: Layer) => <li key={one.id} onClick={() => choose(one.id)}>{one.name}</li>;
+
+<TextField label="Name" value={layer.name} onCommit={(c) => {
+  if (!store.has(layer.id)) return; // Gone with an undo. `layer` is the one drawn here.
+  history.record(c, (name) => store.rename(layer.id, name));
+  store.rename(layer.id, c.value);
+}} />
+
+const remove = (layer: Layer) => {
+  // Both tell the server, whoever runs them: the toast's Undo, ⌘ Z or ⇧ ⌘ Z.
+  const gone = () => { store.remove(layer.id); server.remove(layer.id); };
+  const back = () => { store.add(layer); server.restore(layer.id); };
+  gone();
+  toast.show({ title: 'Layer deleted', undo: history.push({ label: 'Delete', undo: back, redo: gone }) });
+};
+```
+
 ## What is coming
 
 - The parts above at their definition of done, each with a written spec and a page of docs, and the drafts moved into the React entry as they reach it.

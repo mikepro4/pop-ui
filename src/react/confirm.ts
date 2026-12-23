@@ -41,13 +41,20 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
   const platform = useKeyPlatform();
   const no = useRef<HTMLButtonElement | null>(null);
   const yes = useRef<HTMLButtonElement | null>(null);
+  /** Whether it has had an answer since it opened: as the page shows it, for a render may come to nothing. */
+  const answered = useRef(false);
+  useBrowserLayoutEffect(() => {
+    if (!open) answered.current = false;
+  }, [open]);
   const cancel = props.cancel ?? words.cancel;
   // While it runs again its last error is no longer said, but keeps its room: the buttons stand still, though the
   // application has let go of it.
   const why = useRef(error);
   if (!busy) why.current = error;
   const answer = (said: boolean): void => {
-    if (open && !busy) onAnswer(said);
+    if (!open || busy) return;
+    answered.current = true;
+    onAnswer(said);
   };
   const onKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const press = event.key === 'Enter' || event.key === ' ';
@@ -83,9 +90,10 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
         tone: danger ? 'danger' : 'chosen',
         loading: busy,
         'aria-keyshortcuts': danger ? undefined : ariaKeys('⌘ ↵', platform),
-        // The second press of a double click is no second answer.
+        // The second press of a double click is no second answer. (Of two taps the first may have come too early: a browser
+        // counts it all the same.)
         onClick: (event) => {
-          if (event.detail < 2) answer(true);
+          if (event.detail < 2 || !answered.current) answer(true);
         },
         children: confirm,
       }),
@@ -93,8 +101,8 @@ export function Confirm(props: ConfirmProps & Pick<DialogWays, 'onGone' | 'next'
   });
 }
 
-/** One question asked, until it is answered and gone. */
-type Asked = { options: ConfirmOptions; show(): void; answer(yes: boolean): void };
+/** One question asked, until it is answered and gone. `waited`: another one is waiting for it to go. */
+type Asked = { options: ConfirmOptions; show(): void; waited(): void; answer(yes: boolean): void };
 
 /** Every question asked in the page, the one shown first: the next waits until it has gone. */
 const line: Asked[] = [];
@@ -157,10 +165,13 @@ export function useConfirm(): readonly [(options: ConfirmOptions) => Promise<boo
               leave(one);
             }, 0);
           },
+          // Asked once it was answered, before it has gone: the page stays as dim as it is until the other comes.
+          waited: () => setShown((now) => now && { ...now, next: true }),
         };
         self.asked.add(one);
         line.push(one);
         if (line[0] === one) one.show();
+        else line[0]?.waited();
       }),
     [self, leave],
   );
