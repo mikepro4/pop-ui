@@ -383,7 +383,7 @@ test('the parts that open a menu or a popover, bundled and minified (React outsi
     // Carries the sheet forms (its own phone form) and the Sheet they are drawn in: 18682 measured (8499 before). What is
     // typed elsewhere is kept as its sheet is dragged: 20649 measured, 20470 before. The sheet is fitted to its lines as it
     // opens, and its layer tells the toasts of itself: 21092 measured, 20782 before. A line says what it does on a second
-    // line of its own, at the desk and in the sheet: 21292 measured.
+    // line of its own, at the desk and in the sheet: 21335 measured.
     Menu: 22800,
     // Carries the sheet forms and the Sheet: 22492 measured (12500 before). Its sheet forms carry the value rows and
     // the panel, which join the menu registry: 24807 measured with that, so the ceiling is a tenth over.
@@ -469,8 +469,9 @@ test('the layers and the hook under them, bundled and minified (React outside): 
     // A row: 25501 measured. The tree, with the row, the hook, its find, its path and its drag: 34883. The rail: 29199.
     // The tree again, with the rule by which a press keeps a name being typed (typing.ts): 38535 measured, 37387 before
     // it. Its ceiling is held close over that, not a tenth. With a sheet fitted to its lines, and layers that tell the
-    // toasts of themselves: 38885, 38584 before, and a row 28108, 27789 before.
-    'draft/index.js': { LayerRow: 29000, Layers: 39200, LayersRail: 32200 },
+    // toasts of themselves: 38885, 38584 before, and a row 28108, 27789 before. With the second line of a menu's line,
+    // which says what it does: 39210, and a row 28376.
+    'draft/index.js': { LayerRow: 29000, Layers: 39500, LayersRail: 32200 },
   };
   for (const [file, parts] of Object.entries(ceilings)) {
     for (const [name, ceiling] of Object.entries(parts)) {
@@ -563,7 +564,7 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // Its menu (the registry, Menu, the sheet of lines) and the ⋯ IconButton: 25725 measured.
     Card: 28300,
     // Each option's menu, and the quiet buttons of its foot: 26475 measured. What a menu carries has grown since, its
-    // lines' second line the last of it: 29106, 28826 before that. Its ceiling is held close over that, not a tenth.
+    // lines' second line the last of it: 29142, 28826 before that. Its ceiling is held close over that, not a tenth.
     RestOptions: 29500,
     // The window, the Sheet and the Popover forms, the grid's window, each tile's menu: 34153 measured. With the line of
     // groups (Chips: its keys' steps, the hold, the row that scrolls), the place kept, the second press: 43755. With the
@@ -1016,8 +1017,8 @@ test('what is typed, from dist: the message’s field with all it can hold, the 
   assert.match(html, /aria-label="Ada: Not connected"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*aria-label="Ada: Not connected"/);
   assert.equal(renderToString(h(draft.Suggestions, { items: [], onPick: act })), '', 'nothing given, nothing drawn');
 
-  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 38808, 28287, 29022 and 11171, the
-  // menu with its sheet, the tooltip and the popover in the first three; each ceiling a tenth over.
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file): 40762, 28966, 29697 and 11331, the
+  // menu with its sheet, the tooltip and the popover in the first three; each ceiling less than a tenth over.
   const ceilings = { Composer: 42700, Suggestions: 31100, AnswererChip: 31900, StepsCard: 12300 };
   for (const [name, ceiling] of Object.entries(ceilings)) {
     const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
