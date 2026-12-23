@@ -227,3 +227,5 @@ export { filmT, filmX, placeScenes, sceneHits } from '../react/scene-places.ts';
 export type { Act, Scene, SceneLength, ScenePlaces } from '../react/scene-places.ts';
 export { SCENES_MESSAGES } from '../react/scenes-messages.ts';
 export type { ScenesMessages } from '../react/scenes-messages.ts';
+export { Minimap } from '../react/minimap.ts';
+export type { MinimapProps, MinimapSpan } from '../react/minimap.ts';
