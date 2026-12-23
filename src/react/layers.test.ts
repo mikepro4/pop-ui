@@ -150,7 +150,7 @@ test('what scrolls by itself can ask whether something open stands beside a thin
   const tree = (open: boolean, beside = 'turn') =>
     h('div', null, h('div', { id: 'log' }, h('p', { id: 'turn' })), h('p', { id: 'apart' }), h(Layer, { id: 'menu', open, beside, heard }), h(Layer, { id: 'panel', open: true, heard }));
   const m = mount(tree(false));
-  const said = (): boolean[] => ['log', 'turn', 'apart'].map((id) => besideIn(m.find(`#${id}`)!));
+  const said = (): boolean[] => ['log', 'turn', 'apart'].map((id) => besideIn(m.find(`#${id}`)!) !== undefined);
   assert.deepEqual(said(), [false, false, false], 'a panel is asked too, and closes without nothing');
   const told: boolean[] = [];
   const stop = watchLayers(dom.document, () => told.push(said()[0]!));

@@ -219,12 +219,10 @@ export function layersIn(doc: Document): { surface: HTMLElement; modal: boolean;
   });
 }
 
-/** Whether a menu or a list is open beside something inside `el`: it closes as that is scrolled from under it. */
-export function besideIn(el: Element): boolean {
-  return (stacks.get(el.ownerDocument)?.entries ?? []).some((entry) => {
-    const at = entry.read().beside?.();
-    return Boolean(at && el.contains(at));
-  });
+/** What a menu or a list is open beside, if that is inside `el`: it closes as that is scrolled from under it. */
+export function besideIn(el: Element): Element | undefined {
+  const all = (stacks.get(el.ownerDocument)?.entries ?? []).map((entry) => entry.read().beside?.());
+  return all.find((at) => at && el.contains(at)) ?? undefined;
 }
 
 function join(doc: Document, entry: Entry): () => void {

@@ -11,13 +11,14 @@
 //                glide that is never farther behind than counts as the end, and all else stands there in that frame.
 //   the middle   a thing above the view that changes its height would push what is read. Chrome, Edge and Firefox hold
 //                it themselves (scroll anchoring), but not at the very top, nor as a margin changes with it; Safari
-//                does not. So what is read is noted here in every browser, and put back wherever it was not held.
+//                does not. So what is read is noted here in every browser, and put back wherever it was not held, by
+//                whatever hears first that something came: a scroll and a press may be told of before the new layout is.
 //
 // A person's own hand goes first. A scroll up (the wheel, a finger, the keys, the bar) lets the end go at once, in the
 // middle of a word or of a glide, and what comes meanwhile does not pull them back: the end is followed again when they
 // come down to it, or ask for it. While a press is held on what is said nothing moves under it, so a press lands where
-// it was aimed and a selection being drawn keeps to its words; nor while a menu is open beside some of it (`hold`). What
-// comes meanwhile is caught up with, or is something missed, if they go up instead.
+// it was aimed and a selection being drawn keeps to its words; nor under a menu that is open beside some of it (`hold`).
+// What comes meanwhile is caught up with, or is something missed, if they go up instead.
 
 /** Whether the end is followed, and whether something came there that the person, away from it, has not seen. */
 export type Followed = { following: boolean; missed: boolean };
@@ -43,8 +44,8 @@ export type Follower = {
   toEndNow(): void;
   /** The person is about to open something taller than the view: they read on from where they are. */
   letGo(): void;
-  /** Whether something is open beside what is said (a menu of it): nothing is written until it is gone. */
-  hold(open: boolean): void;
+  /** What a menu is open beside, of what is said: that stays where it is, and the end waits, until nothing is. */
+  hold(beside: Element | undefined): void;
   /** Runs a change that is drawn at once, and leaves `element` where it stood in the window. */
   holding(element: Element, change: () => void): void;
   /** The same for a change of something out of view: what is in view stays where it stands. */
@@ -58,12 +59,16 @@ export type Follower = {
 const GLIDE = 55;
 /** With nothing more heard of a scroll for this long (ms) it has ended, in a browser that does not say so. */
 const QUIET = 150;
+/** What has not been heard to begin is a hand's scroll no farther than this (px): a finger moves on after it rested.
+ *  Farther, the page has gone somewhere by itself. */
+const FIRST = 40;
 /** The keys that scroll up; Space does with ⇧. */
 const UP = new Set(['ArrowUp', 'PageUp', 'Home']);
 
 /** The first thing inside `box` that is not wholly above `line`: the outermost that begins below it, or the deepest
- *  that it crosses. */
+ *  that it crosses. A bar that sticks to the view's edge (over code) goes with every scroll: it is what is under it. */
 function firstBelow(box: Element, line: number): Element {
+  const view = box.ownerDocument.defaultView!;
   for (let at = box; ; ) {
     const inside = at.children;
     let low = 0;
@@ -73,6 +78,7 @@ function firstBelow(box: Element, line: number): Element {
       if (inside[middle]!.getBoundingClientRect().bottom > line) high = middle;
       else low = middle + 1;
     }
+    while (inside[low] && view.getComputedStyle(inside[low]!).position === 'sticky') low += 1;
     const next = inside[low];
     if (!next) return at;
     if (next.getBoundingClientRect().top >= line) return next;
@@ -80,8 +86,8 @@ function firstBelow(box: Element, line: number): Element {
   }
 }
 
-/** A thing in the list, and how far below the view's top it stood when that was last noted. */
-type Mark = { element: Element; below: number };
+/** A thing in the list, and how far down the list it stood when that was last noted. */
+type Mark = { element: Element; deep: number };
 
 export function followEnd({ scroller, content, near, onChange }: FollowOptions): Follower {
   const view = scroller.ownerDocument.defaultView as Window & typeof globalThis;
@@ -110,9 +116,11 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   let reach = 0;
   let frame = 0;
   let last = 0;
-  /** Away from the end: what is read (the first thing in view), and the turn after the one it is in. */
+  /** Away from the end or held: what is read (the first thing in view), and the turn after the one it is in. */
   let read: Mark | null = null;
   let next: Mark | null = null;
+  /** Held: what is pressed, or has a menu open beside it. */
+  let kept: Mark | null = null;
 
   /** How far the end is below the view. A pixel is none: a browser rounds the heights and not the scroll. */
   const away = (): number => {
@@ -182,9 +190,9 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   // --------------------------------------------------------------------------------------- what is being read
   /** The view's top, in the window. */
   const edge = (): number => scroller.getBoundingClientRect().top;
-  const mark = (element: Element | null | undefined): Mark | null => (element ? { element, below: element.getBoundingClientRect().top - edge() } : null);
-  /** How far it has moved in the window since it was noted. */
-  const drift = ({ element, below }: Mark): number => element.getBoundingClientRect().top - edge() - below;
+  /** How far down the list a thing stands, however far that is scrolled. */
+  const depth = (element: Element): number => (element.getBoundingClientRect().top - content.getBoundingClientRect().top) / scale();
+  const mark = (element: Element | null | undefined): Mark | null => (element ? { element, deep: depth(element) } : null);
   /** Whether it stands anywhere: not taken away, nor folded into something. */
   const stands = (one: Mark | null): one is Mark => Boolean(one?.element.isConnected && one.element.getClientRects().length);
   /** The turn that a thing in the list is in, which may be that very thing. */
@@ -193,27 +201,43 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     while (at && at.parentElement !== content) at = at.parentElement;
     return at;
   };
-  /** Notes what is read now. `kept`: it has just been put back, and is not sought again. A browser rounds how far a thing
-   *  is scrolled, and the fractions would add up. */
-  const remember = (kept = false): void => {
-    gap = following ? 0 : away();
-    // It is where it was, held by the browser: not sought again either.
-    if (!following && (kept || (stands(read) && Math.abs(drift(read)) < 1))) return;
-    read = following ? null : mark(firstBelow(content, edge()));
+  /** Notes what is read now. (Nothing at the end, which is held by itself.) */
+  const note = (): void => {
+    read = following && !held() ? null : mark(firstBelow(content, edge()));
     next = read && mark(turnOf(read.element)?.nextElementSibling);
+    gap = away();
+  };
+  /** The same after a change that nobody has scrolled by: what stands noted is not sought again. */
+  const remember = (): void => {
+    if (stands(read) && (!following || held())) gap = away();
+    else note();
   };
   /** Whether turns have come between the first of all and the one after it, with both in view: older ones, under a row that
    *  stays at the very top ("Reading older ones…"). It is what follows the row that is read then. */
   const cameUnder = (first: Element, after: Mark): boolean =>
-    first === content.firstElementChild && first.nextElementSibling !== after.element && after.below < scroller.getBoundingClientRect().height;
-  /** Puts what is read back where it was noted, and says whether it is there still. Where it is not, the turn after it is
-   *  held. */
-  const keepRead = (): boolean => {
+    first === content.firstElementChild && first.nextElementSibling !== after.element && after.deep - at < scroller.clientHeight;
+  /** How far down the list it has been pushed since it was noted, by what came above it. */
+  const pushed = (one: Mark | null): number => (one ? depth(one.element) - one.deep : 0);
+  /**
+   * What came has pushed what is noted down the list: it is put back where it stood in the view, but for as far as they have
+   * scrolled by hand since then, which is what this returns. What is held is put back, else what is read, or the turn after
+   * that where it is gone.
+   */
+  const putBack = (): number => {
+    const by = scroller.scrollTop - at;
     const turn = stands(read) ? turnOf(read.element) : null;
-    const one = stands(next) && (!turn || cameUnder(turn, next)) ? next : turn && read;
-    const by = one ? drift(one) / scale() : 0;
-    if (Math.abs(by) >= 0.5) write(scroller.scrollTop + by);
-    return one !== null && one === read;
+    const above = pushed(stands(next) && (!turn || cameUnder(turn, next)) ? next : turn && read);
+    // Not by hand: all of it is too short now for the place it was at; or somebody went along with what came above the view,
+    // the browser or the page, and it is scrolled by about as much. (That may be wrong by twice what a hand does in one
+    // frame, and no more.)
+    const own = by < -2 && !away() ? 0 : Math.abs(by - above) < Math.abs(by) ? by - above : by;
+    const to = at + own + (stands(kept) ? pushed(kept) : above);
+    // Nor is what the page has gone to by itself put back: it went by what it saw there.
+    if (Math.abs(to - scroller.scrollTop) >= 0.5 && (theirs || Math.abs(own) < FIRST)) write(to);
+    // A browser rounds how far a thing is scrolled, and the fractions would add up.
+    const rest = to - scroller.scrollTop;
+    for (const one of [read, next, kept]) if (stands(one)) one.deep = depth(one.element) - (Math.abs(rest) < 1 ? rest : 0);
+    return own;
   };
 
   // --------------------------------------------------------------------------------------- the person's hand
@@ -227,6 +251,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   const ended = (): void => {
     clearTimeout(quiet);
     if (!theirs) return;
+    putBack();
     theirs = false;
     moved = false;
     if (following) {
@@ -246,31 +271,34 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
   };
   /** A hand that goes up, before the scroll it makes is heard: a glide must not write over it. */
   const goingUp = (): void => {
-    if (following && at > 0) release();
+    if (following && at > 0) {
+      release();
+      note();
+    }
     goesOn();
     tell();
   };
 
   const onScroll = (): void => {
-    const top = scroller.scrollTop;
-    if (Math.abs(top - at) < 1) return;
-    const up = top < at;
-    at = top;
+    if (Math.abs(scroller.scrollTop - at) < 1 && !covered) return;
+    const own = putBack();
+    at = scroller.scrollTop;
     const left = away();
-    // At the end with it: the browser's own, as what is above got shorter.
-    if (following && !left) return;
+    // The browser's own: it went along with what came above, or what is above the end got shorter.
+    if (Math.abs(own) < 1 || (following && !left)) return;
     goesOn();
     moved = true;
     // It says itself when this has ended, also after a hand that rests on the way.
     if (saysEnd) clearTimeout(quiet);
-    if (up) {
+    if (own < 0) {
       if (following) release();
     } else if (!following && left <= near()) {
       following = true;
       missed = false;
       if (owed && !held()) settle(near());
     }
-    remember();
+    kept = null;
+    note();
     tell();
   };
   const onScrollEnd = (): void => {
@@ -284,19 +312,39 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     if (!event.defaultPrevented && (UP.has(event.key) || (event.key === ' ' && event.shiftKey))) goingUp();
   };
 
-  /** Held no more: in the next frame, when the click that a press makes has been heard. */
-  const catchUp = (): void => {
-    if (!following || !owed || held()) return;
+  /** Whether a menu is open beside something. It closes if that has moved when a scroll is heard, so for as long a scroll is
+   *  heard here before it is there, and what has come since the last frame is put back by then. */
+  const cover = (on: boolean): void => {
+    covered = on;
+    if (on) view.addEventListener('scroll', onScroll, true);
+    else view.removeEventListener('scroll', onScroll, true);
+  };
+  /** What stands at `line` of the window, pressed or with a menu open beside it, stays there from now on: the end waits. */
+  const holdAt = (line: number): void => {
+    if (frame) owed = true;
+    halt();
+    putBack();
+    note();
+    kept = mark(firstBelow(content, Math.max(line, edge())));
+  };
+  /** Held no more. `glides`: the end comes back in the next frame, when the click that a press makes has been heard. */
+  const catchUp = (glides = true): void => {
+    if (held()) return;
+    putBack();
+    kept = null;
+    note();
+    if (!glides || !following || !owed) return;
     seen();
     reach = near();
     glide();
   };
   const letUp = (event: Event): void => {
+    const scrolls = event.type === 'pointercancel';
     pressed = false;
     unhold();
     // A finger that began to scroll: the scroll says the rest.
-    if (event.type === 'pointercancel') goesOn();
-    else catchUp();
+    if (scrolls) goesOn();
+    catchUp(!scrolls);
   };
   const unhold = (): void => {
     view.removeEventListener('pointerup', letUp, true);
@@ -307,8 +355,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     // The scroller's own bar is not what is said.
     if (event.button !== 0 || !content.contains(event.target as Node)) return;
     pressed = true;
-    if (frame) owed = true;
-    halt();
+    holdAt(event.clientY);
     view.addEventListener('pointerup', letUp, true);
     view.addEventListener('pointercancel', letUp, true);
     view.addEventListener('blur', letUp);
@@ -326,14 +373,9 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
       else pin();
       return;
     }
-    let kept = false;
-    if (!following) {
-      // Scrolled to another place than was last heard of: the browser has held what is read by itself, or the page has just
-      // gone somewhere. (Not where all of it is too short now for the place it was at.) Else it is held here.
-      const by = scroller.scrollTop - at;
-      if (Math.abs(by) < 1 || (by < 0 && !away())) kept = keepRead();
-      at = scroller.scrollTop;
-    }
+    // (Scrolled meanwhile, it is another thing that is read.)
+    if (Math.abs(putBack()) >= 1) read = kept = null;
+    at = scroller.scrollTop;
     const left = away();
     if (left) owed = true;
     // What was below got shorter, or the window longer: they are at the end now, and nothing moved.
@@ -342,7 +384,7 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
       missed = false;
       owed = false;
     }
-    remember(kept);
+    remember();
     tell();
   };
   const sizes = view.ResizeObserver ? new view.ResizeObserver(resized) : undefined;
@@ -363,19 +405,24 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
     theirs = false;
     moved = false;
     pressed = false;
-    covered = false;
+    kept = null;
+    cover(false);
     unhold();
+    note();
   };
   const atRest = (then: () => void): void => {
     if (theirs) setTimeout(() => atRest(then), QUIET);
     else then();
   };
-  const holding = (element: Element, change: () => void): void => {
+  const holding = (pick: () => Element, change: () => void): void => {
+    putBack();
+    const element = pick();
     const stood = element.getBoundingClientRect().top;
     change();
     const by = (element.getBoundingClientRect().top - stood) / scale();
     if (by) write(scroller.scrollTop + by);
-    remember();
+    note();
+    kept = stands(kept) ? mark(kept.element) : null;
   };
   return {
     now: () => said,
@@ -395,27 +442,28 @@ export function followEnd({ scroller, content, near, onChange }: FollowOptions):
       tell();
     },
     letGo() {
+      putBack();
       release();
-      remember();
+      note();
       gap = Infinity;
       tell();
     },
-    hold(open) {
+    hold(beside) {
       // (Told of whatever opens and closes on the page.)
-      if (open === covered) return;
-      covered = open;
-      if (!open) return catchUp();
-      if (frame) owed = true;
-      halt();
+      if (Boolean(beside) === covered) return;
+      cover(!covered);
+      if (beside) holdAt(beside.getBoundingClientRect().top);
+      else catchUp();
     },
-    holding,
-    unseen: (change) => holding(firstBelow(content, edge()), change),
+    holding: (element, change) => holding(() => element, change),
+    unseen: (change) => holding(() => firstBelow(content, edge()), change),
     atRest,
     stop() {
       halt();
       theirs = false;
       clearTimeout(quiet);
       sizes?.disconnect();
+      cover(false);
       unhold();
       scroller.removeEventListener('scroll', onScroll);
       scroller.removeEventListener('scrollend', onScrollEnd);

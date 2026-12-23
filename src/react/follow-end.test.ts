@@ -51,6 +51,16 @@ const word = (s: Stage, by = 19): void => {
   s.talk.came();
 };
 
+/** Older turns, as they are put before those that are here: after `row`, or first of all. */
+const older = (s: Stage, count: number, row?: Element): void => {
+  for (let i = 0; i < count; i += 1) {
+    const el = dom.document.createElement('article');
+    el.setAttribute('data-tall', '300');
+    if (row) row.after(el);
+    else s.content.prepend(el);
+  }
+};
+
 test('it opens at the end, at once', () => {
   const s = stage();
   assert.equal(s.left(), 0);
@@ -370,7 +380,7 @@ test('held while something is open beside what is said: a glide stops, nothing i
   s.frame(2);
   const left = s.left();
   assert.ok(left > 1);
-  s.talk.hold(true);
+  s.talk.hold(last);
   s.written();
   for (let i = 0; i < 30; i += 1) {
     word(s);
@@ -388,7 +398,7 @@ test('held while something is open beside what is said: a glide stops, nothing i
   assert.deepEqual(s.talk.now(), { following: true, missed: false }, 'and it is the end that is followed still');
   // The press that closes it is held a moment longer than it is open.
   pointer(last, 'pointerdown', 10);
-  s.talk.hold(false);
+  s.talk.hold(undefined);
   s.frame(3);
   assert.deepEqual(s.written(), []);
   pointer(last, 'pointerup', 10);
@@ -398,9 +408,9 @@ test('held while something is open beside what is said: a glide stops, nothing i
   s.frame(20);
   assert.equal(s.left(), 0);
   // With nothing come meanwhile there is nothing to catch up with.
-  s.talk.hold(true);
+  s.talk.hold(last);
   s.frame(3);
-  s.talk.hold(false);
+  s.talk.hold(undefined);
   s.written();
   s.frame(5);
   assert.deepEqual(s.written(), []);
@@ -410,9 +420,112 @@ test('held while something is open beside what is said: a glide stops, nothing i
   s.frame();
   s.written();
   pointer(last, 'pointercancel', 10, { pointerType: 'touch' });
-  s.talk.hold(false);
+  s.talk.hold(undefined);
   s.frame(3);
   assert.deepEqual(s.written(), []);
+});
+
+test('held at the end, what is pressed or has a menu open beside it stays where it is, whatever comes above it, in view or out of it', () => {
+  for (const anchors of [true, false]) {
+    for (const by of ['a menu', 'a press'] as const) {
+      // The last of all, a tall one that begins above the view, and one of a talk that just fills the view: nothing is scrolled.
+      for (const [turns, at] of [[[300, 300, 300, 300], 3], [[300, 300, 1400], 2], [[200, 300], 1]] as const) {
+        const s = stage(turns, { anchors });
+        const held = s.content.children[at] as HTMLElement;
+        const y = (): number => held.getBoundingClientRect().top;
+        const stood = y();
+        const pressed = Math.max(y() + 10, 300);
+        if (by === 'a menu') s.talk.hold(held);
+        else pointer(held, 'pointerdown', 10, { y: pressed });
+        const what = `${by}, ${anchors ? 'anchored' : 'not anchored'}, ${turns.length} turns`;
+        older(s, 3);
+        s.frame(2);
+        assert.equal(y(), stood, `older ones: ${what}`);
+        // A picture out of view, and then an answer in view that still arrives above it.
+        s.grow(s.content.children[0] as HTMLElement, 220);
+        s.frame(2);
+        for (let i = 0; i < 6; i += 1) {
+          s.grow(held.previousElementSibling as HTMLElement, 20);
+          s.frame();
+          assert.equal(y(), stood, `the one before it grows: ${what}`);
+        }
+        s.grow(s.content.children[1] as HTMLElement, -40);
+        s.frame(2);
+        assert.equal(y(), stood);
+        if (by === 'a menu') s.talk.hold(undefined);
+        else pointer(held, 'pointerup', 10, { y: pressed });
+        s.frame(30);
+        assert.equal(s.left(), 0);
+        assert.deepEqual(s.talk.now(), { following: true, missed: false });
+      }
+    }
+  }
+});
+
+test('held, it keeps what is held also when what is below it gets too short for the place it is at', () => {
+  const s = stage([300, 300, 300, 700], { anchors: false });
+  const last = s.content.lastElementChild as HTMLElement;
+  // Pressed 200 px down the last turn, which then loses its end: it is as far down as it can be.
+  s.talk.hold(last);
+  const third = s.content.children[2] as HTMLElement;
+  s.grow(last, -500);
+  s.frame(2);
+  const stood = last.getBoundingClientRect().top;
+  assert.equal(s.left(), 0);
+  s.grow(third, 40);
+  s.frame(2);
+  assert.equal(last.getBoundingClientRect().top, stood);
+});
+
+test('held away from the end it is the pressed that stays; let go of, it is what is at the view’s top again', () => {
+  const s = stage([300, 300, 300, 300, 300, 300], { anchors: false });
+  s.scroll(-550);
+  s.frame(2);
+  const [, , first, second] = Array.from(s.content.children) as HTMLElement[];
+  const y = (el: HTMLElement): number => el.getBoundingClientRect().top;
+  const [top, stood] = [y(first!), y(second!)];
+  pointer(second!, 'pointerdown', 10, { y: stood + 20 });
+  s.grow(first!, 30);
+  s.frame();
+  assert.deepEqual([y(first!), y(second!)], [top - 30, stood]);
+  pointer(second!, 'pointerup', 10, { y: stood + 20 });
+  s.grow(first!, 30);
+  s.frame();
+  assert.deepEqual([y(first!), y(second!)], [top - 30, stood + 30]);
+});
+
+test('what was read, or pressed, before the end was followed again is no place to go back to: the next hand that goes up stays where it goes', () => {
+  for (const what of ['asked for the end', 'asked for it at once', 'pressed', 'a menu', 'a finger that scrolled nowhere'] as const) {
+    const s = stage(Array.from({ length: 12 }, () => 300), { anchors: false });
+    const last = s.content.lastElementChild!;
+    if (what.startsWith('asked')) {
+      s.scroll(-2000);
+      s.frame(2);
+      if (what === 'asked for the end') s.talk.toEnd();
+      else s.talk.toEndNow();
+    } else if (what === 'a menu') s.talk.hold(last);
+    else pointer(last, 'pointerdown', 10, { y: 400 });
+    s.frame(2);
+    if (what === 'pressed') pointer(last, 'pointerup', 10, { y: 400 });
+    if (what === 'a finger that scrolled nowhere') pointer(last, 'pointercancel', 10, { y: 400 });
+    if (what === 'a menu') s.talk.hold(undefined);
+    s.frame(40);
+    for (let i = 0; i < 30; i += 1) {
+      word(s);
+      s.frame(12);
+    }
+    older(s, 2);
+    s.frame(20);
+    assert.equal(s.left(), 0, what);
+    s.written();
+    // A line is there in the very frame in which the wheel is heard: what it scrolled is told in the next.
+    wheel(s.scroller, { deltaY: -40 });
+    word(s);
+    s.frame();
+    s.scroll(-40);
+    s.frame(3);
+    assert.deepEqual(s.written(), [], what);
+  }
 });
 
 test('who goes up while it is held stays there, and is told of what came; who goes down, or asks for the end, is at it again', () => {
@@ -421,7 +534,7 @@ test('who goes up while it is held stays there, and is told of what came; who go
       const s = stage();
       const last = s.content.lastElementChild!;
       const hold = (on: boolean): void => {
-        if (by === 'a menu') s.talk.hold(on);
+        if (by === 'a menu') s.talk.hold(on ? last : undefined);
         else pointer(last, on ? 'pointerdown' : 'pointerup', 10);
       };
       hold(true);
@@ -446,16 +559,16 @@ test('who goes up while it is held stays there, and is told of what came; who go
     }
   }
   const down = stage();
-  down.talk.hold(true);
+  down.talk.hold(down.content.lastElementChild!);
   for (let i = 0; i < 10; i += 1) word(down);
   down.frame();
   down.scroll(100);
   down.frame();
-  down.talk.hold(false);
+  down.talk.hold(undefined);
   down.frame(30);
   assert.equal(down.left(), 0);
   // The end that is asked for is gone to, whatever is open.
-  down.talk.hold(true);
+  down.talk.hold(down.content.lastElementChild!);
   word(down, 400);
   down.frame();
   down.talk.toEnd();
@@ -726,16 +839,6 @@ test('nothing listens to the window at rest, and nothing at all once it is stopp
   assert.deepEqual(s.written(), []);
 });
 
-/** Older turns, as they are put before those that are here: after `row`, or first of all. */
-const older = (s: Stage, count: number, row?: Element): void => {
-  for (let i = 0; i < count; i += 1) {
-    const el = dom.document.createElement('article');
-    el.setAttribute('data-tall', '300');
-    if (row) row.after(el);
-    else s.content.prepend(el);
-  }
-};
-
 test('older turns put before: what is read stays, at the very top too, where no browser anchors it', () => {
   for (const [anchors, up] of [[true, 5000], [false, 5000], [true, 640], [false, 640]] as const) {
     const s = stage([300, 300, 300, 300, 300], { anchors });
@@ -751,6 +854,169 @@ test('older turns put before: what is read stays, at the very top too, where no 
     s.frame(3);
     assert.equal(read.getBoundingClientRect().top, stood);
   }
+});
+
+test('older turns that come between two frames of a scroll are no part of it: what is read goes by as far as the hand went', () => {
+  for (const [anchors, drawnAt] of [[true, 1], [false, 1], [false, 0.5]] as const) {
+    for (const down of [1500, 340, 200]) {
+      const s = stage(Array.from({ length: 12 }, () => 300), { anchors, drawnAt });
+      s.scroll(down + 60 - s.top());
+      s.frame();
+      const read = s.content.children[Math.floor(down / 300)]!;
+      const began = read.getBoundingClientRect().top;
+      // Some come while the hand rests, and it goes on after them.
+      older(s, 2);
+      s.frame(2);
+      s.scroll(-60);
+      s.frame(2);
+      const stood = read.getBoundingClientRect().top;
+      assert.equal(stood - began, 60 * drawnAt);
+      // They are in the page before the next frame, by which the hand has gone on.
+      older(s, 5);
+      s.scroll(-60);
+      s.frame(3);
+      assert.equal(read.getBoundingClientRect().top - stood, 60 * drawnAt, `${anchors ? 'anchored' : 'not anchored'}, drawn at ${drawnAt}, ${down} px down`);
+    }
+  }
+});
+
+test('older turns that come in the very frame in which a scroll’s end is heard, or a thing is opened: what is read stays', () => {
+  for (const [anchors, saysEnd] of [[true, true], [false, true], [false, false]] as const) {
+    for (const what of ['the end', 'a fold', 'a fold out of view', 'let go', 'a press', 'a menu'] as const) {
+      for (const down of [1500, 340, 0]) {
+        const s = stage(Array.from({ length: 12 }, () => 300), { anchors, saysEnd });
+        s.scroll(down - s.top());
+        s.frame(2);
+        const read = s.content.children[Math.floor(down / 300)]!;
+        const above = read.previousElementSibling as HTMLElement | null;
+        const stood = read.getBoundingClientRect().top;
+        // They are in the page, and it is not laid out yet.
+        older(s, 5);
+        if (what === 'a fold') s.talk.holding(read, () => {});
+        else if (what === 'a fold out of view') s.talk.unseen(() => above && s.grow(above, -100));
+        else if (what === 'let go') s.talk.letGo();
+        else if (what === 'a press') pointer(read, 'pointerdown', 10, { y: read.getBoundingClientRect().top });
+        else if (what === 'a menu') s.talk.hold(read);
+        else if (saysEnd) s.scrollEnd();
+        else mock.timers.tick(150);
+        s.frame(3);
+        assert.equal(read.getBoundingClientRect().top, stood, `${what}, ${anchors ? 'anchored' : 'not anchored'}, ${down} px down`);
+      }
+    }
+  }
+});
+
+test('what a hand scrolled in that frame is told from what came in it, whoever went along with that already: the browser, or the page itself', () => {
+  for (const own of [-60, 0, 45]) {
+    for (const along of ['nobody', 'the browser', 'the page'] as const) {
+      const s = stage(Array.from({ length: 12 }, () => 300), { anchors: false });
+      s.scroll(1500 - s.top());
+      s.frame(2);
+      const read = s.content.children[5]!;
+      const stood = read.getBoundingClientRect().top;
+      older(s, 5);
+      s.scroll(own);
+      if (along === 'the browser') s.scroll(1500);
+      if (along === 'the page') s.scroller.scrollTop += 1500;
+      s.frame(3);
+      assert.equal(read.getBoundingClientRect().top, stood - own, `${own} px, ${along}`);
+    }
+  }
+});
+
+test('older turns that come in the very frame in which a finger that had rested moves on are no part of its scroll', () => {
+  const s = stage(Array.from({ length: 12 }, () => 300), { anchors: false });
+  s.scroll(1500 - s.top());
+  s.frame(2);
+  // Longer than a scroll is held to go on, in a browser that does not say when one has ended.
+  mock.timers.tick(400);
+  const read = s.content.children[5]!;
+  const stood = read.getBoundingClientRect().top;
+  older(s, 5);
+  s.scroll(-12);
+  s.frame(3);
+  assert.equal(read.getBoundingClientRect().top, stood + 12);
+});
+
+test('older turns that the page has just read back, and goes to one of them by itself: it stays there', () => {
+  for (const anchors of [true, false]) {
+    for (const to of [300, 1200, 2700]) {
+      const s = stage(Array.from({ length: 12 }, () => 300), { anchors });
+      s.scroll(-3000);
+      s.frame(2);
+      mock.timers.tick(200);
+      older(s, 10);
+      s.scroller.scrollTop = to;
+      s.frame(3);
+      assert.equal(s.top(), to, anchors ? 'anchored' : 'not anchored');
+      const read = s.content.children[to / 300]!;
+      s.grow(s.content.children[0] as HTMLElement, 40);
+      s.frame(3);
+      assert.equal(read.getBoundingClientRect().top, 100, 'and that is what is read there');
+    }
+  }
+});
+
+test('a hand that goes up from the end is on what is read from that moment, before its scroll is heard', () => {
+  for (const anchors of [true, false]) {
+    const s = stage(undefined, { anchors });
+    const read = s.content.children[2]!;
+    const stood = read.getBoundingClientRect().top;
+    wheel(s.scroller, { deltaY: -60 });
+    s.scroll(-60);
+    older(s, 4);
+    s.frame(3);
+    assert.equal(read.getBoundingClientRect().top, stood + 60, anchors ? 'anchored' : 'not anchored');
+  }
+});
+
+test('all of it is too short for the place it was at, by what is taken from above in the frame of a scroll: what is read stays', () => {
+  const s = stage([900, 300, 300, 300], { anchors: false });
+  s.scroll(-100);
+  s.frame(2);
+  const read = s.content.children[2]!;
+  const stood = read.getBoundingClientRect().top;
+  s.grow(s.content.children[0] as HTMLElement, -700);
+  // The browser brings it to the end there is now, 600 px higher, and says that it was scrolled.
+  s.scroll(0);
+  s.frame(3);
+  assert.equal(read.getBoundingClientRect().top, stood);
+});
+
+test('code under a bar of its own that stays at the top of the view: it is the code that is read, and it stays', () => {
+  const s = stage([300, 900, 300, 300], { anchors: false });
+  const long = s.content.children[1]!;
+  const [bar, code] = [dom.document.createElement('p'), dom.document.createElement('pre')];
+  bar.style.position = 'sticky';
+  long.append(bar, code);
+  // The bar is where the browser keeps it while its block is in view; the code goes with the list.
+  placeAt(bar, { left: 0, top: 100, width: 300, height: 20 });
+  code.getClientRects = () => [{}] as unknown as DOMRectList;
+  code.getBoundingClientRect = () => ({ ...long.getBoundingClientRect(), top: long.getBoundingClientRect().top + 20, bottom: long.getBoundingClientRect().bottom }) as DOMRect;
+  s.scroll(600 - s.top());
+  s.frame(2);
+  const stood = code.getBoundingClientRect().top;
+  s.grow(s.content.children[0] as HTMLElement, 130);
+  s.frame(2);
+  assert.equal(code.getBoundingClientRect().top, stood);
+  older(s, 4);
+  s.frame(2);
+  assert.equal(code.getBoundingClientRect().top, stood);
+});
+
+test('a bar that sticks to the view’s top goes with every scroll: that is not taken for something put before it', () => {
+  const s = stage([300, 300, 300, 300, 300], { anchors: false });
+  const bar = dom.document.createElement('p');
+  s.content.children[1]!.append(bar);
+  placeAt(bar, { left: 0, top: 100, width: 300, height: 20 });
+  s.scroll(-500);
+  s.frame();
+  s.written();
+  for (const by of [-60, 60, -20]) {
+    s.scroll(by);
+    s.frame();
+  }
+  assert.deepEqual(s.written(), []);
 });
 
 test('a row at the very top that says older turns are on their way: replaced by them, or staying above them, it moves nothing of what follows it', () => {

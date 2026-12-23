@@ -213,6 +213,31 @@ test('while the menu of a turn is open, the turn stands where it was pressed and
   }
 });
 
+test('the menu of a turn stays also while what stands above that turn grows, frame after frame: older turns, an answer that still arrives', () => {
+  for (const anchors of [true, false]) {
+    for (const wrap of [undefined, registry]) {
+      // The person has written on while an answer arrives, and asks for the menu of what they wrote.
+      const before = [...HISTORY, answer('a3', '', { state: 'arriving' }), said('s3')];
+      const s = stage(before, {}, { anchors }, wrap);
+      s.run(2);
+      const mine = s.turns().at(-1)!;
+      rightClick(mine, 120, mine.getBoundingClientRect().top + 5);
+      assert.ok(menu());
+      const { top } = mine.getBoundingClientRect();
+      for (let i = 1; i <= 12; i += 1) {
+        s.give([...Array.from({ length: i }, (_, k) => said(`o${i - k}`)), ...HISTORY, answer('a3', 'word '.repeat(i * 9).trim(), { state: 'arriving' }), said('s3')]);
+        s.run();
+        assert.ok(menu(), `after ${i} frames, ${anchors ? 'anchored' : 'not anchored'}`);
+        assert.equal(mine.getBoundingClientRect().top, top);
+      }
+      typeKey(menu()!, 'Escape');
+      s.run(20);
+      assert.equal(s.left(), 0);
+      cleanup();
+    }
+  }
+});
+
 test('who reads up while it is open closes it, and finds the talk where they left it: nothing pulls them down, and Latest says that more has come', () => {
   const s = stage(HISTORY);
   arrive(s, HISTORY, 'a3', 9);
