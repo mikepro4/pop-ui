@@ -43,6 +43,44 @@ test('M adds a marker at the playhead, on its frame, and opens its popover with 
   assert.equal(p.told.markers.length, 2);
 });
 
+test('while it plays, M and the act add and choose, and open no name: the next M is another marker, not a letter in a field', async () => {
+  const clock = (playing: boolean) => ({ now: () => 0, listen: () => () => undefined, playing });
+  const transport = (playing: boolean) => h(Timeline.Transport, { playing, onPlay: () => undefined, time: 0, length: LENGTH });
+  // It is known by the Timeline's clock, or by the Transport in it.
+  for (const [how, given] of [
+    ['the clock', (playing: boolean) => ({ timeline: { clock: clock(playing) } })],
+    ['the transport', (playing: boolean) => ({ beside: transport(playing) })],
+  ] as const) {
+    const p = open({ time: 1, ...given(true) });
+    const ruler = p.m.find('.pu-timeline__ruler')!;
+    const chosen = (): (string | null)[] => p.m.all('.pu-markers__flag[data-chosen]').map((el) => el.getAttribute('data-pu-marker'));
+    act(() => ruler.focus());
+    for (const t of [1, 1.5, 2]) {
+      p.set({ time: t });
+      await strike('m');
+    }
+    assert.deepEqual(last(p.told.markers).value.map((m) => [m.t, m.name]), [[1, 'Marker 1'], [1.5, 'Marker 2'], [2, 'Marker 3']], how);
+    assert.equal(p.told.markers.length, 3);
+    assert.ok(!p.m.find('.pu-markerpopover') && dom.document.activeElement === ruler, 'the keyboard stays where it was');
+    assert.deepEqual(chosen(), ['new3']);
+    await strike('Backspace');
+    assert.deepEqual(last(p.told.markers).value.map((m) => m.id), ['new1', 'new2'], 'a slip is taken back by one key');
+    await act(async () => p.acts.add(3));
+    assert.ok(!p.m.find('.pu-markerpopover') && chosen()[0] === 'new4');
+    // A line of the menu is asked for one marker: it opens the name, as at rest.
+    rightClick(ruler, xAt(3.5));
+    await act(async () => p.m.all('[role="menuitem"]').find((el) => el.textContent!.includes('Add a marker here'))!.click());
+    await wait(20);
+    assert.ok(p.m.find('.pu-markerpopover'));
+    p.m.unmount();
+    const q = open({ time: 1, ...given(false) });
+    act(() => q.m.find('.pu-timeline__ruler')!.focus());
+    await strike('m');
+    assert.ok(q.m.find('.pu-markerpopover'), `at rest, ${how}`);
+    q.m.unmount();
+  }
+});
+
 test('B and N set the ends of the loop at the playhead, turned about where they cross; Clear takes it away: each one commit', async () => {
   const p = open({ time: 2.6 });
   act(() => p.m.find('.pu-timeline__ruler')!.focus());

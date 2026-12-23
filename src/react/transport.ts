@@ -63,8 +63,8 @@ const RATES = [0.25, 0.5, 1, 2] as const;
 const PX_PER_FRAME = 4;
 
 
-/** What a Timeline asks of the Transport inside it: Space, ⇧ Space and ⇧ L. */
-export type TransportControl = { press(): void; fromStart(): void; loop(): void };
+/** What a Timeline asks of the Transport inside it: Space, ⇧ Space and ⇧ L, and whether it plays. */
+export type TransportControl = { readonly playing: boolean; press(): void; fromStart(): void; loop(): void };
 
 /** How Play looks in each of its states: the word it is named by, its icon, and whether the loading ring shows. */
 const PLAY_LOOK: Readonly<Record<PlayState, { word: 'play' | 'pause' | 'playWhenReady'; icon: 'play' | 'pause'; ring: boolean }>> = {
@@ -157,6 +157,7 @@ export function Transport(props: TransportProps): JSX.Element {
   useLayoutEffect(() => {
     if (!tl) return;
     const control: TransportControl = {
+      playing,
       press,
       fromStart: () => {
         tell(0, 'jump');

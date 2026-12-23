@@ -23,6 +23,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
+import type { Player } from '../time/types.ts';
 import { announce } from './announce.ts';
 import { sameData } from './commit-hold.ts';
 import { focusIsIn, inItsPlace } from './focus.ts';
@@ -74,7 +75,8 @@ export type { Marker, WorkArea } from './markers-model.ts';
  * Each is one commit, and does nothing without the commit it needs. `t` is left out for the playhead.
  */
 export type MarkersActs = {
-  /** Adds a marker, chooses it and opens its popover at its name. */
+  /** Adds a marker, chooses it and opens its popover at its name. While it plays (the `playing` of the Timeline's clock,
+   *  or of the Transport in it) nothing opens: who sets markers to the beat would type the next M into the name. */
   add(t?: number): void;
   /** Opens a marker's popover, at one of its fields. */
   edit(id: string, field?: MarkerField): void;
@@ -257,7 +259,11 @@ function Owner(props: MarkersProps): JSX.Element | null {
   const add = (t: number, kind: GestureKind): void => {
     const id = (props.newId ?? freshId)();
     const marker: Marker = { id, t: momentOf(t, fps, length), name: nextName(list.now(), words.markerNamed) };
-    if (list.commit((now) => [...now, marker], { gesture: nextGesture(kind), label: words.addMarker, of: id })) openAt(id);
+    if (!list.commit((now) => [...now, marker], { gesture: nextGesture(kind), label: words.addMarker, of: id })) return;
+    // As it plays the next M comes with the next beat, and would be typed into a name: only a line of a menu opens it.
+    const plays = tl.transport.current?.playing || (tl.clock as Partial<Player> | undefined)?.playing;
+    if (plays && kind !== 'menu') choose(id);
+    else openAt(id);
   };
   const remove = (id: string, kind: GestureKind): void => void list.commit((now) => without(now, id), { gesture: nextGesture(kind), label: words.deleteMarker, of: id });
   /** Chooses a marker and opens its popover; with no ruler there is no flag for it to stand beside, and none is drawn. */
