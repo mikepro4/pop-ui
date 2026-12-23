@@ -1018,6 +1018,44 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   }
 });
 
+test('where one is, from dist: the side, its shell, the two bars and the scroll bars render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['SideNav', 'SideNavShell', 'useSideNavShell', 'TabBar', 'ToolRail', 'Scrollbars', 'useSidewaysWheel']) assert.equal(typeof draft[name], 'function', name);
+  assert.ok(draft.SideNav.Shell === draft.SideNavShell, 'the dotted name is an alias of a named export');
+  const { PlusIcon } = await import(pathToFileURL(path.join(dist, 'icons/index.js')).href);
+  const places = [{ id: 'recent', label: 'Recent', icon: PlusIcon, href: '/recent' }, { id: 'drafts', label: 'Drafts', icon: PlusIcon, href: '/drafts', count: 12 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Scrollbars, { nonce: 'n' }),
+      h(draft.SideNavShell, {
+        side: h(draft.SideNav, { label: 'Studio', current: 'drafts', groups: [{ id: 'places', label: 'Places', items: places }] }),
+        phone: h(draft.TabBar, { items: places, value: 'drafts', onSelect() {} }),
+      }, 'main'),
+      h(draft.ToolRail, { label: 'Text tools', tools: [{ id: 'font', label: 'Font', icon: PlusIcon }], onPick() {} }),
+    ),
+  );
+  assert.match(html, /<script nonce="n">\(function\(\)/, 'the mark is made before anything under it is drawn');
+  assert.match(html, /<nav class="pu-sidenav__nav" aria-label="Studio">/);
+  assert.match(html, /<a class="pu-sidenav__item" href="\/drafts" aria-label="Drafts, 12" aria-current="page" data-place="drafts" tabindex="0">/);
+  assert.match(html, /<nav class="pu-tabbar" aria-label="Places">/);
+  assert.match(html, /<div role="toolbar" class="pu-toolrail" aria-label="Text tools" data-depth="0">/);
+  assert.doesNotMatch(html, /data-range|data-folded/, 'nobody knows the width there: the stylesheet does');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 36289, 2487,
+  // 12072, 12862, 1815 and 1525. The side carries the icon button and the menus with their sheet (26.1 kB by themselves),
+  // the count and the field of a name; the two bars the tooltip and the long press (7.5).
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { SideNav: 39900, SideNavShell: 2740, TabBar: 13300, ToolRail: 14150, Scrollbars: 2000, useSidewaysWheel: 1680 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('a chat says nothing of its own but its messages: no example of what to ask is built into any part, and a page without a chat carries none of its words', async () => {
   const { build, transform } = await import('esbuild');
   /** Every text written in a built file, comments taken out. @param {string} f */

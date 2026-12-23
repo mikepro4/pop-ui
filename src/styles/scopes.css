@@ -926,5 +926,8 @@
     --pu-talk-answer-ink: rgb(var(--pu-ink-rgb) / 0.86);
     --pu-talk-said-radius: var(--pu-radius-2xl);
     --pu-talk-said-corner: var(--pu-radius-sm);
+
+    /* An application's side as a rail: a square of a large control and the side's 8 px either side of it. */
+    --pu-sidenav-rail: calc(var(--pu-control-lg) + var(--pu-space-4));
   }
 }

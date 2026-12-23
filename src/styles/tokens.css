@@ -450,6 +450,22 @@
     --pu-choice-wide: 560px;
     --pu-choice-full-gap: 24px;
     --pu-choice-least: 200px;
+    /* Where one is in an application. The side: its width whole (a rail's comes of the scope: scopes.css), the widths of
+       its shell from which it stands whole and under which the phone's part takes its place, and the dot of something
+       new in a rail. The tab bar, a phone's alone and so the same in every scope: its height over the home strip, and the
+       pill behind an icon. The tool rail, the same: its height, a chip of it, the fade at its end, and how far its tools
+       travel as a level opens. */
+    --pu-sidenav-whole: 232px;
+    --pu-sidenav-whole-from: 1220px;
+    --pu-sidenav-phone-under: 640px;
+    --pu-sidenav-dot: 5px;
+    --pu-tabbar-h: 49px;
+    --pu-tabbar-pill-w: 56px;
+    --pu-tabbar-pill-h: 30px;
+    --pu-toolrail-h: 64px;
+    --pu-toolrail-chip: 44px;
+    --pu-toolrail-fade: 28px;
+    --pu-toolrail-slide: 24px;
   }
 
   /* Where corner-shape is not drawn (Firefox; Safari before 27.3), every radius is drawn at 0.8: the circular

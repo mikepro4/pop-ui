@@ -1,0 +1,193 @@
+/*
+ * TabBar: a phone's places at the foot of its screen. 49 px over the home strip, on the window's ground, a straight
+ * hairline along its top; up to five items of one width, 8 px apart, each an icon over one word. Its measures are a
+ * phone's own and the same in every scope: in a narrow window at a desk it is the same bar.
+ *
+ *   rest       icon and word in ink 3
+ *   hover      ink 2 (a mouse, in a narrow window)
+ *   pressed    the press fill in the pill behind the icon, at once; nothing gives under a thumb
+ *   chosen     both in ink 1
+ *   open       a pill of the chosen fill behind the icon: the sheet that is open, the place one is at
+ *   focus      the ring round the whole item, inside the bar and clear of the pill
+ *   disabled   the disabled ink; a press shows the reason over it
+ */
+
+@layer pop-ui.components {
+  .pu-tabbar {
+    --pu-tabbar-icon: 24px;
+    --pu-tabbar-type: 13px;
+    --pu-tabbar-dot: 8px;
+
+    position: relative;
+    display: flex;
+    gap: var(--pu-space-2);
+    inline-size: 100%;
+    block-size: calc(var(--pu-tabbar-h) + var(--pu-safe-bottom));
+    /* The safe sides are the screen's own, whichever way the page is read. */
+    padding: 0 calc(var(--pu-space-2) + var(--pu-safe-right)) var(--pu-safe-bottom) calc(var(--pu-space-2) + var(--pu-safe-left));
+    background: var(--pu-ground);
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-label) var(--pu-tabbar-type) / 16px var(--pu-font-sans);
+    user-select: none;
+    -webkit-user-select: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      block-size: var(--pu-hairline);
+      background: var(--pu-line);
+    }
+  }
+
+  /* An editor's shell keeps the home strip and the safe sides in the place it stands in: it reaches over them, so that its
+     ground and its line run the whole width, and keeps them itself. */
+  .pu-shell__tabs > .pu-tabbar {
+    margin-block-end: calc(-1 * var(--pu-safe-bottom));
+    margin-inline: calc(-1 * var(--pu-safe-left)) calc(-1 * var(--pu-safe-right));
+  }
+
+  .pu-tabbar__item {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    min-inline-size: 0;
+    block-size: 100%;
+    margin: 0;
+    padding: 3px 0 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: var(--pu-cursor-arrow);
+    transition: color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    &:not([href]) {
+      -webkit-touch-callout: none;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--pu-ink-2);
+      }
+    }
+
+    &:is([data-chosen], [data-open]) {
+      color: var(--pu-ink-1);
+    }
+
+    &:is([aria-disabled], :disabled) {
+      color: var(--pu-ink-off);
+    }
+
+    &:focus-visible {
+      box-shadow: none;
+    }
+
+    &:focus-visible::after {
+      content: "";
+      position: absolute;
+      inset: 1px 0;
+      border-radius: var(--pu-radius-asset);
+      box-shadow: var(--pu-focus-ring);
+      pointer-events: none;
+    }
+  }
+
+  /* The icon in its pill. The pill reaches past it above and below, and the word stands 1 px under the icon. */
+  .pu-tabbar__icon {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: min(100%, var(--pu-tabbar-pill-w));
+    block-size: var(--pu-tabbar-pill-h);
+    margin-block-end: calc((var(--pu-tabbar-icon) - var(--pu-tabbar-pill-h)) / 2);
+    border-radius: calc(var(--pu-tabbar-pill-h) / 2);
+    corner-shape: round;
+    transition: background-color var(--pu-duration-fast) var(--pu-ease-colour);
+
+    & > svg {
+      inline-size: var(--pu-tabbar-icon);
+      block-size: var(--pu-tabbar-icon);
+    }
+
+    .pu-tabbar__item:is([aria-current], [data-open]) > & {
+      background: var(--pu-fill-chosen);
+    }
+
+    .pu-tabbar__item:is(:active, [data-down]):not([aria-disabled], :disabled) > & {
+      background: var(--pu-press);
+      transition: none;
+    }
+  }
+
+  .pu-tabbar__word {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* At the icon's top end, over it and out of the flow. A longer count begins where a short one does and grows away from
+     the icon, which would else be under it. */
+  .pu-tabbar__icon.pu-tabbar__icon > .pu-badge[data-on] {
+    --pu-badge-on-h: 16px;
+    --pu-badge-count: 11px;
+    --pu-badge-ground: var(--pu-ground);
+
+    inset-block-start: 0;
+    inset-inline-start: calc(50% + var(--pu-tabbar-icon) / 2 - var(--pu-badge-on-h) / 2);
+    translate: none;
+  }
+
+  .pu-tabbar__dot {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: calc(50% + var(--pu-tabbar-icon) / 2 - var(--pu-tabbar-dot) + 1px);
+    inline-size: var(--pu-tabbar-dot);
+    block-size: var(--pu-tabbar-dot);
+    background-color: var(--pu-accent);
+
+    &[data-tone="key"] {
+      background-color: var(--pu-key);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pu-tabbar::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
+    .pu-tabbar__item:is([aria-disabled], :disabled) {
+      color: GrayText;
+    }
+
+    .pu-tabbar__item:is([aria-current], [data-open]) > .pu-tabbar__icon {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .pu-tabbar__dot {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+
+    .pu-tabbar__item:focus-visible {
+      outline: none;
+    }
+
+    .pu-tabbar__item:focus-visible::after {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}
