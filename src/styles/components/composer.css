@@ -2,7 +2,8 @@
  * Composer: a box in which a message is written, and what stands over it. From the top: the lines that wait (or say why
  * nothing is sent), 6 px, the box: a row of chips for the attachments, the field, the row of Add, the application's
  * tools, who answers and Send. Everything grows upward from Send: its place from the foot never changes. In a low window
- * (a phone on its side, over its keyboard) what waits and the field grow less tall, and scroll.
+ * (a phone on its side, over its keyboard) what waits and the field grow less tall, and scroll. In a chat's window the
+ * box's top edge is pulled, and the field is at least that tall.
  *
  *   rest       the well, held by one pixel of the line's colour all round; what the field asks for in ink 3, on one line
  *   focus      the well one step up and the accent's ring round the box, however the field was reached
@@ -21,6 +22,8 @@
   .pu-composer {
     --pu-above-keyboard: 0px;
     --pu-above-keyboard-seen: 100vh;
+    /* How tall a person made the field, in a chat's window. */
+    --pu-composer-least: 0px;
     --pu-composer-gap: max(6px, var(--pu-tool-gap));
     --pu-composer-leading: calc(var(--pu-composer-type) * 1.5);
     display: grid;
@@ -137,6 +140,7 @@
   /* -------------------------------------------------------------------------------------------------- the box */
 
   .pu-composer__box {
+    position: relative;
     display: grid;
     gap: var(--pu-gap);
     box-sizing: border-box;
@@ -255,6 +259,8 @@
     width: 100%;
     min-width: 0;
     height: var(--pu-composer-leading);
+    /* What a person gave it, and no more than half of the window it is in. */
+    min-height: max(var(--pu-composer-leading), min(var(--pu-composer-least), 50cqh));
     /* Its lines; in a low window as many as leave the row under it, and a line or two of what is said, in view. */
     max-height: max(var(--pu-composer-leading), min(var(--pu-composer-lines) * var(--pu-composer-leading), var(--pu-above-keyboard-seen) - var(--pu-composer-send) - 100px));
     margin: 0;
@@ -278,7 +284,6 @@
   @supports (field-sizing: content) {
     .pu-composer__input:not(:placeholder-shown) {
       height: auto;
-      min-height: var(--pu-composer-leading);
       field-sizing: content;
     }
   }
@@ -424,6 +429,7 @@
   .pu-composer[data-housing="folded"] .pu-composer__input {
     flex: 1 1 0;
     height: var(--pu-composer-leading);
+    min-height: 0;
     max-height: var(--pu-composer-leading);
     field-sizing: fixed;
   }

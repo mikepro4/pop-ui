@@ -14,6 +14,9 @@ import { Angle } from './angle.ts';
 import { AnswererChip } from './answerer-chip.ts';
 import { Button } from './button.ts';
 import { Card } from './card.ts';
+import { ChatButton } from './chat-button.ts';
+import { ChatList } from './chat-list.ts';
+import { Chat } from './chat.ts';
 import { Chips } from './chips.ts';
 import { ColourValue } from './colour-value.ts';
 import { CommandPalette } from './command-palette.ts';
@@ -91,6 +94,7 @@ const timeline = (...inside: ReactNode[]): ReactNode => h(Timeline, { length: 2,
 const library = (more = {}): ReactNode => h(LibraryBrowser, { open: true, onOpenChange: tell, kinds: [{ id: 'one', label: 'Boxes' }, { id: 'two', label: 'Rings' }], kind: 'one', onKind: tell, items: [{ id: 'i', kind: 'one', name: 'Box' }], renderPicture: () => null, onAdd: tell, ...more });
 const eases = (layout: 'dock' | 'sheet' | 'strip'): ReactNode => h(EaseLibrary, { layout, value: 'out', first: [{ name: 'Slowing', ease: 'out' }], onPick: tell, onSave: tell });
 const places = [{ id: 'a', label: 'Start', icon: LockIcon }, { id: 'b', label: 'Drafts', icon: LockIcon, href: '#drafts' }];
+const chat = (housing: 'floating' | 'folded'): ReactNode => h(Chat, { housing, onHousing: tell, title: 'The harbour', list: 'The others', last: 'It is wider now', composer: h(Composer, { onSend: tell }), children: 'What is said' });
 const film = h(ScenesView, { scenes: [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Home', seconds: 8 }], open: 'a', onOpen: tell, acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }] });
 const menu = h(Menu, { label: 'Layer', anchor: { x: 9, y: 9 }, open: true, items: [{ id: 'a', label: 'Rename', onSelect: tell }] });
 
@@ -155,6 +159,10 @@ const LINES: readonly Line[] = [
   { of: 'steps', at: '.pu-steps__fold', part: h(Steps, { steps: [{ id: 's', label: 'Read the brief', state: 'done' }], over: 'done' }) },
   { of: 'talk-turns', at: '.pu-talk__change', part: h(Talk, { turns: [{ kind: 'answer', id: 't', by: 'Helper', state: 'done', text: 'Wider now', changes: [{ id: 'c', label: 'Title', where: 'Scene 1' }] }], onGoTo: tell }) },
   { of: 'talk-turns', at: '.pu-talk__reply', part: h(Talk, { turns: [{ kind: 'question', id: 'q', by: 'Helper', text: 'Which one?', replies: ['This', 'That'] }], onReply: tell }) },
+  { of: 'chat-button', at: '.pu-chatbutton', part: h(ChatButton, { onPress: tell }) },
+  { of: 'chat-list', at: '.pu-chatlist__new', part: h(ChatList, { chats: [{ id: 'a', title: 'The harbour', group: 'g' }], groups: [{ id: 'g', label: 'Today' }], onOpen: tell, onNew: tell }) },
+  { of: 'chat-parts', at: '.pu-chat__title', part: chat('floating') },
+  { of: 'chat-parts', at: '.pu-chat__line', part: chat('folded') },
   { of: 'composer', at: '.pu-composer__send', part: h(Composer, { onSend: tell }) },
   { of: 'suggestions', at: '.pu-suggestions__chip', part: h(Suggestions, { items: [{ id: 'a', text: 'Make it slower' }], onPick: tell }) },
   { of: 'answerer-chip', at: 'button.pu-answerer', part: h(AnswererChip, { name: 'Helper', state: 'connected', sheet: 'Of the helper' }) },
