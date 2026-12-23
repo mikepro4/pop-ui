@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSheets, props, selectors, type Block } from '../../scripts/styles/css.ts';
-import { PRELUDE, blockOf } from '../../scripts/styles/contrast.ts';
+import { PRELUDE, arithmetic, blockOf, context, resolve } from '../../scripts/styles/contrast.ts';
 
 const sheets = loadSheets();
 const blocks = sheets.find((s) => s.file === 'components/colour.css')!.blocks;
@@ -33,6 +33,18 @@ test('a swatch is its scope’s size, its target at least the scope’s; the fie
   const wanted = { compact: ['16px', '16px', '132px', '12px'], comfortable: ['20px', '20px', '132px', '12px'], touch: ['44px', '24px', '180px', '44px'] } as const;
   for (const [scope, sizes] of Object.entries(wanted)) assert.deepEqual(names.map((n) => props(blockOf(sheets, PRELUDE[scope as keyof typeof wanted])).get(n)), sizes, scope);
   assert.equal(decl('.pu-colourpicker__strip', 'height'), 'max(24px, var(--pu-colourpicker-strip))', '24 px to hit where 12 are drawn');
+});
+
+test('a strip’s ends are half circles where it is no thicker than it is round; under a finger it has the part’s own corner', () => {
+  const strip = '.pu-colourpicker__strip::before';
+  assert.equal(decl(strip, 'border-radius'), 'calc(var(--pu-radius-lg) * 0.86)');
+  for (const [scope, pill] of [['compact', true], ['comfortable', true], ['touch', false]] as const) {
+    const map = context(sheets, 'dark', scope);
+    const px = (text: string): number => arithmetic(resolve(map, text).replace(/calc|px/g, ''));
+    assert.equal(px('var(--pu-colourpicker-strip)') <= 2 * px(decl(strip, 'border-radius')!), pill, scope);
+  }
+  assert.equal(decl(`.pu-colourpicker:not([data-touch]) ${strip}`, 'corner-shape'), 'round');
+  assert.equal(decl(strip, 'corner-shape'), undefined);
 });
 
 test('the puck is white in a dark ring; the field and the strips are the finger’s and read left to right in any page', () => {
