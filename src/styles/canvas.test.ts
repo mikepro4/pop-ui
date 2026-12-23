@@ -28,6 +28,13 @@ test('the ring is the keyboard’s: none where a press has brought it, in a cont
   assert.equal(decl(selection, '.pu-selection', 'outline', true), 'var(--pu-selection-line) solid Highlight');
 });
 
+test('the ink round a locked thing has the ground of its theme outside it, so that no picture is of its colour: one, and each of several', () => {
+  assert.equal(decl(selection, '.pu-selection[data-locked]', 'box-shadow'), '0 0 0 var(--pu-selection-line) var(--pu-ink-3), 0 0 0 calc(var(--pu-selection-line) + 1px) var(--pu-ground)');
+  assert.deepEqual(['.pu-selection__lines[data-locked]', '.pu-selection__ground'].map((one) => decl(selection, one, 'stroke')), ['var(--pu-ink-3)', 'var(--pu-ground)']);
+  assert.deepEqual(['.pu-selection__lines[data-locked]', '.pu-selection__ground'].map((one) => decl(selection, one, 'stroke', true)), ['GrayText', 'Canvas']);
+  assert.equal(decl(selection, '.pu-selection__ground', 'stroke-width'), '2px');
+});
+
 test('a size and an angle read left to right in any page, and words of the application’s own by their letters', () => {
   assert.equal(decl(selection, '.pu-selection__readout', 'direction'), 'ltr');
   assert.equal(decl(selection, '.pu-selection__readout', 'unicode-bidi'), 'plaintext');

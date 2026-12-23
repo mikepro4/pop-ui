@@ -9,9 +9,11 @@ import type { Drawn } from './canvas-surface.ts';
 export type MarkParts = {
   /** The box: what stands on it is placed in it by the stylesheet. */
   box: HTMLElement | null;
-  /** Lines round things: of each of several, in the box's own pixels; and of the locked ones among them, in the area's. */
+  /** Lines round things: of each of several, in the box's own pixels; and of the locked ones among them, in the area's, with
+   *  the ground that stands round those. */
   each?: SVGPathElement | null;
   still?: SVGPathElement | null;
+  ground?: SVGPathElement | null;
   readout?: HTMLElement | null;
 };
 
@@ -33,9 +35,9 @@ const EDGE = 4;
 /** Hundredths of a pixel, and never minus nothing. */
 const short = (n: number): number => Math.round(n * 100) / 100 + 0;
 
-/** A line round a box as it is drawn, half a pixel out of it: one that is a pixel wide lies wholly outside. */
-export function lineRound(box: Box): string {
-  const corners = cornersOf({ ...box, x: box.x - 0.5, y: box.y - 0.5, w: box.w + 1, h: box.h + 1 });
+/** A line round a box as it is drawn, half as far out of it as it is wide: it lies wholly outside. */
+export function lineRound(box: Box, wide = 1): string {
+  const corners = cornersOf({ ...box, x: box.x - wide / 2, y: box.y - wide / 2, w: box.w + wide, h: box.h + wide });
   return `M${corners.map(({ x, y }) => `${short(x)} ${short(y)}`).join('L')}Z`;
 }
 
@@ -74,7 +76,7 @@ export function createMarks(parts: () => MarkParts): (now: Drawn, drawing: MarkD
   let lines: { boxes: Boxes; of: Box; scale: number; d: string } | null = null;
 
   return (now, { box, sizes, each, still = [], words, knob }) => {
-    const { box: el, each: eachPath, still: stillPath, readout } = parts();
+    const { box: el, each: eachPath, still: stillPath, ground, readout } = parts();
     const density = el?.ownerDocument.defaultView?.devicePixelRatio || 1;
     const px = box && drawnBox(box, now, density);
     if (box && px) {
@@ -90,7 +92,9 @@ export function createMarks(parts: () => MarkParts): (now: Drawn, drawing: MarkD
       lines = { ...each, scale: now.look.scale, d: d.join('') };
     }
     write(eachPath, 'each', (each && lines?.d) || '', line);
-    write(stillPath, 'still', still.map((one) => lineRound(drawnBox(one, now, density))).join(''), line);
+    const locked = still.map((one) => drawnBox(one, now, density));
+    write(stillPath, 'still', locked.map((one) => lineRound(one)).join(''), line);
+    write(ground, 'ground', locked.map((one) => lineRound(one, 2)).join(''), line);
 
     const reach = px && reachOf(px, sizes, knob);
     const isSeen = words !== '' && reach !== null && reach.right > 0 && reach.left < now.area.width && reach.bottom > 0 && reach.top < now.area.height;

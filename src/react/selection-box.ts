@@ -130,13 +130,14 @@ type Parts = {
   group: RefObject<HTMLDivElement | null>;
   each: RefObject<SVGPathElement | null>;
   still: RefObject<SVGPathElement | null>;
+  ground: RefObject<SVGPathElement | null>;
   readout: RefObject<HTMLDivElement | null>;
 };
 
 /** What lives as long as the box does, outside React: its gestures, and where they draw it. */
 function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
   const { surface, presses } = kit;
-  const mark = createMarks(() => ({ box: parts.group.current, each: parts.each.current, still: parts.still.current, readout: parts.readout.current }));
+  const mark = createMarks(() => ({ box: parts.group.current, each: parts.each.current, still: parts.still.current, ground: parts.ground.current, readout: parts.readout.current }));
   let density: Density | null = null;
   let sizes = DESK_SIZES;
 
@@ -327,7 +328,7 @@ function Selection(props: SelectionBoxProps & { kit: CanvasKit }): JSX.Element {
   const words = useCanvasMessages();
   const snapper = useContext(SnapContext);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const parts: Parts = { group: useRef(null), each: useRef(null), still: useRef(null), readout: useRef(null) };
+  const parts: Parts = { group: useRef(null), each: useRef(null), still: useRef(null), ground: useRef(null), readout: useRef(null) };
   const { group } = parts;
   const touch = useTouchScope(() => group.current);
   const latest = useRef<Now>(null!);
@@ -394,7 +395,7 @@ function Selection(props: SelectionBoxProps & { kit: CanvasKit }): JSX.Element {
   return h(
     Fragment,
     null,
-    free.length && locked.length ? h('svg', { className: 'pu-selection__lines', 'data-locked': '', 'aria-hidden': true }, h('path', { ref: parts.still })) : null,
+    free.length && locked.length ? h('svg', { className: 'pu-selection__lines', 'data-locked': '', 'aria-hidden': true }, h('path', { ref: parts.ground, className: 'pu-selection__ground' }), h('path', { ref: parts.still })) : null,
     h(
       'div',
       {

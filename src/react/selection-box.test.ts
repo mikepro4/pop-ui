@@ -288,6 +288,8 @@ test('several are one box with a line round each; the locked ones among them hav
   assert.deepEqual([linesSeen(), linesSeen(true)], [2, 0]);
   p.change('photo', { locked: true });
   assert.deepEqual([boxSeen(), linesSeen(), linesSeen(true)], [{ x: 120, y: 130, w: 200, h: 50 }, 0, 1]);
+  const [ground, line] = Array.from(dom.document.querySelectorAll('.pu-selection__lines[data-locked] path'), (el) => el.getAttribute('d'));
+  assert.deepEqual([ground, line], ['M419 129L621 129L621 281L419 281Z', 'M419.5 129.5L620.5 129.5L620.5 280.5L419.5 280.5Z'], 'over a line of the ground, twice as wide');
   p.change('title', { locked: true });
   assert.deepEqual([boxSeen(), linesSeen(true), group().hasAttribute('data-locked')], [{ x: 120, y: 130, w: 500, h: 150 }, 0, true]);
 });

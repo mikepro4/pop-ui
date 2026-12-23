@@ -673,7 +673,6 @@ export const TOKENS = [
   '--pu-empty-type',
   '--pu-empty-tile',
   '--pu-palette-press',
-  '--pu-selection-colour',
   '--pu-selection-stand',
   '--pu-selection-across',
   '--pu-selection-down',
