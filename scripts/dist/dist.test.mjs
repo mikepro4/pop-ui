@@ -1067,8 +1067,8 @@ test('a chat says nothing of its own but its messages: no example of what to ask
     const { code } = await transform(read(f), { minify: true, format: 'esm' });
     return [...code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2] ?? '');
   };
-  // Words for a person begin with a capital or are two at least. A key's name does too, and a list of classes.
-  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|Arrow|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|Backspace|Delete|F\d*)$/.test(text);
+  // Words for a person begin with a capital or are two at least. A key's name does too, a list of classes, and a selector of fields.
+  const forReading = (/** @type {string} */ text) => /^\p{Lu}|^\p{L}+,? \p{L}/u.test(text) && !/^(use client|textarea, input.+|Arrow|pu-[\w -]+|(Arrow|Page)(Up|Down|Left|Right)|Home|End|Tab|Enter|Esc(ape)?|Backspace|Delete|F\d*)$/.test(text);
   const words = await written('react/chat-messages.js');
   assert.ok(words.filter(forReading).length > 60, 'they are found where they are');
   // (chat-keys.js names a key for the developer who gave two things one.)
