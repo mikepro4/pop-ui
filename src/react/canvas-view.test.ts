@@ -19,7 +19,7 @@ import { FIT, type View } from './frame-view.ts';
 import { endKey } from './layers.ts';
 import { MessagesProvider } from './messages-provider.ts';
 import { Popover } from './popover.ts';
-import { useKeys } from './use-keys.ts';
+import { useKeys, useQuietKeys } from './use-keys.ts';
 
 useTestClock();
 let laid: ReturnType<typeof layArea>;
@@ -523,6 +523,21 @@ test('the window\'s keys: one bound with useKeys is the binding\'s, whenever it 
   assert.deepEqual(heard, ['first', 'first plays']);
   const field = dom.document.querySelector('.typed')!;
   assert.deepEqual([typed(field, '0', { metaKey: true }), typed(field, '=', { metaKey: true }), typed(field, ' '), heard.length], [false, false, false, 2], 'the browser\'s own there');
+});
+
+test('the window\'s keys are quiet with all that is bound there, but for those that are let through; the keys within the picture are not', async () => {
+  const Quiet = ({ but }: { but: string[] }): ReactNode => (useQuietKeys(but), h('div', { className: 'player', tabIndex: 0 }));
+  for (const [keys, but, views, plays] of [['window', [], 0, 0], ['window', ['⌘ 0', 'Space'], 1, 1], ['within', [], 2, 1]] as const) {
+    let played = 0;
+    const told = stage({ keys, onSpace: () => void (played += 1), beside: h(Quiet, { but: [...but] }) });
+    const at = keys === 'window' ? dom.document.querySelector('.player')! : areaOf();
+    await press(at, '0', { metaKey: true });
+    await press(at, '1', { shiftKey: true });
+    await press(at, ' ');
+    assert.deepEqual([told.views.length, played], [views, plays], `${keys}, ${but}`);
+    cleanup();
+    dom.document.documentElement.setAttribute('data-os', 'mac');
+  }
 });
 
 test('an input method keeps its keys, and a drag is not zoomed away', async () => {

@@ -32,6 +32,7 @@ import { askKeys } from './match-keys.ts';
 import { controlAt, typedFieldAt } from './menu-host.ts';
 import { placeOf, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, useBrowserLayoutEffect, warnOnce } from './parts.ts';
+import { isHushed } from './quiet-keys.ts';
 import { Skeleton } from './skeleton.ts';
 import { useLongPress, type LongPressAt } from './use-long-press.ts';
 import { useLatest } from './use-pointer-drag.ts';
@@ -248,7 +249,9 @@ function CanvasViewArea(props: CanvasViewProps): JSX.Element {
     const target = event.target as Element;
     const doc = area.current?.ownerDocument;
     if (!doc || event.defaultPrevented || typedFieldAt(target)) return;
-    const is = askKeys(event, doc);
+    const asked = askKeys(event, doc);
+    // In the window they are quiet with all that is bound there (useQuietKeys).
+    const is = (name: string): boolean => asked(name) && !(keys === 'window' && isHushed(doc, name));
     const act = is('Space') ? (controlAt(target) ? null : () => (event.repeat || space.current || !doc.defaultView ? undefined : holdSpace(doc.defaultView))) : keyOf(is);
     if (!act) return;
     // Its own even where it does nothing: the browser would zoom the page, or scroll it.
