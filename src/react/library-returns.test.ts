@@ -5,11 +5,12 @@ import { dom } from './dom.test-helper.ts';
 import { active, all, BOXES, field, got, heights, key, Page, q, RINGS, room, scroller, scrollTo, tile, type, watchedSizes, type Got, type Props } from './library-page.test-helper.ts';
 import { cleanup, fire, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
-import { afterEach, test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h, useState, type ReactNode } from 'react';
 import type { LibraryItem } from './library-browser.ts';
 
+beforeEach(() => dom.document.documentElement.setAttribute('data-os', 'mac'));
 afterEach(cleanup);
 
 /** The page's boxes (two groups, no heads) and rings; `late`: the boxes come once `come` is called, each time. */

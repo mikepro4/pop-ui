@@ -1697,6 +1697,7 @@ test('a layer’s own icon stands in the place of its kind’s: on its row, on t
   };
   assert.equal(sign(await down()), true);
   cleanup();
+  dom.document.documentElement.setAttribute('data-os', 'mac');
   mount(h(Host, { got: heard(), nodes: nodes(), more: { defaultOpen: ['G'] } }));
   assert.equal(sign(rowEl('G')), false);
   press(rowEl('a')!, 'f', { metaKey: true }, 'KeyF');

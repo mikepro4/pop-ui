@@ -264,6 +264,10 @@ const RULE: GridRule = {
   gap: { large: 12, dense: 8, list: 12, compact: 8, small: 8 },
 };
 const VIEWS = ['large', 'dense', 'list'] as const;
+/** The keys of a thing, as keys are written: ⇧ may still be down from ⇧ ↵, which adds and stays, for the next one. */
+const ADDS = '↵ ⇧ ↵';
+const SPACE = 'Space ⇧ Space';
+const WALKS = '← → ↑ ↓ Home End ⇧ ← → ↑ ↓ Home End';
 /** Nothing chosen in any filter: each stands at its first option. */
 const NOTHING: Readonly<Record<string, string>> = {};
 /** What is chosen where the consumer leaves it to the browser, by kind: its group, and the option of each filter. */
@@ -1234,7 +1238,6 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const p = latest.current.props;
     const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
-    const mod = event.metaKey || event.ctrlKey;
     if (event.key === 'Escape' && (b.form === 'popover' || touch)) {
       // A list or a menu opened from the browser is over it: this Esc is that one's.
       if (!isCovered(event.currentTarget) && escape()) {
@@ -1257,7 +1260,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     }
     if (isTyping(event.target)) {
       // ↓ from the search goes to the tiles; in a field of the consumer's (the foot's) it is that field's.
-      if (event.key === 'ArrowDown' && event.target === field.current && current) {
+      if (event.target === field.current && current && is('↓')) {
         event.preventDefault();
         moveTo(current);
       }
@@ -1272,13 +1275,17 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
       }
       return;
     }
+    const likes = p.onLike !== undefined && is('⌘ ↵');
+    const enter = likes || is(ADDS);
+    const enters = (item: T): void => (likes ? p.onLike!(item) : add(item, event.shiftKey, event));
+    const space = is(SPACE);
     if (details && open) {
       const on = event.target as Element;
       if (detailsEl.current?.contains(on) && ownKey(open, event, is)) return;
       // A slider in the page (a before and after) has the arrows and no use for these two; ↵ on a look chosen adds it.
       const its = on === detailsEl.current ? 'page' : detailsEl.current?.contains(on) ? on.getAttribute('role') : null;
-      const pressed = event.key === ' ' || event.key === 'Enter';
-      const ours = its === 'page' || its === 'slider' || (its === 'radio' && event.key === 'Enter');
+      const pressed = enter || space;
+      const ours = its === 'page' || its === 'slider' || (its === 'radio' && enter);
       if (pressed && !ours) return;
       const action = p.actions?.(open).find((a) => a.keys !== undefined && is(a.keys, a.otherKeys));
       const marks = is('B') && onBookmark !== undefined;
@@ -1293,14 +1300,12 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         bookmark(open);
         return;
       }
-      if (event.key === ' ') {
-        if (plays(open) && !event.shiftKey) heard.press(open);
-        else back();
-      } else if (mod && p.onLike) p.onLike(open);
-      else add(open, event.shiftKey, event);
+      if (enter) enters(open);
+      else if (plays(open) && !event.shiftKey) heard.press(open);
+      else back();
       return;
     }
-    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key);
+    const arrow = is(WALKS);
     if (event.target === grid.current) {
       // The grid has the keys itself while it has no tile to give them to.
       if (!arrow || !current) return;
@@ -1312,13 +1317,11 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
     const itemId = tile?.getAttribute('data-item');
     const item = itemId ? itemOf(itemId) : undefined;
     if (!item || !tile || ownKey(item, event, is)) return;
-    if (event.key === 'Enter') {
+    if (enter) {
       event.preventDefault();
       // Held, it adds once.
-      if (event.repeat) return;
-      if (mod && p.onLike) p.onLike(item);
-      else add(item, event.shiftKey, event);
-    } else if (event.key === ' ') {
+      if (!event.repeat) enters(item);
+    } else if (space) {
       event.preventDefault();
       if (event.repeat) return;
       if (plays(item) && !event.shiftKey) heard.press(item);
@@ -1339,8 +1342,10 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
    *  chips. (1 to 9 reach the first nine from anywhere.) */
   const onRail = (event: ReactKeyboardEvent<HTMLElement>): void => {
     const at = kinds.findIndex((k) => k.id === kind);
-    const to = { ArrowUp: Math.max(0, at - 1), ArrowDown: Math.min(kinds.length - 1, at + 1), Home: 0, End: kinds.length - 1 }[event.key];
-    if (to === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
+    const last = kinds.length - 1;
+    const is = askKeys(event.nativeEvent, event.currentTarget.ownerDocument);
+    const to = is('↑') ? Math.max(0, at - 1) : is('↓') ? Math.min(last, at + 1) : is('Home') ? 0 : is('End') ? last : -1;
+    if (to < 0) return;
     event.preventDefault();
     if (to !== at) chooseKind(kinds[to]!.id);
     event.currentTarget.querySelectorAll('button')[to]!.focus();
