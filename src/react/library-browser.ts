@@ -43,7 +43,7 @@ import { Button } from './button.ts';
 import { HOLD_MOST } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
 import { followScope, isRtl } from './float.ts';
-import { focusables, focusIsIn, inItsPlace, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
+import { focusIsIn, holdTab, inItsPlace, leaveFocus, rememberOpener, returnFocus, type Opener } from './focus.ts';
 import { nextGesture } from './gesture.ts';
 import { swallowNextClick } from './hold.ts';
 import { IconButton } from './icon-button.ts';
@@ -499,26 +499,10 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       if (focusIsIn(doc, el)) returnFocus(doc, opener);
     };
   }, []);
-  // ⇥ is held inside, as in every modal layer: past the last stop to the first, before the first to the last. In what
-  // is opened from it (a menu, a list, an overlay of the consumer's), ⇥ is that one's.
-  const holdTab = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const el = sheet.current;
-    if (event.key !== 'Tab' || !el) return;
-    const list = focusables(el);
-    const first = list[0];
-    const last = list[list.length - 1];
-    const at = el.ownerDocument.activeElement;
-    if (!first || !last) {
-      event.preventDefault();
-      return;
-    }
-    if (!event.shiftKey && (at === last || at === el || !el.contains(at))) {
-      event.preventDefault();
-      first.focus();
-    } else if (event.shiftKey && (at === first || at === el || !el.contains(at))) {
-      event.preventDefault();
-      last.focus();
-    }
+  // ⇥ is held inside, as in every modal layer. In what is opened from it (a menu, a list, an overlay of the consumer's), ⇥
+  // is that one's.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (sheet.current) holdTab(event, sheet.current);
   };
   const body = createElement(
     'div',
@@ -539,7 +523,7 @@ function Over<T extends LibraryItem>(o: OverProps<T>): JSX.Element {
       { className: 'pu-librarybrowser__room' },
       createElement(
         'div',
-        { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, ...ownEvents({ onKeyDown: holdTab }) },
+        { ref: sheet, className: 'pu-librarybrowser__sheet', role: 'dialog', 'aria-modal': true, 'aria-label': o.name, tabIndex: -1, ...ownEvents({ onKeyDown }) },
         createElement(Browse<T>, { props: o.props, words: o.words, touch: false, form: 'window', low: false, title: null, close: o.close, chosen: o.chosen, escapeRef }),
       ),
     ),

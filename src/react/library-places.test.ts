@@ -3,6 +3,7 @@
 // browser opens; where the grid starts when the kind, the group or the view changes, and the tile in hand; heads of
 // unequal height, dense and compact groups; a hundred thousand items. What is pressed: library-presses.test.ts.
 import { dom, turkishBrowser } from './dom.test-helper.ts';
+import { focusables } from './focus.ts';
 import { BOXES, KINDS, Page, RINGS, active, all, chips, chosen, field, got, heights, inView, item, key, q, room, scrollTo, scroller, tile, type, watchedSizes, type Props } from './library-page.test-helper.ts';
 import { cleanup, mount, press, typeKey } from './render.test-helper.ts';
 import { same } from './safe-assert.test-helper.ts';
@@ -276,6 +277,15 @@ test('a kind with nothing there yet: the grid keeps the keys, and gives them to 
   assert.equal(q('[role="grid"]')!.getAttribute('data-view'), 'dense', 'its keys are heard');
   m.render(h(Page, { got: g, more: { kind: 'rings', items: RINGS } }));
   same(active(), tile('rings-1'));
+});
+
+test('⇥ from the grid that holds the keys with no stop after it goes to the first of the window, never out of it', () => {
+  const m = mount(h(Page, { got: got() }));
+  typeKey(field(), 'ArrowDown');
+  m.render(h(Page, { got: got(), more: { kind: 'rings', items: [], loading: true } }));
+  same(active(), q('[role="grid"]'));
+  assert.ok(key(active()!, 'Tab').defaultPrevented);
+  same(active(), focusables(q('.pu-librarybrowser__sheet')!)[0]);
 });
 
 test('another view keeps the tile in hand, in hand and in view, again and again; with none it starts at the top', () => {

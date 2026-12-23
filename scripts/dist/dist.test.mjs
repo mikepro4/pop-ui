@@ -577,8 +577,10 @@ test('choosing by looking, from dist: the parts render on a server, and each is 
     // list of every group (Select), the filters and the views in one well (Segmented): 50817. With what it says and lets
     // go where nothing is there: 51436.
     // With things that are heard, a page of details with more in it, what cannot be added now, a kind's own controls: 54445;
-    // with one's own things, renamed in their place by the rule a layer's name is kept by, and deleted: 56395.
-    LibraryBrowser: 57000,
+    // with one's own things, renamed in their place by the rule a layer's name is kept by, and deleted: 56395. With a sheet
+    // fitted to its lines and layers that tell the toasts of themselves, groups under headings and a place come back to:
+    // 57330. Its ceiling is held close over that, not a tenth.
+    LibraryBrowser: 57900,
     // Two pictures and the line between them: the drag, its keys and the words of choosing by looking: 5111 measured.
     BeforeAfter: 5600,
     // A place on the stack of floating parts, for an overlay of the application's own: 1711 measured. With the focus
