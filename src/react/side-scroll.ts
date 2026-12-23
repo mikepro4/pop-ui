@@ -43,12 +43,16 @@ export function showWhole(box: HTMLElement, item: Element, fade: string): void {
 }
 
 /** Marks a row that holds more than its room (`data-over`: a fade then stands at its end), while `on`: as it is drawn, as
- *  its things change (`deps`) and as it changes size. */
+ *  its things change (`deps`) and as it changes size. A row that had room for all of it, or was out of sight, was at its
+ *  end, and may not be now. */
 export function useOverflow(row: RefObject<HTMLElement | null>, on: boolean, deps: DependencyList): void {
   useBrowserLayoutEffect(() => {
     const box = row.current;
     if (!box || !on) return;
-    const over = (): void => void box.toggleAttribute('data-over', overflows(box));
+    const over = (): void => {
+      box.toggleAttribute('data-over', overflows(box));
+      markEnd(box);
+    };
     over();
     const stop = watchSize([box], over);
     return () => {

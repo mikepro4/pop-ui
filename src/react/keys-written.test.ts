@@ -14,6 +14,8 @@ import { Card } from './card.ts';
 import { ChoiceTurn } from './choice-turn.ts';
 import { ColourPicker } from './colour-picker.ts';
 import { ColourValue } from './colour-value.ts';
+import { Chat } from './chat.ts';
+import { ChatList } from './chat-list.ts';
 import { Composer } from './composer.ts';
 import { CommandPalette } from './command-palette.ts';
 import { Confirm } from './confirm.ts';
@@ -67,6 +69,8 @@ const NO_MENUS = defineMenus({ commands: { none: { label: 'None', run: noop } },
 const marked = (): ReactNode =>
   h(Timeline, { length: 2.4, fps: 24, time: 1, onTime: noop, rows: [{ kind: 'track', ...TRACKS[0]! }], onKeysCommit: noop, children: [h(Timeline.Ruler, { key: 'r' }), h(Markers, { key: 'm', markers: [{ id: 'm', t: 1.5, name: 'Lands' }], onMarkersCommit: noop, workArea: { from: 0.5, to: 1 }, onWorkAreaCommit: noop })] } as never);
 const FILM = { scenes: ['a', 'b', 'c'].map((id, i) => ({ id, name: `Scene ${id}`, seconds: 2 + i })), open: 'b', acts: [{ id: 'one', name: 'One', first: 'a', last: 'b' }], onOpen: noop, onAdd: noop, onRename: noop, onDuplicate: noop, onRemove: noop, onSplit: noop, onLengthCommit: noop, onOrderCommit: noop };
+const CHATS = { chats: [{ id: 'a', title: 'Opening', group: 'today' }, { id: 'b', title: 'Ending', group: 'today' }], groups: [], onOpen: noop, onNew: noop, onRename: noop, onDelete: noop, onPin: noop };
+const chat = (more: object = {}): ReactNode => h(Chat, { title: 'Opening', housing: 'floating', onHousing: noop, onLarge: noop, onPlace: noop, composer: h(Composer, { onSend: noop }), children: null, ...more } as never);
 
 type Stage = {
   part: string;
@@ -122,6 +126,21 @@ const STAGES: Stage[] = [
   { part: 'ScenesView, an act', files: ['scenes-view.ts'], menuOnly: true, at: 'button.pu-scenes__act', tree: () => h(ScenesView, FILM) },
   { part: 'Popover', files: ['popover.ts'], at: '#in', menu: 'none', tree: () => h(Popover, { label: 'P', title: 'P', open: true, children: h('button', { id: 'in', type: 'button' }) }) },
   { part: 'Inspector', files: ['inspector.ts'], at: '#row', menu: 'none', tree: () => h(Inspector, { subject: { kind: 'one', name: 'T' }, tabs: [{ id: 'a', label: 'A' }], tab: 'a', onTab: noop, search: { query: '', onQuery: noop }, children: h('button', { id: 'row', type: 'button' }) }) },
+  { part: 'Chat', files: ['chat.ts', 'chat-parts.ts'], at: '.pu-chat .pu-composer__input', menu: '.pu-chat__head', tree: () => chat() },
+  { part: 'Chat, folded', files: ['chat.ts', 'chat-parts.ts'], at: '.pu-chat .pu-composer__input', menu: 'none', tree: () => chat({ housing: 'folded', last: 'Done.' }) },
+  { part: 'Chat, folded to its button', files: ['chat-button.ts'], at: '.pu-chatbutton', menu: '.pu-chatbutton', tree: () => chat({ housing: 'folded', foldTo: 'button' }) },
+  {
+    part: 'ChatList',
+    files: ['chat-list.ts'],
+    at: '.pu-chatlist__field',
+    menu: '.pu-chatlist__row',
+    tree: () => h(ChatList, CHATS),
+    ready: () => {
+      const field = dom.document.querySelector<HTMLElement>('.pu-chatlist__field')!;
+      act(() => field.focus());
+      act(() => void field.dispatchEvent(new dom.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowDown' })));
+    },
+  },
   { part: 'Composer', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { defaultValue: 'words', onSend: noop }) },
   { part: 'Composer, while an answer is made', files: ['composer.ts'], at: '.pu-composer__input', menu: 'none', tree: () => h(Composer, { working: true, onStop: noop, onSend: noop }) },
   { part: 'Suggestions', files: ['suggestions.ts'], at: '.pu-suggestions__chip', tree: () => h(Suggestions, { items: [{ id: 'a', text: 'Do it' }], onPick: noop, onDraft: noop, onDismiss: noop }) },
