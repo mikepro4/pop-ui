@@ -4,6 +4,7 @@
 // The angle is the one it had at the press and what the hand has gone round since, as many times as it likes: 370° stays
 // 370°. A Mac never says that an arrow was let go of while ⌘ is down, so a step of ⌥ ⌘ ↑ is over when any of its keys is,
 // or when one is pressed again.
+import { flushSync } from 'react-dom';
 import { clean, type Point } from './canvas-math.ts';
 import type { CanvasKit } from './canvas-context.ts';
 import { cursorOf, type Grip } from './canvas-grips.ts';
@@ -74,6 +75,8 @@ export function createTurning({ surface, presses }: CanvasKit, turned: Turned): 
       return {
         cursor: cursor(grip),
         start(spot) {
+          // A step of the keys that has come since the press is over, and drawn, first.
+          flushSync(steps.leave);
           const held = turned.begin(presses.cancel);
           if (!held) return false;
           from = held.turn;

@@ -223,6 +223,46 @@ test('SelectionBox: a handle pressed while the keys have it is where they have l
     }
 });
 
+test('SelectionBox: an arrow that comes between a press and its travel is a step of its own; the drag begins where it left the thing', async () => {
+  const turning = { altKey: true, metaKey: true };
+  const WAYS = [
+    ['the thing', at(300, 220), [at(340, 220), at(380, 220)], 'ArrowDown', {}, ['Move', 'Move']],
+    ['a corner', at(600, 300), [at(640, 310), at(680, 320)], 'ArrowDown', {}, ['Move', 'Resize']],
+    ['the place outside a corner', ZONE, [round(MIDDLE, ZONE, 20), round(MIDDLE, ZONE, 40)], 'ArrowUp', turning, ['Turn', 'Turn']],
+    ['the thing, turned by the keys', at(300, 220), [at(340, 220), at(380, 220)], 'ArrowUp', turning, ['Turn', 'Move']],
+  ] as const;
+  for (const held of [false, true])
+    for (const consumer of ['E', 'C'] as const)
+      for (const [what, from, [there, end], name, how, labels] of WAYS) {
+        within.held = held;
+        const words = `${consumer}${held ? ', held' : ''}, ${what}`;
+        const p = mountPicture(consumer, TITLE);
+        await down(onPage(from));
+        await act(async () => key(group(), 'keydown', name, how));
+        await move(onPage(there));
+        // Let go of in the middle of the drag, it ends nothing of the hand's.
+        await act(async () => key(group(), 'keyup', name, how));
+        await move(onPage(end));
+        assert.deepEqual([p.commits.length, p.cancels.length], [1, 0], words);
+        await act(async () => pointer(areaOf(), 'pointerup', onPage(end).x, { y: onPage(end).y }));
+        await settle(p.probe);
+        const [first, second] = p.commits.map((c) => [c.from.boxes!.title, c.value.boxes!.title]);
+        assert.deepEqual([p.commits.map((c) => c.label), first?.[0], second?.[0]], [labels, box(200, 200, 400), first?.[1]], words);
+        cleanup();
+      }
+});
+
+test('SelectionBox: where a move and a turn have the same arrows (Ctrl Alt ↑), a turn begins where the arrow that is down has brought the thing', async () => {
+  for (const consumer of ['E', 'C'] as const) {
+    const p = mountPicture(consumer, TITLE, { os: 'windows' });
+    await act(async () => key(group(), 'keydown', 'ArrowRight'));
+    await press(group(), 'ArrowUp', { altKey: true, ctrlKey: true });
+    await act(async () => key(group(), 'keyup', 'ArrowRight'));
+    assert.deepEqual([p.commits.map((c) => c.label), p.boxOf('title')], [['Move', 'Turn'], box(201, 200, 400, 100, 1)], consumer);
+    cleanup();
+  }
+});
+
 test('SelectionBox: a press is on the things as the keys have left them, though the application is told only now', async () => {
   for (const consumer of CONSUMERS.filter((one) => one !== 'N')) {
     const p = mountPicture(consumer, TITLE);

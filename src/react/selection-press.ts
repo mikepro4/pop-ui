@@ -68,6 +68,7 @@ export function selectionTakers({ surface, presses, hand, turning, read, sizes, 
       start(spot) {
         from = spot.at;
         mark('pressed', null);
+        flushSync(leaveKeys);
         return hand.begin('resize', read().free, presses.cancel) !== null;
       },
       move(spot, gesture) {
@@ -181,6 +182,8 @@ export function selectionTakers({ surface, presses, hand, turning, read, sizes, 
         start:
           rule.drag &&
           (() => {
+            // An arrow may have come since the press: its step is over, and drawn, before the hand takes hold.
+            flushSync(leaveKeys);
             // What the press chose, unless the application has made something else of it.
             const { chosen: now } = read();
             return taken && hand.begin('move', sameIds(now, chosen) ? (rule.drag ?? []) : now, presses.cancel, mine()) !== null;
