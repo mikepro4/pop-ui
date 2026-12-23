@@ -4,7 +4,7 @@ import { dom, key, pointer } from './dom.test-helper.ts';
 import { attachedListeners } from './listeners.test-helper.ts';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guardHeldKey, guardSecondPress, pressOnce, SECOND_MS } from './second-press.ts';
+import { guardHeldKey, guardSecondPress, IN_FLIGHT_MS, pressOnce, SECOND_MS } from './second-press.ts';
 
 let under: HTMLButtonElement;
 let heard: string[];
@@ -23,10 +23,10 @@ afterEach(() => {
 
 const click = (x: number, y: number, detail = 1, type = 'click') => new dom.MouseEvent(type, { bubbles: true, cancelable: true, detail, clientX: x, clientY: y });
 /** A click somewhere on the page, and the guard after it. */
-function first(x = 100, y = 100): MouseEvent {
+function first(x = 100, y = 100, ms?: number): MouseEvent {
   const event = click(x, y);
   dom.document.body.dispatchEvent(event);
-  guardSecondPress(event);
+  guardSecondPress(event, ms);
   return event;
 }
 
@@ -43,6 +43,18 @@ test('the presses that follow quickly in the same place are stopped wherever the
   under.dispatchEvent(click(100, 100, 4));
   assert.deepEqual(heard, []);
   mock.timers.tick(SECOND_MS);
+  under.dispatchEvent(click(100, 100));
+  assert.deepEqual(heard, ['click']);
+});
+
+test('a part may count a shorter time, also from the last of a burst', () => {
+  first(100, 100, IN_FLIGHT_MS);
+  for (const detail of [2, 3]) {
+    mock.timers.tick(IN_FLIGHT_MS - 1);
+    under.dispatchEvent(click(100, 100, detail));
+  }
+  assert.deepEqual(heard, []);
+  mock.timers.tick(IN_FLIGHT_MS);
   under.dispatchEvent(click(100, 100));
   assert.deepEqual(heard, ['click']);
 });

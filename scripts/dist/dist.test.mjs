@@ -1018,6 +1018,44 @@ test('what is said, from dist: a talk with every kind of turn, its steps, its jo
   }
 });
 
+test('where one is, from dist: the side, its shell, the two bars and the scroll bars render on a server, and each is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['SideNav', 'SideNavShell', 'useSideNavShell', 'TabBar', 'ToolRail', 'Scrollbars', 'useSidewaysWheel']) assert.equal(typeof draft[name], 'function', name);
+  assert.ok(draft.SideNav.Shell === draft.SideNavShell, 'the dotted name is an alias of a named export');
+  const { PlusIcon } = await import(pathToFileURL(path.join(dist, 'icons/index.js')).href);
+  const places = [{ id: 'recent', label: 'Recent', icon: PlusIcon, href: '/recent' }, { id: 'drafts', label: 'Drafts', icon: PlusIcon, href: '/drafts', count: 12 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Scrollbars, { nonce: 'n' }),
+      h(draft.SideNavShell, {
+        side: h(draft.SideNav, { label: 'Studio', current: 'drafts', groups: [{ id: 'places', label: 'Places', items: places }] }),
+        phone: h(draft.TabBar, { items: places, value: 'drafts', onSelect() {} }),
+      }, 'main'),
+      h(draft.ToolRail, { label: 'Text tools', tools: [{ id: 'font', label: 'Font', icon: PlusIcon }], onPick() {} }),
+    ),
+  );
+  assert.match(html, /<script nonce="n">\(function\(\)/, 'the mark is made before anything under it is drawn');
+  assert.match(html, /<nav class="pu-sidenav__nav" aria-label="Studio">/);
+  assert.match(html, /<a class="pu-sidenav__item" href="\/drafts" aria-label="Drafts, 12" aria-current="page" data-place="drafts" tabindex="0">/);
+  assert.match(html, /<nav class="pu-tabbar" aria-label="Places">/);
+  assert.match(html, /<div role="toolbar" class="pu-toolrail" aria-label="Text tools" data-depth="0">/);
+  assert.doesNotMatch(html, /data-range|data-folded/, 'nobody knows the width there: the stylesheet does');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over: 36289, 2487,
+  // 12072, 12862, 1815 and 1525. The side carries the icon button and the menus with their sheet (26.1 kB by themselves),
+  // the count and the field of a name; the two bars the tooltip and the long press (7.5).
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  const ceilings = { SideNav: 39900, SideNavShell: 2740, TabBar: 13300, ToolRail: 14150, Scrollbars: 2000, useSidewaysWheel: 1680 };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
+  }
+});
+
 test('a chat says nothing of its own but its messages: no example of what to ask is built into any part, and a page without a chat carries none of its words', async () => {
   const { build, transform } = await import('esbuild');
   /** Every text written in a built file, comments taken out. @param {string} f */
@@ -1067,7 +1105,7 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over. Each
-  // carries parts the Timeline has too: beside a Timeline (87907) Beats add 1.5 kB and Markers 21.7, of which the fields
+  // carries parts the Timeline has too: beside a Timeline (88945) Beats add 1.6 kB and Markers 21.7, of which the fields
   // of their popover (ValueRow, TextField, Swatch) are 9.2.
   const ceilings = { Markers: 77300, Beats: 33600, 'Timeline, Markers, Beats': 117900, 'beatsIn, nearestBeat, offBeat': 500 };
   for (const [names, ceiling] of Object.entries(ceilings)) {
@@ -1075,6 +1113,51 @@ test('what stands on a timeline’s moments, from dist: markers, the span that l
     const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
     const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
     assert.ok(bytes < ceiling, `${names}: ${bytes} bytes gzip`);
+  }
+});
+
+test('the whole film, from dist: its scenes in a timeline and a map render on a server, a moment finds its place in Node, and each part is within its ceiling (React outside)', async () => {
+  const { createElement: h } = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const draft = await import(pathToFileURL(path.join(dist, 'draft/index.js')).href);
+  for (const name of ['ScenesView', 'Minimap', 'placeScenes', 'filmX', 'filmT', 'sceneHits']) assert.equal(typeof draft[name], 'function', name);
+  const scenes = [{ id: 'a', name: 'The harbour', seconds: 4 }, { id: 'b', name: 'Out at sea', seconds: 0.2 }, { id: 'c', name: 'Home', seconds: 12 }];
+  const html = renderToString(
+    h('div', null,
+      h(draft.Timeline, { length: 4, fps: 24, time: 1, onTime() {}, rows: [] },
+        h(draft.ScenesView, { scenes, open: 'a', onOpen() {}, acts: [{ id: 'one', name: 'Away', first: 'a', last: 'b' }] }, h(draft.Minimap)),
+        h(draft.Timeline.Transport, { playing: false, onPlay() {} }),
+      ),
+      h(draft.Minimap, { spans: [{ id: 'x', from: 0, to: 2 }], length: 8, view: { from: 2, to: 4 }, onView() {} }),
+    ),
+  );
+  assert.match(html, /role="listbox"[^>]*aria-label="Scenes"/);
+  assert.match(html, /role="option"[^>]*aria-label="Scene 2, Out at sea, 0.2 seconds"/);
+  assert.match(html, /aria-label="Away, 2 scenes, 4.2 seconds"/);
+  assert.ok(!html.includes('role="treegrid"'), 'in place of the rows');
+  assert.match(html, /role="slider"[^>]*aria-label="The whole length: press or drag to move the view"/);
+  const places = draft.placeScenes(scenes, 400);
+  assert.equal(places.widened, 1);
+  assert.ok(Math.abs(draft.filmT(scenes, places, draft.filmX(scenes, places, 4.1)) - 4.1) < 1e-9);
+  assert.deepEqual([...draft.sceneHits(scenes, 'home')], [3]);
+  const { build } = await import('esbuild');
+  const { gzipSync } = await import('node:zlib');
+  // Measured (esbuild 0.28.2, bytes gzip, each through the draft entry as one file); each ceiling a tenth over.
+  const ceilings = {
+    // The strip, its ruler, its acts, its hands and its words, 20 kB of it; the rest is the menu with its sheet of lines,
+    // the popover, a value and a text field for what a menu asks, the tooltip, the folded strip. 80330 measured; beside a
+    // Timeline, which holds most of those, 27000.
+    ScenesView: 88000,
+    // 11869 measured: the hand, the pinch and the trackpad's engines; beside a Timeline 4662.
+    Minimap: 12850,
+    // Where scenes stand, and nothing of React: 439 measured.
+    placeScenes: 485,
+  };
+  for (const [name, ceiling] of Object.entries(ceilings)) {
+    const entry = `import { ${name} } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default ${name};`;
+    const out = await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, minify: true, format: 'esm', write: false, external: ['react', 'react-dom'], logLevel: 'silent' });
+    const bytes = gzipSync(out.outputFiles[0]?.contents ?? new Uint8Array(), { level: 9 }).length;
+    assert.ok(bytes < ceiling, `${name}: ${bytes} bytes gzip`);
   }
 });
 
@@ -1094,7 +1177,7 @@ test('the command palette, from dist: how well a row answers is a sum that a ser
   const { gzipSync } = await import('node:zlib');
   const ceilings = {
     scorePaletteItem: 2250,
-    // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel: 49791
+    // Dialog, Chips, the keys and a menu, which are 41226 together, and over them the finding, the sources and the panel: 51523
     // measured. Its ceiling is held close over that, not a tenth.
     CommandPalette: 52500,
   };

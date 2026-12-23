@@ -122,8 +122,9 @@ function Ring(props: { share: number }): JSX.Element {
 }
 
 /** The rename field: the name in place, chosen whole; ↵, leaving or a press elsewhere keeps it, Esc puts it back, and so
- *  does an empty name unless an empty one is a name too. */
-export function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
+ *  does an empty name unless an empty one is a name too. (Not part of the package's API: a colour of a palette and a place
+ *  of the side are renamed in it too, the last under a class of its own.) */
+export function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; className?: string; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const ended = useRef(false);
   /** Told by a press elsewhere, with nothing typed since: all that is left to tell is that the field was left. */
@@ -165,7 +166,7 @@ export function RenameField(props: { name: string; label: string; empty: 'cancel
   );
   return h('input', {
     ref: input,
-    className: 'pu-layerrow__field',
+    className: props.className ?? 'pu-layerrow__field',
     defaultValue: props.name,
     dir: 'auto',
     'aria-label': props.label,

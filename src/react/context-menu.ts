@@ -310,6 +310,10 @@ type Provider = MenuHost & {
 
 const ProviderContext = createContext<Provider | null>(null);
 
+/** Right clicks, and presses of the menu key, that a part of ours has left to the browser: a provider, which answers once all
+ *  others have heard them, opens nothing. */
+export const leftToBrowser = new WeakSet<Event>();
+
 /** A contextmenu this soon after the keyboard opened a menu, or after a hold did, is the same request. */
 const SWALLOW_MS = 400;
 const HOLD_MS = 450;
@@ -528,7 +532,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       // A right click stopped at once (stopImmediatePropagation) before ours on its element is not heard: the browser's
       // own menu has opened by then and nothing can prevent it, so it is left to the browser (two menus would show).
       afterWalk(event, walks, false, () => {
-        if (mouse.defaultPrevented) return;
+        if (mouse.defaultPrevented || leftToBrowser.has(event)) return;
         // A finger's that nothing answers (on a control, on words) is the system's: not prevented.
         if (how === 'touch' && !resolve(target, 'touch')) return;
         event.preventDefault();
@@ -541,7 +545,7 @@ export function ContextMenuProvider(props: ContextMenuProviderProps): JSX.Elemen
       const at = (key.target as Element | null) ?? view.document.activeElement;
       if (!at || typeof at.closest !== 'function' || at.closest('[data-pu-menu]')) return;
       afterWalk(event, walks, true, () => {
-        if (key.defaultPrevented) return;
+        if (key.defaultPrevented || leftToBrowser.has(event)) return;
         event.preventDefault();
         keyedAt = now();
         open(at, undefined, 'keyboard');
