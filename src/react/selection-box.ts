@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
 import { CanvasContext, OverPicture, type CanvasKit } from './canvas-context.ts';
 import { DESK_SIZES, gripSizes } from './canvas-grips.ts';
@@ -203,7 +204,7 @@ function createSelection(kit: CanvasKit, now: () => Now, parts: Parts) {
   let from: { turn: number; about: Point } = { turn: 0, about: { x: 0, y: 0 } };
   const turning = createTurning(kit, {
     begin(stop) {
-      moves.leave();
+      flushSync(moves.leave);
       const { free, turnBy } = now();
       const held = hand.begin('turn', free, stop, mine());
       return held && (from = { turn: (held.ids.length === 1 && held.box.turn) || 0, about: turnBy.pivot ?? middleOf(held.box) });
