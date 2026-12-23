@@ -33,11 +33,12 @@ export function scrollerRound(element: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-/** Brings `row` whole into the view of `box`, as little as it takes. */
-export function showRow(box: HTMLElement | null, row: HTMLElement): void {
+/** Brings `row` whole into the view of `box`, as little as it takes, with `round` px round it for what is drawn there. */
+export function showRow(box: HTMLElement | null, row: HTMLElement, round = 0): void {
   if (!box) return;
   const view = box.getBoundingClientRect();
   const at = row.getBoundingClientRect();
-  if (at.top < view.top) box.scrollTop -= view.top - at.top;
-  else if (at.bottom > view.bottom) box.scrollTop += Math.min(at.bottom - view.bottom, at.top - view.top);
+  const [top, bottom] = [at.top - round, at.bottom + round];
+  if (top < view.top) box.scrollTop -= view.top - top;
+  else if (bottom > view.bottom) box.scrollTop += Math.min(bottom - view.bottom, top - view.top);
 }

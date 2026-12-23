@@ -121,7 +121,7 @@ function Ring(props: { share: number }): JSX.Element {
 
 /** The rename field: the name in place, chosen whole; ↵, leaving or a press elsewhere keeps it, Esc puts it back, and so
  *  does an empty name unless an empty one is a name too. */
-function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
+export function RenameField(props: { name: string; label: string; empty: 'cancel' | 'commit'; onEnd(name: string | null, held?: boolean): void }): JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const ended = useRef(false);
   /** Told by a press elsewhere, with nothing typed since: all that is left to tell is that the field was left. */

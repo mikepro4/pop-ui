@@ -2,7 +2,7 @@
 // What both forms of a menu share, the desk's list (menu.ts) and the phone's sheet of lines (menu-sheet.ts): the
 // lines' types, which lines can act, and the typeahead. Kept apart so that each form is a file of its own and neither
 // imports the other's.
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 export type MenuItem = {
   id: string;
@@ -35,29 +35,54 @@ export const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry
 /** Whether a line cannot act: disabled, with or without its reason. */
 export const isOff = (item: MenuItem): boolean => item.disabled !== undefined && item.disabled !== false;
 
+/** Letters that seek a name: the place of the line one goes to, or -1. */
+export type Seek = {
+  (letter: string, labels: readonly (string | null)[], from: number): number;
+  /** ⌫ straight after them takes back the last. False where none was typed, or taken back, a moment ago: the key is another's. */
+  back(): boolean;
+  stop(): void;
+};
+
 /**
  * Typeahead as a small buffer: each letter is added to it and it empties itself TYPEAHEAD_MS after the last one. A
  * word is looked for from the line in hand; one letter, or the same letter typed again and again, from the line after
  * it, so pressing it again walks through the lines it starts.
  */
-export function useTypeahead(): (letter: string, labels: readonly (string | null)[], from: number) => number {
-  const buffer = useRef({ letters: '', clear: undefined as ReturnType<typeof setTimeout> | undefined });
-  useEffect(() => () => clearTimeout(buffer.current.clear), []);
-  return useCallback((letter, labels, from) => {
-    const b = buffer.current;
-    clearTimeout(b.clear);
-    b.letters += letter.toLowerCase();
-    b.clear = setTimeout(() => {
-      b.letters = '';
-    }, TYPEAHEAD_MS);
-    const first = b.letters.charAt(0);
-    const oneLetter = [...b.letters].every((c) => c === first);
-    const word = oneLetter ? first : b.letters;
-    const start = oneLetter ? from + 1 : Math.max(from, 0);
-    for (let step = 0; step < labels.length; step += 1) {
-      const index = (start + step) % labels.length;
-      if (labels[index]?.toLowerCase().startsWith(word)) return index;
-    }
-    return -1;
-  }, []);
+export function useTypeahead(): Seek {
+  const [seek] = useState((): Seek => {
+    let letters = '';
+    let clear: ReturnType<typeof setTimeout> | undefined;
+    const stop = (): void => {
+      clearTimeout(clear);
+      clear = undefined;
+      letters = '';
+    };
+    const hold = (now: string): void => {
+      clearTimeout(clear);
+      clear = setTimeout(stop, TYPEAHEAD_MS);
+      letters = now;
+    };
+    const find = (letter: string, labels: readonly (string | null)[], from: number): number => {
+      // A space goes on with a name, and begins none.
+      if (letter === ' ' && !letters) return -1;
+      hold(letters + letter.toLowerCase());
+      const first = letters.charAt(0);
+      const oneLetter = [...letters].every((c) => c === first);
+      const word = oneLetter ? first : letters;
+      const start = oneLetter ? from + 1 : Math.max(from, 0);
+      for (let step = 0; step < labels.length; step += 1) {
+        const index = (start + step) % labels.length;
+        if (labels[index]?.toLowerCase().startsWith(word)) return index;
+      }
+      return -1;
+    };
+    const back = (): boolean => {
+      if (!clear) return false;
+      if (letters) hold(letters.slice(0, -1));
+      return true;
+    };
+    return Object.assign(find, { back, stop });
+  });
+  useEffect(() => seek.stop, [seek]);
+  return seek;
 }

@@ -76,7 +76,7 @@ const sameColour = (a: LinkedColour, b: LinkedColour): boolean => a.value === b.
  * The next copy or paste the browser makes of a key just pressed, wherever it says it happened (with no text chosen it
  * is told to the body, not to the field): the clipboard without asking for leave to read it. Let go of at the key's end.
  */
-function onClipboard(doc: Document, kind: 'copy' | 'paste', take: (event: ClipboardEvent) => void): void {
+export function onClipboard(doc: Document, kind: 'copy' | 'paste', take: (event: ClipboardEvent) => void): void {
   const heard = (event: Event): void => {
     off();
     event.preventDefault();

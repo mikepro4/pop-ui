@@ -31,6 +31,7 @@ import { LayersRail } from './layers-rail.ts';
 import { LibraryBrowser } from './library-browser.ts';
 import { Lights } from './lights.ts';
 import { ListItem } from './list-item.ts';
+import { Palette } from './palette.ts';
 import { Panel } from './panel.ts';
 import { PictureField } from './picture-field.ts';
 import { RestOptions } from './rest-options.ts';
@@ -111,6 +112,7 @@ const TOAST = (): ReactNode => h(Toaster, null, h(Says));
 const SPRING = (): ReactNode => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop });
 const STAGGER = { value: { gap: 0.04, order: 'forward', pace: 'linear' }, count: 5, onCommit: noop } as const;
 const BARS = (): ReactNode => h(StaggerPad, STAGGER);
+const COLOURS = { label: 'Own', value: [{ id: 'a', name: 'Sky', value: '#3cb4c8', group: 'Own' }], onCommit: noop };
 const STAGES: Stage[] = [
   { part: 'BezierPad', file: 'bezier-pad.ts', on: '.pu-bezierpad__handle', tree: () => h(BezierPad, { ease: 'out', onCommit: noop }) },
   { part: 'Card', file: 'card.ts', on: '.pu-card__press', tree: () => h(Card, { name: 'Own', picture: () => null, onOpen: noop, onRename: noop }) },
@@ -148,6 +150,9 @@ const STAGES: Stage[] = [
   { part: 'Lights, one in their list', file: 'lights.ts', on: '.pu-lights__name', keys: null, tree: LIGHTS },
   { part: 'Lights, the strength of one', file: 'lights.ts', on: '.pu-lights__amount .pu-value', keys: '.pu-lights__amount [role="slider"]', tree: LIGHTS },
   { part: 'ListItem', file: 'list-item.ts', on: '.pu-listitem__row', tree: () => h(ListItem.List, { label: 'List', order: ['a'], onMove: noop, children: h(ListItem, { key: 'a', id: 'a', label: 'Own', onRemove: noop }) }) },
+  { part: 'Palette', file: 'palette.ts', on: '[role="option"]', keys: '.pu-palette__list', tree: () => h(Palette, { ...COLOURS, editable: true }) },
+  { part: 'Palette, a row of swatches', file: 'palette.ts', on: '[role="option"]', keys: '.pu-palette__list', tree: () => h(Palette, { ...COLOURS, layout: 'compact' }) },
+  { part: 'Palette with no menu, only read', file: 'palette.ts', on: '[role="option"]', keys: null, opens: 'row', right: 'none', tree: () => h(Palette, { ...COLOURS, menu: () => null }) },
   { part: 'Panel', file: 'panel.ts', on: '#ground', keys: '#own', tree: () => h(Panel, { id: 'own', title: 'Own', menu: LINES, children: h('div', { id: 'ground' }) }) },
   { part: 'PictureField', file: 'picture-field.ts', on: '.pu-picturefield__press', tree: () => h(PictureField, { label: 'Own', value: { name: 'boat.png' }, onChoose: noop, onRemove: noop }) },
   { part: 'RestOptions', file: 'rest-options.ts', on: '[data-option]', tree: () => h(RestOptions, { label: 'Options', options: [{ id: 'one', name: 'Own', why: 'Softer', picture: null }], onKeep: noop }) },
@@ -180,6 +185,7 @@ const STATES: Pick<Stage, 'part' | 'tree'>[] = [
   { part: 'Handle that is off', tree: () => h(Frame, { title: 'Picture' }, h(Handle, { ...HANDLE, disabled: true })) },
   { part: 'IconButton, a menu with no lines', tree: () => h(IconButton, { icon: Icon, label: 'Own', menu: [] }) },
   { part: 'Layers that only move', tree: () => h(Layers, { nodes: NODES, kinds: KINDS, selected: ['a'], onSelect: noop, onMove: noop } as never) },
+  { part: 'Palette whose colours only move', tree: () => h(Palette, { ...COLOURS, groups: [{ id: 'Own', name: 'Grounds' }, { id: 'b', name: 'Accents' }], editable: true, menu: () => [] }) },
   { part: 'Panel, a menu with no lines', tree: () => h(Panel, { id: 'own', title: 'Own', menu: [], children: null }) },
   { part: 'Section, a menu with no lines', tree: () => h(Section, { title: 'Own', menu: [], children: null }) },
   { part: 'SpringPad that is off', tree: () => h(SpringPad, { ease: 'spring(0.6, 0.3)', span: 0.3, onCommit: noop, disabled: 'Not now' }) },

@@ -118,7 +118,7 @@ export type { ColourOffers, ColourPickerProps } from '../react/colour-picker.ts'
 export type { PickFromScreen } from '../react/screen-pick.ts';
 export { ColourValue } from '../react/colour-value.ts';
 export type { ColourValueProps } from '../react/colour-value.ts';
-export { PaletteProvider, resolveColour, usePalette } from '../react/palette-context.ts';
+export { PaletteProvider, letGo, resolveColour, usePalette } from '../react/palette-context.ts';
 export type { LinkedColour, PaletteColour } from '../react/palette-context.ts';
 export { COLOUR_MESSAGES } from '../react/colour-messages.ts';
 export type { ColourMessages } from '../react/colour-messages.ts';
@@ -184,3 +184,10 @@ export { EmptyState } from '../react/empty-state.ts';
 export type { EmptyStateProps } from '../react/empty-state.ts';
 export { OVERLAYS_MESSAGES } from '../react/overlays-messages.ts';
 export type { OverlaysMessages } from '../react/overlays-messages.ts';
+// The consumer's named colours in a list: added, renamed, recoloured, put in order and deleted, each one act. Its words are
+// PALETTE_MESSAGES, replaced through MessagesProvider's `colour` with the other colour parts'.
+export { Palette } from '../react/palette.ts';
+export type { PaletteProps } from '../react/palette.ts';
+export type { PaletteGroup } from '../react/palette-context.ts';
+export { PALETTE_MESSAGES } from '../react/palette-messages.ts';
+export type { PaletteMessages } from '../react/palette-messages.ts';
