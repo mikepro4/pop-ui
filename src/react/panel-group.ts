@@ -25,6 +25,7 @@ import {
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
+import { useAsked } from './asked.ts';
 import { densityAt } from './density.ts';
 import { heldTo, lastStep, shapeAt, stepFor, type DockShape, type RoomOf } from './dock-room.ts';
 import { DockRailContext, DockRegisterContext, DockSlotContext, PANEL_MENU, type DockInfo, type DockSlot } from './dock-slot.ts';
@@ -82,8 +83,9 @@ export type GroupLink = {
   keys: Readonly<Record<string, string>>;
   /** Every change of the folds and sizes a group draws. */
   shapes(layout: PanelLayout): void;
-  /** A group registers how to fold each of its panels, so a key of the shell can. */
-  folders: Map<string, (folded: boolean) => void>;
+  /** A group registers each of its panels, so a key of the shell can fold it: what it was asked to be last, and the way
+   *  to ask. */
+  folders: Map<string, { asked(): DockShape; fold(folded: boolean): void }>;
   /** Which panels a group holds, said whenever that changes (a wrapped panel is known once it has registered). */
   report(direction: 'row' | 'column', docks: readonly DockInfo[]): void;
 };
@@ -257,21 +259,23 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
       folded: d.dock.folded ?? from?.folded ?? fallback.folded,
     };
   }
-  const shapeRef = useRef(shape);
-  shapeRef.current = shape;
+  /** The shapes a person asked for last, else those drawn. */
+  const asked = useAsked<PanelLayout>(shape);
   const latest = useRef({ onLayout, docks, storageKey, given });
   latest.current = { onLayout, docks, storageKey, given };
 
-  /** A person's change of one panel: drawn, told once, kept. */
-  const apply = useCallback((id: string, patch: Partial<DockShape>, say = false) => {
+  /** A person's change of one panel, from what was asked for last: drawn, told once, kept. */
+  const apply = useCallback<Apply>((id, change, say = false) => {
     // A panel that joined while an edge was held (the measure waits for the release) takes its kept shape first.
-    const now = { ...shapeRef.current, ...restore.current() };
+    const now = { ...asked.now(), ...restore.current() };
     const was = now[id];
     const docked = latest.current.docks.find((d) => d.id === id);
     if (!was || !docked) return;
+    const patch = typeof change === 'function' ? change(was) : change;
     const next: DockShape = { size: heldTo(patch.size ?? was.size, docked.dock), folded: patch.folded ?? was.folded };
     if (next.size === was.size && next.folded === was.folded) return;
     const layout: PanelLayout = { ...now, [id]: next };
+    asked.ask(layout);
     if (!latest.current.given) setOwn((o) => ({ ...o, [id]: next }));
     if (next.size !== was.size) docked.dock.onSize?.(next.size);
     if (next.folded !== was.folded) {
@@ -371,7 +375,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     const layout = Object.fromEntries(Object.entries(kept.layout).filter(([id]) => fresh.includes(id)));
     if (!Object.keys(layout).length) return {};
     if (!latest.current.given) setOwn((o) => ({ ...o, ...layout }));
-    latest.current.onLayout?.({ ...shapeRef.current, ...layout }, 'restore');
+    latest.current.onLayout?.({ ...asked.now(), ...layout }, 'restore');
     return layout;
   };
   useEffect(() => {
@@ -403,9 +407,10 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
     return () => clearTimeout(timer);
   }, []);
 
-  // The shell hears every change of what is drawn, and may fold a panel by its key.
+  // The shell hears every change of what is drawn before it is painted, so its bar is drawn with its panels; and may fold
+  // a panel by its key.
   const told = useRef<PanelLayout | null>(null);
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     if (!link) return;
     if (told.current && sameLayout(told.current, shape)) return;
     told.current = shape;
@@ -414,7 +419,7 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   useBrowserLayoutEffect(() => {
     if (!link) return;
     const ids = docks.map((d) => d.id);
-    for (const id of ids) link.folders.set(id, (folded) => apply(id, { folded }, true));
+    for (const id of ids) link.folders.set(id, { asked: () => asked.now()[id]!, fold: (folded) => apply(id, { folded }, true) });
     return () => {
       for (const id of ids) link.folders.delete(id);
     };
@@ -451,6 +456,9 @@ export function PanelGroup(props: PanelGroupProps): JSX.Element {
   );
 }
 
+/** Asks for a change of one panel; as a function, of what it was asked to be last. */
+type Apply = (id: string, change: Partial<DockShape> | ((was: DockShape) => Partial<DockShape>), say?: boolean) => void;
+
 type DockProps = {
   info: DockInfo | null;
   node: ReactNode;
@@ -460,7 +468,7 @@ type DockProps = {
   words: FrameMessages;
   keys: string | undefined;
   group: { current: HTMLDivElement | null };
-  apply(id: string, patch: Partial<DockShape>, say?: boolean): void;
+  apply: Apply;
 };
 
 const LOOSE: DockInfo = { id: '', title: '', dock: { side: 'start', min: 0, max: 0, rest: 0 } };
@@ -582,7 +590,7 @@ type EdgeProps = {
   keys: string | undefined;
   slot: { current: HTMLDivElement | null };
   group: { current: HTMLDivElement | null };
-  apply(id: string, patch: Partial<DockShape>, say?: boolean): void;
+  apply: Apply;
 };
 
 /**
@@ -724,7 +732,8 @@ function Edge(props: EdgeProps): JSX.Element {
       apply(id, { size: event.key === 'Home' ? dock.min : dock.max, folded: false });
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      apply(id, { folded: !shape.folded }, true);
+      // Held, it is one press.
+      if (!event.repeat) apply(id, (was) => ({ folded: !was.folded }), true);
     }
   };
 
