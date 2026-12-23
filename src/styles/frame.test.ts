@@ -39,6 +39,11 @@ test('the phone bar’s title and its state are one 44 px target', () => {
   assert.equal(decl('& > .pu-topbar__title', 'min-block-size'), 'var(--pu-target)');
 });
 
+test('with no main menu, what stands first in the bar begins where the mark in its button does', () => {
+  const first = [decl('.pu-topbar__menu', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__logo', 'padding-inline'), decl('.pu-topbar__start > .pu-topbar__place:first-child', 'padding-inline-start')];
+  assert.deepEqual(first, ['4px', '4px', '4px']);
+});
+
 test('a contrast theme: the edge in hand, the chosen tab and the rails keep the system’s colours', () => {
   const forced = blocks.filter((b) => b.path.some((p) => p.includes('forced-colors')));
   const has = (sel: string, prop: string, value: RegExp) => forced.some((b) => selectors(b.prelude).includes(sel) && b.decls.some((d) => d.prop === prop && value.test(d.value)));

@@ -31,7 +31,7 @@ import { focusIsIn } from './focus.ts';
 import { followEnd, type Followed } from './follow-end.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
 import { besideIn, watchLayers } from './layers.ts';
-import { controlAt, onWords, typedFieldAt, type MenuHow } from './menu-host.ts';
+import { controlAt, neverTheBrowsers, onWords, typedFieldAt, type MenuHow } from './menu-host.ts';
 import type { MenuEntry } from './menu-lines.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { joinRefs, ownEvents, renderPart, useBrowserLayoutEffect, type RenderProp } from './parts.ts';
@@ -303,13 +303,14 @@ export function Talk(props: TalkProps): JSX.Element {
   const name = turnAsked ? nameOfTurn(turnAsked, words) : '';
   const owned = useOwnMenu(log, lines, 'turn', {
     ...(name ? { name, label: name } : {}),
+    none: (target) => !note(target, 'keyboard'),
     accepts: note,
     before: () => flushSync(() => setAsked(noted.current)),
     from: () => noted.current?.article ?? null,
   });
-  /** Where no turn answers, what the talk stands in may (its window, a registry), and the browser's own menu never. */
-  const leave = (event: ReactMouseEvent | ReactKeyboardEvent): void => {
-    if (!owned.joined && !log.current!.closest('.pu-chat')) event.preventDefault();
+  /** Where no turn answers, what the talk stands in may (its window, a row, a registry), and the browser's own menu never. */
+  const leave = (event: ReactMouseEvent<HTMLElement>): void => {
+    if (!log.current!.closest('.pu-chat')) neverTheBrowsers(event, true);
   };
 
   // ------------------------------------------------------------------------------------------- hands on the list
@@ -341,7 +342,7 @@ export function Talk(props: TalkProps): JSX.Element {
       if (isMenuKey(event)) {
         // The browser's own here too. (Inside a registry, which answers the page's keys, it is the turn's.)
         if (linkAt(at)) return;
-        if (!note(at, 'keyboard')) return leave(event);
+        if (!note(at, 'keyboard')) return;
         event.preventDefault();
         event.stopPropagation();
         owned.show(placeAt(at), at);

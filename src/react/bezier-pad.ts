@@ -144,6 +144,8 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const [, setSettled] = useState(0);
   const [held, setHeld] = useState<Which | null>(null);
   const menu = useMenuPlace();
+  // With none, or none with a line in it, a hold, a right click and the menu keys are for what is round the pad.
+  const noMenu = props.menu === false || props.menu?.length === 0;
 
   const range = useMemo(() => rangeFor(mixed ? 'linear' : ease, handles), [ease, mixed]);
   // While a handle moves, the range stands still, so the handle stays under the pointer.
@@ -364,7 +366,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
   const onHandleKey = (which: Which) => (event: ReactKeyboardEvent<SVGGElement>) => {
     steps.heed(event);
     if (isMenuKey(event)) {
-      if (props.menu === false) return;
+      if (noMenu) return;
       event.preventDefault();
       openMenu(placeAt(event.currentTarget));
       return;
@@ -548,7 +550,7 @@ export function BezierPad(props: BezierPadProps): JSX.Element {
         'data-dragging': held !== null ? '' : undefined,
         'data-disabled': off ? '' : undefined,
         // Only its own: a press or a right click inside a number's dial (drawn elsewhere) is not the pad's.
-        ...(off || props.menu === false ? {} : ownEvents(press)),
+        ...(off || noMenu ? {} : ownEvents(press)),
       },
       h(
         'div',

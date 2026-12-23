@@ -104,6 +104,8 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const [, setSettled] = useState(0);
   const [ownOpen, setOwnOpen] = useState<'popover' | 'sheet' | null>(null);
   const menu = useMenuPlace();
+  // With none, or none with a line in it, a hold, a right click and the menu keys are for what is round the row.
+  const noMenu = props.menu === false || props.menu?.length === 0;
   const doc = (): Document | undefined => root.current?.ownerDocument;
 
   /** Draws an easing into the picture, the name and the numbers by ref; null draws the props again. */
@@ -271,7 +273,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
     steps.heed(event);
     if (isMenuKey(event)) {
-      if (props.menu === false) return;
+      if (noMenu) return;
       event.preventDefault();
       menu.open(placeAt(event.currentTarget));
       return;
@@ -304,14 +306,10 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
   };
 
   // -------------------------------------------------------------------------------------------- the menu
-  const { handlers: hold } = useLongPress(
-    (at) => {
-      if (at.pointerType !== 'mouse') drag.cancel();
-      if (props.menu !== false) menu.open(placeOf(at));
-    },
-    // A menu with no lines is none: a hold is let go by.
-    { accept: () => !props.menu || props.menu.length > 0 },
-  );
+  const { handlers: hold } = useLongPress((at) => {
+    if (at.pointerType !== 'mouse') drag.cancel();
+    menu.open(placeOf(at));
+  });
   const lines: readonly MenuEntry[] =
     props.menu
       ? props.menu
@@ -437,7 +435,7 @@ export function EaseRow(props: EaseRowProps): JSX.Element {
         'aria-labelledby': nameId,
         'data-state': state,
         // Only its own: a press, a right click or a key inside what it opened (drawn elsewhere) is not the row's.
-        ...(props.menu === false ? {} : ownEvents(hold)),
+        ...(noMenu ? {} : ownEvents(hold)),
       } as Record<string, unknown>,
       h('span', { id: nameId, className: 'pu-easerow__label' }, label),
       control,

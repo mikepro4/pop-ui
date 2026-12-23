@@ -237,7 +237,9 @@ test('⇧ F10 or the Menu key on what has the focus in a turn opens it there, an
   assert.ok(doc.activeElement === t.turn(0));
   const log = t.at('.pu-talk__log');
   act(() => log.focus());
-  assert.equal(typeKey(log, 'ContextMenu').defaultPrevented, true);
+  // The key is for what the talk stands in; the menu a browser makes of it does not show.
+  assert.equal(typeKey(log, 'ContextMenu').defaultPrevented, false);
+  assert.equal(rightClick(log).defaultPrevented, true);
   assert.ok(!menu());
 });
 

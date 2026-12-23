@@ -32,6 +32,7 @@ import { useChatMessages, type ChatMessages } from './chat-messages.ts';
 import { useKeyboardPlace } from './keyboard-place.ts';
 import { MayBeCut } from './may-be-cut.ts';
 import type { MenuEntry } from './menu-lines.ts';
+import { neverTheBrowsers } from './menu-host.ts';
 import { isMenuKey, placeAt, useOwnMenu } from './part-menu.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { guardPlace, guardSecondPress } from './second-press.ts';
@@ -95,6 +96,9 @@ function onlyProgress(a: readonly Job[], b: readonly Job[]): boolean {
   return a.every((job, i) => job === b[i] || (DRAWN.every((name) => job[name] === b[i]![name]) && (doneOf(job) === null) === (doneOf(b[i]!) === null)));
 }
 
+/** A menu with no lines is none. */
+const some = (lines: readonly MenuEntry[] | false): boolean => lines !== false && lines.length > 0;
+
 /** What a row reads of the list it stands in, as it was last given: a row is drawn again only when its job changes. */
 type Told = RefObject<JobRowsProps>;
 
@@ -106,12 +110,22 @@ const Row = memo(function Row({ job, words, told, stops, acts, hasMenu }: RowPro
   const act = making ? (stops ? words.stop : undefined) : acts ? job.action : undefined;
   const done = doneOf(job);
 
-  // Its menu is asked for again as it opens: a row not drawn for a while would give the handlers of that time.
+  // Its menu is asked for again as it opens: a row not drawn for a while would give the handlers of that time. And for whether
+  // it has one: what can be done with a job may change, and the job not.
   const [, draw] = useState(0);
-  const lines = (hasMenu && told.current.menu?.(job)) || false;
-  const owned = useOwnMenu(row, lines, 'job', { name: job.title, before: () => flushSync(() => draw((n) => n + 1)) });
-  // With no lines of its own a right click is left to what the list stands in: a turn of a talk, a registry.
-  const has = lines !== false || owned.joined;
+  const ask = (): readonly MenuEntry[] | false => (hasMenu && told.current.menu?.(job)) || false;
+  const lines = ask();
+  const anew = (): void => flushSync(() => draw((n) => n + 1));
+  const owned = useOwnMenu(row, lines, 'job', {
+    name: job.title,
+    accepts: () => {
+      if (some(ask()) !== some(lines)) anew();
+      return true;
+    },
+    before: anew,
+  });
+  // With no lines of its own a right click is left to what the list stands in: a turn of a talk, a row, a registry.
+  const asks = hasMenu || owned.joined;
 
   const { hands, meant } = useAim(`${making} ${act}`);
   // Its row goes, and the next one stands there with an act of its own.
@@ -146,11 +160,12 @@ const Row = memo(function Row({ job, words, told, stops, acts, hasMenu }: RowPro
       ref: row,
       className: 'pu-jobs__row',
       'data-state': job.state,
-      'data-own-menu': lines !== false || undefined,
-      ...(has ? { ...owned.handlers, ...owned.attributes } : {}),
+      'data-own-menu': some(lines) || undefined,
+      ...(asks ? { ...owned.handlers, ...owned.attributes } : {}),
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
         // From its button: the menu of the row.
-        if (!has || event.defaultPrevented || !isMenuKey(event) || !event.currentTarget.contains(event.target as Node)) return;
+        if (!asks || event.defaultPrevented || !isMenuKey(event) || !event.currentTarget.contains(event.target as Node)) return;
+        if (!owned.opens('keyboard', event.target as Element)) return;
         event.preventDefault();
         event.stopPropagation();
         owned.show(placeAt(event.target as Element), event.target as Element);
@@ -218,9 +233,9 @@ const Rows = memo(function Rows({ jobs, label, loading, list, ...row }: RowsProp
       'aria-label': label,
       'aria-busy': loading > 0 || undefined,
       ...place,
-      // The browser's own menu never shows. In a talk the turn answers, which is told by the event going on.
+      // The browser's own menu never shows; what the list stands in may answer, and in a talk the turn does.
       onContextMenu: (event: ReactMouseEvent<HTMLUListElement>) => {
-        if (!event.currentTarget.closest('.pu-talk')) event.preventDefault();
+        if (!event.currentTarget.closest('.pu-talk')) neverTheBrowsers(event, true);
       },
     },
     loading > 0
