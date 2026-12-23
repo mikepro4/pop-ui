@@ -30,6 +30,7 @@ import { ImageIcon, MoreIcon } from '../icons/icons.ts';
 import { announce } from './announce.ts';
 import { Button } from './button.ts';
 import { useStanding } from './choice.ts';
+import { isDeleteKey } from './delete-key.ts';
 import { IconButton } from './icon-button.ts';
 import { drawPicture, type PictureSlot } from './live-limit.ts';
 import type { MenuEntry } from './menu-lines.ts';
@@ -331,7 +332,7 @@ export function PictureField(props: PictureFieldProps): JSX.Element {
       if (lines === false && !owned.joined) return;
       event.preventDefault();
       owned.show(placeAt(event.target as Element), event.target as Element);
-    } else if ((event.key === 'Backspace' || event.key === 'Delete') && onRemove && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    } else if (isDeleteKey(event) && onRemove) {
       event.preventDefault();
       if (!event.repeat) remove();
     }
