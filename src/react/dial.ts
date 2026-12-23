@@ -8,6 +8,7 @@
 // is a usePointerDrag. While a finger moves or the ruler runs, the scale, the number, the dot and the slider's value
 // are written to the elements by ref: React draws at a gesture's start and end, never per move.
 import { createElement, Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { announce } from './announce.ts';
 import { useCommitHold } from './commit-hold.ts';
 import { useTouchScope } from './density.ts';
@@ -22,6 +23,7 @@ import { decimalsOf, goRound, nextMark, precisionOf, readTyped, roundTo, settleV
 export { nextMark };
 import type { Commit, ValueEvents, ValueSpec } from './types.ts';
 import { placeOf as pressPlace, useOwnMenu } from './part-menu.ts';
+import { useTyping } from './typing.ts';
 import { useLongPress } from './use-long-press.ts';
 import { useLatest, usePointerDrag, type DragAt } from './use-pointer-drag.ts';
 import { useValueInside } from './use-value.ts';
@@ -125,7 +127,7 @@ type Live = {
   fine: number;
 };
 
-type Run = { frame: number; detach: () => void };
+type Run = { view: Window; frame: number };
 type StepRun = { gesture: string; from: number; back: () => number; current: number; timer: ReturnType<typeof setTimeout> };
 
 /** What a part of POP UI's that opens the Dial for a number of its own kind (degrees) asks beyond its props. */
@@ -282,14 +284,51 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     sent.current.add(gesture);
     latest.current.props.onInput?.(at, gesture);
   };
+  // What goes on once the hand is off it, a scale let go with speed or a run of minus and plus, is kept where it stands by
+  // the next act on anything but that minus and plus and the Dial's name: a press, as it begins, or a key. Kept, and drawn,
+  // before anyone hears that act, which may close what the Dial stands in, or give it another thing's number. What closes a
+  // sheet with neither (the system's Back) asks for it, as for a text that is being typed (typing.ts).
+  const keepOn = (): void => {
+    stopRun('commit');
+    endSteps();
+  };
+  // (Some browsers make a click of a pen's flick. It lands on the Dial, and ends nothing.)
+  const listed = useTyping({ keep: keepOn, holds: (at) => Boolean(root.current?.contains(at)) });
+  /** Stops listening for what ends it; null while nothing goes on. */
+  const goesOn = useRef<(() => void) | null>(null);
+  const goOn = (view: Window): void => {
+    const next = (event: Event): void => {
+      const { key } = event as KeyboardEvent;
+      const at = event.composedPath()[0] as Element;
+      /** The minus or the plus, pressed once more; or its name, which does nothing (a link in its sentence may). */
+      const own = at.matches?.('.pu-dial__name, .pu-dial__name > *') ? at : at.closest?.('.pu-dial__step');
+      const again = own?.closest('.pu-dial') === root.current && (!key || key === 'Enter' || key === ' ');
+      if (key === 'Escape' && run.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        stopRun('cancel');
+      } else if (!again) flushSync(keepOn);
+    };
+    view.addEventListener('pointerdown', next, true);
+    view.addEventListener('keydown', next, true);
+    listed.begin(root.current);
+    goesOn.current = () => {
+      view.removeEventListener('pointerdown', next, true);
+      view.removeEventListener('keydown', next, true);
+      listed.end();
+      goesOn.current = null;
+    };
+  };
   // A gesture that sent input ends in one commit, or one cancel when it came back where it began.
   const finish = (g: { current: number; from: number; back: () => number; gesture: string }): void => {
+    goesOn.current?.();
     setSettled((n) => n + 1);
     const told = sent.current.delete(g.gesture);
     if (Number.isFinite(g.current) && g.current !== g.from) commitOut({ value: g.current, from: g.from, gesture: g.gesture, label: latest.current.label });
     else if (told) latest.current.props.onCancel?.(g.back(), g.gesture);
   };
   const cancel = (g: { from: number; back: () => number; gesture: string }): void => {
+    goesOn.current?.();
     setSettled((n) => n + 1);
     draw(g.from);
     sent.current.delete(g.gesture);
@@ -335,7 +374,7 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     if (!r) return;
     run.current = null;
     live.current = null;
-    r.detach();
+    r.view.cancelAnimationFrame(r.frame);
     root.current?.removeAttribute('data-running');
     if (!s) return;
     if (how === 'commit') finish(s);
@@ -346,13 +385,6 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     if (!view) return;
     let velocity = speed;
     let last = clock();
-    const onEsc = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      stopRun('cancel');
-    };
-    view.addEventListener('keydown', onEsc, true);
     const frame = (): void => {
       if (!run.current) return;
       const t = clock();
@@ -375,14 +407,9 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
       }
       run.current.frame = view.requestAnimationFrame(frame);
     };
-    run.current = {
-      frame: view.requestAnimationFrame(frame),
-      detach: () => {
-        view.removeEventListener('keydown', onEsc, true);
-        if (run.current) view.cancelAnimationFrame(run.current.frame);
-      },
-    };
+    run.current = { view, frame: view.requestAnimationFrame(frame) };
     root.current?.setAttribute('data-running', '');
+    goOn(view);
   };
 
   // ------------------------------------------------------------------------------------- minus and plus
@@ -395,13 +422,15 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
   };
   const bump = (sign: 1 | -1): void => {
     const l = latest.current;
-    if (l.off) return;
+    const view = root.current?.ownerDocument.defaultView;
+    if (l.off || !view) return;
     if (run.current) stopRun('commit');
     let r = stepRun.current;
     if (!r) {
       const at = startValue();
       r = { gesture: nextGesture('step'), from: at, back: kept.start(at), current: Number.isFinite(at) ? at : l.resetValue, timer: setTimeout(() => {}, 0) };
       stepRun.current = r;
+      goOn(view);
     }
     clearTimeout(r.timer);
     const before = r.current;
@@ -527,7 +556,8 @@ export function DialBase(props: DialProps & DialInside): JSX.Element {
     () => () => {
       const r = run.current;
       run.current = null;
-      r?.detach();
+      r?.view.cancelAnimationFrame(r.frame);
+      goesOn.current?.();
       live.current = null;
       secondUp.current?.();
       if (stepRun.current) clearTimeout(stepRun.current.timer);

@@ -23,6 +23,9 @@
 //
 // The field goes on with the keyboard wherever the browser leaves it, and what is typed next is another typing. A word an
 // input method is building is never cut: a text asked for in the middle of one is kept as the word ends.
+//
+// What a Dial goes on with by itself (dial.ts) is listed here too, for whatever asks with no press and no key: the
+// system's Back. The Dial hears the next press and the next key itself, as they begin.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { OVER_LAYERS } from './layers.ts';
