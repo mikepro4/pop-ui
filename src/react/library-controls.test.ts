@@ -220,6 +220,24 @@ test('a search of every kind has none of them; one inside the kind keeps them; a
   assert.ok(theLine() === null);
 });
 
+test('beside filters of the same kind each line is drawn once, and both go with their kind', () => {
+  const complained = mock.method(console, 'error', () => {});
+  line.room = 806;
+  const kinds = KINDS.map((k) => (k.id === 'rings' ? { ...k, filters: [{ id: 'made', label: 'Made of', options: [{ id: 'any', label: 'Anything' }, { id: 'words', label: 'Words' }] }] } : k));
+  const g = gotToo();
+  show(g, { more: { kinds } });
+  const lines = () => [all('.pu-librarybrowser__filters').length, all('.pu-librarybrowser__controls').length];
+  assert.deepEqual(lines(), [1, 1]);
+  press(inOne('strength'));
+  scrollTo(room.height);
+  assert.deepEqual(lines(), [1, 1]);
+  g.kind('boxes');
+  assert.deepEqual(lines(), [0, 0]);
+  g.kind('rings');
+  assert.deepEqual([lines(), complained.mock.callCount()], [[1, 1], 0]);
+  complained.mock.restore();
+});
+
 test('its line is not measured again as the grid scrolls', () => {
   line.room = 806;
   show(gotToo(), { at: 'boxes', more: { controls: { label: 'How it plays', items: [{ id: 'style', label: 'Style', control: h('i') }] } } });

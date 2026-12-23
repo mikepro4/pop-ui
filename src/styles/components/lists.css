@@ -114,6 +114,24 @@
     max-inline-size: none;
   }
 
+  /* A heading: before its chips, a little apart from those before it; among chips that wrap, over them on a line of its own. */
+  .pu-chips__under {
+    flex: none;
+    align-self: center;
+    margin-inline-start: 8px;
+    color: var(--pu-ink-3);
+    font: var(--pu-weight-body) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
+
+    &:first-child {
+      margin-inline-start: 0;
+    }
+  }
+
+  .pu-chips:not([data-scroll]) > .pu-chips__under {
+    flex: 1 0 100%;
+    margin-inline-start: 0;
+  }
+
   .pu-chips__word {
     display: block;
     min-inline-size: 0;

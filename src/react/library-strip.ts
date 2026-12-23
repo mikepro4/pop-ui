@@ -9,12 +9,12 @@ import { Button } from './button.ts';
 import { Chips, FindBeside } from './chips.ts';
 import { watchSize } from './float.ts';
 import { focusables, focusIsIn } from './focus.ts';
-import { chosenOf, type LibraryControls, type LibraryFilter, type LibraryKind, type LibraryKindGroup, type LibraryView } from './library-model.ts';
+import { chosenOf, isOver, type LibraryControls, type LibraryFilter, type LibraryKind, type LibraryKindGroup, type LibraryView } from './library-model.ts';
 import type { LookingMessages } from './looking-messages.ts';
 import { useBrowserLayoutEffect } from './parts.ts';
 import { Popover } from './popover.ts';
 import { Segmented } from './segmented.ts';
-import { Select } from './select.ts';
+import { Select, type SelectEntry } from './select.ts';
 import { markEnd, useSideScroll } from './side-scroll.ts';
 import { Tooltip } from './tooltip.ts';
 
@@ -38,7 +38,7 @@ export const ChipLine = memo(function ChipLine(props: LineProps): JSX.Element {
       counts: 'inline',
       writeCount: words.count,
       className: 'pu-librarybrowser__chips',
-      options: options.map((o) => ({ value: o.id, label: o.label, ...(o.count === undefined ? {} : { count: o.count }), ...(o.hue ? { hue: o.hue } : {}), ...(o.icon ? { icon: o.icon } : {}) })),
+      options: options.map((o) => ({ value: o.id, label: o.label, ...(o.under ? { under: o.under } : {}), ...(o.count === undefined ? {} : { count: o.count }), ...(o.hue ? { hue: o.hue } : {}), ...(o.icon ? { icon: o.icon } : {}) })),
       value: chosen,
       onCommit: (c) => {
         if (c.value !== null) onChoose(c.value);
@@ -56,7 +56,10 @@ function ChoiceList(props: LineProps & { align?: 'start' | 'end'; ref?: Ref<HTML
     align,
     // Nothing is shown by resting on one: what is chosen is another place.
     preview: false,
-    options: options.map((o) => ({ value: o.id, label: o.label, ...(o.icon ? { icon: o.icon } : {}), ...(o.count === undefined ? {} : { hint: words.count(o.count) }) })),
+    options: options.flatMap((o, i): SelectEntry[] => [
+      ...(!isOver(o, options[i - 1]) ? [] : [o.under ? ({ type: 'label', label: o.under } as const) : ({ type: 'separator' } as const)]),
+      { value: o.id, label: o.label, ...(o.icon ? { icon: o.icon } : {}), ...(o.count === undefined ? {} : { hint: words.count(o.count) }) },
+    ]),
     value: chosen,
     onCommit: (c) => {
       if (c.value !== null) onChoose(c.value);

@@ -136,6 +136,29 @@ test('one that stays: a press outside leaves it open, told of nothing, and the f
   n.unmount();
 });
 
+test('it says how it was closed: by Esc, by its button, by a press outside, by ⇥ past its last control; opened, it says nothing of that', () => {
+  const told: unknown[][] = [];
+  const m = form({ title: 'Key', onOpenChange: (...said: unknown[]) => void told.push(said) });
+  const trigger = m.find('#trigger')!;
+  for (const [how, close] of [
+    ['escape', () => typeKey(m.find('#time')!, 'Escape')],
+    ['button', () => press(surface()!.querySelector('[aria-label="Close"]')!)],
+    ['outside', () => pressWhere(m.find('#page')!, 'mouse')],
+    ['tab', () => typeKey(m.find('#time')!, 'Tab')],
+  ] as const) {
+    told.length = 0;
+    press(trigger);
+    act(() => m.find('#time')!.focus());
+    close();
+    assert.deepEqual(told, [[true, undefined], [false, how]]);
+  }
+  told.length = 0;
+  press(trigger);
+  press(trigger);
+  assert.deepEqual(told, [[true, undefined], [false, undefined]], 'its trigger is the application’s own');
+  m.unmount();
+});
+
 test('modal: focus held inside, the rest of the page inert, a press outside does nothing', () => {
   const m = form({ modal: true });
   press(m.find('#trigger')!);

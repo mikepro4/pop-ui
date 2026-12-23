@@ -168,6 +168,14 @@ test('a place names the kind and the group of a thing not among the items yet', 
   assert.ok(inView('boxes-190'));
 });
 
+test('a consumer that opens the kind a moment after it is asked: the browser opens there all the same', () => {
+  const m = mount(h(Page, { got: got(), more: { kind: 'rings', group: null, items: RINGS, current: { id: 'boxes-190', kind: 'boxes' } } }));
+  assert.ok(tile('rings-1'));
+  m.render(h(Page, { got: got(), more: { kind: 'boxes', group: 'all', items: BOXES, current: { id: 'boxes-190', kind: 'boxes' } } }));
+  assert.ok(inView('boxes-190'), `at ${scroller().scrollTop}`);
+  assert.equal(q('.pu-librarybrowser__grid [data-item][tabindex="0"]')?.getAttribute('data-item'), 'boxes-190');
+});
+
 test('typing or choosing lets the thing that is on go: a search, a group, an option of a filter start at the top, though the thing comes only then', () => {
   const filters = [{ id: 'made', label: 'Made of', options: [{ id: 'any', label: 'Anything' }, { id: 'words', label: 'Words' }] }];
   const kinds = KINDS.map((kind) => (kind.id === 'boxes' ? { ...kind, filters } : kind));
@@ -213,9 +221,9 @@ test('opened at the thing that is on, a person’s scroll is theirs; another thi
 
 test('another kind or group starts at the top; with a tile in hand, on its first tile', () => {
   const g = got();
-  mount(h(Page, { got: g }));
+  mount(h(Page, { got: g, startGroup: 'soft' }));
   scrollTo(4000);
-  press(chips()[1]!);
+  press(chips()[2]!);
   assert.equal(scroller().scrollTop, 0, 'a group');
   scrollTo(3000);
   press(all('.pu-librarybrowser__kind')[1]!);
@@ -239,9 +247,9 @@ test('another kind or group starts at the top; with a tile in hand, on its first
   for (let i = 0; i < 12; i += 1) typeKey(active()!, 'ArrowDown');
   key(active()!, '3', { metaKey: true });
   assert.ok(scroller().scrollTop > 0);
-  m.render(h(Page, { got: g, more: { group: 'all' } }));
+  m.render(h(Page, { got: g, more: { group: 'hard', items: BOXES.slice(100) } }));
   assert.equal(scroller().scrollTop, 0);
-  same(active(), tile('boxes-1'));
+  same(active(), tile('boxes-101'));
 });
 
 test('the same search of every kind, where it was inside one, is another place: it starts at the top, and closes the details', () => {

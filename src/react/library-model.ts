@@ -10,6 +10,9 @@ import { foldWords } from './fold-words.ts';
 export type LibraryKindGroup = {
   id: string;
   label: string;
+  /** The heading it stands under, in words ("Labels"): written before the first of those that share it, in the line of
+   *  chips and in the list of every one. Give them one after another. */
+  under?: string;
   /** How many things it holds. */
   count?: number;
   icon?: IconComponent | ReactElement;
@@ -83,6 +86,9 @@ export type LibraryView = 'large' | 'dense' | 'list';
 export type LibraryGroup = {
   id: string;
   label: string;
+  /** The heading it stands under, in words: written once, over the first of those that share it and hold anything. Give
+   *  them one after another. */
+  under?: string;
   about?: string;
   /** Drawn so whatever the view: `dense` cards, or `compact` ones (a small picture over its name: a row of starts). */
   view?: 'dense' | 'compact';
@@ -132,7 +138,10 @@ export function byWords(item: LibraryItem, query: string): boolean {
 
 // ----------------------------------------------------------------------------------------------- the sections
 
-export type Section<T> = { id: string; label?: string; about?: string; view?: 'dense' | 'compact'; items: T[] };
+export type Section<T> = { id: string; label?: string; under?: string; about?: string; view?: 'dense' | 'compact'; items: T[] };
+
+/** Whether something is written before `one`, or set apart, as it stands under another heading than the one before it. */
+export const isOver = (one: { under?: string }, before: { under?: string } | undefined): boolean => (one.under ?? '') !== (before?.under ?? '');
 
 /** Items by a key of theirs, each list in the order given. */
 function gather<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
@@ -176,7 +185,7 @@ export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: st
     const id = `group:${g.id}`;
     const list = by.get(id);
     if (!list) continue;
-    out.push({ id, label: g.label, ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: best(list) });
+    out.push({ id, label: g.label, ...(g.under ? { under: g.under } : {}), ...(g.about ? { about: g.about } : {}), ...(g.view ? { view: g.view } : {}), items: best(list) });
     // A group named twice is shown once.
     by.delete(id);
   }
@@ -185,9 +194,10 @@ export function sectionsOf<T extends LibraryItem>(items: readonly T[], query: st
 
 // --------------------------------------------------------------------------------------------------- the rows
 
-/** `key` names the row whatever its place; `like` the rows it is likely as tall as, until it is measured itself. */
+/** `key` names the row whatever its place; `like` the rows it is likely as tall as, until it is measured itself. `over`: a
+ *  heading is written over this head, or headings end here. */
 export type Row<T> =
-  | { kind: 'head'; key: string; like: string; section: Section<T> }
+  | { kind: 'head'; key: string; like: string; section: Section<T>; over: boolean }
   | { kind: 'items'; key: string; like: string; items: T[]; index: number; cols: number; shape: Shape };
 
 /** Whether a tile of this shape draws its line of about. */
@@ -196,16 +206,17 @@ export const showsAbout = (shape: Shape): boolean => shape !== 'dense' && shape 
 /** The grid as rows: a head for each named section, then its items, as many a row as its section has columns. */
 export function rowsOf<T extends LibraryItem>(sections: readonly Section<T>[], layout: number | ((section: Section<T>) => { cols: number; shape: Shape })): Row<T>[] {
   const rows: Row<T>[] = [];
-  for (const section of sections) {
+  sections.forEach((section, i) => {
     const { cols, shape } = typeof layout === 'number' ? { cols: layout, shape: 'large' as const } : layout(section);
+    const over = isOver(section, sections[i - 1]);
     // The first head of all stands right under the lines over the grid: it has less room over it than one between groups.
-    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: `${rows.length ? '' : 'first '}${section.about ? 'head, about' : 'head'}`, section });
-    for (let i = 0; i < section.items.length; i += cols) {
-      const items = section.items.slice(i, i + cols);
+    if (section.label !== undefined) rows.push({ kind: 'head', key: section.id, like: `${rows.length ? '' : 'first '}${over ? 'over ' : ''}${section.under ? 'under ' : ''}${section.about ? 'head, about' : 'head'}`, section, over });
+    for (let n = 0; n < section.items.length; n += cols) {
+      const items = section.items.slice(n, n + cols);
       const about = showsAbout(shape) && items.some((item) => item.about || typeof item.coming === 'string');
       rows.push({ kind: 'items', key: `${section.id} ${items[0]!.id}`, like: about ? `${shape}, about` : shape, items, index: rows.length, cols, shape });
     }
-  }
+  });
   return rows;
 }
 

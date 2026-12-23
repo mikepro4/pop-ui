@@ -90,10 +90,10 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
   const stopInner = (event: ReactMouseEvent): void => event.stopPropagation();
   // Its Add under the pointer, or always there on one that is heard (`take`): its word where a line has the room, else its
   // sign.
-  const addButton = (take = ''): ReactNode => {
+  const addButton = (take = false): ReactNode => {
     const its = {
       ...off,
-      className: take,
+      className: take ? 'pu-librarybrowser__take' : '',
       tabIndex: -1,
       keys: '↵',
       onClick: (event: ReactMouseEvent) => {
@@ -217,7 +217,7 @@ export function LibraryTile<T extends LibraryItem>(t: TileProps<T>): JSX.Element
       about === null ? null : createElement('span', { id: `${id}-about`, className: 'pu-librarybrowser__about' }, about),
       coming === null ? null : createElement('span', { id: `${id}-coming`, hidden: true }, coming),
       why === null ? null : createElement('span', { id: `${id}-why`, hidden: true }, why),
-      plays ? addButton('pu-librarybrowser__take') : null,
+      plays ? addButton(true) : null,
       createElement('span', { id: `${id}-kind`, hidden: true }, t.kindLabel),
       plays ? createElement('span', { id: `${id}-hear`, hidden: true }, hear) : null,
     ),

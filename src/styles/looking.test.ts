@@ -29,6 +29,14 @@ test('the rail’s one stop is the open kind: in a contrast theme the keyboard o
   assert.equal(decl(`${open}:focus-visible`, 'outline-width', forced), '4px');
 });
 
+test('a kind’s own controls: a field and a number stand as wide whatever is chosen, a row of words as wide as its words', () => {
+  const rule = blocks.find((b) => b.decls.some((d) => d.prop === 'width' && d.value === 'var(--pu-librarybrowser-control)'))!;
+  const which = rule.path.at(-1)!;
+  // The root of a row of words is a field too.
+  assert.match(which, /\.pu-field:not\(\.pu-segmented\)/);
+  assert.match(which, /\.pu-value\b/);
+});
+
 test('a thing that is heard, large: its sign is a finger’s 44 px, a press anywhere on a picture of the browser’s own is its press, and no further', () => {
   const large = '.pu-librarybrowser__large';
   assert.equal(decl(`${large} > .pu-librarybrowser__hear`, '--pu-librarybrowser-hear'), '44px');

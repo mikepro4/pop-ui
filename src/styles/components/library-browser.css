@@ -429,7 +429,7 @@
   /* ----------------------------------------------------------------------------------- a kind's own controls */
 
   /* One line: what it has no room for is behind the button at its end. A field stands as wide whatever is chosen in it, so
-     nothing beside it moves. */
+     nothing beside it moves; a row of words is as wide as its words. */
   .pu-librarybrowser__controls {
     display: flex;
     flex: none;
@@ -442,7 +442,7 @@
     min-width: 0;
   }
 
-  .pu-librarybrowser__controls > .pu-librarybrowser__control > :is(.pu-field, .pu-value) {
+  .pu-librarybrowser__controls > .pu-librarybrowser__control > :is(.pu-field:not(.pu-segmented), .pu-value) {
     width: var(--pu-librarybrowser-control);
     max-width: 100%;
   }
@@ -492,6 +492,11 @@
     padding: 16px 0 8px;
   }
 
+  /* More between headings, and where they end. */
+  .pu-librarybrowser__row--head[data-over] {
+    padding-top: 28px;
+  }
+
   .pu-librarybrowser__row--head[data-place="0"] {
     padding-top: 4px;
   }
@@ -506,6 +511,19 @@
   .pu-librarybrowser__groupname {
     color: var(--pu-ink-1);
     font: var(--pu-weight-title) var(--pu-type) / 1.3 var(--pu-font-sans);
+  }
+
+  /* A heading, on a line of its own, and the groups under it a step quieter. */
+  .pu-librarybrowser__under {
+    flex-basis: 100%;
+    margin-bottom: 4px;
+    color: var(--pu-ink-1);
+    font: var(--pu-weight-title) var(--pu-type-title) / 1.3 var(--pu-font-sans);
+  }
+
+  .pu-librarybrowser__row--head[data-under] .pu-librarybrowser__groupname {
+    color: var(--pu-ink-2);
+    font: var(--pu-weight-label) var(--pu-type-sm) / 1.35 var(--pu-font-sans);
   }
 
   .pu-librarybrowser__groupabout {
@@ -1120,11 +1138,6 @@
   }
 
   /* Under a finger both forms fill their sheet, whose own body never scrolls round them; the foot goes to its edges. */
-  .pu-sheet__inner:has(> .pu-popover-sheet > .pu-librarybrowser__body),
-  .pu-popover-sheet:has(> .pu-librarybrowser__body) {
-    height: 100%;
-  }
-
   .pu-librarybrowser__body[data-touch] .pu-librarybrowser__foot {
     margin-inline: calc(-1 * var(--pu-edge));
     padding-inline: var(--pu-edge);
