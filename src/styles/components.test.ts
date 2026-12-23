@@ -41,6 +41,55 @@ test('every rule is scoped to POP UI’s own classes (or is a step of its own ke
   }
 });
 
+/** What stands last in a selector, the thing it dresses: after its last space, >, + or ~ outside brackets. */
+function dressed(selector: string): string {
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i] ?? '';
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (depth === 0 && ' >+~'.includes(c)) from = i + 1;
+  }
+  return selector.slice(from);
+}
+
+/** Whether what a selector dresses is named by a class of POP UI's own. What it is not, and what it holds, name nothing;
+ *  `&` is named as the rule round it is (`round`, outermost first), and `:is()` when each of its selectors is. */
+function named(selector: string, round: readonly string[]): boolean {
+  let own = '';
+  const choices: string[] = [];
+  let rest = dressed(selector);
+  for (let m; (m = /:(not|has|is|where)\(/.exec(rest)); ) {
+    const start = m.index + m[0].length;
+    let end = start;
+    for (let depth = 1; depth > 0 && end < rest.length; end++) depth += rest[end] === '(' ? 1 : rest[end] === ')' ? -1 : 0;
+    if (m[1] === 'is' || m[1] === 'where') choices.push(rest.slice(start, end - 1));
+    own += rest.slice(0, m.index);
+    rest = rest.slice(end);
+  }
+  own += rest;
+  if (/\.pu-/.test(own) || choices.some((list) => selectors(list).every((s) => named(s, round)))) return true;
+  return own.includes('&') && round.length > 0 && selectors(round.at(-1)!).every((s) => named(s, round.slice(0, -1)));
+}
+
+test('a rule with :has() names what it dresses by a class of ours: with a bare :not(), * or [attribute] there, a browser tries it on every element it styles, the page’s too', () => {
+  const nameless = (path: readonly string[]): string[] => {
+    const rules = path.filter((p) => !p.startsWith('@'));
+    const round = rules.slice(0, -1);
+    return selectors(rules.at(-1) ?? '').filter((s) => [...round, s].some((p) => p.includes(':has(')) && !named(s, round));
+  };
+  // What it refuses, and what it lets by.
+  for (const bad of ['.pu-a:has(> .pu-b) > :not(.pu-b)', '.pu-a:has(.pu-b) *', '.pu-a:has(.pu-b) [data-on]', ':not(:has(.pu-b))', ':is(.pu-a > *):has(.pu-b)']) assert.deepEqual(nameless([bad]), [bad]);
+  assert.deepEqual(nameless(['.pu-a', '&:has(> .pu-b) > :not(.pu-b)']), ['&:has(> .pu-b) > :not(.pu-b)']);
+  assert.deepEqual(nameless(['.pu-a:has(> .pu-b)', '& > *']), ['& > *']);
+  for (const good of [['.pu-a:has(> .pu-b) > .pu-c'], ['.pu-a', '&:has(> .pu-b)'], ['.pu-a > :is(.pu-b, .pu-c):not(:has(.pu-d))'], ['.pu-a > :not(.pu-b)']]) assert.deepEqual(nameless(good), []);
+
+  const found = sheets.flatMap((s) => s.blocks).flatMap((b) => nameless(b.path).map((s) => `${b.file}: ${s}`));
+  // The one there is: what a page puts over a chat's field is the page's own and has no class of ours to name it by.
+  assert.deepEqual(found, ['components/chat.css: .pu-chat[data-fold="field"] .pu-chat__foot > :not(.pu-composer, :has(.pu-composer))']);
+});
+
 test('a name read its own way (dir="auto") stands at the start of its row: in the spelling Chrome knows, then in everyone’s', () => {
   const BOTH = ['-webkit-match-parent', 'match-parent'];
   const aligned = (b: Block): string[] => b.decls.filter((d) => d.prop === 'text-align').map((d) => d.value);

@@ -235,6 +235,8 @@
   /* -------------------------------------------------------------------------------------- head and bar */
 
   .pu-librarybrowser__main {
+    /* The last column, the only one there may be: with one kind there is no rail, and the rail's column is not its. */
+    grid-column: -2 / -1;
     display: flex;
     flex-direction: column;
     min-width: 0;

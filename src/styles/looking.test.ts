@@ -23,6 +23,11 @@ test('the ring is a control’s: a tile has it round its picture; what the brows
   assert.deepEqual([decl('.pu-librarybrowser__sheet', 'outline'), decl('.pu-librarybrowser__sheet', 'box-shadow')], ['none', 'var(--pu-shadow-float)']);
 });
 
+test('the grid has the last column of the window, which with one kind, and so no rail, is all of it', () => {
+  assert.equal(decl('.pu-librarybrowser__body', 'grid-template-columns'), 'auto minmax(0, 1fr)');
+  assert.equal(decl('.pu-librarybrowser__main', 'grid-column'), '-2 / -1');
+});
+
 test('the rail’s one stop is the open kind: in a contrast theme the keyboard on it is told from the kind being open', () => {
   const open = '.pu-librarybrowser__kind[aria-current="true"]';
   assert.match(decl(open, 'outline', forced) ?? '', /^2px solid Highlight$/);
