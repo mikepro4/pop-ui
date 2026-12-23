@@ -230,6 +230,11 @@ test('a panel folded away after it was pressed hears no more; the one round it d
   find('#inner').hidden = true;
   type(doc.body, ['', 'k', 'KeyK', 75]);
   assert.deepEqual(heard(), ['inner', 'outer']);
+  // Nor one that is drawn and out of reach.
+  find('#inner').hidden = false;
+  find('#inner').setAttribute('inert', '');
+  type(doc.body, ['', 'k', 'KeyK', 75]);
+  assert.deepEqual(heard(), ['outer']);
 });
 
 test('a press that gives the keyboard to what stands round a panel (a sheet, a popover, a <main>) is a press in the panel', () => {
