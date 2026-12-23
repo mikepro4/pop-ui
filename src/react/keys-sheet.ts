@@ -62,8 +62,8 @@ export type KeysSheetProps = {
   places?: readonly string[];
   /** The place it opens on: where the keyboard was. Default: every place. */
   place?: string;
-  /** The keyboard drawn beside the keys. Default: while the sheet is 960 px wide or more and the longest row has its line beside
-   *  it. */
+  /** The keyboard drawn beside the keys. Default: while the sheet is 960 px wide or more and two columns of rows stand beside
+   *  it (or the one column there is). */
   keyboard?: boolean;
   /** Its own keys, bound at the window. Default "?" and "⌃ ⇧ ?"; false binds none. */
   keys?: readonly string[] | false;
@@ -324,8 +324,9 @@ function Listed(o: Shared): JSX.Element {
 
   // ---------------------------------------------------------------------------------------- how it is laid out
   const [beside, setBeside] = useState(props.keyboard ?? true);
-  /** The longest row since it opened: the keyboard does not come and go as a search finds longer rows and shorter ones. */
-  const widest = useRef(0);
+  /** The longest row and the most groups since it opened, and what stands between two columns: the keyboard does not come and go
+   *  as a search finds more rows and fewer. */
+  const seenRows = useRef({ widest: 0, most: 0, gap: 0 });
   /** The groups as they were before the search. */
   const whole = useRef<readonly Block[]>([]);
   const sideWidth = useRef(0);
@@ -345,21 +346,26 @@ function Listed(o: Shared): JSX.Element {
       for (const group of drawn) group.style.minWidth = '';
     }
     const blocks = drawn.map((group): Block => ({ width: group.offsetWidth, height: group.offsetHeight }));
-    widest.current = Math.max(widest.current, ...blocks.map(({ width }) => width));
+    const since = seenRows.current;
+    since.widest = Math.max(since.widest, ...blocks.map(({ width }) => width));
+    since.most = Math.max(since.most, blocks.length);
     if (side.current) sideWidth.current = side.current.offsetWidth;
     const styleOf = (el: Element): CSSStyleDeclaration => all.ownerDocument.defaultView!.getComputedStyle(el);
     const px = (value: string): number => parseFloat(value) || 0;
     const pads = styleOf(box);
     const around = px(pads.paddingLeft) + px(pads.paddingRight) + box.offsetWidth - box.clientWidth;
+    if (list) since.gap = px(styleOf(list).columnGap);
     const withKeyboard = all.clientWidth - sideWidth.current - around;
-    const wanted = props.keyboard ?? (all.clientWidth >= WIDE && widest.current <= withKeyboard);
+    // Beside a single column the words would stand far from their keys, and the rows go on for screens.
+    const columnsNeed = since.most > 1 ? 2 * since.widest + since.gap : since.widest;
+    const wanted = props.keyboard ?? (all.clientWidth >= WIDE && columnsNeed <= withKeyboard);
     if (wanted !== beside) return setBeside(wanted);
     // One less, for heights that a zoomed page rounds.
     const least = box.clientHeight - px(pads.paddingTop) - px(pads.paddingBottom) - 1;
     let more = false;
     if (list) {
       const room = beside ? withKeyboard : all.clientWidth - around;
-      const gap = px(styleOf(list).columnGap);
+      const { gap } = since;
       // A search does not widen the columns: they stay as they were with every row in them.
       if (!looked || !whole.current.length) whole.current = blocks;
       const { wide } = standInColumns(whole.current, room, gap, least);

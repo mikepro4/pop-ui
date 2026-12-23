@@ -664,9 +664,9 @@ function laidOut(sizes: Record<string, (element: HTMLElement) => readonly [width
 }
 const drawn = (m: Mounted): string => (m.find('.pu-keyboard') ? 'keyboard' : 'none');
 
-test('the keyboard is beside the keys from 960 px on, while the longest row has its line there; a page may say either', () => {
+test('the keyboard is beside the keys from 960 px on, while two columns stand beside it; a page may say either', () => {
   let width = 1424;
-  let longest = 300;
+  let longest = 240;
   const undo = laidOut({ 'pu-keyssheet': () => [width, 392], 'pu-keyssheet__side': () => [470, 392], 'pu-keyssheet__body': () => [width, 348], 'pu-keyssheet__group': () => [longest, 100] });
   const resize = fakeResize();
   try {
@@ -677,33 +677,47 @@ test('the keyboard is beside the keys from 960 px on, while the longest row has 
       resize.fire();
       return drawn(m);
     };
-    assert.equal(now(1424, 300), 'keyboard');
-    assert.equal(now(959, 300), 'none');
-    assert.equal(now(960, 300), 'keyboard', 'it comes back with the room');
-    assert.equal(now(960, 490), 'keyboard');
-    assert.equal(now(961, 492), 'none', 'a row of 492 has no line beside it');
-    assert.equal(now(1008, 492), 'keyboard');
+    assert.equal(now(1424, 240), 'keyboard');
+    assert.equal(now(959, 240), 'none');
+    assert.equal(now(960, 240), 'keyboard', 'it comes back with the room');
+    assert.equal(now(961, 245), 'keyboard');
+    assert.equal(now(960, 246), 'none', 'two rows of 246 have no line each beside it');
+    assert.equal(now(962, 246), 'keyboard');
+    find('.pu-keyssheet__columns').style.columnGap = '24px';
+    assert.equal(now(963, 246), 'none', 'nor what stands between them');
+    assert.equal(now(986, 246), 'keyboard');
     m.unmount();
     width = 1008;
     longest = 560;
     assert.equal(drawn(mount(page({ start: true, keyboard: true }))), 'keyboard');
     cleanup();
     width = 1424;
-    longest = 300;
+    longest = 240;
     assert.equal(drawn(mount(page({ start: true, keyboard: false }))), 'none');
+    cleanup();
+    // With a single group there is one column, however wide the sheet.
+    width = 1008;
+    longest = 538;
+    const one = defineKeys({ places: ['Everywhere'], everywhere: 'Everywhere', groups: ['Edit'], rows: [row('⌘ D', 'Duplicate', 'Edit')] });
+    assert.equal(drawn(mount(page({ start: true, table: one }))), 'keyboard');
+    cleanup();
+    longest = 539;
+    assert.equal(drawn(mount(page({ start: true, table: one }))), 'none');
   } finally {
     resize.undo();
     undo();
   }
 });
 
-test('the keyboard does not come and go as a search finds longer rows and shorter ones', async () => {
-  const undo = laidOut({ 'pu-keyssheet': () => [1008, 392], 'pu-keyssheet__side': () => [470, 392], 'pu-keyssheet__body': () => [1008, 348], 'pu-keyssheet__group': (group) => [group.textContent!.includes('Zoom') ? 600 : 260, 100] });
+test('the keyboard does not come and go as a search finds longer rows and shorter ones, one group of them or none', async () => {
+  const undo = laidOut({ 'pu-keyssheet': () => [1008, 392], 'pu-keyssheet__side': () => [470, 392], 'pu-keyssheet__body': () => [1008, 348], 'pu-keyssheet__group': (group) => [group.textContent!.includes('Zoom') ? 280 : 200, 100] });
   try {
     const m = mount(page({ start: true }));
     assert.equal(drawn(m), 'none');
-    await typeInto(search(), 'dup');
-    assert.equal(drawn(m), 'none');
+    for (const words of ['dup', 'zoom', 'nothing at all', '']) {
+      await typeInto(search(), words);
+      assert.equal(drawn(m), 'none', words);
+    }
   } finally {
     undo();
   }
