@@ -18,13 +18,13 @@ import {
   type Ref,
 } from 'react';
 import { announce } from './announce.ts';
+import { whyTip } from './choice.ts';
 import { askKeys } from './match-keys.ts';
 import { Menu, type MenuEntry } from './menu.ts';
 import { useMessages } from './messages-provider.ts';
 import type { Messages } from './messages.ts';
 import { readTyped } from './sums.ts';
 import type { Commit, UseValue, UseValueOptions, ValueEvents, ValueSpec } from './types.ts';
-import { Tooltip } from './tooltip.ts';
 import { joinRefs } from './parts.ts';
 import { typedFieldAt } from './menu-host.ts';
 import { isMenuKey, partMenu, placeAt, placeOf, useOwnMenu, type MenuPlace } from './part-menu.ts';
@@ -320,10 +320,9 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
   const unit = props.unit && !props.mixed ? h('span', { className: 'pu-value__unit', 'aria-hidden': true }, props.unit) : null;
   const caption = why ? h('span', { className: 'pu-value__caption', id: wiring.inRow ? undefined : ids.reason }, why) : null;
   // The reason or the error in a tooltip over the value (a caption under a finger): not while it is being changed.
-  const tipped = (el: ReactElement): ReactElement =>
-    why ? h(Tooltip, { label: why, kind: 'label', disabled: state === 'scrubbing' || state === 'dragging', children: el }) : el;
-  const root = (well2: ReactElement) =>
-    tipped(h(
+  const quiet = state === 'scrubbing' || state === 'dragging';
+  const root = (well2: ReactElement) => {
+    const el = h(
       'div',
       {
         ref: props.ref,
@@ -338,7 +337,9 @@ export function drawValue(props: ValueProps, control: ValueControl, wiring: Valu
       well2,
       caption,
       props.name ? h('input', { type: 'hidden', name: props.name, value: Number.isFinite(value) ? String(value) : '' }) : null,
-    ));
+    );
+    return whyTip(why, el, quiet);
+  };
 
   if (props.loading) {
     return root(h('div', { className: 'pu-value__well', 'aria-busy': true, role: 'status', ...named, 'aria-description': messages.loading }));

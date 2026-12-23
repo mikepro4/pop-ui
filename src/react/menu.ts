@@ -335,7 +335,7 @@ function MenuList(props: ListProps): JSX.Element {
         : null,
       reasonId ? createElement('span', { id: reasonId, hidden: true }, reason) : null,
     );
-    return reason ? createElement(Tooltip, { key: index, label: reason, kind: 'label', side: endSide, children: line }) : line;
+    return createElement(Tooltip, { key: index, label: reason ?? '', kind: 'label', side: endSide, ...(reason ? {} : { open: false }), children: line });
   };
 
   const skeletons = Array.from({ length: Math.max(0, loading ?? 0) }, (_, i) =>

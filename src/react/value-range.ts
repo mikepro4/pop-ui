@@ -4,6 +4,7 @@
 // input and every commit carries both numbers. Each end is a Value track under the hood (useValue): its steps, rounding,
 // limits, ⇧ and ⌥, keys and commits are Value's. Under a finger in a row, a sheet with the track whole and two Dials.
 import { createElement as h, Fragment, useId, useLayoutEffect, useMemo, useRef, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type Ref } from 'react';
+import { whyTip } from './choice.ts';
 import { useTouchScope } from './density.ts';
 import { defined, useDialSheet } from './dial-sheet.ts';
 import { DialBase } from './dial.ts';
@@ -15,7 +16,6 @@ import { joinRefs } from './parts.ts';
 import { placeAt, useOwnMenu } from './part-menu.ts';
 import { useInRow, useRow } from './row-context.ts';
 import { precisionOf, tidy } from './sums.ts';
-import { Tooltip } from './tooltip.ts';
 import { useTwo, type Joined, type Two } from './two-numbers.ts';
 import type { ValueEvents, ValueSpec } from './types.ts';
 import { useValueInside, type ValueInside } from './use-value.ts';
@@ -324,8 +324,7 @@ export function ValueRange(props: ValueRangeProps): JSX.Element {
       sheet.draw(label, h('div', { className: 'pu-range__sheet' }, h('div', { ...shell, 'data-form': 'sheet' }, control), dial(0), dial(1))),
     );
   }
-  const boxed = why && !loading ? h(Tooltip, { label: why, kind: 'label', disabled: moving !== null, children: control }) : control;
-  return h(Fragment, null, h('div', { ...shell, ...outer }, boxed, fields, caption, about), inRow ? null : own.menu);
+  return h(Fragment, null, h('div', { ...shell, ...outer }, whyTip(why, control, loading || moving !== null), fields, caption, about), inRow ? null : own.menu);
 }
 
 /** The span is dragged by the pointer alone: the keys are the ends'. */
