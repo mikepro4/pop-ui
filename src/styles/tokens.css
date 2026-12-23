@@ -323,6 +323,16 @@
     /* The FoldStrip's playhead ring and its knob's shadow under a finger. */
     --pu-foldstrip-head-ring: rgb(0 0 0 / 0.5);
     --pu-foldstrip-knob-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    /* The film's strip: a tile's corner, the room between two tiles, an act's height, the shade under the words on a
+       picture, the band of what is ready, and how much of a scene that Find leaves out still shows. The least a scene
+       is drawn and the places of its parts change with density (scopes.css); the open act's fill follows the accent
+       (the last rule of scopes.css). */
+    --pu-scenes-tile-radius: 8px;
+    --pu-scenes-gap: 2px;
+    --pu-scenes-acts: 22px;
+    --pu-scenes-shade: rgb(0 0 0 / 0.72);
+    --pu-scenes-band: 3px;
+    --pu-scenes-dim: 0.22;
     /* The transport: room between its targets and its clock's width; the key's popover. */
     --pu-transport-gap: 8px;
     --pu-transport-clock: 104px;

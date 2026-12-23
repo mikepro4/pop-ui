@@ -36,6 +36,7 @@ export function MessagesProvider(props: { messages: Partial<Messages>; children:
       if (above.motion || messages.motion) joined.motion = { ...above.motion, ...messages.motion };
       if (above.overlays || messages.overlays) joined.overlays = { ...above.overlays, ...messages.overlays };
       if (above.chat || messages.chat) joined.chat = { ...above.chat, ...messages.chat };
+      if (above.scenes || messages.scenes) joined.scenes = { ...above.scenes, ...messages.scenes };
       return joined;
     },
     [above, messages],

@@ -20,6 +20,7 @@ import type { NumbersMessages } from './numbers-messages.ts';
 import type { PicturesMessages } from './pictures-messages.ts';
 import type { OverlaysMessages } from './overlays-messages.ts';
 import type { PaletteMessages } from './palette-messages.ts';
+import type { ScenesMessages } from './scenes-messages.ts';
 
 export type Messages = {
   mixed: string;
@@ -106,6 +107,8 @@ export type Messages = {
   overlays?: Partial<OverlaysMessages>;
   /** The words of a chat (what is said, what is typed, its window and its list); theirs are in chat-messages.ts. */
   chat?: Partial<ChatMessages>;
+  /** The words of the Scenes view and the Minimap; theirs are in scenes-messages.ts. */
+  scenes?: Partial<ScenesMessages>;
 };
 
 export const MESSAGES: Messages = {

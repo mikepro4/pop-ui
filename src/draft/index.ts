@@ -215,3 +215,15 @@ export { KeysProvider, useKeyTable, useRunCommand } from '../react/keys-provider
 export type { KeysProviderProps } from '../react/keys-provider.ts';
 export { KeysSheet } from '../react/keys-sheet.ts';
 export type { KeysSheetProps } from '../react/keys-sheet.ts';
+// The whole film: its scenes on one strip under their acts, in a Timeline in place of its rows or alone; where a
+// moment stands on that strip, as pure functions; and the whole length as a map with a window over the part in view, of
+// a film's scenes, of a Timeline's lanes or of your own. Their words are SCENES_MESSAGES, replaced through
+// MessagesProvider's `scenes`.
+export { ScenesView } from '../react/scenes-view.ts';
+export type { ScenesViewProps } from '../react/scenes-view.ts';
+export type { SceneSnap, SceneSnapAt } from '../react/scene-hands.ts';
+export type { ScenePictureState, SceneReady, SceneState } from '../react/scene-tile.ts';
+export { filmT, filmX, placeScenes, sceneHits } from '../react/scene-places.ts';
+export type { Act, Scene, SceneLength, ScenePlaces } from '../react/scene-places.ts';
+export { SCENES_MESSAGES } from '../react/scenes-messages.ts';
+export type { ScenesMessages } from '../react/scenes-messages.ts';
