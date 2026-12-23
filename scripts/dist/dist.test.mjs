@@ -889,8 +889,8 @@ test('the palette, from dist: it renders on a server inside its provider, its su
   assert.ok(!/<input|role="(dialog|alertdialog|menu)"/.test(html), 'nothing stands open over it');
   assert.deepEqual(draft.letGo({ value: '#445566', link: 'a' }, { from: colours, value: [] }), { value: '#3cb4c8' });
   assert.ok(!/\breact\b|\bdocument\b|\bwindow\b/.test(read('react/palette-model.js').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), 'dist/react/palette-model.js needs a page');
-  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file); the ceiling a tenth over: 72070. It opens
-  // ColourPicker and Confirm; beside those, ListItem, EmptyState and the provider (71298 by themselves) it adds 6.9 kB.
+  // Measured (esbuild 0.28.2, bytes gzip, through the draft entry as one file); the ceiling a tenth over: 72251. It opens
+  // ColourPicker and Confirm; beside those, ListItem, EmptyState and the provider (71452 by themselves) it adds 6.9 kB.
   const { build } = await import('esbuild');
   const { gzipSync } = await import('node:zlib');
   const entry = `import { Palette } from ${JSON.stringify(path.join(dist, 'draft/index.js'))}; export default Palette;`;
