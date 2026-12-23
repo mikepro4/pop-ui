@@ -506,12 +506,13 @@ function Owner(props: MarkersProps): JSX.Element | null {
     // a finger's drag that begins there is kept from it as it first moves.
     touchAction: 'auto',
     // What it does not take is the playhead's on the ruler, and over the lanes the browser's scroll. A finger takes
-    // hold of nothing by going up or down: that is a scroll, which would leave the piece some frames aside.
+    // hold of nothing by going up or down: from a piece, as from a lane, that scrolls the rows.
     accept(at) {
       const press = pressed.current;
-      const along = at.pointerType !== 'touch' || Math.abs(at.dx) >= Math.abs(at.dy);
-      if (along && press?.takes && take(press.takes)) return true;
-      if (press && !press.lane) tl.scrub(press.event);
+      if (!press) return false;
+      const along = !press.touch || Math.abs(at.dx) >= Math.abs(at.dy);
+      if (along && press.takes && take(press.takes)) return true;
+      if (!press.lane && (along || !spotOf(press.event.target as Element))) tl.scrub(press.event);
       return false;
     },
     onStart(at) {
@@ -581,13 +582,16 @@ function Owner(props: MarkersProps): JSX.Element | null {
       pressed.current = null;
     },
   };
+  /** How far under the ruler a press is, in pixels. */
+  const under = (event: PointerEvent): number => event.clientY - (home.current?.getBoundingClientRect().bottom ?? 0);
   /** Whether a finger's drag moves it: a grip of the span, and of anything else only what is chosen, as in the lanes. */
   const moves = ({ piece, id }: Spot): boolean => (id === null && piece !== 'area') || chosen?.id === id;
   /**
    * What a finger means: of the pieces within its reach, the nearest. The playhead's own flag counts with them, and
    * where it is the nearest the press is the ruler's. (The targets of near flags overlap, and a press would go to the
    * one drawn last.) A drag takes the nearest of those it can move, so a grip under a name is not out of reach. Under
-   * the ruler a finger reaches them over an empty lane only.
+   * the ruler a finger reaches them over an empty lane only. (Where it is says whether it is under it: a browser may give
+   * the press to a flag near it.)
    *
    * A tap brings the playhead under the finger, and what it has chosen is still what the finger is on: over a chosen
    * marker the playhead's flag is that marker's, and the foot of a chosen span is not under it.
@@ -595,8 +599,8 @@ function Owner(props: MarkersProps): JSX.Element | null {
   const reached = (event: PointerEvent): { spot: Spot; takes: Spot | null; lane: boolean } | null => {
     const el = home.current;
     const target = event.target as Element;
-    const lane = !target.closest('.pu-timeline__ruler-lane');
-    if (!el || (lane && (!target.closest('[data-pu-lane]') || target.closest('[data-pu-key], [data-pu-bar], button') || event.clientY > el.getBoundingClientRect().bottom + UNDER))) return null;
+    if (!el || under(event) > UNDER) return null;
+    if (!target.closest('.pu-timeline__ruler-lane') && (!target.closest('[data-pu-lane]') || target.closest('[data-pu-key], [data-pu-bar], button'))) return null;
     const near: { spot: Spot | null; away: number; off: number }[] = [];
     const weigh = (piece: Element, spot: Spot | null): void => {
       const box = piece.getBoundingClientRect();
@@ -611,12 +615,12 @@ function Owner(props: MarkersProps): JSX.Element | null {
       else if (piece.contains(target)) foot = spot;
     }
     const playhead = root()?.querySelector('.pu-timeline__flag');
-    const under = markerOf(shown, chosen?.id ?? '');
-    if (playhead && !(foot && moves(foot))) weigh(playhead, under && Math.abs(bus.now() - under.t) * fps < 0.5 ? { piece: 'flag', id: under.id } : null);
+    const beneath = markerOf(shown, chosen?.id ?? '');
+    if (playhead && !(foot && moves(foot))) weigh(playhead, beneath && Math.abs(bus.now() - beneath.t) * fps < 0.5 ? { piece: 'flag', id: beneath.id } : null);
     near.sort((a, b) => a.away - b.away || a.off - b.off);
     if (foot) near.push({ spot: foot, away: 0, off: 0 });
     const spot = near[0]?.spot;
-    return spot ? { spot, takes: near.find((n) => n.spot && can(n.spot) && moves(n.spot))?.spot ?? null, lane } : null;
+    return spot ? { spot, takes: near.find((n) => n.spot && can(n.spot) && moves(n.spot))?.spot ?? null, lane: under(event) > 0 } : null;
   };
   const press = (event: PointerEvent): boolean => {
     const last = tapped.current;
@@ -626,7 +630,7 @@ function Owner(props: MarkersProps): JSX.Element | null {
     if (event.isPrimary === false || !home.current) return false;
     const target = event.target as Element;
     const touch = event.pointerType === 'touch';
-    const lane = touch && !target.closest('.pu-timeline__ruler-lane');
+    const lane = touch && under(event) > 0;
     const whole = (spot: Spot | null) => spot && { spot, takes: can(spot) ? spot : null, lane };
     let found = touch ? reached(event) : whole(spotOf(target));
     const again = event.button === 0 && last !== null && isThere(last.id) && event.timeStamp - last.time <= SECOND_MS && Math.hypot(event.clientX - last.x, event.clientY - last.y) <= TWICE[touch ? 'touch' : 'mouse'];

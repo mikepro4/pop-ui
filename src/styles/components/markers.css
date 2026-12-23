@@ -23,7 +23,7 @@
 
   .pu-markers [data-pu-moment] {
     pointer-events: auto;
-    touch-action: none;
+    touch-action: pan-y;
   }
 
   /* ------------------------------------------------------------------------------------------------- the flags */

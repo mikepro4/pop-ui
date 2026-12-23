@@ -129,10 +129,10 @@ test('a grip and a swatch are the size of their scope: 5 × 12 px and 20 at a de
   for (const scope of SCOPES) assert.ok(parseFloat(resolve(context(sheets, 'dark', scope), 'var(--pu-panel-pad)')) >= 7.5, scope);
 });
 
-test('only what can be taken hold of hears the pointer, and the browser scrolls nothing from it; a cut the same', () => {
+test('only what can be taken hold of hears the pointer: the browser scrolls the rows from it, and nothing from a cut, which is the ruler’s', () => {
   assert.equal(decl('markers', '.pu-markers', 'pointer-events'), 'none');
   assert.equal(decl('markers', '.pu-markers [data-pu-moment]', 'pointer-events'), 'auto');
-  assert.equal(decl('markers', '.pu-markers [data-pu-moment]', 'touch-action'), 'none');
+  assert.equal(decl('markers', '.pu-markers [data-pu-moment]', 'touch-action'), 'pan-y');
   assert.equal(decl('beats', '.pu-beats__cut', 'touch-action'), 'none');
   assert.equal(decl('beats', '.pu-beats__cut::before', 'inset'), '-2px -4px', 'two pixels to look at, ten to the pointer');
 });
