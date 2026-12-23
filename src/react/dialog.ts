@@ -41,7 +41,7 @@ import { focusIsIn, holdTab, leaveFocus } from './focus.ts';
 import { Glyph } from './glyphs.ts';
 import { holdScrollKey, holdWheel } from './hold-page.ts';
 import { IconButton } from './icon-button.ts';
-import { closedALayer, ESC_BEFORE_TIPS, openedFrom, useLayer } from './layers.ts';
+import { ESC_BEFORE_TIPS, openedFrom, pressedAway, useLayer } from './layers.ts';
 import { byPointer } from './lift-guard.ts';
 import { typedFieldAt, useHostedMenu } from './menu-host.ts';
 import { useMessages } from './messages-provider.ts';
@@ -372,7 +372,7 @@ export function DialogBase(props: DialogProps & DialogWays): JSX.Element {
       // was heard here; a reader's names none.
       const elsewhere = press ? !press.here : Boolean((event.nativeEvent as PointerEvent).pointerType);
       // The first press of these two opened it; or this one began elsewhere, or closed what stood over it.
-      if ((!mine.click && event.detail > 1) || (here && (elsewhere || (press && closedALayer(press.event))))) {
+      if ((!mine.click && event.detail > 1) || (here && (elsewhere || (press && pressedAway(press.event))))) {
         event.preventDefault();
         event.stopPropagation();
         return;
