@@ -2,12 +2,15 @@
 // pieces, the pace a pulled bar gives (through the hand, or as near as it can come), and a stagger as text.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { easeAt } from '../time/ease.ts';
+import { easeAt, spell } from '../time/ease.ts';
+import { feel } from '../time/feel.ts';
 import { feltOf } from '../time/felt.ts';
 import { PRESETS } from '../time/presets.ts';
 import { springOf } from '../time/spring.ts';
 import { staggerRanks, staggerStarts, type Stagger } from '../time/stagger.ts';
 import type { Ease } from '../time/types.ts';
+import { bendStart, bent, FADE_PX, STRENGTH_PX } from './ease-bend.ts';
+import { readerOf } from './ease-draw.ts';
 import { across, barsOf, eachOf, ORDERS, otherSeed, pieceNear, pullOf, readStagger, startAt, ticksOf, walkOf } from './stagger-draw.ts';
 
 const EASES = [...PRESETS.map((p) => p.ease), 'cubic-bezier(0.3333, 0.3333, 0.6667, 0.6667)', 'cubic-bezier(0.4, 0, 0.6, 1)', 'smooth'];
@@ -107,18 +110,87 @@ test('after it the piece goes with the hand: a hundredth of the spread more move
       }
 });
 
-/** The most any of nineteen pieces moves as one is pulled a hundredth of the spread farther, from the first start to the last. */
-function mostMoved(pace: Ease, share: number): number {
+/** A piece pulled from the first start to the last, a hundredth of the spread at a time: where it begins and ends, and the
+ *  most any of nineteen pieces moves for one of them. */
+function through(pace: Ease, share: number): { from: number; to: number; most: number } {
   const pull = pullOf(pace, share);
-  const starts = Array.from({ length: 101 }, (_, i) => startsOf(pull(i / 100)));
-  return Math.max(...starts.slice(1).map((now, i) => farthest(now, starts[i]!)));
+  const paces = Array.from({ length: 101 }, (_, i) => pull(i / 100));
+  const starts = paces.map(startsOf);
+  return { from: startAt(paces[0]!, share), to: startAt(paces[100]!, share), most: Math.max(...starts.slice(1).map((now, i) => farthest(now, starts[i]!))) };
 }
 
-test('a pace near the straight line goes through it to the other side as smoothly: its own shape has faded by then', () => {
+test('a pace near the straight line goes through it to the other side, as far as a straight one and as smoothly: its own shape has faded by then', () => {
   for (const [pace, share] of [['cubic-bezier(0.2, 0.15, 0.53, 0.57)', 0.5], ['cubic-bezier(0.17, 0.06, 0.47, 0.55)', 0.5], ['cubic-bezier(0.42, 0.34, 0.8, 0.86)', 0.7]] as const) {
-    const most = mostMoved(pace, share);
-    assert.ok(most <= 0.02, `${pace}: the piece at ${share} pulled a hundredth moves another by ${most}`);
+    const [its, even] = [through(pace, share), through('linear', share)];
+    assert.ok(Math.abs(its.from - even.from) <= 0.001 && Math.abs(its.to - even.to) <= 0.001, `${pace}: the piece at ${share} goes from ${its.from} to ${its.to}, a straight pace's from ${even.from} to ${even.to}`);
+    assert.ok(its.most <= even.most + 0.01, `${pace}: the piece at ${share} pulled a hundredth moves another by ${its.most}, a straight pace's by ${even.most}`);
   }
+  // Where its own balance takes a piece along it keeps its shape, and nothing lurches.
+  for (const pace of ['cubic-bezier(0.42, 0.34, 0.8, 0.86)', 'cubic-bezier(0.3581, 0.3115, 0.6745, 0.628)'])
+    for (const share of placesOf(10))
+      for (const way of [1, -1] as const) {
+        if (reachOf(pace, share, way)!.far < 0.03) continue;
+        const by = farthest(startsOf(pace), startsOf(pullOf(pace, share)(startAt(pace, share) + way * 0.001)));
+        assert.ok(by <= 0.01, `${pace}: the piece at ${share}, moved a thousandth, moves another by ${by}`);
+      }
+});
+
+test('an even pace: every bar goes with the hand both ways, also the second and the last but one, with up to fifty pieces', () => {
+  let met = 0;
+  for (const count of [3, 4, 5, 7, 8, 11, 12, 16, 22, 23, 29, 40, 41, 50])
+    for (let i = 1; i < count - 1; i++)
+      for (const way of [1, -1] as const) {
+        const share = i / (count - 1);
+        // Halfway to where the strongest pace of that side starts it.
+        const to = (share + easeAt(spell(feel(way, 1)), share)) / 2;
+        const at = startAt(pullOf('linear', share)(to), share);
+        assert.ok(Math.abs(at - to) <= 0.001, `the piece ${i + 1} of ${count}, sent from ${share} to ${to}, is at ${at}`);
+        met += 1;
+      }
+  assert.equal(met, 486);
+});
+
+/** Where the strengths of a pace take a piece, later (1) or earlier (-1): the farthest, and how far it goes the other way
+ *  before; the better of the two ways, by a hundred reads of each. Null for a pace without strengths of its own. */
+function reachOf(pace: Ease, share: number, way: 1 | -1): { far: number; drift: number } | null {
+  const [read, here] = [readerOf(), startAt(pace, share)];
+  const start = bendStart(read, pace);
+  if (start.kind !== 'curve') return null;
+  const [now, past] = [start.strength, FADE_PX / STRENGTH_PX];
+  const ends = [Math.min(0, now - past), Math.max(1, now + past)].map((end) => {
+    let [far, drift] = [0, 0];
+    for (let i = 1; i <= 100; i++) {
+      const by = (Math.max(0, read(bent(start, 0, ((now - end) * i * STRENGTH_PX) / 100), share)) - here) * way;
+      if (far < 0.01) drift = Math.max(drift, -by);
+      far = Math.max(far, by);
+    }
+    return { far, drift };
+  });
+  return ends.sort((a, b) => b.far - a.far)[0]!;
+}
+
+test('a pace that one bar has bent already: the next bar goes with the hand too, wherever its strengths take it, and starts no other with a leap', () => {
+  let met = 0;
+  for (const first of ['linear', 'in', 'out', 'in-out'] as const)
+    for (const [bar, by] of [[1, 0.12], [2, -0.06], [4, 0.1], [5, -0.15], [8, -0.1], [9, 0.04]] as const) {
+      const pace = pullOf(first, bar / 11)(Math.max(0, startAt(first, bar / 11) + by));
+      for (const count of [6, 13, 24])
+        for (let i = 1; i < count - 1; i++)
+          for (const way of [1, -1] as const) {
+            const share = i / (count - 1);
+            const can = reachOf(pace, share, way);
+            if (!can || can.far < 0.03 || can.drift > 0.002) continue;
+            const here = startAt(pace, share);
+            const pull = pullOf(pace, share);
+            const to = here + (way * Math.min(0.1, can.far)) / 2;
+            const at = startAt(pull(to), share);
+            assert.ok(Math.abs(at - to) <= 0.002, `${pace}: the piece ${i + 1} of ${count}, sent from ${here} to ${to}, is at ${at}; it could go ${can.far}`);
+            const others = farthest(startsOf(pace), startsOf(pull(here + way * 0.001)));
+            assert.ok(others <= 0.07, `${pace}: the piece ${i + 1} of ${count}, moved a thousandth, moves another by ${others}`);
+            met += 1;
+          }
+    }
+  assert.ok(met > 1000, `only ${met} were within reach`);
 });
 
 test('a pace that winds up starts its pieces with the first, and a pull begins from there, not from below it', () => {
@@ -138,6 +210,9 @@ test('the first and the last to start cannot be moved by the pace, nor the middl
   for (const pace of ['linear', 'in', 'cubic-bezier(0.16, 1, 0.3, 1)', 'spring(0.6, 0.3)'])
     for (const share of [0, 1]) for (const to of [0, 0.3, 0.8, 1]) assert.equal(pullOf(pace, share)(to), pace, `${pace} at ${share}`);
   for (const to of [0.1, 0.5, 0.9]) assert.equal(pullOf('in-out', 0.5)(to), 'in-out');
+  // Nor one with less than a fiftieth of the spread to go: the second of sixty has that much later, and not earlier.
+  assert.equal(pullOf('linear', 1 / 59)(0), 'linear');
+  assert.notEqual(pullOf('linear', 1 / 59)(0.1), 'linear');
 });
 
 test('a straight pace has no side: it bends to the one the piece is pulled to', () => {
