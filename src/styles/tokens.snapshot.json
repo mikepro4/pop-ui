@@ -272,6 +272,7 @@
     "--pu-librarybrowser-card-compact",
     "--pu-librarybrowser-card-dense",
     "--pu-librarybrowser-cols",
+    "--pu-librarybrowser-control",
     "--pu-librarybrowser-dim",
     "--pu-librarybrowser-every",
     "--pu-librarybrowser-foot",

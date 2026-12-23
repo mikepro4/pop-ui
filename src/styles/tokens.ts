@@ -550,6 +550,7 @@ export const TOKENS = [
   '--pu-librarybrowser-most-dense',
   '--pu-librarybrowser-card-compact',
   '--pu-librarybrowser-most-compact',
+  '--pu-librarybrowser-control',
   '--pu-librarybrowser-gap',
   '--pu-librarybrowser-pad',
   '--pu-librarybrowser-every',

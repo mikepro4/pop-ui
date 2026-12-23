@@ -50,8 +50,8 @@ import { IconButton } from './icon-button.ts';
 import { KeyTiles, Tooltip } from './tooltip.ts';
 import { endKey, ESC_BEFORE_TIPS, isCovered, pressedAway, useLayer } from './layers.ts';
 import { Details, DetailsActs } from './library-details.ts';
-import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
-import { ChipLine, Filters, Groups, ViewSwitch } from './library-strip.ts';
+import { beside, byWords, chosenOf, columnsFor, firstOf, rowOf, rowsOf, sectionsOf, walk, type LibraryControls, type LibraryGroup, type LibraryItem, type LibraryKind, type LibraryPlace, type LibraryView, type Row, type Section, type Shape } from './library-model.ts';
+import { ChipLine, Controls, Filters, Groups, ViewSwitch } from './library-strip.ts';
 import { LibraryTile } from './library-tile.ts';
 import { useHeard } from './library-heard.ts';
 import { learn, NO_HEIGHTS, placesOf, rowAt, useRowWindow, type Heights } from './library-window.ts';
@@ -68,7 +68,7 @@ import { Sheet, SheetSteerContext, type SheetSteer } from './sheet.ts';
 import type { Commit } from './types.ts';
 
 export { byWords, columnsFor, rowsOf, sectionsOf, walk } from './library-model.ts';
-export type { LibraryFilter, LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
+export type { LibraryControl, LibraryControls, LibraryFilter, LibraryGroup, LibraryItem, LibraryKind, LibraryKindGroup, LibraryPlace, LibraryView } from './library-model.ts';
 
 /** What a picture is told: `live`, it may play now; `near`, it is worth drawing; `large`, it is the one of the details; and
  *  `playing`, its thing is heard now. */
@@ -120,6 +120,21 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
   onFilterBy?(filter: string, option: string): void;
   /** At the end of the line of chips: a control of your own (a sort). */
   tools?: ReactNode;
+  /**
+   * The open kind's own controls, on a line over the grid: how its things are played, or what one is made with, before it is
+   * added. Give those of `kind`, or none; a search of every kind has none of them either. As many as the line has room for
+   * stand on it, in their order, and a button at its end opens the others. What is typed in one is kept by a press on a
+   * tile, before the thing is added. (Give the same object while nothing in it changes: it is then not drawn again as the
+   * grid scrolls.)
+   *
+   * @example
+   * <LibraryBrowser {...rest}
+   *   controls={kind !== 'motion' ? undefined : { label: 'How it plays', items: [
+   *     { id: 'style', label: 'Style', control: <Select label="Style" options={STYLES} value={style} onCommit={(c) => setStyle(c.value)} /> },
+   *     { id: 'strength', label: 'How strong', control: <Segmented label="How strong" options={['Subtle', 'Default', 'Bold']} value={strength} onCommit={(c) => setStrength(c.value)} /> },
+   *   ] }} />
+   */
+  controls?: LibraryControls | undefined;
   /**
    * The thing that is on now: a ring on its tile, and the browser opens at it, its row in view and in hand for the
    * arrows. Its id; or its place, for a thing that is not among the items of the kind or the group open: as the browser
@@ -1329,6 +1344,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
   const tools = props.tools === undefined || props.tools === null || props.tools === false ? null : createElement('div', { className: 'pu-librarybrowser__tools' }, props.tools);
   const bar = strip || tools || (views && !touch) ? createElement('div', { className: 'pu-librarybrowser__bar' }, strip ?? createElement('span', { className: 'pu-librarybrowser__grow' }), tools, touch ? null : views) : null;
   const cuts = filters && form === 'window' && !everywhere ? createElement(Filters, { key: kind, filters, by: filterBy, touch, words, onChoose: chooseFilter }) : null;
+  const controls = props.controls?.items.length && !everywhere ? createElement(Controls, { key: kind, own: props.controls, onFocus }) : null;
   const titleRow = low
     ? createElement(
         'div',
@@ -1541,6 +1557,7 @@ function Browse<T extends LibraryItem>(b: BrowseProps<T>): JSX.Element {
         head,
         bar,
         cuts,
+        controls,
         createElement('div', { ref: setPane, className: 'pu-librarybrowser__scroll', tabIndex: -1 }, notFound ?? gridEl, notThere, detailsView),
         footEl,
       ),

@@ -13,6 +13,8 @@
  *             control; and the view switch (three signs in one well). Under a finger the switch is in the search's row
  *   filters   a row each under it: its name in ink 3 at 11 px, then its options as chips on their own line, the lines
  *             starting under one another. Under a finger one row for all of them: several are fields that open a list
+ *   controls  the open kind's own, on one line under those: the consumer's parts, a field 132 px wide, 8 px apart, as many as
+ *             fit; a button at its end opens the others, each beside its name
  *   grid      cards at least 248 px, as many as fit and never more than six a row; dense at least 184 and eight; a
  *             list of rows at least 420, two columns; 12 px apart (dense 8). Its columns are the grid's own room's
  *             (worked out from it by the script, never from the window). A group may be dense, or compact: small
@@ -103,6 +105,7 @@
     --pu-librarybrowser-most-dense: 8;
     --pu-librarybrowser-card-compact: 88px;
     --pu-librarybrowser-most-compact: 8;
+    --pu-librarybrowser-control: 132px;
     --pu-librarybrowser-gap: 12px;
     /* Round what it holds, at the sides; a popover's own padding, and a sheet's, is round it already. */
     --pu-librarybrowser-pad: 16px;
@@ -405,6 +408,35 @@
     --pu-select-pad: 10px;
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  /* ----------------------------------------------------------------------------------- a kind's own controls */
+
+  /* One line: what it has no room for is behind the button at its end. A field stands as wide whatever is chosen in it, so
+     nothing beside it moves. */
+  .pu-librarybrowser__controls {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    padding: 0 var(--pu-librarybrowser-pad) 8px;
+  }
+
+  .pu-librarybrowser__control {
+    min-width: 0;
+  }
+
+  .pu-librarybrowser__controls > .pu-librarybrowser__control > :is(.pu-field, .pu-value) {
+    width: var(--pu-librarybrowser-control);
+    max-width: 100%;
+  }
+
+  /* The others, each beside its name. */
+  .pu-librarybrowser__others {
+    display: grid;
+    grid-template-columns: fit-content(45%) minmax(132px, 1fr);
+    gap: 8px 12px;
+    align-items: center;
   }
 
   /* --------------------------------------------------------------------------------------------- the grid */

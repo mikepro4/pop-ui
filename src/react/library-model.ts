@@ -2,7 +2,7 @@
 // rows at each section's own columns, and where an arrow goes over them. Written for long lists (a hundred thousand
 // items): one pass over the items for the sections, the words of an item folded once, and a walk that reads the rows
 // round the tile in hand and no others.
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { IconComponent } from '../icons/icon.ts';
 import { foldWords } from './fold-words.ts';
 
@@ -37,6 +37,22 @@ export type LibraryKind = {
 /** One row of filters: its name, "Made of", then its options, one of them chosen, the first to begin with (an "Anything"
  *  is an option of yours like any other). */
 export type LibraryFilter = { id: string; label: string; options: readonly LibraryKindGroup[] };
+
+/** A kind's own controls: how its things are played, or what one is made with, before it is added. */
+export type LibraryControls = {
+  /** What they are together: said to a reader, and written on the button that opens those the line has no room for ("How
+   *  it plays"). */
+  label: string;
+  /** Up to five, the one that is asked most first. */
+  items: readonly LibraryControl[];
+};
+export type LibraryControl = {
+  id: string;
+  /** Its name ("How strong"), written beside it where that button opens it. */
+  label: string;
+  /** A part with a value that you keep: a `Select`, a `Segmented`, a `Value`. */
+  control: ReactNode;
+};
 
 /** Which option of a filter is chosen: the one said, or its first. */
 export const chosenOf = (filter: LibraryFilter, by: Readonly<Record<string, string>>): string | null => by[filter.id] ?? filter.options[0]?.id ?? null;
