@@ -91,6 +91,8 @@ export type LibraryBrowserProps<T extends LibraryItem> = {
    * onOpenChange={(open, how) => (how === 'escape' && before ? setKind(before) : setOpen(open))} */
   onOpenChange(open: boolean, how?: Closed): void;
   kinds: readonly LibraryKind[];
+  /** The kind that is open. While the browser is open, where its grid was left is kept by kind, group, filters and words
+   *  together: two sets of things shown under one kind need a `group` of their own, or a kind. */
   kind: string;
   onKind(kind: string): void;
   /** The items of the kind open (of its group chosen, that pass its filters), or every kind's while a query is typed (see

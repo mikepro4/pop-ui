@@ -98,6 +98,19 @@ test('a group and a search inside the kind are places too; a search typed starts
   assert.equal(scroller().scrollTop, 1500);
 });
 
+test('two sets of things under one kind that has no groups are two places by the group each is given', () => {
+  const m = mount(h(Page, { got: got(), more: { kind: 'rings', group: 'gold', items: RINGS } }));
+  const show = (group: string) => m.render(h(Page, { got: got(), more: { kind: 'rings', group, items: RINGS } }));
+  scrollTo(700);
+  show('silver');
+  assert.equal(scroller().scrollTop, 0);
+  scrollTo(400);
+  show('gold');
+  assert.equal(scroller().scrollTop, 700);
+  show('silver');
+  assert.equal(scroller().scrollTop, 400);
+});
+
 test('the tile in hand is each place’s own: a group left with none in hand has its first, whatever was in hand in another', () => {
   const g = got();
   mount(h(Page, { got: g }));
